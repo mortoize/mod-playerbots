@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: 'mortoize/azerothcore-wotlk'
-          ref: 11ddc8348f7d24d9979e16b1052f121b65aeb2da
+          ref: 986256d142a1a8f6a3fd99b6693a58471ba541f1
           path: a
 
       - name: Checkout Playerbot Module
