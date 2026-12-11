@@ -117,6 +117,8 @@ public:
     bool Execute(Event event) override;
 
 protected:
+    bool AvoidPublicEncounterHazards();
+    bool HasPublicEncounterHazard();
     bool AvoidAuraWithDynamicObj();
     bool AvoidGameObjectWithDamage();
     bool AvoidUnitWithDamageAura();

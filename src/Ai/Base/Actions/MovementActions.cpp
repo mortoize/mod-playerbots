@@ -23,6 +23,7 @@
 #include "Playerbots.h"
 #include "Position.h"
 #include "PositionValue.h"
+#include "PublicEncounterHazards.h"
 #include "Random.h"
 #include "ServerFacade.h"
 #include "SharedDefines.h"
@@ -1874,6 +1875,9 @@ bool AvoidAoeAction::isUseful()
     if (getMSTime() - moveInterval < uint32(lastMoveTimer))
         return false;
 
+    if (HasPublicEncounterHazard())
+        return true;
+
     GuidVector traps = AI_VALUE(GuidVector, "nearest trap with damage");
     GuidVector triggers = AI_VALUE(GuidVector, "possible triggers");
     return AI_VALUE(Aura*, "area debuff") || !traps.empty() || !triggers.empty();
@@ -1881,6 +1885,9 @@ bool AvoidAoeAction::isUseful()
 
 bool AvoidAoeAction::Execute(Event /*event*/)
 {
+    if (AvoidPublicEncounterHazards())
+        return true;
+
     // Case #1: Aura with dynamic object (e.g. rain of fire)
     if (AvoidAuraWithDynamicObj())
     {
@@ -1896,6 +1903,53 @@ bool AvoidAoeAction::Execute(Event /*event*/)
     {
         return true;
     }
+    return false;
+}
+
+bool AvoidAoeAction::HasPublicEncounterHazard()
+{
+    auto const hazards = PublicEncounter::Active(bot->GetMapId(), bot->GetInstanceId(), uint64(GetTimeMS().count()));
+    return std::any_of(hazards.begin(), hazards.end(), [this](auto const& hazard)
+    {
+        return PublicEncounter::Contains(hazard, bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), 1.0f);
+    });
+}
+
+bool AvoidAoeAction::AvoidPublicEncounterHazards()
+{
+    if (!bot->IsAlive() || bot->IsBeingTeleported() || botAI->IsInVehicle() || !IsMovingAllowed())
+        return false;
+    auto const hazards = PublicEncounter::Active(bot->GetMapId(), bot->GetInstanceId(), uint64(GetTimeMS().count()));
+    auto unsafe = [&hazards](float x, float y, float z)
+    {
+        return std::any_of(hazards.begin(), hazards.end(), [=](auto const& hazard)
+        {
+            return PublicEncounter::Contains(hazard, x, y, z, 1.0f);
+        });
+    };
+    if (!unsafe(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ()))
+        return false;
+    lastMoveTimer = getMSTime();
+    constexpr float fullCircle = 6.28318530718f;
+    constexpr uint32 directions = 16;
+    for (float distance = 3.0f; distance <= 30.0f; distance += 3.0f)
+        for (uint32 direction = 0; direction < directions; ++direction)
+        {
+            float const angle = fullCircle * direction / directions;
+            float x = bot->GetPositionX() + std::cos(angle) * distance;
+            float y = bot->GetPositionY() + std::sin(angle) * distance;
+            float z = bot->GetPositionZ();
+            if (unsafe(x, y, z))
+                continue;
+            if (!bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
+                bot->GetPositionZ(), x, y, z) || std::fabs(z - bot->GetPositionZ()) > 4.0f || unsafe(x, y, z))
+                continue;
+            if (MoveTo(bot->GetMapId(), x, y, z, false, true, false, true, MovementPriority::MOVEMENT_COMBAT))
+            {
+                lastMoveTimer = getMSTime();
+                return true;
+            }
+        }
     return false;
 }
 

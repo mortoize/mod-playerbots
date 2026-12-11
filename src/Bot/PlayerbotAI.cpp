@@ -5,6 +5,7 @@
  */
 
 #include "PlayerbotAI.h"
+#include "PublicEncounterHazards.h"
 #include "AiFactory.h"
 #include "BudgetValues.h"
 #include "ChannelMgr.h"
@@ -1646,6 +1647,13 @@ void PlayerbotAI::DoNextAction(bool min)
         }
     }
 
+    bool const customMode = PublicEncounter::IsCustomEncounterMode(bot->GetMapId(), bot->GetInstanceId());
+    if (customMode != _customEncounterMode)
+    {
+        _customEncounterMode = customMode;
+        ApplyInstanceStrategies(bot->GetMapId());
+    }
+
     bool minimal = !this->AllowActivity();
 
     currentEngine->DoNextAction(nullptr, 0, (minimal || min));
@@ -1761,6 +1769,13 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
     {
         engines[BOT_STATE_COMBAT]->removeStrategy(strat);
         engines[BOT_STATE_NON_COMBAT]->removeStrategy(strat);
+    }
+
+    if (PublicEncounter::IsCustomEncounterMode(mapId, bot->GetInstanceId()))
+    {
+        engines[BOT_STATE_COMBAT]->addStrategy("avoid aoe");
+        engines[BOT_STATE_NON_COMBAT]->addStrategy("avoid aoe");
+        return;
     }
 
     std::string strategyName;
