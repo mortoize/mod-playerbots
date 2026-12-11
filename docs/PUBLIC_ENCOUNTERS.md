@@ -7,7 +7,9 @@ selection.
 
 In a marked instance, automatic instance strategy selection removes native map
 strategies and enables the existing `avoid aoe` strategy. A mode transition refreshes
-the selection once; ordinary combat, healing, tanking and target selection continue.
+the selection once. On exit, the prior combat/noncombat avoidance settings are
+restored and native routing still honors `Playerbots.ApplyInstanceStrategies`.
+Ordinary combat, healing, tanking and target selection continue.
 The AoE avoidance action also checks public circle/cone geometry, including the
 warning period before damage. It searches nearby collision-valid destinations outside
 all currently announced hazards and uses normal movement/pathfinding. It does not

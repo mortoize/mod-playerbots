@@ -1765,18 +1765,41 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         "zulaman", "zulgurub"
     };
 
+    bool const customMode = PublicEncounter::IsCustomEncounterMode(mapId, bot->GetInstanceId());
+    if (customMode && !_customAvoidOverride)
+    {
+        _customAvoidCombat = engines[BOT_STATE_COMBAT]->HasStrategy("avoid aoe");
+        _customAvoidNonCombat = engines[BOT_STATE_NON_COMBAT]->HasStrategy("avoid aoe");
+        _customAvoidOverride = true;
+    }
+
     for (std::string const& strat : allInstanceStrategies)
     {
         engines[BOT_STATE_COMBAT]->removeStrategy(strat);
         engines[BOT_STATE_NON_COMBAT]->removeStrategy(strat);
     }
 
-    if (PublicEncounter::IsCustomEncounterMode(mapId, bot->GetInstanceId()))
+    if (customMode)
     {
         engines[BOT_STATE_COMBAT]->addStrategy("avoid aoe");
         engines[BOT_STATE_NON_COMBAT]->addStrategy("avoid aoe");
         return;
     }
+
+    if (_customAvoidOverride)
+    {
+        if (_customAvoidCombat)
+            engines[BOT_STATE_COMBAT]->addStrategy("avoid aoe");
+        else
+            engines[BOT_STATE_COMBAT]->removeStrategy("avoid aoe");
+        if (_customAvoidNonCombat)
+            engines[BOT_STATE_NON_COMBAT]->addStrategy("avoid aoe");
+        else
+            engines[BOT_STATE_NON_COMBAT]->removeStrategy("avoid aoe");
+        _customAvoidOverride = false;
+    }
+    if (!sPlayerbotAIConfig.ApplyInstanceStrategies)
+        return;
 
     std::string strategyName;
     switch (mapId)

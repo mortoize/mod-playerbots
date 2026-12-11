@@ -648,6 +648,9 @@ public:
 
 private:
     bool _customEncounterMode = false;
+    bool _customAvoidOverride = false;
+    bool _customAvoidCombat = false;
+    bool _customAvoidNonCombat = false;
     static void _fillGearScoreData(Player* player, Item* item, std::vector<uint32>* gearScore, uint32& twoHandScore,
                                    bool mixed = false);
     bool IsTellAllowed(PlayerbotSecurityLevel securityLevel = PLAYERBOT_SECURITY_ALLOW_ALL);
