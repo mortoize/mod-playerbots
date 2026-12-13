@@ -4728,13 +4728,14 @@ void TravelMgr::PrepareDestinationCache()
     std::map<std::tuple<uint16, int32, int32, int32>, std::vector<CreatureData>> tempLocsCache;
     std::map<uint32, std::map<uint32, std::vector<WorldLocation>>> tempCreatureCache;
     uint32 started = getMSTime();
+    constexpr uint32 progressIntervalMs = 10000;
     uint32 lastProgress = started;
     uint32 processed = 0;
     auto const& creatures = sObjectMgr->GetAllCreatureData();
     for (auto const& [guid, creatureData] : creatures)
     {
         ++processed;
-        if (GetMSTimeDiffToNow(lastProgress) >= 10000)
+        if (GetMSTimeDiffToNow(lastProgress) >= progressIntervalMs)
         {
             LOG_INFO("playerbots", "Destination cache: {}/{} creature spawns scanned in {} ms; "
                 "map data loading may require disk I/O",
