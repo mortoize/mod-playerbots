@@ -1378,7 +1378,10 @@ void ReadSaveReceipts(std::shared_ptr<Operation> const& op, std::string data)
             [op, data](PreparedQueryResult characterResult)
             {
                 if (op->Done)
+                {
+                    op->Pending = false;
                     return;
+                }
                 std::string const characterAck =
                     characterResult ? (characterResult->Fetch()[0].IsNull() ? "false" : "true") : "null";
                 auto ai = PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_SEL_ADMIN_SAVE_RECEIPT);
