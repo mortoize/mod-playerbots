@@ -4,15 +4,16 @@
  * or (at your option) any later version.
  */
 
-#include "PlayerbotAccess.h"
 #include "AcceptInvitationAction.h"
-#include "PlayerbotGroupAccessOperations.h"
-#include "PlayerbotWorldThreadProcessor.h"
+
 #include "Event.h"
 #include "ObjectAccessor.h"
 #include "PlayerbotAIConfig.h"
+#include "PlayerbotAccess.h"
+#include "PlayerbotGroupAccessOperations.h"
 #include "PlayerbotSecurity.h"
 #include "PlayerbotTextMgr.h"
+#include "PlayerbotWorldThreadProcessor.h"
 #include "Playerbots.h"
 #include "WorldPacket.h"
 
@@ -20,7 +21,8 @@ bool AcceptInvitationAction::Execute(Event /*event*/)
 {
     Group* invitation = bot->GetGroupInvite();
     Player* inviter = invitation ? ObjectAccessor::FindPlayer(invitation->GetLeaderGUID()) : nullptr;
-    if (!inviter) return false;
+    if (!inviter)
+        return false;
     PlayerbotWorldThreadProcessor::instance().QueueOperation(std::make_unique<BotGroupAcceptOperation>(bot, inviter));
     return true;
 }

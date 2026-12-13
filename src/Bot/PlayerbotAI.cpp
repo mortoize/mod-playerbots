@@ -5,10 +5,16 @@
  */
 
 #include "PlayerbotAI.h"
-#include "PlayerbotAccess.h"
-#include "PlayerbotAdminMgr.h"
+
+#include <algorithm>
 #include <atomic>
-#include "PublicEncounterHazards.h"
+#include <cfloat>
+#include <cmath>
+#include <map>
+#include <mutex>
+#include <sstream>
+#include <string>
+
 #include "AiFactory.h"
 #include "BudgetValues.h"
 #include "ChannelMgr.h"
@@ -39,11 +45,14 @@
 #include "PerfMonitor.h"
 #include "Player.h"
 #include "PlayerbotAIConfig.h"
+#include "PlayerbotAccess.h"
+#include "PlayerbotAdminMgr.h"
 #include "PlayerbotGuildMgr.h"
 #include "PlayerbotMgr.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "PositionValue.h"
+#include "PublicEncounterHazards.h"
 #include "RBAC.h"
 #include "RaceMgr.h"
 #include "RandomPlayerbotMgr.h"
@@ -61,13 +70,6 @@
 #include "UpdateTime.h"
 #include "Vehicle.h"
 #include "WsgRouteState.h"
-#include <algorithm>
-#include <cfloat>
-#include <cmath>
-#include <map>
-#include <mutex>
-#include <sstream>
-#include <string>
 
 namespace
 {
@@ -279,12 +281,15 @@ PlayerbotAI::~PlayerbotAI()
 
 void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
 {
-    if (bot && PlayerbotAdmin::IsSaving(bot->GetGUID())) return;
+    if (bot && PlayerbotAdmin::IsSaving(bot->GetGUID()))
+        return;
 
     if (bot && PlayerbotAdmin::IsBlocked(bot->GetGUID()))
     {
-        masterIncomingPacketHandlers.Clear(); masterOutgoingPacketHandlers.Clear();
-        if (!bot->IsInCombat()) return;
+        masterIncomingPacketHandlers.Clear();
+        masterOutgoingPacketHandlers.Clear();
+        if (!bot->IsInCombat())
+            return;
     }
 
     // Handle the AI check delay
@@ -677,9 +682,11 @@ void PlayerbotAI::UpdateAIInternal([[maybe_unused]] uint32 elapsed, bool minimal
 
     botOutgoingPacketHandlers.Handle(helper);
     Player* controller = GetMaster();
-    PlayerbotAccess::Identity identity = controller ? PlayerbotAccess::Capture(controller->GetGUID()) : PlayerbotAccess::Identity{};
+    PlayerbotAccess::Identity identity =
+        controller ? PlayerbotAccess::Capture(controller->GetGUID()) : PlayerbotAccess::Identity{};
     bool allowed = controller && PlayerbotAccess::CanUse(controller);
-    if (!allowed || identity.Generation != _masterInputIdentity.Generation || identity.SessionEpoch != _masterInputIdentity.SessionEpoch)
+    if (!allowed || identity.Generation != _masterInputIdentity.Generation ||
+        identity.SessionEpoch != _masterInputIdentity.SessionEpoch)
     {
         masterIncomingPacketHandlers.Clear();
         masterOutgoingPacketHandlers.Clear();
@@ -712,9 +719,9 @@ void PlayerbotAI::HandleCommands()
 
         // The sender may have logged out or lost permission while the command waited; drop it silently.
         Player* owner = ObjectAccessor::FindPlayer(it->GetOwnerGuid());
-        if (!owner || !PlayerbotAccess::AllowCommand(owner, bot, it->GetCommand())
-            || !PlayerbotAccess::IsCurrent(owner, it->GetAccessIdentity())
-            || !GetSecurity()->CheckLevelFor(it->GetRequiredLevel(), true, owner))
+        if (!owner || !PlayerbotAccess::AllowCommand(owner, bot, it->GetCommand()) ||
+            !PlayerbotAccess::IsCurrent(owner, it->GetAccessIdentity()) ||
+            !GetSecurity()->CheckLevelFor(it->GetRequiredLevel(), true, owner))
         {
             it = chatCommands.erase(it);
             continue;
@@ -4700,7 +4707,8 @@ Player* PlayerbotAI::FindNewMaster()
     for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
     {
         Player* member = gref->GetSource();
-        if (!member || member == bot || !member->IsInWorld() || !member->IsInSameRaidWith(bot) || !PlayerbotAccess::CanUse(member))
+        if (!member || member == bot || !member->IsInWorld() || !member->IsInSameRaidWith(bot) ||
+            !PlayerbotAccess::CanUse(member))
             continue;
 
         PlayerbotAI* memberBotAI = GET_PLAYERBOT_AI(member);
@@ -7285,5 +7293,6 @@ void PlayerbotAI::EvaluateHealerDpsStrategy()
 
 void PlayerbotAI::SetMaster(Player* newMaster)
 {
-    if (!newMaster || (PlayerbotAccess::CanUse(newMaster) && !PlayerbotAdmin::IsBlocked(bot->GetGUID()))) master = newMaster;
+    if (!newMaster || (PlayerbotAccess::CanUse(newMaster) && !PlayerbotAdmin::IsBlocked(bot->GetGUID())))
+        master = newMaster;
 }

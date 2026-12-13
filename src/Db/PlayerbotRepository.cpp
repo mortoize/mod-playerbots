@@ -5,9 +5,10 @@
  */
 
 #include "PlayerbotRepository.h"
+
+#include "AiObjectContext.h"
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotsDatabase.h"
-#include "AiObjectContext.h"
 
 void PlayerbotRepository::Load(PlayerbotAI* botAI)
 {
@@ -23,9 +24,11 @@ void PlayerbotRepository::Load(PlayerbotAI* botAI)
         {
             Field* fields = result->Fetch();
             rows.emplace_back(fields[0].Get<std::string>(), fields[1].Get<std::string>());
-            if (rows.back().first == "admin_identity") identity = rows.back().second;
+            if (rows.back().first == "admin_identity")
+                identity = rows.back().second;
         } while (result->NextRow());
-        if (!identity.empty() && identity != PlayerbotAdmin::GetCharacterIdentity(botAI->GetBot())) return;
+        if (!identity.empty() && identity != PlayerbotAdmin::GetCharacterIdentity(botAI->GetBot()))
+            return;
         std::vector<std::string> values;
         for (auto const& row : rows)
         {
@@ -82,7 +85,6 @@ void PlayerbotRepository::Save(PlayerbotAI* botAI, PlayerbotsDatabaseTransaction
     SaveValue(trans, guid, "co", FormatStrategies("co", botAI->GetStrategies(BOT_STATE_COMBAT)));
     SaveValue(trans, guid, "nc", FormatStrategies("nc", botAI->GetStrategies(BOT_STATE_NON_COMBAT)));
     SaveValue(trans, guid, "dead", FormatStrategies("dead", botAI->GetStrategies(BOT_STATE_DEAD)));
-
 }
 
 std::string const PlayerbotRepository::FormatStrategies(std::string const /*type*/, std::vector<std::string> strategies)

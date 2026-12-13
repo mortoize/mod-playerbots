@@ -5,9 +5,18 @@
  */
 
 #include "PlayerbotMgr.h"
-#include "PlayerbotAccess.h"
-#include "PlayerbotAdminMgr.h"
-#include "PlayerbotsDatabase.h"
+
+#include <openssl/sha.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <iomanip>
+#include <memory>
+#include <string>
+#include <unordered_set>
+#include <vector>
+
 #include "BroadcastHelper.h"
 #include "ChannelMgr.h"
 #include "CharacterCache.h"
@@ -22,6 +31,8 @@
 #include "ObjectGuid.h"
 #include "ObjectMgr.h"
 #include "PlayerbotAIConfig.h"
+#include "PlayerbotAccess.h"
+#include "PlayerbotAdminMgr.h"
 #include "PlayerbotFactory.h"
 #include "PlayerbotGuildMgr.h"
 #include "PlayerbotOperations.h"
@@ -30,20 +41,12 @@
 #include "PlayerbotTextMgr.h"
 #include "PlayerbotWorldThreadProcessor.h"
 #include "Playerbots.h"
+#include "PlayerbotsDatabase.h"
 #include "RandomPlayerbotMgr.h"
 #include "SharedDefines.h"
 #include "Timer.h"
 #include "WorldSession.h"
 #include "WorldSessionMgr.h"
-#include <algorithm>
-#include <cstdio>
-#include <cstring>
-#include <iomanip>
-#include <memory>
-#include <openssl/sha.h>
-#include <string>
-#include <vector>
-#include <unordered_set>
 
 class BotInitGuard
 {
@@ -167,19 +170,25 @@ bool PlayerbotHolder::AddPlayerBot(ObjectGuid playerGuid, uint32 masterAccountId
         return false;
     }
 
-    auto botSession = std::make_shared<WorldSession>(accountId, "", 0x0, nullptr, SEC_PLAYER,
-        EXPANSION_WRATH_OF_THE_LICH_KING, time_t(0), sWorld->GetDefaultDbcLocale(), 0, false, false, 0);
+    auto botSession =
+        std::make_shared<WorldSession>(accountId, "", 0x0, nullptr, SEC_PLAYER, EXPANSION_WRATH_OF_THE_LICH_KING,
+                                       time_t(0), sWorld->GetDefaultDbcLocale(), 0, false, false, 0);
     botSessions[playerGuid] = botSession;
     botSession->SetSessionOrigin(SessionOrigin::Headless);
 
-    botLoading.emplace(playerGuid, PendingBotLogin{masterAccountId, botSession, masterPlayer ? masterPlayer->GetGUID() : ObjectGuid::Empty, masterPlayer ? PlayerbotAccess::Capture(masterPlayer->GetGUID()) : PlayerbotAccess::Identity{}, preserveCharacterState, getMSTime(), false});
+    botLoading.emplace(
+        playerGuid,
+        PendingBotLogin{masterAccountId, botSession, masterPlayer ? masterPlayer->GetGUID() : ObjectGuid::Empty,
+                        masterPlayer ? PlayerbotAccess::Capture(masterPlayer->GetGUID()) : PlayerbotAccess::Identity{},
+                        preserveCharacterState, getMSTime(), false});
 
     botSession->AddQueryHolderCallback(CharacterDatabase.DelayQueryHolder(holder))
         .AfterComplete(
             [weakSession = std::weak_ptr<WorldSession>(botSession)](SQLQueryHolderBase const& queryHolder)
             {
                 auto owner = weakSession.lock();
-                if (!owner) return;
+                if (!owner)
+                    return;
                 WorldSession* botSession = owner.get();
                 PlayerbotLoginQueryHolder const& holder = static_cast<PlayerbotLoginQueryHolder const&>(queryHolder);
                 uint32 masterAccountId = holder.GetMasterAccountId();
@@ -190,10 +199,9 @@ bool PlayerbotHolder::AddPlayerBot(ObjectGuid playerGuid, uint32 masterAccountId
                     WorldSession* masterSession = sWorldSessionMgr->FindSession(masterAccountId);
                     Player* masterPlayer = masterSession ? masterSession->GetPlayer() : nullptr;
 
-                    if (masterPlayer && PlayerbotAccess::CanUse(masterPlayer)
-                        && botLoading.count(holder.GetGuid())
-                        && botLoading.at(holder.GetGuid()).masterGuid == masterPlayer->GetGUID()
-                        && PlayerbotAccess::IsCurrent(masterPlayer, botLoading.at(holder.GetGuid()).masterIdentity))
+                    if (masterPlayer && PlayerbotAccess::CanUse(masterPlayer) && botLoading.count(holder.GetGuid()) &&
+                        botLoading.at(holder.GetGuid()).masterGuid == masterPlayer->GetGUID() &&
+                        PlayerbotAccess::IsCurrent(masterPlayer, botLoading.at(holder.GetGuid()).masterIdentity))
                     {
                         if (PlayerbotHolder* mgr = PlayerbotsMgr::instance().GetPlayerbotMgr(masterPlayer))
                         {
@@ -229,7 +237,8 @@ std::vector<ObjectGuid> PlayerbotHolder::GetOwnedSessionGuids()
 {
     std::vector<ObjectGuid> guids;
     guids.reserve(botSessions.size());
-    for (auto const& entry : botSessions) guids.push_back(entry.first);
+    for (auto const& entry : botSessions)
+        guids.push_back(entry.first);
     return guids;
 }
 void PlayerbotHolder::ReleaseOwnedSession(ObjectGuid guid) { botSessions.erase(guid); }
@@ -259,7 +268,8 @@ void PlayerbotHolder::UpdatePendingLogins()
             continue;
 
         auto session = itr->second.session;
-        if (GetMSTimeDiffToNow(itr->second.requestedAt) >= 120000) itr->second.failed = true;
+        if (GetMSTimeDiffToNow(itr->second.requestedAt) >= 120000)
+            itr->second.failed = true;
         if (!itr->second.failed)
             session->ProcessQueryCallbacks();  // may complete the login (entry erased) or flag it failed
 
@@ -332,7 +342,8 @@ void PlayerbotHolder::HandlePlayerBotLoginCallback(PlayerbotLoginQueryHolder con
         return;
     }
     sRandomPlayerbotMgr.OnPlayerLogin(bot);
-    auto op = std::make_unique<OnBotLoginOperation>(bot->GetGUID(), masterAccountId, identity.masterGuid, identity.masterIdentity, identity.preserveCharacterState);
+    auto op = std::make_unique<OnBotLoginOperation>(bot->GetGUID(), masterAccountId, identity.masterGuid,
+                                                    identity.masterIdentity, identity.preserveCharacterState);
     if (!PlayerbotWorldThreadProcessor::instance().QueueOperation(std::move(op)))
         PlayerbotAdmin::RequestLogout(bot->GetGUID());
 
@@ -382,7 +393,8 @@ void PlayerbotHolder::LogoutAllBots()
     for (auto const& [guid, bot] : bots)
     {
         auto* ai = sPlayerbotsMgr.GetLifecycleAI(bot);
-        if (!bot || !ai || bot->GetSession()->GetSessionOrigin() == SessionOrigin::HumanClient) continue;
+        if (!bot || !ai || bot->GetSession()->GetSessionOrigin() == SessionOrigin::HumanClient)
+            continue;
         // A human master's Player may be deleted before the queued logout starts.
         ai->SetMaster(nullptr);
         RemoveFromPlayerbotsMap(guid);
@@ -432,10 +444,7 @@ void PlayerbotMgr::CancelLogout()
     }
 }
 
-void PlayerbotHolder::LogoutPlayerBot(ObjectGuid guid)
-{
-    PlayerbotAdmin::RequestLogout(guid);
-}
+void PlayerbotHolder::LogoutPlayerBot(ObjectGuid guid) { PlayerbotAdmin::RequestLogout(guid); }
 
 void PlayerbotHolder::DisablePlayerBot(ObjectGuid guid)
 {
@@ -1097,7 +1106,8 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
     {
         if (!sPlayerbotsMgr.GetLifecycleAI(master) && PlayerbotAdmin::IsBlocked(master->GetGUID()))
         {
-            messages.push_back("SelfBot control is saving or reconciling."); return messages;
+            messages.push_back("SelfBot control is saving or reconciling.");
+            return messages;
         }
 
         if (sPlayerbotsMgr.GetLifecycleAI(master))

@@ -8,7 +8,9 @@
 #define PLAYERBOTS_PLAYERBOTAI_H
 
 #include <mutex>
-#include "PlayerbotAccess.h"
+#include <stack>
+#include <unordered_set>
+
 #include "Chat.h"
 #include "ChatFilter.h"
 #include "ChatHelper.h"
@@ -21,14 +23,13 @@
 #include "ObjectGuid.h"
 #include "PlayerbotAIBase.h"
 #include "PlayerbotAIConfig.h"
+#include "PlayerbotAccess.h"
 #include "PlayerbotSecurity.h"
 #include "PlayerbotTextMgr.h"
 #include "SpellAuras.h"
 #include "SpellHistory.h"
 #include "Util.h"
 #include "WorldPacket.h"
-#include <stack>
-#include <unordered_set>
 
 class Action;
 class AiObjectContext;
@@ -373,7 +374,11 @@ class ChatCommandHolder
 public:
     ChatCommandHolder(std::string const command, ObjectGuid owner, PlayerbotSecurityLevel requiredLevel,
                       uint32 type = CHAT_MSG_WHISPER, time_t time = 0)
-        : command(command), owner(owner), requiredLevel(requiredLevel), type(type), time(time),
+        : command(command),
+          owner(owner),
+          requiredLevel(requiredLevel),
+          type(type),
+          time(time),
           _accessIdentity(PlayerbotAccess::Capture(owner))
     {
     }

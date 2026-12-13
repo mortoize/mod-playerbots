@@ -15,10 +15,10 @@
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
-#include "PlayerbotMgr.h"
-#include "PlayerbotOperation.h"
 #include "PlayerbotAccess.h"
 #include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
+#include "PlayerbotOperation.h"
 #include "PlayerbotRepository.h"
 #include "Playerbots.h"
 #include "RandomPlayerbotFactory.h"
@@ -47,7 +47,9 @@ public:
             return false;
         }
 
-        if (!PlayerbotAccess::CanUse(bot) || !PlayerbotAccess::CanUse(target) || !PlayerbotAccess::IsCurrent(bot, m_identity)) return false;
+        if (!PlayerbotAccess::CanUse(bot) || !PlayerbotAccess::CanUse(target) ||
+            !PlayerbotAccess::IsCurrent(bot, m_identity))
+            return false;
 
         // Check if target is already in a group
         if (target->GetGroup())
@@ -480,7 +482,8 @@ public:
         if (m_masterAccountId)
         {
             Player* master = ObjectAccessor::FindConnectedPlayer(m_masterGuid);
-            if (!PlayerbotAccess::CanUse(master) || !PlayerbotAccess::IsCurrent(master, m_identity)) return false;
+            if (!PlayerbotAccess::CanUse(master) || !PlayerbotAccess::IsCurrent(master, m_identity))
+                return false;
         }
         return sRandomPlayerbotMgr.AddPlayerBot(m_botGuid, m_masterAccountId);
     }
@@ -507,8 +510,13 @@ class OnBotLoginOperation : public PlayerbotOperation
 {
 public:
     bool HandlesOwnAccess() const override { return true; }
-    OnBotLoginOperation(ObjectGuid botGuid, uint32 masterAccountId, ObjectGuid masterGuid, PlayerbotAccess::Identity identity, bool preserve)
-        : m_botGuid(botGuid), m_masterAccountId(masterAccountId), m_masterGuid(masterGuid), m_identity(identity), m_preserve(preserve)
+    OnBotLoginOperation(ObjectGuid botGuid, uint32 masterAccountId, ObjectGuid masterGuid,
+                        PlayerbotAccess::Identity identity, bool preserve)
+        : m_botGuid(botGuid),
+          m_masterAccountId(masterAccountId),
+          m_masterGuid(masterGuid),
+          m_identity(identity),
+          m_preserve(preserve)
     {
     }
 
@@ -524,8 +532,8 @@ public:
         {
             WorldSession* masterSession = sWorldSessionMgr->FindSession(m_masterAccountId);
             Player* masterPlayer = masterSession ? masterSession->GetPlayer() : nullptr;
-            if (!masterPlayer || masterPlayer->GetGUID() != m_masterGuid
-                || !PlayerbotAccess::CanUse(masterPlayer) || !PlayerbotAccess::IsCurrent(masterPlayer, m_identity))
+            if (!masterPlayer || masterPlayer->GetGUID() != m_masterGuid || !PlayerbotAccess::CanUse(masterPlayer) ||
+                !PlayerbotAccess::IsCurrent(masterPlayer, m_identity))
             {
                 PlayerbotAdmin::RequestLogout(m_botGuid);
                 return false;

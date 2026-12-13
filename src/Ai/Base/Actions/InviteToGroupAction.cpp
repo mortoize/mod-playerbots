@@ -13,13 +13,14 @@
  *   celguar <celguar@gmail.com>
  */
 
-#include "PlayerbotAccess.h"
 #include "InviteToGroupAction.h"
+
 #include "BroadcastHelper.h"
 #include "Event.h"
 #include "GuildMgr.h"
-#include "PlayerbotOperations.h"
+#include "PlayerbotAccess.h"
 #include "PlayerbotGroupAccessOperations.h"
+#include "PlayerbotOperations.h"
 #include "PlayerbotWorldThreadProcessor.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"

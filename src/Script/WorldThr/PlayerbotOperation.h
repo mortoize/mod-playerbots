@@ -7,10 +7,11 @@
 #ifndef PLAYERBOTS_PLAYERBOTOPERATION_H
 #define PLAYERBOTS_PLAYERBOTOPERATION_H
 
+#include <memory>
+
 #include "Common.h"
 #include "ObjectGuid.h"
 #include "PlayerbotAccess.h"
-#include <memory>
 
 /**
  * @brief Base class for thread-unsafe operations that must be executed in the world thread
@@ -91,7 +92,6 @@ private:
     uint64 _sessionEpoch = 0;
     uint64 _aiEpoch = 0;
     bool _captured = false;
-
 };
 
 /**

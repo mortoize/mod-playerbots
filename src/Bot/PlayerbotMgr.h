@@ -7,11 +7,12 @@
 #ifndef PLAYERBOTS_PLAYERBOTMGR_H
 #define PLAYERBOTS_PLAYERBOTMGR_H
 
+#include <memory>
+
 #include "ObjectGuid.h"
 #include "Player.h"
 #include "PlayerbotAIBase.h"
 #include "PlayerbotAccess.h"
-#include <memory>
 
 class ChatHandler;
 class PlayerbotAI;
