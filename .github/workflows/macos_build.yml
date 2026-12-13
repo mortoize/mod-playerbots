@@ -6,6 +6,9 @@ on:
     branches: [ "master", "test-staging" ]
     types: [opened, reopened, synchronize, ready_for_review]
 
+permissions:
+  contents: read
+
 concurrency:
   group: "macos-build-${{ github.event.pull_request.number }}"
   cancel-in-progress: true
@@ -25,16 +28,41 @@ jobs:
       CXXFLAGS: "-Wall -Wextra -Winit-self -Woverloaded-virtual -Werror -Wno-error=deprecated-declarations"
       MAKEFLAGS: "-k"
     steps:
+      - name: Resolve companion branches
+        id: paired
+        shell: bash
+        env:
+          COMPANION_BRANCH: ${{ github.head_ref }}
+        run: |
+          core_ref=Playerbot
+          dm_ref=main
+          if [ -n "$COMPANION_BRANCH" ]; then
+            if git ls-remote --exit-code --heads https://github.com/mortoize/azerothcore-wotlk.git "refs/heads/$COMPANION_BRANCH" >/dev/null; then
+              core_ref="$COMPANION_BRANCH"
+            fi
+            if git ls-remote --exit-code --heads https://github.com/mortoize/mod-dungeon-master.git "refs/heads/$COMPANION_BRANCH" >/dev/null; then
+              dm_ref="$COMPANION_BRANCH"
+            fi
+          fi
+          printf 'core-ref=%s\ndm-ref=%s\n' "$core_ref" "$dm_ref" >> "$GITHUB_OUTPUT"
+
       - name: Checkout AzerothCore
         uses: actions/checkout@v7
         with:
           repository: 'mortoize/azerothcore-wotlk'
-          ref: 986256d142a1a8f6a3fd99b6693a58471ba541f1
+          ref: ${{ steps.paired.outputs.core-ref }}
 
       - name: Checkout Playerbot Module
         uses: actions/checkout@v7
         with:
           path: 'modules/mod-playerbots'
+      - name: Checkout Dungeon Master Module
+        uses: actions/checkout@v7
+        with:
+          repository: mortoize/mod-dungeon-master
+          ref: ${{ steps.paired.outputs.dm-ref }}
+          path: modules/mod-dungeon-master
+
       - name: Cache
         uses: actions/cache@v6
         with:
@@ -48,4 +76,13 @@ jobs:
       - name: Configure OS
         run: source ./acore.sh install-deps
       - name: Build
-        run: source ./apps/ci/mac/ci-compile.sh
+        run: |
+          jobs="$(sysctl -n hw.ncpu)" && test "$jobs" -gt 0
+          source ./apps/ci/mac/ci-compile.sh
+
+      - name: Test
+        run: |
+          cmake -S . -B var/build/obj -DBUILD_TESTING=ON
+          jobs="$(sysctl -n hw.ncpu)" && test "$jobs" -gt 0
+          cmake --build var/build/obj --parallel "$jobs"
+          ctest --test-dir var/build/obj --output-on-failure

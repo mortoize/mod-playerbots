@@ -7,6 +7,9 @@ on:
     branches: [ "master", "test-staging" ]
     types: [opened, reopened, synchronize, ready_for_review]
 
+permissions:
+  contents: read
+
 concurrency:
   group: "windows-build-${{ github.event.pull_request.number || github.ref }}"
   cancel-in-progress: true
@@ -29,17 +32,42 @@ jobs:
       CXXFLAGS: "-WX -wd4996 -wd4244 -wd4267 -wd4305"
 
     steps:
+      - name: Resolve companion branches
+        id: paired
+        shell: bash
+        env:
+          COMPANION_BRANCH: ${{ github.head_ref }}
+        run: |
+          core_ref=Playerbot
+          dm_ref=main
+          if [ -n "$COMPANION_BRANCH" ]; then
+            if git ls-remote --exit-code --heads https://github.com/mortoize/azerothcore-wotlk.git "refs/heads/$COMPANION_BRANCH" >/dev/null; then
+              core_ref="$COMPANION_BRANCH"
+            fi
+            if git ls-remote --exit-code --heads https://github.com/mortoize/mod-dungeon-master.git "refs/heads/$COMPANION_BRANCH" >/dev/null; then
+              dm_ref="$COMPANION_BRANCH"
+            fi
+          fi
+          printf 'core-ref=%s\ndm-ref=%s\n' "$core_ref" "$dm_ref" >> "$GITHUB_OUTPUT"
+
       - name: Checkout AzerothCore
         uses: actions/checkout@v4
         with:
           repository: 'mortoize/azerothcore-wotlk'
-          ref: 986256d142a1a8f6a3fd99b6693a58471ba541f1
+          ref: ${{ steps.paired.outputs.core-ref }}
           path: a
 
       - name: Checkout Playerbot Module
         uses: actions/checkout@v4
         with:
           path: a/modules/mod-playerbots
+
+      - name: Checkout Dungeon Master Module
+        uses: actions/checkout@v4
+        with:
+          repository: mortoize/mod-dungeon-master
+          ref: ${{ steps.paired.outputs.dm-ref }}
+          path: a/modules/mod-dungeon-master
 
       - name: Move source tree to short path
         shell: powershell
@@ -113,6 +141,7 @@ jobs:
           CCOMPILERCXX="cl"
 
           CTYPE="Release"
+          CBUILD_TESTING="ON"
           CSCRIPTS="static"
           CMODULES="static"
           CTOOLS_BUILD="all"
@@ -155,6 +184,9 @@ jobs:
           rc || true
           openssl version || true
 
-          rm -rf var/build/obj
-
           ./acore.sh compiler build
+
+      - name: Test
+        shell: bash
+        working-directory: C:\ac
+        run: ctest --test-dir var/build/obj -C Release --output-on-failure
