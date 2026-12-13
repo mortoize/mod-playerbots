@@ -1146,6 +1146,11 @@ std::string Lower(std::string text)
     std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return std::tolower(c); });
     return text;
 }
+std::string SourceName(uint8 source)
+{
+    static constexpr std::array<char const*, 5> names{"unknown", "ingame", "console", "soap", "remote_access"};
+    return source < names.size() ? names[source] : names[0];
+}
 void Reply(std::shared_ptr<Operation> const& op, bool ok, std::string const& data, std::string const& code = {})
 {
     std::string const json = FeatureAccessMgr::Envelope(ok, data, code);
@@ -1170,8 +1175,10 @@ void Error(std::shared_ptr<Operation> const& op, std::string const& code)
 }
 std::string OperationJson(std::shared_ptr<Operation> const& op, std::string const& status)
 {
-    return "{\"operationId\":" + Json(op->Id) + ",\"status\":" + Json(status) + ",\"phase\":" + Json(op->Phase) +
-           ",\"guid\":" + Json(std::to_string(op->Target.Guid)) + ",\"incarnation\":" + Json(op->Target.Incarnation) +
+    return "{\"operationId\":" + Json(op->Id) + ",\"status\":" + Json(status) + ",\"action\":" + Json(op->Action) +
+           ",\"requestId\":" + Json(op->Request) + ",\"source\":" + Json(SourceName(uint8(op->Context.Source))) +
+           ",\"phase\":" + Json(op->Phase) + ",\"guid\":" + Json(std::to_string(op->Target.Guid)) +
+           ",\"incarnation\":" + Json(op->Target.Incarnation) +
            ",\"sessionEpoch\":" + Json(std::to_string(op->Target.SessionEpoch)) +
            ",\"aiEpoch\":" + Json(std::to_string(op->Target.AiEpoch)) +
            ",\"bindingRevision\":" + Json(std::to_string(op->Target.Revision)) +
@@ -1195,7 +1202,10 @@ std::string Timestamp(std::string value)
 std::string StoredOperationJson(Field* fields)
 {
     return "{\"operationId\":" + Json(fields[0].Get<std::string>()) +
-           ",\"status\":" + Json(fields[2].Get<std::string>()) + ",\"identity\":" + fields[6].Get<std::string>() +
+           ",\"status\":" + Json(fields[2].Get<std::string>()) + ",\"action\":" + Json(fields[12].Get<std::string>()) +
+           ",\"requestId\":" + Json(fields[11].Get<std::string>()) +
+           ",\"source\":" + Json(SourceName(fields[10].Get<uint8>())) +
+           ",\"payload\":" + Json(fields[1].Get<std::string>()) + ",\"identity\":" + fields[6].Get<std::string>() +
            ",\"result\":" + (fields[3].Get<std::string>().empty() ? "null" : fields[3].Get<std::string>()) +
            ",\"createdAt\":" + Json(Timestamp(fields[7].Get<std::string>())) +
            ",\"updatedAt\":" + Json(Timestamp(fields[8].Get<std::string>())) +
@@ -1596,7 +1606,9 @@ void CompleteRead(std::shared_ptr<Operation> const& op)
                                                      ",\"status\":" + Json(f[4].Get<std::string>()) +
                                                      ",\"createdAt\":" + Json(created + "Z") +
                                                      ",\"updatedAt\":" + Json(updated + "Z") +
-                                                     ",\"actor\":" + Json(f[8].Get<std::string>()) + "}");
+                                                     ",\"actor\":" + Json(f[8].Get<std::string>()) +
+                                                     ",\"requestId\":" + Json(f[9].Get<std::string>()) +
+                                                     ",\"source\":" + Json(SourceName(f[10].Get<uint8>())) + "}");
                         } while (result->NextRow());
                         if (!SnapshotCapacity(op))
                         {
