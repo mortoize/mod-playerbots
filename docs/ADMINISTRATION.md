@@ -90,7 +90,8 @@ the human remains connected.
 JSON replies use schemaVersion 1, string identifiers and UTC timestamps. Domain
 errors have `ok:false`; authentication/transport/core-parser SOAP faults retain
 native behavior. An accepted mutation has a durable operation ID; query it for
-status and audit events. Request keys bind actor + realm + request ID. Exact
+status and audit events. Operation details include authoritative `saveReceipts`
+for character/pet and AI batches (`null` means a failed read, not absence). Request keys bind actor + realm + request ID. Exact
 retries return the original operation; changed payloads return REQUEST_ID_CONFLICT.
 Changing output format does not change the domain payload.
 

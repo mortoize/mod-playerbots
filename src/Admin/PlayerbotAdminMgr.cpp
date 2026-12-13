@@ -1368,6 +1368,37 @@ void HistoryPage(std::shared_ptr<Operation> const& op, HistorySnapshot const& sn
               : text + (cursor.empty() ? "" : "next=" + cursor));
     op->Done = true;
 }
+void ReadSaveReceipts(std::shared_ptr<Operation> const& op, std::string data)
+{
+    op->Pending = true;
+    auto character = CharacterDatabase.GetPreparedStatement(CHAR_SEL_MANAGED_SAVE_RECEIPT);
+    character->SetData(0, op->Selector);
+    Store.Queries.AddCallback(CharacterDatabase.AsyncQuery(character))
+        .WithPreparedCallback(
+            [op, data](PreparedQueryResult characterResult)
+            {
+                if (op->Done)
+                    return;
+                std::string const characterAck =
+                    characterResult ? (characterResult->Fetch()[0].IsNull() ? "false" : "true") : "null";
+                auto ai = PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_SEL_ADMIN_SAVE_RECEIPT);
+                ai->SetData(0, op->Selector);
+                Store.Queries.AddCallback(PlayerbotsDatabase.AsyncQuery(ai))
+                    .WithPreparedCallback(
+                        [op, data, characterAck](PreparedQueryResult aiResult) mutable
+                        {
+                            op->Pending = false;
+                            if (op->Done || !FreshActor(op))
+                                return;
+                            std::string const aiAck =
+                                aiResult ? (aiResult->Fetch()[0].IsNull() ? "false" : "true") : "null";
+                            data.pop_back();
+                            data += ",\"saveReceipts\":{\"character\":" + characterAck + ",\"ai\":" + aiAck + "}}";
+                            Reply(op, true, data);
+                            op->Done = true;
+                        });
+            });
+}
 void ReadEvents(std::shared_ptr<Operation> const& op, std::string data)
 {
     op->Pending = true;
@@ -1415,8 +1446,7 @@ void ReadEvents(std::shared_ptr<Operation> const& op, std::string data)
                 } while (result->NextRow());
                 data.pop_back();
                 data += ",\"events\":[" + events + "],\"eventsTruncated\":" + (truncated ? "true" : "false") + "}";
-                Reply(op, true, data);
-                op->Done = true;
+                ReadSaveReceipts(op, std::move(data));
             });
 }
 void CompleteRead(std::shared_ptr<Operation> const& op)
@@ -2032,8 +2062,6 @@ void SaveSelf(std::shared_ptr<Operation> const& op, Player* human)
                 Persist(op, "interrupted", "SESSION_CHANGED");
                 return;
             }
-            if (auto* manager = sPlayerbotsMgr.GetLifecycleMgr(player))
-                manager->RemoveFromPlayerbotsMap(player->GetGUID());
             if (auto* ai = sPlayerbotsMgr.GetLifecycleAI(player))
             {
                 if (ai->GetInstanceEpoch() != op->Target.AiEpoch)
@@ -2041,6 +2069,8 @@ void SaveSelf(std::shared_ptr<Operation> const& op, Player* human)
                     Persist(op, "interrupted", "AI_REPLACED");
                     return;
                 }
+                if (auto* manager = sPlayerbotsMgr.GetLifecycleMgr(player))
+                    manager->RemoveFromPlayerbotsMap(player->GetGUID());
                 sPlayerbotsMgr.RemovePlayerBotData(player->GetGUID(), true);
                 delete ai;
             }
