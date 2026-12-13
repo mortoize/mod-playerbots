@@ -24,6 +24,7 @@ public:
     }
 
     void Save(PlayerbotAI* botAI);
+    void Save(PlayerbotAI* botAI, PlayerbotsDatabaseTransaction transaction);
     void Load(PlayerbotAI* botAI);
     void Reset(PlayerbotAI* botAI);
 

@@ -7,9 +7,12 @@
 #ifndef PLAYERBOTS_PLAYERBOTMGR_H
 #define PLAYERBOTS_PLAYERBOTMGR_H
 
+#include <memory>
+
 #include "ObjectGuid.h"
 #include "Player.h"
 #include "PlayerbotAIBase.h"
+#include "PlayerbotAccess.h"
 
 class ChatHandler;
 class PlayerbotAI;
@@ -23,7 +26,11 @@ typedef std::map<std::string, std::set<std::string> > PlayerBotErrorMap;
 struct PendingBotLogin
 {
     uint32 masterAccountId = 0;
-    WorldSession* session = nullptr;
+    std::shared_ptr<WorldSession> session;
+    ObjectGuid masterGuid;
+    PlayerbotAccess::Identity masterIdentity;
+    bool preserveCharacterState = false;
+    uint32 requestedAt = 0;
     bool failed = false;  // torn down by UpdatePendingLogins(), never inside the session's own callback
 };
 
@@ -33,7 +40,7 @@ public:
     PlayerbotHolder();
     virtual ~PlayerbotHolder(){};
 
-    void AddPlayerBot(ObjectGuid guid, uint32 masterAccountId);
+    bool AddPlayerBot(ObjectGuid guid, uint32 masterAccountId, bool preserveCharacterState = false);
     bool IsAccountLinked(uint32 accountId, uint32 masterAccountId);
     void HandlePlayerBotLoginCallback(PlayerbotLoginQueryHolder const& holder, WorldSession* botSession);
 
@@ -49,10 +56,16 @@ public:
     void UpdateSessions();
     void HandleBotPackets(WorldSession* session);
     static void UpdatePendingLogins();  // world thread, once per tick
+    static void CancelPendingLogin(ObjectGuid guid);
+    static bool HasPendingLogin(ObjectGuid guid);
+    static std::shared_ptr<WorldSession> GetOwnedSession(ObjectGuid guid);
+    static std::vector<ObjectGuid> GetOwnedSessionGuids();
+    static void ReleaseOwnedSession(ObjectGuid guid);
     static void ClearPendingLogins();   // shutdown, outside any callback
 
     void LogoutAllBots();
-    void OnBotLogin(Player* const bot);
+    void OnBotLogin(Player* const bot, bool preserveCharacterState = false);
+    void AdoptPlayerBot(Player* bot) { playerBots[bot->GetGUID()] = bot; }
 
     std::vector<std::string> HandlePlayerbotCommand(char const* args, Player* master = nullptr);
     std::string const ProcessBotCommand(std::string const cmd, ObjectGuid guid, ObjectGuid masterguid, bool admin,
@@ -70,6 +83,7 @@ protected:
     PlayerBotMap playerBots;
     static void AbandonPendingLogin(ObjectGuid guid);
     static std::unordered_map<ObjectGuid, PendingBotLogin> botLoading;
+    static std::unordered_map<ObjectGuid, std::shared_ptr<WorldSession>> botSessions;
 };
 
 class PlayerbotMgr : public PlayerbotHolder
@@ -120,6 +134,9 @@ public:
     void RemovePlayerBotData(ObjectGuid const& guid, bool is_AI);
 
     PlayerbotAI* GetPlayerbotAI(Player* player);
+    PlayerbotAI* GetLifecycleAI(Player* player);
+    PlayerbotMgr* GetLifecycleMgr(Player* player);
+    std::vector<ObjectGuid> GetLifecycleGuids() const;
     PlayerbotMgr* GetPlayerbotMgr(Player* player);
 
 private:

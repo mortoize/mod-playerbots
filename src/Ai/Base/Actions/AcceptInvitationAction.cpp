@@ -5,57 +5,24 @@
  */
 
 #include "AcceptInvitationAction.h"
+
 #include "Event.h"
 #include "ObjectAccessor.h"
 #include "PlayerbotAIConfig.h"
+#include "PlayerbotAccess.h"
+#include "PlayerbotGroupAccessOperations.h"
 #include "PlayerbotSecurity.h"
 #include "PlayerbotTextMgr.h"
+#include "PlayerbotWorldThreadProcessor.h"
 #include "Playerbots.h"
 #include "WorldPacket.h"
 
 bool AcceptInvitationAction::Execute(Event /*event*/)
 {
-    Group* grp = bot->GetGroupInvite();
-    if (!grp)
-        return false;
-    Player* inviter = ObjectAccessor::FindPlayer(grp->GetLeaderGUID());
+    Group* invitation = bot->GetGroupInvite();
+    Player* inviter = invitation ? ObjectAccessor::FindPlayer(invitation->GetLeaderGUID()) : nullptr;
     if (!inviter)
         return false;
-
-    if (!botAI->GetSecurity()->CheckLevelFor(PLAYERBOT_SECURITY_INVITE, false, inviter))
-    {
-        WorldPacket data(SMSG_GROUP_DECLINE, 10);
-        data << bot->GetName();
-        inviter->SendDirectMessage(&data);
-        bot->UninviteFromGroup();
-        return false;
-    }
-
-    if (bot->isAFK() && !IsSelfBot(bot))
-        bot->ToggleAFK();
-
-    WorldPacket p;
-    uint32 roles_mask = 0;
-    p << roles_mask;
-    bot->GetSession()->HandleGroupAcceptOpcode(p);
-
-    if (!bot->GetGroup() || !bot->GetGroup()->IsMember(inviter->GetGUID()))
-        return false;
-
-    if (sRandomPlayerbotMgr.IsRandomBot(bot))
-        botAI->SetMaster(inviter);
-    // else
-    // PlayerbotRepository::instance().Save(botAI);
-
-    botAI->ResetStrategies();
-    botAI->ChangeStrategy("+follow,-lfg,-bg", BOT_STATE_NON_COMBAT);
-    botAI->Reset();
-
-    botAI->TellMaster(PlayerbotTextMgr::instance().GetBotTextOrDefault("hello", "Hello", {}));
-
-    if (sPlayerbotAIConfig.SummonWhenGroup && bot->GetDistance(inviter) > sPlayerbotAIConfig.SightDistance)
-    {
-        Teleport(inviter, bot, true);
-    }
+    PlayerbotWorldThreadProcessor::instance().QueueOperation(std::make_unique<BotGroupAcceptOperation>(bot, inviter));
     return true;
 }

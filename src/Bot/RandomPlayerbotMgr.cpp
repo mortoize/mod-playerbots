@@ -5,7 +5,16 @@
  */
 
 #include "RandomPlayerbotMgr.h"
-#include "PlayerbotsDatabase.h"
+
+#include <algorithm>
+#include <boost/thread/thread.hpp>
+#include <cstdlib>
+#include <ctime>
+#include <iomanip>
+#include <random>
+#include <set>
+#include <utility>
+
 #include "AiFactory.h"
 #include "Battleground.h"
 #include "BattlegroundMgr.h"
@@ -30,9 +39,12 @@
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
+#include "PlayerbotAccess.h"
+#include "PlayerbotAdminMgr.h"
 #include "PlayerbotFactory.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
+#include "PlayerbotsDatabase.h"
 #include "Position.h"
 #include "RaceMgr.h"
 #include "Random.h"
@@ -44,14 +56,6 @@
 #include "Unit.h"
 #include "World.h"
 #include "WorldSessionMgr.h"
-#include <algorithm>
-#include <boost/thread/thread.hpp>
-#include <cstdlib>
-#include <ctime>
-#include <iomanip>
-#include <random>
-#include <set>
-#include <utility>
 
 struct GuidClassRaceInfo
 {
@@ -705,6 +709,8 @@ bool RandomPlayerbotMgr::IsAddClassAccount(uint32 accountId) const
 // Finally, Phase 4 is reached if and only if the value of RandomBotAccountCount is lower than it should.
 uint32 RandomPlayerbotMgr::AddRandomBots()
 {
+    if (!PlayerbotAdmin::Ready())
+        return 0;
     uint32 maxAllowedBotCount = GetEventValue(0, "bot_count");
     static time_t missingBotsTimer = 0;
 
@@ -751,6 +757,8 @@ uint32 RandomPlayerbotMgr::AddRandomBots()
                 Field* fields = result->Fetch();
                 CharacterInfo info;
                 info.guid = fields[0].Get<uint32>();
+                if (PlayerbotAdmin::IsHeld(ObjectGuid::Create<HighGuid::Player>(info.guid)))
+                    continue;
                 info.rRace = fields[3].Get<uint8>();
                 info.rClass = fields[4].Get<uint8>();
                 info.accountId = accountId;
@@ -1559,6 +1567,20 @@ void RandomPlayerbotMgr::ScheduleChangeStrategy(uint32 bot, uint32 time)
 bool RandomPlayerbotMgr::ProcessBot(uint32 bot)
 {
     ObjectGuid botGUID = ObjectGuid::Create<HighGuid::Player>(bot);
+    if (!PlayerbotAdmin::Ready())
+        return false;
+    if (!IsRandomBot(bot))
+    {
+        currentBots.erase(bot);
+        return false;
+    }
+    if (PlayerbotAdmin::IsHeld(botGUID))
+    {
+        currentBots.erase(bot);
+        return false;
+    }
+    if (PlayerbotAdmin::IsBlocked(botGUID))
+        return false;
     Player* player = GetPlayerBot(botGUID);
     PlayerbotAI* botAI = player ? GET_PLAYERBOT_AI(player) : nullptr;
 
@@ -1586,7 +1608,8 @@ bool RandomPlayerbotMgr::ProcessBot(uint32 bot)
     uint32 randomTime;
     if (!player)
     {
-        AddPlayerBot(botGUID, 0);
+        if (!AddPlayerBot(botGUID, 0))
+            return false;
         randomTime = urand(1, 2);
 
         uint32 randomBotUpdateInterval = _isBotInitializing ? 1 : sPlayerbotAIConfig.RandomBotUpdateInterval;
@@ -1654,6 +1677,8 @@ bool RandomPlayerbotMgr::ProcessBot(uint32 bot)
 
 bool RandomPlayerbotMgr::ProcessBot(Player* bot)
 {
+    if (!bot || !PlayerbotAdmin::Ready() || PlayerbotAdmin::IsBlocked(bot->GetGUID()))
+        return false;
 
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
     if (!botAI)
@@ -2541,6 +2566,8 @@ bool RandomPlayerbotMgr::IsAddclassBot(ObjectGuid::LowType bot)
 
 void RandomPlayerbotMgr::GetBots()
 {
+    if (!PlayerbotAdmin::Ready())
+        return;
     if (!currentBots.empty())
         return;
 
@@ -2555,7 +2582,8 @@ void RandomPlayerbotMgr::GetBots()
         {
             Field* fields = result->Fetch();
             uint32 bot = fields[0].Get<uint32>();
-            if (GetEventValue(bot, "add"))
+            if (IsRandomBot(bot) && GetEventValue(bot, "add") &&
+                !PlayerbotAdmin::IsHeld(ObjectGuid::Create<HighGuid::Player>(bot)))
                 currentBots.insert(bot);
 
             if (currentBots.size() >= maxAllowedBotCount)
@@ -2946,6 +2974,12 @@ void RandomPlayerbotMgr::OnBotLoginInternal(Player* const bot)
 
 void RandomPlayerbotMgr::OnPlayerLogin(Player* player)
 {
+    // Explicit GM logins can select a pool member that the autonomous scheduler has not selected.
+    if (player->GetSession()->GetSessionOrigin() == SessionOrigin::Headless &&
+        sPlayerbotAIConfig.IsInRandomAccountList(player->GetSession()->GetAccountId()) &&
+        PlayerbotAdmin::ValidateLoadedIdentity(player) && currentBots.insert(player->GetGUID().GetCounter()).second)
+        SetEventValue(player->GetGUID().GetCounter(), "add", 1, YEAR);
+
     uint32 botsNearby = 0;
 
     for (PlayerBotMap::const_iterator it = GetPlayerBotsBegin(); it != GetPlayerBotsEnd(); ++it)
@@ -2968,7 +3002,8 @@ void RandomPlayerbotMgr::OnPlayerLogin(Player* player)
         {
             Player* member = gref->GetSource();
             PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
-            if (botAI && member == player && (!botAI->GetMaster() || GET_PLAYERBOT_AI(botAI->GetMaster())))
+            if (botAI && member == player && PlayerbotAccess::CanUse(player) &&
+                (!botAI->GetMaster() || GET_PLAYERBOT_AI(botAI->GetMaster())))
             {
                 if (!bot->InBattleground())
                 {

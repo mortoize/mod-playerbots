@@ -7,6 +7,10 @@
 #ifndef PLAYERBOTS_PLAYERBOTAI_H
 #define PLAYERBOTS_PLAYERBOTAI_H
 
+#include <mutex>
+#include <stack>
+#include <unordered_set>
+
 #include "Chat.h"
 #include "ChatFilter.h"
 #include "ChatHelper.h"
@@ -19,14 +23,13 @@
 #include "ObjectGuid.h"
 #include "PlayerbotAIBase.h"
 #include "PlayerbotAIConfig.h"
+#include "PlayerbotAccess.h"
 #include "PlayerbotSecurity.h"
 #include "PlayerbotTextMgr.h"
 #include "SpellAuras.h"
 #include "SpellHistory.h"
 #include "Util.h"
 #include "WorldPacket.h"
-#include <stack>
-#include <unordered_set>
 
 class Action;
 class AiObjectContext;
@@ -358,10 +361,12 @@ public:
     void AddHandler(uint16 opcode, std::string const handler);
     void Handle(ExternalEventHelper& helper);
     void AddPacket(WorldPacket const& packet);
+    void Clear();
 
 private:
     std::map<uint16, std::string> handlers;
     std::stack<WorldPacket> queue;
+    std::mutex _queueMutex;
 };
 
 class ChatCommandHolder
@@ -369,7 +374,12 @@ class ChatCommandHolder
 public:
     ChatCommandHolder(std::string const command, ObjectGuid owner, PlayerbotSecurityLevel requiredLevel,
                       uint32 type = CHAT_MSG_WHISPER, time_t time = 0)
-        : command(command), owner(owner), requiredLevel(requiredLevel), type(type), time(time)
+        : command(command),
+          owner(owner),
+          requiredLevel(requiredLevel),
+          type(type),
+          time(time),
+          _accessIdentity(PlayerbotAccess::Capture(owner))
     {
     }
     ChatCommandHolder(ChatCommandHolder const& other)
@@ -386,6 +396,7 @@ public:
     PlayerbotSecurityLevel GetRequiredLevel() { return requiredLevel; }
     uint32& GetType() { return type; }
     time_t& GetTime() { return time; }
+    PlayerbotAccess::Identity GetAccessIdentity() const { return _accessIdentity; }
 
 private:
     std::string const command;
@@ -393,6 +404,7 @@ private:
     PlayerbotSecurityLevel requiredLevel;  // what the sender needed when the command was accepted
     uint32 type;
     time_t time;
+    PlayerbotAccess::Identity _accessIdentity;
 };
 
 class PlayerbotAI : public PlayerbotAIBase
@@ -437,6 +449,7 @@ public:
     bool ContainsStrategy(StrategyType type);
     bool HasStrategy(std::string const name, BotState type);
     BotState GetState() { return currentState; };
+    uint64 GetInstanceEpoch() const { return _instanceEpoch; }
     void ResetStrategies(bool load = false);
     void ReInitCurrentEngine();
     void Reset(bool full = false);
@@ -593,7 +606,7 @@ public:
     BotCheatMask GetCheat() { return cheatMask; }
     void SetCheat(BotCheatMask mask) { cheatMask = mask; }
 
-    void SetMaster(Player* newMaster) { master = newMaster; }
+    void SetMaster(Player* newMaster);
     AiObjectContext* GetAiObjectContext() { return aiObjectContext; }
     ChatHelper* GetChatHelper() { return &chatHelper; }
     bool IsOpposing(Player* player);
@@ -678,9 +691,12 @@ protected:
     AiObjectContext* aiObjectContext;
     Engine* currentEngine;
     Engine* engines[BOT_STATE_MAX];
+    static uint64 NextInstanceEpoch();
+    uint64 const _instanceEpoch = NextInstanceEpoch();
     BotState currentState;
     ChatHelper chatHelper;
     std::list<ChatCommandHolder> chatCommands;
+    PlayerbotAccess::Identity _masterInputIdentity;
     std::list<ChatQueuedReply> chatReplies;
     PacketHandlingHelper botOutgoingPacketHandlers;
     PacketHandlingHelper masterIncomingPacketHandlers;

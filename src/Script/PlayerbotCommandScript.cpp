@@ -7,9 +7,12 @@
 #include "BattleGroundTactics.h"
 #include "Chat.h"
 #include "ChatCommandTags.h"
+#include "FeatureAccessMgr.h"
 #include "GuildTaskMgr.h"
 #include "PerfMonitor.h"
 #include "PlayerbotAI.h"
+#include "PlayerbotAccess.h"
+#include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
 #include "RandomPlayerbotMgr.h"
 #include "ScriptMgr.h"
@@ -35,6 +38,8 @@ public:
         };
 
         static ChatCommandTable playerbotsCommandTable = {
+            {"admin", HandleAdminCommand, SEC_GAMEMASTER, Console::Yes},
+            {"access", HandleAccessCommand, SEC_PLAYER, Console::Yes},
             {"bot", HandlePlayerbotCommand, SEC_PLAYER, Console::No},
             {"exec", HandleExecCommand, SEC_GAMEMASTER, Console::Yes},
             {"inspect", HandleInspectCommand, SEC_GAMEMASTER, Console::Yes},
@@ -50,6 +55,16 @@ public:
         };
 
         return commandTable;
+    }
+
+    static bool HandleAdminCommand(ChatHandler* handler, char const* args)
+    {
+        return PlayerbotAdmin::HandleCommand(handler, args);
+    }
+
+    static bool HandleAccessCommand(ChatHandler* handler, char const* args)
+    {
+        return FeatureAccessMgr::Instance().HandleCommand(handler, PlayerbotAccess::Permission, args);
     }
 
     static bool HandlePlayerbotCommand(ChatHandler* handler, char const* args)
@@ -160,6 +175,12 @@ public:
 
     static bool HandleSetSecurityKeyCommand(ChatHandler* handler, char const* args)
     {
+        if (!PlayerbotAccess::CanUse(handler->GetPlayer()))
+        {
+            handler->SendErrorMessage("Playerbots access is required.");
+            return false;
+        }
+
         if (!args || !*args)
         {
             handler->PSendSysMessage("Usage: .playerbots account setKey <securityKey>");
@@ -184,6 +205,12 @@ public:
 
     static bool HandleLinkAccountCommand(ChatHandler* handler, char const* args)
     {
+        if (!PlayerbotAccess::CanUse(handler->GetPlayer()))
+        {
+            handler->SendErrorMessage("Playerbots access is required.");
+            return false;
+        }
+
         if (!args || !*args)
             return false;
 

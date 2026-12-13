@@ -15,6 +15,81 @@ void PlayerbotsDatabaseConnection::DoPrepareStatements()
     if (!m_reconnecting)
         m_stmts.resize(MAX_PLAYERBOTS_STATEMENTS);
 
+    PrepareStatement(PLAYERBOTS_UPD_ADMIN_RECOVERY,
+                     "UPDATE playerbots_admin_operations SET "
+                     "state='interrupted',result='{\"needsAttention\":true,\"reason\":\"restart: inspect receipts and "
+                     "current identity; no gameplay replayed\"}',updated_at=UTC_TIMESTAMP() WHERE realm_id=? AND state "
+                     "IN ('queued','running')",
+                     CONNECTION_ASYNC);
+    PrepareStatement(
+        PLAYERBOTS_SEL_ADMIN_ACCOUNTS,
+        "SELECT t.account_id,t.account_type FROM (SELECT 1) anchor LEFT JOIN playerbots_account_type t ON 1=1",
+        CONNECTION_ASYNC);
+    PrepareStatement(PLAYERBOTS_SEL_ADMIN_REGISTRY,
+                     "SELECT r.guid,r.account_id,r.incarnation,r.kind,r.revision FROM (SELECT 1) anchor LEFT JOIN "
+                     "playerbots_admin_registry r ON r.realm_id=?",
+                     CONNECTION_ASYNC);
+    PrepareStatement(PLAYERBOTS_SEL_ADMIN_CONTROL,
+                     "SELECT c.guid,c.incarnation,c.held,c.revision FROM (SELECT 1) anchor LEFT JOIN "
+                     "playerbots_admin_control c ON c.realm_id=? FOR UPDATE",
+                     CONNECTION_ASYNC);
+    PrepareStatement(PLAYERBOTS_UPS_ADMIN_REGISTRY,
+                     "INSERT INTO playerbots_admin_registry "
+                     "(realm_id,guid,account_id,incarnation,kind,revision,first_seen,last_seen) VALUES "
+                     "(?,?,?,?,?,1,UTC_TIMESTAMP(),UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE "
+                     "revision=revision+(account_id<>VALUES(account_id)),account_id=VALUES(account_id),kind=VALUES("
+                     "kind),last_seen=UTC_TIMESTAMP()",
+                     CONNECTION_ASYNC);
+    PrepareStatement(
+        PLAYERBOTS_UPS_ADMIN_CONTROL,
+        "INSERT INTO playerbots_admin_control (realm_id,guid,incarnation,held,reason,actor,revision,updated_at) VALUES "
+        "(?,?,?,?,?,?,1,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE "
+        "held=VALUES(held),reason=VALUES(reason),actor=VALUES(actor),revision=revision+1,updated_at=UTC_TIMESTAMP()",
+        CONNECTION_ASYNC);
+    PrepareStatement(PLAYERBOTS_SEL_ADMIN_OPERATION_REQUEST,
+                     "SELECT o.operation_id,o.payload,o.state,o.result,o.guid,o.incarnation,o.fence,CAST(o.created_at "
+                     "AS CHAR),CAST(o.updated_at AS CHAR),o.actor,o.source,o.request_id,o.action FROM (SELECT 1) "
+                     "anchor LEFT JOIN playerbots_admin_operations o ON o.realm_id=? AND o.actor=? AND o.request_id=?",
+                     CONNECTION_ASYNC);
+    PrepareStatement(PLAYERBOTS_SEL_ADMIN_OPERATION_ID,
+                     "SELECT o.operation_id,o.payload,o.state,o.result,o.guid,o.incarnation,o.fence,CAST(o.created_at "
+                     "AS CHAR),CAST(o.updated_at AS CHAR),o.actor,o.source,o.request_id,o.action FROM (SELECT 1) "
+                     "anchor LEFT JOIN playerbots_admin_operations o ON o.realm_id=? AND o.operation_id=?",
+                     CONNECTION_ASYNC);
+    PrepareStatement(PLAYERBOTS_SEL_ADMIN_EVENTS,
+                     "SELECT e.event_id,e.state,e.result,CAST(e.created_at AS CHAR) FROM (SELECT 1) anchor LEFT JOIN "
+                     "playerbots_admin_operation_events e ON e.operation_id=? ORDER BY e.event_id DESC LIMIT 101",
+                     CONNECTION_ASYNC);
+    PrepareStatement(PLAYERBOTS_SEL_ADMIN_HISTORY,
+                     "SELECT o.operation_id,o.action,o.guid,o.incarnation,o.state,o.result,CAST(o.created_at AS "
+                     "CHAR),CAST(o.updated_at AS CHAR),o.actor,o.request_id,o.source FROM (SELECT 1) anchor LEFT JOIN "
+                     "playerbots_admin_operations o ON o.realm_id=? AND (?=0 OR o.guid=?) AND o.operation_id>? ORDER "
+                     "BY o.created_at,o.operation_id LIMIT 10001",
+                     CONNECTION_ASYNC);
+    PrepareStatement(
+        PLAYERBOTS_INS_ADMIN_OPERATION,
+        "INSERT INTO playerbots_admin_operations "
+        "(operation_id,realm_id,actor,source,request_id,action,guid,incarnation,payload,fence,state,result,created_at,"
+        "updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,'queued','',UTC_TIMESTAMP(),UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE "
+        "operation_id=operation_id",
+        CONNECTION_ASYNC);
+    PrepareStatement(PLAYERBOTS_UPD_ADMIN_PROGRESS,
+                     "UPDATE playerbots_admin_operations SET result=?,updated_at=UTC_TIMESTAMP() WHERE operation_id=? "
+                     "AND state='running'",
+                     CONNECTION_ASYNC);
+    PrepareStatement(
+        PLAYERBOTS_UPD_ADMIN_OPERATION,
+        "UPDATE playerbots_admin_operations SET state=?,result=?,updated_at=UTC_TIMESTAMP() WHERE operation_id=?",
+        CONNECTION_ASYNC);
+    PrepareStatement(PLAYERBOTS_INS_ADMIN_SAVE_RECEIPT,
+                     "INSERT INTO playerbots_admin_save_receipts (save_token,operation_id,guid,incarnation,saved_at) "
+                     "VALUES (?,?,?,?,UTC_TIMESTAMP())",
+                     CONNECTION_ASYNC);
+    PrepareStatement(
+        PLAYERBOTS_SEL_ADMIN_SAVE_RECEIPT,
+        "SELECT r.save_token FROM (SELECT 1) anchor LEFT JOIN playerbots_admin_save_receipts r ON r.save_token=?",
+        CONNECTION_ASYNC);
+
     PrepareStatement(PLAYERBOTS_SEL_CUSTOM_STRATEGY_BY_OWNER, "SELECT DISTINCT name FROM playerbots_custom_strategy WHERE owner = ?", CONNECTION_SYNCH);
     PrepareStatement(PLAYERBOTS_SEL_CUSTOM_STRATEGY_BY_OWNER_AND_NAME, "SELECT idx, action_line FROM playerbots_custom_strategy WHERE owner = ? AND name = ? ORDER BY idx", CONNECTION_SYNCH);
     PrepareStatement(PLAYERBOTS_SEL_CUSTOM_STRATEGY_BY_OWNER_AND_NAME_AND_IDX, "SELECT action_line FROM playerbots_custom_strategy WHERE owner = ? AND name = ? AND idx = ?", CONNECTION_SYNCH);
@@ -23,8 +98,9 @@ void PlayerbotsDatabaseConnection::DoPrepareStatements()
     PrepareStatement(PLAYERBOTS_INS_CUSTOM_STRATEGY, "INSERT INTO playerbots_custom_strategy (name, owner, idx, action_line) VALUES (?, ?, ?, ?)", CONNECTION_SYNCH);
 
     PrepareStatement(PLAYERBOTS_SEL_DB_STORE, "SELECT `key`,`value` FROM `playerbots_db_store` WHERE `guid` = ?", CONNECTION_SYNCH);
-    PrepareStatement(PLAYERBOTS_DEL_DB_STORE, "DELETE FROM `playerbots_db_store` WHERE `guid` = ?", CONNECTION_SYNCH);
-    PrepareStatement(PLAYERBOTS_INS_DB_STORE, "INSERT INTO `playerbots_db_store` (`guid`, `key`, `value`) VALUES (?, ?, ?)", CONNECTION_SYNCH);
+    PrepareStatement(PLAYERBOTS_DEL_DB_STORE, "DELETE FROM `playerbots_db_store` WHERE `guid` = ?", CONNECTION_BOTH);
+    PrepareStatement(PLAYERBOTS_INS_DB_STORE,
+                     "INSERT INTO `playerbots_db_store` (`guid`, `key`, `value`) VALUES (?, ?, ?)", CONNECTION_BOTH);
 
     PrepareStatement(PLAYERBOTS_SEL_ENCHANTS, "SELECT class, spec, spellid, slotid FROM playerbots_enchants", CONNECTION_SYNCH);
 

@@ -14,9 +14,12 @@
  */
 
 #include "InviteToGroupAction.h"
+
 #include "BroadcastHelper.h"
 #include "Event.h"
 #include "GuildMgr.h"
+#include "PlayerbotAccess.h"
+#include "PlayerbotGroupAccessOperations.h"
 #include "PlayerbotOperations.h"
 #include "PlayerbotWorldThreadProcessor.h"
 #include "Playerbots.h"
@@ -25,6 +28,9 @@
 bool InviteToGroupAction::Invite(Player* inviter, Player* player)
 {
     if (!player)
+        return false;
+
+    if (!PlayerbotAccess::CanUse(inviter) || !PlayerbotAccess::CanUse(player))
         return false;
 
     if (inviter == player)
@@ -43,11 +49,7 @@ bool InviteToGroupAction::Invite(Player* inviter, Player* player)
             }
     }
 
-    WorldPacket p;
-    uint32 roles_mask = 0;
-    p << player->GetName();
-    p << roles_mask;
-    inviter->GetSession()->HandleGroupInviteOpcode(p);
+    PlayerbotWorldThreadProcessor::instance().QueueOperation(std::make_unique<BotGroupOfferOperation>(inviter, player));
 
     return true;
 }

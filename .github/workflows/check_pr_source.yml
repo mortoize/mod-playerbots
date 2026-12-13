@@ -10,7 +10,7 @@ on:
 jobs:
   require-test-staging:
     runs-on: ubuntu-22.04
-    if: github.event.pull_request.base.ref == 'master'
+    if: github.repository == 'mod-playerbots/mod-playerbots' && github.event.pull_request.base.ref == 'master'
     steps:
       - name: Ensure PR source is test-staging
         run: |

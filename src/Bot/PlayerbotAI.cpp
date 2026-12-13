@@ -5,7 +5,16 @@
  */
 
 #include "PlayerbotAI.h"
-#include "PublicEncounterHazards.h"
+
+#include <algorithm>
+#include <atomic>
+#include <cfloat>
+#include <cmath>
+#include <map>
+#include <mutex>
+#include <sstream>
+#include <string>
+
 #include "AiFactory.h"
 #include "BudgetValues.h"
 #include "ChannelMgr.h"
@@ -36,11 +45,14 @@
 #include "PerfMonitor.h"
 #include "Player.h"
 #include "PlayerbotAIConfig.h"
+#include "PlayerbotAccess.h"
+#include "PlayerbotAdminMgr.h"
 #include "PlayerbotGuildMgr.h"
 #include "PlayerbotMgr.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "PositionValue.h"
+#include "PublicEncounterHazards.h"
 #include "RBAC.h"
 #include "RaceMgr.h"
 #include "RandomPlayerbotMgr.h"
@@ -58,13 +70,6 @@
 #include "UpdateTime.h"
 #include "Vehicle.h"
 #include "WsgRouteState.h"
-#include <algorithm>
-#include <cfloat>
-#include <cmath>
-#include <map>
-#include <mutex>
-#include <sstream>
-#include <string>
 
 namespace
 {
@@ -103,24 +108,42 @@ void PacketHandlingHelper::AddHandler(uint16 opcode, std::string const handler) 
 
 void PacketHandlingHelper::Handle(ExternalEventHelper& helper)
 {
-    while (!queue.empty())
+    std::stack<WorldPacket> pending;
     {
-        WorldPacket packet = queue.top();
-        queue.pop(); // remove first so handling can't modify the queue while we're using it
-
+        std::lock_guard<std::mutex> lock(_queueMutex);
+        pending.swap(queue);
+    }
+    while (!pending.empty())
+    {
+        WorldPacket packet = pending.top();
+        pending.pop();
         helper.HandlePacket(handlers, packet);
     }
+}
+
+void PacketHandlingHelper::Clear()
+{
+    std::lock_guard<std::mutex> lock(_queueMutex);
+    std::stack<WorldPacket> empty;
+    empty.swap(queue);
 }
 
 void PacketHandlingHelper::AddPacket(WorldPacket const& packet)
 {
     if (packet.empty())
         return;
-    // assert(handlers);
-    // assert(packet);
-    // assert(packet.GetOpcode());
+
     if (handlers.find(packet.GetOpcode()) != handlers.end())
+    {
+        std::lock_guard<std::mutex> lock(_queueMutex);
         queue.push(WorldPacket(packet));
+    }
+}
+
+uint64 PlayerbotAI::NextInstanceEpoch()
+{
+    static std::atomic<uint64> next{1};
+    return next.fetch_add(1, std::memory_order_relaxed);
 }
 
 PlayerbotAI::PlayerbotAI()
@@ -258,6 +281,17 @@ PlayerbotAI::~PlayerbotAI()
 
 void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
 {
+    if (bot && PlayerbotAdmin::IsSaving(bot->GetGUID()))
+        return;
+
+    if (bot && PlayerbotAdmin::IsBlocked(bot->GetGUID()))
+    {
+        masterIncomingPacketHandlers.Clear();
+        masterOutgoingPacketHandlers.Clear();
+        if (!bot->IsInCombat())
+            return;
+    }
+
     // Handle the AI check delay
     if (nextAICheckDelay > elapsed)
         nextAICheckDelay -= elapsed;
@@ -267,6 +301,9 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
     // Early return if bot is in invalid state
     if (!bot || !bot->GetSession() || !bot->IsInWorld() || bot->IsBeingTeleported() ||
         bot->GetSession()->IsLoggingOut() || bot->IsDuringRemoveFromWorld())
+        return;
+
+    if (master && !bot->IsInCombat() && PlayerbotAccess::GetState(master) != PlayerbotAccess::State::Allowed)
         return;
 
     // Bots send no movement opcodes, so m_lastFallZ stays frozen and Player::IsFalling() (a Z test
@@ -644,8 +681,22 @@ void PlayerbotAI::UpdateAIInternal([[maybe_unused]] uint32 elapsed, bool minimal
     }
 
     botOutgoingPacketHandlers.Handle(helper);
-    masterIncomingPacketHandlers.Handle(helper);
-    masterOutgoingPacketHandlers.Handle(helper);
+    Player* controller = GetMaster();
+    PlayerbotAccess::Identity identity =
+        controller ? PlayerbotAccess::Capture(controller->GetGUID()) : PlayerbotAccess::Identity{};
+    bool allowed = controller && PlayerbotAccess::CanUse(controller);
+    if (!allowed || identity.Generation != _masterInputIdentity.Generation ||
+        identity.SessionEpoch != _masterInputIdentity.SessionEpoch)
+    {
+        masterIncomingPacketHandlers.Clear();
+        masterOutgoingPacketHandlers.Clear();
+    }
+    _masterInputIdentity = identity;
+    if (allowed)
+    {
+        masterIncomingPacketHandlers.Handle(helper);
+        masterOutgoingPacketHandlers.Handle(helper);
+    }
 
     DoNextAction(minimal);
 
@@ -668,7 +719,9 @@ void PlayerbotAI::HandleCommands()
 
         // The sender may have logged out or lost permission while the command waited; drop it silently.
         Player* owner = ObjectAccessor::FindPlayer(it->GetOwnerGuid());
-        if (!owner || !GetSecurity()->CheckLevelFor(it->GetRequiredLevel(), true, owner))
+        if (!owner || !PlayerbotAccess::AllowCommand(owner, bot, it->GetCommand()) ||
+            !PlayerbotAccess::IsCurrent(owner, it->GetAccessIdentity()) ||
+            !GetSecurity()->CheckLevelFor(it->GetRequiredLevel(), true, owner))
         {
             it = chatCommands.erase(it);
             continue;
@@ -695,6 +748,9 @@ void PlayerbotAI::HandleCommands()
 std::map<std::string, ChatMsg> chatMap;
 void PlayerbotAI::HandleCommand(uint32 type, std::string const& text, Player& fromPlayer, const uint32 lang)
 {
+    if (!PlayerbotAccess::AllowCommand(&fromPlayer, bot, text))
+        return;
+
     if (!bot)
         return;
 
@@ -1054,6 +1110,9 @@ bool PlayerbotAI::IsAllowedCommand(std::string const text)
 
 void PlayerbotAI::HandleCommand(uint32 type, std::string const text, Player* fromPlayer)
 {
+    if (!PlayerbotAccess::AllowCommand(fromPlayer, bot, text))
+        return;
+
     if (!GetSecurity()->CheckLevelFor(PLAYERBOT_SECURITY_INVITE, type != CHAT_MSG_WHISPER, fromPlayer))
         return;
 
@@ -4641,14 +4700,15 @@ Player* PlayerbotAI::FindNewMaster()
 
     Player* groupLeader = GetGroupLeader();
     PlayerbotAI* leaderBotAI = GET_PLAYERBOT_AI(groupLeader);
-    if (!leaderBotAI || IsSelfBot(groupLeader))
+    if ((!leaderBotAI || IsSelfBot(groupLeader)) && PlayerbotAccess::CanUse(groupLeader))
         return groupLeader;
 
     // Find the real player in group
     for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
     {
         Player* member = gref->GetSource();
-        if (!member || member == bot || !member->IsInWorld() || !member->IsInSameRaidWith(bot))
+        if (!member || member == bot || !member->IsInWorld() || !member->IsInSameRaidWith(bot) ||
+            !PlayerbotAccess::CanUse(member))
             continue;
 
         PlayerbotAI* memberBotAI = GET_PLAYERBOT_AI(member);
@@ -7229,4 +7289,10 @@ void PlayerbotAI::EvaluateHealerDpsStrategy()
         ChangeStrategy("-healer dps", BOT_STATE_COMBAT);
     else
         ChangeStrategy("+healer dps", BOT_STATE_COMBAT);
+}
+
+void PlayerbotAI::SetMaster(Player* newMaster)
+{
+    if (!newMaster || (PlayerbotAccess::CanUse(newMaster) && !PlayerbotAdmin::IsBlocked(bot->GetGUID())))
+        master = newMaster;
 }
