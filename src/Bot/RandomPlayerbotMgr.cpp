@@ -2956,6 +2956,12 @@ void RandomPlayerbotMgr::OnBotLoginInternal(Player* const bot)
 
 void RandomPlayerbotMgr::OnPlayerLogin(Player* player)
 {
+    // Explicit GM logins can select a pool member that the autonomous scheduler has not selected.
+    if (player->GetSession()->GetSessionOrigin() == SessionOrigin::Headless &&
+        sPlayerbotAIConfig.IsInRandomAccountList(player->GetSession()->GetAccountId()) &&
+        PlayerbotAdmin::ValidateLoadedIdentity(player) && currentBots.insert(player->GetGUID().GetCounter()).second)
+        SetEventValue(player->GetGUID().GetCounter(), "add", 1, YEAR);
+
     uint32 botsNearby = 0;
 
     for (PlayerBotMap::const_iterator it = GetPlayerBotsBegin(); it != GetPlayerBotsEnd(); ++it)

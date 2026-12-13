@@ -112,7 +112,9 @@ bool PlayerbotHolder::AddPlayerBot(ObjectGuid playerGuid, uint32 masterAccountId
         return false;
 
     bool isRndbot = !masterAccountId;
-    if (isRndbot && !sRandomPlayerbotMgr.IsRandomBot(playerGuid.GetCounter())) return false;
+    if (isRndbot && !sPlayerbotAIConfig.IsInRandomAccountList(accountId))
+        return false;
+    bool const managedAdmission = PlayerbotAdmin::HasLoginAdmission(playerGuid, masterAccountId);
     bool sameAccount = sPlayerbotAIConfig.AllowAccountBots && accountId == masterAccountId;
     Guild* guild = masterPlayer ? sGuildMgr->GetGuildById(masterPlayer->GetGuildId()) : nullptr;
     bool sameGuild = sPlayerbotAIConfig.AllowGuildBots && guild && guild->GetMember(playerGuid);
@@ -123,7 +125,7 @@ bool PlayerbotHolder::AddPlayerBot(ObjectGuid playerGuid, uint32 masterAccountId
     std::ostringstream out;
     std::string botName;
     sCharacterCache->GetCharacterNameByGuid(playerGuid, botName);
-    if (!isRndbot && !sameAccount && !sameGuild && !addClassBot && !linkedAccount)
+    if (!isRndbot && !sameAccount && !sameGuild && !addClassBot && !linkedAccount && !managedAdmission)
     {
         allowed = false;
         out << "Failure: You are not allowed to control bot " << botName.c_str();

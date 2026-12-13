@@ -2319,6 +2319,17 @@ void Apply(std::shared_ptr<Operation> const& op)
 }
 }  // namespace
 
+bool HasLoginAdmission(ObjectGuid guid, uint32 masterAccount)
+{
+    return std::any_of(Store.Operations.begin(), Store.Operations.end(),
+                       [guid, masterAccount](auto const& op)
+                       {
+                           return op->Action == "login" && op->Accepted && op->Issued && !op->Done && !op->TimedOut &&
+                                  op->Phase == "apply" && op->Status == "running" &&
+                                  op->Target.Guid == guid.GetCounter() && op->Master.Account == masterAccount &&
+                                  op->Context.CanUse(SEC_GAMEMASTER);
+                       });
+}
 bool HandleCommand(ChatHandler* handler, char const* args)
 {
     auto op = std::make_shared<Operation>();

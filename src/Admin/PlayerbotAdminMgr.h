@@ -21,6 +21,8 @@ void Update(uint32 diff);
 void Shutdown();
 bool Ready();
 bool LoginAllowed(ObjectGuid guid);
+// World-thread native bridge: only an accepted, currently applying GM login grants this admission.
+bool HasLoginAdmission(ObjectGuid guid, uint32 masterAccount);
 bool ValidateLoadedIdentity(Player* bot);
 std::string GetCharacterIdentity(Player* player);
 bool IsSaving(ObjectGuid guid);
