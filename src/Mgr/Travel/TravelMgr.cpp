@@ -5,6 +5,10 @@
  */
 
 #include "TravelMgr.h"
+
+#include <iomanip>
+#include <numeric>
+
 #include "AreaDefines.h"
 #include "CellImpl.h"
 #include "ChatHelper.h"
@@ -26,9 +30,6 @@
 #include "TravelNode.h"
 #include "VMapFactory.h"
 #include "VMapMgr2.h"
-
-#include <iomanip>
-#include <numeric>
 
 // Navigation data
 
@@ -4737,9 +4738,10 @@ void TravelMgr::PrepareDestinationCache()
         ++processed;
         if (GetMSTimeDiffToNow(lastProgress) >= progressIntervalMs)
         {
-            LOG_INFO("playerbots", "Destination cache: {}/{} creature spawns scanned in {} ms; "
-                "map data loading may require disk I/O",
-                processed, creatures.size(), GetMSTimeDiffToNow(started));
+            LOG_INFO("playerbots",
+                     "Destination cache: {}/{} creature spawns scanned in {} ms; "
+                     "map data loading may require disk I/O",
+                     processed, creatures.size(), GetMSTimeDiffToNow(started));
             lastProgress = getMSTime();
         }
         CreatureTemplate const* creatureTemplate = sObjectMgr->GetCreatureTemplate(creatureData.id);
@@ -4902,8 +4904,8 @@ void TravelMgr::PrepareDestinationCache()
         }
     }
 
-    LOG_INFO("playerbots", "Destination cache terrain scan complete: {} spawns in {} ms",
-        processed, GetMSTimeDiffToNow(started));
+    LOG_INFO("playerbots", "Destination cache terrain scan complete: {} spawns in {} ms", processed,
+             GetMSTimeDiffToNow(started));
 
     // Process temporary caches
     for (auto const& [gridTuple, creatureDataList] : tempLocsCache)
