@@ -5,7 +5,10 @@
  */
 
 #include "TravelMgr.h"
-#include "QuestLevelRules.h"
+
+#include <iomanip>
+#include <numeric>
+
 #include "AreaDefines.h"
 #include "CellImpl.h"
 #include "ChatHelper.h"
@@ -19,14 +22,14 @@
 #include "ObjectAccessor.h"
 #include "PathGenerator.h"
 #include "Playerbots.h"
+#include "QuestLevelRules.h"
 #include "RaceMgr.h"
 #include "Talentspec.h"
+#include "Timer.h"
 #include "TransportMgr.h"
 #include "TravelNode.h"
 #include "VMapFactory.h"
 #include "VMapMgr2.h"
-#include <iomanip>
-#include <numeric>
 
 // Navigation data
 
@@ -4725,8 +4728,22 @@ void TravelMgr::PrepareDestinationCache()
     // Temporary map to group creatures by entry and area
     std::map<std::tuple<uint16, int32, int32, int32>, std::vector<CreatureData>> tempLocsCache;
     std::map<uint32, std::map<uint32, std::vector<WorldLocation>>> tempCreatureCache;
-    for (auto const& [guid, creatureData] : sObjectMgr->GetAllCreatureData())
+    uint32 started = getMSTime();
+    constexpr uint32 progressIntervalMs = 10000;
+    uint32 lastProgress = started;
+    uint32 processed = 0;
+    auto const& creatures = sObjectMgr->GetAllCreatureData();
+    for (auto const& [guid, creatureData] : creatures)
     {
+        ++processed;
+        if (GetMSTimeDiffToNow(lastProgress) >= progressIntervalMs)
+        {
+            LOG_INFO("playerbots",
+                     "Destination cache: {}/{} creature spawns scanned in {} ms; "
+                     "map data loading may require disk I/O",
+                     processed, creatures.size(), GetMSTimeDiffToNow(started));
+            lastProgress = getMSTime();
+        }
         CreatureTemplate const* creatureTemplate = sObjectMgr->GetCreatureTemplate(creatureData.id);
         if (!creatureTemplate)
             continue;
@@ -4886,6 +4903,9 @@ void TravelMgr::PrepareDestinationCache()
             bankerCount++;
         }
     }
+
+    LOG_INFO("playerbots", "Destination cache terrain scan complete: {} spawns in {} ms", processed,
+             GetMSTimeDiffToNow(started));
 
     // Process temporary caches
     for (auto const& [gridTuple, creatureDataList] : tempLocsCache)
