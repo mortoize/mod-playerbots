@@ -38,6 +38,8 @@ bool PlayerbotWorldThreadProcessor::QueueOperation(std::unique_ptr<PlayerbotOper
         return false;
     }
 
+    operation->CaptureAccess();
+
     std::lock_guard<std::mutex> lock(m_queueMutex);
 
     // Check if queue is full
@@ -96,7 +98,7 @@ void PlayerbotWorldThreadProcessor::ProcessBatch()
         try
         {
             // Check if operation is still valid
-            if (!operation->IsValid())
+            if (!operation->CheckAccess() || !operation->IsValid())
             {
                 LOG_DEBUG("playerbots", "Skipping invalid operation: {}", operation->GetName());
 

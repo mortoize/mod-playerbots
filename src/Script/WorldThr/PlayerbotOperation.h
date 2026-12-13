@@ -9,6 +9,7 @@
 
 #include "Common.h"
 #include "ObjectGuid.h"
+#include "PlayerbotAccess.h"
 #include <memory>
 
 /**
@@ -27,6 +28,11 @@ class PlayerbotOperation
 {
 public:
     virtual ~PlayerbotOperation() = default;
+    // Capture once at ingress; execution never refreshes an old request into a new authorization.
+    void CaptureAccess();
+    bool CheckAccess() const;
+    virtual bool HandlesOwnAccess() const { return false; }
+    virtual bool IsAccessCleanup() const { return false; }
 
     /**
      * @brief Execute this operation in the world thread
@@ -78,6 +84,14 @@ public:
      * @return true if operation should be executed, false to skip
      */
     virtual bool IsValid() const { return true; }
+
+private:
+    ObjectGuid _controller;
+    PlayerbotAccess::Identity _authorization;
+    uint64 _sessionEpoch = 0;
+    uint64 _aiEpoch = 0;
+    bool _captured = false;
+
 };
 
 /**

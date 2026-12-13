@@ -17,6 +17,8 @@
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotMgr.h"
 #include "PlayerbotOperation.h"
+#include "PlayerbotAccess.h"
+#include "PlayerbotAdminMgr.h"
 #include "PlayerbotRepository.h"
 #include "Playerbots.h"
 #include "RandomPlayerbotFactory.h"
@@ -30,7 +32,7 @@ class GroupInviteOperation : public PlayerbotOperation
 {
 public:
     GroupInviteOperation(ObjectGuid botGuid, ObjectGuid targetGuid)
-        : m_botGuid(botGuid), m_targetGuid(targetGuid)
+        : m_botGuid(botGuid), m_targetGuid(targetGuid), m_identity(PlayerbotAccess::Capture(botGuid))
     {
     }
 
@@ -44,6 +46,8 @@ public:
             LOG_DEBUG("playerbots", "GroupInviteOperation: Bot or target not found");
             return false;
         }
+
+        if (!PlayerbotAccess::CanUse(bot) || !PlayerbotAccess::CanUse(target) || !PlayerbotAccess::IsCurrent(bot, m_identity)) return false;
 
         // Check if target is already in a group
         if (target->GetGroup())
@@ -114,12 +118,14 @@ public:
 private:
     ObjectGuid m_botGuid;
     ObjectGuid m_targetGuid;
+    PlayerbotAccess::Identity m_identity;
 };
 
 // Remove member from group
 class GroupRemoveMemberOperation : public PlayerbotOperation
 {
 public:
+    bool IsAccessCleanup() const override { return true; }
     GroupRemoveMemberOperation(ObjectGuid botGuid, ObjectGuid targetGuid)
         : m_botGuid(botGuid), m_targetGuid(targetGuid)
     {
@@ -419,6 +425,7 @@ private:
 class BotLogoutGroupCleanupOperation : public PlayerbotOperation
 {
 public:
+    bool IsAccessCleanup() const override { return true; }
     BotLogoutGroupCleanupOperation(ObjectGuid botGuid) : m_botGuid(botGuid) {}
 
     bool Execute() override
@@ -456,15 +463,26 @@ private:
 class AddPlayerBotOperation : public PlayerbotOperation
 {
 public:
+    bool HandlesOwnAccess() const override { return true; }
     AddPlayerBotOperation(ObjectGuid botGuid, uint32 masterAccountId)
         : m_botGuid(botGuid), m_masterAccountId(masterAccountId)
     {
+        WorldSession* session = masterAccountId ? sWorldSessionMgr->FindSession(masterAccountId) : nullptr;
+        if (session && session->GetPlayer())
+        {
+            m_masterGuid = session->GetPlayer()->GetGUID();
+            m_identity = PlayerbotAccess::Capture(m_masterGuid);
+        }
     }
 
     bool Execute() override
     {
-        sRandomPlayerbotMgr.AddPlayerBot(m_botGuid, m_masterAccountId);
-        return true;
+        if (m_masterAccountId)
+        {
+            Player* master = ObjectAccessor::FindConnectedPlayer(m_masterGuid);
+            if (!PlayerbotAccess::CanUse(master) || !PlayerbotAccess::IsCurrent(master, m_identity)) return false;
+        }
+        return sRandomPlayerbotMgr.AddPlayerBot(m_botGuid, m_masterAccountId);
     }
 
     ObjectGuid GetBotGuid() const override { return m_botGuid; }
@@ -481,13 +499,16 @@ public:
 private:
     ObjectGuid m_botGuid;
     uint32 m_masterAccountId;
+    ObjectGuid m_masterGuid;
+    PlayerbotAccess::Identity m_identity;
 };
 
 class OnBotLoginOperation : public PlayerbotOperation
 {
 public:
-    OnBotLoginOperation(ObjectGuid botGuid, uint32 masterAccountId)
-        : m_botGuid(botGuid), m_masterAccountId(masterAccountId)
+    bool HandlesOwnAccess() const override { return true; }
+    OnBotLoginOperation(ObjectGuid botGuid, uint32 masterAccountId, ObjectGuid masterGuid, PlayerbotAccess::Identity identity, bool preserve)
+        : m_botGuid(botGuid), m_masterAccountId(masterAccountId), m_masterGuid(masterGuid), m_identity(identity), m_preserve(preserve)
     {
     }
 
@@ -503,14 +524,27 @@ public:
         {
             WorldSession* masterSession = sWorldSessionMgr->FindSession(m_masterAccountId);
             Player* masterPlayer = masterSession ? masterSession->GetPlayer() : nullptr;
-            if (masterPlayer)
-                holder = PlayerbotsMgr::instance().GetPlayerbotMgr(masterPlayer);
+            if (!masterPlayer || masterPlayer->GetGUID() != m_masterGuid
+                || !PlayerbotAccess::CanUse(masterPlayer) || !PlayerbotAccess::IsCurrent(masterPlayer, m_identity))
+            {
+                PlayerbotAdmin::RequestLogout(m_botGuid);
+                return false;
+            }
+            holder = PlayerbotsMgr::instance().GetPlayerbotMgr(masterPlayer);
         }
 
         if (!holder)
+        {
+            PlayerbotAdmin::RequestLogout(m_botGuid);
             return false;
+        }
 
-        holder->OnBotLogin(bot);
+        if (!PlayerbotAdmin::ValidateLoadedIdentity(bot))
+        {
+            PlayerbotAdmin::RequestLogout(m_botGuid);
+            return false;
+        }
+        holder->OnBotLogin(bot, m_preserve);
         return true;
     }
 
@@ -523,6 +557,9 @@ public:
 private:
     ObjectGuid m_botGuid;
     uint32 m_masterAccountId = 0;
+    ObjectGuid m_masterGuid;
+    PlayerbotAccess::Identity m_identity;
+    bool m_preserve = false;
 };
 
 class ArenaTeamAssignOperation : public PlayerbotOperation

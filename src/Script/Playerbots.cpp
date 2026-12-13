@@ -4,6 +4,8 @@
  * or (at your option) any later version.
  */
 
+#include "PlayerbotAccess.h"
+#include "PlayerbotAdminMgr.h"
 #include "Playerbots.h"
 #include "BattleGroundTactics.h"
 #include "BattlefieldScript.h"
@@ -502,9 +504,16 @@ class PlayerbotsWorldScript : public WorldScript
 public:
     PlayerbotsWorldScript() : WorldScript("PlayerbotsWorldScript", {
         WORLDHOOK_ON_BEFORE_WORLD_INITIALIZED,
+        WORLDHOOK_ON_STARTUP,
         WORLDHOOK_ON_UPDATE,
         WORLDHOOK_ON_SHUTDOWN
     }) {}
+
+    void OnStartup() override
+    {
+        PlayerbotAccess::Initialize();
+        PlayerbotAdmin::Initialize();
+    }
 
     void OnBeforeWorldInitialized() override
     {
@@ -544,6 +553,8 @@ public:
 
     void OnUpdate(uint32 diff) override
     {
+        PlayerbotAdmin::Update(diff);
+        PlayerbotAccess::Update();
         PlayerbotHolder::UpdatePendingLogins();  // Headless sessions whose login holder is in flight
         sRandomPlayerbotMgr.UpdateSessions();  // Per-bot packet queues, world thread only
         PlayerbotWorldThreadProcessor::instance().Update(diff);
@@ -556,6 +567,7 @@ public:
         LOG_INFO("playerbots", "Logging out all bots...");
         sRandomPlayerbotMgr.LogoutAllBots();
         PlayerbotHolder::ClearPendingLogins();
+        PlayerbotAdmin::Shutdown();
     }
 };
 

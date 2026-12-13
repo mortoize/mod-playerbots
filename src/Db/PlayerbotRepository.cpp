@@ -5,6 +5,7 @@
  */
 
 #include "PlayerbotRepository.h"
+#include "PlayerbotAdminMgr.h"
 #include "PlayerbotsDatabase.h"
 #include "AiObjectContext.h"
 
@@ -16,12 +17,20 @@ void PlayerbotRepository::Load(PlayerbotAI* botAI)
     stmt->SetData(0, guid);
     if (PreparedQueryResult result = PlayerbotsDatabase.Query(stmt))
     {
-        std::vector<std::string> values;
+        std::vector<std::pair<std::string, std::string>> rows;
+        std::string identity;
         do
         {
             Field* fields = result->Fetch();
-            std::string const key = fields[0].Get<std::string>();
-            std::string const value = fields[1].Get<std::string>();
+            rows.emplace_back(fields[0].Get<std::string>(), fields[1].Get<std::string>());
+            if (rows.back().first == "admin_identity") identity = rows.back().second;
+        } while (result->NextRow());
+        if (!identity.empty() && identity != PlayerbotAdmin::GetCharacterIdentity(botAI->GetBot())) return;
+        std::vector<std::string> values;
+        for (auto const& row : rows)
+        {
+            std::string const& key = row.first;
+            std::string const& value = row.second;
 
             if (key == "value")
                 values.push_back(value);
@@ -39,7 +48,7 @@ void PlayerbotRepository::Load(PlayerbotAI* botAI)
             }
             else if (key == "dead")
                 botAI->ChangeStrategy(value, BOT_STATE_DEAD);
-        } while (result->NextRow());
+        }
 
         botAI->GetAiObjectContext()->GetUntypedValue("outfit list");
 
@@ -49,15 +58,21 @@ void PlayerbotRepository::Load(PlayerbotAI* botAI)
 
 void PlayerbotRepository::Save(PlayerbotAI* botAI)
 {
-    ObjectGuid::LowType guid = botAI->GetBot()->GetGUID().GetCounter();
-
     PlayerbotsDatabaseTransaction trans = PlayerbotsDatabase.BeginTransaction();
+    Save(botAI, trans);
+    PlayerbotsDatabase.DirectCommitTransaction(trans);
+}
+
+void PlayerbotRepository::Save(PlayerbotAI* botAI, PlayerbotsDatabaseTransaction trans)
+{
+    ObjectGuid::LowType guid = botAI->GetBot()->GetGUID().GetCounter();
 
     PlayerbotsDatabasePreparedStatement* deleteStatement =
         PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_DEL_DB_STORE);
     deleteStatement->SetData(0, guid);
     trans->Append(deleteStatement);
 
+    SaveValue(trans, guid, "admin_identity", PlayerbotAdmin::GetCharacterIdentity(botAI->GetBot()));
     std::vector<std::string> data = botAI->GetAiObjectContext()->Save();
     for (std::vector<std::string>::iterator i = data.begin(); i != data.end(); ++i)
     {
@@ -68,7 +83,6 @@ void PlayerbotRepository::Save(PlayerbotAI* botAI)
     SaveValue(trans, guid, "nc", FormatStrategies("nc", botAI->GetStrategies(BOT_STATE_NON_COMBAT)));
     SaveValue(trans, guid, "dead", FormatStrategies("dead", botAI->GetStrategies(BOT_STATE_DEAD)));
 
-    PlayerbotsDatabase.DirectCommitTransaction(trans);
 }
 
 std::string const PlayerbotRepository::FormatStrategies(std::string const /*type*/, std::vector<std::string> strategies)
