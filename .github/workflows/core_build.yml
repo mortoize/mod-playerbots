@@ -1,6 +1,7 @@
 name: ubuntu-build
 
 on:
+  workflow_dispatch:
   push:
     branches: [ "master", "test-staging", "feature/**", "fix/**" ]
   pull_request:
