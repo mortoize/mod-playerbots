@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   macos-build:
-    if: '!github.event.pull_request.draft'
+    if: "!github.event.pull_request.draft && (github.repository != 'mortoize/mod-playerbots' || github.event_name == 'workflow_dispatch')"
     strategy:
       fail-fast: false
       matrix:
