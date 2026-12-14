@@ -17,8 +17,15 @@ namespace
 class EnabledGuard
 {
 public:
-    EnabledGuard() : _previous(sPlayerbotAIConfig.Enabled) { sPlayerbotAIConfig.Enabled = true; }
-    ~EnabledGuard() { sPlayerbotAIConfig.Enabled = _previous; }
+    EnabledGuard() : _previous(sPlayerbotAIConfig.Enabled)
+    {
+        sPlayerbotAIConfig.Enabled = true;
+    }
+
+    ~EnabledGuard()
+    {
+        sPlayerbotAIConfig.Enabled = _previous;
+    }
 
 private:
     bool _previous;
