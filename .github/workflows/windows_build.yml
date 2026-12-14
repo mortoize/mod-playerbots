@@ -3,7 +3,7 @@ name: windows-build
 on:
   workflow_dispatch:
   push:
-    branches: [ "master", "test-staging", "feature/**", "fix/**" ]
+    branches: [ "master", "test-staging" ]
   pull_request:
     branches: [ "master", "test-staging" ]
     types: [opened, reopened, synchronize, ready_for_review]
