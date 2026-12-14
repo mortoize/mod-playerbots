@@ -60,6 +60,7 @@ jobs:
       - name: Checkout Playerbot Module
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           path: a/modules/mod-playerbots
 
       - name: Checkout Dungeon Master Module
