@@ -1,7 +1,6 @@
 name: ubuntu-build
 
 on:
-  workflow_dispatch:
   push:
     branches: [ "master", "test-staging" ]
   pull_request:
@@ -12,12 +11,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: "core-build-${{ github.event.pull_request.number || github.ref }}"
+  group: "core-build-${{ github.event.pull_request.number }}"
   cancel-in-progress: true
 
 jobs:
   build:
-    if: "!github.event.pull_request.draft && (github.repository != 'mortoize/mod-playerbots' || github.event_name == 'workflow_dispatch')"
+    if: '!github.event.pull_request.draft'
     strategy:
       # Set fail-fast to false to ensure that feedback is delivered for all matrix combinations. Consider changing this to true when your workflow is stable.
       fail-fast: false
@@ -47,7 +46,7 @@ jobs:
         id: paired
         shell: bash
         env:
-          COMPANION_BRANCH: ${{ github.head_ref || github.ref_name }}
+          COMPANION_BRANCH: ${{ github.head_ref }}
         run: |
           core_ref=Playerbot
           dm_ref=main
@@ -76,7 +75,6 @@ jobs:
       - name: Checkout Playerbot Module
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           path: 'modules/mod-playerbots'
 
       - name: Checkout Dungeon Master Module
