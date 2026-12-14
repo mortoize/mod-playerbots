@@ -643,6 +643,9 @@ public:
     {
     }
 
+    ObjectGuid GetBotGuid() const override { return m_botGuid; }
+    std::string GetName() const override { return "GuildTurnIn"; }
+
     bool Execute() override
     {
         Player* bot = ObjectAccessor::FindPlayer(m_botGuid);
