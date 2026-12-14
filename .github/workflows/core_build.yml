@@ -2,7 +2,7 @@ name: ubuntu-build
 
 on:
   push:
-    branches: [ "master", "test-staging" ]
+    branches: [ "master", "test-staging", "feature/**", "fix/**" ]
   pull_request:
     branches: [ "master", "test-staging" ]
     types: [opened, reopened, synchronize, ready_for_review]
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: "core-build-${{ github.event.pull_request.number }}"
+  group: "core-build-${{ github.event.pull_request.number || github.ref }}"
   cancel-in-progress: true
 
 jobs:
@@ -46,7 +46,7 @@ jobs:
         id: paired
         shell: bash
         env:
-          COMPANION_BRANCH: ${{ github.head_ref }}
+          COMPANION_BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           core_ref=Playerbot
           dm_ref=main

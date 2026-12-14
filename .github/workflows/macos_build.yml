@@ -1,7 +1,7 @@
 name: macos-build
 on:
   push:
-    branches: [ "master", "test-staging" ]
+    branches: [ "master", "test-staging", "feature/**", "fix/**" ]
   pull_request:
     branches: [ "master", "test-staging" ]
     types: [opened, reopened, synchronize, ready_for_review]
@@ -32,7 +32,7 @@ jobs:
         id: paired
         shell: bash
         env:
-          COMPANION_BRANCH: ${{ github.head_ref }}
+          COMPANION_BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           core_ref=Playerbot
           dm_ref=main
