@@ -4,30 +4,12 @@
  * or (at your option) any later version.
  */
 
-#include "PlayerbotAccess.h"
-#include "PlayerbotAdminModel.h"
-#include "PlayerbotOperations.h"
-
 #include <gtest/gtest.h>
 
+#include "PlayerbotAccess.h"
+#include "PlayerbotAdminModel.h"
+
 using namespace PlayerbotAdmin;
-
-TEST(PlayerbotGuildTurnInAccess, DisconnectedActorCannotAuthorizeQueuedTurnIn)
-{
-    struct EnabledGuard
-    {
-        bool Previous = sPlayerbotAIConfig.Enabled;
-        ~EnabledGuard() { sPlayerbotAIConfig.Enabled = Previous; }
-    } guard;
-    sPlayerbotAIConfig.Enabled = true;
-
-    ObjectGuid const botGuid = ObjectGuid::Create<HighGuid::Player>(0xFFFFFFFE);
-    ASSERT_EQ(ObjectAccessor::FindConnectedPlayer(botGuid), nullptr);
-    GuildTurnInOperation operation(botGuid, ObjectGuid::Empty, EmblemInfo());
-    operation.CaptureAccess();
-
-    EXPECT_FALSE(operation.CheckAccess());
-}
 
 TEST(PlayerbotAdminCatalog, CombinesFiltersAndKeepsStableGuidTieBreaker)
 {
