@@ -2992,8 +2992,10 @@ void Shutdown()
     Store.Stopping = true;
     for (auto guid : PlayerbotHolder::GetOwnedSessionGuids())
         RequestLogout(guid);
-    // Shutdown is bounded; failed batches stay unresolved, never reported as a successful save.
-    for (uint32 elapsed = 0; elapsed < 10000; elapsed += 10)
+    // Allow the 100-bot save wave to drain within the configured two-minute container stop grace.
+    // Failed batches remain unresolved and never receive a successful save acknowledgement.
+    constexpr uint32 ShutdownDrainMilliseconds = 60000;
+    for (uint32 elapsed = 0; elapsed < ShutdownDrainMilliseconds; elapsed += 10)
     {
         for (auto guid : sPlayerbotsMgr.GetLifecycleGuids())
         {
