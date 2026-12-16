@@ -7,11 +7,13 @@
 #ifndef PLAYERBOTS_PLAYERBOTREPOSITORY_H
 #define PLAYERBOTS_PLAYERBOTREPOSITORY_H
 
-#include "PlayerbotAI.h"
-#include "PlayerbotsDatabase.h"
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
+
+#include "PlayerbotAI.h"
+#include "PlayerbotsDatabase.h"
 
 class PlayerbotRepository
 {
@@ -27,6 +29,11 @@ public:
     void Save(PlayerbotAI* botAI, PlayerbotsDatabaseTransaction transaction);
     void Load(PlayerbotAI* botAI);
     void Reset(PlayerbotAI* botAI);
+    // Queue an owned AI batch; completion runs on the world thread after the database result.
+    void Commit(ObjectGuid guid, PlayerbotsDatabaseTransaction transaction, std::function<void(bool)> complete);
+    void Update();
+    bool IsPending(ObjectGuid guid) const;
+    bool HasPending() const;
 
 private:
     PlayerbotRepository() = default;
@@ -38,8 +45,7 @@ private:
     PlayerbotRepository(PlayerbotRepository&&) = delete;
     PlayerbotRepository& operator=(PlayerbotRepository&&) = delete;
 
-    void SaveValue(PlayerbotsDatabaseTransaction trans, uint32_t guid, std::string const key,
-                   std::string const value);
+    void SaveValue(PlayerbotsDatabaseTransaction trans, uint32_t guid, std::string const key, std::string const value);
     std::string const FormatStrategies(std::string const type, std::vector<std::string> strategies);
 };
 

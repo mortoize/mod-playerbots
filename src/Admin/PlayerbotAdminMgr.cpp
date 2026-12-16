@@ -582,7 +582,7 @@ bool IsBlocked(ObjectGuid guid)
 bool IsSaving(ObjectGuid guid)
 {
     std::lock_guard<std::mutex> lock(Store.Gate);
-    return Store.LiveSaveFences.count(guid.GetCounter());
+    return Store.LiveSaveFences.count(guid.GetCounter()) || PlayerbotRepository::instance().IsPending(guid);
 }
 bool LoginAllowed(ObjectGuid guid)
 {
@@ -974,16 +974,15 @@ void CommitSave(std::shared_ptr<Logout> const& save)
         {
             save->AiPending = true;
             save->AiRetryAllowed = false;
-            Store.Transactions.AddCallback(PlayerbotsDatabase.AsyncCommitTransaction(save->AiBatch->Clone()))
-                .AfterComplete(
-                    [save, aiReceipt](bool ok)
-                    {
-                        save->AiPending = false;
-                        if (ok)
-                            save->AiAck = true;
-                        else
-                            aiReceipt();
-                    });
+            PlayerbotRepository::instance().Commit(save->Guid, save->AiBatch->Clone(),
+                                                   [save, aiReceipt](bool ok)
+                                                   {
+                                                       save->AiPending = false;
+                                                       if (ok)
+                                                           save->AiAck = true;
+                                                       else
+                                                           aiReceipt();
+                                                   });
         }
     }
     constexpr std::array<uint32, 4> backoff{1000, 5000, 15000, 60000};
@@ -2110,6 +2109,9 @@ void Apply(std::shared_ptr<Operation> const& op)
         SystemDrain(op);
         return;
     }
+    if (PlayerbotRepository::instance().IsPending(ObjectGuid::Create<HighGuid::Player>(op->Target.Guid)))
+        return;
+
     if (!sPlayerbotAIConfig.Enabled && (op->Action == "login" || op->Action == "assign" || op->Action == "summon" ||
                                         op->Action == "revive" || op->Action == "resetai"))
     {
@@ -2709,6 +2711,7 @@ void DrainRevocations()
 void Update(uint32 diff)
 {
     Store.Now += diff;
+    PlayerbotRepository::instance().Update();
     Store.Queries.ProcessReadyCallbacks();
     Store.Transactions.ProcessReadyCallbacks();
     ReconcileControls();
@@ -2978,7 +2981,8 @@ void Shutdown()
         Update(10);
         bool commands =
             std::any_of(Store.Operations.begin(), Store.Operations.end(), [](auto const& op) { return !op->Done; });
-        if (Store.Logouts.empty() && !commands && Store.LogoutRequests.empty())
+        if (Store.Logouts.empty() && !commands && Store.LogoutRequests.empty() &&
+            !PlayerbotRepository::instance().HasPending())
             break;
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -2995,5 +2999,7 @@ void Shutdown()
     }
     Store.Logouts.clear();
     Store.LiveSaveFences.clear();
+    if (PlayerbotRepository::instance().HasPending())
+        LOG_ERROR("playerbots", "AI settings batches remain unresolved at shutdown; no durable save was acknowledged");
 }
 }  // namespace PlayerbotAdmin
