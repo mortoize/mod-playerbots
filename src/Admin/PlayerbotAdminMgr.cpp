@@ -158,8 +158,15 @@ struct State
     std::vector<std::tuple<ObjectGuid, std::function<void(bool)>, std::string>> LogoutRequests;
     AsyncCallbackProcessor<QueryCallback> Queries;
     AsyncCallbackProcessor<TransactionCallback> Transactions;
+    std::unique_ptr<DatabaseWorkerPool<CharacterDatabaseConnection>> CharacterReads;
 };
 State Store;
+QueryCallback ReadCharacter(CharacterDatabasePreparedStatement* statement)
+{
+    // Keep catalog/identity/receipt reads off the bulk respawn and character-write queue.
+    // During final shutdown a late callback can safely use the still-open core pool.
+    return Store.CharacterReads ? Store.CharacterReads->AsyncQuery(statement) : CharacterDatabase.AsyncQuery(statement);
+}
 void RefreshCatalog();
 void PublishGate()
 {
@@ -203,7 +210,7 @@ void ReadCharacters(std::vector<uint32> accounts, uint64 generation)
     for (uint8 i = 0; i < 128; ++i)
         stmt->SetData(i, i < accounts.size() ? accounts[i] : uint32(0));
     stmt->SetData(128, IdentitySource);
-    Store.Queries.AddCallback(CharacterDatabase.AsyncQuery(stmt))
+    Store.Queries.AddCallback(ReadCharacter(stmt))
         .WithPreparedCallback(
             [accounts, generation](PreparedQueryResult result)
             {
@@ -615,6 +622,23 @@ bool ValidateLoadedIdentity(Player* bot)
 
 void Initialize()
 {
+    if (!Store.CharacterReads)
+    {
+        auto reads = std::make_unique<DatabaseWorkerPool<CharacterDatabaseConnection>>();
+        auto const* info = CharacterDatabase.GetConnectionInfo();
+        std::string connection = info->host + ";" + info->port_or_socket + ";" + info->user + ";" + info->password +
+                                 ";" + info->database + ";" + info->ssl;
+        reads->SetConnectionInfo(connection, 1, 0);
+        if (reads->Open() || !reads->PrepareStatements())
+        {
+            reads->Close();
+            Store.Ready = false;
+            Store.Refresh = Store.Now + 5000;
+            LOG_ERROR("playerbots", "Playerbot admin character read pool is unavailable; admission remains closed");
+            return;
+        }
+        Store.CharacterReads = std::move(reads);
+    }
     PlayerSettingsStore::RegisterPersistentSource(IdentitySource);
     Store.BootstrapFailed = false;
     Store.Bootstrap = Store.JournalRecovered ? 3 : 4;
@@ -739,7 +763,7 @@ void Observe(Player* player)
                     auto read = CharacterDatabase.GetPreparedStatement(CHAR_SEL_MANAGED_CHARACTER_IDENTITY);
                     read->SetData(0, guid);
                     read->SetData(1, IdentitySource);
-                    Store.Queries.AddCallback(CharacterDatabase.AsyncQuery(read))
+                    Store.Queries.AddCallback(ReadCharacter(read))
                         .WithPreparedCallback(
                             [guid, account, epoch](PreparedQueryResult result)
                             {
@@ -899,7 +923,7 @@ void CommitSave(std::shared_ptr<Logout> const& save)
         save->CharacterPending = true;
         auto stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_MANAGED_SAVE_RECEIPT);
         stmt->SetData(0, save->Token);
-        Store.Queries.AddCallback(CharacterDatabase.AsyncQuery(stmt))
+        Store.Queries.AddCallback(ReadCharacter(stmt))
             .WithPreparedCallback(
                 [save](PreparedQueryResult result)
                 {
@@ -912,7 +936,7 @@ void CommitSave(std::shared_ptr<Logout> const& save)
                             auto identity = CharacterDatabase.GetPreparedStatement(CHAR_SEL_MANAGED_CHARACTER_IDENTITY);
                             identity->SetData(0, save->Guid.GetCounter());
                             identity->SetData(1, IdentitySource);
-                            Store.Queries.AddCallback(CharacterDatabase.AsyncQuery(identity))
+                            Store.Queries.AddCallback(ReadCharacter(identity))
                                 .WithPreparedCallback(
                                     [save](PreparedQueryResult current)
                                     {
@@ -1382,7 +1406,7 @@ void ReadSaveReceipts(std::shared_ptr<Operation> const& op, std::string data)
     op->Pending = true;
     auto character = CharacterDatabase.GetPreparedStatement(CHAR_SEL_MANAGED_SAVE_RECEIPT);
     character->SetData(0, op->Selector);
-    Store.Queries.AddCallback(CharacterDatabase.AsyncQuery(character))
+    Store.Queries.AddCallback(ReadCharacter(character))
         .WithPreparedCallback(
             [op, data](PreparedQueryResult characterResult)
             {
@@ -3001,5 +3025,11 @@ void Shutdown()
     Store.LiveSaveFences.clear();
     if (PlayerbotRepository::instance().HasPending())
         LOG_ERROR("playerbots", "AI settings batches remain unresolved at shutdown; no durable save was acknowledged");
+    ++Store.CatalogGeneration;
+    if (Store.CharacterReads)
+    {
+        Store.CharacterReads->Close();
+        Store.CharacterReads.reset();
+    }
 }
 }  // namespace PlayerbotAdmin
