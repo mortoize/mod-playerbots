@@ -1126,8 +1126,22 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
         {
             messages.push_back("SelfBot is now active.");
             PlayerbotsMgr::instance().AddPlayerbotData(master, true);
-            sPlayerbotsMgr.GetLifecycleAI(master)->SetMaster(master);
-            PlayerbotRepository::instance().Load(sPlayerbotsMgr.GetLifecycleAI(master));
+            PlayerbotAI* botAI = sPlayerbotsMgr.GetLifecycleAI(master);
+            if (!botAI)
+            {
+                messages.back() = "SelfBot initialization failed.";
+                return messages;
+            }
+
+            botAI->SetMaster(master);
+            botAI->ResetStrategies();
+            PlayerbotRepository::instance().Load(botAI);
+
+            if (sPlayerbotAIConfig.ApplyInstanceStrategies)
+                botAI->ApplyInstanceStrategies(master->GetMapId());
+
+            if (sPlayerbotAIConfig.RestrictHealerDPS)
+                botAI->EvaluateHealerDpsStrategy();
         }
 
         return messages;
