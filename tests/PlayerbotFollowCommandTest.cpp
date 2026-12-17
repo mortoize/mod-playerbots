@@ -99,7 +99,7 @@ TEST_F(PlayerbotFollowCommandTest, QueuedWhisperPartyAndRaidKeepTheCapturedSessi
 TEST_F(PlayerbotFollowCommandTest, QueueCopiesCannotAdoptAReplacementSessionOrNewAuthorization)
 {
     ChatCommandHolder original("follow", owner->GetGUID(), PLAYERBOT_SECURITY_ALLOW_ALL);
-    auto* replacement = CreateTestPlayer(910003, "ReplacementOwner");
+    Player* replacement = CreateTestPlayer(910003, "ReplacementOwner");
     replacement->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
     ObjectAccessor::RemoveObject(owner);
     ObjectAccessor::AddObject(replacement);
