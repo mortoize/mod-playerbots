@@ -10,12 +10,14 @@
 #include "AiObjectContext.h"
 #include "ChatShortcutActions.h"
 #include "Engine.h"
-#include "IntegrationTestFixture.h"
 #include "LastMovementValue.h"
 #include "ObjectAccessor.h"
 #include "PlayerbotAI.h"
 #include "PositionValue.h"
 #include "ReactionEngine.h"
+
+// The fixture imports testing::Action and testing::Optional. Include it after the module types.
+#include "IntegrationTestFixture.h"
 
 namespace
 {
