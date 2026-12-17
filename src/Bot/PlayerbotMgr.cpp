@@ -21,6 +21,7 @@
 #include "ChannelMgr.h"
 #include "CharacterCache.h"
 #include "CharacterPackets.h"
+#include "ChatShortcutActions.h"
 #include "Common.h"
 #include "Containers.h"
 #include "DatabaseEnv.h"
@@ -645,6 +646,12 @@ void PlayerbotHolder::OnBotLogin(Player* const bot, bool preserveCharacterState)
             mixedGearScore = 1;
         PlayerbotFactory factory(bot, master->GetLevel(), ITEM_QUALITY_LEGENDARY, mixedGearScore);
         factory.Randomize(false);
+    }
+
+    if (addClassBot && botAI->HasGameClientMaster() && !bot->InBattleground())
+    {
+        FollowChatShortcutAction follow(botAI);
+        follow.ConfigureFollow();
     }
 
     // bots join World chat if not solo oriented

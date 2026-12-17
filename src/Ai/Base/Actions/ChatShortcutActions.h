@@ -27,6 +27,7 @@ class FollowChatShortcutAction : public MovementAction
 public:
     FollowChatShortcutAction(PlayerbotAI* botAI) : MovementAction(botAI, "follow chat shortcut") {}
 
+    void ConfigureFollow();
     bool Execute(Event event) override;
     bool isUsefulWithoutControl() override { return true; }
 };

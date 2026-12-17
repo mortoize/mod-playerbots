@@ -382,14 +382,7 @@ public:
           _accessIdentity(PlayerbotAccess::Capture(owner))
     {
     }
-    ChatCommandHolder(ChatCommandHolder const& other)
-        : command(other.command),
-          owner(other.owner),
-          requiredLevel(other.requiredLevel),
-          type(other.type),
-          time(other.time)
-    {
-    }
+    ChatCommandHolder(ChatCommandHolder const& other) = default;
 
     std::string const& GetCommand() { return command; }
     ObjectGuid GetOwnerGuid() { return owner; }

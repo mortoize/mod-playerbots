@@ -5,11 +5,15 @@
  */
 
 #include "ChatShortcutActions.h"
+
 #include "Event.h"
 #include "Formations.h"
+#include "MotionMaster.h"
+#include "NewRpgInfo.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "PositionValue.h"
+#include "TravelMgr.h"
 
 void PositionsResetAction::ResetReturnPosition()
 {
@@ -43,16 +47,30 @@ void PositionsResetAction::SetStayPosition(float x, float y, float z)
     posMap["stay"] = pos;
 }
 
-bool FollowChatShortcutAction::Execute(Event /*event*/)
+void FollowChatShortcutAction::ConfigureFollow()
 {
-    Player* master = GetMaster();
-    if (!master)
-        return false;
+    if (!GetMaster())
+        return;
 
-    // botAI->Reset();
-    botAI->ChangeStrategy("+follow,-passive,-grind,-move from group", BOT_STATE_NON_COMBAT);
+    botAI->ChangeStrategy(
+        "+follow,-passive,-grind,-move from group,-new rpg,-rpg,-travel,-explore,-move random,-lfg,-bg",
+        BOT_STATE_NON_COMBAT);
     botAI->ChangeStrategy("-stay,-follow,-passive,-grind,-move from group", BOT_STATE_COMBAT);
     botAI->GetAiObjectContext()->GetValue<GuidVector>("prioritized targets")->Reset();
+
+    botAI->rpgInfo = NewRpgInfo();
+    context->GetValue<GuidPosition>("rpg target")->Set(GuidPosition());
+    TravelTarget* travel = context->GetValue<TravelTarget*>("travel target")->Get();
+    travel->setTarget(TravelMgr::instance().nullTravelDestination, TravelMgr::instance().nullWorldPosition, true);
+    travel->setStatus(TRAVEL_STATUS_EXPIRED);
+
+    // Keep active combat movement and taxi travel under their native owners.
+    if (!bot->IsInCombat() && !bot->IsInFlight())
+    {
+        bot->StopMoving();
+        bot->GetMotionMaster()->Clear();
+        context->GetValue<LastMovement&>("last movement")->Get().Set(nullptr);
+    }
 
     PositionMap& posMap = context->GetValue<PositionMap&>("position")->Get();
     PositionInfo pos = posMap["return"];
@@ -62,6 +80,15 @@ bool FollowChatShortcutAction::Execute(Event /*event*/)
     pos = posMap["stay"];
     pos.Reset();
     posMap["stay"] = pos;
+}
+
+bool FollowChatShortcutAction::Execute(Event /*event*/)
+{
+    Player* master = GetMaster();
+    if (!master)
+        return false;
+
+    ConfigureFollow();
 
     if (bot->IsInCombat())
     {
