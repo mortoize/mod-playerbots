@@ -144,7 +144,7 @@ bool IccBpcKelesethTankAction::CollectNucleus(Unit* nucleus)
             bot->GetSpellHistory()->HasGlobalCooldown(info))
             return false;
 
-        if (bot->isMoving() && info->CalcCastTime(bot))
+        if (bot->isMoving() && (info->CalcCastTime(bot) || info->IsAutoRepeatRangedSpell()))
         {
             bot->StopMoving();
             return true;

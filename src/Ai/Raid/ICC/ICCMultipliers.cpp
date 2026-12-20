@@ -510,7 +510,7 @@ float IccBpcAssistMultiplier::GetValue(Action* action)
     bool const rangedTag = state.KelesethTank && repeatTarget && repeatTarget->GetEntry() == NPC_DARK_NUCLEUS &&
                            repeatTarget->GetVictim() != bot;
     bool const pendingTag = meleeTag || rangedTag;
-    // The bomb action supplies direct, repeatable hits. Keep normal offensive rotations from replacing it;
+    // Mechanic actions supply direct hits. Keep normal offensive rotations from replacing the pending attack;
     // self/party heals, dispels and defensive spells retain their ordinary priorities.
     if (!state.Bomb.IsEmpty() || pendingTag)
         if (auto* spell = dynamic_cast<CastSpellAction*>(action))
