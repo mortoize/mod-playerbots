@@ -7,10 +7,9 @@
 #ifndef PLAYERBOTS_ADMIN_MGR_H
 #define PLAYERBOTS_ADMIN_MGR_H
 
+#include "ObjectGuid.h"
 #include <functional>
 #include <string>
-
-#include "ObjectGuid.h"
 
 class ChatHandler;
 class Player;
@@ -28,6 +27,8 @@ std::string GetCharacterIdentity(Player* player);
 bool IsSaving(ObjectGuid guid);
 bool IsBlocked(ObjectGuid guid);
 bool IsHeld(ObjectGuid guid);
+bool IsSystemAccount(uint32 account);
+bool IsManagedCharacter(ObjectGuid guid);
 bool HandleCommand(ChatHandler* handler, char const* args);
 void RequestLogout(ObjectGuid guid, std::function<void(bool)> complete = {}, std::string operationId = {});
 bool Transfer(Player* bot, Player* master, std::string& error);

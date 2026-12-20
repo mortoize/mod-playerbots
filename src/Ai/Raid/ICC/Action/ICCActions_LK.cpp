@@ -6,11 +6,15 @@
 
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
+#include "ICCEncounterContext.h"
 #include "ICCScripts.h"
+#include "ICCShared.h"
 #include "ICCTriggers.h"
+#include "IccLichKingPolicy.h"
 #include "Multiplier.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
+#include "PathGenerator.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
 #include "Vehicle.h"
@@ -75,23 +79,52 @@ static bool IsHeroicLk(Difficulty diff)
     return diff == RAID_DIFFICULTY_10MAN_HEROIC || diff == RAID_DIFFICULTY_25MAN_HEROIC;
 }
 
-static float GetDefileEffectiveRadius(Unit const* defile, Difficulty diff)
+static float GetDefileEffectiveRadius(Unit const* defile, Difficulty /*diff*/)
 {
-    static constexpr float BASE_RADIUS = 6.0f;
+    return IccLichKingPolicy::DefileRadius(defile->GetObjectScale());
+}
 
-    for (uint32 const auraId : DEFILE_AURAS)
-    {
-        Aura const* grow = defile->GetAura(auraId);
-        if (!grow)
-            continue;
+static uint32 LichKingPhase(Unit* boss)
+{
+    Creature* creature = boss ? boss->ToCreature() : nullptr;
+    return creature && creature->IsAIEnabled ? creature->AI()->GetData(IccLichKingPolicy::PhaseData)
+                                             : IccLichKingPolicy::None;
+}
 
-        float const multiplier =
-            (diff == RAID_DIFFICULTY_10MAN_HEROIC || diff == RAID_DIFFICULTY_10MAN_NORMAL) ? 1.4f : 0.95f;
+static bool LichKingMainTank(PlayerbotAI* botAI)
+{
+    auto const state = botAI->GetAiObjectContext()->GetValue<IccLichKingBotState>("icc lich king state")->Get();
+    return state.Group && state.Group->MainTank == botAI->GetBot()->GetGUID();
+}
 
-        return BASE_RADIUS + grow->GetStackAmount() * multiplier;
-    }
+static bool LichKingAddTank(PlayerbotAI* botAI)
+{
+    auto const state = botAI->GetAiObjectContext()->GetValue<IccLichKingBotState>("icc lich king state")->Get();
+    return state.Group && state.Group->AddTank == botAI->GetBot()->GetGUID();
+}
 
-    return BASE_RADIUS;
+static bool LichKingOwnsAdd(PlayerbotAI* botAI, Unit* add)
+{
+    auto const state = botAI->GetAiObjectContext()->GetValue<IccLichKingBotState>("icc lich king state")->Get();
+    if (!add || !state.Group)
+        return false;
+    auto owner = state.Group->AddOwners.find(add->GetGUID());
+    return owner != state.Group->AddOwners.end() && owner->second == botAI->GetBot()->GetGUID();
+}
+
+static bool LichKingOwnsSphere(PlayerbotAI* botAI, Unit* sphere)
+{
+    auto const state = botAI->GetAiObjectContext()->GetValue<IccLichKingBotState>("icc lich king state")->Get();
+    if (!sphere || !state.Group)
+        return false;
+    auto owner = state.Group->SphereOwners.find(sphere->GetGUID());
+    return owner != state.Group->SphereOwners.end() && owner->second == botAI->GetBot()->GetGUID();
+}
+
+static Unit* LichKingMainTankTarget(PlayerbotAI* botAI)
+{
+    auto const state = botAI->GetAiObjectContext()->GetValue<IccLichKingBotState>("icc lich king state")->Get();
+    return state.Group ? botAI->GetUnit(state.Group->MainTank) : nullptr;
 }
 
 // Compute the centroid of alive group members for a stable reference point.
@@ -143,25 +176,6 @@ static Position const& SelectClosestOf3(Position const& ref, Position const& p1,
     if (d3 < d1 && d3 < d2)
         return p3;
     return p1;
-}
-
-// AoE taunt — returns true if a spell was cast
-static bool CastAoeTaunt(PlayerbotAI* botAI, Player* bot)
-{
-    switch (bot->getClass())
-    {
-        case CLASS_WARRIOR:
-            if (botAI->CastSpell("challenging shout", bot))
-                return true;
-            break;
-        case CLASS_DRUID:
-            if (botAI->CastSpell("challenging roar", bot))
-                return true;
-            break;
-        default:
-            break;
-    }
-    return false;
 }
 
 bool IccLichKingShadowTrapAction::Execute(Event /*event*/)
@@ -246,119 +260,87 @@ bool IccLichKingShadowTrapAction::Execute(Event /*event*/)
 
 bool IccLichKingNecroticPlagueAction::Execute(Event /*event*/)
 {
-    if (!botAI->HasAura("Necrotic Plague", bot))
+    auto const state = AI_VALUE(IccLichKingBotState, "icc lich king state");
+    if (!state.Group)
         return false;
 
-    static constexpr float DELIVER_RANGE = 3.0f;
+    auto const task = state.Group->Plagues.find(bot->GetGUID());
+    if (task == state.Group->Plagues.end())
+        return false;
 
-    GuidVector const& npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-
-    // Prefer shamblings tanked by the assist tank so plague is delivered
-    // to the correct add pile. Fall back to nearest if none qualify.
-    Unit* closestHorror = nullptr;
-    float minDist = 150.0f;
-    Unit* fallbackHorror = nullptr;
-    float fallbackDist = 150.0f;
-
-    for (ObjectGuid const& guid : npcs)
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive())
-            continue;
-
-        if (!IsLkShambling(unit->GetEntry()))
-            continue;
-
-        float const dist = bot->GetDistance(unit);
-
-        Unit* victim = unit->GetVictim();
-        if (victim && PlayerbotAI::IsAssistTank(victim->ToPlayer()))
-        {
-            if (dist < minDist)
-            {
-                minDist = dist;
-                closestHorror = unit;
-            }
-        }
-        else if (dist < fallbackDist)
-        {
-            fallbackDist = dist;
-            fallbackHorror = unit;
-        }
-    }
-
-    if (!closestHorror)
-    {
-        closestHorror = fallbackHorror;
-        minDist = fallbackDist;
-    }
-
-    // No alive Horror — stop moving so healers can dispel immediately.
-    // Keeping the plague active with no valid target risks a raid wipe.
-    if (!closestHorror)
+    if (IccLichKingMayDispelPlague(botAI, bot, task->second.Add))
     {
         bot->StopMoving();
+        return false;
+    }
+    Creature* add = bot->GetMap()->GetCreature(task->second.Add);
+    bool const delivering = add && add->IsAlive();
+    auto nearestPlayer = [&](float x, float y, float z)
+    {
+        float distance = 200.0f;
+        for (auto const& ref : bot->GetMap()->GetPlayers())
+        {
+            Player* member = ref.GetSource();
+            if (member && member != bot && member->IsAlive() && !member->IsGameMaster() && member->InSamePhase(bot))
+                distance = std::min(distance, member->GetExactDist(x, y, z));
+        }
+        return distance;
+    };
+    struct Destination
+    {
+        float X, Y, Z, Cost;
+    };
+    std::vector<Destination> candidates;
+    Unit* victim = delivering ? add->GetVictim() : nullptr;
+    float const baseAngle = victim ? victim->GetAngle(add) : bot->GetOrientation();
+    for (unsigned index = 0; index < 16; ++index)
+    {
+        float const angle = baseAngle + float(index) * float(M_PI) / 8.0f;
+        float const radius = delivering ? 2.5f : 16.0f;
+        float const x = (delivering ? add->GetPositionX() : bot->GetPositionX()) + std::cos(angle) * radius;
+        float const y = (delivering ? add->GetPositionY() : bot->GetPositionY()) + std::sin(angle) * radius;
+        float const z = delivering ? add->GetPositionZ() : bot->GetPositionZ();
+        if (std::hypot(x - ICC_LICH_KING_CENTER_POSITION.GetPositionX(),
+                       y - ICC_LICH_KING_CENTER_POSITION.GetPositionY()) > 44.0f ||
+            !bot->IsWithinLOS(x, y, z))
+            continue;
+        // Stay on the rear/flank, away from the Horror's tank and frontal.
+        if (victim && std::cos(angle - baseAngle) < -0.1f)
+            continue;
+        float const separation = nearestPlayer(x, y, z);
+        if (separation <= (delivering ? 3.0f : 10.0f))
+            continue;
+        candidates.push_back({x, y, z, bot->GetExactDist(x, y, z)});
+    }
+    std::sort(candidates.begin(), candidates.end(),
+              [](Destination const& left, Destination const& right) { return left.Cost < right.Cost; });
+    unsigned attempts = 0;
+    for (auto const& destination : candidates)
+    {
+        if (++attempts > 4)
+            break;
+        PathGenerator path(bot);
+        if (!path.CalculatePath(destination.X, destination.Y, destination.Z) || path.GetPathType() != PATHFIND_NORMAL)
+            continue;
+        bool safe = true;
+        float const initialSeparation = nearestPlayer(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+        for (auto const& point : path.GetPath())
+        {
+            if (nearestPlayer(point.x, point.y, point.z) + 0.1f < std::min(initialSeparation, 1.5f))
+                safe = false;
+            for (ObjectGuid guid : state.Group->Defiles)
+                if (Unit* defile = botAI->GetUnit(guid))
+                    if (defile->GetExactDist2d(point.x, point.y) <
+                        GetDefileEffectiveRadius(defile, bot->GetRaidDifficulty()) + 3.0f)
+                        safe = false;
+        }
+        if (!safe)
+            continue;
         bot->AttackStop();
-        bot->SetTarget(ObjectGuid::Empty);
-        return true;
+        return MoveTo(bot->GetMapId(), destination.X, destination.Y, destination.Z, false, false, false, true,
+                      MovementPriority::MOVEMENT_FORCED, true, false);
     }
-
-    // Already in delivery range — hold position for dispel
-    if (minDist <= DELIVER_RANGE)
-    {
-        bot->StopMoving();
-        return true;
-    }
-
-    // Move toward the Horror, suppressing combat so we don't get sidetracked
-    bot->AttackStop();
-    bot->SetTarget(ObjectGuid::Empty);
-
-    // During winter (boss <= 71% HP) approach from behind the shambling to
-    // avoid its frontal Shockwave.
-    Unit* boss = AI_VALUE2(Unit*, "find target", "the lich king");
-    bool const duringWinter = boss && !boss->HealthAbovePct(71);
-
-    if (duringWinter)
-    {
-        Unit* victim = closestHorror->GetVictim();
-        if (victim)
-        {
-            static constexpr float BEHIND_OFFSET = 2.0f;
-            float const vecX = closestHorror->GetPositionX() - victim->GetPositionX();
-            float const vecY = closestHorror->GetPositionY() - victim->GetPositionY();
-            float const vecLen = std::hypot(vecX, vecY);
-
-            if (vecLen > 0.1f)
-            {
-                float const dirX = vecX / vecLen;
-                float const dirY = vecY / vecLen;
-
-                // Try directly behind, then slight left/right arcs
-                static constexpr std::array<float, 5> Arcs = {0.0f, 0.35f, -0.35f, 0.70f, -0.70f};
-
-                for (float const arc : Arcs)
-                {
-                    float const cosA = std::cos(arc);
-                    float const sinA = std::sin(arc);
-                    float const rotX = dirX * cosA - dirY * sinA;
-                    float const rotY = dirX * sinA + dirY * cosA;
-
-                    float const destX = closestHorror->GetPositionX() + rotX * BEHIND_OFFSET;
-                    float const destY = closestHorror->GetPositionY() + rotY * BEHIND_OFFSET;
-
-                    if (bot->IsWithinLOS(destX, destY, closestHorror->GetPositionZ()))
-                    {
-                        return MoveTo(bot->GetMapId(), destX, destY, closestHorror->GetPositionZ(),
-                                      false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
-                    }
-                }
-            }
-        }
-    }
-
-    return MoveTo(bot->GetMapId(), closestHorror->GetPositionX(), closestHorror->GetPositionY(),
-                  closestHorror->GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_FORCED, true, false);
+    return false;
 }
 
 bool IccLichKingWinterAction::Execute(Event /*event*/)
@@ -378,7 +360,7 @@ bool IccLichKingWinterAction::Execute(Event /*event*/)
 
     // Heroic: if more than 2 Raging Spirits are alive, kill the one with the
     // highest HP. Only the main tank does this to avoid simultaneous actions.
-    if (PlayerbotAI::IsMainTank(bot) && IsHeroicLk(diff))
+    if (LichKingMainTank(botAI) && IsHeroicLk(diff))
     {
         GuidVector const& heroicNpcs = AI_VALUE(GuidVector, "nearest hostile npcs");
         std::vector<Unit*> spirits;
@@ -413,7 +395,6 @@ bool IccLichKingWinterAction::Execute(Event /*event*/)
 
         if (!currentValid)
         {
-            Unit* mainTank = AI_VALUE(Unit*, "main tank");
             GuidVector const& winterNpcs = AI_VALUE(GuidVector, "nearest hostile npcs");
 
             Unit* bestShambling = nullptr;
@@ -425,10 +406,12 @@ bool IccLichKingWinterAction::Execute(Event /*event*/)
                 if (!unit || !unit->IsAlive())
                     continue;
 
-                if (!mainTank || unit->GetVictim() != mainTank)
+                Player* actualTank = unit->GetVictim() ? unit->GetVictim()->ToPlayer() : nullptr;
+                if (!actualTank || actualTank->GetGroup() != group ||
+                    (!PlayerbotAI::IsTank(actualTank) && !PlayerbotAI::IsMainTank(actualTank)))
                     continue;
 
-                if (mainTank->GetDistance(unit) > MARK_RANGE)
+                if (actualTank->GetDistance(unit) > MARK_RANGE)
                     continue;
 
                 uint32 const entry = unit->GetEntry();
@@ -533,14 +516,14 @@ bool IccLichKingWinterAction::Execute(Event /*event*/)
                     botAI->Reset();
                     s_stageInbound[stageKey] = true;
                 }
-                TryMoveToPosition(stagePos->GetPositionX(), stagePos->GetPositionY(), PLATFORM_Z, true);
+                return TryMoveToPosition(stagePos->GetPositionX(), stagePos->GetPositionY(), PLATFORM_Z, true);
             }
             else
             {
                 s_stageInbound[stageKey] = false;
                 bot->StopMoving();
             }
-            return true;
+            return false;
         }
     }
     else if (!bossCastingWinter && !stageActive)
@@ -555,16 +538,12 @@ bool IccLichKingWinterAction::Execute(Event /*event*/)
     // Defile evacuation has absolute priority over everything else
     if (!IsPositionSafeFromDefile(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), 3.0f))
     {
-        Position const& safePos = PlayerbotAI::IsTank(bot)
-            ? *GetMainTankPosition()
-            : *GetMainTankRangedPosition();
+        Position const& safePos = PlayerbotAI::IsTank(bot) ? *GetMainTankPosition() : *GetMainTankRangedPosition();
 
-        TryMoveToPosition(safePos.GetPositionX(), safePos.GetPositionY(), PLATFORM_Z, true);
-        return true;
+        return TryMoveToPosition(safePos.GetPositionX(), safePos.GetPositionY(), PLATFORM_Z, true);
     }
 
-    // If any ice sphere is targeting this bot, move to the midpoint between the
-    // melee and ranged frost positions
+    // Keep an approaching sphere away from the victim while the assigned shooter handles it.
     if (!PlayerbotAI::IsTank(bot))
     {
         GuidVector const& sphereNpcs = AI_VALUE(GuidVector, "nearest hostile npcs");
@@ -577,7 +556,22 @@ bool IccLichKingWinterAction::Execute(Event /*event*/)
             if (sphere->GetVictim() != bot)
                 continue;
 
-            Position const& meleePos  = *GetMainTankPosition();
+            if (bot->GetExactDist2d(sphere) < 18.0f)
+            {
+                float const away = sphere->GetAngle(bot);
+                for (float turn : {0.0f, 0.6f, -0.6f, 1.2f, -1.2f})
+                {
+                    float const x = bot->GetPositionX() + std::cos(away + turn) * 10.0f;
+                    float const y = bot->GetPositionY() + std::sin(away + turn) * 10.0f;
+                    if (std::hypot(x - sphere->GetPositionX(), y - sphere->GetPositionY()) >
+                            bot->GetExactDist2d(sphere) + 2.0f &&
+                        TryMoveToPosition(x, y, PLATFORM_Z, true, sphere))
+                        return true;
+                }
+                return false;
+            }
+
+            Position const& meleePos = *GetMainTankPosition();
             Position const& rangedPos = *GetMainTankRangedPosition();
             float const midX = (meleePos.GetPositionX() + rangedPos.GetPositionX()) * 0.5f;
             float const midY = (meleePos.GetPositionY() + rangedPos.GetPositionY()) * 0.5f;
@@ -605,7 +599,7 @@ bool IccLichKingWinterAction::Execute(Event /*event*/)
         //     (the ice sphere hold spot), close enough to engage once adds
         //     settle, far enough not to eat frontals while MT drags them.
         // Never pulled to MT/melee anchor.
-        Unit* mainTank = AI_VALUE(Unit*, "main tank");
+        Unit* mainTank = LichKingMainTankTarget(botAI);
         bool addNearTank = false;
         bool tankInPlace = false;
 
@@ -721,7 +715,6 @@ Position const* IccLichKingWinterAction::GetMainTankRangedPosition()
 
 bool IccLichKingWinterAction::IsPositionSafeFromDefile(float x, float y, float /*z*/, float minSafeDistance) const
 {
-    static constexpr float BASE_RADIUS = 6.0f;
     static constexpr float SAFETY_MARGIN = 3.0f;
 
     GuidVector const& npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
@@ -732,22 +725,7 @@ bool IccLichKingWinterAction::IsPositionSafeFromDefile(float x, float y, float /
         if (!unit || !unit->IsAlive() || unit->GetEntry() != DEFILE_NPC_ID)
             continue;
 
-        float currentRadius = BASE_RADIUS;
-        for (uint32 const auraId : DEFILE_AURAS)
-        {
-            Aura* grow = unit->GetAura(auraId);
-            if (!grow)
-                continue;
-
-            float const growthMultiplier =
-                (bot->GetRaidDifficulty() == RAID_DIFFICULTY_10MAN_HEROIC ||
-                 bot->GetRaidDifficulty() == RAID_DIFFICULTY_10MAN_NORMAL)
-                    ? 1.4f
-                    : 0.95f;
-
-            currentRadius = BASE_RADIUS + grow->GetStackAmount() * growthMultiplier;
-            break;
-        }
+        float const currentRadius = GetDefileEffectiveRadius(unit, bot->GetRaidDifficulty());
 
         float const dx = x - unit->GetPositionX();
         float const dy = y - unit->GetPositionY();
@@ -783,163 +761,84 @@ bool IccLichKingWinterAction::IsPositionSafeFromShadowTraps(float x, float y) co
     return true;
 }
 
-bool IccLichKingWinterAction::TryMoveToPosition(float targetX, float targetY, float targetZ, bool forced)
+bool IccLichKingWinterAction::TryMoveToPosition(float targetX, float targetY, float targetZ, bool forced,
+                                                Unit const* avoid)
 {
-    float const dx = targetX - bot->GetPositionX();
-    float const dy = targetY - bot->GetPositionY();
-    float const dist = std::hypot(dx, dy);
-
-    if (dist < 0.1f)
-        return true;
-
-    MovementPriority const priority = forced
-        ? MovementPriority::MOVEMENT_FORCED
-        : MovementPriority::MOVEMENT_COMBAT;
-
-    if (IsPositionSafeFromDefile(targetX, targetY, targetZ, 3.0f) &&
-        IsPositionSafeFromShadowTraps(targetX, targetY) &&
-        bot->IsWithinLOS(targetX, targetY, targetZ))
-    {
-        // Sample the straight-line path for defile and shadow trap crossings
-        bool pathSafe = true;
-        static constexpr float PATH_CHECK_INTERVAL = 3.0f;
-        int const numChecks = std::max(1, static_cast<int>(dist / PATH_CHECK_INTERVAL));
-
-        for (int i = 1; i < numChecks; ++i)
-        {
-            float const t = static_cast<float>(i) / static_cast<float>(numChecks);
-            float const checkX = bot->GetPositionX() + dx * t;
-            float const checkY = bot->GetPositionY() + dy * t;
-
-            if (!IsPositionSafeFromDefile(checkX, checkY, targetZ, 2.0f) ||
-                !IsPositionSafeFromShadowTraps(checkX, checkY))
-            {
-                pathSafe = false;
-                break;
-            }
-        }
-
-        if (pathSafe)
-        {
-            MoveTo(bot->GetMapId(), targetX, targetY, targetZ, false, false, false, true, priority, true, false);
-            return true;
-        }
-        // Path crosses defile or shadow trap — fall through to arc-stepping logic
-    }
-
-    // Arc-stepping: rotate around the movement direction to find a way around defile/traps
-    static constexpr int STEPS = 8;
-    static constexpr float STEP_DIST = 8.0f;
-
-    float const dirX = dx / dist;
-    float const dirY = dy / dist;
-
-    for (int i = 1; i <= STEPS; ++i)
-    {
-        for (int sign : {1, -1})
-        {
-            float const arc = float(M_PI) / STEPS * i * sign;
-            float const cosA = std::cos(arc);
-            float const sinA = std::sin(arc);
-
-            float const testX = bot->GetPositionX() + (dirX * cosA - dirY * sinA) * STEP_DIST;
-            float const testY = bot->GetPositionY() + (dirX * sinA + dirY * cosA) * STEP_DIST;
-
-            if (!IsPositionSafeFromDefile(testX, testY, targetZ, 3.0f))
-                continue;
-            if (!IsPositionSafeFromShadowTraps(testX, testY))
-                continue;
-            if (!bot->IsWithinLOS(testX, testY, targetZ))
-                continue;
-
-            MoveTo(bot->GetMapId(), testX, testY, targetZ, false, false, false, true, priority, true, false);
-            return false;
-        }
-    }
-
-    // Probe along the direct path, shortening the distance until safe
-    static constexpr float PROBE_STEP = 5.0f;
-
-    for (float probeLen = dist - PROBE_STEP; probeLen >= PROBE_STEP; probeLen -= PROBE_STEP)
-    {
-        float probeX = bot->GetPositionX() + dirX * probeLen;
-        float probeY = bot->GetPositionY() + dirY * probeLen;
-        float probeZ = targetZ;
-        bot->UpdateAllowedPositionZ(probeX, probeY, probeZ);
-
-        if (!IsPositionSafeFromDefile(probeX, probeY, probeZ, 3.0f))
-            continue;
-        if (!IsPositionSafeFromShadowTraps(probeX, probeY))
-            continue;
-        if (!bot->IsWithinLOS(probeX, probeY, probeZ))
-            continue;
-
-        MoveTo(bot->GetMapId(), probeX, probeY, probeZ,
-               false, false, false, true, priority, true, false);
+    float const px = bot->GetPositionX();
+    float const py = bot->GetPositionY();
+    float const length = std::hypot(targetX - px, targetY - py);
+    if (length < 0.1f)
         return false;
-    }
 
-    // Small nudge forward
+    struct Hazard
     {
-        float nudgeX = bot->GetPositionX() + dirX * 2.0f;
-        float nudgeY = bot->GetPositionY() + dirY * 2.0f;
-        float nudgeZ = targetZ;
-        bot->UpdateAllowedPositionZ(nudgeX, nudgeY, nudgeZ);
-
-        if (bot->IsWithinLOS(nudgeX, nudgeY, nudgeZ))
-        {
-            MoveTo(bot->GetMapId(), nudgeX, nudgeY, nudgeZ, false, false, false, true, MovementPriority::MOVEMENT_FORCED, true, false);
+        float X;
+        float Y;
+        float Radius;
+    };
+    std::vector<Hazard> hazards;
+    for (ObjectGuid guid : AI_VALUE(GuidVector, "nearest hostile npcs"))
+    {
+        Unit* unit = botAI->GetUnit(guid);
+        if (!unit || !unit->IsAlive())
+            continue;
+        if (unit->GetEntry() == DEFILE_NPC_ID)
+            hazards.push_back({unit->GetPositionX(), unit->GetPositionY(),
+                               GetDefileEffectiveRadius(unit, bot->GetRaidDifficulty()) + 3.0f});
+        else if (unit->GetEntry() == NPC_SHADOW_TRAP)
+            hazards.push_back({unit->GetPositionX(), unit->GetPositionY(), 12.0f});
+    }
+    auto safe = [&](float x, float y)
+    {
+        if (std::hypot(x - ICC_LICH_KING_CENTER_POSITION.GetPositionX(),
+                       y - ICC_LICH_KING_CENTER_POSITION.GetPositionY()) > 67.0f)
             return false;
-        }
-    }
-
-    // Last resort: move away from the nearest defile to get to safety first
-    {
-        GuidVector const& npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-        Unit* nearestDefile = nullptr;
-        float nearestDefileDist = FLT_MAX;
-
-        for (ObjectGuid const& guid : npcs)
+        if (avoid)
         {
-            Unit* unit = botAI->GetUnit(guid);
-            if (!unit || !unit->IsAlive() || unit->GetEntry() != DEFILE_NPC_ID)
-                continue;
-
-            float const d = bot->GetDistance2d(unit);
-            if (d < nearestDefileDist)
+            float previous = bot->GetExactDist2d(avoid);
+            for (unsigned sample = 1; sample <= 12; ++sample)
             {
-                nearestDefileDist = d;
-                nearestDefile = unit;
+                float const t = float(sample) / 12.0f;
+                float const separation = avoid->GetExactDist2d(px + (x - px) * t, py + (y - py) * t);
+                if (separation <= previous)
+                    return false;
+                previous = separation;
             }
         }
-
-        if (nearestDefile)
+        if (!bot->IsWithinLOS(x, y, targetZ))
+            return false;
+        for (auto const& hazard : hazards)
         {
-            float const awayX = bot->GetPositionX() - nearestDefile->GetPositionX();
-            float const awayY = bot->GetPositionY() - nearestDefile->GetPositionY();
-            float const awayLen = std::hypot(awayX, awayY);
-
-            if (awayLen > 0.1f)
+            float const start = std::hypot(px - hazard.X, py - hazard.Y);
+            float previous = start;
+            for (unsigned sample = 1; sample <= 12; ++sample)
             {
-                float const escapeX = bot->GetPositionX() + (awayX / awayLen) * 5.0f;
-                float const escapeY = bot->GetPositionY() + (awayY / awayLen) * 5.0f;
-
-                MoveTo(bot->GetMapId(), escapeX, escapeY, targetZ,
-                       false, false, false, true,
-                       MovementPriority::MOVEMENT_FORCED, true, false);
+                float const t = float(sample) / 12.0f;
+                float const distance = std::hypot(px + (x - px) * t - hazard.X, py + (y - py) * t - hazard.Y);
+                // Existing exposure may only decrease along the escape path.
+                if (distance < hazard.Radius && (start >= hazard.Radius || distance <= previous))
+                    return false;
+                previous = distance;
+            }
+            if (previous < hazard.Radius)
                 return false;
-            }
         }
-    }
+        return true;
+    };
+    MovementPriority const priority = forced ? MovementPriority::MOVEMENT_FORCED : MovementPriority::MOVEMENT_COMBAT;
+    if (safe(targetX, targetY))
+        return MoveTo(bot->GetMapId(), targetX, targetY, targetZ, false, false, false, true, priority, true, false);
 
-    // No defile nearby — safe to move directly to the target.
-
-    if (bot->IsWithinLOS(targetX, targetY, targetZ))
-    {
-        botAI->Reset();
-        MoveTo(bot->GetMapId(), targetX, targetY, targetZ, false, false, false, true, MovementPriority::MOVEMENT_FORCED, true, false);
-    }
-
+    float const angle = std::atan2(targetY - py, targetX - px);
+    for (float distance : {8.0f, 16.0f, 24.0f, 32.0f})
+        for (unsigned turn = 0; turn < 16; ++turn)
+        {
+            float const direction = angle + float(turn) * float(M_PI) / 8.0f;
+            float const x = px + std::cos(direction) * distance;
+            float const y = py + std::sin(direction) * distance;
+            if (safe(x, y))
+                return MoveTo(bot->GetMapId(), x, y, targetZ, false, false, false, true, priority, true, false);
+        }
     return false;
 }
 
@@ -954,11 +853,20 @@ bool IccLichKingWinterAction::HandleTankPositioning()
     if (!boss)
         return false;
 
-    // Both tanks converge on the same frost position
-    Position const& frostPos = *GetMainTankPosition();
+    Position frostPos = *GetMainTankPosition();
+    if (!LichKingMainTank(botAI))
+    {
+        Position const& ranged = *GetMainTankRangedPosition();
+        float const dx = frostPos.GetPositionX() - ranged.GetPositionX();
+        float const dy = frostPos.GetPositionY() - ranged.GetPositionY();
+        float const length = std::hypot(dx, dy);
+        if (length > 0.1f)
+            frostPos.Relocate(frostPos.GetPositionX() - dy / length * 10.0f,
+                              frostPos.GetPositionY() + dx / length * 10.0f, frostPos.GetPositionZ());
+    }
     static constexpr float FROST_AT_POS_TOLERANCE = 3.0f;
 
-    if (PlayerbotAI::IsMainTank(bot))
+    if (LichKingMainTank(botAI))
     {
         float const dist = bot->GetDistance2d(frostPos.GetPositionX(), frostPos.GetPositionY());
         auto& s_mtInbound = IcecrownHelpers::IccState(bot->GetInstanceId()).mtAddInbound;
@@ -989,7 +897,7 @@ bool IccLichKingWinterAction::HandleTankPositioning()
         return HandleMainTankAddManagement(boss, &frostPos);
     }
 
-    if (PlayerbotAI::IsAssistTank(bot))
+    if (PlayerbotAI::IsTank(bot))
         return HandleAssistTankAddManagement(boss, &frostPos);
 
     return false;
@@ -1009,7 +917,7 @@ bool IccLichKingWinterAction::HandleMeleePositioning()
     // not yet under MT control. Once engaged, trust flank logic — no retreats.
     if (distToPos > MELEE_FLANK_RADIUS)
     {
-        Unit* mainTank = AI_VALUE(Unit*, "main tank");
+        Unit* mainTank = LichKingMainTankTarget(botAI);
         if (mainTank && mainTank->IsAlive())
         {
             static constexpr float NEARBY_SHAMBLING_RANGE = 10.0f;
@@ -1029,7 +937,9 @@ bool IccLichKingWinterAction::HandleMeleePositioning()
                     continue;
 
                 Unit* victim = add->GetVictim();
-                if (!victim || victim->GetGUID() != mainTank->GetGUID())
+                if (!victim || !victim->IsPlayer() || !victim->IsAlive() || victim->GetMap() != bot->GetMap() ||
+                    !victim->ToPlayer()->GetGroup() || victim->ToPlayer()->GetGroup() != bot->GetGroup() ||
+                    (!PlayerbotAI::IsTank(victim->ToPlayer()) && victim != mainTank))
                 {
                     nearbyShamblingLoose = true;
                     break;
@@ -1052,12 +962,15 @@ bool IccLichKingWinterAction::HandleMeleePositioning()
     // Adds further out are not under tank control — engaging them puts bots
     // in front of unrooted shamblings.
     static constexpr float MT_ADD_RANGE = 5.0f;
-    Unit* mainTank = AI_VALUE(Unit*, "main tank");
+    Unit* mainTank = LichKingMainTankTarget(botAI);
 
     auto addNearMT = [&](Unit* add) -> bool
     {
-        return mainTank && mainTank->IsAlive() && add &&
-               add->GetDistance2d(mainTank) <= MT_ADD_RANGE;
+        Unit* tank = add ? add->GetVictim() : nullptr;
+        Player* player = tank ? tank->ToPlayer() : nullptr;
+        return player && player->IsAlive() && player->GetMap() == bot->GetMap() &&
+               player->GetGroup() == bot->GetGroup() && (PlayerbotAI::IsTank(player) || player == mainTank) &&
+               add->GetDistance2d(player) <= MT_ADD_RANGE;
     };
 
     // Acquire a valid add target
@@ -1280,11 +1193,11 @@ bool IccLichKingWinterAction::HandleRangedPositioning()
     if (!PlayerbotAI::IsRangedDps(bot))
         return false;
 
-    static constexpr float SPHERE_RANGE = 30.0f;
+    static constexpr float SPHERE_RANGE = 40.0f;
 
     // Keep attacking current sphere if still alive and in range
     Unit* cur = bot->GetVictim();
-    if (cur && cur->IsAlive() && IsIceSphere(cur->GetEntry()) &&
+    if (cur && cur->IsAlive() && IsIceSphere(cur->GetEntry()) && LichKingOwnsSphere(botAI, cur) &&
         bot->GetDistance(cur) <= SPHERE_RANGE)
     {
         bot->SetFacingToObject(cur);
@@ -1307,7 +1220,7 @@ bool IccLichKingWinterAction::HandleRangedPositioning()
     for (ObjectGuid const& guid : npcs)
     {
         Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive() || !IsIceSphere(unit->GetEntry()))
+        if (!unit || !unit->IsAlive() || !IsIceSphere(unit->GetEntry()) || !LichKingOwnsSphere(botAI, unit))
             continue;
 
         float const d = bot->GetDistance(unit);
@@ -1369,7 +1282,6 @@ bool IccLichKingWinterAction::HandleMainTankAddManagement(Unit*, Position const*
 {
     static constexpr float ENGAGE_RADIUS = 12.0f;
     static constexpr float TAUNT_RADIUS = 30.0f;
-    static constexpr int AOE_TAUNT_MIN = 2;
 
     bool hasAliveAssistTank = false;
     if (Group* group = bot->GetGroup())
@@ -1388,7 +1300,6 @@ bool IccLichKingWinterAction::HandleMainTankAddManagement(Unit*, Position const*
     GuidVector const& targets = AI_VALUE(GuidVector, "possible targets");
 
     Unit* targetAdd = nullptr;
-    int nearbyCount = 0;
 
     auto typeRank = [](Unit* u) -> int
     {
@@ -1424,29 +1335,16 @@ bool IccLichKingWinterAction::HandleMainTankAddManagement(Unit*, Position const*
     for (ObjectGuid const& guid : targets)
     {
         Unit* add = botAI->GetUnit(guid);
-        if (!IsLkCollectibleAdd(add))
+        if (!IsLkCollectibleAdd(add) || !LichKingOwnsAdd(botAI, add))
             continue;
 
         float const addDist = bot->GetDistance(add);
         float const maxEngage = hasAliveAssistTank ? ENGAGE_RADIUS : 25.0f;
 
-        if (addDist <= TAUNT_RADIUS)
-            ++nearbyCount;
-
         Unit* victim = add->GetVictim();
 
-        // Taunt pass: all adds in range that are NOT already on MT
-        bool const onMT = victim && victim->IsPlayer() && PlayerbotAI::IsMainTank(victim->ToPlayer());
-        if (!onMT && addDist <= TAUNT_RADIUS)
+        if (victim != bot && addDist <= TAUNT_RADIUS)
             IccCastClassTaunt(bot, botAI, add);
-
-        // Priority taunt: adds on the assist tank within 10 yd
-        bool const onAT = victim && victim->IsPlayer() && PlayerbotAI::IsAssistTank(victim->ToPlayer());
-        if (onAT && addDist <= 10.0f)
-            IccCastClassTaunt(bot, botAI, add);
-
-        if (nearbyCount >= AOE_TAUNT_MIN)
-            CastAoeTaunt(botAI, bot);
 
         if (addDist > maxEngage)
             continue;
@@ -1541,7 +1439,7 @@ bool IccLichKingWinterAction::HandleAssistTankAddManagement(Unit*, Position cons
 
     GuidVector const& targets = AI_VALUE(GuidVector, "possible targets");
 
-    Unit* mainTank = AI_VALUE(Unit*, "main tank");
+    Unit* mainTank = LichKingMainTankTarget(botAI);
 
     std::vector<Unit*> addsOnUs;
     std::vector<Unit*> addsLoose;
@@ -1549,7 +1447,7 @@ bool IccLichKingWinterAction::HandleAssistTankAddManagement(Unit*, Position cons
     for (ObjectGuid const& guid : targets)
     {
         Unit* add = botAI->GetUnit(guid);
-        if (!IsLkCollectibleAdd(add))
+        if (!IsLkCollectibleAdd(add) || !LichKingOwnsAdd(botAI, add))
             continue;
 
         Unit* victim = add->GetVictim();
@@ -1682,18 +1580,6 @@ bool IccLichKingWinterAction::HandleAssistTankAddManagement(Unit*, Position cons
             continue;
         if (bot->GetExactDist2d(add) <= TAUNT_RADIUS)
             IccCastClassTaunt(bot, botAI, add);
-    }
-
-    // AoE taunt if 2+ loose adds are close enough
-    {
-        int nearbyLoose = 0;
-        for (Unit* add : addsLoose)
-        {
-            if (bot->GetExactDist2d(add) <= TAUNT_RADIUS)
-                ++nearbyLoose;
-        }
-        if (nearbyLoose >= 2)
-            CastAoeTaunt(botAI, bot);
     }
 
     bot->SetTarget(targetAdd->GetGUID());
@@ -1856,7 +1742,7 @@ bool IccLichKingAddsAction::Execute(Event /*event*/)
             // During Vile Spirit windows, melee can't reach the spirits — mark boss on cross
             // and route melee DPS there.
             bool phase3 = false;
-            if (boss && boss->HealthBelowPct(40) && !IccBossHasRemorselessWinter(boss))
+            if (boss && LichKingPhase(boss) == IccLichKingPolicy::Three && !IccBossHasRemorselessWinter(boss))
             {
                 phase3 = true;
 
@@ -1914,7 +1800,7 @@ bool IccLichKingAddsAction::Execute(Event /*event*/)
             {
                 // skip default skull logic
             }
-            else if (boss && boss->HealthAbovePct(71))
+            else if (boss && (LichKingPhase(boss) == IccLichKingPolicy::One))
             {
                 if (group->GetTargetIcon(RtiTargetValue::skullIndex) != boss->GetGUID())
                     group->SetTargetIcon(RtiTargetValue::skullIndex, bot->GetGUID(), boss->GetGUID());
@@ -1973,8 +1859,7 @@ bool IccLichKingAddsAction::Execute(Event /*event*/)
     }
 
     // Detect bots fallen off edge and initiate dive
-    if (boss && boss->GetHealthPct() < 70.0f && boss->GetHealthPct() > 40.0f &&
-        !IccBossHasRemorselessWinter(boss))
+    if (boss && LichKingPhase(boss) == IccLichKingPolicy::Two && !IccBossHasRemorselessWinter(boss))
     {
         static constexpr float PLATFORM_CENTER_X = 503.0f;
         static constexpr float PLATFORM_CENTER_Y = -2124.0f;
@@ -2007,7 +1892,8 @@ bool IccLichKingAddsAction::Execute(Event /*event*/)
     if (HandleQuakeMechanics(boss))
         return true;
 
-    HandleShamblingHorrors(boss, hasPlague);
+    if (HandleDefileMechanics(boss, diff))
+        return true;
 
     if (HandleAssistTankAddManagement(boss, diff))
         return true;
@@ -2015,27 +1901,35 @@ bool IccLichKingAddsAction::Execute(Event /*event*/)
     if (HandleRagingSpiritFlanking(boss, hasPlague, diff))
         return true;
 
-    HandleMeleePositioning(boss, hasPlague, diff);
-    HandleMainTankTargeting(boss, diff);
-    HandleNonTankHeroicPositioning(boss, diff, hasPlague);
-    HandleRangedPositioning(boss, hasPlague, diff);
-    if (HandleDefileMechanics(boss, diff))
+    if (HandleMainTankTargeting(boss, diff))
+        return true;
+    if (HandleMeleePositioning(boss, hasPlague, diff))
+        return true;
+    if (HandleNonTankHeroicPositioning(boss, diff, hasPlague))
+        return true;
+    if (HandleRangedPositioning(boss, hasPlague, diff))
         return true;
     if (HandleCenterStacking(boss, diff))
         return true;
-    HandleValkyrMechanics(diff);
-    HandleVileSpiritMechanics();
-    HandleIceSphereMechanics();
+    if (HandleValkyrMechanics(diff))
+        return true;
+    if (HandleVileSpiritMechanics())
+        return true;
+    if (HandleIceSphereMechanics())
+        return true;
 
     return false;
 }
 
 bool IccLichKingAddsAction::HandleTeleportationFixes(Difficulty diff, Unit* terenas)
 {
-    static constexpr float PLATFORM_Z  = 840.857f;
-    static constexpr float SPIRIT_Z    = 1049.865f;
+    if (!IsHeroicLk(diff) && bot->FindNearestCreature(NPC_TERENAS_MENETHIL, 100.0f))
+        return false;
+
+    static constexpr float PLATFORM_Z = 840.857f;
+    static constexpr float SPIRIT_Z = 1049.865f;
     static constexpr float MAX_Y_DRIFT = 200.0f;
-    static constexpr float MAX_Z_DIFF  = 1.0f;
+    static constexpr float MAX_Z_DIFF = 1.0f;
     static constexpr float SPIRIT_Z_TOLERANCE = 5.0f;
 
     // Normal mode: snap back if teleported far outside the encounter area
@@ -2114,7 +2008,7 @@ bool IccLichKingAddsAction::HandleTeleportationFixes(Difficulty diff, Unit* tere
 
 bool IccLichKingSpiritBombAction::IsBombThreatActive(PlayerbotAI* botAI, Player* bot)
 {
-    if (!botAI || !bot || !PlayerbotAI::IsMainTank(bot))
+    if (!botAI || !bot || !LichKingMainTank(botAI))
         return false;
 
     Difficulty const diff = bot->GetMap() ? bot->GetMap()->GetDifficulty() : RAID_DIFFICULTY_10MAN_NORMAL;
@@ -2128,7 +2022,8 @@ bool IccLichKingSpiritBombAction::IsBombThreatActive(PlayerbotAI* botAI, Player*
     for (ObjectGuid const& guid : npcs)
     {
         Unit* unit = botAI->GetUnit(guid);
-        if (unit && unit->IsAlive() && unit->GetEntry() == NPC_SPIRIT_BOMB)
+        if (unit && unit->IsAlive() && unit->GetEntry() == NPC_SPIRIT_BOMB && bot->GetExactDist2d(unit) < 14.0f &&
+            std::abs(bot->GetPositionZ() - unit->GetPositionZ()) <= 12.0f)
             return true;
     }
 
@@ -2140,7 +2035,7 @@ bool IccLichKingSpiritBombAction::Execute(Event)
     Difficulty const diff = bot->GetMap() ? bot->GetMap()->GetDifficulty() : RAID_DIFFICULTY_10MAN_NORMAL;
     Unit* terenas = bot->FindNearestCreature(NPC_TERENAS_MENETHIL_HC, 55.0f);
 
-    if (!PlayerbotAI::IsMainTank(bot) || !terenas || !IsHeroicLk(diff))
+    if (!LichKingMainTank(botAI) || !terenas || !IsHeroicLk(diff))
         return false;
 
     // Snap back to spirit-room Z if glitched through the floor
@@ -2194,7 +2089,7 @@ bool IccLichKingSpiritBombAction::Execute(Event)
     }
 
     if (currentlySafe)
-        return true;
+        return false;
 
     lastUnsafeX = bot->GetPositionX();
     lastUnsafeY = bot->GetPositionY();
@@ -2337,10 +2232,10 @@ bool IccLichKingSpiritBombAction::Execute(Event)
 
 bool IccLichKingAddsAction::HandleHeroicNonTankPositioning(Difficulty diff, Unit* terenas)
 {
-    if (!terenas || PlayerbotAI::IsMainTank(bot) || !IsHeroicLk(diff))
+    if (!terenas || LichKingMainTank(botAI) || !IsHeroicLk(diff))
         return false;
 
-    Unit* mainTank = AI_VALUE(Unit*, "main tank");
+    Unit* mainTank = LichKingMainTankTarget(botAI);
     if (!mainTank)
         return false;
 
@@ -2357,7 +2252,7 @@ bool IccLichKingAddsAction::HandleHeroicNonTankPositioning(Difficulty diff, Unit
 
 bool IccLichKingAddsAction::HandleSpiritMarkingAndTargeting(Difficulty diff, Unit* terenas)
 {
-    if (!terenas || PlayerbotAI::IsMainTank(bot) || !IsHeroicLk(diff))
+    if (!terenas || LichKingMainTank(botAI) || !IsHeroicLk(diff))
         return false;
 
     Group* group = bot->GetGroup();
@@ -2686,58 +2581,20 @@ bool IccLichKingAddsAction::HandleRagingSpiritFlanking(Unit* boss, bool hasPlagu
     return false;
 }
 
-bool IccLichKingAddsAction::HandleShamblingHorrors(Unit* /*boss*/, bool /*hasPlague*/)
-{
-    if (bot->getClass() != CLASS_HUNTER)
-        return false;
-
-    GuidVector const& npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-    for (ObjectGuid const& guid : npcs)
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive() || !IsLkShambling(unit->GetEntry()))
-            continue;
-
-        if (botAI->HasAura("Enrage", unit))
-        {
-            botAI->CastSpell("Tranquilizing Shot", unit);
-            return true;
-        }
-    }
-
-    return false;
-}
-
 bool IccLichKingAddsAction::HandleAssistTankAddManagement(Unit* boss, Difficulty diff)
 {
-    if (!PlayerbotAI::IsAssistTank(bot) || !boss)
-        return false;
-
-    // Below 71%: stun all shamblings until winter starts so they don't
-    // shockwave the raid during the transition gap.
-    if (boss->HealthBelowPct(72) && boss->HealthAbovePct(70))
-    {
-        if (!IccBossHasRemorselessWinter(boss))
+    auto const state = AI_VALUE(IccLichKingBotState, "icc lich king state");
+    if (boss && state.Group && state.Group->MainTank == bot->GetGUID() && state.Group->AddTank.IsEmpty())
+        for (auto const& [guid, owner] : state.Group->AddOwners)
         {
-            GuidVector const& stunTargets = AI_VALUE(GuidVector, "possible targets");
-            for (ObjectGuid const& guid : stunTargets)
-            {
-                Unit* unit = botAI->GetUnit(guid);
-                if (!unit || !unit->IsAlive())
-                    continue;
-                if (!IsLkShambling(unit->GetEntry()))
-                    continue;
-                if (!unit->HasAura(SPELL_HAMMER_OF_JUSTICE))
-                    bot->AddAura(SPELL_HAMMER_OF_JUSTICE, unit);
-            }
+            Unit* add = owner == bot->GetGUID() ? botAI->GetUnit(guid) : nullptr;
+            if (add && add->IsAlive() && add->GetVictim() != bot && IccCastClassTaunt(bot, botAI, add))
+                return true;
         }
-
+    if (!PlayerbotAI::IsTank(bot) || LichKingMainTank(botAI) || !boss)
         return false;
-    }
 
-    Position const& holdPos = IsHeroicLk(diff)
-        ? ICC_LICH_KING_ASSISTHC_POSITION
-        : ICC_LICH_KING_ADDS_POSITION;
+    Position const& holdPos = IsHeroicLk(diff) ? ICC_LICH_KING_ASSISTHC_POSITION : ICC_LICH_KING_ADDS_POSITION;
 
     // Categorise visible adds
     GuidVector const& targets = AI_VALUE(GuidVector, "possible targets");
@@ -2748,7 +2605,7 @@ bool IccLichKingAddsAction::HandleAssistTankAddManagement(Unit* boss, Difficulty
     for (ObjectGuid const& guid : targets)
     {
         Unit* unit = botAI->GetUnit(guid);
-        if (!IsLkCollectibleAdd(unit))
+        if (!IsLkCollectibleAdd(unit) || !LichKingOwnsAdd(botAI, unit))
             continue;
 
         if (unit->GetVictim() == bot)
@@ -2870,8 +2727,30 @@ bool IccLichKingAddsAction::HandleAssistTankAddManagement(Unit* boss, Difficulty
         }
     }
 
+    for (Unit* add : addsElsewhere)
+    {
+        Player* victim = add->GetVictim() ? add->GetVictim()->ToPlayer() : nullptr;
+        if (victim && PlayerbotAI::IsTank(victim))
+            continue;
+
+        if (IccCastClassTaunt(bot, botAI, add))
+            return true;
+
+        if (bot->GetExactDist2d(add) > 25.0f)
+        {
+            float const dx = add->GetPositionX() - bot->GetPositionX();
+            float const dy = add->GetPositionY() - bot->GetPositionY();
+            float const length = std::hypot(dx, dy);
+            float const x = bot->GetPositionX() + dx / length * std::min(7.0f, length - 20.0f);
+            float const y = bot->GetPositionY() + dy / length * std::min(7.0f, length - 20.0f);
+            if (bot->IsWithinLOS(x, y, bot->GetPositionZ()))
+                return MoveTo(bot->GetMapId(), x, y, bot->GetPositionZ(), false, false, false, true,
+                              MovementPriority::MOVEMENT_COMBAT);
+        }
+    }
+
     // Hold position during phase 1 (boss above 70%)
-    if (boss->HealthAbovePct(70))
+    if ((LichKingPhase(boss) == IccLichKingPolicy::One))
     {
         if (!isHeroic)
         {
@@ -2884,7 +2763,7 @@ bool IccLichKingAddsAction::HandleAssistTankAddManagement(Unit* boss, Difficulty
         }
         else
         {
-            Unit* mainTankStep1 = AI_VALUE(Unit*, "main tank");
+            Unit* mainTankStep1 = LichKingMainTankTarget(botAI);
             if (mainTankStep1 && mainTankStep1->IsAlive())
             {
                 float const distToMt = bot->GetExactDist2d(mainTankStep1);
@@ -2942,7 +2821,7 @@ bool IccLichKingAddsAction::HandleAssistTankAddManagement(Unit* boss, Difficulty
 
     // No adds at all — stay at hold position
     if (addsOnUs.empty() && addsElsewhere.empty())
-        return boss->HealthAbovePct(70);
+        return false;
 
     // Target priority by mob type (stable, not victim-dependent):
     //   Tier 1 — Shambling Horror
@@ -3059,9 +2938,9 @@ bool IccLichKingAddsAction::HandleAssistTankAddManagement(Unit* boss, Difficulty
     }
 
     // Heroic: rotate any Shambling that is facing the MT
-    if (isHeroic && !addsOnUs.empty())
+    if (!addsOnUs.empty())
     {
-        Unit* mainTank = AI_VALUE(Unit*, "main tank");
+        Unit* mainTank = LichKingMainTankTarget(botAI);
         if (mainTank && mainTank->IsAlive())
         {
             Unit* worstShambling = nullptr;
@@ -3115,22 +2994,19 @@ bool IccLichKingAddsAction::HandleAssistTankAddManagement(Unit* boss, Difficulty
 
 bool IccLichKingAddsAction::HandleMeleePositioning(Unit* boss, bool hasPlague, Difficulty diff)
 {
-    if (!boss || !PlayerbotAI::IsMelee(bot) || PlayerbotAI::IsAssistTank(bot) ||
-        boss->HealthBelowPct(71) || hasPlague || IsHeroicLk(diff))
+    if (!boss || !PlayerbotAI::IsMelee(bot) || LichKingAddTank(botAI) ||
+        (LichKingPhase(boss) != IccLichKingPolicy::One) || hasPlague || IsHeroicLk(diff))
         return false;
 
     float const distToPos = bot->GetDistance(ICC_LICH_KING_MELEE_POSITION);
     if (distToPos <= 6.0f)
         return false;
 
-    if (!PlayerbotAI::IsMainTank(bot))
+    if (!LichKingMainTank(botAI))
     {
-        MoveTo(bot->GetMapId(),
-               ICC_LICH_KING_MELEE_POSITION.GetPositionX(),
-               ICC_LICH_KING_MELEE_POSITION.GetPositionY(),
-               ICC_LICH_KING_MELEE_POSITION.GetPositionZ(),
-               false, false, false, true,
-               MovementPriority::MOVEMENT_FORCED, true, false);
+        MoveTo(bot->GetMapId(), ICC_LICH_KING_MELEE_POSITION.GetPositionX(),
+               ICC_LICH_KING_MELEE_POSITION.GetPositionY(), ICC_LICH_KING_MELEE_POSITION.GetPositionZ(), false, false,
+               false, true, MovementPriority::MOVEMENT_FORCED, true, false);
         return true;
     }
 
@@ -3166,65 +3042,13 @@ bool IccLichKingAddsAction::HandleMeleePositioning(Unit* boss, bool hasPlague, D
     return true;
 }
 
-bool IccLichKingAddsAction::HandleMainTankTargeting(Unit* boss, Difficulty diff)
+bool IccLichKingAddsAction::HandleMainTankTargeting(Unit* boss, Difficulty /*diff*/)
 {
-    if (!PlayerbotAI::IsMainTank(bot) || !boss)
+    if (!LichKingMainTank(botAI) || !boss || IccBossHasRemorselessWinter(boss))
         return false;
-
-    if (boss->GetVictim() == bot)
+    if (bot->GetVictim() == boss)
         return false;
-
-    // Non-winter Raging Spirit case: stay on boss only when an assist tank is alive
-    // to take the spirit. If AT is dead, fall through so MT can swap.
-    if (!IccBossHasRemorselessWinter(boss))
-    {
-        GuidVector const& npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-        bool spiritAlive = false;
-        for (ObjectGuid const& guid : npcs)
-        {
-            Unit* unit = botAI->GetUnit(guid);
-            if (unit && unit->IsAlive() && IsLkRagingSpirit(unit->GetEntry()))
-            {
-                spiritAlive = true;
-                break;
-            }
-        }
-
-        if (spiritAlive)
-        {
-            bool assistTankAlive = false;
-            if (Group* group = bot->GetGroup())
-            {
-                for (GroupReference* itr = group->GetFirstMember(); itr; itr = itr->next())
-                {
-                    Player* member = itr->GetSource();
-                    if (member && member->IsAlive() && member != bot &&
-                        PlayerbotAI::IsAssistTank(member))
-                    {
-                        assistTankAlive = true;
-                        break;
-                    }
-                }
-            }
-
-            if (assistTankAlive)
-            {
-                bot->SetTarget(boss->GetGUID());
-                bot->SetFacingToObject(boss);
-                Attack(boss);
-                return true;
-            }
-        }
-    }
-
-    if (!IsHeroicLk(diff) || boss->HealthBelowPct(71))
-        return false;
-
-    bot->SetTarget(boss->GetGUID());
-    bot->SetFacingToObject(boss);
-    Attack(boss);
-
-    return true;
+    return Attack(boss);
 }
 
 bool IccLichKingAddsAction::HandleNonTankHeroicPositioning(Unit* boss, Difficulty diff, bool hasPlague)
@@ -3232,10 +3056,10 @@ bool IccLichKingAddsAction::HandleNonTankHeroicPositioning(Unit* boss, Difficult
     if (PlayerbotAI::IsTank(bot) || !boss || !IsHeroicLk(diff))
         return false;
 
-    if (boss->HealthBelowPct(71) || hasPlague)
+    if ((LichKingPhase(boss) != IccLichKingPolicy::One) || hasPlague)
         return false;
 
-    Unit* mainTank = AI_VALUE(Unit*, "main tank");
+    Unit* mainTank = LichKingMainTankTarget(botAI);
     if (!mainTank)
         return false;
 
@@ -3281,8 +3105,8 @@ bool IccLichKingAddsAction::HandleNonTankHeroicPositioning(Unit* boss, Difficult
 
 bool IccLichKingAddsAction::HandleRangedPositioning(Unit* boss, bool hasPlague, Difficulty diff)
 {
-    if (!boss || !PlayerbotAI::IsRanged(bot) || boss->HealthBelowPct(71) ||
-        hasPlague || IsHeroicLk(diff))
+    if (!boss || !PlayerbotAI::IsRanged(bot) || (LichKingPhase(boss) != IccLichKingPolicy::One) || hasPlague ||
+        IsHeroicLk(diff))
         return false;
 
     if (bot->GetDistance(ICC_LICH_KING_RANGED_POSITION) > 2.0f)
@@ -3301,7 +3125,8 @@ bool IccLichKingAddsAction::HandleRangedPositioning(Unit* boss, bool hasPlague, 
 
 bool IccLichKingAddsAction::HandleCenterStacking(Unit* boss, Difficulty diff)
 {
-    if (!boss || !boss->HealthBelowPct(67) || IccBossHasRemorselessWinter(boss))
+    if (!boss || !(LichKingPhase(boss) == IccLichKingPolicy::Two || LichKingPhase(boss) == IccLichKingPolicy::Three) ||
+        IccBossHasRemorselessWinter(boss))
         return false;
 
     // Defile target: let HandleDefileMechanics() handle movement
@@ -3335,8 +3160,8 @@ bool IccLichKingAddsAction::HandleCenterStacking(Unit* boss, Difficulty diff)
     static constexpr float STACK_SAFETY = 3.0f;
     static constexpr float STACK_DEFILE_BUFFER = HUNTER_DISTANCE + STACK_SAFETY;
 
-    bool const lastPhase   = boss->HealthBelowPct(37);
-    bool const spiritPhase = boss->HealthBelowPct(43) && boss->HealthAbovePct(37);
+    bool const lastPhase = LichKingPhase(boss) == IccLichKingPolicy::Three;
+    bool const spiritPhase = LichKingPhase(boss) == IccLichKingPolicy::Transition;
 
     GuidVector const& npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
     std::vector<Unit*> defiles;
@@ -3434,7 +3259,7 @@ bool IccLichKingAddsAction::HandleCenterStacking(Unit* boss, Difficulty diff)
     }
 
     // Main tank only moves to the stack point if he's still the boss's victim.
-    if (PlayerbotAI::IsMainTank(bot) && boss->GetVictim() != bot)
+    if (LichKingMainTank(botAI) && bot->GetVictim() != boss)
         return false;
 
     float const distToDest = bot->GetDistance2d(dest.GetPositionX(), dest.GetPositionY());
@@ -3442,7 +3267,11 @@ bool IccLichKingAddsAction::HandleCenterStacking(Unit* boss, Difficulty diff)
     if (distToDest <= threshold)
         return false;
 
-    auto const [stepX, stepY] = DefileAwareStep(dest.GetPositionX(), dest.GetPositionY(), defiles, diff);
+    auto const safeStep0 = DefileAwareStep(dest.GetPositionX(), dest.GetPositionY(), defiles, diff);
+    if (!safeStep0)
+        return false;
+
+    auto const [stepX, stepY] = *safeStep0;
     float stepZ = dest.GetPositionZ();
     bot->UpdateAllowedPositionZ(stepX, stepY, stepZ);
 
@@ -3559,7 +3388,7 @@ bool IccLichKingAddsAction::HandleDefileMechanics(Unit* boss, Difficulty diff)
 
     // Main tank yells once per cast.
     uint32& lastYellMs = IcecrownHelpers::IccState(bot->GetInstanceId()).lkLastYellMs;
-    if (PlayerbotAI::IsMainTank(bot) && info.castTime != lastYellMs)
+    if (LichKingMainTank(botAI) && info.castTime != lastYellMs)
     {
         botAI->Yell("Defile on " + target->GetName() + " - move to the edge!");
         lastYellMs = info.castTime;
@@ -3693,7 +3522,7 @@ bool IccLichKingAddsAction::HandleValkyrMechanics(Difficulty diff)
     }
 
     // No active valkyrs — reset bots still targeting an excluded valkyr
-    if (grabbingValkyrs.empty() || (boss && boss->HealthBelowPct(40)))
+    if (grabbingValkyrs.empty() || (boss && LichKingPhase(boss) == IccLichKingPolicy::Three))
     {
         Unit* currentTarget = bot->GetVictim();
         if (currentTarget && IsLkValkyr(currentTarget) && boss)
@@ -3704,7 +3533,7 @@ bool IccLichKingAddsAction::HandleValkyrMechanics(Difficulty diff)
         return false;
     }
 
-    if (PlayerbotAI::IsMainTank(bot))
+    if (LichKingMainTank(botAI))
         return false;
 
     // Defile target: let HandleDefileMechanics() handle movement
@@ -3715,64 +3544,32 @@ bool IccLichKingAddsAction::HandleValkyrMechanics(Difficulty diff)
         return false;
 
     HandleValkyrMarking(grabbingValkyrs, diff);
-    HandleValkyrAssignment(grabbingValkyrs);
-
-    return true;
+    return HandleValkyrAssignment(grabbingValkyrs);
 }
 
-bool IccLichKingAddsAction::HandleValkyrMarking(std::vector<Unit*> const& grabbingValkyrs,
-                                                 Difficulty diff)
+bool IccLichKingAddsAction::HandleValkyrMarking(std::vector<Unit*> const& grabbingValkyrs, Difficulty /*diff*/)
 {
     Group* group = bot->GetGroup();
     if (!group)
         return false;
 
     std::vector<Unit*> sorted = grabbingValkyrs;
-    std::sort(sorted.begin(), sorted.end(),
-              [](Unit* a, Unit* b) { return a->GetGUID() < b->GetGUID(); });
+    std::sort(sorted.begin(), sorted.end(), [](Unit* a, Unit* b) { return a->GetGUID() < b->GetGUID(); });
 
-    static constexpr std::array<uint8, 3> Icons = {RtiTargetValue::skullIndex, RtiTargetValue::crossIndex,
-                                                   RtiTargetValue::starIndex};
-
-    // Heroic: clear stale markers for Val'kyrs no longer grabbing or at wrong Z
-    if (IsHeroicLk(diff))
+    std::vector<uint8> icons = {RtiTargetValue::skullIndex, RtiTargetValue::crossIndex, RtiTargetValue::starIndex, 1};
+    Unit* skull = botAI->GetUnit(group->GetTargetIcon(RtiTargetValue::skullIndex));
+    if (skull && skull->IsAlive() && IsLkRagingSpirit(skull->GetEntry()))
+        icons.erase(icons.begin());
+    for (size_t i = 0; i < icons.size(); ++i)
     {
-        for (uint8 const iconIdx : Icons)
+        Unit* marked = botAI->GetUnit(group->GetTargetIcon(icons[i]));
+        if (i < sorted.size())
         {
-            Unit* marked = botAI->GetUnit(group->GetTargetIcon(iconIdx));
-            if (!marked || !IsLkValkyr(marked))
-                continue;
-
-            bool const stale = !marked->HasAura(SPELL_HARVEST_SOUL_VALKYR) ||
-                               std::abs(marked->GetPositionZ() - bot->GetPositionZ()) > 5.0f;
-            if (stale)
-                group->SetTargetIcon(iconIdx, bot->GetGUID(), ObjectGuid::Empty);
+            if (marked != sorted[i])
+                group->SetTargetIcon(icons[i], bot->GetGUID(), sorted[i]->GetGUID());
         }
-    }
-
-    // Clear icon slots beyond the current Val'kyr count
-    for (size_t i = sorted.size(); i < Icons.size(); ++i)
-    {
-        if (!group->GetTargetIcon(Icons[i]).IsEmpty())
-            group->SetTargetIcon(Icons[i], bot->GetGUID(), ObjectGuid::Empty);
-    }
-
-    // Assign an icon to each active Val'kyr.
-    // Skip skull if a Raging Spirit currently owns it.
-    for (size_t i = 0; i < sorted.size() && i < Icons.size(); ++i)
-    {
-        uint8 const iconIdx = Icons[i];
-
-        if (iconIdx == 7)
-        {
-            Unit* currentSkull = botAI->GetUnit(group->GetTargetIcon(RtiTargetValue::skullIndex));
-            if (currentSkull && currentSkull->IsAlive() && IsLkRagingSpirit(currentSkull->GetEntry()))
-                continue;
-        }
-
-        Unit* marked = botAI->GetUnit(group->GetTargetIcon(iconIdx));
-        if (!marked || marked != sorted[i])
-            group->SetTargetIcon(iconIdx, bot->GetGUID(), sorted[i]->GetGUID());
+        else if (marked && IsLkValkyr(marked))
+            group->SetTargetIcon(icons[i], bot->GetGUID(), ObjectGuid::Empty);
     }
 
     return true;
@@ -3785,7 +3582,7 @@ bool IccLichKingAddsAction::HandleValkyrAssignment(std::vector<Unit*> const& gra
         return false;
 
     Unit* boss = AI_VALUE2(Unit*, "find target", "the lich king");
-    if (boss && boss->HealthBelowPct(40))
+    if (boss && LichKingPhase(boss) == IccLichKingPolicy::Three)
         return false;
 
     std::vector<Unit*> valid;
@@ -3806,7 +3603,10 @@ bool IccLichKingAddsAction::HandleValkyrAssignment(std::vector<Unit*> const& gra
     for (GroupReference* itr = group->GetFirstMember(); itr; itr = itr->next())
     {
         Player* member = itr->GetSource();
-        if (member && !PlayerbotAI::IsMainTank(member))
+        if (member && member->IsAlive() && member->IsInWorld() && member->GetMap() == bot->GetMap() &&
+            member->GetExactDist2d(bot) < 160.0f && !member->HasAura(SPELL_HARVEST_SOUL_VALKYR) &&
+            !PlayerbotAI::IsTank(member) && !PlayerbotAI::IsHeal(member) &&
+            std::abs(member->GetPositionZ() - bot->GetPositionZ()) < 20.0f)
             assistMembers.push_back(member);
     }
 
@@ -3828,23 +3628,27 @@ bool IccLichKingAddsAction::HandleValkyrAssignment(std::vector<Unit*> const& gra
         return false;
 
     Unit* myValkyr = valid[valkyrIndex];
-    context->GetValue<std::string>("rti")->Set(IccRtiNameForBucket(valkyrIndex));
+    static constexpr std::array<char const*, 8> iconNames = {"star", "circle", "diamond", "triangle",
+                                                             "moon", "square", "cross",   "skull"};
+    for (uint8 icon = 0; icon < iconNames.size(); ++icon)
+        if (group->GetTargetIcon(icon) == myValkyr->GetGUID())
+            context->GetValue<std::string>("rti")->Set(iconNames[icon]);
 
-    Attack(myValkyr);
+    if (ApplyCCToValkyr(myValkyr))
+        return true;
+    if (bot->GetVictim() != myValkyr)
+        return Attack(myValkyr);
 
     Difficulty const diff = bot->GetRaidDifficulty();
-    if (sPlayerbotAIConfig.EnableICCBuffs && IsHeroicLk(diff) &&
-        !myValkyr->HasAura(SPELL_HAMMER_OF_JUSTICE))
+    if (sPlayerbotAIConfig.EnableICCBuffs && IsHeroicLk(diff) && !myValkyr->HasAura(SPELL_HAMMER_OF_JUSTICE))
         bot->AddAura(SPELL_HAMMER_OF_JUSTICE, myValkyr);
 
-    ApplyCCToValkyr(myValkyr);
-
-    return true;
+    return false;
 }
 
-std::pair<float, float> IccLichKingAddsAction::DefileAwareStep(float tx, float ty,
-                                                       std::vector<Unit*> const& defiles,
-                                                       Difficulty diff)
+std::optional<std::pair<float, float>> IccLichKingAddsAction::DefileAwareStep(float tx, float ty,
+                                                                              std::vector<Unit*> const& defiles,
+                                                                              Difficulty diff)
 {
     float const px = bot->GetPositionX();
     float const py = bot->GetPositionY();
@@ -3852,7 +3656,7 @@ std::pair<float, float> IccLichKingAddsAction::DefileAwareStep(float tx, float t
     float const ddy = ty - py;
     float const fullLen = std::hypot(ddx, ddy);
     if (fullLen < 0.01f)
-        return {tx, ty};
+        return std::pair{tx, ty};
 
     static constexpr float STEP_DISTANCE = 10.0f;
     static constexpr float MARGIN = 2.0f;
@@ -3889,11 +3693,11 @@ std::pair<float, float> IccLichKingAddsAction::DefileAwareStep(float tx, float t
             float const ex = px + stepLen * std::cos(angle);
             float const ey = py + stepLen * std::sin(angle);
             if (PathSafe(ex, ey))
-                return {ex, ey};
+                return std::pair{ex, ey};
         }
     }
 
-    return {tx, ty};
+    return std::nullopt;
 }
 
 bool IccLichKingAddsAction::HandleVileSpiritMechanics()
@@ -3908,143 +3712,21 @@ bool IccLichKingAddsAction::HandleVileSpiritMechanics()
         defileInfo.targetGuid == bot->GetGUID())
         return false;
 
-    GuidVector const& npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
+    auto const encounter = AI_VALUE(IccLichKingBotState, "icc lich king state");
+    if (!encounter.Group || encounter.Group->VileSlot < 0 || encounter.Group->VileSpirits.empty())
+        return false;
 
-    uint32 spiritCount = 0;
     std::vector<Unit*> spirits;
     std::vector<Unit*> defiles;
-
-    for (ObjectGuid const& guid : npcs)
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive())
-            continue;
-
-        if (IsLkVileSpirit(unit))
-        {
-            ++spiritCount;
+    for (ObjectGuid guid : encounter.Group->VileSpirits)
+        if (Unit* unit = botAI->GetUnit(guid); unit && unit->IsAlive())
             spirits.push_back(unit);
-        }
-        else if (unit->GetEntry() == DEFILE_NPC_ID)
-        {
+    for (ObjectGuid guid : encounter.Group->Defiles)
+        if (Unit* unit = botAI->GetUnit(guid); unit && unit->IsAlive())
             defiles.push_back(unit);
-        }
-    }
-
-    // Shared raid-wide slot choice. All bots converge on the same position so
-    // they stay stacked. Reset when no spirits are alive. Keyed per-instance to
-    // avoid cross-instance pollution when multiple ICCs run simultaneously.
-    int& sharedSlot = IcecrownHelpers::IccState(bot->GetInstanceId()).lkSharedSlot;
-
-    if (spiritCount == 0)
-    {
-        sharedSlot = -1;
-        return false;
-    }
-
     Difficulty const diff = bot->GetRaidDifficulty();
-    auto IsSlotSafeFromDefile = [&](Position const& slot) -> bool
-    {
-        static constexpr float SAFETY_MARGIN = 2.0f;
-        for (Unit const* defile : defiles)
-        {
-            float const radius = GetDefileEffectiveRadius(defile, diff);
-            float const d =
-                std::hypot(slot.GetPositionX() - defile->GetPositionX(), slot.GetPositionY() - defile->GetPositionY());
-            if (d < radius + SAFETY_MARGIN)
-                return false;
-        }
-        return true;
-    };
-
-    static constexpr float SPIRIT_NEAR_SLOT = 15.0f;
-    auto IsSlotSafeFromSpirits = [&](Position const& slot) -> bool
-    {
-        for (Unit const* spirit : spirits)
-        {
-            float const d =
-                std::hypot(slot.GetPositionX() - spirit->GetPositionX(), slot.GetPositionY() - spirit->GetPositionY());
-            if (d < SPIRIT_NEAR_SLOT)
-                return false;
-        }
-        return true;
-    };
-
-    Position const slots[3] = {
-        ICC_LK_VILE_SPIRIT1_POSITION,
-        ICC_LK_VILE_SPIRIT2_POSITION,
-        ICC_LK_VILE_SPIRIT3_POSITION,
-    };
-
-    // Spirits beyond this radius from bot = previous wave still alive, block move
-    static constexpr float OLD_SPIRIT_RADIUS = 20.0f;
-    // Priority order: pos1 (0), pos3 (2), pos2 (1)
-    static constexpr int SLOT_PRIORITY[3] = {0, 2, 1};
-
-    auto HasOldSpirits = [&]() -> bool
-    {
-        for (Unit const* spirit : spirits)
-        {
-            float const d = std::hypot(bot->GetPositionX() - spirit->GetPositionX(),
-                                       bot->GetPositionY() - spirit->GetPositionY());
-            if (d > OLD_SPIRIT_RADIUS)
-                return true;
-        }
-        return false;
-    };
-
-    if (sharedSlot >= 0 && sharedSlot < 3)
-    {
-        bool const defileHit = !IsSlotSafeFromDefile(slots[sharedSlot]);
-        bool const spiritHit = !IsSlotSafeFromSpirits(slots[sharedSlot]);
-
-        if (defileHit)
-        {
-            // Defile is fatal — move regardless of old spirits
-            sharedSlot = -1;
-        }
-        else if (spiritHit)
-        {
-            // New spirits at current slot; wait if previous-wave spirits still alive
-            if (HasOldSpirits())
-                return false;
-
-            sharedSlot = -1;
-        }
-        else if (sharedSlot == 1)
-        {
-            // On fallback slot (pos2); upgrade to pos1 or pos3 if now safe
-            for (int pri : SLOT_PRIORITY)
-            {
-                if (pri == 1)
-                    break;
-                if (IsSlotSafeFromDefile(slots[pri]) && IsSlotSafeFromSpirits(slots[pri]))
-                {
-                    sharedSlot = pri;
-                    break;
-                }
-            }
-        }
-    }
-
-    if (sharedSlot < 0)
-    {
-        for (int pri : SLOT_PRIORITY)
-        {
-            if (!IsSlotSafeFromDefile(slots[pri]))
-                continue;
-            if (!IsSlotSafeFromSpirits(slots[pri]))
-                continue;
-            sharedSlot = pri;
-            break;
-        }
-
-        if (sharedSlot < 0)
-            return false;
-    }
-
-    if (sharedSlot < 0 || sharedSlot >= 3)
-        return false;
+    int const sharedSlot = encounter.Group->VileSlot;
+    Position const slots[] = {ICC_LK_VILE_SPIRIT1_POSITION, ICC_LK_VILE_SPIRIT2_POSITION, ICC_LK_VILE_SPIRIT3_POSITION};
 
     int const chosen = sharedSlot;
     Position const& slotPos = slots[chosen];
@@ -4052,7 +3734,7 @@ bool IccLichKingAddsAction::HandleVileSpiritMechanics()
     // Assist tank: stacks with the raid at the chosen vile slot, but allowed
     // a 40y leash to intercept the spirit nearest the slot. Keeps nitro boost
     // for chase speed.
-    if (PlayerbotAI::IsAssistTank(bot))
+    if (LichKingAddTank(botAI))
     {
         if (!bot->HasAura(SPELL_NITRO_BOOSTS))
             bot->AddAura(SPELL_NITRO_BOOSTS, bot);
@@ -4105,7 +3787,11 @@ bool IccLichKingAddsAction::HandleVileSpiritMechanics()
         if (distToAnchor <= ARRIVE_TOLERANCE)
             return false;
 
-        auto const [sx, sy] = DefileAwareStep(ax, ay, defiles, diff);
+        auto const safeStep1 = DefileAwareStep(ax, ay, defiles, diff);
+        if (!safeStep1)
+            return false;
+
+        auto const [sx, sy] = *safeStep1;
         float sz = az;
         bot->UpdateAllowedPositionZ(sx, sy, sz);
 
@@ -4174,10 +3860,15 @@ bool IccLichKingAddsAction::HandleVileSpiritMechanics()
         if (chaser)
         {
             // Flee toward main tank in 10y increments, leash ignored
-            Unit* mainTank = AI_VALUE(Unit*, "main tank");
+            Unit* mainTank = LichKingMainTankTarget(botAI);
             if (mainTank && mainTank->IsAlive())
             {
-                auto const [fx, fy] = DefileAwareStep(mainTank->GetPositionX(), mainTank->GetPositionY(), defiles, diff);
+                auto const safeStep2 =
+                    DefileAwareStep(mainTank->GetPositionX(), mainTank->GetPositionY(), defiles, diff);
+                if (!safeStep2)
+                    return false;
+
+                auto const [fx, fy] = *safeStep2;
                 float fz = slotPos.GetPositionZ();
                 bot->UpdateAllowedPositionZ(fx, fy, fz);
                 return MoveTo(bot->GetMapId(), fx, fy, fz, false, false, false, true, MovementPriority::MOVEMENT_FORCED,
@@ -4203,11 +3894,15 @@ bool IccLichKingAddsAction::HandleVileSpiritMechanics()
 
         if (distToCenter > HUNTER_LEASH)
         {
-            auto const [hx, hy] = DefileAwareStep(HUNTER_CENTER_X, HUNTER_CENTER_Y, defiles, diff);
+            auto const safeStep3 = DefileAwareStep(HUNTER_CENTER_X, HUNTER_CENTER_Y, defiles, diff);
+            if (!safeStep3)
+                return false;
+
+            auto const [hx, hy] = *safeStep3;
             float hz = slotPos.GetPositionZ();
             bot->UpdateAllowedPositionZ(hx, hy, hz);
-            return MoveTo(bot->GetMapId(), hx, hy, hz, false, false, false, true,
-                          MovementPriority::MOVEMENT_FORCED, true, false);
+            return MoveTo(bot->GetMapId(), hx, hy, hz, false, false, false, true, MovementPriority::MOVEMENT_FORCED,
+                          true, false);
         }
 
         if (distToCenter <= HUNTER_DROP_TOLERANCE && !bot->GetSpellHistory()->HasCooldown(SPELL_FROST_TRAP1))
@@ -4228,7 +3923,11 @@ bool IccLichKingAddsAction::HandleVileSpiritMechanics()
     if (distToSlot <= arriveTol)
         return false;
 
-    auto const [sx, sy] = DefileAwareStep(tx, ty, defiles, diff);
+    auto const safeStep4 = DefileAwareStep(tx, ty, defiles, diff);
+    if (!safeStep4)
+        return false;
+
+    auto const [sx, sy] = *safeStep4;
     float sz = slotPos.GetPositionZ();
     bot->UpdateAllowedPositionZ(sx, sy, sz);
 
@@ -4240,58 +3939,18 @@ bool IccLichKingAddsAction::HandleIceSphereMechanics()
 {
     if (!PlayerbotAI::IsRangedDps(bot))
         return false;
-
-    Group* group = bot->GetGroup();
-    if (!group)
+    auto const state = AI_VALUE(IccLichKingBotState, "icc lich king state");
+    if (!state.Group)
         return false;
-
-    static constexpr uint8 SPHERE_ICON = RtiTargetValue::circleIndex;
-
-    GuidVector const& npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-
-    Unit* currentMark = botAI->GetUnit(group->GetTargetIcon(SPHERE_ICON));
-    bool const sphereMarked = currentMark && currentMark->IsAlive() &&
-                              IsIceSphere(currentMark->GetEntry());
-
-    if (!sphereMarked)
+    for (auto const& [guid, owner] : state.Group->SphereOwners)
     {
-        Unit* nearestSphere = nullptr;
-        float nearestDist = std::numeric_limits<float>::max();
-
-        for (ObjectGuid const& guid : npcs)
-        {
-            Unit* unit = botAI->GetUnit(guid);
-            if (!unit || !unit->IsAlive() || !IsIceSphere(unit->GetEntry()))
-                continue;
-
-            float const dist = bot->GetDistance(unit);
-            if (dist < nearestDist)
-            {
-                nearestDist = dist;
-                nearestSphere = unit;
-            }
-        }
-
-        if (nearestSphere)
-            group->SetTargetIcon(SPHERE_ICON, bot->GetGUID(), nearestSphere->GetGUID());
-        else
-        {
-            if (!group->GetTargetIcon(SPHERE_ICON).IsEmpty())
-                group->SetTargetIcon(SPHERE_ICON, bot->GetGUID(), ObjectGuid::Empty);
+        Unit* sphere = owner == bot->GetGUID() ? botAI->GetUnit(guid) : nullptr;
+        if (!sphere || !sphere->IsAlive())
+            continue;
+        if (bot->GetVictim() == sphere)
             return false;
-        }
-
-        currentMark = botAI->GetUnit(group->GetTargetIcon(SPHERE_ICON));
+        return Attack(sphere);
     }
-
-    if (currentMark && currentMark->IsAlive())
-    {
-        bot->SetTarget(currentMark->GetGUID());
-        bot->SetFacingToObject(currentMark);
-        Attack(currentMark);
-        return true;
-    }
-
     return false;
 }
 

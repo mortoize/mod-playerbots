@@ -11,6 +11,8 @@ target_link_libraries(modules
 
 set_property(GLOBAL APPEND PROPERTY ACORE_MODULE_TEST_SOURCES
   "${CMAKE_CURRENT_LIST_DIR}/tests/IccBpcPolicyTest.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/tests/IccValithriaPolicyTest.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/tests/IccLichKingPolicyTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/PlayerbotAdminModelTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/PlayerbotFollowCommandTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/PlayerbotGuildTurnInAccessTest.cpp"

@@ -5,12 +5,12 @@
  */
 
 #include "ICCTriggers.h"
-
 #include "GenericTriggers.h"
 #include "GridNotifiers.h"
 #include "ICCActions.h"
 #include "ICCEncounterContext.h"
 #include "ICCScripts.h"
+#include "IccLichKingPolicy.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
 #include "PlayerbotAIConfig.h"
@@ -530,74 +530,10 @@ bool IccValithriaZombieKiteTrigger::IsActive()
 
 bool IccValithriaPortalTrigger::IsActive()
 {
-    Unit* boss = bot->FindNearestCreature(NPC_VALITHRIA_DREAMWALKER, 100.0f);
-    if (!boss)
-        return false;
-
-    Aura* aura = botAI->GetAura("Twisted Nightmares", bot, false, true);
-    if (aura && aura->GetStackAmount() >= 25)
-        return false;
-
-    // Only healers should use portals
-    if (!PlayerbotAI::IsHeal(bot) || bot->HasAura(SPELL_DREAM_STATE))
-        return false;
-
-    Creature* worm = bot->FindNearestCreature(NPC_ROT_WORM, 100.0f);
-    Creature* zombie = bot->FindNearestCreature(NPC_BLISTERING_ZOMBIE, 100.0f);
-
-    if ((worm && worm->GetVictim() == bot) || (zombie && zombie->GetVictim() == bot))
-        return false;
-
-    auto const shouldHealRaid = IccValithriaShouldHealRaid(bot);
-    if (!shouldHealRaid.has_value() || *shouldHealRaid)
-        return false;
-
-    // Find the nearest portal creature
-    Creature* portal1 = bot->FindNearestCreature(NPC_DREAM_PORTAL, 100.0f);
-    if (!portal1)
-        portal1 = bot->FindNearestCreature(NPC_DREAM_PORTAL_PRE_EFFECT, 100.0f);
-
-    Creature* portal2 = bot->FindNearestCreature(NPC_NIGHTMARE_PORTAL, 100.0f);
-    if (!portal2)
-        portal2 = bot->FindNearestCreature(NPC_NIGHTMARE_PORTAL_PRE_EFFECT, 100.0f);
-
-    return portal1 || portal2;
+    return !AI_VALUE(IccValithriaBotState, "icc valithria state").Portal.IsEmpty();
 }
 
-bool IccValithriaHealTrigger::IsActive()
-{
-    Unit* boss = bot->FindNearestCreature(NPC_VALITHRIA_DREAMWALKER, 100.0f);
-    if (!boss)
-        return false;
-
-    // Only healers should use healing
-    if (!PlayerbotAI::IsHeal(bot) || bot->HasAura(SPELL_DREAM_STATE) || bot->HealthBelowPct(50))
-        return false;
-
-    Creature* worm = bot->FindNearestCreature(NPC_ROT_WORM, 100.0f);
-    Creature* zombie = bot->FindNearestCreature(NPC_BLISTERING_ZOMBIE, 100.0f);
-
-    if ((worm && worm->GetVictim() == bot) || (zombie && zombie->GetVictim() == bot))
-        return false;
-
-    auto const shouldHealRaid = IccValithriaShouldHealRaid(bot);
-    if (!shouldHealRaid.has_value() || *shouldHealRaid)
-        return false;
-
-    if (bot->GetHealthPct() < 50.0f)
-        return false;
-
-    // For Valithria healers, check portal logic
-    // If no portal is found within 100 yards, we should heal
-    if (!bot->FindNearestCreature(NPC_DREAM_PORTAL, 100.0f) && !bot->FindNearestCreature(NPC_NIGHTMARE_PORTAL, 100.0f))
-        return true;
-
-    if (bot->FindNearestCreature(NPC_DREAM_PORTAL, 10.0f) || bot->FindNearestCreature(NPC_NIGHTMARE_PORTAL, 10.0f))
-        return false;
-
-    // If portal is far but within 100 yards, heal while moving to it
-    return true;
-}
+bool IccValithriaHealTrigger::IsActive() { return AI_VALUE(IccValithriaBotState, "icc valithria state").HealDragon; }
 
 bool IccValithriaDreamCloudTrigger::IsActive()
 {
@@ -940,7 +876,10 @@ bool IccLichKingAddsTrigger::IsActive()
     return true;
 }
 
-bool IccLichKingSpiritBombTrigger::IsActive()
+bool IccLichKingSpiritBombTrigger::IsActive() { return IccLichKingSpiritBombAction::IsBombThreatActive(botAI, bot); }
+
+bool IccLichKingMechanicsTrigger::IsActive()
 {
-    return IccLichKingSpiritBombAction::IsBombThreatActive(botAI, bot);
+    auto const state = AI_VALUE(IccLichKingBotState, "icc lich king state");
+    return state.Group && state.Group->Phase != IccLichKingPolicy::Outro;
 }

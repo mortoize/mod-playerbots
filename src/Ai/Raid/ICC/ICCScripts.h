@@ -7,136 +7,140 @@
 #ifndef PLAYERBOTS_ICCSCRIPTS_H
 #define PLAYERBOTS_ICCSCRIPTS_H
 
+#include "ObjectGuid.h"
+#include "Position.h"
 #include <map>
 #include <memory>
 #include <set>
 #include <unordered_map>
 #include <vector>
 
-#include "ObjectGuid.h"
-#include "Position.h"
-
 struct IccBpcGroupState;
+struct IccValithriaGroupState;
+struct IccLichKingGroupState;
 
 namespace IcecrownHelpers
 {
-    struct MalleableGooImpact
-    {
-        Position position;
-        uint32 castTime;
-    };
+struct MalleableGooImpact
+{
+    Position position;
+    uint32 castTime;
+};
 
-    struct DefileCastInfo
-    {
-        ObjectGuid targetGuid;
-        uint32 castTime = 0;
-    };
+struct DefileCastInfo
+{
+    ObjectGuid targetGuid;
+    uint32 castTime = 0;
+};
 
-    struct VileGasVictim
-    {
-        ObjectGuid victimGuid;
-        uint32 castTime = 0;
-    };
+struct VileGasVictim
+{
+    ObjectGuid victimGuid;
+    uint32 castTime = 0;
+};
 
-    struct WinterStageState
-    {
-        uint32 startMs;
-        Position const* pos;
-    };
+struct WinterStageState
+{
+    uint32 startMs;
+    Position const* pos;
+};
 
-    struct StackChoice
-    {
-        uint32 evaluatedMs;
-        int slotIdx;
-    };
+struct StackChoice
+{
+    uint32 evaluatedMs;
+    int slotIdx;
+};
 
-    struct LastLosMove
-    {
-        uint32 timestampMs = 0;
-        float x = 0.0f;
-        float y = 0.0f;
-        float z = 0.0f;
-    };
+struct LastLosMove
+{
+    uint32 timestampMs = 0;
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+};
 
-    struct ValithriaCloudSync
-    {
-        ObjectGuid targetCloudGuid;
-        uint32 moveOnAfterMs = 0;
-    };
+struct ValithriaCloudSync
+{
+    ObjectGuid targetCloudGuid;
+    uint32 moveOnAfterMs = 0;
+};
 
-    struct SpreadSlotState
-    {
-        uint32 lastCallMs = 0;
-        int currentSlot = 1;
-    };
+struct SpreadSlotState
+{
+    uint32 lastCallMs = 0;
+    int currentSlot = 1;
+};
 
-    struct BloatDir
-    {
-        float x;
-        float y;
-    };
+struct BloatDir
+{
+    float x;
+    float y;
+};
 
-    struct IccInstanceState
-    {
-        std::vector<MalleableGooImpact> malleableGoo;
-        std::map<ObjectGuid, uint32> festergutGooWaitUntil;
-        DefileCastInfo defileCast;
-        VileGasVictim rotfaceVileGas;
-        std::map<ObjectGuid, uint32> rotfaceVileGasWaitUntil;
-        std::map<ObjectGuid, uint32> lastTauntMs;
-        std::map<ObjectGuid, uint32> lastCcMs;
-        std::map<ObjectGuid, uint32> lastBuffMs;
-        uint32 lastBossCombatMs = 0;
+struct IccInstanceState
+{
+    std::vector<MalleableGooImpact> malleableGoo;
+    std::map<ObjectGuid, uint32> festergutGooWaitUntil;
+    DefileCastInfo defileCast;
+    VileGasVictim rotfaceVileGas;
+    std::map<ObjectGuid, uint32> rotfaceVileGasWaitUntil;
+    std::map<ObjectGuid, uint32> lastTauntMs;
+    std::map<ObjectGuid, uint32> lastCcMs;
+    std::map<ObjectGuid, uint32> lastBuffMs;
+    uint32 lastBossCombatMs = 0;
+    uint32 lastLifecycleMs = 0;
 
-        std::map<ObjectGuid, WinterStageState> winterStage;
-        std::map<ObjectGuid, bool> winterStageInbound;
-        std::map<ObjectGuid, bool> mtAddInbound;
-        std::map<ObjectGuid, bool> rangedInbound;
-        std::map<ObjectGuid, StackChoice> mtStackChoice;
-        float defileLastUnsafeX = 0.0f;
-        float defileLastUnsafeY = 0.0f;
-        uint32 defileLastUnsafeTime = 0;
-        uint32 lkLastYellMs = 0;
-        int lkSharedSlot = -1;
+    std::map<ObjectGuid, std::shared_ptr<IccLichKingGroupState const>> lkGroups;
+    std::map<ObjectGuid, WinterStageState> winterStage;
+    std::map<ObjectGuid, bool> winterStageInbound;
+    std::map<ObjectGuid, bool> mtAddInbound;
+    std::map<ObjectGuid, bool> rangedInbound;
+    std::map<ObjectGuid, StackChoice> mtStackChoice;
+    float defileLastUnsafeX = 0.0f;
+    float defileLastUnsafeY = 0.0f;
+    uint32 defileLastUnsafeTime = 0;
+    uint32 lkLastYellMs = 0;
+    int lkSharedSlot = -1;
 
-        std::set<int> sgFlaredRedThisPhase;
-        bool sgFlaredBluePhase3 = false;
-        bool sgLastPhase3 = false;
-        std::map<ObjectGuid, int> sgGroupAssignments;
-        std::map<ObjectGuid, ObjectGuid> sgTombAssignments;
-        std::set<ObjectGuid> sgFreedFallback;
-        std::map<ObjectGuid, LastLosMove> sgLastLosMove;
+    std::set<int> sgFlaredRedThisPhase;
+    bool sgFlaredBluePhase3 = false;
+    bool sgLastPhase3 = false;
+    std::map<ObjectGuid, int> sgGroupAssignments;
+    std::map<ObjectGuid, ObjectGuid> sgTombAssignments;
+    std::set<ObjectGuid> sgFreedFallback;
+    std::map<ObjectGuid, LastLosMove> sgLastLosMove;
 
-        std::map<ObjectGuid, int> bqlBotCurrentCurve;
-        bool bqlGroundPhaseEstablished = false;
-        bool bqlBossWasAirborne = false;
-        bool bqlPostAirLanding = false;
-        std::map<ObjectGuid, int> bqlAirSlotMemory;
-        std::map<ObjectGuid, int> bqlBotSlotMemory;
+    std::map<ObjectGuid, int> bqlBotCurrentCurve;
+    bool bqlGroundPhaseEstablished = false;
+    bool bqlBossWasAirborne = false;
+    bool bqlPostAirLanding = false;
+    std::map<ObjectGuid, int> bqlAirSlotMemory;
+    std::map<ObjectGuid, int> bqlBotSlotMemory;
 
-        ValithriaCloudSync vtCloudSync;
-        std::map<ObjectGuid, ObjectGuid> vtPortalClaim;
+    std::map<ObjectGuid, std::shared_ptr<IccValithriaGroupState const>> vtGroups;
+    ValithriaCloudSync vtCloudSync;
+    std::map<ObjectGuid, ObjectGuid> vtPortalClaim;
 
-        Position gsbLastStarPos;
-        std::map<ObjectGuid, uint32> gsbLastRocketPackUse;
+    Position gsbLastStarPos;
+    std::map<ObjectGuid, uint32> gsbLastRocketPackUse;
 
-        std::map<ObjectGuid, int> dbsBotSlotMemory;
+    std::map<ObjectGuid, int> dbsBotSlotMemory;
 
-        std::map<ObjectGuid, uint32> bpcSpreadLockTimers;
-        std::map<ObjectGuid, std::shared_ptr<IccBpcGroupState const>> bpcGroups;
+    std::map<ObjectGuid, uint32> bpcSpreadLockTimers;
+    std::map<ObjectGuid, std::shared_ptr<IccBpcGroupState const>> bpcGroups;
 
-        SpreadSlotState fgSlotState;
+    SpreadSlotState fgSlotState;
 
-        std::map<ObjectGuid, int32> rfExplosionSlotMemory;
+    std::map<ObjectGuid, int32> rfExplosionSlotMemory;
 
-        std::map<ObjectGuid, BloatDir> ppBloatLastDir;
-    };
+    std::map<ObjectGuid, BloatDir> ppBloatLastDir;
+};
 
-    IccInstanceState& IccState(uint32 instanceId);
-    void IccResetInstance(uint32 instanceId);
+IccInstanceState& IccState(uint32 instanceId);
+void IccResetInstance(uint32 instanceId);
 
-    std::vector<Position> ActiveGooPositions(uint32 instanceId, uint32 lifetimeMs);
-}
+std::vector<Position> ActiveGooPositions(uint32 instanceId, uint32 lifetimeMs);
+}  // namespace IcecrownHelpers
 
 constexpr uint32 ICC_MAP_ID = 631;
 constexpr uint32 ICC_RESET_GRACE_MS = 5000;

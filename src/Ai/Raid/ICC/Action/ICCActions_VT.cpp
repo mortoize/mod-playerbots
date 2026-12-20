@@ -6,6 +6,7 @@
 
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
+#include "ICCEncounterContext.h"
 #include "ICCTriggers.h"
 #include "Multiplier.h"
 #include "NearestNpcsValue.h"
@@ -705,218 +706,78 @@ bool IccValithriaGroupAction::Handle10ManGroupLogic()
 
 bool IccValithriaPortalAction::Execute(Event /*event*/)
 {
-    if (!PlayerbotAI::IsHeal(bot) || bot->HasAura(SPELL_DREAM_STATE))
+    auto const state = AI_VALUE(IccValithriaBotState, "icc valithria state");
+    if (!state.Group || state.Portal.IsEmpty() || state.Outside || bot->HasAura(SPELL_DREAM_STATE))
         return false;
 
-    // Healer just dropped Dream State - if still airborne (portal exit leaves
-    // bots above the floor) snap to floor Z immediately so they don't fall and die.
-    constexpr float MAX_Z = 367.961f;
-    constexpr float TARGET_Z = 365.0f;
-    if (bot->GetPositionZ() > MAX_Z)
-        bot->TeleportTo(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), TARGET_Z, bot->GetOrientation());
-
-    constexpr float SEARCH_RANGE = 200.0f;
-
-    std::vector<Creature*> preEffectPortals =
-        IccGetCreaturesByEntries(bot, {NPC_DREAM_PORTAL_PRE_EFFECT, NPC_NIGHTMARE_PORTAL_PRE_EFFECT}, SEARCH_RANGE);
-
-    std::vector<Creature*> realPortals =
-        IccGetCreaturesByEntries(bot, {NPC_DREAM_PORTAL, NPC_NIGHTMARE_PORTAL}, SEARCH_RANGE);
-
-    // Evict stale claims BEFORE early-return so claims don't leak after fight.
-    // Scope eviction to this instance only - other ICC instances have their
-    // own portal GUID universes and we must not erase their claims.
-    uint32 const instanceId = bot->GetMap()->GetInstanceId();
-    auto& claims = IcecrownHelpers::IccState(instanceId).vtPortalClaim;
-
-    std::unordered_set<ObjectGuid> livePortalGuids;
-    for (Creature* p : preEffectPortals)
-        if (p)
-            livePortalGuids.insert(p->GetGUID());
-    for (Creature* p : realPortals)
-        if (p)
-            livePortalGuids.insert(p->GetGUID());
-
-    for (auto it = claims.begin(); it != claims.end();)
-    {
-        if (!livePortalGuids.count(it->second))
-            it = claims.erase(it);
-        else
-            ++it;
-    }
-
-    if (preEffectPortals.empty() && realPortals.empty())
+    Creature* portal = bot->GetMap()->GetCreature(state.Portal);
+    if (!portal || !portal->IsAlive())
         return false;
 
-    // Collect OTHER healers' claims so we never pick a portal already taken.
-    std::unordered_set<ObjectGuid> reservedPortals;
-    for (auto const& kv : claims)
-        if (kv.first != bot->GetGUID())
-            reservedPortals.insert(kv.second);
+    if (bot->GetExactDist2d(portal) > 2.0f)
+        return MoveTo(portal->GetMapId(), portal->GetPositionX(), portal->GetPositionY(), portal->GetPositionZ(), false,
+                      false, false, true, MovementPriority::MOVEMENT_COMBAT);
 
-    auto pickClosestUnreserved = [&](std::vector<Creature*> const& portals) -> Creature*
-    {
-        Creature* best = nullptr;
-        float bestDist = FLT_MAX;
-        for (Creature* p : portals)
+    if (portal->GetEntry() != NPC_DREAM_PORTAL && portal->GetEntry() != NPC_NIGHTMARE_PORTAL)
+        return false;
+
+    std::size_t coverage = 0;
+    if (Group* group = bot->GetGroup())
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
-            if (!p)
-                continue;
-            if (reservedPortals.count(p->GetGUID()))
-                continue;
-            float const d = bot->GetExactDist2d(p);
-            if (d < bestDist)
-            {
-                bestDist = d;
-                best = p;
-            }
+            Player* member = ref->GetSource();
+            if (member && member->IsAlive() && member->IsInWorld() && member->GetMap() == bot->GetMap() &&
+                !member->HasAura(SPELL_DREAM_STATE) && member->InSamePhase(portal) && PlayerbotAI::IsHeal(member) &&
+                !member->HasUnitState(UNIT_STATE_STUNNED | UNIT_STATE_CONFUSED | UNIT_STATE_FLEEING) &&
+                !member->HasAuraType(SPELL_AURA_MOD_SILENCE) && !member->HealthBelowPct(50) &&
+                member->GetPower(POWER_MANA) > member->GetMaxPower(POWER_MANA) / 20 &&
+                member->GetExactDist2d(portal) < 100.0f && state.Group->Outside.count(member->GetGUID()))
+                ++coverage;
         }
-        return best;
-    };
-
-    // Prefer pre-effect (claim early so others see it). Fall through to real
-    // portal if no pre-effect available.
-    Creature* assigned = nullptr;
-    if (!preEffectPortals.empty())
-        assigned = pickClosestUnreserved(preEffectPortals);
-    if (!assigned && !realPortals.empty())
-        assigned = pickClosestUnreserved(realPortals);
-
-    // If everything reserved (more healers than portals), fall back to nearest
-    // overall so this healer still does something useful.
-    if (!assigned)
-    {
-        std::vector<Creature*> const& pool = !preEffectPortals.empty() ? preEffectPortals : realPortals;
-        float bestDist = FLT_MAX;
-        for (Creature* p : pool)
-        {
-            if (!p)
-                continue;
-            float const d = bot->GetExactDist2d(p);
-            if (d < bestDist)
-            {
-                bestDist = d;
-                assigned = p;
-            }
-        }
-    }
-
-    if (!assigned)
+    if (coverage == 0 || coverage < state.Group->Outside.size())
         return false;
-
-    claims[bot->GetGUID()] = assigned->GetGUID();
-
-    if (bot->GetDistance2d(assigned->GetPositionX(), assigned->GetPositionY()) > 0.5f)
-    {
-        MoveTo(assigned->GetMapId(), assigned->GetPositionX(), assigned->GetPositionY(), assigned->GetPositionZ(),
-               false, false, false, true, MovementPriority::MOVEMENT_NORMAL);
-    }
 
     botAI->RemoveShapeshift();
-
-    // Click the real portal once it spawns within reach. Only click our claimed
-    // portal (if it became real) or any real portal at our exact location.
-    Creature* clickTarget = nullptr;
-    float minDist = FLT_MAX;
-    for (Creature* portal : realPortals)
-    {
-        if (!portal)
-            continue;
-        float const d = bot->GetDistance2d(portal);
-        if (d < 3.0f && d < minDist)
-        {
-            clickTarget = portal;
-            minDist = d;
-        }
-    }
-
-    if (clickTarget)
-    {
-        botAI->RemoveShapeshift();
-        bot->GetMotionMaster()->Clear();
-        bot->StopMoving();
-        bot->SetFacingToObject(clickTarget);
-        clickTarget->HandleSpellClick(bot);
-        return true;
-    }
-
-    return false;
+    bot->StopMoving();
+    portal->HandleSpellClick(bot);
+    return bot->HasAura(SPELL_DREAM_STATE);
 }
 
-bool IccValithriaHealAction::Execute(Event /*event*/)
+bool IccValithriaReachAction::Execute(Event /*event*/)
 {
-    if (!PlayerbotAI::IsHeal(bot))
+    auto const state = AI_VALUE(IccValithriaBotState, "icc valithria state");
+    if (!state.Group || !state.HealDragon)
         return false;
 
-    // Snap to floor Z first - healer may have just dropped Dream State and be
-    // airborne above MAX_Z. Run BEFORE the HP gate so it fires every tick.
-    constexpr float MAX_Z = 367.961f;
-    constexpr float TARGET_Z = 365.0f;
-    if (bot->GetPositionZ() > MAX_Z)
-        bot->TeleportTo(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), TARGET_Z, bot->GetOrientation());
-
-    if (bot->GetHealthPct() < 50.0f)
+    Creature* dragon = bot->GetMap()->GetCreature(state.Group->Dragon);
+    if (!dragon || !dragon->IsAlive() ||
+        (bot->GetDistance(dragon) < botAI->GetRange("heal") - 3.0f && bot->IsWithinLOSInMap(dragon)))
         return false;
 
-    if (!bot->HasAura(SPELL_DREAM_STATE))
-    {
-        constexpr float NORMAL_SPEED = 1.0f;
-        bot->SetSpeed(MOVE_RUN, NORMAL_SPEED, true);
-        bot->SetSpeed(MOVE_WALK, NORMAL_SPEED, true);
-        bot->SetSpeed(MOVE_FLIGHT, NORMAL_SPEED, true);
-    }
+    return MoveTo(dragon->GetMapId(), dragon->GetPositionX(), dragon->GetPositionY(), dragon->GetPositionZ(), false,
+                  false, false, true, MovementPriority::MOVEMENT_COMBAT);
+}
 
-    Creature* valithria = bot->FindNearestCreature(NPC_VALITHRIA_DREAMWALKER, 100.0f);
-    if (!valithria)
+Unit* IccValithriaHealAction::GetTarget()
+{
+    auto const state = AI_VALUE(IccValithriaBotState, "icc valithria state");
+    return state.Group && state.HealDragon ? bot->GetMap()->GetCreature(state.Group->Dragon) : nullptr;
+}
+
+bool IccValithriaHealAction::isUseful()
+{
+    if (bot->getClass() != _healerClass || !CastSpellAction::isUseful())
         return false;
 
-    switch (bot->getClass())
-    {
-        case CLASS_DRUID:
-        {
-            constexpr uint32 SPELL_REJUVENATION = 48441;
-            constexpr uint32 SPELL_REGROWTH = 48443;
-            constexpr uint32 SPELL_LIFEBLOOM = 48451;
-            constexpr uint32 SPELL_WILD_GROWTH = 53251;
-            constexpr uint8 LIFEBLOOM_MAX = 3;
+    Unit* target = GetTarget();
+    if (!target || !target->IsAlive() || !target->IsFriendlyTo(bot))
+        return false;
 
-            if (!valithria->HasAura(SPELL_REJUVENATION, bot->GetGUID()))
-                return botAI->CastSpell(SPELL_REJUVENATION, valithria);
+    if (!_auraStacks)
+        return true;
 
-            if (!valithria->HasAura(SPELL_REGROWTH, bot->GetGUID()))
-                return botAI->CastSpell(SPELL_REGROWTH, valithria);
-
-            Aura* lb = valithria->GetAura(SPELL_LIFEBLOOM, bot->GetGUID());
-            if (!lb || lb->GetStackAmount() < LIFEBLOOM_MAX)
-                return botAI->CastSpell(SPELL_LIFEBLOOM, valithria);
-
-            return botAI->CastSpell(SPELL_WILD_GROWTH, valithria);
-        }
-        case CLASS_SHAMAN:
-        {
-            constexpr uint32 SPELL_RIPTIDE = 61301;
-            constexpr uint32 SPELL_HEALING_WAVE = 49273;
-            return valithria->HasAura(SPELL_RIPTIDE, bot->GetGUID()) ? botAI->CastSpell(SPELL_HEALING_WAVE, valithria)
-                                                                     : botAI->CastSpell(SPELL_RIPTIDE, valithria);
-        }
-        case CLASS_PRIEST:
-        {
-            constexpr uint32 SPELL_RENEW = 48068;
-            constexpr uint32 SPELL_GREATER_HEAL = 48063;
-            return valithria->HasAura(SPELL_RENEW, bot->GetGUID()) ? botAI->CastSpell(SPELL_GREATER_HEAL, valithria)
-                                                                   : botAI->CastSpell(SPELL_RENEW, valithria);
-        }
-        case CLASS_PALADIN:
-        {
-            constexpr uint32 SPELL_BEACON = 53563;
-            constexpr uint32 SPELL_HOLY_LIGHT = 48782;
-            return valithria->HasAura(SPELL_BEACON, bot->GetGUID()) ? botAI->CastSpell(SPELL_HOLY_LIGHT, valithria)
-                                                                    : botAI->CastSpell(SPELL_BEACON, valithria);
-        }
-        default:
-            break;
-    }
-    return false;
+    Aura* aura = botAI->GetAura(spell, target, true);
+    return !aura || aura->GetStackAmount() < _auraStacks || aura->GetDuration() < 3500;
 }
 
 bool IccValithriaDreamCloudAction::Execute(Event /*event*/)

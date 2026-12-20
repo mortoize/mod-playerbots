@@ -83,6 +83,8 @@ struct IccGuidLess
     bool operator()(WorldObject const* a, WorldObject const* b) const { return a->GetGUID() < b->GetGUID(); }
 };
 
+int32 IccLichKingPlagueDeadline(PlayerbotAI* botAI, Unit* carrier);
+bool IccLichKingMayDispelPlague(PlayerbotAI* botAI, Unit* carrier, ObjectGuid addGuid);
 bool IccCastClassTaunt(Player* bot, PlayerbotAI* botAI, Unit* target);
 std::optional<bool> IccTryClassCC(Player* bot, PlayerbotAI* botAI, Unit* target);
 void IccEnsureIconOn(Player* bot, PlayerbotAI* botAI, int8 icon, Unit* target);
@@ -93,7 +95,6 @@ bool IccBossHasRemorselessWinter(Unit* boss);
 bool IccBossCastingRemorselessWinter(Unit* boss);
 bool IccAnyGroupMemberHasAura(Player* bot, uint32 spellId);
 bool IccAnyBloodPrincePresent(PlayerbotAI* botAI);
-std::optional<bool> IccValithriaShouldHealRaid(Player* bot);
 std::vector<Creature*> IccGetCreaturesByEntries(WorldObject* searcher, std::initializer_list<uint32> entries,
                                                 float range);
 

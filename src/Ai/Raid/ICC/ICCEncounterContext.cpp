@@ -5,24 +5,28 @@
  */
 
 #include "ICCEncounterContext.h"
-
-#include <algorithm>
-#include <list>
-
 #include "Creature.h"
 #include "GameTime.h"
 #include "Group.h"
+#include "ICCActions.h"
 #include "ICCScripts.h"
+#include "ICCShared.h"
 #include "ICCTriggers.h"
+#include "IccLichKingPolicy.h"
+#include "IccValithriaPolicy.h"
 #include "InstanceScript.h"
 #include "Item.h"
 #include "Log.h"
 #include "Map.h"
+#include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
+#include "SpellAuras.h"
 #include "Timer.h"
 #include "Transport.h"
+#include <algorithm>
+#include <list>
 
 namespace
 {
@@ -303,4 +307,450 @@ IccGunshipState IccCalculateGunshipState(PlayerbotAI* botAI)
     }
 
     return state;
+}
+
+IccValithriaBotState IccCalculateValithriaState(PlayerbotAI* botAI)
+{
+    IccValithriaBotState result;
+    Player* bot = botAI->GetBot();
+    if (!bot || !bot->IsInWorld() || bot->GetMapId() != ICC_MAP_ID || !bot->GetGroup())
+        return result;
+
+    InstanceScript* instance = bot->GetInstanceScript();
+    if (!instance || instance->GetBossState(ICC_BOSS_VALITHRIA) != IN_PROGRESS)
+        return result;
+
+    Group* group = bot->GetGroup();
+    auto& runtime = IcecrownHelpers::IccState(bot->GetInstanceId());
+    auto& cached = runtime.vtGroups[group->GetGUID()];
+    uint32 const now = getMSTime();
+    if (!cached || getMSTimeDiff(cached->EvaluatedMs, now) >= bpcCacheMs)
+    {
+        auto state = std::make_shared<IccValithriaGroupState>();
+        state->EvaluatedMs = now;
+        Creature* dragon = instance->GetCreature(ICC_BOSS_VALITHRIA);
+        if (!dragon || !dragon->IsAlive())
+            return result;
+
+        state->Dragon = dragon->GetGUID();
+        std::vector<IccValithriaPolicy::Healer> healers;
+        std::set<uint64> previousOutside;
+        if (cached)
+            for (ObjectGuid guid : cached->Outside)
+                previousOutside.insert(guid.GetRawValue());
+
+        std::vector<Player*> outside;
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* member = ref->GetSource();
+            if (!IsMemberHere(member, bot) || member->HasAura(SPELL_DREAM_STATE))
+                continue;
+
+            state->RaidEmergency =
+                state->RaidEmergency || member->HealthBelowPct(PlayerbotAI::IsTank(member) ? 85 : 75);
+        }
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* member = ref->GetSource();
+            if (!IsMemberHere(member, bot) || !GET_PLAYERBOT_AI(member) || IsSelfBot(member) ||
+                !PlayerbotAI::IsHeal(member))
+                continue;
+
+            bool const available =
+                !member->HasAura(SPELL_DREAM_STATE) && member->InSamePhase(dragon) &&
+                !member->HasUnitState(UNIT_STATE_STUNNED | UNIT_STATE_CONFUSED | UNIT_STATE_FLEEING) &&
+                !member->HasAuraType(SPELL_AURA_MOD_SILENCE) && !member->HealthBelowPct(50) &&
+                member->GetExactDist2d(dragon) < 70.0f &&
+                member->GetPower(POWER_MANA) > member->GetMaxPower(POWER_MANA) / 20;
+            unsigned const priority = member->getClass() == CLASS_DRUID    ? 0
+                                      : member->getClass() == CLASS_PRIEST ? 1
+                                      : member->getClass() == CLASS_SHAMAN ? 2
+                                                                           : 3;
+            healers.push_back({member->GetGUID().GetRawValue(), priority, available});
+            state->Healers.insert(member->GetGUID());
+            if (!member->HasAura(SPELL_DREAM_STATE) && member->InSamePhase(dragon) &&
+                member->GetExactDist2d(dragon) < 120.0f)
+                outside.push_back(member);
+        }
+        bool const raid25 = bot->GetRaidDifficulty() == RAID_DIFFICULTY_25MAN_NORMAL ||
+                            bot->GetRaidDifficulty() == RAID_DIFFICULTY_25MAN_HEROIC;
+        auto const assigned = IccValithriaPolicy::AssignOutside(healers, raid25, previousOutside);
+        for (Player* healer : outside)
+            if (assigned.count(healer->GetGUID().GetRawValue()))
+                state->Outside.insert(healer->GetGUID());
+
+        auto portals = IccGetCreaturesByEntries(
+            dragon,
+            {NPC_DREAM_PORTAL, NPC_NIGHTMARE_PORTAL, NPC_DREAM_PORTAL_PRE_EFFECT, NPC_NIGHTMARE_PORTAL_PRE_EFFECT},
+            150.0f);
+        auto isReal = [](Creature* portal)
+        { return portal->GetEntry() == NPC_DREAM_PORTAL || portal->GetEntry() == NPC_NIGHTMARE_PORTAL; };
+        auto const allPortals = portals;
+        std::erase_if(portals,
+                      [&](Creature* portal)
+                      {
+                          return !portal->IsAlive() ||
+                                 (!isReal(portal) &&
+                                  std::any_of(allPortals.begin(), allPortals.end(), [&](Creature* other)
+                                              { return isReal(other) && other->GetExactDist2d(portal) < 3.0f; }));
+                      });
+        std::sort(outside.begin(), outside.end(),
+                  [](Player* left, Player* right) { return left->GetGUID() < right->GetGUID(); });
+        for (Creature* portal : portals)
+            state->PortalPositions[portal->GetGUID()] = portal->GetPosition();
+        std::set<ObjectGuid> used;
+        for (auto const& [claimantGuid, portalGuid] : runtime.vtPortalClaim)
+        {
+            Player* claimant = ObjectAccessor::FindConnectedPlayer(claimantGuid);
+            if (IsMemberHere(claimant, bot) && !claimant->HasAura(SPELL_DREAM_STATE) && claimant->GetGroup() &&
+                claimant->GetGroup() != group)
+            {
+                used.insert(portalGuid);
+                auto other = runtime.vtGroups.find(claimant->GetGroup()->GetGUID());
+                if (other == runtime.vtGroups.end() || !other->second)
+                    continue;
+                auto position = other->second->PortalPositions.find(portalGuid);
+                if (position == other->second->PortalPositions.end())
+                    continue;
+                for (Creature* portal : portals)
+                    if (isReal(portal) &&
+                        portal->GetExactDist2d(position->second.GetPositionX(), position->second.GetPositionY()) < 3.0f)
+                        used.insert(portal->GetGUID());
+            }
+        }
+        auto canEnter = [&](Player* healer)
+        {
+            return IccValithriaPolicy::MayEnterPortal(outside.size(), state->Outside.size(),
+                                                      state->Outside.count(healer->GetGUID()) != 0,
+                                                      state->RaidEmergency) &&
+                   !healer->HealthBelowPct(50) &&
+                   (!GET_PLAYERBOT_AI(healer)->GetAura("Twisted Nightmares", healer) ||
+                    GET_PLAYERBOT_AI(healer)->GetAura("Twisted Nightmares", healer)->GetStackAmount() < 25);
+        };
+        for (Player* healer : outside)
+        {
+            if (!canEnter(healer) || !cached)
+                continue;
+
+            auto const old = cached->Portals.find(healer->GetGUID());
+            if (old == cached->Portals.end())
+                continue;
+
+            for (Creature* portal : portals)
+            {
+                auto const position = cached->PortalPositions.find(old->second);
+                bool const sameSlot =
+                    position != cached->PortalPositions.end() && isReal(portal) &&
+                    portal->GetExactDist2d(position->second.GetPositionX(), position->second.GetPositionY()) < 3.0f;
+                if ((portal->GetGUID() == old->second || sameSlot) && used.insert(portal->GetGUID()).second)
+                {
+                    state->Portals[healer->GetGUID()] = portal->GetGUID();
+                    break;
+                }
+            }
+        }
+        for (Player* healer : outside)
+        {
+            if (!canEnter(healer) || state->Portals.count(healer->GetGUID()))
+                continue;
+
+            Creature* nearest = nullptr;
+            for (Creature* portal : portals)
+                if (!used.count(portal->GetGUID()) &&
+                    (!nearest || healer->GetExactDist2d(portal) < healer->GetExactDist2d(nearest)))
+                    nearest = portal;
+
+            if (nearest)
+            {
+                state->Portals[healer->GetGUID()] = nearest->GetGUID();
+                used.insert(nearest->GetGUID());
+            }
+        }
+        for (auto it = runtime.vtPortalClaim.begin(); it != runtime.vtPortalClaim.end();)
+        {
+            Player* claimant = ObjectAccessor::FindConnectedPlayer(it->first);
+            if (!IsMemberHere(claimant, bot) || claimant->GetGroup() == group)
+                it = runtime.vtPortalClaim.erase(it);
+            else
+                ++it;
+        }
+        runtime.vtPortalClaim.insert(state->Portals.begin(), state->Portals.end());
+        cached = state;
+    }
+    result.Group = cached;
+    result.Outside = cached->Outside.count(bot->GetGUID()) != 0;
+    auto const portal = cached->Portals.find(bot->GetGUID());
+    if (portal != cached->Portals.end())
+        result.Portal = portal->second;
+
+    Creature* dragon = bot->GetMap()->GetCreature(cached->Dragon);
+    Creature* assignedPortal = bot->GetMap()->GetCreature(result.Portal);
+    result.HealDragon = cached->Healers.count(bot->GetGUID()) && !cached->RaidEmergency && dragon &&
+                        dragon->GetHealthPct() < 100.0f && !bot->HasAura(SPELL_DREAM_STATE) &&
+                        !bot->HealthBelowPct(50) && bot->GetPower(POWER_MANA) > bot->GetMaxPower(POWER_MANA) / 5 &&
+                        (!assignedPortal || bot->GetExactDist2d(assignedPortal) <= 3.0f);
+    return result;
+}
+
+IccLichKingBotState IccCalculateLichKingState(PlayerbotAI* botAI)
+{
+    IccLichKingBotState result;
+    Player* bot = botAI->GetBot();
+    if (!bot || !bot->IsInWorld() || bot->GetMapId() != ICC_MAP_ID || !bot->GetGroup())
+        return result;
+
+    InstanceScript* instance = bot->GetInstanceScript();
+    Creature* boss = instance ? instance->GetCreature(ICC_BOSS_LICH_KING) : nullptr;
+    if (!boss || instance->GetBossState(ICC_BOSS_LICH_KING) != IN_PROGRESS)
+        return result;
+
+    Group* group = bot->GetGroup();
+    auto& cached = IcecrownHelpers::IccState(bot->GetInstanceId()).lkGroups[group->GetGUID()];
+    uint32 const now = getMSTime();
+    if (!cached || getMSTimeDiff(cached->EvaluatedMs, now) >= bpcCacheMs)
+    {
+        auto state = std::make_shared<IccLichKingGroupState>();
+        state->EvaluatedMs = now;
+        state->Boss = boss->GetGUID();
+        state->Phase = boss->AI()->GetData(IccLichKingPolicy::PhaseData);
+        state->BossVictim = boss->GetVictim() ? boss->GetVictim()->GetGUID() : ObjectGuid::Empty;
+        std::vector<Player*> members;
+        std::vector<Player*> tanks;
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* member = ref->GetSource();
+            if (!IsMemberHere(member, bot) || std::abs(member->GetPositionZ() - boss->GetPositionZ()) > 30.0f ||
+                member->GetExactDist2d(boss) > 160.0f)
+                continue;
+
+            members.push_back(member);
+            if (PlayerbotAI::IsTank(member))
+                tanks.push_back(member);
+        }
+        auto byGuid = [](Player* left, Player* right) { return left->GetGUID() < right->GetGUID(); };
+        std::sort(tanks.begin(), tanks.end(), byGuid);
+        std::sort(members.begin(), members.end(), byGuid);
+        ObjectGuid const nominated = PlayerbotAI::GetMainTankGuid(group);
+        state->NominatedTank = nominated;
+        auto present = [&](ObjectGuid guid)
+        {
+            return std::any_of(members.begin(), members.end(),
+                               [guid](Player* member) { return member->GetGUID() == guid; });
+        };
+        if (cached && cached->NominatedTank == nominated && present(cached->MainTank))
+            state->MainTank = cached->MainTank;
+        else if (present(nominated))
+            state->MainTank = nominated;
+        else if (std::any_of(tanks.begin(), tanks.end(),
+                             [&](Player* tank) { return tank->GetGUID() == state->BossVictim; }))
+            state->MainTank = state->BossVictim;
+        else if (!tanks.empty())
+            state->MainTank = tanks.front()->GetGUID();
+
+        if (cached && cached->AddTank != state->MainTank &&
+            std::any_of(tanks.begin(), tanks.end(), [&](Player* tank) { return tank->GetGUID() == cached->AddTank; }))
+            state->AddTank = cached->AddTank;
+        else
+            for (Player* tank : tanks)
+                if (tank->GetGUID() != state->MainTank)
+                {
+                    state->AddTank = tank->GetGUID();
+                    break;
+                }
+        std::list<Creature*> adds;
+        boss->GetCreatureListWithEntryInGrid(
+            adds,
+            std::vector<uint32>{NPC_SHAMBLING_HORROR1, NPC_SHAMBLING_HORROR2, NPC_SHAMBLING_HORROR3,
+                                NPC_SHAMBLING_HORROR4, NPC_DRUDGE_GHOUL1, NPC_DRUDGE_GHOUL2, NPC_DRUDGE_GHOUL3,
+                                NPC_DRUDGE_GHOUL4, NPC_RAGING_SPIRIT1, NPC_RAGING_SPIRIT2, NPC_RAGING_SPIRIT3,
+                                NPC_RAGING_SPIRIT4},
+            160.0f);
+        std::erase_if(adds, [](Creature* add) { return !add->IsAlive(); });
+        // Preserve one owner per add. A tank already holding an add is authoritative;
+        // a returning nominated MT does not trigger an automatic transfer.
+        std::map<ObjectGuid, unsigned> load;
+        for (Creature* add : adds)
+        {
+            ObjectGuid owner;
+            Unit* victim = add->GetVictim();
+            if (victim && victim->IsPlayer() && present(victim->GetGUID()) &&
+                (PlayerbotAI::IsTank(victim->ToPlayer()) || victim->GetGUID() == nominated))
+                owner = victim->GetGUID();
+            else if (cached)
+            {
+                auto previous = cached->AddOwners.find(add->GetGUID());
+                if (previous != cached->AddOwners.end() && present(previous->second))
+                    owner = previous->second;
+            }
+            if (owner.IsEmpty())
+            {
+                bool const spirit = add->GetEntry() == NPC_RAGING_SPIRIT1 || add->GetEntry() == NPC_RAGING_SPIRIT2 ||
+                                    add->GetEntry() == NPC_RAGING_SPIRIT3 || add->GetEntry() == NPC_RAGING_SPIRIT4;
+                for (Player* tank : tanks)
+                {
+                    // A human's actual victim is authoritative, but a loose add must
+                    // be assigned to an actor the coordinator can ask to pick it up.
+                    if (!GET_PLAYERBOT_AI(tank) || IsSelfBot(tank))
+                        continue;
+                    if (!spirit && tank->GetGUID() == state->MainTank && tanks.size() > 1)
+                        continue;
+                    if (spirit && state->Phase != IccLichKingPolicy::Transition && tank->GetGUID() == state->MainTank &&
+                        tanks.size() > 1)
+                        continue;
+                    if (owner.IsEmpty() || load[tank->GetGUID()] < load[owner])
+                        owner = tank->GetGUID();
+                }
+                if (owner.IsEmpty())
+                    owner = state->MainTank;
+            }
+            state->AddOwners[add->GetGUID()] = owner;
+            ++load[owner];
+        }
+        auto spheres = IccGetCreaturesByEntries(
+            boss, {NPC_ICE_SPHERE1, NPC_ICE_SPHERE2, NPC_ICE_SPHERE3, NPC_ICE_SPHERE4}, 160.0f);
+        std::map<ObjectGuid, unsigned> sphereLoad;
+        for (Creature* sphere : spheres)
+        {
+            if (!sphere->IsAlive())
+                continue;
+            Player* owner = nullptr;
+            for (Player* member : members)
+            {
+                PlayerbotAI* ai = GET_PLAYERBOT_AI(member);
+                if (!ai || IsSelfBot(member) || !PlayerbotAI::IsRangedDps(member) ||
+                    member->HasUnitState(UNIT_STATE_STUNNED | UNIT_STATE_CONFUSED | UNIT_STATE_FLEEING) ||
+                    botAI->HasAura("Necrotic Plague", member) || member->GetExactDist(sphere) > 40.0f ||
+                    !member->IsWithinLOSInMap(sphere))
+                    continue;
+                bool ready = member->GetVictim() == sphere && member->IsNonMeleeSpellCast(false);
+                for (auto const* spell :
+                     {"auto shot", "shoot", "frostbolt", "shadow bolt", "lightning bolt", "wrath", "smite"})
+                    ready = ready || ai->CanCastSpell(spell, sphere);
+                if (!ready)
+                    continue;
+                if (!owner || sphereLoad[member->GetGUID()] < sphereLoad[owner->GetGUID()])
+                    owner = member;
+            }
+            if (owner)
+            {
+                state->SphereOwners[sphere->GetGUID()] = owner->GetGUID();
+                ++sphereLoad[owner->GetGUID()];
+            }
+        }
+        for (Player* member : members)
+        {
+            if (IccLichKingPolicy::NeedsInfestHeal(botAI->HasAura("Infest", member), member->GetHealthPct()))
+                state->InfestTargets.push_back(member->GetGUID());
+            Aura* plague = botAI->GetAura("Necrotic Plague", member);
+            if (!plague)
+                continue;
+
+            IccLichKingPlague task;
+            task.NextTickMs = IccLichKingPlagueDeadline(botAI, member);
+
+            Creature* nearest = nullptr;
+            for (Creature* add : adds)
+            {
+                uint32 const entry = add->GetEntry();
+                if (entry == NPC_RAGING_SPIRIT1 || entry == NPC_RAGING_SPIRIT2 || entry == NPC_RAGING_SPIRIT3 ||
+                    entry == NPC_RAGING_SPIRIT4)
+                    continue;
+                if (!nearest || member->GetExactDist(add) < member->GetExactDist(nearest))
+                    nearest = add;
+            }
+            if (nearest)
+                task.Add = nearest->GetGUID();
+            task.Ready = IccLichKingMayDispelPlague(botAI, member, task.Add);
+            Player* dispeller = nullptr;
+            for (Player* candidate : members)
+            {
+                PlayerbotAI* ai = GET_PLAYERBOT_AI(candidate);
+                if (!ai || IsSelfBot(candidate) ||
+                    (candidate->getClass() != CLASS_PALADIN && candidate->getClass() != CLASS_PRIEST &&
+                     candidate->getClass() != CLASS_SHAMAN))
+                    continue;
+
+                if (!ai->CanCastSpell("cleanse", member) && !ai->CanCastSpell("purify", member) &&
+                    !ai->CanCastSpell("cure disease", member) && !ai->CanCastSpell("cure toxins", member) &&
+                    !ai->CanCastSpell("cleanse spirit", member))
+                    continue;
+
+                if (!dispeller || candidate->GetExactDist(member) < dispeller->GetExactDist(member))
+                    dispeller = candidate;
+            }
+            if (dispeller)
+                task.Dispeller = dispeller->GetGUID();
+
+            state->Plagues[member->GetGUID()] = task;
+        }
+        for (Creature* add : adds)
+        {
+            if (!botAI->HasAura("Enrage", add))
+                continue;
+
+            for (Player* member : members)
+            {
+                PlayerbotAI* ai = GET_PLAYERBOT_AI(member);
+                if (member->getClass() == CLASS_HUNTER && ai && !IsSelfBot(member) &&
+                    ai->CanCastSpell("tranquilizing shot", add))
+                {
+                    state->Enrage = add->GetGUID();
+                    state->Hunter = member->GetGUID();
+                    break;
+                }
+            }
+            if (!state->Enrage.IsEmpty())
+                break;
+        }
+        auto wave = IccGetCreaturesByEntries(
+            boss, {NPC_VILE_SPIRIT1, NPC_VILE_SPIRIT2, NPC_VILE_SPIRIT3, NPC_VILE_SPIRIT4, DEFILE_NPC_ID}, 160.0f);
+        Position const slots[] = {ICC_LK_VILE_SPIRIT1_POSITION, ICC_LK_VILE_SPIRIT2_POSITION,
+                                  ICC_LK_VILE_SPIRIT3_POSITION};
+        std::array<bool, 3> safeSlots = {true, true, true};
+        for (Creature* creature : wave)
+        {
+            if (!creature->IsAlive())
+                continue;
+            bool const defile = creature->GetEntry() == DEFILE_NPC_ID;
+            (defile ? state->Defiles : state->VileSpirits).push_back(creature->GetGUID());
+            for (unsigned slot = 0; slot < 3; ++slot)
+                safeSlots[slot] =
+                    safeSlots[slot] &&
+                    creature->GetExactDist2d(slots[slot]) >=
+                        (defile ? IccLichKingPolicy::DefileRadius(creature->GetObjectScale()) + 2.0f : 15.0f);
+        }
+        if (!state->VileSpirits.empty())
+            state->VileSlot = IccLichKingPolicy::VileSlot(cached ? cached->VileSlot : -1, safeSlots);
+        std::sort(state->InfestTargets.begin(), state->InfestTargets.end(), [&](ObjectGuid left, ObjectGuid right)
+                  { return botAI->GetUnit(left)->GetHealthPct() < botAI->GetUnit(right)->GetHealthPct(); });
+        cached = state;
+    }
+    result.Group = cached;
+    int32 soonest = 30000;
+    for (auto const& [target, plague] : cached->Plagues)
+        if (plague.Ready && plague.Dispeller == bot->GetGUID() && plague.NextTickMs < soonest)
+        {
+            soonest = plague.NextTickMs;
+            result.Dispel = target;
+        }
+    if (Creature* terenas = bot->FindNearestCreature(NPC_TERENAS_MENETHIL, 80.0f))
+    {
+        result.Terenas = terenas->GetGUID();
+        if (Creature* warden = bot->FindNearestCreature(NPC_SPIRIT_WARDEN, 100.0f))
+            result.Warden = warden->GetGUID();
+    }
+    if (Creature* terenas = bot->FindNearestCreature(NPC_TERENAS_MENETHIL_HC, 55.0f))
+        result.HeroicTerenas = terenas->GetGUID();
+    if (result.Terenas.IsEmpty() && result.HeroicTerenas.IsEmpty() && cached->Phase != IccLichKingPolicy::Outro &&
+        bot->IsAlive())
+    {
+        auto const& cast = IcecrownHelpers::IccState(bot->GetInstanceId()).defileCast;
+        result.DefileDanger = cast.targetGuid == bot->GetGUID() && getMSTimeDiff(cast.castTime, now) <= 3000;
+        for (ObjectGuid guid : cached->Defiles)
+            if (Unit* defile = botAI->GetUnit(guid);
+                defile && defile->IsAlive() &&
+                bot->GetExactDist2d(defile) < IccLichKingPolicy::DefileRadius(defile->GetObjectScale()) + 2.0f)
+                result.DefileDanger = true;
+    }
+    return result;
 }

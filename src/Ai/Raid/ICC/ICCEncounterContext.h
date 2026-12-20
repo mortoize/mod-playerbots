@@ -7,11 +7,13 @@
 #ifndef PLAYERBOTS_ICCENCOUNTERCONTEXT_H
 #define PLAYERBOTS_ICCENCOUNTERCONTEXT_H
 
-#include <memory>
-#include <vector>
-
 #include "ICCBpcPolicy.h"
 #include "ObjectGuid.h"
+#include "Position.h"
+#include <map>
+#include <memory>
+#include <set>
+#include <vector>
 
 class Creature;
 class Player;
@@ -21,6 +23,8 @@ enum IccInstanceData : uint32
 {
     ICC_BOSS_GUNSHIP = 2,
     ICC_BOSS_BLOOD_PRINCES = 7,
+    ICC_BOSS_VALITHRIA = 10,
+    ICC_BOSS_LICH_KING = 12,
     ICC_GUID_KELESETH = 19,
     ICC_GUID_TALDARAM = 20,
     ICC_GUID_VALANAR = 21
@@ -66,6 +70,65 @@ struct IccGunshipState
     bool InCannon = false;
 };
 
+struct IccLichKingPlague
+{
+    ObjectGuid Add;
+    ObjectGuid Dispeller;
+    int32 NextTickMs = 0;
+    bool Ready = false;
+};
+
+struct IccLichKingGroupState
+{
+    uint32 EvaluatedMs = 0;
+    uint32 Phase = 0;
+    ObjectGuid Boss;
+    ObjectGuid MainTank;
+    ObjectGuid NominatedTank;
+    ObjectGuid AddTank;
+    ObjectGuid BossVictim;
+    std::vector<ObjectGuid> InfestTargets;
+    std::map<ObjectGuid, ObjectGuid> AddOwners;
+    std::map<ObjectGuid, ObjectGuid> SphereOwners;
+    std::vector<ObjectGuid> VileSpirits;
+    std::vector<ObjectGuid> Defiles;
+    int VileSlot = -1;
+    ObjectGuid Enrage;
+    ObjectGuid Hunter;
+    std::map<ObjectGuid, IccLichKingPlague> Plagues;
+};
+
+struct IccLichKingBotState
+{
+    std::shared_ptr<IccLichKingGroupState const> Group;
+    ObjectGuid Dispel;
+    ObjectGuid Terenas;
+    ObjectGuid Warden;
+    ObjectGuid HeroicTerenas;
+    bool DefileDanger = false;
+};
+
+IccLichKingBotState IccCalculateLichKingState(PlayerbotAI* botAI);
+struct IccValithriaGroupState
+{
+    uint32 EvaluatedMs = 0;
+    ObjectGuid Dragon;
+    std::set<ObjectGuid> Outside;
+    std::set<ObjectGuid> Healers;
+    std::map<ObjectGuid, ObjectGuid> Portals;
+    std::map<ObjectGuid, Position> PortalPositions;
+    bool RaidEmergency = false;
+};
+
+struct IccValithriaBotState
+{
+    std::shared_ptr<IccValithriaGroupState const> Group;
+    ObjectGuid Portal;
+    bool Outside = false;
+    bool HealDragon = false;
+};
+
+IccValithriaBotState IccCalculateValithriaState(PlayerbotAI* botAI);
 IccBpcBotState IccCalculateBpcState(PlayerbotAI* botAI);
 IccGunshipState IccCalculateGunshipState(PlayerbotAI* botAI);
 Creature* IccGetPrince(Player* bot, uint32 data);

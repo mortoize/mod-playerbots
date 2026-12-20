@@ -32,16 +32,44 @@ protected:
     IccGunshipState Calculate() override { return IccCalculateGunshipState(botAI); }
 };
 
+class IccValithriaStateValue : public CalculatedValue<IccValithriaBotState>
+{
+public:
+    explicit IccValithriaStateValue(PlayerbotAI* botAI)
+        : CalculatedValue<IccValithriaBotState>(botAI, "icc valithria state", 200)
+    {
+    }
+
+protected:
+    IccValithriaBotState Calculate() override { return IccCalculateValithriaState(botAI); }
+};
+
+class IccLichKingStateValue : public CalculatedValue<IccLichKingBotState>
+{
+public:
+    explicit IccLichKingStateValue(PlayerbotAI* botAI)
+        : CalculatedValue<IccLichKingBotState>(botAI, "icc lich king state", 200)
+    {
+    }
+
+protected:
+    IccLichKingBotState Calculate() override { return IccCalculateLichKingState(botAI); }
+};
+
 class RaidIccValueContext : public NamedObjectContext<UntypedValue>
 {
 public:
     RaidIccValueContext()
     {
+        creators["icc lich king state"] = &RaidIccValueContext::LichKingState;
+        creators["icc valithria state"] = &RaidIccValueContext::ValithriaState;
         creators["icc bpc state"] = &RaidIccValueContext::BpcState;
         creators["icc gunship state"] = &RaidIccValueContext::GunshipState;
     }
 
 private:
+    static UntypedValue* LichKingState(PlayerbotAI* botAI) { return new IccLichKingStateValue(botAI); }
+    static UntypedValue* ValithriaState(PlayerbotAI* botAI) { return new IccValithriaStateValue(botAI); }
     static UntypedValue* BpcState(PlayerbotAI* botAI) { return new IccBpcStateValue(botAI); }
     static UntypedValue* GunshipState(PlayerbotAI* botAI) { return new IccGunshipStateValue(botAI); }
 };

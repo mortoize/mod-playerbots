@@ -10,6 +10,7 @@
 #include "Action.h"
 #include "AttackAction.h"
 #include "CellImpl.h"
+#include "GenericSpellActions.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
 #include "ICCScripts.h"
@@ -651,12 +652,27 @@ public:
     bool Execute(Event event) override;
 };
 
-class IccValithriaHealAction : public AttackAction
+class IccValithriaReachAction : public MovementAction
 {
 public:
-    IccValithriaHealAction(PlayerbotAI* botAI)
-        : AttackAction(botAI, "icc valithria heal") {}
+    explicit IccValithriaReachAction(PlayerbotAI* botAI) : MovementAction(botAI, "icc valithria reach") {}
     bool Execute(Event event) override;
+};
+
+class IccValithriaHealAction : public CastSpellAction
+{
+public:
+    IccValithriaHealAction(PlayerbotAI* botAI, std::string const& spellName, uint8 healerClass, uint8 auraStacks = 0)
+        : CastSpellAction(botAI, spellName), _healerClass(healerClass), _auraStacks(auraStacks)
+    {
+    }
+    std::string const getName() override { return "icc valithria " + spell; }
+    Unit* GetTarget() override;
+    bool isUseful() override;
+
+private:
+    uint8 _healerClass;
+    uint8 _auraStacks;
 };
 
 class IccValithriaDreamCloudAction : public MovementAction
@@ -807,7 +823,7 @@ private:
     bool ClearInvalidTarget();
     Position const* GetMainTankPosition();
     Position const* GetMainTankRangedPosition();
-    bool TryMoveToPosition(float x, float y, float z, bool forced = true);
+    bool TryMoveToPosition(float x, float y, float z, bool forced = true, Unit const* avoid = nullptr);
 };
 
 class IccLichKingAddsAction : public AttackAction
@@ -821,7 +837,6 @@ public:
     bool HandleHeroicNonTankPositioning(Difficulty diff, Unit* terenas);
     bool HandleSpiritMarkingAndTargeting(Difficulty diff, Unit* terenas);
     bool HandleQuakeMechanics(Unit* boss);
-    bool HandleShamblingHorrors(Unit* boss, bool hasPlague);
     bool HandleRagingSpiritFlanking(Unit* boss, bool hasPlague, Difficulty diff);
     bool HandleAssistTankAddManagement(Unit* boss, Difficulty diff);
     bool HandleMeleePositioning(Unit* boss, bool hasPlague, Difficulty diff);
@@ -837,9 +852,8 @@ public:
     bool HandleIceSphereMechanics();
     bool ApplyCCToValkyr(Unit* valkyr);
     bool IsValkyr(Unit* unit);
-    std::pair<float, float> DefileAwareStep(float tx, float ty,
-                                           std::vector<Unit*> const& defiles,
-                                           Difficulty diff);
+    std::optional<std::pair<float, float>> DefileAwareStep(float tx, float ty, std::vector<Unit*> const& defiles,
+                                                           Difficulty diff);
 };
 
 class IccLichKingSpiritBombAction : public MovementAction

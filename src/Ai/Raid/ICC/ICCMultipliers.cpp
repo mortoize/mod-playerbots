@@ -5,10 +5,6 @@
  */
 
 #include "ICCMultipliers.h"
-
-#include <algorithm>
-#include <iterator>
-
 #include "AttackAction.h"
 #include "ChooseTargetActions.h"
 #include "DKActions.h"
@@ -20,7 +16,10 @@
 #include "ICCActions.h"
 #include "ICCEncounterContext.h"
 #include "ICCScripts.h"
+#include "ICCShared.h"
 #include "ICCTriggers.h"
+#include "IccLichKingMechanics.h"
+#include "IccLichKingPolicy.h"
 #include "MageActions.h"
 #include "MovementActions.h"
 #include "PaladinActions.h"
@@ -33,8 +32,11 @@
 #include "Spell.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "Timer.h"
 #include "UseMeetingStoneAction.h"
 #include "WarriorActions.h"
+#include <algorithm>
+#include <iterator>
 
 // Lady Deathwhisper
 float IccLadyDeathwhisperMultiplier::GetValue(Action* action)
@@ -594,6 +596,10 @@ float IccBqlMultiplier::GetValue(Action* action)
 //VDW
 float IccValithriaDreamCloudMultiplier::GetValue(Action* action)
 {
+    if (dynamic_cast<CastBeaconOfLightOnMainTankAction*>(action) &&
+        AI_VALUE(IccValithriaBotState, "icc valithria state").Group)
+        return 0.0f;
+
     Unit* boss = bot->FindNearestCreature(NPC_VALITHRIA_DREAMWALKER, 100.0f);
 
     Aura* twistedNightmares = botAI->GetAura("Twisted Nightmares", bot);
@@ -624,6 +630,13 @@ float IccValithriaDreamCloudMultiplier::GetValue(Action* action)
         {
             if (dynamic_cast<IccValithriaZombieKiteAction*>(action))
                 return 1.0f;
+            if (auto* cast = dynamic_cast<CastSpellAction*>(action))
+            {
+                uint32 const spellId = AI_VALUE2(uint32, "spell id", cast->getSpell());
+                SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
+                if (info && info->CalcCastTime() == 0 && cast->GetTarget() == bot && info->IsPositive())
+                    return 1.0f;
+            }
             return 0.0f;
         }
     }
@@ -683,7 +696,6 @@ float IccValithriaDreamCloudMultiplier::GetValue(Action* action)
     }
 
     return 1.0f;
-
 }
 
 //SINDRAGOSA
@@ -848,7 +860,16 @@ float IccLichKingAddsMultiplier::GetValue(Action* action)
     if (bot->FindNearestCreature(NPC_VALITHRIA_DREAMWALKER, 100.0f))
         return 1.0f;
 
-    Unit* terenas = bot->FindNearestCreature(NPC_TERENAS_MENETHIL_HC, 55.0f);
+    auto const encounter = AI_VALUE(IccLichKingBotState, "icc lich king state");
+    if (encounter.Group && !encounter.Terenas.IsEmpty())
+    {
+        if (dynamic_cast<TankAssistAction*>(action) || dynamic_cast<DpsAssistAction*>(action) ||
+            dynamic_cast<AttackRtiTargetAction*>(action) || dynamic_cast<FollowAction*>(action) ||
+            dynamic_cast<CombatFormationMoveAction*>(action))
+            return 0.0f;
+        return 1.0f;
+    }
+    Unit* terenas = botAI->GetUnit(encounter.HeroicTerenas);
     if (terenas)
     {
         // Warlocks and melee stay functional (movement + adds action only)
@@ -881,84 +902,91 @@ float IccLichKingAddsMultiplier::GetValue(Action* action)
     if (!boss)
         return 1.0f;
 
-    // Allow cure actions only after a brief delay so the plague can spread once
-    if (dynamic_cast<CurePartyMemberAction*>(action) || dynamic_cast<CastCleanseDiseaseAction*>(action) ||
-        dynamic_cast<CastCleanseDiseaseOnPartyAction*>(action) ||
-        dynamic_cast<CastCleanseSpiritCurseOnPartyAction*>(action) || dynamic_cast<CastCleanseSpiritAction*>(action))
+    if (encounter.DefileDanger)
     {
-        Unit* boss = AI_VALUE2(Unit*, "find target", "the lich king");
-        if (!boss)
+        if ((IccBossHasRemorselessWinter(boss) && dynamic_cast<IccLichKingWinterAction*>(action)) ||
+            (!IccBossHasRemorselessWinter(boss) && dynamic_cast<IccLichKingAddsAction*>(action)))
             return 1.0f;
-
-        Group* group = bot->GetGroup();
-        if (!group)
-            return 1.0f;
-
-        static constexpr float DELIVER_RANGE = 3.0f;
-        static constexpr std::array<uint32, 4> HorrorEntries = {NPC_SHAMBLING_HORROR1, NPC_SHAMBLING_HORROR2,
-                                                                NPC_SHAMBLING_HORROR3, NPC_SHAMBLING_HORROR4};
-
-        // Check whether any Shambling Horror is alive anywhere in the encounter
-        auto const anyHorrorAlive = [&]() -> bool
-        {
-            GuidVector const& npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-            for (ObjectGuid const& guid : npcs)
+        if (bot->isMoving())
+            if (auto* cast = dynamic_cast<CastSpellAction*>(action))
             {
-                Unit* unit = botAI->GetUnit(guid);
-                if (!unit || !unit->IsAlive())
-                    continue;
-
-                uint32 const entry = unit->GetEntry();
-                if (entry == NPC_SHAMBLING_HORROR1 || entry == NPC_SHAMBLING_HORROR2 ||
-                    entry == NPC_SHAMBLING_HORROR3 || entry == NPC_SHAMBLING_HORROR4)
-                    return true;
+                uint32 const spellId = AI_VALUE2(uint32, "spell id", cast->getSpell());
+                SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
+                if (info && info->CalcCastTime(bot) == 0 && cast->GetTarget() == bot && info->IsPositive())
+                    return 1.0f;
             }
-            return false;
-        };
+        return 0.0f;
+    }
 
-        bool anyPlagued = false;
-        bool allDelivered = true;
+    if (auto* cast = dynamic_cast<CastSpellAction*>(action))
+    {
+        std::string const spell = cast->getSpell();
+        if (spell == "abolish disease" || spell == "cleansing totem")
+            return 0.0f;
 
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        Unit* target = cast->GetTarget();
+        if (target && botAI->HasAura("Necrotic Plague", target))
         {
-            Player* member = ref->GetSource();
-            if (!member || !member->IsAlive())
-                continue;
-
-            if (!botAI->HasAura("Necrotic Plague", member))
-                continue;
-
-            anyPlagued = true;
-
-            bool nearHorror = false;
-            for (uint32 const entry : HorrorEntries)
+            uint32 const spellId = AI_VALUE2(uint32, "spell id", spell);
+            SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
+            bool const disease =
+                info && std::any_of(std::begin(info->Effects), std::end(info->Effects),
+                                    [](SpellEffectInfo const& effect)
+                                    {
+                                        return effect.Effect == SPELL_EFFECT_DISPEL &&
+                                               (effect.MiscValue == DISPEL_DISEASE || effect.MiscValue == DISPEL_ALL);
+                                    });
+            if (disease)
             {
-                Creature* horror = member->FindNearestCreature(entry, DELIVER_RANGE);
-                if (horror && horror->IsAlive())
-                {
-                    nearHorror = true;
-                    break;
-                }
-            }
+                auto const state = AI_VALUE(IccLichKingBotState, "icc lich king state");
+                if (!state.Group)
+                    return 0.0f;
 
-            if (!nearHorror)
-            {
-                allDelivered = false;
-                break;
+                auto const task = state.Group->Plagues.find(target->GetGUID());
+                if (task == state.Group->Plagues.end() || !task->second.Ready ||
+                    task->second.Dispeller != bot->GetGUID() ||
+                    !IccLichKingMayDispelPlague(botAI, target, task->second.Add))
+                    return 0.0f;
             }
         }
-
-        if (!anyPlagued)
-            return 1.0f;
-
-        // No Horror alive at all — allow immediate dispel to prevent
-        // uncontrolled spread wiping the raid
-        if (!anyHorrorAlive())
-            return 1.0f;
-
-        // Horrors exist but not everyone has delivered yet — suppress cures
-        return allDelivered ? 1.0f : 0.0f;
     }
+    if (encounter.Group && (dynamic_cast<TankAssistAction*>(action) || dynamic_cast<DpsAssistAction*>(action) ||
+                            dynamic_cast<AttackRtiTargetAction*>(action)))
+        for (auto const& [sphere, owner] : encounter.Group->SphereOwners)
+            if (owner == bot->GetGUID())
+                return 0.0f;
+
+    if (IccBossCastingRemorselessWinter(boss) && !PlayerbotAI::IsTank(bot))
+    {
+        auto const& stages = IcecrownHelpers::IccState(boss->GetInstanceId()).winterStage;
+        auto const stage = stages.find(boss->GetGUID());
+        bool const inbound =
+            stage == stages.end() || !stage->second.pos ||
+            bot->GetExactDist2d(stage->second.pos->GetPositionX(), stage->second.pos->GetPositionY()) > 3.0f;
+        if (inbound)
+        {
+            if (auto* cast = dynamic_cast<CastSpellAction*>(action))
+            {
+                Unit* target = cast->GetTarget();
+                SpellInfo const* info = sSpellMgr->GetSpellInfo(AI_VALUE2(uint32, "spell id", cast->getSpell()));
+                bool const heal = info && std::any_of(std::begin(info->Effects), std::end(info->Effects),
+                                                      [](SpellEffectInfo const& effect)
+                                                      { return effect.Effect == SPELL_EFFECT_HEAL; });
+                bool const critical = heal && target && target->HealthBelowPct(35);
+                bool const plague = target && botAI->HasAura("Necrotic Plague", target) &&
+                                    IccLichKingPlagueDeadline(botAI, target) <= 1500;
+                if (!IccLichKingPolicy::StagingAllowsCast(bot->isMoving(), info && info->CalcCastTime(bot) == 0,
+                                                          critical, plague))
+                    return 0.0f;
+            }
+            else if (dynamic_cast<MovementAction*>(action) && !dynamic_cast<IccLichKingWinterAction*>(action) &&
+                     !dynamic_cast<IccLichKingNecroticPlagueAction*>(action))
+                return 0.0f;
+        }
+    }
+    if (dynamic_cast<IccLichKingSpellAction*>(action) || dynamic_cast<IccLichKingFrostmourneAction*>(action) ||
+        (dynamic_cast<IccLichKingInfestReachAction*>(action) && !IccBossCastingRemorselessWinter(boss)))
+        return 1.0f;
 
     if (dynamic_cast<CombatFormationMoveAction*>(action) || dynamic_cast<FollowAction*>(action) ||
         dynamic_cast<CastBlinkBackAction*>(action) || dynamic_cast<CastDisengageAction*>(action))
@@ -968,7 +996,8 @@ float IccLichKingAddsMultiplier::GetValue(Action* action)
     if (dynamic_cast<FleeAction*>(action) && bot->getClass() != CLASS_HUNTER)
         return 0.0f;
 
-    if (boss->HealthAbovePct(71))
+    if (AI_VALUE(IccLichKingBotState, "icc lich king state").Group &&
+        AI_VALUE(IccLichKingBotState, "icc lich king state").Group->Phase == IccLichKingPolicy::One)
     {
         // Assist tank targeting is fully managed by HandleAssistTankAddManagement —
         // suppress generic target-switching actions so they don't override it.
@@ -1000,7 +1029,7 @@ float IccLichKingAddsMultiplier::GetValue(Action* action)
         // to the staging move. Only heals are allowed; everything else blocked.
         if (IccBossCastingRemorselessWinter(boss) && !PlayerbotAI::IsTank(bot))
         {
-            if (dynamic_cast<HealPartyMemberAction*>(action) ||
+            if (dynamic_cast<CastHealingSpellAction*>(action) || dynamic_cast<CastCureSpellAction*>(action) ||
                 dynamic_cast<ReachPartyMemberToHealAction*>(action))
                 return 1.0f;
             return 0.0f;
@@ -1087,7 +1116,8 @@ float IccLichKingAddsMultiplier::GetValue(Action* action)
             return 0.0f;
     }
 
-    if (PlayerbotAI::IsAssistTank(bot) && boss->HealthAbovePct(71))
+    if (encounter.Group && encounter.Group->AddTank == bot->GetGUID() &&
+        encounter.Group->Phase == IccLichKingPolicy::One)
     {
         Unit* currentTarget = AI_VALUE(Unit*, "current target");
         if (currentTarget && currentTarget == boss && dynamic_cast<AttackRtiTargetAction*>(action))

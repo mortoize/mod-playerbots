@@ -5,34 +5,36 @@
  */
 
 #include "ICCShared.h"
-
-#include <algorithm>
-#include <map>
-
 #include "ICCActions.h"
 #include "ICCEncounterContext.h"
 #include "ICCScripts.h"
 #include "ICCTriggers.h"
+#include "IccLichKingPolicy.h"
+#include "Map.h"
 #include "Playerbots.h"
+#include "SpellAuraEffects.h"
+#include "SpellAuras.h"
 #include "ThreatManager.h"
 #include "Timer.h"
+#include <algorithm>
+#include <map>
 
 namespace
 {
-    std::vector<Creature*> IccGetCreaturesByEntry(WorldObject* searcher, uint32 entry, float range)
-    {
-        std::list<Creature*> raw;
-        searcher->GetCreatureListWithEntryInGrid(raw, entry, range);
+std::vector<Creature*> IccGetCreaturesByEntry(WorldObject* searcher, uint32 entry, float range)
+{
+    std::list<Creature*> raw;
+    searcher->GetCreatureListWithEntryInGrid(raw, entry, range);
 
-        std::vector<Creature*> out;
-        out.reserve(raw.size());
-        for (Creature* c : raw)
-            if (c && c->IsAlive())
-                out.push_back(c);
+    std::vector<Creature*> out;
+    out.reserve(raw.size());
+    for (Creature* c : raw)
+        if (c && c->IsAlive())
+            out.push_back(c);
 
-        return out;
-    }
+    return out;
 }
+}  // namespace
 
 std::vector<Creature*> IccGetCreaturesByEntries(WorldObject* searcher, std::initializer_list<uint32> entries,
                                                 float range)
@@ -58,6 +60,7 @@ bool IccCastClassTaunt(Player* bot, PlayerbotAI* botAI, Unit* target)
     uint32& last = IcecrownHelpers::IccState(bot->GetInstanceId()).lastTauntMs[bot->GetGUID()];
     if (last != 0 && getMSTimeDiff(last, now) < 500)
         return false;
+    uint32 const previousAttempt = last;
     last = now;
 
     bool const threatReset = botAI->HasCheat(BotCheatMask::raid);
@@ -101,6 +104,9 @@ bool IccCastClassTaunt(Player* bot, PlayerbotAI* botAI, Unit* target)
 
     if (botAI->CastSpell("shoot", target) || botAI->CastSpell("throw", target))
         return true;
+
+    if (!threatReset)
+        last = previousAttempt;
 
     return false;
 }
@@ -237,63 +243,36 @@ bool IccAnyBloodPrincePresent(PlayerbotAI* botAI)
     return botAI->GetAiObjectContext()->GetValue<IccBpcBotState>("icc bpc state")->Get().Group != nullptr;
 }
 
-std::optional<bool> IccValithriaShouldHealRaid(Player* bot)
+int32 IccLichKingPlagueDeadline(PlayerbotAI* botAI, Unit* carrier)
 {
-    Group* group = bot->GetGroup();
-    if (!group)
-        return std::nullopt;
+    Aura* plague = carrier ? botAI->GetAura("Necrotic Plague", carrier) : nullptr;
+    if (!plague)
+        return 30000;
+    int32 deadline = plague->GetDuration();
+    if (AuraEffect* periodic = plague->GetEffect(EFFECT_0); periodic && periodic->IsPeriodic())
+        deadline = std::min(deadline, periodic->GetPeriodicTimer());
+    // Existing automatic cures retain their native pulses; a cast multiplier cannot stop them.
+    if (Aura* abolish = botAI->GetAura("Abolish Disease", carrier))
+        for (uint8 index = 0; index < MAX_SPELL_EFFECTS; ++index)
+            if (AuraEffect* effect = abolish->GetEffect(index); effect && effect->IsPeriodic())
+                deadline = std::min(deadline, effect->GetPeriodicTimer());
+    return deadline;
+}
 
-    std::vector<ObjectGuid> healerGuids;
-    std::vector<ObjectGuid> druidGuids;
-    int healerCount = 0;
-
-    for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
+bool IccLichKingMayDispelPlague(PlayerbotAI* botAI, Unit* carrier, ObjectGuid addGuid)
+{
+    if (!carrier || !carrier->IsAlive() || !botAI->HasAura("Necrotic Plague", carrier))
+        return false;
+    Creature* add = carrier->GetMap()->GetCreature(addGuid);
+    bool const hasAdd = add && add->IsAlive();
+    float const addDistance = hasAdd ? carrier->GetExactDist(add) : 200.0f;
+    float nearestPlayer = 200.0f;
+    for (auto const& ref : carrier->GetMap()->GetPlayers())
     {
-        Player* member = itr->GetSource();
-        if (!member || !member->IsAlive() || IsSelfBot(bot))
-            continue;
-
-        if (PlayerbotAI::IsHeal(member) && !IsSelfBot(bot))
-        {
-            healerCount++;
-            healerGuids.push_back(member->GetGUID());
-            if (member->getClass() == CLASS_DRUID)
-                druidGuids.push_back(member->GetGUID());
-        }
+        Player* player = ref.GetSource();
+        if (player && player != carrier && player->IsAlive() && !player->IsGameMaster() && player->InSamePhase(carrier))
+            nearestPlayer = std::min(nearestPlayer, carrier->GetExactDist(player));
     }
-
-    std::sort(healerGuids.begin(), healerGuids.end());
-    std::sort(druidGuids.begin(), druidGuids.end());
-
-    auto botGuidPos = std::find(healerGuids.begin(), healerGuids.end(), bot->GetGUID());
-    if (botGuidPos == healerGuids.end())
-        return std::nullopt;
-
-    int healerIndex = std::distance(healerGuids.begin(), botGuidPos);
-    bool isDruid = (bot->getClass() == CLASS_DRUID);
-
-    bool shouldHealRaid = false;
-    int druidCount = druidGuids.size();
-
-    if (druidCount > 0)
-    {
-        if (isDruid)
-        {
-            int raidHealersNeeded = healerCount > 3 ? 2 : 1;
-            int druidIndex =
-                std::distance(druidGuids.begin(), std::find(druidGuids.begin(), druidGuids.end(), bot->GetGUID()));
-            shouldHealRaid = (druidIndex < raidHealersNeeded);
-        }
-        else if (healerCount > 3 && druidCount == 1)
-        {
-            if (healerIndex == (healerCount - 1))
-                shouldHealRaid = true;
-        }
-    }
-    else if (healerCount > 3)
-        shouldHealRaid = (healerIndex >= (healerCount - 2));
-    else
-        shouldHealRaid = (healerIndex == (healerCount - 1));
-
-    return shouldHealRaid;
+    return IccLichKingPolicy::MayDispelPlague(addDistance, nearestPlayer, IccLichKingPlagueDeadline(botAI, carrier),
+                                              hasAdd);
 }

@@ -15,6 +15,7 @@ class RaidIccTriggerContext : public NamedObjectContext<Trigger>
 public:
     RaidIccTriggerContext()
     {
+        creators["icc lich king mechanics"] = &RaidIccTriggerContext::icc_lich_king_mechanics;
         creators["icc lm"] = &RaidIccTriggerContext::icc_lm;
 
         creators["icc dark reckoning"] = &RaidIccTriggerContext::icc_dark_reckoning;
@@ -83,6 +84,7 @@ public:
     }
 
 private:
+    static Trigger* icc_lich_king_mechanics(PlayerbotAI* botAI) { return new IccLichKingMechanicsTrigger(botAI); }
     static Trigger* icc_lm(PlayerbotAI* botAI) { return new IccLmTrigger(botAI); }
 
     static Trigger* icc_dark_reckoning(PlayerbotAI* botAI) { return new IccDarkReckoningTrigger(botAI); }

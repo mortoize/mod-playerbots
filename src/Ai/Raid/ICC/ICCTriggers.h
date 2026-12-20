@@ -15,136 +15,137 @@ enum CreatureIdsICC
 {
 
     // Lord Marrowgar
-    NPC_SPIKE1                          = 36619,  // 10N base
-    NPC_SPIKE1_10H                      = 38233,  // 10H
-    NPC_SPIKE1_25N                      = 38459,  // 25N
-    NPC_SPIKE1_25H                      = 38460,  // 25H
-    NPC_SPIKE2                          = 38711,  // 25N base
-    NPC_SPIKE2_10H                      = 38970,
-    NPC_SPIKE2_25N                      = 38971,
-    NPC_SPIKE2_25H                      = 38972,
-    NPC_SPIKE3                          = 38712,  // 25N base
-    NPC_SPIKE3_10H                      = 38973,
-    NPC_SPIKE3_25N                      = 38974,
-    NPC_SPIKE3_25H                      = 38975,
-    NPC_COLDFLAME                       = 36672,
+    NPC_SPIKE1 = 36619,      // 10N base
+    NPC_SPIKE1_10H = 38233,  // 10H
+    NPC_SPIKE1_25N = 38459,  // 25N
+    NPC_SPIKE1_25H = 38460,  // 25H
+    NPC_SPIKE2 = 38711,      // 25N base
+    NPC_SPIKE2_10H = 38970,
+    NPC_SPIKE2_25N = 38971,
+    NPC_SPIKE2_25H = 38972,
+    NPC_SPIKE3 = 38712,  // 25N base
+    NPC_SPIKE3_10H = 38973,
+    NPC_SPIKE3_25N = 38974,
+    NPC_SPIKE3_25H = 38975,
+    NPC_COLDFLAME = 36672,
 
     // Lady Deathwhisper
-    NPC_DARNAVAN_10                     = 38472,
-    NPC_DARNAVAN_25                     = 38485,
-    NPC_SHADE                           = 38222,
+    NPC_DARNAVAN_10 = 38472,
+    NPC_DARNAVAN_25 = 38485,
+    NPC_SHADE = 38222,
 
     // Gunship Battle
-    NPC_KOR_KRON_BATTLE_MAGE            = 37117,
-    NPC_KOR_KRON_AXETHROWER             = 36968,
-    NPC_KOR_KRON_ROCKETEER              = 36982,
-    NPC_SKYBREAKER_SORCERER             = 37116,
-    NPC_SKYBREAKER_RIFLEMAN             = 36969,
-    NPC_SKYBREAKER_MORTAR_SOLDIER       = 36978,
-    NPC_IGB_HIGH_OVERLORD_SAURFANG      = 36939,
-    NPC_IGB_MURADIN_BRONZEBEARD         = 36948,
-    NPC_CANNONA                         = 36838,
-    NPC_CANNONH                         = 36839,
-    NPC_MURADIN_BRONZEBEARD             = 36948,
-    NPC_HIGH_OVERLORD_SAURFANG          = 36939,
-    NPC_ZAFOD_BOOMBOX                   = 37184,
-    ITEM_GOBLIN_ROCKET_PACK             = 49278,
+    NPC_KOR_KRON_BATTLE_MAGE = 37117,
+    NPC_KOR_KRON_AXETHROWER = 36968,
+    NPC_KOR_KRON_ROCKETEER = 36982,
+    NPC_SKYBREAKER_SORCERER = 37116,
+    NPC_SKYBREAKER_RIFLEMAN = 36969,
+    NPC_SKYBREAKER_MORTAR_SOLDIER = 36978,
+    NPC_IGB_HIGH_OVERLORD_SAURFANG = 36939,
+    NPC_IGB_MURADIN_BRONZEBEARD = 36948,
+    NPC_CANNONA = 36838,
+    NPC_CANNONH = 36839,
+    NPC_MURADIN_BRONZEBEARD = 36948,
+    NPC_HIGH_OVERLORD_SAURFANG = 36939,
+    NPC_ZAFOD_BOOMBOX = 37184,
+    ITEM_GOBLIN_ROCKET_PACK = 49278,
 
     // Deathbringer Saurfang
-    NPC_BLOOD_BEAST1                    = 38508,
-    NPC_BLOOD_BEAST2                    = 38596,
-    NPC_BLOOD_BEAST3                    = 38597,
-    NPC_BLOOD_BEAST4                    = 38598,
+    NPC_BLOOD_BEAST1 = 38508,
+    NPC_BLOOD_BEAST2 = 38596,
+    NPC_BLOOD_BEAST3 = 38597,
+    NPC_BLOOD_BEAST4 = 38598,
 
     // Rotface
-    NPC_PUDDLE                          = 37013,
-    NPC_SMALL_OOZE                      = 36897,
-    NPC_BIG_OOZE                        = 36899,
+    NPC_PUDDLE = 37013,
+    NPC_SMALL_OOZE = 36897,
+    NPC_BIG_OOZE = 36899,
 
     // Putricide
-    NPC_PROFESSOR_PUTRICIDE             = 36678,
-    NPC_MALLEABLE_OOZE_STALKER          = 38556,
-    NPC_GROWING_OOZE_PUDDLE             = 37690,
-    NPC_CHOKING_GAS_BOMB                = 38159,
+    NPC_PROFESSOR_PUTRICIDE = 36678,
+    NPC_MALLEABLE_OOZE_STALKER = 38556,
+    NPC_GROWING_OOZE_PUDDLE = 37690,
+    NPC_CHOKING_GAS_BOMB = 38159,
 
     // Blood Prince Council
-    NPC_DARK_NUCLEUS                    = 38369,
-    NPC_PRINCE_KELESETH                 = 37972,
-    NPC_PRINCE_TALDARAM                 = 37973,
-    NPC_PRINCE_VALANAR                  = 37970,
-    NPC_KINETIC_BOMB1                   = 38454,
-    NPC_KINETIC_BOMB2                   = 38775,
-    NPC_KINETIC_BOMB3                   = 38776,
-    NPC_KINETIC_BOMB4                   = 38777,
-    NPC_BALL_OF_FLAME                   = 38332,
-    NPC_BALL_OF_INFERNO_FLAME           = 38451,
-    NPC_SHOCK_VORTEX                    = 38422,
+    NPC_DARK_NUCLEUS = 38369,
+    NPC_PRINCE_KELESETH = 37972,
+    NPC_PRINCE_TALDARAM = 37973,
+    NPC_PRINCE_VALANAR = 37970,
+    NPC_KINETIC_BOMB1 = 38454,
+    NPC_KINETIC_BOMB2 = 38775,
+    NPC_KINETIC_BOMB3 = 38776,
+    NPC_KINETIC_BOMB4 = 38777,
+    NPC_BALL_OF_FLAME = 38332,
+    NPC_BALL_OF_INFERNO_FLAME = 38451,
+    NPC_SHOCK_VORTEX = 38422,
 
     // Blood Queen Lana'thel
-    NPC_SWARMING_SHADOWS                = 38163,
+    NPC_SWARMING_SHADOWS = 38163,
 
     // Sister Svalna
-    NPC_SPEAR                           = 38248,
-    ITEM_SPEAR                          = 50307,
+    NPC_SPEAR = 38248,
+    ITEM_SPEAR = 50307,
 
     // Valithria Dreamwalker
-    NPC_VALITHRIA_DREAMWALKER           = 36789,
-    NPC_DREAM_PORTAL                    = 37945,
-    NPC_NIGHTMARE_PORTAL                = 38430,
-    NPC_DREAM_CLOUD                     = 37985,
-    NPC_NIGHTMARE_CLOUD                 = 38421,
-    NPC_RISEN_ARCHMAGE                  = 37868,
-    NPC_BLAZING_SKELETON                = 36791,
-    NPC_SUPPRESSER                      = 37863,
-    NPC_BLISTERING_ZOMBIE               = 37934,
-    NPC_GLUTTONOUS_ABOMINATION          = 37886,
-    NPC_ROT_WORM                        = 37907,
-    NPC_COLUMN_OF_FROST                 = 37918,
-    NPC_MANA_VOID                       = 38068,
-    NPC_DREAM_PORTAL_PRE_EFFECT         = 38186,
-    NPC_NIGHTMARE_PORTAL_PRE_EFFECT     = 38429,
+    NPC_VALITHRIA_DREAMWALKER = 36789,
+    NPC_DREAM_PORTAL = 37945,
+    NPC_NIGHTMARE_PORTAL = 38430,
+    NPC_DREAM_CLOUD = 37985,
+    NPC_NIGHTMARE_CLOUD = 38421,
+    NPC_RISEN_ARCHMAGE = 37868,
+    NPC_BLAZING_SKELETON = 36791,
+    NPC_SUPPRESSER = 37863,
+    NPC_BLISTERING_ZOMBIE = 37934,
+    NPC_GLUTTONOUS_ABOMINATION = 37886,
+    NPC_ROT_WORM = 37907,
+    NPC_COLUMN_OF_FROST = 37918,
+    NPC_MANA_VOID = 38068,
+    NPC_DREAM_PORTAL_PRE_EFFECT = 38186,
+    NPC_NIGHTMARE_PORTAL_PRE_EFFECT = 38429,
 
     // Sindragosa
-    NPC_SINDRAGOSA                      = 36853,
-    NPC_TOMB1                           = 36980,
-    NPC_TOMB2                           = 38320,
-    NPC_TOMB3                           = 38321,
-    NPC_TOMB4                           = 38322,
+    NPC_SINDRAGOSA = 36853,
+    NPC_TOMB1 = 36980,
+    NPC_TOMB2 = 38320,
+    NPC_TOMB3 = 38321,
+    NPC_TOMB4 = 38322,
 
     // Lich King
-    NPC_THE_LICH_KING                   = 36597,
-    NPC_TERENAS_MENETHIL                = 36823,
-    NPC_TERENAS_MENETHIL_HC             = 39217,
-    NPC_SPIRIT_BOMB                     = 39189,
-    NPC_WICKED_SPIRIT1                  = 39190,
-    NPC_WICKED_SPIRIT2                  = 39287,
-    NPC_WICKED_SPIRIT3                  = 39288,
-    NPC_WICKED_SPIRIT4                  = 39289,
-    NPC_SHADOW_TRAP                     = 39137,
-    NPC_SHAMBLING_HORROR1               = 37698,
-    NPC_SHAMBLING_HORROR2               = 39299,
-    NPC_SHAMBLING_HORROR3               = 39300,
-    NPC_SHAMBLING_HORROR4               = 39301,
-    NPC_ICE_SPHERE1                     = 36633,
-    NPC_ICE_SPHERE2                     = 39305,
-    NPC_ICE_SPHERE3                     = 39306,
-    NPC_ICE_SPHERE4                     = 39307,
-    NPC_RAGING_SPIRIT1                  = 36701,
-    NPC_RAGING_SPIRIT2                  = 39302,
-    NPC_RAGING_SPIRIT3                  = 39303,
-    NPC_RAGING_SPIRIT4                  = 39304,
-    NPC_DRUDGE_GHOUL1                   = 37695,
-    NPC_DRUDGE_GHOUL2                   = 39309,
-    NPC_DRUDGE_GHOUL3                   = 39310,
-    NPC_DRUDGE_GHOUL4                   = 39311,
-    NPC_VALKYR_SHADOWGUARD1             = 36609,
-    NPC_VALKYR_SHADOWGUARD2             = 39120,
-    NPC_VALKYR_SHADOWGUARD3             = 39121,
-    NPC_VALKYR_SHADOWGUARD4             = 39122,
-    NPC_VILE_SPIRIT1                    = 37799,
-    NPC_VILE_SPIRIT2                    = 39284,
-    NPC_VILE_SPIRIT3                    = 39285,
-    NPC_VILE_SPIRIT4                    = 39286,
+    NPC_THE_LICH_KING = 36597,
+    NPC_TERENAS_MENETHIL = 36823,
+    NPC_SPIRIT_WARDEN = 36824,
+    NPC_TERENAS_MENETHIL_HC = 39217,
+    NPC_SPIRIT_BOMB = 39189,
+    NPC_WICKED_SPIRIT1 = 39190,
+    NPC_WICKED_SPIRIT2 = 39287,
+    NPC_WICKED_SPIRIT3 = 39288,
+    NPC_WICKED_SPIRIT4 = 39289,
+    NPC_SHADOW_TRAP = 39137,
+    NPC_SHAMBLING_HORROR1 = 37698,
+    NPC_SHAMBLING_HORROR2 = 39299,
+    NPC_SHAMBLING_HORROR3 = 39300,
+    NPC_SHAMBLING_HORROR4 = 39301,
+    NPC_ICE_SPHERE1 = 36633,
+    NPC_ICE_SPHERE2 = 39305,
+    NPC_ICE_SPHERE3 = 39306,
+    NPC_ICE_SPHERE4 = 39307,
+    NPC_RAGING_SPIRIT1 = 36701,
+    NPC_RAGING_SPIRIT2 = 39302,
+    NPC_RAGING_SPIRIT3 = 39303,
+    NPC_RAGING_SPIRIT4 = 39304,
+    NPC_DRUDGE_GHOUL1 = 37695,
+    NPC_DRUDGE_GHOUL2 = 39309,
+    NPC_DRUDGE_GHOUL3 = 39310,
+    NPC_DRUDGE_GHOUL4 = 39311,
+    NPC_VALKYR_SHADOWGUARD1 = 36609,
+    NPC_VALKYR_SHADOWGUARD2 = 39120,
+    NPC_VALKYR_SHADOWGUARD3 = 39121,
+    NPC_VALKYR_SHADOWGUARD4 = 39122,
+    NPC_VILE_SPIRIT1 = 37799,
+    NPC_VILE_SPIRIT2 = 39284,
+    NPC_VILE_SPIRIT3 = 39285,
+    NPC_VILE_SPIRIT4 = 39286,
 
 };
 
@@ -635,7 +636,14 @@ public:
     bool IsActive() override;
 };
 
-//LICH KING
+// LICH KING
+class IccLichKingMechanicsTrigger : public Trigger
+{
+public:
+    explicit IccLichKingMechanicsTrigger(PlayerbotAI* botAI) : Trigger(botAI, "icc lich king mechanics") {}
+    bool IsActive() override;
+};
+
 class IccLichKingShadowTrapTrigger : public Trigger
 {
 public:

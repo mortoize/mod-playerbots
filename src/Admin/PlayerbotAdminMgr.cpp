@@ -5,21 +5,8 @@
  */
 
 #include "PlayerbotAdminMgr.h"
-
-#include <atomic>
-#include <charconv>
-#include <chrono>
-#include <iomanip>
-#include <map>
-#include <mutex>
-#include <numeric>
-#include <set>
-#include <sstream>
-#include <thread>
-#include <tuple>
-#include <unordered_map>
-
 #include "AsyncCallbackProcessor.h"
+#include "CharacterAdmissionMgr.h"
 #include "CharacterCache.h"
 #include "Chat.h"
 #include "CommandReply.h"
@@ -45,6 +32,18 @@
 #include "Transaction.h"
 #include "WorldSession.h"
 #include "WorldSessionMgr.h"
+#include <atomic>
+#include <charconv>
+#include <chrono>
+#include <iomanip>
+#include <map>
+#include <mutex>
+#include <numeric>
+#include <set>
+#include <sstream>
+#include <thread>
+#include <tuple>
+#include <unordered_map>
 
 namespace PlayerbotAdmin
 {
@@ -586,6 +585,17 @@ bool IsBlocked(ObjectGuid guid)
     return Store.RevokedControls.count(id) || Store.StaleFences.count(id) || Store.Blocked.count(id) ||
            Store.LiveSaveFences.count(id) || Store.PendingControls.count(id) || Store.UncertainControls.count(id);
 }
+bool IsSystemAccount(uint32 account)
+{
+    std::lock_guard<std::mutex> lock(Store.Gate);
+    return Store.Roles.contains(account);
+}
+bool IsManagedCharacter(ObjectGuid guid)
+{
+    std::lock_guard<std::mutex> lock(Store.Gate);
+    return std::any_of(Store.RegistryRows.begin(), Store.RegistryRows.end(),
+                       [guid](auto const& row) { return row.first.first == guid.GetCounter(); });
+}
 bool IsSaving(ObjectGuid guid)
 {
     std::lock_guard<std::mutex> lock(Store.Gate);
@@ -593,6 +603,9 @@ bool IsSaving(ObjectGuid guid)
 }
 bool LoginAllowed(ObjectGuid guid)
 {
+    if (!CharacterAdmissionMgr::Instance().CanLoad(guid.GetCounter()))
+        return false;
+
     std::lock_guard<std::mutex> lock(Store.Gate);
     return Store.Ready && !Store.Stopping && Store.AllowedIdentities.count(guid.GetCounter()) &&
            !Store.Blocked.count(guid.GetCounter()) && !Store.PendingControls.count(guid.GetCounter()) &&
@@ -622,6 +635,20 @@ bool ValidateLoadedIdentity(Player* bot)
 
 void Initialize()
 {
+    CharacterAdmissionMgr::Instance().RegisterCheck(
+        "controlled-character-persistence",
+        [](uint32 guid)
+        {
+            ObjectGuid const character = ObjectGuid::Create<HighGuid::Player>(guid);
+            if (!Ready())
+                return Acore::AdmissionFailure::Busy;
+
+            if (IsSaving(character))
+                return Acore::AdmissionFailure::Saving;
+
+            return IsBlocked(character) || IsHeld(character) ? Acore::AdmissionFailure::Busy
+                                                             : Acore::AdmissionFailure::None;
+        });
     if (!Store.CharacterReads)
     {
         auto reads = std::make_unique<DatabaseWorkerPool<CharacterDatabaseConnection>>();
@@ -1915,6 +1942,11 @@ void Accept(std::shared_ptr<Operation> const& op)
         Error(op, failure);
         return;
     }
+    if (!CharacterAdmissionMgr::Instance().CanLoad(bot.Guid, bot.Account))
+    {
+        Error(op, "CHARACTER_ADMISSION_BUSY");
+        return;
+    }
     if (bot.Kind == "candidate" || bot.Kind == "legacy" || bot.Kind == "unassigned")
     {
         Error(op, "UNVERIFIED_BOT");
@@ -2180,6 +2212,11 @@ void Apply(std::shared_ptr<Operation> const& op)
     if (!error.empty())
     {
         Persist(op, "failed", error);
+        return;
+    }
+    if (!CharacterAdmissionMgr::Instance().CanLoad(current.Guid, current.Account))
+    {
+        Persist(op, "failed", "CHARACTER_ADMISSION_BUSY");
         return;
     }
     if (op->Action == "hold" || op->Action == "unhold")

@@ -6,7 +6,10 @@
 
 #include "ICCScripts.h"
 #include "Creature.h"
+#include "ICCEncounterContext.h"
 #include "ICCTriggers.h"
+#include "InstanceScript.h"
+#include "ObjectAccessor.h"
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
@@ -163,7 +166,10 @@ public:
         uint32 const now = getMSTime();
         IcecrownHelpers::IccInstanceState& st = IcecrownHelpers::IccState(instanceId);
 
-        if (creature->IsInCombat())
+        InstanceScript* instance = creature->GetInstanceScript();
+        bool const activeFriendlyEncounter = instance && (instance->GetBossState(ICC_BOSS_VALITHRIA) == IN_PROGRESS ||
+                                                          instance->GetBossState(ICC_BOSS_LICH_KING) == IN_PROGRESS);
+        if (creature->IsInCombat() || activeFriendlyEncounter)
         {
             st.lastBossCombatMs = now;
             return;
@@ -177,7 +183,55 @@ public:
 class IccMapCleanupScript : public AllMapScript
 {
 public:
-    IccMapCleanupScript() : AllMapScript("IccMapCleanupScript") { }
+    IccMapCleanupScript() : AllMapScript("IccMapCleanupScript") {}
+
+    void OnMapUpdate(Map* map, uint32 /*diff*/) override
+    {
+        if (map->GetId() != ICC_MAP_ID || !map->IsDungeon())
+            return;
+
+        std::lock_guard lock(g_stateMutex);
+        auto found = g_state.find(map->GetInstanceId());
+        if (found == g_state.end())
+            return;
+
+        auto& state = found->second;
+        uint32 const now = getMSTime();
+        if (getMSTimeDiff(state.lastLifecycleMs, now) < 1000)
+            return;
+
+        state.lastLifecycleMs = now;
+        InstanceScript* instance = map->ToInstanceMap()->GetInstanceScript();
+        if (!instance || instance->GetBossState(ICC_BOSS_VALITHRIA) != IN_PROGRESS)
+        {
+            state.vtGroups.clear();
+            state.vtPortalClaim.clear();
+            state.vtCloudSync = {};
+        }
+        if (!instance || instance->GetBossState(ICC_BOSS_LICH_KING) != IN_PROGRESS)
+        {
+            state.lkGroups.clear();
+            state.winterStage.clear();
+            state.winterStageInbound.clear();
+            state.mtAddInbound.clear();
+            state.rangedInbound.clear();
+            state.mtStackChoice.clear();
+            state.defileCast = {};
+            state.lkSharedSlot = -1;
+            state.lkLastYellMs = 0;
+        }
+        std::erase_if(state.vtGroups, [now](auto const& group)
+                      { return !group.second || getMSTimeDiff(group.second->EvaluatedMs, now) > 30000; });
+        std::erase_if(state.lkGroups, [now](auto const& group)
+                      { return !group.second || getMSTimeDiff(group.second->EvaluatedMs, now) > 30000; });
+        std::erase_if(state.vtPortalClaim,
+                      [map](auto const& claim)
+                      {
+                          Player* member = ObjectAccessor::FindConnectedPlayer(claim.first);
+                          return !member || !member->IsInWorld() || !member->IsAlive() || member->GetMap() != map ||
+                                 !member->GetGroup() || member->HasAura(SPELL_DREAM_STATE);
+                      });
+    }
 
     void OnDestroyMap(Map* map) override
     {
