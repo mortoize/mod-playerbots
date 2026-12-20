@@ -534,6 +534,9 @@ bool NewRpgBaseAction::OrganizeQuestLog()
         bot->GetSession()->HandleQuestLogRemoveQuest(removeQuest);
         if (bot->GetQuestSlotQuestId(slot))
             continue;
+        if (botAI->GetMaster())
+            botAI->TellMasterNoFacing(PlayerbotTextMgr::instance().GetBotTextOrDefault(
+                "new_rpg_quest_dropped", "Quest dropped %quest", {{"%quest", ChatHelper::FormatQuest(quest)}}));
         botAI->RecordQuestDropped(questId, reason);
         LOG_DEBUG("playerbots", "[New RPG] {} dropped quest {} (reason {})", bot->GetName(), questId, uint8(reason));
         ++freeSlots;
