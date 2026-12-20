@@ -500,15 +500,15 @@ float IccBpcAssistMultiplier::GetValue(Action* action)
         kind = ActionKind::Chase;
 
     Unit* victim = bot->GetVictim();
+    bool const meleeTag =
+        state.KelesethTank && victim && victim->GetEntry() == NPC_DARK_NUCLEUS && victim->GetVictim() != bot;
     // The bomb action supplies direct, repeatable hits. Keep normal offensive rotations from replacing it;
     // self/party heals, dispels and defensive spells retain their ordinary priorities.
-    if (!state.Bomb.IsEmpty())
+    if (!state.Bomb.IsEmpty() || meleeTag)
         if (auto* spell = dynamic_cast<CastSpellAction*>(action))
             if (Unit* target = spell->GetTarget(); target && bot->IsHostileTo(target))
                 return 0.0f;
 
-    bool const meleeTag =
-        state.KelesethTank && victim && victim->GetEntry() == NPC_DARK_NUCLEUS && victim->GetVictim() != bot;
     if (meleeTag && dynamic_cast<MeleeAction*>(action))
         return 0.0f;
 

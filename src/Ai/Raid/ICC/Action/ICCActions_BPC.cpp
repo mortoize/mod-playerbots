@@ -14,6 +14,7 @@
 #include "Pet.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
+#include "SpellHistory.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Vehicle.h"
@@ -108,7 +109,7 @@ bool IccBpcKelesethTankAction::CollectNucleus(Unit* nucleus)
     }
 
     SpellInfo const* info = spellId && bot->HasSpell(spellId) ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
-    float const range = info ? info->GetMaxRange(false) : bot->GetMeleeRange(nucleus);
+    float const range = info ? info->GetMaxRange(false, bot) : bot->GetMeleeRange(nucleus);
     if (bot->GetDistance(nucleus) > range || !bot->IsWithinLOSInMap(nucleus))
     {
         if (Aura* prison = botAI->GetAura("Shadow Prison", bot, false, true))
@@ -120,13 +121,30 @@ bool IccBpcKelesethTankAction::CollectNucleus(Unit* nucleus)
 
     if (info)
     {
+        if (bot->HasUnitState(UNIT_STATE_CASTING) || bot->GetSpellHistory()->HasCooldown(info) ||
+            bot->GetSpellHistory()->HasGlobalCooldown(info))
+            return false;
+
         if (bot->isMoving() && info->CalcCastTime(bot))
         {
             bot->StopMoving();
             return true;
         }
 
-        return botAI->CanCastSpell(spellId, nucleus) && botAI->CastSpell(spellId, nucleus);
+        bot->SetFacingToObject(nucleus);
+        if (botAI->CanCastSpell(spellId, nucleus))
+            return botAI->CastSpell(spellId, nucleus);
+
+        // A known ranged spell can still be unusable (weapon/ammunition, stance or resources).
+        // Do not mistake that permanent rejection for a cooldown and leave the orb untouched.
+        if (!bot->IsWithinMeleeRange(nucleus))
+        {
+            if (Aura* prison = botAI->GetAura("Shadow Prison", bot, false, true))
+                if (prison->GetStackAmount() > 18)
+                    return false;
+            return MoveNear(nucleus, std::max(1.0f, bot->GetMeleeRange(nucleus) - 0.5f),
+                            MovementPriority::MOVEMENT_COMBAT);
+        }
     }
 
     // Keep the spell target on Keleseth; stop the tag attack after the nucleus follows.
@@ -228,9 +246,6 @@ bool IccBpcEmpoweredVortexAction::HandleEmpoweredVortexSpread()
     static float const MOVE_INCREMENT = 4.0f;
     static float const SLOT_TOLERANCE = 2.0f;
     static float const MIN_SPACING = 13.0f;
-
-    if (PlayerbotAI::IsTank(bot))
-        return false;
 
     Unit* valanar = IccGetPrince(bot, ICC_GUID_VALANAR);
     if (!valanar)
