@@ -176,6 +176,7 @@ public:
     IccRangedPositionLadyDeathwhisperAction(PlayerbotAI* botAI, std::string const name = "icc ranged position lady deathwhisper")
         : AttackAction(botAI, name) {}
     bool Execute(Event event) override;
+    bool MaintainRangedSpacing();
 };
 
 class IccAddsLadyDeathwhisperAction : public AttackAction
