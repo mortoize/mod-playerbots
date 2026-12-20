@@ -642,6 +642,7 @@ public:
     NewRpgInfo rpgInfo;
     NewRpgStatistic rpgStatistic;
     std::unordered_set<uint32> countedQuestCompletions;
+    std::unordered_map<uint32, std::pair<uint32, QuestDropReason>> RecentlyDroppedQuests;
     void RecordQuestAccepted(uint32 questId);
     void RecordQuestCompleted(uint32 questId);
     void RecordQuestRewarded(uint32 questId);

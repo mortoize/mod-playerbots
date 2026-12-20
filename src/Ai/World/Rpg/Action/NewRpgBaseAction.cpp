@@ -5,9 +5,11 @@
  */
 
 #include "NewRpgBaseAction.h"
+
 #include "BroadcastHelper.h"
 #include "ChatHelper.h"
 #include "Creature.h"
+#include "G3D/Vector2.h"
 #include "GameObject.h"
 #include "GatherNodeMgr.h"
 #include "GossipDef.h"
@@ -15,7 +17,6 @@
 #include "IVMapMgr.h"
 #include "NewRpgHelpers.h"
 #include "NewRpgInfo.h"
-#include "QuestLevelRules.h"
 #include "NewRpgStrategy.h"
 #include "Object.h"
 #include "ObjectAccessor.h"
@@ -31,6 +32,7 @@
 #include "Playerbots.h"
 #include "Position.h"
 #include "QuestDef.h"
+#include "QuestLevelRules.h"
 #include "QuestPackets.h"
 #include "Random.h"
 #include "RandomPlayerbotMgr.h"
@@ -38,7 +40,6 @@
 #include "StatsWeightCalculator.h"
 #include "Timer.h"
 #include "TravelMgr.h"
-#include "G3D/Vector2.h"
 
 bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
 {
@@ -337,10 +338,10 @@ bool NewRpgBaseAction::InteractWithNpcOrGameObjectForQuest(ObjectGuid guid)
             continue;
 
         QuestStatus const& status = bot->GetQuestStatus(item.QuestId);
-        if (status == QUEST_STATUS_NONE && bot->CanTakeQuest(quest, false) && bot->CanAddQuest(quest, false) &&
-            NewRpgHelpers::IsQuestWorthDoing(bot, quest) && NewRpgHelpers::IsQuestCapableDoing(bot, quest))
+        if (status == QUEST_STATUS_NONE && NewRpgHelpers::CanAcceptQuest(bot, quest))
         {
-            AcceptQuest(quest, guid);
+            if (!AcceptQuest(quest, guid))
+                continue;
             if (botAI->GetMaster())
                 botAI->TellMasterNoFacing(PlayerbotTextMgr::instance().GetBotTextOrDefault(
                     "new_rpg_quest_accepted",
@@ -413,13 +414,16 @@ bool NewRpgBaseAction::IsWithinInteractionDist(Object* questGiver)
 
 bool NewRpgBaseAction::AcceptQuest(Quest const* quest, ObjectGuid guid)
 {
+    if (!NewRpgHelpers::CanAcceptQuest(bot, quest))
+        return false;
     WorldPacket p(CMSG_QUESTGIVER_ACCEPT_QUEST);
     uint32 unk1 = 0;
     p << guid << quest->GetQuestId() << unk1;
     p.rpos(0);
     bot->GetSession()->HandleQuestgiverAcceptQuestOpcode(p);
 
-    return true;
+    QuestStatus const status = bot->GetQuestStatus(quest->GetQuestId());
+    return status == QUEST_STATUS_INCOMPLETE || status == QUEST_STATUS_COMPLETE;
 }
 
 bool NewRpgBaseAction::TurnInQuest(Quest const* quest, ObjectGuid guid)
@@ -500,113 +504,42 @@ uint32 NewRpgBaseAction::BestRewardIndex(Quest const* quest)
 
 bool NewRpgBaseAction::OrganizeQuestLog()
 {
-    int32 freeSlotNum = 0;
-
-    for (uint16 i = 0; i < MAX_QUEST_LOG_SIZE; ++i)
-    {
-        uint32 questId = bot->GetQuestSlotQuestId(i);
-        if (!questId)
-            freeSlotNum++;
-    }
-
-    // it's ok if we have two more free slots
-    if (freeSlotNum >= 2)
+    unsigned freeSlots = 0;
+    for (uint16 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
+        if (!bot->GetQuestSlotQuestId(slot))
+            ++freeSlots;
+    if (freeSlots >= 2)
         return false;
 
-    int32 dropped = 0;
-    // remove quests that not worth doing or not capable of doing
-    for (uint16 i = 0; i < MAX_QUEST_LOG_SIZE; ++i)
+    bool changed = false;
+    // Free only the needed slots. Never clear valid work or completed quests just to make room.
+    for (uint16 slot = 0; slot < MAX_QUEST_LOG_SIZE && freeSlots < 2; ++slot)
     {
-        uint32 questId = bot->GetQuestSlotQuestId(i);
-        if (!questId)
-            continue;
-
+        uint32 const questId = bot->GetQuestSlotQuestId(slot);
         Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
-        bool const worthDoing = NewRpgHelpers::IsQuestWorthDoing(bot, quest);
-        bool const capableDoing = NewRpgHelpers::IsQuestCapableDoing(bot, quest);
+        if (!quest || bot->GetQuestStatus(questId) == QUEST_STATUS_COMPLETE)
+            continue;
+        bool const worth = NewRpgHelpers::IsQuestWorthDoing(bot, quest);
+        bool const capable = NewRpgHelpers::IsQuestCapableDoing(bot, quest);
         bool const failed = bot->GetQuestStatus(questId) == QUEST_STATUS_FAILED;
-        if (!worthDoing || !capableDoing || failed)
-        {
-            QuestDropReason const reason = !worthDoing    ? QuestDropReason::NotWorth
-                                           : !capableDoing ? QuestDropReason::NotCapable
-                                                           : QuestDropReason::Failed;
-            LOG_DEBUG("playerbots", "[New RPG] {} drop quest {}", bot->GetName(), questId);
-            WorldPacket packet(CMSG_QUESTLOG_REMOVE_QUEST);
-            packet << (uint8)i;
-            WorldPackets::Quest::QuestLogRemoveQuest removeQuest(std::move(packet));
-            removeQuest.Read();
-            bot->GetSession()->HandleQuestLogRemoveQuest(removeQuest);
-            if (botAI->GetMaster())
-                botAI->TellMasterNoFacing(PlayerbotTextMgr::instance().GetBotTextOrDefault(
-                    "new_rpg_quest_dropped",
-                    "Quest dropped %quest",
-                    {{"%quest", ChatHelper::FormatQuest(quest)}}));
-            botAI->RecordQuestDropped(questId, reason);
-            dropped++;
-        }
-    }
-
-    // drop more than 8 quests at once to avoid repeated accept and drop
-    if (dropped >= 8)
-        return true;
-
-    // remove festival/class quests and quests in different zone
-    for (uint16 i = 0; i < MAX_QUEST_LOG_SIZE; ++i)
-    {
-        uint32 questId = bot->GetQuestSlotQuestId(i);
-        if (!questId)
+        if (worth && capable && !failed)
             continue;
-
-        Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
-        const int64_t botZoneId = this->bot->GetZoneId();
-
-        int32 const zoneOrSort = quest->GetZoneOrSort();
-        if (zoneOrSort < 0 || (zoneOrSort > 0 && zoneOrSort != botZoneId))
-        {
-            QuestDropReason const reason = zoneOrSort < 0 ? QuestDropReason::ClassOrHoliday
-                                                          : QuestDropReason::OtherZone;
-            LOG_DEBUG("playerbots", "[New RPG] {} drop quest {}", bot->GetName(), questId);
-            WorldPacket packet(CMSG_QUESTLOG_REMOVE_QUEST);
-            packet << (uint8)i;
-            WorldPackets::Quest::QuestLogRemoveQuest removeQuest(std::move(packet));
-            removeQuest.Read();
-            bot->GetSession()->HandleQuestLogRemoveQuest(removeQuest);
-            if (botAI->GetMaster())
-                botAI->TellMasterNoFacing(PlayerbotTextMgr::instance().GetBotTextOrDefault(
-                    "new_rpg_quest_dropped",
-                    "Quest dropped %quest",
-                    {{"%quest", ChatHelper::FormatQuest(quest)}}));
-            botAI->RecordQuestDropped(questId, reason);
-            dropped++;
-        }
-    }
-
-    if (dropped >= 8)
-        return true;
-
-    // clear quests log
-    for (uint16 i = 0; i < MAX_QUEST_LOG_SIZE; ++i)
-    {
-        uint32 questId = bot->GetQuestSlotQuestId(i);
-        if (!questId)
-            continue;
-
-        Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
-        LOG_DEBUG("playerbots", "[New RPG] {} drop quest {}", bot->GetName(), questId);
+        QuestDropReason const reason = failed   ? QuestDropReason::Failed
+                                       : !worth ? QuestDropReason::NotWorth
+                                                : QuestDropReason::NotCapable;
         WorldPacket packet(CMSG_QUESTLOG_REMOVE_QUEST);
-        packet << (uint8)i;
+        packet << uint8(slot);
         WorldPackets::Quest::QuestLogRemoveQuest removeQuest(std::move(packet));
         removeQuest.Read();
         bot->GetSession()->HandleQuestLogRemoveQuest(removeQuest);
-        if (botAI->GetMaster())
-            botAI->TellMasterNoFacing(PlayerbotTextMgr::instance().GetBotTextOrDefault(
-                "new_rpg_quest_dropped",
-                "Quest dropped %quest",
-                {{"%quest", ChatHelper::FormatQuest(quest)}}));
-        botAI->RecordQuestDropped(questId, QuestDropReason::LogFull);
+        if (bot->GetQuestSlotQuestId(slot))
+            continue;
+        botAI->RecordQuestDropped(questId, reason);
+        LOG_DEBUG("playerbots", "[New RPG] {} dropped quest {} (reason {})", bot->GetName(), questId, uint8(reason));
+        ++freeSlots;
+        changed = true;
     }
-
-    return true;
+    return changed;
 }
 
 bool NewRpgBaseAction::SearchQuestGiverAndAcceptOrReward()

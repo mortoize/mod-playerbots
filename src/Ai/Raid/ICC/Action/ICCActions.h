@@ -176,8 +176,6 @@ public:
     IccRangedPositionLadyDeathwhisperAction(PlayerbotAI* botAI, std::string const name = "icc ranged position lady deathwhisper")
         : AttackAction(botAI, name) {}
     bool Execute(Event event) override;
-
-    bool MaintainRangedSpacing();
 };
 
 class IccAddsLadyDeathwhisperAction : public AttackAction
@@ -276,6 +274,7 @@ class IccGunshipRocketPackSetupAction : public MovementAction
 public:
     IccGunshipRocketPackSetupAction(PlayerbotAI* botAI, std::string const name = "icc gunship rocket pack setup")
         : MovementAction(botAI, name) {}
+    bool isUseful() override;
     bool Execute(Event event) override;
 
 private:
@@ -500,7 +499,11 @@ class IccBpcKelesethTankAction : public AttackAction
 public:
     IccBpcKelesethTankAction(PlayerbotAI* botAI)
         : AttackAction(botAI, "icc bpc keleseth tank") {}
+    bool isUseful() override;
     bool Execute(Event event) override;
+
+private:
+    bool CollectNucleus(Unit* nucleus);
 };
 
 class IccBpcMainTankAction : public AttackAction
@@ -508,6 +511,7 @@ class IccBpcMainTankAction : public AttackAction
 public:
     IccBpcMainTankAction(PlayerbotAI* botAI)
         : AttackAction(botAI, "icc bpc main tank") {}
+    bool isUseful() override;
     bool Execute(Event event) override;
 
     bool MarkEmpoweredPrince();
@@ -518,9 +522,9 @@ class IccBpcEmpoweredVortexAction : public MovementAction
 public:
     IccBpcEmpoweredVortexAction(PlayerbotAI* botAI)
         : MovementAction(botAI, "icc bpc empowered vortex") {}
+    bool isUseful() override;
     bool Execute(Event event) override;
 
-    bool MaintainRangedSpacing();
     bool HandleEmpoweredVortexSpread();
 };
 
@@ -529,6 +533,7 @@ class IccBpcKineticBombAction : public AttackAction
 public:
     IccBpcKineticBombAction(PlayerbotAI* botAI)
         : AttackAction(botAI, "icc bpc kinetic bomb") {}
+    bool isUseful() override;
     bool Execute(Event event) override;
 
     Unit* FindNearestBomb();
@@ -539,6 +544,7 @@ class IccBpcBallOfFlameAction : public MovementAction
 public:
     IccBpcBallOfFlameAction(PlayerbotAI* botAI)
         : MovementAction(botAI, "icc bpc ball of flame") {}
+    bool isUseful() override;
     bool Execute(Event event) override;
 };
 

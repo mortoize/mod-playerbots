@@ -5,7 +5,10 @@
  */
 
 #include "ICCStrategy.h"
+
+#include "ICCEncounterContext.h"
 #include "ICCMultipliers.h"
+#include "Playerbots.h"
 
 void RaidIccStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
@@ -37,7 +40,7 @@ void RaidIccStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         { NextAction("icc gunship rocket jump", ACTION_RAID + 4)}));
 
     triggers.push_back(new TriggerNode("icc gunship rocket pack setup",
-        { NextAction("icc gunship rocket pack setup", ACTION_RAID + 2)}));
+                                       {NextAction("icc gunship rocket pack setup", ACTION_RAID + 8)}));
 
     //DBS
     triggers.push_back(new TriggerNode("icc dbs",
@@ -98,14 +101,14 @@ void RaidIccStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("icc bpc main tank",
         { NextAction("icc bpc main tank", ACTION_RAID + 3) }));
 
-    triggers.push_back(new TriggerNode("icc bpc empowered vortex",
-        { NextAction("icc bpc empowered vortex", ACTION_RAID + 4) }));
+    triggers.push_back(
+        new TriggerNode("icc bpc empowered vortex", {NextAction("icc bpc empowered vortex", ACTION_EMERGENCY + 2)}));
 
     triggers.push_back(new TriggerNode("icc bpc kinetic bomb",
         { NextAction("icc bpc kinetic bomb", ACTION_RAID + 6) }));
 
-    triggers.push_back(new TriggerNode("icc bpc ball of flame",
-                        { NextAction("icc bpc ball of flame", ACTION_RAID + 7) }));
+    triggers.push_back(
+        new TriggerNode("icc bpc ball of flame", {NextAction("icc bpc ball of flame", ACTION_EMERGENCY + 1)}));
 
     //BQL
     triggers.push_back(new TriggerNode("icc bql group position",
@@ -197,4 +200,16 @@ void RaidIccStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
     multipliers.push_back(new IccLichKingAddsMultiplier(botAI));
     multipliers.push_back(new IccLichKingSpiritBombMultiplier(botAI));
     multipliers.push_back(new IccGunshipMultiplier(botAI));
+}
+
+void RaidIccStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetValueExclusionType type)
+{
+    IccBpcBotState const state = botAI->GetAiObjectContext()->GetValue<IccBpcBotState>("icc bpc state")->Get();
+    if (!state.Group)
+        return;
+
+    exclusions.insert(state.Group->Nuclei.begin(), state.Group->Nuclei.end());
+    for (ObjectGuid const& bombGuid : state.Group->AllBombs)
+        if (type != TargetValueExclusionType::DpsTarget || state.Bomb != bombGuid)
+            exclusions.insert(bombGuid);
 }

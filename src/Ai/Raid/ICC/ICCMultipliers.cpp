@@ -5,6 +5,10 @@
  */
 
 #include "ICCMultipliers.h"
+
+#include <algorithm>
+#include <iterator>
+
 #include "AttackAction.h"
 #include "ChooseTargetActions.h"
 #include "DKActions.h"
@@ -14,6 +18,7 @@
 #include "GenericSpellActions.h"
 #include "HunterActions.h"
 #include "ICCActions.h"
+#include "ICCEncounterContext.h"
 #include "ICCScripts.h"
 #include "ICCTriggers.h"
 #include "MageActions.h"
@@ -25,6 +30,8 @@
 #include "ReachTargetActions.h"
 #include "RogueActions.h"
 #include "ShamanActions.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "UseMeetingStoneAction.h"
 #include "WarriorActions.h"
 
@@ -106,13 +113,19 @@ float IccAddsDbsMultiplier::GetValue(Action* action)
 // Gunship
 float IccGunshipMultiplier::GetValue(Action* action)
 {
-    // Detect gunship encounter via hostile enemy captain nearby
-    Unit* saurfang = bot->FindNearestCreature(NPC_HIGH_OVERLORD_SAURFANG, 200.0f);
-    Unit* muradin = bot->FindNearestCreature(NPC_MURADIN_BRONZEBEARD, 200.0f);
-    bool const inGunship = (saurfang && saurfang->IsAlive() && saurfang->IsHostileTo(bot)) ||
-                           (muradin && muradin->IsAlive() && muradin->IsHostileTo(bot));
-    if (!inGunship)
+    IccGunshipState const state = AI_VALUE(IccGunshipState, "icc gunship state");
+    if (dynamic_cast<IccGunshipRocketPackSetupAction*>(action))
+        return state.Prepare ? 1.0f : 0.0f;
+
+    if (!state.InProgress)
         return 1.0f;
+
+    if (!state.Equipped)
+        return dynamic_cast<IccGunshipRocketJumpAction*>(action) || dynamic_cast<IccGunshipEnterCannonAction*>(action)
+                   ? 0.0f
+                   : 1.0f;
+
+    Unit* muradin = bot->FindNearestCreature(NPC_MURADIN_BRONZEBEARD, 200.0f);
 
     if (dynamic_cast<CombatFormationMoveAction*>(action) || dynamic_cast<FollowAction*>(action))
         return 0.0f;
@@ -448,196 +461,66 @@ float IccAddsPutricideMultiplier::GetValue(Action* action)
 // bpc
 float IccBpcAssistMultiplier::GetValue(Action* action)
 {
-    Unit* keleseth = AI_VALUE2(Unit*, "find target", "prince keleseth");
-    if (!keleseth)
+    IccBpcBotState const state = AI_VALUE(IccBpcBotState, "icc bpc state");
+    if (!state.Group)
         return 1.0f;
 
-    if (keleseth && (dynamic_cast<DpsAoeAction*>(action) || dynamic_cast<CastHurricaneAction*>(action) ||
-        dynamic_cast<CastVolleyAction*>(action) || dynamic_cast<CastBlizzardAction*>(action) ||
-        dynamic_cast<CastStarfallAction*>(action) || dynamic_cast<FanOfKnivesAction*>(action) ||
-        dynamic_cast<CastWhirlwindAction*>(action) || dynamic_cast<CastMindSearAction*>(action) ||
-        dynamic_cast<CastMagmaTotemAction*>(action) || dynamic_cast<CastFlamestrikeAction*>(action) ||
-        dynamic_cast<CastExplosiveTrapAction*>(action) || dynamic_cast<CastExplosiveShotBaseAction*>(action) ||
-        dynamic_cast<CastArmyOfTheDeadAction*>(action)))
+    if (auto* spell = dynamic_cast<CastSpellAction*>(action))
+        if (SpellInfo const* info = sSpellMgr->GetSpellInfo(AI_VALUE2(uint32, "spell id", spell->getSpell()));
+            info && !info->IsPositive())
+            if (info->IsAffectingArea() ||
+                std::any_of(std::begin(info->Effects), std::end(info->Effects),
+                            [](SpellEffectInfo const& effect) { return effect.ChainTarget > 1; }))
+                return 0.0f;
+
+    using IccBpcPolicy::ActionKind;
+    ActionKind kind = ActionKind::Other;
+    if (dynamic_cast<AvoidAoeAction*>(action) || dynamic_cast<IccBpcEmpoweredVortexAction*>(action))
+        kind = ActionKind::Survival;
+    else if (dynamic_cast<IccBpcKelesethTankAction*>(action) || dynamic_cast<IccBpcMainTankAction*>(action) ||
+             dynamic_cast<IccBpcKineticBombAction*>(action) || dynamic_cast<IccBpcBallOfFlameAction*>(action))
+        kind = ActionKind::Mechanic;
+    else if (dynamic_cast<DpsAoeAction*>(action) || dynamic_cast<CastHurricaneAction*>(action) ||
+             dynamic_cast<CastVolleyAction*>(action) || dynamic_cast<CastBlizzardAction*>(action) ||
+             dynamic_cast<CastStarfallAction*>(action) || dynamic_cast<FanOfKnivesAction*>(action) ||
+             dynamic_cast<CastWhirlwindAction*>(action) || dynamic_cast<CastMindSearAction*>(action) ||
+             dynamic_cast<CastMagmaTotemAction*>(action) || dynamic_cast<CastFlamestrikeAction*>(action) ||
+             dynamic_cast<CastExplosiveTrapAction*>(action) || dynamic_cast<CastExplosiveShotBaseAction*>(action) ||
+             dynamic_cast<CastArmyOfTheDeadAction*>(action) ||
+             (state.KelesethTank &&
+              (dynamic_cast<CastConsecrationAction*>(action) || dynamic_cast<CastHammerOfTheRighteousAction*>(action) ||
+               dynamic_cast<CastSwipeBearAction*>(action) || dynamic_cast<CastHeartStrikeAction*>(action))))
+        kind = ActionKind::OffensiveAoe;
+    else if (dynamic_cast<DpsAssistAction*>(action) || dynamic_cast<TankAssistAction*>(action) ||
+             dynamic_cast<AttackRtiTargetAction*>(action))
+        kind = ActionKind::TargetSwitch;
+    else if (dynamic_cast<CombatFormationMoveAction*>(action) || dynamic_cast<FollowAction*>(action))
+        kind = ActionKind::Formation;
+    else if (dynamic_cast<ReachTargetAction*>(action))
+        kind = ActionKind::Chase;
+
+    Unit* victim = bot->GetVictim();
+    // The bomb action supplies direct, repeatable hits. Keep normal offensive rotations from replacing it;
+    // self/party heals, dispels and defensive spells retain their ordinary priorities.
+    if (!state.Bomb.IsEmpty())
+        if (auto* spell = dynamic_cast<CastSpellAction*>(action))
+            if (Unit* target = spell->GetTarget(); target && bot->IsHostileTo(target))
+                return 0.0f;
+
+    bool const meleeTag =
+        state.KelesethTank && victim && victim->GetEntry() == NPC_DARK_NUCLEUS && victim->GetVictim() != bot;
+    if (meleeTag && dynamic_cast<MeleeAction*>(action))
         return 0.0f;
 
-    if (PlayerbotAI::IsTank(bot) &&
-        (dynamic_cast<AttackRtiTargetAction*>(action) || dynamic_cast<TankAssistAction*>(action)))
-    {
-        if (Group* group = bot->GetGroup())
-        {
-            for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
-            {
-                Player* member = itr->GetSource();
-                if (member && member->IsAlive() && PlayerbotAI::IsAssistTank(member))
-                    return 0.0f;
-            }
-        }
-    }
-
-    Aura* aura = botAI->GetAura("Shadow Prison", bot, false, true);
-
-    // Bomb assignment check (done early so it can override shadow prison stack limits)
-    static const std::array<uint32, 4> bombEntries = {NPC_KINETIC_BOMB1, NPC_KINETIC_BOMB2, NPC_KINETIC_BOMB3,
-                                                      NPC_KINETIC_BOMB4};
-    GuidVector const bombs = AI_VALUE(GuidVector, "possible targets no los");
-
-    std::vector<Unit*> kineticBombs;
-    for (auto const& guid : bombs)
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive())
-            continue;
-
-        if (std::find(bombEntries.begin(), bombEntries.end(), unit->GetEntry()) == bombEntries.end())
-            continue;
-
-        if (unit->GetPositionZ() - bot->GetPositionZ() > 35.0f)
-            continue;
-
-        kineticBombs.push_back(unit);
-    }
-
-    bool botAssignedToBomb = false;
-    if (!kineticBombs.empty() && PlayerbotAI::IsRangedDps(bot) &&
-        !(aura && aura->GetStackAmount() > 18))
-    {
-        std::sort(kineticBombs.begin(), kineticBombs.end(),
-                  [](Unit* a, Unit* b) { return a->GetPositionZ() < b->GetPositionZ(); });
-
-        std::vector<Player*> rangedDps;
-        Group* group = bot->GetGroup();
-        if (group)
-        {
-            for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
-            {
-                Player* member = itr->GetSource();
-                if (member && member->IsAlive() && GET_PLAYERBOT_AI(member) && PlayerbotAI::IsRangedDps(member))
-                    rangedDps.push_back(member);
-            }
-        }
-
-        static float const MAX_ASSIGN_RANGE = 80.0f;
-        std::set<Player*> assigned;
-        for (Unit* bomb : kineticBombs)
-        {
-            Player* nearest = nullptr;
-            float nearestDist = std::numeric_limits<float>::max();
-
-            // Priority classes: hunter > druid > any
-            static constexpr std::array<uint8, 3> classPriority = {CLASS_HUNTER, CLASS_DRUID, 0};
-            for (uint8 priorityClass : classPriority)
-            {
-                nearest = nullptr;
-                nearestDist = std::numeric_limits<float>::max();
-
-                for (Player* dps : rangedDps)
-                {
-                    if (assigned.count(dps))
-                        continue;
-
-                    if (priorityClass != 0 && dps->getClass() != priorityClass)
-                        continue;
-
-                    float dist = dps->GetDistance(bomb);
-                    if (dist < nearestDist && dist < MAX_ASSIGN_RANGE)
-                    {
-                        nearestDist = dist;
-                        nearest = dps;
-                    }
-                }
-
-                if (nearest)
-                    break;
-            }
-
-            if (nearest)
-            {
-                assigned.insert(nearest);
-                if (nearest == bot)
-                    botAssignedToBomb = true;
-            }
-        }
-    }
-
-    // Bomb-assigned bot: block target switching and non-bomb BPC actions, allow combat rotation
-    if (botAssignedToBomb)
-    {
-        if (dynamic_cast<IccBpcKineticBombAction*>(action) || dynamic_cast<AvoidAoeAction*>(action))
-            return 1.0f;
-
-        if (dynamic_cast<DpsAssistAction*>(action) || dynamic_cast<TankAssistAction*>(action) ||
-            dynamic_cast<AttackRtiTargetAction*>(action) || dynamic_cast<IccBpcEmpoweredVortexAction*>(action) ||
-            dynamic_cast<IccBpcBallOfFlameAction*>(action) || dynamic_cast<CombatFormationMoveAction*>(action) ||
-            dynamic_cast<FollowAction*>(action))
-            return 0.0f;
-    }
-
-    // Shadow prison movement block (non-bomb bots use normal 12 stack limit).
-    // AttackAction derives from MovementAction, so it must be excluded here or
-    // bots stop attacking entirely (not just repositioning) once stacked high.
-    // ReachTargetAction (and ReachMeleeAction, which derives from it) is what
-    // actually walks a ranged/caster bot into range of a new target - Attack()
-    // alone does not move them - so it must be excluded too or they can never
-    // close distance on a newly marked target while stacked.
-    if (aura && aura->GetStackAmount() > (PlayerbotAI::IsTank(bot) ? 18 : 12) &&
+    bool const avoidDanger = state.AvoidVortex || state.Spread || state.FlameTarget || meleeTag;
+    Aura* prison = botAI->GetAura("Shadow Prison", bot, false, true);
+    if (prison && prison->GetStackAmount() > (state.MainTank || state.KelesethTank ? 18 : 12) && !avoidDanger &&
         dynamic_cast<MovementAction*>(action) && !dynamic_cast<AttackAction*>(action) &&
-        !dynamic_cast<ReachTargetAction*>(action))
+        !dynamic_cast<ReachTargetAction*>(action) && kind != ActionKind::Survival)
         return 0.0f;
 
-    Unit* valanar = AI_VALUE2(Unit*, "find target", "prince valanar");
-    if (!valanar)
-        return 1.0f;
-
-    if (valanar && valanar->HasUnitState(UNIT_STATE_CASTING) &&
-        (valanar->FindCurrentSpellBySpellId(SPELL_EMPOWERED_SHOCK_VORTEX1) ||
-         valanar->FindCurrentSpellBySpellId(SPELL_EMPOWERED_SHOCK_VORTEX2) ||
-         valanar->FindCurrentSpellBySpellId(SPELL_EMPOWERED_SHOCK_VORTEX3) ||
-         valanar->FindCurrentSpellBySpellId(SPELL_EMPOWERED_SHOCK_VORTEX4)))
-    {
-        if (dynamic_cast<AvoidAoeAction*>(action) || dynamic_cast<IccBpcEmpoweredVortexAction*>(action))
-            return 1.0f;
-        else
-            return 0.0f;
-    }
-
-    Unit* flame1 = bot->FindNearestCreature(NPC_BALL_OF_FLAME, 100.0f);
-    Unit* flame2 = bot->FindNearestCreature(NPC_BALL_OF_INFERNO_FLAME, 100.0f);
-    bool ballOfFlame = flame1 && flame1->GetVictim() == bot;
-    bool infernoFlame = flame2 && flame2->GetVictim() == bot;
-
-    if (flame2)
-    {
-        if (dynamic_cast<AvoidAoeAction*>(action) || dynamic_cast<IccBpcKineticBombAction*>(action))
-            return 0.0f;
-
-        if (dynamic_cast<IccBpcBallOfFlameAction*>(action))
-            return 1.0f;
-    }
-
-    if (ballOfFlame || infernoFlame)
-    {
-        if (dynamic_cast<IccBpcBallOfFlameAction*>(action))
-            return 1.0f;
-        else
-            return 0.0f;
-    }
-
-    // For assist tank during BPC fight
-    if (PlayerbotAI::IsAssistTank(bot) && !(aura && aura->GetStackAmount() > 18))
-    {
-        // Allow BPC-specific actions
-        if (dynamic_cast<IccBpcKelesethTankAction*>(action))
-            return 1.0f;
-
-        // Disable normal assist behavior
-        if (dynamic_cast<TankAssistAction*>(action) ||
-            dynamic_cast<FleeAction*>(action) ||
-            dynamic_cast<CastConsecrationAction*>(action))
-            return 0.0f;
-    }
-
-    return 1.0f;
+    return IccBpcPolicy::Allows(kind, state.MainTank || state.KelesethTank, !state.Bomb.IsEmpty(), avoidDanger) ? 1.0f
+                                                                                                                : 0.0f;
 }
 
 //BQL

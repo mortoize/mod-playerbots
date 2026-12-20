@@ -5,7 +5,7 @@
  */
 
 #include "NewRpgHelpers.h"
-#include "QuestLevelRules.h"
+
 #include "Creature.h"
 #include "GameObject.h"
 #include "GossipDef.h"
@@ -15,6 +15,8 @@
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "QuestDef.h"
+#include "QuestLevelRules.h"
+#include "Timer.h"
 #include "World.h"
 
 namespace NewRpgHelpers
@@ -125,13 +127,36 @@ bool HasQuestToAcceptOrReward(Player* bot, WorldObject* object)
             continue;
 
         QuestStatus const& status = bot->GetQuestStatus(item.QuestId);
-        if (status == QUEST_STATUS_NONE && bot->CanTakeQuest(quest, false) && bot->CanAddQuest(quest, false) &&
-            IsQuestWorthDoing(bot, quest) && IsQuestCapableDoing(bot, quest))
+        if (status == QUEST_STATUS_NONE && CanAcceptQuest(bot, quest))
         {
             return true;
         }
     }
     return false;
+}
+
+bool CanAcceptQuest(Player* bot, Quest const* quest)
+{
+    if (!quest || bot->GetQuestStatus(quest->GetQuestId()) != QUEST_STATUS_NONE || !bot->CanTakeQuest(quest, false) ||
+        !bot->CanAddQuest(quest, false) || !IsQuestWorthDoing(bot, quest) || !IsQuestCapableDoing(bot, quest))
+        return false;
+
+    if (PlayerbotAI* ai = GET_PLAYERBOT_AI(bot))
+    {
+        auto const dropped = ai->RecentlyDroppedQuests.find(quest->GetQuestId());
+        if (dropped != ai->RecentlyDroppedQuests.end())
+        {
+            auto const [when, reason] = dropped->second;
+            uint32 const elapsed = GetMSTimeDiffToNow(when);
+            uint32 const cooldown = reason == QuestDropReason::Failed ? 5 * MINUTE : MINUTE;
+            if (elapsed < cooldown * IN_MILLISECONDS)
+                return false;
+            if (reason == QuestDropReason::OtherZone && elapsed < 10 * MINUTE * IN_MILLISECONDS &&
+                quest->GetZoneOrSort() > 0 && uint32(quest->GetZoneOrSort()) != bot->GetZoneId())
+                return false;
+        }
+    }
+    return true;
 }
 
 bool IsQuestWorthDoing(Player* bot, Quest const* quest)

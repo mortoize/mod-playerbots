@@ -5,14 +5,17 @@
  */
 
 #include "ICCShared.h"
+
+#include <algorithm>
+#include <map>
+
 #include "ICCActions.h"
+#include "ICCEncounterContext.h"
 #include "ICCScripts.h"
 #include "ICCTriggers.h"
 #include "Playerbots.h"
 #include "ThreatManager.h"
 #include "Timer.h"
-#include <algorithm>
-#include <map>
 
 namespace
 {
@@ -231,10 +234,7 @@ bool IccAnyGroupMemberHasAura(Player* bot, uint32 spellId)
 
 bool IccAnyBloodPrincePresent(PlayerbotAI* botAI)
 {
-    auto* context = botAI->GetAiObjectContext();
-    return AI_VALUE2(Unit*, "find target", "prince valanar") ||
-           AI_VALUE2(Unit*, "find target", "prince taldaram") ||
-           AI_VALUE2(Unit*, "find target", "prince keleseth");
+    return botAI->GetAiObjectContext()->GetValue<IccBpcBotState>("icc bpc state")->Get().Group != nullptr;
 }
 
 std::optional<bool> IccValithriaShouldHealRaid(Player* bot)

@@ -6,385 +6,219 @@
 
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
+#include "ICCEncounterContext.h"
 #include "ICCTriggers.h"
 #include "Multiplier.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
+#include "Pet.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "Vehicle.h"
 
-static float const BPC_FLOOR_Z = 361.18222f;
+bool IccBpcKelesethTankAction::isUseful() { return AI_VALUE(IccBpcBotState, "icc bpc state").KelesethTank; }
 
 bool IccBpcKelesethTankAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "prince keleseth");
-    if (!boss)
+    IccBpcBotState const state = AI_VALUE(IccBpcBotState, "icc bpc state");
+    Creature* boss = IccGetPrince(bot, ICC_GUID_KELESETH);
+    if (!state.KelesethTank || !boss || !boss->IsAlive())
         return false;
 
-    static float const Z_TELEPORT_THRESHOLD = 6.0f;
+    if (std::abs(bot->GetPositionZ() - ICC_BPC_CENTER_POSITION.GetPositionZ()) > 6.0f)
+        return bot->TeleportTo(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
+                               ICC_BPC_CENTER_POSITION.GetPositionZ(), bot->GetOrientation());
 
-    // Teleport Z-axis back to center-level if the bot is significantly off in Z
-    float centerZ = ICC_BPC_CENTER_POSITION.GetPositionZ();
-    if (std::abs(bot->GetPositionZ() - centerZ) > Z_TELEPORT_THRESHOLD)
+    if (boss->GetVictim() != bot)
     {
-        bot->TeleportTo(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), centerZ, bot->GetOrientation());
-        return false;
+        if (IccCastClassTaunt(bot, botAI, boss))
+            return true;
+
+        return Attack(boss);
     }
 
-    if (!PlayerbotAI::IsAssistTank(bot))
+    Unit* nearest = nullptr;
+    for (ObjectGuid const& guid : state.Group->Nuclei)
     {
-        // Non-assist-tank: pull toward center if too far
-        static float const CENTER_MOVE_THRESHOLD = 30.0f;
-        static float const MOVE_INCREMENT = 15.0f;
-        float distToCenter = bot->GetExactDist2d(ICC_BPC_CENTER_POSITION);
-        if (distToCenter > CENTER_MOVE_THRESHOLD)
+        Unit* nucleus = botAI->GetUnit(guid);
+        if (!nucleus || !nucleus->IsAlive() || nucleus->GetVictim() == bot)
+            continue;
+
+        if (!nearest || bot->GetExactDist(nucleus) < bot->GetExactDist(nearest) ||
+            (bot->GetExactDist(nucleus) == bot->GetExactDist(nearest) && nucleus->GetGUID() < nearest->GetGUID()))
+            nearest = nucleus;
+    }
+
+    if (nearest)
+    {
+        if (CollectNucleus(nearest))
+            return true;
+
+        if (bot->GetVictim() == nearest)
+            return false;
+    }
+
+    return Attack(boss);
+}
+
+bool IccBpcKelesethTankAction::CollectNucleus(Unit* nucleus)
+{
+    // PetAI assists an owner's first attack when idle. Establish its boss target before tagging an orb.
+    if (Pet* pet = bot->GetPet(); pet && !pet->HasReactState(REACT_PASSIVE) && pet->IsAIEnabled)
+        if (Creature* boss = IccGetPrince(bot, ICC_GUID_KELESETH);
+            boss && pet->GetVictim() != boss && pet->CanCreatureAttack(boss))
         {
-            float dirX = ICC_BPC_CENTER_POSITION.GetPositionX() - bot->GetPositionX();
-            float dirY = ICC_BPC_CENTER_POSITION.GetPositionY() - bot->GetPositionY();
-            float length = std::sqrt(dirX * dirX + dirY * dirY);
-            if (length > 0.001f)
-            {
-                dirX /= length;
-                dirY /= length;
-                float needed = distToCenter - CENTER_MOVE_THRESHOLD;
-                float step = std::min(MOVE_INCREMENT, needed);
-                float moveX = bot->GetPositionX() + dirX * step;
-                float moveY = bot->GetPositionY() + dirY * step;
-                MoveTo(bot->GetMapId(), moveX, moveY, bot->GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+            if (CharmInfo* charm = pet->GetCharmInfo())
+                charm->SetIsCommandAttack(true);
+            pet->AI()->AttackStart(boss);
+            return pet->GetVictim() == boss;
+        }
+
+    enum TagSpells : uint32
+    {
+        SPELL_ICY_TOUCH_RANK_ONE = 45477,
+        SPELL_HAND_OF_RECKONING = 62124,
+        SPELL_MOONFIRE_RANK_ONE = 8921,
+        SPELL_FAERIE_FIRE_FERAL = 16857
+    };
+
+    uint32 spellId = 0;
+    switch (bot->getClass())
+    {
+        case CLASS_DEATH_KNIGHT:
+            spellId = SPELL_ICY_TOUCH_RANK_ONE;
+            break;
+        case CLASS_PALADIN:
+            spellId = SPELL_HAND_OF_RECKONING;
+            break;
+        case CLASS_DRUID:
+            spellId = bot->GetShapeshiftForm() == FORM_BEAR || bot->GetShapeshiftForm() == FORM_DIREBEAR
+                          ? SPELL_FAERIE_FIRE_FERAL
+                          : SPELL_MOONFIRE_RANK_ONE;
+            break;
+        case CLASS_WARRIOR:
+            spellId = AI_VALUE2(uint32, "spell id", "shoot");
+            if (!spellId)
+                spellId = AI_VALUE2(uint32, "spell id", "throw");
+            break;
+        default:
+            break;
+    }
+
+    SpellInfo const* info = spellId && bot->HasSpell(spellId) ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
+    float const range = info ? info->GetMaxRange(false) : bot->GetMeleeRange(nucleus);
+    if (bot->GetDistance(nucleus) > range || !bot->IsWithinLOSInMap(nucleus))
+    {
+        if (Aura* prison = botAI->GetAura("Shadow Prison", bot, false, true))
+            if (prison->GetStackAmount() > 18)
                 return false;
-            }
-        }
+
+        return MoveNear(nucleus, std::max(1.0f, range - 2.0f), MovementPriority::MOVEMENT_COMBAT);
     }
 
-    if (!PlayerbotAI::IsAssistTank(bot))
-        return false;
-
-    bool const isBossVictim = boss->GetVictim() == bot;
-
-    if (!isBossVictim)
+    if (info)
     {
-        IccCastClassTaunt(bot, botAI, boss);
-        bot->SetTarget(boss->GetGUID());
-        bot->SetFacingToObject(boss);
-    }
-    else
-    {
-        // Collect stray Dark Nuclei via taunt, move toward if out of range
-        static float const TAUNT_RANGE = 30.0f;
-        std::list<Creature*> nuclei;
-        bot->GetCreatureListWithEntryInGrid(nuclei, NPC_DARK_NUCLEUS, 100.0f);
-
-        Unit* strayNucleus = nullptr;
-        for (Creature* nucleus : nuclei)
+        if (bot->isMoving() && info->CalcCastTime(bot))
         {
-            if (nucleus && nucleus->IsAlive() && nucleus->GetVictim() != bot)
-            {
-                strayNucleus = nucleus;
-                break;
-            }
+            bot->StopMoving();
+            return true;
         }
 
-        if (strayNucleus)
-        {
-            float dist = bot->GetExactDist2d(strayNucleus);
-            if (dist <= TAUNT_RANGE)
-                IccCastClassTaunt(bot, botAI, strayNucleus);
-            else
-            {
-                float dirX = strayNucleus->GetPositionX() - bot->GetPositionX();
-                float dirY = strayNucleus->GetPositionY() - bot->GetPositionY();
-                float length = std::sqrt(dirX * dirX + dirY * dirY);
-                if (length > 0.001f)
-                {
-                    dirX /= length;
-                    dirY /= length;
-                    static float const NUCLEUS_MOVE_STEP = 10.0f;
-                    static float const NUCLEUS_APPROACH_BUFFER = 5.0f;
-                    float step = std::min(NUCLEUS_MOVE_STEP, dist - TAUNT_RANGE + NUCLEUS_APPROACH_BUFFER);
-                    float moveX = bot->GetPositionX() + dirX * step;
-                    float moveY = bot->GetPositionY() + dirY * step;
-                    MoveTo(bot->GetMapId(), moveX, moveY, bot->GetPositionZ(),
-                           false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
-                }
-                return false;
-            }
-        }
+        return botAI->CanCastSpell(spellId, nucleus) && botAI->CastSpell(spellId, nucleus);
     }
 
-    bot->SetTarget(boss->GetGUID());
-    bot->SetFacingToObject(boss);
-    Attack(boss);
+    // Keep the spell target on Keleseth; stop the tag attack after the nucleus follows.
+    return bot->GetVictim() != nucleus && bot->Attack(nucleus, true);
+}
 
-    return false;
+bool IccBpcMainTankAction::isUseful()
+{
+    IccBpcBotState const state = AI_VALUE(IccBpcBotState, "icc bpc state");
+    return state.MainTank || state.KelesethTank;
 }
 
 bool IccBpcMainTankAction::Execute(Event /*event*/)
 {
-    if (!PlayerbotAI::IsMainTank(bot))
-    {
-        if (PlayerbotAI::IsTank(bot))
-            MarkEmpoweredPrince();
+    IccBpcBotState const state = AI_VALUE(IccBpcBotState, "icc bpc state");
+    if (!state.Group)
         return false;
-    }
 
-    Unit* valanar = AI_VALUE2(Unit*, "find target", "prince valanar");
-    Unit* taldaram = AI_VALUE2(Unit*, "find target", "prince taldaram");
+    bool const marked = MarkEmpoweredPrince();
+    if (!state.MainTank)
+        return marked;
 
-    bool const isVictimOfValanar = valanar && valanar->GetVictim() == bot;
-    bool const isVictimOfTaldaram = taldaram && taldaram->GetVictim() == bot;
+    Creature* valanar = IccGetPrince(bot, ICC_GUID_VALANAR);
+    Creature* taldaram = IccGetPrince(bot, ICC_GUID_TALDARAM);
+    if (!valanar || !taldaram)
+        return marked;
 
-    // Move to MT position if targeted by both princes and not already close
-    static float const MT_POSITION_THRESHOLD = 15.0f;
-    if (isVictimOfValanar && isVictimOfTaldaram && bot->GetExactDist2d(ICC_BPC_MT_POSITION) > MT_POSITION_THRESHOLD)
+    Creature* missing = valanar->GetVictim() != bot ? valanar : taldaram->GetVictim() != bot ? taldaram : nullptr;
+    if (missing)
     {
-        float dirX = ICC_BPC_MT_POSITION.GetPositionX() - bot->GetPositionX();
-        float dirY = ICC_BPC_MT_POSITION.GetPositionY() - bot->GetPositionY();
-        float length = std::sqrt(dirX * dirX + dirY * dirY);
-        if (length > 0.001f)
-        {
-            dirX /= length;
-            dirY /= length;
-            float moveDist = std::min(3.0f, length);
-            float moveX = bot->GetPositionX() + dirX * moveDist;
-            float moveY = bot->GetPositionY() + dirY * moveDist;
-            MoveTo(bot->GetMapId(), moveX, moveY, bot->GetPositionZ(), false, false, false, false,
-                   MovementPriority::MOVEMENT_COMBAT);
-        }
+        if (IccCastClassTaunt(bot, botAI, missing))
+            return true;
+
+        return Attack(missing) || marked;
     }
 
-    // Taunt princes not targeting us
-    if (valanar && !isVictimOfValanar)
+    if (bot->GetExactDist2d(ICC_BPC_MT_POSITION) > 15.0f)
     {
-        IccCastClassTaunt(bot, botAI, valanar);
-        bot->SetTarget(valanar->GetGUID());
-        bot->SetFacingToObject(valanar);
-        Attack(valanar);
+        float x;
+        float y;
+        if (IccStepToward(bot, ICC_BPC_MT_POSITION, 3.0f, x, y))
+            if (MoveTo(bot->GetMapId(), x, y, bot->GetPositionZ(), false, false, false, false,
+                       MovementPriority::MOVEMENT_COMBAT))
+                return true;
     }
 
-    if (taldaram && !isVictimOfTaldaram)
-    {
-        IccCastClassTaunt(bot, botAI, taldaram);
-        bot->SetTarget(taldaram->GetGUID());
-        bot->SetFacingToObject(taldaram);
-        Attack(taldaram);
-    }
-
-    // Only the princes are tanked here (Dark Nuclei are handled by the Keleseth tank).
-    // Never taunt other hostile NPCs: threat/fixate bypasses taunt immunity and would
-    // lock a Ball of Flame / Kinetic Bomb onto the tank, breaking that mechanic.
-
-    // Target marking for all tanks, called after main tank priority actions
-    if (PlayerbotAI::IsTank(bot))
-        MarkEmpoweredPrince();
-
-    return false;
+    Unit* current = AI_VALUE(Unit*, "current target");
+    return Attack(current == taldaram ? taldaram : valanar) || marked;
 }
 
 bool IccBpcMainTankAction::MarkEmpoweredPrince()
 {
-    static constexpr uint8 SKULL_RAID_ICON = RtiTargetValue::skullIndex;
-
-    // Find empowered prince (Invocation of Blood)
-    Unit* empoweredPrince = nullptr;
-    GuidVector const& targets = AI_VALUE(GuidVector, "possible targets");
-
-    for (auto const& targetGuid : targets)
-    {
-        Unit* unit = botAI->GetUnit(targetGuid);
-        if (!unit || !unit->IsAlive())
-            continue;
-
-        if (botAI->HasAura("Invocation of Blood", unit))
-        {
-            uint32 const entry = unit->GetEntry();
-            if (entry == NPC_PRINCE_KELESETH || entry == NPC_PRINCE_VALANAR || entry == NPC_PRINCE_TALDARAM)
-            {
-                empoweredPrince = unit;
-                break;
-            }
-        }
-    }
-
-    // Handle marking if we found an empowered prince
-    if (empoweredPrince && empoweredPrince->IsAlive())
-    {
-        Group* group = bot->GetGroup();
-        if (group)
-        {
-            ObjectGuid const currentSkullGuid = group->GetTargetIcon(SKULL_RAID_ICON);
-            Unit* markedUnit = botAI->GetUnit(currentSkullGuid);
-
-            // Clear dead marks or marks that are not on empowered prince. Null out
-            // markedUnit here too - otherwise the check below still sees the stale
-            // guid/unit from before the clear and skips re-marking for a full tick.
-            if (markedUnit && (!markedUnit->IsAlive() || markedUnit != empoweredPrince))
-            {
-                group->SetTargetIcon(SKULL_RAID_ICON, bot->GetGUID(), ObjectGuid::Empty);
-                markedUnit = nullptr;
-            }
-
-            // Mark alive empowered prince if needed
-            if (!markedUnit)
-                group->SetTargetIcon(SKULL_RAID_ICON, bot->GetGUID(), empoweredPrince->GetGUID());
-        }
-    }
-
-    return false;
-}
-
-bool IccBpcEmpoweredVortexAction::Execute(Event /*event*/)
-{
-    Unit* valanar = AI_VALUE2(Unit*, "find target", "prince valanar");
-    if (!valanar)
-        return false;
-
-    // Check if boss is casting empowered vortex
-    bool const isCastingVortex = valanar->HasUnitState(UNIT_STATE_CASTING) &&
-                           (valanar->FindCurrentSpellBySpellId(SPELL_EMPOWERED_SHOCK_VORTEX1) ||
-                            valanar->FindCurrentSpellBySpellId(SPELL_EMPOWERED_SHOCK_VORTEX2) ||
-                            valanar->FindCurrentSpellBySpellId(SPELL_EMPOWERED_SHOCK_VORTEX3) ||
-                            valanar->FindCurrentSpellBySpellId(SPELL_EMPOWERED_SHOCK_VORTEX4));
-
-    // Use complex positioning system for empowered vortex
-    if (isCastingVortex)
-        return HandleEmpoweredVortexSpread();
-
-    // Use simple ranged spreading for non-vortex situations
-    return MaintainRangedSpacing();
-}
-
-bool IccBpcEmpoweredVortexAction::MaintainRangedSpacing()
-{
-    static float const IDEAL_RADIUS = 25.0f;
-    static float const RADIUS_TOLERANCE = 3.0f;
-    static float const MOVE_INCREMENT = 3.0f;
-
-    bool const isRanged = PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsHeal(bot);
-    if (!isRanged)
-        return false;
-
-    Unit* valanar = AI_VALUE2(Unit*, "find target", "prince valanar");
-    if (!valanar)
-        return false;
-
-    // Collect ranged/healer bots sorted by GUID for consistent slot assignment
     Group* group = bot->GetGroup();
     if (!group)
         return false;
 
-    std::vector<Player*> rangedBots;
-    for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
+    for (uint32 data : {ICC_GUID_VALANAR, ICC_GUID_TALDARAM, ICC_GUID_KELESETH})
     {
-        Player* member = itr->GetSource();
-        if (!member || !member->IsAlive())
+        Creature* prince = IccGetPrince(bot, data);
+        if (!prince || !prince->IsAlive() || !botAI->HasAura("Invocation of Blood", prince))
             continue;
-        if (PlayerbotAI::IsTank(member))
-            continue;
-        PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
-        if (!memberAI)
-            continue;
-        if (PlayerbotAI::IsRanged(member) || PlayerbotAI::IsHeal(member))
-            rangedBots.push_back(member);
-    }
 
-    if (rangedBots.empty())
-        return false;
+        if (group->GetTargetIcon(RtiTargetValue::skullIndex) == prince->GetGUID())
+            return false;
 
-    std::sort(rangedBots.begin(), rangedBots.end(),
-              [](Player* a, Player* b) { return a->GetGUID() < b->GetGUID(); });
-
-    // Find this bot's slot index
-    int slotIndex = -1;
-    for (size_t i = 0; i < rangedBots.size(); ++i)
-    {
-        if (rangedBots[i] == bot)
-        {
-            slotIndex = static_cast<int>(i);
-            break;
-        }
-    }
-
-    if (slotIndex < 0)
-        return false;
-
-    // Calculate angular position around Valanar
-    float angleStep = 2.0f * static_cast<float>(M_PI) / static_cast<float>(rangedBots.size());
-    float targetAngle = angleStep * static_cast<float>(slotIndex);
-
-    // Collect shock vortex positions to avoid
-    static float const VORTEX_AVOID_DIST = 13.0f;
-    std::list<Creature*> vortexList;
-    bot->GetCreatureListWithEntryInGrid(vortexList, NPC_SHOCK_VORTEX, 100.0f);
-
-    // Find safe angle — try assigned slot first, then nudge away from vortices
-    static float const ANGLE_NUDGE = static_cast<float>(M_PI) / 18.0f;
-    static int const MAX_NUDGE_STEPS = 18;
-    float bestAngle = targetAngle;
-
-    auto isAngleSafe = [&](float angle) -> bool
-    {
-        float testX = valanar->GetPositionX() + IDEAL_RADIUS * std::cos(angle);
-        float testY = valanar->GetPositionY() + IDEAL_RADIUS * std::sin(angle);
-        for (Creature* vortex : vortexList)
-        {
-            if (!vortex || !vortex->IsAlive())
-                continue;
-            float vdx = testX - vortex->GetPositionX();
-            float vdy = testY - vortex->GetPositionY();
-            if (std::sqrt(vdx * vdx + vdy * vdy) < VORTEX_AVOID_DIST)
-                return false;
-        }
+        group->SetTargetIcon(RtiTargetValue::skullIndex, bot->GetGUID(), prince->GetGUID());
         return true;
-    };
-
-    if (!isAngleSafe(bestAngle))
-    {
-        for (int i = 1; i <= MAX_NUDGE_STEPS; ++i)
-        {
-            float plusAngle = targetAngle + ANGLE_NUDGE * static_cast<float>(i);
-            if (isAngleSafe(plusAngle))
-            {
-                bestAngle = plusAngle;
-                break;
-            }
-            float minusAngle = targetAngle - ANGLE_NUDGE * static_cast<float>(i);
-            if (isAngleSafe(minusAngle))
-            {
-                bestAngle = minusAngle;
-                break;
-            }
-        }
-    }
-
-    float targetX = valanar->GetPositionX() + IDEAL_RADIUS * std::cos(bestAngle);
-    float targetY = valanar->GetPositionY() + IDEAL_RADIUS * std::sin(bestAngle);
-    float targetZ = bot->GetPositionZ();
-
-    float distToSlot = bot->GetExactDist2d(targetX, targetY);
-    if (distToSlot <= RADIUS_TOLERANCE)
-        return false;
-
-    // Move toward assigned slot
-    float dx = targetX - bot->GetPositionX();
-    float dy = targetY - bot->GetPositionY();
-    float len = std::sqrt(dx * dx + dy * dy);
-    if (len < 0.001f)
-        return false;
-
-    dx /= len;
-    dy /= len;
-    float step = std::min(MOVE_INCREMENT, distToSlot);
-    float moveX = bot->GetPositionX() + dx * step;
-    float moveY = bot->GetPositionY() + dy * step;
-
-    if (bot->IsWithinLOS(moveX, moveY, targetZ))
-    {
-        MoveTo(bot->GetMapId(), moveX, moveY, targetZ, false, false, false, true,
-               MovementPriority::MOVEMENT_NORMAL);
     }
 
     return false;
+}
+
+bool IccBpcEmpoweredVortexAction::isUseful()
+{
+    IccBpcBotState const state = AI_VALUE(IccBpcBotState, "icc bpc state");
+    return state.AvoidVortex || state.Spread;
+}
+
+bool IccBpcEmpoweredVortexAction::Execute(Event /*event*/)
+{
+    IccBpcBotState const state = AI_VALUE(IccBpcBotState, "icc bpc state");
+    if (!state.Group)
+        return false;
+
+    if (state.AvoidVortex)
+        for (ObjectGuid const& guid : state.Group->Vortices)
+            if (Unit* vortex = botAI->GetUnit(guid))
+                if (vortex->IsAlive() && bot->GetExactDist2d(vortex) < 13.0f)
+                    if (FleePosition(vortex->GetPosition(), 13.0f))
+                        return true;
+
+    return state.Spread && HandleEmpoweredVortexSpread();
 }
 
 bool IccBpcEmpoweredVortexAction::HandleEmpoweredVortexSpread()
@@ -398,7 +232,7 @@ bool IccBpcEmpoweredVortexAction::HandleEmpoweredVortexSpread()
     if (PlayerbotAI::IsTank(bot))
         return false;
 
-    Unit* valanar = AI_VALUE2(Unit*, "find target", "prince valanar");
+    Unit* valanar = IccGetPrince(bot, ICC_GUID_VALANAR);
     if (!valanar)
         return false;
 
@@ -539,163 +373,132 @@ bool IccBpcEmpoweredVortexAction::HandleEmpoweredVortexSpread()
 
     if (bot->IsWithinLOS(moveX, moveY, targetZ))
     {
-        MoveTo(bot->GetMapId(), moveX, moveY, targetZ, false, false, false, true,
-               MovementPriority::MOVEMENT_COMBAT);
+        return MoveTo(bot->GetMapId(), moveX, moveY, targetZ, false, false, false, true,
+                      MovementPriority::MOVEMENT_COMBAT);
     }
 
     return false;
 }
 
+bool IccBpcKineticBombAction::isUseful() { return !AI_VALUE(IccBpcBotState, "icc bpc state").Bomb.IsEmpty(); }
+
 bool IccBpcKineticBombAction::Execute(Event /*event*/)
 {
-    if (!PlayerbotAI::IsRangedDps(bot))
+    Unit* bomb = FindNearestBomb();
+    if (!bomb || !bomb->IsAlive())
         return false;
 
-    static float const MAX_HEIGHT_DIFF = 30.0f;
-    static float const SAFE_HEIGHT_Z = 371.16473f;
-    static float const TELEPORT_DOWN_Z = 367.16473f;
+    static float const safeHeightZ = 371.16473f;
+    static float const teleportDownZ = 367.16473f;
+    if (bot->GetPositionZ() > safeHeightZ)
+        return bot->TeleportTo(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), teleportDownZ,
+                               bot->GetOrientation());
 
-    // Fix bot stuck above arena
-    if (bot->GetPositionZ() > SAFE_HEIGHT_Z)
+    if (Attack(bomb))
+        return true;
+
+    char const* spell = nullptr;
+    switch (bot->getClass())
     {
-        bot->TeleportTo(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), TELEPORT_DOWN_Z,
-                        bot->GetOrientation());
+        case CLASS_HUNTER:
+            spell = "auto shot";
+            break;
+        case CLASS_MAGE:
+            spell = "frostbolt";
+            break;
+        case CLASS_WARLOCK:
+            spell = "shadow bolt";
+            break;
+        case CLASS_DRUID:
+            spell = "wrath";
+            break;
+        case CLASS_SHAMAN:
+            spell = "lightning bolt";
+            break;
+        case CLASS_PRIEST:
+            spell = "smite";
+            break;
+        default:
+            return false;
     }
 
-    // Assign bombs 1-to-1 to nearest available ranged DPS
-    Unit* assignedBomb = FindNearestBomb();
-    if (!assignedBomb)
+    uint32 const spellId = AI_VALUE2(uint32, "spell id", spell);
+    SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
+    if (!info)
         return false;
 
-    // Already attacking a valid bomb that's still low enough, keep going
-    if (Unit* currentTarget = AI_VALUE(Unit*, "current target"))
+    float const minimumRange = info->GetMinRange(false);
+    if (bot->GetDistance(bomb) < minimumRange)
+        return FleePosition(Position(bomb->GetPositionX(), bomb->GetPositionY(), bot->GetPositionZ()),
+                            minimumRange + 1.0f);
+
+    if (!bot->IsWithinLOSInMap(bomb) || bot->GetDistance(bomb) > info->GetMaxRange(false))
     {
-        if (currentTarget == assignedBomb && currentTarget->IsAlive())
-        {
-            float const heightDiff = currentTarget->GetPositionZ() - BPC_FLOOR_Z;
-            if (heightDiff < MAX_HEIGHT_DIFF)
-                return false;
-        }
+        float const vertical = bomb->GetPositionZ() - bot->GetPositionZ();
+        float const range = info->GetMaxRange(false);
+        float const horizontal = std::sqrt(std::max(1.0f, range * range - vertical * vertical));
+        return MoveNear(bot->GetMapId(), bomb->GetPositionX(), bomb->GetPositionY(), bot->GetPositionZ(),
+                        std::max(1.0f, horizontal - 2.0f), MovementPriority::MOVEMENT_COMBAT);
     }
 
-    bot->SetTarget(assignedBomb->GetGUID());
-    bot->SetFacingToObject(assignedBomb);
-    Attack(assignedBomb);
-    return false;
+    if (bot->isMoving() && info->CalcCastTime(bot))
+    {
+        bot->StopMoving();
+        return true;
+    }
+
+    return botAI->CanCastSpell(spellId, bomb) && botAI->CastSpell(spellId, bomb);
 }
 
 Unit* IccBpcKineticBombAction::FindNearestBomb()
 {
-    static constexpr std::array<uint32, 4> BOMB_ENTRIES = {NPC_KINETIC_BOMB1, NPC_KINETIC_BOMB2, NPC_KINETIC_BOMB3,
-                                                           NPC_KINETIC_BOMB4};
-    static float const MAX_HEIGHT_DIFF = 35.0f;
+    return botAI->GetUnit(AI_VALUE(IccBpcBotState, "icc bpc state").Bomb);
+}
 
-    GuidVector const targets = AI_VALUE(GuidVector, "possible targets no los");
-    if (targets.empty())
-        return nullptr;
-
-    // Gather all valid bombs, sorted by Z ascending (lowest = most urgent)
-    std::vector<Unit*> kineticBombs;
-    for (auto const& guid : targets)
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive())
-            continue;
-
-        if (std::find(BOMB_ENTRIES.begin(), BOMB_ENTRIES.end(), unit->GetEntry()) == BOMB_ENTRIES.end())
-            continue;
-
-        if (unit->GetPositionZ() - BPC_FLOOR_Z > MAX_HEIGHT_DIFF)
-            continue;
-
-        kineticBombs.push_back(unit);
-    }
-
-    if (kineticBombs.empty())
-        return nullptr;
-
-    std::sort(kineticBombs.begin(), kineticBombs.end(),
-              [](Unit* unitA, Unit* unitB) { return unitA->GetPositionZ() < unitB->GetPositionZ(); });
-
-    // Gather alive ranged DPS bots only (no real players)
-    std::vector<Player*> rangedDps;
-    Group* group = bot->GetGroup();
-    if (group)
-    {
-        for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
-        {
-            Player* member = itr->GetSource();
-            if (member && member->IsAlive() && GET_PLAYERBOT_AI(member) && PlayerbotAI::IsRangedDps(member))
-                rangedDps.push_back(member);
-        }
-    }
-    else
-    {
-        rangedDps.push_back(bot);
-    }
-
-    // Greedy 1-to-1 assignment: hunters first, druids second, then any ranged DPS
-    static float const MAX_ASSIGN_RANGE = 80.0f;
-    std::set<Player*> assigned;
-    for (Unit* bomb : kineticBombs)
-    {
-        Player* nearest = nullptr;
-        float nearestDist = std::numeric_limits<float>::max();
-
-        // Priority classes: hunter > druid > any
-        static constexpr std::array<uint8, 3> classPriority = {CLASS_HUNTER, CLASS_DRUID, 0};
-        for (uint8 priorityClass : classPriority)
-        {
-            nearest = nullptr;
-            nearestDist = std::numeric_limits<float>::max();
-
-            for (Player* dps : rangedDps)
-            {
-                if (assigned.count(dps))
-                    continue;
-
-                if (priorityClass != 0 && dps->getClass() != priorityClass)
-                    continue;
-
-                float dist = dps->GetDistance(bomb);
-                if (dist < nearestDist && dist < MAX_ASSIGN_RANGE)
-                {
-                    nearestDist = dist;
-                    nearest = dps;
-                }
-            }
-
-            if (nearest)
-                break;
-        }
-
-        if (nearest)
-        {
-            assigned.insert(nearest);
-            if (nearest == bot)
-                return bomb;
-        }
-    }
-
-    return nullptr;
+bool IccBpcBallOfFlameAction::isUseful()
+{
+    IccBpcBotState const state = AI_VALUE(IccBpcBotState, "icc bpc state");
+    return state.FlameTarget || state.FlameSoak;
 }
 
 bool IccBpcBallOfFlameAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "prince taldaram");
+    Unit* boss = IccGetPrince(bot, ICC_GUID_TALDARAM);
     if (!boss)
         return false;
 
-    Unit* ballOfFlameUnit = bot->FindNearestCreature(NPC_BALL_OF_FLAME, 100.0f);
-    Unit* infernoFlameUnit = bot->FindNearestCreature(NPC_BALL_OF_INFERNO_FLAME, 100.0f);
+    IccBpcBotState const state = AI_VALUE(IccBpcBotState, "icc bpc state");
+    if (!state.Group)
+        return false;
+
+    auto selectFlame = [&](std::vector<ObjectGuid> const& guids) -> Unit*
+    {
+        Unit* nearest = nullptr;
+        for (ObjectGuid const& guid : guids)
+            if (Unit* flame = botAI->GetUnit(guid))
+            {
+                if (!flame->IsAlive())
+                    continue;
+
+                if (flame->GetVictim() == bot)
+                    return flame;
+
+                if (!nearest || bot->GetExactDist(flame) < bot->GetExactDist(nearest))
+                    nearest = flame;
+            }
+
+        return nearest;
+    };
+    Unit* ballOfFlameUnit = selectFlame(state.Group->Flames);
+    Unit* infernoFlameUnit = selectFlame(state.Group->Infernos);
 
     bool const hasBallOfFlame = ballOfFlameUnit && (ballOfFlameUnit->GetVictim() == bot);
     bool const hasInfernoFlame = infernoFlameUnit && (infernoFlameUnit->GetVictim() == bot);
 
     float infernoDist = infernoFlameUnit ? infernoFlameUnit->GetDistance2d(boss) : 0.0f;
     // Hunters excluded — they can DPS from range without needing to soak
-    if (infernoFlameUnit && infernoDist > 2.0f && infernoDist <= 10.0f && !hasInfernoFlame &&
-        bot->getClass() != CLASS_HUNTER)
+    if (state.FlameSoak && !state.FlameTarget && infernoFlameUnit && infernoDist > 2.0f && infernoDist <= 10.0f &&
+        !hasInfernoFlame && bot->getClass() != CLASS_HUNTER)
     {
         if (!PlayerbotAI::IsTank(bot) && infernoFlameUnit->GetVictim() != bot)
         {
@@ -721,8 +524,8 @@ bool IccBpcBallOfFlameAction::Execute(Event /*event*/)
             float newX = botX + dx;
             float newY = botY + dy;
 
-            MoveTo(infernoFlameUnit->GetMapId(), newX, newY, bot->GetPositionZ(), false, false, false, true,
-                   MovementPriority::MOVEMENT_COMBAT);
+            return MoveTo(infernoFlameUnit->GetMapId(), newX, newY, bot->GetPositionZ(), false, false, false, true,
+                          MovementPriority::MOVEMENT_COMBAT);
         }
     }
 
@@ -752,8 +555,9 @@ bool IccBpcBallOfFlameAction::Execute(Event /*event*/)
                 float moveZ = bot->GetPositionZ();
                 if (bot->IsWithinLOS(moveX, moveY, moveZ))
                 {
-                    MoveTo(bot->GetMapId(), moveX, moveY, moveZ, false, false, false, true,
-                           MovementPriority::MOVEMENT_FORCED);
+                    if (MoveTo(bot->GetMapId(), moveX, moveY, moveZ, false, false, false, true,
+                               MovementPriority::MOVEMENT_FORCED))
+                        return true;
                 }
             }
         }

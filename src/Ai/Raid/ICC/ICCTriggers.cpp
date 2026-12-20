@@ -5,9 +5,11 @@
  */
 
 #include "ICCTriggers.h"
+
 #include "GenericTriggers.h"
 #include "GridNotifiers.h"
 #include "ICCActions.h"
+#include "ICCEncounterContext.h"
 #include "ICCScripts.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
@@ -16,7 +18,7 @@
 #include "Trigger.h"
 #include "Vehicle.h"
 
-//Lord Marrogwar
+// Lord Marrogwar
 bool IccLmTrigger::IsActive()
 {
     Unit* boss = AI_VALUE2(Unit*, "find target", "lord marrowgar");
@@ -58,78 +60,17 @@ bool IccRottingFrostGiantTankPositionTrigger::IsActive()
     return true;
 }
 
-bool IccInCannonTrigger::IsActive()
-{
-    Unit* vehicleBase = bot->GetVehicleBase();
-    Vehicle* vehicle = bot->GetVehicle();
-    if (!vehicleBase || !vehicle)
-        return false;
+bool IccInCannonTrigger::IsActive() { return AI_VALUE(IccGunshipState, "icc gunship state").InCannon; }
 
-    uint32 entry = vehicleBase->GetEntry();
-    return entry == NPC_CANNONA || entry == NPC_CANNONH;
-}
-
-bool IccGunshipCannonNearTrigger::IsActive()
-{
-    if (bot->GetVehicle())
-        return false;
-
-    Unit* mount1 = bot->FindNearestCreature(NPC_CANNONA, 100.0f);
-    Unit* mount2 = bot->FindNearestCreature(NPC_CANNONH, 100.0f);
-
-    if (!mount1 && !mount2)
-        return false;
-
-    // If cannons have Below Zero aura, don't try to enter them
-    Unit* friendlyCannon = nullptr;
-    if (mount1 && mount1->IsFriendlyTo(bot))
-        friendlyCannon = mount1;
-    else if (mount2 && mount2->IsFriendlyTo(bot))
-        friendlyCannon = mount2;
-
-    if (friendlyCannon && friendlyCannon->HasAura(SPELL_BELOW_ZERO))
-        return false;
-
-    if (!PlayerbotAI::IsDps(bot))
-        return false;
-
-    return true;
-}
+bool IccGunshipCannonNearTrigger::IsActive() { return AI_VALUE(IccGunshipState, "icc gunship state").CannonReady; }
 
 bool IccGunshipRocketJumpTrigger::IsActive()
 {
-    // The rocket jump mechanic is only needed when the gunship battle is active.
-    // We detect which ship we are on by checking which enemy boss is present:
-    //  - Saurfang hostile  => we are on the Alliance ship
-    //  - Muradin hostile   => we are on the Horde ship
-    // Using the hostile boss (not cannon friendliness) avoids conflicting with
-    // the cannon-near trigger that fires on the same condition.
-    Unit* saurfang = bot->FindNearestCreature(NPC_HIGH_OVERLORD_SAURFANG, 100.0f);
-    if (saurfang && saurfang->IsAlive() && saurfang->IsHostileTo(bot))
-        return true;
-
-    Unit* muradin = bot->FindNearestCreature(NPC_MURADIN_BRONZEBEARD, 100.0f);
-    if (muradin && muradin->IsAlive() && muradin->IsHostileTo(bot))
-        return true;
-
-    return false;
+    IccGunshipState const state = AI_VALUE(IccGunshipState, "icc gunship state");
+    return state.InProgress && state.Equipped;
 }
 
-bool IccGunshipRocketPackSetupTrigger::IsActive()
-{
-    // Fires any time a bot is standing on a friendly gunship deck, regardless of
-    // combat state. Lets bots walk to Zafod and equip the rocket pack before the
-    // encounter starts (and keep it ready if they acquire it mid-fight).
-    Unit* cannonA = bot->FindNearestCreature(NPC_CANNONA, 100.0f);
-    if (cannonA && cannonA->IsFriendlyTo(bot))
-        return true;
-
-    Unit* cannonH = bot->FindNearestCreature(NPC_CANNONH, 100.0f);
-    if (cannonH && cannonH->IsFriendlyTo(bot))
-        return true;
-
-    return false;
-}
+bool IccGunshipRocketPackSetupTrigger::IsActive() { return AI_VALUE(IccGunshipState, "icc gunship state").Prepare; }
 
 //DBS
 bool IccDbsTrigger::IsActive()
@@ -463,123 +404,27 @@ bool IccPutricideAbominationTrigger::IsActive()
     return false;
 }
 
-//BPC
-bool IccBpcKelesethTankTrigger::IsActive()
-{
-    Unit* boss = AI_VALUE2(Unit*, "find target", "prince keleseth");
-    if (!boss)
-        return false;
-
-    IccStripExperienced(bot);
-
-    if (!PlayerbotAI::IsAssistTank(bot))
-        return false;
-
-    Aura* aura = botAI->GetAura("Shadow Prison", bot, false, true);
-    if (aura)
-        if (aura->GetStackAmount() > 18)
-            return false;
-
-    return true;
-}
+// BPC
+bool IccBpcKelesethTankTrigger::IsActive() { return AI_VALUE(IccBpcBotState, "icc bpc state").KelesethTank; }
 
 bool IccBpcMainTankTrigger::IsActive()
 {
-    if (!PlayerbotAI::IsTank(bot))
-        return false;
-
-    if (!IccAnyBloodPrincePresent(botAI))
-        return false;
-
-    IccStripExperienced(bot);
-
-    return true;
+    IccBpcBotState const state = AI_VALUE(IccBpcBotState, "icc bpc state");
+    return state.MainTank || state.KelesethTank;
 }
 
 bool IccBpcEmpoweredVortexTrigger::IsActive()
 {
-    // Tanks should ignore this mechanic
-    if (PlayerbotAI::IsMainTank(bot) || PlayerbotAI::IsAssistTank(bot))
-        return false;
-
-    Unit* valanar = AI_VALUE2(Unit*, "find target", "prince valanar");
-    if (!valanar)
-        return false;
-
-    Aura* aura = botAI->GetAura("Shadow Prison", bot, false, true);
-    if (aura)
-        if (aura->GetStackAmount() > 12)
-            return false;
-
-    Aura* auraValanar = botAI->GetAura("Invocation of Blood", valanar);
-    if (!auraValanar)
-        return false;
-
-    return true;
+    IccBpcBotState const state = AI_VALUE(IccBpcBotState, "icc bpc state");
+    return state.AvoidVortex || state.Spread;
 }
 
-bool IccBpcKineticBombTrigger::IsActive()
-{
-    if (!IccAnyBloodPrincePresent(botAI))
-        return false;
-
-    if (!PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsHeal(bot))
-        return false;
-
-    // Allow up to 18 stacks for bomb-assigned bots (multiplier handles assignment)
-    if (Aura* aura = botAI->GetAura("Shadow Prison", bot, false, true))
-    {
-        if (aura->GetStackAmount() > 18)
-            return false;
-    }
-
-    static const std::array<uint32, 4> bombEntries = {NPC_KINETIC_BOMB1, NPC_KINETIC_BOMB2, NPC_KINETIC_BOMB3,
-                                                      NPC_KINETIC_BOMB4};
-    const GuidVector bombs = AI_VALUE(GuidVector, "possible targets no los");
-
-    bool bombFound = false;
-
-    for (const auto entry : bombEntries)
-    {
-        for (auto const& guid : bombs)
-        {
-            if (Unit* unit = botAI->GetUnit(guid))
-            {
-                if (unit->GetEntry() == entry)
-                {
-                    // Check if bomb is within valid Z-axis range
-                    if (unit->GetPositionZ() - bot->GetPositionZ() < 35.0f)
-                    {
-                        bombFound = true;
-                        break;
-                    }
-                }
-            }
-        }
-        if (bombFound)
-            break;
-    }
-
-    return PlayerbotAI::IsRangedDps(bot) && bombFound;
-}
+bool IccBpcKineticBombTrigger::IsActive() { return !AI_VALUE(IccBpcBotState, "icc bpc state").Bomb.IsEmpty(); }
 
 bool IccBpcBallOfFlameTrigger::IsActive()
 {
-    if (PlayerbotAI::IsTank(bot))
-        return false;
-
-    Unit* valanar = AI_VALUE2(Unit*, "find target", "prince valanar");
-    Unit* taldaram = AI_VALUE2(Unit*, "find target", "prince taldaram");
-    Unit* keleseth = AI_VALUE2(Unit*, "find target", "prince keleseth");
-
-    if (!(valanar || taldaram || keleseth))
-        return false;
-
-    Aura* auraTaldaram = botAI->GetAura("Invocation of Blood", taldaram);
-    if (!auraTaldaram)
-        return false;
-
-    return true;
+    IccBpcBotState const state = AI_VALUE(IccBpcBotState, "icc bpc state");
+    return state.FlameTarget || state.FlameSoak;
 }
 
 // BQL

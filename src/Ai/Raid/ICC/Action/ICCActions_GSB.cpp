@@ -7,7 +7,9 @@
 #include "EquipAction.h"
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
+#include "ICCEncounterContext.h"
 #include "ICCTriggers.h"
+#include "InstanceScript.h"
 #include "Multiplier.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
@@ -192,6 +194,10 @@ IccGunshipRocketJumpAction::GunshipSide IccGunshipRocketJumpAction::DetectShip()
 
 bool IccGunshipRocketJumpAction::Execute(Event /*event*/)
 {
+    InstanceScript* instance = bot->GetInstanceScript();
+    if (!instance || instance->GetBossState(ICC_BOSS_GUNSHIP) != IN_PROGRESS)
+        return false;
+
     GunshipSide const side = DetectShip();
     if (side == GunshipSide::NONE)
         return false;
@@ -972,14 +978,18 @@ bool IccGunshipRocketJumpAction::UpdateBossSkullIcon(Unit* boss, uint8 skullIcon
     return false;
 }
 
+bool IccGunshipRocketPackSetupAction::isUseful() { return AI_VALUE(IccGunshipState, "icc gunship state").Prepare; }
+
 bool IccGunshipRocketPackSetupAction::Execute(Event /*event*/)
 {
-    Item* rocketPack = FindRocketPack();
-    if (!rocketPack)
+    if (bot->IsInCombat() || !AI_VALUE(IccGunshipState, "icc gunship state").Prepare)
+        return false;
+
+    Item* pack = FindRocketPack();
+    if (!pack)
         return AcquireRocketPack();
-    if (!rocketPack->IsEquipped())
-        return EquipRocketPack();
-    return false;
+
+    return !pack->IsEquipped() && EquipRocketPack();
 }
 
 Item* IccGunshipRocketPackSetupAction::FindRocketPack() const
@@ -989,12 +999,12 @@ Item* IccGunshipRocketPackSetupAction::FindRocketPack() const
 
 bool IccGunshipRocketPackSetupAction::AcquireRocketPack()
 {
-    static constexpr float ZAFOD_SEARCH_RADIUS = 150.0f;
     static constexpr uint32 ZAFOD_GOSSIP_MENU_ID = 10885;
     static constexpr uint32 ZAFOD_GOSSIP_OPTION = 0;
 
-    Creature* zafod = bot->FindNearestCreature(NPC_ZAFOD_BOOMBOX, ZAFOD_SEARCH_RADIUS);
-    if (!zafod)
+    ObjectGuid const zafodGuid = AI_VALUE(IccGunshipState, "icc gunship state").Zafod;
+    Unit* zafod = botAI->GetUnit(zafodGuid);
+    if (!zafod || !zafod->IsAlive() || !bot->GetTransport() || zafod->GetTransport() != bot->GetTransport())
         return false;
 
     if (bot->GetDistance(zafod) > INTERACTION_DISTANCE)
@@ -1006,14 +1016,16 @@ bool IccGunshipRocketPackSetupAction::AcquireRocketPack()
     bot->SetFacingToObject(zafod);
 
     WorldPacket gossipHello(CMSG_GOSSIP_HELLO);
-    gossipHello << zafod->GetGUID();
+    gossipHello << zafodGuid;
     bot->GetSession()->HandleGossipHelloOpcode(gossipHello);
 
     WorldPacket gossipSelect(CMSG_GOSSIP_SELECT_OPTION);
-    gossipSelect << zafod->GetGUID();
+    gossipSelect << zafodGuid;
     gossipSelect << uint32(ZAFOD_GOSSIP_MENU_ID) << uint32(ZAFOD_GOSSIP_OPTION);
     bot->GetSession()->HandleGossipSelectOptionOpcode(gossipSelect);
-    return true;
+    bool const acquired = FindRocketPack() != nullptr;
+    context->GetValue<IccGunshipState>("icc gunship state")->Reset();
+    return acquired;
 }
 
 bool IccGunshipRocketPackSetupAction::EquipRocketPack()
@@ -1025,5 +1037,8 @@ bool IccGunshipRocketPackSetupAction::EquipRocketPack()
     ItemIds ids;
     ids.insert(ITEM_GOBLIN_ROCKET_PACK);
     equipAction->EquipItems(ids);
-    return true;
+    Item* pack = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_BODY);
+    bool const equipped = pack && pack->GetEntry() == ITEM_GOBLIN_ROCKET_PACK;
+    context->GetValue<IccGunshipState>("icc gunship state")->Reset();
+    return equipped;
 }

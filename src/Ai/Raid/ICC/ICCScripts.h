@@ -7,12 +7,16 @@
 #ifndef PLAYERBOTS_ICCSCRIPTS_H
 #define PLAYERBOTS_ICCSCRIPTS_H
 
-#include "ObjectGuid.h"
-#include "Position.h"
 #include <map>
+#include <memory>
 #include <set>
 #include <unordered_map>
 #include <vector>
+
+#include "ObjectGuid.h"
+#include "Position.h"
+
+struct IccBpcGroupState;
 
 namespace IcecrownHelpers
 {
@@ -119,6 +123,7 @@ namespace IcecrownHelpers
         std::map<ObjectGuid, int> dbsBotSlotMemory;
 
         std::map<ObjectGuid, uint32> bpcSpreadLockTimers;
+        std::map<ObjectGuid, std::shared_ptr<IccBpcGroupState const>> bpcGroups;
 
         SpreadSlotState fgSlotState;
 

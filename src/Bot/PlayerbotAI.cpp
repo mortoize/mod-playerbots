@@ -3600,7 +3600,9 @@ bool PlayerbotAI::CanCastSpell(uint32 spellid, Unit* target, bool checkHasSpell,
     if (bot->GetSpellHistory()->HasCooldown(spellid))
     {
         if (!sPlayerbotAIConfig.LogInGroupOnly || (bot->GetGroup() && HasGameClientMaster()))
-            LOG_DEBUG("playerbots", "Can cast spell failed. Spell not has cooldown. - target name: {}, spellid: {}, bot name: {}",
+            LOG_DEBUG(
+                "playerbots",
+                "Can cast spell failed. Spell has an active cooldown. - target name: {}, spellid: {}, bot name: {}",
                 target->GetName(), spellid, bot->GetName());
 
         return false;
@@ -7088,6 +7090,10 @@ void PlayerbotAI::RecordQuestRewarded(uint32 questId)
 
 void PlayerbotAI::RecordQuestDropped(uint32 questId, QuestDropReason reason)
 {
+    uint32 const now = getMSTime();
+    std::erase_if(RecentlyDroppedQuests, [now](auto const& entry)
+                  { return getMSTimeDiff(entry.second.first, now) >= 10 * MINUTE * IN_MILLISECONDS; });
+    RecentlyDroppedQuests[questId] = {now, reason};
     countedQuestCompletions.erase(questId);
     ++rpgStatistic.questDropped;
     if (sPlayerbotAIConfig.CollectDetailedQuestStats)
