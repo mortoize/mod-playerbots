@@ -10,6 +10,7 @@
 #include <list>
 
 #include "Creature.h"
+#include "GameTime.h"
 #include "Group.h"
 #include "ICCScripts.h"
 #include "ICCTriggers.h"
@@ -161,13 +162,15 @@ std::shared_ptr<IccBpcGroupState const> GetGroupState(Player* bot, Group* group)
     if (!previous || previous->MainTank != state->MainTank || previous->KelesethTank != state->KelesethTank ||
         previous->Bombs != state->Bombs)
     {
-        LOG_DEBUG("playerbots",
-                  "[ICC BPC] t={} instance={} difficulty={} group={} MT={} Keleseth={} bombAssignments={}", now,
-                  bot->GetInstanceId(), uint32(bot->GetMap()->GetDifficulty()), group->GetGUID().ToString(),
-                  state->MainTank.ToString(), state->KelesethTank.ToString(), state->Bombs.size());
+        LOG_DEBUG(
+            "playerbots",
+            "[ICC BPC] unix={} tms={} map={} instance={} difficulty={} group={} MT={} Keleseth={} bombAssignments={}",
+            GameTime::GetGameTime().count(), now, ICC_MAP_ID, bot->GetInstanceId(),
+            uint32(bot->GetMap()->GetDifficulty()), group->GetGUID().ToString(), state->MainTank.ToString(),
+            state->KelesethTank.ToString(), state->Bombs.size());
         for (auto const& [bomb, owner] : state->Bombs)
-            LOG_DEBUG("playerbots", "[ICC BPC] t={} instance={} bomb={} owner={}", now, bot->GetInstanceId(), bomb,
-                      owner);
+            LOG_DEBUG("playerbots", "[ICC BPC] unix={} tms={} instance={} bomb={} owner={}",
+                      GameTime::GetGameTime().count(), now, bot->GetInstanceId(), bomb, owner);
     }
     std::erase_if(
         cache, [now](auto const& entry) { return getMSTimeDiff(entry.second->EvaluatedMs, now) > ICC_RESET_GRACE_MS; });

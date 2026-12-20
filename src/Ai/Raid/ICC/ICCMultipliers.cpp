@@ -30,6 +30,7 @@
 #include "ReachTargetActions.h"
 #include "RogueActions.h"
 #include "ShamanActions.h"
+#include "Spell.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "UseMeetingStoneAction.h"
@@ -504,17 +505,22 @@ float IccBpcAssistMultiplier::GetValue(Action* action)
     Unit* victim = bot->GetVictim();
     bool const meleeTag =
         state.KelesethTank && victim && victim->GetEntry() == NPC_DARK_NUCLEUS && victim->GetVictim() != bot;
+    Spell* repeat = bot->GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL);
+    Unit* repeatTarget = repeat ? botAI->GetUnit(repeat->m_targets.GetUnitTargetGUID()) : nullptr;
+    bool const rangedTag = state.KelesethTank && repeatTarget && repeatTarget->GetEntry() == NPC_DARK_NUCLEUS &&
+                           repeatTarget->GetVictim() != bot;
+    bool const pendingTag = meleeTag || rangedTag;
     // The bomb action supplies direct, repeatable hits. Keep normal offensive rotations from replacing it;
     // self/party heals, dispels and defensive spells retain their ordinary priorities.
-    if (!state.Bomb.IsEmpty() || meleeTag)
+    if (!state.Bomb.IsEmpty() || pendingTag)
         if (auto* spell = dynamic_cast<CastSpellAction*>(action))
             if (Unit* target = spell->GetTarget(); target && bot->IsHostileTo(target))
                 return 0.0f;
 
-    if (meleeTag && dynamic_cast<MeleeAction*>(action))
+    if (pendingTag && dynamic_cast<MeleeAction*>(action))
         return 0.0f;
 
-    bool const avoidDanger = state.AvoidVortex || state.Spread || state.FlameTarget || meleeTag;
+    bool const avoidDanger = state.AvoidVortex || state.Spread || state.FlameTarget || pendingTag;
     Aura* prison = botAI->GetAura("Shadow Prison", bot, false, true);
     if (prison && prison->GetStackAmount() > (state.MainTank || state.KelesethTank ? 18 : 12) && !avoidDanger &&
         dynamic_cast<MovementAction*>(action) && !dynamic_cast<AttackAction*>(action) &&

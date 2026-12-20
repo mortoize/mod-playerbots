@@ -14,6 +14,7 @@
 #include "Pet.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
+#include "Spell.h"
 #include "SpellHistory.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
@@ -27,6 +28,14 @@ bool IccBpcKelesethTankAction::Execute(Event /*event*/)
     Creature* boss = IccGetPrince(bot, ICC_GUID_KELESETH);
     if (!state.KelesethTank || !boss || !boss->IsAlive())
         return false;
+
+    if (Spell* repeat = bot->GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL))
+        if (Unit* target = botAI->GetUnit(repeat->m_targets.GetUnitTargetGUID());
+            target && target->GetEntry() == NPC_DARK_NUCLEUS && target->GetVictim() == bot)
+        {
+            bot->InterruptSpell(CURRENT_AUTOREPEAT_SPELL);
+            return true;
+        }
 
     if (std::abs(bot->GetPositionZ() - ICC_BPC_CENTER_POSITION.GetPositionZ()) > 6.0f)
         return bot->TeleportTo(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
@@ -121,6 +130,16 @@ bool IccBpcKelesethTankAction::CollectNucleus(Unit* nucleus)
 
     if (info)
     {
+        if (info->IsAutoRepeatRangedSpell())
+            if (Spell* repeat = bot->GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL))
+            {
+                if (repeat->GetSpellInfo()->Id == spellId &&
+                    repeat->m_targets.GetUnitTargetGUID() == nucleus->GetGUID())
+                    return false;
+                bot->InterruptSpell(CURRENT_AUTOREPEAT_SPELL);
+                return true;
+            }
+
         if (bot->HasUnitState(UNIT_STATE_CASTING) || bot->GetSpellHistory()->HasCooldown(info) ||
             bot->GetSpellHistory()->HasGlobalCooldown(info))
             return false;
@@ -135,7 +154,7 @@ bool IccBpcKelesethTankAction::CollectNucleus(Unit* nucleus)
         if (botAI->CanCastSpell(spellId, nucleus))
             return botAI->CastSpell(spellId, nucleus);
 
-        // A known ranged spell can still be unusable (weapon/ammunition, stance or resources).
+        // A known ranged spell can still fail its precheck, for example without a usable weapon/ammunition.
         // Do not mistake that permanent rejection for a cooldown and leave the orb untouched.
         if (!bot->IsWithinMeleeRange(nucleus))
         {
@@ -446,6 +465,14 @@ bool IccBpcKineticBombAction::Execute(Event /*event*/)
     if (!info)
         return false;
 
+    if (Spell* repeat = bot->GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL))
+    {
+        if (repeat->GetSpellInfo()->Id == spellId && repeat->m_targets.GetUnitTargetGUID() == bomb->GetGUID())
+            return false;
+        bot->InterruptSpell(CURRENT_AUTOREPEAT_SPELL);
+        return true;
+    }
+
     float const minimumRange = info->GetMinRange(false);
     if (bot->GetDistance(bomb) < minimumRange)
         return FleePosition(Position(bomb->GetPositionX(), bomb->GetPositionY(), bot->GetPositionZ()),
@@ -460,7 +487,7 @@ bool IccBpcKineticBombAction::Execute(Event /*event*/)
                         std::max(1.0f, horizontal - 2.0f), MovementPriority::MOVEMENT_COMBAT);
     }
 
-    if (bot->isMoving() && info->CalcCastTime(bot))
+    if (bot->isMoving() && (info->CalcCastTime(bot) || info->IsAutoRepeatRangedSpell()))
     {
         bot->StopMoving();
         return true;
