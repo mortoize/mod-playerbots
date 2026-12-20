@@ -12,6 +12,8 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 namespace IccBpcPolicy
@@ -34,9 +36,10 @@ struct Ranged
 };
 
 using Assignments = std::map<std::uint64_t, std::uint64_t>;
+using BlockedLines = std::set<std::pair<std::uint64_t, std::uint64_t>>;
 
 inline Assignments AssignBombs(std::vector<Bomb> bombs, std::vector<Ranged> const& ranged,
-                               Assignments const& previous = {})
+                               Assignments const& previous = {}, BlockedLines const& blocked = {})
 {
     constexpr float maxRange = 80.0f;
     std::sort(bombs.begin(), bombs.end(), [](Bomb const& left, Bomb const& right)
@@ -47,7 +50,8 @@ inline Assignments AssignBombs(std::vector<Bomb> bombs, std::vector<Ranged> cons
     for (Bomb const& bomb : bombs)
     {
         Ranged const* best = nullptr;
-        float bestDistance = std::numeric_limits<float>::max();
+        auto bestScore = std::tuple{true, true, std::numeric_limits<unsigned>::max(), std::numeric_limits<float>::max(),
+                                    std::numeric_limits<std::uint64_t>::max()};
         auto const old = previous.find(bomb.Guid);
         for (Ranged const& member : ranged)
         {
@@ -61,18 +65,15 @@ inline Assignments AssignBombs(std::vector<Bomb> bombs, std::vector<Ranged> cons
             if (distance > maxRange * maxRange)
                 continue;
 
-            if (old != previous.end() && old->second == member.Guid)
+            // Prefer a clear shot, then keep the living owner. If all lines are blocked,
+            // retain an owner who can move rather than leaving the bomb unassigned.
+            auto const score =
+                std::tuple{blocked.contains({bomb.Guid, member.Guid}),
+                           old == previous.end() || old->second != member.Guid, member.Priority, distance, member.Guid};
+            if (!best || score < bestScore)
             {
                 best = &member;
-                break;
-            }
-
-            if (!best || member.Priority < best->Priority ||
-                (member.Priority == best->Priority &&
-                 (distance < bestDistance || (distance == bestDistance && member.Guid < best->Guid))))
-            {
-                best = &member;
-                bestDistance = distance;
+                bestScore = score;
             }
         }
 

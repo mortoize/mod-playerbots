@@ -63,6 +63,7 @@ std::shared_ptr<IccBpcGroupState const> GetGroupState(Player* bot, Group* group)
 
     std::vector<Player*> tanks;
     std::vector<IccBpcPolicy::Ranged> ranged;
+    std::vector<Player*> rangedMembers;
     bool mainTankPresent = false;
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
@@ -88,6 +89,7 @@ std::shared_ptr<IccBpcGroupState const> GetGroupState(Player* bot, Group* group)
         unsigned const priority = member->getClass() == CLASS_HUNTER ? 0 : member->getClass() == CLASS_DRUID ? 1 : 2;
         ranged.push_back({member->GetGUID().GetRawValue(), member->GetPositionX(), member->GetPositionY(),
                           member->GetPositionZ(), priority});
+        rangedMembers.push_back(member);
     }
 
     std::sort(tanks.begin(), tanks.end(),
@@ -120,6 +122,7 @@ std::shared_ptr<IccBpcGroupState const> GetGroupState(Player* bot, Group* group)
                             NPC_KINETIC_BOMB1, NPC_KINETIC_BOMB2, NPC_KINETIC_BOMB3, NPC_KINETIC_BOMB4},
         120.0f);
     std::vector<IccBpcPolicy::Bomb> bombs;
+    IccBpcPolicy::BlockedLines blocked;
     for (Creature* creature : creatures)
     {
         if (!creature->IsAlive() || !creature->IsInWorld())
@@ -142,13 +145,19 @@ std::shared_ptr<IccBpcGroupState const> GetGroupState(Player* bot, Group* group)
             default:
                 state->AllBombs.push_back(creature->GetGUID());
                 if (!creature->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE))
+                {
                     bombs.push_back({creature->GetGUID().GetRawValue(), creature->GetPositionX(),
                                      creature->GetPositionY(), creature->GetPositionZ()});
+                    for (Player* member : rangedMembers)
+                        if (member->GetExactDist(creature) <= 80.0f && !member->IsWithinLOSInMap(creature))
+                            blocked.emplace(creature->GetGUID().GetRawValue(), member->GetGUID().GetRawValue());
+                }
                 break;
         }
     }
 
-    state->Bombs = IccBpcPolicy::AssignBombs(bombs, ranged, previous ? previous->Bombs : IccBpcPolicy::Assignments{});
+    state->Bombs =
+        IccBpcPolicy::AssignBombs(bombs, ranged, previous ? previous->Bombs : IccBpcPolicy::Assignments{}, blocked);
     if (!previous || previous->MainTank != state->MainTank || previous->KelesethTank != state->KelesethTank ||
         previous->Bombs != state->Bombs)
     {

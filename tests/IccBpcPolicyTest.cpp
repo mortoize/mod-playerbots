@@ -68,3 +68,17 @@ TEST(IccBpcPolicyTest, OneBotDoesNotOwnTwoSimultaneousBombs)
     ASSERT_EQ(assigned.size(), 1u);
     EXPECT_EQ(assigned.at(12), 1u);
 }
+
+TEST(IccBpcPolicyTest, BlockedOwnerYieldsToAShooterWithClearLineOfSight)
+{
+    auto assigned = AssignBombs({{11, 0.0f, 0.0f, 20.0f}}, {{1, 10.0f, 0.0f, 0.0f, 0}, {2, 20.0f, 0.0f, 0.0f, 1}},
+                                {{11, 1}}, {{11, 1}});
+    EXPECT_EQ(assigned.at(11), 2u);
+}
+
+TEST(IccBpcPolicyTest, AllBlockedLinesKeepTheOwnerWhoCanMoveForAShot)
+{
+    auto assigned = AssignBombs({{11, 0.0f, 0.0f, 20.0f}}, {{1, 10.0f, 0.0f, 0.0f, 0}, {2, 20.0f, 0.0f, 0.0f, 1}},
+                                {{11, 2}}, {{11, 1}, {11, 2}});
+    EXPECT_EQ(assigned.at(11), 2u);
+}
