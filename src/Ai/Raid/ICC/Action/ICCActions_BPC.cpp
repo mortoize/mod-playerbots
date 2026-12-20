@@ -192,7 +192,11 @@ bool IccBpcMainTankAction::Execute(Event /*event*/)
     }
 
     Unit* current = AI_VALUE(Unit*, "current target");
-    return Attack(current == taldaram ? taldaram : valanar) || marked;
+    Creature* target = botAI->HasAura("Invocation of Blood", valanar)    ? valanar
+                       : botAI->HasAura("Invocation of Blood", taldaram) ? taldaram
+                       : current == taldaram                             ? taldaram
+                                                                         : valanar;
+    return Attack(target) || marked;
 }
 
 bool IccBpcMainTankAction::MarkEmpoweredPrince()
