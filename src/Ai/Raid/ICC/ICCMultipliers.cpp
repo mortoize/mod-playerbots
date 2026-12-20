@@ -465,13 +465,15 @@ float IccBpcAssistMultiplier::GetValue(Action* action)
     if (!state.Group)
         return 1.0f;
 
-    if (auto* spell = dynamic_cast<CastSpellAction*>(action))
-        if (SpellInfo const* info = sSpellMgr->GetSpellInfo(AI_VALUE2(uint32, "spell id", spell->getSpell()));
-            info && !info->IsPositive())
-            if (info->IsAffectingArea() ||
-                std::any_of(std::begin(info->Effects), std::end(info->Effects),
-                            [](SpellEffectInfo const& effect) { return effect.ChainTarget > 1; }))
-                return 0.0f;
+    // Keep the MT's native multi-target threat tools when nuclei are safely away from both princes.
+    if (!state.MainTank || state.NucleusNearMainTank)
+        if (auto* spell = dynamic_cast<CastSpellAction*>(action))
+            if (SpellInfo const* info = sSpellMgr->GetSpellInfo(AI_VALUE2(uint32, "spell id", spell->getSpell()));
+                info && !info->IsPositive())
+                if (info->IsAffectingArea() ||
+                    std::any_of(std::begin(info->Effects), std::end(info->Effects),
+                                [](SpellEffectInfo const& effect) { return effect.ChainTarget > 1; }))
+                    return 0.0f;
 
     using IccBpcPolicy::ActionKind;
     ActionKind kind = ActionKind::Other;

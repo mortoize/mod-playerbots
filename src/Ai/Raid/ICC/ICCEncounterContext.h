@@ -49,6 +49,7 @@ struct IccBpcBotState
     ObjectGuid Bomb;
     bool MainTank = false;
     bool KelesethTank = false;
+    bool NucleusNearMainTank = false;
     bool AvoidVortex = false;
     bool Spread = false;
     bool FlameTarget = false;

@@ -193,6 +193,16 @@ IccBpcBotState IccCalculateBpcState(PlayerbotAI* botAI)
 
     state.MainTank = state.Group->MainTank == bot->GetGUID();
     state.KelesethTank = state.Group->KelesethTank == bot->GetGUID();
+    if (state.MainTank)
+    {
+        Creature* valanar = IccGetPrince(bot, ICC_GUID_VALANAR);
+        Creature* taldaram = IccGetPrince(bot, ICC_GUID_TALDARAM);
+        for (ObjectGuid const& guid : state.Group->Nuclei)
+            if (Unit* nucleus = botAI->GetUnit(guid))
+                if (bot->GetExactDist2d(nucleus) < 30.0f || (valanar && valanar->GetExactDist2d(nucleus) < 30.0f) ||
+                    (taldaram && taldaram->GetExactDist2d(nucleus) < 30.0f))
+                    state.NucleusNearMainTank = true;
+    }
     for (auto const& [bombGuid, ownerGuid] : state.Group->Bombs)
         if (ownerGuid == bot->GetGUID().GetRawValue())
             if (Unit* bomb = botAI->GetUnit(ObjectGuid(bombGuid)))
