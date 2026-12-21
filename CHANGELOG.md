@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.21-Mortoize-RC4 — 2026-12-21
 
 - Adapt active creature/gameobject indexes to complete spawn alternatives, revision checks and replacement builds.
 - Resolve actual service/gather actors before interaction and expire copied RPG targets after source changes.
