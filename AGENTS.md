@@ -1,3 +1,10 @@
+# Own maintenance rules — precedence
+
+Read MAINTENANCE.md and maintenance.json. This is Mortoize's independently maintained repository.
+Upstream PRs are forbidden in every circumstance. No upstream writes. Own base: `master`.
+The approved 2026-12-21 maintenance task authorizes isolated builds/tests, own integration and RC publication.
+Deployment to a running server remains separate. Current guidance overrides inherited upstream branch/PR rules below.
+
 # AGENTS.md
 
 mod-playerbots is an AzerothCore module that adds AI-controlled player bots to a
@@ -20,10 +27,8 @@ The fork's SQL placement, `--author` attribution, and e2e rules do not apply her
   `python apps/codestyle/codestyle-cpp.py` from the module root (the CI check),
   `clang-format --dry-run --Werror <file>` on touched files, and grep the creator
   tables for every new action, trigger, or strategy name.
-- Only build inside the custom core,
-  [mod-playerbots/azerothcore-wotlk](https://github.com/mod-playerbots/azerothcore-wotlk); upstream
-  AzerothCore will not compile this module. Branches pair up: module `test-staging` builds against core `test-staging`, module `master` against core `Playerbot`.
-- PRs target `test-staging`, never `master`; `check_pr_source.yml` enforces it.
+- Build with the paired own `mortoize/azerothcore-wotlk` Playerbot core through WotLK Deployment.
+- Own integration branch is `master`; upstream promotion rules do not apply.
 - **Never edit SQL under `data/sql/*/base/`, `data/sql/playerbots/create/`, or
   `data/sql/playerbots/archive/`.** Those are snapshots maintainers regenerate. New
   SQL is a dated file under the matching `data/sql/<db>/updates/` directory.

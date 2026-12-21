@@ -1,84 +1,55 @@
-<p align="center">
-    <a href="https://github.com/mod-playerbots/mod-playerbots/blob/master/README.md">English</a>
-    |
-    <a href="https://github.com/mod-playerbots/mod-playerbots/blob/master/README_CN.md">中文</a>
-    |
-    <a href="https://github.com/mod-playerbots/mod-playerbots/blob/master/README_ES.md">Español</a>
-</p>
-
-
 <div align="center">
-  <img src="banner.png" alt="Playerbots Banner" width="700px">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/branding/logo-dark.png">
+  <img src="docs/branding/logo-light.png" alt="Mortoize Playerbots" width="720">
+</picture>
+
+# Playerbots
+
+**Player bots, encounter AI and native administration.**
+
+[![WotLK](https://img.shields.io/badge/WotLK-3.3.5a-d7b56d)](docs/README.md)
+[![Release](https://img.shields.io/github/v/release/mortoize/mod-playerbots?include_prereleases&label=release)](https://github.com/mortoize/mod-playerbots/releases)
+[![Issues](https://img.shields.io/github/issues/mortoize/mod-playerbots)](https://github.com/mortoize/mod-playerbots/issues)
+[![Support](https://img.shields.io/badge/Buy_Me_a_Coffee-support-76b8e7)](https://buymeacoffee.com/mortoize)
+
+[Documentation](docs/README.md) · [Releases](https://github.com/mortoize/mod-playerbots/releases) · [Changelog](CHANGELOG.md) · [Support](SUPPORT.md)
+
 </div>
 
-<div align="center">
-    <img src="https://github.com/mod-playerbots/mod-playerbots/actions/workflows/macos_build.yml/badge.svg">
-    <img src="https://github.com/mod-playerbots/mod-playerbots/actions/workflows/core_build.yml/badge.svg">
-    <img src="https://github.com/mod-playerbots/mod-playerbots/actions/workflows/windows_build.yml/badge.svg">
-</div>
+## Features
 
-# Playerbots Module
-`mod-playerbots` is an [AzerothCore](https://www.azerothcore.org/) module that adds player-like bots to a server. The project is based off [IKE3's Playerbots](https://github.com/ike3/mangosbot).
+- Companion and random bots with class, dungeon and raid strategies.
+- Own administration, durable access controls, follow/chat and encounter repairs.
 
-Features include:
+## Quick start
 
-- The ability to log in alt characters as bots, allowing players to interact with their other characters, form parties, level up, and more
-- Random bots that wander through the world, complete quests, and otherwise behave like players, simulating the MMO experience
-- Bots capable of running most raids and battlegrounds
-- Highly configurable settings to define how bots behave
-- Excellent performance, even when running thousands of bots
+Use the paired source set from **mortoize/wotlk-deployment**. Review the current guide and configuration before enabling the component.
 
-We also have a **[Discord server](https://discord.gg/NQm5QShwf9)** where you can discuss the project, ask questions, and get involved in the community!
+[ADMINISTRATION.md](docs/ADMINISTRATION.md) · [FOLLOW_CONTROL.md](docs/FOLLOW_CONTROL.md)
 
-## Installation
+The supported complete build targets Linux/amd64 and original WoW 3.3.5a. Module availability in the binary
+and runtime enablement are separate; review each component's configuration and migration guide.
 
-Supported platforms are Ubuntu, Windows, and macOS. Other Linux distributions may work, but may not receive support.
+## Maintenance and validation
 
-> **Important:** All `mod-playerbots` installations require a custom fork of AzerothCore: [mod-playerbots/azerothcore-wotlk (Playerbot branch)](https://github.com/mod-playerbots/azerothcore-wotlk/tree/Playerbot). The standard AzerothCore repository will **not** work.
+Independently maintained by **Mortoize**. [Maintenance policy](MAINTENANCE.md) defines own-base integration,
+upstream tracking and the complete Deployment verification gate. Upstream PRs are forbidden.
+Release status and acceptance limits are recorded with each version. The release badge reports GitHub metadata,
+not an unexecuted CI or game-client test. [Contributing](CONTRIBUTING.md) explains the checks.
 
-### Quick Start
+<details>
+<summary>For developers</summary>
 
-```bash
-git clone https://github.com/mod-playerbots/azerothcore-wotlk.git --branch=Playerbot
-cd azerothcore-wotlk/modules
-git clone https://github.com/mod-playerbots/mod-playerbots.git --branch=master
-```
+Native sources and existing tests remain in their component directories. Shared policy/artwork checks run with
+`python3 scripts/check_repository.py`. Full companion compilation and Docker validation run through WotLK Deployment.
+See [documentation](docs/README.md), [changelog](CHANGELOG.md) and [visual identity](docs/branding/README.md).
 
-Then build the server following the platform-specific instructions in our **[Installation Guide](https://github.com/mod-playerbots/mod-playerbots/wiki/Installation-Guide)**.
+</details>
 
-> **Testing branch:** A `test-staging` branch is available with the latest features and fixes before they are merged into `master`. To use it, clone with `--branch=test-staging` instead. Note that this branch may contain unstable or breaking changes — use it at your own risk and only if you are comfortable troubleshooting issues.
+## Credits and support
 
-### Detailed Guides
-
-| Guide | Description |
-|---|---|
-| **[Installation Guide](https://github.com/mod-playerbots/mod-playerbots/wiki/Installation-Guide)** | Full step-by-step instructions for clean installs, migrating from existing AzerothCore, Docker setup, adding modules, and updating |
-| **[Troubleshooting](https://github.com/mod-playerbots/mod-playerbots/wiki/Troubleshooting)** | Solutions to the most common build errors, database issues, configuration mistakes, crashes, and platform-specific problems |
-
-For additional references, see the [AzerothCore Installation Guide](https://www.azerothcore.org/wiki/installation) and [Installing a Module](https://www.azerothcore.org/wiki/installing-a-module) pages.
-
-## Documentation
-
-The [Playerbots Wiki](https://github.com/mod-playerbots/mod-playerbots/wiki) contains an extensive overview of AddOns, commands, raids with programmed bot strategies, and recommended performance configurations. Please note that documentation may be incomplete or out-of-date in some sections, and contributions are welcome.
-
-Bots are controlled via chat commands. For larger bot groups, this can be cumbersome. Because of this, community members have developed client AddOns to allow controlling bots through the in-game UI. We recommend you check out their projects listed in the [AddOns and Submodules](https://github.com/mod-playerbots/mod-playerbots/wiki/Playerbot-Addons-and-Sub%E2%80%90Modules) page.
-
-## Contributing
-
-This project is still under development. We encourage anyone to make contributions, anything from pull requests to reporting issues. If you encounter any errors or experience crashes, we encourage you [report them as GitHub issues](https://github.com/mod-playerbots/mod-playerbots/issues/new?template=bug_report.md). Your valuable feedback will help us improve this project collaboratively.
-
-If you make coding contributions, `mod-playerbots` complies with the [C++ Code Standards](https://www.azerothcore.org/wiki/cpp-code-standards) established by AzerothCore. Each Pull Request must include all test scenarios the author performed, along with their results, to demonstrate that the changes were properly verified.
-
-We recommend joining the [Discord server](https://discord.gg/NQm5QShwf9) to make your contributions to the project easier, as a lot of active support is carried out through this server.
-
-Please click on the "⭐" button to stay up to date and help us gain more visibility on GitHub!
-
-## Acknowledgements
-
-`mod-playerbots` is based on [ZhengPeiRu21/mod-playerbots](https://github.com/ZhengPeiRu21/mod-playerbots) and [celguar/mangosbot-bots](https://github.com/celguar/mangosbot-bots). We extend our gratitude to [@ZhengPeiRu21](https://github.com/ZhengPeiRu21) and [@celguar](https://github.com/celguar) for their continued efforts in maintaining the module.
-
-Also, a thank you to the many contributors who've helped build this project:
-
-<a href="https://github.com/mod-playerbots/mod-playerbots/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=mod-playerbots/mod-playerbots" />
-</a>
+Derived from [mod-playerbots/mod-playerbots](https://github.com/mod-playerbots/mod-playerbots); its authors and earlier project lineage retain their credits. See [credits](CREDITS.md) and the original licence files in this repository.
+Report reproducible problems through [own Issues](https://github.com/mortoize/mod-playerbots/issues); follow [security reporting](SECURITY.md) for sensitive data.
+[Buy Me a Coffee](https://buymeacoffee.com/mortoize) supports development; donations are optional.

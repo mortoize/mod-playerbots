@@ -2,8 +2,7 @@
 
 ## Branches
 
-PRs target `test-staging`, never `master`. `master` only receives promotion PRs from
-`test-staging`, opened by maintainers; `check_pr_source.yml` rejects anything else.
+Use own master and feature/fix branches. Upstream PRs are forbidden without exceptions.
 
 ## Commit messages
 
@@ -57,4 +56,4 @@ instructional `<!-- -->` comments.
 
 One PR, one feature. Global changes to shared code are split into their own PR and reviewed as if
 any gated feature they support were off, because for most servers it will be. A change that needs
-core edits gets a companion PR to `mod-playerbots/azerothcore-wotlk`, and the module PR links it.
+core edits gets a coordinated change in the own `mortoize/azerothcore-wotlk` repository, verified by Deployment.

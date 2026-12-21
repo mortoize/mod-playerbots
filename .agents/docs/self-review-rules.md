@@ -8,8 +8,7 @@ The [code-review.md](code-review.md) rules apply on top, as do the core's
 
 ## Regression risk
 
-Automated test coverage has not been implemented, and every bot runs an instance of the ai
-so one change reaches impacts every bot on the server.
+Automated tests exist; inspect actual execution and native acceptance separately. Shared AI changes can affect every bot.
 
 - `src/Bot/`, `src/Ai/Base/`, and shared values: one change alters every class and every
   strategy — examine how the changed code is used elsewhere, not just the change itself.
