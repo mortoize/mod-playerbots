@@ -5,21 +5,25 @@
  */
 
 #include "RandomPlayerbotFactory.h"
-#include "PlayerbotsDatabase.h"
+
+#include <memory>
+
 #include "AccountMgr.h"
 #include "ArenaTeamMgr.h"
 #include "CharacterCache.h"
+#include "CharacterChangeMgr.h"
 #include "DBCStores.h"
-#include "ObjectAccessor.h"
-#include "Player.h"
 #include "DatabaseEnv.h"
 #include "LocaleColumns.h"
 #include "Log.h"
+#include "ObjectAccessor.h"
+#include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotOperations.h"
 #include "PlayerbotWorldThreadProcessor.h"
 #include "Playerbots.h"
+#include "PlayerbotsDatabase.h"
 #include "RaceMgr.h"
 #include "RandomPlayerbotMgr.h"
 #include "ScriptMgr.h"
@@ -698,8 +702,7 @@ void RandomPlayerbotFactory::CreateRandomBots()
 
     LOG_INFO("playerbots", "Creating random bot characters...");
     uint32 totalRandomBotChars = 0;
-    std::vector<std::pair<Player*, uint32>> playerBots;
-    std::vector<WorldSession*> sessionBots;
+    std::vector<std::unique_ptr<WorldSession>> sessionBots;
     int bot_creation = 0;
     timer = getMSTime();
     bool nameCached = false;
@@ -720,7 +723,17 @@ void RandomPlayerbotFactory::CreateRandomBots()
 
         sPlayerbotAIConfig.RandomBotAccounts.push_back(accountId);
 
-        uint32 count = AccountMgr::GetCharactersCount(accountId);
+        auto* countStatement = CharacterDatabase.GetPreparedStatement(CHAR_SEL_SUM_CHARS);
+        countStatement->SetData(0, accountId);
+        auto countRows = CharacterDatabase.Query(countStatement);
+        if (!countRows || !countRows->GetRowCount())
+        {
+            LOG_ERROR("playerbots", "Cannot verify the random bot character count for account {}; refusing startup.",
+                      accountId);
+            World::StopNow(ERROR_EXIT_CODE);
+            return;
+        }
+        uint64 const count = countRows->Fetch()[0].Get<uint64>();
         if (count >= 10)
         {
             continue;
@@ -758,11 +771,13 @@ void RandomPlayerbotFactory::CreateRandomBots()
         LOG_DEBUG("playerbots", "Creating random bot characters for account: [{}/{}]", accountNumber + 1, totalAccountCount);
         RandomPlayerbotFactory factory;
 
-        WorldSession* session = new WorldSession(accountId, "", 0x0, nullptr, SEC_PLAYER, EXPANSION_WRATH_OF_THE_LICH_KING,
-                                                time_t(0), LOCALE_enUS, 0, false, false, 0);
-        sessionBots.push_back(session);
+        sessionBots.push_back(std::make_unique<WorldSession>(accountId, "", 0x0, nullptr, SEC_PLAYER,
+                                                             EXPANSION_WRATH_OF_THE_LICH_KING, time_t(0), LOCALE_enUS,
+                                                             0, false, false, 0));
+        WorldSession* session = sessionBots.back().get();
 
-        for (uint8 cls = CLASS_WARRIOR; cls < MAX_CLASSES - count; ++cls)
+        uint32 createdForAccount = 0;
+        for (uint8 cls = CLASS_WARRIOR; cls < MAX_CLASSES - count && count + createdForAccount < 10; ++cls)
         {
             // skip nonexistent classes
             if (!((1 << (cls - 1)) & CLASSMASK_ALL_PLAYABLE) || !sChrClassesStore.LookupEntry(cls))
@@ -779,12 +794,43 @@ void RandomPlayerbotFactory::CreateRandomBots()
                 continue;
             }
 
-            playerBot->SaveToDB(true, false);
-            sCharacterCache->AddCharacterCacheEntry(playerBot->GetGUID(), accountId, playerBot->GetName(),
-                                                    playerBot->getGender(), playerBot->getRace(),
-                                                    playerBot->getClass(), playerBot->GetLevel());
+            auto& changes = CharacterChangeMgr::Instance();
+            auto operation = changes.Begin(accountId, 0, playerBot->GetName());
+            if (!operation)
+            {
+                playerBot->CleanupsBeforeDelete();
+                delete playerBot;
+                LOG_ERROR("playerbots", "Random bot creation admission is busy for account {}; refusing startup.",
+                          accountId);
+                World::StopNow(ERROR_EXIT_CODE);
+                return;
+            }
+
+            auto transaction = CharacterDatabase.BeginTransaction();
+            playerBot->SaveToDB(transaction, true, false);
+            CharacterChangeSnapshot snapshot;
+            snapshot.Guid = playerBot->GetGUID().GetCounter();
+            snapshot.AccountId = accountId;
+            snapshot.Name = playerBot->GetName();
+            snapshot.Gender = playerBot->getGender();
+            snapshot.Race = playerBot->getRace();
+            snapshot.Class = playerBot->getClass();
+            snapshot.Level = playerBot->GetLevel();
+            snapshot.Witness = CharacterChangeWitness::FreshGuid;
+            auto result = changes.CommitDirect(operation, transaction, std::move(snapshot), true);
+            bool const complete = result.IsCommitted() && operation->IsComplete();
             playerBot->CleanupsBeforeDelete();
             delete playerBot;
+            if (!complete)
+            {
+                LOG_ERROR("playerbots",
+                          "Random bot character and Auth count writes were not acknowledged for account {}; refusing "
+                          "startup.",
+                          accountId);
+                World::StopNow(ERROR_EXIT_CODE);
+                return;
+            }
+            ++createdForAccount;
             bot_creation++;
         }
     }
@@ -799,9 +845,6 @@ void RandomPlayerbotFactory::CreateRandomBots()
         }
         LOG_INFO("playerbots", ">> {} Characters loaded into database in {} ms", bot_creation, GetMSTimeDiffToNow(timer));
     }
-
-    for (WorldSession* session : sessionBots)
-        delete session;
 
     for (uint32 accountId : sPlayerbotAIConfig.RandomBotAccounts)
     {

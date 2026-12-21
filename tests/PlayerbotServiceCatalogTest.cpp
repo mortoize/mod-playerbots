@@ -34,8 +34,8 @@ protected:
     std::vector<uint32> PreviousMaps;
     std::array<uint64, 3> PreviousRevisions{};
     bool PreviousEnabled = false, PreviousInitialized = false, PreviousHintsLoaded = false;
-    uint32 PreviousLinkedZone = 0;
-    bool OwnMap = false, Active = false;
+    std::unique_ptr<TestMap> OwnMap;
+    bool Active = false;
 
     void SetUp() override
     {
@@ -81,8 +81,8 @@ protected:
         {
             if (OwnMap)
             {
-                sMapMgr->UnloadAll();
-                const_cast<MapEntry*>(sMapStore.LookupEntry(0))->linked_zone = PreviousLinkedZone;
+                UnregisterBaseTestMap(*OwnMap);
+                OwnMap.reset();
             }
             auto& travel = sTravelMgr;
             auto& gather = sGatherNodeMgr;
@@ -108,16 +108,15 @@ protected:
         SpawnCatalogFixture::TearDown();
     }
 
-    void InstallMap()
+    bool InstallMap()
     {
         size_t maps = 0;
         sMapMgr->DoForAllMaps([&maps](Map*) { ++maps; });
-        ASSERT_EQ(maps, 0u);
-        auto* entry = const_cast<MapEntry*>(sMapStore.LookupEntry(0));
-        PreviousLinkedZone = entry->linked_zone;
-        entry->linked_zone = DbcId;
-        OwnMap = true;
-        ASSERT_NE(sMapMgr->CreateBaseMap(0), nullptr);
+        if (maps)
+            return false;
+        OwnMap = std::make_unique<TestMap>();
+        OwnMap->SetLinkedZone(DbcId);
+        return RegisterBaseTestMap(*OwnMap);
     }
 
     void BuildDestinations()
@@ -194,7 +193,7 @@ protected:
 
 TEST_F(PlayerbotServiceCatalogTest, FlightHubAndBankerBuildersUseAllPhysicalAlternatives)
 {
-    InstallMap();
+    ASSERT_TRUE(InstallMap());
     Creature();
     Creature(1);
     for (uint32 i = 1; i != 4; ++i)
