@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Adapt active creature/gameobject indexes to complete spawn alternatives, revision checks and replacement builds.
+- Resolve actual service/gather actors before interaction and expire copied RPG targets after source changes.
+- Keep bulk bot bootstrap exclusive to closed-realm startup; queue in-game configuration reload through the existing world processor.
+- Use the copied used-item identity for the post-use cooldown lookup.
+
 ## 2026.12.21-Mortoize-RC2 — 2026-12-21
 
 - Standardize the established Mortoize identity, current product overview and separate version history.

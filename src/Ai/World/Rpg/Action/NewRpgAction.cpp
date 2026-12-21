@@ -146,17 +146,16 @@ bool TellRpgStatusAction::Execute(Event event)
     }
     else if (status == RPG_TRAVEL_FLIGHT)
     {
-        uint32 flightMasterEntry = 0;
-        WorldPosition flightMasterPos;
+        TravelMgr::FlightMasterInfo flightMaster{};
         std::vector<uint32> path;
-        if (!SelectRandomFlightTaxiNode(flightMasterEntry, flightMasterPos, path))
+        if (!SelectRandomFlightTaxiNode(flightMaster, path))
         {
             std::string msg = PlayerbotTextMgr::instance().GetBotTextOrDefault(
                 "rpg_no_flight_path_error", "No flight path available.", {});
             bot->Whisper(msg, LANG_UNIVERSAL, owner);
             return false;
         }
-        info.ChangeToTravelFlight(flightMasterEntry, flightMasterPos, std::move(path));
+        info.ChangeToTravelFlight(flightMaster, std::move(path));
         WhisperStatusChange(owner, "TRAVEL_FLIGHT");
         return true;
     }
@@ -213,7 +212,7 @@ bool TellRpgStatusAction::Execute(Event event)
             bot->Whisper(msg, LANG_UNIVERSAL, owner);
             return false;
         }
-        info.ChangeToDoQuest(questId, quest);
+        info.ChangeToDoQuest(questId);
         WhisperStatusChange(owner, "DO_QUEST " + std::to_string(questId));
         return true;
     }
@@ -238,7 +237,7 @@ bool StartRpgDoQuestAction::Execute(Event event)
     Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
     if (quest)
     {
-        botAI->rpgInfo.ChangeToDoQuest(questId, quest);
+        botAI->rpgInfo.ChangeToDoQuest(questId);
         bot->Whisper("Start to do quest " + std::to_string(questId), LANG_UNIVERSAL, owner);
         return true;
     }
@@ -631,7 +630,7 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
 bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
 {
     uint32 questId = data.questId;
-    Quest const* quest = data.quest;
+    Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
 
     if (data.objectiveIdx != -1)
     {
@@ -714,10 +713,10 @@ bool NewRpgTravelFlightAction::Execute(Event /*event*/)
     if (data.inFlight)
         return false;
 
-    if (bot->GetDistance(data.flightMasterPos) > INTERACTION_DISTANCE)
-        return MoveFarTo(data.flightMasterPos);
+    if (bot->GetDistance(data.flightMaster.pos) > INTERACTION_DISTANCE)
+        return MoveFarTo(data.flightMaster.pos);
 
-    Creature* flightMaster = bot->FindNearestCreature(data.flightMasterEntry, INTERACTION_DISTANCE * 3);
+    Creature* flightMaster = sTravelMgr.ResolveFlightMaster(bot, data.flightMaster);
     if (!flightMaster || !flightMaster->IsAlive())
     {
         info.ChangeToIdle();

@@ -1088,8 +1088,10 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
     {
         if (master->CanBeGameMaster())
         {
-            sPlayerbotAIConfig.Initialize();
-            messages.push_back("Config reloaded.");
+            bool const queued = PlayerbotWorldThreadProcessor::instance().QueueOperation(
+                std::make_unique<PlayerbotConfigReloadOperation>(
+                    master->GetGUID(), master->GetSession()->GetAccountId(), master->GetSession()->GetSessionEpoch()));
+            messages.push_back(queued ? "Config reload queued." : "Config reload queue is full.");
             return messages;
         }
         else

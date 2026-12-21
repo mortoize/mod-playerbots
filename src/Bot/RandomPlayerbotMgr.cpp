@@ -42,6 +42,7 @@
 #include "PlayerbotAccess.h"
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotFactory.h"
+#include "PlayerbotSpawnCatalog.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "PlayerbotsDatabase.h"
@@ -1013,73 +1014,72 @@ uint32 RandomPlayerbotMgr::GetScheduledBotCount()
     return static_cast<uint32>(maxCount - range * (sinceMinCount - riseDuration) / fallDuration);
 }
 
-void RandomPlayerbotMgr::LoadBattleMastersCache()
+void RandomPlayerbotMgr::ClearBattleMastersCache()
 {
+    _battleMastersInitialized = false;
+    _battleMasterRevision = 0;
     BattleMastersCache.clear();
     BattleMasterSpawnIds.clear();
+}
 
-    LOG_INFO("playerbots", "Loading Battlemasters Cache...");
+void RandomPlayerbotMgr::LoadBattleMastersCache()
+{
+    _battleMastersInitialized = true;
+    _battleMasterRevision = 0;
+    RefreshBattleMastersCache();
+}
 
-    QueryResult result = WorldDatabase.Query("SELECT `entry`,`bg_template` FROM `battlemaster_entry`");
+uint64 RandomPlayerbotMgr::GetBattleMasterCacheRevision() const
+{
+    return sPlayerbotAIConfig.Enabled && PlayerbotSpawnCatalog::IsReady() &&
+                   _battleMasterRevision == sObjectMgr->GetSpawnDataRevision()
+               ? _battleMasterRevision
+               : 0;
+}
 
-    if (!result)
-    {
+void RandomPlayerbotMgr::RefreshBattleMastersCache()
+{
+    if (!_battleMastersInitialized || !PlayerbotSpawnCatalog::IsReady())
         return;
-    }
 
-    std::vector<std::pair<uint32, uint32>> battleMasterEntries;
-    do
+    uint64 const revision = sObjectMgr->GetSpawnDataRevision();
+    if (revision == _battleMasterRevision)
+        return;
+
+    decltype(BattleMastersCache) next;
+    decltype(BattleMasterSpawnIds) spawns;
+    // The core loaded and validated battlemaster_entry before the PB startup hook.
+    for (auto const& [entry, creature] : *sObjectMgr->GetCreatureTemplates())
     {
-        Field* fields = result->Fetch();
-        uint32 entry = fields[0].Get<uint32>();
-        battleMasterEntries.emplace_back(entry, fields[1].Get<uint32>());
-        BattleMasterSpawnIds.emplace(entry, 0);
-    } while (result->NextRow());
-
-    // Resolve every entry to its first spawn once; 0 marks entries with no static spawn.
-    for (auto const& [spawnId, creatureData] : sObjectMgr->GetAllCreatureData())
-    {
-        auto spawnIt = BattleMasterSpawnIds.find(creatureData.id);
-        if (spawnIt != BattleMasterSpawnIds.end() && !spawnIt->second)
-            spawnIt->second = spawnId;
-    }
-
-    uint32 count = 0;
-
-    for (auto const& [entry, bgTypeId] : battleMasterEntries)
-    {
-        ++count;
-
-        CreatureTemplate const* bmaster = sObjectMgr->GetCreatureTemplate(entry);
-        if (!bmaster)
+        BattlegroundTypeId const type = sBattlegroundMgr->GetBattleMasterBG(entry);
+        if (type == BATTLEGROUND_TYPE_NONE || !(creature.npcflag & UNIT_NPC_FLAG_BATTLEMASTER))
             continue;
 
-        FactionTemplateEntry const* bmFaction = sFactionTemplateStore.LookupEntry(bmaster->faction);
-        uint32 bmFactionId = bmFaction->faction;
-        FactionEntry const* bmParentFaction = sFactionStore.LookupEntry(bmFactionId);
-        uint32 bmParentTeam = bmParentFaction->team;
-        TeamId bmTeam = TEAM_NEUTRAL;
-        if (bmParentTeam == 891)
-            bmTeam = TEAM_ALLIANCE;
+        auto const* faction = sFactionTemplateStore.LookupEntry(creature.faction);
+        auto const* parent = faction ? sFactionStore.LookupEntry(faction->faction) : nullptr;
+        if (!parent)
+            continue;
 
-        if (bmFactionId == 189)
-            bmTeam = TEAM_ALLIANCE;
+        TeamId team = TEAM_NEUTRAL;
+        if (parent->team == 891 || faction->faction == 189)
+            team = TEAM_ALLIANCE;
+        if (parent->team == 892 || faction->faction == 66)
+            team = TEAM_HORDE;
 
-        if (bmParentTeam == 892)
-            bmTeam = TEAM_HORDE;
-
-        if (bmFactionId == 66)
-            bmTeam = TEAM_HORDE;
-
-        BattleMastersCache[bmTeam][BattlegroundTypeId(bgTypeId)].insert(
-            BattleMastersCache[bmTeam][BattlegroundTypeId(bgTypeId)].end(), entry);
-        LOG_DEBUG("playerbots", "Cached Battlemaster #{} for BG Type {} ({})", entry, bgTypeId,
-                  bmTeam == TEAM_ALLIANCE ? "Alliance"
-                  : bmTeam == TEAM_HORDE  ? "Horde"
-                                          : "Neutral");
+        next[team][type].push_back(entry);
+        auto const ids = PlayerbotSpawnCatalog::CreatureSpawnIds(entry);
+        spawns.emplace(entry, std::vector<uint32>(ids.begin(), ids.end()));
     }
+    for (auto& [team, types] : next)
+        for (auto& [type, entries] : types)
+            std::sort(entries.begin(), entries.end());
 
-    LOG_INFO("playerbots", ">> Loaded {} battlemaster entries", count);
+    if (revision != sObjectMgr->GetSpawnDataRevision())
+        return;
+
+    BattleMastersCache.swap(next);
+    BattleMasterSpawnIds.swap(spawns);
+    _battleMasterRevision = revision;
 }
 
 std::vector<uint32> parseBrackets(std::string const& str)
@@ -1995,6 +1995,8 @@ void RandomPlayerbotMgr::Init()
 
     if (sPlayerbotAIConfig.RandomBotJoinBG)
         sRandomPlayerbotMgr.LoadBattleMastersCache();
+    else
+        sRandomPlayerbotMgr.ClearBattleMastersCache();
 
     PlayerbotsDatabasePreparedStatement* stmt = PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_DEL_RANDOM_BOTS_BY_EVENT);
     stmt->SetData(0, std::string("add"));
@@ -2032,7 +2034,12 @@ void RandomPlayerbotMgr::RandomTeleportForLevel(Player* bot)
 
     if (roll < sPlayerbotAIConfig.ProbTeleToQuestGivers * 100)
     {
-        std::vector<WorldLocation> qlocs = sTravelMgr.GetValidQuestGiverLocations(bot);
+        auto const targets = sTravelMgr.GetValidQuestGiverTargets(bot);
+        std::vector<WorldLocation> qlocs;
+        std::unordered_set<uint32> seenSpawns;
+        for (auto const& target : targets)
+            if (target.revision == sObjectMgr->GetSpawnDataRevision() && seenSpawns.insert(target.spawnId).second)
+                qlocs.push_back(target.loc);
 
         // Concentrated servers keep bots near players: only givers in a player zone count, and
         // otherwise the roll falls through to the hub path.
@@ -3734,86 +3741,61 @@ void RandomPlayerbotMgr::Remove(Player* bot)
 
 CreatureData const* RandomPlayerbotMgr::GetCreatureDataByEntry(uint32 entry)
 {
-    if (entry != 0)
-    {
-        for (auto const& itr : sObjectMgr->GetAllCreatureData())
-            if (itr.second.id == entry)
-                return &itr.second;
-    }
-
-    return nullptr;
+    uint32 const spawnId = PlayerbotSpawnCatalog::FirstCreatureSpawnId(entry);
+    return spawnId ? sObjectMgr->GetCreatureData(spawnId) : nullptr;
 }
 
 ObjectGuid RandomPlayerbotMgr::GetBattleMasterGUID(Player* bot, BattlegroundTypeId bgTypeId)
 {
-    ObjectGuid battleMasterGUID = ObjectGuid::Empty;
+    if (!bot || !GetBattleMasterCacheRevision())
+        return ObjectGuid::Empty;
 
-    TeamId team = bot->GetTeamId();
-    std::vector<uint32> Bms;
-
-    for (auto i = std::begin(BattleMastersCache[team][bgTypeId]); i != std::end(BattleMastersCache[team][bgTypeId]);
-         ++i)
+    ObjectGuid selected;
+    float nearest = FLT_MAX;
+    bool const arena = BattlegroundMgr::IsArenaType(bgTypeId);
+    for (TeamId team : {bot->GetTeamId(), TEAM_NEUTRAL})
     {
-        Bms.insert(Bms.end(), *i);
-    }
-
-    for (auto i = std::begin(BattleMastersCache[TEAM_NEUTRAL][bgTypeId]);
-         i != std::end(BattleMastersCache[TEAM_NEUTRAL][bgTypeId]); ++i)
-    {
-        Bms.insert(Bms.end(), *i);
-    }
-
-    if (Bms.empty())
-        return battleMasterGUID;
-
-    float dist1 = FLT_MAX;
-
-    for (auto i = begin(Bms); i != end(Bms); ++i)
-    {
-        CreatureData const* data = nullptr;
-        auto spawnIt = BattleMasterSpawnIds.find(*i);
-        if (spawnIt == BattleMasterSpawnIds.end())
-            data = sRandomPlayerbotMgr.GetCreatureDataByEntry(*i);
-        else if (spawnIt->second)
-            data = sObjectMgr->GetCreatureData(spawnIt->second);
-
-        if (!data)
+        auto const teams = BattleMastersCache.find(team);
+        if (teams == BattleMastersCache.end())
             continue;
 
-        Unit* Bm = PlayerbotAI::GetUnit(data);
-        if (!Bm)
+        auto const types = teams->second.find(bgTypeId);
+        if (types == teams->second.end())
             continue;
 
-        if (bot->GetMapId() != Bm->GetMapId())
-            continue;
-
-        // return first available guid on map if queue from anywhere
-        if (!BattlegroundMgr::IsArenaType(bgTypeId))
+        for (uint32 entry : types->second)
         {
-            battleMasterGUID = Bm->GetGUID();
-            break;
-        }
+            auto const spawns = BattleMasterSpawnIds.find(entry);
+            if (spawns == BattleMasterSpawnIds.end())
+                continue;
 
-        AreaTableEntry const* zone = sAreaTableStore.LookupEntry(Bm->GetZoneId());
-        if (!zone)
-            continue;
+            for (uint32 spawnId : spawns->second)
+            {
+                auto const bounds = bot->GetMap()->GetCreatureBySpawnIdStore().equal_range(spawnId);
+                for (auto it = bounds.first; it != bounds.second; ++it)
+                {
+                    Creature* master = it->second;
+                    if (!master->IsAlive() || master->GetEntry() != entry ||
+                        !master->HasNpcFlag(UNIT_NPC_FLAG_BATTLEMASTER) || bot->GetReactionTo(master) <= REP_UNFRIENDLY)
+                        continue;
 
-        if (zone->team == 4 && bot->GetTeamId() == TEAM_ALLIANCE)
-            continue;
+                    if (!arena)
+                        return master->GetGUID();
 
-        if (zone->team == 2 && bot->GetTeamId() == TEAM_HORDE)
-            continue;
+                    auto const* zone = sAreaTableStore.LookupEntry(master->GetZoneId());
+                    if (!zone || (zone->team == 4 && bot->GetTeamId() == TEAM_ALLIANCE) ||
+                        (zone->team == 2 && bot->GetTeamId() == TEAM_HORDE))
+                        continue;
 
-        if (Bm->getDeathState() == DeathState::Dead)
-            continue;
-
-        float dist2 = ServerFacade::instance().GetDistance2d(bot, data->posX, data->posY);
-        if (dist2 < dist1)
-        {
-            dist1 = dist2;
-            battleMasterGUID = Bm->GetGUID();
+                    float const distance = bot->GetExactDist2dSq(master);
+                    if (distance < nearest)
+                    {
+                        nearest = distance;
+                        selected = master->GetGUID();
+                    }
+                }
+            }
         }
     }
-
-    return battleMasterGUID;
+    return selected;
 }

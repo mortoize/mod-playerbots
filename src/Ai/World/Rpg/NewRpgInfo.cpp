@@ -5,48 +5,72 @@
  */
 
 #include "NewRpgInfo.h"
-#include "Timer.h"
+
 #include <cmath>
+
+#include "PlayerbotSpawnCatalog.h"
+#include "Timer.h"
+
+void NewRpgInfo::InvalidateSpawnTargets(uint64 revision)
+{
+    if (catalogRevision == revision)
+        return;
+
+    // A taxi already accepted by the core may finish its cross-map path.
+    if (auto const* flight = std::get_if<TravelFlight>(&data); flight && flight->inFlight)
+        return;
+
+    // Gathering owns its target/loot cleanup and copied per-index epoch.
+    if (!std::holds_alternative<DoGather>(data) && !std::holds_alternative<Idle>(data) &&
+        !std::holds_alternative<Rest>(data))
+        ChangeToIdle();
+
+    catalogRevision = revision;
+}
 
 void NewRpgInfo::ChangeToGoGrind(WorldPosition pos)
 {
     startT = getMSTime();
+    catalogRevision = PlayerbotSpawnCatalog::GetRevision();
     data = GoGrind{pos};
 }
 
 void NewRpgInfo::ChangeToGoCamp(WorldPosition pos)
 {
     startT = getMSTime();
+    catalogRevision = PlayerbotSpawnCatalog::GetRevision();
     data = GoCamp{pos};
 }
 
 void NewRpgInfo::ChangeToWanderNpc()
 {
     startT = getMSTime();
+    catalogRevision = PlayerbotSpawnCatalog::GetRevision();
     data = WanderNpc{};
 }
 
 void NewRpgInfo::ChangeToWanderRandom()
 {
     startT = getMSTime();
+    catalogRevision = PlayerbotSpawnCatalog::GetRevision();
     data = WanderRandom{};
 }
 
-void NewRpgInfo::ChangeToDoQuest(uint32 questId, Quest const* quest)
+void NewRpgInfo::ChangeToDoQuest(uint32 questId)
 {
     startT = getMSTime();
+    catalogRevision = PlayerbotSpawnCatalog::GetRevision();
     DoQuest do_quest;
     do_quest.questId = questId;
-    do_quest.quest = quest;
     data = do_quest;
 }
 
-void NewRpgInfo::ChangeToTravelFlight(uint32 flightMasterEntry, WorldPosition flightMasterPos, std::vector<uint32> path)
+void NewRpgInfo::ChangeToTravelFlight(TravelMgr::FlightMasterInfo flightMaster, std::vector<uint32> path)
 {
     startT = getMSTime();
+    catalogRevision = PlayerbotSpawnCatalog::GetRevision();
     TravelFlight flight;
-    flight.flightMasterEntry = flightMasterEntry;
-    flight.flightMasterPos = flightMasterPos;
+    flight.flightMaster = std::move(flightMaster);
     flight.path = std::move(path);
     flight.inFlight = false;
     data = flight;
@@ -55,6 +79,7 @@ void NewRpgInfo::ChangeToTravelFlight(uint32 flightMasterEntry, WorldPosition fl
 void NewRpgInfo::ChangeToOutdoorPvp(ObjectGuid::LowType capturePointSpawnId)
 {
     startT = getMSTime();
+    catalogRevision = PlayerbotSpawnCatalog::GetRevision();
     OutdoorPvP pvp;
     pvp.capturePointSpawnId = capturePointSpawnId;
     data = pvp;
@@ -63,18 +88,21 @@ void NewRpgInfo::ChangeToOutdoorPvp(ObjectGuid::LowType capturePointSpawnId)
 void NewRpgInfo::ChangeToDoGather()
 {
     startT = getMSTime();
+    catalogRevision = PlayerbotSpawnCatalog::GetRevision();
     data = DoGather{};
 }
 
 void NewRpgInfo::ChangeToRest()
 {
     startT = getMSTime();
+    catalogRevision = PlayerbotSpawnCatalog::GetRevision();
     data = Rest{};
 }
 
 void NewRpgInfo::ChangeToIdle()
 {
     startT = getMSTime();
+    catalogRevision = PlayerbotSpawnCatalog::GetRevision();
     data = Idle{};
     questGiver.Clear();
     ignoredQuestGivers.clear();
@@ -89,6 +117,7 @@ void NewRpgInfo::Reset()
 {
     data = Idle{};
     startT = getMSTime();
+    catalogRevision = PlayerbotSpawnCatalog::GetRevision();
     questGiver.Clear();
     ignoredQuestGivers.clear();
 }
@@ -189,7 +218,7 @@ std::string NewRpgInfo::ToString()
         else if constexpr (std::is_same_v<T, TravelFlight>)
         {
             out << "TRAVEL_FLIGHT";
-            out << "\nflightMasterEntry: " << arg.flightMasterEntry;
+            out << "\nflightMasterEntry: " << arg.flightMaster.templateEntry;
             out << "\nfromNode: " << arg.path[0];
             out << "\ntoNode: " << arg.path[arg.path.size() - 1];
             out << "\ninFlight: " << arg.inFlight;

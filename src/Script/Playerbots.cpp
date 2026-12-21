@@ -27,6 +27,7 @@
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotCommandScript.h"
 #include "PlayerbotGuildMgr.h"
+#include "PlayerbotSpawnCatalog.h"
 #include "PlayerbotSpellRepository.h"
 #include "PlayerbotWorldThreadProcessor.h"
 #include "PlayerbotsDatabase.h"
@@ -556,7 +557,7 @@ public:
         LOG_INFO("server.loading", " ");
         LOG_INFO("server.loading", "Load Playerbots Config...");
 
-        sPlayerbotAIConfig.Initialize();
+        sPlayerbotAIConfig.Initialize(true);
 
         LOG_INFO("server.loading", ">> Loaded playerbots config in {} ms", GetMSTimeDiffToNow(oldMSTime));
         LOG_INFO("server.loading", " ");
@@ -565,13 +566,27 @@ public:
         CheckMountStateAction::LoadPreferredMounts();
 
         LOG_INFO("server.loading", "Loading gather node index...");
-        GatherNodeMgr::instance().Load();
+        if (sPlayerbotAIConfig.Enabled)
+            GatherNodeMgr::instance().Load();
 
         LOG_INFO("server.loading", "Playerbots World Thread Processor initialized");
     }
 
     void OnUpdate(uint32 diff) override
     {
+        if (sPlayerbotAIConfig.Enabled)
+        {
+            PlayerbotSpawnCatalog::Refresh();
+            GatherNodeMgr::instance().Refresh();
+            sTravelMgr.RefreshSpawnCaches();
+            sRandomPlayerbotMgr.RefreshBattleMastersCache();
+        }
+        else
+        {
+            PlayerbotSpawnCatalog::Clear();
+            GatherNodeMgr::instance().Clear();
+        }
+
         PlayerbotAdmin::Update(diff);
         PlayerbotAccess::Update();
         PlayerbotHolder::UpdatePendingLogins();  // Headless sessions whose login holder is in flight
@@ -587,6 +602,8 @@ public:
         sRandomPlayerbotMgr.LogoutAllBots();
         PlayerbotHolder::ClearPendingLogins();
         PlayerbotAdmin::Shutdown();
+        PlayerbotSpawnCatalog::Clear();
+        GatherNodeMgr::instance().Clear();
     }
 };
 

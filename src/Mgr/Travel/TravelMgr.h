@@ -852,13 +852,22 @@ public:
         uint32 entry;
     };
 
+    struct QuestGiverTarget
+    {
+        uint32 spawnId;
+        uint32 entry;
+        uint64 revision;
+        WorldLocation loc;
+    };
+
     struct FlightMasterInfo
     {
         WorldPosition pos;
         uint32        zoneId;          // resolved once at cache load
         uint32        taxiNodeId;      // DBC taxi node nearest to this flight master
         uint32        templateEntry;   // creature template ID (for ObjectGuid construction)
-        uint32        dbGuid;          // DB spawn GUID (for ObjectGuid construction)
+        uint32 dbGuid;                 // physical spawn ID
+        uint64 revision;               // copied source epoch; revalidate before a live interaction
     };
 
     static TravelMgr& instance()
@@ -873,6 +882,9 @@ public:
 
     // Navigation
     void Init();
+    void RefreshSpawnCaches();
+    uint64 GetSpawnCacheRevision() const;
+    Creature* ResolveFlightMaster(Player* bot, FlightMasterInfo const& info) const;
 
     FlightMasterInfo const* GetNearestFlightMasterInfo(Player* bot) const;
     std::vector<std::vector<uint32>> GetOptimalFlightDestinations(Player* bot);
@@ -884,9 +896,10 @@ public:
     // (level/faction valid, no unmet prereq, not in progress, quest-log + item room).
     // Backed by a startup-built per-(level, team) index; empty when there is no valid giver.
     std::vector<WorldLocation> GetValidQuestGiverLocations(Player* bot);
+    std::vector<QuestGiverTarget> GetValidQuestGiverTargets(Player* bot);
     std::vector<uint32> GetFlightNodesInZone(uint32 zoneId, TeamId team, uint32 excludeNode = 0) const;
     bool SelectAuctioneerByMap(Player* bot, NpcLocation& outAuctioneer);
-    std::vector<WorldLocation> const& GetLocsPerLevelCache(uint8 level) { return locsPerLevelCache[level]; }
+    std::vector<WorldLocation> const& GetLocsPerLevelCache(uint8 level) const;
 
     template <class D, class W, class URBG>
     void weighted_shuffle(D first, D last, W first_weight, W last_weight, URBG&& g)
@@ -969,6 +982,7 @@ public:
         mapTransfersMap;
 
 private:
+    friend class PlayerbotServiceCatalogTest;
     TravelMgr() = default;
     ~TravelMgr() = default;
 
@@ -995,6 +1009,8 @@ private:
     {
         WorldLocation loc;
         uint32 entry;
+        uint32 spawnId;
+        uint8 teams;
     };
 
     // One (quest, giver-spawn) pair a bot might accept. Static fields are pre-extracted so
@@ -1002,22 +1018,29 @@ private:
     struct QuestGiverTeleportCandidate
     {
         uint32 questId;
-        uint32 giverEntry;       // creature entry (used for the fine faction-reaction check at call time)
+        uint32 giverEntry;  // expected template, never substituted into physical spawn data
+        uint32 spawnId;
+        uint64 revision;
         WorldLocation loc;       // precomputed: ~5y in front of the giver spawn
         uint16 questLevel;       // 0 = unknown (falls back to bot level), mirrors Player::GetQuestLevel
         uint32 allowableRaces;   // 0 = all; Quest::GetAllowableRaces bitmask
         uint32 requiredClasses;  // 0 = all; Quest::GetRequiredClasses bitmask
     };
 
-    // Navigation caches
-    std::map<uint32, FlightMasterInfo> allianceFlightMasterCache;
-    std::map<uint32, FlightMasterInfo> hordeFlightMasterCache;
-    std::map<uint8, std::vector<WorldLocation>> allianceHubsPerLevelCache;
-    std::map<uint8, std::vector<WorldLocation>> hordeHubsPerLevelCache;
-    std::map<uint8, std::vector<BankerLocation>> bankerLocsPerLevelCache;
-    std::unordered_map<uint32, WorldLocation> bankerEntryToLocation;
-    std::map<uint8, std::vector<WorldLocation>> locsPerLevelCache;
-    std::unordered_map<uint32, std::vector<WorldLocation>> creatureSpawnsByTemplate;
+    struct DestinationCache
+    {
+        std::map<uint64, FlightMasterInfo> allianceFlightMasterCache;
+        std::map<uint64, FlightMasterInfo> hordeFlightMasterCache;
+        std::map<uint8, std::vector<WorldLocation>> allianceHubsPerLevelCache;
+        std::map<uint8, std::vector<WorldLocation>> hordeHubsPerLevelCache;
+        std::map<uint8, std::vector<BankerLocation>> bankerLocsPerLevelCache;
+        std::map<uint8, std::vector<WorldLocation>> locsPerLevelCache;
+        std::unordered_map<uint32, std::vector<WorldLocation>> creatureSpawnsByTemplate;
+    };
+    DestinationCache _destinations;
+    uint64 _destinationRevision = 0;
+    uint64 _questRevision = 0;
+    bool _spawnCachesInitialized = false;
     std::map<uint32, LevelBracket> zone2LevelBracket;
     // Quest-giver teleport index, built once at startup by PrepareQuestGiverTeleportIndex.
     // Keyed by (level -> team -> candidates) so the hot path is an O(1) bucket lookup.

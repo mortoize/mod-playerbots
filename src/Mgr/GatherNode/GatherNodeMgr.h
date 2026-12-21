@@ -18,17 +18,20 @@ class GameObject;
 class Map;
 class Player;
 class PlayerbotAI;
+struct GameObjectData;
 
 struct GatherNodeSpawn
 {
     ObjectGuid::LowType spawnId{0};
+    uint32 entry{0};
+    uint64 revision{0};
     WorldPosition pos{};
     uint32 skillId{0};  // SKILL_HERBALISM or SKILL_MINING
     uint32 reqSkillValue{0};
 };
 
 /// Index of gatherable gameobject spawns (herbs/veins) on continent maps,
-/// built once from sObjectMgr spawn data at world init. Immutable afterwards.
+/// Rebuilt by value in the stable world phase; returned node pointers last only for the current map phase.
 class GatherNodeMgr
 {
 public:
@@ -39,6 +42,9 @@ public:
     }
 
     void Load();
+    void Refresh();
+    void Clear();
+    uint64 GetRevision() const;
 
     // Cheap check for CheckRpgStatusAvailable: any node in the bot's current
     // zone harvestable with its current skills?
@@ -65,7 +71,21 @@ public:
                                               float radius);
 
 private:
+    friend class PlayerbotServiceCatalogTest;
     bool IsUsable(PlayerbotAI* botAI, Player* bot, GatherNodeSpawn const& node);
+    void LoadZoneHints();
+    uint32 ResolveZone(uint32 spawnId, GameObjectData const& data) const;
+    struct ZoneHint
+    {
+        uint32 MapId;
+        float X;
+        float Y;
+        float Z;
+        uint32 ZoneId;
+    };
+    std::unordered_map<uint32, ZoneHint> _zoneHints;
+    bool _zoneHintsLoaded = false;
+    uint64 _revision = 0;
 
     std::vector<GatherNodeSpawn> const* GetZoneNodes(uint32 mapId, uint32 zoneId) const;
 

@@ -83,7 +83,14 @@ class BgMastersValue : public SingleCalculatedValue<std::vector<CreatureData con
 public:
     BgMastersValue(PlayerbotAI* botAI) : SingleCalculatedValue<std::vector<CreatureData const*>>(botAI, "bg masters") {}
 
+    std::vector<CreatureData const*> Get() override;
+    std::vector<CreatureData const*> LazyGet() override;
+    std::vector<CreatureData const*>& RefGet() override;
     std::vector<CreatureData const*> Calculate() override;
+
+private:
+    void SyncSpawnRevision();
+    uint64 _spawnRevision = 0;
 };
 
 class BgMasterValue : public CDPairCalculatedValue, public Qualified
@@ -93,6 +100,13 @@ public:
 
     CreatureData const* Calculate() override;
     CreatureData const* NearestBm(bool allowDead = true);
+    CreatureData const* Get() override;
+    CreatureData const* LazyGet() override;
+    CreatureData const*& RefGet() override;
+
+private:
+    void SyncSpawnRevision();
+    uint64 _spawnRevision = 0;
 };
 
 class RpgBgTypeValue : public CalculatedValue<BattlegroundTypeId>

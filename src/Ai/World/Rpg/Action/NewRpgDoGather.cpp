@@ -50,6 +50,7 @@ void NewRpgDoGatherAction::AbandonNode(NewRpgInfo::DoGather& data, bool markVisi
     if (markVisited)
         data.visited.insert(data.nodeSpawnId);
     data.nodeSpawnId = 0;
+    data.nodeEntry = 0;
     data.lastReach = 0;
 }
 
@@ -60,6 +61,16 @@ bool NewRpgDoGatherAction::Execute(Event /*event*/)
     if (!dataPtr)
         return false;
     auto& data = *dataPtr;
+    uint64 const revision = sGatherNodeMgr.GetRevision();
+    if (data.catalogRevision != revision)
+    {
+        AbandonNode(data);
+        data.visited.clear();
+        data.lastSwitchedFrom = 0;
+        data.catalogRevision = revision;
+    }
+    if (!revision)
+        return false;
 
     // A dead bot can't interact with nodes: standing on them just burns the
     // timeout and wrongly writes live nodes into `visited`. Leave the state
@@ -126,6 +137,8 @@ bool NewRpgDoGatherAction::Execute(Event /*event*/)
                 ClearLootTargetForNode(data.nodeSpawnId);
                 data.lastSwitchedFrom = data.nodeSpawnId;
                 data.nodeSpawnId = live->spawnId;
+                data.nodeEntry = live->entry;
+                data.catalogRevision = live->revision;
                 data.nodePos = live->pos;
                 data.lastReach = 0;
                 return true;
@@ -150,6 +163,8 @@ bool NewRpgDoGatherAction::Execute(Event /*event*/)
             return true;
         }
         data.nodeSpawnId = node->spawnId;
+        data.nodeEntry = node->entry;
+        data.catalogRevision = node->revision;
         data.nodePos = node->pos;
         data.lastReach = 0;
         return true;
@@ -174,6 +189,12 @@ bool NewRpgDoGatherAction::Execute(Event /*event*/)
         return true;
     }
 
+    if (go->GetEntry() != data.nodeEntry)
+    {
+        AbandonNode(data);
+        return true;
+    }
+
     // A harvest cast is already underway - do nothing that could clobber
     // it (movement cancels the cast).
     if (bot->GetCurrentSpell(CURRENT_GENERIC_SPELL) || bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
@@ -190,6 +211,13 @@ bool NewRpgDoGatherAction::Execute(Event /*event*/)
     //   node in time; without the write-off the bot would re-select it
     //   forever.
     LootObject lootObj(bot, go->GetGUID());
+    if (lootObj.skillId &&
+        (!botAI->HasSkill(SkillType(lootObj.skillId)) || bot->GetSkillValue(lootObj.skillId) < lootObj.reqSkillValue))
+    {
+        AbandonNode(data, /*markVisited*/ true);
+        return true;
+    }
+
     bool timedOut = GetMSTimeDiffToNow(data.lastReach) > nodeStayTime;
     if (lootObj.IsEmpty() || timedOut)
     {

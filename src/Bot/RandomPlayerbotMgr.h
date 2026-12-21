@@ -181,6 +181,9 @@ public:
     ObjectGuid GetBattleMasterGUID(Player* bot, BattlegroundTypeId bgTypeId);
     CreatureData const* GetCreatureDataByEntry(uint32 entry);
     void LoadBattleMastersCache();
+    void ClearBattleMastersCache();
+    void RefreshBattleMastersCache();
+    uint64 GetBattleMasterCacheRevision() const;
     std::map<uint32, std::map<uint32, BattlegroundInfo>> BattlegroundData;
     std::map<uint32, std::map<uint32, std::map<TeamId, uint32>>> VisualBots;
     std::map<uint32, std::map<uint32, std::map<uint32, uint32>>> Supporters;
@@ -192,7 +195,7 @@ public:
 
     std::map<TeamId, std::map<BattlegroundTypeId, std::vector<uint32>>> getBattleMastersCache()
     {
-        return BattleMastersCache;
+        return GetBattleMasterCacheRevision() ? BattleMastersCache : decltype(BattleMastersCache){};
     }
 
     float getActivityMod() { return activityMod; }
@@ -293,7 +296,9 @@ private:
     // std::map<uint32, std::vector<WorldLocation>> rpgLocsCache;
     std::map<uint32, std::map<uint32, std::vector<WorldLocation>>> rpgLocsCacheLevel;
     std::map<TeamId, std::map<BattlegroundTypeId, std::vector<uint32>>> BattleMastersCache;
-    std::unordered_map<uint32, ObjectGuid::LowType> BattleMasterSpawnIds;
+    std::unordered_map<uint32, std::vector<uint32>> BattleMasterSpawnIds;
+    uint64 _battleMasterRevision = 0;
+    bool _battleMastersInitialized = false;
     std::unordered_map<uint32, BotEventCache> eventCache;
     std::unordered_set<uint32> currentBots;
     uint32 playersLevel;

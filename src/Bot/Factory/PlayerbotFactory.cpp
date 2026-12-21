@@ -5,8 +5,11 @@
  */
 
 #include "PlayerbotFactory.h"
-#include "SpellHistory.h"
-#include "PlayerbotsDatabase.h"
+
+#include <array>
+#include <unordered_set>
+#include <utility>
+
 #include "AccountMgr.h"
 #include "AiFactory.h"
 #include "AiObjectContext.h"
@@ -30,23 +33,20 @@
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotGuildMgr.h"
 #include "PlayerbotRepository.h"
+#include "PlayerbotSpawnCatalog.h"
 #include "PlayerbotSpellRepository.h"
 #include "Playerbots.h"
+#include "PlayerbotsDatabase.h"
 #include "QuestDef.h"
 #include "RandomItemMgr.h"
 #include "RandomPlayerbotFactory.h"
 #include "ReputationMgr.h"
 #include "SharedDefines.h"
-#include "StatsWeightCalculator.h"
+#include "SpellHistory.h"
 #include "SpellMgr.h"
+#include "StatsWeightCalculator.h"
 #include "Trainer.h"
 #include "World.h"
-#include <array>
-#include <unordered_set>
-#include <utility>
-
-#include <array>
-#include <utility>
 
 namespace
 {
@@ -159,25 +159,7 @@ constexpr uint32 SPELL_NETHER_PROTECTION = 30302;
 // Some creature_template rows are Blizzard developer leftovers or placeholders that carry the tameable
 // flag but have no spawn in the world - e.g. 5596 "Twain Test Prop", a wolf family beast wearing a
 // dragon whelp model. No player can ever tame those, so bots should not end up with them either.
-bool HasCreatureSpawnRow(uint32 entry)
-{
-    static std::unordered_set<uint32> const spawnedEntries = []  // built once, at first use
-    {
-        std::unordered_set<uint32> entries;
-        for (auto const& itr : sObjectMgr->GetAllCreatureData())
-        {
-            CreatureData const& data = itr.second;
-            entries.insert(data.id);
-            if (data.id2)
-                entries.insert(data.id2);
-            if (data.id3)
-                entries.insert(data.id3);
-        }
-        return entries;
-    }();
-
-    return spawnedEntries.find(entry) != spawnedEntries.end();
-}
+bool HasCreatureSpawnRow(uint32 entry) { return PlayerbotSpawnCatalog::HasCreatureEntry(entry); }
 }
 
 bool PlayerbotFactory::IsPrimaryTradeSkill(uint16 skillId)
@@ -1503,6 +1485,9 @@ void PlayerbotFactory::InitPet()
 
     if (!pet)
     {
+        if (!PlayerbotSpawnCatalog::IsReady())
+            return;
+
         if (bot->getClass() != CLASS_HUNTER || bot->GetLevel() < 10)
             return;
 

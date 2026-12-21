@@ -7,6 +7,8 @@
 #include "PvpValues.h"
 
 #include <algorithm>
+#include <limits>
+#include <unordered_set>
 
 #include "BattleGroundTactics.h"
 #include "BattlegroundEY.h"
@@ -393,8 +395,69 @@ Unit* FlagCarrierValue::Calculate()
     return carrier;
 }
 
+void BgMastersValue::SyncSpawnRevision()
+{
+    uint64 const revision = sRandomPlayerbotMgr.GetBattleMasterCacheRevision();
+    if (_spawnRevision != revision)
+    {
+        value = {};
+        Reset();
+        _spawnRevision = revision;
+    }
+}
+
+std::vector<CreatureData const*> BgMastersValue::Get()
+{
+    SyncSpawnRevision();
+    return SingleCalculatedValue<std::vector<CreatureData const*>>::Get();
+}
+
+std::vector<CreatureData const*> BgMastersValue::LazyGet()
+{
+    SyncSpawnRevision();
+    return SingleCalculatedValue<std::vector<CreatureData const*>>::LazyGet();
+}
+
+std::vector<CreatureData const*>& BgMastersValue::RefGet()
+{
+    SyncSpawnRevision();
+    return SingleCalculatedValue<std::vector<CreatureData const*>>::RefGet();
+}
+
+void BgMasterValue::SyncSpawnRevision()
+{
+    uint64 const revision = sRandomPlayerbotMgr.GetBattleMasterCacheRevision();
+    if (_spawnRevision != revision)
+    {
+        value = {};
+        Reset();
+        _spawnRevision = revision;
+    }
+}
+
+CreatureData const* BgMasterValue::Get()
+{
+    SyncSpawnRevision();
+    return CDPairCalculatedValue::Get();
+}
+
+CreatureData const* BgMasterValue::LazyGet()
+{
+    SyncSpawnRevision();
+    return CDPairCalculatedValue::LazyGet();
+}
+
+CreatureData const*& BgMasterValue::RefGet()
+{
+    SyncSpawnRevision();
+    return CDPairCalculatedValue::RefGet();
+}
+
 std::vector<CreatureData const*> BgMastersValue::Calculate()
 {
+    if (!sRandomPlayerbotMgr.GetBattleMasterCacheRevision())
+        return {};
+
     BattlegroundTypeId bgTypeId = (BattlegroundTypeId)stoi(qualifier);
 
     std::vector<uint32> entries;
@@ -408,12 +471,14 @@ std::vector<CreatureData const*> BgMastersValue::Calculate()
                    battleMastersCache[TEAM_HORDE][bgTypeId].end());
 
     std::vector<CreatureData const*> bmGuids;
+    std::unordered_set<uint32> seenSpawns;
 
     for (auto entry : entries)
     {
         for (auto creaturePair : WorldPosition().getCreaturesNear(0, entry))
         {
-            bmGuids.push_back(creaturePair);
+            if (seenSpawns.insert(creaturePair->spawnId).second)
+                bmGuids.push_back(creaturePair);
         }
     }
 
@@ -431,64 +496,67 @@ CreatureData const* BgMasterValue::Calculate()
 
 CreatureData const* BgMasterValue::NearestBm(bool allowDead)
 {
-    WorldPosition botPos(bot);
+    if (!sRandomPlayerbotMgr.GetBattleMasterCacheRevision())
+        return nullptr;
 
-    std::vector<CreatureData const*> bmPairs = AI_VALUE2(std::vector<CreatureData const*>, "bg masters", qualifier);
-
-    float rDist = 0.0f;
-    CreatureData const* rbmPair = nullptr;
-
-    for (auto& bmPair : bmPairs)
+    BattlegroundTypeId const type = BattlegroundTypeId(stoi(qualifier));
+    WorldPosition botPosition(bot);
+    auto const spawns = AI_VALUE2(std::vector<CreatureData const*>, "bg masters", qualifier);
+    CreatureData const* nearest = nullptr;
+    float nearestDistance = std::numeric_limits<float>::max();
+    for (CreatureData const* data : spawns)
     {
-        if (!bmPair)
+        if (!data)
             continue;
 
-        WorldPosition bmPos(bmPair->mapid, bmPair->posX, bmPair->posY, bmPair->posZ, bmPair->orientation);
-
-        float dist = botPos.distance(bmPos);  // This is the aproximate travel distance.
-
-        // Did we already find a closer unit that is not dead?
-        if (rbmPair && rDist <= dist)
+        WorldPosition position(data->mapid, data->posX, data->posY, data->posZ, data->orientation);
+        float const distance = botPosition.distance(position);
+        if (distance >= nearestDistance)
             continue;
 
-        CreatureTemplate const* bmTemplate = sObjectMgr->GetCreatureTemplate(bmPair->id);
-        if (!bmTemplate)
+        auto const* area = position.getArea();
+        if (!area || (area->team == 4 && bot->GetTeamId() == TEAM_ALLIANCE) ||
+            (area->team == 2 && bot->GetTeamId() == TEAM_HORDE))
             continue;
 
-        FactionTemplateEntry const* bmFactionEntry = sFactionTemplateStore.LookupEntry(bmTemplate->faction);
-
-        // Is the unit hostile?
-        if (Unit::GetFactionReactionTo(bot->GetFactionTemplateEntry(), bmFactionEntry) < REP_NEUTRAL)
-            continue;
-
-        AreaTableEntry const* area = bmPos.getArea();
-
-        if (!area)
-            continue;
-
-        // Is the area hostile?
-        if (area->team == 4 && bot->GetTeamId() == TEAM_ALLIANCE)
-            continue;
-        if (area->team == 2 && bot->GetTeamId() == TEAM_HORDE)
-            continue;
-
-        if (!allowDead)
+        bool eligible = false;
+        for (uint32 entry : sObjectMgr->GetSpawnEntryCandidates(SPAWN_TYPE_CREATURE, data->spawnId))
         {
-            Unit* unit = botAI->GetUnit(bmPair);
-
-            if (!unit)
+            auto const* creature = sObjectMgr->GetCreatureTemplate(entry);
+            auto const* faction = creature ? sFactionTemplateStore.LookupEntry(creature->faction) : nullptr;
+            if (!creature || !faction || !(creature->npcflag & UNIT_NPC_FLAG_BATTLEMASTER) ||
+                sBattlegroundMgr->GetBattleMasterBG(entry) != type ||
+                Unit::GetFactionReactionTo(bot->GetFactionTemplateEntry(), faction) < REP_NEUTRAL)
                 continue;
 
-            // Is the unit dead?
-            if (unit->getDeathState() == DeathState::Dead)
-                continue;
+            if (!allowDead)
+            {
+                if (data->mapid != bot->GetMapId())
+                    continue;
+
+                bool live = false;
+                auto const bounds = bot->GetMap()->GetCreatureBySpawnIdStore().equal_range(data->spawnId);
+                for (auto it = bounds.first; it != bounds.second; ++it)
+                    if (auto* object = it->second; object->IsAlive() && object->GetEntry() == entry &&
+                                                   object->HasNpcFlag(UNIT_NPC_FLAG_BATTLEMASTER) &&
+                                                   bot->GetReactionTo(object) >= REP_NEUTRAL)
+                    {
+                        live = true;
+                        break;
+                    }
+                if (!live)
+                    continue;
+            }
+            eligible = true;
+            break;
         }
+        if (!eligible)
+            continue;
 
-        rbmPair = bmPair;
-        rDist = dist;
+        nearest = data;
+        nearestDistance = distance;
     }
-
-    return rbmPair;
+    return nearest;
 }
 
 BattlegroundTypeId RpgBgTypeValue::Calculate()

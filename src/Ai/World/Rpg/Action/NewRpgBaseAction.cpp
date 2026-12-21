@@ -832,7 +832,7 @@ WorldPosition NewRpgBaseAction::SelectRandomCampPos(Player* bot)
     return dest;
 }
 
-bool NewRpgBaseAction::SelectRandomFlightTaxiNode(uint32& flightMasterEntry, WorldPosition& flightMasterPos, std::vector<uint32>& path)
+bool NewRpgBaseAction::SelectRandomFlightTaxiNode(TravelMgr::FlightMasterInfo& flightMaster, std::vector<uint32>& path)
 {
     TravelMgr::FlightMasterInfo const* info = sTravelMgr.GetNearestFlightMasterInfo(bot);
     if (!info)
@@ -842,11 +842,10 @@ bool NewRpgBaseAction::SelectRandomFlightTaxiNode(uint32& flightMasterEntry, Wor
     if (availablePaths.empty())
         return false;
 
-    flightMasterEntry = info->templateEntry;
-    flightMasterPos = info->pos;
+    flightMaster = *info;
     path = availablePaths[urand(0, availablePaths.size() - 1)];
     LOG_DEBUG("playerbots", "[New RPG] Bot {} select random flight taxi node from:{} (node {}) to:{} ({} available)",
-              bot->GetName(), flightMasterEntry, path[0], path[path.size() - 1], availablePaths.size());
+              bot->GetName(), flightMaster.templateEntry, path[0], path[path.size() - 1], availablePaths.size());
     return true;
 }
 
@@ -938,7 +937,7 @@ bool NewRpgBaseAction::RandomChangeStatus(std::vector<NewRpgStatus> candidateSta
                 Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
                 if (quest)
                 {
-                    botAI->rpgInfo.ChangeToDoQuest(questId, quest);
+                    botAI->rpgInfo.ChangeToDoQuest(questId);
                     return true;
                 }
             }
@@ -946,12 +945,11 @@ bool NewRpgBaseAction::RandomChangeStatus(std::vector<NewRpgStatus> candidateSta
         }
         case RPG_TRAVEL_FLIGHT:
         {
-            uint32 flightMasterEntry = 0;
-            WorldPosition flightMasterPos;
+            TravelMgr::FlightMasterInfo flightMaster{};
             std::vector<uint32> path;
-            if (SelectRandomFlightTaxiNode(flightMasterEntry, flightMasterPos, path))
+            if (SelectRandomFlightTaxiNode(flightMaster, path))
             {
-                botAI->rpgInfo.ChangeToTravelFlight(flightMasterEntry, flightMasterPos, path);
+                botAI->rpgInfo.ChangeToTravelFlight(flightMaster, path);
                 return true;
             }
             return false;
@@ -1045,10 +1043,9 @@ bool NewRpgBaseAction::CheckRpgStatusAvailable(NewRpgStatus status)
         }
         case RPG_TRAVEL_FLIGHT:
         {
-            uint32 flightMasterEntry = 0;
-            WorldPosition flightMasterPos;
+            TravelMgr::FlightMasterInfo flightMaster{};
             std::vector<uint32> path;
-            return SelectRandomFlightTaxiNode(flightMasterEntry, flightMasterPos, path);
+            return SelectRandomFlightTaxiNode(flightMaster, path);
         }
         case RPG_OUTDOOR_PVP:
         {

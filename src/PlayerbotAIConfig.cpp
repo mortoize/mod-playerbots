@@ -5,23 +5,26 @@
  */
 
 #include "PlayerbotAIConfig.h"
+
+#include <algorithm>
+#include <cctype>
+#include <iostream>
+#include <sstream>
+#include <utility>
+
 #include "BisListMgr.h"
 #include "Config.h"
 #include "NewRpgInfo.h"
 #include "PlayerbotDungeonRepository.h"
 #include "PlayerbotFactory.h"
 #include "PlayerbotGuildMgr.h"
+#include "PlayerbotSpawnCatalog.h"
 #include "Playerbots.h"
 #include "RandomItemMgr.h"
 #include "RandomPlayerbotFactory.h"
 #include "RandomPlayerbotMgr.h"
 #include "Talentspec.h"
 #include "TravelMgr.h"
-#include <algorithm>
-#include <cctype>
-#include <iostream>
-#include <sstream>
-#include <utility>
 
 template <class T>
 void LoadList(std::string const value, T& list)
@@ -78,7 +81,7 @@ static void ParseLevelMgrExcludeNames(std::string const& csv, std::vector<std::s
     }
 }
 
-bool PlayerbotAIConfig::Initialize()
+bool PlayerbotAIConfig::Initialize(bool startup)
 {
     LOG_INFO("server.loading", "Initializing mod-playerbots, based on AI Playerbots by ike3 and the original Playerbots by blueboy");
 
@@ -88,6 +91,8 @@ bool PlayerbotAIConfig::Initialize()
         LOG_INFO("server.loading", "Playerbots Module is disabled in playerbots.conf");
         return false;
     }
+
+    PlayerbotSpawnCatalog::Refresh();
 
     GlobalCoolDown = sConfigMgr->GetOption<int32>("Playerbots.GlobalCooldown", 500);
     MaxWaitForMove = sConfigMgr->GetOption<int32>("Playerbots.MaxWaitForMove", 5000);
@@ -787,15 +792,16 @@ bool PlayerbotAIConfig::Initialize()
 
     SelfBotLevel = sConfigMgr->GetOption<int32>("Playerbots.SelfBotLevel", 1);
 
-    RandomPlayerbotFactory::LoadLocalizedNameColumns();
-    RandomPlayerbotFactory::CreateRandomBots();
-    if (World::IsStopped())
+    if (startup)
     {
-        return true;
-    }
+        RandomPlayerbotFactory::LoadLocalizedNameColumns();
+        RandomPlayerbotFactory::CreateRandomBots();
+        if (World::IsStopped())
+            return true;
 
-    // Assign account types after accounts are created
-    sRandomPlayerbotMgr.AssignAccountTypes();
+        // Assign account types after accounts are created, before admission opens.
+        sRandomPlayerbotMgr.AssignAccountTypes();
+    }
 
     if (sPlayerbotAIConfig.Enabled)
     {

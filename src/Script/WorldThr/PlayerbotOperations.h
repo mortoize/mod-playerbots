@@ -8,6 +8,7 @@
 #define PLAYERBOTS_PLAYERBOTOPERATIONS_H
 
 #include "ArenaTeamMgr.h"
+#include "Chat.h"
 #include "Group.h"
 #include "GroupMgr.h"
 #include "GuildMgr.h"
@@ -686,6 +687,47 @@ private:
     ObjectGuid m_botGuid;
     ObjectGuid m_petitionItemGuid;
     EmblemInfo m_emblem;
+};
+
+// A full config reload rebuilds shared indexes and queries repositories; execute after map updates join.
+class PlayerbotConfigReloadOperation : public PlayerbotOperation
+{
+public:
+    PlayerbotConfigReloadOperation(ObjectGuid controller, uint32 account, uint64 sessionEpoch)
+        : _controller(controller), _account(account), _sessionEpoch(sessionEpoch)
+    {
+    }
+
+    bool HandlesOwnAccess() const override { return true; }
+    std::string GetName() const override { return "PlayerbotConfigReload"; }
+    bool IsValid() const override { return Resolve() != nullptr; }
+
+    bool Execute() override
+    {
+        if (!Resolve())
+            return false;
+
+        sPlayerbotAIConfig.Initialize();
+        if (Player* controller = Resolve())
+            ChatHandler(controller->GetSession()).SendSysMessage("Config reloaded.");
+
+        return true;
+    }
+
+private:
+    Player* Resolve() const
+    {
+        Player* player = ObjectAccessor::FindConnectedPlayer(_controller);
+        if (!player || !player->GetSession() || !player->CanBeGameMaster())
+            return nullptr;
+
+        WorldSession* session = player->GetSession();
+        return session->GetAccountId() == _account && session->GetSessionEpoch() == _sessionEpoch ? player : nullptr;
+    }
+
+    ObjectGuid _controller;
+    uint32 _account;
+    uint64 _sessionEpoch;
 };
 
 #endif

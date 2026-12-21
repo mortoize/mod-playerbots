@@ -49,6 +49,7 @@
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotGuildMgr.h"
 #include "PlayerbotMgr.h"
+#include "PlayerbotSpawnCatalog.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "PositionValue.h"
@@ -1684,6 +1685,9 @@ void PlayerbotAI::DoNextAction(bool min)
         return;
     }
 
+    if (!bot->IsInFlight())
+        rpgInfo.InvalidateSpawnTargets(PlayerbotSpawnCatalog::GetRevision());
+
     // Change engine if just died
     bool isBotAlive = bot->IsAlive();
     if (currentEngine != engines[BOT_STATE_DEAD] && !isBotAlive)
@@ -2903,14 +2907,7 @@ Player* PlayerbotAI::GetPlayer(ObjectGuid guid)
 
 uint32 GetCreatureIdForCreatureTemplateId(uint32 creatureTemplateId)
 {
-    // Map-thread safe: resolve from memory, never the world DB.
-    for (auto const& [spawnId, creatureData] : sObjectMgr->GetAllCreatureData())
-    {
-        if (creatureData.id == creatureTemplateId)
-            return spawnId;
-    }
-
-    return 0;
+    return PlayerbotSpawnCatalog::FirstCreatureSpawnId(creatureTemplateId);
 }
 
 Unit* PlayerbotAI::GetUnit(CreatureData const* creatureData)

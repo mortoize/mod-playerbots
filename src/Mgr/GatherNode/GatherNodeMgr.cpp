@@ -12,6 +12,7 @@
 #include "DatabaseEnv.h"
 #include "GameObject.h"
 #include "Log.h"
+#include "LootMgr.h"
 #include "Map.h"
 #include "MapMgr.h"
 #include "Object.h"
@@ -56,73 +57,106 @@ bool GetGatherSkillFromTemplate(GameObjectTemplate const* goInfo, uint32& skillI
 }
 }
 
+void GatherNodeMgr::LoadZoneHints()
+{
+    if (_zoneHintsLoaded)
+        return;
+
+    _zoneHintsLoaded = true;
+    if (QueryResult rows = WorldDatabase.Query("SELECT guid, zoneId FROM gameobject WHERE zoneId <> 0"))
+        do
+        {
+            uint32 const spawnId = rows->Fetch()[0].Get<uint32>();
+            if (auto const* data = sObjectMgr->GetGameObjectData(spawnId))
+                _zoneHints.emplace(
+                    spawnId, ZoneHint{data->mapid, data->posX, data->posY, data->posZ, rows->Fetch()[1].Get<uint32>()});
+        } while (rows->NextRow());
+}
+
+uint32 GatherNodeMgr::ResolveZone(uint32 spawnId, GameObjectData const& data) const
+{
+    auto hint = _zoneHints.find(spawnId);
+    if (hint != _zoneHints.end() && hint->second.MapId == data.mapid && hint->second.X == data.posX &&
+        hint->second.Y == data.posY && hint->second.Z == data.posZ)
+        return hint->second.ZoneId;
+
+    return sMapMgr->GetZoneId(PHASEMASK_NORMAL, data.mapid, data.posX, data.posY, data.posZ);
+}
+
+uint64 GatherNodeMgr::GetRevision() const { return _revision == sObjectMgr->GetSpawnDataRevision() ? _revision : 0; }
+
+void GatherNodeMgr::Refresh()
+{
+    if (!GetRevision())
+        Load();
+}
+
+void GatherNodeMgr::Clear()
+{
+    _nodes.clear();
+    _revision = 0;
+}
+
 void GatherNodeMgr::Load()
 {
-    uint32 oldMSTime = getMSTime();
+    uint32 const started = getMSTime();
+    uint64 const revision = sObjectMgr->GetSpawnDataRevision();
+    decltype(_nodes) next;
     uint32 count = 0;
+    LoadZoneHints();
 
-    // Loot ids with at least one freely lootable row. Quest-gated
-    // "gathering" chests (Cactus Apple, Serpentbloom, ...) carry a
-    // herbalism/mining lock but ALL their loot rows are QuestRequired, so
-    // bots without the quest can't harvest them - and they never despawn,
-    // which makes them permanent live-node bait. Note that filtering on
-    // gameobject_questitem instead would be wrong: standard herbs carry a
-    // conditional quest item (Root Sample) on top of their normal loot.
-    std::unordered_set<uint32> openLootIds;
-    if (QueryResult result =
-            WorldDatabase.Query("SELECT DISTINCT Entry FROM gameobject_loot_template WHERE QuestRequired = 0"))
+    for (auto const& [spawnId, data] : sObjectMgr->GetAllGOData())
     {
-        do
+        MapEntry const* map = sMapStore.LookupEntry(data.mapid);
+        if (!map || !map->IsContinent())
+            continue;
+
+        uint32 zone = 0;
+        for (uint32 entry : sObjectMgr->GetSpawnEntryCandidates(SPAWN_TYPE_GAMEOBJECT, spawnId))
         {
-            openLootIds.insert((*result)[0].Get<uint32>());
-        } while (result->NextRow());
+            auto const* object = sObjectMgr->GetGameObjectTemplate(entry);
+            uint32 skill = 0;
+            uint32 requirement = 0;
+            if (!GetGatherSkillFromTemplate(object, skill, requirement))
+                continue;
+
+            // Preserve the quest-only chest exclusion, using the same rows already validated by the core loader.
+            auto const* loot = LootTemplates_Gameobject.GetLootFor(object->GetLootId());
+            bool openLoot = false;
+            if (loot)
+                loot->ForEachEntry([&openLoot](LootStoreItem const& item) { openLoot |= !item.needs_quest; });
+            if (!openLoot)
+                continue;
+
+            if (!zone)
+                zone = ResolveZone(spawnId, data);
+
+            GatherNodeSpawn node;
+            node.spawnId = spawnId;
+            node.entry = entry;
+            node.revision = revision;
+            node.pos = WorldPosition(data.mapid, data.posX, data.posY, data.posZ);
+            node.skillId = skill;
+            node.reqSkillValue = requirement;
+            next[data.mapid][zone].push_back(std::move(node));
+            ++count;
+        }
     }
 
-    std::unordered_map<ObjectGuid::LowType, uint32> dbZoneIds;
-    if (QueryResult result = WorldDatabase.Query("SELECT guid, zoneId FROM gameobject WHERE zoneId <> 0"))
-    {
-        do
-        {
-            dbZoneIds[(*result)[0].Get<uint32>()] = (*result)[1].Get<uint32>();
-        } while (result->NextRow());
-    }
+    if (revision != sObjectMgr->GetSpawnDataRevision())
+        return;
 
-    for (auto const& [spawnId, goData] : sObjectMgr->GetAllGOData())
-    {
-        // Instances are excluded: the state targets outdoor zone roaming.
-        MapEntry const* mapEntry = sMapStore.LookupEntry(goData.mapid);
-        if (!mapEntry || !mapEntry->IsContinent())
-            continue;
-
-        GameObjectTemplate const* goInfo = sObjectMgr->GetGameObjectTemplate(goData.id);
-
-        uint32 skillId = 0;
-        uint32 reqSkillValue = 0;
-        if (!GetGatherSkillFromTemplate(goInfo, skillId, reqSkillValue))
-            continue;
-
-        if (!openLootIds.contains(goInfo->GetLootId()))
-            continue;
-
-        GatherNodeSpawn node;
-        node.spawnId = spawnId;
-        node.pos = WorldPosition(goData.mapid, goData.posX, goData.posY, goData.posZ);
-        node.skillId = skillId;
-        node.reqSkillValue = reqSkillValue;
-        auto zoneItr = dbZoneIds.find(spawnId);
-        uint32 zoneId = zoneItr != dbZoneIds.end()
-                            ? zoneItr->second
-                            : sMapMgr->GetZoneId(PHASEMASK_NORMAL, goData.mapid, goData.posX, goData.posY, goData.posZ);
-        _nodes[goData.mapid][zoneId].push_back(std::move(node));
-        ++count;
-    }
-
-    LOG_INFO("playerbots", ">> Loaded {} gather node spawns in {} ms", count, GetMSTimeDiffToNow(oldMSTime));
+    _nodes.swap(next);
+    _revision = revision;
+    LOG_INFO("playerbots", ">> Loaded {} gather node variants in {} ms", count, GetMSTimeDiffToNow(started));
 }
 
 bool GatherNodeMgr::IsUsable(PlayerbotAI* botAI, Player* bot, GatherNodeSpawn const& node)
 {
-    if (!botAI->HasSkill(SkillType(node.skillId)))
+    if (!GetRevision() || node.revision != _revision || !botAI->HasSkill(SkillType(node.skillId)))
+        return false;
+
+    if (GameObject* live = FindLiveNode(bot->GetMap(), node.spawnId); live && live->GetEntry() != node.entry)
         return false;
 
     return bot->GetSkillValue(node.skillId) >= node.reqSkillValue;
@@ -130,6 +164,9 @@ bool GatherNodeMgr::IsUsable(PlayerbotAI* botAI, Player* bot, GatherNodeSpawn co
 
 std::vector<GatherNodeSpawn> const* GatherNodeMgr::GetZoneNodes(uint32 mapId, uint32 zoneId) const
 {
+    if (!GetRevision())
+        return nullptr;
+
     auto mapItr = _nodes.find(mapId);
     if (mapItr == _nodes.end())
         return nullptr;
@@ -216,6 +253,9 @@ GatherNodeSpawn const* GatherNodeMgr::GetNearestLiveNode(Player* bot,
                                                          std::unordered_set<ObjectGuid::LowType> const& visited,
                                                          float radius)
 {
+    if (!GetRevision())
+        return nullptr;
+
     auto mapItr = _nodes.find(bot->GetMapId());
     if (mapItr == _nodes.end())
         return nullptr;

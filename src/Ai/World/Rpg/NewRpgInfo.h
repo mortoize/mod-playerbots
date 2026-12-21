@@ -52,7 +52,6 @@ struct NewRpgInfo
     // RPG_DO_QUEST
     struct DoQuest
     {
-        Quest const* quest{nullptr};
         uint32 questId{0};
         int32 objectiveIdx{0};
         WorldPosition pos{};
@@ -61,8 +60,7 @@ struct NewRpgInfo
     // RPG_TRAVEL_FLIGHT
     struct TravelFlight
     {
-        uint32 flightMasterEntry{0};
-        WorldPosition flightMasterPos{};
+        TravelMgr::FlightMasterInfo flightMaster{};
         std::vector<uint32> path;
         bool inFlight{false};
     };
@@ -80,6 +78,8 @@ struct NewRpgInfo
     struct DoGather
     {
         ObjectGuid::LowType nodeSpawnId{0};
+        uint32 nodeEntry{0};
+        uint64 catalogRevision{0};
         WorldPosition nodePos{};
         std::unordered_set<ObjectGuid::LowType> visited;
         uint32 lastReach{0};
@@ -89,6 +89,9 @@ struct NewRpgInfo
     struct Idle
     {
     };
+
+    uint64 catalogRevision{0};
+    void InvalidateSpawnTargets(uint64 revision);
 
     uint32 startT{0};  // start timestamp of the current status
 
@@ -127,8 +130,8 @@ struct NewRpgInfo
     void ChangeToGoCamp(WorldPosition pos);
     void ChangeToWanderNpc();
     void ChangeToWanderRandom();
-    void ChangeToDoQuest(uint32 questId, Quest const* quest);
-    void ChangeToTravelFlight(uint32 flightMasterEntry, WorldPosition flightMasterPos, std::vector<uint32> path);
+    void ChangeToDoQuest(uint32 questId);
+    void ChangeToTravelFlight(TravelMgr::FlightMasterInfo flightMaster, std::vector<uint32> path);
     void ChangeToOutdoorPvp(ObjectGuid::LowType capturePointSpawnId = 0);
     void ChangeToDoGather();
     void ChangeToRest();

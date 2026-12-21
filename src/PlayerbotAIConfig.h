@@ -96,7 +96,8 @@ public:
         return instance;
     }
 
-    bool Initialize();
+    // World thread only. Only the pre-world startup hook may run account/character bootstrap.
+    bool Initialize(bool startup = false);
     void LoadRandomBotLevelConfig();
     bool IsInRandomAccountList(uint32 id);
     bool IsInRandomQuestItemList(uint32 id);

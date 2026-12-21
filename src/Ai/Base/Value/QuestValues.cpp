@@ -62,20 +62,13 @@ void FindQuestObjectData::GetObjectiveEntries()
     relationMap = GAI_VALUE(entryQuestRelationMap, "entry quest relation");
 }
 
-// Every entry a spawn point can hold: the base from `creature`, plus up to two
-// `creature_multispawn` alternates rolled between on respawn. 0 = no alternate.
-static std::array<uint32, 3> SpawnEntries(CreatureData const& creData)
-{
-    return { creData.id, creData.id2, creData.id3 };
-}
-
 // Data worker. Checks for a specific creature what quest they are needed for and puts them in the proper place in the
 // quest map.
 void FindQuestObjectData::operator()(CreatureData const& creData)
 {
     // The GuidPosition keeps the spawn's base entry, which can disagree with the alternate it
     // is filed under. It resolves by spawnId, and consumers read the map key.
-    for (uint32 entry : SpawnEntries(creData))
+    for (uint32 entry : sObjectMgr->GetSpawnEntryCandidates(SPAWN_TYPE_CREATURE, creData.spawnId))
     {
         if (!entry)
             continue;
@@ -97,13 +90,15 @@ void FindQuestObjectData::operator()(CreatureData const& creData)
 // place in the quest map.
 void FindQuestObjectData::operator()(GameObjectData const& goData)
 {
-    int32 entry = goData.id * -1;
-
-    for (auto& relation : relationMap[entry])
+    for (uint32 candidate : sObjectMgr->GetSpawnEntryCandidates(SPAWN_TYPE_GAMEOBJECT, goData.spawnId))
     {
-        uint32 questId = relation.first;
-        uint32 flag = relation.second;
-        data[questId][flag][entry].push_back(GuidPosition(goData));
+        int32 const entry = -int32(candidate);
+        auto relations = relationMap.find(entry);
+        if (relations == relationMap.end())
+            continue;
+
+        for (auto const& relation : relations->second)
+            data[relation.first][relation.second][entry].push_back(GuidPosition(goData));
     }
 }
 
