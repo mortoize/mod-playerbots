@@ -1,0 +1,1375 @@
+{
+  "schema_version": 1,
+  "origin": {
+    "repository": "mortoize/RaidCooldowns-WOTLK",
+    "commit": "2de055fd5ff716414fc0077fc9bbc5dc804c6906",
+    "paths": [
+      "Source/Mortoizes_RaidCooldowns/Abilities.lua",
+      "Source/Mortoizes_RaidCooldowns/TankDefense.lua"
+    ],
+    "license": "MIT",
+    "copyright": "Copyright (c) 2026 KAISER, Laszlo (Mortoize)",
+    "notice": "docs/credits/RaidCooldowns-MIT.txt",
+    "adaptation": "Spell-family identity data; native SpellInfo and SpellHistory determine actual behavior."
+  },
+  "abilities": [
+    {
+      "family": "HOH",
+      "cpp_name": "HymnOfHope",
+      "canonical_spell": 64901,
+      "spell_ids": [
+        64901
+      ],
+      "mode": "Channel",
+      "mana": true,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Channel lifetime and actual recipient aura/pulses; partial/Unknown gain separate; interrupt only owned channel",
+      "target_policy": "Caster channel, actual eligible raid mana recipients not guaranteed named healer",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        64904
+      ],
+      "learn_spell_ids": [
+        64901
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": [
+        64904
+      ],
+      "native_effect_references": [
+        "https://wotlk.evowow.com/?spell=64901",
+        "https://wotlk.evowow.com/?spell=64904"
+      ]
+    },
+    {
+      "family": "SF",
+      "cpp_name": "Shadowfiend",
+      "canonical_spell": 34433,
+      "spell_ids": [
+        34433
+      ],
+      "mode": "Pet",
+      "mana": true,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Summon owner+pet activity, actual resource observations; park/despawn only normal policy",
+      "target_policy": "Self mana via pet attacking assigned current encounter enemy",
+      "source": "MRC.Abilities",
+      "aura_ids": [],
+      "learn_spell_ids": [
+        34433
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "PLEA",
+      "cpp_name": "DivinePlea",
+      "canonical_spell": 54428,
+      "spell_ids": [
+        54428
+      ],
+      "mode": "SelfAura",
+      "mana": true,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Aura with observed mana/cover state; no fabricated mana success or cooldown refund",
+      "target_policy": "Self, especially healer with explicit healcover",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        54428
+      ],
+      "learn_spell_ids": [
+        54428
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "TORRENT",
+      "cpp_name": "ArcaneTorrent",
+      "canonical_spell": 28730,
+      "spell_ids": [
+        28730
+      ],
+      "mode": "Area",
+      "mana": true,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Cast/real resource observation; interrupt evidence separate",
+      "target_policy": "Self mana and eligible nearby interrupt victims",
+      "source": "MRC.Abilities",
+      "aura_ids": [],
+      "learn_spell_ids": [
+        28730
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "HW",
+      "cpp_name": "HolyWrath",
+      "canonical_spell": 48817,
+      "spell_ids": [
+        2812,
+        10318,
+        27139,
+        48816,
+        48817
+      ],
+      "mode": "Area",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Actual damage/aura where applicable, no success for immune targets",
+      "target_policy": "Hostile native undead/demon target set, stun assignment",
+      "source": "MRC.Abilities",
+      "aura_ids": [],
+      "learn_spell_ids": [
+        2812,
+        10318,
+        27139,
+        48816,
+        48817
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "REBIRTH",
+      "cpp_name": "Rebirth",
+      "canonical_spell": 48477,
+      "spell_ids": [
+        20484,
+        20739,
+        20742,
+        20747,
+        20748,
+        26994,
+        48477
+      ],
+      "mode": "Resurrection",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Offer vs acceptance vs resurrected alive separate; cancelled corpse/left-map task invalid",
+      "target_policy": "Explicit dead friendly player, role-prioritized",
+      "source": "MRC.Abilities",
+      "aura_ids": [],
+      "learn_spell_ids": [
+        20484,
+        20739,
+        20742,
+        20747,
+        20748,
+        26994,
+        48477
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "SOULSTONE",
+      "cpp_name": "Soulstone",
+      "canonical_spell": 47884,
+      "spell_ids": [
+        20707,
+        20762,
+        20763,
+        20764,
+        20765,
+        27239,
+        47883
+      ],
+      "mode": "Item",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Item creation/application/aura and real resurrection separate; no grantItem or prep interpreted as rez",
+      "target_policy": "Preassigned player for pre-res application, later self-res decision",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        20707,
+        20762,
+        20763,
+        20764,
+        20765,
+        27239,
+        47883
+      ],
+      "learn_spell_ids": [
+        693,
+        20752,
+        20755,
+        20756,
+        20757,
+        27238,
+        47884
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "ANKH",
+      "cpp_name": "Reincarnation",
+      "canonical_spell": 20608,
+      "spell_ids": [
+        20608,
+        21169
+      ],
+      "mode": "SelfResurrection",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Actually alive at legal location; preserve native health/mana after res",
+      "target_policy": "Own dead shaman at safe recovery point",
+      "source": "MRC.Abilities",
+      "aura_ids": [],
+      "learn_spell_ids": [
+        20608,
+        21169
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "MOB",
+      "cpp_name": "MarkOfBlood",
+      "canonical_spell": 49005,
+      "spell_ids": [
+        49005
+      ],
+      "mode": "EnemyAura",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Actual enemy aura/charges and eligible effects; not logged as tankCD equivalence",
+      "target_policy": "Hostile valid current enemy, damage-triggered healing utility",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        49005
+      ],
+      "learn_spell_ids": [
+        49005
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "COMMANDSHOUT",
+      "cpp_name": "CommandingShout",
+      "canonical_spell": 47440,
+      "spell_ids": [
+        469,
+        47439,
+        47440
+      ],
+      "mode": "Area",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Actual recipient aura/coverage; don't remove stronger human buff",
+      "target_policy": "Assigned raid/party buff coverage",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        469,
+        47439,
+        47440
+      ],
+      "learn_spell_ids": [
+        469,
+        47439,
+        47440
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "HYST",
+      "cpp_name": "Hysteria",
+      "canonical_spell": 49016,
+      "spell_ids": [
+        49016
+      ],
+      "mode": "FriendlyAura",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Correct target aura and lifetime; health-cost safety monitored",
+      "target_policy": "Eligible physical DPS explicit GUID including self if chosen",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        49016
+      ],
+      "learn_spell_ids": [
+        49016
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "MD",
+      "cpp_name": "Misdirection",
+      "canonical_spell": 34477,
+      "spell_ids": [
+        34477
+      ],
+      "mode": "ThreatTransfer",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Prep aura, activated35079proc, actual attack/threat sample where observable; proc timeout not replayed as free CD",
+      "target_policy": "Explicit boss/add tank GUID for a permitted pull/active target",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        35079
+      ],
+      "learn_spell_ids": [
+        34477
+      ],
+      "proc_aura_ids": [
+        35079
+      ],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "TOT",
+      "cpp_name": "TricksOfTheTrade",
+      "canonical_spell": 57934,
+      "spell_ids": [
+        57934
+      ],
+      "mode": "ThreatTransfer",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Prep/proc and57933recipient effect separately; original target stable through activation",
+      "target_policy": "OpenerTank or explicit later DamageBoost GUID",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        57933
+      ],
+      "learn_spell_ids": [
+        57934
+      ],
+      "proc_aura_ids": [
+        59628
+      ],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "MANASPRING",
+      "cpp_name": "ManaSpring",
+      "canonical_spell": 58774,
+      "spell_ids": [
+        5675,
+        10495,
+        10496,
+        10497,
+        25570,
+        58771,
+        58773,
+        58774
+      ],
+      "mode": "Totem",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Totem owner/location and covered aura; restore only owned displaced default if still current",
+      "target_policy": "Actual eligible subgroup near totem",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        58777
+      ],
+      "learn_spell_ids": [
+        5675,
+        10495,
+        10496,
+        10497,
+        25570,
+        58771,
+        58773,
+        58774
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "BATTLESHOUT",
+      "cpp_name": "BattleShout",
+      "canonical_spell": 47436,
+      "spell_ids": [
+        6673,
+        5242,
+        6192,
+        11549,
+        11550,
+        11551,
+        25289,
+        2048,
+        47436
+      ],
+      "mode": "Area",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Actual recipient buff rank and coverage, no weaker overwrite",
+      "target_policy": "Assigned eligible physical buff coverage",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        47436
+      ],
+      "learn_spell_ids": [
+        6673,
+        5242,
+        6192,
+        11549,
+        11550,
+        11551,
+        25289,
+        2048,
+        47436
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "FW",
+      "cpp_name": "FearWard",
+      "canonical_spell": 6346,
+      "spell_ids": [
+        6346
+      ],
+      "mode": "FriendlyAura",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Correct target aura and fear-consumption/removal evidence",
+      "target_policy": "Assigned valid friendly GUID; MRC self-only recommendation not native targeting limit",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        6346
+      ],
+      "learn_spell_ids": [
+        6346
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "TREMOR",
+      "cpp_name": "Tremor",
+      "canonical_spell": 8143,
+      "spell_ids": [
+        8143
+      ],
+      "mode": "Totem",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Totem+range/recipient effect state; restore owned earth default only with current plan",
+      "target_policy": "Actual subgroup fear/charm/sleep eligible recipients",
+      "source": "MRC.Abilities",
+      "aura_ids": [],
+      "learn_spell_ids": [
+        8143
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "ES",
+      "cpp_name": "EarthShield",
+      "canonical_spell": 49284,
+      "spell_ids": [
+        974,
+        32593,
+        32594,
+        49283,
+        49284
+      ],
+      "mode": "FriendlyAura",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Target aura caster GUID/charges and tank assignment; do not strip other caster shield",
+      "target_policy": "Assigned live tank GUID, owner/charges maintained",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        974,
+        32593,
+        32594,
+        49283,
+        49284
+      ],
+      "learn_spell_ids": [
+        974,
+        32593,
+        32594,
+        49283,
+        49284
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "INN",
+      "cpp_name": "Innervate",
+      "canonical_spell": 29166,
+      "spell_ids": [
+        29166
+      ],
+      "mode": "FriendlyAura",
+      "mana": true,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Correct caster/target aura and eligible resource observation; no silent target change",
+      "target_policy": "Exact assigned mana-user GUID or explicit self",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        29166
+      ],
+      "learn_spell_ids": [
+        29166
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "MT",
+      "cpp_name": "ManaTide",
+      "canonical_spell": 16190,
+      "spell_ids": [
+        16190
+      ],
+      "mode": "Totem",
+      "mana": true,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Summon owner+native pulse coverage, gain attribution can beUnknown; cast alone not effective coverage",
+      "target_policy": "Caster subgroup mana circle, not arbitrary targeted raid healer",
+      "source": "MRC.Abilities",
+      "aura_ids": [],
+      "learn_spell_ids": [
+        16190
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": [
+        39609
+      ],
+      "evidence_source": "paired core src/server/scripts/Spells/spell_shaman.cpp:spell_sha_mana_tide_totem"
+    },
+    {
+      "family": "LOH",
+      "cpp_name": "LayOnHands",
+      "canonical_spell": 48788,
+      "spell_ids": [
+        633,
+        2800,
+        10310,
+        27154,
+        48788
+      ],
+      "mode": "InstantHeal",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Native effective heal/resource observation as available, no generic aura success; consume same resource across modes",
+      "target_policy": "Explicit emergency/assigned heal target; mana secondary mode only native supports",
+      "source": "MRC.Abilities",
+      "aura_ids": [],
+      "learn_spell_ids": [
+        633,
+        2800,
+        10310,
+        27154,
+        48788
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "DISP",
+      "cpp_name": "Dispersion",
+      "canonical_spell": 47585,
+      "spell_ids": [
+        47585
+      ],
+      "mode": "SelfAura",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Self aura/time/actual resource observations, no label as raid defensive",
+      "target_policy": "Self shadow-priest mitigation/mana",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        47585
+      ],
+      "learn_spell_ids": [
+        47585
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "AM",
+      "cpp_name": "AuraMastery",
+      "canonical_spell": 31821,
+      "spell_ids": [
+        31821
+      ],
+      "mode": "SelfAura",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "AM aura plus required resistance/other aura coverage during danger; AM alone incomplete",
+      "target_policy": "Caster current compatible aura and eligible recipients",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        31821
+      ],
+      "learn_spell_ids": [
+        31821
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "DG",
+      "cpp_name": "DivineGuardian",
+      "canonical_spell": 64205,
+      "spell_ids": [
+        64205
+      ],
+      "mode": "SelfAura",
+      "mana": false,
+      "personal": false,
+      "required_talent": 53530,
+      "evidence": "70940coverage+window;64205redirect removal separate, never cancel70940as cleanup",
+      "target_policy": "Raid defensive coverage where actual DG talent2/2 applies",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        70940
+      ],
+      "learn_spell_ids": [
+        64205
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "DSAC",
+      "cpp_name": "DivineSacrifice",
+      "canonical_spell": 64205,
+      "spell_ids": [
+        64205
+      ],
+      "mode": "SelfAura",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "64205and actual eligible recipients, redirect lifetime and cancel evidence; no fakeDGsuccess without talent",
+      "target_policy": "Actual native party damage redirect coverage",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        64205
+      ],
+      "learn_spell_ids": [
+        64205
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "HOF",
+      "cpp_name": "HandOfFreedom",
+      "canonical_spell": 1044,
+      "spell_ids": [
+        1044
+      ],
+      "mode": "FriendlyAura",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Target aura and matching snare/root state; not generic damage reduction",
+      "target_policy": "Exact snared/rooted eligible friend or anticipated assigned mechanic",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        1044
+      ],
+      "learn_spell_ids": [
+        1044
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "HOP",
+      "cpp_name": "HandOfProtection",
+      "canonical_spell": 10278,
+      "spell_ids": [
+        1022,
+        5599,
+        10278
+      ],
+      "mode": "FriendlyAura",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Actual target immunity/aura/removal; native target restrictions, no cancelling human-owned aura",
+      "target_policy": "Physical danger/bleed rescue, target must not need physical threat immediately",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        1022,
+        5599,
+        10278
+      ],
+      "learn_spell_ids": [
+        1022,
+        5599,
+        10278
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "HOSAC",
+      "cpp_name": "HandOfSacrifice",
+      "canonical_spell": 6940,
+      "spell_ids": [
+        6940
+      ],
+      "mode": "FriendlyAura",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Target aura and duration, caster survival; cancel only owned when redirect unsafe",
+      "target_policy": "Explicit tank/other endangered friend GUID",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        6940
+      ],
+      "learn_spell_ids": [
+        6940
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "PS",
+      "cpp_name": "PainSuppression",
+      "canonical_spell": 33206,
+      "spell_ids": [
+        33206
+      ],
+      "mode": "FriendlyAura",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Target33206aura+window, not cast return bool",
+      "target_policy": "Assigned endangered target incl tank, actual native eligibility",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        33206
+      ],
+      "learn_spell_ids": [
+        33206
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "GS",
+      "cpp_name": "GuardianSpirit",
+      "canonical_spell": 47788,
+      "spell_ids": [
+        47788
+      ],
+      "mode": "FriendlyAura",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "47788aura and proc/removal reason when observable; actualSpellHistory drives nextCD",
+      "target_policy": "Assigned tank/player or permitted friendly NPC Valithria",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        47788
+      ],
+      "learn_spell_ids": [
+        47788
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "HERO",
+      "cpp_name": "Heroism",
+      "canonical_spell": 32182,
+      "spell_ids": [
+        32182,
+        2825
+      ],
+      "mode": "Area",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Actual buff+lockout on eligible target set; cooldown cannot be reset by raid recomposition",
+      "target_policy": "All eligible friendly recipients in actual native range",
+      "source": "MRC.Abilities",
+      "aura_ids": [
+        32182,
+        2825
+      ],
+      "learn_spell_ids": [
+        32182,
+        2825
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "DIVINEHYMN",
+      "cpp_name": "DivineHymn",
+      "canonical_spell": 64843,
+      "spell_ids": [
+        64843
+      ],
+      "mode": "Channel",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Actual channel/healed recipients and coverage, no fullraid assumption",
+      "target_policy": "Native-selected healing recipients around priest",
+      "source": "own-native-adapter",
+      "aura_ids": [],
+      "learn_spell_ids": [
+        64843
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": [
+        64844
+      ]
+    },
+    {
+      "family": "TRANQUILITY",
+      "cpp_name": "Tranquility",
+      "canonical_spell": 48447,
+      "spell_ids": [
+        740,
+        8918,
+        9862,
+        9863,
+        26983,
+        48446,
+        48447
+      ],
+      "mode": "Channel",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Real subgroup healing coverage; owned channel cleanup",
+      "target_policy": "Actual native party recipients around druid",
+      "source": "own-native-adapter",
+      "aura_ids": [],
+      "learn_spell_ids": [
+        740,
+        8918,
+        9862,
+        9863,
+        26983,
+        48446,
+        48447
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": [
+        44203,
+        44205,
+        44206,
+        44207,
+        44208,
+        48444,
+        48445
+      ]
+    },
+    {
+      "family": "POWERINFUSION",
+      "cpp_name": "PowerInfusion",
+      "canonical_spell": 10060,
+      "spell_ids": [
+        10060
+      ],
+      "mode": "FriendlyAura",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Correct aura/caster/window and native nextCD",
+      "target_policy": "Explicit eligible mana caster burst/heal target",
+      "source": "own-native-adapter",
+      "aura_ids": [
+        10060
+      ],
+      "learn_spell_ids": [
+        10060
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "INTERVENE",
+      "cpp_name": "Intervene",
+      "canonical_spell": 3411,
+      "spell_ids": [
+        3411
+      ],
+      "mode": "FriendlyAura",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Actual movement/target aura/redirect, not a generic magical external",
+      "target_policy": "Explicit eligible friendly physical rescue target",
+      "source": "own-native-adapter",
+      "aura_ids": [
+        3411
+      ],
+      "learn_spell_ids": [
+        3411
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "VIGILANCE",
+      "cpp_name": "Vigilance",
+      "canonical_spell": 50720,
+      "spell_ids": [
+        50720
+      ],
+      "mode": "FriendlyAura",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Target aura/caster and native threat/cooldown behavior",
+      "target_policy": "Chosen target for threat utility and mitigation",
+      "source": "own-native-adapter",
+      "aura_ids": [
+        50720
+      ],
+      "learn_spell_ids": [
+        50720
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "AMZ",
+      "cpp_name": "AntiMagicZone",
+      "canonical_spell": 51052,
+      "spell_ids": [
+        51052
+      ],
+      "mode": "Area",
+      "mana": false,
+      "personal": false,
+      "required_talent": 0,
+      "evidence": "Actual zone/aura/absorption coverage; expires/capacity loss replan",
+      "target_policy": "Actual protected area with finite native absorption budget",
+      "source": "own-native-adapter",
+      "aura_ids": [
+        50461,
+        50462
+      ],
+      "learn_spell_ids": [
+        51052
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": [],
+      "evidence_source": "paired core src/server/scripts/Spells/spell_dk.cpp:spell_dk_anti_magic_zone,spell_dk_anti_magic_shell_raid"
+    },
+    {
+      "family": "SELF_SW",
+      "cpp_name": "ShieldWall",
+      "canonical_spell": 871,
+      "spell_ids": [
+        871
+      ],
+      "mode": "SelfAura",
+      "mana": false,
+      "personal": true,
+      "required_talent": 0,
+      "evidence": "Native talent/form/pet/school/charges/lockout; self only; shared resource with same native spell. Aura or actual heal evidence, owned cleanup; emergency may consume reservation with reason.",
+      "target_policy": "self",
+      "source": "MRC.TankDefense",
+      "aura_ids": [
+        871
+      ],
+      "learn_spell_ids": [
+        871
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "SELF_LS",
+      "cpp_name": "LastStand",
+      "canonical_spell": 12975,
+      "spell_ids": [
+        12975
+      ],
+      "mode": "SelfAura",
+      "mana": false,
+      "personal": true,
+      "required_talent": 0,
+      "evidence": "Native talent/form/pet/school/charges/lockout; self only; shared resource with same native spell. Aura or actual heal evidence, owned cleanup; emergency may consume reservation with reason.",
+      "target_policy": "self",
+      "source": "MRC.TankDefense",
+      "aura_ids": [
+        12975
+      ],
+      "learn_spell_ids": [
+        12975
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "SELF_SB",
+      "cpp_name": "ShieldBlock",
+      "canonical_spell": 2565,
+      "spell_ids": [
+        2565
+      ],
+      "mode": "SelfAura",
+      "mana": false,
+      "personal": true,
+      "required_talent": 0,
+      "evidence": "Native talent/form/pet/school/charges/lockout; self only; shared resource with same native spell. Aura or actual heal evidence, owned cleanup; emergency may consume reservation with reason.",
+      "target_policy": "self",
+      "source": "MRC.TankDefense",
+      "aura_ids": [
+        2565
+      ],
+      "learn_spell_ids": [
+        2565
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "SELF_ER",
+      "cpp_name": "EnragedRegeneration",
+      "canonical_spell": 55694,
+      "spell_ids": [
+        55694
+      ],
+      "mode": "SelfAura",
+      "mana": false,
+      "personal": true,
+      "required_talent": 0,
+      "evidence": "Native talent/form/pet/school/charges/lockout; self only; shared resource with same native spell. Aura or actual heal evidence, owned cleanup; emergency may consume reservation with reason.",
+      "target_policy": "self",
+      "source": "MRC.TankDefense",
+      "aura_ids": [
+        55694
+      ],
+      "learn_spell_ids": [
+        55694
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "SELF_DP",
+      "cpp_name": "DivineProtection",
+      "canonical_spell": 498,
+      "spell_ids": [
+        498
+      ],
+      "mode": "SelfAura",
+      "mana": false,
+      "personal": true,
+      "required_talent": 0,
+      "evidence": "Native talent/form/pet/school/charges/lockout; self only; shared resource with same native spell. Aura or actual heal evidence, owned cleanup; emergency may consume reservation with reason.",
+      "target_policy": "self",
+      "source": "MRC.TankDefense",
+      "aura_ids": [
+        498
+      ],
+      "learn_spell_ids": [
+        498
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "SELF_SELFLOH",
+      "cpp_name": "SelfLayOnHands",
+      "canonical_spell": 48788,
+      "spell_ids": [
+        633,
+        2800,
+        10310,
+        27154,
+        48788
+      ],
+      "mode": "InstantHeal",
+      "mana": false,
+      "personal": true,
+      "required_talent": 0,
+      "evidence": "Native talent/form/pet/school/charges/lockout; self only; shared resource with same native spell. Aura or actual heal evidence, owned cleanup; emergency may consume reservation with reason.",
+      "target_policy": "self",
+      "source": "MRC.TankDefense",
+      "aura_ids": [],
+      "learn_spell_ids": [
+        633,
+        2800,
+        10310,
+        27154,
+        48788
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "SELF_BARK",
+      "cpp_name": "Barkskin",
+      "canonical_spell": 22812,
+      "spell_ids": [
+        22812
+      ],
+      "mode": "SelfAura",
+      "mana": false,
+      "personal": true,
+      "required_talent": 0,
+      "evidence": "Native talent/form/pet/school/charges/lockout; self only; shared resource with same native spell. Aura or actual heal evidence, owned cleanup; emergency may consume reservation with reason.",
+      "target_policy": "self",
+      "source": "MRC.TankDefense",
+      "aura_ids": [
+        22812
+      ],
+      "learn_spell_ids": [
+        22812
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "SELF_SI",
+      "cpp_name": "SurvivalInstincts",
+      "canonical_spell": 61336,
+      "spell_ids": [
+        61336
+      ],
+      "mode": "SelfAura",
+      "mana": false,
+      "personal": true,
+      "required_talent": 0,
+      "evidence": "Native talent/form/pet/school/charges/lockout; self only; shared resource with same native spell. Aura or actual heal evidence, owned cleanup; emergency may consume reservation with reason.",
+      "target_policy": "self",
+      "source": "MRC.TankDefense",
+      "aura_ids": [
+        61336
+      ],
+      "learn_spell_ids": [
+        61336
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "SELF_FR",
+      "cpp_name": "FrenziedRegeneration",
+      "canonical_spell": 22842,
+      "spell_ids": [
+        22842
+      ],
+      "mode": "SelfAura",
+      "mana": false,
+      "personal": true,
+      "required_talent": 0,
+      "evidence": "Native talent/form/pet/school/charges/lockout; self only; shared resource with same native spell. Aura or actual heal evidence, owned cleanup; emergency may consume reservation with reason.",
+      "target_policy": "self",
+      "source": "MRC.TankDefense",
+      "aura_ids": [
+        22842
+      ],
+      "learn_spell_ids": [
+        22842
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "SELF_IBF",
+      "cpp_name": "IceboundFortitude",
+      "canonical_spell": 48792,
+      "spell_ids": [
+        48792
+      ],
+      "mode": "SelfAura",
+      "mana": false,
+      "personal": true,
+      "required_talent": 0,
+      "evidence": "Native talent/form/pet/school/charges/lockout; self only; shared resource with same native spell. Aura or actual heal evidence, owned cleanup; emergency may consume reservation with reason.",
+      "target_policy": "self",
+      "source": "MRC.TankDefense",
+      "aura_ids": [
+        48792
+      ],
+      "learn_spell_ids": [
+        48792
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "SELF_AMS",
+      "cpp_name": "AntiMagicShell",
+      "canonical_spell": 48707,
+      "spell_ids": [
+        48707
+      ],
+      "mode": "SelfAura",
+      "mana": false,
+      "personal": true,
+      "required_talent": 0,
+      "evidence": "Native talent/form/pet/school/charges/lockout; self only; shared resource with same native spell. Aura or actual heal evidence, owned cleanup; emergency may consume reservation with reason.",
+      "target_policy": "self",
+      "source": "MRC.TankDefense",
+      "aura_ids": [
+        48707
+      ],
+      "learn_spell_ids": [
+        48707
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "SELF_VB",
+      "cpp_name": "VampiricBlood",
+      "canonical_spell": 55233,
+      "spell_ids": [
+        55233
+      ],
+      "mode": "SelfAura",
+      "mana": false,
+      "personal": true,
+      "required_talent": 0,
+      "evidence": "Native talent/form/pet/school/charges/lockout; self only; shared resource with same native spell. Aura or actual heal evidence, owned cleanup; emergency may consume reservation with reason.",
+      "target_policy": "self",
+      "source": "MRC.TankDefense",
+      "aura_ids": [
+        55233
+      ],
+      "learn_spell_ids": [
+        55233
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "SELF_BS",
+      "cpp_name": "BoneShield",
+      "canonical_spell": 49222,
+      "spell_ids": [
+        49222
+      ],
+      "mode": "SelfAura",
+      "mana": false,
+      "personal": true,
+      "required_talent": 0,
+      "evidence": "Native talent/form/pet/school/charges/lockout; self only; shared resource with same native spell. Aura or actual heal evidence, owned cleanup; emergency may consume reservation with reason.",
+      "target_policy": "self",
+      "source": "MRC.TankDefense",
+      "aura_ids": [
+        49222
+      ],
+      "learn_spell_ids": [
+        49222
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "SELF_UA",
+      "cpp_name": "UnbreakableArmor",
+      "canonical_spell": 51271,
+      "spell_ids": [
+        51271
+      ],
+      "mode": "SelfAura",
+      "mana": false,
+      "personal": true,
+      "required_talent": 0,
+      "evidence": "Native talent/form/pet/school/charges/lockout; self only; shared resource with same native spell. Aura or actual heal evidence, owned cleanup; emergency may consume reservation with reason.",
+      "target_policy": "self",
+      "source": "MRC.TankDefense",
+      "aura_ids": [
+        51271
+      ],
+      "learn_spell_ids": [
+        51271
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "SELF_RT",
+      "cpp_name": "RuneTap",
+      "canonical_spell": 48982,
+      "spell_ids": [
+        48982
+      ],
+      "mode": "InstantHeal",
+      "mana": false,
+      "personal": true,
+      "required_talent": 0,
+      "evidence": "Native talent/form/pet/school/charges/lockout; self only; shared resource with same native spell. Aura or actual heal evidence, owned cleanup; emergency may consume reservation with reason.",
+      "target_policy": "self",
+      "source": "MRC.TankDefense",
+      "aura_ids": [],
+      "learn_spell_ids": [
+        48982
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    },
+    {
+      "family": "SELF_PACT",
+      "cpp_name": "DeathPact",
+      "canonical_spell": 48743,
+      "spell_ids": [
+        48743
+      ],
+      "mode": "SelfAura",
+      "mana": false,
+      "personal": true,
+      "required_talent": 0,
+      "evidence": "Native talent/form/pet/school/charges/lockout; self only; shared resource with same native spell. Aura or actual heal evidence, owned cleanup; emergency may consume reservation with reason.",
+      "target_policy": "self",
+      "source": "MRC.TankDefense",
+      "aura_ids": [],
+      "learn_spell_ids": [
+        48743
+      ],
+      "proc_aura_ids": [],
+      "pulse_spell_ids": []
+    }
+  ],
+  "native_effect_references": [
+    {
+      "kind": "Wrath healing channel child identity references; native runtime source aura/TriggerSpell/tick and effective AfterHit heal remain authoritative",
+      "urls": [
+        "https://wotlk.evowow.com/?spell=64844",
+        "https://wotlk.evowow.com/?spell=44203",
+        "https://wotlk.evowow.com/?spell=48445"
+      ],
+      "core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "core_paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp"
+      ]
+    }
+  ]
+}

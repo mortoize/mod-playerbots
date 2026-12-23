@@ -86,6 +86,7 @@ public:
     virtual std::vector<NextAction> getContinuers() { return {}; }
     virtual ActionThreatType getThreatType() { return ActionThreatType::None; }
     virtual bool isUsefulWithoutControl() { return false; }
+    virtual uint32 GetSupportSpellId() { return 0; }
     void Update() {}
     void Reset() {}
     virtual Unit* GetTarget();
@@ -164,6 +165,7 @@ public:
     float getRelevance() { return relevance; }
     ActionNode* getAction() { return action; }
     Event getEvent() { return event; }
+    PlayerbotPve::SharedExecutionIntent const& GetExecutionIntent() const { return event.GetExecutionIntent(); }
     bool isSkipPrerequisites() { return skipPrerequisites; }
     void AmendRelevance(float k) { relevance *= k; }
     void setRelevance(float relevance) { this->relevance = relevance; }

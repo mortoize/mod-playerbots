@@ -5,26 +5,47 @@
  */
 
 #include "ChatCommandTrigger.h"
+
+#include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 
-ChatCommandTrigger::ChatCommandTrigger(PlayerbotAI* botAI, std::string const command)
-    : Trigger(botAI, command), triggered(false), owner(nullptr)
-{
-}
+ChatCommandTrigger::ChatCommandTrigger(PlayerbotAI* botAI, std::string const command) : Trigger(botAI, command) {}
 
 void ChatCommandTrigger::ExternalEvent(std::string const paramName, Player* eventPlayer)
 {
-    param = paramName;
-    owner = eventPlayer;
-    triggered = true;
+    EnqueueExternalEvent(paramName, eventPlayer, {});
+}
+
+void ChatCommandTrigger::EnqueueExternalEvent(std::string const paramName, Player* eventPlayer,
+                                              PlayerbotPve::SharedExecutionIntent intent)
+{
+    constexpr std::size_t maximumPending = 64;
+    if (_pending.size() >= maximumPending)
+    {
+        LOG_WARN("playerbots", "Bot {} command trigger queue is full: {}", bot->GetGUID().ToString(), getName());
+        if (eventPlayer)
+            bot->Whisper(PlayerbotTextMgr::instance().GetBotTextOrDefault(
+                             "bot_command_queue_full", "My command queue is full. Please try again shortly.", {}),
+                         LANG_UNIVERSAL, eventPlayer);
+        return;
+    }
+    Event event(getName(), paramName, eventPlayer);
+    event.SetExecutionIntent(std::move(intent));
+    _pending.push_back(std::move(event));
 }
 
 Event ChatCommandTrigger::Check()
 {
-    if (!triggered)
+    if (_pending.empty())
         return Event();
 
-    return Event(getName(), param, owner);
+    _checked = true;
+    return _pending.front();
 }
 
-void ChatCommandTrigger::Reset() { triggered = false; }
+void ChatCommandTrigger::Reset()
+{
+    if (_checked && !_pending.empty())
+        _pending.pop_front();
+    _checked = false;
+}

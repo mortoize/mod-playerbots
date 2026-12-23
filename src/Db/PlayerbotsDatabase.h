@@ -129,6 +129,38 @@ enum PlayerbotsDatabaseStatements : uint32
     PLAYERBOTS_INS_ADMIN_SAVE_RECEIPT,
     PLAYERBOTS_SEL_ADMIN_SAVE_RECEIPT,
 
+    PLAYERBOTS_SEL_PVE_LEASE_CANDIDATES,
+    PLAYERBOTS_INS_PVE_LEASE_ROW,
+    PLAYERBOTS_GUARD_PVE_AVAILABLE_LEASE,
+    PLAYERBOTS_GUARD_PVE_OWNED_LEASE,
+    PLAYERBOTS_GUARD_PVE_RUN,
+    PLAYERBOTS_GUARD_PVE_GROUP_BINDING,
+    PLAYERBOTS_INS_PVE_RUN,
+    PLAYERBOTS_INS_PVE_MEMBER,
+    PLAYERBOTS_UPD_PVE_RESERVE_LEASE,
+    PLAYERBOTS_UPD_PVE_RENEW_LEASE,
+    PLAYERBOTS_UPD_PVE_RELEASE_LEASE,
+    PLAYERBOTS_UPD_PVE_MEMBER_LEFT,
+    PLAYERBOTS_UPD_PVE_MEMBERS_LEFT,
+    PLAYERBOTS_UPD_PVE_RUN_TRANSITION,
+    PLAYERBOTS_UPD_PVE_RUN_ACK,
+    PLAYERBOTS_UPD_PVE_RUN_RELEASE,
+    PLAYERBOTS_INS_PVE_EVENT,
+    PLAYERBOTS_SEL_PVE_RUN,
+    PLAYERBOTS_SEL_PVE_MEMBERS,
+    PLAYERBOTS_SEL_PVE_RUN_LEASES,
+    PLAYERBOTS_SEL_PVE_OPERATION,
+    PLAYERBOTS_SEL_PVE_RECOVERABLE_RUNS,
+    PLAYERBOTS_DEL_PVE_OLD_EVENTS,
+    PLAYERBOTS_DEL_PVE_OLD_MEMBERS,
+    PLAYERBOTS_DEL_PVE_OLD_RUNS,
+
+    PLAYERBOTS_GUARD_PVE_INTENT,
+    PLAYERBOTS_SEL_PVE_SNAPSHOT,
+    PLAYERBOTS_UPD_PVE_ADOPT_RUN,
+    PLAYERBOTS_GUARD_PVE_MEMBER,
+    PLAYERBOTS_UPD_PVE_ADOPT_MEMBER,
+
     MAX_PLAYERBOTS_STATEMENTS
 };
 
@@ -143,6 +175,13 @@ public:
 
     //! Loads database type specific prepared statements
     void DoPrepareStatements() override;
+
+    int ExecuteTransaction(std::shared_ptr<TransactionBase> transaction,
+                           TransactionExecutionResult* result = nullptr) override;
+
+protected:
+    virtual int ExecutePveAttempt(std::shared_ptr<TransactionBase> const& transaction,
+                                  TransactionExecutionResult& result);
 };
 
 using PlayerbotsDatabasePreparedStatement = PreparedStatement<PlayerbotsDatabaseConnection>;
@@ -153,6 +192,15 @@ using PlayerbotsDatabaseTransaction = std::shared_ptr<Transaction<PlayerbotsData
 class PlayerbotsDatabasePool : public ModuleDatabasePool
 {
 public:
+    void SetConnectionInfo(std::string_view info, uint8 asyncThreads, uint8 synchThreads)
+    {
+        _asyncConfigured = asyncThreads != 0;
+        ModuleDatabasePool::SetConnectionInfo(info, asyncThreads, synchThreads);
+    }
+
+    void SetConnectionInfo(std::string_view info, uint8 synchThreads) { SetConnectionInfo(info, 0, synchThreads); }
+    bool HasAsyncConfiguration() const { return _asyncConfigured; }
+
     PlayerbotsDatabasePreparedStatement* GetPreparedStatement(PlayerbotsDatabaseStatements index)
     {
         return new PlayerbotsDatabasePreparedStatement(index, GetPreparedStatementParamCount(index));
@@ -188,6 +236,9 @@ protected:
     {
         return new PlayerbotsDatabaseConnection(queue, connInfo);
     }
+
+private:
+    bool _asyncConfigured = false;
 };
 
 extern PlayerbotsDatabasePool PlayerbotsDatabase;

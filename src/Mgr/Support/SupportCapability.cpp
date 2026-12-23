@@ -1,0 +1,335 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include "SupportCapability.h"
+
+#include <cmath>
+
+#include "DBCStores.h"
+#include "GameTime.h"
+#include "Player.h"
+#include "Spell.h"
+#include "SpellAuras.h"
+#include "SpellHistory.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
+
+namespace PlayerbotPve
+{
+bool IsManaRecipientEligible(Spell const& spell, Unit& recipient, std::uint32_t effectMask)
+{
+    auto const* info = spell.GetSpellInfo();
+    Unit const* caster = spell.GetUnitCasterForEffectHandlers();
+    if (!caster && spell.GetCaster() && spell.GetCaster()->IsGameObject())
+        caster = &recipient;
+    if (!info || !caster || !recipient.IsAlive() || caster->GetMap() != recipient.GetMap() ||
+        !caster->InSamePhase(&recipient) || !recipient.GetMaxPower(POWER_MANA))
+        return false;
+    for (std::uint8_t index = 0; index < MAX_SPELL_EFFECTS; ++index)
+    {
+        if (!(effectMask & (1u << index)))
+            continue;
+        auto const& effect = info->Effects[index];
+        if (effect.MiscValue != POWER_MANA)
+            continue;
+        if (recipient.IsPlayer() && !recipient.ToPlayer()->HasActivePowerType(POWER_MANA) &&
+            !info->HasAttribute(SPELL_ATTR7_ONLY_IN_SPELLBOOK_UNTIL_LEARNED) &&
+            !(effect.Effect == SPELL_EFFECT_ENERGIZE && info->SpellFamilyName == SPELLFAMILY_POTION))
+            continue;
+        if (effect.Effect == SPELL_EFFECT_ENERGIZE && !recipient.IsImmunedToAuraPeriodicTick(caster, info))
+            return true;
+        if (effect.Effect == SPELL_EFFECT_ENERGIZE_PCT && !recipient.HasUnitState(UNIT_STATE_ISOLATED))
+            return true;
+    }
+    return false;
+}
+
+namespace
+{
+std::optional<std::int32_t> TimingModifier(Player const& player, SpellInfo const& info, SpellModOp operation,
+                                           std::int32_t base, bool current = false)
+{
+    float multiplier = 1.0f;
+    std::int32_t flat = 0;
+    for (auto const* mod : player.GetSpellModList(operation))
+    {
+        if (!info.IsAffectedBySpellMod(mod))
+            continue;
+        // A charged reduction may be spent by another spell before the task. Its
+        // presence cannot be promised by this read-only capacity forecast.
+        if (mod->ownerAura && mod->ownerAura->IsUsingCharges() &&
+            ((!current && mod->value < 0) || (current && !mod->ownerAura->GetCharges())))
+            continue;
+        // Native GCD percentage reductions can depend on the exact executing
+        // Spell's applied cast-time modifier (Backdraft). Do not promise that
+        // transient execution state while planning a future task.
+        if (operation == SPELLMOD_GLOBAL_COOLDOWN && mod->type == SPELLMOD_PCT && mod->value < 0)
+            continue;
+        if (operation == SPELLMOD_CASTING_TIME && static_cast<float>(base + flat) * multiplier <= 0.0f)
+            continue;
+        if (mod->type == SPELLMOD_FLAT)
+            flat += mod->value;
+        else if (mod->type == SPELLMOD_PCT)
+        {
+            if (!base || multiplier == 0.0f ||
+                (operation == SPELLMOD_CASTING_TIME && base >= 10000 && mod->value <= -100))
+                continue;
+            multiplier += static_cast<float>(mod->value) / 100.0f;
+        }
+    }
+    float value =
+        operation == SPELLMOD_GLOBAL_COOLDOWN ? base * multiplier + flat : std::max(0, base + flat) * multiplier;
+    if (!std::isfinite(value) || value > 3600000.0f)
+        return std::nullopt;
+    return static_cast<std::int32_t>(std::max(0.0f, value));
+}
+}  // namespace
+
+std::uint32_t KnownSupportSpell(Player const& player, AbilityFamily family)
+{
+    auto const* definition = FindSupportAbility(family);
+    if (!definition ||
+        (definition->RequiredTalent && !player.HasTalent(definition->RequiredTalent, player.GetActiveSpec())))
+        return 0;
+    SpellInfo const* result = nullptr;
+    for (auto id : definition->SpellIds)
+    {
+        SpellInfo const* info = sSpellMgr->GetSpellInfo(id);
+        if (!info)
+            continue;
+        for (info = info->GetFirstRankSpell(); info; info = info->GetNextRankSpell())
+            if (player.HasActiveSpell(info->Id) && SupportResourceForSpell(info->Id) == definition->CanonicalSpell &&
+                (!result || info->GetRank() > result->GetRank()))
+                result = info;
+    }
+    return result ? result->Id : 0;
+}
+
+std::optional<std::uint32_t> ForecastSupportCooldown(Player const& player, std::uint32_t spellId)
+{
+    SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
+    if (!info)
+        return std::nullopt;
+    int32 cooldown = 0;
+    int32 categoryCooldown = 0;
+    uint32 category = 0;
+    SpellHistory::GetCooldownDurations(info, 0, &cooldown, &category, &categoryCooldown);
+    // Read modifiers without ApplySpellMod: that API can attach/consume a charged
+    // modifier belonging to a currently executing native spell.
+    float multiplier = 1.0f;
+    int32 flat = 0;
+    for (auto const* mod : player.GetSpellModList(SPELLMOD_COOLDOWN))
+    {
+        if (!info->IsAffectedBySpellMod(mod))
+            continue;
+        if (mod->ownerAura && mod->ownerAura->IsUsingCharges())
+            return std::nullopt;
+        if (mod->type == SPELLMOD_FLAT)
+            flat += mod->value;
+        else if (mod->type == SPELLMOD_PCT)
+            multiplier += static_cast<float>(mod->value) / 100.0f;
+    }
+    if (cooldown > 0)
+        cooldown = static_cast<int32>(cooldown * multiplier) + flat;
+    if (categoryCooldown > 0 && !info->HasAttribute(SPELL_ATTR6_NO_CATEGORY_COOLDOWN_MODS))
+        categoryCooldown = static_cast<int32>(categoryCooldown * multiplier) + flat;
+    cooldown += player.GetTotalAuraModifier(SPELL_AURA_MOD_COOLDOWN) * IN_MILLISECONDS;
+    return static_cast<std::uint32_t>(std::max({0, cooldown, categoryCooldown}));
+}
+
+std::optional<SupportSpellBudget> ForecastSupportBudget(Player const& player, std::uint32_t spellId)
+{
+    auto const* info = sSpellMgr->GetSpellInfo(spellId);
+    return info ? ForecastSupportBudget(player, *info) : std::nullopt;
+}
+
+std::optional<std::uint32_t> ObserveSupportCooldown(Player const& player, SpellInfo const& info)
+{
+    std::uint32_t category = 0;
+    SpellHistory::GetCooldownDurations(&info, 0, nullptr, &category, nullptr);
+    auto const nativeNow = GameTime::GetSystemTime();
+    auto end = nativeNow;
+    auto const canonical = SupportResourceForSpell(info.Id);
+    for (auto const& [key, entry] : player.GetSpellHistory()->GetSpellCooldowns())
+    {
+        if (key.ItemId)
+            continue;
+        bool const sameSpell =
+            key.SpellId == info.Id || (canonical && SupportResourceForSpell(key.SpellId) == canonical);
+        auto const* other = category && category == entry.CategoryId ? sSpellMgr->GetSpellInfo(key.SpellId) : nullptr;
+        bool const sameCategory = other && other->SpellFamilyName == info.SpellFamilyName;
+        if (!sameSpell && !sameCategory)
+            continue;
+        if (entry.OnHold)
+            return std::nullopt;
+        if (sameSpell)
+            end = std::max(end, entry.CooldownEnd);
+        if (sameCategory)
+            end = std::max(end, entry.CategoryEnd);
+    }
+    auto const remaining = std::chrono::duration_cast<std::chrono::milliseconds>(end - nativeNow).count();
+    if (remaining > 3600000)
+        return std::nullopt;
+    return static_cast<std::uint32_t>(std::max<std::int64_t>(0, remaining));
+}
+
+std::optional<SupportSpellBudget> ForecastSupportBudget(Player const& player, SpellInfo const& spellInfo)
+{
+    auto const* info = &spellInfo;
+    SupportSpellBudget result;
+    auto haste = player.GetFloatValue(UNIT_MOD_CAST_SPEED);
+    if (!std::isfinite(haste) || haste <= 0.0f)
+        return std::nullopt;
+    std::int32_t castTime = info->CastTimeEntry ? info->CastTimeEntry->CastTime : 0;
+    if (info->CastTimeEntry && info->HasAttribute(SPELL_ATTR0_USES_RANGED_SLOT) && !info->IsAutoRepeatRangedSpell())
+        castTime += 500;
+    bool const mountedChannel = info->IsChanneled() && info->HasAura(SPELL_AURA_MOUNTED);
+    if (info->CastTimeEntry && castTime >= 0 && !mountedChannel)
+    {
+        auto modified = TimingModifier(player, *info, SPELLMOD_CASTING_TIME, castTime);
+        if (!modified)
+            return std::nullopt;
+        castTime = *modified;
+        switch (info->DmgClass)
+        {
+            case SPELL_DAMAGE_CLASS_NONE:
+                if (info->HasAttribute(SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC))
+                    castTime = static_cast<std::int32_t>(castTime * haste);
+                else if (info->SpellVisual[0] == 3881 && player.HasAura(67556))
+                    castTime = 500;
+                break;
+            case SPELL_DAMAGE_CLASS_MAGIC:
+                // Instant-cast aura charges are not a future capacity guarantee.
+                castTime = static_cast<std::int32_t>(castTime * haste);
+                break;
+            case SPELL_DAMAGE_CLASS_RANGED:
+                if (!std::isfinite(player.m_modAttackSpeedPct[RANGED_ATTACK]) ||
+                    player.m_modAttackSpeedPct[RANGED_ATTACK] <= 0)
+                    return std::nullopt;
+                castTime = static_cast<std::int32_t>(castTime * player.m_modAttackSpeedPct[RANGED_ATTACK]);
+                break;
+            default:
+                break;
+        }
+    }
+    std::int32_t duration = info->GetDuration();
+    if (duration > 0)
+    {
+        auto modified = TimingModifier(player, *info, SPELLMOD_DURATION, duration);
+        if (!modified)
+            return std::nullopt;
+        duration = *modified;
+    }
+    result.SummonDuration = static_cast<std::uint32_t>(std::max(0, duration));
+    if (info->IsChanneled())
+    {
+        if (duration < 0)
+            return std::nullopt;
+        if (player.HasAuraTypeWithAffectMask(SPELL_AURA_PERIODIC_HASTE, info) ||
+            info->HasAttribute(SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC))
+            duration = static_cast<std::int32_t>(duration * haste);
+        result.ChannelDuration = static_cast<std::uint32_t>(std::max(0, duration));
+    }
+    std::int32_t gcd = static_cast<std::int32_t>(info->StartRecoveryTime);
+    if (gcd >= 1000 && gcd <= 1500)
+    {
+        auto modified = TimingModifier(player, *info, SPELLMOD_GLOBAL_COOLDOWN, gcd);
+        if (!modified)
+            return std::nullopt;
+        gcd = *modified;
+        if (info->StartRecoveryCategory == 133 && info->StartRecoveryTime == 1500 &&
+            info->DmgClass != SPELL_DAMAGE_CLASS_MELEE && info->DmgClass != SPELL_DAMAGE_CLASS_RANGED &&
+            !info->HasAttribute(SPELL_ATTR0_USES_RANGED_SLOT) && !info->HasAttribute(SPELL_ATTR0_IS_ABILITY))
+            gcd = static_cast<std::int32_t>(gcd * haste);
+        gcd = std::clamp(gcd, 1000, 1500);
+    }
+    // Even an off-GCD spell occupies the normal cast slot unless native flags permit
+    // it during another cast. Do not prohibit genuine native off-GCD defenses.
+    result.GlobalCooldown = static_cast<std::uint32_t>(std::max(0, gcd));
+    result.CastOccupancy = static_cast<std::uint32_t>(std::max(0, castTime)) + result.ChannelDuration;
+    if (!result.CastOccupancy && !info->HasAttribute(SPELL_ATTR4_ALLOW_CAST_WHILE_CASTING))
+        result.CastOccupancy = 1;
+    result.ExclusivePet = info->HasEffect(SPELL_EFFECT_SUMMON_PET) || info->Id == 34433;
+    if (info->HasEffect(SPELL_EFFECT_DESTROY_ALL_TOTEMS))
+    {
+        result.TotemSlots = {1, 2, 3, 4};
+        result.TotemSlotCount = 4;
+        return result;
+    }
+    for (auto const& effect : info->Effects)
+    {
+        if (effect.Effect != SPELL_EFFECT_SUMMON)
+            continue;
+        auto const* properties = sSummonPropertiesStore.LookupEntry(effect.MiscValueB);
+        if (!properties || properties->Type != SUMMON_TYPE_TOTEM || properties->Slot < SUMMON_SLOT_TOTEM_FIRE ||
+            properties->Slot >= MAX_TOTEM_SLOT ||
+            std::find(result.TotemSlots.begin(), result.TotemSlots.end(), properties->Slot) != result.TotemSlots.end())
+            continue;
+        result.TotemSlots[result.TotemSlotCount++] = properties->Slot;
+    }
+    return result;
+}
+std::optional<std::uint32_t> PreviewSupportCastTime(Player const& player, SpellInfo const& info)
+{
+    if (!info.CastTimeEntry)
+        return 0;
+    std::int32_t castTime = info.CastTimeEntry->CastTime;
+    if (info.HasAttribute(SPELL_ATTR0_USES_RANGED_SLOT) && !info.IsAutoRepeatRangedSpell())
+        castTime += 500;
+    if (castTime < 0 || (info.IsChanneled() && info.HasAura(SPELL_AURA_MOUNTED)))
+        return static_cast<std::uint32_t>(std::max(0, castTime));
+    auto modified = TimingModifier(player, info, SPELLMOD_CASTING_TIME, castTime, true);
+    if (!modified)
+        return std::nullopt;
+    castTime = *modified;
+    auto haste = player.GetFloatValue(UNIT_MOD_CAST_SPEED);
+    auto rangedSpeed = player.m_modAttackSpeedPct[RANGED_ATTACK];
+    bool const needsHaste =
+        (info.DmgClass == SPELL_DAMAGE_CLASS_MAGIC && !player.CanInstantCast()) ||
+        (info.DmgClass == SPELL_DAMAGE_CLASS_NONE && info.HasAttribute(SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC));
+    if ((needsHaste && (!std::isfinite(haste) || haste <= 0.0f)) ||
+        (info.DmgClass == SPELL_DAMAGE_CLASS_RANGED && (!std::isfinite(rangedSpeed) || rangedSpeed <= 0.0f)))
+        return std::nullopt;
+    float scaled = static_cast<float>(castTime);
+    switch (info.DmgClass)
+    {
+        case SPELL_DAMAGE_CLASS_NONE:
+            if (info.HasAttribute(SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC))
+                scaled *= haste;
+            else if (info.SpellVisual[0] == 3881 && player.HasAura(67556))
+                scaled = 500.0f;
+            break;
+        case SPELL_DAMAGE_CLASS_MAGIC:
+            scaled = player.CanInstantCast() ? 0.0f : scaled * haste;
+            break;
+        case SPELL_DAMAGE_CLASS_RANGED:
+            scaled *= rangedSpeed;
+            break;
+        default:
+            break;
+    }
+    if (!std::isfinite(scaled) || scaled > 3600000.0f)
+        return std::nullopt;
+    return static_cast<std::uint32_t>(std::max(0.0f, scaled));
+}
+
+SupportCastUsage ObserveSupportUsage(Player const& player, Spell& spell)
+{
+    SupportCastUsage result;
+    auto const* info = spell.GetSpellInfo();
+    if (player.GetCurrentSpell(spell.GetCurrentContainer()) == &spell &&
+        !spell.HasTriggeredCastFlag(TRIGGERED_CAST_DIRECTLY) &&
+        !spell.HasTriggeredCastFlag(TRIGGERED_IGNORE_CAST_IN_PROGRESS))
+    {
+        result.CastOccupancy = static_cast<std::uint32_t>(std::max(0, spell.GetCastTimeRemaining()));
+        if (!result.CastOccupancy && !info->HasAttribute(SPELL_ATTR4_ALLOW_CAST_WHILE_CASTING))
+            result.CastOccupancy = 1;
+    }
+    if (info->StartRecoveryTime && !spell.HasTriggeredCastFlag(TRIGGERED_IGNORE_GCD))
+        result.GlobalCooldown = player.GetSpellHistory()->GetRemainingGlobalCooldown(info);
+    return result;
+}
+}  // namespace PlayerbotPve

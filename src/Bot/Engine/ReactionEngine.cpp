@@ -15,6 +15,7 @@
 #include "Playerbots.h"
 #include "Queue.h"
 #include "Strategy.h"
+#include "SupportExecutionPolicy.h"
 
 void Reaction::SetAction(Action* inAction)
 {
@@ -76,7 +77,7 @@ bool ReactionEngine::FindReaction(bool minimal, bool canControlSelf)
             {
                 bool const skipReactionPrerequisites = reactionItem->isSkipPrerequisites();
                 float reactionRelevance = reactionItem->getRelevance();
-                Event const reactionEvent = reactionItem->getEvent();
+                Event reactionEvent = reactionItem->getEvent();
 
                 // Pop() removes the basket Peek() returned and deletes it; the node is ours.
                 ActionNode* reactionNode = queue.Pop();
@@ -85,9 +86,13 @@ bool ReactionEngine::FindReaction(bool minimal, bool canControlSelf)
                     Action* reaction = InitializeAction(reactionNode);
                     if (reaction)
                     {
+                        PlayerbotPve::SupportExecutionScope supportScope(botAI->GetSupportState(),
+                                                                         reactionEvent.GetExecutionIntent());
+                        PlayerbotPve::SupportExecutionPolicy::ConsiderEmergency(*botAI, *reaction, reactionEvent);
                         reaction->setRelevance(reactionRelevance);
 
-                        if (reaction->isUseful() && (canControlSelf || reaction->isUsefulWithoutControl()))
+                        if (PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *reaction) &&
+                            reaction->isUseful() && (canControlSelf || reaction->isUsefulWithoutControl()))
                         {
                             for (Multiplier* multiplier : multipliers)
                             {

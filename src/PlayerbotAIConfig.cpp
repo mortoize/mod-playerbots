@@ -86,6 +86,11 @@ bool PlayerbotAIConfig::Initialize(bool startup)
     LOG_INFO("server.loading", "Initializing mod-playerbots, based on AI Playerbots by ike3 and the original Playerbots by blueboy");
 
     Enabled = sConfigMgr->GetOption<bool>("Playerbots.Enabled", true);
+    GroupSupportEnabled = sConfigMgr->GetOption<bool>("Playerbots.GroupSupport.Enabled", true);
+    AutonomousPveEnabled = sConfigMgr->GetOption<bool>("Playerbots.AutonomousPve.Enabled", false);
+    AutonomousPveMaxDungeons = sConfigMgr->GetOption<uint32>("Playerbots.AutonomousPve.MaxDungeons", 2);
+    AutonomousPveMaxRaids = sConfigMgr->GetOption<uint32>("Playerbots.AutonomousPve.MaxRaids", 1);
+    AutonomousPvePoolPercent = sConfigMgr->GetOption<uint32>("Playerbots.AutonomousPve.PoolPercent", 25);
     if (!Enabled)
     {
         LOG_INFO("server.loading", "Playerbots Module is disabled in playerbots.conf");

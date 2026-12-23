@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_EVENT_H
 #define PLAYERBOTS_EVENT_H
 
+#include "BotSupportState.h"
 #include "WorldPacket.h"
 
 class ObjectGuid;
@@ -19,14 +20,8 @@ public:
     Event& operator=(Event const& other) = default;
     Event() {}
     Event(std::string const source) : source(source) {}
-    Event(std::string const source, std::string const param, Player* owner = nullptr)
-        : source(source), param(param), owner(owner)
-    {
-    }
-    Event(std::string const source, WorldPacket& packet, Player* owner = nullptr)
-        : source(source), packet(packet), owner(owner)
-    {
-    }
+    Event(std::string const source, std::string const param, Player* owner = nullptr);
+    Event(std::string const source, WorldPacket& packet, Player* owner = nullptr);
     Event(std::string const source, ObjectGuid object, Player* owner = nullptr);
     virtual ~Event() {}
 
@@ -34,14 +29,21 @@ public:
     std::string const getParam() { return param; }
     WorldPacket& getPacket() { return packet; }
     ObjectGuid getObject();
-    Player* getOwner() { return owner; }
+    Player* getOwner();
     bool operator!() const { return source.empty(); }
+    PlayerbotPve::SharedExecutionIntent const& GetExecutionIntent() const { return _executionIntent; }
+    void SetExecutionIntent(PlayerbotPve::SharedExecutionIntent intent) { _executionIntent = std::move(intent); }
 
 protected:
     std::string source;
     std::string param;
     WorldPacket packet;
-    Player* owner = nullptr;
+    PlayerbotPve::SharedExecutionIntent _executionIntent;
+
+private:
+    void CaptureOwner(Player* owner);
+    std::uint64_t _ownerGuid = 0;
+    std::uint64_t _ownerSessionEpoch = 0;
 };
 
 #endif

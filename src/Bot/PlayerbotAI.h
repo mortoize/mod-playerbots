@@ -11,6 +11,7 @@
 #include <stack>
 #include <unordered_set>
 
+#include "BotSupportState.h"
 #include "Chat.h"
 #include "ChatFilter.h"
 #include "ChatHelper.h"
@@ -390,6 +391,8 @@ public:
     uint32& GetType() { return type; }
     time_t& GetTime() { return time; }
     PlayerbotAccess::Identity GetAccessIdentity() const { return _accessIdentity; }
+    PlayerbotPve::SharedExecutionIntent const& GetExecutionIntent() const { return _executionIntent; }
+    void SetExecutionIntent(PlayerbotPve::SharedExecutionIntent intent) { _executionIntent = std::move(intent); }
 
 private:
     std::string const command;
@@ -398,6 +401,7 @@ private:
     uint32 type;
     time_t time;
     PlayerbotAccess::Identity _accessIdentity;
+    PlayerbotPve::SharedExecutionIntent _executionIntent;
 };
 
 class PlayerbotAI : public PlayerbotAIBase
@@ -440,9 +444,12 @@ public:
     bool HasTargetExclusions() const;
     void EvaluateHealerDpsStrategy();
     bool ContainsStrategy(StrategyType type);
+    bool ContainsStrategy(StrategyType type, BotState state) const;
+    void OnStrategyTypesChanged(Engine const* engine, uint32 previous, uint32 current);
     bool HasStrategy(std::string const name, BotState type);
     BotState GetState() { return currentState; };
     uint64 GetInstanceEpoch() const { return _instanceEpoch; }
+    PlayerbotPve::BotSupportState& GetSupportState() { return _supportState; }
     void ResetStrategies(bool load = false);
     void ReInitCurrentEngine();
     void Reset(bool full = false);
@@ -669,6 +676,34 @@ private:
     Item* FindHighestRankPoison(bool deadly) const;
     void HandleCommands();
     void HandleCommand(uint32 type, std::string const& text, Player& fromPlayer, const uint32 lang = LANG_UNIVERSAL);
+    void DispatchCommand(uint32 type, std::string const& text, Player& fromPlayer, uint32 lang);
+    void DispatchCommand(uint32 type, std::string const& text, Player* fromPlayer);
+    void QueueIncomingCommand(uint32 type, std::string const& text, Player* fromPlayer, uint32 lang,
+                              bool referenceMode);
+    void ProcessIncomingCommands();
+    void DeferCommandBatch(uint32 type, std::vector<std::string> const& commands, Player* issuer, uint32 lang,
+                           bool referenceMode);
+    void EnqueueChatCommand(ChatCommandHolder command);
+    void ExecuteManualAction(std::string const& action, std::string const& command, Player* issuer,
+                             PlayerbotSecurityLevel requiredLevel);
+
+    struct IncomingBotCommand
+    {
+        std::string Text;
+        ObjectGuid Issuer;
+        std::uint64_t SessionEpoch = 0;
+        PlayerbotAccess::Identity Access;
+        std::uint32_t Type = 0;
+        std::uint32_t Language = 0;
+        bool ReferenceMode = false;
+    };
+    std::mutex _incomingCommandsMutex;
+    std::list<IncomingBotCommand> _incomingCommands;
+    std::uint64_t _incomingCommandDrops = 0;
+    ObjectGuid _droppedCommandIssuer;
+    std::uint64_t _droppedCommandSession = 0;
+    PlayerbotAccess::Identity _droppedCommandAccess;
+    std::uint64_t _nextCommandDropReport = 0;
     inline bool IsValidUnit(Unit const* unit) const
     {
         return unit && unit->IsInWorld() && !unit->IsDuringRemoveFromWorld();
@@ -684,9 +719,13 @@ protected:
     uint32 accountId;
     AiObjectContext* aiObjectContext;
     Engine* currentEngine;
-    Engine* engines[BOT_STATE_MAX];
+    Engine* engines[BOT_STATE_MAX] = {};
     static uint64 NextInstanceEpoch();
+    PlayerbotPve::BotSupportState _supportState;
     uint64 const _instanceEpoch = NextInstanceEpoch();
+    uint64 _activitySessionEpoch = 0;
+    uint64 _activitySequence = 0;
+    uint32 _activitySampleDelay = 0;
     BotState currentState;
     ChatHelper chatHelper;
     std::list<ChatCommandHolder> chatCommands;
@@ -699,7 +738,6 @@ protected:
     PlayerbotSecurity security;
     std::map<std::string, time_t> whispers;
     std::pair<ChatMsg, time_t> currentChat;
-    static std::set<std::string> unsecuredCommands;
     bool allowActive[MAX_ACTIVITY_TYPE];
     time_t allowActiveCheckTimer[MAX_ACTIVITY_TYPE];
     ReactionEngine* reactionEngine = nullptr;

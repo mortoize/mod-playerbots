@@ -1,0 +1,775 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include <future>
+
+#include "DBCEnums.h"
+#include "PlayerbotAIConfig.h"
+#include "PveLfgCategory.h"
+#include "PveObjectiveProgress.h"
+#include "PveRunControllerFixture.h"
+#include "PveRunRuntime.h"
+#include "gtest/gtest.h"
+
+using namespace PlayerbotPve;
+
+namespace
+{
+PveContentObservation ObjectiveObservation(std::uint32_t id)
+{
+    auto* profile = FindPveContentProfile(id);
+    return {id, profile->Version, std::vector<std::optional<std::uint32_t>>(profile->Selectors.size(), 3)};
+}
+
+void SetObjective(PveContentObservation& observed, std::string_view symbol, std::optional<std::uint32_t> value)
+{
+    auto* profile = FindPveContentProfile(observed.ProfileId);
+    auto found = std::find_if(profile->Selectors.begin(), profile->Selectors.end(),
+                              [&](auto const& selector) { return selector.Symbol == symbol; });
+    ASSERT_NE(found, profile->Selectors.end());
+    observed.Values[found - profile->Selectors.begin()] = value;
+}
+
+PveRunProposal BindingProposal()
+{
+    auto proposal = Testing::Proposal();
+    PveNativeBindingSnapshot snapshot;
+    snapshot.Map = proposal.Reservation.Run.Map;
+    snapshot.Leader = proposal.LeaderGuid;
+    for (auto const& member : proposal.Reservation.Participants)
+        snapshot.Members.push_back({member.Guid, member.SessionEpoch});
+    proposal.FormationBindings.push_back(std::move(snapshot));
+    proposal.Reservation.Event.Detail = PveNativeBindingFingerprint(proposal.FormationBindings).value();
+    return proposal;
+}
+}  // namespace
+
+TEST(PveRunControllerTest, BindingFingerprintCanonicalizesAllTargetsAndTwentyFiveMembersWithoutTruncation)
+{
+    auto baseline = BindingProposal().FormationBindings;
+    auto& first = baseline.front();
+    first.Members.clear();
+    for (std::uint64_t guid = 1; guid <= 25; ++guid)
+        first.Members.push_back({guid, guid + 100});
+    for (std::uint32_t map = 575; map < 590; ++map)
+    {
+        auto next = baseline.front();
+        next.Map = map;
+        baseline.push_back(std::move(next));
+    }
+    auto fingerprint = PveNativeBindingFingerprint(baseline);
+    ASSERT_TRUE(fingerprint);
+    EXPECT_EQ(fingerprint->size(), 76u);
+    std::reverse(baseline.begin(), baseline.end());
+    for (auto& snapshot : baseline)
+        std::reverse(snapshot.Members.begin(), snapshot.Members.end());
+    EXPECT_EQ(PveNativeBindingFingerprint(baseline), fingerprint);
+    EXPECT_EQ(baseline.front().Map, 589u);
+    EXPECT_EQ(baseline.front().Members.front().Guid, 25u);
+    baseline.back().Members.back().SessionEpoch++;
+    EXPECT_FALSE(PveNativeBindingFingerprint(baseline));
+}
+
+TEST(PveRunControllerTest, BindingFingerprintIncludesEverySaveAndIdentityField)
+{
+    auto baseline = BindingProposal().FormationBindings;
+    auto& first = baseline.front();
+    first.DestinationInstance = 100;
+    for (auto& member : first.Members)
+    {
+        member.Instance = 100;
+        member.ResetAt = 2000;
+        member.Permanent = true;
+    }
+    auto original = PveNativeBindingFingerprint(baseline);
+    ASSERT_TRUE(original);
+    using Mutation = std::function<void(PveNativeBindingSnapshot&)>;
+    std::vector<Mutation> changes{[](auto& value) { ++value.Map; },
+                                  [](auto& value) { ++value.RequestedDifficulty; },
+                                  [](auto& value) { ++value.BindDifficulty; },
+                                  [](auto& value) { value.Leader = 2; },
+                                  [](auto& value) { ++value.Members.back().Guid; },
+                                  [](auto& value) { ++value.Members.back().SessionEpoch; },
+                                  [](auto& value) { ++value.Members.back().ResetAt; },
+                                  [](auto& value) { value.Members.back().Permanent = false; },
+                                  [](auto& value) { value.Members.back().Extended = true; },
+                                  [](auto& value) { value.Members.back() = {5, 1}; },
+                                  [](auto& value)
+                                  {
+                                      ++value.DestinationInstance;
+                                      for (auto& member : value.Members)
+                                          ++member.Instance;
+                                  }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        SCOPED_TRACE(index);
+        auto changed = baseline;
+        changes[index](changed.front());
+        auto fingerprint = PveNativeBindingFingerprint(changed);
+        ASSERT_TRUE(fingerprint);
+        EXPECT_NE(fingerprint, original);
+    }
+}
+
+TEST(PveRunControllerTest, BindingFingerprintRejectsIncompleteAmbiguousAndForeignCohorts)
+{
+    auto original = BindingProposal().FormationBindings;
+    EXPECT_FALSE(PveNativeBindingFingerprint({}));
+    using Mutation = std::function<void(PveNativeBindingSnapshot&)>;
+    std::vector<Mutation> changes{[](auto& value) { value.Map = 0; },
+                                  [](auto& value) { value.Leader = 99; },
+                                  [](auto& value) { value.RequestedDifficulty = 4; },
+                                  [](auto& value) { value.BindDifficulty = 4; },
+                                  [](auto& value) { value.Members.clear(); },
+                                  [](auto& value) { value.Members.back().Guid = 0; },
+                                  [](auto& value) { value.Members.back().SessionEpoch = 0; },
+                                  [](auto& value) { value.Members.back() = value.Members.front(); },
+                                  [](auto& value) { value.Members.back().ResetAt = 1; },
+                                  [](auto& value) { value.Members.back().Permanent = true; },
+                                  [](auto& value) { value.Members.back().Extended = true; },
+                                  [](auto& value) { value.Members.back().Instance = 100; },
+                                  [](auto& value) { value.DestinationInstance = 100; },
+                                  [](auto& value) { value.Members.resize(26); }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        SCOPED_TRACE(index);
+        auto changed = original;
+        changes[index](changed.front());
+        EXPECT_FALSE(PveNativeBindingFingerprint(changed));
+    }
+    original.push_back(original.front());
+    EXPECT_FALSE(PveNativeBindingFingerprint(original));
+    original.back().Map++;
+    original.back().Members.back().SessionEpoch++;
+    EXPECT_FALSE(PveNativeBindingFingerprint(original));
+}
+
+TEST(PveRunControllerTest, FormationBaselineBindsTheDurableReservationWithoutPrematureEntryAcknowledgement)
+{
+    auto proposal = BindingProposal();
+    EXPECT_TRUE(ValidPveFormationBaseline(proposal));
+    EXPECT_EQ(proposal.Reservation.Run.Instance, 0u);
+    proposal.FormationBindings.front().Members.front().Instance = 100;
+    proposal.FormationBindings.front().Members.front().ResetAt = 2000;
+    proposal.FormationBindings.front().DestinationInstance = 100;
+    proposal.Reservation.Event.Detail = PveNativeBindingFingerprint(proposal.FormationBindings).value();
+    EXPECT_TRUE(ValidPveFormationBaseline(proposal));
+    EXPECT_EQ(proposal.Reservation.Run.Instance, 0u);
+    auto other = proposal.FormationBindings.front();
+    other.Map++;
+    proposal.FormationBindings.push_back(other);
+    proposal.Reservation.Event.Detail = PveNativeBindingFingerprint(proposal.FormationBindings).value();
+    EXPECT_FALSE(ValidPveFormationBaseline(proposal));
+}
+
+TEST(PveRunControllerTest, FormationCannotReuseASealForAnotherMapDifficultyLeaderOrSession)
+{
+    auto original = BindingProposal();
+    using Mutation = std::function<void(PveRunProposal&)>;
+    std::vector<Mutation> changes{[](auto& value) { value.Reservation.Event.Detail.clear(); },
+                                  [](auto& value) { value.Reservation.Event.Detail.back() = '!'; },
+                                  [](auto& value) { ++value.Reservation.Run.Map; },
+                                  [](auto& value) { ++value.Reservation.Run.Difficulty; },
+                                  [](auto& value) { value.LeaderGuid = 2; },
+                                  [](auto& value) { ++value.Reservation.Participants.back().SessionEpoch; },
+                                  [](auto& value) { value.Reservation.Participants.back().Guid = 99; },
+                                  [](auto& value)
+                                  { value.Reservation.Participants.back() = value.Reservation.Participants.front(); },
+                                  [](auto& value) { value.Reservation.Participants.pop_back(); },
+                                  [](auto& value) { value.FormationBindings.clear(); }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        SCOPED_TRACE(index);
+        auto changed = original;
+        changes[index](changed);
+        EXPECT_FALSE(ValidPveFormationBaseline(changed));
+    }
+}
+
+TEST(PveRunControllerTest, AChangedBindingBaselineCannotAcquireClaimsOrReachNativeValidation)
+{
+    PlayerbotsDatabasePool pool;
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    PveRunController controller(repository, native, 42, Testing::Id(99));
+    auto proposal = BindingProposal();
+    ++proposal.FormationBindings.front().Members.back().SessionEpoch;
+    EXPECT_FALSE(controller.Submit(proposal, 20, 1000));
+    EXPECT_EQ(native.Validations, 0u);
+    EXPECT_EQ(native.Creations, 0u);
+    EXPECT_EQ(controller.Runs(), 0u);
+    EXPECT_FALSE(controller.Holds(1));
+}
+
+TEST(PveRunControllerTest, OptionalHeroicObjectivesRequireExplicitSelectionAndNeverBlockNormalByDeclaration)
+{
+    for (auto [id, symbol] :
+         std::array<std::pair<std::uint32_t, std::string_view>, 4>{{{576, "DATA_COMMANDER_EVENT"},
+                                                                    {619, "DATA_AMANITAR"},
+                                                                    {604, "DATA_ECK_THE_FEROCIOUS"},
+                                                                    {595, "BOSS_INFINITE_CORRUPTOR"}}})
+    {
+        auto observed = ObjectiveObservation(id);
+        SetObjective(observed, symbol, 0);
+        EXPECT_EQ(EvaluatePveObjectives(observed, 0).State, PveObjectiveState::Satisfied);
+        EXPECT_EQ(EvaluatePveObjectives(observed, 1).State, PveObjectiveState::Satisfied);
+        std::array selected{symbol};
+        EXPECT_EQ(EvaluatePveObjectives(observed, 0, selected).State, PveObjectiveState::Unknown);
+        EXPECT_EQ(EvaluatePveObjectives(observed, 1, selected).State, PveObjectiveState::Pending);
+        SetObjective(observed, symbol, 3);
+        EXPECT_EQ(EvaluatePveObjectives(observed, 1, selected).State, PveObjectiveState::Satisfied);
+    }
+}
+
+TEST(PveRunControllerTest, UtgardeRequiresNativeFinalUndeadCompletionInsteadOfDeathPhaseOrUnknownState)
+{
+    auto observed = ObjectiveObservation(574);
+    for (std::uint32_t state : {0, 1, 2, 4})
+    {
+        SetObjective(observed, "DATA_INGVAR", state);
+        auto result = EvaluatePveObjectives(observed, 1);
+        EXPECT_EQ(result.State, PveObjectiveState::Pending);
+        EXPECT_EQ(result.Pending, 1u);
+    }
+    SetObjective(observed, "DATA_INGVAR", std::nullopt);
+    EXPECT_EQ(EvaluatePveObjectives(observed, 1).State, PveObjectiveState::Unknown);
+    SetObjective(observed, "DATA_INGVAR", 5);
+    EXPECT_EQ(EvaluatePveObjectives(observed, 1).State, PveObjectiveState::Unknown);
+    SetObjective(observed, "DATA_INGVAR", 3);
+    EXPECT_EQ(EvaluatePveObjectives(observed, 1).State, PveObjectiveState::Satisfied);
+    EXPECT_FALSE(IsPveProfileReady(574, 1, false, 1));
+}
+
+TEST(PveRunControllerTest, NexusContainmentSpheresRemainRequiredAfterTheThreeWingBosses)
+{
+    auto observed = ObjectiveObservation(576);
+    for (auto symbol : {"DATA_TELESTRA_ORB", "DATA_ANOMALUS_ORB", "DATA_ORMOROK_ORB"})
+    {
+        SetObjective(observed, symbol, 0);
+        auto result = EvaluatePveObjectives(observed, 0);
+        EXPECT_EQ(result.State, PveObjectiveState::Pending);
+        EXPECT_EQ(result.Required, 7u);
+        SetObjective(observed, symbol, std::nullopt);
+        EXPECT_EQ(EvaluatePveObjectives(observed, 0).State, PveObjectiveState::Unknown);
+        SetObjective(observed, symbol, 3);
+    }
+    EXPECT_EQ(EvaluatePveObjectives(observed, 0).State, PveObjectiveState::Satisfied);
+}
+
+TEST(PveRunControllerTest, VioletHoldNeedsTwoSelectedBossSlotsCyanigosaAndEventWithoutAllSixPrisoners)
+{
+    auto observed = ObjectiveObservation(608);
+    for (auto symbol : {"BOSS_EREKEM", "BOSS_ICHORON", "BOSS_LAVANTHOR", "BOSS_MORAGG", "BOSS_XEVOZZ", "BOSS_ZURAMAT"})
+        SetObjective(observed, symbol, std::nullopt);
+    auto result = EvaluatePveObjectives(observed, 1);
+    EXPECT_EQ(result.State, PveObjectiveState::Satisfied);
+    EXPECT_EQ(result.Required, 4u);
+    SetObjective(observed, "DATA_ENCOUNTER_STATUS", 1);
+    EXPECT_EQ(EvaluatePveObjectives(observed, 1).State, PveObjectiveState::Pending);
+    SetObjective(observed, "DATA_ENCOUNTER_STATUS", std::nullopt);
+    EXPECT_EQ(EvaluatePveObjectives(observed, 1).State, PveObjectiveState::Unknown);
+    SetObjective(observed, "DATA_ENCOUNTER_STATUS", 3);
+    SetObjective(observed, "DATA_2ND_BOSS", 0);
+    EXPECT_EQ(EvaluatePveObjectives(observed, 1).State, PveObjectiveState::Pending);
+}
+
+TEST(PveRunControllerTest, IcecrownRouteGatesAndRubySanctumIntroSlotsKeepTheirNativeMeanings)
+{
+    auto icecrown = ObjectiveObservation(631);
+    EXPECT_EQ(EvaluatePveObjectives(icecrown, 3).Required, 15u);
+    for (auto symbol : {"DATA_BLOOD_PRINCE_TRASH", "DATA_SINDRAGOSA_GAUNTLET", "DATA_SISTER_SVALNA"})
+    {
+        SetObjective(icecrown, symbol, 0);
+        EXPECT_EQ(EvaluatePveObjectives(icecrown, 3).State, PveObjectiveState::Pending);
+        SetObjective(icecrown, symbol, 3);
+    }
+    auto ruby = ObjectiveObservation(724);
+    for (auto symbol : {"DATA_HALION_INTRO1", "DATA_HALION_INTRO2", "DATA_HALION_INTRO_DONE"})
+        SetObjective(ruby, symbol, std::nullopt);
+    auto result = EvaluatePveObjectives(ruby, 3);
+    EXPECT_EQ(result.Required, 4u);
+    EXPECT_EQ(result.State, PveObjectiveState::Satisfied);
+    SetObjective(ruby, "DATA_HALION", 1);
+    EXPECT_EQ(EvaluatePveObjectives(ruby, 3).State, PveObjectiveState::Pending);
+}
+
+TEST(PveRunControllerTest, ObjectiveEvaluationRejectsForeignVersionsPartialVectorsAndInvalidDifficulties)
+{
+    auto observed = ObjectiveObservation(624);
+    EXPECT_EQ(EvaluatePveObjectives(observed, 0).Required, 4u);
+    EXPECT_EQ(EvaluatePveObjectives(observed, 2).State, PveObjectiveState::Unknown);
+    EXPECT_EQ(EvaluatePveObjectives(observed, 255).State, PveObjectiveState::Unknown);
+    ++observed.ProfileVersion;
+    EXPECT_EQ(EvaluatePveObjectives(observed, 0).State, PveObjectiveState::Unknown);
+    --observed.ProfileVersion;
+    observed.Values.pop_back();
+    EXPECT_EQ(EvaluatePveObjectives(observed, 0).State, PveObjectiveState::Unknown);
+    observed.ProfileId = 99999;
+    EXPECT_EQ(EvaluatePveObjectives(observed, 0).State, PveObjectiveState::Unknown);
+}
+
+TEST(PveRunControllerTest, OptionalSelectionRejectsDuplicatesMandatorySelectorsAndForeignEncounterSymbols)
+{
+    auto observed = ObjectiveObservation(603);
+    SetObjective(observed, "BOSS_ALGALON", 0);
+    EXPECT_EQ(EvaluatePveObjectives(observed, 0).State, PveObjectiveState::Satisfied);
+    std::array selected{std::string_view{"BOSS_ALGALON"}};
+    EXPECT_EQ(EvaluatePveObjectives(observed, 0, selected).State, PveObjectiveState::Pending);
+    std::array repeated{selected[0], selected[0]};
+    EXPECT_EQ(EvaluatePveObjectives(observed, 0, repeated).State, PveObjectiveState::Unknown);
+    for (std::string_view symbol : {"BOSS_YOGGSARON", "DATA_AMANITAR", "missing"})
+    {
+        selected[0] = symbol;
+        EXPECT_EQ(EvaluatePveObjectives(observed, 0, selected).State, PveObjectiveState::Unknown);
+    }
+}
+
+TEST(PveRunControllerTest, DeclaredContentCoversTheWrathScopeWithoutGrantingAutomaticReadiness)
+{
+    EXPECT_EQ(PveContentProfiles.size(), 25u);
+    EXPECT_EQ(
+        std::count_if(PveContentProfiles.begin(), PveContentProfiles.end(), [](auto const& p) { return !p.Raid; }), 16);
+    EXPECT_TRUE(IsPveContentCoreCurrent());
+    EXPECT_FALSE(FindPveContentProfile(0));
+    EXPECT_FALSE(FindPveContentProfile(99999));
+    for (auto const& profile : PveContentProfiles)
+    {
+        EXPECT_EQ(profile.Status, PveContentStatus::Declared);
+        for (std::uint8_t difficulty = 0; difficulty < 4; ++difficulty)
+            EXPECT_FALSE(IsPveProfileReady(profile.Id, profile.Version, profile.Raid, difficulty));
+    }
+    ASSERT_TRUE(FindPveContentProfile(631));
+    EXPECT_EQ(FindPveContentProfile(631)->DifficultyMask, 15u);
+    ASSERT_TRUE(FindPveContentProfile(624));
+    EXPECT_EQ(FindPveContentProfile(624)->DifficultyMask, 3u);
+}
+
+TEST(PveRunControllerTest, RandomCategoryRequiresCoverageForEveryPossibleMapAndTheSameCohort)
+{
+    PveRandomCategory category{262, 1, {{206, 574, 1, 1, Readiness::Ready}, {207, 576, 1, 1, Readiness::Ready}}};
+    std::vector<PveRandomMapReadiness> plans{{574, 1, 1, Readiness::Ready}, {576, 1, 1, Readiness::Ready}};
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::Ready);
+    plans[1].Cohort = Readiness::NotReady;
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::NotReady);
+    plans[1].Cohort = Readiness::Unknown;
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::Unknown);
+    plans[1].Cohort = Readiness::Ready;
+    ++plans[1].ProfileVersion;
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::Unknown);
+    plans.pop_back();
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::Unknown);
+}
+
+TEST(PveRunControllerTest, UnsupportedRandomSlotBlocksTheWholeCategoryInsteadOfTrimmingItsDungeonSet)
+{
+    PveRandomCategory category{262, 1, {{206, 574, 1, 1, Readiness::Ready}, {999, 9999, 0, 1, Readiness::NotReady}}};
+    std::array plans{PveRandomMapReadiness{574, 1, 1, Readiness::Ready}};
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::NotReady);
+    category.Slots[1] = {207, 576, 1, 1, Readiness::NotReady};
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::NotReady);
+    EXPECT_EQ(category.Slots.size(), 2u);
+    EXPECT_EQ(category.Slots.back().DungeonId, 207u);
+    category.Slots[1].Content = Readiness::Unknown;
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::Unknown);
+}
+
+TEST(PveRunControllerTest, RandomCategoryRejectsDuplicateSlotsAndAmbiguousCohortPlans)
+{
+    PveRandomCategory category{262, 1, {{206, 574, 1, 1, Readiness::Ready}, {207, 574, 1, 1, Readiness::Ready}}};
+    std::vector<PveRandomMapReadiness> plans{{574, 1, 1, Readiness::Ready}};
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::Ready);
+    category.Slots[1].DungeonId = 206;
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::Unknown);
+    category.Slots[1].DungeonId = 207;
+    plans.push_back(plans.front());
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::Unknown);
+}
+
+TEST(PveRunControllerTest, RandomNormalAndHeroicCoverageCannotReuseADifferentNativeDifficulty)
+{
+    PveRandomCategory category{261, 0, {{136, 574, 1, 0, Readiness::Ready}}};
+    std::array plans{PveRandomMapReadiness{574, 1, 0, Readiness::Ready}};
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::Ready);
+    category.CategoryId = 262;
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::Unknown);
+    category.Difficulty = 1;
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::Unknown);
+    category.Slots[0].Difficulty = 1;
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::Unknown);
+    plans[0].Difficulty = 1;
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::Ready);
+}
+
+TEST(PveRunControllerTest, EmptyMalformedAndOversizedRandomCategoriesNeverGrantPartialCoverage)
+{
+    std::array plans{PveRandomMapReadiness{574, 1, 1, Readiness::Ready}};
+    PveRandomCategory category{262, 1, {}};
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::Unknown);
+    category.Slots.push_back({206, 574, 1, 1, Readiness::Ready});
+    category.CategoryId = 0;
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::Unknown);
+    category.CategoryId = 262;
+    for (auto id : {0u, 0x01000000u})
+    {
+        category.Slots[0].DungeonId = id;
+        EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::Unknown);
+    }
+    category.Slots.clear();
+    for (std::uint32_t id = 1; id <= 65; ++id)
+        category.Slots.push_back({id, 574, 1, 1, Readiness::Ready});
+    EXPECT_EQ(EvaluatePveRandomCoverage(category, plans), Readiness::Unknown);
+    EXPECT_EQ(category.Slots.size(), 65u);
+}
+
+TEST(PveRunControllerTest, InvalidNativeRandomCategoryDoesNotConsultFinderOrBecomeAConcreteFallback)
+{
+    EXPECT_FALSE(CapturePveRandomCategory(0));
+    EXPECT_FALSE(CapturePveRandomCategory(99999));
+}
+
+TEST(PveRunControllerTest, VaultEncounterSelectorsUseTheNativeSaveInsteadOfAnUnimplementedGetData)
+{
+    auto* profile = FindPveContentProfile(624);
+    ASSERT_TRUE(profile);
+    std::size_t saved = 0;
+    for (auto const& selector : profile->Selectors)
+    {
+        if (selector.RequiredState)
+        {
+            EXPECT_EQ(selector.Kind, PveNativeSelectorKind::SaveState);
+            EXPECT_LT(selector.Value, 4u);
+            ++saved;
+        }
+        if (selector.Symbol == "DATA_STONED")
+            EXPECT_EQ(selector.Kind, PveNativeSelectorKind::Data);
+    }
+    EXPECT_EQ(saved, 4u);
+}
+
+TEST(PveRunControllerTest, VaultSaveKeepsTheNativeFourSlotOrderAndExactEncounterStates)
+{
+    auto states = ParsePveVaultSave("V A 3 0 2 4");
+    ASSERT_TRUE(states);
+    std::array<std::uint32_t, 4> expected{3, 0, 2, 4};
+    EXPECT_EQ(*states, expected);
+    EXPECT_EQ(ParsePveVaultSave(" \tV A 3 0 2 4\r\n"), states);
+    EXPECT_EQ(ParsePveVaultSave("V A 0 0 0 0"), (std::array<std::uint32_t, 4>{0, 0, 0, 0}));
+}
+
+TEST(PveRunControllerTest, VaultSaveRejectsForeignMissingAmbiguousAndOutOfRangeFields)
+{
+    for (auto saved : {"", "VA 3 3 3 3", "V B 3 3 3 3", "V A 3 3 3", "V A 3 3 3 3 0", "V A -1 0 0 0",
+                       "V A 4294967296 0 0 0", "V A 3x 0 0 0", "V A +3 0 0 0", "V A 5 0 0 0"})
+        EXPECT_FALSE(ParsePveVaultSave(saved)) << saved;
+    EXPECT_FALSE(ParsePveVaultSave(std::string(129, ' ')));
+}
+
+TEST(PveRunControllerTest, SharedClaimsRejectInvalidAndOverlappingCohortsWithoutPartialOwnership)
+{
+    PveActorClaims claims;
+    auto owner = Testing::Proposal().Reservation.Run.Control;
+    EXPECT_FALSE(claims.Acquire({}, {1}));
+    EXPECT_FALSE(claims.Acquire(owner, {}));
+    EXPECT_FALSE(claims.Acquire(owner, {0, 1}));
+    EXPECT_FALSE(claims.Acquire(owner, {1, 1}));
+    ASSERT_TRUE(claims.Acquire(owner, {1, 2}));
+    auto other = owner;
+    other.Run = Testing::Id(88);
+    EXPECT_FALSE(claims.Acquire(other, {2, 3}));
+    EXPECT_FALSE(claims.Contains(3));
+    EXPECT_EQ(claims.Size(), 2u);
+    EXPECT_FALSE(claims.BeginAutomatic(1));
+    EXPECT_EQ(claims.Release(owner), 2u);
+    EXPECT_TRUE(claims.BeginAutomatic(1));
+}
+
+TEST(PveRunControllerTest, OnlyTheExactRunBootAuthorityAndParticipantRevisionCanReleaseClaims)
+{
+    PveActorClaims claims;
+    auto owner = Testing::Proposal().Reservation.Run.Control;
+    ASSERT_TRUE(claims.Acquire(owner, {1, 2}));
+    auto changed = owner;
+    ++changed.Realm;
+    EXPECT_EQ(claims.Release(changed), 0u);
+    changed = owner;
+    changed.Run = Testing::Id(88);
+    EXPECT_EQ(claims.Release(changed), 0u);
+    changed = owner;
+    changed.Boot = Testing::Id(98);
+    EXPECT_EQ(claims.Release(changed), 0u);
+    changed = owner;
+    ++changed.AuthorityEpoch;
+    EXPECT_EQ(claims.Release(changed), 0u);
+    changed = owner;
+    ++changed.ParticipantRevision;
+    EXPECT_EQ(claims.Release(changed), 0u);
+    EXPECT_EQ(claims.Size(), 2u);
+    ASSERT_EQ(claims.Release(owner), 2u);
+    ASSERT_TRUE(claims.Acquire(changed, {1, 2}));
+    EXPECT_EQ(claims.Release(owner), 0u);
+    EXPECT_TRUE(claims.Contains(1));
+}
+
+TEST(PveRunControllerTest, NestedAutomaticWorkAndMovedScopesExcludeNewRunClaimsUntilTheLastScopeEnds)
+{
+    PveActorClaims claims;
+    auto owner = Testing::Proposal().Reservation.Run.Control;
+    {
+        auto outer = claims.BeginAutomatic(1);
+        ASSERT_TRUE(outer);
+        {
+            auto nested = claims.BeginAutomatic(1);
+            ASSERT_TRUE(nested);
+            auto moved = std::move(nested);
+            EXPECT_FALSE(nested);
+            EXPECT_TRUE(moved);
+            EXPECT_FALSE(claims.Acquire(owner, {1, 2}));
+            EXPECT_FALSE(claims.Contains(2));
+        }
+        EXPECT_FALSE(claims.Acquire(owner, {1}));
+    }
+    EXPECT_TRUE(claims.Acquire(owner, {1, 2}));
+}
+
+TEST(PveRunControllerTest, AutomaticWorkForTheSameActorCannotStartOnAnotherThread)
+{
+    PveActorClaims claims;
+    auto use = claims.BeginAutomatic(1);
+    ASSERT_TRUE(use);
+    std::promise<bool> attempt;
+    auto result = attempt.get_future();
+    std::thread worker([&] { attempt.set_value(bool(claims.BeginAutomatic(1))); });
+    worker.join();
+    EXPECT_FALSE(result.get());
+}
+
+TEST(PveRunControllerTest, AnAutomaticScopeKeepsItsRegistryStateAliveWithoutKeepingNativeActors)
+{
+    auto claims = std::make_shared<PveActorClaims>();
+    auto use = claims->BeginAutomatic(1);
+    ASSERT_TRUE(use);
+    claims.reset();
+    EXPECT_TRUE(use);
+}
+
+TEST(PveRunControllerTest, AnotherOrganizersSharedClaimRejectsAdmissionBeforeAnyRepositoryRead)
+{
+    PlayerbotsDatabasePool pool;
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    auto claims = std::make_shared<PveActorClaims>();
+    auto other = Testing::Proposal().Reservation.Run.Control;
+    other.Run = Testing::Id(88);
+    ASSERT_TRUE(claims->Acquire(other, {1}));
+    PveRunController controller(repository, native, 42, Testing::Id(99), {}, claims);
+    EXPECT_FALSE(controller.Submit(Testing::Proposal(), 20, 1000));
+    EXPECT_EQ(repository.Pending(), 0u);
+    EXPECT_EQ(native.Creations, 0u);
+    EXPECT_EQ(claims->Size(), 1u);
+    EXPECT_EQ(claims->Release(other), 1u);
+}
+
+TEST(PveRunControllerTest, ADefinitelyUnsubmittedRepositoryReadReleasesOnlyItsNewSharedClaims)
+{
+    PlayerbotsDatabasePool pool;
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    auto claims = std::make_shared<PveActorClaims>();
+    auto other = Testing::Proposal().Reservation.Run.Control;
+    other.Run = Testing::Id(88);
+    ASSERT_TRUE(claims->Acquire(other, {100}));
+    PveRunController controller(repository, native, 42, Testing::Id(99), {}, claims);
+    EXPECT_FALSE(controller.Submit(Testing::Proposal(), 20, 1000));
+    EXPECT_FALSE(controller.Holds(1));
+    EXPECT_FALSE(claims->Contains(1));
+    EXPECT_TRUE(claims->Contains(100));
+    EXPECT_EQ(claims->Size(), 1u);
+}
+
+TEST(PveRunControllerTest, NativeDifficultyCodesMustMatchThePartyOrRaidSize)
+{
+    EXPECT_TRUE(ValidPveRunDifficulty(false, 5, DUNGEON_DIFFICULTY_NORMAL));
+    EXPECT_TRUE(ValidPveRunDifficulty(false, 5, DUNGEON_DIFFICULTY_HEROIC));
+    EXPECT_FALSE(ValidPveRunDifficulty(false, 5, DUNGEON_DIFFICULTY_EPIC));
+    EXPECT_FALSE(ValidPveRunDifficulty(false, 10, DUNGEON_DIFFICULTY_NORMAL));
+    for (auto difficulty : {RAID_DIFFICULTY_10MAN_NORMAL, RAID_DIFFICULTY_10MAN_HEROIC})
+    {
+        EXPECT_TRUE(ValidPveRunDifficulty(true, 10, difficulty));
+        EXPECT_FALSE(ValidPveRunDifficulty(true, 25, difficulty));
+    }
+    for (auto difficulty : {RAID_DIFFICULTY_25MAN_NORMAL, RAID_DIFFICULTY_25MAN_HEROIC})
+    {
+        EXPECT_TRUE(ValidPveRunDifficulty(true, 25, difficulty));
+        EXPECT_FALSE(ValidPveRunDifficulty(true, 10, difficulty));
+    }
+    EXPECT_FALSE(ValidPveRunDifficulty(true, 25, 255));
+    PlayerbotsDatabasePool pool;
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    PveRunController controller(repository, native, 42, Testing::Id(99));
+    auto proposal = Testing::Proposal();
+    proposal.Reservation.Run.Difficulty = DUNGEON_DIFFICULTY_EPIC;
+    EXPECT_FALSE(controller.Submit(proposal, 20, 1000));
+    EXPECT_EQ(native.Validations, 0u);
+}
+
+TEST(PveRunControllerTest, InvalidCompositionAndDuplicateActorProofsCannotReachTheNativeBoundary)
+{
+    PlayerbotsDatabasePool pool;
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    PveRunController controller(repository, native, 42, Testing::Id(99));
+    auto proposal = Testing::Proposal();
+    proposal.Composition.State = Readiness::Unknown;
+    EXPECT_FALSE(controller.Submit(proposal, 20, 1000));
+    proposal = Testing::Proposal();
+    proposal.Actors.back() = proposal.Actors.front();
+    EXPECT_FALSE(controller.Submit(proposal, 20, 1000));
+    proposal = Testing::Proposal();
+    proposal.Reservation.Participants.front().Role = PveMemberRole::Damage;
+    proposal.Roles.front().AssignedRole = Role::Damage;
+    proposal.Composition.Assignments.front().AssignedRole = Role::Damage;
+    EXPECT_FALSE(controller.Submit(proposal, 20, 1000));
+    EXPECT_EQ(native.Validations, 0u);
+    EXPECT_EQ(native.Creations, 0u);
+    EXPECT_EQ(controller.Runs(), 0u);
+}
+
+TEST(PveRunControllerTest, AnUnpreparedRepositoryCannotLeaveRamClaimsOrCreateAGroup)
+{
+    PlayerbotsDatabasePool pool;
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    PveRunController controller(repository, native, 42, Testing::Id(99));
+    EXPECT_FALSE(controller.Submit(Testing::Proposal(), 20, 1000));
+    EXPECT_EQ(native.Validations, 1u);
+    EXPECT_EQ(native.Creations, 0u);
+    EXPECT_FALSE(controller.Holds(1));
+    EXPECT_EQ(controller.Runs(), 0u);
+    EXPECT_EQ(repository.Pending(), 0u);
+}
+
+TEST(PveRunControllerTest, WrongBootPolicyAndPoolBudgetsRejectAdmissionWithoutNativeEffects)
+{
+    PlayerbotsDatabasePool pool;
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    PveRunController controller(repository, native, 42, Testing::Id(99));
+    auto proposal = Testing::Proposal();
+    proposal.Reservation.Run.Control.Boot = Testing::Id(98);
+    EXPECT_FALSE(controller.Submit(proposal, 20, 1000));
+    proposal = Testing::Proposal();
+    EXPECT_FALSE(controller.Submit(proposal, 19, 1000));
+    PveAuthoritySource source;
+    proposal.Policy = source.Capture();
+    source.Revoke();
+    EXPECT_FALSE(controller.Submit(proposal, 20, 1000));
+    controller.Stop();
+    EXPECT_FALSE(controller.Submit(Testing::Proposal(), 20, 1000));
+    EXPECT_EQ(native.Validations, 0u);
+}
+
+TEST(PveRunControllerTest, EstablishedUuidGeneratorProducesTheRequiredSixteenByteNativeIdentity)
+{
+    auto first = GeneratePveId();
+    auto second = GeneratePveId();
+    EXPECT_TRUE(first.IsValid());
+    EXPECT_TRUE(second.IsValid());
+    EXPECT_NE(first, second);
+    EXPECT_EQ(first.Bytes[6] & 0xf0, 0x40);
+    EXPECT_EQ(first.Bytes[8] & 0xc0, 0x80);
+}
+
+TEST(PveRunControllerTest, DisabledRuntimeRejectsProposalsWithoutInitializingNativeRunWork)
+{
+    auto previous = sPlayerbotAIConfig.AutonomousPveEnabled;
+    sPlayerbotAIConfig.AutonomousPveEnabled = false;
+    EXPECT_FALSE(ProposeAutonomousPveRun(Testing::Proposal()));
+    UpdateAutonomousPveRuns();
+    sPlayerbotAIConfig.AutonomousPveEnabled = previous;
+}
+
+TEST(PveRunControllerTest, AssemblyTemplateConfiguresEachMemberBeforeTheNextJoinCanFillItsSubgroup)
+{
+    auto proposal = Testing::Proposal();
+    std::reverse(proposal.Reservation.Participants.begin(), proposal.Reservation.Participants.end());
+    auto operations = PlanPveGroupAssembly(proposal);
+    ASSERT_EQ(operations.size(), 9u);
+    EXPECT_EQ(operations.front().Kind, PveGroupOperationKind::ConfigureMember);
+    EXPECT_EQ(operations.front().Actor, proposal.LeaderGuid);
+    for (std::size_t index = 1; index < 9; index += 2)
+    {
+        EXPECT_EQ(operations[index].Kind, PveGroupOperationKind::JoinMember);
+        EXPECT_EQ(operations[index].Actor, (index + 3) / 2);
+        EXPECT_FALSE(operations[index].Id.IsValid());
+        EXPECT_EQ(operations[index + 1].Kind, PveGroupOperationKind::ConfigureMember);
+        EXPECT_EQ(operations[index + 1].Actor, operations[index].Actor);
+    }
+}
+
+TEST(PveRunControllerTest, ReusedOperationIdsAndAnIncompleteAssemblyCannotReachNativeAdmission)
+{
+    PlayerbotsDatabasePool pool;
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    PveRunController controller(repository, native, 42, Testing::Id(99));
+    auto proposal = Testing::Proposal();
+    proposal.GroupOperations = PlanPveGroupAssembly(proposal);
+    for (auto& operation : proposal.GroupOperations)
+        operation.Id = Testing::Id(100);
+    EXPECT_FALSE(controller.Submit(proposal, 20, 1000));
+    proposal.GroupOperations.pop_back();
+    EXPECT_FALSE(controller.Submit(proposal, 20, 1000));
+    EXPECT_EQ(native.Validations, 0u);
+}
+
+TEST(PveRunControllerTest, InterleavedTwentyFiveMemberAssignmentsNeverOverfillAnIntermediateSubgroup)
+{
+    auto proposal = Testing::Proposal();
+    proposal.Raid = true;
+    proposal.LeaderGuid = 18;
+    proposal.Reservation.Participants.clear();
+    for (std::uint64_t guid = 25; guid != 0; --guid)
+    {
+        PveLeaseParticipant member;
+        member.Guid = guid;
+        member.Subgroup = static_cast<std::uint8_t>((guid - 1) % 5);
+        proposal.Reservation.Participants.push_back(member);
+    }
+    std::array<std::size_t, 5> counts{1, 0, 0, 0, 0};
+    std::map<std::uint64_t, std::size_t> current{{proposal.LeaderGuid, 0}};
+    for (auto const& operation : PlanPveGroupAssembly(proposal))
+    {
+        if (operation.Kind == PveGroupOperationKind::JoinMember)
+        {
+            auto free = std::find_if(counts.begin(), counts.end(), [](auto count) { return count < 5; });
+            ASSERT_NE(free, counts.end());
+            ASSERT_TRUE(current.emplace(operation.Actor, std::distance(counts.begin(), free)).second);
+            ++*free;
+        }
+        else if (operation.Kind == PveGroupOperationKind::ConfigureMember)
+        {
+            auto member =
+                std::find_if(proposal.Reservation.Participants.begin(), proposal.Reservation.Participants.end(),
+                             [&](auto const& value) { return value.Guid == operation.Actor; });
+            ASSERT_NE(member, proposal.Reservation.Participants.end());
+            auto found = current.find(operation.Actor);
+            ASSERT_NE(found, current.end());
+            if (found->second != member->Subgroup)
+            {
+                ASSERT_LT(counts[member->Subgroup], 5u);
+                --counts[found->second];
+                ++counts[member->Subgroup];
+                found->second = member->Subgroup;
+            }
+        }
+    }
+    ASSERT_EQ(current.size(), 25u);
+    for (auto count : counts)
+        EXPECT_EQ(count, 5u);
+    for (auto const& member : proposal.Reservation.Participants)
+        EXPECT_EQ(current.at(member.Guid), member.Subgroup);
+}

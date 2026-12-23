@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "at": "2026-12-23T14:37:32.625566+00:00",
+  "status": "paused_by_user",
+  "branch": "feature/playerbots-cooperative-pve",
+  "own_repository": "mortoize/mod-playerbots",
+  "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+  "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
+  "cpp_files": 1647,
+  "current_cpp_match_all_three_snapshots": true,
+  "results": {
+    "native": {
+      "source_snapshot": "source-engine-foundation-20261223T142912313334",
+      "tests": {
+        "tests": 451,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "9.606s"
+      },
+      "binary_sha256": "9780834781640082e001647a8e8a016e2dc7a45346706fd18df88c23f063fe1e"
+    },
+    "selected": {
+      "source_snapshot": "source-native-adapters-sanitized-20261223T143142501449",
+      "tests": {
+        "tests": 329,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "8.755s"
+      },
+      "binary_sha256": "b053d70f25fd59b7120ee840715a0087e58a54d9c49df25f3b88848278f33db9"
+    },
+    "functional": {
+      "source_snapshot": "source-native-encounter-debug-20261223T143313582662",
+      "tests": {
+        "tests": 22,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "55.247s"
+      },
+      "binary_sha256": "9780834781640082e001647a8e8a016e2dc7a45346706fd18df88c23f063fe1e"
+    }
+  },
+  "selected_instrumented_module_test_units": 47,
+  "additional_cleanup_unit": true,
+  "full_core_sanitized": false,
+  "sanitizer_suppressions": false,
+  "current_native_boss_clears": 0,
+  "all_content_profiles": "Declared",
+  "autonomous_organizer_enabled": false,
+  "full_feature_complete": false,
+  "historical_pure_ledger_cases": 77,
+  "historical_pure_mana_cases": 28,
+  "historical_repository_cases": 46,
+  "historical_group_cases": 3,
+  "historical_native_encounter_sanitized": {
+    "cases": 22,
+    "source_snapshot": "source-native-tide-database-sanitized-20261223T142007609285",
+    "binary_sha256": "6c7c9af1a82791f1a658c57c36c8541460a09f1b5bc625931dcfa6fce57f09fb",
+    "executed_before_latest_human_control_change": true
+  },
+  "requested_actions": {
+    "push_feature_branch": true,
+    "create_pr": false,
+    "merge": false,
+    "release": false,
+    "deploy": false
+  },
+  "resume_only_after_user_instruction": true
+}

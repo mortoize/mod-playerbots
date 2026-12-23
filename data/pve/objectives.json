@@ -1,0 +1,1469 @@
+{
+  "schema_version": 1,
+  "profiles": [
+    {
+      "profile_id": 249,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "DATA_ONYXIA",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 533,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "BOSS_ANUB",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_FAERLINA",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_GLUTH",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_GOTHIK",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_GROBBULUS",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_HEIGAN",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_HORSEMAN",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_KELTHUZAD",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_LOATHEB",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_MAEXXNA",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_NOTH",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_PATCHWERK",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_RAZUVIOUS",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_SAPPHIRON",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_THADDIUS",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 574,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "DATA_DALRONN_AND_SKARVALD",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_INGVAR",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_KELESETH",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 575,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "DATA_GORTOK_PALEHOOF",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_KING_YMIRON",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_SKADI_THE_RUTHLESS",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_SVALA_SORROWGRAVE",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 576,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "DATA_ANOMALUS_EVENT",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_ANOMALUS_ORB",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "EventGate"
+        },
+        {
+          "selector": "DATA_COMMANDER_EVENT",
+          "modes": [
+            1
+          ],
+          "optional": true,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_KERISTRASZA_EVENT",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_MAGUS_TELESTRA_EVENT",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_ORMOROK_EVENT",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_ORMOROK_ORB",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "EventGate"
+        },
+        {
+          "selector": "DATA_TELESTRA_ORB",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "EventGate"
+        }
+      ]
+    },
+    {
+      "profile_id": 578,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "DATA_DRAKOS",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_EREGOS",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_UROM",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_VAROS",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 595,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "BOSS_EPOCH",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_INFINITE_CORRUPTOR",
+          "modes": [
+            1
+          ],
+          "optional": true,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_MAL_GANIS",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_MEATHOOK",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_SALRAMM",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 599,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "BOSS_KRYSTALLUS",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_MAIDEN_OF_GRIEF",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_SJONNIR",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_TRIBUNAL_OF_AGES",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 600,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "DATA_DRED",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_NOVOS",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_THARON_JA",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_TROLLGORE",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 601,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "DATA_ANUBARAK",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_HADRONOX",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_KRIKTHIR",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 602,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "DATA_BJARNGRIM",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_IONAR",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_LOKEN",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_VOLKHAN",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 603,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "BOSS_ALGALON",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": true,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_ASSEMBLY",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_AURIAYA",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_FREYA",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_HODIR",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_IGNIS",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_KOLOGARN",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_LEVIATHAN",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_MIMIRON",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_RAZORSCALE",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_THORIM",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_VEZAX",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_XT002",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_YOGGSARON",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 604,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "DATA_DRAKKARI_COLOSSUS",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_ECK_THE_FEROCIOUS",
+          "modes": [
+            1
+          ],
+          "optional": true,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_GAL_DARAH",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_MOORABI",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_SLAD_RAN",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 608,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "DATA_1ST_BOSS",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_2ND_BOSS",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_CYANIGOSA",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_ENCOUNTER_STATUS",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "EventGate"
+        }
+      ]
+    },
+    {
+      "profile_id": 615,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "DATA_SARTHARION",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_SHADRON",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_TENEBRON",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_VESPERON",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 616,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "DATA_MALYGOS",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 619,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "DATA_AMANITAR",
+          "modes": [
+            1
+          ],
+          "optional": true,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_ELDER_NADOX",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_HERALD_VOLAZJ",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_JEDOGA_SHADOWSEEKER",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_PRINCE_TALDARAM",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 624,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "EVENT_ARCHAVON",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "EVENT_EMALON",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "EVENT_KORALON",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "EVENT_TORAVON",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 631,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "DATA_BLOOD_PRINCE_COUNCIL",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_BLOOD_PRINCE_TRASH",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "EventGate"
+        },
+        {
+          "selector": "DATA_BLOOD_QUEEN_LANA_THEL",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_DEATHBRINGER_SAURFANG",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_FESTERGUT",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_ICECROWN_GUNSHIP_BATTLE",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_LADY_DEATHWHISPER",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_LORD_MARROWGAR",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_PROFESSOR_PUTRICIDE",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_ROTFACE",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_SINDRAGOSA",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_SINDRAGOSA_GAUNTLET",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "EventGate"
+        },
+        {
+          "selector": "DATA_SISTER_SVALNA",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "EventGate"
+        },
+        {
+          "selector": "DATA_THE_LICH_KING",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_VALITHRIA_DREAMWALKER",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 632,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "DATA_BRONJAHM",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_DEVOURER",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 649,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "BOSS_ANUBARAK",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_FACTION_CHAMPIONS",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_JARAXXUS",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_NORTHREND_BEASTS",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_TWIN_VALKYR",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 650,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "BOSS_ARGENT_CHALLENGE",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_BLACK_KNIGHT",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "BOSS_GRAND_CHAMPIONS",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 658,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "DATA_GARFROST",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_ICK",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_TYRANNUS",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 668,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "DATA_FALRIC",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_LICH_KING",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_MARWYN",
+          "modes": [
+            0,
+            1
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    },
+    {
+      "profile_id": 724,
+      "profile_version": 1,
+      "objectives": [
+        {
+          "selector": "DATA_BALTHARUS_THE_WARBORN",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_GENERAL_ZARITHRIAN",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_HALION",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        },
+        {
+          "selector": "DATA_SAVIANA_RAGEFIRE",
+          "modes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "optional": false,
+          "expected": "Done",
+          "kind": "Encounter"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1446 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include <errmsg.h>
+#include <mysqld_error.h>
+
+#include <atomic>
+#include <chrono>
+#include <cstdlib>
+#include <memory>
+#include <thread>
+
+#include "DBCEnums.h"
+#include "MySQLPreparedStatement.h"
+#include "MySQLThreading.h"
+#include "PveRunControllerFixture.h"
+#include "PveRunRepository.h"
+#include "PveRunStatements.h"
+#include "PveWriteQueue.h"
+#include "QueryResult.h"
+#include "gtest/gtest.h"
+
+using namespace PlayerbotPve;
+
+namespace
+{
+PveId Id(std::uint8_t value)
+{
+    PveId id;
+    id.Bytes.back() = value;
+    return id;
+}
+
+class PveTestConnection : public PlayerbotsDatabaseConnection
+{
+public:
+    explicit PveTestConnection(MySQLConnectionInfo& info) : PlayerbotsDatabaseConnection(info) {}
+    PveTestConnection(ProducerConsumerQueue<SQLOperation*>* queue, MySQLConnectionInfo& info,
+                      std::shared_ptr<std::atomic<bool>> deadlock = {},
+                      std::shared_ptr<std::atomic<bool>> lostCommit = {})
+        : PlayerbotsDatabaseConnection(queue, info), _deadlock(std::move(deadlock)), _lostCommit(std::move(lostCommit))
+    {
+    }
+    bool LoseCommitAcknowledgement = false;
+
+    bool Execute(std::string_view sql) override
+    {
+        bool success = MySQLConnection::Execute(sql);
+        if (success && sql == "COMMIT" && (LoseCommitAcknowledgement || (_lostCommit && _lostCommit->exchange(false))))
+        {
+            LoseCommitAcknowledgement = false;
+            _lastStatementError = CR_SERVER_LOST;
+            _lastQuerySucceeded = false;
+            return false;
+        }
+        return success;
+    }
+
+protected:
+    int ExecutePveAttempt(std::shared_ptr<TransactionBase> const& transaction,
+                          TransactionExecutionResult& result) override
+    {
+        if (_deadlock && _deadlock->exchange(false))
+        {
+            result = {};
+            result.Outcome = TransactionOutcome::NotCommitted;
+            result.Phase = TransactionPhase::Statement;
+            result.Failure = TransactionFailure::StatementFailed;
+            result.ErrorCode = ER_LOCK_DEADLOCK;
+            result.Attempts = 1;
+            result.ConnectionId = GetTransactionConnectionId();
+            return ER_LOCK_DEADLOCK;
+        }
+        return PlayerbotsDatabaseConnection::ExecutePveAttempt(transaction, result);
+    }
+
+    void DoPrepareStatements() override
+    {
+        m_stmts.resize(MAX_PLAYERBOTS_STATEMENTS);
+        for (auto const& definition : PveStatements)
+            PrepareStatement(definition.Index, definition.Sql, CONNECTION_BOTH);
+    }
+
+private:
+    std::shared_ptr<std::atomic<bool>> _deadlock;
+    std::shared_ptr<std::atomic<bool>> _lostCommit;
+};
+
+class PveTestPool : public PlayerbotsDatabasePool
+{
+public:
+    std::shared_ptr<std::atomic<bool>> DeadlockNext = std::make_shared<std::atomic<bool>>(false);
+    std::shared_ptr<std::atomic<bool>> LostCommitNext = std::make_shared<std::atomic<bool>>(false);
+
+protected:
+    MySQLConnection* CreateConnection(MySQLConnectionInfo& info) override { return new PveTestConnection(info); }
+    MySQLConnection* CreateAsyncConnection(ProducerConsumerQueue<SQLOperation*>* queue,
+                                           MySQLConnectionInfo& info) override
+    {
+        return new PveTestConnection(queue, info, DeadlockNext, LostCommitNext);
+    }
+};
+
+class PveRunRepositoryTest : public ::testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        auto setting = std::getenv("PLAYERBOTS_PVE_TEST_DB");
+        if (!setting || !*setting)
+            GTEST_SKIP() << "Private native MySQL fixture is not selected";
+        Info = std::make_unique<MySQLConnectionInfo>(setting);
+        ASSERT_EQ(Info->database, "playerbots_pve_test");
+        ASSERT_EQ(Info->host, ".");
+        ASSERT_EQ(Info->port_or_socket, "/pve-db/mysql.sock");
+        MySQL::Library_Init();
+        Writer = std::make_unique<PveTestConnection>(*Info);
+        Observer = std::make_unique<PveTestConnection>(*Info);
+        ASSERT_EQ(Writer->Open(), 0u);
+        ASSERT_EQ(Observer->Open(), 0u);
+        ASSERT_TRUE(Writer->PrepareStatements());
+        ASSERT_TRUE(Observer->Execute("DELETE FROM playerbots_pve_events"));
+        ASSERT_TRUE(Observer->Execute("DELETE FROM playerbots_pve_members"));
+        ASSERT_TRUE(Observer->Execute("DELETE FROM playerbots_pve_leases"));
+        ASSERT_TRUE(Observer->Execute("DELETE FROM playerbots_pve_runs"));
+    }
+
+    PveReserveRequest Request(std::uint8_t id = 1, std::uint64_t offset = 0)
+    {
+        PveReserveRequest request;
+        request.Run.Control = {42, Id(id), Id(99), 1, 1};
+        request.Run.Profile = "utgarde-keep-normal";
+        request.Run.ProfileVersion = 1;
+        request.Run.Map = 574;
+        request.Event.Operation = Id(id + 10);
+        request.Event.Step = "reserve";
+        for (std::uint64_t index = 0; index < 5; ++index)
+        {
+            PveLeaseParticipant member;
+            member.Guid = (std::uint64_t{1} << 48) + offset + index + 1;
+            member.SessionEpoch = 2;
+            member.AiEpoch = 3;
+            member.ControlEpoch = 4;
+            member.Role = index == 0 ? PveMemberRole::Tank : index == 1 ? PveMemberRole::Healer : PveMemberRole::Damage;
+            request.Participants.push_back(member);
+        }
+        return request;
+    }
+
+    PveRunRecord Committed(PveReserveRequest const& request)
+    {
+        auto run = request.Run;
+        run.Revision = 1;
+        run.EventSequence = 1;
+        run.LeaseCount = static_cast<std::uint8_t>(request.Participants.size());
+        return run;
+    }
+
+    std::vector<PveLeaseParticipant> Owned(PveReserveRequest const& request)
+    {
+        auto members = request.Participants;
+        for (auto& member : members)
+            ++member.Generation;
+        return members;
+    }
+
+    TransactionExecutionResult Execute(PlayerbotsDatabaseTransaction const& transaction)
+    {
+        TransactionExecutionResult result;
+        if (!transaction)
+        {
+            ADD_FAILURE() << "Transaction validation failed";
+            return result;
+        }
+        Writer->ExecuteTransaction(transaction, &result);
+        return result;
+    }
+
+    std::uint64_t Scalar(std::string_view sql)
+    {
+        std::unique_ptr<ResultSet> result(Observer->Query(sql));
+        if (!result || !result->NextRow())
+        {
+            ADD_FAILURE() << "Private observer query failed";
+            return std::numeric_limits<std::uint64_t>::max();
+        }
+        return result->Fetch()[0].Get<std::uint64_t>();
+    }
+
+    bool Pump(PveWriteQueue& queue, std::uint64_t now, std::function<bool()> const& done)
+    {
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        do
+        {
+            if (!queue.Update(now))
+                return false;
+            if (done())
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        } while (std::chrono::steady_clock::now() < deadline);
+        return false;
+    }
+
+    bool Pump(PveRunController& controller, std::uint64_t now, std::function<bool()> const& done)
+    {
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        do
+        {
+            if (!controller.Update(now))
+                return false;
+            if (done())
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        } while (std::chrono::steady_clock::now() < deadline);
+        return false;
+    }
+
+    std::shared_ptr<PveWritePermit> Permit = std::make_shared<PveWritePermit>();
+    std::unique_ptr<MySQLConnectionInfo> Info;
+    std::unique_ptr<PveTestConnection> Writer;
+    std::unique_ptr<PveTestConnection> Observer;
+};
+}  // namespace
+
+TEST_F(PveRunRepositoryTest, ReservationStoresAllMembersAndFullGuidsAtomically)
+{
+    auto request = Request();
+    std::reverse(request.Participants.begin(), request.Participants.end());
+    auto batch = PveRunRepository::Reserve(request, Permit);
+    ASSERT_TRUE(batch);
+    auto const& queries = batch->GetQueriesForTest();
+    for (std::size_t index = 0; index < 5; ++index)
+    {
+        auto statement = std::get<PreparedStatementBase*>(queries[index * 2].element);
+        EXPECT_EQ(std::get<std::uint64_t>(statement->GetParameters()[1].data), (std::uint64_t{1} << 48) + index + 1);
+        EXPECT_EQ(queries[index * 2 + 1].type, SQL_ELEMENT_GUARD);
+    }
+    EXPECT_EQ(Execute(batch).Outcome, TransactionOutcome::Committed);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=1 AND run_id IS NOT NULL"), 5u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_members WHERE member_guid>281474976710656"), 5u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE seq=1 AND event_kind=1"), 1u);
+}
+
+TEST_F(PveRunRepositoryTest, ReservationPersistsTheExactBindingFingerprintWithEveryLease)
+{
+    auto request = Request();
+    PveNativeBindingSnapshot bindings;
+    bindings.Map = request.Run.Map;
+    bindings.Leader = request.Participants.front().Guid;
+    for (auto const& member : request.Participants)
+        bindings.Members.push_back({member.Guid, member.SessionEpoch});
+    std::array snapshots{bindings};
+    auto fingerprint = PveNativeBindingFingerprint(snapshots);
+    ASSERT_TRUE(fingerprint);
+    request.Event.Detail = *fingerprint;
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+    std::unique_ptr<ResultSet> result(Observer->Query("SELECT detail FROM playerbots_pve_events WHERE seq=1"));
+    ASSERT_TRUE(result);
+    ASSERT_TRUE(result->NextRow());
+    EXPECT_EQ(result->Fetch()[0].Get<std::string>(), *fingerprint);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=1 AND run_id IS NOT NULL"), 5u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE instance_id=0 OR instance_id IS NULL"), 1u);
+}
+
+TEST_F(PveRunRepositoryTest, AMapOwnedWitnessRevokesAnAlreadyBuiltBatchBeforeTheNativeDriverStartsIt)
+{
+    PveAuthoritySource source;
+    auto permit = PveWritePermit::ForWitnesses({source.Capture()});
+    ASSERT_TRUE(permit);
+    auto transaction = PveRunRepository::Reserve(Request(), permit);
+    ASSERT_TRUE(transaction);
+    source.Revoke();
+    auto result = Execute(transaction);
+    EXPECT_EQ(result.Outcome, TransactionOutcome::NotCommitted);
+    EXPECT_EQ(result.Failure, TransactionFailure::GuardRejected);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 0u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases"), 0u);
+}
+
+TEST_F(PveRunRepositoryTest, OneConflictingBotRollsBackTheWholeNewRoster)
+{
+    auto first = Request();
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(first, Permit)).Outcome, TransactionOutcome::Committed);
+    auto second = Request(2, 10);
+    second.Participants.back() = first.Participants.front();
+    EXPECT_EQ(Execute(PveRunRepository::Reserve(second, Permit)).Failure, TransactionFailure::GuardRejected);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases"), 5u);
+}
+
+TEST_F(PveRunRepositoryTest, ExpiryNeedsNativeReconciliationAndKeepsIncreasingGeneration)
+{
+    auto request = Request();
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+    ASSERT_TRUE(
+        Observer->Execute("UPDATE playerbots_pve_leases SET expires_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 1 SECOND)"));
+    auto next = Request(2);
+    for (auto& member : next.Participants)
+        member.Generation = 1;
+    EXPECT_EQ(Execute(PveRunRepository::Reserve(next, Permit)).Failure, TransactionFailure::GuardRejected);
+    for (auto& member : next.Participants)
+        member.ExpiredOwnershipReconciled = true;
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(next, Permit)).Outcome, TransactionOutcome::Committed);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=2"), 5u);
+    EXPECT_EQ(
+        Execute(PveRunRepository::Release(Committed(request), request.Event, Owned(request), true, Permit)).Failure,
+        TransactionFailure::GuardRejected);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=2 AND run_id IS NOT NULL"), 5u);
+}
+
+TEST_F(PveRunRepositoryTest, LateReleaseCannotAffectANewOwner)
+{
+    auto request = Request();
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+    auto release = PveRunRepository::Release(Committed(request), request.Event, Owned(request), true, Permit);
+    ASSERT_EQ(Execute(release).Outcome, TransactionOutcome::Committed);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=2 AND run_id IS NULL"), 5u);
+    auto next = Request(2);
+    for (auto& member : next.Participants)
+        member.Generation = 2;
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(next, Permit)).Outcome, TransactionOutcome::Committed);
+    auto late = PveRunRepository::Release(Committed(request), request.Event, Owned(request), true, Permit);
+    EXPECT_EQ(Execute(late).Failure, TransactionFailure::GuardRejected);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=3 AND run_id IS NOT NULL"), 5u);
+}
+
+TEST_F(PveRunRepositoryTest, RenewDoesNotReviveAnExpiredLease)
+{
+    auto request = Request();
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+    ASSERT_TRUE(
+        Observer->Execute("UPDATE playerbots_pve_leases SET expires_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 1 SECOND)"));
+    EXPECT_EQ(Execute(PveRunRepository::Renew(Committed(request), Owned(request), Permit)).Failure,
+              TransactionFailure::GuardRejected);
+}
+
+TEST_F(PveRunRepositoryTest, PartialRosterAndUnconfirmedCleanupCannotReleaseTheRun)
+{
+    auto request = Request();
+    auto run = Committed(request);
+    auto members = Owned(request);
+    members.pop_back();
+    EXPECT_FALSE(PveRunRepository::Renew(run, members, Permit));
+    EXPECT_FALSE(PveRunRepository::Release(run, request.Event, members, true, Permit));
+    EXPECT_FALSE(PveRunRepository::Release(run, request.Event, Owned(request), false, Permit));
+    run.Revision = std::numeric_limits<std::uint64_t>::max();
+    EXPECT_FALSE(PveRunRepository::Renew(run, Owned(request), Permit));
+}
+
+TEST_F(PveRunRepositoryTest, NativeAckNeedsItsPersistedIntentAndPreservesTheGroupUntilRelease)
+{
+    auto request = Request();
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+    auto run = Committed(request);
+    auto event = request.Event;
+    event.Operation = Id(80);
+    event.Step = "group-created";
+    EXPECT_EQ(Execute(PveRunRepository::Acknowledge(run, event, 123, Permit)).Failure,
+              TransactionFailure::GuardRejected);
+    event.Operation = request.Event.Operation;
+    ASSERT_EQ(Execute(PveRunRepository::Acknowledge(run, event, 123, Permit)).Outcome, TransactionOutcome::Committed);
+    run.Revision = run.EventSequence = 2;
+    run.GroupGuid = 123;
+    PveTransitionRequest returning;
+    returning.Expected = run;
+    returning.Participants = Owned(request);
+    returning.Event.Operation = Id(81);
+    returning.NextState = PveRunState::Returning;
+    ASSERT_EQ(Execute(PveRunRepository::Advance(returning, Permit)).Outcome, TransactionOutcome::Committed);
+    EXPECT_EQ(Scalar("SELECT active_group_guid FROM playerbots_pve_runs"), 123u);
+    run.State = PveRunState::Returning;
+    run.Mode = PveControlMode::Paused;
+    run.Revision = run.EventSequence = 3;
+    event.Operation = Id(82);
+    ASSERT_EQ(Execute(PveRunRepository::Release(run, event, Owned(request), true, Permit)).Outcome,
+              TransactionOutcome::Committed);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE state=14 AND active_group_guid IS NULL"), 1u);
+}
+
+TEST_F(PveRunRepositoryTest, HumanControlRemainsStickyAcrossPauseEvenWithAnIncorrectCallerSnapshot)
+{
+    auto request = Request();
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+    PveTransitionRequest next;
+    next.Expected = Committed(request);
+    next.Event.Operation = Id(70);
+    next.Participants = Owned(request);
+    next.NextState = PveRunState::Staging;
+    next.NextMode = PveControlMode::SupportOnly;
+    ASSERT_EQ(Execute(PveRunRepository::Advance(next, Permit)).Outcome, TransactionOutcome::Committed);
+    next.Expected.State = PveRunState::Staging;
+    next.Expected.Mode = PveControlMode::SupportOnly;
+    next.Expected.Revision = next.Expected.EventSequence = 2;
+    next.Event.Operation = Id(71);
+    next.NextState = PveRunState::Paused;
+    next.NextMode = PveControlMode::Paused;
+    ASSERT_EQ(Execute(PveRunRepository::Advance(next, Permit)).Outcome, TransactionOutcome::Committed);
+    next.Expected.State = PveRunState::Paused;
+    next.Expected.Mode = PveControlMode::Paused;
+    next.Expected.Revision = next.Expected.EventSequence = 3;
+    next.Event.Operation = Id(72);
+    next.NextState = PveRunState::Running;
+    next.NextMode = PveControlMode::Autonomous;
+    EXPECT_EQ(Execute(PveRunRepository::Advance(next, Permit)).Failure, TransactionFailure::GuardRejected);
+    EXPECT_EQ(Scalar("SELECT CAST(human_control_seen AS UNSIGNED) FROM playerbots_pve_runs"), 1u);
+}
+
+TEST_F(PveRunRepositoryTest, RevokedPermitRunsNoDatabaseWrite)
+{
+    auto batch = PveRunRepository::Reserve(Request(), Permit);
+    Permit->Revoke();
+    auto result = Execute(batch);
+    EXPECT_EQ(result.Outcome, TransactionOutcome::NotCommitted);
+    EXPECT_EQ(result.Failure, TransactionFailure::GuardRejected);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 0u);
+}
+
+TEST_F(PveRunRepositoryTest, LostCommitAcknowledgementLeavesARealCommittedReservationUnknown)
+{
+    auto request = Request();
+    Writer->LoseCommitAcknowledgement = true;
+    auto result = Execute(PveRunRepository::Reserve(request, Permit));
+    EXPECT_EQ(result.Outcome, TransactionOutcome::Indeterminate);
+    EXPECT_EQ(result.Phase, TransactionPhase::Commit);
+    EXPECT_FALSE(result.CanRetryDeadlock());
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=1 AND run_id IS NOT NULL"), 5u);
+}
+
+TEST_F(PveRunRepositoryTest, RestartAdoptionNeedsExpiryAndNativeProofAndRevokesTheOldBoot)
+{
+    auto request = Request();
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+    auto run = Committed(request);
+    auto members = Owned(request);
+    auto event = request.Event;
+    event.Operation = Id(75);
+    EXPECT_FALSE(PveRunRepository::Adopt(run, event, members, Id(100), Permit));
+    for (auto& member : members)
+    {
+        member.ExpiredOwnershipReconciled = true;
+        member.SessionEpoch = 8;
+        member.AiEpoch = 9;
+    }
+    EXPECT_EQ(Execute(PveRunRepository::Adopt(run, event, members, Id(100), Permit)).Failure,
+              TransactionFailure::GuardRejected);
+    ASSERT_TRUE(
+        Observer->Execute("UPDATE playerbots_pve_leases SET expires_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 1 SECOND)"));
+    ASSERT_EQ(Execute(PveRunRepository::Adopt(run, event, members, Id(100), Permit)).Outcome,
+              TransactionOutcome::Committed);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE state=9 AND control_mode=3 AND revision=2"), 1u);
+    EXPECT_EQ(
+        Scalar(
+            "SELECT COUNT(*) FROM playerbots_pve_members WHERE lease_generation=2 AND session_epoch=8 AND ai_epoch=9"),
+        5u);
+    EXPECT_EQ(Execute(PveRunRepository::Renew(run, Owned(request), Permit)).Failure, TransactionFailure::GuardRejected);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=2 AND run_id IS NOT NULL"), 5u);
+}
+
+TEST_F(PveRunRepositoryTest, RestartDoesNotReopenACompletedEncounterRun)
+{
+    auto request = Request();
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+    PveTransitionRequest next;
+    next.Expected = Committed(request);
+    next.Participants = Owned(request);
+    next.Event.Operation = Id(60);
+    next.NextState = PveRunState::Completed;
+    next.Outcome = 1;
+    ASSERT_EQ(Execute(PveRunRepository::Advance(next, Permit)).Outcome, TransactionOutcome::Committed);
+    auto run = next.Expected;
+    run.State = PveRunState::Completed;
+    run.Mode = PveControlMode::Paused;
+    run.Revision = run.EventSequence = 2;
+    for (auto& member : next.Participants)
+        member.ExpiredOwnershipReconciled = true;
+    next.Event.Operation = Id(61);
+    ASSERT_TRUE(
+        Observer->Execute("UPDATE playerbots_pve_leases SET expires_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 1 SECOND)"));
+    ASSERT_EQ(Execute(PveRunRepository::Adopt(run, next.Event, next.Participants, Id(101), Permit)).Outcome,
+              TransactionOutcome::Committed);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE state=13 AND outcome=1 AND revision=3"), 1u);
+}
+
+TEST_F(PveRunRepositoryTest, DuplicateOperationIdentityRollsBackAnotherRunAndItsWholeRoster)
+{
+    auto request = Request();
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+    auto next = Request(2, 20);
+    next.Event.Operation = request.Event.Operation;
+    EXPECT_EQ(Execute(PveRunRepository::Reserve(next, Permit)).Outcome, TransactionOutcome::NotCommitted);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases"), 5u);
+}
+
+TEST_F(PveRunRepositoryTest, ConsistentSnapshotDistinguishesMissingRunAndDoesNotGrantNativeAuthority)
+{
+    auto request = Request();
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    bool presentDone = false;
+    bool missingDone = false;
+    ASSERT_TRUE(repository.ReadSnapshot(42, request.Run.Control.Run,
+                                        [&](PveSnapshotRead read)
+                                        {
+                                            presentDone = true;
+                                            ASSERT_EQ(read.Status, PveReadStatus::Present);
+                                            ASSERT_TRUE(read.Snapshot);
+                                            auto const& stored = *read.Snapshot;
+                                            EXPECT_EQ(stored.Run.Profile, request.Run.Profile);
+                                            EXPECT_EQ(stored.Run.Control.Boot, request.Run.Control.Boot);
+                                            EXPECT_FALSE(stored.Run.Control.IsValid());
+                                            EXPECT_EQ(stored.Run.Control.AuthorityEpoch, 0u);
+                                            EXPECT_EQ(stored.Run.Control.ParticipantRevision, 0u);
+                                            EXPECT_EQ(stored.Run.LeaseCount, 5u);
+                                            ASSERT_EQ(stored.Members.size(), 5u);
+                                            EXPECT_EQ(stored.Members.front().Member.Generation, 1u);
+                                            ASSERT_TRUE(stored.Members.front().Lease);
+                                            EXPECT_EQ(stored.Members.front().Lease->OwnerRun, request.Run.Control.Run);
+                                            EXPECT_FALSE(stored.Members.front().Member.ExpiredOwnershipReconciled);
+                                        }));
+    ASSERT_TRUE(repository.ReadSnapshot(42, Id(200),
+                                        [&](PveSnapshotRead read)
+                                        {
+                                            missingDone = true;
+                                            EXPECT_EQ(read.Status, PveReadStatus::Missing);
+                                            EXPECT_FALSE(read.Snapshot);
+                                        }));
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while ((!presentDone || !missingDone) && std::chrono::steady_clock::now() < deadline)
+    {
+        repository.Update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_TRUE(presentDone);
+    EXPECT_TRUE(missingDone);
+    EXPECT_EQ(repository.Pending(), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, RaidReservationStoresTwentyFiveMembersAndFiveSubgroups)
+{
+    auto request = Request();
+    auto prototype = request.Participants.front();
+    request.Participants.clear();
+    for (std::uint64_t index = 0; index < 25; ++index)
+    {
+        auto member = prototype;
+        member.Guid += index;
+        member.Subgroup = static_cast<std::uint8_t>(index / 5);
+        request.Participants.push_back(member);
+    }
+    request.Run.Profile = "icc-25-normal";
+    request.Run.Map = 631;
+    request.Run.Difficulty = 1;
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=1 AND run_id IS NOT NULL"), 25u);
+    EXPECT_EQ(Scalar("SELECT COUNT(DISTINCT subgroup) FROM playerbots_pve_members"), 5u);
+}
+
+TEST_F(PveRunRepositoryTest, AnIncorrectProfileCannotRenewAnOtherwiseMatchingRun)
+{
+    auto request = Request();
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+    auto run = Committed(request);
+    run.Profile = "another-profile";
+    EXPECT_EQ(Execute(PveRunRepository::Renew(run, Owned(request), Permit)).Failure, TransactionFailure::GuardRejected);
+}
+
+TEST_F(PveRunRepositoryTest, OneNativeGroupCannotBelongToTwoRuns)
+{
+    auto first = Request();
+    auto second = Request(2, 20);
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(first, Permit)).Outcome, TransactionOutcome::Committed);
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(second, Permit)).Outcome, TransactionOutcome::Committed);
+    ASSERT_EQ(Execute(PveRunRepository::Acknowledge(Committed(first), first.Event, 567, Permit)).Outcome,
+              TransactionOutcome::Committed);
+    EXPECT_EQ(Execute(PveRunRepository::Acknowledge(Committed(second), second.Event, 567, Permit)).Outcome,
+              TransactionOutcome::NotCommitted);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE active_group_guid=567"), 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE active_group_guid IS NULL AND revision=1"), 1u);
+}
+
+TEST_F(PveRunRepositoryTest, PersistedOutcomePreventsReopeningAfterPause)
+{
+    auto request = Request();
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+    PveTransitionRequest next;
+    next.Expected = Committed(request);
+    next.Participants = Owned(request);
+    next.Event.Operation = Id(62);
+    next.NextState = PveRunState::Completed;
+    next.Outcome = 1;
+    ASSERT_EQ(Execute(PveRunRepository::Advance(next, Permit)).Outcome, TransactionOutcome::Committed);
+    next.Expected.State = PveRunState::Completed;
+    next.Expected.Mode = PveControlMode::Paused;
+    next.Expected.Revision = next.Expected.EventSequence = 2;
+    next.Event.Operation = Id(63);
+    next.NextState = PveRunState::Paused;
+    next.Outcome = 0;
+    ASSERT_EQ(Execute(PveRunRepository::Advance(next, Permit)).Outcome, TransactionOutcome::Committed);
+    next.Expected.State = PveRunState::Paused;
+    next.Expected.Revision = next.Expected.EventSequence = 3;
+    next.Event.Operation = Id(64);
+    next.NextState = PveRunState::Running;
+    EXPECT_EQ(Execute(PveRunRepository::Advance(next, Permit)).Failure, TransactionFailure::GuardRejected);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE state=10 AND outcome=1 AND revision=3"), 1u);
+}
+
+TEST_F(PveRunRepositoryTest, RetentionKeepsActiveRunsAndEveryLeaseGeneration)
+{
+    auto first = Request();
+    auto second = Request(2, 20);
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(first, Permit)).Outcome, TransactionOutcome::Committed);
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(second, Permit)).Outcome, TransactionOutcome::Committed);
+    ASSERT_EQ(Execute(PveRunRepository::Release(Committed(first), first.Event, Owned(first), true, Permit)).Outcome,
+              TransactionOutcome::Committed);
+    ASSERT_TRUE(
+        Observer->Execute("UPDATE playerbots_pve_runs SET ended_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 100 DAY)"));
+    ASSERT_TRUE(
+        Observer->Execute("UPDATE playerbots_pve_events SET created_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 100 DAY)"));
+    ASSERT_EQ(Execute(PveRunRepository::Purge(42, 30, 90, 500, Permit)).Outcome, TransactionOutcome::Committed);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_members"), 5u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events"), 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases"), 10u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=2 AND run_id IS NULL"), 5u);
+}
+
+TEST_F(PveRunRepositoryTest, RecoveryReadUsesAPageCursorAndExcludesReleasedRuns)
+{
+    auto first = Request();
+    auto second = Request(2, 20);
+    auto third = Request(3, 40);
+    for (auto const& request : {first, second, third})
+        ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+    ASSERT_EQ(Execute(PveRunRepository::Release(Committed(first), first.Event, Owned(first), true, Permit)).Outcome,
+              TransactionOutcome::Committed);
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    bool pageDone = false;
+    bool endDone = false;
+    ASSERT_TRUE(repository.ReadRecoverable(42, first.Run.Control.Run,
+                                           [&](auto page)
+                                           {
+                                               pageDone = true;
+                                               ASSERT_TRUE(page);
+                                               ASSERT_EQ(page->size(), 2u);
+                                               EXPECT_EQ((*page)[0].Run, second.Run.Control.Run);
+                                               EXPECT_EQ((*page)[1].Run, third.Run.Control.Run);
+                                           }));
+    ASSERT_TRUE(repository.ReadRecoverable(42, third.Run.Control.Run,
+                                           [&](auto page)
+                                           {
+                                               endDone = true;
+                                               ASSERT_TRUE(page);
+                                               EXPECT_TRUE(page->empty());
+                                           }));
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while ((!pageDone || !endDone) && std::chrono::steady_clock::now() < deadline)
+    {
+        repository.Update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_TRUE(pageDone);
+    EXPECT_TRUE(endDone);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, AsyncCandidateReadDistinguishesMissingLeasesAndFindsCommittedIntent)
+{
+    auto request = Request();
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    bool candidatesDone = false;
+    bool operationDone = false;
+    auto occupied = request.Participants.front().Guid;
+    ASSERT_TRUE(repository.ReadCandidates(42, {occupied + 100, occupied},
+                                          [&](auto candidates)
+                                          {
+                                              candidatesDone = true;
+                                              ASSERT_TRUE(candidates);
+                                              ASSERT_EQ(candidates->size(), 2u);
+                                              EXPECT_EQ((*candidates)[0].Guid, occupied);
+                                              EXPECT_EQ((*candidates)[0].Generation, 1u);
+                                              EXPECT_FALSE((*candidates)[0].Available);
+                                              EXPECT_EQ((*candidates)[0].OwnerRun, request.Run.Control.Run);
+                                              EXPECT_TRUE((*candidates)[1].Available);
+                                              EXPECT_EQ((*candidates)[1].Generation, 0u);
+                                              EXPECT_FALSE((*candidates)[1].OwnerRun.IsValid());
+                                          }));
+    ASSERT_TRUE(repository.ReadOperation({request.Run.Control, request.Event.Operation, 1},
+                                         [&](auto operation)
+                                         {
+                                             operationDone = true;
+                                             ASSERT_TRUE(operation);
+                                             EXPECT_TRUE(operation->IntentRecorded);
+                                             EXPECT_FALSE(operation->AckRecorded);
+                                         }));
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while ((!candidatesDone || !operationDone) && std::chrono::steady_clock::now() < deadline)
+    {
+        repository.Update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_TRUE(candidatesDone);
+    EXPECT_TRUE(operationDone);
+    EXPECT_EQ(repository.Pending(), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, UnpreparedOrSynchronousOnlyPoolCannotRunTheRepository)
+{
+    PveTestPool pool;
+    PveRunRepository repository(pool);
+    auto callback = [](auto) { ADD_FAILURE() << "Rejected work produced a completion"; };
+    EXPECT_FALSE(repository.ReadSnapshot(42, Id(1), callback));
+    EXPECT_FALSE(repository.ReadCandidates(42, {123}, callback));
+    auto request = Request();
+    EXPECT_FALSE(repository.Submit(PveRunRepository::Reserve(request, Permit), callback));
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 0, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    EXPECT_FALSE(repository.ReadSnapshot(42, Id(1), callback));
+    EXPECT_FALSE(repository.Submit(PveRunRepository::Reserve(request, Permit), callback));
+    EXPECT_EQ(repository.Pending(), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, AsyncReservationUsesTheTaggedNativeWriterAndCannotBeSubmittedTwice)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    auto batch = PveRunRepository::Reserve(Request(), Permit);
+    uint32 completions = 0;
+    auto completion = [&](TransactionExecutionResult const& result)
+    {
+        EXPECT_EQ(result.Outcome, TransactionOutcome::Committed);
+        ++completions;
+    };
+    ASSERT_TRUE(repository.Submit(batch, completion));
+    EXPECT_FALSE(repository.Submit(batch, completion));
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!completions && std::chrono::steady_clock::now() < deadline)
+    {
+        repository.Update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_EQ(completions, 1u);
+    EXPECT_EQ(repository.Pending(), 0u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases"), 5u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, AnUntaggedCloneCannotEscapeTheSingleAttemptWriter)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    auto original = PveRunRepository::Reserve(Request(), Permit);
+    ASSERT_TRUE(original);
+    auto untagged = original->Clone();
+    EXPECT_FALSE(repository.Submit(untagged, [](auto) { ADD_FAILURE() << "Untagged work reached the worker"; }));
+    EXPECT_EQ(repository.Pending(), 0u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, AsyncDeadlockCallbackKeepsTheOriginalFailureWithoutDriverReplay)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    pool.DeadlockNext->store(true);
+    uint32 completions = 0;
+    ASSERT_TRUE(repository.Submit(PveRunRepository::Reserve(Request(), Permit),
+                                  [&](TransactionExecutionResult const& result)
+                                  {
+                                      EXPECT_EQ(result.Outcome, TransactionOutcome::NotCommitted);
+                                      EXPECT_EQ(result.Failure, TransactionFailure::StatementFailed);
+                                      EXPECT_EQ(result.ErrorCode, ER_LOCK_DEADLOCK);
+                                      EXPECT_EQ(result.Attempts, 1u);
+                                      ++completions;
+                                  }));
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!completions && std::chrono::steady_clock::now() < deadline)
+    {
+        repository.Update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_EQ(completions, 1u);
+    EXPECT_EQ(repository.Pending(), 0u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, WorldRetryWaitsForItsDeadlineAndKeepsTheOriginalRequest)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    PveWriteQueue queue(repository, [](auto maximum) { return maximum; });
+    auto request = Request();
+    auto control = request.Run.Control;
+    uint32 completions = 0;
+    auto ticket = queue.Submit(
+        request, Permit, [control](auto const& current) { return current == control; },
+        [&](PveWriteResult const& result)
+        {
+            EXPECT_EQ(result.Status, PveWriteStatus::Committed);
+            EXPECT_EQ(result.Attempts, 2u);
+            ASSERT_TRUE(result.Database);
+            EXPECT_TRUE(result.Database->IsCommitted());
+            ++completions;
+        });
+    ASSERT_TRUE(ticket);
+    request.Event.Operation = Id(80);
+    request.Participants.front().Guid = 999;
+    pool.DeadlockNext->store(true);
+    ASSERT_TRUE(Pump(queue, 1000,
+                     [&]
+                     {
+                         auto p = queue.Inspect(*ticket);
+                         return p && p->NotBefore == 1120;
+                     }));
+    EXPECT_EQ(repository.Pending(), 0u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 0u);
+    ASSERT_TRUE(queue.Update(1119));
+    EXPECT_EQ(queue.Inspect(*ticket)->Attempts, 1u);
+    EXPECT_FALSE(queue.Update(1000));
+    ASSERT_TRUE(Pump(queue, 1120, [&] { return completions != 0; }));
+    EXPECT_EQ(completions, 1u);
+    EXPECT_EQ(queue.Pending(), 0u);
+    EXPECT_EQ(
+        Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE HEX(operation_id)='0000000000000000000000000000000B'"),
+        1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_members WHERE member_guid=999"), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, WorldDeadlockRetriesStopAfterThreeDelayedRetries)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    PveWriteQueue queue(repository, [](auto maximum) { return maximum; });
+    std::optional<PveWriteResult> completed;
+    auto ticket = queue.Submit(
+        Request(), Permit, [](auto const&) { return true; }, [&](auto const& result) { completed = result; });
+    ASSERT_TRUE(ticket);
+    std::array<std::uint64_t, 4> times{1000, 1120, 1480, 2560};
+    for (std::size_t index = 0; index < times.size(); ++index)
+    {
+        pool.DeadlockNext->store(true);
+        ASSERT_TRUE(Pump(queue, times[index],
+                         [&]
+                         {
+                             auto p = queue.Inspect(*ticket);
+                             return completed ||
+                                    (p && p->Attempts == index + 1 && !p->InFlight && p->NotBefore > times[index]);
+                         }));
+        if (index + 1 < times.size())
+        {
+            ASSERT_FALSE(completed);
+            EXPECT_EQ(queue.Inspect(*ticket)->NotBefore, times[index + 1]);
+            ASSERT_TRUE(queue.Update(times[index + 1] - 1));
+            EXPECT_EQ(queue.Inspect(*ticket)->Attempts, index + 1);
+        }
+    }
+    ASSERT_TRUE(completed);
+    EXPECT_EQ(completed->Status, PveWriteStatus::RetryExhausted);
+    EXPECT_EQ(completed->Attempts, 4u);
+    ASSERT_TRUE(completed->Database);
+    EXPECT_EQ(completed->Database->ErrorCode, ER_LOCK_DEADLOCK);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, AChangedNativeFenceCancelsThePendingWorldRetry)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    PveWriteQueue queue(repository, [](auto) { return 0; });
+    auto request = Request();
+    auto current = request.Run.Control;
+    std::optional<PveWriteResult> completed;
+    auto ticket = queue.Submit(
+        request, Permit, [&](auto const& expected) { return current == expected; },
+        [&](auto const& result) { completed = result; });
+    ASSERT_TRUE(ticket);
+    pool.DeadlockNext->store(true);
+    ASSERT_TRUE(Pump(queue, 1000,
+                     [&]
+                     {
+                         auto p = queue.Inspect(*ticket);
+                         return p && p->NotBefore == 1100;
+                     }));
+    ++current.ParticipantRevision;
+    ASSERT_TRUE(queue.Update(1050));
+    ASSERT_TRUE(completed);
+    EXPECT_EQ(completed->Status, PveWriteStatus::Revoked);
+    EXPECT_EQ(completed->Attempts, 1u);
+    EXPECT_FALSE(Permit->IsValid());
+    ASSERT_TRUE(queue.Update(1100));
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, ARealLostCommitAckQuarantinesTheRunWithoutASecondReservation)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    PveWriteQueue queue(repository);
+    std::optional<PveWriteResult> completed;
+    auto request = Request();
+    auto ticket = queue.Submit(
+        request, Permit, [](auto const&) { return true; }, [&](auto const& result) { completed = result; });
+    ASSERT_TRUE(ticket);
+    pool.LostCommitNext->store(true);
+    ASSERT_TRUE(Pump(queue, 1000, [&] { return completed.has_value(); }));
+    EXPECT_EQ(completed->Status, PveWriteStatus::ReconcileRequired);
+    EXPECT_EQ(completed->Attempts, 1u);
+    ASSERT_TRUE(completed->Database);
+    EXPECT_EQ(completed->Database->Outcome, TransactionOutcome::Indeterminate);
+    EXPECT_FALSE(Permit->IsValid());
+    ASSERT_TRUE(queue.Inspect(*ticket));
+    EXPECT_TRUE(queue.Inspect(*ticket)->Quarantined);
+    EXPECT_FALSE(queue.Submit(
+        request, std::make_shared<PveWritePermit>(), [](auto const&) { return true; }, [](auto const&) {}));
+    ASSERT_TRUE(queue.Update(100000));
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events"), 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=1"), 5u);
+    EXPECT_FALSE(queue.AcknowledgeReconciled(*ticket + 1));
+    EXPECT_TRUE(queue.AcknowledgeReconciled(*ticket));
+    EXPECT_EQ(queue.Pending(), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, ACommittedWriteWithAStaleNativeFenceRequiresReconciliation)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    PveWriteQueue queue(repository);
+    bool current = true;
+    std::optional<PveWriteResult> completed;
+    auto ticket = queue.Submit(
+        Request(), Permit, [&](auto const&) { return current; }, [&](auto const& result) { completed = result; });
+    ASSERT_TRUE(ticket);
+    ASSERT_TRUE(queue.Update(1000));
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!Scalar("SELECT COUNT(*) FROM playerbots_pve_runs") && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    ASSERT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 1u);
+    current = false;
+    ASSERT_TRUE(Pump(queue, 1001, [&] { return completed.has_value(); }));
+    EXPECT_EQ(completed->Status, PveWriteStatus::ReconcileRequired);
+    ASSERT_TRUE(completed->Database);
+    EXPECT_TRUE(completed->Database->IsCommitted());
+    EXPECT_TRUE(queue.Inspect(*ticket)->Quarantined);
+    EXPECT_FALSE(Permit->IsValid());
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, ARealRosterConflictIsRejectedWithoutAnyWorldRetry)
+{
+    auto first = Request();
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(first, Permit)).Outcome, TransactionOutcome::Committed);
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    PveWriteQueue queue(repository);
+    std::optional<PveWriteResult> completed;
+    ASSERT_TRUE(queue.Submit(
+        Request(2), Permit, [](auto const&) { return true; }, [&](auto const& result) { completed = result; }));
+    ASSERT_TRUE(Pump(queue, 1000, [&] { return completed.has_value(); }));
+    EXPECT_EQ(completed->Status, PveWriteStatus::Rejected);
+    EXPECT_EQ(completed->Attempts, 1u);
+    ASSERT_TRUE(completed->Database);
+    EXPECT_EQ(completed->Database->Failure, TransactionFailure::GuardRejected);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 1u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, ControllerCreatesOneNativeGroupOnlyAfterItsRealLeaseAndIntentCommits)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    native.OnCreate = [&]
+    {
+        EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=1 AND run_id IS NOT NULL"), 5u);
+        EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='create-group' AND event_kind=1"),
+                  1u);
+        EXPECT_EQ(Scalar("SELECT revision FROM playerbots_pve_runs"), 2u);
+    };
+    PveRunController controller(repository, native, 42, Id(99));
+    auto proposal = Testing::Proposal(Request());
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    EXPECT_TRUE(controller.Holds(proposal.LeaderGuid));
+    EXPECT_EQ(native.Creations, 0u);
+    ASSERT_TRUE(Pump(controller, 1000,
+                     [&]
+                     {
+                         auto progress = controller.Inspect(proposal.Reservation.Run.Control.Run);
+                         return progress && progress->Phase == PveAdmissionPhase::GroupCreated;
+                     }));
+    auto progress = controller.Inspect(proposal.Reservation.Run.Control.Run);
+    ASSERT_TRUE(progress);
+    EXPECT_EQ(progress->Run.Revision, 3u);
+    EXPECT_EQ(progress->Run.EventSequence, 3u);
+    EXPECT_EQ(progress->Run.GroupGuid, native.Group);
+    EXPECT_EQ(native.Creations, 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=2"), 1u);
+    EXPECT_EQ(Scalar("SELECT active_group_guid FROM playerbots_pve_runs"), native.Group);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, ControllerRamClaimsRejectOverlapAndRespectTheSharedPoolBudgetBeforeDbCallbacks)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    auto claims = std::make_shared<PveActorClaims>();
+    PveRunController controller(repository, native, 42, Id(99), {}, claims);
+    ASSERT_TRUE(controller.Submit(Testing::Proposal(Request()), 40, 1000));
+    EXPECT_FALSE(controller.Submit(Testing::Proposal(Request(2)), 40, 1000));
+    ASSERT_TRUE(controller.Submit(Testing::Proposal(Request(3, 20)), 40, 1000));
+    EXPECT_FALSE(controller.Submit(Testing::Proposal(Request(4, 40)), 40, 1000));
+    EXPECT_EQ(controller.Runs(), 2u);
+    EXPECT_EQ(claims->Size(), 10u);
+    EXPECT_FALSE(claims->BeginAutomatic(Request().Participants.front().Guid));
+    EXPECT_TRUE(claims->BeginAutomatic(1));
+    EXPECT_EQ(native.Creations, 0u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, ControllerDropsOnlyReadOnlyAdmissionWhenItsNativePolicyIsRevoked)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    auto claims = std::make_shared<PveActorClaims>();
+    PveRunController controller(repository, native, 42, Id(99), {}, claims);
+    PveAuthoritySource policy;
+    auto proposal = Testing::Proposal(Request());
+    proposal.Policy = policy.Capture();
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    EXPECT_EQ(claims->Size(), 5u);
+    policy.Revoke();
+    ASSERT_TRUE(Pump(controller, 1000, [&] { return controller.Runs() == 0; }));
+    EXPECT_FALSE(controller.Holds(proposal.LeaderGuid));
+    EXPECT_EQ(claims->Size(), 0u);
+    EXPECT_TRUE(claims->BeginAutomatic(proposal.LeaderGuid));
+    EXPECT_EQ(native.Creations, 0u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, ControllerRetainsUnknownReservationClaimsUntilRealDurableReleaseIsConfirmed)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    auto claims = std::make_shared<PveActorClaims>();
+    PveRunController controller(repository, native, 42, Id(99), {}, claims);
+    auto proposal = Testing::Proposal(Request());
+    pool.LostCommitNext->store(true);
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    ASSERT_TRUE(Pump(controller, 1000,
+                     [&]
+                     {
+                         auto value = controller.Inspect(proposal.Reservation.Run.Control.Run);
+                         return value && value->Phase == PveAdmissionPhase::Quarantined;
+                     }));
+    EXPECT_TRUE(controller.Holds(proposal.LeaderGuid));
+    EXPECT_TRUE(claims->Contains(proposal.LeaderGuid));
+    EXPECT_FALSE(claims->BeginAutomatic(proposal.LeaderGuid));
+    EXPECT_EQ(native.Creations, 0u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 1u);
+    auto fence = proposal.Reservation.Run.Control;
+    EXPECT_FALSE(controller.AcknowledgeReleased(fence, false, true));
+    EXPECT_FALSE(controller.AcknowledgeReleased(fence, true, false));
+    EXPECT_EQ(claims->Size(), 5u);
+    auto event = proposal.Reservation.Event;
+    event.Operation = Id(222);
+    ASSERT_EQ(Execute(PveRunRepository::Release(Committed(proposal.Reservation), event, Owned(proposal.Reservation),
+                                                true, Permit))
+                  .Outcome,
+              TransactionOutcome::Committed);
+    EXPECT_TRUE(controller.AcknowledgeReleased(fence, true, true));
+    EXPECT_FALSE(controller.Holds(proposal.LeaderGuid));
+    EXPECT_EQ(claims->Size(), 0u);
+    EXPECT_TRUE(claims->BeginAutomatic(proposal.LeaderGuid));
+    EXPECT_EQ(controller.Runs(), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, ControllerCannotCreateAfterAuthorityChangesFollowingTheReservationCommit)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    PveRunController controller(repository, native, 42, Id(99));
+    auto proposal = Testing::Proposal(Request());
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    ASSERT_TRUE(Pump(controller, 1000,
+                     [&]
+                     {
+                         auto value = controller.Inspect(proposal.Reservation.Run.Control.Run);
+                         return value && value->Phase == PveAdmissionPhase::Reserved;
+                     }));
+    native.Allowed = false;
+    ASSERT_TRUE(controller.Update(1000));
+    EXPECT_EQ(controller.Inspect(proposal.Reservation.Run.Control.Run)->Phase, PveAdmissionPhase::Quarantined);
+    EXPECT_TRUE(controller.Holds(proposal.LeaderGuid));
+    EXPECT_EQ(native.Creations, 0u);
+    EXPECT_EQ(Scalar("SELECT revision FROM playerbots_pve_runs"), 1u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, ControllerNeverRecreatesTheGroupAfterAnUnknownNativeAckCommit)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    native.OnCreate = [&] { pool.LostCommitNext->store(true); };
+    PveRunController controller(repository, native, 42, Id(99));
+    auto proposal = Testing::Proposal(Request());
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    ASSERT_TRUE(Pump(controller, 1000,
+                     [&]
+                     {
+                         auto value = controller.Inspect(proposal.Reservation.Run.Control.Run);
+                         return value && value->Phase == PveAdmissionPhase::Quarantined;
+                     }));
+    EXPECT_EQ(native.Creations, 1u);
+    EXPECT_EQ(Scalar("SELECT active_group_guid FROM playerbots_pve_runs"), native.Group);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=2"), 1u);
+    ASSERT_TRUE(controller.Update(100000));
+    EXPECT_EQ(native.Creations, 1u);
+    EXPECT_TRUE(controller.Holds(proposal.LeaderGuid));
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, ControllerRetainsNativeUncertaintyWithoutRepeatingCreate)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    native.NativeUnknown = true;
+    PveRunController controller(repository, native, 42, Id(99));
+    auto proposal = Testing::Proposal(Request());
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    ASSERT_TRUE(Pump(controller, 1000,
+                     [&]
+                     {
+                         auto value = controller.Inspect(proposal.Reservation.Run.Control.Run);
+                         return value && value->Phase == PveAdmissionPhase::Quarantined;
+                     }));
+    auto value = controller.Inspect(proposal.Reservation.Run.Control.Run);
+    EXPECT_TRUE(value->NativeMayExist);
+    EXPECT_EQ(value->NativeGroup, 0u);
+    EXPECT_EQ(native.Creations, 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events"), 2u);
+    EXPECT_FALSE(controller.AcknowledgeReleased(proposal.Reservation.Run.Control, true, false));
+    ASSERT_TRUE(controller.Update(100000));
+    EXPECT_EQ(native.Creations, 1u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, ControllerRenewsTheRealLeaseWithoutChangingTheAckRevisionOrRepeatingTheNativeEffect)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    PveRunController controller(repository, native, 42, Id(99));
+    auto proposal = Testing::Proposal(Request());
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    ASSERT_TRUE(Pump(controller, 1000,
+                     [&]
+                     {
+                         auto value = controller.Inspect(proposal.Reservation.Run.Control.Run);
+                         return value && value->Phase == PveAdmissionPhase::GroupCreated;
+                     }));
+    ASSERT_TRUE(controller.Update(21000));
+    ASSERT_TRUE(Pump(controller, 21000, [&] { return repository.Pending() == 0; }));
+    EXPECT_EQ(controller.Inspect(proposal.Reservation.Run.Control.Run)->Phase, PveAdmissionPhase::GroupCreated);
+    EXPECT_EQ(Scalar("SELECT revision FROM playerbots_pve_runs"), 3u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=1 AND run_id IS NOT NULL"), 5u);
+    EXPECT_EQ(native.Creations, 1u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, EveryDungeonJoinAndRoleOperationNeedsItsOwnDurableIntentAndAck)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    native.OnOperation = [&](auto const& operation)
+    {
+        EXPECT_EQ(Scalar("SELECT event_kind FROM playerbots_pve_events ORDER BY seq DESC LIMIT 1"), 1u);
+        EXPECT_EQ(Scalar("SELECT actor_guid FROM playerbots_pve_events ORDER BY seq DESC LIMIT 1"), operation.Actor);
+    };
+    PveRunController controller(repository, native, 42, Id(99));
+    auto proposal = Testing::Proposal(Request());
+    proposal.GroupOperations = PlanPveGroupAssembly(proposal);
+    std::uint8_t id = 100;
+    for (auto& operation : proposal.GroupOperations)
+        operation.Id = Id(id++);
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    ASSERT_TRUE(Pump(controller, 1000,
+                     [&]
+                     {
+                         auto value = controller.Inspect(proposal.Reservation.Run.Control.Run);
+                         return value && value->Phase == PveAdmissionPhase::Assembled;
+                     }));
+    EXPECT_EQ(native.Creations, 1u);
+    EXPECT_EQ(native.Applied.size(), 10u);
+    EXPECT_EQ(controller.Inspect(proposal.Reservation.Run.Control.Run)->ConfirmedOperations, 10u);
+    EXPECT_EQ(Scalar("SELECT revision FROM playerbots_pve_runs"), 21u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=2"), 10u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, ACompleteTwentyFiveMemberRaidKeepsFiftyOneNativeOperationsDistinct)
+{
+    auto request = Request();
+    auto first = request.Participants.front();
+    request.Participants.clear();
+    request.Run.Profile = "naxxramas-25-normal";
+    request.Run.Difficulty = RAID_DIFFICULTY_25MAN_NORMAL;
+    for (std::uint64_t index = 0; index < 25; ++index)
+    {
+        auto member = first;
+        member.Guid += index;
+        member.Role = index < 2 ? PveMemberRole::Tank : index < 8 ? PveMemberRole::Healer : PveMemberRole::Damage;
+        member.Subgroup = static_cast<std::uint8_t>(index / 5);
+        request.Participants.push_back(member);
+    }
+    auto proposal = Testing::Proposal(request);
+    proposal.Raid = true;
+    proposal.GroupOperations = PlanPveGroupAssembly(proposal);
+    std::uint8_t id = 100;
+    for (auto& operation : proposal.GroupOperations)
+        operation.Id = Id(id++);
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    PveRunController controller(repository, native, 42, Id(99));
+    ASSERT_TRUE(controller.Submit(proposal, 100, 1000));
+    ASSERT_TRUE(Pump(controller, 1000,
+                     [&]
+                     {
+                         auto value = controller.Inspect(proposal.Reservation.Run.Control.Run);
+                         return value && value->Phase == PveAdmissionPhase::Assembled;
+                     }));
+    ASSERT_EQ(native.Applied.size(), 51u);
+    EXPECT_EQ(native.Applied[1].Kind, PveGroupOperationKind::ConvertToRaid);
+    EXPECT_EQ(native.Creations, 1u);
+    EXPECT_EQ(Scalar("SELECT revision FROM playerbots_pve_runs"), 103u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=2"), 51u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=1 AND run_id IS NOT NULL"), 25u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, AnUnknownJoinAckStopsAssemblyWithoutRepeatingTheObservedJoin)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    native.OnOperation = [&](auto const& operation)
+    {
+        if (operation.Kind == PveGroupOperationKind::JoinMember)
+            pool.LostCommitNext->store(true);
+    };
+    PveRunController controller(repository, native, 42, Id(99));
+    auto proposal = Testing::Proposal(Request());
+    proposal.GroupOperations = PlanPveGroupAssembly(proposal);
+    std::uint8_t id = 100;
+    for (auto& operation : proposal.GroupOperations)
+        operation.Id = Id(id++);
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    ASSERT_TRUE(Pump(controller, 1000,
+                     [&]
+                     {
+                         auto value = controller.Inspect(proposal.Reservation.Run.Control.Run);
+                         return value && value->Phase == PveAdmissionPhase::Quarantined;
+                     }));
+    ASSERT_EQ(native.Applied.size(), 3u);
+    EXPECT_EQ(native.Applied.back().Kind, PveGroupOperationKind::JoinMember);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=2"), 3u);
+    ASSERT_TRUE(controller.Update(100000));
+    EXPECT_EQ(native.Applied.size(), 3u);
+    EXPECT_TRUE(controller.Holds(proposal.LeaderGuid));
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, AChangedConfirmedAssemblyCannotKeepRunningOrReplayItsConfiguration)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    PveRunController controller(repository, native, 42, Id(99));
+    auto proposal = Testing::Proposal(Request());
+    proposal.GroupOperations = PlanPveGroupAssembly(proposal);
+    std::uint8_t id = 100;
+    for (auto& operation : proposal.GroupOperations)
+        operation.Id = Id(id++);
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    ASSERT_TRUE(Pump(controller, 1000,
+                     [&]
+                     {
+                         auto value = controller.Inspect(proposal.Reservation.Run.Control.Run);
+                         return value && value->Phase == PveAdmissionPhase::Assembled;
+                     }));
+    native.ObservedOperations.erase(proposal.GroupOperations.front().Id);
+    ASSERT_TRUE(controller.Update(1000));
+    EXPECT_EQ(controller.Inspect(proposal.Reservation.Run.Control.Run)->Phase, PveAdmissionPhase::Quarantined);
+    EXPECT_EQ(native.Applied.size(), 10u);
+    EXPECT_TRUE(controller.Holds(proposal.LeaderGuid));
+    EXPECT_EQ(Scalar("SELECT revision FROM playerbots_pve_runs"), 21u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, NativePreflightIsThrottledRevocableAndNeverAnEntryAcknowledgement)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    PveRunController controller(repository, native, 42, Id(99));
+    auto proposal = Testing::Proposal(Request());
+    proposal.GroupOperations = PlanPveGroupAssembly(proposal);
+    std::uint8_t id = 100;
+    for (auto& operation : proposal.GroupOperations)
+        operation.Id = Id(id++);
+    auto run = proposal.Reservation.Run.Control.Run;
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    ASSERT_TRUE(Pump(controller, 1000,
+                     [&]
+                     {
+                         auto value = controller.Inspect(run);
+                         return value && value->Phase == PveAdmissionPhase::Assembled;
+                     }));
+    EXPECT_EQ(native.AdmissionChecks, 0u);
+    native.AdmissionReady = true;
+    ASSERT_TRUE(controller.Update(1000));
+    EXPECT_EQ(controller.Inspect(run)->Phase, PveAdmissionPhase::ReadyForTravel);
+    EXPECT_EQ(native.AdmissionChecks, 1u);
+    ASSERT_TRUE(controller.Update(1500));
+    EXPECT_EQ(native.AdmissionChecks, 1u);
+    native.AdmissionReady = false;
+    ASSERT_TRUE(controller.Update(2000));
+    EXPECT_EQ(controller.Inspect(run)->Phase, PveAdmissionPhase::Assembled);
+    EXPECT_EQ(native.AdmissionChecks, 2u);
+    native.AdmissionReady.reset();
+    ASSERT_TRUE(controller.Update(3000));
+    EXPECT_EQ(controller.Inspect(run)->Phase, PveAdmissionPhase::Assembled);
+    native.AdmissionReady = true;
+    ASSERT_TRUE(controller.Update(4000));
+    EXPECT_EQ(controller.Inspect(run)->Phase, PveAdmissionPhase::ReadyForTravel);
+    EXPECT_EQ(controller.Inspect(run)->Run.Instance, 0u);
+    EXPECT_EQ(native.Applied.size(), 10u);
+    EXPECT_EQ(native.Creations, 1u);
+    EXPECT_EQ(Scalar("SELECT revision FROM playerbots_pve_runs"), 21u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE instance_id=0 OR instance_id IS NULL"), 1u);
+    EXPECT_TRUE(controller.Holds(proposal.LeaderGuid));
+    pool.Close();
+}

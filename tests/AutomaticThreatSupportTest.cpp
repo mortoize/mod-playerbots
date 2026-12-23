@@ -1,0 +1,604 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include "AiObjectContext.h"
+#include "AutomaticManaSupport.h"
+#include "AutomaticThreatSupport.h"
+#include "DBCStores.h"
+#include "Group.h"
+#include "GroupRosterRuntime.h"
+#include "GroupRosterStore.h"
+#include "GroupSupportMgr.h"
+#include "LFG.h"
+#include "ObjectAccessor.h"
+#include "PlayerbotAI.h"
+#include "PlayerbotMgr.h"
+#include "SpellHistory.h"
+#include "SpellInfoTestHelper.h"
+#include "SpellMgr.h"
+#include "SupportExecutionPolicy.h"
+#include "WorldSession.h"
+
+// The core fixture imports testing::Action and testing::Optional. Keep it after the module declarations.
+#include "PlayerbotOwnedFixture.h"
+
+using namespace PlayerbotPve;
+
+namespace
+{
+GroupContextKey OpenerContext() { return {1, 631, 7, 9, 1, 1, 1, 1, 1}; }
+
+TaskToken OpenerToken(GroupContextKey context = OpenerContext(), std::uint64_t id = 1)
+{
+    return {context, {10, 1, 1}, id, 1, 1, 1};
+}
+
+TEST(AutomaticThreatSupportTest, OnePrimaryPerFamilyAndTankDoesNotConsumeAnotherTanksAssignment)
+{
+    ThreatOpenerAssignments assignments;
+    ASSERT_TRUE(assignments.Begin(OpenerContext(), true, 1000));
+    ASSERT_TRUE(assignments.Record(AbilityFamily::Misdirection, 20, OpenerToken()));
+    EXPECT_FALSE(assignments.MayAssign(AbilityFamily::Misdirection, 20));
+    EXPECT_FALSE(assignments.Record(AbilityFamily::Misdirection, 20, OpenerToken(OpenerContext(), 2)));
+    EXPECT_TRUE(assignments.MayAssign(AbilityFamily::TricksOfTheTrade, 20));
+    EXPECT_TRUE(assignments.MayAssign(AbilityFamily::Misdirection, 21));
+}
+
+TEST(AutomaticThreatSupportTest, RosterControlAndPlanChangesDoNotReplayAnUncertainCastInTheSamePull)
+{
+    ThreatOpenerAssignments assignments;
+    auto context = OpenerContext();
+    ASSERT_TRUE(assignments.Begin(context, true, 1000));
+    ASSERT_TRUE(assignments.Record(AbilityFamily::Misdirection, 20, OpenerToken()));
+    ++context.RosterRevision;
+    ++context.WorldRosterRevision;
+    ++context.ControlEpoch;
+    ++context.PlanRevision;
+    ASSERT_TRUE(assignments.Begin(context, true, 1100));
+    EXPECT_FALSE(assignments.MayAssign(AbilityFamily::Misdirection, 20));
+    EXPECT_FALSE(assignments.Record(AbilityFamily::TricksOfTheTrade, 20, OpenerToken()));
+}
+
+TEST(AutomaticThreatSupportTest, CombatEndAndANewPullRetireOnlyTheOldOccurrence)
+{
+    ThreatOpenerAssignments assignments;
+    auto context = OpenerContext();
+    ASSERT_TRUE(assignments.Begin(context, true, 1000));
+    ASSERT_TRUE(assignments.Record(AbilityFamily::Misdirection, 20, OpenerToken()));
+    EXPECT_FALSE(assignments.Begin(context, false, 1100));
+    EXPECT_FALSE(assignments.MayAssign(AbilityFamily::Misdirection, 20));
+    ++context.PullEpoch;
+    ASSERT_TRUE(assignments.Begin(context, true, 1200));
+    EXPECT_TRUE(assignments.MayAssign(AbilityFamily::Misdirection, 20));
+    EXPECT_FALSE(assignments.Record(AbilityFamily::Misdirection, 20, OpenerToken()));
+    EXPECT_TRUE(assignments.Record(AbilityFamily::Misdirection, 20, OpenerToken(context)));
+}
+
+TEST(AutomaticThreatSupportTest, MapIncarnationAndGroupIdentityDoNotReuseOldOccurrenceTokens)
+{
+    ThreatOpenerAssignments assignments;
+    auto context = OpenerContext();
+    ASSERT_TRUE(assignments.Begin(context, true, 1000));
+    ASSERT_TRUE(assignments.Record(AbilityFamily::Misdirection, 20, OpenerToken()));
+    ++context.MapIncarnation;
+    ASSERT_TRUE(assignments.Begin(context, true, 1100));
+    EXPECT_TRUE(assignments.MayAssign(AbilityFamily::Misdirection, 20));
+    EXPECT_FALSE(assignments.Record(AbilityFamily::Misdirection, 20, OpenerToken()));
+    ASSERT_TRUE(assignments.Record(AbilityFamily::Misdirection, 20, OpenerToken(context)));
+    ++context.GroupGuid;
+    ASSERT_TRUE(assignments.Begin(context, true, 1200));
+    EXPECT_TRUE(assignments.MayAssign(AbilityFamily::Misdirection, 20));
+}
+
+TEST(AutomaticThreatSupportTest, ExpiredOpenerWindowAndBackwardClockCannotOpenAnotherAssignment)
+{
+    ThreatOpenerAssignments assignments;
+    ASSERT_TRUE(assignments.Begin(OpenerContext(), true, 1000));
+    ASSERT_TRUE(assignments.Record(AbilityFamily::Misdirection, 20, OpenerToken()));
+    EXPECT_FALSE(assignments.Begin(OpenerContext(), true, 999));
+    EXPECT_FALSE(assignments.MayAssign(AbilityFamily::Misdirection, 20));
+    EXPECT_FALSE(assignments.Begin(OpenerContext(), true, 6000));
+    EXPECT_FALSE(assignments.MayAssign(AbilityFamily::TricksOfTheTrade, 20));
+}
+
+TEST(AutomaticThreatSupportTest, UnknownHumanActorAndForeignFamilyCannotBecomeAnAutomaticAssignment)
+{
+    ThreatOpenerAssignments assignments;
+    EXPECT_FALSE(assignments.Begin({}, true, 1000));
+    ASSERT_TRUE(assignments.Begin(OpenerContext(), true, 1000));
+    auto human = OpenerToken();
+    human.Actor.AiEpoch = 0;
+    EXPECT_FALSE(assignments.Record(AbilityFamily::Misdirection, 20, human));
+    EXPECT_FALSE(assignments.MayAssign(AbilityFamily::ManaTide, 20));
+    EXPECT_FALSE(assignments.MayAssign(AbilityFamily::Misdirection, 0));
+}
+
+TEST(AutomaticThreatSupportTest, BoundedAssignmentCapacityDoesNotEvictAnExistingPrimary)
+{
+    ThreatOpenerAssignments assignments;
+    ASSERT_TRUE(assignments.Begin(OpenerContext(), true, 1000));
+    for (std::uint64_t target = 1; target <= ThreatOpenerAssignments::MaximumAssignments; ++target)
+        ASSERT_TRUE(assignments.Record(AbilityFamily::Misdirection, target, OpenerToken(OpenerContext(), target)));
+    EXPECT_FALSE(assignments.MayAssign(AbilityFamily::TricksOfTheTrade, 100));
+    EXPECT_FALSE(assignments.Record(AbilityFamily::TricksOfTheTrade, 100, OpenerToken(OpenerContext(), 100)));
+    EXPECT_FALSE(assignments.MayAssign(AbilityFamily::Misdirection, 1));
+}
+
+class OpenerGroup : public Group
+{
+public:
+    explicit OpenerGroup(std::span<Player* const> players)
+    {
+        m_guid = ObjectGuid::Create<HighGuid::Group>(940080);
+        m_leaderGuid = players.back()->GetGUID();
+        for (auto* player : players)
+        {
+            MemberSlot slot;
+            slot.guid = player->GetGUID();
+            slot.group = slot.flags = 0;
+            slot.roles = player == players.back() ? lfg::PLAYER_ROLE_TANK : lfg::PLAYER_ROLE_DAMAGE;
+            m_memberSlots.push_back(slot);
+        }
+    }
+};
+
+class AutomaticThreatSupportNativeTest : public PlayerbotOwnedFixture
+{
+protected:
+    void SetUp() override
+    {
+        PlayerbotOwnedFixture::SetUp();
+        _enabled = sPlayerbotAIConfig.Enabled;
+        _support = sPlayerbotAIConfig.GroupSupportEnabled;
+        sPlayerbotAIConfig.Enabled = sPlayerbotAIConfig.GroupSupportEnabled = true;
+        AiObjectContext::BuildAllSharedContexts();
+        ASSERT_FALSE(sCreatureModelDataStore.LookupEntry(Display));
+        ASSERT_FALSE(sCreatureDisplayInfoStore.LookupEntry(Display));
+        auto model = std::make_unique<CreatureModelDataEntry>();
+        model->Id = Display;
+        model->Scale = model->CollisionWidth = model->CollisionHeight = 1.0f;
+        sCreatureModelDataStore.SetEntry(Display, model.release());
+        auto display = std::make_unique<CreatureDisplayInfoEntry>();
+        display->Displayid = display->ModelId = Display;
+        display->scale = 1.0f;
+        sCreatureDisplayInfoStore.SetEntry(Display, display.release());
+        _display = true;
+        for (std::uint32_t index = 0; index < 3; ++index)
+        {
+            auto* player = CreateTestPlayer(940080 + index);
+            player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            player->SetLevel(80);
+            player->SetMaxHealth(1000);
+            player->SetHealth(1000);
+            player->SetMaxPower(POWER_MANA, 100);
+            player->SetPower(POWER_MANA, 100);
+            player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+            player->SetUInt32Value(UNIT_FIELD_DISPLAYID, Display);
+            player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, Display);
+            ObjectAccessor::AddObject<Player>(player);
+            player->GetMapRef().link(GetTestMap(), player);
+            _players.push_back(player);
+            if (index < 2)
+            {
+                player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+                sPlayerbotsMgr.AddPlayerbotData(player, true);
+                _ais.emplace_back(sPlayerbotsMgr.GetLifecycleAI(player));
+                ASSERT_TRUE(_ais.back());
+            }
+        }
+        ASSERT_FALSE(sSpellMgr->GetSpellInfo(34477));
+        auto* info = SpellInfoBuilder()
+                         .WithId(34477)
+                         .WithEffect(0, SPELL_EFFECT_DUMMY)
+                         .WithEffectImplicitTargets(0, TARGET_UNIT_TARGET_ALLY)
+                         .Build();
+        _range.RangeMax[0] = _range.RangeMax[1] = 100.0f;
+        info->RangeEntry = &_range;
+        info->ExplicitTargetMask = TARGET_FLAG_UNIT_ALLY;
+        info->RecoveryTime = 30000;
+        sSpellMgr->SetSpellInfoForTest(34477, info);
+        _spell = true;
+        for (std::size_t index = 0; index < 2; ++index)
+            ASSERT_TRUE(_players[index]->addSpell(34477, SPEC_MASK_ALL, true));
+        _group = std::make_unique<OpenerGroup>(_players);
+        for (auto* player : _players)
+            player->SetGroup(_group.get(), 0);
+        auto now = MonotonicNow();
+        auto revision = GroupRosterStore::Instance().Ensure(_group->GetGUID().GetRawValue());
+        GroupRosterSnapshot roster;
+        roster.GroupGuid = _group->GetGUID().GetRawValue();
+        roster.LeaderGuid = _players.back()->GetGUID().GetRawValue();
+        for (std::size_t index = 0; index < _players.size(); ++index)
+            roster.Members.push_back(
+                {_players[index]->GetGUID().GetRawValue(), _players[index]->GetSession()->GetSessionEpoch(), 0, 0,
+                 index < 2 ? RosterMemberKind::Bot : RosterMemberKind::Human,
+                 static_cast<std::uint8_t>(index < 2 ? lfg::PLAYER_ROLE_DAMAGE : lfg::PLAYER_ROLE_TANK)});
+        ASSERT_TRUE(GroupRosterStore::Instance().Publish(std::move(roster), revision, now));
+        _enemy = CreateTestCreature(940083, 940083, TEST_FACTION_HOSTILE_TO_ALL);
+        _enemy->SetUInt32Value(UNIT_FIELD_DISPLAYID, Display);
+        _enemy->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, Display);
+        GetTestMap()->GetObjectsStore().Insert<Creature>(_enemy->GetGUID(), _enemy);
+        ASSERT_TRUE(_enemy->Attack(_players.back(), true));
+        for (std::size_t index = 0; index < 2; ++index)
+        {
+            ASSERT_TRUE(_players[index]->Attack(_enemy, true));
+            ASSERT_TRUE(_players[index]->GetCombatManager().SetInCombatWith(_enemy));
+        }
+    }
+
+    void TearDown() override
+    {
+        GroupSupportMgr::Instance().DestroyMap(GetTestMap());
+        for (auto* player : _players)
+        {
+            player->AttackStop();
+            player->GetCombatManager().EndAllCombat();
+            player->SetGroup(nullptr);
+        }
+        if (_enemy)
+            _enemy->AttackStop();
+        _ais.clear();
+        _group.reset();
+        GroupRosterStore::Instance().Clear();
+        if (_spell)
+            sSpellMgr->SetSpellInfoForTest(34477, nullptr);
+        sPlayerbotAIConfig.Enabled = _enabled;
+        sPlayerbotAIConfig.GroupSupportEnabled = _support;
+        PlayerbotOwnedFixture::TearDown();
+        if (_display)
+        {
+            sCreatureDisplayInfoStore.SetEntry(Display, nullptr);
+            sCreatureModelDataStore.SetEntry(Display, nullptr);
+        }
+    }
+
+    std::vector<SupportTask> UpdateAndTasks()
+    {
+        GroupSupportMgr::Instance().UpdateMap(GetTestMap());
+        auto ledger = _ais.front()->GetSupportState().Reservations();
+        return ledger ? ledger->Snapshot() : std::vector<SupportTask>{};
+    }
+
+    static constexpr std::uint32_t Display = 940080;
+    bool _enabled = false;
+    bool _support = false;
+    bool _display = false;
+    bool _spell = false;
+    SpellRangeEntry _range{};
+    std::vector<Player*> _players;
+    std::vector<std::unique_ptr<PlayerbotAI>> _ais;
+    std::unique_ptr<OpenerGroup> _group;
+    TestCreature* _enemy = nullptr;
+};
+
+TEST_F(AutomaticThreatSupportNativeTest, MapUpdateAssignsOneBotToTheActualHumanTankWithoutAHumanCast)
+{
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    EXPECT_EQ(tasks.front().Family, AbilityFamily::Misdirection);
+    EXPECT_EQ(tasks.front().Token.Actor.Guid, _players.front()->GetGUID().GetRawValue());
+    EXPECT_EQ(tasks.front().TargetGuid, _players.back()->GetGUID().GetRawValue());
+    EXPECT_EQ(tasks.front().CastIncarnation, 0u);
+    EXPECT_EQ(tasks.front().Outcome, TaskOutcome::Pending);
+    EXPECT_TRUE(_ais.front()->GetSupportState().DueIntent());
+    EXPECT_FALSE(_ais.back()->GetSupportState().DueIntent());
+    EXPECT_EQ(UpdateAndTasks().size(), 1u);
+}
+
+TEST_F(AutomaticThreatSupportNativeTest, PausedPrimaryUsesAnotherEligibleBotWithoutChangingTheHumanTank)
+{
+    ASSERT_TRUE(_ais.front()->GetSupportState().SetPaused(true));
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    EXPECT_EQ(tasks.front().Token.Actor.Guid, _players[1]->GetGUID().GetRawValue());
+    EXPECT_EQ(tasks.front().TargetGuid, _players.back()->GetGUID().GetRawValue());
+    EXPECT_FALSE(_ais.front()->GetSupportState().DueIntent());
+    EXPECT_TRUE(_ais.back()->GetSupportState().DueIntent());
+}
+
+TEST_F(AutomaticThreatSupportNativeTest, AClientSessionWithAnAiIsNeverSelectedAsTheAutomaticCaster)
+{
+    _players.front()->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    auto now = MonotonicNow();
+    ASSERT_TRUE(PublishWorldGroupRoster(_group.get(), now));
+    auto roster = GroupRosterStore::Instance().Snapshot(_group->GetGUID().GetRawValue(), now);
+    ASSERT_TRUE(roster);
+    ASSERT_EQ(roster->Members.front().Kind, RosterMemberKind::Human);
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    EXPECT_EQ(tasks.front().Token.Actor.Guid, _players[1]->GetGUID().GetRawValue());
+    EXPECT_FALSE(_ais.front()->GetSupportState().DueIntent());
+}
+
+TEST_F(AutomaticThreatSupportNativeTest, TheCurrentVictimIsNotGuessedToBeATankWithoutAnAssignedRole)
+{
+    auto& store = GroupRosterStore::Instance();
+    auto guid = _group->GetGUID().GetRawValue();
+    auto now = MonotonicNow();
+    auto roster = store.Snapshot(guid, now);
+    ASSERT_TRUE(roster);
+    for (auto& member : roster->Members)
+        if (member.Kind == RosterMemberKind::Human)
+            member.Roles = lfg::PLAYER_ROLE_HEALER;
+    store.MarkDirty(guid);
+    ASSERT_TRUE(store.Publish(std::move(*roster), store.Ensure(guid), now));
+    EXPECT_TRUE(UpdateAndTasks().empty());
+}
+
+TEST_F(AutomaticThreatSupportNativeTest, AQueuedAssignmentCannotCastAfterClientAttachmentBeforeRosterPublication)
+{
+    ASSERT_EQ(UpdateAndTasks().size(), 1u);
+    auto& ai = *_ais.front();
+    auto due = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(due);
+    _players.front()->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    SupportExecutionScope scope(ai.GetSupportState(), due);
+    EXPECT_FALSE(SupportExecutionPolicy::CheckScope(ai).Allowed);
+    SupportRequest request{AbilityFamily::Misdirection,
+                           _players.back()->GetGUID().GetRawValue(),
+                           {},
+                           {MonotonicNow(), MonotonicNow() + 1500},
+                           {MonotonicNow(), MonotonicNow() + 20000},
+                           {}};
+    EXPECT_FALSE(GroupSupportMgr::Instance().Schedule(ai, request).Decision.Allowed);
+}
+
+TEST_F(AutomaticThreatSupportNativeTest, AnUnregisteredBossTriggerCannotScheduleOrReserveAnotherCooldown)
+{
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    auto& ai = *_ais.back();
+    auto ledger = ai.GetSupportState().Reservations();
+    ASSERT_TRUE(ledger);
+    auto before = ledger->Snapshot();
+    PveAuthoritySource authority;
+    auto now = MonotonicNow();
+    SupportRequest request{AbilityFamily::Misdirection,
+                           _players.back()->GetGUID().GetRawValue(),
+                           {},
+                           {now, now + 1500},
+                           {now, now + 10000},
+                           {}};
+    request.Trigger = {_enemy->GetGUID().GetRawValue(), 1, authority.Capture()};
+    auto result = GroupSupportMgr::Instance().Schedule(ai, request);
+    EXPECT_FALSE(result.Decision.Allowed);
+    EXPECT_EQ(result.Decision.Reason, SupportReason::StaleContext);
+    EXPECT_EQ(ledger->Snapshot().size(), before.size());
+}
+
+TEST_F(AutomaticThreatSupportNativeTest, PreparedNativeAdmissionRechecksTheRegisteredSourceNotOnlyItsAtomicWitness)
+{
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    auto& ai = *_ais.front();
+    auto ledger = ai.GetSupportState().Reservations();
+    ASSERT_TRUE(ledger);
+    auto task = tasks.front();
+    auto intent = std::make_shared<ExecutionIntent>(*ai.GetSupportState().DueIntent());
+    PveAuthoritySource authority;
+    task.Trigger = {_enemy->GetGUID().GetRawValue(), 1, authority.Capture()};
+    // Replace unsent work with a fresh task and a foreign source witness; preserve the cancelled task's receipt.
+    ledger->SetContext({});
+    ledger->SetContext(task.Token.Context);
+    ++task.Token.Id;
+    intent->Token = task.Token;
+    ASSERT_TRUE(ledger->Reserve(task, MonotonicNow()).Allowed);
+    ASSERT_TRUE(
+        ledger
+            ->CheckIntent(*intent, ai.GetSupportState().Identity(), ai.GetSupportState().ControlEpoch(), MonotonicNow())
+            .Allowed);
+    SupportExecutionScope scope(ai.GetSupportState(), intent);
+    EXPECT_FALSE(SupportExecutionPolicy::CheckScope(ai).Allowed);
+}
+
+TEST_F(AutomaticThreatSupportNativeTest, MultipleSelectedLfgRolesDoNotAssignThreatTransferToAnUnknownHumanRole)
+{
+    auto& store = GroupRosterStore::Instance();
+    auto guid = _group->GetGUID().GetRawValue();
+    auto now = MonotonicNow();
+    auto roster = store.Snapshot(guid, now);
+    ASSERT_TRUE(roster);
+    roster->Members.back().Roles = lfg::PLAYER_ROLE_TANK | lfg::PLAYER_ROLE_DAMAGE;
+    store.MarkDirty(guid);
+    ASSERT_TRUE(store.Publish(std::move(*roster), store.Ensure(guid), now));
+    EXPECT_TRUE(UpdateAndTasks().empty());
+}
+
+TEST_F(AutomaticThreatSupportNativeTest, AnExplicitMainTankAssignmentResolvesMultipleSelectedLfgRoles)
+{
+    auto& store = GroupRosterStore::Instance();
+    auto guid = _group->GetGUID().GetRawValue();
+    auto now = MonotonicNow();
+    auto roster = store.Snapshot(guid, now);
+    ASSERT_TRUE(roster);
+    roster->Members.back().Roles = lfg::PLAYER_ROLE_TANK | lfg::PLAYER_ROLE_DAMAGE;
+    roster->Members.back().Flags |= MEMBER_FLAG_MAINTANK;
+    store.MarkDirty(guid);
+    ASSERT_TRUE(store.Publish(std::move(*roster), store.Ensure(guid), now));
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    EXPECT_EQ(tasks.front().TargetGuid, _players.back()->GetGUID().GetRawValue());
+    EXPECT_EQ(tasks.front().Family, AbilityFamily::Misdirection);
+}
+
+class AutomaticManaSupportNativeTest : public AutomaticThreatSupportNativeTest
+{
+protected:
+    void SetUp() override
+    {
+        AutomaticThreatSupportNativeTest::SetUp();
+        _medium = sPlayerbotAIConfig.MediumMana;
+        _high = sPlayerbotAIConfig.HighMana;
+        sPlayerbotAIConfig.MediumMana = 40;
+        sPlayerbotAIConfig.HighMana = 80;
+        ASSERT_FALSE(sSummonPropertiesStore.LookupEntry(Properties));
+        auto properties = std::make_unique<SummonPropertiesEntry>();
+        properties->Type = SUMMON_TYPE_TOTEM;
+        properties->Slot = SUMMON_SLOT_TOTEM_WATER;
+        sSummonPropertiesStore.SetEntry(Properties, properties.release());
+        _properties = true;
+        _duration.Duration[0] = _duration.Duration[1] = _duration.Duration[2] = 13000;
+        auto* root = SpellInfoBuilder()
+                         .WithId(16190)
+                         .WithEffect(0, SPELL_EFFECT_SUMMON)
+                         .WithEffectImplicitTargets(0, TARGET_UNIT_CASTER)
+                         .Build();
+        root->Effects[0].MiscValueB = Properties;
+        root->DurationEntry = &_duration;
+        root->RecoveryTime = 300000;
+        RegisterManaSpell(root);
+        _radius.RadiusMin = _radius.RadiusMax = 30.0f;
+        auto* outer = SpellInfoBuilder().WithId(39610).WithEffect(0, SPELL_EFFECT_DUMMY).Build();
+        outer->Effects[0].RadiusEntry = &_radius;
+        RegisterManaSpell(outer);
+        auto* inner = SpellInfoBuilder()
+                          .WithId(39609)
+                          .WithEffect(0, SPELL_EFFECT_ENERGIZE)
+                          .WithEffectMiscValue(0, POWER_MANA)
+                          .Build();
+        RegisterManaSpell(inner);
+        for (auto* player : _players)
+        {
+            player->setPowerType(POWER_MANA);
+            player->SetMaxPower(POWER_MANA, 100);
+            player->SetPower(POWER_MANA, 30);
+            ASSERT_TRUE(player->GetCombatManager().SetInCombatWith(_enemy));
+        }
+        for (auto const& ai : _ais)
+            ASSERT_TRUE(ai->GetBot()->addSpell(16190, SPEC_MASK_ALL, true));
+        auto& store = GroupRosterStore::Instance();
+        auto guid = _group->GetGUID().GetRawValue();
+        auto now = MonotonicNow();
+        auto roster = store.Snapshot(guid, now);
+        ASSERT_TRUE(roster);
+        roster->Members.back().Roles = lfg::PLAYER_ROLE_HEALER;
+        store.MarkDirty(guid);
+        ASSERT_TRUE(store.Publish(std::move(*roster), store.Ensure(guid), now));
+    }
+
+    void RegisterManaSpell(SpellInfo* info)
+    {
+        ASSERT_FALSE(sSpellMgr->GetSpellInfo(info->Id));
+        sSpellMgr->SetSpellInfoForTest(info->Id, info);
+        _manaSpells.push_back(info->Id);
+    }
+
+    std::vector<SupportTask> ManaTasks()
+    {
+        auto tasks = UpdateAndTasks();
+        std::erase_if(tasks, [](auto const& task) { return task.Family != AbilityFamily::ManaTide; });
+        return tasks;
+    }
+
+    void TearDown() override
+    {
+        sPlayerbotAIConfig.MediumMana = _medium;
+        sPlayerbotAIConfig.HighMana = _high;
+        AutomaticThreatSupportNativeTest::TearDown();
+        for (auto spell : _manaSpells)
+            sSpellMgr->SetSpellInfoForTest(spell, nullptr);
+        if (_properties)
+            sSummonPropertiesStore.SetEntry(Properties, nullptr);
+    }
+
+    static constexpr std::uint32_t Properties = 940085;
+    std::uint32_t _medium = 0;
+    std::uint32_t _high = 0;
+    bool _properties = false;
+    SpellDurationEntry _duration{};
+    SpellRadiusEntry _radius{};
+    std::vector<std::uint32_t> _manaSpells;
+};
+
+TEST_F(AutomaticManaSupportNativeTest, MapUpdateAssignsOneShamanAndRequiresFourNativePulsesForTheHumanHealer)
+{
+    auto tasks = ManaTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    auto const& task = tasks.front();
+    EXPECT_EQ(task.Token.Actor.Guid, _players.front()->GetGUID().GetRawValue());
+    EXPECT_EQ(task.TargetGuid, task.Token.Actor.Guid);
+    EXPECT_EQ(task.MinimumPulses, 4u);
+    EXPECT_NE(std::find(task.Recipients.begin(), task.Recipients.end(), _players.back()->GetGUID().GetRawValue()),
+              task.Recipients.end());
+    EXPECT_EQ(task.CastIncarnation, 0u);
+    EXPECT_EQ(task.Outcome, TaskOutcome::Pending);
+    EXPECT_EQ(ManaTasks().size(), 1u);
+}
+
+TEST_F(AutomaticManaSupportNativeTest, HumanClientAiNeverBecomesTheAutomaticManaCaster)
+{
+    _players.front()->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    auto tasks = ManaTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    EXPECT_EQ(tasks.front().Token.Actor.Guid, _players[1]->GetGUID().GetRawValue());
+}
+
+TEST_F(AutomaticManaSupportNativeTest, NativeVezaxManaImmunityPreventsTheAutomaticTotem)
+{
+    _players.back()->ApplySpellImmune(62692, IMMUNITY_EFFECT, SPELL_EFFECT_ENERGIZE, true);
+    EXPECT_TRUE(ManaTasks().empty());
+    _players.back()->ApplySpellImmune(62692, IMMUNITY_EFFECT, SPELL_EFFECT_ENERGIZE, false);
+}
+
+TEST_F(AutomaticManaSupportNativeTest, AnOutOfRangeHealerDoesNotWasteTheSubgroupsManaCooldown)
+{
+    _players.back()->Relocate(100.0f, 0.0f, 0.0f);
+    EXPECT_TRUE(ManaTasks().empty());
+}
+
+TEST_F(AutomaticManaSupportNativeTest, AHealthyManaPoolDoesNotCreateAnAutomaticAssignment)
+{
+    _players.back()->SetPower(POWER_MANA, 100);
+    EXPECT_TRUE(ManaTasks().empty());
+}
+
+TEST_F(AutomaticManaSupportNativeTest, TheFinalAssignedTideGuardRechecksRangePhaseAndNativeManaImmunity)
+{
+    auto tasks = ManaTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    auto& ai = *_ais.front();
+    auto intent = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(intent);
+    SupportExecutionScope scope(ai.GetSupportState(), intent);
+    auto* healer = _players.back();
+    auto* caster = ai.GetBot();
+    ASSERT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 16190, caster));
+    healer->Relocate(100.0f, 0.0f, 0.0f);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 16190, caster));
+    healer->Relocate(0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 16190, caster));
+    auto phase = healer->GetPhaseMask();
+    healer->SetPhaseMask(2, false);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 16190, caster));
+    healer->SetPhaseMask(phase, false);
+    ASSERT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 16190, caster));
+    healer->ApplySpellImmune(62692, IMMUNITY_EFFECT, SPELL_EFFECT_ENERGIZE, true);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 16190, caster));
+    healer->ApplySpellImmune(62692, IMMUNITY_EFFECT, SPELL_EFFECT_ENERGIZE, false);
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 16190, caster));
+    healer->SetPower(POWER_MANA, 100);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 16190, caster));
+    healer->SetPower(POWER_MANA, 30);
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 16190, caster));
+    EXPECT_EQ(caster->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(16190)), 0u);
+    EXPECT_EQ(ai.GetSupportState().Reservations()->Find(tasks.front().Token)->CastIncarnation, 0u);
+}
+
+TEST_F(AutomaticManaSupportNativeTest, MultipleSelectedLfgRolesDoNotBecomeAnAssignedHealer)
+{
+    auto roster = GroupRosterStore::Instance().Snapshot(_group->GetGUID().GetRawValue(), MonotonicNow());
+    ASSERT_TRUE(roster);
+    auto& member = roster->Members.back();
+    for (auto mask : {lfg::PLAYER_ROLE_HEALER | lfg::PLAYER_ROLE_DAMAGE,
+                      lfg::PLAYER_ROLE_HEALER | lfg::PLAYER_ROLE_TANK, int(lfg::PLAYER_ROLE_DAMAGE)})
+    {
+        member.Roles = static_cast<std::uint8_t>(mask);
+        EXPECT_FALSE(IsAssignedManaHealer(*_players.back(), *roster));
+    }
+    member.Roles = lfg::PLAYER_ROLE_HEALER;
+    EXPECT_TRUE(IsAssignedManaHealer(*_players.back(), *roster));
+}
+}  // namespace

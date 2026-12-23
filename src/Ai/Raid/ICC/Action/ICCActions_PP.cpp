@@ -1552,13 +1552,7 @@ bool IccPutricideAbominationAction::TryRegurgitate(Unit* abo, Unit* target)
         return false;
     }
 
-    Spell* spell = new Spell(abo, spellInfo, TRIGGERED_IGNORE_POWER_AND_REAGENT_COST);
-    SpellCastTargets targets;
-    targets.SetUnitTarget(target);
-    spell->prepare(&targets);
-
-    abo->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(1000));
-    return true;
+    return botAI->CanCastVehicleSpell(spellId, target) && botAI->CastVehicleSpell(spellId, target);
 }
 
 bool IccPutricideAbominationAction::TryEatOoze(Unit* abo, Unit* puddle)
@@ -1581,8 +1575,8 @@ bool IccPutricideAbominationAction::TryEatOoze(Unit* abo, Unit* puddle)
     if (abo->GetSpellHistory()->HasCooldown(spellId))
         return true;
 
-    if (botAI->CanCastVehicleSpell(spellId, puddle) && botAI->CastVehicleSpell(spellId, puddle))
-        abo->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(1000));
+    if (botAI->CanCastVehicleSpell(spellId, puddle))
+        botAI->CastVehicleSpell(spellId, puddle);
 
     return true;
 }
@@ -1616,7 +1610,7 @@ bool IccPutricideAbominationAction::Execute(Event /*event*/)
     Unit* gasCloud = AI_VALUE2(Unit*, "find target", "gas cloud");
     Unit* puddle = FindClosestPuddle(100.0f);
 
-    // Priority 1: Regurgitated Ooze on volatile ooze (aura-gated, energy bypassed)
+    // Priority 1: Regurgitated Ooze on volatile ooze, with native energy and cooldown checks.
     if (volatileOoze && volatileOoze->IsAlive() &&
         !botAI->HasAura("Regurgitated Ooze", volatileOoze))
     {
@@ -1624,7 +1618,7 @@ bool IccPutricideAbominationAction::Execute(Event /*event*/)
             return true;
     }
 
-    // Priority 2: Regurgitated Ooze on gas cloud (aura-gated, energy bypassed)
+    // Priority 2: Regurgitated Ooze on gas cloud, with native energy and cooldown checks.
     if (gasCloud && gasCloud->IsAlive() &&
         !botAI->HasAura("Regurgitated Ooze", gasCloud))
     {
@@ -1656,7 +1650,6 @@ bool IccPutricideAbominationAction::Execute(Event /*event*/)
                 botAI->CanCastVehicleSpell(msSpellId, slashTarget) &&
                 botAI->CastVehicleSpell(msSpellId, slashTarget))
             {
-                abo->GetSpellHistory()->AddCooldown(msSpellId, 0, Milliseconds(1000));
                 return true;
             }
         }

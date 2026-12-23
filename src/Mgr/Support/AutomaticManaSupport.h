@@ -1,0 +1,93 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#ifndef PLAYERBOTS_AUTOMATIC_MANA_SUPPORT_H
+#define PLAYERBOTS_AUTOMATIC_MANA_SUPPORT_H
+
+#include <array>
+#include <optional>
+#include <span>
+
+#include "GroupSupportModel.h"
+
+class Player;
+class PlayerbotAI;
+
+namespace PlayerbotPve
+{
+struct GroupRosterSnapshot;
+class SupportReservations;
+
+struct ManaDemandMember
+{
+    std::uint64_t Guid = 0;
+    std::uint32_t Current = 0;
+    std::uint32_t Maximum = 0;
+    bool Healer = false;
+};
+
+struct ManaDemand
+{
+    bool Known = false;
+    bool Pressure = false;
+    bool Recovered = false;
+};
+
+ManaDemand EvaluateManaDemand(std::span<ManaDemandMember const> members, std::uint32_t threshold,
+                              std::uint32_t recoveryThreshold);
+
+inline bool SameManaPull(GroupContextKey const& left, GroupContextKey const& right)
+{
+    return left.GroupGuid == right.GroupGuid && left.MapId == right.MapId && left.InstanceId == right.InstanceId &&
+           left.MapIncarnation == right.MapIncarnation && left.PullEpoch == right.PullEpoch;
+}
+
+bool IsAssignedManaHealer(Player& player, GroupRosterSnapshot const& roster);
+bool HasExistingManaTide(Player& owner, Player& recipient);
+bool CanReceiveManaTide(Player& caster, Player& recipient, GroupRosterSnapshot const& roster);
+PlayerbotAI* FindAutomaticManaCaster(Player& player, GroupRosterSnapshot const& roster,
+                                     SupportReservations& reservations);
+
+// Re-arm after recovery or a reconciled source. Unknown outcomes cannot start a second shaman.
+class ManaPressureEpisodes
+{
+public:
+    bool Begin(GroupContextKey const& context, bool inCombat, Milliseconds now);
+    bool Observe(std::uint8_t subgroup, ManaDemand demand);
+    bool Record(std::uint8_t subgroup, TaskToken const& token);
+    bool RecordExistingTotem(std::uint8_t subgroup, std::uint64_t sourceGuid);
+    std::optional<TaskToken> AssignedTask(std::uint8_t subgroup) const;
+    std::uint64_t ExistingTotemGuid(std::uint8_t subgroup) const;
+    bool ReconcileAssignment(std::uint8_t subgroup, SupportTask const* observed, Milliseconds now);
+    bool ReconcileExistingTotem(std::uint8_t subgroup, std::uint64_t sourceGuid, bool active);
+
+private:
+    struct Episode
+    {
+        bool Pressure = false;
+        bool Consumed = false;
+        std::optional<TaskToken> Assignment;
+        std::uint64_t TotemGuid = 0;
+    };
+    GroupContextKey _context;
+    Milliseconds _now = 0;
+    bool _inCombat = false;
+    std::array<Episode, 8> _episodes{};
+    bool Consume(std::uint8_t subgroup);
+};
+
+class AutomaticManaSupportPlanner
+{
+public:
+    void Update(std::span<Player* const> players, GroupRosterSnapshot const& roster, SupportReservations& reservations,
+                Milliseconds now);
+
+private:
+    ManaPressureEpisodes _episodes;
+};
+}  // namespace PlayerbotPve
+
+#endif

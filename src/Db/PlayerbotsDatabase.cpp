@@ -6,14 +6,51 @@
 
 #include "PlayerbotsDatabase.h"
 
+#include <errmsg.h>
+
 #include "MySQLPreparedStatement.h"
+#include "PveRunStatements.h"
+#include "PveTransaction.h"
 
 PlayerbotsDatabasePool PlayerbotsDatabase;
+
+int PlayerbotsDatabaseConnection::ExecutePveAttempt(std::shared_ptr<TransactionBase> const& transaction,
+                                                    TransactionExecutionResult& result)
+{
+    return MySQLConnection::ExecuteTransaction(transaction, &result);
+}
+
+int PlayerbotsDatabaseConnection::ExecuteTransaction(std::shared_ptr<TransactionBase> transaction,
+                                                     TransactionExecutionResult* result)
+{
+    auto pve = std::dynamic_pointer_cast<PlayerbotPve::PveTransaction>(transaction);
+    if (!pve)
+        return MySQLConnection::ExecuteTransaction(std::move(transaction), result);
+    if (!pve->TakeNativeAttempt())
+    {
+        if (result)
+        {
+            *result = {};
+            result->Outcome = TransactionOutcome::NotCommitted;
+            result->Failure = TransactionFailure::Cancelled;
+        }
+        return CR_UNKNOWN_ERROR;
+    }
+    TransactionExecutionResult execution;
+    auto error = ExecutePveAttempt(transaction, execution);
+    auto bounded = pve->DriverResult(execution);
+    if (result)
+        *result = bounded;
+    return error;
+}
 
 void PlayerbotsDatabaseConnection::DoPrepareStatements()
 {
     if (!m_reconnecting)
         m_stmts.resize(MAX_PLAYERBOTS_STATEMENTS);
+
+    for (auto const& definition : PlayerbotPve::PveStatements)
+        PrepareStatement(definition.Index, std::string(definition.Sql), CONNECTION_ASYNC);
 
     PrepareStatement(PLAYERBOTS_UPD_ADMIN_RECOVERY,
                      "UPDATE playerbots_admin_operations SET "

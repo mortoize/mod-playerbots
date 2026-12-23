@@ -1,0 +1,554 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include <memory>
+
+#include "AiObjectContext.h"
+#include "ChatCommandTrigger.h"
+#include "Engine.h"
+#include "Group.h"
+#include "GroupRosterStore.h"
+#include "ObjectAccessor.h"
+#include "PlayerbotAI.h"
+#include "ReactionEngine.h"
+#include "SpellInfoTestHelper.h"
+#include "SpellMgr.h"
+#include "SupportExecutionPolicy.h"
+
+// The core fixture imports testing::Action; include it after module type declarations.
+#include "IntegrationTestFixture.h"
+
+using namespace PlayerbotPve;
+
+namespace
+{
+struct ExecutionReceipt
+{
+    std::uint32_t UsefulChecks = 0;
+    std::uint32_t Executions = 0;
+    std::uint64_t Owner = 0;
+    ExecutionOrigin Origin = ExecutionOrigin::Automatic;
+    std::uint32_t SpellId = 0;
+    bool HealDuringUsefulCheck = false;
+    bool RevokeDuringExecute = false;
+    SharedExecutionIntent SeenIntent;
+};
+
+Player* PrepareSupportPlayer(Player* player)
+{
+    AiObjectContext::BuildAllSharedContexts();
+    return player;
+}
+
+class SupportProbeAction : public ::Action
+{
+public:
+    SupportProbeAction(PlayerbotAI* ai, ExecutionReceipt& receipt)
+        : ::Action(ai, "native support probe"), _receipt(receipt)
+    {
+    }
+
+    bool isUseful() override
+    {
+        ++_receipt.UsefulChecks;
+        if (_receipt.HealDuringUsefulCheck)
+            botAI->GetBot()->SetFullHealth();
+        return true;
+    }
+
+    uint32 GetSupportSpellId() override { return _receipt.SpellId; }
+    Unit* GetTarget() override { return botAI->GetBot(); }
+
+    bool Execute(Event event) override
+    {
+        ++_receipt.Executions;
+        Player* owner = event.getOwner();
+        _receipt.Owner = owner ? owner->GetGUID().GetRawValue() : 0;
+        auto const& intent = botAI->GetSupportState().Intent();
+        _receipt.Origin = intent ? intent->Origin : ExecutionOrigin::Automatic;
+        _receipt.SeenIntent = intent;
+        if (_receipt.RevokeDuringExecute)
+            botAI->GetSupportState().Revoke(SupportReason::Cancelled);
+        return true;
+    }
+
+private:
+    ExecutionReceipt& _receipt;
+};
+
+class SupportProbeContext : public AiObjectContext
+{
+public:
+    SupportProbeContext(PlayerbotAI* ai, ExecutionReceipt& receipt)
+        : AiObjectContext(ai),
+          _probe(std::make_unique<SupportProbeAction>(ai, receipt)),
+          _command(std::make_unique<ChatCommandTrigger>(ai, "probe"))
+    {
+    }
+
+    ::Action* GetAction(std::string const name) override
+    {
+        return name == "native support probe" ? _probe.get() : AiObjectContext::GetAction(name);
+    }
+
+    Trigger* GetTrigger(std::string const name) override
+    {
+        return name == "probe" ? _command.get() : AiObjectContext::GetTrigger(name);
+    }
+
+private:
+    std::unique_ptr<SupportProbeAction> _probe;
+    std::unique_ptr<ChatCommandTrigger> _command;
+};
+
+class SupportProbeEngine : public Engine
+{
+public:
+    SupportProbeEngine(PlayerbotAI* ai, AiObjectContext* context) : Engine(ai, context) {}
+    void Enqueue(std::string const& action, float relevance, Event event = Event())
+    {
+        MultiplyAndPush({NextAction(action, relevance)}, 0.0f, false, event, "test");
+    }
+    ActionBasket* Head() { return queue.Peek(); }
+};
+
+class SupportProbeAI : public PlayerbotAI
+{
+public:
+    SupportProbeAI(Player* player, Player* controller, ExecutionReceipt& receipt)
+        : PlayerbotAI(PrepareSupportPlayer(player))
+    {
+        for (auto*& engine : engines)
+        {
+            delete engine;
+            engine = nullptr;
+        }
+        delete aiObjectContext;
+        master = controller;
+        aiObjectContext = new SupportProbeContext(this, receipt);
+        for (std::uint8_t state = 0; state < BOT_STATE_REACTION; ++state)
+            engines[state] = new SupportProbeEngine(this, aiObjectContext);
+        engines[BOT_STATE_REACTION] = reactionEngine = new ReactionEngine(this, aiObjectContext);
+        currentState = BOT_STATE_NON_COMBAT;
+        currentEngine = engines[BOT_STATE_NON_COMBAT];
+    }
+
+    void ChangeController(Player* controller) { master = controller; }
+    void PumpCommands()
+    {
+        bool found = false;
+        reactionEngine->Update(1000, false, true, found);
+    }
+    SupportProbeEngine& DirectEngine() { return *static_cast<SupportProbeEngine*>(currentEngine); }
+};
+
+class SupportTestGroup : public Group
+{
+public:
+    explicit SupportTestGroup(Player* leader)
+    {
+        m_guid = ObjectGuid::Create<HighGuid::Group>(920005);
+        m_leaderGuid = leader->GetGUID();
+    }
+};
+
+class PlayerbotSupportEngineTest : public IntegrationTestFixture
+{
+protected:
+    void SetUp() override
+    {
+        IntegrationTestFixture::SetUp();
+        _enabled = sPlayerbotAIConfig.Enabled;
+        _criticalHealth = sPlayerbotAIConfig.CriticalHealth;
+        _groupSupportEnabled = sPlayerbotAIConfig.GroupSupportEnabled;
+        sPlayerbotAIConfig.Enabled = true;
+        _controller = CreateTestPlayer(920001, "SupportOwner");
+        _bot = CreateTestPlayer(920002, "SupportBot");
+        for (Player* player : {_controller, _bot})
+        {
+            player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+            ObjectAccessor::AddObject(player);
+        }
+        _ai = std::make_unique<SupportProbeAI>(_bot, _controller, _receipt);
+    }
+
+    void TearDown() override
+    {
+        _ai.reset();
+        if (_group)
+        {
+            _bot->SetGroup(nullptr);
+            _group.reset();
+            GroupRosterStore::Instance().Clear();
+        }
+        if (_registeredSpell)
+            sSpellMgr->SetSpellInfoForTest(ProbeHealSpell, nullptr);
+        if (_extraSpell)
+            sSpellMgr->SetSpellInfoForTest(_extraSpell, nullptr);
+        ObjectAccessor::RemoveObject(_bot);
+        ObjectAccessor::RemoveObject(_controller);
+        sPlayerbotAIConfig.Enabled = _enabled;
+        sPlayerbotAIConfig.CriticalHealth = _criticalHealth;
+        sPlayerbotAIConfig.GroupSupportEnabled = _groupSupportEnabled;
+        IntegrationTestFixture::TearDown();
+    }
+
+    SharedExecutionIntent SelfAuthorization()
+    {
+        return SupportExecutionPolicy::AuthorizeManual(*_ai, _bot, "do native support probe",
+                                                       PLAYERBOT_SECURITY_ALLOW_ALL);
+    }
+
+    void PrepareReservedHeal(bool critical)
+    {
+        ASSERT_FALSE(sSpellMgr->GetSpellInfo(ProbeHealSpell));
+        auto* info = SpellInfoBuilder()
+                         .WithId(ProbeHealSpell)
+                         .WithEffect(0, SPELL_EFFECT_HEAL)
+                         .WithEffectImplicitTargets(0, TARGET_UNIT_TARGET_ALLY)
+                         .Build();
+        sSpellMgr->SetSpellInfoForTest(ProbeHealSpell, info);
+        _registeredSpell = true;
+        ASSERT_TRUE(_bot->addSpell(ProbeHealSpell, SPEC_MASK_ALL, true));
+        _bot->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+        _bot->SetMaxHealth(100);
+        _bot->SetHealth(critical ? 1 : 100);
+        auto* enemy = CreateTestCreature(920003, 1, TEST_FACTION_HOSTILE_TO_ALL);
+        _bot->SetInCombatWith(enemy);
+        ASSERT_TRUE(_bot->IsInCombat());
+        sPlayerbotAIConfig.CriticalHealth = 20;
+        _receipt.SpellId = ProbeHealSpell;
+        _group = std::make_unique<SupportTestGroup>(_bot);
+        _bot->SetGroup(_group.get(), 0);
+        SupportExecutionPolicy::Refresh(*_ai);
+        auto const now = MonotonicNow();
+        auto& store = GroupRosterStore::Instance();
+        GroupRosterSnapshot roster;
+        roster.GroupGuid = _group->GetGUID().GetRawValue();
+        roster.LeaderGuid = _bot->GetGUID().GetRawValue();
+        roster.LeaderSessionEpoch = _bot->GetSession()->GetSessionEpoch();
+        roster.Members = {{roster.LeaderGuid, roster.LeaderSessionEpoch, 0, 0, RosterMemberKind::Bot}};
+        auto const revision = store.Ensure(roster.GroupGuid);
+        ASSERT_TRUE(store.Publish(roster, revision, now));
+        auto snapshot = store.Snapshot(roster.GroupGuid, now);
+        ASSERT_TRUE(snapshot);
+        auto& support = _ai->GetSupportState();
+        _ledger = std::make_shared<SupportReservations>();
+        _ledger->SetContext(
+            {roster.GroupGuid, _bot->GetMapId(), _bot->GetInstanceId(), 1, 1, 1, 1, 1, snapshot->Revision});
+        SupportTask task;
+        task.Token = {_ledger->Context(), support.Identity(), 1, 1, support.ControlEpoch(), support.SpatialEpoch()};
+        task.CastWindow = {now, now + 1000};
+        task.EffectWindow = {now, now + 10000};
+        task.Claims = {{{support.Identity().Guid, ResourceKind::Channel, 1, 0}, {now, now + 10000}}};
+        ASSERT_TRUE(_ledger->Reserve(task, now).Allowed);
+        ASSERT_TRUE(support.Bind(_ledger));
+        _reservation = task.Token;
+    }
+
+    bool _enabled = false;
+    bool _groupSupportEnabled = false;
+    std::uint32_t _criticalHealth = 0;
+    static constexpr std::uint32_t ProbeHealSpell = 900006;
+    bool _registeredSpell = false;
+    uint32 _extraSpell = 0;
+    std::unique_ptr<SupportTestGroup> _group;
+    std::shared_ptr<SupportReservations> _ledger;
+    TaskToken _reservation;
+    Player* _controller = nullptr;
+    Player* _bot = nullptr;
+    ExecutionReceipt _receipt;
+    std::unique_ptr<SupportProbeAI> _ai;
+};
+
+TEST_F(PlayerbotSupportEngineTest, OrdinaryDirectActionsKeepTheUnreservedFastPath)
+{
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe", Event()), ACTION_RESULT_OK);
+    EXPECT_EQ(_receipt.Executions, 1u);
+    EXPECT_EQ(_receipt.Origin, ExecutionOrigin::Automatic);
+}
+
+TEST_F(PlayerbotSupportEngineTest, ATextualManualOriginDoesNotAuthorizeAnActionOrItsPreconditions)
+{
+    SupportExecutionPolicy::Refresh(*_ai);
+    auto forged = std::make_shared<ExecutionIntent>();
+    forged->Origin = ExecutionOrigin::AuthorizedManual;
+    forged->Actor = _ai->GetSupportState().Identity();
+    forged->ActorControlEpoch = _ai->GetSupportState().ControlEpoch();
+    forged->IssuerGuid = _controller->GetGUID().GetRawValue();
+    forged->IssuerSessionEpoch = _controller->GetSession()->GetSessionEpoch();
+    Event event("AuthorizedManual", "authorized=true", _controller);
+    event.SetExecutionIntent(forged);
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe", event), ACTION_RESULT_IMPOSSIBLE);
+    EXPECT_EQ(_receipt.UsefulChecks, 0u);
+    EXPECT_EQ(_receipt.Executions, 0u);
+}
+
+TEST_F(PlayerbotSupportEngineTest, ATextualSurvivalReasonCannotForgeNativeEmergencyAuthority)
+{
+    SupportExecutionPolicy::Refresh(*_ai);
+    auto forged = std::make_shared<ExecutionIntent>();
+    forged->Origin = ExecutionOrigin::Emergency;
+    forged->Actor = _ai->GetSupportState().Identity();
+    forged->ActorControlEpoch = _ai->GetSupportState().ControlEpoch();
+    forged->Reason = SupportReason::ImmediateSelfSurvival;
+    Event event("Emergency", "health=1", _bot);
+    event.SetExecutionIntent(forged);
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe", event), ACTION_RESULT_IMPOSSIBLE);
+    EXPECT_EQ(_receipt.UsefulChecks, 0u);
+    EXPECT_EQ(_receipt.Executions, 0u);
+}
+
+TEST_F(PlayerbotSupportEngineTest, AHealthyRoutineHealCannotSpendReservedCastCapacity)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareReservedHeal(false));
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe", Event()), ACTION_RESULT_IMPOSSIBLE);
+    EXPECT_EQ(_receipt.UsefulChecks, 0u);
+    EXPECT_EQ(_receipt.Executions, 0u);
+}
+
+TEST_F(PlayerbotSupportEngineTest, ARealCriticalLearnedHealCanOverrideWithoutInventingEffectSuccess)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareReservedHeal(true));
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe", Event()), ACTION_RESULT_OK);
+    EXPECT_EQ(_receipt.Executions, 1u);
+    EXPECT_EQ(_receipt.Origin, ExecutionOrigin::Emergency);
+    ASSERT_TRUE(_receipt.SeenIntent);
+    EXPECT_TRUE(_receipt.SeenIntent->Emergency);
+    ASSERT_TRUE(_ledger->Find(_reservation));
+    EXPECT_EQ(_ledger->Find(_reservation)->Outcome, TaskOutcome::Pending);
+    EXPECT_FALSE(_ai->GetSupportState().Intent());
+}
+
+TEST_F(PlayerbotSupportEngineTest, EmergencyAuthorityExpiresWhenTheTargetIsHealedBeforeExecution)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareReservedHeal(true));
+    _receipt.HealDuringUsefulCheck = true;
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe", Event()), ACTION_RESULT_FAILED);
+    EXPECT_EQ(_receipt.UsefulChecks, 1u);
+    EXPECT_EQ(_receipt.Executions, 0u);
+    EXPECT_FALSE(_ai->GetSupportState().Intent());
+}
+
+TEST_F(PlayerbotSupportEngineTest, CriticalQueuedHealRanksAboveAssignedSupport)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareReservedHeal(true));
+    auto& engine = _ai->DirectEngine();
+    engine.Enqueue("unimplemented support placeholder", ACTION_RAID);
+    engine.Enqueue("native support probe", ACTION_CRITICAL_HEAL);
+    ASSERT_TRUE(engine.Head());
+    EXPECT_EQ(engine.Head()->getAction()->getName(), "native support probe");
+    EXPECT_EQ(engine.Head()->getRelevance(), ACTION_EMERGENCY);
+    ASSERT_TRUE(engine.Head()->GetExecutionIntent());
+    EXPECT_EQ(engine.Head()->GetExecutionIntent()->Origin, ExecutionOrigin::Emergency);
+    EXPECT_EQ(engine.ExecuteAction("native support probe", engine.Head()->getEvent()), ACTION_RESULT_OK);
+    EXPECT_EQ(_receipt.Origin, ExecutionOrigin::Emergency);
+}
+
+TEST_F(PlayerbotSupportEngineTest, HealthyQueuedHealDoesNotAcquireEmergencyPriority)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareReservedHeal(false));
+    auto& engine = _ai->DirectEngine();
+    engine.Enqueue("native support probe", ACTION_CRITICAL_HEAL);
+    ASSERT_TRUE(engine.Head());
+    EXPECT_EQ(engine.Head()->getRelevance(), ACTION_CRITICAL_HEAL);
+    EXPECT_FALSE(engine.Head()->GetExecutionIntent());
+}
+
+TEST_F(PlayerbotSupportEngineTest, QueuedEmergencyDoesNotSurviveAHealedTarget)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareReservedHeal(true));
+    auto& engine = _ai->DirectEngine();
+    engine.Enqueue("native support probe", ACTION_CRITICAL_HEAL);
+    ASSERT_TRUE(engine.Head());
+    auto event = engine.Head()->getEvent();
+    ASSERT_TRUE(event.GetExecutionIntent());
+    _bot->SetFullHealth();
+    EXPECT_EQ(engine.ExecuteAction("native support probe", event), ACTION_RESULT_IMPOSSIBLE);
+    EXPECT_EQ(_receipt.Executions, 0u);
+}
+
+TEST_F(PlayerbotSupportEngineTest, AnAssignedTaskCannotSpendAnUnrelatedHealOrAcquireEmergencyAuthority)
+{
+    _ai->ChangeController(nullptr);
+    sPlayerbotAIConfig.GroupSupportEnabled = true;
+    ASSERT_NO_FATAL_FAILURE(PrepareReservedHeal(true));
+    auto assigned = std::make_shared<ExecutionIntent>();
+    assigned->Origin = ExecutionOrigin::AssignedTask;
+    assigned->Actor = _ai->GetSupportState().Identity();
+    assigned->ActorControlEpoch = _ai->GetSupportState().ControlEpoch();
+    assigned->Token = _reservation;
+    Event event("assigned support due");
+    event.SetExecutionIntent(assigned);
+    {
+        SupportExecutionScope scope(_ai->GetSupportState(), assigned);
+        ASSERT_TRUE(SupportExecutionPolicy::CheckScope(*_ai).Allowed);
+    }
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe", event), ACTION_RESULT_IMPOSSIBLE);
+    EXPECT_EQ(_receipt.UsefulChecks, 0u);
+    EXPECT_EQ(_receipt.Executions, 0u);
+    EXPECT_EQ(event.GetExecutionIntent()->Origin, ExecutionOrigin::AssignedTask);
+}
+
+TEST_F(PlayerbotSupportEngineTest, AnUrgentAssignedDefenseKeepsItsOwnTaskAuthorityAtEmergencyPriority)
+{
+    _ai->ChangeController(nullptr);
+    sPlayerbotAIConfig.GroupSupportEnabled = true;
+    ASSERT_NO_FATAL_FAILURE(PrepareReservedHeal(true));
+    constexpr uint32 spellId = 33206;
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(spellId));
+    sSpellMgr->SetSpellInfoForTest(spellId, SpellInfoBuilder().WithId(spellId).Build());
+    _extraSpell = spellId;
+    ASSERT_TRUE(_bot->addSpell(spellId, SPEC_MASK_ALL, true));
+    _receipt.SpellId = spellId;
+    auto context = _ledger->Context();
+    ++context.PlanRevision;
+    _ledger->SetContext(context);
+    auto const now = MonotonicNow();
+    auto const& state = _ai->GetSupportState();
+    SupportTask task;
+    task.Family = AbilityFamily::PainSuppression;
+    task.Token = {context, state.Identity(), 2, 1, state.ControlEpoch(), state.SpatialEpoch()};
+    task.TargetGuid = _bot->GetGUID().GetRawValue();
+    task.CastWindow = {now, now + 1000};
+    task.EffectWindow = {now, now + 10000};
+    task.Claims = {{{state.Identity().Guid, ResourceKind::SpellCooldown, spellId, 0}, {now, now + 1000}},
+                   {{state.Identity().Guid, ResourceKind::Channel, 1, 0}, {now, now + 1000}}};
+    ASSERT_TRUE(_ledger->Reserve(task, now).Allowed);
+    auto assigned = std::make_shared<ExecutionIntent>();
+    assigned->Origin = ExecutionOrigin::AssignedTask;
+    assigned->Actor = state.Identity();
+    assigned->ActorControlEpoch = state.ControlEpoch();
+    assigned->Token = task.Token;
+    Event event("assigned support due");
+    event.SetExecutionIntent(assigned);
+    auto& engine = _ai->DirectEngine();
+    engine.Enqueue("native support probe", ACTION_RAID, event);
+    ASSERT_TRUE(engine.Head());
+    EXPECT_EQ(engine.Head()->getRelevance(), ACTION_EMERGENCY);
+    EXPECT_EQ(engine.Head()->GetExecutionIntent(), assigned);
+    EXPECT_FALSE(engine.Head()->GetExecutionIntent()->Emergency);
+    EXPECT_EQ(engine.ExecuteAction("native support probe", engine.Head()->getEvent()), ACTION_RESULT_OK);
+    EXPECT_EQ(_receipt.Origin, ExecutionOrigin::AssignedTask);
+    EXPECT_EQ(_ledger->Find(task.Token)->Outcome, TaskOutcome::Pending);
+}
+
+TEST_F(PlayerbotSupportEngineTest, NativeAuthorizationDeterminesTheOwnerRatherThanAnEventOwnerOrSource)
+{
+    auto authorization = SelfAuthorization();
+    ASSERT_TRUE(authorization);
+    Event event("untrusted source", "", _controller);
+    event.SetExecutionIntent(authorization);
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe", event), ACTION_RESULT_OK);
+    EXPECT_EQ(_receipt.Executions, 1u);
+    EXPECT_EQ(_receipt.Owner, _bot->GetGUID().GetRawValue());
+    EXPECT_EQ(_receipt.Origin, ExecutionOrigin::AuthorizedManual);
+}
+
+TEST_F(PlayerbotSupportEngineTest, AChangedControllerRevokesAnAlreadyCapturedManualEvent)
+{
+    auto authorization = SelfAuthorization();
+    ASSERT_TRUE(authorization);
+    Event event("do", "", _bot);
+    event.SetExecutionIntent(authorization);
+    _ai->ChangeController(_bot);
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe", event), ACTION_RESULT_IMPOSSIBLE);
+    EXPECT_EQ(_receipt.UsefulChecks, 0u);
+    EXPECT_EQ(_receipt.Executions, 0u);
+}
+
+TEST_F(PlayerbotSupportEngineTest, AnEventCannotAdoptAReplacementSessionWithTheSamePlayerGuid)
+{
+    Event event("test", "", _controller);
+    ASSERT_EQ(event.getOwner(), _controller);
+    Player* replacement = CreateTestPlayer(_controller->GetGUID().GetCounter(), "NewSupportOwner");
+    replacement->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+    ASSERT_NE(replacement->GetSession()->GetSessionEpoch(), _controller->GetSession()->GetSessionEpoch());
+    ObjectAccessor::RemoveObject(_controller);
+    ObjectAccessor::AddObject(replacement);
+    EXPECT_EQ(event.getOwner(), nullptr);
+    ObjectAccessor::RemoveObject(replacement);
+    ObjectAccessor::AddObject(_controller);
+}
+
+TEST_F(PlayerbotSupportEngineTest, RepeatedChatCommandsPreserveTheirOwnImmutableMetadata)
+{
+    ChatCommandTrigger trigger(_ai.get(), "pve");
+    auto first = std::make_shared<ExecutionIntent>();
+    first->Token.Id = 11;
+    auto second = std::make_shared<ExecutionIntent>();
+    second->Token.Id = 12;
+    trigger.EnqueueExternalEvent("first", _controller, first);
+    trigger.EnqueueExternalEvent("second", _bot, second);
+    trigger.Reset();  // A different engine must not discard an event it never checked.
+    Event one = trigger.Check();
+    EXPECT_EQ(one.getParam(), "first");
+    ASSERT_TRUE(one.GetExecutionIntent());
+    EXPECT_EQ(one.GetExecutionIntent()->Token.Id, 11u);
+    trigger.Reset();
+    Event two = trigger.Check();
+    EXPECT_EQ(two.getParam(), "second");
+    ASSERT_TRUE(two.GetExecutionIntent());
+    EXPECT_EQ(two.GetExecutionIntent()->Token.Id, 12u);
+    EXPECT_EQ(one.GetExecutionIntent()->Token.Id, 11u);
+    trigger.Reset();
+    EXPECT_TRUE(!trigger.Check());
+}
+
+TEST_F(PlayerbotSupportEngineTest, DirectChatInputWaitsForTheBotMapPumpAndKeepsManualAuthority)
+{
+    _ai->HandleCommand(CHAT_MSG_WHISPER, "do native support probe", _bot);
+    EXPECT_EQ(_receipt.Executions, 0u);
+    _ai->PumpCommands();
+    EXPECT_EQ(_receipt.Executions, 1u);
+    EXPECT_EQ(_receipt.Owner, _bot->GetGUID().GetRawValue());
+    EXPECT_EQ(_receipt.Origin, ExecutionOrigin::AuthorizedManual);
+}
+
+TEST_F(PlayerbotSupportEngineTest, ASeparatedCommandBatchCannotBypassThePerUpdateExecutionBudget)
+{
+    auto const separator = sPlayerbotAIConfig.CommandSeparator;
+    sPlayerbotAIConfig.CommandSeparator = ";";
+    std::string batch = "do native support probe";
+    for (std::size_t count = 1; count < 5; ++count)
+        batch += ";do native support probe";
+    _ai->HandleCommand(CHAT_MSG_WHISPER, batch, _bot);
+    _ai->PumpCommands();
+    EXPECT_EQ(_receipt.Executions, 3u);
+    _ai->PumpCommands();
+    EXPECT_EQ(_receipt.Executions, 5u);
+    EXPECT_EQ(_receipt.Origin, ExecutionOrigin::AuthorizedManual);
+    sPlayerbotAIConfig.CommandSeparator = separator;
+}
+
+TEST_F(PlayerbotSupportEngineTest, DeferredChatCarriesTheAuthorityCapturedWhenTheBotAcceptedIt)
+{
+    _ai->HandleCommand(CHAT_MSG_WHISPER, "probe", _bot);
+    _ai->PumpCommands();
+    auto* trigger = _ai->GetAiObjectContext()->GetTrigger("probe");
+    ASSERT_TRUE(trigger);
+    Event event = trigger->Check();
+    ASSERT_FALSE(!event);
+    ASSERT_TRUE(event.GetExecutionIntent());
+    EXPECT_EQ(event.GetExecutionIntent()->Origin, ExecutionOrigin::AuthorizedManual);
+    EXPECT_EQ(event.getOwner(), _bot);
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe", event), ACTION_RESULT_OK);
+    EXPECT_EQ(_receipt.Executions, 1u);
+    EXPECT_FALSE(_ai->GetSupportState().Intent());
+}
+
+TEST_F(PlayerbotSupportEngineTest, DeferredCommandsDoNotAcquireFreshAuthorityAfterAnInterveningRevocation)
+{
+    _receipt.RevokeDuringExecute = true;
+    _ai->HandleCommand(CHAT_MSG_WHISPER, "probe", _bot);
+    _ai->HandleCommand(CHAT_MSG_WHISPER, "do native support probe", _bot);
+    _ai->PumpCommands();
+    EXPECT_EQ(_receipt.Executions, 1u);
+    auto* trigger = _ai->GetAiObjectContext()->GetTrigger("probe");
+    ASSERT_TRUE(trigger);
+    EXPECT_TRUE(!trigger->Check());
+}
+}  // namespace

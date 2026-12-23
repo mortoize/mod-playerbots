@@ -7,15 +7,20 @@
 #include "PlayerbotAI.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cfloat>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <utility>
 
 #include "AiFactory.h"
+#include "BotActivityRuntime.h"
 #include "BudgetValues.h"
 #include "ChannelMgr.h"
 #include "CharacterPackets.h"
@@ -54,6 +59,7 @@
 #include "Playerbots.h"
 #include "PositionValue.h"
 #include "PublicEncounterHazards.h"
+#include "PveReadinessStore.h"
 #include "RBAC.h"
 #include "RaceMgr.h"
 #include "RandomPlayerbotMgr.h"
@@ -66,6 +72,8 @@
 #include "SpellAuraEffects.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "SupportCapability.h"
+#include "SupportExecutionPolicy.h"
 #include "Transport.h"
 #include "Unit.h"
 #include "UpdateTime.h"
@@ -79,6 +87,13 @@ constexpr uint32 SPELL_DK_FROST_PRESENCE = 48263;
 constexpr uint32 SPELL_GRAVITY_LAPSE_TK = 39432;
 constexpr uint32 SPELL_GRAVITY_LAPSE_MGT = 44226;
 constexpr uint32 VEHICLE_FLAG_FIXED_POSITION = 0x00200000;
+constexpr std::array<std::pair<std::string_view, ChatMsg>, 5> ChatPrefixes = {{{"#w ", CHAT_MSG_WHISPER},
+                                                                               {"#p ", CHAT_MSG_PARTY},
+                                                                               {"#r ", CHAT_MSG_RAID},
+                                                                               {"#a ", CHAT_MSG_ADDON},
+                                                                               {"#g ", CHAT_MSG_GUILD}}};
+constexpr std::array<std::string_view, 8> UnsecuredCommands = {"who",   "wts", "sendmail",  "invite",
+                                                               "leave", "lfg", "pvp stats", "rpg status"};
 }
 
 std::vector<std::string> PlayerbotAI::dispel_whitelist = {
@@ -93,8 +108,6 @@ std::vector<std::string>& split(std::string const s, char delim, std::vector<std
 std::vector<std::string> split(std::string const s, char delim);
 char* strstri(char const* str1, char const* str2);
 std::string& trim(std::string& s);
-
-std::set<std::string> PlayerbotAI::unsecuredCommands;
 
 PlayerbotChatHandler::PlayerbotChatHandler(Player* pMasterPlayer) : ChatHandler(pMasterPlayer->GetSession()) {}
 
@@ -144,7 +157,11 @@ void PacketHandlingHelper::AddPacket(WorldPacket const& packet)
 uint64 PlayerbotAI::NextInstanceEpoch()
 {
     static std::atomic<uint64> next{1};
-    return next.fetch_add(1, std::memory_order_relaxed);
+    auto value = next.load(std::memory_order_relaxed);
+    while (value != std::numeric_limits<uint64>::max())
+        if (next.compare_exchange_weak(value, value + 1, std::memory_order_relaxed))
+            return value;
+    return 0;
 }
 
 PlayerbotAI::PlayerbotAI()
@@ -263,10 +280,19 @@ PlayerbotAI::PlayerbotAI(Player* bot)
     // SMSG_QUESTUPDATE_ADD_ITEM no longer used
     // botOutgoingPacketHandlers.AddHandler(SMSG_QUESTUPDATE_ADD_ITEM, "quest update add item");
     botOutgoingPacketHandlers.AddHandler(SMSG_QUEST_CONFIRM_ACCEPT, "confirm quest");
+
+    _activitySessionEpoch = bot->GetSession()->GetSessionEpoch();
+    PlayerbotPve::BotActivityStore::Instance().Register(
+        {bot->GetGUID().GetRawValue(), _activitySessionEpoch, _instanceEpoch});
 }
 
 PlayerbotAI::~PlayerbotAI()
 {
+    _supportState.Revoke(PlayerbotPve::SupportReason::Cancelled);
+    if (bot)
+        PlayerbotPve::BotActivityStore::Instance().Remove(
+            {bot->GetGUID().GetRawValue(), _activitySessionEpoch, _instanceEpoch});
+
     for (uint8 i = 0; i < BOT_STATE_MAX; i++)
     {
         if (engines[i])
@@ -284,6 +310,14 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
 {
     if (bot && PlayerbotAdmin::IsSaving(bot->GetGUID()))
         return;
+
+    if (_activitySampleDelay <= elapsed)
+    {
+        PlayerbotPve::PublishActivity(bot, this, ++_activitySequence);
+        _activitySampleDelay = PlayerbotPve::ActivitySampleInterval;
+    }
+    else
+        _activitySampleDelay -= elapsed;
 
     if (bot && PlayerbotAdmin::IsBlocked(bot->GetGUID()))
     {
@@ -576,8 +610,9 @@ void PlayerbotAI::UpdateAIGroupMaster()
         Player* newMaster = FindNewMaster();
         if (newMaster)
         {
-            master = newMaster;
             botAI->SetMaster(newMaster);
+            if (botAI->GetMaster() != newMaster)
+                return;
             botAI->ResetStrategies();
 
             if (!bot->InBattleground())
@@ -707,6 +742,7 @@ void PlayerbotAI::UpdateAIInternal([[maybe_unused]] uint32 elapsed, bool minimal
 
 void PlayerbotAI::HandleCommands()
 {
+    ProcessIncomingCommands();
     ExternalEventHelper helper(aiObjectContext);
 
     for (auto it = chatCommands.begin(); it != chatCommands.end();)
@@ -735,6 +771,14 @@ void PlayerbotAI::HandleCommands()
             continue;
         }
 
+        auto intent = it->GetExecutionIntent();
+        PlayerbotPve::SupportExecutionScope supportScope(_supportState, intent);
+        if (!intent || !PlayerbotPve::SupportExecutionPolicy::CheckScope(*this).Allowed)
+        {
+            it = chatCommands.erase(it);
+            continue;
+        }
+        helper.SetExecutionIntent(std::move(intent));
         if (!helper.ParseChatCommand(command, owner) && it->GetType() == CHAT_MSG_WHISPER)
         {
             // ostringstream out; out << "Unknown command " << command;
@@ -746,8 +790,150 @@ void PlayerbotAI::HandleCommands()
     }
 }
 
-std::map<std::string, ChatMsg> chatMap;
 void PlayerbotAI::HandleCommand(uint32 type, std::string const& text, Player& fromPlayer, const uint32 lang)
+{
+    QueueIncomingCommand(type, text, &fromPlayer, lang, true);
+}
+
+void PlayerbotAI::HandleCommand(uint32 type, std::string const text, Player* fromPlayer)
+{
+    QueueIncomingCommand(type, text, fromPlayer, LANG_UNIVERSAL, false);
+}
+
+void PlayerbotAI::QueueIncomingCommand(uint32 type, std::string const& text, Player* issuer, uint32 lang,
+                                       bool referenceMode)
+{
+    if (!issuer || !issuer->GetSession())
+        return;
+    IncomingBotCommand command{text,
+                               issuer->GetGUID(),
+                               issuer->GetSession()->GetSessionEpoch(),
+                               PlayerbotAccess::Capture(issuer->GetGUID()),
+                               type,
+                               lang,
+                               referenceMode};
+    std::lock_guard lock(_incomingCommandsMutex);
+    if (_incomingCommands.size() >= 256 || text.size() > 4096)
+    {
+        ++_incomingCommandDrops;
+        _droppedCommandIssuer = command.Issuer;
+        _droppedCommandSession = command.SessionEpoch;
+        _droppedCommandAccess = command.Access;
+        return;
+    }
+    _incomingCommands.push_back(std::move(command));
+}
+
+void PlayerbotAI::ProcessIncomingCommands()
+{
+    std::uint64_t dropped = 0;
+    ObjectGuid droppedIssuer;
+    std::uint64_t droppedSession = 0;
+    PlayerbotAccess::Identity droppedAccess;
+    auto now = PlayerbotPve::MonotonicNow();
+    {
+        std::lock_guard lock(_incomingCommandsMutex);
+        if (_incomingCommandDrops && now >= _nextCommandDropReport)
+        {
+            dropped = std::exchange(_incomingCommandDrops, 0);
+            droppedIssuer = _droppedCommandIssuer;
+            droppedSession = _droppedCommandSession;
+            droppedAccess = _droppedCommandAccess;
+            _nextCommandDropReport = now + 1000;
+        }
+    }
+    if (dropped)
+    {
+        LOG_WARN("playerbots", "Bot {} dropped {} commands because its input queue was full or oversized",
+                 bot->GetGUID().ToString(), dropped);
+        Player* issuer = ObjectAccessor::FindConnectedPlayer(droppedIssuer);
+        if (issuer && issuer->GetSession() && issuer->GetSession()->GetSessionEpoch() == droppedSession &&
+            PlayerbotAccess::IsCurrent(issuer, droppedAccess))
+            bot->Whisper(PlayerbotTextMgr::instance().GetBotTextOrDefault(
+                             "bot_command_queue_full", "My command queue is full. Please try again shortly.", {}),
+                         LANG_UNIVERSAL, issuer);
+    }
+    for (std::size_t count = 0; count < 4; ++count)
+    {
+        IncomingBotCommand command;
+        {
+            std::lock_guard lock(_incomingCommandsMutex);
+            if (_incomingCommands.empty())
+                break;
+            command = std::move(_incomingCommands.front());
+            _incomingCommands.pop_front();
+        }
+        Player* issuer = ObjectAccessor::FindConnectedPlayer(command.Issuer);
+        if (!issuer || !issuer->GetSession() || issuer->GetSession()->GetSessionEpoch() != command.SessionEpoch ||
+            !PlayerbotAccess::IsCurrent(issuer, command.Access) ||
+            !PlayerbotAccess::AllowCommand(issuer, bot, command.Text))
+            continue;
+        if (command.ReferenceMode)
+            DispatchCommand(command.Type, command.Text, *issuer, command.Language);
+        else
+            DispatchCommand(command.Type, command.Text, issuer);
+    }
+}
+
+void PlayerbotAI::DeferCommandBatch(uint32 type, std::vector<std::string> const& commands, Player* issuer, uint32 lang,
+                                    bool referenceMode)
+{
+    if (!issuer || !issuer->GetSession())
+        return;
+    auto const guid = issuer->GetGUID();
+    auto const session = issuer->GetSession()->GetSessionEpoch();
+    auto const access = PlayerbotAccess::Capture(guid);
+    std::lock_guard lock(_incomingCommandsMutex);
+    if (commands.size() > 256 - _incomingCommands.size())
+    {
+        _incomingCommandDrops += commands.size();
+        _droppedCommandIssuer = guid;
+        _droppedCommandSession = session;
+        _droppedCommandAccess = access;
+        return;
+    }
+    // Keep the original FIFO order, including commands already waiting behind
+    // the batch. Each child goes through permission checks and the same budget.
+    for (auto it = commands.rbegin(); it != commands.rend(); ++it)
+        _incomingCommands.push_front({*it, guid, session, access, type, lang, referenceMode});
+}
+
+void PlayerbotAI::EnqueueChatCommand(ChatCommandHolder command)
+{
+    if (chatCommands.size() >= 256)
+    {
+        LOG_WARN("playerbots", "Bot {} deferred command queue is full", bot->GetGUID().ToString());
+        Player* issuer = ObjectAccessor::FindConnectedPlayer(command.GetOwnerGuid());
+        if (issuer && PlayerbotAccess::IsCurrent(issuer, command.GetAccessIdentity()))
+            bot->Whisper(PlayerbotTextMgr::instance().GetBotTextOrDefault(
+                             "bot_command_queue_full", "My command queue is full. Please try again shortly.", {}),
+                         LANG_UNIVERSAL, issuer);
+        return;
+    }
+    Player* issuer = ObjectAccessor::FindConnectedPlayer(command.GetOwnerGuid());
+    if (!issuer || !PlayerbotAccess::IsCurrent(issuer, command.GetAccessIdentity()))
+        return;
+    auto intent = PlayerbotPve::SupportExecutionPolicy::AuthorizeManual(*this, issuer, command.GetCommand(),
+                                                                        command.GetRequiredLevel());
+    if (!intent)
+        return;
+    command.SetExecutionIntent(std::move(intent));
+    chatCommands.push_back(std::move(command));
+}
+
+void PlayerbotAI::ExecuteManualAction(std::string const& action, std::string const& command, Player* issuer,
+                                      PlayerbotSecurityLevel requiredLevel)
+{
+    auto intent = PlayerbotPve::SupportExecutionPolicy::AuthorizeManual(*this, issuer, command, requiredLevel);
+    if (!intent)
+        return;
+    PlayerbotPve::SupportExecutionScope scope(_supportState, intent);
+    Event event("do", "", issuer);
+    event.SetExecutionIntent(std::move(intent));
+    DoSpecificAction(action, std::move(event));
+}
+
+void PlayerbotAI::DispatchCommand(uint32 type, std::string const& text, Player& fromPlayer, uint32 lang)
 {
     if (!PlayerbotAccess::AllowCommand(&fromPlayer, bot, text))
         return;
@@ -772,14 +958,12 @@ void PlayerbotAI::HandleCommand(uint32 type, std::string const& text, Player& fr
     if (type == CHAT_MSG_SYSTEM)
         return;
 
-    if (filtered.find(sPlayerbotAIConfig.CommandSeparator) != std::string::npos)
+    if (!sPlayerbotAIConfig.CommandSeparator.empty() &&
+        filtered.find(sPlayerbotAIConfig.CommandSeparator) != std::string::npos)
     {
         std::vector<std::string> commands;
         split(commands, filtered, sPlayerbotAIConfig.CommandSeparator.c_str());
-        for (std::vector<std::string>::iterator i = commands.begin(); i != commands.end(); ++i)
-        {
-            HandleCommand(type, *i, fromPlayer);
-        }
+        DeferCommandBatch(type, commands, &fromPlayer, lang, true);
         return;
     }
 
@@ -791,21 +975,13 @@ void PlayerbotAI::HandleCommand(uint32 type, std::string const& text, Player& fr
         filtered = filtered.substr(sPlayerbotAIConfig.CommandPrefix.size());
     }
 
-    if (chatMap.empty())
-    {
-        chatMap["#w "] = CHAT_MSG_WHISPER;
-        chatMap["#p "] = CHAT_MSG_PARTY;
-        chatMap["#r "] = CHAT_MSG_RAID;
-        chatMap["#a "] = CHAT_MSG_ADDON;
-        chatMap["#g "] = CHAT_MSG_GUILD;
-    }
     currentChat = std::pair<ChatMsg, time_t>(CHAT_MSG_WHISPER, 0);
-    for (std::map<std::string, ChatMsg>::iterator i = chatMap.begin(); i != chatMap.end(); ++i)
+    for (auto const& [prefix, chatType] : ChatPrefixes)
     {
-        if (filtered.find(i->first) == 0)
+        if (filtered.starts_with(prefix))
         {
             filtered = filtered.substr(3);
-            currentChat = std::pair<ChatMsg, time_t>(i->second, time(0) + 2);
+            currentChat = std::pair<ChatMsg, time_t>(chatType, time(0) + 2);
             break;
         }
     }
@@ -838,24 +1014,23 @@ void PlayerbotAI::HandleCommand(uint32 type, std::string const& text, Player& fr
     if (type == CHAT_MSG_RAID_WARNING && filtered.find(bot->GetName()) != std::string::npos &&
         filtered.find("award") == std::string::npos)
     {
-        chatCommands.push_back(ChatCommandHolder("warning", fromPlayer.GetGUID(), requiredLevel, type));
+        EnqueueChatCommand(ChatCommandHolder("warning", fromPlayer.GetGUID(), requiredLevel, type));
         return;
     }
 
     if ((filtered.size() > 2 && filtered.substr(0, 2) == "d ") ||
         (filtered.size() > 3 && filtered.substr(0, 3) == "do "))
     {
-        Event event("do", "", &fromPlayer);
         std::string action = filtered.substr(filtered.find(" ") + 1);
-        DoSpecificAction(action, event);
+        ExecuteManualAction(action, filtered, &fromPlayer, requiredLevel);
+        return;
     }
 
     if (ChatHelper::parseValue("command", filtered).substr(0, 3) == "do ")
     {
-        Event event("do", "", &fromPlayer);
         std::string action = ChatHelper::parseValue("command", filtered);
         action = action.substr(3);
-        DoSpecificAction(action, event);
+        ExecuteManualAction(action, filtered, &fromPlayer, requiredLevel);
     }
     else if (type != CHAT_MSG_WHISPER && filtered.size() > 6 && filtered.substr(0, 6) == "queue ")
     {
@@ -876,8 +1051,7 @@ void PlayerbotAI::HandleCommand(uint32 type, std::string const& text, Player& fr
             }
         }
 
-        chatCommands.push_back(
-            ChatCommandHolder(remaining, fromPlayer.GetGUID(), requiredLevel, type, time(0) + index));
+        EnqueueChatCommand(ChatCommandHolder(remaining, fromPlayer.GetGUID(), requiredLevel, type, time(0) + index));
     }
     else if (filtered == "reset")
     {
@@ -927,7 +1101,7 @@ void PlayerbotAI::HandleCommand(uint32 type, std::string const& text, Player& fr
 
     else
     {
-        chatCommands.push_back(ChatCommandHolder(filtered, fromPlayer.GetGUID(), requiredLevel, type));
+        EnqueueChatCommand(ChatCommandHolder(filtered, fromPlayer.GetGUID(), requiredLevel, type));
     }
 }
 
@@ -1013,6 +1187,8 @@ void PlayerbotAI::HandleTeleportAck()
 
 void PlayerbotAI::Reset(bool full)
 {
+    _supportState.Revoke(PlayerbotPve::SupportReason::Cancelled);
+    PlayerbotPve::PveReadinessStore::Instance().MarkDirty(bot->GetGUID().GetRawValue());
     if (bot->HasUnitState(UNIT_STATE_IN_FLIGHT))
         return;
 
@@ -1086,30 +1262,11 @@ void PlayerbotAI::LeaveOrDisbandGroup()
 
 bool PlayerbotAI::IsAllowedCommand(std::string const text)
 {
-    if (unsecuredCommands.empty())
-    {
-        unsecuredCommands.insert("who");
-        unsecuredCommands.insert("wts");
-        unsecuredCommands.insert("sendmail");
-        unsecuredCommands.insert("invite");
-        unsecuredCommands.insert("leave");
-        unsecuredCommands.insert("lfg");
-        unsecuredCommands.insert("pvp stats");
-        unsecuredCommands.insert("rpg status");
-    }
-
-    for (std::set<std::string>::iterator i = unsecuredCommands.begin(); i != unsecuredCommands.end(); ++i)
-    {
-        if (text.find(*i) == 0)
-        {
-            return true;
-        }
-    }
-
-    return false;
+    return std::any_of(UnsecuredCommands.begin(), UnsecuredCommands.end(),
+                       [&](std::string_view command) { return text.starts_with(command); });
 }
 
-void PlayerbotAI::HandleCommand(uint32 type, std::string const text, Player* fromPlayer)
+void PlayerbotAI::DispatchCommand(uint32 type, std::string const& text, Player* fromPlayer)
 {
     if (!PlayerbotAccess::AllowCommand(fromPlayer, bot, text))
         return;
@@ -1123,14 +1280,12 @@ void PlayerbotAI::HandleCommand(uint32 type, std::string const text, Player* fro
     if (type == CHAT_MSG_SYSTEM)
         return;
 
-    if (text.find(sPlayerbotAIConfig.CommandSeparator) != std::string::npos)
+    if (!sPlayerbotAIConfig.CommandSeparator.empty() &&
+        text.find(sPlayerbotAIConfig.CommandSeparator) != std::string::npos)
     {
         std::vector<std::string> commands;
         split(commands, text, sPlayerbotAIConfig.CommandSeparator.c_str());
-        for (std::vector<std::string>::iterator i = commands.begin(); i != commands.end(); ++i)
-        {
-            HandleCommand(type, *i, fromPlayer);
-        }
+        DeferCommandBatch(type, commands, fromPlayer, LANG_UNIVERSAL, false);
 
         return;
     }
@@ -1144,22 +1299,13 @@ void PlayerbotAI::HandleCommand(uint32 type, std::string const text, Player* fro
         filtered = filtered.substr(sPlayerbotAIConfig.CommandPrefix.size());
     }
 
-    if (chatMap.empty())
-    {
-        chatMap["#w "] = CHAT_MSG_WHISPER;
-        chatMap["#p "] = CHAT_MSG_PARTY;
-        chatMap["#r "] = CHAT_MSG_RAID;
-        chatMap["#a "] = CHAT_MSG_ADDON;
-        chatMap["#g "] = CHAT_MSG_GUILD;
-    }
-
     currentChat = std::pair<ChatMsg, time_t>(CHAT_MSG_WHISPER, 0);
-    for (std::map<std::string, ChatMsg>::iterator i = chatMap.begin(); i != chatMap.end(); ++i)
+    for (auto const& [prefix, chatType] : ChatPrefixes)
     {
-        if (filtered.find(i->first) == 0)
+        if (filtered.starts_with(prefix))
         {
             filtered = filtered.substr(3);
-            currentChat = std::pair<ChatMsg, time_t>(i->second, time(nullptr) + 2);
+            currentChat = std::pair<ChatMsg, time_t>(chatType, time(nullptr) + 2);
             break;
         }
     }
@@ -1190,7 +1336,7 @@ void PlayerbotAI::HandleCommand(uint32 type, std::string const text, Player* fro
     if (type == CHAT_MSG_RAID_WARNING && filtered.find(bot->GetName()) != std::string::npos &&
         filtered.find("award") == std::string::npos)
     {
-        chatCommands.push_back(ChatCommandHolder("warning", fromPlayer->GetGUID(), requiredLevel, type));
+        EnqueueChatCommand(ChatCommandHolder("warning", fromPlayer->GetGUID(), requiredLevel, type));
         return;
     }
 
@@ -1198,7 +1344,7 @@ void PlayerbotAI::HandleCommand(uint32 type, std::string const text, Player* fro
         (filtered.size() > 3 && filtered.substr(0, 3) == "do "))
     {
         std::string const action = filtered.substr(filtered.find(" ") + 1);
-        DoSpecificAction(action);
+        ExecuteManualAction(action, filtered, fromPlayer, requiredLevel);
     }
     else if (type != CHAT_MSG_WHISPER && filtered.size() > 6 && filtered.substr(0, 6) == "queue ")
     {
@@ -1219,7 +1365,7 @@ void PlayerbotAI::HandleCommand(uint32 type, std::string const text, Player* fro
             }
         }
 
-        chatCommands.push_back(
+        EnqueueChatCommand(
             ChatCommandHolder(remaining, fromPlayer->GetGUID(), requiredLevel, type, time(nullptr) + index));
     }
     else if (filtered == "reset")
@@ -1283,7 +1429,7 @@ void PlayerbotAI::HandleCommand(uint32 type, std::string const text, Player* fro
     }
     else
     {
-        chatCommands.push_back(ChatCommandHolder(filtered, fromPlayer->GetGUID(), requiredLevel, type));
+        EnqueueChatCommand(ChatCommandHolder(filtered, fromPlayer->GetGUID(), requiredLevel, type));
     }
 }
 
@@ -2137,6 +2283,27 @@ bool PlayerbotAI::ContainsStrategy(StrategyType type)
     }
 
     return false;
+}
+
+bool PlayerbotAI::ContainsStrategy(StrategyType type, BotState state) const
+{
+    return static_cast<unsigned>(state) < BOT_STATE_MAX && engines[state] && engines[state]->HasStrategyType(type);
+}
+
+void PlayerbotAI::OnStrategyTypesChanged(Engine const* engine, uint32 previous, uint32 current)
+{
+    if (engine != engines[BOT_STATE_COMBAT] || previous == current)
+        return;
+    auto role = [](uint32 mask)
+    {
+        return PlayerbotPve::SelectPveCombatRole(mask & STRATEGY_TYPE_TANK, mask & STRATEGY_TYPE_HEAL,
+                                                 mask & STRATEGY_TYPE_DPS);
+    };
+    if (role(previous) == role(current))
+        return;
+    _supportState.Revoke(PlayerbotPve::SupportReason::StaleContext);
+    if (bot)
+        PlayerbotPve::PveReadinessStore::Instance().MarkDirty(bot->GetGUID().GetRawValue());
 }
 
 bool PlayerbotAI::HasStrategy(std::string const name, BotState type) { return engines[type]->HasStrategy(name); }
@@ -3585,7 +3752,10 @@ bool PlayerbotAI::CanCastSpell(uint32 spellid, Unit* target, bool checkHasSpell,
         return false;
     }
 
-    if (bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) != nullptr)
+    SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellid);
+    if (bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) != nullptr &&
+        (!spellInfo || !spellInfo->HasAttribute(SPELL_ATTR4_ALLOW_CAST_WHILE_CASTING)) &&
+        !PlayerbotPve::SupportExecutionPolicy::CanPreemptChannel(*this, spellid, target))
     {
         if (!sPlayerbotAIConfig.LogInGroupOnly || (bot->GetGroup() && HasGameClientMaster()))
             LOG_DEBUG("playerbots", "CanCastSpell() target name: {}, spellid: {}, bot name: {}, failed because has current channeled spell",
@@ -3605,7 +3775,6 @@ bool PlayerbotAI::CanCastSpell(uint32 spellid, Unit* target, bool checkHasSpell,
         return false;
     }
 
-    SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellid);
     if (!spellInfo)
     {
         if (!sPlayerbotAIConfig.LogInGroupOnly || (bot->GetGroup() && HasGameClientMaster()))
@@ -3624,9 +3793,16 @@ bool PlayerbotAI::CanCastSpell(uint32 spellid, Unit* target, bool checkHasSpell,
         return false;
     }
 
-    uint32 CastingTime = !spellInfo->IsChanneled() ? spellInfo->CalcCastTime(bot) : spellInfo->GetDuration();
-    // bool interruptOnMove = spellInfo->InterruptFlags & SPELL_INTERRUPT_FLAG_MOVEMENT;
-    if ((CastingTime || spellInfo->IsAutoRepeatRangedSpell()) && bot->isMoving())
+    bool movementBlocked = false;
+    if (bot->isMoving())
+    {
+        auto castPreview = PlayerbotPve::PreviewSupportCastTime(*bot, *spellInfo);
+        if (!castPreview)
+            return false;
+        movementBlocked = (spellInfo->IsChanneled() ? spellInfo->GetDuration() != 0 : *castPreview != 0) ||
+                          spellInfo->IsAutoRepeatRangedSpell();
+    }
+    if (movementBlocked)
     {
         if (!sPlayerbotAIConfig.LogInGroupOnly || (bot->GetGroup() && HasGameClientMaster()))
             LOG_DEBUG("playerbots", "Casting time and bot is moving - target name: {}, spellid: {}, bot name: {}",
@@ -3728,9 +3904,12 @@ bool PlayerbotAI::CanCastSpell(uint32 spellid, GameObject* goTarget, bool checkH
     if (!spellInfo)
         return false;
 
-    int32 CastingTime = !spellInfo->IsChanneled() ? spellInfo->CalcCastTime(bot) : spellInfo->GetDuration();
-    if (CastingTime > 0 && bot->isMoving())
-        return false;
+    if (bot->isMoving())
+    {
+        auto castPreview = PlayerbotPve::PreviewSupportCastTime(*bot, *spellInfo);
+        if (!castPreview || (spellInfo->IsChanneled() ? spellInfo->GetDuration() > 0 : *castPreview > 0))
+            return false;
+    }
 
     if (ServerFacade::instance().GetDistance2d(bot, goTarget) > sPlayerbotAIConfig.SightDistance)
         return false;
@@ -3837,6 +4016,9 @@ bool PlayerbotAI::CastSpell(uint32 spellId, Unit* target, Item* itemTarget)
         target = bot;
 
     if (!IsValidUnit(target))
+        return false;
+
+    if (!PlayerbotPve::SupportExecutionPolicy::AllowSpell(*this, spellId, target))
         return false;
 
     SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
@@ -4012,13 +4194,15 @@ bool PlayerbotAI::CastSpell(uint32 spellId, Unit* target, Item* itemTarget)
 
     // Before prepare(): afterwards the event owns it and GetCastTime() becomes valid; a
     // CanPrepare veto returns before the event exists, so the spell would leak instead.
-    if (bot->isMoving() && (spellInfo->InterruptFlags & SPELL_INTERRUPT_FLAG_MOVEMENT) &&
-        spellInfo->CalcCastTime(bot) > 0)
+    if (bot->isMoving() && (spellInfo->InterruptFlags & SPELL_INTERRUPT_FLAG_MOVEMENT))
     {
-        // bot->StopMoving();
-        SetNextCheckDelay(sPlayerbotAIConfig.ReactDelay);
-        delete spell;
-        return false;
+        auto castPreview = PlayerbotPve::PreviewSupportCastTime(*bot, *spellInfo);
+        if (!castPreview || *castPreview > 0)
+        {
+            SetNextCheckDelay(sPlayerbotAIConfig.ReactDelay);
+            delete spell;
+            return false;
+        }
     }
 
     // spell->m_targets.SetUnitTarget(target);
@@ -4135,6 +4319,9 @@ bool PlayerbotAI::CastSpell(uint32 spellId, float x, float y, float z, Item* ite
     if (!spellId)
         return false;
 
+    if (!PlayerbotPve::SupportExecutionPolicy::AllowLocationSpell(*this, spellId))
+        return false;
+
     Pet* pet = bot->GetPet();
     SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
     if (pet && pet->HasSpell(spellId))
@@ -4229,13 +4416,15 @@ bool PlayerbotAI::CastSpell(uint32 spellId, float x, float y, float z, Item* ite
 
     // Before prepare(): afterwards the event owns and deletes the spell (no double free).
     // A CanPrepare veto returns before the event exists, so the spell would leak instead.
-    if (bot->isMoving() && (spellInfo->InterruptFlags & SPELL_INTERRUPT_FLAG_MOVEMENT) &&
-        spellInfo->CalcCastTime(bot) > 0)
+    if (bot->isMoving() && (spellInfo->InterruptFlags & SPELL_INTERRUPT_FLAG_MOVEMENT))
     {
-        // bot->StopMoving();
-        SetNextCheckDelay(sPlayerbotAIConfig.ReactDelay);
-        delete spell;
-        return false;
+        auto castPreview = PlayerbotPve::PreviewSupportCastTime(*bot, *spellInfo);
+        if (!castPreview || *castPreview > 0)
+        {
+            SetNextCheckDelay(sPlayerbotAIConfig.ReactDelay);
+            delete spell;
+            return false;
+        }
     }
 
     SpellCastResult result = spell->prepare(&targets);
@@ -4301,6 +4490,8 @@ bool PlayerbotAI::CanCastVehicleSpell(uint32 spellId, Unit* target)
         return false;
 
     Unit* vehicleBase = vehicle->GetBase();
+    if (!vehicleBase || !vehicleBase->HasSpell(spellId))
+        return false;
     Unit* spellTarget = target;
 
     if (!spellTarget)
@@ -4309,11 +4500,11 @@ bool PlayerbotAI::CanCastVehicleSpell(uint32 spellId, Unit* target)
     if (!IsValidUnit(spellTarget))
         return false;
 
-    if (vehicleBase->GetSpellHistory()->HasCooldown(spellId))
-        return false;
-
     SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
     if (!spellInfo)
+        return false;
+    if (!vehicleBase->GetSpellHistory()->IsReady(spellInfo) ||
+        vehicleBase->GetSpellHistory()->HasGlobalCooldown(spellInfo))
         return false;
 
     // check BG siege position set in BG Tactics
@@ -4346,8 +4537,11 @@ bool PlayerbotAI::CanCastVehicleSpell(uint32 spellId, Unit* target)
 
     if (spellInfo->Targets & TARGET_FLAG_DEST_LOCATION)
         spell->m_targets.SetDst(dest);
-    else if (spellTarget != vehicleBase)
+    else if (target)
         spell->m_targets.SetUnitTarget(spellTarget);
+
+    if (spellInfo->Targets & TARGET_FLAG_SOURCE_LOCATION)
+        spell->m_targets.SetSrc(vehicleBase->GetPositionX(), vehicleBase->GetPositionY(), vehicleBase->GetPositionZ());
 
     SpellCastResult result = spell->CheckCast(true);
     delete spell;
@@ -4388,6 +4582,8 @@ bool PlayerbotAI::CastVehicleSpell(uint32 spellId, Unit* target)
         return false;
 
     Unit* vehicleBase = vehicle->GetBase();
+    if (!vehicleBase || !vehicleBase->HasSpell(spellId))
+        return false;
     Unit* spellTarget = target;
 
     if (!spellTarget)
@@ -4396,8 +4592,14 @@ bool PlayerbotAI::CastVehicleSpell(uint32 spellId, Unit* target)
     if (!IsValidUnit(spellTarget))
         return false;
 
+    if (!PlayerbotPve::SupportExecutionPolicy::AllowSpell(*this, spellId, spellTarget))
+        return false;
+
     SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
     if (!spellInfo)
+        return false;
+    if (!vehicleBase->GetSpellHistory()->IsReady(spellInfo) ||
+        vehicleBase->GetSpellHistory()->HasGlobalCooldown(spellInfo))
         return false;
 
     // check BG siege position set in BG Tactics
@@ -4478,7 +4680,8 @@ bool PlayerbotAI::CastVehicleSpell(uint32 spellId, Unit* target)
         targets.SetUnitTarget(spellTarget);
     }
 
-    spell->prepare(&targets);
+    if (spell->prepare(&targets) != SPELL_CAST_OK)
+        return false;
 
     if (seat->CanControl() && vehicleBase->isMoving() && spell->GetCastTime())
     {
@@ -7327,5 +7530,12 @@ void PlayerbotAI::EvaluateHealerDpsStrategy()
 void PlayerbotAI::SetMaster(Player* newMaster)
 {
     if (!newMaster || (PlayerbotAccess::CanUse(newMaster) && !PlayerbotAdmin::IsBlocked(bot->GetGUID())))
+    {
+        if (master != newMaster)
+        {
+            _supportState.Revoke(PlayerbotPve::SupportReason::StaleControl);
+            PlayerbotPve::PveReadinessStore::Instance().MarkDirty(bot->GetGUID().GetRawValue());
+        }
         master = newMaster;
+    }
 }

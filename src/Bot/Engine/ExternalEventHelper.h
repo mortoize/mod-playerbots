@@ -7,8 +7,10 @@
 #ifndef PLAYERBOTS_EXTERNALEVENTHELPER_H
 #define PLAYERBOTS_EXTERNALEVENTHELPER_H
 
-#include "Common.h"
 #include <map>
+
+#include "BotSupportState.h"
+#include "Common.h"
 
 class AiObjectContext;
 class Player;
@@ -22,9 +24,11 @@ public:
     bool ParseChatCommand(std::string const command, Player* owner = nullptr);
     void HandlePacket(std::map<uint16, std::string>& handlers, WorldPacket const& packet, Player* owner = nullptr);
     bool HandleCommand(std::string const name, std::string const param, Player* owner = nullptr);
+    void SetExecutionIntent(PlayerbotPve::SharedExecutionIntent intent) { _executionIntent = std::move(intent); }
 
 private:
     AiObjectContext* aiObjectContext;
+    PlayerbotPve::SharedExecutionIntent _executionIntent;
 };
 
 #endif

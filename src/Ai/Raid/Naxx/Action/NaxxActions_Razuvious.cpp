@@ -4,6 +4,7 @@
  * or (at your option) any later version.
  */
 
+#include "ControlledSpellCast.h"
 #include "NaxxActions.h"
 #include "ObjectGuid.h"
 #include "PlayerbotAIConfig.h"
@@ -65,22 +66,20 @@ bool RazuviousUseObedienceCrystalAction::Execute(Event /*event*/)
             if (forceObedience->GetDuration() >= int32(duration_time - 500))
                 tauntUseful = false;
 
-            if (tauntUseful && !charm->GetSpellHistory()->HasCooldown(29060))
+            if (tauntUseful && !charm->GetSpellHistory()->HasCooldown(SPELL_UNDERSTUDY_TAUNT))
             {
                 // shield
                 if (!charm->GetSpellHistory()->HasCooldown(SPELL_BONE_BARRIER))
                 {
-                    charm->CastSpell(charm, SPELL_BONE_BARRIER, true);
-                    charm->GetSpellHistory()->AddCooldown(SPELL_BONE_BARRIER, 0, Milliseconds(30 * IN_MILLISECONDS));
+                    return PlayerbotPve::CastCharmedSpell(*botAI, *charm, SPELL_BONE_BARRIER, *charm);
                 }
-                charm->CastSpell(target, SPELL_UNDERSTUDY_TAUNT, true);
-                charm->GetSpellHistory()->AddCooldown(SPELL_UNDERSTUDY_TAUNT, 0, Milliseconds(20 * IN_MILLISECONDS));
+                if (PlayerbotPve::CastCharmedSpell(*botAI, *charm, SPELL_UNDERSTUDY_TAUNT, *target))
+                    return true;
             }
             // strike
             if (!charm->GetSpellHistory()->HasCooldown(SPELL_BLOOD_STRIKE))
             {
-                charm->CastSpell(target, SPELL_BLOOD_STRIKE, true);
-                charm->GetSpellHistory()->AddCooldown(SPELL_BLOOD_STRIKE, 0, Milliseconds(4 * IN_MILLISECONDS));
+                return PlayerbotPve::CastCharmedSpell(*botAI, *charm, SPELL_BLOOD_STRIKE, *target);
             }
         }
     }

@@ -18,6 +18,7 @@
 #include "AiFactory.h"
 #include "Battleground.h"
 #include "BattlegroundMgr.h"
+#include "BotActivityRuntime.h"
 #include "Cell.h"
 #include "CellImpl.h"
 #include "ChannelMgr.h"
@@ -47,6 +48,7 @@
 #include "Playerbots.h"
 #include "PlayerbotsDatabase.h"
 #include "Position.h"
+#include "PveActorClaims.h"
 #include "RaceMgr.h"
 #include "Random.h"
 #include "RandomPlayerbotFactory.h"
@@ -409,8 +411,18 @@ void RandomPlayerbotMgr::UpdateAIInternal(uint32 /*elapsed*/, bool /*minimal*/)
             if (RealPlayerLastTimeSeen != 0 && onlineBotCount > 0 &&
                 time(nullptr) > RealPlayerLastTimeSeen + sPlayerbotAIConfig.DisabledWithoutRealPlayerLogoutDelay)
             {
-                LogoutAllBots();
-                LOG_INFO("playerbots", "Logout all bots due no real player session.");
+                std::vector<ObjectGuid> available;
+                for (auto const& [guid, player] : playerBots)
+                    available.push_back(guid);
+                uint32 loggedOut = 0;
+                for (auto guid : available)
+                    if (auto use = PlayerbotPve::BeginPveAutomaticUse(guid.GetRawValue()))
+                    {
+                        LogoutPlayerBot(guid);
+                        ++loggedOut;
+                    }
+                if (loggedOut)
+                    LOG_INFO("playerbots", "Logout {} bots due no real player session.", loggedOut);
             }
         }
 
@@ -927,7 +939,7 @@ uint32 RandomPlayerbotMgr::RemoveRandomBots()
         else
             onlineHorde++;
 
-        if (!IsRemovableBot(bot))
+        if (PlayerbotPve::IsPveActorClaimed(guid.GetRawValue()) || !IsRemovableBot(bot))
             continue;
 
         if (isAlliance)
@@ -968,19 +980,23 @@ uint32 RandomPlayerbotMgr::RemoveRandomBots()
     toLogout.insert(toLogout.end(), hordeBots.begin(), hordeBots.begin() + removeHorde);
 
     // Reuse the same teardown as the 'add' event expiry path from ProcessBot.
+    uint32 removed = 0;
     for (ObjectGuid guid : toLogout)
     {
+        auto use = PlayerbotPve::BeginPveAutomaticUse(guid.GetRawValue());
+        if (!use)
+            continue;
         uint32 bot = guid.GetCounter();
         SetEventValue(bot, "add", 0, 0);
         currentBots.erase(bot);
         LogoutPlayerBot(guid);
+        ++removed;
     }
 
-    if (!toLogout.empty())
-        LOG_DEBUG("playerbots", "Logged-out {} randombots to match target count of {}", toLogout.size(),
-                  maxAllowedBotCount);
+    if (removed)
+        LOG_DEBUG("playerbots", "Logged-out {} randombots to match target count of {}", removed, maxAllowedBotCount);
 
-    return toLogout.size();
+    return removed;
 }
 
 // Population target for RandomBotCountMode 2: a 24 hour cycle ramping from MinRandomBots at RandomBotCountMinTime
@@ -1567,6 +1583,9 @@ void RandomPlayerbotMgr::ScheduleChangeStrategy(uint32 bot, uint32 time)
 bool RandomPlayerbotMgr::ProcessBot(uint32 bot)
 {
     ObjectGuid botGUID = ObjectGuid::Create<HighGuid::Player>(bot);
+    auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(botGUID.GetRawValue());
+    if (!automaticUse)
+        return false;
     if (!PlayerbotAdmin::Ready())
         return false;
     if (!IsRandomBot(bot))
@@ -1678,6 +1697,10 @@ bool RandomPlayerbotMgr::ProcessBot(uint32 bot)
 bool RandomPlayerbotMgr::ProcessBot(Player* bot)
 {
     if (!bot || !PlayerbotAdmin::Ready() || PlayerbotAdmin::IsBlocked(bot->GetGUID()))
+        return false;
+
+    auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(bot->GetGUID().GetRawValue());
+    if (!automaticUse)
         return false;
 
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
@@ -1799,6 +1822,9 @@ bool RandomPlayerbotMgr::ProcessBot(Player* bot)
 
 void RandomPlayerbotMgr::Revive(Player* player)
 {
+    auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(player ? player->GetGUID().GetRawValue() : 0);
+    if (!automaticUse)
+        return;
     uint32 bot = player->GetGUID().GetCounter();
 
     // LOG_INFO("playerbots", "Bot {} revived", player->GetName().c_str());
@@ -1811,6 +1837,9 @@ void RandomPlayerbotMgr::Revive(Player* player)
 
 void RandomPlayerbotMgr::RandomTeleport(Player* bot, std::vector<WorldLocation>& locs, bool hearth)
 {
+    auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(bot ? bot->GetGUID().GetRawValue() : 0);
+    if (!automaticUse)
+        return;
     // ignore when alrdy teleported or not in the world yet.
     if (bot->IsBeingTeleported() || !bot->IsInWorld())
         return;
@@ -2021,6 +2050,9 @@ void RandomPlayerbotMgr::InitArenaTeams()
 
 void RandomPlayerbotMgr::RandomTeleportForLevel(Player* bot)
 {
+    auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(bot ? bot->GetGUID().GetRawValue() : 0);
+    if (!automaticUse)
+        return;
     if (bot->InBattleground())
         return;
 
@@ -2211,6 +2243,9 @@ void RandomPlayerbotMgr::UpdatePlayerZones()
 
 void RandomPlayerbotMgr::RandomTeleportGrindForLevel(Player* bot)
 {
+    auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(bot ? bot->GetGUID().GetRawValue() : 0);
+    if (!automaticUse)
+        return;
     if (bot->InBattleground())
         return;
 
@@ -2223,6 +2258,9 @@ void RandomPlayerbotMgr::RandomTeleportGrindForLevel(Player* bot)
 
 void RandomPlayerbotMgr::RandomTeleport(Player* bot)
 {
+    auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(bot ? bot->GetGUID().GetRawValue() : 0);
+    if (!automaticUse)
+        return;
     if (bot->InBattleground())
         return;
 
@@ -2262,6 +2300,9 @@ void RandomPlayerbotMgr::RandomTeleport(Player* bot)
 
 void RandomPlayerbotMgr::Randomize(Player* bot)
 {
+    auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(bot ? bot->GetGUID().GetRawValue() : 0);
+    if (!automaticUse)
+        return;
     if (bot->InBattleground())
         return;
 
@@ -2307,6 +2348,9 @@ void RandomPlayerbotMgr::IncreaseLevel(Player* bot)
 
 void RandomPlayerbotMgr::RandomizeFirst(Player* bot)
 {
+    auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(bot ? bot->GetGUID().GetRawValue() : 0);
+    if (!automaticUse)
+        return;
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
     if (!botAI)
         return;
@@ -2391,6 +2435,9 @@ void RandomPlayerbotMgr::RandomizeFirst(Player* bot)
 
 void RandomPlayerbotMgr::RandomizeMin(Player* bot)
 {
+    auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(bot ? bot->GetGUID().GetRawValue() : 0);
+    if (!automaticUse)
+        return;
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
     if (!botAI)
         return;
@@ -2457,6 +2504,9 @@ uint32 RandomPlayerbotMgr::GetZoneLevel(uint16 mapId, float teleX, float teleY, 
 
 void RandomPlayerbotMgr::Refresh(Player* bot)
 {
+    auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(bot ? bot->GetGUID().GetRawValue() : 0);
+    if (!automaticUse)
+        return;
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
     if (!botAI)
         return;
@@ -3098,6 +3148,7 @@ void RandomPlayerbotMgr::PrintStats()
 {
     printStatsTimer = time(nullptr);
     LOG_INFO("playerbots", "Random Bots Stats: {} online", playerBots.size());
+    PlayerbotPve::PrintActivityStats();
 
     std::map<uint8, uint32> alliance, horde;
     for (uint32 i = 0; i < 10; ++i)
@@ -3679,6 +3730,9 @@ std::string const RandomPlayerbotMgr::HandleRemoteCommand(std::string const requ
 
 void RandomPlayerbotMgr::ChangeStrategy(Player* player)
 {
+    auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(player ? player->GetGUID().GetRawValue() : 0);
+    if (!automaticUse)
+        return;
     uint32 bot = player->GetGUID().GetCounter();
 
     if (frand(0.f, 100.f) > sPlayerbotAIConfig.RandomBotRpgChance)
@@ -3699,6 +3753,9 @@ void RandomPlayerbotMgr::ChangeStrategy(Player* player)
 
 void RandomPlayerbotMgr::ChangeStrategyOnce(Player* player)
 {
+    auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(player ? player->GetGUID().GetRawValue() : 0);
+    if (!automaticUse)
+        return;
     uint32 bot = player->GetGUID().GetCounter();
 
     if (frand(0.f, 100.f) > sPlayerbotAIConfig.RandomBotRpgChance)  // select grind / pvp
@@ -3716,6 +3773,9 @@ void RandomPlayerbotMgr::ChangeStrategyOnce(Player* player)
 
 void RandomPlayerbotMgr::RandomTeleportForRpg(Player* bot)
 {
+    auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(bot ? bot->GetGUID().GetRawValue() : 0);
+    if (!automaticUse)
+        return;
     uint32 race = bot->getRace();
     uint32 level = bot->GetLevel();
     LOG_DEBUG("playerbots", "Random teleporting bot {} for RPG ({} locations available)", bot->GetName().c_str(),

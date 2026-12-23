@@ -34,6 +34,7 @@ public:
     }
 
     std::string const getSpell() { return spell; }
+    uint32 GetSupportSpellId() override;
 
 protected:
     std::string spell;

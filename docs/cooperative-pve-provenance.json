@@ -1,0 +1,1083 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Server/WorldSession.h"
+      ],
+      "symbols": [
+        "Spell::_cast",
+        "Spell::CheckCast",
+        "WorldSession::GetSessionOrigin",
+        "WorldSession::GetSessionEpoch"
+      ],
+      "kind": "Native human control and final cast admission contract; independent module guard",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/SupportEffectObserver.cpp",
+        "tests/PlayerbotSupportHealEffectTest.cpp"
+      ],
+      "behavior": "Native HumanClient casts outside AI scope retain priority over old bot reservations. Captured AI assignments retain their original scope, actor and session checks after control handoff. Final assigned admission requires the exact registered native source, token, generation and preparation; strict preview remains separate. Prepared metadata survives bounded registration failures for exact native cancellation. Native core cost, cooldown and targeting rules remain authoritative.",
+      "validation_limits": "Four new actual native/boundary cases reproduce human cast blocking and missing-source admission, then verify the correction, explicit assigned-human rejection and delayed prepared-cast rejection after unbind. Native451 and functional22 pass; selected329 sanitizer result is recorded separately. No gameplay or all-source-registry completeness claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Totem/Totem.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/scripts/Spells/spell_shaman.cpp"
+      ],
+      "symbols": [
+        "Totem::Update",
+        "Totem::UnSummon",
+        "Spell::_cast",
+        "Unit::_UnapplyAura",
+        "spell_sha_mana_tide::PeriodicTick"
+      ],
+      "kind": "Native source lifetime and detached receipt reference; independent coordinator implementation",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/SupportReservations.cpp",
+        "src/Mgr/Support/SupportEffectObserver.cpp",
+        "src/Mgr/Support/ManaPressureEpisodes.cpp",
+        "src/Mgr/Support/ManaRecipientEpisodes.h",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Assignment authority is distinct from exact already-prepared/executed native accounting. Old tokens never regain cast authority through receipt lookup. Native generation, actor/session identity and source GUID fence source-end observations; no cooldown refund or fabricated full pulse coverage. Tide cast admission rechecks current subgroup, range, phase, native mana immunity and pressure. Native address cookies distinguish replacement casts/auras without retaining dereferenceable pointers.",
+      "validation_limits": "Native447, selected325 and native functional/sanitized22 passed at the recorded source-lifetime checkpoint. The actual native Tide root duration is13000ms, with four full pulses or one pulse followed by real native UnSummon and Partial outcome. The later native human-control/final-admission change passes native451 and functional22; its selected329 result is recorded in the paused verification summary. Paired core archives remain uninstrumented. No boss clear, full class AI,53-family/13-utility completeness or gameplay performance acceptance."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/scripts/Spells/spell_druid.cpp",
+        "src/server/game/Spells/SpellInfo.h",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Player/Player.h",
+        "data/sql/base/db_world/spell_script_names.sql"
+      ],
+      "symbols": [
+        "spell_dru_innervate::CalculateAmount",
+        "SpellInfo::GetMaxDuration",
+        "Unit::IsImmunedToAuraPeriodicTick",
+        "Player::removeSpell",
+        "spell_dru_innervate"
+      ],
+      "kind": "Native Innervate contract and own shared mana recipient policy; no core implementation copied",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/AutomaticInnervateSupport.h",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/ManaRecipientEpisodes.h",
+        "src/Mgr/Support/ManaRecipientEpisodes.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Mgr/Support/SupportReservations.cpp",
+        "tests/AutomaticInnervateSupportTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Use actual healer roles and mana fractions to assign29166 to an exact current player session. Only eligible headless bots act. Native cooldown, targeting, immunities and CanCast remain authoritative. Current human/bot Innervate or Tide prevents duplicate demand. Per-recipient pressure survives plan and roster refresh. Definitely unstarted failure and completed successful source windows stay distinct from unknown outcomes; known source absence does not assert an attributed mana amount. Target aura claims span casters and the final native spell gate checks them. Actor cancellation retains prepared/spent capacity.",
+      "validation_limits": "Pure policy cases do not establish native casting. The additional native case uses actual 29166/spell_dru_innervate, supplied actor/role/grid facts and an assigned human healer; native functional/sanitizer results must be recorded separately. No navigation, boss clear, full class rotation, all53 support families or13 utility policies are established by this adapter."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/common/Cryptography/CryptoHash.h",
+        "src/common/Utilities/Util.h",
+        "src/server/game/Maps/MapMgr.cpp",
+        "src/server/game/Maps/Map.cpp",
+        "src/server/game/Instances/InstanceSaveMgr.cpp",
+        "src/server/game/Entities/Player/PlayerStorage.cpp"
+      ],
+      "symbols": [
+        "Acore::Crypto::SHA256::GetDigestOf",
+        "ByteArrayToHexStr",
+        "MapMgr::PlayerCannotEnter",
+        "InstanceMap::CannotEnter",
+        "InstanceSaveMgr::PlayerGetDestinationInstanceId",
+        "Player::Satisfy"
+      ],
+      "kind": "Native premade preflight contract; independent module adapter and canonical state fingerprint",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveBindingBaseline.h",
+        "src/Mgr/Pve/PveBindingBaseline.cpp",
+        "src/Mgr/Pve/PveNativeAdmission.h",
+        "src/Mgr/Pve/PveNativeAdmission.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "behavior": "Use the established native SHA256 wrapper for a canonical value fingerprint, with versioned domain, all target/member counts and every session/bind/reset flag. Persist it in the reservation event. Compare actual native values with the private captured baseline throughout formation. After assembly, call native PlayerCannotEnter on the world thread for each current headless member. Resolve identities/group/binds again after native hooks, retaining native denials. ReadyForTravel is a revocable one-second preflight result, never a queue, teleport or entry ACK. No core implementation is copied, no binds are reset and no native denial is reinterpreted as permission.",
+      "validation_limits": "The native fixture supplies five actors and a group, checks actual raid/script denials and hook-time binding drift, and observes no entry. Loaded-map capacity/progress, full raid composition, travel, actual entry and all-target RDF authority require separate acceptance."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Instances/InstanceSaveMgr.cpp",
+        "src/server/game/Instances/InstanceSaveMgr.h",
+        "src/server/game/DataStores/DBCStores.cpp",
+        "src/server/game/Handlers/GroupHandler.cpp",
+        "src/server/game/Scripting/ScriptDefines/PlayerScript.h",
+        "src/server/game/Spells/SpellInfoCorrections.cpp",
+        "src/server/scripts/Spells/spell_shaman.cpp"
+      ],
+      "symbols": [
+        "InstanceSaveMgr::PlayerGetBoundInstance",
+        "InstanceSaveMgr::PlayerGetDestinationInstanceId",
+        "IsSharedDifficultyMap",
+        "GetMapDifficultyData",
+        "WorldSession::HandleGroupInviteOpcode",
+        "PlayerScript::OnPlayerBindToInstance",
+        "SpellMgr::LoadSpellInfoCorrections",
+        "spell_sha_mana_tide::PeriodicTick",
+        "spell_sha_mana_tide_totem::HandleDummy"
+      ],
+      "kind": "Native API contract and independent read-only formation policy; no core implementation copied",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveNativeBindings.h",
+        "src/Mgr/Pve/PveNativeBindings.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "tests/PveNativeRunBridgeTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Formation uses the native group faction policy and current actor teams. Read-only native binding snapshots check requested/canonical difficulty, current sessions, leader destination, compatible permanent/temporary saves and active reset times. Temporary progress is not silently discarded. Native bind callbacks revoke readiness authority without revoking general support control. The real Tide fixture uses native spell corrections and scripts; production forwards outer39610 completion as well as inner39609. These are formation/observation checks, not complete native entry authority, all-target RDF binding proof or boss clears.",
+      "data_validation": "Isolated fixture receipts record exact pinned native SQL source hashes/rows and read-only DBC hashes. MapDifficulty values are imported from the native DBC format using the native startup representation. No live database, client addon or external module is required."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/SpellMgr.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_the_lich_king.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/instance_icecrown_citadel.cpp",
+        "src/server/scripts/Spells/spell_shaman.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_general_vezax.cpp"
+      ],
+      "symbols": [
+        "Spell::prepare",
+        "Spell::GetCurrentContainer",
+        "SpellMgr::GetSpellIdForDifficulty",
+        "boss_the_lich_kingAI::UpdateAI",
+        "InstanceScript::GetGuidData",
+        "Unit::IsImmunedToSpellEffect",
+        "spell_sha_mana_tide::PeriodicTick",
+        "spell_sha_mana_tide_totem::HandleDummy"
+      ],
+      "kind": "native incoming encounter casts and automatic defensive/mana support reference",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/SupportTrigger.h",
+        "src/Mgr/Support/EncounterCastSignals.h",
+        "src/Mgr/Support/EncounterCastObserver.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/GroupSupportMgr.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Script/PlayerbotPveObserver.cpp"
+      ],
+      "behavior": "Independent map-owned event observations and planners; no core code copied. Infest windows require the actual native source/script/state and difficulty variant. Source revocation never refunds native spent capacity or blocks exact owned redirect cleanup. DG initial-impact coverage uses native spell radius/duration and actual aura receipts. Mana Tide uses current subgroup healer demand, native mana/range/immunity and four pulse receipts; actual recovery re-arms demand. These changes do not authorize a human cast, movement, pull or a dungeon/raid clear.",
+      "installed_data_reference": {
+        "purpose": "Read-only DBC identity/radius/duration check, not native execution acceptance",
+        "spells": [
+          70541,
+          73779,
+          73780,
+          73781,
+          70940,
+          64205,
+          53530,
+          16190,
+          39609,
+          39610
+        ],
+        "evidence": "D:/WotLK/Analysis/Playerbots-Cooperative-PvE-Implementation-2026-12-22/support-signal-dbc-facts.json"
+      }
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Groups/Group.cpp",
+        "src/server/game/Groups/GroupMgr.cpp",
+        "src/server/database/Database/Implementation/CharacterDatabase.cpp",
+        "data/sql/base/db_characters/groups.sql",
+        "data/sql/base/db_characters/group_member.sql"
+      ],
+      "symbols": [
+        "Group::Create",
+        "Group::ConvertToRaid",
+        "Group::AddMember",
+        "Group::SetLfgRoles",
+        "Group::ChangeMembersGroup",
+        "Group::SetGroupMemberFlag",
+        "Group::RemoveUniqueGroupMemberFlag",
+        "Group::Disband",
+        "GroupMgr::InitGroupIds"
+      ],
+      "kind": "native raid main-tank uniqueness and CharacterDatabase group persistence compatibility",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "tests/PveNativeGroupDatabaseTest.cpp"
+      ],
+      "behavior": "Independent module adapter preserves native unique main-tank assignment. Native SetGroupMemberFlag removes the unique flag even when apply=false, so the module never invokes it on unflagged peers; unexpected foreign main-tank assignment is rejected before role/subgroup mutation. Existing desired primary designation is idempotent. Isolated socket-only native CharacterDatabase tests use actual5/10/25 group formation, raid conversion, each member/configuration and native persistence, including intermediate subgroup capacity. Native SetLfgRoles changes RAM only; native leader DB role0 is observed rather than manually overwritten. This is not a full lease/admission, live server, boss-clear or gameplay proof. Core source and native SQL are not edited."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Server/WorldSession.h",
+        "src/server/game/Entities/Unit/Unit.h",
+        "src/server/game/Combat/CombatManager.h",
+        "src/server/game/Groups/Group.h",
+        "src/server/game/Groups/Group.cpp"
+      ],
+      "symbols": [
+        "SessionOrigin",
+        "WorldSession::IsHeadless",
+        "WorldSession::GetSessionOrigin",
+        "Unit::GetVictim",
+        "Unit::IsInCombatWith",
+        "MEMBER_FLAG_MAINTANK",
+        "Group::SetLfgRoles"
+      ],
+      "kind": "native combat-target and session-origin semantics; independent automatic threat opener producer",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/AutomaticThreatSupport.h",
+        "src/Mgr/Support/AutomaticThreatSupport.cpp",
+        "src/Mgr/Support/GroupSupportMgr.cpp",
+        "src/Mgr/Support/GroupRosterRuntime.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "tests/AutomaticThreatSupportTest.cpp"
+      ],
+      "behavior": "Independent map-owned MD/Tricks opener producer uses the existing module reservation/cast/effect path. The current hostile creature victim must be an explicitly assigned local tank; no class inference or human action. Stable fullGUID choice, native cooldown/cast checks, existing task precedence and one family/tank occurrence per pull apply. Roster/control/plan changes do not blindly replay uncertain effects. Formal native SessionOrigin determines human/bot actor kind and caster eligibility, independently of the transport headless flag. Schedule and final assigned/cleanup checks reject a client attachment before world-roster refresh. Native fixture tests use explicit role facts and fake spell data, so they do not establish actual MD proc or boss/gameplay acceptance. No native core code copied or changed."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/DungeonFinding/LFG.h",
+        "src/server/game/DungeonFinding/LFGMgr.h",
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/Instances/InstanceScript.h"
+      ],
+      "symbols": [
+        "LFGMgr::LoadLFGDungeons",
+        "LFGMgr::GetLFGDungeon",
+        "LFGMgr::GetDungeonsByRandom",
+        "LFGDungeonData",
+        "RANDOM_DUNGEON_NORMAL_WOTLK",
+        "RANDOM_DUNGEON_HEROIC_WOTLK",
+        "EncounterState"
+      ],
+      "kind": "native random-category semantics and independently written explicit objective coverage",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "data/pve/objectives.json",
+        "scripts/generate_pve_objectives.py",
+        "src/Mgr/Pve/PveObjectiveCatalog.h",
+        "src/Mgr/Pve/PveObjectiveProgress.cpp",
+        "src/Mgr/Pve/PveLfgCategory.h",
+        "src/Mgr/Pve/PveLfgCategory.cpp"
+      ],
+      "behavior": "Independent objective evaluator requires exact native DONE, preserves optional selection and difficulty, distinguishes event gates, rejects missing/foreign states, and never grants run-clear authority. The public native/DBC random-category reader enumerates a conservative superset of every same-group loaded nonrandom slot, because the exact native cache is private. It does not filter locked/disabled/out-of-level slots or call private APIs; unsupported targets block the entire category. Coverage also requires current exact-cohort role/gear/mechanics plans for all possible maps. Native admission, phase/ACK and source revalidation at delivery remain separate. No native core code copied or changed."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Instances/InstanceScript.cpp",
+        "src/server/game/Instances/InstanceScript.h",
+        "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/boss_epoch.cpp",
+        "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/boss_infinite.cpp",
+        "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/boss_mal_ganis.cpp",
+        "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/boss_meathook.cpp",
+        "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/boss_salramm.cpp",
+        "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/culling_of_stratholme.cpp",
+        "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/culling_of_stratholme.h",
+        "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/instance_culling_of_stratholme.cpp",
+        "src/server/scripts/Kalimdor/OnyxiasLair/boss_onyxia.cpp",
+        "src/server/scripts/Kalimdor/OnyxiasLair/instance_onyxias_lair.cpp",
+        "src/server/scripts/Kalimdor/OnyxiasLair/onyxias_lair.h",
+        "src/server/scripts/Northrend/AzjolNerub/AzjolNerub/azjol_nerub.h",
+        "src/server/scripts/Northrend/AzjolNerub/AzjolNerub/boss_anubarak.cpp",
+        "src/server/scripts/Northrend/AzjolNerub/AzjolNerub/boss_hadronox.cpp",
+        "src/server/scripts/Northrend/AzjolNerub/AzjolNerub/boss_krikthir_the_gatewatcher.cpp",
+        "src/server/scripts/Northrend/AzjolNerub/AzjolNerub/instance_azjol_nerub.cpp",
+        "src/server/scripts/Northrend/AzjolNerub/ahnkahet/ahnkahet.h",
+        "src/server/scripts/Northrend/AzjolNerub/ahnkahet/boss_amanitar.cpp",
+        "src/server/scripts/Northrend/AzjolNerub/ahnkahet/boss_elder_nadox.cpp",
+        "src/server/scripts/Northrend/AzjolNerub/ahnkahet/boss_herald_volazj.cpp",
+        "src/server/scripts/Northrend/AzjolNerub/ahnkahet/boss_jedoga_shadowseeker.cpp",
+        "src/server/scripts/Northrend/AzjolNerub/ahnkahet/boss_prince_taldaram.cpp",
+        "src/server/scripts/Northrend/AzjolNerub/ahnkahet/instance_ahnkahet.cpp",
+        "src/server/scripts/Northrend/ChamberOfAspects/ObsidianSanctum/boss_sartharion.cpp",
+        "src/server/scripts/Northrend/ChamberOfAspects/ObsidianSanctum/instance_obsidian_sanctum.cpp",
+        "src/server/scripts/Northrend/ChamberOfAspects/ObsidianSanctum/obsidian_sanctum.h",
+        "src/server/scripts/Northrend/ChamberOfAspects/RubySanctum/boss_baltharus_the_warborn.cpp",
+        "src/server/scripts/Northrend/ChamberOfAspects/RubySanctum/boss_general_zarithrian.cpp",
+        "src/server/scripts/Northrend/ChamberOfAspects/RubySanctum/boss_halion.cpp",
+        "src/server/scripts/Northrend/ChamberOfAspects/RubySanctum/boss_saviana_ragefire.cpp",
+        "src/server/scripts/Northrend/ChamberOfAspects/RubySanctum/instance_ruby_sanctum.cpp",
+        "src/server/scripts/Northrend/ChamberOfAspects/RubySanctum/ruby_sanctum.h",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheChampion/boss_argent_challenge.cpp",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheChampion/boss_black_knight.cpp",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheChampion/boss_grand_champions.cpp",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheChampion/instance_trial_of_the_champion.cpp",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheChampion/trial_of_the_champion.cpp",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheChampion/trial_of_the_champion.h",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/boss_anubarak_trial.cpp",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/boss_faction_champions.cpp",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/boss_lord_jaraxxus.cpp",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/boss_northrend_beasts.cpp",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/boss_twin_valkyr.cpp",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/instance_trial_of_the_crusader.cpp",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/trial_of_the_crusader.h",
+        "src/server/scripts/Northrend/DraktharonKeep/boss_dred.cpp",
+        "src/server/scripts/Northrend/DraktharonKeep/boss_novos.cpp",
+        "src/server/scripts/Northrend/DraktharonKeep/boss_tharon_ja.cpp",
+        "src/server/scripts/Northrend/DraktharonKeep/boss_trollgore.cpp",
+        "src/server/scripts/Northrend/DraktharonKeep/drak_tharon_keep.h",
+        "src/server/scripts/Northrend/DraktharonKeep/instance_drak_tharon_keep.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/ForgeOfSouls/boss_bronjahm.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/ForgeOfSouls/boss_devourer_of_souls.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/ForgeOfSouls/forge_of_souls.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/ForgeOfSouls/forge_of_souls.h",
+        "src/server/scripts/Northrend/FrozenHalls/ForgeOfSouls/instance_forge_of_souls.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/boss_falric.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/boss_marwyn.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/halls_of_reflection.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/halls_of_reflection.h",
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/instance_halls_of_reflection.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/boss_forgemaster_garfrost.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/boss_krickandick.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/boss_scourgelord_tyrannus.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/instance_pit_of_saron.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/pit_of_saron.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/pit_of_saron.h",
+        "src/server/scripts/Northrend/Gundrak/boss_drakkari_colossus.cpp",
+        "src/server/scripts/Northrend/Gundrak/boss_eck.cpp",
+        "src/server/scripts/Northrend/Gundrak/boss_gal_darah.cpp",
+        "src/server/scripts/Northrend/Gundrak/boss_moorabi.cpp",
+        "src/server/scripts/Northrend/Gundrak/boss_slad_ran.cpp",
+        "src/server/scripts/Northrend/Gundrak/gundrak.h",
+        "src/server/scripts/Northrend/Gundrak/instance_gundrak.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/DarkNucleusAI.h",
+        "src/server/scripts/Northrend/IcecrownCitadel/FestergutTargeting.h",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_blood_prince_council.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_blood_queen_lana_thel.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_deathbringer_saurfang.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_festergut.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_icecrown_gunship_battle.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_lady_deathwhisper.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_lord_marrowgar.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_professor_putricide.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_rotface.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_sindragosa.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_the_lich_king.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_valithria_dreamwalker.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/icecrown_citadel.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/icecrown_citadel.h",
+        "src/server/scripts/Northrend/IcecrownCitadel/icecrown_citadel_teleport.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/instance_icecrown_citadel.cpp",
+        "src/server/scripts/Northrend/Naxxramas/boss_anubrekhan.cpp",
+        "src/server/scripts/Northrend/Naxxramas/boss_faerlina.cpp",
+        "src/server/scripts/Northrend/Naxxramas/boss_four_horsemen.cpp",
+        "src/server/scripts/Northrend/Naxxramas/boss_gluth.cpp",
+        "src/server/scripts/Northrend/Naxxramas/boss_gothik.cpp",
+        "src/server/scripts/Northrend/Naxxramas/boss_grobbulus.cpp",
+        "src/server/scripts/Northrend/Naxxramas/boss_heigan.cpp",
+        "src/server/scripts/Northrend/Naxxramas/boss_kelthuzad.cpp",
+        "src/server/scripts/Northrend/Naxxramas/boss_loatheb.cpp",
+        "src/server/scripts/Northrend/Naxxramas/boss_maexxna.cpp",
+        "src/server/scripts/Northrend/Naxxramas/boss_noth.cpp",
+        "src/server/scripts/Northrend/Naxxramas/boss_patchwerk.cpp",
+        "src/server/scripts/Northrend/Naxxramas/boss_razuvious.cpp",
+        "src/server/scripts/Northrend/Naxxramas/boss_sapphiron.cpp",
+        "src/server/scripts/Northrend/Naxxramas/boss_thaddius.cpp",
+        "src/server/scripts/Northrend/Naxxramas/instance_naxxramas.cpp",
+        "src/server/scripts/Northrend/Naxxramas/naxxramas.h",
+        "src/server/scripts/Northrend/Nexus/EyeOfEternity/boss_malygos.cpp",
+        "src/server/scripts/Northrend/Nexus/EyeOfEternity/eye_of_eternity.h",
+        "src/server/scripts/Northrend/Nexus/EyeOfEternity/instance_eye_of_eternity.cpp",
+        "src/server/scripts/Northrend/Nexus/Nexus/boss_anomalus.cpp",
+        "src/server/scripts/Northrend/Nexus/Nexus/boss_commander_stoutbeard_kolurg.cpp",
+        "src/server/scripts/Northrend/Nexus/Nexus/boss_keristrasza.cpp",
+        "src/server/scripts/Northrend/Nexus/Nexus/boss_magus_telestra.cpp",
+        "src/server/scripts/Northrend/Nexus/Nexus/boss_ormorok.cpp",
+        "src/server/scripts/Northrend/Nexus/Nexus/instance_nexus.cpp",
+        "src/server/scripts/Northrend/Nexus/Nexus/nexus.h",
+        "src/server/scripts/Northrend/Nexus/Oculus/boss_drakos.cpp",
+        "src/server/scripts/Northrend/Nexus/Oculus/boss_eregos.cpp",
+        "src/server/scripts/Northrend/Nexus/Oculus/boss_urom.cpp",
+        "src/server/scripts/Northrend/Nexus/Oculus/boss_varos.cpp",
+        "src/server/scripts/Northrend/Nexus/Oculus/instance_oculus.cpp",
+        "src/server/scripts/Northrend/Nexus/Oculus/oculus.cpp",
+        "src/server/scripts/Northrend/Nexus/Oculus/oculus.h",
+        "src/server/scripts/Northrend/Ulduar/HallsOfLightning/boss_bjarngrim.cpp",
+        "src/server/scripts/Northrend/Ulduar/HallsOfLightning/boss_ionar.cpp",
+        "src/server/scripts/Northrend/Ulduar/HallsOfLightning/boss_loken.cpp",
+        "src/server/scripts/Northrend/Ulduar/HallsOfLightning/boss_volkhan.cpp",
+        "src/server/scripts/Northrend/Ulduar/HallsOfLightning/halls_of_lightning.h",
+        "src/server/scripts/Northrend/Ulduar/HallsOfLightning/instance_halls_of_lightning.cpp",
+        "src/server/scripts/Northrend/Ulduar/HallsOfStone/boss_krystallus.cpp",
+        "src/server/scripts/Northrend/Ulduar/HallsOfStone/boss_maiden_of_grief.cpp",
+        "src/server/scripts/Northrend/Ulduar/HallsOfStone/boss_sjonnir.cpp",
+        "src/server/scripts/Northrend/Ulduar/HallsOfStone/brann_bronzebeard.cpp",
+        "src/server/scripts/Northrend/Ulduar/HallsOfStone/halls_of_stone.h",
+        "src/server/scripts/Northrend/Ulduar/HallsOfStone/instance_halls_of_stone.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_algalon_the_observer.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_assembly_of_iron.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_auriaya.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_flame_leviathan.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_freya.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_general_vezax.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_hodir.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_ignis.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_kologarn.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_mimiron.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_razorscale.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_thorim.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_xt002.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_yoggsaron.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/instance_ulduar.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/ulduar.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/ulduar.h",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_ingvar_the_plunderer.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_keleseth.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_skarvald_dalronn.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/instance_utgarde_keep.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.h",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardePinnacle/boss_palehoof.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardePinnacle/boss_skadi.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardePinnacle/boss_svala.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardePinnacle/boss_ymiron.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardePinnacle/instance_utgarde_pinnacle.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardePinnacle/utgarde_pinnacle.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardePinnacle/utgarde_pinnacle.h",
+        "src/server/scripts/Northrend/VaultOfArchavon/boss_archavon.cpp",
+        "src/server/scripts/Northrend/VaultOfArchavon/boss_emalon.cpp",
+        "src/server/scripts/Northrend/VaultOfArchavon/boss_koralon.cpp",
+        "src/server/scripts/Northrend/VaultOfArchavon/boss_toravon.cpp",
+        "src/server/scripts/Northrend/VaultOfArchavon/instance_vault_of_archavon.cpp",
+        "src/server/scripts/Northrend/VaultOfArchavon/vault_of_archavon.h",
+        "src/server/scripts/Northrend/VioletHold/boss_cyanigosa.cpp",
+        "src/server/scripts/Northrend/VioletHold/boss_erekem.cpp",
+        "src/server/scripts/Northrend/VioletHold/boss_ichoron.cpp",
+        "src/server/scripts/Northrend/VioletHold/boss_lavanthor.cpp",
+        "src/server/scripts/Northrend/VioletHold/boss_moragg.cpp",
+        "src/server/scripts/Northrend/VioletHold/boss_xevozz.cpp",
+        "src/server/scripts/Northrend/VioletHold/boss_zuramat.cpp",
+        "src/server/scripts/Northrend/VioletHold/instance_violet_hold.cpp",
+        "src/server/scripts/Northrend/VioletHold/violet_hold.cpp",
+        "src/server/scripts/Northrend/VioletHold/violet_hold.h"
+      ],
+      "symbols": [
+        "InstanceScript::GetBossState",
+        "InstanceScript::GetData",
+        "InstanceScript::GetSaveData",
+        "InstanceScript::WriteSaveDataMore",
+        "InstanceMap::GetScriptId",
+        "ObjectMgr::GetScriptName",
+        "GitRevision::GetHash"
+      ],
+      "kind": "native instance selectors and public save-format reference; independently written observation adapter",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "data/pve/instances.json",
+        "scripts/generate_pve_instances.py",
+        "src/Mgr/Pve/PveContentCatalog.h",
+        "src/Mgr/Pve/PveContent.h",
+        "src/Mgr/Pve/PveContent.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp"
+      ],
+      "behavior": "All25 native headers were compiled with the pinned core/toolchain to resolve174 enum values. Source hashes are locked at build configuration. Runtime core and native script identity guard map-owned value observations. BossState/Data/SaveState stay distinct; a required-state marker identifies an encounter selector and is not a completion rule. Vault GetData does not return its encounter array, so its public VA save serialization is parsed as exactly four bounded EncounterState values. No core/private access, state writes, resets or inferred clears. All profiles remain Declared until executable adapters and acceptance exist. No Dungeon Clear implementation is imported."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Combat/CombatManager.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Scripting/ScriptDefines/PlayerScript.h",
+        "src/server/game/Scripting/ScriptDefines/UnitScript.h",
+        "src/server/game/Handlers/LFGHandler.cpp",
+        "src/server/game/DungeonFinding/LFGMgr.cpp"
+      ],
+      "kind": "native combat/life hooks and random lifecycle; independent shared actor exclusion",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveActorClaims.h",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "src/Mgr/Pve/PveReadinessStore.h",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Bot/RandomPlayerbotMgr.cpp",
+        "src/Ai/Base/Actions/LfgActions.cpp"
+      ],
+      "behavior": "Independently written shared RAM claims exclude legacy organizing and random maintenance before groups exist. Short automatic-use scopes prevent admission during maintenance, allow same-thread nesting and reject concurrent other-thread work, without native pointers or holding a mutex during work. Exact realm/run/boot/authority/participant revision release follows durable/native reconciliation; unknown outcomes retain claims. Existing Playerbots random lifecycle and bounded world operations are extended without another module. Native player combat entry/exit, unit death and resurrection revoke only PvE readiness witnesses, preserving support control/tasks. Map publication invalidates vital changes before its ordinary sampling timer. All legacy LFG actions call the native session handlers through captured identity/source/group/claim world fences. Proposal submission no longer refreshes resources/gear or resets AI before native acceptance; existing PlayerbotAI::HandleTeleportAck owns far-entry strategy/reset behavior. Tests create partial native proposal state through public AddProposal/Update APIs; they do not prove complete eligibility/group creation or owned RDF handoffs. No native core implementation is copied or edited."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Handlers/LFGHandler.cpp",
+        "src/server/game/Server/Packets/LFGPackets.h",
+        "src/server/game/DungeonFinding/LFGMgr.cpp"
+      ],
+      "symbols": [
+        "WorldSession::HandleLfgJoinOpcode",
+        "WorldPackets::LFG::LFGJoin",
+        "LFGMgr::JoinLfg"
+      ],
+      "kind": "native LFG join packet and selection contract; independently written adapter",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Ai/Base/Actions/LfgActions.cpp",
+        "src/Mgr/Pve/PveLfgDemand.h"
+      ],
+      "behavior": "Native join accepts one random category, or concrete party slots, or raid-browser slots. The native packet has a 50-slot bound. The independently written selector deduplicates IDs, chooses a compatible batch, rejects malformed/conflicting inputs and rejects over-capacity batches without truncation. A world-owned operation resolves current human queue demand, checks current automatic-join config/leader/NONE phase and invokes the typed native session handler. Existing bounded Playerbots world queue/access and captured actor/session/AI/source/group revision/age fences are reused. Native handler options, leader, RBAC, cooldown, lock, bind and admission behavior stays authoritative. This legacy demand path does not supply an autonomous premade scheduler or profile coverage/role/gear/performance proof. No core source is copied or edited."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "e15cb48943f8b9580a56e1c854b23d9832242c67",
+      "paths": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Bot/Engine/Engine.cpp",
+        "src/Bot/Engine/Engine.h",
+        "src/Bot/Factory/AiFactory.cpp",
+        "src/Ai/Base/Actions/LfgActions.cpp",
+        "src/Script/WorldThr/PlayerbotOperation.cpp",
+        "src/Script/WorldThr/PlayerbotWorldThreadProcessor.cpp"
+      ],
+      "symbols": [
+        "PlayerbotAI::ContainsStrategy",
+        "Engine::HasStrategyType",
+        "Engine::Init",
+        "AiFactory::AddDefaultCombatStrategies",
+        "LfgJoinAction::GetRoles"
+      ],
+      "kind": "existing Playerbots combat-role and LFG execution reference; independently written fix",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Bot/PlayerbotAI.h",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Bot/Engine/Engine.cpp",
+        "src/Mgr/Support/PveReadiness.h",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Ai/Base/Actions/LfgActions.cpp"
+      ],
+      "behavior": "Read the cached combat-engine mask without changing the existing all-engine API. A main tank/healer outranks auxiliary DPS, but conflicting tank+healer or no role is unknown. Headless LFG role selection uses actual AI strategy types instead of class/spec labels. Combat main-role changes revoke readiness, cancel actor reservations, advance control epoch and dirty the sample generation. Auxiliary DPS and non-combat changes preserve the main role. Role flags are not native talent/gear/performance admission proof. Legacy client sessions do not receive automatic join/rolecheck/accept/leave/teleport. LFG submission never clears all native unit-state flags; native stun/root and admission rules remain authoritative. Role replies use the existing bounded world queue and native session handler, with captured access, actor/source/session/AI/group-roster revision/age gates. Native LFG role-check existence and phase remain the handler authority; no private state setter or per-member ACK is invented."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Groups/Group.cpp",
+        "src/server/game/Groups/Group.h",
+        "src/server/game/Groups/GroupMgr.cpp",
+        "src/server/game/DungeonFinding/LFG.h",
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/shared/DataStores/DBCEnums.h"
+      ],
+      "symbols": [
+        "Group::Create",
+        "Group::AddMember",
+        "Group::ConvertToRaid",
+        "Group::SetLfgRoles",
+        "Group::ChangeMembersGroup",
+        "Group::HasFreeSlotSubGroup",
+        "Group::SetGroupMemberFlag",
+        "GroupMgr::AddGroup"
+      ],
+      "kind": "native group assembly semantics; independently written persisted controller",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "src/Mgr/Support/GroupRosterRuntime.cpp"
+      ],
+      "behavior": "Native public group APIs retain their normal CharacterDatabase/bind policies. Each operation has an independent module intent and observed ACK. Configure each member before another join can fill its desired subgroup; the bridge checks capacity because native ChangeMembersGroup does not. No copied core implementation or core edit. RDF remains unimplemented. Native difficulty codes must match party/raid size and the current leader/group preferences. No preference, bind or instance reset is changed by these admission checks."
+    },
+    {
+      "repository": "boostorg/uuid",
+      "version": "Boost 1.90.0",
+      "source": "https://github.com/boostorg/uuid",
+      "path": "/usr/include/boost/uuid/random_generator.hpp",
+      "toolchain_image": "sha256:23b98cf40375b47d256d332d57e996d0e7ffc0097ab614ac919e6b6f1f60f747",
+      "authors": [
+        "Andy Tompkins",
+        "James E. King III",
+        "Peter Dimov"
+      ],
+      "kind": "existing Boost UUID dependency",
+      "license": "BSL-1.0",
+      "destinations": [
+        "src/Mgr/Pve/PveRunRuntime.cpp"
+      ],
+      "behavior": "Use the existing toolchain library to generate opaque run/boot/operation UUIDs. No library source is copied or vendored. Original installed library notices remain."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Scripting/ScriptDefines/PlayerScript.h",
+        "src/server/game/Scripting/ScriptDefines/GroupScript.h",
+        "src/server/game/Groups/Group.cpp",
+        "src/server/database/Database/MySQLConnection.cpp"
+      ],
+      "kind": "native actor lifecycle and group snapshot authority reference",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveAuthority.h",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveReadinessStore.h",
+        "src/Mgr/Pve/PvePullReadiness.h",
+        "src/Mgr/Pve/PveRunRepository.h",
+        "src/Mgr/Support/BotSupportState.h",
+        "src/Mgr/Support/GroupRosterStore.h",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Bot/PlayerbotAI.cpp"
+      ],
+      "behavior": "Independent module source publishes immutable atomic witnesses. Owner-side lifecycle/control/spatial and native dirty events revoke old values. DB guards read those values without actor pointers. Stable roster refresh retains currency; changed facts and removal revoke it. Current native controller, access, lease and readiness validation remain separate requirements. No core source edit or external module."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/database/Database/MySQLConnection.h",
+        "src/server/database/Database/MySQLConnection.cpp",
+        "src/server/database/Database/Transaction.cpp",
+        "src/server/database/Database/TransactionExecutionResult.h",
+        "src/server/database/Database/ModuleDatabasePool.cpp"
+      ],
+      "symbols": [
+        "MySQLConnection::ExecuteTransaction",
+        "ExecuteTransactionWithDeadlockRetry",
+        "TransactionWithResultTask",
+        "TransactionCallback::AfterCompleteDetailed",
+        "ModuleDatabasePool::AsyncCommitTransaction"
+      ],
+      "kind": "native asynchronous transaction extension and detailed commit outcome reference",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Db/PveTransaction.h",
+        "src/Db/PlayerbotsDatabase.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveWriteQueue.h",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "tests/PveTransactionAttemptTest.cpp",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "behavior": "Independent module implementation uses the existing virtual connection extension. Tagged writes cancel only core-helper deadlock replay and restore original detailed diagnostics at the published callback. Immutable world-owned requests preserve run/opID across bounded timed retries. Unknown commit remains quarantined. No core source edit, external module or native gameplay replay is introduced."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "symbols": [
+        "Unit::CastSpell",
+        "Spell::prepare",
+        "Spell::CheckCast",
+        "Spell::_cast",
+        "SpellEvent::Execute",
+        "SpellEvent::~SpellEvent"
+      ],
+      "kind": "native event ownership and deferred zero-time channel admission reference",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Support/SupportEffectObserver.cpp",
+        "src/Mgr/Support/EncounterTargetPolicy.cpp",
+        "tests/PlayerbotNativeSpellObserver.h",
+        "tests/PlayerbotSupportHealEffectTest.cpp",
+        "tests/PlayerbotEncounterTargetTest.cpp"
+      ],
+      "behavior": "Module cast vetoes use native CheckCast after SpellEvent adoption and before resource use. CanPrepare remains source-aura observation only, avoiding the native early-veto ownership gap. Native source metadata separates aura children from triggered roots. Zero-time channels retain their prepared assignment across the deferred event; the player cast hook rechecks captured authority, including revocation, before native effects. Exact production-hook regressions cover ordinary, triggered, aura-child, assigned heal and channel paths without core changes or leak suppression."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/halls_of_reflection.h",
+        "src/server/game/AI/CreatureAISelector.cpp",
+        "src/server/game/AI/CoreAI/PetAI.cpp",
+        "src/server/game/Entities/Pet/Pet.cpp",
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "symbols": [
+        "NPC_LICH_KING_BOSS",
+        "FactorySelector::SelectAI",
+        "Pet::AddToWorld",
+        "PetAI::AttackStart",
+        "PetAI::SelectNextTarget",
+        "Creature::CanCreatureAttack",
+        "Creature::AIM_Initialize",
+        "Spell::prepare"
+      ],
+      "kind": "native HoR target identity, pet AI ownership and explicit spell-target admission reference",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/EncounterTargetPolicy.cpp",
+        "src/Ai/Base/Value/PvpValues.cpp",
+        "src/Ai/Base/Value/AttackersValue.cpp",
+        "src/Ai/Base/Actions/PetsAction.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "tests/PlayerbotEncounterTargetTest.cpp"
+      ],
+      "behavior": "Independent module rule excludes chase NPC36954 on map668 from bot target selection and explicit casts, including triggered roots and currently bot-owned pet casts. An exact native-default PetAI is extended through the existing post-spawn hook; custom AI and stance are preserved. Current owner control is resolved at use time. No core edits, artificial immunity, damage suppression or resource refunds. Full HoR waves/chase, AoE planning and custom/possessed AI remain separate unfinished work."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp",
+        "src/server/scripts/Spells/spell_shaman.cpp"
+      ],
+      "symbols": [
+        "Spell::prepare",
+        "Spell::_cast",
+        "Spell::GetOriginalCaster",
+        "AuraEffect::Update",
+        "spell_sha_mana_tide::PeriodicTick",
+        "spell_sha_mana_tide_totem::HandleDummy"
+      ],
+      "kind": "native source-bearing instant pulse and synchronous Tide outer/inner behavior reference",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/SupportEffectObserver.cpp",
+        "tests/PlayerbotSupportHealEffectTest.cpp",
+        "data/pve/abilities.json"
+      ],
+      "behavior": "Independent bounded per-prepare value records replace recent same-ID pulse matching. Actual native aura source/tick and original caster finalize coverage. Tide intersects inner processed eligible recipients with the actual outer target list before acknowledgement. Ambiguity stays latched until map Update. An unexecuted root or preexisting water-slot GUID cannot prove a new assigned effect. The core shaman effect handler is neither replaced nor modified; raw mana changes retain unknown gain attribution. Short fake-spell/owned-creature fixtures do not establish actual totem spawning or full shaman/glyph gameplay."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/Spell.h",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "symbols": [
+        "Spell::prepare",
+        "Spell::GetTriggeredByAuraSpellInfo",
+        "Spell::GetTriggeredByAuraTickNumber",
+        "Spell::CallScriptBeforeCastHandlers",
+        "Spell::CallScriptAfterHitHandlers",
+        "AuraEffect::GetTotalTicks",
+        "Unit::_UpdateSpells"
+      ],
+      "kind": "native channel source, tick count and effective-heal reference; independent value-only observer",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/SupportEffectObserver.h",
+        "src/Mgr/Support/SupportEffectObserver.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "data/sql/world/updates/2026_12_22_01_pve_heal_pulse_observer.sql",
+        "tests/PlayerbotSupportHealEffectTest.cpp"
+      ],
+      "behavior": "CanPrepare validates the actual source aura before native source metadata is copied. BeforeCast transfers a value receipt into the child SpellScript. Same-key ambiguity stays latched until map Update. AfterHit accepts only current root/task/caster/recipient sessions and positive effective healing. Completion uses actual AuraEffect total ticks including an extra initial period, independently of healing. No native effect execution is copied or replaced; costs, cooldowns and cancellation remain native."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/SpellScript.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Globals/ObjectMgr.cpp"
+      ],
+      "symbols": [
+        "Spell::DoAllEffectOnTarget",
+        "Spell::CallScriptAfterHitHandlers",
+        "SpellScript::GetHitHeal",
+        "Unit::HealBySpell",
+        "ObjectMgr::LoadSpellScripts"
+      ],
+      "kind": "native effective-heal and spell-binding behavior reference; independent own observer",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Support/SupportEffectObserver.cpp",
+        "data/sql/world/updates/2026_12_22_00_pve_heal_observer.sql"
+      ],
+      "behavior": "Own additive -633 spell-chain observer uses native AfterHit effective heal with exact current cast and actor/target/session/task fences. Existing core and third-party bindings remain; native costs, cooldowns and healing rules stay in force."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Entities/Player/Player.h",
+        "src/server/game/Entities/Item/Item.h",
+        "src/server/game/Scripting/ScriptDefines/PlayerScript.h"
+      ],
+      "symbols": [
+        "Player::HasTalent",
+        "Player::GetTalentMap",
+        "Player::HasActiveSpell",
+        "Player::CanNoReagentCast",
+        "PlayerScript::OnPlayerAfterUpdate",
+        "PlayerScript::OnPlayerAfterSetVisibleItemSlot"
+      ],
+      "kind": "native API behavior reference; independently written bounded map-owned readiness collector",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveReadinessStore.h",
+        "src/Mgr/Pve/PvePullReadiness.h",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Script/PlayerbotPveObserver.cpp"
+      ],
+      "behavior": "Value snapshots preserve active native talent/spec and learned-spell distinctions. No default role inference, gear/spell creation, forced ready response or native cooldown mutation. A readiness report grants no organizing authority."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/database/Database/Transaction.h",
+        "src/server/database/Database/Transaction.cpp",
+        "src/server/database/Database/TransactionExecutionResult.h",
+        "src/server/database/Database/ModuleDatabasePool.cpp",
+        "src/server/database/Database/Field.h",
+        "src/test/server/game/Accounts/DatabaseTransactionNativeTest.cpp"
+      ],
+      "symbols": [
+        "Transaction::AppendGuard",
+        "TransactionBase::AddOrderingKey",
+        "TransactionBase::KeepAlive",
+        "TransactionBase::AddExecutionGuard",
+        "ModuleDatabasePool::AsyncCommitTransaction",
+        "TransactionCallback::AfterCompleteDetailed",
+        "TransactionExecutionResult",
+        "Field::Get"
+      ],
+      "kind": "native async transaction and fault-fixture API reference; independently written module repository and SQL",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRunRepository.h",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Db/PveRunStatements.h",
+        "tests/PveRunRepositoryTest.cpp",
+        "data/sql/playerbots/updates/2026_12_22_01_cooperative_pve.sql"
+      ],
+      "behavior": "Guard the whole roster in sorted full-GUID lock order. Preserve lease generations and native/commit separation. Atomic cancellation never dereferences game objects on DB workers; an uncertain commit requires reconciliation. No character or instance-binding SQL."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Handlers/MiscHandler.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "symbols": [
+        "Player::ResurectUsingRequestData",
+        "Player::ResurrectPlayer",
+        "WorldSession::HandleResurrectResponseOpcode",
+        "Unit::SetCurrentCastedSpell",
+        "Spell::prepare",
+        "Spell::SendChannelStart",
+        "Spell::cancel"
+      ],
+      "kind": "native resurrection and channel lifecycle compatibility; independent module policy",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/SupportEffectObserver.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Bot/PlayerbotAI.cpp"
+      ],
+      "behavior": "Separate a real resurrection offer from a later alive observation. Preserve native channel timer/pulse/cancel semantics. Emergency preemption requires the assigned channel's current ownership proof; it adds no trigger flags or native cooldown/cost bypass"
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Entities/Object/Object.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Creature/TemporarySummon.cpp",
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Spells/SpellHistory.cpp",
+        "src/server/game/Entities/Player/Player.cpp"
+      ],
+      "symbols": [
+        "SpellInfo::CalcCastTime",
+        "WorldObject::ModSpellCastTime",
+        "Spell::TriggerGlobalCooldown",
+        "Spell::handle_immediate",
+        "TempSummon::InitStats",
+        "Spell::EffectCastButtons",
+        "Spell::EffectDestroyAllTotems",
+        "Spell::GetCastTimeRemaining",
+        "SpellHistory::GetRemainingGlobalCooldown",
+        "Player::ApplySpellMod",
+        "Player::IsAffectedBySpellmod",
+        "Player::SetSpellModTakingSpell"
+      ],
+      "kind": "native timing and summon-slot semantics; independently written read-only capacity forecast",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/GroupSupportMgr.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Support/SupportEffectObserver.cpp"
+      ],
+      "behavior": "Reserve cast/channel capacity and actual native summon slots. Charged cast/GCD reductions are not promised or consumed. Native triggered secondary effects retain their semantics; direct totem replacement and recall are guarded. Actual occupied cast and GCD windows use native current timers without consuming modifiers or replacing them with a future forecast. Current cast preview reads available charged modifiers without registering applied mods on a native spell; future planning still does not promise transient charges"
+    },
+    {
+      "repository": "mortoize/RaidCooldowns-WOTLK",
+      "commit": "2de055fd5ff716414fc0077fc9bbc5dc804c6906",
+      "paths": [
+        "Source/Mortoizes_RaidCooldowns/Abilities.lua",
+        "Source/Mortoizes_RaidCooldowns/TankDefense.lua"
+      ],
+      "kind": "adapted spell-family identity data",
+      "author": "KAISER, Laszlo (Mortoize)",
+      "license": "MIT",
+      "notice": "docs/credits/RaidCooldowns-MIT.txt",
+      "destinations": [
+        "data/pve/abilities.json",
+        "src/Mgr/Support/SupportAbilityCatalog.h"
+      ],
+      "behavior": "Own implementation; live spell and cooldown rules come from the paired own core"
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/SpellHistory.cpp",
+        "src/server/game/Entities/Player/Player.cpp"
+      ],
+      "symbols": [
+        "SpellHistory::StartCooldown",
+        "SpellHistory::GetCooldownDurations",
+        "Player::ApplySpellMod"
+      ],
+      "kind": "native behavior compatibility; independently written read-only forecast",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/SupportCapability.cpp"
+      ],
+      "behavior": "Same native cooldown/category/modifier semantics without applying or consuming charged spell modifiers; unknown charged forecasts are rejected"
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/scripts/Spells/spell_shaman.cpp"
+      ],
+      "symbols": [
+        "Spell::prepare",
+        "Spell::_cast",
+        "Unit::_ApplyAura",
+        "Unit::_UnapplyAura",
+        "spell_sha_mana_tide::PeriodicTick",
+        "spell_sha_mana_tide_totem::HandleDummy"
+      ],
+      "kind": "native hook ordering and effect-causality reference; no core modifications",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Support/SupportEffectObserver.cpp"
+      ],
+      "behavior": "Native pre-cast is not effect success; instant effects can precede OnSpellPrepare. Tide correlates the outer aura tick and real processed inner energize recipients, with separate current-session/native recipient eligibility checks. Processed target flags alone never establish an actual gain."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/scripts/Spells/spell_shaman.cpp"
+      ],
+      "symbols": [
+        "Spell::EffectEnergize",
+        "Spell::EffectEnergizePct",
+        "Unit::IsImmunedToAuraPeriodicTick",
+        "Unit::EnergizeBySpell",
+        "Unit::ModifyPower",
+        "Player::HasActivePowerType"
+      ],
+      "kind": "native mana eligibility and resource-observation reference; no causal gain invented",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportEffectObserver.cpp",
+        "src/Mgr/Support/GroupSupportModel.h",
+        "src/Mgr/Support/SupportReservations.h"
+      ],
+      "behavior": "Independent module implementation separates application/eligible recipient coverage from sampled mana changes. Flat and percentage energize retain their distinct native recipient guards. World-roster recipient sessions, task/cast identity and monotonic sample fences apply. Net mana changes never invent attributed gain or native-effect success; no core hooks, power writes or cooldown refunds are introduced."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/SpellHistory.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Vehicle/Vehicle.cpp",
+        "src/test/server/game/Entities/VehicleExitVoluntaryTest.cpp",
+        "src/server/game/Handlers/PetHandler.cpp"
+      ],
+      "symbols": [
+        "Spell::prepare",
+        "Spell::SendSpellCooldown",
+        "Spell::TakePower",
+        "Unit::CastSpell",
+        "Unit::SetCharm",
+        "Vehicle::GetSeatForPassenger",
+        "Spell::CheckPetCast",
+        "SpellHistory::IsReady",
+        "SpellHistory::HasGlobalCooldown"
+      ],
+      "kind": "native controlled-unit costs, cooldowns and vehicle-seat reference",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/ControlledSpellCast.cpp",
+        "src/Ai/Raid/Naxx/Action/NaxxActions_Razuvious.cpp",
+        "src/Ai/Raid/ICC/Action/ICCActions_PP.cpp",
+        "src/Ai/Raid/EoE/EoEActions.cpp",
+        "tests/PlayerbotControlledCastTest.cpp",
+        "src/Bot/PlayerbotAI.cpp"
+      ],
+      "behavior": "Independent module controlled-creature helper validates exact native charm/CharmInfo, actual spell list, map/phase and AI scope before TRIGGERED_NONE. NPC admission checks native readiness/category CD and GCD, matching native client-controlled admission because generic CheckCast enforces cooldowns only for players. Razuvious uses native cooldowns and separate shield/taunt actions. Putricide uses ordinary vehicle casts, native energy and no artificial cooldown writes. Vehicle entry points validate the actual spell list and propagate prepare rejection instead of reporting success. Nine isolated native controlled-unit/vehicle cases pass within native186; fake DBC/spell data do not establish boss or human-client acceptance."
+    }
+  ],
+  "external_modules_added": [],
+  "client_addons_required": [],
+  "dungeon_clear_code_imported": false
+}

@@ -1,0 +1,214 @@
+# Cooperative Playerbots PvE
+
+This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
+The current source is not an autonomous-clear release. No external module or client addon is required.
+
+## Activity and support execution
+
+Map-owned activity samples use full bot/session/AI identities, sequence guards and freshness. The existing
+periodic statistics report world/dungeon/raid activity, map, instance, difficulty, zone and area, plus separate
+world-owned queue/group metadata. Bot-only, mixed, unknown, paused, alive/ghost and combat facts stay distinct.
+Scoped-action and emergency queue rejection counters cover the server process lifetime.
+
+Shared support tasks carry real spell resources, target bindings and effect evidence through normal, direct,
+reaction, prerequisite and continuer paths. Separate native cast/channel, GCD, totem-slot and pet claims prevent
+conflicting reservations. Native cooldown observations reconcile forecasts without changing real cooldowns.
+An assigned task cannot authorize another family. Manual execution retains the captured native permission and
+identity. Movement prerequisites retain their scope. Ordinary casts without a relevant reservation keep their
+native admission path.
+
+Eligible emergency heals/defenses require current identity and channel ownership. An admitted long heal can
+finish its real cast bar after its short start authorization expires; a control, phase or target-session change
+revokes it. Read-only cast previews can use a currently available instant-cast proc without consuming its charge
+or registering modifiers on the real cast. Future reservations do not promise a transient charge.
+
+`Playerbots.GroupSupport.Enabled` controls the coordinator and does not enable autonomous runs.
+Bot commands are `pve status|explain|release|pause|resume` and
+`pve assign <family> <self|player name> [delay seconds: 0-120]`. Nine-locale text SQL is included.
+An accepted assignment reports a reservation. Native application/effect evidence is still required; unsupported
+or unobserved effects remain pending, partial or unknown. Pause revokes queued work; resume grants no pull authority.
+These commands have not passed full gameplay acceptance and are not deployed by this change.
+
+The catalog contains 53 support/personal spell families, generated from `data/pve/abilities.json`.
+Native learned ranks, `SpellInfo` and `SpellHistory` remain authoritative. Catalog presence does not implement
+all families, utilities or encounters. Item resurrection/self-resurrection and several effect adapters remain open.
+
+## Native observations and encounter corrections
+
+Lay on Hands records positive effective healing through an additive module AfterHit binding. Receipts require
+the exact native cast, current actor/target sessions, task generation and control/spatial authority. Zero healing
+and revoked assignments do not produce success. Native mana costs and cooldowns remain in force.
+
+Mana observations separate native application, eligible recipient coverage, measured resource change and
+attributed gain. Flat and percentage energize retain their separate native eligibility checks. GUIDs are fenced
+by the assignment's world-roster sessions. Samples retain their baseline, monotonic sequence and maximum power;
+a net change or full mana bar does not invent an attributable amount or complete a task.
+
+Divine Hymn and Tranquility children retain actual source-aura/tick identity. Completion requires the native
+aura tick count, including an extra initial tick where present. Full overheal can finish a channel without
+claiming effective healing. Hymn of Hope and nested Tide pulses use native preparation/execution identity;
+Tide also requires the owned new water-slot summon and actual eligible recipients. Ambiguity stays rejected
+until the next map update. Item/pet mana adapters remain in development.
+
+Cast rejection runs through native CheckCast after event ownership and before power/cooldown execution.
+Aura children do not spend a second assigned action; raw triggered roots retain admission checks.
+Zero-time channels preserve their assignment until the deferred event and check authority before effects.
+Revocation stops that event from healing or spending power.
+
+Controlled NPC and vehicle casts check actual charm/seat, spell lists, map/phase, readiness/category cooldown
+and GCD, and propagate prepare rejection. Razuvious, Putricide abomination and Malygos paths retain native costs
+and cooldowns. Full encounter role assignment and vehicle strategies remain in development.
+
+A shared HoR rule excludes chase NPC 36954 on map 668 from bot selectors, explicit casts and pet commands.
+The exact native default PetAI also checks retaliation and automatic targets while retaining stance and current
+bot ownership. Human casts without AI and custom pet AI keep their own paths. Full HoR waves/chase, AoE planning
+and custom/possessed AI coverage remain open.
+
+## Readiness and published authority
+
+Requested map-owned samples include native equipment/durability/enchantments, active talents/glyphs, AI role
+flags, health/mana, learned support ranks, cooldowns and available reagents/items. Collection runs at most once
+per second with a 1500 ms maximum age; requests expire after 30 seconds. Identity, profile and dirty events fence
+old generations. Human samples do not imply a ready response or a promise to execute a spell. Passive talents
+can be present without spellbook entries. Healthy values, AI role flags and item level alone cannot authorize a pull;
+role, gear, performance, native admission and other hard checks still need their own proof.
+
+Actor owners publish atomic authority witnesses with their sampled identities/epochs. Identity/controller/spatial
+changes, pause/reset/destruction, native master changes and lifecycle/gear/spell/spec/map dirty hooks revoke old
+values. A new witness never revives old references. Cached and copied readiness reject an explicitly revoked witness.
+The group store publishes separate currency: dirty callbacks, changed roster/leader/session/permission facts and
+removal revoke old values, while an unchanged refresh preserves them. Changes without a native callback still need
+current-state validation by the production run controller.
+
+An aggregate write permit can hold up to 64 immutable witnesses, enough for 25 actors plus group/run policy.
+DB workers read only those atomic values before START, each statement and COMMIT. They retain no actor pointers.
+The controller must still bind exact current actor/group/access/freshness/lease proofs. Currency is not a native
+authority grant; compensation/cleanup writes need their own current run authority and observed native proof.
+
+## Run persistence
+
+The four-table migration and async prepared repository support reservation, renewal, intent, native ACK, release,
+restart adoption, consistent snapshot reads and retention. Generation/revision guards reject a conflicting roster
+atomically. Restart adoption requires expired ownership and native reconciliation; it preserves outcome, group
+binding and human control history. Stored rows grant no current authority. Retention keeps lease generations.
+Repository admission requires an async pool and prepared PvE statements. The migration is tested only on a fixture.
+
+Tagged transactions use the existing module database connection. A definite deadlock returns original diagnostics
+to the world callback instead of entering the core helper's internal replay loop. Ordinary transactions and native
+connection reconnect handling retain their behavior. Consumed batches and untagged clones cannot be submitted.
+
+The world-owned `PveWriteQueue` rebuilds immutable reserve/advance/renew/ACK/release/adopt requests with the same
+run/opID. It schedules at most three retries at 100/300/900 ms plus up to 20% positive jitter without a blocking sleep.
+One run occupies one of 64 slots. Native validators and atomic permits gate attempts and completions. Unknown commit
+or committed stale authority revokes the permit and retains quarantine until explicit reconciliation. The queue
+has no native invite, RDF, travel or encounter side effects; those controller paths remain in development.
+
+The world-owned run controller now holds RAM claims before asynchronous lease reads and enforces shared
+pool/run limits. It persists separate intents and native ACKs for group creation, raid conversion, each member join
+and each member configuration. Native role bits, subgroup capacity and the primary tank flag are observed. Unknown
+outcomes retain claims without replay; later assembly changes quarantine the run. Current actor/session/AI and
+group facts bind atomic permits. Runtime/config/world hooks exist; no production scheduler calls proposals yet.
+Autonomous PvE remains disabled by default. Full profile role/gear/performance/admission proof remains required.
+
+Admission checks native difficulty codes against party/raid size and current leader/group preferences.
+World roster currency includes both difficulty fields. These checks do not change preferences or reset instances;
+native difficulty selection and complete bind/admission proof remain separate requirements.
+
+Automatic LFG roles use the cached combat-engine flags. A tank or healer may also have auxiliary DPS flags;
+conflicting tank/healer flags remain unassigned. Primary role changes immediately revoke old actor authority and
+dirty readiness. Automatic actions refuse human-client sessions, and proposal/teleport request submission preserves
+native stun/root. Role replies run through the existing bounded world queue with actor session/AI/source authority,
+group GUID/roster revision, freshness and access checked at delivery. The native session handler owns role-check
+existence and phase. Handler delivery and packet submission do not establish native RDF admission or a role ACK;
+owned run/proposal/cohort fencing, phase observations and entry/reset handoffs remain required.
+
+LFG join requests use those same actor/group fences and the typed native session handler. Current automatic-join
+configuration, group leadership and native NONE state are checked at delivery. Dungeon demand is read on the world
+thread, alongside its producer. One random category is submitted alone; concrete party and raid-browser slots stay
+in separate batches. Native options/RBAC/cooldowns/admission remain authoritative. This legacy demand path still
+needs queued human demand; it is not the autonomous premade scheduler or a complete profile coverage check.
+
+A shared actor-claim registry excludes legacy automatic organizers before native groups exist. The controller
+claims its complete cohort before asynchronous lease reads. Unknown durable/native work and Stop retain claims;
+only exact run/boot/authority/revision release follows reconciliation. Short automatic-use scopes exclude admission
+during legacy maintenance, support same-thread nesting and reject concurrent use on another thread. They retain no
+native pointers and hold no registry mutex during native work. Random maintenance and automatic population/expiry/
+no-human logout preserve run claims. Legacy leave and teleport use fenced world operations and native handlers.
+Proposal replies also use fenced world delivery without early refresh/reset. Owned cohort ACK, phase/entry handoffs,
+scheduler/profile/role/gear/performance proof and full recovery/content acceptance remain required.
+
+The instance registry declares all16 Wrath dungeons and9 raids with174 typed native selectors. Paired native
+source hashes are checked during CMake configuration (Python3.10+ is required). Runtime observations check core and
+native script identity. Vault encounter states use public native save serialization; its GetData does not expose
+them. BossState, Data and SaveState selectors retain distinct semantics. Every profile remains Declared until its
+executable route, readiness, mechanics and completion adapters are implemented and verified.
+
+General group support now produces automatic MD/Tricks opener assignments after local context binding.
+It selects a current headless bot and the actual local enemy victim only when that player has an explicit tank
+assignment. Native cooldown/cast checks, stable GUID choice and existing task precedence apply. One family/tank
+assignment is retained for the pull, including uncertain effects across roster/control/plan changes. Formal native
+SessionOrigin determines actor kind and caster eligibility. Assignment and final execution reject human-client
+attachment before world-roster refresh. These assignments grant no pull, movement or human spell authority.
+Automatic incoming-Infest DG and healer-demand Mana Tide planners are wired. Their current verification limits
+are described below; complete encounter/family/utility schedules remain required.
+
+Native group assembly is exercised against an isolated CharacterDatabase for5,10and25actors. The adapter avoids
+calling the unique main-tank setter with apply=false on an unflagged peer, which would clear the actual primary.
+Unexpected foreign designation is rejected before mutation. Native SetLfgRoles changes RAM only; the native leader
+DB role0 and the module's durable planned role remain distinct. This fixture is not a full admission/lease cycle.
+
+## Current verification and remaining work
+
+Paused by the maintainer on 2026-12-23. See [the continuation](cooperative-pve-continuation.md) and
+[the exact validation summary](cooperative-pve-validation.json). This branch is an unfinished checkpoint.
+
+The paired native Debug foundation passes 451 cases. Selected 329 cases pass ASan/UBSan/LeakSanitizer with 47
+module/test units plus cleanup instrumented. The native ICC/DBC functional fixture passes 22 cases. All current
+C++ files match all three executed source snapshots. No cases were skipped; no sanitizer suppressions were used.
+Paired core archives remain uninstrumented. The earlier native 22-case sanitizer checkpoint with 19 module/test units
+plus cleanup passed before the latest human-control/final-admission change and remains historical. It was not
+rerun for that last change. This is not full-server sanitizer, boss-clear or measured gameplay acceptance.
+
+Native human casts outside AI scope retain priority over old bot reservations. Captured AI assignments retain
+their original authority after handoff/unbind. Final assigned admission requires the exact registered native source,
+token, generation, preparation and current native policy; strict initial/preview is separate. Prepared metadata is
+retained on bounded registration failure for exact cancellation. Four native/boundary cases verify human priority,
+explicit assigned-human rejection, actual delayed-cast rejection after unbind and missing-source final rejection.
+
+Independent pure source/ledger/mana 77-case and demand 28-case sanitizer checkpoints instrument pinned GTest source without
+native cache reuse. Their relevant policies are unchanged by the latest native observer guard. Historical
+repository 46-case and native group 3-case results remain formation/binding/preflight evidence, not execution of later changes.
+
+Assignment authority is separate from exact native receipts. Context replacement revokes old actuation while
+retaining prepared/spent capacity and negative unsent receipts. Exact-token observation cannot authorize a cast.
+Actor/session/control/spatial and native spell/aura cookies protect source ownership and replacement callbacks.
+Old cooldown/cancellation receipts cannot release a newer task. Missing actor identity cannot prove cancellation.
+
+Native Tide lifetime uses the actual13000ms duration and four real pulses. A separate native UnSummon after one
+pulse remains Partial. Both cases replace roster revision, retain exact source history and source-end receipts,
+then actually cast a different shaman and spend its own native cooldown. No missing pulse is credited as success.
+The earlier explicit spell-tick fixture remains distinct from full native Totem::Update lifetime. A separate human
+healer and human shaman verify final range/phase/mana immunity, actual recovered mana and active human Tide checks:
+the bot spends nothing while unnecessary/ineligible, then casts when eligibility returns. Native Infest/DG and
+targeted human-healer Innervate amount/tick proofs remain included. Supplied actor/role/grid facts are still used.
+
+Explicit single LFG roles or main-tank assignments differ from multi-role choices. Mana source end can re-arm
+Tide or Innervate demand without inventing mana attribution. Unknown/partial results without a known end remain
+distinct from definitely unstarted work. Actual capacity stress, actor/session/AI
+replacement, recreated-group spent claims and multiple live source generations still need implementation/review.
+
+All25 content profiles remain Declared and the autonomous organizer remains disabled. Complete53-family/13-utility
+support, role/gear/performance readiness, owned RDF, admission/travel/entry/recovery/release, routes and mechanics,
+and bot-only/mixed acceptance across16 dungeons and9 raids remain. The full accepted feature is incomplete. No core
+edits, new module, required client addon, merge, Release, liveSQL or deployment are included in this checkpoint.
+
+`PveRunRepositoryTest` requires the disposable `playerbots_pve_test` schema at `/pve-db/mysql.sock` and an explicit
+`PLAYERBOTS_PVE_TEST_DB`. Run it only with its isolated dated migrations. Missing fixtures skip these cases;
+a skipped test is not database acceptance. Schema and additive world bindings are tested for idempotence.
+Run `python3 scripts/generate_pve_profiles.py --check` to check the support catalog.
+
+Production run scheduling, complete native admission/bind authority, RDF/travel/recovery/release,
+remaining family/item/pet/utility/human observations, full role/gear/performance proof and all 16 dungeon/9 raid
+routes/mechanics remain in development. Full gameplay and performance acceptance remain separate gates.
+
+Data origin and preserved licences are listed in [CREDITS](../CREDITS.md).

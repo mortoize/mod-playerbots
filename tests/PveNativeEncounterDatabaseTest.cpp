@@ -1,0 +1,1355 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <thread>
+
+#include "AiObjectContext.h"
+#include "CellImpl.h"
+#include "CreatureAIFactory.h"
+#include "DBCfmt.h"
+#include "DatabaseEnv.h"
+#include "EncounterCastObserver.h"
+#include "GameGraveyard.h"
+#include "GameTime.h"
+#include "Group.h"
+#include "GroupMgr.h"
+#include "GroupRosterRuntime.h"
+#include "GroupRosterStore.h"
+#include "GroupSupportAi.h"
+#include "GroupSupportMgr.h"
+#include "InstanceSaveMgr.h"
+#include "InstanceScript.h"
+#include "LFG.h"
+#include "MapGrid.h"
+#include "MovementGenerator.h"
+#include "MySQLThreading.h"
+#include "ObjectAccessor.h"
+#include "ObjectMgr.h"
+#include "PlayerbotAI.h"
+#include "PlayerbotMgr.h"
+#include "PveContent.h"
+#include "PveNativeAdmission.h"
+#include "PveNativeBindings.h"
+#include "PveReadinessRuntime.h"
+#include "ScriptDefines/DatabaseScript.h"
+#include "ScriptDefines/PlayerScript.h"
+#include "ScriptMgr.h"
+#include "Spell.h"
+#include "SpellAuraEffects.h"
+#include "SpellAuras.h"
+#include "SpellHistory.h"
+#include "SpellMgr.h"
+#include "SpellScriptLoader.h"
+#include "SupportCapability.h"
+#include "SupportExecutionPolicy.h"
+#include "Totem.h"
+#include "TotemAI.h"
+
+// The core fixture imports testing::Action and testing::Optional. Keep it after the module declarations.
+#include "PlayerbotOwnedFixture.h"
+
+void AddSC_instance_icecrown_citadel();
+void AddSC_shaman_spell_scripts();
+void AddSC_druid_spell_scripts();
+void AddPlayerbotsPveCastObserverScripts();
+void AddPlayerbotsPveUnitObserverScript();
+
+using namespace PlayerbotPve;
+
+namespace
+{
+class NativeSupportSpellTick : public Unit
+{
+public:
+    static void Update(Unit& unit, std::uint32_t elapsed)
+    {
+        auto update = &NativeSupportSpellTick::_UpdateSpells;
+        (unit.*update)(elapsed);
+    }
+};
+
+class NativeSupportBindingStorage : public InstanceSaveMgr
+{
+public:
+    static bool Contains(ObjectGuid guid) { return playerBindStorage.contains(guid); }
+
+    static bool EraseEmpty(ObjectGuid guid)
+    {
+        auto found = playerBindStorage.find(guid);
+        if (found == playerBindStorage.end() || !found->second ||
+            std::any_of(std::begin(found->second->m), std::end(found->second->m),
+                        [](auto const& bindings) { return !bindings.empty(); }))
+            return false;
+        std::unique_ptr<BoundInstancesMapWrapper> owned(found->second);
+        playerBindStorage.erase(found);
+        return true;
+    }
+};
+
+class NativeSupportInstanceMap : public InstanceMap
+{
+public:
+    using InstanceMap::InstanceMap;
+
+    template <class T>
+    void InsertFixtureObject(T& object)
+    {
+        // Supply an empty object grid. Native aura selection still visits its registered units.
+        Cell cell(object.GetPositionX(), object.GetPositionY());
+        EnsureGridCreated(GridCoord(cell.GridX(), cell.GridY()));
+        _mapGridManager.GetGrid(cell.GridX(), cell.GridY())->SetObjectDataLoaded();
+        AddToGrid<T>(&object, cell);
+    }
+};
+
+class NativeSupportFixtureGroup : public Group
+{
+public:
+    explicit NativeSupportFixtureGroup(std::span<Player* const> players)
+    {
+        m_guid = ObjectGuid::Create<HighGuid::Group>(960100);
+        m_leaderGuid = players.front()->GetGUID();
+        for (auto* player : players)
+        {
+            MemberSlot member;
+            member.guid = player->GetGUID();
+            member.group = member.flags = 0;
+            member.roles = player == players.front() ? lfg::PLAYER_ROLE_TANK : lfg::PLAYER_ROLE_DAMAGE;
+            m_memberSlots.push_back(member);
+        }
+    }
+    void SetFixtureRaid(bool raid) { m_groupType = raid ? GROUPTYPE_RAID : GROUPTYPE_NORMAL; }
+};
+
+class NativeAdmissionHook : public PlayerScript
+{
+public:
+    NativeAdmissionHook() : PlayerScript("playerbots_native_admission_fixture", {PLAYERHOOK_CAN_ENTER_MAP}) {}
+    static inline bool Allowed = true;
+    static inline std::uint32_t Calls = 0;
+    static inline std::function<void()> OnEnter;
+
+    bool OnPlayerCanEnterMap(Player*, MapEntry const*, InstanceTemplate const*, MapDifficulty const*, bool) override
+    {
+        ++Calls;
+        if (OnEnter)
+        {
+            auto callback = std::move(OnEnter);
+            callback();
+        }
+        return Allowed;
+    }
+};
+
+class NativeEncounterCastHook : public AllSpellScript
+{
+public:
+    NativeEncounterCastHook()
+        : AllSpellScript(
+              "playerbots_native_encounter_cast_fixture",
+              {ALLSPELLHOOK_CAN_PREPARE, ALLSPELLHOOK_ON_PREPARE, ALLSPELLHOOK_ON_CAST, ALLSPELLHOOK_ON_CAST_CANCEL})
+    {
+    }
+
+    static inline EncounterCastSignals* Signals = nullptr;
+    static inline std::uint64_t Incarnation = 0;
+    static inline std::vector<std::string> TideCasts;
+
+    bool CanPrepare(Spell* spell, SpellCastTargets const*, AuraEffect const* source) override
+    {
+        CaptureTide(spell, source, "prepare");
+        return true;
+    }
+
+    void OnSpellPrepare(Spell* spell, Unit*, SpellInfo const*) override
+    {
+        Forward(spell, EnemyCastLifecycle::Prepared);
+    }
+    void OnSpellCast(Spell* spell, Unit*, SpellInfo const*, bool) override
+    {
+        CaptureTide(spell, nullptr, "execute");
+        Forward(spell, EnemyCastLifecycle::Executed);
+    }
+    void OnSpellCastCancel(Spell* spell, Unit*, SpellInfo const*, bool) override
+    {
+        Forward(spell, EnemyCastLifecycle::Cancelled);
+    }
+
+private:
+    static void CaptureTide(Spell* spell, AuraEffect const* source, char const* stage)
+    {
+        if (!spell || !spell->GetCaster() || TideCasts.size() >= 80)
+            return;
+        auto id = spell->GetSpellInfo()->Id;
+        if (id != 16190 && id != 16191 && id != 39610 && id != 39609)
+            return;
+        auto original = spell->GetOriginalCaster();
+        TideCasts.push_back(std::string(stage) + " spell=" + std::to_string(id) +
+                            " caster=" + std::to_string(spell->GetCaster()->GetGUID().GetRawValue()) +
+                            " original=" + std::to_string(original ? original->GetGUID().GetRawValue() : 0) +
+                            " aura=" + std::to_string(source ? source->GetId() : 0) +
+                            " auraCaster=" + std::to_string(source ? source->GetCasterGUID().GetRawValue() : 0) +
+                            " tick=" + std::to_string(source ? source->GetTickNumber() : 0) +
+                            " direct=" + std::to_string(spell->HasTriggeredCastFlag(TRIGGERED_CAST_DIRECTLY)) +
+                            " targets=" + std::to_string(spell->GetUniqueTargetInfo()->size()));
+    }
+
+    static void Forward(Spell* spell, EnemyCastLifecycle lifecycle)
+    {
+        if (Signals && Incarnation && spell && spell->GetCaster() && spell->GetCaster()->GetMapId() == 631)
+            ObserveEncounterCast(*spell->GetCaster()->GetMap(), *Signals, Incarnation, *spell, lifecycle,
+                                 MonotonicNow());
+    }
+};
+
+class PveNativeEncounterDatabaseTest : public PlayerbotOwnedFixture
+{
+public:
+    static void SetUpTestSuite()
+    {
+        auto* characters = std::getenv("PLAYERBOTS_NATIVE_GROUP_TEST_DB");
+        auto* world = std::getenv("PLAYERBOTS_NATIVE_ENCOUNTER_TEST_WORLD_DB");
+        auto* dbc = std::getenv("PLAYERBOTS_NATIVE_ENCOUNTER_TEST_DBC");
+        if (!characters || !world || !dbc)
+            return;
+        ASSERT_EQ(std::string_view(characters), ".;/pve-db/mysql.sock;root;;playerbots_native_characters_test");
+        ASSERT_EQ(std::string_view(world), ".;/pve-db/mysql.sock;root;;playerbots_native_world_test");
+        ASSERT_EQ(std::string_view(dbc), "/pve-dbc");
+        ASSERT_FALSE(CharacterDatabase.GetConnectionInfo());
+        ASSERT_FALSE(WorldDatabase.GetConnectionInfo());
+        MySQL::Library_Init();
+        CharacterDatabase.SetConnectionInfo(characters, 1, 1);
+        ASSERT_EQ(CharacterDatabase.Open(), 0u);
+        _charactersOpen = true;
+        ASSERT_TRUE(CharacterDatabase.PrepareStatements());
+        WorldDatabase.SetConnectionInfo(world, 1, 1);
+        ASSERT_EQ(WorldDatabase.Open(), 0u);
+        _worldOpen = true;
+        std::filesystem::path root(dbc);
+        auto load = [&](auto& store, char const* file)
+        {
+            auto path = (root / file).string();
+            return !store.GetNumRows() && store.Load(path.c_str());
+        };
+        ASSERT_TRUE(load(sMapStore, "Map.dbc"));
+        ASSERT_TRUE(load(sSpellStore, "Spell.dbc"));
+        ASSERT_TRUE(load(sSpellCastTimesStore, "SpellCastTimes.dbc"));
+        ASSERT_TRUE(load(sSpellCategoryStore, "SpellCategory.dbc"));
+        ASSERT_TRUE(load(sSpellDurationStore, "SpellDuration.dbc"));
+        ASSERT_TRUE(load(sSpellRadiusStore, "SpellRadius.dbc"));
+        ASSERT_TRUE(load(sSpellRangeStore, "SpellRange.dbc"));
+        ASSERT_TRUE(load(sSpellDifficultyStore, "SpellDifficulty.dbc"));
+        ASSERT_TRUE(load(sCreatureModelDataStore, "CreatureModelData.dbc"));
+        ASSERT_TRUE(load(sCreatureDisplayInfoStore, "CreatureDisplayInfo.dbc"));
+        ASSERT_TRUE(load(sTalentStore, "Talent.dbc"));
+        ASSERT_TRUE(load(sSummonPropertiesStore, "SummonProperties.dbc"));
+        ASSERT_TRUE(load(sChrRacesStore, "ChrRaces.dbc"));
+        ASSERT_TRUE(load(sCreatureTypeStore, "CreatureType.dbc"));
+        ASSERT_TRUE(load(sCreatureFamilyStore, "CreatureFamily.dbc"));
+        ASSERT_TRUE(load(sItemStore, "Item.dbc"));
+        ASSERT_TRUE(load(sTotemCategoryStore, "TotemCategory.dbc"));
+        ASSERT_TRUE(load(sFactionStore, "Faction.dbc"));
+        ASSERT_TRUE(load(sVehicleSeatStore, "VehicleSeat.dbc"));
+        ASSERT_TRUE(load(sAchievementStore, "Achievement.dbc"));
+        ASSERT_TRUE(load(sLockStore, "Lock.dbc"));
+        ASSERT_TRUE(load(sAreaTableStore, "AreaTable.dbc"));
+        ASSERT_TRUE(load(sFactionTemplateStore, "FactionTemplate.dbc"));
+        ASSERT_TRUE(sMapDifficultyMap.empty());
+        DBCStorage<MapDifficultyEntry> difficulties(MapDifficultyEntryfmt);
+        ASSERT_TRUE(difficulties.Load((root / "MapDifficulty.dbc").string().c_str()));
+        for (auto const* difficulty : difficulties)
+            sMapDifficultyMap.emplace(
+                MAKE_PAIR32(difficulty->MapId, difficulty->Difficulty),
+                MapDifficulty(difficulty->resetTime, difficulty->maxPlayers, difficulty->areaTriggerText[0] != '\0'));
+        GameTime::UpdateGameTimers();
+        // Initialize native hook vectors after the real map DBC is present; no synthetic map row is inserted.
+        TestMap::EnsureDBC();
+        ScriptRegistry<DatabaseScript>::InitEnabledHooksIfNeeded(DATABASEHOOK_END);
+        std::vector<std::uint32_t> ids(InfestVariants.begin(), InfestVariants.end());
+        ids.insert(ids.end(), {53527, 53530, 64205, 70940, 16190, 16191, 39610, 39609, 55441, 29166});
+        for (auto id : ids)
+        {
+            ASSERT_FALSE(sSpellMgr->GetSpellInfo(id));
+            auto const* row = sSpellStore.LookupEntry(id);
+            ASSERT_TRUE(row);
+            auto info = std::make_unique<SpellInfo>(row);
+            sSpellMgr->SetSpellInfoForTest(id, info.release());
+            _spells.push_back(id);
+        }
+        for (auto const* difficulty : sSpellDifficultyStore)
+            for (auto spell : difficulty->SpellID)
+                if (std::find(InfestVariants.begin(), InfestVariants.end(), spell) != InfestVariants.end())
+                    sSpellMgr->SetSpellDifficultyId(spell, difficulty->ID);
+        sGraveyard->LoadGraveyardFromDB();
+        ASSERT_TRUE(sGraveyard->GetGraveyard(1364));
+        ASSERT_TRUE(sGraveyard->GetGraveyard(1365));
+        sSpellMgr->LoadSpellInfoCorrections();
+        sSpellMgr->LoadSpellRanks();
+        sSpellMgr->LoadSpellSpecificAndAuraState();
+        sSpellMgr->LoadSpellInfoCustomAttributes();
+        sSpellMgr->LoadSpellProcs();
+        auto& names = sObjectMgr->GetScriptNames();
+        ASSERT_TRUE(names.empty());
+        names = {"", "instance_icecrown_citadel"};
+        sObjectMgr->LoadInstanceTemplate();
+        ASSERT_TRUE(sObjectMgr->GetInstanceTemplate(631));
+        AddSC_instance_icecrown_citadel();
+        ScriptRegistry<InstanceMapScript>::AddALScripts();
+        ASSERT_TRUE(ScriptRegistry<InstanceMapScript>::GetScriptById(sObjectMgr->GetScriptId(names.back())));
+        names.push_back("spell_dru_innervate");
+        names.push_back("spell_sha_mana_tide");
+        names.push_back("spell_sha_mana_tide_totem");
+        ASSERT_TRUE(std::is_sorted(names.begin(), names.end()));
+        ASSERT_NE(sObjectMgr->GetScriptId("spell_dru_innervate"), 0u);
+        ASSERT_NE(sObjectMgr->GetScriptId("spell_sha_mana_tide"), 0u);
+        ASSERT_NE(sObjectMgr->GetScriptId("spell_sha_mana_tide_totem"), 0u);
+        sObjectMgr->LoadSpellScriptNames();
+        AddSC_shaman_spell_scripts();
+        AddSC_druid_spell_scripts();
+        ScriptRegistry<SpellScriptLoader>::AddALScripts();
+        sObjectMgr->ValidateSpellScripts();
+        std::make_unique<NativeEncounterCastHook>().release();
+        std::make_unique<NativeAdmissionHook>().release();
+        _ready = true;
+    }
+
+    static void TearDownTestSuite()
+    {
+        NativeEncounterCastHook::Signals = nullptr;
+        NativeEncounterCastHook::Incarnation = 0;
+        for (auto id : _spells)
+        {
+            sSpellMgr->SetSpellInfoForTest(id, nullptr);
+            sSpellMgr->SetSpellDifficultyId(id, 0);
+        }
+        _spells.clear();
+        sMapDifficultyMap.clear();
+        if (_worldOpen)
+            WorldDatabase.Close();
+        if (_charactersOpen)
+            CharacterDatabase.Close();
+        _ready = _worldOpen = _charactersOpen = false;
+    }
+
+protected:
+    void SetUp() override
+    {
+        PlayerbotOwnedFixture::SetUp();
+        NativeAdmissionHook::Allowed = true;
+        NativeAdmissionHook::Calls = 0;
+        NativeAdmissionHook::OnEnter = {};
+        if (!_ready)
+            GTEST_SKIP() << "Requires the isolated native encounter database and read-only DBC fixture";
+    }
+
+    void CreateEncounter(std::uint8_t difficulty = 0)
+    {
+        ASSERT_FALSE(_map);
+        NativeEncounterCastHook::TideCasts.clear();
+        _base = std::make_unique<Map>(631, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(631, 960080 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        EXPECT_EQ(_map->GetScriptName(), "instance_icecrown_citadel");
+        _instance->SetBossState(12, NOT_STARTED);
+        ASSERT_TRUE(_instance->SetBossState(12, IN_PROGRESS));
+        _player = CreateTestPlayer(960080 + difficulty);
+        _player->RemoveFromWorld();
+        _player->ResetMap();
+        _player->SetMap(_map.get());
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        _player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        _player->SetLevel(80);
+        _player->SetMaxHealth(100000);
+        _player->SetHealth(100000);
+        _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        _player->AddToWorld();
+        _player->GetMapRef().link(_map.get(), _player);
+        ObjectAccessor::AddObject<Player>(_player);
+        _source = CreateTestCreature(960090 + difficulty, 36597, TEST_FACTION_HOSTILE_TO_ALL);
+        // The native test helper initializes the GUID entry, but leaves OBJECT_FIELD_ENTRY unset.
+        _source->SetEntry(36597);
+        _source->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+        _source->SetInWorld(false);
+        _source->ResetMap();
+        _source->SetTestMap(_map.get());
+        _source->SetInWorld(true);
+        _source->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        _source->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        _source->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+        _map->GetObjectsStore().Insert<Creature>(_source->GetGUID(), _source);
+        _instance->OnCreatureCreate(_source);
+        ASSERT_EQ(_instance->GetGuidData(12), _source->GetGUID());
+        ASSERT_TRUE(_source->GetCombatManager().SetInCombatWith(_player));
+        ASSERT_TRUE(_source->Attack(_player, true));
+        ++_incarnation;
+        _signals.SetContext({631, _map->GetInstanceId(), _incarnation});
+        NativeEncounterCastHook::Signals = &_signals;
+        NativeEncounterCastHook::Incarnation = _incarnation;
+    }
+
+    void ClearEncounter()
+    {
+        if (!_map)
+            return;
+        for (auto const& [guid, difficulty] : _boundMembers)
+            sInstanceSaveMgr->PlayerUnbindInstance(ObjectGuid(guid), 631, static_cast<Difficulty>(difficulty), true);
+        _boundMembers.clear();
+        for (auto guid : _ownedBindingStorage)
+            EXPECT_TRUE(NativeSupportBindingStorage::EraseEmpty(ObjectGuid(guid)));
+        _ownedBindingStorage.clear();
+        _signals.Clear();
+        PveReadinessStore::Instance().Clear();
+        GroupSupportMgr::Instance().DestroyMap(_map.get());
+        for (auto* player : _supportPlayers)
+        {
+            player->UnsummonAllTotems();
+            player->DestroyItemCount(5177, 1, true);
+        }
+        _map->RemoveAllObjectsInRemoveList();
+        for (auto* player : _supportPlayers)
+        {
+            player->InterruptNonMeleeSpells(true);
+            player->m_Events.KillAllEvents(true);
+            player->RemoveAllAuras();
+            player->GetCombatManager().EndAllCombat();
+            player->SetGroup(nullptr);
+        }
+        _supportAis.clear();
+        if (_admissionGroupRegistered)
+        {
+            sGroupMgr->RemoveGroup(_supportGroup.get());
+            _admissionGroupRegistered = false;
+        }
+        _supportGroup.reset();
+        GroupRosterStore::Instance().Clear();
+        NativeEncounterCastHook::Signals = nullptr;
+        NativeEncounterCastHook::Incarnation = 0;
+        for (auto* creature : {_source, _clone})
+            if (creature)
+            {
+                creature->InterruptNonMeleeSpells(true);
+                creature->m_Events.KillAllEvents(true);
+                creature->RemoveAllAuras();
+                creature->AttackStop();
+                creature->GetCombatManager().EndAllCombat();
+                if (creature->IsInGrid())
+                    creature->RemoveFromGrid();
+                _map->GetObjectsStore().Remove<Creature>(creature->GetGUID());
+                creature->SetInWorld(false);
+                creature->ResetMap();
+                creature->SetTestMap(GetTestMap());
+            }
+        auto players = _supportPlayers;
+        if (players.empty() && _player)
+            players.push_back(_player);
+        for (auto* player : players)
+        {
+            player->InterruptNonMeleeSpells(true);
+            player->m_Events.KillAllEvents(true);
+            player->RemoveAllAuras();
+            player->GetCombatManager().EndAllCombat();
+            if (player->IsInGrid())
+                player->RemoveFromGrid();
+            player->RemoveFromWorld();
+            player->GetMapRef().unlink();
+            player->ResetMap();
+            player->SetMap(GetTestMap());
+        }
+        _supportPlayers.clear();
+        _source = _clone = nullptr;
+        _player = nullptr;
+        _instance = nullptr;
+        _map.reset();
+        _base.reset();
+    }
+
+    void TearDown() override
+    {
+        NativeAdmissionHook::OnEnter = {};
+        ClearEncounter();
+        if (_supportConfigured)
+        {
+            sPlayerbotAIConfig.Enabled = _enabled;
+            sPlayerbotAIConfig.GroupSupportEnabled = _supportEnabled;
+            sPlayerbotAIConfig.MediumMana = _mediumMana;
+            sPlayerbotAIConfig.HighMana = _highMana;
+        }
+        PlayerbotOwnedFixture::TearDown();
+    }
+
+    void EnableSupport()
+    {
+        _enabled = sPlayerbotAIConfig.Enabled;
+        _supportEnabled = sPlayerbotAIConfig.GroupSupportEnabled;
+        _mediumMana = sPlayerbotAIConfig.MediumMana;
+        _highMana = sPlayerbotAIConfig.HighMana;
+        _supportConfigured = true;
+        sPlayerbotAIConfig.Enabled = sPlayerbotAIConfig.GroupSupportEnabled = true;
+        sPlayerbotAIConfig.MediumMana = 40;
+        sPlayerbotAIConfig.HighMana = 80;
+        if (!sMovementGeneratorRegistry->HasItem(IDLE_MOTION_TYPE))
+            std::make_unique<IdleMovementFactory>().release()->RegisterSelf();
+        AiObjectContext::BuildAllSharedContexts();
+        static bool registered = false;
+        if (!registered)
+        {
+            AddPlayerbotsPveCastObserverScripts();
+            AddPlayerbotsPveUnitObserverScript();
+            registered = true;
+        }
+    }
+
+    void CreateTideGroup(bool plan = true)
+    {
+        ASSERT_NO_FATAL_FAILURE(CreateEncounter());
+        EnableSupport();
+        if (!sCreatureAIRegistry->HasItem("TotemAI"))
+            std::make_unique<CreatureAIFactory<TotemAI>>("TotemAI").release()->RegisterSelf();
+        sObjectMgr->LoadCreatureModelInfo();
+        sObjectMgr->LoadCreatureClassLevelStats();
+        sObjectMgr->LoadCreatureTemplates();
+        sObjectMgr->LoadPlayerTotemModels();
+        sObjectMgr->LoadItemTemplates();
+        ASSERT_TRUE(sObjectMgr->GetItemTemplate(5177));
+        ASSERT_TRUE(sObjectMgr->GetCreatureTemplate(10467));
+        ASSERT_EQ(sObjectMgr->GetCreatureTemplate(10467)->spells[0], 16191u);
+        _supportPlayers.push_back(_player);
+        for (std::uint32_t index = 1; index < 5; ++index)
+        {
+            auto* player = CreateTestPlayer(960200 + index);
+            player->RemoveFromWorld();
+            player->ResetMap();
+            player->SetMap(_map.get());
+            player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            player->SetByteValue(UNIT_FIELD_BYTES_0, 0, RACE_DRAENEI);
+            player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_SHAMAN);
+            player->SetLevel(80);
+            player->SetMaxHealth(100000);
+            player->SetHealth(100000);
+            player->setPowerType(POWER_MANA);
+            player->SetMaxPower(POWER_MANA, 100000);
+            player->SetCreateMana(100000);
+            player->SetPower(POWER_MANA, index == 1 ? 10000 : 90000);
+            player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+            player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+            player->AddToWorld();
+            player->GetMapRef().link(_map.get(), player);
+            ObjectAccessor::AddObject<Player>(player);
+            _supportPlayers.push_back(player);
+            sPlayerbotsMgr.AddPlayerbotData(player, true);
+            _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(player));
+            ASSERT_TRUE(_supportAis.back());
+            ASSERT_TRUE(player->GetCombatManager().SetInCombatWith(_source));
+            ASSERT_TRUE(player->addSpell(16190, SPEC_MASK_ALL, true));
+            ASSERT_TRUE(player->StoreNewItemInBestSlots(5177, 1));
+            ASSERT_TRUE(player->HasItemTotemCategory(5));
+        }
+        _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
+        _supportGroup->SetLfgRoles(_supportPlayers[1]->GetGUID(), lfg::PLAYER_ROLE_HEALER);
+        for (auto* player : _supportPlayers)
+        {
+            player->SetGroup(_supportGroup.get(), 0);
+            _map->InsertFixtureObject<Player>(*player);
+        }
+        _map->InsertFixtureObject<Creature>(*_source);
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        if (plan)
+            GroupSupportMgr::Instance().UpdateMap(_map.get());
+    }
+
+    void CheckNativeTideRotation(bool interrupt)
+    {
+        ASSERT_NO_FATAL_FAILURE(CreateTideGroup());
+        auto ledger = _supportAis.front()->GetSupportState().Reservations();
+        ASSERT_TRUE(ledger);
+        auto tasks = ledger->Snapshot();
+        ASSERT_EQ(tasks.size(), 1u);
+        auto token = tasks.front().Token;
+        auto actor = std::find_if(_supportAis.begin(), _supportAis.end(), [&](auto const& ai)
+                                  { return ai->GetBot()->GetGUID().GetRawValue() == token.Actor.Guid; });
+        ASSERT_NE(actor, _supportAis.end());
+        auto& ai = **actor;
+        auto due = ai.GetSupportState().DueIntent();
+        ASSERT_TRUE(due);
+        {
+            SupportExecutionScope scope(ai.GetSupportState(), due);
+            AssignedSupportCastAction cast(&ai);
+            ASSERT_TRUE(cast.Execute(Event{}));
+        }
+        auto summon = ai.GetBot()->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER];
+        auto* totem = ObjectAccessor::GetCreature(*ai.GetBot(), summon);
+        ASSERT_TRUE(totem);
+        auto const* task = ledger->FindObservation(token);
+        ASSERT_TRUE(task);
+        ASSERT_EQ(task->NativeSourceGuid, summon.GetRawValue());
+        auto firstWindowEnd = task->EffectWindow.End;
+        auto healerMana = _supportPlayers[1]->GetPower(POWER_MANA);
+        auto began = std::chrono::steady_clock::now();
+        auto previous = began;
+        bool changed = false;
+        bool interrupted = false;
+        while (MonotonicNow() <= firstWindowEnd + 500)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            auto now = std::chrono::steady_clock::now();
+            auto elapsed = static_cast<std::uint32_t>(
+                std::chrono::duration_cast<std::chrono::milliseconds>(now - previous).count());
+            previous = now;
+            if (ai.GetBot()->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER] == summon)
+                totem->Update(elapsed);
+            for (auto* player : _supportPlayers)
+            {
+                player->m_Events.Update(elapsed);
+                NativeSupportSpellTick::Update(*player, elapsed);
+            }
+            task = ledger->FindObservation(token);
+            ASSERT_TRUE(task);
+            if (interrupt && !interrupted && !task->Effects.empty() && !task->Effects.front().Pulses.empty())
+            {
+                totem->ToTotem()->UnSummon();
+                interrupted = true;
+            }
+            if (!changed && now - began >= std::chrono::milliseconds(500))
+            {
+                _supportGroup->SetLfgRoles(_supportPlayers[2]->GetGUID(), lfg::PLAYER_ROLE_NONE);
+                changed = true;
+            }
+            ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+            GroupSupportMgr::Instance().UpdateMap(_map.get());
+        }
+        EXPECT_TRUE(changed);
+        EXPECT_EQ(interrupted, interrupt);
+        EXPECT_FALSE(ledger->Find(token));
+        task = ledger->FindObservation(token);
+        ASSERT_TRUE(task);
+        EXPECT_TRUE(task->AssignmentRevoked);
+        EXPECT_FALSE(ledger->CheckIntent(*due, token.Actor, token.ActorControlEpoch, MonotonicNow()).Allowed);
+        EXPECT_GT(task->NativeSourceEndedAt, task->CastAt);
+        EXPECT_TRUE(ai.GetBot()->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].IsEmpty());
+        EXPECT_FALSE(totem->HasAura(16191));
+        EXPECT_GT(_supportPlayers[1]->GetPower(POWER_MANA), healerMana);
+        ASSERT_FALSE(task->Effects.empty());
+        auto expectedPulses = interrupt ? 1u : 4u;
+        EXPECT_TRUE(std::all_of(task->Effects.begin(), task->Effects.end(),
+                                [&](auto const& effect) { return effect.Pulses.size() == expectedPulses; }));
+        EXPECT_EQ(task->Outcome, interrupt ? TaskOutcome::Partial : TaskOutcome::Success);
+        EXPECT_EQ(task->HasExactCoverage(MonotonicNow()), !interrupt);
+        RecordProperty("native_tide_root_duration_ms", sSpellMgr->GetSpellInfo(16190)->GetDuration());
+        RecordProperty("native_tide_observed_pulses", static_cast<int>(task->Effects.front().Pulses.size()));
+        EXPECT_GT(ai.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(16190)), 0u);
+        auto rotated = ledger->Snapshot();
+        ASSERT_EQ(rotated.size(), 2u);
+        auto nextTask =
+            std::find_if(rotated.begin(), rotated.end(), [&](auto const& value) { return value.Token != token; });
+        ASSERT_NE(nextTask, rotated.end());
+        EXPECT_EQ(nextTask->Family, AbilityFamily::ManaTide);
+        EXPECT_NE(nextTask->Token.Actor.Guid, token.Actor.Guid);
+        auto nextActor =
+            std::find_if(_supportAis.begin(), _supportAis.end(), [&](auto const& value)
+                         { return value->GetBot()->GetGUID().GetRawValue() == nextTask->Token.Actor.Guid; });
+        ASSERT_NE(nextActor, _supportAis.end());
+        auto& nextAi = **nextActor;
+        auto nextDue = nextAi.GetSupportState().DueIntent();
+        ASSERT_TRUE(nextDue);
+        {
+            SupportExecutionScope scope(nextAi.GetSupportState(), nextDue);
+            AssignedSupportCastAction cast(&nextAi);
+            ASSERT_TRUE(cast.Execute(Event{}));
+        }
+        auto secondSummon = nextAi.GetBot()->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER];
+        EXPECT_NE(secondSummon, summon);
+        auto* secondTotem = ObjectAccessor::GetCreature(*nextAi.GetBot(), secondSummon);
+        ASSERT_TRUE(secondTotem);
+        EXPECT_EQ(secondTotem->GetOwnerGUID(), nextAi.GetBot()->GetGUID());
+        EXPECT_TRUE(secondTotem->HasAura(16191));
+        EXPECT_GT(nextAi.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(16190)), 0u);
+        EXPECT_EQ(ledger->Snapshot().size(), 2u);
+    }
+
+    std::vector<std::uint64_t> BindingMembers() const
+    {
+        std::vector<std::uint64_t> members;
+        for (auto* player : _supportPlayers)
+            members.push_back(player->GetGUID().GetRawValue());
+        return members;
+    }
+
+    void PrepareAdmissionGroup(bool raid = true)
+    {
+        ASSERT_NO_FATAL_FAILURE(CreateTideGroup());
+        _source->AttackStop();
+        _source->GetCombatManager().EndAllCombat();
+        for (auto* player : _supportPlayers)
+        {
+            player->GetCombatManager().EndAllCombat();
+            player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+            player->SetRaidDifficulty(RAID_DIFFICULTY_10MAN_NORMAL);
+            player->RemoveFromGrid();
+            player->RemoveFromWorld();
+            player->GetMapRef().unlink();
+            player->ResetMap();
+            player->SetMap(GetTestMap());
+            player->AddToWorld();
+            player->GetMapRef().link(GetTestMap(), player);
+        }
+        _supportGroup->SetFixtureRaid(raid);
+        ASSERT_FALSE(sGroupMgr->GetGroupByGUID(_supportGroup->GetGUID().GetCounter()));
+        sGroupMgr->AddGroup(_supportGroup.get());
+        _admissionGroupRegistered = true;
+    }
+
+    bool _admissionGroupRegistered = false;
+
+    void BindFixtureMember(std::size_t member, std::uint32_t instance, bool permanent,
+                           Difficulty difficulty = RAID_DIFFICULTY_10MAN_NORMAL)
+    {
+        ASSERT_LT(member, _supportPlayers.size());
+        auto* save = sInstanceSaveMgr->AddInstanceSave(631, instance, difficulty);
+        ASSERT_TRUE(save);
+        auto const* nativeDifficulty = GetMapDifficultyData(631, difficulty);
+        ASSERT_TRUE(nativeDifficulty);
+        ASSERT_GT(nativeDifficulty->resetTime, 0u);
+        save->SetResetTime(GameTime::GetGameTime().count() + nativeDifficulty->resetTime);
+        auto* player = _supportPlayers[member];
+        if (!NativeSupportBindingStorage::Contains(player->GetGUID()))
+            _ownedBindingStorage.push_back(player->GetGUID().GetRawValue());
+        sInstanceSaveMgr->PlayerCreateBoundInstancesMaps(player->GetGUID());
+        ASSERT_TRUE(sInstanceSaveMgr->PlayerBindToInstance(player->GetGUID(), save, permanent, player));
+        _boundMembers.emplace_back(player->GetGUID().GetRawValue(), static_cast<std::uint8_t>(save->GetDifficulty()));
+    }
+
+    static constexpr std::array<std::uint32_t, 4> InfestVariants{70541, 73779, 73780, 73781};
+    static inline bool _charactersOpen = false;
+    static inline bool _worldOpen = false;
+    static inline bool _ready = false;
+    static inline std::vector<std::uint32_t> _spells;
+    std::uint64_t _incarnation = 0;
+    EncounterCastSignals _signals;
+    std::unique_ptr<Map> _base;
+    std::unique_ptr<NativeSupportInstanceMap> _map;
+    InstanceScript* _instance = nullptr;
+    TestPlayer* _player = nullptr;
+    TestCreature* _source = nullptr;
+    TestCreature* _clone = nullptr;
+    bool _supportConfigured = false;
+    bool _enabled = false;
+    bool _supportEnabled = false;
+    std::uint32_t _mediumMana = 0;
+    std::uint32_t _highMana = 0;
+    std::vector<std::pair<std::uint64_t, std::uint8_t>> _boundMembers;
+    std::vector<std::uint64_t> _ownedBindingStorage;
+    std::vector<Player*> _supportPlayers;
+    std::vector<std::unique_ptr<PlayerbotAI>> _supportAis;
+    std::unique_ptr<NativeSupportFixtureGroup> _supportGroup;
+};
+
+TEST_F(PveNativeEncounterDatabaseTest, ActualNativeIccScriptPublishesTypedEncounterStateWithoutClearAuthority)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateEncounter());
+    auto content = CapturePveContent(*_instance);
+    ASSERT_TRUE(content);
+    EXPECT_EQ(content->ProfileId, 631u);
+    EXPECT_GT(content->Values.size(), 12u);
+    EXPECT_EQ(_instance->GetBossState(12), IN_PROGRESS);
+    EXPECT_FALSE(IsPveProfileReady(content->ProfileId, content->ProfileVersion, true, 0));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, RealNativeInfestPreparationUsesAllFourDifficultyVariants)
+{
+    for (std::uint8_t difficulty = 0; difficulty < InfestVariants.size(); ++difficulty)
+    {
+        ASSERT_NO_FATAL_FAILURE(CreateEncounter(difficulty));
+        ASSERT_EQ(_source->CastSpell(_source, 70541, false), SPELL_CAST_OK);
+        auto observations = _signals.Snapshot(MonotonicNow());
+        ASSERT_EQ(observations.size(), 1u);
+        EXPECT_EQ(observations.front().CanonicalSpell, 70541u);
+        EXPECT_EQ(observations.front().NativeSpell, InfestVariants[difficulty]);
+        EXPECT_EQ(observations.front().Trigger.SourceGuid, _source->GetGUID().GetRawValue());
+        EXPECT_EQ(observations.front().ImpactAt - observations.front().PreparedAt, 2000u);
+        auto witness = observations.front().Trigger;
+        ClearEncounter();
+        EXPECT_FALSE(witness.IsCurrent());
+    }
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeCancellationAndEncounterResetRevokeTheirExactSource)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateEncounter());
+    ASSERT_EQ(_source->CastSpell(_source, 70541, false), SPELL_CAST_OK);
+    auto first = _signals.Snapshot(MonotonicNow());
+    ASSERT_EQ(first.size(), 1u);
+    _source->InterruptNonMeleeSpells(true);
+    EXPECT_FALSE(first.front().Trigger.IsCurrent());
+    EXPECT_TRUE(_signals.Snapshot(MonotonicNow()).empty());
+    ASSERT_EQ(_source->CastSpell(_source, 70541, false), SPELL_CAST_OK);
+    auto next = _signals.Snapshot(MonotonicNow());
+    ASSERT_EQ(next.size(), 1u);
+    EXPECT_NE(next.front().Trigger.Occurrence, first.front().Trigger.Occurrence);
+    ASSERT_TRUE(_instance->SetBossState(12, NOT_STARTED));
+    RefreshEncounterCasts(*_map, _signals, MonotonicNow());
+    EXPECT_FALSE(next.front().Trigger.IsCurrent());
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, AnIdenticalCreatureEntryWithoutTheNativeInstanceGuidCannotCreateAnIncomingSignal)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateEncounter());
+    _clone = CreateTestCreature(960099, 36597, TEST_FACTION_HOSTILE_TO_ALL);
+    _clone->SetEntry(36597);
+    _clone->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+    _clone->SetInWorld(false);
+    _clone->ResetMap();
+    _clone->SetTestMap(_map.get());
+    _clone->SetInWorld(true);
+    _clone->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+    _map->GetObjectsStore().Insert<Creature>(_clone->GetGUID(), _clone);
+    ASSERT_TRUE(_clone->GetCombatManager().SetInCombatWith(_player));
+    ASSERT_TRUE(_clone->Attack(_player, true));
+    ASSERT_NE(_instance->GetGuidData(12), _clone->GetGUID());
+    ASSERT_EQ(_clone->CastSpell(_clone, 70541, false), SPELL_CAST_OK);
+    EXPECT_TRUE(_signals.Snapshot(MonotonicNow()).empty());
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, ActualNativeExecutionRetainsTheEffectObservationWindowUntilEncounterReset)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateEncounter());
+    ASSERT_EQ(_source->CastSpell(_source, 70541, false), SPELL_CAST_OK);
+    auto first = _signals.Snapshot(MonotonicNow());
+    ASSERT_EQ(first.size(), 1u);
+    auto previous = std::chrono::steady_clock::now();
+    auto deadline = previous + std::chrono::seconds(3);
+    while (_source->GetCurrentSpell(CURRENT_GENERIC_SPELL) && std::chrono::steady_clock::now() < deadline)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        auto now = std::chrono::steady_clock::now();
+        auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - previous).count();
+        _source->m_Events.Update(static_cast<std::uint32_t>(elapsed));
+        previous = now;
+    }
+    auto executed = _signals.Snapshot(MonotonicNow());
+    ASSERT_EQ(executed.size(), 1u);
+    EXPECT_TRUE(executed.front().Executed);
+    EXPECT_TRUE(first.front().Trigger.IsCurrent());
+    ASSERT_TRUE(_instance->SetBossState(12, NOT_STARTED));
+    RefreshEncounterCasts(*_map, _signals, MonotonicNow());
+    EXPECT_FALSE(first.front().Trigger.IsCurrent());
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeInfestQueuesAndExecutesDivineGuardianWithOwnedRedirectCleanup)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateEncounter());
+    EnableSupport();
+    _supportPlayers.push_back(_player);
+    for (std::uint32_t index = 1; index < 5; ++index)
+    {
+        auto* player = CreateTestPlayer(960100 + index);
+        player->RemoveFromWorld();
+        player->ResetMap();
+        player->SetMap(_map.get());
+        player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PALADIN);
+        player->SetLevel(80);
+        player->SetMaxHealth(100000);
+        player->SetHealth(100000);
+        player->setPowerType(POWER_MANA);
+        player->SetMaxPower(POWER_MANA, 100000);
+        player->SetPower(POWER_MANA, 100000);
+        player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+        player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        player->AddToWorld();
+        player->GetMapRef().link(_map.get(), player);
+        ObjectAccessor::AddObject<Player>(player);
+        _supportPlayers.push_back(player);
+        sPlayerbotsMgr.AddPlayerbotData(player, true);
+        _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(player));
+        ASSERT_TRUE(_supportAis.back());
+        ASSERT_TRUE(player->GetCombatManager().SetInCombatWith(_source));
+        ASSERT_TRUE(player->addSpell(64205, SPEC_MASK_ALL, true));
+        auto talent =
+            std::make_unique<PlayerTalent>(PlayerTalent{PLAYERSPELL_NEW, player->GetActiveSpecMask(), 0, false});
+        auto& talents = const_cast<PlayerTalentMap&>(player->GetTalentMap());
+        ASSERT_FALSE(talents.count(53530));
+        talents.emplace(53530, talent.release());
+    }
+    _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
+    for (auto* player : _supportPlayers)
+    {
+        player->SetGroup(_supportGroup.get(), 0);
+        _map->InsertFixtureObject<Player>(*player);
+    }
+    _map->InsertFixtureObject<Creature>(*_source);
+    ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+    auto roster = GroupRosterStore::Instance().Snapshot(_supportGroup->GetGUID().GetRawValue(), MonotonicNow());
+    ASSERT_TRUE(roster);
+    ASSERT_EQ(roster->Members.front().Kind, RosterMemberKind::Human);
+    for (auto const& member : roster->Members)
+        ASSERT_NE(member.Kind, RosterMemberKind::Unknown);
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    for (auto const& ai : _supportAis)
+    {
+        ASSERT_EQ(ai->GetBot()->CastSpell(ai->GetBot(), 53530, true), SPELL_CAST_OK);
+        ASSERT_TRUE(ai->GetBot()->HasAura(53530));
+        ASSERT_EQ(KnownSupportSpell(*ai->GetBot(), AbilityFamily::DivineGuardian), 64205u);
+        ASSERT_TRUE(_source->IsValidAttackTarget(ai->GetBot()));
+        ASSERT_TRUE(ai->GetBot()->IsInCombatWith(_source));
+        ASSERT_FALSE(ai->GetSupportState().IsPaused());
+        ASSERT_TRUE(ai->CanCastSpell(64205, ai->GetBot()));
+    }
+    ASSERT_EQ(_source->CastSpell(_source, 70541, false), SPELL_CAST_OK);
+    std::this_thread::sleep_for(std::chrono::milliseconds(260));
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    auto ledger = _supportAis.front()->GetSupportState().Reservations();
+    ASSERT_TRUE(ledger);
+    auto tasks = ledger->Snapshot();
+    ASSERT_EQ(tasks.size(), 1u);
+    auto token = tasks.front().Token;
+    EXPECT_TRUE(GroupSupportMgr::Instance().IsTriggerCurrent(_map.get(), tasks.front().Trigger));
+    auto stripped = tasks.front().Trigger;
+    stripped.SourceExecutedAt.reset();
+    EXPECT_FALSE(GroupSupportMgr::Instance().IsTriggerCurrent(_map.get(), stripped));
+    ASSERT_EQ(tasks.front().Family, AbilityFamily::DivineGuardian);
+    EXPECT_EQ(tasks.front().Recipients.size(), 5u);
+    auto actor = std::find_if(_supportAis.begin(), _supportAis.end(), [&](auto const& ai)
+                              { return ai->GetBot()->GetGUID().GetRawValue() == token.Actor.Guid; });
+    ASSERT_NE(actor, _supportAis.end());
+    auto& ai = **actor;
+    auto due = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(due);
+    {
+        SupportExecutionScope scope(ai.GetSupportState(), due);
+        AssignedSupportCastAction cast(&ai);
+        ASSERT_TRUE(cast.Execute(Event{}));
+    }
+    auto const* task = ledger->Find(token);
+    ASSERT_TRUE(task);
+    EXPECT_NE(task->CastIncarnation, 0u);
+    EXPECT_TRUE(task->ObservedEvidence & EVIDENCE_REDIRECT_CANCELLED);
+    EXPECT_FALSE(ai.GetBot()->HasAura(64205));
+    for (auto* recipient : _supportPlayers)
+        EXPECT_TRUE(recipient->HasAura(70940, ai.GetBot()->GetGUID()));
+    EXPECT_GT(ai.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(64205)), 0u);
+    ASSERT_TRUE(task->Trigger.SourceExecutedAt);
+    EXPECT_EQ(task->Trigger.SourceExecutedAt->load(), 0u);
+    EXPECT_EQ(task->Outcome, TaskOutcome::Pending);
+    auto previous = std::chrono::steady_clock::now();
+    auto deadline = previous + std::chrono::seconds(4);
+    while (std::chrono::steady_clock::now() < deadline)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        auto now = std::chrono::steady_clock::now();
+        auto elapsed =
+            static_cast<std::uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(now - previous).count());
+        previous = now;
+        _source->m_Events.Update(elapsed);
+        NativeSupportSpellTick::Update(*_source, elapsed);
+        for (auto* player : _supportPlayers)
+        {
+            player->m_Events.Update(elapsed);
+            NativeSupportSpellTick::Update(*player, elapsed);
+        }
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        GroupSupportMgr::Instance().UpdateMap(_map.get());
+        task = ledger->Find(token);
+        ASSERT_TRUE(task);
+        if (task->Outcome == TaskOutcome::Success)
+            break;
+    }
+    EXPECT_GT(task->Trigger.SourceExecutedAt->load(), task->CastAt);
+    EXPECT_EQ(task->Outcome, TaskOutcome::Success);
+    EXPECT_TRUE(task->HasExactCoverage(MonotonicNow()));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, DemandTideUsesAnActualNativeSummonAndAllFourNativePulses)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup());
+    auto ledger = _supportAis.front()->GetSupportState().Reservations();
+    ASSERT_TRUE(ledger);
+    auto tasks = ledger->Snapshot();
+    ASSERT_EQ(tasks.size(), 1u);
+    ASSERT_EQ(tasks.front().Family, AbilityFamily::ManaTide);
+    auto token = tasks.front().Token;
+    auto actor = std::find_if(_supportAis.begin(), _supportAis.end(), [&](auto const& ai)
+                              { return ai->GetBot()->GetGUID().GetRawValue() == token.Actor.Guid; });
+    ASSERT_NE(actor, _supportAis.end());
+    auto& ai = **actor;
+    ASSERT_EQ(KnownSupportSpell(*ai.GetBot(), AbilityFamily::ManaTide), 16190u);
+    auto due = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(due);
+    {
+        SupportExecutionScope scope(ai.GetSupportState(), due);
+        AssignedSupportCastAction cast(&ai);
+        ASSERT_TRUE(cast.Execute(Event{}));
+    }
+    auto summon = ai.GetBot()->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER];
+    ASSERT_FALSE(summon.IsEmpty());
+    auto* totem = ObjectAccessor::GetCreature(*ai.GetBot(), summon);
+    ASSERT_TRUE(totem);
+    ASSERT_TRUE(totem->IsTotem());
+    EXPECT_EQ(totem->GetEntry(), 10467u);
+    EXPECT_EQ(totem->GetOwnerGUID(), ai.GetBot()->GetGUID());
+    EXPECT_EQ(totem->GetUInt32Value(UNIT_CREATED_BY_SPELL), 16190u);
+    ASSERT_TRUE(totem->HasAura(16191));
+    EXPECT_EQ(totem->GetAura(16191)->GetCasterGUID(), totem->GetGUID());
+    auto* task = ledger->Find(token);
+    ASSERT_TRUE(task);
+    ASSERT_NE(task->CastIncarnation, 0u);
+    EXPECT_TRUE(task->ObservedEvidence & EVIDENCE_SUMMON);
+    EXPECT_NE(task->Outcome, TaskOutcome::Success);
+    auto healerMana = _supportPlayers[1]->GetPower(POWER_MANA);
+    auto previous = std::chrono::steady_clock::now();
+    auto deadline = previous + std::chrono::seconds(13);
+    while (std::chrono::steady_clock::now() < deadline)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        auto now = std::chrono::steady_clock::now();
+        auto elapsed =
+            static_cast<std::uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(now - previous).count());
+        previous = now;
+        totem->m_Events.Update(elapsed);
+        NativeSupportSpellTick::Update(*totem, elapsed);
+        for (auto* player : _supportPlayers)
+        {
+            player->m_Events.Update(elapsed);
+            NativeSupportSpellTick::Update(*player, elapsed);
+        }
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        GroupSupportMgr::Instance().UpdateMap(_map.get());
+        task = ledger->Find(token);
+        ASSERT_TRUE(task);
+        if (task->Outcome == TaskOutcome::Success)
+            break;
+    }
+    std::string trace;
+    for (auto const& cast : NativeEncounterCastHook::TideCasts)
+        trace += cast + '\n';
+    SCOPED_TRACE(trace);
+    EXPECT_EQ(task->Outcome, TaskOutcome::Success);
+    EXPECT_TRUE(task->HasExactCoverage(MonotonicNow()));
+    EXPECT_EQ(task->Effects.size(), task->Recipients.size());
+    EXPECT_GT(_supportPlayers[1]->GetPower(POWER_MANA), healerMana);
+    EXPECT_TRUE(std::all_of(task->Effects.begin(), task->Effects.end(),
+                            [](auto const& effect) { return effect.Pulses.size() >= 4; }));
+    EXPECT_GT(ai.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(16190)), 0u);
+    EXPECT_EQ(ledger->Snapshot().size(), 1u);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, RealTotemLifetimeAndRosterRefreshAllowASecondShamanWithoutInventedCoverage)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckNativeTideRotation(false));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, AnActuallyInterruptedTotemRotatesWithoutCreditingItsMissingThreePulses)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckNativeTideRotation(true));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, FinalNativeTideCastWaitsForItsRequiredHealerWithoutSpendingTheCooldown)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+    _supportPlayers[1]->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    auto* humanShaman = _supportPlayers[2];
+    humanShaman->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    auto ledger = _supportAis.front()->GetSupportState().Reservations();
+    ASSERT_TRUE(ledger);
+    auto tasks = ledger->Snapshot();
+    ASSERT_EQ(tasks.size(), 1u);
+    auto actor = std::find_if(_supportAis.begin(), _supportAis.end(), [&](auto const& ai)
+                              { return ai->GetBot()->GetGUID().GetRawValue() == tasks.front().Token.Actor.Guid; });
+    ASSERT_NE(actor, _supportAis.end());
+    auto& ai = **actor;
+    auto due = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(due);
+    auto* healer = _supportPlayers[1];
+    auto* caster = ai.GetBot();
+    SupportExecutionScope scope(ai.GetSupportState(), due);
+    AssignedSupportCastAction cast(&ai);
+    healer->Relocate(100.0f, 0.0f, 0.0f);
+    EXPECT_FALSE(cast.Execute(Event{}));
+    healer->Relocate(0.0f, 0.0f, 0.0f);
+    auto phase = healer->GetPhaseMask();
+    healer->SetPhaseMask(2, false);
+    EXPECT_FALSE(cast.Execute(Event{}));
+    healer->SetPhaseMask(phase, false);
+    healer->ApplySpellImmune(62692, IMMUNITY_EFFECT, SPELL_EFFECT_ENERGIZE, true);
+    EXPECT_FALSE(cast.Execute(Event{}));
+    healer->ApplySpellImmune(62692, IMMUNITY_EFFECT, SPELL_EFFECT_ENERGIZE, false);
+    healer->SetPower(POWER_MANA, healer->GetMaxPower(POWER_MANA));
+    EXPECT_FALSE(cast.Execute(Event{}));
+    healer->SetPower(POWER_MANA, 10000);
+    EXPECT_EQ(caster->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(16190)), 0u);
+    EXPECT_TRUE(caster->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].IsEmpty());
+    EXPECT_EQ(ledger->Find(tasks.front().Token)->CastIncarnation, 0u);
+    ASSERT_EQ(humanShaman->CastSpell(humanShaman, 16190, false), SPELL_CAST_OK);
+    auto humanSummon = humanShaman->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER];
+    auto* humanTotem = ObjectAccessor::GetCreature(*humanShaman, humanSummon);
+    ASSERT_TRUE(humanTotem);
+    ASSERT_TRUE(humanTotem->HasAura(16191));
+    EXPECT_FALSE(cast.Execute(Event{}));
+    EXPECT_EQ(caster->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(16190)), 0u);
+    EXPECT_TRUE(caster->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].IsEmpty());
+    humanShaman->UnsummonAllTotems();
+    ASSERT_TRUE(cast.Execute(Event{}));
+    EXPECT_GT(caster->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(16190)), 0u);
+    EXPECT_FALSE(caster->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].IsEmpty());
+    EXPECT_NE(ledger->Find(tasks.front().Token)->CastIncarnation, 0u);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, AutomaticInnervateTargetsTheAssignedHumanHealerAndUsesActualNativeMana)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+    for (auto const& ai : _supportAis)
+        ai->GetBot()->removeSpell(16190, SPEC_MASK_ALL, false);
+
+    auto* caster = _supportPlayers.front();
+    auto* target = _supportPlayers[1];
+    caster->SetByteValue(UNIT_FIELD_BYTES_0, 0, RACE_TAUREN);
+    caster->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_DRUID);
+    caster->setPowerType(POWER_MANA);
+    caster->SetMaxPower(POWER_MANA, 100000);
+    caster->SetCreateMana(100000);
+    caster->SetPower(POWER_MANA, 100000);
+    caster->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+    caster->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+    target->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    sPlayerbotsMgr.AddPlayerbotData(caster, true);
+    _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(caster));
+    ASSERT_TRUE(_supportAis.back());
+    auto& ai = *_supportAis.back();
+    ASSERT_TRUE(caster->addSpell(29166, SPEC_MASK_ALL, true));
+    ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    auto ledger = ai.GetSupportState().Reservations();
+    ASSERT_TRUE(ledger);
+    auto tasks = ledger->Snapshot();
+    ASSERT_EQ(tasks.size(), 1u);
+    EXPECT_EQ(tasks.front().Family, AbilityFamily::Innervate);
+    EXPECT_EQ(tasks.front().TargetGuid, target->GetGUID().GetRawValue());
+    EXPECT_EQ(tasks.front().Token.Actor.Guid, caster->GetGUID().GetRawValue());
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_supportAis[1], 29166, target));
+    auto due = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(due);
+    auto before = target->GetPower(POWER_MANA);
+    {
+        SupportExecutionScope scope(ai.GetSupportState(), due);
+        AssignedSupportCastAction cast(&ai);
+        ASSERT_TRUE(cast.Execute(Event{}));
+    }
+    ASSERT_TRUE(target->HasAura(29166, caster->GetGUID()));
+    auto* effect = target->GetAura(29166, caster->GetGUID())->GetEffect(EFFECT_0);
+    ASSERT_TRUE(effect);
+    ASSERT_GT(effect->GetTotalTicks(), 0u);
+    auto expectedPulse = static_cast<std::int32_t>(
+        CalculatePct(caster->GetCreatePowers(POWER_MANA),
+                     sSpellMgr->GetSpellInfo(29166)->GetEffect(EFFECT_0).CalcValue(caster, nullptr, target)) /
+        effect->GetTotalTicks());
+    EXPECT_EQ(effect->GetAmount(), expectedPulse);
+    EXPECT_FALSE(caster->HasAura(29166));
+    EXPECT_GT(caster->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(29166)), 0u);
+    auto previous = std::chrono::steady_clock::now();
+    auto deadline = previous + std::chrono::seconds(3);
+    while (std::chrono::steady_clock::now() < deadline && target->GetPower(POWER_MANA) <= before)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        auto now = std::chrono::steady_clock::now();
+        auto elapsed =
+            static_cast<std::uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(now - previous).count());
+        previous = now;
+        target->m_Events.Update(elapsed);
+        NativeSupportSpellTick::Update(*target, elapsed);
+    }
+    EXPECT_GT(target->GetPower(POWER_MANA), before);
+    EXPECT_EQ(target->GetPower(POWER_MANA) - before,
+              std::min(static_cast<std::uint32_t>(expectedPulse), target->GetMaxPower(POWER_MANA) - before));
+    auto const* task = ledger->Find(tasks.front().Token);
+    ASSERT_TRUE(task);
+    EXPECT_EQ(task->Outcome, TaskOutcome::Success);
+    EXPECT_EQ(ledger->Snapshot().size(), 1u);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUnboundCohortHasOneFreshDestinationWithoutEntryAuthority)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup());
+    auto members = BindingMembers();
+    auto observed = CapturePveNativeBindings(631, RAID_DIFFICULTY_10MAN_NORMAL, members.front(), members);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->DestinationInstance, 0u);
+    EXPECT_EQ(observed->Members.size(), members.size());
+    members.push_back(members.back());
+    EXPECT_FALSE(CapturePveNativeBindings(631, RAID_DIFFICULTY_10MAN_NORMAL, members.front(), members));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, ConflictingNativePermanentBindsCannotFormOneAutonomousCohort)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup());
+    ASSERT_NO_FATAL_FAILURE(BindFixtureMember(0, 960310, true));
+    ASSERT_NO_FATAL_FAILURE(BindFixtureMember(1, 960311, true));
+    auto members = BindingMembers();
+    EXPECT_FALSE(CapturePveNativeBindings(631, RAID_DIFFICULTY_10MAN_NORMAL, members.front(), members));
+    auto* existing =
+        sInstanceSaveMgr->PlayerGetBoundInstance(_supportPlayers[1]->GetGUID(), 631, RAID_DIFFICULTY_10MAN_NORMAL);
+    ASSERT_TRUE(existing);
+    EXPECT_EQ(existing->save->GetInstanceId(), 960311u);
+    EXPECT_TRUE(existing->perm);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, TemporaryNativeProgressIsNotDiscardedForAnUnboundLeader)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup());
+    ASSERT_NO_FATAL_FAILURE(BindFixtureMember(1, 960312, false));
+    auto members = BindingMembers();
+    EXPECT_FALSE(CapturePveNativeBindings(631, RAID_DIFFICULTY_10MAN_NORMAL, members.front(), members));
+    auto* existing =
+        sInstanceSaveMgr->PlayerGetBoundInstance(_supportPlayers[1]->GetGUID(), 631, RAID_DIFFICULTY_10MAN_NORMAL);
+    ASSERT_TRUE(existing);
+    EXPECT_EQ(existing->save->GetInstanceId(), 960312u);
+    EXPECT_FALSE(existing->perm);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeSharedIccBindingKeepsRequestedHeroicDifficultySeparate)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup());
+    ON_CALL(*GetWorldMock(), getBoolConfig(CONFIG_INSTANCE_SHARED_ID)).WillByDefault(Return(true));
+    ASSERT_NO_FATAL_FAILURE(BindFixtureMember(0, 960313, true, RAID_DIFFICULTY_10MAN_HEROIC));
+    auto members = BindingMembers();
+    auto observed = CapturePveNativeBindings(631, RAID_DIFFICULTY_10MAN_HEROIC, members.front(), members);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->DestinationInstance, 960313u);
+    EXPECT_EQ(observed->RequestedDifficulty, RAID_DIFFICULTY_10MAN_HEROIC);
+    EXPECT_EQ(observed->BindDifficulty, RAID_DIFFICULTY_10MAN_NORMAL);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeBindRevokesReadinessWithoutRevokingGeneralSupportControl)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup());
+    auto& ai = *_supportAis.front();
+    auto* player = ai.GetBot();
+    auto actor = CapturePveActor(player, &ai);
+    auto now = MonotonicNow();
+    auto& store = PveReadinessStore::Instance();
+    ASSERT_NE(store.Request(actor, {631, 1, {}, {}}, now), 0u);
+    auto ticket = store.Begin(actor, now);
+    ASSERT_TRUE(ticket);
+    auto sampled = CapturePveReadiness(*player, &ai, *ticket);
+    ASSERT_TRUE(store.Publish(sampled, now));
+    ASSERT_TRUE(sampled.Authority);
+    ASSERT_TRUE(sampled.Authority->load());
+    auto control = ai.GetSupportState().ControlEpoch();
+    ASSERT_NO_FATAL_FAILURE(BindFixtureMember(1, 960314, true));
+    EXPECT_FALSE(sampled.Authority->load());
+    EXPECT_FALSE(store.Read(actor, ticket->Generation, MonotonicNow()));
+    EXPECT_EQ(ai.GetSupportState().ControlEpoch(), control);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, ACompatibleNewNativeSaveCannotReplaceTheCapturedFreshDestination)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup());
+    auto members = BindingMembers();
+    auto expected = CapturePveNativeBindings(631, RAID_DIFFICULTY_10MAN_NORMAL, members.front(), members);
+    ASSERT_TRUE(expected);
+    EXPECT_TRUE(MatchesPveNativeBindings(*expected));
+    std::reverse(expected->Members.begin(), expected->Members.end());
+    EXPECT_TRUE(MatchesPveNativeBindings(*expected));
+    ASSERT_NO_FATAL_FAILURE(BindFixtureMember(0, 960315, true));
+    auto current = CapturePveNativeBindings(631, RAID_DIFFICULTY_10MAN_NORMAL, members.front(), members);
+    ASSERT_TRUE(current);
+    EXPECT_EQ(current->DestinationInstance, 960315u);
+    EXPECT_FALSE(MatchesPveNativeBindings(*expected));
+    EXPECT_TRUE(MatchesPveNativeBindings(*current));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUnbindCannotSilentlyReplaceTheCapturedProgressWithAFreshRun)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup());
+    ASSERT_NO_FATAL_FAILURE(BindFixtureMember(0, 960316, false));
+    auto members = BindingMembers();
+    auto expected = CapturePveNativeBindings(631, RAID_DIFFICULTY_10MAN_NORMAL, members.front(), members);
+    ASSERT_TRUE(expected);
+    EXPECT_TRUE(MatchesPveNativeBindings(*expected));
+    sInstanceSaveMgr->PlayerUnbindInstance(ObjectGuid(members.front()), 631, RAID_DIFFICULTY_10MAN_NORMAL, true);
+    auto current = CapturePveNativeBindings(631, RAID_DIFFICULTY_10MAN_NORMAL, members.front(), members);
+    ASSERT_TRUE(current);
+    EXPECT_EQ(current->DestinationInstance, 0u);
+    EXPECT_FALSE(MatchesPveNativeBindings(*expected));
+    EXPECT_TRUE(MatchesPveNativeBindings(*current));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeRaidAdmissionKeepsTheActualNotInRaidDenial)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareAdmissionGroup(false));
+    ON_CALL(*GetWorldMock(), getBoolConfig(CONFIG_INSTANCE_IGNORE_RAID)).WillByDefault(Return(false));
+    auto members = BindingMembers();
+    auto expected = CapturePveNativeBindings(631, RAID_DIFFICULTY_10MAN_NORMAL, members.front(), members);
+    ASSERT_TRUE(expected);
+    auto report = CheckPveNativeAdmission(*expected, _supportGroup->GetGUID().GetRawValue());
+    EXPECT_EQ(report.State, Readiness::NotReady);
+    ASSERT_EQ(report.Members.size(), 1u);
+    EXPECT_EQ(report.Members.front().NativeReason, Map::CANNOT_ENTER_NOT_IN_RAID);
+    EXPECT_EQ(NativeAdmissionHook::Calls, 1u);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativePremadePreflightChecksEveryMemberWithoutClaimingEntry)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareAdmissionGroup());
+    auto members = BindingMembers();
+    auto expected = CapturePveNativeBindings(631, RAID_DIFFICULTY_10MAN_NORMAL, members.front(), members);
+    ASSERT_TRUE(expected);
+    auto report = CheckPveNativeAdmission(*expected, _supportGroup->GetGUID().GetRawValue());
+    EXPECT_EQ(report.State, Readiness::Ready);
+    EXPECT_EQ(report.Members.size(), members.size());
+    EXPECT_EQ(NativeAdmissionHook::Calls, members.size());
+    for (auto const& member : report.Members)
+    {
+        EXPECT_EQ(member.NativeReason, Map::CAN_ENTER);
+        EXPECT_EQ(member.DestinationInstance, 0u);
+    }
+    EXPECT_NE(_supportPlayers.front()->GetMapId(), 631u);
+    _supportPlayers.front()->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    EXPECT_EQ(CheckPveNativeAdmission(*expected, _supportGroup->GetGUID().GetRawValue()).State, Readiness::Unknown);
+    EXPECT_EQ(NativeAdmissionHook::Calls, members.size());
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeScriptAdmissionVetoIsPreservedAndCanBeReevaluated)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareAdmissionGroup());
+    auto members = BindingMembers();
+    auto expected = CapturePveNativeBindings(631, RAID_DIFFICULTY_10MAN_NORMAL, members.front(), members);
+    ASSERT_TRUE(expected);
+    NativeAdmissionHook::Allowed = false;
+    auto denied = CheckPveNativeAdmission(*expected, _supportGroup->GetGUID().GetRawValue());
+    EXPECT_EQ(denied.State, Readiness::NotReady);
+    ASSERT_EQ(denied.Members.size(), 1u);
+    EXPECT_EQ(denied.Members.front().NativeReason, Map::CANNOT_ENTER_UNSPECIFIED_REASON);
+    NativeAdmissionHook::Allowed = true;
+    EXPECT_EQ(CheckPveNativeAdmission(*expected, _supportGroup->GetGUID().GetRawValue()).State, Readiness::Ready);
+    EXPECT_EQ(NativeAdmissionHook::Calls, members.size() + 1);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, ABindChangedByTheNativeAdmissionHookInvalidatesTheWholePreflight)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareAdmissionGroup());
+    auto members = BindingMembers();
+    auto expected = CapturePveNativeBindings(631, RAID_DIFFICULTY_10MAN_NORMAL, members.front(), members);
+    ASSERT_TRUE(expected);
+    NativeAdmissionHook::OnEnter = [&] { BindFixtureMember(0, 960317, true); };
+    auto report = CheckPveNativeAdmission(*expected, _supportGroup->GetGUID().GetRawValue());
+    EXPECT_EQ(report.State, Readiness::Unknown);
+    EXPECT_TRUE(report.Members.empty());
+    EXPECT_EQ(NativeAdmissionHook::Calls, 1u);
+    EXPECT_FALSE(MatchesPveNativeBindings(*expected));
+}
+}  // namespace

@@ -5,14 +5,25 @@
  */
 
 #include "LfgActions.h"
-#include "AiFactory.h"
-#include "ItemVisitors.h"
+
+#include "GroupRosterStore.h"
 #include "LFGMgr.h"
+#include "LFGPackets.h"
+#include "ObjectAccessor.h"
 #include "Opcodes.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
+#include "PlayerbotWorldThreadProcessor.h"
 #include "Playerbots.h"
+#include "PveActorClaims.h"
+#include "PveLfgDemand.h"
+#include "PveReadiness.h"
+#include "PveReadinessRuntime.h"
 #include "RandomPlayerbotMgr.h"
+#include "SupportExecutionPolicy.h"
 #include "World.h"
 #include "WorldPacket.h"
+#include "WorldSession.h"
 
 using namespace lfg;
 
@@ -20,6 +31,80 @@ namespace
 {
     constexpr uint8 CLASSIC_MAX_LEVEL = 60;
     constexpr uint8 TBC_MAX_LEVEL = 70;
+
+    bool IsAutomaticLfgActor(Player const* player)
+    {
+        return player && player->GetSession() && player->GetSession()->GetSessionOrigin() == SessionOrigin::Headless &&
+               !PlayerbotPve::IsPveActorClaimed(player->GetGUID().GetRawValue());
+    }
+
+    class LfgActorOperation : public PlayerbotOperation
+    {
+    public:
+        explicit LfgActorOperation(PlayerbotAI& ai)
+            : _actor(PlayerbotPve::CapturePveActor(ai.GetBot(), &ai)),
+              _group(ai.GetBot()->GetGroup() ? ai.GetBot()->GetGroup()->GetGUID() : ObjectGuid::Empty),
+              _groupRevision(_group ? PlayerbotPve::GroupRosterStore::Instance().Ensure(_group.GetRawValue()) : 0),
+              _authority(ai.GetSupportState().CapturePveAuthority()),
+              _createdAt(PlayerbotPve::MonotonicNow())
+        {
+        }
+
+        ObjectGuid GetBotGuid() const override { return ObjectGuid(_actor.Guid); }
+        bool IsValid() const override
+        {
+            auto now = PlayerbotPve::MonotonicNow();
+            if (!_actor.IsValid() || _actor.Human || !_authority || !_authority->load() || now < _createdAt ||
+                now - _createdAt > PlayerbotPve::PveReadinessStore::MaximumAge)
+                return false;
+            Player* actor = ObjectAccessor::FindConnectedPlayer(GetBotGuid());
+            auto* ai = actor ? sPlayerbotsMgr.GetLifecycleAI(actor) : nullptr;
+            return IsAutomaticLfgActor(actor) && !actor->GetSession()->IsLoggingOut() &&
+                   actor->GetSession()->GetSessionEpoch() == _actor.SessionEpoch && ai &&
+                   ai->GetInstanceEpoch() == _actor.AiEpoch &&
+                   (actor->GetGroup() ? actor->GetGroup()->GetGUID() : ObjectGuid::Empty) == _group &&
+                   !PlayerbotAdmin::IsBlocked(GetBotGuid()) && !PlayerbotAdmin::IsHeld(GetBotGuid()) &&
+                   !PlayerbotAdmin::IsSaving(GetBotGuid()) &&
+                   (!_group || _groupRevision && PlayerbotPve::GroupRosterStore::Instance().Ensure(
+                                                     _group.GetRawValue()) == _groupRevision);
+        }
+
+    protected:
+        bool HasGroup() const { return bool(_group); }
+        bool HasAuthority() const { return _authority && _authority->load(); }
+
+    private:
+        PlayerbotPve::PveActorIdentity _actor;
+        ObjectGuid _group;
+        uint64 _groupRevision;
+        PlayerbotPve::PveAuthorityWitness _authority;
+        uint64 _createdAt;
+    };
+
+    class LfgRoleCheckOperation : public LfgActorOperation
+    {
+    public:
+        LfgRoleCheckOperation(PlayerbotAI& ai, uint8 roles) : LfgActorOperation(ai), _roles(roles) {}
+        std::string GetName() const override { return "LFG role response"; }
+        bool IsValid() const override { return HasGroup() && LfgActorOperation::IsValid(); }
+
+        bool Execute() override
+        {
+            auto use = PlayerbotPve::BeginPveAutomaticUse(GetBotGuid().GetRawValue());
+            if (!use || !CheckAccess() || !IsValid())
+                return false;
+            Player* actor = ObjectAccessor::FindConnectedPlayer(GetBotGuid());
+            if (!actor || !actor->GetSession() || !HasAuthority())
+                return false;
+            WorldPacket packet(CMSG_LFG_SET_ROLES);
+            packet << _roles;
+            actor->GetSession()->HandleLfgSetRolesOpcode(packet);
+            return true;
+        }
+
+    private:
+        uint8 _roles;
+    };
 
     bool IsExpansionOutleveled(LFGDungeonEntry const* dungeon, uint8 level)
     {
@@ -37,163 +122,196 @@ namespace
                 return false;
         }
     }
+
+    class LfgJoinOperation : public LfgActorOperation
+    {
+    public:
+        LfgJoinOperation(PlayerbotAI& ai, uint8 roles, std::string comment)
+            : LfgActorOperation(ai), _roles(roles), _comment(std::move(comment))
+        {
+        }
+
+        std::string GetName() const override { return "LFG join request"; }
+        bool IsValid() const override
+        {
+            if (!sPlayerbotAIConfig.RandomBotJoinLfg || !LfgActorOperation::IsValid())
+                return false;
+            Player* actor = ObjectAccessor::FindConnectedPlayer(GetBotGuid());
+            Group* group = actor ? actor->GetGroup() : nullptr;
+            return actor && (!group || group->GetLeaderGUID() == GetBotGuid()) &&
+                   sLFGMgr->GetState(GetBotGuid()) == LFG_STATE_NONE &&
+                   (!group || sLFGMgr->GetState(group->GetGUID()) == LFG_STATE_NONE) &&
+                   !sRandomPlayerbotMgr.LfgDungeons[actor->GetTeamId()].empty();
+        }
+
+        bool Execute() override
+        {
+            auto use = PlayerbotPve::BeginPveAutomaticUse(GetBotGuid().GetRawValue());
+            if (!use || !CheckAccess() || !IsValid())
+                return false;
+            Player* actor = ObjectAccessor::FindConnectedPlayer(GetBotGuid());
+            if (!actor || !actor->GetSession())
+                return false;
+            // The demand cache and native LFG state belong to the world thread.
+            std::map<uint32, PlayerbotPve::PveLfgDemandKind> dungeons;
+            auto level = actor->GetLevel();
+            for (auto id : sRandomPlayerbotMgr.LfgDungeons[actor->GetTeamId()])
+            {
+                auto const* dungeon = sLFGDungeonStore.LookupEntry(id);
+                if (!dungeon || (dungeon->TypeID != LFG_TYPE_RANDOM && dungeon->TypeID != LFG_TYPE_DUNGEON &&
+                                 dungeon->TypeID != LFG_TYPE_HEROIC && dungeon->TypeID != LFG_TYPE_RAID))
+                    continue;
+                if ((dungeon->MinLevel && (level < dungeon->MinLevel || level > dungeon->MaxLevel)) ||
+                    (level > dungeon->MinLevel + 10 && dungeon->TypeID == LFG_TYPE_DUNGEON) ||
+                    (!sPlayerbotAIConfig.RandomBotJoinLfgOutleveledExpansion && IsExpansionOutleveled(dungeon, level)))
+                    continue;
+                auto kind = dungeon->TypeID == LFG_TYPE_RANDOM ? PlayerbotPve::PveLfgDemandKind::Random
+                            : dungeon->TypeID == LFG_TYPE_RAID ? PlayerbotPve::PveLfgDemandKind::Raid
+                                                               : PlayerbotPve::PveLfgDemandKind::Party;
+                dungeons.emplace(id, kind);
+            }
+            if (dungeons.empty())
+                return false;
+            std::vector<PlayerbotPve::PveLfgDemand> demand;
+            for (auto const& [id, kind] : dungeons)
+                demand.push_back({id, kind});
+            auto selected =
+                PlayerbotPve::SelectPveLfgDemand(demand, urand(0, static_cast<uint32>(dungeons.size() - 1)));
+            if (selected.empty())
+                return false;
+            WorldPackets::LFG::LFGJoin packet{WorldPacket(CMSG_LFG_JOIN)};
+            packet.Roles = _roles;
+            packet.Comment = _comment;
+            for (auto id : selected)
+                packet.Slots.push_back(id);
+            if (packet.Slots.empty() || !HasAuthority())
+                return false;
+            actor->GetSession()->HandleLfgJoinOpcode(packet);
+            return true;
+        }
+
+    private:
+        uint8 _roles;
+        std::string _comment;
+    };
+
+    class LfgLeaveOperation : public LfgActorOperation
+    {
+    public:
+        using LfgActorOperation::LfgActorOperation;
+        std::string GetName() const override { return "LFG leave request"; }
+        bool IsValid() const override
+        {
+            if (!LfgActorOperation::IsValid())
+                return false;
+            Player* actor = ObjectAccessor::FindConnectedPlayer(GetBotGuid());
+            Group* group = actor ? actor->GetGroup() : nullptr;
+            return actor && (!group || group->GetLeaderGUID() == GetBotGuid()) &&
+                   sLFGMgr->GetState(GetBotGuid()) <= LFG_STATE_QUEUED &&
+                   (!group || sLFGMgr->GetState(group->GetGUID()) <= LFG_STATE_QUEUED) &&
+                   !(sPlayerbotAIConfig.RandomBotJoinLfg && sRandomPlayerbotMgr.IsRandomBot(actor));
+        }
+        bool Execute() override
+        {
+            auto use = PlayerbotPve::BeginPveAutomaticUse(GetBotGuid().GetRawValue());
+            if (!use || !CheckAccess() || !IsValid())
+                return false;
+            Player* actor = ObjectAccessor::FindConnectedPlayer(GetBotGuid());
+            if (!actor || !actor->GetSession() || !HasAuthority())
+                return false;
+            WorldPackets::LFG::LFGLeave packet{WorldPacket(CMSG_LFG_LEAVE)};
+            actor->GetSession()->HandleLfgLeaveOpcode(packet);
+            return true;
+        }
+    };
+
+    class LfgProposalOperation : public LfgActorOperation
+    {
+    public:
+        LfgProposalOperation(PlayerbotAI& ai, uint32 proposal, bool accept)
+            : LfgActorOperation(ai), _proposal(proposal), _accept(accept)
+        {
+        }
+        std::string GetName() const override { return "LFG proposal response"; }
+        bool IsValid() const override
+        {
+            return _proposal && LfgActorOperation::IsValid() && sLFGMgr->GetState(GetBotGuid()) == LFG_STATE_PROPOSAL;
+        }
+        bool Execute() override
+        {
+            auto use = PlayerbotPve::BeginPveAutomaticUse(GetBotGuid().GetRawValue());
+            if (!use || !CheckAccess() || !IsValid())
+                return false;
+            Player* actor = ObjectAccessor::FindConnectedPlayer(GetBotGuid());
+            if (!actor || !actor->GetSession() || !HasAuthority())
+                return false;
+            WorldPacket packet(CMSG_LFG_PROPOSAL_RESULT);
+            packet << _proposal << _accept;
+            actor->GetSession()->HandleLfgProposalResultOpcode(packet);
+            return true;
+        }
+
+    private:
+        uint32 _proposal;
+        bool _accept;
+    };
+
+    class LfgTeleportOperation : public LfgActorOperation
+    {
+    public:
+        LfgTeleportOperation(PlayerbotAI& ai, bool out) : LfgActorOperation(ai), _out(out) {}
+        std::string GetName() const override { return "LFG teleport request"; }
+        bool Execute() override
+        {
+            auto use = PlayerbotPve::BeginPveAutomaticUse(GetBotGuid().GetRawValue());
+            if (!use || !CheckAccess() || !IsValid())
+                return false;
+            Player* actor = ObjectAccessor::FindConnectedPlayer(GetBotGuid());
+            if (!actor || !actor->GetSession() || !HasAuthority())
+                return false;
+            WorldPacket packet(CMSG_LFG_TELEPORT);
+            packet << _out;
+            actor->GetSession()->HandleLfgTeleportOpcode(packet);
+            return true;
+        }
+
+    private:
+        bool _out;
+    };
 }
 
 bool LfgJoinAction::Execute(Event /*event*/) { return JoinLFG(); }
 
 uint32 LfgJoinAction::GetRoles()
 {
-    if (!RandomPlayerbotMgr::instance().IsRandomBot(bot))
+    if (!botAI || !IsAutomaticLfgActor(bot))
+        return PLAYER_ROLE_NONE;
+    auto role = PlayerbotPve::SelectPveCombatRole(botAI->ContainsStrategy(STRATEGY_TYPE_TANK, BOT_STATE_COMBAT),
+                                                  botAI->ContainsStrategy(STRATEGY_TYPE_HEAL, BOT_STATE_COMBAT),
+                                                  botAI->ContainsStrategy(STRATEGY_TYPE_DPS, BOT_STATE_COMBAT));
+    switch (role)
     {
-        if (PlayerbotAI::IsTank(bot))
+        case PlayerbotPve::Role::Tank:
             return PLAYER_ROLE_TANK;
-        if (PlayerbotAI::IsHeal(bot))
+        case PlayerbotPve::Role::Healer:
             return PLAYER_ROLE_HEALER;
-        else
+        case PlayerbotPve::Role::Damage:
             return PLAYER_ROLE_DAMAGE;
-    }
-
-    uint8 spec = AiFactory::GetPlayerSpecTab(bot);
-    switch (bot->getClass())
-    {
-        case CLASS_DRUID:
-            if (spec == 2)
-                return PLAYER_ROLE_HEALER;
-            else if (spec == 1 && bot->HasAura(16931) /* thick hide */)
-                return PLAYER_ROLE_TANK;
-            else
-                return PLAYER_ROLE_DAMAGE;
-            break;
-        case CLASS_PALADIN:
-            if (spec == 1)
-                return PLAYER_ROLE_TANK;
-            else if (!spec)
-                return PLAYER_ROLE_HEALER;
-            else
-                return PLAYER_ROLE_DAMAGE;
-            break;
-        case CLASS_PRIEST:
-            if (spec != 2)
-                return PLAYER_ROLE_HEALER;
-            else
-                return PLAYER_ROLE_DAMAGE;
-            break;
-        case CLASS_SHAMAN:
-            if (spec == 2)
-                return PLAYER_ROLE_HEALER;
-            else
-                return PLAYER_ROLE_DAMAGE;
-            break;
-        case CLASS_WARRIOR:
-            if (spec == 2)
-                return PLAYER_ROLE_TANK;
-            else
-                return PLAYER_ROLE_DAMAGE;
-            break;
-        case CLASS_DEATH_KNIGHT:
-            if (spec == 0)
-                return PLAYER_ROLE_TANK;
-            else
-                return PLAYER_ROLE_DAMAGE;
-            break;
-
         default:
-            return PLAYER_ROLE_DAMAGE;
-            break;
+            return PLAYER_ROLE_NONE;
     }
-
-    return PLAYER_ROLE_DAMAGE;
 }
 
 bool LfgJoinAction::JoinLFG()
 {
-    // check if already in lfg
-    LfgState state = sLFGMgr->GetState(bot->GetGUID());
-    if (state != LFG_STATE_NONE)
-        return false;
-
-    /*ItemCountByQuality visitor;
-    IterateItems(&visitor, ITERATE_ITEMS_IN_EQUIP);
-    bool random = urand(0, 100) < 20;
-    bool heroic = urand(0, 100) < 50 &&
-                  (visitor.count[ITEM_QUALITY_EPIC] >= 3 || visitor.count[ITEM_QUALITY_RARE] >= 10) &&
-                  bot->GetLevel() >= 70;
-    bool rbotAId = !heroic && (urand(0, 100) < 50 && visitor.count[ITEM_QUALITY_EPIC] >= 5 &&
-                               (bot->GetLevel() == 60 || bot->GetLevel() == 70 || bot->GetLevel() == 80));*/
-
-    LfgDungeonSet list;
-    std::vector<uint32> selected;
-
-    std::vector<uint32> dungeons = RandomPlayerbotMgr::instance().LfgDungeons[bot->GetTeamId()];
-    if (!dungeons.size())
-        return false;
-
-    for (std::vector<uint32>::iterator i = dungeons.begin(); i != dungeons.end(); ++i)
-    {
-        LFGDungeonEntry const* dungeon = sLFGDungeonStore.LookupEntry(*i);
-        if (!dungeon || (dungeon->TypeID != LFG_TYPE_RANDOM && dungeon->TypeID != LFG_TYPE_DUNGEON &&
-                         dungeon->TypeID != LFG_TYPE_HEROIC && dungeon->TypeID != LFG_TYPE_RAID))
-            continue;
-
-        auto const& botLevel = bot->GetLevel();
-
-        /*LFG_TYPE_RANDOM on classic is 15-58 so bot over level 25 will never queue*/
-        if ((dungeon->MinLevel && (botLevel < dungeon->MinLevel || botLevel > dungeon->MaxLevel)) ||
-            (botLevel > dungeon->MinLevel + 10 && dungeon->TypeID == LFG_TYPE_DUNGEON))
-            continue;
-
-        // LFG level ranges run past the expansion cap: Stratholme is 55-65.
-        if (!sPlayerbotAIConfig.RandomBotJoinLfgOutleveledExpansion && IsExpansionOutleveled(dungeon, botLevel))
-            continue;
-
-        selected.push_back(dungeon->ID);
-        list.insert(dungeon->ID);
-    }
-
-    if (!selected.size())
-        return false;
-
-    if (list.empty())
-        return false;
-
-    bool many = list.size() > 1;
-    LFGDungeonEntry const* dungeon = sLFGDungeonStore.LookupEntry(*list.begin());
-
-    // check role for console msg
-    std::string _roles = "multiple roles";
     uint32 roleMask = GetRoles();
-    if (roleMask & PLAYER_ROLE_TANK)
-        _roles = "TANK";
-
-    if (roleMask & PLAYER_ROLE_HEALER)
-        _roles = "HEAL";
-
-    if (roleMask & PLAYER_ROLE_DAMAGE)
-        _roles = "DPS";
-
-    LOG_INFO("playerbots", "Bot {} {}:{} <{}>: queues LFG, Dungeon as {} ({})", bot->GetGUID().ToString().c_str(),
-             bot->GetTeamId() == TEAM_ALLIANCE ? "A" : "H", bot->GetLevel(), bot->GetName().c_str(), _roles,
-             many ? "several dungeons" : dungeon->Name[0]);
-
-    // Set RbotAId Browser comment
-    std::string const _gs = std::to_string(botAI->GetEquipGearScore(bot/*, false, false*/));
-
-    // JoinLfg is not threadsafe, so make packet and queue into session
-    // sLFGMgr->JoinLfg(bot, roleMask, list, _gs);
-
-    WorldPacket* data = new WorldPacket(CMSG_LFG_JOIN);
-    *data << (uint32)roleMask;
-    *data << (bool)false;
-    *data << (bool)false;
-    // Slots
-    *data << (uint8)(list.size());
-    for (uint32 dungeon : list)
-        *data << (uint32)dungeon;
-    // Needs
-    *data << (uint8)3 << (uint8)0 << (uint8)0 << (uint8)0;
-    *data << _gs;
-    bot->GetSession()->QueuePacket(data);
-
+    if (roleMask == PLAYER_ROLE_NONE)
+        return false;
+    PlayerbotPve::SupportExecutionPolicy::Refresh(*botAI);
+    if (!PlayerbotWorldThreadProcessor::instance().QueueOperation(std::make_unique<LfgJoinOperation>(
+            *botAI, static_cast<uint8>(roleMask), std::to_string(botAI->GetEquipGearScore(bot)))))
+        return false;
+    LOG_DEBUG("playerbots", "Bot {}: LFG join request queued", bot->GetGUID().ToString());
     return true;
 }
 
@@ -202,16 +320,14 @@ bool LfgRoleCheckAction::Execute(Event /*event*/)
     if (bot->GetGroup())
     {
         uint32 newRoles = GetRoles();
-        // if (currentRoles == newRoles)
-        //     return false;
+        if (newRoles == PLAYER_ROLE_NONE)
+            return false;
+        PlayerbotPve::SupportExecutionPolicy::Refresh(*botAI);
+        if (!PlayerbotWorldThreadProcessor::instance().QueueOperation(
+                std::make_unique<LfgRoleCheckOperation>(*botAI, static_cast<uint8>(newRoles))))
+            return false;
 
-        WorldPacket* packet = new WorldPacket(CMSG_LFG_SET_ROLES);
-        *packet << (uint8)newRoles;
-        bot->GetSession()->QueuePacket(packet);
-        // sLFGMgr->SetRoles(bot->GetGUID(), newRoles);
-        // sLFGMgr->UpdateRoleCheck(group->GetGUID(), bot->GetGUID(), newRoles);
-
-        LOG_INFO("playerbots", "Bot {} {}:{} <{}>: LFG roles checked", bot->GetGUID().ToString().c_str(),
+        LOG_INFO("playerbots", "Bot {} {}:{} <{}>: LFG role response queued", bot->GetGUID().ToString().c_str(),
                  bot->GetTeamId() == TEAM_ALLIANCE ? "A" : "H", bot->GetLevel(), bot->GetName().c_str());
 
         return true;
@@ -222,104 +338,41 @@ bool LfgRoleCheckAction::Execute(Event /*event*/)
 
 bool LfgAcceptAction::Execute(Event event)
 {
+    if (!IsAutomaticLfgActor(bot))
+        return false;
     uint32 id = AI_VALUE(uint32, "lfg proposal");
-
-    // Try accept if already stored
-    if (id)
+    if (!id && !event.getPacket().empty())
     {
-        if (bot->IsInCombat() || bot->isDead())
-        {
-            WorldPacket* packet = new WorldPacket(CMSG_LFG_PROPOSAL_RESULT);
-            *packet << id << false;
-            bot->GetSession()->QueuePacket(packet);
-            return true;
-        }
-
-        botAI->GetAiObjectContext()->GetValue<uint32>("lfg proposal")->Set(0);
-        bot->ClearUnitState(UNIT_STATE_ALL_STATE);
-
-        WorldPacket* packet = new WorldPacket(CMSG_LFG_PROPOSAL_RESULT);
-        *packet << id << true;
-        bot->GetSession()->QueuePacket(packet);
-
-        if (RandomPlayerbotMgr::instance().IsRandomBot(bot) && !bot->GetGroup())
-        {
-            RandomPlayerbotMgr::instance().Refresh(bot);
-            botAI->ResetStrategies();
-        }
-
-        botAI->Reset();
-        return true;
-    }
-
-    // If we get the proposal packet, accept immediately
-    if (!event.getPacket().empty())
-    {
-        WorldPacket p(event.getPacket());
-        uint32 dungeonId;
+        WorldPacket packet(event.getPacket());
+        uint32 dungeon;
         uint8 state;
-        p >> dungeonId >> state >> id;
-
-        if (id)
-        {
-            if (bot->IsInCombat() || bot->isDead())
-            {
-                WorldPacket* packet = new WorldPacket(CMSG_LFG_PROPOSAL_RESULT);
-                *packet << id << false;
-                bot->GetSession()->QueuePacket(packet);
-                return true;
-            }
-
-            botAI->GetAiObjectContext()->GetValue<uint32>("lfg proposal")->Set(0);
-            bot->ClearUnitState(UNIT_STATE_ALL_STATE);
-
-            WorldPacket* packet = new WorldPacket(CMSG_LFG_PROPOSAL_RESULT);
-            *packet << id << true;
-            bot->GetSession()->QueuePacket(packet);
-
-            if (RandomPlayerbotMgr::instance().IsRandomBot(bot) && !bot->GetGroup())
-            {
-                RandomPlayerbotMgr::instance().Refresh(bot);
-                botAI->ResetStrategies();
-            }
-
-            botAI->Reset();
-            return true;
-        }
+        packet >> dungeon >> state >> id;
     }
-
-    return false;
+    if (!id)
+        return false;
+    PlayerbotPve::SupportExecutionPolicy::Refresh(*botAI);
+    bool accept = !bot->IsInCombat() && !bot->isDead();
+    if (!PlayerbotWorldThreadProcessor::instance().QueueOperation(
+            std::make_unique<LfgProposalOperation>(*botAI, id, accept)))
+        return false;
+    botAI->GetAiObjectContext()->GetValue<uint32>("lfg proposal")->Set(0);
+    return true;
 }
 
 bool LfgLeaveAction::Execute(Event /*event*/)
 {
-    // Don't leave if lfg strategy enabled
-    // if (botAI->HasStrategy("lfg", BOT_STATE_NON_COMBAT))
-    //    return false;
-
-    // Don't leave if already invited / in dungeon
-    if (sLFGMgr->GetState(bot->GetGUID()) > LFG_STATE_QUEUED)
+    if (!IsAutomaticLfgActor(bot))
         return false;
-
-    // Don't drop a queue we deliberately joined. The "seldom" tick (RandomTrigger, ~300s)
-    // otherwise pulls random bots straight back out, so LFGQueue::CheckCompatibility never
-    // sees a role-complete pool that holds still long enough to form a group. Turning
-    // RandomBotJoinLfg off still lets whoever is mid-queue fall through and leave.
-    // Config bool is tested first so the O(currentBots) IsRandomBot() scan is skipped
-    // whenever the feature is disabled.
-    if (sPlayerbotAIConfig.RandomBotJoinLfg && RandomPlayerbotMgr::instance().IsRandomBot(bot))
-        return false;
-
-    WorldPacket* packet = new WorldPacket(CMSG_LFG_LEAVE);
-    bot->GetSession()->QueuePacket(packet);
-    // sLFGMgr->LeaveLfg(bot->GetGUID());
-    return true;
+    PlayerbotPve::SupportExecutionPolicy::Refresh(*botAI);
+    return PlayerbotWorldThreadProcessor::instance().QueueOperation(std::make_unique<LfgLeaveOperation>(*botAI));
 }
 
 bool LfgLeaveAction::isUseful() { return true; }
 
 bool LfgTeleportAction::Execute(Event event)
 {
+    if (!IsAutomaticLfgActor(bot))
+        return false;
     bool out = false;
 
     WorldPacket p(event.getPacket());
@@ -329,14 +382,9 @@ bool LfgTeleportAction::Execute(Event event)
         p >> out;
     }
 
-    bot->ClearUnitState(UNIT_STATE_ALL_STATE);
-
-    WorldPacket* packet = new WorldPacket(CMSG_LFG_TELEPORT);
-    *packet << out;
-    bot->GetSession()->QueuePacket(packet);
-    // sLFGMgr->TeleportPlayer(bot, out);
-
-    return true;
+    PlayerbotPve::SupportExecutionPolicy::Refresh(*botAI);
+    return PlayerbotWorldThreadProcessor::instance().QueueOperation(
+        std::make_unique<LfgTeleportOperation>(*botAI, out));
 }
 
 bool LfgJoinAction::isUseful()
@@ -377,10 +425,6 @@ bool LfgJoinAction::isUseful()
 
     Map* map = bot->GetMap();
     if (map && map->Instanceable())
-        return false;
-
-    LfgState state = sLFGMgr->GetState(bot->GetGUID());
-    if (state != LFG_STATE_NONE)
         return false;
 
     return true;

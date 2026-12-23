@@ -7,6 +7,8 @@
 #ifndef PLAYERBOTS_CHATCOMMANDTRIGGER_H
 #define PLAYERBOTS_CHATCOMMANDTRIGGER_H
 
+#include <deque>
+
 #include "Trigger.h"
 
 class Event;
@@ -20,13 +22,14 @@ public:
 
     using Trigger::ExternalEvent;  // keep the WorldPacket& overload visible
     void ExternalEvent(std::string const param, Player* owner = nullptr) override;
+    void EnqueueExternalEvent(std::string const param, Player* owner,
+                              PlayerbotPve::SharedExecutionIntent intent) override;
     Event Check() override;
     void Reset() override;
 
 private:
-    std::string param;
-    bool triggered;
-    Player* owner;
+    std::deque<Event> _pending;
+    bool _checked = false;
 };
 
 #endif

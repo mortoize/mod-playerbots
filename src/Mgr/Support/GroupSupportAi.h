@@ -1,0 +1,83 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#ifndef PLAYERBOTS_GROUP_SUPPORT_AI_H
+#define PLAYERBOTS_GROUP_SUPPORT_AI_H
+
+#include "Action.h"
+#include "NamedObjectContext.h"
+#include "Strategy.h"
+#include "Trigger.h"
+
+namespace PlayerbotPve
+{
+class AssignedSupportCastAction : public Action
+{
+public:
+    explicit AssignedSupportCastAction(PlayerbotAI* ai) : Action(ai, "assigned support cast") {}
+    bool Execute(Event event) override;
+    bool isUseful() override;
+    bool isPossible() override;
+    Unit* GetTarget() override;
+    uint32 GetSupportSpellId() override;
+};
+
+class PveCommandAction : public Action
+{
+public:
+    explicit PveCommandAction(PlayerbotAI* ai) : Action(ai, "pve") {}
+    bool Execute(Event event) override;
+};
+
+class AssignedSupportDueTrigger : public Trigger
+{
+public:
+    explicit AssignedSupportDueTrigger(PlayerbotAI* ai) : Trigger(ai, "assigned support due", 0) {}
+    Event Check() override;
+};
+
+class GroupSupportStrategy : public Strategy
+{
+public:
+    explicit GroupSupportStrategy(PlayerbotAI* ai) : Strategy(ai) {}
+    std::string const getName() override { return "group support"; }
+    void InitTriggers(std::vector<TriggerNode*>& triggers) override;
+};
+
+class GroupSupportActionContext : public NamedObjectContext<Action>
+{
+public:
+    GroupSupportActionContext()
+    {
+        creators["assigned support cast"] = &Assigned;
+        creators["pve"] = &Command;
+    }
+
+private:
+    static Action* Assigned(PlayerbotAI* ai) { return new AssignedSupportCastAction(ai); }
+    static Action* Command(PlayerbotAI* ai) { return new PveCommandAction(ai); }
+};
+
+class GroupSupportTriggerContext : public NamedObjectContext<Trigger>
+{
+public:
+    GroupSupportTriggerContext() { creators["assigned support due"] = &Due; }
+
+private:
+    static Trigger* Due(PlayerbotAI* ai) { return new AssignedSupportDueTrigger(ai); }
+};
+
+class GroupSupportStrategyContext : public NamedObjectContext<Strategy>
+{
+public:
+    GroupSupportStrategyContext() { creators["group support"] = &Support; }
+
+private:
+    static Strategy* Support(PlayerbotAI* ai) { return new GroupSupportStrategy(ai); }
+};
+}  // namespace PlayerbotPve
+
+#endif

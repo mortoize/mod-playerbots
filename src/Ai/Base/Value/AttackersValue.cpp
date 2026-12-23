@@ -5,7 +5,9 @@
  */
 
 #include "AttackersValue.h"
+
 #include "CellImpl.h"
+#include "EncounterTargetPolicy.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
 #include "Playerbots.h"
@@ -136,7 +138,7 @@ bool AttackersValue::IsPossibleTarget(Unit* attacker, Player* bot, float /*range
         return false;
 
     // Basic check
-    if (!attacker)
+    if (!attacker || PlayerbotPve::IsEncounterProtectedTarget(bot, attacker))
         return false;
 
     // bool inCannon = botAI->IsInVehicle(false, true);

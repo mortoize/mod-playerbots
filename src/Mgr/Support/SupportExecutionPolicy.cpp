@@ -1,0 +1,481 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include "SupportExecutionPolicy.h"
+
+#include "Action.h"
+#include "AutomaticManaSupport.h"
+#include "BotActivityRuntime.h"
+#include "Event.h"
+#include "Group.h"
+#include "GroupRosterStore.h"
+#include "GroupSupportMgr.h"
+#include "ObjectAccessor.h"
+#include "Player.h"
+#include "PlayerbotAI.h"
+#include "PlayerbotAIConfig.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotSecurity.h"
+#include "PveReadinessStore.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
+#include "SupportCapability.h"
+#include "SupportEffectObserver.h"
+#include "Vehicle.h"
+#include "WorldSession.h"
+
+namespace PlayerbotPve
+{
+namespace
+{
+SupportReason EmergencyReason(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
+{
+    Player* bot = ai.GetBot();
+    auto const* info = sSpellMgr->GetSpellInfo(spell);
+    if (!bot || !bot->IsInWorld() || !bot->IsAlive() || !target || !target->IsPlayer() ||
+        !target->ToPlayer()->GetSession() || !target->IsAlive() || target->GetMap() != bot->GetMap() ||
+        !bot->InSamePhase(target) || !bot->IsFriendlyTo(target) || (!bot->IsInCombat() && !target->IsInCombat()) ||
+        !target->GetMaxHealth() || !sPlayerbotAIConfig.CriticalHealth ||
+        target->GetHealthPct() > std::min<std::uint32_t>(30, sPlayerbotAIConfig.CriticalHealth) || !info ||
+        !bot->HasActiveSpell(spell) || PlayerbotAdmin::IsBlocked(bot->GetGUID()) ||
+        PlayerbotAdmin::IsSaving(bot->GetGUID()))
+        return SupportReason::None;
+    bool const heal =
+        !info->IsChanneled() && (info->HasEffect(SPELL_EFFECT_HEAL) || info->HasEffect(SPELL_EFFECT_HEAL_PCT) ||
+                                 info->HasEffect(SPELL_EFFECT_HEAL_MAX_HEALTH));
+    auto const resource = SupportResourceForSpell(spell);
+    bool const personal =
+        target == bot && resource &&
+        std::any_of(SupportAbilityDefinitions.begin(), SupportAbilityDefinitions.end(), [&](auto const& definition)
+                    { return definition.CanonicalSpell == resource && definition.Personal; });
+    bool const dispersion = target == bot && resource == FindSupportAbility(AbilityFamily::Dispersion)->CanonicalSpell;
+    bool const external = resource && (resource == FindSupportAbility(AbilityFamily::PainSuppression)->CanonicalSpell ||
+                                       resource == FindSupportAbility(AbilityFamily::GuardianSpirit)->CanonicalSpell);
+    if (!heal && !personal && !external && !dispersion)
+        return SupportReason::None;
+    return target == bot ? SupportReason::ImmediateSelfSurvival : SupportReason::ImmediateTargetSurvival;
+}
+}  // namespace
+
+SharedExecutionIntent SupportExecutionPolicy::AuthorizeEmergencySpell(PlayerbotAI& ai, std::uint32_t spell,
+                                                                      Unit* target)
+{
+    Refresh(ai);
+    auto& state = ai.GetSupportState();
+    auto reason = EmergencyReason(ai, spell, target);
+    if (reason == SupportReason::None || !state.Identity().IsValid())
+        return {};
+    auto authorization = std::shared_ptr<EmergencyAuthorization>(new EmergencyAuthorization());
+    authorization->_spell = spell;
+    authorization->_targetGuid = target->GetGUID().GetRawValue();
+    authorization->_targetSessionEpoch =
+        target->ToPlayer()->GetSession() ? target->ToPlayer()->GetSession()->GetSessionEpoch() : 0;
+    authorization->_spatialEpoch = state.SpatialEpoch();
+    authorization->_expires = MonotonicNow() + 2000;
+    auto intent = std::make_shared<ExecutionIntent>();
+    intent->Origin = ExecutionOrigin::Emergency;
+    intent->Actor = state.Identity();
+    intent->ActorControlEpoch = state.ControlEpoch();
+    intent->Reason = reason;
+    intent->Emergency = std::move(authorization);
+    return intent;
+}
+
+bool SupportExecutionPolicy::IsCurrentEmergency(PlayerbotAI& ai, ExecutionIntent const& intent)
+{
+    auto const& authorization = intent.Emergency;
+    Player* bot = ai.GetBot();
+    if (!authorization || !bot || authorization->_spatialEpoch != ai.GetSupportState().SpatialEpoch() ||
+        MonotonicNow() >= authorization->_expires)
+        return false;
+    Unit* target = ObjectAccessor::GetUnit(*bot, ObjectGuid(authorization->_targetGuid));
+    return target && target->IsPlayer() && target->ToPlayer()->GetSession() &&
+           target->ToPlayer()->GetSession()->GetSessionEpoch() == authorization->_targetSessionEpoch &&
+           EmergencyReason(ai, authorization->_spell, target) == intent.Reason;
+}
+
+SharedExecutionIntent SupportExecutionPolicy::QueuedEmergency(PlayerbotAI& ai, Action& action,
+                                                              SharedExecutionIntent const& source)
+{
+    auto const& state = ai.GetSupportState();
+    if (!state.HasReservations())
+        return {};
+    if (source && source->Origin == ExecutionOrigin::AssignedTask)
+    {
+        SupportExecutionScope scope(ai.GetSupportState(), source);
+        if (!CheckScope(ai).Allowed)
+            return {};
+        auto const& reservations = ai.GetSupportState().Reservations();
+        auto const* task = reservations ? reservations->Find(source->Token) : nullptr;
+        auto const* definition = task ? FindSupportAbility(task->Family) : nullptr;
+        auto spell = action.GetSupportSpellId();
+        // An urgent assigned defense keeps its task identity and resource limits.
+        return definition && SupportResourceForSpell(spell) == definition->CanonicalSpell &&
+                       EmergencyReason(ai, spell, action.GetTarget()) != SupportReason::None
+                   ? source
+                   : SharedExecutionIntent{};
+    }
+    if ((source && source->Origin != ExecutionOrigin::Automatic) ||
+        (state.Intent() && state.Intent()->Origin != ExecutionOrigin::Automatic))
+        return {};
+    auto spell = action.GetSupportSpellId();
+    return spell ? AuthorizeEmergencySpell(ai, spell, action.GetTarget()) : SharedExecutionIntent{};
+}
+
+void SupportExecutionPolicy::ConsiderEmergency(PlayerbotAI& ai, Action& action, Event& event)
+{
+    auto& state = ai.GetSupportState();
+    if (!state.HasReservations() || (state.Intent() && state.Intent()->Origin != ExecutionOrigin::Automatic) ||
+        (event.GetExecutionIntent() && event.GetExecutionIntent()->Origin != ExecutionOrigin::Automatic) ||
+        AllowAction(ai, action))
+        return;
+    auto spell = action.GetSupportSpellId();
+    if (!spell)
+        return;
+    auto intent = AuthorizeEmergencySpell(ai, spell, action.GetTarget());
+    if (intent)
+    {
+        event.SetExecutionIntent(intent);
+        state.SetIntent(std::move(intent));
+    }
+}
+
+bool SupportExecutionPolicy::CanPreemptChannel(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
+{
+    auto const& intent = ai.GetSupportState().Intent();
+    if (!intent || intent->Origin != ExecutionOrigin::Emergency || !CheckScope(ai).Allowed || !intent->Emergency ||
+        intent->Emergency->_spell != spell ||
+        (target && intent->Emergency->_targetGuid != target->GetGUID().GetRawValue()))
+        return false;
+    Player* bot = ai.GetBot();
+    auto observer = bot ? GroupSupportMgr::Instance().Observer(bot->GetMap()) : nullptr;
+    return observer && observer->OwnsAssignedChannel(bot, bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
+}
+
+void SupportExecutionPolicy::Refresh(PlayerbotAI& ai)
+{
+    auto oldControl = ai.GetSupportState().ControlEpoch();
+    auto oldSpatial = ai.GetSupportState().SpatialEpoch();
+    Player* bot = ai.GetBot();
+    Player* controller = ai.GetMaster();
+    auto identity = CaptureIdentity(bot, &ai);
+    auto access = controller ? PlayerbotAccess::Capture(controller->GetGUID()) : PlayerbotAccess::Identity{};
+    ai.GetSupportState().RefreshIdentity(
+        identity, controller ? controller->GetGUID().GetRawValue() : 0,
+        controller && controller->GetSession() ? controller->GetSession()->GetSessionEpoch() : 0, access.Generation,
+        access.Internal);
+    if (bot)
+    {
+        std::uint32_t seatId = 0;
+        if (Vehicle* vehicle = bot->GetVehicle())
+            if (auto const* seat = vehicle->GetSeatForPassenger(bot))
+                seatId = seat->m_ID;
+        Unit* vehicleBase = bot->GetVehicleBase();
+        ai.GetSupportState().RefreshSpatial({bot->GetMapId(), bot->GetInstanceId(), bot->GetPhaseMask(),
+                                             vehicleBase ? vehicleBase->GetGUID().GetRawValue() : 0, seatId,
+                                             bot->GetCharmerGUID().GetRawValue(), bot->GetCharmGUID().GetRawValue(),
+                                             bot->GetActiveSpecMask()});
+    }
+    if (bot && (oldControl != ai.GetSupportState().ControlEpoch() || oldSpatial != ai.GetSupportState().SpatialEpoch()))
+        PveReadinessStore::Instance().MarkDirty(bot->GetGUID().GetRawValue());
+    auto const& reservations = ai.GetSupportState().Reservations();
+    if (reservations)
+    {
+        auto const& context = reservations->Context();
+        if (!bot || !bot->GetGroup() || bot->GetGroup()->GetGUID().GetRawValue() != context.GroupGuid ||
+            !GroupRosterStore::Instance().IsCurrent(context.GroupGuid, context.WorldRosterRevision, MonotonicNow()))
+            ai.GetSupportState().Unbind();
+    }
+}
+
+SharedExecutionIntent SupportExecutionPolicy::AuthorizeManual(PlayerbotAI& ai, Player* issuer,
+                                                              std::string const& command, std::uint8_t securityLevel)
+{
+    if (!issuer || !issuer->GetSession() || !PlayerbotAccess::AllowCommand(issuer, ai.GetBot(), command) ||
+        !ai.GetSecurity()->CheckLevelFor(static_cast<PlayerbotSecurityLevel>(securityLevel), true, issuer))
+        return {};
+    Refresh(ai);
+    auto& state = ai.GetSupportState();
+    if (!state.Identity().IsValid())
+        return {};
+    auto authorization = std::shared_ptr<ManualAuthorization>(new ManualAuthorization());
+    authorization->_issuer = issuer->GetGUID();
+    authorization->_sessionEpoch = issuer->GetSession()->GetSessionEpoch();
+    authorization->_accessIdentity = PlayerbotAccess::Capture(issuer->GetGUID());
+    authorization->_securityLevel = securityLevel;
+    authorization->_command = command;
+    if (!PlayerbotAccess::IsCurrent(issuer, authorization->_accessIdentity))
+        return {};
+    auto intent = std::make_shared<ExecutionIntent>();
+    intent->Origin = ExecutionOrigin::AuthorizedManual;
+    intent->Actor = state.Identity();
+    intent->ActorControlEpoch = state.ControlEpoch();
+    intent->IssuerGuid = issuer->GetGUID().GetRawValue();
+    intent->IssuerSessionEpoch = authorization->_sessionEpoch;
+    intent->Authorization = std::move(authorization);
+    intent->Reason = SupportReason::AuthorizedOverride;
+    return intent;
+}
+
+bool SupportExecutionPolicy::IsCurrentManual(PlayerbotAI& ai, ExecutionIntent const& intent)
+{
+    auto const& authorization = intent.Authorization;
+    if (!authorization || intent.IssuerGuid != authorization->_issuer.GetRawValue() ||
+        intent.IssuerSessionEpoch != authorization->_sessionEpoch)
+        return false;
+    Player* issuer = ObjectAccessor::FindConnectedPlayer(authorization->_issuer);
+    return issuer && issuer->GetSession() && issuer->GetSession()->GetSessionEpoch() == authorization->_sessionEpoch &&
+           PlayerbotAccess::IsCurrent(issuer, authorization->_accessIdentity) &&
+           PlayerbotAccess::AllowCommand(issuer, ai.GetBot(), authorization->_command) &&
+           ai.GetSecurity()->CheckLevelFor(static_cast<PlayerbotSecurityLevel>(authorization->_securityLevel), true,
+                                           issuer);
+}
+
+SupportDecision SupportExecutionPolicy::CheckScope(PlayerbotAI& ai)
+{
+    if (!ai.GetSupportState().Intent() && !ai.GetSupportState().HasReservations())
+        return SupportDecision::Allow();
+    Refresh(ai);
+    auto& state = ai.GetSupportState();
+    auto result = state.CheckScope(MonotonicNow());
+    if (!result.Allowed)
+        return result;
+    auto const& intent = state.Intent();
+    if (!intent)
+        return result;
+    if (intent->Origin == ExecutionOrigin::AuthorizedManual && !IsCurrentManual(ai, *intent))
+        return SupportDecision::Reject(SupportReason::StaleControl);
+    if (intent->Origin == ExecutionOrigin::Emergency && !IsCurrentEmergency(ai, *intent))
+        return SupportDecision::Reject(SupportReason::UnsafeMechanic);
+    return CheckNativeContext(ai, *intent);
+}
+
+SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, ExecutionIntent const& intent)
+{
+    if (intent.Origin == ExecutionOrigin::AssignedTask || intent.Origin == ExecutionOrigin::OwnedCleanup)
+    {
+        if (intent.Origin == ExecutionOrigin::AssignedTask && !sPlayerbotAIConfig.GroupSupportEnabled)
+            return SupportDecision::Reject(SupportReason::Disabled);
+        Player* bot = ai.GetBot();
+        auto const& context = intent.Token.Context;
+        if (!bot || !bot->GetSession() || bot->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
+            !bot->IsInWorld() || bot->GetMapId() != context.MapId || bot->GetInstanceId() != context.InstanceId ||
+            !bot->GetGroup() || bot->GetGroup()->GetGUID().GetRawValue() != context.GroupGuid)
+            return SupportDecision::Reject(SupportReason::StaleContext);
+        if (intent.Origin == ExecutionOrigin::AssignedTask &&
+            (ai.GetSupportState().IsPaused() || PlayerbotAdmin::IsBlocked(bot->GetGUID()) ||
+             PlayerbotAdmin::IsSaving(bot->GetGUID()) || (ai.GetMaster() && !PlayerbotAccess::CanUse(ai.GetMaster()))))
+            return SupportDecision::Reject(SupportReason::NativeUnavailable);
+        auto const& reservations = ai.GetSupportState().Reservations();
+        auto const* task = reservations ? reservations->Find(intent.Token) : nullptr;
+        if (!task)
+            return SupportDecision::Reject(SupportReason::UnknownTask);
+        if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::ManaTide)
+        {
+            auto roster = GroupRosterStore::Instance().Snapshot(context.GroupGuid, MonotonicNow());
+            if (!roster || roster->Revision != context.WorldRosterRevision)
+                return SupportDecision::Reject(SupportReason::StaleContext);
+            bool demand = task->AssignmentAuthority || task->Recipients.empty();
+            for (auto guid : task->Recipients)
+            {
+                auto* recipient = ObjectAccessor::GetUnit(*bot, ObjectGuid(guid));
+                if (!recipient || !recipient->IsPlayer() || !CanReceiveManaTide(*bot, *recipient->ToPlayer(), *roster))
+                    return SupportDecision::Reject(SupportReason::NativeUnavailable);
+                if (IsAssignedManaHealer(*recipient->ToPlayer(), *roster) &&
+                    static_cast<std::uint64_t>(recipient->GetPower(POWER_MANA)) * 100 <=
+                        static_cast<std::uint64_t>(recipient->GetMaxPower(POWER_MANA)) * sPlayerbotAIConfig.MediumMana)
+                {
+                    auto member = std::find_if(roster->Members.begin(), roster->Members.end(),
+                                               [&](auto const& value) { return value.Guid == guid; });
+                    bool covered =
+                        member != roster->Members.end() &&
+                        std::any_of(roster->Members.begin(), roster->Members.end(),
+                                    [&](auto const& owner)
+                                    {
+                                        if (owner.Subgroup != member->Subgroup)
+                                            return false;
+                                        auto* unit = ObjectAccessor::GetUnit(*bot, ObjectGuid(owner.Guid));
+                                        auto* player = unit ? unit->ToPlayer() : nullptr;
+                                        return player && player->GetSession() &&
+                                               player->GetSession()->GetSessionEpoch() == owner.SessionEpoch &&
+                                               player->GetGroup() == bot->GetGroup() &&
+                                               HasExistingManaTide(*player, *recipient->ToPlayer());
+                                    });
+                    demand |= !covered;
+                }
+            }
+            if (!demand)
+                return SupportDecision::Reject(SupportReason::NativeUnavailable);
+        }
+        if (intent.Origin == ExecutionOrigin::AssignedTask &&
+            !GroupSupportMgr::Instance().IsTriggerCurrent(bot->GetMap(), task->Trigger))
+            return SupportDecision::Reject(SupportReason::StaleContext);
+        if (intent.Origin == ExecutionOrigin::AssignedTask && task->AssignmentAuthority &&
+            !IsCurrentManual(ai, *task->AssignmentAuthority))
+            return SupportDecision::Reject(SupportReason::StaleControl);
+    }
+    return SupportDecision::Allow();
+}
+
+bool SupportExecutionPolicy::AllowPreparedEmergency(PlayerbotAI& ai, SharedExecutionIntent const& intent,
+                                                    std::uint32_t spell, Unit* target)
+{
+    Refresh(ai);
+    auto& state = ai.GetSupportState();
+    Player* bot = ai.GetBot();
+    if (!intent || intent->Origin != ExecutionOrigin::Emergency || !intent->Emergency || !bot || !bot->IsInWorld() ||
+        !bot->IsAlive() || !target || !target->IsPlayer() || !target->ToPlayer()->GetSession())
+        return false;
+    auto const& authorization = *intent->Emergency;
+    SupportExecutionScope scope(state, intent);
+    // The observer proved native admission. Revalidate identities, not the expired start window or cast budget.
+    return state.CheckScope(MonotonicNow()).Allowed && authorization._spell == spell &&
+           authorization._spatialEpoch == state.SpatialEpoch() &&
+           authorization._targetGuid == target->GetGUID().GetRawValue() &&
+           authorization._targetSessionEpoch == target->ToPlayer()->GetSession()->GetSessionEpoch() &&
+           target->IsAlive() && target->GetMap() == bot->GetMap() && bot->InSamePhase(target) &&
+           bot->IsFriendlyTo(target) && bot->HasActiveSpell(spell) && !PlayerbotAdmin::IsBlocked(bot->GetGUID()) &&
+           !PlayerbotAdmin::IsSaving(bot->GetGUID());
+}
+
+bool SupportExecutionPolicy::AllowPreparedSpell(PlayerbotAI& ai, TaskToken const& token, std::uint64_t incarnation,
+                                                std::uint32_t spell, Unit* target)
+{
+    Refresh(ai);
+    auto& state = ai.GetSupportState();
+    auto const& reservations = state.Reservations();
+    if (!reservations || token.ActorSpatialEpoch != state.SpatialEpoch() ||
+        !reservations->CheckPreparation(token, incarnation, state.Identity(), state.ControlEpoch(), MonotonicNow())
+             .Allowed)
+        return false;
+    auto const* task = reservations->Find(token);
+    auto const* definition = task ? FindSupportAbility(task->Family) : nullptr;
+    ExecutionIntent intent;
+    intent.Origin = ExecutionOrigin::AssignedTask;
+    intent.Token = token;
+    return definition && SupportResourceForSpell(spell) == definition->CanonicalSpell &&
+           (!task->TargetGuid || (target && target->GetGUID().GetRawValue() == task->TargetGuid)) &&
+           CheckNativeContext(ai, intent).Allowed;
+}
+
+bool SupportExecutionPolicy::AllowAction(PlayerbotAI& ai, Action& action)
+{
+    if (!CheckScope(ai).Allowed)
+        return false;
+    auto& state = ai.GetSupportState();
+    if (!state.HasReservations())
+        return true;
+    auto spell = action.GetSupportSpellId();
+    return !spell || AllowResources(ai, spell, 0, false);
+}
+
+bool SupportExecutionPolicy::AllowResources(PlayerbotAI& ai, std::uint32_t spell, std::uint64_t target, bool hasTarget)
+{
+    auto& state = ai.GetSupportState();
+    if (auto const& intent = state.Intent(); intent && intent->Origin == ExecutionOrigin::Emergency)
+    {
+        if (!intent->Emergency || intent->Emergency->_spell != spell ||
+            (hasTarget && intent->Emergency->_targetGuid != target))
+            return false;
+        auto const* info = sSpellMgr->GetSpellInfo(spell);
+        if (ai.GetBot()->GetCurrentSpell(CURRENT_CHANNELED_SPELL) &&
+            (!info || !info->HasAttribute(SPELL_ATTR4_ALLOW_CAST_WHILE_CASTING)) &&
+            !CanPreemptChannel(ai, spell, nullptr))
+            return false;
+    }
+    auto const& reservations = state.Reservations();
+    auto now = MonotonicNow();
+    TimeWindow usage;
+    auto resource = SupportResourceForSpell(spell);
+    if (auto const& intent = state.Intent(); intent && intent->Origin == ExecutionOrigin::AssignedTask)
+    {
+        auto const* task = reservations ? reservations->Find(intent->Token) : nullptr;
+        auto const* definition = task ? FindSupportAbility(task->Family) : nullptr;
+        if (!definition || resource != definition->CanonicalSpell)
+            return false;
+    }
+    if (reservations && resource &&
+        reservations->HasResource({state.Identity().Guid, ResourceKind::SpellCooldown, resource, 0}))
+        if (auto cooldown = ForecastSupportCooldown(*ai.GetBot(), spell))
+            usage = {now, now + std::max<std::uint32_t>(1, *cooldown)};
+    if (!state.CheckSpell(spell, target, hasTarget, now, usage).Allowed)
+        return false;
+    if (!reservations || !state.HasReservations())
+        return true;
+    auto budget = ForecastSupportBudget(*ai.GetBot(), spell);
+    if (!budget)
+        return false;
+    auto const* info = sSpellMgr->GetSpellInfo(spell);
+    if (budget->CastOccupancy && reservations->HasResource({state.Identity().Guid, ResourceKind::Channel, 1, 0}))
+    {
+        auto currentCast = info ? PreviewSupportCastTime(*ai.GetBot(), *info) : std::nullopt;
+        if (!currentCast)
+            return false;
+        budget->CastOccupancy = *currentCast + budget->ChannelDuration;
+        if (!budget->CastOccupancy && !info->HasAttribute(SPELL_ATTR4_ALLOW_CAST_WHILE_CASTING))
+            budget->CastOccupancy = 1;
+    }
+    ExecutionIntent const automatic;
+    auto const& intent = state.Intent() ? *state.Intent() : automatic;
+    if (hasTarget && resource == FindSupportAbility(AbilityFamily::Innervate)->CanonicalSpell)
+    {
+        auto* recipient = ObjectAccessor::GetUnit(*ai.GetBot(), ObjectGuid(target));
+        if (recipient && recipient->HasAura(resource) && intent.Origin != ExecutionOrigin::AuthorizedManual &&
+            intent.Origin != ExecutionOrigin::Emergency)
+            return false;
+
+        auto duration = info ? info->GetMaxDuration() : 0;
+        if (duration <= 0 || now > std::numeric_limits<Milliseconds>::max() - static_cast<Milliseconds>(duration) ||
+            !reservations
+                 ->CheckUsage({0, ResourceKind::TargetAura, resource, target},
+                              {now, now + static_cast<Milliseconds>(duration)}, intent, state.Identity(),
+                              state.ControlEpoch(), now)
+                 .Allowed)
+            return false;
+    }
+    auto check = [&](ResourceKind kind, std::uint32_t id, Milliseconds duration)
+    {
+        return reservations
+            ->CheckUsage({state.Identity().Guid, kind, id, 0}, {now, now + duration}, intent, state.Identity(),
+                         state.ControlEpoch(), now)
+            .Allowed;
+    };
+    if (budget->CastOccupancy && !check(ResourceKind::Channel, 1, budget->CastOccupancy))
+        return false;
+    if (budget->GlobalCooldown && !check(ResourceKind::Channel, 2, budget->GlobalCooldown))
+        return false;
+    for (std::uint8_t index = 0; index < budget->TotemSlotCount; ++index)
+        if (!check(ResourceKind::TotemSlot, budget->TotemSlots[index], 1))
+            return false;
+    return !budget->ExclusivePet || check(ResourceKind::Pet, 1, 1);
+}
+
+bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
+{
+    if (!ai.GetSupportState().Intent() && !ai.GetSupportState().HasReservations())
+        return true;
+    if (!CheckScope(ai).Allowed)
+        return false;
+    if (AllowResources(ai, spell, target ? target->GetGUID().GetRawValue() : 0, target != nullptr))
+        return true;
+    auto const& current = ai.GetSupportState().Intent();
+    if (current && current->Origin != ExecutionOrigin::Automatic)
+        return false;
+    auto emergency = AuthorizeEmergencySpell(ai, spell, target);
+    if (!emergency)
+        return false;
+    SupportExecutionScope scope(ai.GetSupportState(), std::move(emergency));
+    return CheckScope(ai).Allowed &&
+           AllowResources(ai, spell, target ? target->GetGUID().GetRawValue() : 0, target != nullptr);
+}
+
+bool SupportExecutionPolicy::AllowLocationSpell(PlayerbotAI& ai, std::uint32_t spell)
+{
+    if (!ai.GetSupportState().Intent() && !ai.GetSupportState().HasReservations())
+        return true;
+    return CheckScope(ai).Allowed && AllowResources(ai, spell, 0, true);
+}
+}  // namespace PlayerbotPve

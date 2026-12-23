@@ -56,6 +56,7 @@ void ExternalEventHelper::HandlePacket(std::map<uint16, std::string>& handlers, 
 
     WorldPacket p(packet);
     trigger->ExternalEvent(p, owner);
+    trigger->SetExecutionIntent(_executionIntent);
 }
 
 bool ExternalEventHelper::HandleCommand(std::string const name, std::string const param, Player* owner)
@@ -64,7 +65,7 @@ bool ExternalEventHelper::HandleCommand(std::string const name, std::string cons
     if (!trigger)
         return false;
 
-    trigger->ExternalEvent(param, owner);
+    trigger->EnqueueExternalEvent(param, owner, _executionIntent);
 
     return true;
 }

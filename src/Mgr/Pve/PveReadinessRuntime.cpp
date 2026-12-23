@@ -1,0 +1,217 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include "PveReadinessRuntime.h"
+
+#include "DBCStores.h"
+#include "Group.h"
+#include "InstanceScript.h"
+#include "Item.h"
+#include "Map.h"
+#include "Player.h"
+#include "PlayerbotAI.h"
+#include "PlayerbotAIConfig.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
+#include "Strategy.h"
+#include "SupportCapability.h"
+#include "SupportExecutionPolicy.h"
+#include "WorldSession.h"
+
+namespace PlayerbotPve
+{
+namespace
+{
+std::uint32_t KnownRank(Player const& player, std::uint32_t requested)
+{
+    auto const* info = sSpellMgr->GetSpellInfo(requested);
+    SpellInfo const* result = nullptr;
+    for (info = info ? info->GetFirstRankSpell() : nullptr; info; info = info->GetNextRankSpell())
+        if (player.HasActiveSpell(info->Id) && (!result || info->GetRank() > result->GetRank()))
+            result = info;
+    return result ? result->Id : 0;
+}
+
+PveSpellFact CaptureSpell(Player const& player, AbilityFamily family, std::uint32_t requested, std::uint32_t learned)
+{
+    PveSpellFact fact;
+    fact.Family = family;
+    fact.RequestedSpell = requested;
+    fact.LearnedSpell = learned;
+    if (!sSpellMgr->GetSpellInfo(requested))
+        return fact;
+    fact.Knowledge = learned ? Readiness::Ready : Readiness::NotReady;
+    if (auto const* info = sSpellMgr->GetSpellInfo(learned))
+    {
+        fact.CooldownRemaining = ObserveSupportCooldown(player, *info);
+        fact.CastTime = PreviewSupportCastTime(player, *info);
+        fact.Reagents = Readiness::Ready;
+        if (!player.CanNoReagentCast(info))
+            for (std::size_t index = 0; index < info->Reagent.size(); ++index)
+                if (info->Reagent[index] > 0 && info->ReagentCount[index] &&
+                    !player.HasItemCount(info->Reagent[index], info->ReagentCount[index], false))
+                    fact.Reagents = Readiness::NotReady;
+    }
+    return fact;
+}
+}  // namespace
+
+PveActorIdentity CapturePveActor(Player const* player, PlayerbotAI* ai)
+{
+    if (!player || !player->GetSession() || (ai && ai->GetBot() != player))
+        return {};
+    bool human = !player->GetSession()->IsHeadless();
+    return {player->GetGUID().GetRawValue(), player->GetSession()->GetSessionEpoch(),
+            human || !ai ? 0 : ai->GetInstanceEpoch(), human};
+}
+
+PveReadinessSnapshot CapturePveReadiness(Player const& player, PlayerbotAI* ai, PveReadinessTicket ticket)
+{
+    PveReadinessSnapshot snapshot;
+    if (!ticket.Actor.IsValid() || ticket.Actor != CapturePveActor(&player, ai) || !ticket.Query.IsValid())
+        return snapshot;
+    snapshot.Ticket = std::move(ticket);
+    snapshot.MapId = player.GetMapId();
+    snapshot.InstanceId = player.GetInstanceId();
+    snapshot.Difficulty = player.GetMap() ? player.GetMap()->GetDifficulty() : 0;
+    snapshot.PhaseMask = player.GetPhaseMask();
+    if (auto* map = player.GetMap() ? player.GetMap()->ToInstanceMap() : nullptr)
+        if (auto* instance = map->GetInstanceScript())
+            snapshot.Content = CapturePveContent(*instance);
+    snapshot.Level = player.GetLevel();
+    snapshot.Class = player.getClass();
+    snapshot.Race = player.getRace();
+    snapshot.ActiveSpec = player.GetActiveSpec();
+    snapshot.SpecCount = player.GetSpecsCount();
+    snapshot.Form = player.GetShapeshiftForm();
+    snapshot.PetGuid = player.GetPetGUID().GetRawValue();
+    snapshot.CharmerGuid = player.GetCharmerGUID().GetRawValue();
+    if (auto* vehicle = player.GetVehicleBase())
+        snapshot.VehicleGuid = vehicle->GetGUID().GetRawValue();
+    snapshot.Alive = player.IsAlive();
+    snapshot.Ghost = player.HasPlayerFlag(PLAYER_FLAGS_GHOST);
+    snapshot.InCombat = player.IsInCombat();
+    snapshot.OnTaxi = player.IsInFlight();
+    snapshot.NativeBlocked = PlayerbotAdmin::IsBlocked(player.GetGUID()) || PlayerbotAdmin::IsSaving(player.GetGUID());
+    snapshot.Health = player.GetHealth();
+    snapshot.MaximumHealth = player.GetMaxHealth();
+    snapshot.Mana = player.GetPower(POWER_MANA);
+    snapshot.MaximumMana = player.GetMaxPower(POWER_MANA);
+    snapshot.Armor = player.GetArmor();
+    snapshot.DefenseSkill = player.GetSkillValue(SKILL_DEFENSE);
+    snapshot.FreeTalentPoints = player.GetFreeTalentPoints();
+    if (auto* group = player.GetGroup())
+    {
+        snapshot.GroupGuid = group->GetGUID().GetRawValue();
+        snapshot.Subgroup = player.GetSubGroup();
+    }
+    if (ai && !snapshot.Ticket.Actor.Human)
+    {
+        snapshot.Authority = ai->GetSupportState().CapturePveAuthority();
+        auto const& state = ai->GetSupportState();
+        snapshot.AiControlEpoch = state.ControlEpoch();
+        snapshot.AiSpatialEpoch = state.SpatialEpoch();
+        snapshot.ControllerGuid = state.ControllerGuid();
+        snapshot.ControllerSessionEpoch = state.ControllerSessionEpoch();
+        snapshot.Paused = state.IsPaused();
+        for (auto mask :
+             {STRATEGY_TYPE_TANK, STRATEGY_TYPE_HEAL, STRATEGY_TYPE_DPS, STRATEGY_TYPE_RANGED, STRATEGY_TYPE_MELEE})
+            if (ai->ContainsStrategy(mask, BOT_STATE_COMBAT))
+                snapshot.AiRoleMask |= mask;
+    }
+    snapshot.TalentData = Readiness::Ready;
+    std::map<std::uint32_t, PveTalentFact> talents;
+    for (auto const& [spellId, talent] : player.GetTalentMap())
+    {
+        if (!talent || talent->State == PLAYERSPELL_REMOVED || !(talent->specMask & player.GetActiveSpecMask()))
+            continue;
+        auto const* entry = sTalentStore.LookupEntry(talent->talentID);
+        if (!entry)
+        {
+            snapshot.TalentData = Readiness::Unknown;
+            continue;
+        }
+        auto found = std::find(std::begin(entry->RankID), std::end(entry->RankID), spellId);
+        if (found == std::end(entry->RankID))
+        {
+            snapshot.TalentData = Readiness::Unknown;
+            continue;
+        }
+        auto points = static_cast<std::uint8_t>(std::distance(std::begin(entry->RankID), found) + 1);
+        auto& fact = talents[talent->talentID];
+        if (points > fact.Points)
+            fact = {talent->talentID, spellId, entry->TalentTab, points};
+    }
+    for (auto const& [id, fact] : talents)
+    {
+        snapshot.Talents.push_back(fact);
+        snapshot.ActiveTalentPoints += fact.Points;
+    }
+    static_assert(std::tuple_size_v<decltype(snapshot.Glyphs)> == MAX_GLYPH_SLOT_INDEX);
+    for (std::uint8_t slot = 0; slot < MAX_GLYPH_SLOT_INDEX; ++slot)
+        snapshot.Glyphs[slot] = player.GetGlyph(slot);
+    static_assert(std::tuple_size_v<decltype(snapshot.Equipment)> == EQUIPMENT_SLOT_END);
+    for (std::uint8_t slot = EQUIPMENT_SLOT_START; slot < EQUIPMENT_SLOT_END; ++slot)
+    {
+        auto const* item = player.GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
+        if (!item)
+            continue;
+        auto& fact = snapshot.Equipment[slot];
+        fact.Guid = item->GetGUID().GetRawValue();
+        fact.Entry = item->GetEntry();
+        fact.Durability = item->GetUInt32Value(ITEM_FIELD_DURABILITY);
+        fact.MaximumDurability = item->GetUInt32Value(ITEM_FIELD_MAXDURABILITY);
+        static_assert(std::tuple_size_v<decltype(fact.Enchantments)> == MAX_ENCHANTMENT_SLOT);
+        for (std::uint8_t enchantment = 0; enchantment < MAX_ENCHANTMENT_SLOT; ++enchantment)
+            fact.Enchantments[enchantment] = item->GetEnchantmentId(static_cast<EnchantmentSlot>(enchantment));
+        if (auto const* itemTemplate = item->GetTemplate())
+        {
+            fact.TemplateKnown = true;
+            fact.ItemLevel = itemTemplate->ItemLevel;
+            fact.InventoryType = itemTemplate->InventoryType;
+            fact.Class = itemTemplate->Class;
+            fact.Subclass = itemTemplate->SubClass;
+        }
+    }
+    for (auto const& definition : SupportAbilityDefinitions)
+        snapshot.Spells.push_back(CaptureSpell(player, definition.Family, definition.CanonicalSpell,
+                                               KnownSupportSpell(player, definition.Family)));
+    for (auto spellId : snapshot.Ticket.Query.Spells)
+        snapshot.Spells.push_back(CaptureSpell(player, AbilityFamily::Unknown, spellId, KnownRank(player, spellId)));
+    for (auto itemId : snapshot.Ticket.Query.Items)
+        snapshot.Items.emplace_back(itemId, player.GetItemCount(itemId, false));
+    return snapshot;
+}
+
+void PublishRequestedPveReadiness(Player* player)
+{
+    auto& store = PveReadinessStore::Instance();
+    if (!store.HasRequests() || !sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled || !player ||
+        !player->GetSession() || !player->IsInWorld() || player->IsBeingTeleported() ||
+        player->IsDuringRemoveFromWorld() || player->GetSession()->IsLoggingOut())
+        return;
+    auto now = MonotonicNow();
+    if (!store.MayObserve(player->GetGUID().GetRawValue(), now))
+        return;
+    auto* ai = sPlayerbotsMgr.GetLifecycleAI(player);
+    auto actor = CapturePveActor(player, ai);
+    if (store.VitalStateChanged(actor, player->IsAlive(), player->HasPlayerFlag(PLAYER_FLAGS_GHOST),
+                                player->IsInCombat()))
+    {
+        if (ai)
+            ai->GetSupportState().RevokePveAuthority();
+        store.MarkDirty(player->GetGUID().GetRawValue());
+    }
+    if (!store.MaySample(player->GetGUID().GetRawValue(), now))
+        return;
+    if (ai)
+        SupportExecutionPolicy::Refresh(*ai);
+    if (auto ticket = store.Begin(actor, now))
+        store.Publish(CapturePveReadiness(*player, ai, std::move(*ticket)), MonotonicNow());
+}
+}  // namespace PlayerbotPve

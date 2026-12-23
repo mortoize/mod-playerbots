@@ -14,6 +14,7 @@
 #include "BattlegroundEY.h"
 #include "BattlegroundMgr.h"
 #include "BattlegroundWS.h"
+#include "EncounterTargetPolicy.h"
 #include "GameObject.h"
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
@@ -23,7 +24,7 @@
 bool IsUnavailableCombatTarget(Player const* player, Unit const* target)
 {
     return !player || !target || !target->IsInWorld() || target->GetMap() != player->GetMap() || !target->IsAlive() ||
-           target->HasSpiritOfRedemptionAura() ||
+           target->HasSpiritOfRedemptionAura() || PlayerbotPve::IsEncounterProtectedTarget(player, target) ||
            (target->IsPlayer() && target->ToPlayer()->HasPlayerFlag(PLAYER_FLAGS_GHOST));
 }
 

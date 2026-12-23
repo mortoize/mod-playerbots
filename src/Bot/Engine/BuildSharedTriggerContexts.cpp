@@ -11,6 +11,7 @@
 #include "BWLTriggerContext.h"
 #include "ChatTriggerContext.h"
 #include "EoETriggerContext.h"
+#include "GroupSupportAi.h"
 #include "GruulTriggerContext.h"
 #include "HyjalTriggerContext.h"
 #include "ICCTriggerContext.h"
@@ -37,6 +38,7 @@ void AiObjectContext::BuildSharedTriggerContexts(
     SharedNamedObjectContextList<Trigger>& triggerContexts)
 {
     triggerContexts.Add(new TriggerContext());
+    triggerContexts.Add(new PlayerbotPve::GroupSupportTriggerContext());
     triggerContexts.Add(new ChatTriggerContext());
     triggerContexts.Add(new WorldPacketTriggerContext());
     triggerContexts.Add(new RaidAq20TriggerContext());

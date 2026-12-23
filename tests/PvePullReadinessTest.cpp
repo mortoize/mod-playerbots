@@ -1,0 +1,231 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include <gtest/gtest.h>
+
+#include "PvePullReadiness.h"
+
+using namespace PlayerbotPve;
+
+namespace
+{
+PveMemberPullPolicy Policy(Role role = Role::Tank)
+{
+    PveMemberPullPolicy policy;
+    policy.Actor = {1, 2, 3, false};
+    policy.SnapshotGeneration = 4;
+    policy.ProfileId = policy.MapId = 574;
+    policy.ProfileVersion = 1;
+    policy.GroupGuid = 5;
+    policy.InstanceId = 6;
+    policy.PhaseMask = 1;
+    policy.AssignedRole = role;
+    policy.RequiredEquipment = {0, 15};
+    return policy;
+}
+
+PveReadinessSnapshot Snapshot(PveMemberPullPolicy const& policy)
+{
+    PveReadinessSnapshot snapshot;
+    snapshot.Ticket = {
+        policy.Actor, {policy.ProfileId, policy.ProfileVersion, {}, {}}, policy.SnapshotGeneration, 1, 100};
+    snapshot.GroupGuid = policy.GroupGuid;
+    snapshot.MapId = policy.MapId;
+    snapshot.InstanceId = policy.InstanceId;
+    snapshot.PhaseMask = policy.PhaseMask;
+    snapshot.Level = 80;
+    snapshot.Alive = true;
+    snapshot.Health = snapshot.MaximumHealth = 100;
+    snapshot.Mana = snapshot.MaximumMana = 100;
+    snapshot.TalentData = Readiness::Ready;
+    snapshot.ActiveTalentPoints = 71;
+    for (auto slot : policy.RequiredEquipment)
+    {
+        auto& item = snapshot.Equipment[slot];
+        item.Guid = item.Entry = slot + 1;
+        item.TemplateKnown = true;
+        item.Durability = item.MaximumDurability = 100;
+    }
+    return snapshot;
+}
+
+PveNativeReadinessChecks NativeReady()
+{
+    return {Readiness::Ready, Readiness::Ready, Readiness::Ready, Readiness::Ready,
+            Readiness::Ready, Readiness::Ready, Readiness::Ready, Readiness::Ready};
+}
+
+bool Has(PveMemberReadinessReport const& report, PveReadinessReason reason)
+{
+    return std::any_of(report.Issues.begin(), report.Issues.end(),
+                       [reason](auto const& issue) { return issue.Reason == reason; });
+}
+}  // namespace
+
+TEST(PvePullReadinessTest, ARevokedNativeWitnessCannotPassEvenWithOtherwiseReadyFactsAndChecks)
+{
+    auto policy = Policy();
+    auto snapshot = Snapshot(policy);
+    PveAuthoritySource source;
+    snapshot.Authority = source.Capture();
+    ASSERT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+    source.Revoke();
+    auto report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(report.State, Readiness::NotReady);
+    EXPECT_TRUE(Has(report, PveReadinessReason::StaleObservation));
+}
+
+TEST(PvePullReadinessTest, FreshHealthyGearedActorsStillNeedEverySeparateNativeHardCheck)
+{
+    auto policy = Policy();
+    auto snapshot = Snapshot(policy);
+    auto report = EvaluatePveMember(snapshot, policy, {}, 100);
+    EXPECT_EQ(report.State, Readiness::Unknown);
+    EXPECT_EQ(report.Issues.size(), 7u);
+    EXPECT_TRUE(Has(report, PveReadinessReason::NativeAdmission));
+    EXPECT_TRUE(Has(report, PveReadinessReason::PerformanceBudget));
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+    auto native = NativeReady();
+    native.SafeMuster = Readiness::NotReady;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, native, 100).State, Readiness::NotReady);
+}
+
+TEST(PvePullReadinessTest, TankAndHealerHealthAndHealerManaRespectTheAgreedBoundaries)
+{
+    for (auto role : {Role::Tank, Role::Healer})
+    {
+        auto policy = Policy(role);
+        auto snapshot = Snapshot(policy);
+        snapshot.Health = 89;
+        EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::NotReady);
+        snapshot.Health = 90;
+        snapshot.Mana = role == Role::Healer ? 70 : 0;
+        EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+        if (role == Role::Healer)
+        {
+            snapshot.Mana = 69;
+            EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::NotReady);
+        }
+    }
+}
+
+TEST(PvePullReadinessTest, DamageManaIsRequiredOnlyForManaRolesAndPoliciesCanOnlyTightenThresholds)
+{
+    auto policy = Policy(Role::Damage);
+    auto snapshot = Snapshot(policy);
+    snapshot.Health = 80;
+    snapshot.Mana = snapshot.MaximumMana = 0;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+    policy.ManaDamage = true;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Unknown);
+    snapshot.MaximumMana = 100;
+    snapshot.Mana = 39;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::NotReady);
+    snapshot.Mana = 40;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+    policy.MinimumHealthPercent = policy.MinimumManaPercent = 1;
+    snapshot.Health = 79;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::NotReady);
+    snapshot.Health = 80;
+    policy.MinimumManaPercent = 60;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::NotReady);
+}
+
+TEST(PvePullReadinessTest, EmptyTalentMissingGearAndBrokenOptionalEquipmentBlockAPull)
+{
+    auto policy = Policy();
+    auto snapshot = Snapshot(policy);
+    snapshot.ActiveTalentPoints = 0;
+    snapshot.Equipment[0] = {};
+    snapshot.Equipment[16].Entry = 10;
+    snapshot.Equipment[16].MaximumDurability = 100;
+    auto report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(report.State, Readiness::NotReady);
+    EXPECT_TRUE(Has(report, PveReadinessReason::MissingTalents));
+    EXPECT_TRUE(Has(report, PveReadinessReason::MissingEquipment));
+    EXPECT_TRUE(Has(report, PveReadinessReason::BrokenEquipment));
+    snapshot = Snapshot(policy);
+    snapshot.Equipment[0].TemplateKnown = false;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Unknown);
+}
+
+TEST(PvePullReadinessTest, SessionProfileGenerationAndLocationChangesDoNotReuseOldReadiness)
+{
+    auto policy = Policy();
+    auto snapshot = Snapshot(policy);
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 1601).State, Readiness::Unknown);
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 99).State, Readiness::Unknown);
+    EXPECT_EQ(EvaluatePveMember(std::nullopt, policy, NativeReady(), 100).State, Readiness::Unknown);
+    ++policy.SnapshotGeneration;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Unknown);
+    policy = Policy();
+    ++snapshot.Ticket.Actor.SessionEpoch;
+    EXPECT_TRUE(Has(EvaluatePveMember(snapshot, policy, NativeReady(), 100), PveReadinessReason::WrongIdentity));
+    snapshot = Snapshot(policy);
+    ++snapshot.Ticket.Query.ProfileVersion;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Unknown);
+    snapshot = Snapshot(policy);
+    ++snapshot.InstanceId;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::NotReady);
+}
+
+TEST(PvePullReadinessTest, MissingUnknownHeldAndDelayedSpellsRemainDifferentCases)
+{
+    auto policy = Policy();
+    policy.RequiredSpells = {{AbilityFamily::ManaTide, 0, true, true}};
+    auto snapshot = Snapshot(policy);
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Unknown);
+    PveSpellFact tide;
+    tide.Family = AbilityFamily::ManaTide;
+    tide.LearnedSpell = 16190;
+    tide.Knowledge = Readiness::NotReady;
+    snapshot.Spells.push_back(tide);
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::NotReady);
+    auto& spell = snapshot.Spells[0];
+    spell.Knowledge = Readiness::Ready;
+    spell.Reagents = Readiness::Ready;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Unknown);
+    spell.CooldownRemaining = 30000;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::NotReady);
+    policy.RequiredSpells[0].ReadyNow = false;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+    spell.Reagents = Readiness::NotReady;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::NotReady);
+}
+
+TEST(PvePullReadinessTest, HumanReadinessAndReagentCountsAreNeverInferredFromAliveStatus)
+{
+    auto policy = Policy();
+    policy.Actor.Human = true;
+    policy.Actor.AiEpoch = 0;
+    policy.RequiredItems = {{17030, 2}};
+    auto snapshot = Snapshot(policy);
+    auto native = NativeReady();
+    native.HumanReady = Readiness::Unknown;
+    auto report = EvaluatePveMember(snapshot, policy, native, 100);
+    EXPECT_EQ(report.State, Readiness::Unknown);
+    EXPECT_TRUE(Has(report, PveReadinessReason::HumanReady));
+    EXPECT_TRUE(Has(report, PveReadinessReason::RequiredItem));
+    snapshot.Items = {{17030, 1}};
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, native, 100).State, Readiness::NotReady);
+    snapshot.Items[0].second = 2;
+    native.HumanReady = Readiness::Ready;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, native, 100).State, Readiness::Ready);
+}
+
+TEST(PvePullReadinessTest, ADeadPausedOrCharmedActorCannotBeMadeReadyBySuccessfulExternalChecks)
+{
+    auto policy = Policy();
+    auto snapshot = Snapshot(policy);
+    snapshot.Alive = false;
+    snapshot.Paused = true;
+    snapshot.CharmerGuid = 10;
+    auto report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(report.State, Readiness::NotReady);
+    EXPECT_TRUE(Has(report, PveReadinessReason::Dead));
+    EXPECT_TRUE(Has(report, PveReadinessReason::Paused));
+    EXPECT_TRUE(Has(report, PveReadinessReason::NativeControl));
+}

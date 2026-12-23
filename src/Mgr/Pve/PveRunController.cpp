@@ -1,0 +1,573 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include "PveRunController.h"
+
+#include <limits>
+#include <set>
+
+#include "DBCEnums.h"
+
+namespace PlayerbotPve
+{
+namespace
+{
+Role AssignedRole(PveMemberRole role)
+{
+    switch (role)
+    {
+        case PveMemberRole::Tank:
+            return Role::Tank;
+        case PveMemberRole::Healer:
+            return Role::Healer;
+        case PveMemberRole::Damage:
+            return Role::Damage;
+        case PveMemberRole::Vehicle:
+            return Role::Vehicle;
+        case PveMemberRole::Controller:
+            return Role::Controller;
+    }
+    return Role::Unknown;
+}
+
+char const* IntentStep(PveGroupOperationKind kind)
+{
+    switch (kind)
+    {
+        case PveGroupOperationKind::CreateGroup:
+            return "create-group";
+        case PveGroupOperationKind::ConvertToRaid:
+            return "convert-raid";
+        case PveGroupOperationKind::JoinMember:
+            return "join-member";
+        case PveGroupOperationKind::ConfigureMember:
+            return "configure-member";
+    }
+    return "invalid";
+}
+
+char const* AckStep(PveGroupOperationKind kind)
+{
+    switch (kind)
+    {
+        case PveGroupOperationKind::CreateGroup:
+            return "group-created";
+        case PveGroupOperationKind::ConvertToRaid:
+            return "raid-converted";
+        case PveGroupOperationKind::JoinMember:
+            return "member-joined";
+        case PveGroupOperationKind::ConfigureMember:
+            return "member-configured";
+    }
+    return "invalid";
+}
+}  // namespace
+
+bool ValidPveFormationBaseline(PveRunProposal const& proposal)
+{
+    // This phase forms one concrete destination. Random admission must supply its complete target set separately.
+    if (proposal.FormationBindings.size() != 1)
+        return false;
+
+    auto const& expected = proposal.FormationBindings.front();
+    auto const& run = proposal.Reservation.Run;
+    if (expected.Map != run.Map || expected.RequestedDifficulty != run.Difficulty ||
+        expected.Leader != proposal.LeaderGuid || expected.Members.size() != proposal.Reservation.Participants.size())
+        return false;
+
+    auto fingerprint = PveNativeBindingFingerprint(proposal.FormationBindings);
+    if (!fingerprint || proposal.Reservation.Event.Detail != *fingerprint)
+        return false;
+
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> participants;
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> bindings;
+    for (auto const& member : proposal.Reservation.Participants)
+        participants.emplace_back(member.Guid, member.SessionEpoch);
+
+    for (auto const& member : expected.Members)
+        bindings.emplace_back(member.Guid, member.SessionEpoch);
+
+    std::sort(participants.begin(), participants.end());
+    std::sort(bindings.begin(), bindings.end());
+    return participants == bindings;
+}
+
+bool ValidPveRunDifficulty(bool raid, std::size_t members, std::uint8_t difficulty)
+{
+    if (!raid)
+        return members == 5 && (difficulty == DUNGEON_DIFFICULTY_NORMAL || difficulty == DUNGEON_DIFFICULTY_HEROIC);
+    switch (difficulty)
+    {
+        case RAID_DIFFICULTY_10MAN_NORMAL:
+        case RAID_DIFFICULTY_10MAN_HEROIC:
+            return members == 10;
+        case RAID_DIFFICULTY_25MAN_NORMAL:
+        case RAID_DIFFICULTY_25MAN_HEROIC:
+            return members == 25;
+        default:
+            return false;
+    }
+}
+
+std::vector<PveGroupOperation> PlanPveGroupAssembly(PveRunProposal const& proposal)
+{
+    auto members = proposal.Reservation.Participants;
+    std::sort(members.begin(), members.end(),
+              [](auto const& left, auto const& right) { return left.Guid < right.Guid; });
+    std::vector<PveGroupOperation> operations;
+    if (proposal.Raid)
+        operations.push_back({{}, PveGroupOperationKind::ConvertToRaid, proposal.LeaderGuid});
+    operations.push_back({{}, PveGroupOperationKind::ConfigureMember, proposal.LeaderGuid});
+    for (auto const& member : members)
+        if (member.Guid != proposal.LeaderGuid)
+        {
+            operations.push_back({{}, PveGroupOperationKind::JoinMember, member.Guid});
+            operations.push_back({{}, PveGroupOperationKind::ConfigureMember, member.Guid});
+        }
+    return operations;
+}
+
+struct PveRunController::Entry
+{
+    PveRunProposal Proposal;
+    PveAdmissionProgress Progress;
+    PveAuthoritySource Authority;
+    PveLeaseWindow Lease;
+    std::optional<PveWriteResult> WriteResult;
+    std::optional<std::vector<PveLeaseCandidate>> Candidates;
+    std::uint64_t WriteTicket = 0;
+    std::uint64_t SentAt = 0;
+    std::uint64_t NextAdmissionCheck = 0;
+    bool ReadFinished = false;
+    bool Renew = false;
+    PveGroupOperation Operation;
+    std::size_t NextOperation = 0;
+};
+
+PveRunController::PveRunController(PveRunRepository& repository, PveRunNativeApi& native, std::uint32_t realm,
+                                   PveId boot, PveRunLimits limits, std::shared_ptr<PveActorClaims> claims)
+    : _repository(repository),
+      _native(native),
+      _writes(repository),
+      _realm(realm),
+      _boot(boot),
+      _limits(limits),
+      _claims(claims ? std::move(claims) : std::make_shared<PveActorClaims>())
+{
+}
+
+PveRunController::~PveRunController() { Stop(); }
+
+bool PveRunController::Valid(PveRunProposal const& proposal)
+{
+    if (!proposal.FormationBindings.empty() && !ValidPveFormationBaseline(proposal))
+        return false;
+
+    auto const& request = proposal.Reservation;
+    auto const& run = request.Run;
+    auto count = request.Participants.size();
+    if (!run.Control.IsValid() || run.Revision || run.EventSequence || run.GroupGuid || run.Instance ||
+        run.HumanControlSeen || run.Mode != PveControlMode::Autonomous || !proposal.ProfileId || !proposal.LeaderGuid ||
+        !proposal.Policy || !proposal.Policy->load(std::memory_order_acquire) || !request.Event.Operation.IsValid() ||
+        !proposal.CreateOperation.IsValid() || proposal.CreateOperation == request.Event.Operation ||
+        !ValidPveRunDifficulty(proposal.Raid, count, run.Difficulty) || proposal.Actors.size() != count ||
+        proposal.Roles.size() != count || proposal.Composition.Assignments.size() != count ||
+        proposal.Composition.State != Readiness::Ready)
+        return false;
+    std::map<std::uint64_t, PveLeaseParticipant const*> members;
+    std::set<std::uint16_t> slots;
+    std::size_t tanks = 0;
+    std::size_t healers = 0;
+    std::array<std::size_t, 5> subgroups{};
+    for (auto const& member : request.Participants)
+    {
+        tanks += member.Role == PveMemberRole::Tank;
+        healers += member.Role == PveMemberRole::Healer;
+        if (!member.Guid || !member.SessionEpoch || !member.AiEpoch || !member.ControlEpoch || member.Generation ||
+            member.ControllerGuid || member.ExpiredOwnershipReconciled || member.Subgroup >= (proposal.Raid ? 5 : 1) ||
+            !members.emplace(member.Guid, &member).second)
+            return false;
+        if (++subgroups[member.Subgroup] > 5)
+            return false;
+    }
+    if (proposal.Raid ? tanks < 2 || healers < (count == 10 ? 2u : 4u) : tanks != 1 || healers != 1)
+        return false;
+    if (!members.contains(proposal.LeaderGuid))
+        return false;
+    std::set<std::uint64_t> observed;
+    for (auto const& sample : proposal.Actors)
+    {
+        auto const& ticket = sample.Ticket;
+        auto found = members.find(ticket.Actor.Guid);
+        if (found == members.end() || ticket.Actor.Human || !ticket.Actor.IsValid() || !ticket.Generation ||
+            !ticket.Sequence || !ticket.SampledAt || ticket.Actor.SessionEpoch != found->second->SessionEpoch ||
+            ticket.Actor.AiEpoch != found->second->AiEpoch || ticket.Query.ProfileId != proposal.ProfileId ||
+            ticket.Query.ProfileVersion != run.ProfileVersion || !observed.insert(ticket.Actor.Guid).second ||
+            sample.AiControlEpoch != found->second->ControlEpoch || !sample.AiSpatialEpoch || sample.ControllerGuid ||
+            sample.GroupGuid || !sample.Authority || !sample.Authority->load(std::memory_order_acquire))
+            return false;
+    }
+    std::set<std::uint64_t> assigned;
+    for (auto const& assignment : proposal.Composition.Assignments)
+    {
+        auto member = members.find(assignment.Guid);
+        auto requirement = std::find_if(proposal.Roles.begin(), proposal.Roles.end(),
+                                        [&](auto const& value) { return value.Slot == assignment.Slot; });
+        if (member == members.end() || !assignment.Slot || assignment.NeedsActivation ||
+            !assigned.insert(assignment.Guid).second || !slots.insert(assignment.Slot).second ||
+            requirement == proposal.Roles.end() || requirement->AssignedRole != assignment.AssignedRole ||
+            AssignedRole(member->second->Role) != assignment.AssignedRole ||
+            (requirement->Subgroup && *requirement->Subgroup != member->second->Subgroup))
+            return false;
+    }
+    if (!proposal.GroupOperations.empty())
+    {
+        auto expected = PlanPveGroupAssembly(proposal);
+        if (expected.size() != proposal.GroupOperations.size())
+            return false;
+        std::set<PveId> ids{request.Event.Operation, proposal.CreateOperation};
+        for (std::size_t index = 0; index < expected.size(); ++index)
+        {
+            auto const& operation = proposal.GroupOperations[index];
+            if (!operation.Id.IsValid() || !ids.insert(operation.Id).second || operation.Kind != expected[index].Kind ||
+                operation.Actor != expected[index].Actor)
+                return false;
+        }
+    }
+    return true;
+}
+
+bool PveRunController::Submit(PveRunProposal proposal, std::size_t eligiblePool, std::uint64_t now)
+{
+    if (_stopped || !now || now < _now || !_realm || !_boot.IsValid() || !Valid(proposal) ||
+        proposal.Reservation.Run.Control.Realm != _realm || proposal.Reservation.Run.Control.Boot != _boot ||
+        _runs.contains(proposal.Reservation.Run.Control.Run) || _runs.size() >= PveWriteQueue::MaximumPending ||
+        !_limits.PoolPercent || _limits.PoolPercent > 100)
+        return false;
+    auto count = proposal.Reservation.Participants.size();
+    auto budget = eligiblePool / 100 * _limits.PoolPercent + eligiblePool % 100 * _limits.PoolPercent / 100;
+    if (_actors.size() > budget || count > budget - _actors.size())
+        return false;
+    auto sameKind = std::count_if(_runs.begin(), _runs.end(),
+                                  [&](auto const& value) { return value.second->Proposal.Raid == proposal.Raid; });
+    if (static_cast<std::size_t>(sameKind) >= (proposal.Raid ? _limits.Raids : _limits.Dungeons))
+        return false;
+    for (auto const& member : proposal.Reservation.Participants)
+        if (_actors.contains(member.Guid))
+            return false;
+    auto entry = std::make_shared<Entry>();
+    entry->Proposal = std::move(proposal);
+    entry->Progress.Run = entry->Proposal.Reservation.Run;
+    auto permit = _native.Validate(entry->Proposal, 0, entry->Authority.Capture(), now);
+    if (!permit || !permit->IsValid())
+        return false;
+    std::vector<std::uint64_t> guids;
+    for (auto const& member : entry->Proposal.Reservation.Participants)
+        guids.push_back(member.Guid);
+    if (!_claims->Acquire(entry->Progress.Run.Control, guids))
+        return false;
+    auto id = entry->Progress.Run.Control.Run;
+    try
+    {
+        _runs.emplace(id, entry);
+        for (auto guid : guids)
+            _actors.emplace(guid, id);
+    }
+    catch (...)
+    {
+        Drop(id);
+        _claims->Release(entry->Progress.Run.Control);
+        throw;
+    }
+    if (!_repository.ReadCandidates(_realm, std::move(guids),
+                                    [entry](auto candidates)
+                                    {
+                                        entry->Candidates = std::move(candidates);
+                                        entry->ReadFinished = true;
+                                    }))
+    {
+        Drop(id);
+        return false;
+    }
+    return true;
+}
+
+void PveRunController::Quarantine(Entry& entry)
+{
+    entry.Authority.Revoke();
+    entry.Lease.Quarantine();
+    entry.Progress.Phase = PveAdmissionPhase::Quarantined;
+}
+
+void PveRunController::Drop(PveId const& run)
+{
+    auto found = _runs.find(run);
+    if (found == _runs.end())
+        return;
+    found->second->Authority.Revoke();
+    _claims->Release(found->second->Progress.Run.Control);
+    for (auto const& member : found->second->Proposal.Reservation.Participants)
+        if (auto owner = _actors.find(member.Guid); owner != _actors.end() && owner->second == run)
+            _actors.erase(owner);
+    _runs.erase(found);
+}
+
+bool PveRunController::SubmitWrite(std::shared_ptr<Entry> const& entry, PveWriteRequest request,
+                                   std::shared_ptr<PveWritePermit> permit)
+{
+    std::weak_ptr<Entry> weak = entry;
+    auto ticket = _writes.Submit(
+        std::move(request), std::move(permit),
+        [this, weak](auto const& fence)
+        {
+            auto current = weak.lock();
+            if (_stopped || !current || current->Progress.Run.Control != fence ||
+                current->Progress.Phase == PveAdmissionPhase::Quarantined)
+                return false;
+            auto proof =
+                _native.Validate(current->Proposal, current->Progress.NativeGroup, current->Authority.Capture(), _now);
+            return proof && proof->IsValid();
+        },
+        [entry](auto const& result) { entry->WriteResult = result; });
+    if (!ticket)
+        return false;
+    entry->WriteTicket = *ticket;
+    entry->SentAt = _now;
+    return true;
+}
+
+void PveRunController::ObserveWrite(std::shared_ptr<Entry> const& entry)
+{
+    auto result = std::move(*entry->WriteResult);
+    entry->WriteResult.reset();
+    if (result.Status != PveWriteStatus::Committed)
+    {
+        bool definite = !result.Database || result.Database->Outcome == TransactionOutcome::NotCommitted;
+        if (entry->Progress.Phase == PveAdmissionPhase::Reserving && definite &&
+            result.Status != PveWriteStatus::ReconcileRequired)
+            Drop(entry->Progress.Run.Control.Run);
+        else
+            Quarantine(*entry);
+        return;
+    }
+    auto& run = entry->Progress.Run;
+    if (entry->Renew)
+    {
+        entry->Renew = false;
+        if (!entry->Lease.Acknowledge(run.Control, entry->SentAt, _now))
+            Quarantine(*entry);
+        return;
+    }
+    switch (entry->Progress.Phase)
+    {
+        case PveAdmissionPhase::Reserving:
+            entry->Progress.DatabaseMayOwn = true;
+            run.Revision = run.EventSequence = 1;
+            run.LeaseCount = static_cast<std::uint8_t>(entry->Proposal.Reservation.Participants.size());
+            for (auto& member : entry->Proposal.Reservation.Participants)
+                ++member.Generation;
+            if (!entry->Lease.Acknowledge(run.Control, entry->SentAt, _now))
+                return Quarantine(*entry);
+            entry->Progress.Phase = PveAdmissionPhase::Reserved;
+            break;
+        case PveAdmissionPhase::WritingIntent:
+            ++run.Revision;
+            ++run.EventSequence;
+            run.State = PveRunState::Assembling;
+            entry->Progress.Phase = PveAdmissionPhase::CreatingGroup;
+            break;
+        case PveAdmissionPhase::WritingNativeAck:
+            ++run.Revision;
+            ++run.EventSequence;
+            run.GroupGuid = entry->Progress.NativeGroup;
+            entry->Progress.Phase = PveAdmissionPhase::GroupCreated;
+            ++entry->Progress.ConfirmedOperations;
+            break;
+        default:
+            Quarantine(*entry);
+            break;
+    }
+}
+
+void PveRunController::Process(std::shared_ptr<Entry> const& entry)
+{
+    if (entry->Progress.Phase == PveAdmissionPhase::Quarantined)
+        return;
+    if (entry->WriteResult)
+    {
+        ObserveWrite(entry);
+        return;
+    }
+    if (entry->WriteTicket && _writes.Inspect(entry->WriteTicket))
+        return;
+    auto permit = _native.Validate(entry->Proposal, entry->Progress.NativeGroup, entry->Authority.Capture(), _now);
+    if (_stopped || !permit || !permit->IsValid())
+    {
+        if (!entry->Progress.DatabaseMayOwn && !entry->Progress.NativeMayExist)
+            Drop(entry->Progress.Run.Control.Run);
+        else
+            Quarantine(*entry);
+        return;
+    }
+    auto& run = entry->Progress.Run;
+    if (entry->Progress.Phase != PveAdmissionPhase::ReadingLeases &&
+        entry->Progress.Phase != PveAdmissionPhase::Reserving && entry->Lease.RenewDue(_now))
+    {
+        entry->Renew = true;
+        if (!SubmitWrite(entry, PveRenewRequest{run, entry->Proposal.Reservation.Participants}, std::move(permit)))
+            Quarantine(*entry);
+        return;
+    }
+    if (entry->Progress.Phase == PveAdmissionPhase::ReadingLeases)
+    {
+        if (!entry->ReadFinished)
+            return;
+        if (!entry->Candidates || entry->Candidates->size() != entry->Proposal.Reservation.Participants.size())
+            return Drop(run.Control.Run);
+        for (auto& member : entry->Proposal.Reservation.Participants)
+        {
+            auto candidate = std::find_if(entry->Candidates->begin(), entry->Candidates->end(),
+                                          [&](auto const& value) { return value.Guid == member.Guid; });
+            if (candidate == entry->Candidates->end() || !candidate->Available || candidate->OwnerRun.IsValid() ||
+                candidate->Generation >= std::numeric_limits<std::uint64_t>::max() - 1)
+                return Drop(run.Control.Run);
+            member.Generation = candidate->Generation;
+        }
+        entry->Progress.Phase = PveAdmissionPhase::Reserving;
+        entry->Progress.DatabaseMayOwn = true;
+        if (!SubmitWrite(entry, entry->Proposal.Reservation, std::move(permit)))
+            Drop(run.Control.Run);
+    }
+    else if (entry->Progress.Phase == PveAdmissionPhase::Reserved ||
+             (entry->Progress.Phase == PveAdmissionPhase::GroupCreated && !entry->Proposal.GroupOperations.empty()))
+    {
+        if (entry->Progress.Phase == PveAdmissionPhase::Reserved)
+            entry->Operation = {entry->Proposal.CreateOperation, PveGroupOperationKind::CreateGroup,
+                                entry->Proposal.LeaderGuid};
+        else
+        {
+            if (entry->NextOperation >= entry->Proposal.GroupOperations.size())
+            {
+                for (auto const& operation : entry->Proposal.GroupOperations)
+                    if (!_native.ObserveGroupOperation(entry->Proposal, operation, entry->Progress.NativeGroup))
+                        return Quarantine(*entry);
+                entry->Progress.Phase = PveAdmissionPhase::Assembled;
+                return;
+            }
+            entry->Operation = entry->Proposal.GroupOperations[entry->NextOperation++];
+        }
+        PveTransitionRequest intent;
+        intent.Expected = run;
+        intent.Event.Operation = entry->Operation.Id;
+        intent.Event.Step = IntentStep(entry->Operation.Kind);
+        intent.Event.ActorGuid = entry->Operation.Actor;
+        intent.Participants = entry->Proposal.Reservation.Participants;
+        intent.NextState = PveRunState::Assembling;
+        intent.NextMode = PveControlMode::Autonomous;
+        intent.Map = run.Map;
+        intent.Difficulty = run.Difficulty;
+        intent.ModeMask = run.ModeMask;
+        entry->Progress.Phase = PveAdmissionPhase::WritingIntent;
+        if (!SubmitWrite(entry, std::move(intent), std::move(permit)))
+            Quarantine(*entry);
+    }
+    else if (entry->Progress.Phase == PveAdmissionPhase::CreatingGroup)
+    {
+        if (!permit->IsValid() || !entry->Lease.CanDispatch(run.Control, _now))
+            return Quarantine(*entry);
+        entry->Progress.NativeMayExist = true;
+        auto group = entry->Progress.NativeGroup;
+        if (!group || !_native.ObserveGroupOperation(entry->Proposal, entry->Operation, group))
+        {
+            if (!permit->IsValid() || !entry->Lease.CanDispatch(run.Control, _now))
+                return Quarantine(*entry);
+            auto result = _native.ApplyGroupOperation(entry->Proposal, entry->Operation, group);
+            if (!result || !*result || (group && *result != group))
+                return Quarantine(*entry);
+            group = *result;
+            entry->Progress.NativeGroup = group;
+        }
+        if (!_native.ObserveGroupOperation(entry->Proposal, entry->Operation, group))
+            return Quarantine(*entry);
+        auto ackPermit = _native.Validate(entry->Proposal, group, entry->Authority.Capture(), _now);
+        if (!ackPermit || !ackPermit->IsValid())
+            return Quarantine(*entry);
+        PveRunEvent event;
+        event.Operation = entry->Operation.Id;
+        event.Step = AckStep(entry->Operation.Kind);
+        event.ActorGuid = entry->Operation.Actor;
+        event.NativeReference = group;
+        entry->Progress.Phase = PveAdmissionPhase::WritingNativeAck;
+        if (!SubmitWrite(entry, PveAckRequest{run, event, group}, std::move(ackPermit)))
+            Quarantine(*entry);
+    }
+    else if (entry->Progress.Phase == PveAdmissionPhase::Assembled ||
+             entry->Progress.Phase == PveAdmissionPhase::ReadyForTravel)
+    {
+        for (auto const& operation : entry->Proposal.GroupOperations)
+            if (!_native.ObserveGroupOperation(entry->Proposal, operation, entry->Progress.NativeGroup))
+                return Quarantine(*entry);
+
+        constexpr std::uint64_t AdmissionInterval = 1000;
+        if (_now < entry->NextAdmissionCheck)
+            return;
+
+        if (!entry->Lease.CanDispatch(run.Control, _now) ||
+            _now > std::numeric_limits<std::uint64_t>::max() - AdmissionInterval)
+            return Quarantine(*entry);
+
+        entry->NextAdmissionCheck = _now + AdmissionInterval;
+        auto ready = _native.CanTravel(entry->Proposal, entry->Progress.NativeGroup, entry->Authority.Capture(), _now);
+        entry->Progress.Phase = ready && *ready ? PveAdmissionPhase::ReadyForTravel : PveAdmissionPhase::Assembled;
+    }
+}
+
+bool PveRunController::Update(std::uint64_t now)
+{
+    if (_updating || !now || now < _now)
+        return false;
+    _updating = true;
+    _now = now;
+    _writes.Update(now);
+    std::vector<std::shared_ptr<Entry>> entries;
+    for (auto const& [id, entry] : _runs)
+        entries.push_back(entry);
+    for (auto const& entry : entries)
+        if (_runs.contains(entry->Progress.Run.Control.Run))
+            Process(entry);
+    _updating = false;
+    return true;
+}
+
+void PveRunController::Stop()
+{
+    _stopped = true;
+    for (auto const& [id, entry] : _runs)
+        Quarantine(*entry);
+}
+
+bool PveRunController::Holds(std::uint64_t actor) const { return _actors.contains(actor); }
+
+std::optional<PveAdmissionProgress> PveRunController::Inspect(PveId const& run) const
+{
+    auto found = _runs.find(run);
+    return found == _runs.end() ? std::nullopt : std::optional(found->second->Progress);
+}
+
+bool PveRunController::AcknowledgeReleased(PveControlFence const& fence, bool durableClear, bool nativeClear)
+{
+    auto found = _runs.find(fence.Run);
+    if (found == _runs.end() || found->second->Progress.Run.Control != fence ||
+        found->second->Progress.Phase != PveAdmissionPhase::Quarantined || !durableClear || !nativeClear ||
+        (found->second->WriteTicket && _writes.Inspect(found->second->WriteTicket) &&
+         !_writes.Inspect(found->second->WriteTicket)->Quarantined))
+        return false;
+    if (found->second->WriteTicket)
+        _writes.AcknowledgeReconciled(found->second->WriteTicket);
+    Drop(fence.Run);
+    return true;
+}
+}  // namespace PlayerbotPve

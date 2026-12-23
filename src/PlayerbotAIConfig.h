@@ -106,6 +106,11 @@ public:
     bool IsInPvpProhibitedArea(uint32 id);
 
     bool Enabled;
+    bool GroupSupportEnabled = true;
+    bool AutonomousPveEnabled = false;
+    uint32 AutonomousPveMaxDungeons = 2;
+    uint32 AutonomousPveMaxRaids = 1;
+    uint32 AutonomousPvePoolPercent = 25;
     bool DisabledWithoutRealPlayer;
     bool EnableICCBuffs;
     bool AllowAccountBots, AllowGuildBots, AllowTrustedAccountBots;

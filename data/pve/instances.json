@@ -1,0 +1,2385 @@
+{
+  "schema_version": 1,
+  "native_core": {
+    "repository": "mortoize/azerothcore-wotlk",
+    "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29"
+  },
+  "profiles": [
+    {
+      "code": "ONY",
+      "profile_id": 249,
+      "name": "ONY",
+      "kind": "Raid",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Kalimdor/OnyxiasLair/onyxias_lair.h",
+      "native_script": "instance_onyxias_lair",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Kalimdor/OnyxiasLair/boss_onyxia.cpp",
+          "sha256": "4e626f053cb89ac821998633d0b9422c45cebcf55e40c800e58b715d7970ac40"
+        },
+        {
+          "path": "src/server/scripts/Kalimdor/OnyxiasLair/instance_onyxias_lair.cpp",
+          "sha256": "22198aa17056347d94940d3df2a084c99d9b97bd75404475642d8d0485e00800"
+        },
+        {
+          "path": "src/server/scripts/Kalimdor/OnyxiasLair/onyxias_lair.h",
+          "sha256": "d6e463bcd2b32f9bb2cf927bd0bf2409d46d23ca179ea1cb7afddb665f665d9f"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "DATA_ONYXIA",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "NAXX",
+      "profile_id": 533,
+      "name": "NAXX",
+      "kind": "Raid",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/Naxxramas/naxxramas.h",
+      "native_script": "instance_naxxramas",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/Naxxramas/boss_anubrekhan.cpp",
+          "sha256": "6fa32d978e7cd06e827a6f0be5ea332e5e4aae2eed3a60e779a3a66dd25c8a69"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Naxxramas/boss_faerlina.cpp",
+          "sha256": "15c85dc8f8f1a6acbcd664b2509dda266591b221700971cd3d3b989062cd789e"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Naxxramas/boss_four_horsemen.cpp",
+          "sha256": "65472e17a84574ea5187e5d74f3435ff3ec16ec2989d530e987158778a0a7584"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Naxxramas/boss_gluth.cpp",
+          "sha256": "37ce7e3e36a9000aafb0f7eeb47f5a30a4cbc235873f5463cf3651db8a383ea2"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Naxxramas/boss_gothik.cpp",
+          "sha256": "cb23abd3d76adca3dc531aec76f0672afc522e1ba20faa6e684a2164970a3415"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Naxxramas/boss_grobbulus.cpp",
+          "sha256": "bc4cd66e5057d458827ed178d22a3e9d2dbace3c00f4c0425fa06b53aef786ec"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Naxxramas/boss_heigan.cpp",
+          "sha256": "e2a3f0cbc8018a65cfeb4d411223428aebad3089d1646a2e9f21e183f70831e9"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Naxxramas/boss_kelthuzad.cpp",
+          "sha256": "3759c58076267719257affe4834c9375aba307a1b0cf1b034b4b605f7db245e0"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Naxxramas/boss_loatheb.cpp",
+          "sha256": "f32035f17159a6893ec9e32baa2fe64e7e35e78230bca89ad40e85ec2fed6e9f"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Naxxramas/boss_maexxna.cpp",
+          "sha256": "745253d0f443029b23695aebe5693f5d0b8f593557d16555d2b581aed7e4502e"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Naxxramas/boss_noth.cpp",
+          "sha256": "3746bdb5dcefba3cd4e75d54deb33ea7dfafa577b45b05db0d4a0fca89294551"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Naxxramas/boss_patchwerk.cpp",
+          "sha256": "751dfc92f37a9e402661341945864cd278b6ffe5ee8059c720b2e584f74403af"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Naxxramas/boss_razuvious.cpp",
+          "sha256": "365cbbb59323342b8bdc242e2f23cf7ab373da77f58c8529cbda25f37c0f1c75"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Naxxramas/boss_sapphiron.cpp",
+          "sha256": "bfd17995aef1dc850da58db511a988a2717e3d3fea11aaf9972b9c755e04cae4"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Naxxramas/boss_thaddius.cpp",
+          "sha256": "8abc9e10be1d94814006e45f960422ad53cb4dc727ffde999e6884c22fd7ff3c"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Naxxramas/instance_naxxramas.cpp",
+          "sha256": "0a0320c1da51cba627dc77cd186e49ce7c8a82e9c5b8b419c49b7bdea321f611"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Naxxramas/naxxramas.h",
+          "sha256": "6f9b8502da6cfdc65faf33e7d4e6a5704b257b2867662b681422e0613174967c"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "BOSS_ANUB",
+          "kind": "BossState",
+          "value": 6,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_FAERLINA",
+          "kind": "BossState",
+          "value": 7,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_GLUTH",
+          "kind": "BossState",
+          "value": 2,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_GOTHIK",
+          "kind": "BossState",
+          "value": 11,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_GROBBULUS",
+          "kind": "BossState",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_HEIGAN",
+          "kind": "BossState",
+          "value": 4,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_HORSEMAN",
+          "kind": "BossState",
+          "value": 12,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_KELTHUZAD",
+          "kind": "BossState",
+          "value": 14,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_LOATHEB",
+          "kind": "BossState",
+          "value": 5,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_MAEXXNA",
+          "kind": "BossState",
+          "value": 8,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_NOTH",
+          "kind": "BossState",
+          "value": 3,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_PATCHWERK",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_RAZUVIOUS",
+          "kind": "BossState",
+          "value": 10,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_SAPPHIRON",
+          "kind": "BossState",
+          "value": 13,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_THADDIUS",
+          "kind": "BossState",
+          "value": 9,
+          "required_state": true
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "UK",
+      "profile_id": 574,
+      "name": "Utgarde Keep",
+      "kind": "Dungeon",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.h",
+      "native_script": "instance_utgarde_keep",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_ingvar_the_plunderer.cpp",
+          "sha256": "984534ac53ae62ab5f4f321f96526c74a7f377a0746ef530dffcf868773f524d"
+        },
+        {
+          "path": "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_keleseth.cpp",
+          "sha256": "8bc9d444ddee24b20723e34eb41ce90a93dda327e06bcb465b64702d3f50bf94"
+        },
+        {
+          "path": "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_skarvald_dalronn.cpp",
+          "sha256": "81c498be8fa338dbbb572d0105a0e3bf6956c01055c27927684f739a62d449eb"
+        },
+        {
+          "path": "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/instance_utgarde_keep.cpp",
+          "sha256": "bd927135129a37909a8f2eeb5d25649b105622638f54cbcbae3536dc7f055ffd"
+        },
+        {
+          "path": "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.cpp",
+          "sha256": "9645857c41c82c1d9102f399fe985cb48e60e015bd40a5b1114be269154a3411"
+        },
+        {
+          "path": "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.h",
+          "sha256": "f494a3d2741c0b6315e0ac85d9ceba4862f8d643647cc1d033b9759d9485c03e"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "DATA_DALRONN_AND_SKARVALD",
+          "kind": "Data",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_FORGE_1",
+          "kind": "Data",
+          "value": 100,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_FORGE_2",
+          "kind": "Data",
+          "value": 101,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_FORGE_3",
+          "kind": "Data",
+          "value": 102,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_INGVAR",
+          "kind": "Data",
+          "value": 2,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_KELESETH",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "UP",
+      "profile_id": 575,
+      "name": "Utgarde Pinnacle",
+      "kind": "Dungeon",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/UtgardeKeep/UtgardePinnacle/utgarde_pinnacle.h",
+      "native_script": "instance_utgarde_pinnacle",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/UtgardeKeep/UtgardePinnacle/boss_palehoof.cpp",
+          "sha256": "76df4d741c8e27b3a0b5d6277faa850e21065d6702dff4483eb9d1032ee5a5be"
+        },
+        {
+          "path": "src/server/scripts/Northrend/UtgardeKeep/UtgardePinnacle/boss_skadi.cpp",
+          "sha256": "5200950980ec9277a1f2e13eaa1340086c6fe56eb5d6ac31788929005916ea26"
+        },
+        {
+          "path": "src/server/scripts/Northrend/UtgardeKeep/UtgardePinnacle/boss_svala.cpp",
+          "sha256": "25aca791d5eb403af867d27640d3b991cec4d506066b5b8c39d24dfa5912c997"
+        },
+        {
+          "path": "src/server/scripts/Northrend/UtgardeKeep/UtgardePinnacle/boss_ymiron.cpp",
+          "sha256": "96bef9db60ab58df10181ce04f95d565fee91f3944f8189eb77e850eb5f35ed7"
+        },
+        {
+          "path": "src/server/scripts/Northrend/UtgardeKeep/UtgardePinnacle/instance_utgarde_pinnacle.cpp",
+          "sha256": "93efcff64abde10900c30d98e40c7c02e859607c0422ad264cd751bd9dc0503a"
+        },
+        {
+          "path": "src/server/scripts/Northrend/UtgardeKeep/UtgardePinnacle/utgarde_pinnacle.cpp",
+          "sha256": "a4501dcc58384a130ce542185c40b326fee4627b7987fba7f184de8477a9e5d4"
+        },
+        {
+          "path": "src/server/scripts/Northrend/UtgardeKeep/UtgardePinnacle/utgarde_pinnacle.h",
+          "sha256": "a7a2d62a575784c104f2ee3935c0b4cf1590b1ac4079c1cb6d0701c7db869279"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "DATA_GORTOK_PALEHOOF",
+          "kind": "Data",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_KING_YMIRON",
+          "kind": "Data",
+          "value": 3,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_SKADI_THE_RUTHLESS",
+          "kind": "Data",
+          "value": 2,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_SVALA_SORROWGRAVE",
+          "kind": "Data",
+          "value": 0,
+          "required_state": true
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "NEX",
+      "profile_id": 576,
+      "name": "The Nexus",
+      "kind": "Dungeon",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/Nexus/Nexus/nexus.h",
+      "native_script": "instance_nexus",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/Nexus/Nexus/boss_anomalus.cpp",
+          "sha256": "f0c4847f4a6fb543b92fc1465825005fa823a0e9eff4a7f96035d1f4a6c943a9"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Nexus/Nexus/boss_commander_stoutbeard_kolurg.cpp",
+          "sha256": "f2b7672f24923f627e728f53bde219335e9c3c0b3e406a9b903690f7a744918b"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Nexus/Nexus/boss_keristrasza.cpp",
+          "sha256": "a2a96de62b560c6ff3c70539b3b3ccf7e7e12e349fdc25ebf3258ba50e69a9d9"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Nexus/Nexus/boss_magus_telestra.cpp",
+          "sha256": "e09bec2067ff8829a530cfbefaa6a2f6f6379c15e5d68e6f9b62c8551e669bc6"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Nexus/Nexus/boss_ormorok.cpp",
+          "sha256": "08bf708c242ba4929be171e5eba2d5241ab2a2360b5966dc9acac185b2ad04a7"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Nexus/Nexus/instance_nexus.cpp",
+          "sha256": "4408cf2cee66f7e5faf152b429a5852ab66ac27473d6fcf797c9eeebce064540"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Nexus/Nexus/nexus.h",
+          "sha256": "9fbf9bc4d24d3adc53d110710806e707d854cb826bdd3496913a6c83843c6ac9"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "DATA_ANOMALUS_EVENT",
+          "kind": "BossState",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_ANOMALUS_ORB",
+          "kind": "BossState",
+          "value": 6,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_COMMANDER_EVENT",
+          "kind": "BossState",
+          "value": 4,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_KERISTRASZA_EVENT",
+          "kind": "BossState",
+          "value": 3,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_MAGUS_TELESTRA_EVENT",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_ORMOROK_EVENT",
+          "kind": "BossState",
+          "value": 2,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_ORMOROK_ORB",
+          "kind": "BossState",
+          "value": 7,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_TELESTRA_ORB",
+          "kind": "BossState",
+          "value": 5,
+          "required_state": false
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "OC",
+      "profile_id": 578,
+      "name": "The Oculus",
+      "kind": "Dungeon",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/Nexus/Oculus/oculus.h",
+      "native_script": "instance_oculus",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/Nexus/Oculus/boss_drakos.cpp",
+          "sha256": "4cb94a24d08281b40ec9ea9199d78efd0e3dd578933753cece90b11069af51e8"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Nexus/Oculus/boss_eregos.cpp",
+          "sha256": "d0bab24e54ad84484eaaed0dfe37d6f9b7bb962faa848e621fd56dc2077544b1"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Nexus/Oculus/boss_urom.cpp",
+          "sha256": "e09f7bd1ad478467bd41de119088d4e2aab5da4cfa7e3ddee4fb54c43a232238"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Nexus/Oculus/boss_varos.cpp",
+          "sha256": "038bb243d9cf6e83498d5ad52d96a0e69852712d51d924061a1a723bbb6db3ff"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Nexus/Oculus/instance_oculus.cpp",
+          "sha256": "55329af928c05aecf8d1b03887651dea82812dd1ffb32f887eb85f0f5ae2bc54"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Nexus/Oculus/oculus.cpp",
+          "sha256": "d9a008e280b55308ad002a147948ee59fd9a0fcc14cfbfa23d61a078f8bb08bd"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Nexus/Oculus/oculus.h",
+          "sha256": "0e51c1b9fde0bb7b408e5b96557e2c96fe491e747297ce16c02b02735f7f1f29"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "DATA_CC_COUNT",
+          "kind": "Data",
+          "value": 5,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_DRAKOS",
+          "kind": "Data",
+          "value": 0,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_EREGOS",
+          "kind": "BossState",
+          "value": 3,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_UROM",
+          "kind": "Data",
+          "value": 2,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_VAROS",
+          "kind": "Data",
+          "value": 1,
+          "required_state": true
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "COS",
+      "profile_id": 595,
+      "name": "Culling of Stratholme",
+      "kind": "Dungeon",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/culling_of_stratholme.h",
+      "native_script": "instance_culling_of_stratholme",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/boss_epoch.cpp",
+          "sha256": "db789a845ffcb832b56213ab21c7ad375ff5c17ba63d6a1633b09d8b464ddb30"
+        },
+        {
+          "path": "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/boss_infinite.cpp",
+          "sha256": "530efb2cdf9964b3b500add1e03981a3b11431f5dcbd1bf716b4af00bc46508f"
+        },
+        {
+          "path": "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/boss_mal_ganis.cpp",
+          "sha256": "8ac5a9cfee4943ddddf5a0d08aa6db35f5a2f82b9f90a29abea579c472c38bbc"
+        },
+        {
+          "path": "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/boss_meathook.cpp",
+          "sha256": "0efd22abb649b5bba9fa2c16de4ba59faed47313b19c08fca4968203a140c6b1"
+        },
+        {
+          "path": "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/boss_salramm.cpp",
+          "sha256": "3085706c53886862b7102643117428da6a671300a99f829641298bb24dcc0476"
+        },
+        {
+          "path": "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/culling_of_stratholme.cpp",
+          "sha256": "33bb070acf2b982d90d2a66456939fc2a637866e3c022abfb8b3bafbd2f93fe6"
+        },
+        {
+          "path": "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/culling_of_stratholme.h",
+          "sha256": "8727ee0200d82e2a86b86c51341ba8f4c6e66d105e312b9e83b156ab86d43b57"
+        },
+        {
+          "path": "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/instance_culling_of_stratholme.cpp",
+          "sha256": "097e5c33a27d01199d2eb77b59a8f9c913b701e75708a62ab9cfb8d3c299508e"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "BOSS_EPOCH",
+          "kind": "BossState",
+          "value": 2,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_INFINITE_CORRUPTOR",
+          "kind": "BossState",
+          "value": 4,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_MAL_GANIS",
+          "kind": "BossState",
+          "value": 3,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_MEATHOOK",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_SALRAMM",
+          "kind": "BossState",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_ARTHAS_EVENT",
+          "kind": "Data",
+          "value": 0,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_GUARDIANTIME_EVENT",
+          "kind": "Data",
+          "value": 1,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_INTRO_EVENT_FINISHED",
+          "kind": "Data",
+          "value": 7,
+          "required_state": false
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "HOS",
+      "profile_id": 599,
+      "name": "Halls of Stone",
+      "kind": "Dungeon",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/Ulduar/HallsOfStone/halls_of_stone.h",
+      "native_script": "instance_halls_of_stone",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/HallsOfStone/boss_krystallus.cpp",
+          "sha256": "8fa079a5cb3ffb6906f23231ab8f98808939aa6deb9b487107b332997c4d0329"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/HallsOfStone/boss_maiden_of_grief.cpp",
+          "sha256": "b6137de06931883cb7b48517bbaad018451cdcdf718a84627f7e5cf802bf2203"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/HallsOfStone/boss_sjonnir.cpp",
+          "sha256": "876ac028a3cf4b6cdb04fbc6ab8632d93a8ccd216584576026dba19eb205ccb3"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/HallsOfStone/brann_bronzebeard.cpp",
+          "sha256": "da06b722e1e8c10fc107e5687d9975703c60728847e59978102a8b758cbd198a"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/HallsOfStone/halls_of_stone.h",
+          "sha256": "6aa5aa646ccaf0e2a0751ab43a7f87305764266c1e1b96b352d37c26425cbb3b"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/HallsOfStone/instance_halls_of_stone.cpp",
+          "sha256": "1cd3b79d8ea9b57f71e82d248e5c5e92ca2951154bdadb06a3a6e877543ca712"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "BOSS_KRYSTALLUS",
+          "kind": "Data",
+          "value": 0,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_MAIDEN_OF_GRIEF",
+          "kind": "Data",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_SJONNIR",
+          "kind": "BossState",
+          "value": 3,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_TRIBUNAL_OF_AGES",
+          "kind": "BossState",
+          "value": 2,
+          "required_state": true
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "DTK",
+      "profile_id": 600,
+      "name": "Drak'Tharon Keep",
+      "kind": "Dungeon",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/DraktharonKeep/drak_tharon_keep.h",
+      "native_script": "instance_drak_tharon_keep",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/DraktharonKeep/boss_dred.cpp",
+          "sha256": "6ab697a3bab3ba746edadcf38890764dbe09d2c8d72485b002a3a8cf76865d2e"
+        },
+        {
+          "path": "src/server/scripts/Northrend/DraktharonKeep/boss_novos.cpp",
+          "sha256": "198172bad73849fa93383fddd697f1604022f2828e9d839490de5e4b3def4052"
+        },
+        {
+          "path": "src/server/scripts/Northrend/DraktharonKeep/boss_tharon_ja.cpp",
+          "sha256": "b561ad298514b1573a3d49950d2313cf8d3d8798c11427cac657b8b6eb675822"
+        },
+        {
+          "path": "src/server/scripts/Northrend/DraktharonKeep/boss_trollgore.cpp",
+          "sha256": "5009d9b98a762c59b4e837b1f16cabc119cdde41f02cb2aa35f337d2c1b725a4"
+        },
+        {
+          "path": "src/server/scripts/Northrend/DraktharonKeep/drak_tharon_keep.h",
+          "sha256": "94600ca8e7968d87699e03051c7829668929ccb5b88d6ed548d6093c5b18fee5"
+        },
+        {
+          "path": "src/server/scripts/Northrend/DraktharonKeep/instance_drak_tharon_keep.cpp",
+          "sha256": "9bdf0fc8041bd007f4d32ea013a4ea00746233d736012bfc7dd4bacf54417872"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "DATA_DRED",
+          "kind": "BossState",
+          "value": 3,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_NOVOS",
+          "kind": "BossState",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_NOVOS_CRYSTALS",
+          "kind": "BossState",
+          "value": 2,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_THARON_JA",
+          "kind": "BossState",
+          "value": 4,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_TROLLGORE",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "AN",
+      "profile_id": 601,
+      "name": "Azjol-Nerub",
+      "kind": "Dungeon",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/AzjolNerub/AzjolNerub/azjol_nerub.h",
+      "native_script": "instance_azjol_nerub",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/AzjolNerub/AzjolNerub/azjol_nerub.h",
+          "sha256": "1ae4d2350c6c0051c25ce7c3d2a0d813424e850fd3dd44e71d9056ddf9db40f4"
+        },
+        {
+          "path": "src/server/scripts/Northrend/AzjolNerub/AzjolNerub/boss_anubarak.cpp",
+          "sha256": "2a45f438eea06564dd64a0c010c8a4a93bb23aa71e98a2d93cd0927db82917a8"
+        },
+        {
+          "path": "src/server/scripts/Northrend/AzjolNerub/AzjolNerub/boss_hadronox.cpp",
+          "sha256": "7b075e44357a5af31fbfac24093f7e7e44db1020298c484dae9228b09cd1420f"
+        },
+        {
+          "path": "src/server/scripts/Northrend/AzjolNerub/AzjolNerub/boss_krikthir_the_gatewatcher.cpp",
+          "sha256": "367c4414ed420ee749a5608f616be0fb3d5892ced3805f768526c0c02bf22853"
+        },
+        {
+          "path": "src/server/scripts/Northrend/AzjolNerub/AzjolNerub/instance_azjol_nerub.cpp",
+          "sha256": "a44896d1efa0a7fccdddd95805112a1d373205f7a92787aa66d2262b09db34ae"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "DATA_ANUBARAK",
+          "kind": "BossState",
+          "value": 2,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_HADRONOX",
+          "kind": "BossState",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_KRIKTHIR",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "HOL",
+      "profile_id": 602,
+      "name": "Halls of Lightning",
+      "kind": "Dungeon",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/Ulduar/HallsOfLightning/halls_of_lightning.h",
+      "native_script": "instance_halls_of_lightning",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/HallsOfLightning/boss_bjarngrim.cpp",
+          "sha256": "0d15e4825fb82f67e77aedc6d292d3987cde94f781c5242c599b27cb03ee79ee"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/HallsOfLightning/boss_ionar.cpp",
+          "sha256": "1daad482202d0b091da4f0583c924f68b4e9622178aa80fbfbca0f25f1bcaac9"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/HallsOfLightning/boss_loken.cpp",
+          "sha256": "3bc6428c84c821609349a9454e09a342108a9569e177de8db658135e315e899b"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/HallsOfLightning/boss_volkhan.cpp",
+          "sha256": "d50936f9f776f830ee8cc9b6157d7020b521b2733f8cb51c2cd4aef10f27b3e8"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/HallsOfLightning/halls_of_lightning.h",
+          "sha256": "53ad208abbff9e026a3e85c94bae257ccd632aab980f68778cb144517de37584"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/HallsOfLightning/instance_halls_of_lightning.cpp",
+          "sha256": "b9fb0fb434cc83cbdc3ee7099688f4f8eb5f8d257add881d9407d4d322936af1"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "DATA_BJARNGRIM",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_IONAR",
+          "kind": "BossState",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_LOKEN",
+          "kind": "BossState",
+          "value": 2,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_VOLKHAN",
+          "kind": "BossState",
+          "value": 3,
+          "required_state": true
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "ULD",
+      "profile_id": 603,
+      "name": "ULD",
+      "kind": "Raid",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/Ulduar/Ulduar/ulduar.h",
+      "native_script": "instance_ulduar",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/Ulduar/boss_algalon_the_observer.cpp",
+          "sha256": "67c2cc1079be1b8d1ea55686fe5ee004f74ac345107bf28906426cb17229bb5c"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/Ulduar/boss_assembly_of_iron.cpp",
+          "sha256": "059543882bb06b8e41de054dd8e822c88e47477cc079fab25c6d8b1d57549bd9"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/Ulduar/boss_auriaya.cpp",
+          "sha256": "a3110a012f631c403db5c1cf791bc318a9befc46fa3e63aad18c431e3fcbb83d"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/Ulduar/boss_flame_leviathan.cpp",
+          "sha256": "25c09327b3b316ff499026d7e3fe86b1412404ce87ffd6bdc03f8cf9a4ad3f97"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/Ulduar/boss_freya.cpp",
+          "sha256": "053f0f4287f4aea21ed22cb0b434150b3cd5ae5fcd8110478a2d37eafac7d21f"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/Ulduar/boss_general_vezax.cpp",
+          "sha256": "31942edf40fc84410a716a02ac111fbfe005fe54f9d08bdac48aab38f1e6e6a7"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/Ulduar/boss_hodir.cpp",
+          "sha256": "237897eef7116fd1a0080787db6a6f22497f5294ef9fda0d2044cdea63589727"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/Ulduar/boss_ignis.cpp",
+          "sha256": "0b5052e59930064006ccc938d6680f8cb9dcc20da43712267ec5db6c8106605c"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/Ulduar/boss_kologarn.cpp",
+          "sha256": "d4c5cf36d4c53d38774afb77557f1e4a855f826630d7e534013d7c7a099a8159"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/Ulduar/boss_mimiron.cpp",
+          "sha256": "849ac29f4887227a2162064b477dc35a091f0463167c878df42ffd47f7c8ce39"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/Ulduar/boss_razorscale.cpp",
+          "sha256": "6f7b2ecab28d5386fc4550eb2c8af06cb69dafcc570d06378a13eedf4be541f5"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/Ulduar/boss_thorim.cpp",
+          "sha256": "2baf966f2cc25cbd3e2498ecdfc2a12e0fa2422d82157034b7ff02d121c23eb1"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/Ulduar/boss_xt002.cpp",
+          "sha256": "6dc4c9a0932c10cb7cb5d9abd96079572eb2ac8c3a5989d8d6739638f5cde515"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/Ulduar/boss_yoggsaron.cpp",
+          "sha256": "aeb9d08d2e004af7fe9e08252658be4dd9dcd71019e83ecfa3eed843e5d234f4"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/Ulduar/instance_ulduar.cpp",
+          "sha256": "7c262aa50c56b6095b17cc7935d7111629811f44118ea5857f7212ace3c0444a"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/Ulduar/ulduar.cpp",
+          "sha256": "dcf658484ec6325796479a3d20d37741df940ce73c04c22b089bf10623d2143c"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Ulduar/Ulduar/ulduar.h",
+          "sha256": "151318b993285fc1b8aa77181f7388865ac023000707329818cb9283cf6d1739"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "BOSS_ALGALON",
+          "kind": "BossState",
+          "value": 13,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_ASSEMBLY",
+          "kind": "BossState",
+          "value": 4,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_AURIAYA",
+          "kind": "BossState",
+          "value": 6,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_FREYA",
+          "kind": "BossState",
+          "value": 9,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_HODIR",
+          "kind": "BossState",
+          "value": 7,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_IGNIS",
+          "kind": "BossState",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_KOLOGARN",
+          "kind": "BossState",
+          "value": 5,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_LEVIATHAN",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_MIMIRON",
+          "kind": "BossState",
+          "value": 10,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_RAZORSCALE",
+          "kind": "BossState",
+          "value": 2,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_THORIM",
+          "kind": "BossState",
+          "value": 8,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_VEZAX",
+          "kind": "BossState",
+          "value": 11,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_XT002",
+          "kind": "BossState",
+          "value": 3,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_YOGGSARON",
+          "kind": "BossState",
+          "value": 12,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_CALL_TRAM",
+          "kind": "Data",
+          "value": 710,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_MAGE_BARRIER",
+          "kind": "Data",
+          "value": 800,
+          "required_state": false
+        },
+        {
+          "symbol": "EVENT_TOWER_OF_FLAMES_DESTROYED",
+          "kind": "Data",
+          "value": 21033,
+          "required_state": false
+        },
+        {
+          "symbol": "EVENT_TOWER_OF_FROST_DESTROYED",
+          "kind": "Data",
+          "value": 21032,
+          "required_state": false
+        },
+        {
+          "symbol": "EVENT_TOWER_OF_LIFE_DESTROYED",
+          "kind": "Data",
+          "value": 21030,
+          "required_state": false
+        },
+        {
+          "symbol": "EVENT_TOWER_OF_STORM_DESTROYED",
+          "kind": "Data",
+          "value": 21031,
+          "required_state": false
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "GD",
+      "profile_id": 604,
+      "name": "Gundrak",
+      "kind": "Dungeon",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/Gundrak/gundrak.h",
+      "native_script": "instance_gundrak",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/Gundrak/boss_drakkari_colossus.cpp",
+          "sha256": "8c2f7a68ed89ff610237ef0bc0467ddd157c5f7d372dbf01b3b26915e142e04c"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Gundrak/boss_eck.cpp",
+          "sha256": "ef6f4736b921c5f654260cb0c61f2590e77270c8e5a4c4f0935db4c5f0478e07"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Gundrak/boss_gal_darah.cpp",
+          "sha256": "8aecb6613181764b01cd22189b1e2b4c782ee3f58443a91bfdf466e4d77f01bc"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Gundrak/boss_moorabi.cpp",
+          "sha256": "d960534361583f24d9ed5f490780e9f43a6fd4aa719d047d418a548e07419326"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Gundrak/boss_slad_ran.cpp",
+          "sha256": "c02b53a7ff8752b7343c52f91480bcb5fa88822c4bbef7b8b512a15fdd323f0f"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Gundrak/gundrak.h",
+          "sha256": "ec0477724b5343879ecfd713060c408796373d3f6fbeaf16dcef84f1393c6356"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Gundrak/instance_gundrak.cpp",
+          "sha256": "033f5f3b516f5bc681131acf02b60bb51b0ea140c68ca2e6b45394b7f875bb82"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "DATA_DRAKKARI_COLOSSUS",
+          "kind": "BossState",
+          "value": 2,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_ECK_THE_FEROCIOUS",
+          "kind": "BossState",
+          "value": 4,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_GAL_DARAH",
+          "kind": "BossState",
+          "value": 3,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_MOORABI",
+          "kind": "BossState",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_SLAD_RAN",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "VH",
+      "profile_id": 608,
+      "name": "Violet Hold",
+      "kind": "Dungeon",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/VioletHold/violet_hold.h",
+      "native_script": "instance_violet_hold",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/VioletHold/boss_cyanigosa.cpp",
+          "sha256": "c3a6521822b2e7b6a5f4838c7ea2fb18898fa68ccf376895241104dd66db873c"
+        },
+        {
+          "path": "src/server/scripts/Northrend/VioletHold/boss_erekem.cpp",
+          "sha256": "5ce10f27ab36bb32c734e753da85c898a7ae08a9c0b9724b5ebb319413602c3a"
+        },
+        {
+          "path": "src/server/scripts/Northrend/VioletHold/boss_ichoron.cpp",
+          "sha256": "063db207c921f3f00e4c03626f0e56bfbd81a4037783447785bf73f5c027b362"
+        },
+        {
+          "path": "src/server/scripts/Northrend/VioletHold/boss_lavanthor.cpp",
+          "sha256": "bad64d7d4a2e01f144a4c9bcc9af67f74b4518623aca23643845c632bc17590c"
+        },
+        {
+          "path": "src/server/scripts/Northrend/VioletHold/boss_moragg.cpp",
+          "sha256": "274304c7e4f7de06141eff43c5ec9e2cdf72c3028436fdd687d4c4d92aad7c17"
+        },
+        {
+          "path": "src/server/scripts/Northrend/VioletHold/boss_xevozz.cpp",
+          "sha256": "106fd3fca30edae07f3defb055012b886a8b83deb687628d4dcd2bb63f19bf6a"
+        },
+        {
+          "path": "src/server/scripts/Northrend/VioletHold/boss_zuramat.cpp",
+          "sha256": "14be0fcac789c29441beb905b6807b43754334fc628948d6f69a57d3fdb58db6"
+        },
+        {
+          "path": "src/server/scripts/Northrend/VioletHold/instance_violet_hold.cpp",
+          "sha256": "10baaf7673fc819a912892a956a9e2864127a11ef4064fb54db39a75f495a0a1"
+        },
+        {
+          "path": "src/server/scripts/Northrend/VioletHold/violet_hold.cpp",
+          "sha256": "072aebec1b4389833b40931ca077db118e03e15e7a8bf837d9510f0d20179111"
+        },
+        {
+          "path": "src/server/scripts/Northrend/VioletHold/violet_hold.h",
+          "sha256": "f83b0145e6be2a6ce85d7ef15ef346d7b72b33ddb6817c73a7c3757997a85d4a"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "BOSS_EREKEM",
+          "kind": "BossState",
+          "value": 4,
+          "required_state": false
+        },
+        {
+          "symbol": "BOSS_ICHORON",
+          "kind": "BossState",
+          "value": 5,
+          "required_state": false
+        },
+        {
+          "symbol": "BOSS_LAVANTHOR",
+          "kind": "BossState",
+          "value": 6,
+          "required_state": false
+        },
+        {
+          "symbol": "BOSS_MORAGG",
+          "kind": "BossState",
+          "value": 3,
+          "required_state": false
+        },
+        {
+          "symbol": "BOSS_XEVOZZ",
+          "kind": "BossState",
+          "value": 7,
+          "required_state": false
+        },
+        {
+          "symbol": "BOSS_ZURAMAT",
+          "kind": "BossState",
+          "value": 8,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_1ST_BOSS",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_2ND_BOSS",
+          "kind": "BossState",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_CYANIGOSA",
+          "kind": "BossState",
+          "value": 2,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_ENCOUNTER_STATUS",
+          "kind": "Data",
+          "value": 30,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_PORTAL_LOCATION",
+          "kind": "Data",
+          "value": 34,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_WAVE_COUNT",
+          "kind": "Data",
+          "value": 33,
+          "required_state": false
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "OS",
+      "profile_id": 615,
+      "name": "OS",
+      "kind": "Raid",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/ChamberOfAspects/ObsidianSanctum/obsidian_sanctum.h",
+      "native_script": "instance_obsidian_sanctum",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/ChamberOfAspects/ObsidianSanctum/boss_sartharion.cpp",
+          "sha256": "381e5a9fae980414eab5091d26648966f10e8fa1b589e8fc92e816f8e5c7609f"
+        },
+        {
+          "path": "src/server/scripts/Northrend/ChamberOfAspects/ObsidianSanctum/instance_obsidian_sanctum.cpp",
+          "sha256": "1897637227597f8128e96c1619a95d176f2e834a3c5e6eed75b9fa70876b341b"
+        },
+        {
+          "path": "src/server/scripts/Northrend/ChamberOfAspects/ObsidianSanctum/obsidian_sanctum.h",
+          "sha256": "79f3c4f58cb09c8d9541a3e32b67f73c71544d67a2ac68f8dc7487fb3152de48"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "DATA_SARTHARION",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_SHADRON",
+          "kind": "BossState",
+          "value": 3,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_TENEBRON",
+          "kind": "BossState",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_VESPERON",
+          "kind": "BossState",
+          "value": 2,
+          "required_state": true
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "EOE",
+      "profile_id": 616,
+      "name": "EOE",
+      "kind": "Raid",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/Nexus/EyeOfEternity/eye_of_eternity.h",
+      "native_script": "instance_eye_of_eternity",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/Nexus/EyeOfEternity/boss_malygos.cpp",
+          "sha256": "d95efc357c090b1b47cfd32eb30a8ddb7ac609881728c80660faa1662694db41"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Nexus/EyeOfEternity/eye_of_eternity.h",
+          "sha256": "bf5ba34cb850f1cf0826b0dd615216e3fb83d5f85db55239046d63bd346fb53a"
+        },
+        {
+          "path": "src/server/scripts/Northrend/Nexus/EyeOfEternity/instance_eye_of_eternity.cpp",
+          "sha256": "d7851bcad83477200b3fa98c017acd73a94b82a5a52fbbed55333d07ad7b4d02"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "DATA_MALYGOS",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "AK",
+      "profile_id": 619,
+      "name": "Ahn'kahet",
+      "kind": "Dungeon",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/AzjolNerub/ahnkahet/ahnkahet.h",
+      "native_script": "instance_ahnkahet",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/AzjolNerub/ahnkahet/ahnkahet.h",
+          "sha256": "52b884e6bb50880c8f1cc6b3d2c3d97482de94e6a5c0a80a908bd6d1b7d98161"
+        },
+        {
+          "path": "src/server/scripts/Northrend/AzjolNerub/ahnkahet/boss_amanitar.cpp",
+          "sha256": "9a89167c19cbd061d33eba34f8bac9fbc1739453df615879e1be15ae455fc05c"
+        },
+        {
+          "path": "src/server/scripts/Northrend/AzjolNerub/ahnkahet/boss_elder_nadox.cpp",
+          "sha256": "eeef36c988eb1bb4c5d0270e03692a9b61290cbafc89a92090c0476d0b599f9e"
+        },
+        {
+          "path": "src/server/scripts/Northrend/AzjolNerub/ahnkahet/boss_herald_volazj.cpp",
+          "sha256": "c951eb0c03c65cfd34f62e5ccf22fefede79d5993a6ac63d8d6dcce57c83cdf2"
+        },
+        {
+          "path": "src/server/scripts/Northrend/AzjolNerub/ahnkahet/boss_jedoga_shadowseeker.cpp",
+          "sha256": "f4a30f16af492de2c68f299c6677d31e35aaf50ec9bf37f37c6ddd9478b5f25f"
+        },
+        {
+          "path": "src/server/scripts/Northrend/AzjolNerub/ahnkahet/boss_prince_taldaram.cpp",
+          "sha256": "5d01d4531fc44420e2c4d128e9c8fe2940dc6589309fa2af415f89b48a132328"
+        },
+        {
+          "path": "src/server/scripts/Northrend/AzjolNerub/ahnkahet/instance_ahnkahet.cpp",
+          "sha256": "72e22992fde0fe0de17d1b25cbf43727444c3d6f13ccd00585de55c7d7be8f35"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "DATA_AMANITAR",
+          "kind": "BossState",
+          "value": 4,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_ELDER_NADOX",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_HERALD_VOLAZJ",
+          "kind": "BossState",
+          "value": 3,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_JEDOGA_SHADOWSEEKER",
+          "kind": "BossState",
+          "value": 2,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_PRINCE_TALDARAM",
+          "kind": "BossState",
+          "value": 1,
+          "required_state": true
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "VOA",
+      "profile_id": 624,
+      "name": "VOA",
+      "kind": "Raid",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/VaultOfArchavon/vault_of_archavon.h",
+      "native_script": "instance_vault_of_archavon",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/VaultOfArchavon/boss_archavon.cpp",
+          "sha256": "eeead9b8675317d7740a643e7dbce3544c60ca6cdc982b114f7b17b250885653"
+        },
+        {
+          "path": "src/server/scripts/Northrend/VaultOfArchavon/boss_emalon.cpp",
+          "sha256": "172553f15a7c2ec13f9f92ec4b2473fff871c58895ed8f4709f39ceff32bffe9"
+        },
+        {
+          "path": "src/server/scripts/Northrend/VaultOfArchavon/boss_koralon.cpp",
+          "sha256": "8158223bdcf10e1b0284605018968d8116c86442945447c8c16244e4a415083b"
+        },
+        {
+          "path": "src/server/scripts/Northrend/VaultOfArchavon/boss_toravon.cpp",
+          "sha256": "67143ba994b6c24318e9f6438b2932fb7ab29af8f86adeacfe0c2ffdfeea8cac"
+        },
+        {
+          "path": "src/server/scripts/Northrend/VaultOfArchavon/instance_vault_of_archavon.cpp",
+          "sha256": "50018915f4f757cbfcc3b01951ed3350d7c5ad3c89f6311eb93ed2b733982c91"
+        },
+        {
+          "path": "src/server/scripts/Northrend/VaultOfArchavon/vault_of_archavon.h",
+          "sha256": "683d15ded12f77b58487f8a31131ccee050f2c51e9b28e00293a2175cc05298a"
+        },
+        {
+          "path": "src/server/game/Instances/InstanceScript.h",
+          "sha256": "b0086ed4803a8fb33b4b5e6a73d7ad1ed813f48f1a872d0c25f4dd689133eb49"
+        },
+        {
+          "path": "src/server/game/Instances/InstanceScript.cpp",
+          "sha256": "0e91c3504995e95b2892ae79114deeb182794a5830abae58324e0eaf2d527710"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "DATA_STONED",
+          "kind": "Data",
+          "value": 5,
+          "required_state": false
+        },
+        {
+          "symbol": "EVENT_ARCHAVON",
+          "kind": "SaveState",
+          "value": 0,
+          "required_state": true
+        },
+        {
+          "symbol": "EVENT_EMALON",
+          "kind": "SaveState",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "EVENT_KORALON",
+          "kind": "SaveState",
+          "value": 2,
+          "required_state": true
+        },
+        {
+          "symbol": "EVENT_TORAVON",
+          "kind": "SaveState",
+          "value": 3,
+          "required_state": true
+        }
+      ],
+      "save_state": {
+        "tag": [
+          "V",
+          "A"
+        ],
+        "states": 4,
+        "format_version": 1
+      },
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "ICC",
+      "profile_id": 631,
+      "name": "ICC",
+      "kind": "Raid",
+      "modes": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/IcecrownCitadel/icecrown_citadel.h",
+      "native_script": "instance_icecrown_citadel",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/IcecrownCitadel/boss_blood_prince_council.cpp",
+          "sha256": "eeafae61b18fe93815a8c89b54034ba6ac7b6ef719e50f7d24f4f518a585f9ed"
+        },
+        {
+          "path": "src/server/scripts/Northrend/IcecrownCitadel/boss_blood_queen_lana_thel.cpp",
+          "sha256": "0244a402c4625ee1913968b5f4cb3d3fe1868790389b81ab375dcfc3a80882b1"
+        },
+        {
+          "path": "src/server/scripts/Northrend/IcecrownCitadel/boss_deathbringer_saurfang.cpp",
+          "sha256": "cd8c40f6104d910a9be28c378d56901ab4998355e6096ebce34ee4f02492be53"
+        },
+        {
+          "path": "src/server/scripts/Northrend/IcecrownCitadel/boss_festergut.cpp",
+          "sha256": "8e1db3a20ebf6da64cb5de8be7c4dbca8d4b7d4b44f8db8dac3411dd5aeb21eb"
+        },
+        {
+          "path": "src/server/scripts/Northrend/IcecrownCitadel/boss_icecrown_gunship_battle.cpp",
+          "sha256": "a235e360ee034732e82380166874d9ba7fbf3c397d1f35457f74c93b1c580677"
+        },
+        {
+          "path": "src/server/scripts/Northrend/IcecrownCitadel/boss_lady_deathwhisper.cpp",
+          "sha256": "20b68f8167c776a38f17afbdb0c8ac0fd1673c4ceff2ff7cd8a439a97d77f80b"
+        },
+        {
+          "path": "src/server/scripts/Northrend/IcecrownCitadel/boss_lord_marrowgar.cpp",
+          "sha256": "e079d11bbe494ffff5395046a385c0fd8381598c072a394af77764477d1c76ee"
+        },
+        {
+          "path": "src/server/scripts/Northrend/IcecrownCitadel/boss_professor_putricide.cpp",
+          "sha256": "e95af097e1b6a56178f4101073e70e15449c73be26be5055c8f1a6420fb73f44"
+        },
+        {
+          "path": "src/server/scripts/Northrend/IcecrownCitadel/boss_rotface.cpp",
+          "sha256": "25a9df23c7b981ebc8463fbc52e3aab9b326ff459c3be0425130754952663a09"
+        },
+        {
+          "path": "src/server/scripts/Northrend/IcecrownCitadel/boss_sindragosa.cpp",
+          "sha256": "7883fc0afa4849659b8fb9eff9049f691752d5d0532703afae69e080b2027498"
+        },
+        {
+          "path": "src/server/scripts/Northrend/IcecrownCitadel/boss_the_lich_king.cpp",
+          "sha256": "56d10bd815cb83150a7d128602118572f3c0aa1264156e32745ca5b0e5bf7f32"
+        },
+        {
+          "path": "src/server/scripts/Northrend/IcecrownCitadel/boss_valithria_dreamwalker.cpp",
+          "sha256": "9f78aac535372842d56d0a0496d314592b15ded1c75b3850e8a0b988a40e5e0a"
+        },
+        {
+          "path": "src/server/scripts/Northrend/IcecrownCitadel/DarkNucleusAI.h",
+          "sha256": "8fb84446d869283688942b0f3842c1bedf91c75fc0e385baee81718c0d708f73"
+        },
+        {
+          "path": "src/server/scripts/Northrend/IcecrownCitadel/FestergutTargeting.h",
+          "sha256": "5aceb12f4d89a8041915962cf6e479c663c75b259c2f34061d0d73dc55f3448d"
+        },
+        {
+          "path": "src/server/scripts/Northrend/IcecrownCitadel/icecrown_citadel.cpp",
+          "sha256": "f217796538f89f5026ba5e1cf54e3b1cc5aea3f8f1ef2bdbb42ed2e4e323be76"
+        },
+        {
+          "path": "src/server/scripts/Northrend/IcecrownCitadel/icecrown_citadel.h",
+          "sha256": "2773635aa934c245a8e06e2d2c40c495e8ff9af2e92a004c3f547fdd7ba7eb5d"
+        },
+        {
+          "path": "src/server/scripts/Northrend/IcecrownCitadel/icecrown_citadel_teleport.cpp",
+          "sha256": "7feb943838abe9265d33fe300182176899c5e13839b5e28f3a51e4b10ba7db77"
+        },
+        {
+          "path": "src/server/scripts/Northrend/IcecrownCitadel/instance_icecrown_citadel.cpp",
+          "sha256": "1436f6735c437bea9c0a54b257ee087b8a04c6639f2c8dda73931bda781b1be6"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "DATA_BLOOD_PRINCE_COUNCIL",
+          "kind": "BossState",
+          "value": 7,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_BLOOD_PRINCE_TRASH",
+          "kind": "BossState",
+          "value": 14,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_BLOOD_QUEEN_LANA_THEL",
+          "kind": "BossState",
+          "value": 8,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_BLOOD_QUICKENING_STATE",
+          "kind": "Data",
+          "value": 28,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_BUFF_AVAILABLE",
+          "kind": "Data",
+          "value": 251,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_COLDFLAME_JETS",
+          "kind": "Data",
+          "value": 26,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_DEATHBRINGER_SAURFANG",
+          "kind": "BossState",
+          "value": 3,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_FESTERGUT",
+          "kind": "BossState",
+          "value": 4,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_HAS_LIMITED_ATTEMPTS",
+          "kind": "Data",
+          "value": 255,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_HEROIC_ATTEMPTS",
+          "kind": "Data",
+          "value": 29,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_ICECROWN_GUNSHIP_BATTLE",
+          "kind": "BossState",
+          "value": 2,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_LADY_DEATHWHISPER",
+          "kind": "BossState",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_LK_HC_AVAILABLE",
+          "kind": "Data",
+          "value": 256,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_LORD_MARROWGAR",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_PROFESSOR_PUTRICIDE",
+          "kind": "BossState",
+          "value": 6,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_PUTRICIDE_TRAP_STATE",
+          "kind": "Data",
+          "value": 254,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_RIMEFANG",
+          "kind": "Data",
+          "value": 25,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_ROTFACE",
+          "kind": "BossState",
+          "value": 5,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_SAURFANG_OUTRO_ZEPPELIN",
+          "kind": "Data",
+          "value": 44,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_SINDRAGOSA",
+          "kind": "BossState",
+          "value": 11,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_SINDRAGOSA_FROSTWYRMS",
+          "kind": "Data",
+          "value": 23,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_SINDRAGOSA_GAUNTLET",
+          "kind": "BossState",
+          "value": 13,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_SINDRAGOSA_INTRO",
+          "kind": "Data",
+          "value": 257,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_SISTER_SVALNA",
+          "kind": "BossState",
+          "value": 9,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_SPINESTALKER",
+          "kind": "Data",
+          "value": 24,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_TEAMID_IN_INSTANCE",
+          "kind": "Data",
+          "value": 27,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_THE_LICH_KING",
+          "kind": "BossState",
+          "value": 12,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_VALITHRIA_DREAMWALKER",
+          "kind": "BossState",
+          "value": 10,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_WEEKLY_QUEST_ID",
+          "kind": "Data",
+          "value": 252,
+          "required_state": false
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "FOS",
+      "profile_id": 632,
+      "name": "Forge of Souls",
+      "kind": "Dungeon",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/FrozenHalls/ForgeOfSouls/forge_of_souls.h",
+      "native_script": "instance_forge_of_souls",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/FrozenHalls/ForgeOfSouls/boss_bronjahm.cpp",
+          "sha256": "0f2e0a91a91ff3b41e817cd2f5f7a86cb9829a93ea39d17b4eb6cc989f0c551c"
+        },
+        {
+          "path": "src/server/scripts/Northrend/FrozenHalls/ForgeOfSouls/boss_devourer_of_souls.cpp",
+          "sha256": "13ff7ae4d3aae8b369fb4edc8dfbe60876981ff286f2c1a4a5bd8c5947a63715"
+        },
+        {
+          "path": "src/server/scripts/Northrend/FrozenHalls/ForgeOfSouls/forge_of_souls.cpp",
+          "sha256": "d094e3c5696c02ef36de7402a446959f2147bc5fbe4f9d8366f1cd9f2b948331"
+        },
+        {
+          "path": "src/server/scripts/Northrend/FrozenHalls/ForgeOfSouls/forge_of_souls.h",
+          "sha256": "67af07b8c9395f71a575da33a39ebc216e765f4732ce316e11a39ff30fefc25c"
+        },
+        {
+          "path": "src/server/scripts/Northrend/FrozenHalls/ForgeOfSouls/instance_forge_of_souls.cpp",
+          "sha256": "b131b50e3ac9af96f04f2f13f83e312ddecf72ea3afe702a676c3894fa0dd2ba"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "DATA_BRONJAHM",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_DEVOURER",
+          "kind": "BossState",
+          "value": 1,
+          "required_state": true
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "TOCR",
+      "profile_id": 649,
+      "name": "TOCR",
+      "kind": "Raid",
+      "modes": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/trial_of_the_crusader.h",
+      "native_script": "instance_trial_of_the_crusader",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/boss_anubarak_trial.cpp",
+          "sha256": "ae920372e51ec047707f713830e2f16f1707576c74859c825428bbdf2a4e9294"
+        },
+        {
+          "path": "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/boss_faction_champions.cpp",
+          "sha256": "df6a0af32253be6197d773447b2cf455e2d17d8439960d8303be65de5301ec14"
+        },
+        {
+          "path": "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/boss_lord_jaraxxus.cpp",
+          "sha256": "9ad6c61859526882e5b49d7bb741f653b577a05100e7f3a0ad94538a9cc3ecbc"
+        },
+        {
+          "path": "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/boss_northrend_beasts.cpp",
+          "sha256": "3edfa3952bcc17f3cb6babac786d60adf6de4e495a7f88ccce01455d52cf514d"
+        },
+        {
+          "path": "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/boss_twin_valkyr.cpp",
+          "sha256": "21de8da08dd6df157cf50f61492ac00d63477a05a44ddbae7b4cb3ee69316595"
+        },
+        {
+          "path": "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/instance_trial_of_the_crusader.cpp",
+          "sha256": "1ede2c9c45c98b4670df53d46cc823ab59c3eea28f2234e9d52ae5b9cc90f026"
+        },
+        {
+          "path": "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/trial_of_the_crusader.h",
+          "sha256": "ad3ee920bc7a5dd8f1fc4cae15b2128a5206388cad96bd951d8979d462380282"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "BOSS_ANUBARAK",
+          "kind": "BossState",
+          "value": 4,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_FACTION_CHAMPIONS",
+          "kind": "BossState",
+          "value": 2,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_JARAXXUS",
+          "kind": "BossState",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_NORTHREND_BEASTS",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_TWIN_VALKYR",
+          "kind": "BossState",
+          "value": 3,
+          "required_state": true
+        },
+        {
+          "symbol": "TYPE_INSTANCE_PROGRESS",
+          "kind": "Data",
+          "value": 1,
+          "required_state": false
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "TOC5",
+      "profile_id": 650,
+      "name": "Trial of the Champion",
+      "kind": "Dungeon",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheChampion/trial_of_the_champion.h",
+      "native_script": "instance_trial_of_the_champion",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheChampion/boss_argent_challenge.cpp",
+          "sha256": "b9344c85817a2a9eab59dd035e286dc10c46d7d3435da8494c3d729c73d7fa46"
+        },
+        {
+          "path": "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheChampion/boss_black_knight.cpp",
+          "sha256": "28affbc8cea5cb54b10534c14abd45e752322c9d46f47baa4e76a40257a1ce09"
+        },
+        {
+          "path": "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheChampion/boss_grand_champions.cpp",
+          "sha256": "76f8c2461e90e7dfc8f31697393dfef55a405604111a83c711a06d3f54dbf74e"
+        },
+        {
+          "path": "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheChampion/instance_trial_of_the_champion.cpp",
+          "sha256": "28f1030d31c9c890964ff45e5bb8f641128a08af725964b21fc132db71097c25"
+        },
+        {
+          "path": "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheChampion/trial_of_the_champion.cpp",
+          "sha256": "0fc56da986f18d411fb00ed4ba3c93caf8d4a90e3c303560a975a062c8cac4de"
+        },
+        {
+          "path": "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheChampion/trial_of_the_champion.h",
+          "sha256": "14950a556536a4a1d50bfa5f40040c457b8b4a68d637526e025260d2f5f65115"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "BOSS_ARGENT_CHALLENGE",
+          "kind": "BossState",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_BLACK_KNIGHT",
+          "kind": "BossState",
+          "value": 2,
+          "required_state": true
+        },
+        {
+          "symbol": "BOSS_GRAND_CHAMPIONS",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_INSTANCE_PROGRESS",
+          "kind": "Data",
+          "value": 4,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_TEAMID_IN_INSTANCE",
+          "kind": "Data",
+          "value": 13,
+          "required_state": false
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "POS",
+      "profile_id": 658,
+      "name": "Pit of Saron",
+      "kind": "Dungeon",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/pit_of_saron.h",
+      "native_script": "instance_pit_of_saron",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/boss_forgemaster_garfrost.cpp",
+          "sha256": "fb704f6470aaec446279236fb8f8d5fb0578c322febd7c8b650e611480ad06d4"
+        },
+        {
+          "path": "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/boss_krickandick.cpp",
+          "sha256": "a8a0e5d8f406c0c4758520d6205049fe290c6c04ce80ef5a67941cc8cece08a2"
+        },
+        {
+          "path": "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/boss_scourgelord_tyrannus.cpp",
+          "sha256": "ec34134a0efeb96dd95817cb34761e38f73ea6c0069137a3aec8f5fe421f19ba"
+        },
+        {
+          "path": "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/instance_pit_of_saron.cpp",
+          "sha256": "8977081784fb404729923c9d059aa571eab61838c6fe7c412b9f0e818df19cef"
+        },
+        {
+          "path": "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/pit_of_saron.cpp",
+          "sha256": "60dc86b940089ce2d706ef95a97a8bec99bfb93a2c8c2f3f535fe7a443bcf8f5"
+        },
+        {
+          "path": "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/pit_of_saron.h",
+          "sha256": "4550e82536af408636ca51c8e67f234ba206f97f6a2ded91cea59cbda4250258"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "DATA_GARFROST",
+          "kind": "Data",
+          "value": 0,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_ICK",
+          "kind": "Data",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_INSTANCE_PROGRESS",
+          "kind": "Data",
+          "value": 4,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_TEAMID_IN_INSTANCE",
+          "kind": "Data",
+          "value": 5,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_TYRANNUS",
+          "kind": "Data",
+          "value": 2,
+          "required_state": true
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "HOR",
+      "profile_id": 668,
+      "name": "Halls of Reflection",
+      "kind": "Dungeon",
+      "modes": [
+        0,
+        1
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/halls_of_reflection.h",
+      "native_script": "instance_halls_of_reflection",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/boss_falric.cpp",
+          "sha256": "33b11ca96a9eade38b414999ed0908ee7dc7dc12cf1a95954fac6c4b5a1d05e5"
+        },
+        {
+          "path": "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/boss_marwyn.cpp",
+          "sha256": "28d8d90e567b742273741ecae3d7edf9abab67327af76578d7dcdab89b271ded"
+        },
+        {
+          "path": "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/halls_of_reflection.cpp",
+          "sha256": "6c698d6788708e8cb660794bd7bf8db42d0a79152c4cff9a47a9cca4338b15b2"
+        },
+        {
+          "path": "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/halls_of_reflection.h",
+          "sha256": "7f68dd9030d38fdfd727c4f5508116f0f4850da9612b534a1f4abb53a09945c3"
+        },
+        {
+          "path": "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/instance_halls_of_reflection.cpp",
+          "sha256": "d58964ba7e6eed96334e8eb21bce10207ea40192c8558801d101e22ce7880194"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "DATA_BATTERED_HILT",
+          "kind": "Data",
+          "value": 6,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_FALRIC",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_LICH_KING",
+          "kind": "BossState",
+          "value": 2,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_MARWYN",
+          "kind": "BossState",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_WAVE_NUMBER",
+          "kind": "Data",
+          "value": 8,
+          "required_state": false
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    },
+    {
+      "code": "RS",
+      "profile_id": 724,
+      "name": "RS",
+      "kind": "Raid",
+      "modes": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "profile_version": 1,
+      "status": "Declared",
+      "native_header": "src/server/scripts/Northrend/ChamberOfAspects/RubySanctum/ruby_sanctum.h",
+      "native_script": "instance_ruby_sanctum",
+      "source_lock": [
+        {
+          "path": "src/server/scripts/Northrend/ChamberOfAspects/RubySanctum/boss_baltharus_the_warborn.cpp",
+          "sha256": "cfa8a30bc43ea2334117e225827618a3aa657a17d7b7deac019b36a17310893d"
+        },
+        {
+          "path": "src/server/scripts/Northrend/ChamberOfAspects/RubySanctum/boss_general_zarithrian.cpp",
+          "sha256": "65d6dc646da32dc4e22990577402e62622c229c572fcbcb29b694e89ee44a072"
+        },
+        {
+          "path": "src/server/scripts/Northrend/ChamberOfAspects/RubySanctum/boss_halion.cpp",
+          "sha256": "d2199d5b892c707f2468146409c8257b3288a881b7cd6a547feb935158c43de0"
+        },
+        {
+          "path": "src/server/scripts/Northrend/ChamberOfAspects/RubySanctum/boss_saviana_ragefire.cpp",
+          "sha256": "0dc4995ef336e31c5db5a3550669968212f4d804ce16e2f26891a6d97fbb0b2d"
+        },
+        {
+          "path": "src/server/scripts/Northrend/ChamberOfAspects/RubySanctum/instance_ruby_sanctum.cpp",
+          "sha256": "9695978f8b905ffb81b1429e12c4abaae71b48af49bb3f20de14a1a2df5970ce"
+        },
+        {
+          "path": "src/server/scripts/Northrend/ChamberOfAspects/RubySanctum/ruby_sanctum.h",
+          "sha256": "4a959ea3a23b4e6153a46e46f4bc12c8a1998e9126596e46dddd71909f0ab2d0"
+        }
+      ],
+      "selectors": [
+        {
+          "symbol": "DATA_BALTHARUS_THE_WARBORN",
+          "kind": "BossState",
+          "value": 0,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_GENERAL_ZARITHRIAN",
+          "kind": "BossState",
+          "value": 1,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_HALION",
+          "kind": "BossState",
+          "value": 6,
+          "required_state": true
+        },
+        {
+          "symbol": "DATA_HALION_INTRO1",
+          "kind": "BossState",
+          "value": 3,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_HALION_INTRO2",
+          "kind": "BossState",
+          "value": 4,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_HALION_INTRO_DONE",
+          "kind": "BossState",
+          "value": 5,
+          "required_state": false
+        },
+        {
+          "symbol": "DATA_SAVIANA_RAGEFIRE",
+          "kind": "BossState",
+          "value": 2,
+          "required_state": true
+        }
+      ],
+      "save_state": null,
+      "routes": [],
+      "mechanics": [],
+      "readiness_policy": null,
+      "completion": null
+    }
+  ]
+}

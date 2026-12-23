@@ -3,6 +3,18 @@
 ##################################################
 
 # Overview
+# Coordinate assigned support spells in bot groups and groups with players.
+# This option does not enable autonomous dungeon or raid runs.
+# Default: 1 (enabled)
+Playerbots.GroupSupport.Enabled = 1
+
+# Allow autonomous run admission. The complete scheduler and encounter profiles are under development.
+# Defaults: disabled, two dungeons, one raid, and 25 percent of the available random bot pool.
+Playerbots.AutonomousPve.Enabled = 0
+Playerbots.AutonomousPve.MaxDungeons = 2
+Playerbots.AutonomousPve.MaxRaids = 1
+Playerbots.AutonomousPve.PoolPercent = 25
+
 # "Randombot": randomly generated bots that log in separately from players and populate the world. Randombots may automatically grind, quest, level up, and upgrade equipment and can be invited to groups and given commands.
 # "AddClass bot": bots from the AddClassAccountPoolSize accounts. They are used for quickly adding a leveled and geared bot of any class to your party. They are recommended for a quick formation of a party.
 # "Altbot": characters created on player accounts, which may be logged in by the player and invited to groups and given commands like randombots. They are best suited for long-progression playthroughs.

@@ -5,8 +5,49 @@
  */
 
 #include "Queue.h"
+
+#include <atomic>
+#include <limits>
+
 #include "Log.h"
 #include "PlayerbotAIConfig.h"
+#include "ScopedQueueTelemetry.h"
+
+namespace
+{
+std::atomic<std::uint64_t> scopedQueueDrops{0};
+std::atomic<std::uint64_t> emergencyQueueDrops{0};
+
+void RecordScopedQueueDrop(bool emergency)
+{
+    auto& counter = emergency ? emergencyQueueDrops : scopedQueueDrops;
+    auto value = counter.load(std::memory_order_relaxed);
+    while (value != std::numeric_limits<std::uint64_t>::max() &&
+           !counter.compare_exchange_weak(value, value + 1, std::memory_order_relaxed))
+    {
+    }
+}
+
+bool Scoped(PlayerbotPve::SharedExecutionIntent const& intent)
+{
+    return intent && intent->Origin != PlayerbotPve::ExecutionOrigin::Automatic;
+}
+
+bool SameAuthority(PlayerbotPve::SharedExecutionIntent const& first, PlayerbotPve::SharedExecutionIntent const& second)
+{
+    if (first == second || (!Scoped(first) && !Scoped(second)))
+        return true;
+    return first && second && first->Origin == PlayerbotPve::ExecutionOrigin::AssignedTask &&
+           second->Origin == PlayerbotPve::ExecutionOrigin::AssignedTask && first->Token.Id &&
+           first->Actor == second->Actor && first->ActorControlEpoch == second->ActorControlEpoch &&
+           first->Token == second->Token;
+}
+}  // namespace
+
+PlayerbotPve::ScopedQueueDropCounts PlayerbotPve::ReadScopedQueueDrops()
+{
+    return {scopedQueueDrops.load(std::memory_order_relaxed), emergencyQueueDrops.load(std::memory_order_relaxed)};
+}
 
 void Queue::Push(ActionBasket* action)
 {
@@ -15,13 +56,30 @@ void Queue::Push(ActionBasket* action)
         return;
     }
 
+    auto const& intent = action->GetExecutionIntent();
+    bool const scoped = Scoped(intent);
+    bool const emergency = scoped && intent->Origin == PlayerbotPve::ExecutionOrigin::Emergency;
+    uint32 matchingScopes = 0;
     for (ActionBasket* basket : actions)
     {
-        if (action->getAction()->getName() == basket->getAction()->getName())
+        auto const& existing = basket->GetExecutionIntent();
+        if (scoped && Scoped(existing) && emergency == (existing->Origin == PlayerbotPve::ExecutionOrigin::Emergency))
+            ++matchingScopes;
+        if (action->getAction()->getName() == basket->getAction()->getName() && SameAuthority(existing, intent))
         {
             updateExistingBasket(basket, action);
             return;
         }
+    }
+
+    if (scoped && matchingScopes >= (emergency ? MaximumEmergencyActions : MaximumScopedActions))
+    {
+        if (_scopedDrops != std::numeric_limits<uint64>::max())
+            ++_scopedDrops;
+        RecordScopedQueueDrop(emergency);
+        delete action->getAction();
+        delete action;
+        return;
     }
 
     actions.push_back(action);

@@ -5,9 +5,15 @@
  */
 
 #include "PetsAction.h"
+
+#include <algorithm>
+#include <array>
+#include <vector>
+
 #include "CharmInfo.h"
 #include "Creature.h"
 #include "CreatureAI.h"
+#include "EncounterTargetPolicy.h"
 #include "Pet.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
@@ -16,9 +22,6 @@
 #include "Playerbots.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
-#include <algorithm>
-#include <array>
-#include <vector>
 
 namespace
 {
@@ -271,7 +274,7 @@ bool PetsAction::Execute(Event event)
             botAI->TellError(text);
             return false;
         }
-        if (!bot->IsValidAttackTarget(targetUnit))
+        if (PlayerbotPve::IsEncounterProtectedTarget(bot, targetUnit) || !bot->IsValidAttackTarget(targetUnit))
         {
             std::string text = PlayerbotTextMgr::instance().GetBotTextOrDefault(
                 "pet_invalid_target_error", "Target is not a valid attack target for the bot.", {});
@@ -473,7 +476,7 @@ bool PetAttackAction::Execute(Event /*event*/)
     if (!target)
         return false;
 
-    if (!bot->IsValidAttackTarget(target))
+    if (PlayerbotPve::IsEncounterProtectedTarget(bot, target) || !bot->IsValidAttackTarget(target))
         return false;
 
     // This section has been commented because it was overriding the

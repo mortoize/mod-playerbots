@@ -1,0 +1,155 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#ifndef PLAYERBOTS_PVE_RUN_CONTROLLER_H
+#define PLAYERBOTS_PVE_RUN_CONTROLLER_H
+
+#include <map>
+
+#include "PveActorClaims.h"
+#include "PveBindingBaseline.h"
+#include "PveReadinessStore.h"
+#include "PveWriteQueue.h"
+
+namespace PlayerbotPve
+{
+enum class PveGroupOperationKind : std::uint8_t
+{
+    CreateGroup,
+    ConvertToRaid,
+    JoinMember,
+    ConfigureMember
+};
+
+struct PveGroupOperation
+{
+    PveId Id;
+    PveGroupOperationKind Kind = PveGroupOperationKind::CreateGroup;
+    std::uint64_t Actor = 0;
+};
+
+struct PveRunProposal
+{
+    PveReserveRequest Reservation;
+    std::vector<PveReadinessSnapshot> Actors;
+    std::vector<RoleRequirement> Roles;
+    ReadinessReport Composition;
+    std::uint32_t ProfileId = 0;
+    std::uint64_t LeaderGuid = 0;
+    PveId CreateOperation;
+    PveAuthorityWitness Policy;
+    std::vector<PveGroupOperation> GroupOperations;
+    bool Raid = false;
+    std::vector<PveNativeBindingSnapshot> FormationBindings;
+};
+
+// Assign fresh operation IDs to this deterministic template before submission.
+std::vector<PveGroupOperation> PlanPveGroupAssembly(PveRunProposal const& proposal);
+bool ValidPveRunDifficulty(bool raid, std::size_t members, std::uint8_t difficulty);
+bool ValidPveFormationBaseline(PveRunProposal const& proposal);
+
+struct PveRunLimits
+{
+    std::size_t Dungeons = 2;
+    std::size_t Raids = 1;
+    std::uint8_t PoolPercent = 25;
+};
+
+enum class PveAdmissionPhase : std::uint8_t
+{
+    ReadingLeases,
+    Reserving,
+    Reserved,
+    WritingIntent,
+    CreatingGroup,
+    WritingNativeAck,
+    GroupCreated,
+    Assembled,
+    ReadyForTravel,
+    Quarantined
+};
+
+struct PveAdmissionProgress
+{
+    PveRunRecord Run;
+    PveAdmissionPhase Phase = PveAdmissionPhase::ReadingLeases;
+    std::uint64_t NativeGroup = 0;
+    bool NativeMayExist = false;
+    bool DatabaseMayOwn = false;
+    std::size_t ConfirmedOperations = 0;
+};
+
+// Invoke only on the world thread. Each method resolves native objects for its current call.
+class PveRunNativeApi
+{
+public:
+    virtual ~PveRunNativeApi() = default;
+    virtual std::shared_ptr<PveWritePermit> Validate(PveRunProposal const& proposal, std::uint64_t ownedGroup,
+                                                     PveAuthorityWitness const& run, std::uint64_t now) = 0;
+    virtual std::optional<std::uint64_t> CreateGroup(PveRunProposal const& proposal) = 0;
+    virtual bool ObserveGroup(PveRunProposal const& proposal, std::uint64_t group) = 0;
+    virtual std::optional<std::uint64_t> ApplyGroupOperation(PveRunProposal const& proposal,
+                                                             PveGroupOperation const& operation, std::uint64_t)
+    {
+        return operation.Kind == PveGroupOperationKind::CreateGroup ? CreateGroup(proposal) : std::nullopt;
+    }
+    virtual bool ObserveGroupOperation(PveRunProposal const& proposal, PveGroupOperation const& operation,
+                                       std::uint64_t group)
+    {
+        return operation.Kind == PveGroupOperationKind::CreateGroup && ObserveGroup(proposal, group);
+    }
+    virtual std::optional<bool> CanTravel(PveRunProposal const&, std::uint64_t, PveAuthorityWitness const&,
+                                          std::uint64_t)
+    {
+        return std::nullopt;
+    }
+};
+
+// World-owned admission and persisted native group operations. Retain uncertain claims for reconciliation.
+class PveRunController
+{
+public:
+    PveRunController(PveRunRepository& repository, PveRunNativeApi& native, std::uint32_t realm, PveId boot,
+                     PveRunLimits limits = {}, std::shared_ptr<PveActorClaims> claims = {});
+    ~PveRunController();
+    PveRunController(PveRunController const&) = delete;
+    PveRunController& operator=(PveRunController const&) = delete;
+
+    bool Submit(PveRunProposal proposal, std::size_t eligiblePool, std::uint64_t now);
+    bool Update(std::uint64_t now);
+    void Stop();
+    bool Holds(std::uint64_t actor) const;
+    std::size_t Runs() const { return _runs.size(); }
+    std::optional<PveAdmissionProgress> Inspect(PveId const& run) const;
+    // Both proofs must follow settled DB work and exact run/boot/lease/native-state reconciliation.
+    bool AcknowledgeReleased(PveControlFence const& fence, bool durableClear, bool nativeClear);
+
+private:
+    struct Entry;
+    PveRunRepository& _repository;
+    PveRunNativeApi& _native;
+    PveWriteQueue _writes;
+    std::uint32_t _realm;
+    PveId _boot;
+    PveRunLimits _limits;
+    std::shared_ptr<PveActorClaims> _claims;
+    std::map<PveId, std::shared_ptr<Entry>> _runs;
+    std::map<std::uint64_t, PveId> _actors;
+    std::uint64_t _now = 0;
+    bool _stopped = false;
+    bool _updating = false;
+
+    static bool Valid(PveRunProposal const& proposal);
+    void Process(std::shared_ptr<Entry> const& entry);
+    void Quarantine(Entry& entry);
+    void Drop(PveId const& run);
+    bool SubmitWrite(std::shared_ptr<Entry> const& entry, PveWriteRequest request,
+                     std::shared_ptr<PveWritePermit> permit);
+    void ObserveWrite(std::shared_ptr<Entry> const& entry);
+};
+}  // namespace PlayerbotPve
+
+#endif

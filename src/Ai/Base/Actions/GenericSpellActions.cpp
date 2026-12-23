@@ -24,6 +24,8 @@ using ai::buff::BuffBelowRefreshTarget;
 using ai::buff::MakeAuraQualifierForBuff;
 using ai::spell::HasSpellOrCategoryCooldown;
 
+uint32 CastSpellAction::GetSupportSpellId() { return context->GetValue<uint32>("spell id", spell)->Get(); }
+
 namespace
 {
     std::unordered_set<uint32> const& GetMixedTriggerTrinketSpellIds()

@@ -22,14 +22,16 @@ class Queue
 public:
     Queue() = default;
     ~Queue() = default;
+    static constexpr uint32 MaximumScopedActions = 64;
+    static constexpr uint32 MaximumEmergencyActions = 16;
+    uint64 ScopedDrops() const { return _scopedDrops; }
 
     /**
      * @brief Adds an action to the queue or updates existing action's relevance
      * @param action Pointer to the ActionBasket to be added
      *
-     * If an action with the same name exists, updates its relevance if the new
-     * relevance is higher, then deletes the new action. Otherwise, adds the new
-     * action to the queue.
+     * Merge equal names only within the same captured authority. Keep distinct manual
+     * events and task tokens separate. Bound scoped work with separate emergency capacity.
      */
     void Push(ActionBasket* action);
 
@@ -90,6 +92,7 @@ private:
     void removeAndDeleteBaskets(std::list<ActionBasket*>& basketsToRemove);
 
     std::list<ActionBasket*> actions; /**< Container for action baskets */
+    uint64 _scopedDrops = 0;
 };
 
 #endif

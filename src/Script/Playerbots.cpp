@@ -11,6 +11,7 @@
 #include "AllMapScript.h"
 #include "BattleGroundTactics.h"
 #include "BattlefieldScript.h"
+#include "BotActivityRuntime.h"
 #include "BuiltInConfig.h"
 #include "Channel.h"
 #include "CheckMountStateAction.h"
@@ -19,6 +20,9 @@
 #include "DatabaseEnv.h"
 #include "GatherNodeMgr.h"
 #include "GlobalScript.h"
+#include "GroupRosterRuntime.h"
+#include "GroupRosterStore.h"
+#include "GroupSupportMgr.h"
 #include "GuildTaskMgr.h"
 #include "LootAction.h"
 #include "PlayerScript.h"
@@ -31,6 +35,8 @@
 #include "PlayerbotSpellRepository.h"
 #include "PlayerbotWorldThreadProcessor.h"
 #include "PlayerbotsDatabase.h"
+#include "PveReadinessStore.h"
+#include "PveRunRuntime.h"
 #include "RandomPlayerbotMgr.h"
 #include "ScriptMgr.h"
 #include "ServerScript.h"
@@ -109,7 +115,11 @@ public:
 
     void OnModuleDatabasesKeepAlive() override { PlayerbotsDatabase.KeepAlive(); }
 
-    void OnModuleDatabasesClosing() override { PlayerbotsDatabase.Close(); }
+    void OnModuleDatabasesClosing() override
+    {
+        PlayerbotPve::StopAutonomousPveRuns();
+        PlayerbotsDatabase.Close();
+    }
 
     void OnDatabaseWarnAboutSyncQueries(bool apply) override { PlayerbotsDatabase.WarnAboutSyncQueries(apply); }
 
@@ -180,6 +190,9 @@ public:
 
     void OnPlayerBeforeLogout(Player* player) override
     {
+        if (PlayerbotAI* ai = sPlayerbotsMgr.GetLifecycleAI(player))
+            PlayerbotPve::BotActivityStore::Instance().Remove(PlayerbotPve::CaptureIdentity(player, ai));
+
         if (PlayerbotMgr* playerbotMgr = GET_PLAYERBOT_MGR(player))
         {
             PlayerbotAI* botAI = PlayerbotsMgr::instance().GetPlayerbotAI(player);
@@ -482,9 +495,19 @@ public:
 class PlayerbotsAllMapScript : public AllMapScript
 {
 public:
-    PlayerbotsAllMapScript() : AllMapScript("PlayerbotsAllMapScript", {
-        ALLMAPHOOK_CAN_SEND_OBJECT_UPDATES_TO_PLAYER
-    }) {}
+    PlayerbotsAllMapScript()
+        : AllMapScript("PlayerbotsAllMapScript", {ALLMAPHOOK_ON_MAP_UPDATE, ALLMAPHOOK_ON_DESTROY_MAP,
+                                                  ALLMAPHOOK_CAN_SEND_OBJECT_UPDATES_TO_PLAYER})
+    {
+    }
+
+    void OnMapUpdate(Map* map, uint32 /*diff*/) override
+    {
+        if (sPlayerbotAIConfig.Enabled)
+            PlayerbotPve::GroupSupportMgr::Instance().UpdateMap(map);
+    }
+
+    void OnDestroyMap(Map* map) override { PlayerbotPve::GroupSupportMgr::Instance().DestroyMap(map); }
 
     // Bots have no client to render object updates; only self bots still need them
     bool CanSendObjectUpdatesToPlayer(Map* /*map*/, Player* player) override
@@ -592,14 +615,21 @@ public:
         PlayerbotHolder::UpdatePendingLogins();  // Headless sessions whose login holder is in flight
         sRandomPlayerbotMgr.UpdateSessions();  // Per-bot packet queues, world thread only
         PlayerbotWorldThreadProcessor::instance().Update(diff);
+        PlayerbotPve::UpdateWorldActivity();
         sRandomPlayerbotMgr.UpdateAI(diff);  // World thread only
+        PlayerbotPve::UpdateWorldGroupRosters();
+        PlayerbotPve::UpdateAutonomousPveRuns();
     }
 
     // Runs before the sessions are kicked on server shutdown
     void OnShutdown() override
     {
+        PlayerbotPve::StopAutonomousPveRuns();
         LOG_INFO("playerbots", "Logging out all bots...");
         sRandomPlayerbotMgr.LogoutAllBots();
+        PlayerbotPve::GroupRosterStore::Instance().Clear();
+        PlayerbotPve::BotActivityStore::Instance().Clear();
+        PlayerbotPve::PveReadinessStore::Instance().Clear();
         PlayerbotHolder::ClearPendingLogins();
         PlayerbotAdmin::Shutdown();
         PlayerbotSpawnCatalog::Clear();
@@ -659,6 +689,7 @@ public:
 
 void AddPlayerbotsSecureLoginScripts();
 void AddPlayerbotsSelfBotAfkScripts();
+void AddPlayerbotsPveObserverScripts();
 void AddSC_Aq40BotScripts();
 void AddSC_BlackTempleBotScripts();
 void AddSC_HyjalBotScripts();
@@ -684,6 +715,7 @@ void AddPlayerbotsScripts()
     new PlayerBotsBGScript();
     AddPlayerbotsSecureLoginScripts();
     AddPlayerbotsSelfBotAfkScripts();
+    AddPlayerbotsPveObserverScripts();
     AddPlayerbotsCommandscripts();
     PlayerBotsGuildValidationScript();
     AddSC_Aq40BotScripts();

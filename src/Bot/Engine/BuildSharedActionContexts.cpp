@@ -12,6 +12,7 @@
 #include "BWLActionContext.h"
 #include "ChatActionContext.h"
 #include "EoEActionContext.h"
+#include "GroupSupportAi.h"
 #include "GruulActionContext.h"
 #include "HyjalActionContext.h"
 #include "ICCActionContext.h"
@@ -37,6 +38,7 @@ void AiObjectContext::BuildSharedActionContexts(
     SharedNamedObjectContextList<Action>& actionContexts)
 {
     actionContexts.Add(new ActionContext());
+    actionContexts.Add(new PlayerbotPve::GroupSupportActionContext());
     actionContexts.Add(new ChatActionContext());
     actionContexts.Add(new WorldPacketActionContext());
     actionContexts.Add(new RaidAq20ActionContext());

@@ -26,6 +26,12 @@ public:
     virtual Event Check();
     virtual void ExternalEvent([[maybe_unused]] std::string const param, [[maybe_unused]] Player* owner = nullptr) {}
     virtual void ExternalEvent([[maybe_unused]] WorldPacket& packet, [[maybe_unused]] Player* owner = nullptr) {}
+    virtual void EnqueueExternalEvent(std::string const param, Player* owner,
+                                      PlayerbotPve::SharedExecutionIntent intent)
+    {
+        ExternalEvent(param, owner);
+        SetExecutionIntent(std::move(intent));
+    }
     virtual bool IsActive() { return false; }
     virtual bool IsBuffTrigger() { return false; }
     virtual bool IsDebuffTrigger() { return false; }
@@ -37,10 +43,18 @@ public:
     virtual std::string const GetTargetName() { return "self target"; }
 
     bool needCheck(uint32 now);
+    void SetExecutionIntent(PlayerbotPve::SharedExecutionIntent intent) { _executionIntent = std::move(intent); }
+    PlayerbotPve::SharedExecutionIntent TakeExecutionIntent()
+    {
+        auto result = std::move(_executionIntent);
+        _executionIntent.reset();
+        return result;
+    }
 
 protected:
     int32_t checkInterval;
     uint32_t lastCheckTime;
+    PlayerbotPve::SharedExecutionIntent _executionIntent;
 };
 
 class TriggerNode

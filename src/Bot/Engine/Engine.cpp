@@ -5,16 +5,19 @@
  */
 
 #include "Engine.h"
+
 #include "Action.h"
 #include "Event.h"
 #include "PerfMonitor.h"
 #include "Playerbots.h"
 #include "Queue.h"
 #include "Strategy.h"
+#include "SupportExecutionPolicy.h"
 #include "Timer.h"
 
 Engine::Engine(PlayerbotAI* botAI, AiObjectContext* factory) : PlayerbotAIAware(botAI), aiObjectContext(factory)
 {
+    strategyTypeMask = 0;
     lastRelevance = 0.0f;
     testMode = false;
 }
@@ -116,6 +119,7 @@ void Engine::Reset()
 
 void Engine::Init()
 {
+    auto previousTypes = strategyTypeMask;
     Reset();
 
     hasTargetExclusions = false;
@@ -131,6 +135,9 @@ void Engine::Init()
             actionNodeFactories.creators[iter.first] = iter.second;
         }
     }
+
+    if (botAI)
+        botAI->OnStrategyTypesChanged(this, previousTypes, strategyTypeMask);
 
     if (testMode)
     {
@@ -176,14 +183,17 @@ bool Engine::DoNextAction(Unit* /*unit*/, uint32 /*depth*/, bool minimal)
             continue;
 
         Event event = basket->getEvent();
+        PlayerbotPve::SupportExecutionScope supportScope(botAI->GetSupportState(), event.GetExecutionIntent());
         ActionNode* actionNode = queue.Pop();  // NOTE: Pop() deletes basket
         Action* action = InitializeAction(actionNode);
+        if (action)
+            PlayerbotPve::SupportExecutionPolicy::ConsiderEmergency(*botAI, *action, event);
 
         if (!action)
         {
             LogAction("A:%s - UNKNOWN", actionNode->getName().c_str());
         }
-        else if (action->isUseful())
+        else if (PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *action) && action->isUseful())
         {
             // Apply multipliers early to avoid unnecessary iterations
             for (Multiplier* multiplier : multipliers)
@@ -293,7 +303,7 @@ bool Engine::MultiplyAndPush(
     {
         ActionNode* action = this->CreateActionNode(nextAction.getName());
 
-        this->InitializeAction(action);
+        Action* candidate = this->InitializeAction(action);
 
         float k = nextAction.getRelevance();
 
@@ -304,8 +314,20 @@ bool Engine::MultiplyAndPush(
 
         if (k > 0)
         {
+            auto emergency = candidate ? PlayerbotPve::SupportExecutionPolicy::QueuedEmergency(
+                                             *botAI, *candidate, event.GetExecutionIntent())
+                                       : PlayerbotPve::SharedExecutionIntent{};
+            if (emergency)
+                k = std::max(k, ACTION_EMERGENCY);
             this->LogAction("PUSH:%s - %f (%s)", action->getName().c_str(), k, pushType);
-            queue.Push(new ActionBasket(action, k, skipPrerequisites, event));
+            if (emergency)
+            {
+                Event urgent = event;
+                urgent.SetExecutionIntent(std::move(emergency));
+                queue.Push(new ActionBasket(action, k, skipPrerequisites, urgent));
+            }
+            else
+                queue.Push(new ActionBasket(action, k, skipPrerequisites, event));
             pushed = true;
 
             continue;
@@ -320,6 +342,7 @@ bool Engine::MultiplyAndPush(
 
 ActionResult Engine::ExecuteAction(std::string const name, Event event, std::string const qualifier)
 {
+    PlayerbotPve::SupportExecutionScope supportScope(botAI->GetSupportState(), event.GetExecutionIntent());
     bool result = false;
 
     ActionNode* actionNode = CreateActionNode(name);
@@ -337,6 +360,13 @@ ActionResult Engine::ExecuteAction(std::string const name, Event event, std::str
     {
         if (Qualified* q = dynamic_cast<Qualified*>(action))
             q->Qualify(qualifier);
+    }
+
+    PlayerbotPve::SupportExecutionPolicy::ConsiderEmergency(*botAI, *action, event);
+    if (!PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *action))
+    {
+        delete actionNode;
+        return ACTION_RESULT_IMPOSSIBLE;
     }
 
     if (!action->isUseful())
@@ -487,6 +517,9 @@ void Engine::ProcessTriggers(bool minimal)
             if (!event)
                 continue;
 
+            if (auto intent = trigger->TakeExecutionIntent())
+                event.SetExecutionIntent(std::move(intent));
+
             if (trigger->IsBuffTrigger() && !trigger->IsDebuffTrigger())
                 botAI->forceRebuff.NoteBuffProposed();
 
@@ -590,6 +623,7 @@ Action* Engine::InitializeAction(ActionNode* actionNode)
 
 bool Engine::ListenAndExecute(Action* action, Event event)
 {
+    PlayerbotPve::SupportExecutionScope supportScope(botAI->GetSupportState(), event.GetExecutionIntent());
     bool actionExecuted = false;
 
     if (action == nullptr)
@@ -599,9 +633,19 @@ bool Engine::ListenAndExecute(Action* action, Event event)
         return actionExecuted;
     }
 
+    PlayerbotPve::SupportExecutionPolicy::ConsiderEmergency(*botAI, *action, event);
+    if (!PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *action))
+        return false;
+
     if (actionExecutionListeners.Before(action, event))
     {
-        actionExecuted = actionExecutionListeners.AllowExecution(action, event) ? action->Execute(event) : true;
+        bool const execute = actionExecutionListeners.AllowExecution(action, event);
+        if (!PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *action))
+        {
+            actionExecutionListeners.After(action, false, event);
+            return false;
+        }
+        actionExecuted = execute ? action->Execute(event) : true;
     }
 
     if (botAI->HasStrategy("debug", BOT_STATE_NON_COMBAT))

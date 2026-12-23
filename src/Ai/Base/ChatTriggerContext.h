@@ -17,6 +17,7 @@ class ChatTriggerContext : public NamedObjectContext<Trigger>
 public:
     ChatTriggerContext()
     {
+        creators["pve"] = &ChatTriggerContext::pve;
         creators["open items"] = &ChatTriggerContext::open_items;
         creators["unlock items"] = &ChatTriggerContext::unlock_items;
         creators["unlock traded item"] = &ChatTriggerContext::unlock_traded_item;
@@ -157,6 +158,7 @@ public:
     }
 
 private:
+    static Trigger* pve(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "pve"); }
     static Trigger* open_items(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "open items"); }
     static Trigger* unlock_items(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "unlock items"); }
     static Trigger* unlock_traded_item(PlayerbotAI* botAI) { return new ChatCommandTrigger(botAI, "unlock traded item"); }

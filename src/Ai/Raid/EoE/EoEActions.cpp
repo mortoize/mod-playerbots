@@ -287,7 +287,7 @@ bool EoEDrakeAttackAction::isPossible()
 
 bool EoEDrakeAttackAction::Execute(Event /*event*/)
 {
-    vehicleBase = bot->GetVehicleBase();
+    Unit* vehicleBase = bot->GetVehicleBase();
     if (!vehicleBase)
     {
         return false;
@@ -324,18 +324,18 @@ bool EoEDrakeAttackAction::Execute(Event /*event*/)
     Group* group = bot->GetGroup();
     if (!group)
         return false;
-    std::vector<std::pair<ObjectGuid, Player*>> sortedMembers;
+    std::vector<ObjectGuid> sortedMembers;
     for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
     {
-        Player* member = itr->GetSource();
-        sortedMembers.push_back(std::make_pair(member->GetGUID(), member));
+        if (Player* member = itr->GetSource())
+            sortedMembers.push_back(member->GetGUID());
     }
     std::sort(sortedMembers.begin(), sortedMembers.end());
 
     int botIndex = -1;
     for (size_t i = 0; i < sortedMembers.size(); ++i)
     {
-        if (sortedMembers[i].first == bot->GetGUID())
+        if (sortedMembers[i] == bot->GetGUID())
         {
             botIndex = i;
             break;
@@ -345,7 +345,7 @@ bool EoEDrakeAttackAction::Execute(Event /*event*/)
     if (botIndex == -1)
         return false;
 
-    if (botIndex > numHealers)
+    if (botIndex >= numHealers)
     {
         return DrakeDpsAction(boss);
     }
@@ -357,15 +357,9 @@ bool EoEDrakeAttackAction::Execute(Event /*event*/)
     return false;
 }
 
-bool EoEDrakeAttackAction::CastDrakeSpellAction(Unit* target, uint32 spellId, uint32 cooldown)
+bool EoEDrakeAttackAction::CastDrakeSpellAction(Unit* target, uint32 spellId)
 {
-    if (botAI->CanCastVehicleSpell(spellId, target))
-        if (botAI->CastVehicleSpell(spellId, target))
-        {
-            vehicleBase->GetSpellHistory()->AddCooldown(spellId, 0, Milliseconds(cooldown));
-            return true;
-        }
-    return false;
+    return botAI->CanCastVehicleSpell(spellId, target) && botAI->CastVehicleSpell(spellId, target);
 }
 
 bool EoEDrakeAttackAction::DrakeDpsAction(Unit* target)
@@ -376,11 +370,11 @@ bool EoEDrakeAttackAction::DrakeDpsAction(Unit* target)
     uint8 comboPoints = vehicleBase->GetComboPoints(target);
     if (comboPoints >= 2)
     {
-        return CastDrakeSpellAction(target, SPELL_ENGULF_IN_FLAMES, 0);
+        return CastDrakeSpellAction(target, SPELL_ENGULF_IN_FLAMES);
     }
     else
     {
-        return CastDrakeSpellAction(target, SPELL_FLAME_SPIKE, 0);
+        return CastDrakeSpellAction(target, SPELL_FLAME_SPIKE);
     }
 }
 
@@ -395,14 +389,10 @@ bool EoEDrakeAttackAction::DrakeHealAction()
     uint8 comboPoints = vehicleBase->GetComboPoints(vehicleBase);
     if (comboPoints >= 5)
     {
-        return CastDrakeSpellAction(vehicleBase, SPELL_LIFE_BURST, 0);
+        return CastDrakeSpellAction(vehicleBase, SPELL_LIFE_BURST);
     }
     else
     {
-        // "Revivify" may be bugged server-side:
-        // "botAI->CanCastVehicleSpell()" returns SPELL_FAILED_BAD_TARGETS when targeting drakes.
-        // Forcing the cast attempt seems to succeed, not sure what's going on here.
-        // return CastDrakeSpellAction(target, SPELL_REVIVIFY, 0);
-        return botAI->CastVehicleSpell(SPELL_REVIVIFY, vehicleBase);
+        return CastDrakeSpellAction(vehicleBase, SPELL_REVIVIFY);
     }
 }

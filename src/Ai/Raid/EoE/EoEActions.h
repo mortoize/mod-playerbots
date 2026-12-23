@@ -72,8 +72,7 @@ public:
     bool isPossible() override;
 
 protected:
-    Unit* vehicleBase;
-    bool CastDrakeSpellAction(Unit* target, uint32 spellId, uint32 cooldown);
+    bool CastDrakeSpellAction(Unit* target, uint32 spellId);
     bool DrakeDpsAction(Unit* target);
     bool DrakeHealAction();
 };

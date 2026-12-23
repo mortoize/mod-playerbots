@@ -1,0 +1,147 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include "AutomaticDefensiveSupport.h"
+#include "gtest/gtest.h"
+
+using namespace PlayerbotPve;
+
+namespace
+{
+GroupContextKey DefensiveContext() { return {1, 631, 7, 9, 1, 1, 1, 1, 1}; }
+
+TaskToken DefensiveToken(GroupContextKey context = DefensiveContext(), std::uint64_t id = 1)
+{
+    return {context, {10, 1, 1}, id, 1, 1, 1};
+}
+
+EncounterCastSignal DefensiveSignal(PveAuthoritySource& authority, std::uint64_t occurrence = 1)
+{
+    EncounterCastSignal signal;
+    signal.Context = {631, 7, 9};
+    signal.SourceEntry = 36597;
+    signal.CanonicalSpell = signal.NativeSpell = 70541;
+    signal.PhaseMask = 1;
+    signal.PreparedAt = 1000;
+    signal.ImpactAt = 3000;
+    signal.ExpiresAt = 13000;
+    signal.Trigger = {900, occurrence, authority.Capture()};
+    return signal;
+}
+}  // namespace
+
+TEST(AutomaticDefensiveSupportTest, ARealOccurrenceGetsOnePrimaryEvenWhenAnotherBotBecomesAvailable)
+{
+    PveAuthoritySource authority;
+    auto signal = DefensiveSignal(authority);
+    EncounterSupportAssignments assignments;
+    ASSERT_TRUE(assignments.Begin(DefensiveContext(), 1000));
+    ASSERT_TRUE(assignments.MayAssign(signal));
+    ASSERT_TRUE(assignments.Record(signal, DefensiveToken()));
+    EXPECT_FALSE(assignments.MayAssign(signal));
+    auto other = DefensiveToken(DefensiveContext(), 2);
+    ++other.Actor.Guid;
+    EXPECT_FALSE(assignments.Record(signal, other));
+    auto next = DefensiveSignal(authority, 2);
+    EXPECT_TRUE(assignments.MayAssign(next));
+}
+
+TEST(AutomaticDefensiveSupportTest, RosterControlPullAndPlanChangesDoNotRetryTheSameUncertainOccurrence)
+{
+    PveAuthoritySource authority;
+    auto signal = DefensiveSignal(authority);
+    EncounterSupportAssignments assignments;
+    auto context = DefensiveContext();
+    ASSERT_TRUE(assignments.Begin(context, 1000));
+    ASSERT_TRUE(assignments.Record(signal, DefensiveToken()));
+    ++context.RosterRevision;
+    ++context.WorldRosterRevision;
+    ++context.PullEpoch;
+    ++context.ControlEpoch;
+    ++context.PlanRevision;
+    ASSERT_TRUE(assignments.Begin(context, 1100));
+    EXPECT_FALSE(assignments.MayAssign(signal));
+    auto next = DefensiveSignal(authority, 2);
+    EXPECT_FALSE(assignments.Record(next, DefensiveToken()));
+    EXPECT_TRUE(assignments.Record(next, DefensiveToken(context)));
+}
+
+TEST(AutomaticDefensiveSupportTest, NativeExecutionImpactExpiryAndRevocationCannotStartALateProtection)
+{
+    PveAuthoritySource authority;
+    auto signal = DefensiveSignal(authority);
+    EncounterSupportAssignments assignments;
+    ASSERT_TRUE(assignments.Begin(DefensiveContext(), 1000));
+    signal.Executed = true;
+    EXPECT_FALSE(assignments.MayAssign(signal));
+    signal.Executed = false;
+    ASSERT_TRUE(assignments.Begin(DefensiveContext(), 3000));
+    EXPECT_FALSE(assignments.MayAssign(signal));
+    EXPECT_FALSE(assignments.Begin(DefensiveContext(), 2999));
+    signal.ImpactAt = 5000;
+    authority.Revoke();
+    EXPECT_FALSE(assignments.MayAssign(signal));
+}
+
+TEST(AutomaticDefensiveSupportTest, ANewMapOwnerRejectsOldSignalsAndActorTokens)
+{
+    PveAuthoritySource authority;
+    auto signal = DefensiveSignal(authority);
+    EncounterSupportAssignments assignments;
+    auto context = DefensiveContext();
+    ASSERT_TRUE(assignments.Begin(context, 1000));
+    ASSERT_TRUE(assignments.Record(signal, DefensiveToken()));
+    ++context.MapIncarnation;
+    ASSERT_TRUE(assignments.Begin(context, 1100));
+    EXPECT_FALSE(assignments.MayAssign(signal));
+    signal.Context.Incarnation = context.MapIncarnation;
+    EXPECT_TRUE(assignments.MayAssign(signal));
+    EXPECT_FALSE(assignments.Record(signal, DefensiveToken()));
+    EXPECT_TRUE(assignments.Record(signal, DefensiveToken(context)));
+}
+
+TEST(AutomaticDefensiveSupportTest, InvalidHumanActorAndUnobservedSourceNeverConsumeAnAssignment)
+{
+    EncounterSupportAssignments assignments;
+    EXPECT_FALSE(assignments.Begin({}, 1000));
+    ASSERT_TRUE(assignments.Begin(DefensiveContext(), 1000));
+    PveAuthoritySource authority;
+    auto signal = DefensiveSignal(authority);
+    auto human = DefensiveToken();
+    human.Actor.AiEpoch = 0;
+    EXPECT_FALSE(assignments.Record(signal, human));
+    signal.Trigger = {};
+    EXPECT_FALSE(assignments.MayAssign(signal));
+    signal = DefensiveSignal(authority);
+    signal.PreparedAt = 1001;
+    EXPECT_FALSE(assignments.MayAssign(signal));
+}
+
+TEST(AutomaticDefensiveSupportTest, RevokedWitnessRetirementDoesNotResurrectAnOldSource)
+{
+    PveAuthoritySource first;
+    PveAuthoritySource next;
+    auto old = DefensiveSignal(first);
+    EncounterSupportAssignments assignments;
+    ASSERT_TRUE(assignments.Begin(DefensiveContext(), 1000));
+    ASSERT_TRUE(assignments.Record(old, DefensiveToken()));
+    first.Revoke();
+    ASSERT_TRUE(assignments.Begin(DefensiveContext(), 1100));
+    EXPECT_FALSE(assignments.MayAssign(old));
+    auto replacement = DefensiveSignal(next, 2);
+    EXPECT_TRUE(assignments.Record(replacement, DefensiveToken(DefensiveContext(), 2)));
+}
+
+TEST(AutomaticDefensiveSupportTest, BoundedMemoryDoesNotEvictAProtectionWhoseOutcomeIsStillUnknown)
+{
+    PveAuthoritySource authority;
+    EncounterSupportAssignments assignments;
+    ASSERT_TRUE(assignments.Begin(DefensiveContext(), 1000));
+    for (std::size_t index = 1; index <= EncounterCastSignals::MaximumSignals; ++index)
+        ASSERT_TRUE(assignments.Record(DefensiveSignal(authority, index), DefensiveToken(DefensiveContext(), index)));
+    EXPECT_FALSE(assignments.MayAssign(DefensiveSignal(authority, EncounterCastSignals::MaximumSignals + 1)));
+    EXPECT_FALSE(assignments.MayAssign(DefensiveSignal(authority)));
+}
