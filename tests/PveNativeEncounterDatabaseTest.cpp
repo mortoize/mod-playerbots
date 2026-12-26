@@ -306,6 +306,9 @@ public:
         ASSERT_TRUE(load(sSpellRadiusStore, "SpellRadius.dbc"));
         ASSERT_TRUE(load(sSpellRangeStore, "SpellRange.dbc"));
         ASSERT_TRUE(load(sSpellDifficultyStore, "SpellDifficulty.dbc"));
+        sSpellDifficultyStore.LoadFromDB("spelldifficulty_dbc", sSpellDifficultyStore.GetFormat());
+        ASSERT_TRUE(sSpellDifficultyStore.LookupEntry(42708));
+        ASSERT_EQ(sSpellDifficultyStore.LookupEntry(42708)->SpellID[1], 59708);
         ASSERT_TRUE(load(sCreatureModelDataStore, "CreatureModelData.dbc"));
         ASSERT_TRUE(load(sCreatureDisplayInfoStore, "CreatureDisplayInfo.dbc"));
         ASSERT_TRUE(load(sTalentStore, "Talent.dbc"));
@@ -333,8 +336,8 @@ public:
         TestMap::EnsureDBC();
         ScriptRegistry<DatabaseScript>::InitEnabledHooksIfNeeded(DATABASEHOOK_END);
         std::vector<std::uint32_t> ids(InfestVariants.begin(), InfestVariants.end());
-        ids.insert(ids.end(), {116,   11366, 42708, 59708, 42729, 59734, 430,   53527, 53530, 64205, 70940,
-                               16190, 16191, 39610, 39609, 55441, 29166, 12975, 12976, 63058, 25771});
+        ids.insert(ids.end(), {5143,  7268,  116,   11366, 42708, 59708, 42729, 59734, 430,   53527, 53530, 64205,
+                               70940, 16190, 16191, 39610, 39609, 55441, 29166, 12975, 12976, 63058, 25771});
         std::set<std::uint32_t> catalogSpells(ids.begin(), ids.end());
         for (auto const& definition : SupportAbilityDefinitions)
         {
@@ -356,7 +359,9 @@ public:
         }
         for (auto const* difficulty : sSpellDifficultyStore)
             for (auto spell : difficulty->SpellID)
-                if (std::find(InfestVariants.begin(), InfestVariants.end(), spell) != InfestVariants.end())
+                if (std::find(InfestVariants.begin(), InfestVariants.end(), spell) != InfestVariants.end() ||
+                    spell == SPELL_STAGGERING_ROAR_N || spell == SPELL_STAGGERING_ROAR_H ||
+                    spell == SPELL_DREADFUL_ROAR_N || spell == SPELL_DREADFUL_ROAR_H)
                     sSpellMgr->SetSpellDifficultyId(spell, difficulty->ID);
         sGraveyard->LoadGraveyardFromDB();
         ASSERT_TRUE(sGraveyard->GetGraveyard(1364));
@@ -583,6 +588,257 @@ protected:
             sPlayerbotAIConfig.HighMana = _highMana;
         }
         PlayerbotOwnedFixture::TearDown();
+    }
+
+    void CheckUkNativeGoalsAndCombat(std::uint8_t difficulty)
+    {
+        EnableSupport();
+        sObjectMgr->LoadCreatureModelInfo();
+        sObjectMgr->LoadCreatureClassLevelStats();
+        sObjectMgr->LoadCreatureTemplates();
+        _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(574, 960574 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        ASSERT_EQ(_map->GetScriptName(), "instance_utgarde_keep");
+        auto content = CapturePveContent(*_instance);
+        ASSERT_TRUE(content);
+        EXPECT_EQ(SelectPveDungeonEncounterGoal(*content, difficulty).State, PveObjectiveState::Unknown);
+        // A fresh BossState stays TO_BE_DECIDED until its actual BossAI Reset initializes it.
+        if (!sCreatureAIRegistry->HasItem("NullCreatureAI"))
+            std::make_unique<CreatureAIFactory<NullCreatureAI>>("NullCreatureAI").release()->RegisterSelf();
+        if (!sCreatureAIRegistry->HasItem("AggressorAI"))
+            std::make_unique<CreatureAIFactory<AggressorAI>>("AggressorAI").release()->RegisterSelf();
+        struct Scene
+        {
+            std::vector<std::unique_ptr<Creature>> Creatures;
+            std::vector<std::uint32_t> Spawns;
+            ~Scene()
+            {
+                for (auto const& creature : Creatures)
+                {
+                    creature->CleanupsBeforeDelete();
+                    if (creature->IsInWorld())
+                        creature->RemoveFromWorld();
+                    if (creature->IsInGrid())
+                        creature->RemoveFromGrid();
+                    creature->ResetMap();
+                }
+                Creatures.clear();
+                for (auto spawn : Spawns)
+                    sObjectMgr->DeleteCreatureData(spawn);
+            }
+        } scene;
+        auto data = [&](std::uint32_t spawn, std::uint32_t entry, float x, float y, float z)
+        {
+            EXPECT_FALSE(sObjectMgr->GetCreatureData(spawn));
+            auto& row = sObjectMgr->NewOrExistCreatureData(spawn);
+            row.spawnId = spawn;
+            row.mapid = 574;
+            row.id = entry;
+            row.phaseMask = 1;
+            row.spawnMask = 3;
+            row.posX = x;
+            row.posY = y;
+            row.posZ = z;
+            row.spawntimesecs = 86400;
+            row.curhealth = 1;
+            scene.Spawns.push_back(spawn);
+        };
+        // Supplied identity/position inputs from the pinned creature rows; templates/models and the actual
+        // UK instance script are loaded from original SQL/DBC. No boss AI combat/clear is claimed.
+        data(126025, 23953, 193.121f, 197.492f, 40.815f);
+        data(126023, 24200, 109.516f, -33.658f, 118.861f);
+        data(126024, 24201, 112.023f, -40.2865f, 118.861f);
+        data(126026, 23954, 242.677f, -333.595f, 180.56f);
+        auto load = [&](std::uint32_t spawn)
+        {
+            auto creature = std::make_unique<Creature>();
+            if (!creature->LoadCreatureFromDB(spawn, _map.get(), false, true))
+                return static_cast<Creature*>(nullptr);
+            auto* raw = creature.get();
+            scene.Creatures.push_back(std::move(creature));
+            _map->InsertFixtureObject<Creature>(*raw);
+            raw->AddToWorld();
+            return raw;
+        };
+        EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 1, 1));
+        auto* keleseth = load(126025);
+        ASSERT_TRUE(keleseth);
+        content = CapturePveContent(*_instance);
+        ASSERT_TRUE(content);
+        EXPECT_EQ(SelectPveDungeonEncounterGoal(*content, difficulty).Goal, 1u);
+        auto observed = ObservePveDungeonGoalAnchors(*_map, 1, 1, 1);
+        ASSERT_TRUE(observed);
+        ASSERT_EQ(observed->size(), 1u);
+        EXPECT_EQ(observed->front().Guid, keleseth->GetGUID().GetRawValue());
+        EXPECT_EQ(observed->front().Source.Spawn, 126025u);
+        auto x = keleseth->GetPositionX();
+        keleseth->Relocate(x + 1.0f, keleseth->GetPositionY(), keleseth->GetPositionZ());
+        observed = ObservePveDungeonGoalAnchors(*_map, 1, 1, 1);
+        ASSERT_TRUE(observed);
+        EXPECT_FLOAT_EQ(observed->front().Position[0],
+                        x + 1.0f);  // Current native position, not DB home; no patrol execution claim.
+        keleseth->SetPhaseMask(2, false);
+        EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 1, 1));
+        EXPECT_TRUE(ObservePveDungeonGoalAnchors(*_map, 1, 1, 2));
+        keleseth->SetPhaseMask(1, false);
+        ASSERT_TRUE(load(126023));
+        EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 2, 1));
+        ASSERT_TRUE(load(126024));
+        auto pair = ObservePveDungeonGoalAnchors(*_map, 1, 2, 1);
+        ASSERT_TRUE(pair);
+        ASSERT_EQ(pair->size(), 2u);
+        EXPECT_NE((*pair)[0].Guid, (*pair)[1].Guid);
+        EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 2, 2, 1));
+        EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 99, 1));
+        auto* ingvar = load(126026);
+        ASSERT_TRUE(ingvar);
+        ASSERT_GT(ingvar->GetMaxHealth(), 1u);
+        ingvar->SetFullHealth();  // Supplied fresh-fixture health before real channel effects; no product healing.
+        _player = CreateTestPlayer(960574 + difficulty);
+        _player->RemoveFromWorld();
+        _player->ResetMap();
+        _player->SetMap(_map.get());
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+        _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        _player->SetObjectScale(1.0f);
+        _player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        _player->SetLevel(80);
+        _player->SetMaxHealth(100000);
+        _player->SetHealth(100000);
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        _player->Relocate(ingvar->GetPositionX() + 1.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
+        ingvar->SetOrientation(0.0f);
+        _map->InsertFixtureObject<Player>(*_player);
+        _player->AddToWorld();
+        _player->GetMapRef().link(_map.get(), _player);
+        ObjectAccessor::AddObject<Player>(_player);
+        _supportPlayers.push_back(_player);
+        _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
+        _player->SetGroup(_supportGroup.get(), 0);
+        sPlayerbotsMgr.AddPlayerbotData(_player, true);
+        _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(_player));
+        auto* ai = _supportAis.back().get();
+        ASSERT_TRUE(ai);
+        ai->ClearStrategies(BOT_STATE_COMBAT);
+        ai->ChangeStrategy("+dps assist", BOT_STATE_COMBAT);
+        auto* current = ai->GetAiObjectContext()->GetValue<Unit*>("current target");
+        ASSERT_TRUE(current);
+        current->Set(ingvar);
+        NotBehindIngvarTrigger behind(ai);
+        EXPECT_FALSE(behind.IsActive());  // An unengaged native spawn is not acquired as a new pull.
+        ingvar->GetThreatMgr().AddThreat(_player, 100.0f);
+        ASSERT_EQ(FindUtgardeKeepThreatTarget(_player, 23954), ingvar);
+        ingvar->SetName("Localized Ingvar");
+        EXPECT_TRUE(behind.IsActive());  // Front of actual current native boss; no English name dependency.
+        _player->Relocate(ingvar->GetPositionX() - 1.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
+        EXPECT_FALSE(behind.IsActive());  // Already behind: no repeated set-behind request.
+        _player->Relocate(ingvar->GetPositionX() + 1.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
+        current->Set(keleseth);
+        EXPECT_FALSE(behind.IsActive());
+        current->Set(ingvar);
+        ai->ChangeStrategy("-dps assist,+tank assist", BOT_STATE_COMBAT);
+        EXPECT_FALSE(behind.IsActive());
+        ai->ChangeStrategy("-tank assist,+dps assist", BOT_STATE_COMBAT);
+        _player->Relocate(ingvar->GetPositionX() + 30.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
+        EXPECT_FALSE(behind.IsActive());  // The melee positioning action cannot drag a ranged caster in.
+        _player->Relocate(ingvar->GetPositionX() + 1.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
+        ingvar->SetPhaseMask(2, false);
+        EXPECT_FALSE(behind.IsActive());
+        ingvar->SetPhaseMask(1, false);
+        _player->setPowerType(POWER_MANA);
+        _player->SetMaxPower(POWER_MANA, 100000);
+        _player->SetPower(POWER_MANA, 100000);
+        _player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+        _player->SetFacingToObject(ingvar);
+        ASSERT_TRUE(_player->addSpell(11366, SPEC_MASK_ALL, true));
+        _player->CastSpell(ingvar, 11366, false);
+        auto* own = _player->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        ASSERT_TRUE(own);
+        ASSERT_EQ(own->GetSpellInfo()->Id, 11366u);
+        auto* stop = ai->GetAiObjectContext()->GetAction("ingvar stop casting");
+        ASSERT_TRUE(dynamic_cast<IngvarStopCastingAction*>(stop));
+        IngvarDreadfulRoarTrigger roar(ai);
+        EXPECT_FALSE(roar.IsActive());
+        EXPECT_FALSE(stop->Execute(Event()));
+        EXPECT_EQ(_player->GetCurrentSpell(CURRENT_GENERIC_SPELL), own);
+        ingvar->CastSpell(static_cast<Unit*>(nullptr), 42708, false);
+        auto* incoming = ingvar->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        ASSERT_TRUE(incoming);
+        EXPECT_EQ(incoming->GetSpellInfo()->Id, difficulty ? 59708u : 42708u);
+        ASSERT_TRUE(IngvarRoarCastRemaining(_player));
+        ingvar->SetPhaseMask(2, false);
+        EXPECT_FALSE(stop->Execute(Event()));
+        EXPECT_EQ(_player->GetCurrentSpell(CURRENT_GENERIC_SPELL), own);
+        ingvar->SetPhaseMask(1, false);
+        EXPECT_TRUE(roar.IsActive());
+        EXPECT_TRUE(stop->isUseful());
+        own->SetExecutedCurrently(true);  // Supplied native reentrancy fence: Unit::InterruptSpell must refuse it.
+        bool refused = stop->Execute(Event());
+        own->SetExecutedCurrently(false);
+        EXPECT_FALSE(refused);
+        EXPECT_EQ(_player->GetCurrentSpell(CURRENT_GENERIC_SPELL), own);
+        EXPECT_EQ(ai->GetCurrentEngine()->ExecuteAction("ingvar stop casting"), ACTION_RESULT_OK);
+        EXPECT_FALSE(_player->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+        EXPECT_EQ(ingvar->GetCurrentSpell(CURRENT_GENERIC_SPELL), incoming);
+        EXPECT_FALSE(stop->Execute(Event()));
+        ingvar->InterruptNonMeleeSpells(false);
+        ASSERT_TRUE(_player->addSpell(116, SPEC_MASK_ALL, true));
+        auto* frostbolt = sSpellMgr->GetSpellInfo(116);
+        ASSERT_TRUE(frostbolt);
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (_player->GetSpellHistory()->HasGlobalCooldown(frostbolt) && std::chrono::steady_clock::now() < deadline)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            GameTime::UpdateGameTimers();
+        }
+        ASSERT_FALSE(_player->GetSpellHistory()->HasGlobalCooldown(frostbolt));
+        _player->CastSpell(ingvar, 116, false);
+        own = _player->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        ASSERT_TRUE(own);
+        ASSERT_EQ(own->GetSpellInfo()->Id, 116u);
+        ingvar->CastSpell(static_cast<Unit*>(nullptr), 42708, false);
+        ASSERT_TRUE(IngvarRoarCastRemaining(_player));
+        ASSERT_LT(own->GetCastTimeRemaining() + IngvarCastStopMargin, *IngvarRoarCastRemaining(_player));
+        EXPECT_FALSE(roar.IsActive());
+        EXPECT_FALSE(stop->Execute(Event()));  // Native short cast finishes before the visible roar.
+        EXPECT_EQ(_player->GetCurrentSpell(CURRENT_GENERIC_SPELL), own);
+        IngvarThePlundererMultiplier multiplier(ai);
+        auto* quick = ai->GetAiObjectContext()->GetAction("frostbolt");
+        auto* slow = ai->GetAiObjectContext()->GetAction("pyroblast");
+        ASSERT_TRUE(quick);
+        ASSERT_TRUE(slow);
+        EXPECT_FLOAT_EQ(multiplier.GetValue(quick), 1.0f);
+        EXPECT_FLOAT_EQ(multiplier.GetValue(slow), 0.0f);
+        _player->InterruptNonMeleeSpells(false);
+        ingvar->InterruptNonMeleeSpells(false);
+        ASSERT_TRUE(_player->addSpell(5143, SPEC_MASK_ALL, true));
+        _player->CastSpell(ingvar, 5143, false);
+        _player->m_Events.Update(1);  // Actual native SpellEvent starts the channel after preparation.
+        auto* channel = _player->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+        ASSERT_TRUE(channel);
+        ASSERT_EQ(channel->GetSpellInfo()->Id, 5143u);
+        ASSERT_EQ(channel->getState(), SPELL_STATE_CASTING);
+        ASSERT_GT(channel->GetCastTimeRemaining(), 0);
+        EXPECT_FALSE(stop->isUseful());
+        ingvar->CastSpell(static_cast<Unit*>(nullptr), 42729, false);
+        incoming = ingvar->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        ASSERT_TRUE(incoming);
+        EXPECT_EQ(incoming->GetSpellInfo()->Id, difficulty ? 59734u : 42729u);
+        EXPECT_TRUE(stop->isUseful()) << "channel state=" << channel->getState()
+                                      << " remaining=" << channel->GetCastTimeRemaining()
+                                      << " incoming state=" << incoming->getState()
+                                      << " remaining=" << incoming->GetCastTimeRemaining();
+        EXPECT_EQ(ai->GetCurrentEngine()->ExecuteAction("ingvar stop casting"), ACTION_RESULT_OK);
+        EXPECT_FALSE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
+        EXPECT_EQ(ingvar->GetCurrentSpell(CURRENT_GENERIC_SPELL), incoming);
+        ASSERT_TRUE(load(126026));
+        EXPECT_FALSE(behind.IsActive());  // Duplicate native source cannot be selected by name/proximity.
+        ASSERT_TRUE(load(126025));        // Native duplicate-spawn path; ambiguity is not resolved by proximity.
+        EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 1, 1));
     }
 
     void EnableSupport()
@@ -1965,228 +2221,12 @@ TEST_F(PveNativeEncounterDatabaseTest, AnOwnedRunUsesItsActualDrinkItemRatherTha
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkGoalAnchorsUseExactLoadedSpawnsAndRejectMissingOrAmbiguousActors)
 {
-    EnableSupport();
-    sObjectMgr->LoadCreatureModelInfo();
-    sObjectMgr->LoadCreatureClassLevelStats();
-    sObjectMgr->LoadCreatureTemplates();
-    _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
-    _map = std::make_unique<NativeSupportInstanceMap>(574, 960574, DUNGEON_DIFFICULTY_NORMAL, _base.get());
-    _map->CreateInstanceScript(false, {}, 0);
-    _instance = _map->GetInstanceScript();
-    ASSERT_TRUE(_instance);
-    ASSERT_EQ(_map->GetScriptName(), "instance_utgarde_keep");
-    auto content = CapturePveContent(*_instance);
-    ASSERT_TRUE(content);
-    EXPECT_EQ(SelectPveDungeonEncounterGoal(*content, 0).State, PveObjectiveState::Unknown);
-    // A fresh BossState stays TO_BE_DECIDED until its actual BossAI Reset initializes it.
-    if (!sCreatureAIRegistry->HasItem("NullCreatureAI"))
-        std::make_unique<CreatureAIFactory<NullCreatureAI>>("NullCreatureAI").release()->RegisterSelf();
-    if (!sCreatureAIRegistry->HasItem("AggressorAI"))
-        std::make_unique<CreatureAIFactory<AggressorAI>>("AggressorAI").release()->RegisterSelf();
-    struct Scene
-    {
-        std::vector<std::unique_ptr<Creature>> Creatures;
-        std::vector<std::uint32_t> Spawns;
-        ~Scene()
-        {
-            for (auto const& creature : Creatures)
-            {
-                creature->CleanupsBeforeDelete();
-                if (creature->IsInWorld())
-                    creature->RemoveFromWorld();
-                if (creature->IsInGrid())
-                    creature->RemoveFromGrid();
-                creature->ResetMap();
-            }
-            Creatures.clear();
-            for (auto spawn : Spawns)
-                sObjectMgr->DeleteCreatureData(spawn);
-        }
-    } scene;
-    auto data = [&](std::uint32_t spawn, std::uint32_t entry, float x, float y, float z)
-    {
-        EXPECT_FALSE(sObjectMgr->GetCreatureData(spawn));
-        auto& row = sObjectMgr->NewOrExistCreatureData(spawn);
-        row.spawnId = spawn;
-        row.mapid = 574;
-        row.id = entry;
-        row.phaseMask = 1;
-        row.spawnMask = 3;
-        row.posX = x;
-        row.posY = y;
-        row.posZ = z;
-        row.spawntimesecs = 86400;
-        row.curhealth = 1;
-        scene.Spawns.push_back(spawn);
-    };
-    // Supplied identity/position inputs from the pinned creature rows; templates/models and the actual
-    // UK instance script are loaded from original SQL/DBC. No boss AI combat/clear is claimed.
-    data(126025, 23953, 193.121f, 197.492f, 40.815f);
-    data(126023, 24200, 109.516f, -33.658f, 118.861f);
-    data(126024, 24201, 112.023f, -40.2865f, 118.861f);
-    data(126026, 23954, 242.677f, -333.595f, 180.56f);
-    auto load = [&](std::uint32_t spawn)
-    {
-        auto creature = std::make_unique<Creature>();
-        if (!creature->LoadCreatureFromDB(spawn, _map.get(), false, true))
-            return static_cast<Creature*>(nullptr);
-        auto* raw = creature.get();
-        scene.Creatures.push_back(std::move(creature));
-        _map->InsertFixtureObject<Creature>(*raw);
-        raw->AddToWorld();
-        return raw;
-    };
-    EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 1, 1));
-    auto* keleseth = load(126025);
-    ASSERT_TRUE(keleseth);
-    content = CapturePveContent(*_instance);
-    ASSERT_TRUE(content);
-    EXPECT_EQ(SelectPveDungeonEncounterGoal(*content, 0).Goal, 1u);
-    auto observed = ObservePveDungeonGoalAnchors(*_map, 1, 1, 1);
-    ASSERT_TRUE(observed);
-    ASSERT_EQ(observed->size(), 1u);
-    EXPECT_EQ(observed->front().Guid, keleseth->GetGUID().GetRawValue());
-    EXPECT_EQ(observed->front().Source.Spawn, 126025u);
-    auto x = keleseth->GetPositionX();
-    keleseth->Relocate(x + 1.0f, keleseth->GetPositionY(), keleseth->GetPositionZ());
-    observed = ObservePveDungeonGoalAnchors(*_map, 1, 1, 1);
-    ASSERT_TRUE(observed);
-    EXPECT_FLOAT_EQ(observed->front().Position[0],
-                    x + 1.0f);  // Current native position, not DB home; no patrol execution claim.
-    keleseth->SetPhaseMask(2, false);
-    EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 1, 1));
-    EXPECT_TRUE(ObservePveDungeonGoalAnchors(*_map, 1, 1, 2));
-    keleseth->SetPhaseMask(1, false);
-    ASSERT_TRUE(load(126023));
-    EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 2, 1));
-    ASSERT_TRUE(load(126024));
-    auto pair = ObservePveDungeonGoalAnchors(*_map, 1, 2, 1);
-    ASSERT_TRUE(pair);
-    ASSERT_EQ(pair->size(), 2u);
-    EXPECT_NE((*pair)[0].Guid, (*pair)[1].Guid);
-    EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 2, 2, 1));
-    EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 99, 1));
-    auto* ingvar = load(126026);
-    ASSERT_TRUE(ingvar);
-    _player = CreateTestPlayer(960574);
-    _player->RemoveFromWorld();
-    _player->ResetMap();
-    _player->SetMap(_map.get());
-    _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
-    _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
-    _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
-    _player->SetObjectScale(1.0f);
-    _player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
-    _player->SetLevel(80);
-    _player->SetMaxHealth(100000);
-    _player->SetHealth(100000);
-    _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
-    _player->Relocate(ingvar->GetPositionX() + 1.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
-    ingvar->SetOrientation(0.0f);
-    _map->InsertFixtureObject<Player>(*_player);
-    _player->AddToWorld();
-    _player->GetMapRef().link(_map.get(), _player);
-    ObjectAccessor::AddObject<Player>(_player);
-    _supportPlayers.push_back(_player);
-    _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
-    _player->SetGroup(_supportGroup.get(), 0);
-    sPlayerbotsMgr.AddPlayerbotData(_player, true);
-    _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(_player));
-    auto* ai = _supportAis.back().get();
-    ASSERT_TRUE(ai);
-    ai->ClearStrategies(BOT_STATE_COMBAT);
-    ai->ChangeStrategy("+dps assist", BOT_STATE_COMBAT);
-    auto* current = ai->GetAiObjectContext()->GetValue<Unit*>("current target");
-    ASSERT_TRUE(current);
-    current->Set(ingvar);
-    NotBehindIngvarTrigger behind(ai);
-    EXPECT_FALSE(behind.IsActive());  // An unengaged native spawn is not acquired as a new pull.
-    ingvar->GetThreatMgr().AddThreat(_player, 100.0f);
-    ASSERT_EQ(FindUtgardeKeepThreatTarget(_player, 23954), ingvar);
-    ingvar->SetName("Localized Ingvar");
-    EXPECT_TRUE(behind.IsActive());  // Front of actual current native boss; no English name dependency.
-    _player->Relocate(ingvar->GetPositionX() - 1.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
-    EXPECT_FALSE(behind.IsActive());  // Already behind: no repeated set-behind request.
-    _player->Relocate(ingvar->GetPositionX() + 1.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
-    current->Set(keleseth);
-    EXPECT_FALSE(behind.IsActive());
-    current->Set(ingvar);
-    ai->ChangeStrategy("-dps assist,+tank assist", BOT_STATE_COMBAT);
-    EXPECT_FALSE(behind.IsActive());
-    ai->ChangeStrategy("-tank assist,+dps assist", BOT_STATE_COMBAT);
-    _player->Relocate(ingvar->GetPositionX() + 30.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
-    EXPECT_FALSE(behind.IsActive());  // The melee positioning action cannot drag a ranged caster in.
-    _player->Relocate(ingvar->GetPositionX() + 1.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
-    ingvar->SetPhaseMask(2, false);
-    EXPECT_FALSE(behind.IsActive());
-    ingvar->SetPhaseMask(1, false);
-    _player->setPowerType(POWER_MANA);
-    _player->SetMaxPower(POWER_MANA, 100000);
-    _player->SetPower(POWER_MANA, 100000);
-    _player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
-    _player->SetFacingToObject(ingvar);
-    ASSERT_TRUE(_player->addSpell(11366, SPEC_MASK_ALL, true));
-    _player->CastSpell(ingvar, 11366, false);
-    auto* own = _player->GetCurrentSpell(CURRENT_GENERIC_SPELL);
-    ASSERT_TRUE(own);
-    ASSERT_EQ(own->GetSpellInfo()->Id, 11366u);
-    auto* stop = ai->GetAiObjectContext()->GetAction("ingvar stop casting");
-    ASSERT_TRUE(dynamic_cast<IngvarStopCastingAction*>(stop));
-    IngvarDreadfulRoarTrigger roar(ai);
-    EXPECT_FALSE(roar.IsActive());
-    EXPECT_FALSE(stop->Execute(Event()));
-    EXPECT_EQ(_player->GetCurrentSpell(CURRENT_GENERIC_SPELL), own);
-    ingvar->CastSpell(static_cast<Unit*>(nullptr), 42708, false);
-    auto* incoming = ingvar->GetCurrentSpell(CURRENT_GENERIC_SPELL);
-    ASSERT_TRUE(incoming);
-    ASSERT_TRUE(IngvarRoarCastRemaining(_player));
-    ingvar->SetPhaseMask(2, false);
-    EXPECT_FALSE(stop->Execute(Event()));
-    EXPECT_EQ(_player->GetCurrentSpell(CURRENT_GENERIC_SPELL), own);
-    ingvar->SetPhaseMask(1, false);
-    EXPECT_TRUE(roar.IsActive());
-    EXPECT_TRUE(stop->isUseful());
-    own->SetExecutedCurrently(true);  // Supplied native reentrancy fence: Unit::InterruptSpell must refuse it.
-    bool refused = stop->Execute(Event());
-    own->SetExecutedCurrently(false);
-    EXPECT_FALSE(refused);
-    EXPECT_EQ(_player->GetCurrentSpell(CURRENT_GENERIC_SPELL), own);
-    EXPECT_EQ(ai->GetCurrentEngine()->ExecuteAction("ingvar stop casting"), ACTION_RESULT_OK);
-    EXPECT_FALSE(_player->GetCurrentSpell(CURRENT_GENERIC_SPELL));
-    EXPECT_EQ(ingvar->GetCurrentSpell(CURRENT_GENERIC_SPELL), incoming);
-    EXPECT_FALSE(stop->Execute(Event()));
-    ingvar->InterruptNonMeleeSpells(false);
-    ASSERT_TRUE(_player->addSpell(116, SPEC_MASK_ALL, true));
-    auto* frostbolt = sSpellMgr->GetSpellInfo(116);
-    ASSERT_TRUE(frostbolt);
-    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-    while (_player->GetSpellHistory()->HasGlobalCooldown(frostbolt) && std::chrono::steady_clock::now() < deadline)
-    {
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        GameTime::UpdateGameTimers();
-    }
-    ASSERT_FALSE(_player->GetSpellHistory()->HasGlobalCooldown(frostbolt));
-    _player->CastSpell(ingvar, 116, false);
-    own = _player->GetCurrentSpell(CURRENT_GENERIC_SPELL);
-    ASSERT_TRUE(own);
-    ASSERT_EQ(own->GetSpellInfo()->Id, 116u);
-    ingvar->CastSpell(static_cast<Unit*>(nullptr), 42708, false);
-    ASSERT_TRUE(IngvarRoarCastRemaining(_player));
-    ASSERT_LT(own->GetCastTimeRemaining() + IngvarCastStopMargin, *IngvarRoarCastRemaining(_player));
-    EXPECT_FALSE(roar.IsActive());
-    EXPECT_FALSE(stop->Execute(Event()));  // Native short cast finishes before the visible roar.
-    EXPECT_EQ(_player->GetCurrentSpell(CURRENT_GENERIC_SPELL), own);
-    IngvarThePlundererMultiplier multiplier(ai);
-    auto* quick = ai->GetAiObjectContext()->GetAction("frostbolt");
-    auto* slow = ai->GetAiObjectContext()->GetAction("pyroblast");
-    ASSERT_TRUE(quick);
-    ASSERT_TRUE(slow);
-    EXPECT_FLOAT_EQ(multiplier.GetValue(quick), 1.0f);
-    EXPECT_FLOAT_EQ(multiplier.GetValue(slow), 0.0f);
-    ASSERT_TRUE(load(126026));
-    EXPECT_FALSE(behind.IsActive());  // Duplicate native source cannot be selected by name/proximity.
-    ASSERT_TRUE(load(126025));  // Native duplicate-spawn path; ambiguity is not resolved by proximity.
-    EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 1, 1));
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkUsesActualDifficultyRoarsAndChannelCancellation)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkGroundPathRequiresActualGeometryWithoutShortcutOrMovement)

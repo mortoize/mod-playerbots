@@ -12,10 +12,10 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
-The current source passes517 paired native cases,16 actual native RDF cases and46 actual native
-support/encounter cases. Its two actual UK geometry/AI cases also pass with ASan/UBSan/LeakSanitizer
+The current source passes517 paired native cases,16 actual native RDF cases and47 actual native
+support/encounter cases. Its three actual UK geometry/AI cases also pass with ASan/UBSan/LeakSanitizer
 on eight module/test units plus cleanup. All five fresh full1671CPP manifests match. These UK
-cases are also included in the46 cases; counts are not added as unique tests. Core archives remain
+cases are also included in the47 cases; counts are not added as unique tests. Core archives remain
 uninstrumented, no selected skips or sanitizer suppressions. Earlier checkpoint sanitizer145/16/45
 and repository59 receipts remain historical evidence with explicit scope, not fresh full manifests.
 
@@ -41,11 +41,17 @@ Ingvar normal roar casts verify the registered action through Engine. No-roar an
 not cancel; a supplied public native executing/reentrancy fence verifies native refusal is not ACKed.
 The real short Frostbolt remains, and actual spell-action multipliers allow quick casts while blocking
 slow ones. The actual native Ingvar script is now registered too; native spell/instance progression
-is used, not a synthetic SpellInfo or a forced successful cancellation. Generic normal casts are
-proved, not all channels/difficulty interactions, roar damage/school lockout or a complete fight.
+is used, not a synthetic SpellInfo or a forced successful cancellation. The fixture now repeats normal/heroic on actual native difficulty maps. It verifies42708/59708
+Staggering and42729/59734 Dreadful casts, and real5143 Arcane Missiles channel cancellation. Initial
+heroic failures exposed missing original server spelldifficulty_dbc overlays in the isolated fixture;
+original source rows are now loaded through the native DBC database loader, matching production.
+The initial channel pointer was still PREPARING with zero duration. The actual native SpellEvent now
+starts it; native CASTING and positive duration are required before cancellation. No forced timer or
+spell-state mutation. Generic and channeled normal/heroic casts are proved; roar damage/school lockout,
+full boss AI scheduling and a complete fight remain unproved.
 The prior committed-stage readiness/consumable/control/RDF/support work remains documented below.
 
-Whole feature incomplete; all25profiles Declared and autonomyoff. Ground path is only geometry, not a safe route volume/hazard/hostile/CC predicate, approach directive, movement/pull permission or boss clear. Specific Ingvar melee behind and timed generic normal-roar reactions are corrected; remaining UK targeting, roar channel/difficulty coverage, tomb/paired kill/smash/axe tactics and16dungeon/9raid complete execution remain unfinished. Gear/capacity, individual filler/scheduler/progress-aware reuse, utility, recovery and gameplay/performance acceptance remain unfinished. Core archives uninstrumented, no sanitizer suppressions.
+Whole feature incomplete; all25profiles Declared and autonomyoff. Ground path is only geometry, not a safe route volume/hazard/hostile/CC predicate, approach directive, movement/pull permission or boss clear. Specific Ingvar melee behind and timed generic/channel normal/heroic roar reactions are covered; remaining UK targeting, roar damage/school-lockout/full fight coverage, tomb/paired kill/smash/axe tactics and16dungeon/9raid complete execution remain unfinished. Gear/capacity, individual filler/scheduler/progress-aware reuse, utility, recovery and gameplay/performance acceptance remain unfinished. Core archives uninstrumented, no sanitizer suppressions.
 No PR/base merge/release/deployment/live SQL.
 
 Native role replies now require their own exact beginning nonce and own revision, actor/session/AI,
