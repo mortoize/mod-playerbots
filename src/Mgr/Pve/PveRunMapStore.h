@@ -11,6 +11,7 @@
 #include <shared_mutex>
 
 #include "PveDungeonGoals.h"
+#include "PveNativeEntrance.h"
 #include "PvePullReadiness.h"
 #include "PveRunModel.h"
 
@@ -32,6 +33,7 @@ struct PveStagedRunFrame
     std::uint32_t ProfileVersion = 0;
     std::uint32_t Instance = 0;
     std::uint8_t Difficulty = 0;
+    std::optional<PveNativeEntrance> Entrance;
     Milliseconds PublishedAt = 0;
     Milliseconds LeaseDeadline = 0;
     PveAuthorityWitness RunAuthority;

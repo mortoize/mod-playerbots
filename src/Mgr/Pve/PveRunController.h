@@ -185,6 +185,7 @@ public:
     {
         return {};
     }
+    virtual std::optional<PveNativeEntrance> ObserveRdfEntrance(PveNativeLfgDestination const&) { return std::nullopt; }
     virtual std::optional<PveRdfArrival> ObserveRdfArrival(PveRunProposal const&, PveRdfHandoff const&,
                                                            PveAuthorityWitness const&,
                                                            PveDestinationResolution const* = nullptr)

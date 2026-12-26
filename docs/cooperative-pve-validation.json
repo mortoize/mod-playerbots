@@ -1,84 +1,122 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T15:07:45.889930+00:00",
+  "at": "2026-12-26T15:25:07.892842+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1671,
+  "cpp_files": 1672,
   "results": {
     "native": {
-      "source_snapshot": "source-engine-foundation-20261226T150328653786",
+      "source_snapshot": "source-engine-foundation-20261226T151434869632",
       "tests": {
-        "tests": 517,
+        "tests": 519,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "26.389s"
+        "time": "26.779s"
       },
-      "binary_sha256": "58f37960b0671fba50e84fa72c46262519cfe8283c8e803b1932c8cb4c78a77b",
+      "binary_sha256": "f8c4185c1218d173c5bb3125363b5d89814040a6a29678efa81b250a00464d64",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
-    },
-    "native_uk_geometry_ai": {
-      "source_snapshot": "source-native-encounter-debug-20261226T150442202143",
-      "tests": {
-        "tests": 3,
-        "failures": 0,
-        "disabled": 0,
-        "errors": 0,
-        "time": "0.344s"
-      },
-      "binary_sha256": "58f37960b0671fba50e84fa72c46262519cfe8283c8e803b1932c8cb4c78a77b",
-      "full_cpp_manifest_current": true,
-      "instrumented_files": []
-    },
-    "native_uk_geometry_ai_sanitized": {
-      "source_snapshot": "source-native-uk-geometry-ai-sanitized-20261226T150514428555",
-      "tests": {
-        "tests": 3,
-        "failures": 0,
-        "disabled": 0,
-        "errors": 0,
-        "time": "0.48s"
-      },
-      "binary_sha256": "11f5b6f8b39450ec7c55f27520a82c97d66286d5b6a3b98d1da2d7174c49f8c7",
-      "full_cpp_manifest_current": true,
-      "instrumented_files": [
-        "src/Ai/Dungeon/UK/UKActions.cpp",
-        "src/Ai/Dungeon/UK/UKMultipliers.cpp",
-        "src/Ai/Dungeon/UK/UKStrategy.cpp",
-        "src/Mgr/Pve/PveGroundPath.cpp",
-        "src/Mgr/Pve/PveDungeonGoals.cpp",
-        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
-        "src/Ai/Dungeon/UK/UKTriggers.cpp",
-        "tests/PveNativeEncounterDatabaseTest.cpp"
-      ]
     },
     "native_rdf_arrival": {
-      "source_snapshot": "source-native-encounter-debug-20261226T150513434343",
+      "source_snapshot": "source-native-encounter-debug-20261226T151707650960",
       "tests": {
         "tests": 16,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "8.761s"
+        "time": "5.215s"
       },
-      "binary_sha256": "58f37960b0671fba50e84fa72c46262519cfe8283c8e803b1932c8cb4c78a77b",
+      "binary_sha256": "f8c4185c1218d173c5bb3125363b5d89814040a6a29678efa81b250a00464d64",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
-    "native_support": {
-      "source_snapshot": "source-native-encounter-debug-20261226T150513608513",
+    "native_rdf_arrival_sanitized": {
+      "source_snapshot": "source-native-lfg-database-sanitized-20261226T152042533590",
       "tests": {
-        "tests": 47,
+        "tests": 16,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "57.142s"
+        "time": "3.697s"
       },
-      "binary_sha256": "58f37960b0671fba50e84fa72c46262519cfe8283c8e803b1932c8cb4c78a77b",
+      "binary_sha256": "093e07a75c8bf815f36abb79ecffcf1749f4f63310dfe4efbb5e40987a2f32c9",
+      "full_cpp_manifest_current": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Ai/Base/Actions/FoodActions.cpp",
+        "src/Ai/Base/Strategy/UseFoodStrategy.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Support/GroupSupportMgr.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Mgr/Support/GroupRosterRuntime.cpp",
+        "src/Mgr/Pve/PveNativeAdmission.cpp",
+        "src/Mgr/Pve/PveNativeBindings.cpp",
+        "src/Mgr/Pve/PveLfgCategory.cpp",
+        "src/Mgr/Pve/PveRandomCoverage.cpp",
+        "src/Mgr/Pve/PveBindingBaseline.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "src/Db/PlayerbotsDatabase.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveRdfHandoff.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveNativeRdfQueue.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Pve/PveNativeLfgState.cpp",
+        "src/Ai/Base/Actions/LfgActions.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp"
+      ]
+    },
+    "waiting_engine_sanitized": {
+      "source_snapshot": "source-native-run-waiting-sanitized-20261226T152009544114",
+      "tests": {
+        "tests": 147,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.119s"
+      },
+      "binary_sha256": "b7c2045e3d6c3cb6813ddfde6bb2525ea82ce4275f514ac642e1e8f8e69b8a83",
+      "full_cpp_manifest_current": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "tests/PveDungeonGoalsTest.cpp",
+        "src/Ai/Base/Actions/FoodActions.cpp",
+        "src/Ai/Base/Strategy/UseFoodStrategy.cpp",
+        "src/Mgr/Support/GroupSupportMgr.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Pve/PveNativeRdfQueue.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeRunBridgeTest.cpp",
+        "tests/PlayerbotSupportEngineTest.cpp"
+      ]
+    },
+    "repository_sanitized": {
+      "source_snapshot": "source-pve-repository-native-sanitized-20261226T152027852915",
+      "tests": {
+        "tests": 59,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "4.41s"
+      },
+      "binary_sha256": "1f50a9b762f0fa112f5233ff1c6171513a09546de98fe221ab9b41d713720193",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     }
@@ -155,7 +193,8 @@
     "UK encounter goals follow explicit native selector symbols and exact registered spawn identities. The owning map copies current native GUID, position, phase, life/targetability and timestamps only when every required actor is unambiguous. Committed-stage map reports validate bounded complete anchor sets, exact source identities, distinct GUIDs, phase, finite positions and freshness. These facts grant no movement or pull authority.",
     "Owner-map ground path uses actual read-only native maps/vmaps/mmaps, full NORMAL native path only, bounded80m/32points, valid floor/endpoint and per-normalized-segment native climb/LOS checks. The native smoother remaining-steer-leg height offset rejected the initial short flat case; the module validates actual normalized segments with the native climb API instead. Ingvar behind trigger now checks the exact registered native threatened boss, current target, live front/back geometry, non-tank role and melee distance, excluding unrelated/ranged targets, phase mismatch and duplicate sources.",
     "Ingvar roar reaction is registered in the existing UK strategy/action context and uses current native remaining-cast timers. It cancels only an owned generic/channel cast overlapping the visible roar with250ms margin, revalidates exact native boss/source/phase, and returns success only after the native current cast clears. A real Mage Pyroblast/normal Ingvar roar is interrupted through Engine; no-roar/phase mismatch/native reentrancy refusal preserve it. Real short Frostbolt is preserved and actual slow/quick spell-action multipliers are checked. No synthetic SpellInfo or cooldown refund.",
-    "The actual native UK fixture runs normal and heroic instances, verifies all four native roar spell IDs and cancels both a real generic Mage cast and an actually started5143 Arcane Missiles channel through Engine. It loads the original server spelldifficulty_dbc overlay with the native DBC loader, in addition to original SpellDifficulty.dbc. A normal native SpellEvent tick starts the channel and native CASTING/positive duration are required; no spell timer/state is forced. Runtime CPP is unchanged fromebaafb3."
+    "The actual native UK fixture runs normal and heroic instances, verifies all four native roar spell IDs and cancels both a real generic Mage cast and an actually started5143 Arcane Missiles channel through Engine. It loads the original server spelldifficulty_dbc overlay with the native DBC loader, in addition to original SpellDifficulty.dbc. A normal native SpellEvent tick starts the channel and native CASTING/positive duration are required; no spell timer/state is forced. Runtime CPP is unchanged fromebaafb3.",
+    "Committed Staging publishes only exact selected native LFG entrance coordinates, checked dungeon/map/difficulty/type/expansion and finite native map coordinates. A changed entrance invalidates old map readiness. Unknown/missing entrance remains factual-only and cannot issue a movement task."
   ],
   "verified_activity_origin": "Actual world producer covers formal HumanClient/Unknown/Headless with the same socket construction flag; local place facts are fixture inputs. Native463/selected341/functional24 pass.",
   "functional_instrumented_module_test_units": 19,
@@ -1321,7 +1360,6 @@
     },
     "prior_results_scope": "Historical checkpoint proofs, not fresh full-manifest sanitizer runs for this change. New changed runtime/helper/test paths receive the dedicated eight-unit plus cleanup UK sanitizer run; current full native517/RDF16/Support46 regressions pass."
   },
-  "current_cpp_match_all_five_native_uk_geometry_results": true,
   "native_uk_difficulty_channel_observation": {
     "behavior": "The actual native UK fixture runs normal and heroic instances, verifies all four native roar spell IDs and cancels both a real generic Mage cast and an actually started5143 Arcane Missiles channel through Engine. It loads the original server spelldifficulty_dbc overlay with the native DBC loader, in addition to original SpellDifficulty.dbc. A normal native SpellEvent tick starts the channel and native CASTING/positive duration are required; no spell timer/state is forced. Runtime CPP is unchanged fromebaafb3.",
     "validation": {
@@ -1479,5 +1517,12 @@
       }
     },
     "prior_results_scope": "Historical checkpoint proofs, not fresh full-manifest sanitizer runs for this change. New changed runtime/helper/test paths receive the dedicated eight-unit plus cleanup UK sanitizer run; current full native517/RDF16/Support46 regressions pass."
+  },
+  "current_cpp_match_all_five_entrance_results": true,
+  "native_entrance_handoff": {
+    "behavior": "Committed Staging publishes only exact selected native LFG entrance coordinates, checked dungeon/map/difficulty/type/expansion and finite native map coordinates. A changed entrance invalidates old map readiness. Unknown/missing entrance remains factual-only and cannot issue a movement task.",
+    "limits": "Whole feature incomplete; all25profiles Declared and autonomyoff. Entrance is native teleport metadata, not a safe muster volume, route, hazard/hostile predicate, move/pull permission or clear. Movement task issuer/executor, remaining16dungeon9raid AI, gear/capacity, individual filler/scheduling/reuse, utility/recovery and gameplay/performance acceptance remain unfinished. Core archives uninstrumented; no sanitizer suppressions or selected skips.",
+    "prior_checkpoint": "72a67329cf64b87a73ccef3d5816d3fd795713f9",
+    "prior_results_scope": "Earlier UK3/Support47 receipts are historical scoped evidence. Current foundation519, RDF16 and selected sanitizer147/RDF16/repository59 use current full1672CPP/93SQL manifests. Counts overlap and are not unique coverage totals."
   }
 }

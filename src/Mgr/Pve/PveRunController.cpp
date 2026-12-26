@@ -881,6 +881,7 @@ void PveRunController::PublishMapFrame(Entry& entry)
     frame.ProfileVersion = run.ProfileVersion;
     frame.Instance = run.Instance;
     frame.Difficulty = run.Difficulty;
+    frame.Entrance = _native.ObserveRdfEntrance(entry.RdfArrival->Destination);
     frame.PublishedAt = now;
     frame.LeaseDeadline = deadline;
     frame.RunAuthority = entry.Authority.Capture();

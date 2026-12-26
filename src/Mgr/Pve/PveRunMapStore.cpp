@@ -21,7 +21,8 @@ bool PveStagedRunFrame::IsCurrent(Milliseconds now) const
 {
     if (!Control.IsValid() || !DatabaseRevision || !Group || !ProfileId || !ProfileVersion || !Instance ||
         Difficulty > 1 || !PublishedAt || now < PublishedAt || now - PublishedAt > PveRunMapStore::MaximumAge ||
-        LeaseDeadline <= now || !Alive(RunAuthority) || !Alive(Policy) || !Alive(GroupAuthority) || Members.size() != 5)
+        (Entrance && !Entrance->IsValidFor(ProfileId, Difficulty)) || LeaseDeadline <= now || !Alive(RunAuthority) ||
+        !Alive(Policy) || !Alive(GroupAuthority) || Members.size() != 5)
         return false;
     std::set<std::uint64_t> actors;
     std::size_t tanks = 0, healers = 0;
@@ -84,7 +85,7 @@ bool PveRunMapStore::Publish(PveStagedRunFrame frame, Milliseconds now)
     if (std::any_of(_frames.begin(), _frames.end(), [&](auto const& value)
                     { return value.first != frame.Control.Run && value.second.Group == frame.Group; }))
         return false;
-    bool sameSources = old != _frames.end();
+    bool sameSources = old != _frames.end() && old->second.Entrance == frame.Entrance;
     if (sameSources)
         for (auto const& member : frame.Members)
         {

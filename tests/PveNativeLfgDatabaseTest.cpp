@@ -1207,6 +1207,19 @@ TEST_F(PveNativeLfgDatabaseTest, DurableControllerUsesRealCommitsAndNativeRdfUnt
         EXPECT_EQ(frame->DatabaseRevision, 45u);
         EXPECT_EQ(frame->Members.size(), 5u);
         EXPECT_GT(frame->LeaseDeadline, MonotonicNow());
+        ASSERT_TRUE(frame->Entrance);
+        auto const& entrance = *frame->Entrance;
+        auto const* nativeEntrance = sLFGMgr->GetLFGDungeon(entrance.Dungeon);
+        ASSERT_TRUE(nativeEntrance);
+        EXPECT_EQ(entrance.Map, progress->Run.Map);
+        EXPECT_EQ(entrance.Difficulty, progress->Run.Difficulty);
+        EXPECT_EQ(entrance.Position,
+                  (std::array{nativeEntrance->x, nativeEntrance->y, nativeEntrance->z, nativeEntrance->o}));
+        EXPECT_FALSE(CapturePveNativeEntrance({0, entrance.Map, entrance.Difficulty}));
+        EXPECT_FALSE(CapturePveNativeEntrance({entrance.Dungeon, entrance.Map + 1, entrance.Difficulty}));
+        EXPECT_FALSE(CapturePveNativeEntrance({entrance.Dungeon, entrance.Map, static_cast<std::uint8_t>(2)}));
+        EXPECT_FALSE(CapturePveNativeEntrance(
+            {entrance.Dungeon, entrance.Map, static_cast<std::uint8_t>(1 - entrance.Difficulty)}));
         auto* map = _players.front()->GetMap();
         auto readiness = ObservePveRunMapReadiness(*map, *frame, MonotonicNow());
         ASSERT_TRUE(readiness);

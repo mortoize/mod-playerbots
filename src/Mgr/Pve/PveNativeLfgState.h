@@ -8,6 +8,7 @@
 #define PLAYERBOTS_PVE_NATIVE_LFG_STATE_H
 
 #include "LFG.h"
+#include "PveNativeEntrance.h"
 #include "PveReadinessStore.h"
 
 namespace PlayerbotPve
@@ -78,6 +79,8 @@ struct PveNativeLfgArrivalExpectation
     std::uint32_t Instance = 0;
 };
 
+// World-only, copies the native selected dungeon entrance; no action authority.
+std::optional<PveNativeEntrance> CapturePveNativeEntrance(PveNativeLfgDestination const& destination);
 // World thread only, after map updates; resolves native objects within this call and retains values only.
 std::optional<PveNativeLfgSnapshot> CapturePveNativeLfgState(PveActorIdentity const& actor);
 bool MatchesPveNativeLfgQueue(PveNativeLfgSnapshot const& value, PveNativeLfgQueueExpectation const& expected,

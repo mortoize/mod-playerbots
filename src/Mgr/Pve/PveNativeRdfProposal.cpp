@@ -172,6 +172,11 @@ std::shared_ptr<PveWritePermit> PveNativeRunBridge::ValidateRdfTransit(PveRunPro
     return ValidateOwnedPveRdfTransit(proposal, handoff, run);
 }
 
+std::optional<PveNativeEntrance> PveNativeRunBridge::ObserveRdfEntrance(PveNativeLfgDestination const& destination)
+{
+    return CapturePveNativeEntrance(destination);
+}
+
 std::optional<PveRdfArrival> PveNativeRunBridge::ObserveRdfArrival(PveRunProposal const& proposal,
                                                                    PveRdfHandoff const& handoff,
                                                                    PveAuthorityWitness const& run,

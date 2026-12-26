@@ -5,6 +5,35 @@
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/DungeonFinding/LFGMgr.h",
+        "src/server/game/DungeonFinding/LFG.h",
+        "data/sql/base/db_world/lfg_dungeon_template.sql"
+      ],
+      "symbols": [
+        "LFGMgr::GetLFGDungeon",
+        "LFGDungeonData",
+        "Acore::IsValidMapCoord"
+      ],
+      "kind": "Exact selected native dungeon entrance handoff",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveNativeEntrance.h",
+        "src/Mgr/Pve/PveNativeLfgState.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp",
+        "tests/PveRunControllerTest.cpp"
+      ],
+      "behavior": "Committed Staging publishes only exact selected native LFG entrance coordinates, checked dungeon/map/difficulty/type/expansion and finite native map coordinates. A changed entrance invalidates old map readiness. Unknown/missing entrance remains factual-only and cannot issue a movement task.",
+      "reuse": "Native LFG data copied on world owner; no raw native pointer crosses world/map handoff. No new module or client addon.",
+      "validation_limits": "Whole feature incomplete; all25profiles Declared and autonomyoff. Entrance is native teleport metadata, not a safe muster volume, route, hazard/hostile predicate, move/pull permission or clear. Movement task issuer/executor, remaining16dungeon9raid AI, gear/capacity, individual filler/scheduling/reuse, utility/recovery and gameplay/performance acceptance remain unfinished. Core archives uninstrumented; no sanitizer suppressions or selected skips."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/game/Movement/MovementGenerators/PathGenerator.h",
         "src/server/game/Movement/MovementGenerators/PathGenerator.cpp",
         "src/server/game/Maps/Map.cpp",

@@ -36,6 +36,23 @@ bool DungeonState(lfg::LfgState state)
 }
 }  // namespace
 
+std::optional<PveNativeEntrance> CapturePveNativeEntrance(PveNativeLfgDestination const& destination)
+{
+    auto const* native = destination.Id ? sLFGMgr->GetLFGDungeon(destination.Id) : nullptr;
+    if (!native || native->id != destination.Id || native->map != destination.Map ||
+        native->difficulty != destination.Difficulty || native->expansion != EXPANSION_WRATH_OF_THE_LICH_KING ||
+        (native->type != lfg::LFG_TYPE_DUNGEON && native->type != lfg::LFG_TYPE_HEROIC))
+        return std::nullopt;
+    PveNativeEntrance result{native->id,
+                             native->map,
+                             static_cast<std::uint8_t>(native->difficulty),
+                             {native->x, native->y, native->z, native->o}};
+    if (!result.IsValidFor(destination.Map, destination.Difficulty) ||
+        !Acore::IsValidMapCoord(native->x, native->y, native->z, native->o))
+        return std::nullopt;
+    return result;
+}
+
 std::optional<PveNativeLfgSnapshot> CapturePveNativeLfgState(PveActorIdentity const& actor)
 {
     if (!actor.IsValid())

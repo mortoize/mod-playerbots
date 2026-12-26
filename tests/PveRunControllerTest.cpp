@@ -1,3 +1,4 @@
+#include <limits>
 /*
  * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
  * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
@@ -1247,4 +1248,54 @@ TEST(PveRunControllerTest, ARealPendingGoalCanLackLoadedAnchorsAndThePairedBossR
     EXPECT_FALSE(store.PublishReadiness(report, 1000));
     report.Anchors.pop_back();
     EXPECT_FALSE(store.PublishReadiness(report, 1000));
+}
+
+TEST(PveRunControllerTest, StagedEntranceMetadataRequiresExactNativeDestinationAndFiniteNonemptyCoordinates)
+{
+    auto frame = StagedMapFrame();
+    frame.Entrance = PveNativeEntrance{136, frame.ProfileId, frame.Difficulty, {10.0f, 20.0f, 30.0f, 0.0f}};
+    ASSERT_TRUE(frame.IsCurrent(1000));
+    using Mutation = std::function<void(PveNativeEntrance&)>;
+    std::vector<Mutation> changes{[](auto& value) { value.Dungeon = 0; },
+                                  [](auto& value) { ++value.Map; },
+                                  [](auto& value) { value.Difficulty = 2; },
+                                  [](auto& value) { value.Position[0] = std::numeric_limits<float>::quiet_NaN(); },
+                                  [](auto& value) { value.Position[3] = std::numeric_limits<float>::infinity(); },
+                                  [](auto& value) { value.Position = {}; }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        PveRunMapStore store;
+        auto invalid = frame;
+        changes[index](*invalid.Entrance);
+        EXPECT_FALSE(store.Publish(invalid, 1000)) << index;
+    }
+    frame.Entrance.reset();
+    EXPECT_TRUE(frame.IsCurrent(1000));  // Absent geometry metadata does not fabricate movement permission.
+}
+
+TEST(PveRunControllerTest, NativeEntranceRefreshCannotRetainReadinessForAnOldSpatialPlan)
+{
+    auto frame = StagedMapFrame();
+    frame.Entrance = PveNativeEntrance{136, frame.ProfileId, frame.Difficulty, {10.0f, 20.0f, 30.0f, 0.0f}};
+    PveRunMapStore store;
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    PveRunMapReadiness report;
+    report.Control = current->Control;
+    report.Publication = current->Publication;
+    report.SampledAt = 1000;
+    report.State = Readiness::Unknown;
+    report.Cohesion = Readiness::Ready;
+    for (auto const& member : current->Members)
+        report.Members.push_back({member.Actor.Ticket.Actor, member.Role, {Readiness::Unknown, {}}});
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    frame.PublishedAt = 1001;
+    ASSERT_TRUE(store.Publish(frame, 1001));
+    EXPECT_TRUE(store.ReadReadiness(frame.Control, 1001));
+    frame.PublishedAt = 1002;
+    frame.Entrance->Position[0] += 1.0f;
+    ASSERT_TRUE(store.Publish(frame, 1002));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1002));
+    EXPECT_FALSE(store.PublishReadiness(report, 1002));
 }

@@ -162,12 +162,12 @@ DB role0 and the module's durable planned role remain distinct. This fixture is 
 Resumed at the maintainer's request on 2026-12-26. See [the continuation](cooperative-pve-continuation.md)
 and [the exact validation summary](cooperative-pve-validation.json). This branch remains an unfinished feature.
 
-The current source passes517 paired native cases,16 actual native RDF cases and47 actual native
-support/encounter cases. Its three actual UK geometry/AI cases also pass with ASan/UBSan/LeakSanitizer
-on eight module/test units plus cleanup. All five fresh full1671CPP manifests match. These UK
-cases are also included in the47 cases; counts are not added as unique tests. Core archives remain
-uninstrumented, no selected skips or sanitizer suppressions. Earlier checkpoint sanitizer145/16/45
-and repository59 receipts remain historical evidence with explicit scope, not fresh full manifests.
+The current entrance handoff passes519 paired native cases and16 actual RDF cases. Current
+ASan/UBSan/LeakSanitizer runs pass147 selected waiting/Engine cases,16 actual RDF cases and59
+repository cases. All five full1672CPP/93SQL manifests match. Counts overlap. Earlier UK3/Support47
+receipts remain historical scoped evidence; core archives are uninstrumented.
+
+Committed Staging publishes only exact selected native LFG entrance coordinates, checked dungeon/map/difficulty/type/expansion and finite native map coordinates. A changed entrance invalidates old map readiness. Unknown/missing entrance remains factual-only and cannot issue a movement task.
 
 The module observes a full native ground path using actual read-only UK maps, vmaps and mmaps.
 It rejects missing geometry, shortcuts/incomplete/short/far-from-poly paths, invalid floor/endpoints,
