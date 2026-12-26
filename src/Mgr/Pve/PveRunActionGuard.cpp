@@ -15,6 +15,7 @@
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PveActorClaims.h"
+#include "PveEntranceMusterAction.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "SupportCapability.h"
@@ -120,6 +121,8 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
         return true;
     if (!player->IsAlive())
         return false;  // Native corpse/release routing needs its own recovery directive.
+    if (dynamic_cast<PveEntranceMusterAction*>(&action))
+        return HasPveEntranceMusterTask(ai);
     if (dynamic_cast<AvoidAoeAction*>(&action) || dynamic_cast<FleeAction*>(&action) ||
         dynamic_cast<FleeWithPetAction*>(&action) || dynamic_cast<EatAction*>(&action) ||
         dynamic_cast<DrinkAction*>(&action))

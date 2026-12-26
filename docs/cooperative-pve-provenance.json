@@ -5,6 +5,49 @@
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/Globals/ObjectMgr.cpp",
+        "src/server/game/Grids/MapGridManager.cpp",
+        "src/server/game/Grids/Cells/CellImpl.h",
+        "src/server/game/Movement/Spline/MoveSplineInit.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "data/sql/base/db_world/areatrigger.sql",
+        "data/sql/base/db_world/areatrigger_teleport.sql",
+        "data/sql/base/db_world/lfg_dungeon_template.sql"
+      ],
+      "symbols": [
+        "LFGMgr::LoadLFGDungeons",
+        "ObjectMgr::LoadAreaTriggers",
+        "ObjectMgr::LoadAreaTriggerTeleports",
+        "MapGridManager::IsGridLoaded",
+        "Cell::VisitObjects",
+        "Unit::Update"
+      ],
+      "kind": "Map-owned native entrance preparation and registered AI execution",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.h",
+        "src/Mgr/Pve/PveEntranceMusterAction.h",
+        "src/Mgr/Pve/PveMusterClearance.cpp",
+        "src/Mgr/Pve/PveMusterClearance.h",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Support/GroupSupportAi.h",
+        "src/Mgr/Support/GroupSupportAi.cpp",
+        "src/Mgr/Support/GroupSupportMgr.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveRunControllerTest.cpp"
+      ],
+      "behavior": "Current committed Staging can issue map-owned native UK entrance recovery tasks for an exact five-headless-bot cohort, within12m of the selected original native entrance. Native instance identity, original run/group/policy and all actor control/spatial witnesses, loaded object grids, bounded256-object clearance, no combat/nearby hostiles/persistent area effect/dangerous nearby GO, and full native ground paths are required. The existing group-support strategy registers a typed pve entry muster trigger/action; central waiting policy permits it only with its current own task, and execution re-observes the native cohort and clearance. Tasks retain thirteen context witnesses, exact native map incarnation, original source, independent actor serial, deadline and destination. Native Unit movement supplies arrival; geometry or dispatch never becomes pull/ready authority.",
+      "reuse": "Native entrance data, native loaded object grids/faction/geometry and native Unit movement are used through the existing module strategy/action contexts. New pure source comparison is shared between readiness and task fencing. No donor module, required addon, native pointer across ticks or core change.",
+      "validation_limits": "Whole feature incomplete; all25profiles Declared and autonomyoff. This is local UK entry preparation, not a complete UK route, hard safe-muster readiness, gate/performance/gear acceptance, pull permission or boss clear. The50m hostile/area-effect and15m dangerous-GO veto is deliberately conservative; full real creature/GO population and playable route feasibility remain unproved and need refinement/acceptance. Positive staged muster is native normal-mode only; existing heroic UK source/roar and RDF heroic tests do not prove heroic staged muster. Remaining16dungeon9raid execution, support/utility completion, recovery, scheduling/reuse and gameplay/performance acceptance remain unfinished. Core archives uninstrumented; no selected skips/suppressions."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/game/Movement/MotionMaster.h",
         "src/server/game/Movement/MotionMaster.cpp",
         "src/server/game/Movement/MovementGenerators/PointMovementGenerator.cpp",

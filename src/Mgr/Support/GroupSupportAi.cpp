@@ -47,6 +47,7 @@ Event AssignedSupportDueTrigger::Check()
 void GroupSupportStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     triggers.push_back(new TriggerNode("assigned support due", {NextAction("assigned support cast", ACTION_RAID)}));
+    triggers.push_back(new TriggerNode("pve entry muster", {NextAction("pve entry muster", 4.0f)}));
 }
 
 bool AssignedSupportCastAction::isUseful()

@@ -42,6 +42,7 @@ struct PveGroundMovementSource
     PveAuthorityWitness ControlAuthority;
     PveAuthorityWitness SpatialAuthority;
     PveAuthorityWitness Authorization;
+    std::vector<PveAuthorityWitness> ContextAuthority;
     bool operator==(PveGroundMovementSource const&) const = default;
 };
 
@@ -59,6 +60,8 @@ bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destina
                             std::shared_ptr<PveGroundMovementTask> const& task);
 // Owner-map lifecycle. Unit update runs before native spline/MotionMaster advancement.
 std::uint64_t PveGroundMovementMapIncarnation(Map& map);
+std::uint64_t NextPveGroundMovementTaskId(Map& map);
+bool IsPveGroundMovementSourceCurrent(PlayerbotAI& ai, PveGroundMovementSource const& source);
 void UpdatePveGroundMovement(Player& player, std::uint32_t diff);
 void PrunePveGroundMovements(Map& map);
 void DestroyPveGroundMovements(Map& map);

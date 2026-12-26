@@ -1,0 +1,41 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#ifndef PLAYERBOTS_PVE_ENTRANCE_MUSTER_H
+#define PLAYERBOTS_PVE_ENTRANCE_MUSTER_H
+
+#include "PveGroundPath.h"
+#include "PveRunMapStore.h"
+
+class Map;
+class PlayerbotAI;
+
+namespace PlayerbotPve
+{
+struct PveEntranceMusterMember
+{
+    PveActorIdentity Actor;
+    PveGroundPathObservation Path;
+};
+
+struct PveEntranceMusterObservation
+{
+    PveStagedRunFrame Source;
+    Milliseconds SampledAt = 0;
+    std::vector<PveEntranceMusterMember> Members;
+};
+
+// Current committed UK Staging cohort, bounded native entrance recovery volume, original native
+// instance source, loaded native object grids and full geometry. This is not encounter/pull readiness.
+std::optional<PveEntranceMusterObservation> ObservePveEntranceMuster(Map& map, PveStagedRunFrame const& frame);
+// Own-map planner and typed AI entry; pending grants never become pull/readiness authority.
+void UpdatePveEntranceMuster(Map& map);
+void DestroyPveEntranceMuster(Map& map);
+bool HasPveEntranceMusterTask(PlayerbotAI& ai);
+bool ExecutePveEntranceMuster(PlayerbotAI& ai);
+}  // namespace PlayerbotPve
+
+#endif

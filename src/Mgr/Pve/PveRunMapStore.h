@@ -45,6 +45,10 @@ struct PveStagedRunFrame
     bool IsCurrent(Milliseconds now) const;
 };
 
+// Compare immutable observation sources, allowing only publication/time/sequence refreshes.
+// Currentness and native action prerequisites are checked separately by their owners.
+bool HasSamePveStagedRunSource(PveStagedRunFrame const& original, PveStagedRunFrame const& current);
+
 struct PveRunMemberReadiness
 {
     PveActorIdentity Actor;

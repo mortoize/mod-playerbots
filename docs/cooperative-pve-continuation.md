@@ -12,19 +12,20 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
-The current native movement checkpoint passes519 paired native cases,16 actual RDF cases and48
-actual support/encounter cases. Its four UK geometry/AI/movement cases also pass ASan/UBSan/LSan on
-eleven module/test units plus cleanup. All five full1674CPP/93SQL manifests match. UK4 is included
-inSupport48, not additional unique coverage. Core archives remain uninstrumented.
+The current native entrance-muster checkpoint passes521 paired native cases,16 actual RDF cases
+and49 actual support/encounter cases. Its five UK geometry/AI/muster cases also pass ASan/UBSan/LSan
+on nineteen module/test units plus cleanup. All five full1679CPP/93SQL manifests match. UK5 is
+included inSupport49; counts overlap. Core archives remain uninstrumented.
 
-Module-owned ground movement executes a fresh full native checked path through the original MoveSplineInit API, including two-point paths, without private MotionMaster APIs or a core change. A pointer-free task retains original session/AI/control/spatial authorization, exact map incarnation and per-actor monotonic task ID, bounded10s deadline, speed and original spline ID. Native Unit update observes actual arrival and position and cancels revoked/expired/changed-source/phase/speed tasks before native movement advancement. Foreign commands retain their spline and movement slots. Map destruction retires its incarnation and tasks; departed actors are pruned on their original map.
+Current committed Staging can issue map-owned native UK entrance recovery tasks for an exact five-headless-bot cohort, within12m of the selected original native entrance. Native instance identity, original run/group/policy and all actor control/spatial witnesses, loaded object grids, bounded256-object clearance, no combat/nearby hostiles/persistent area effect/dangerous nearby GO, and full native ground paths are required. The existing group-support strategy registers a typed pve entry muster trigger/action; central waiting policy permits it only with its current own task, and execution re-observes the native cohort and clearance. Tasks retain thirteen context witnesses, exact native map incarnation, original source, independent actor serial, deadline and destination. Native Unit movement supplies arrival; geometry or dispatch never becomes pull/ready authority.
 
-The first reversed real path exposed native slope math returning NaN for an exactly identical first point. Only exact zero-length points skip slope calculation; every nonzero segment still passes native floor/climb/LOS checks. Actual forward spline movement and uninitialized native motion rejection, replay/revocation/expiry/speed/phase/source/map retirement and foreign-command preservation are covered. Fixture grants are supplied executor inputs, not an actual autonomous muster plan.
+Actual original native UK normal entrance is loaded from LFGDungeons.dbc plus original native areatrigger/teleport/lfg tables; the fixture selects the unique native UK identity rather than a hardcoded test ID. Five real headless AI actors use registered triggers and Engine in reverse task-serial order and native Unit spline updates. Missing object grids are Unknown; an inserted native hostile blocks grants. Revoking one participant observation immediately blocks every pending task before planner update; only a newly captured/published native snapshot permits a new plan. Actors physically arrive without combat and hard gear/readiness remains unready. Native motion initialization, production iteration budget10, committed-frame input and empty loaded object grid are explicit fixture inputs; no forced arrival or old atomic reactivation.
 
-The exact native selected LFG entrance handoff remains factual metadata only. Earlier sanitizer147/
-RDF16/repository59 receipts are historical scoped evidence, not fresh full-source sanitizer runs.
+Whole feature incomplete; all25profiles Declared and autonomyoff. This is local UK entry preparation, not a complete UK route, hard safe-muster readiness, gate/performance/gear acceptance, pull permission or boss clear. The50m hostile/area-effect and15m dangerous-GO veto is deliberately conservative; full real creature/GO population and playable route feasibility remain unproved and need refinement/acceptance. Positive staged muster is native normal-mode only; existing heroic UK source/roar and RDF heroic tests do not prove heroic staged muster. Remaining16dungeon9raid execution, support/utility completion, recovery, scheduling/reuse and gameplay/performance acceptance remain unfinished. Core archives uninstrumented; no selected skips/suppressions.
 
-Whole feature incomplete; all25profiles Declared and autonomyoff. No production task issuer or AI entry currently invokes the new low-level executor. Native movement is not safe muster, route/hazard/hostile clearance, pull permission or boss clear. Actual map-owned muster planner and typed guarded AI entry are next. Remaining16dungeon9raid AI, gear/capacity, individual filler/scheduling/reuse, utility/recovery and gameplay/performance acceptance remain unfinished. Core archives uninstrumented; no sanitizer suppressions or selected skips.
+Earlier waiting sanitizer149/repository59 receipts are explicitly historical scoped evidence with
+two changed files listed in validation JSON; they are not fresh full-source sanitizer claims.
+Earlier checkpoint descriptions below are retained as development history.
 
 The module observes a full native ground path using actual read-only UK maps, vmaps and mmaps.
 It rejects missing geometry, shortcuts/incomplete/short/far-from-poly paths, invalid floor/endpoints,

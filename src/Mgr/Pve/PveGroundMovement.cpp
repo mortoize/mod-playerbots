@@ -38,7 +38,8 @@ bool Current(Player& player, PveGroundMovementSource const& source)
     if (!sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled || !ai || !session ||
         !source.Actor.IsValid() || source.Actor.Human || !source.TaskId || !source.MapIncarnation || !source.Instance ||
         !source.Phase || source.Deadline <= MonotonicNow() || !Alive(source.Authorization) ||
-        !Alive(source.ControlAuthority) || !Alive(source.SpatialAuthority) || !player.IsInWorld() ||
+        !Alive(source.ControlAuthority) || !Alive(source.SpatialAuthority) || source.ContextAuthority.size() > 16 ||
+        !std::all_of(source.ContextAuthority.begin(), source.ContextAuthority.end(), Alive) || !player.IsInWorld() ||
         player.IsDuringRemoveFromWorld() || player.IsBeingTeleported() || session->IsLoggingOut() ||
         session->GetSessionOrigin() != SessionOrigin::Headless || ai->GetMaster() || !player.IsAlive() ||
         player.IsInCombat() || player.GetTransport() || player.GetVehicle() || player.GetCharmerGUID() ||
@@ -108,6 +109,7 @@ struct Movement
 struct MapMovements
 {
     std::uint64_t Incarnation = 0;
+    std::uint64_t NextTaskId = 1;
     std::map<std::uint64_t, std::uint64_t> LastTaskIds;
     // Mutated only by this native map's owner callbacks. Cross-map access only copies the board.
     std::map<std::uint64_t, Movement> Actors;
@@ -149,6 +151,18 @@ std::uint64_t PveGroundMovementMapIncarnation(Map& map)
 {
     auto board = Movements().Find(map, true);
     return board ? board->Incarnation : 0;
+}
+
+std::uint64_t NextPveGroundMovementTaskId(Map& map)
+{
+    auto board = Movements().Find(map);
+    return board && board->NextTaskId != std::numeric_limits<std::uint64_t>::max() ? board->NextTaskId++ : 0;
+}
+
+bool IsPveGroundMovementSourceCurrent(PlayerbotAI& ai, PveGroundMovementSource const& source)
+{
+    auto* player = ai.GetBot();
+    return player && Current(*player, source);
 }
 
 bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destination,
@@ -197,6 +211,9 @@ bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destina
     }
     movement.Budget = task->Source.Deadline - now;
     board->LastTaskIds.insert_or_assign(task->Source.Actor.Guid, task->Source.TaskId);
+    board->NextTaskId = std::max(board->NextTaskId, task->Source.TaskId == std::numeric_limits<std::uint64_t>::max()
+                                                        ? task->Source.TaskId
+                                                        : task->Source.TaskId + 1);
     board->Actors.emplace(task->Source.Actor.Guid, std::move(movement));
     Movements().Active.fetch_add(1, std::memory_order_relaxed);
     return true;

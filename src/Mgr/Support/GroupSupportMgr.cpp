@@ -23,6 +23,7 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotMgr.h"
+#include "PveEntranceMuster.h"
 #include "PveGroundMovement.h"
 #include "PveRunMapRuntime.h"
 #include "Spell.h"
@@ -131,6 +132,8 @@ void GroupSupportMgr::UpdateMap(Map* map)
 {
     if (!map)
         return;
+    if (!sPlayerbotAIConfig.GroupSupportEnabled)
+        DestroyPveEntranceMuster(*map);
     PrunePveGroundMovements(*map);
     auto state = _impl->Get(map, sPlayerbotAIConfig.GroupSupportEnabled);
     if (!state)
@@ -142,7 +145,12 @@ void GroupSupportMgr::UpdateMap(Map* map)
         return;
     state->NextUpdate = now + GroupUpdateInterval;
     if (sPlayerbotAIConfig.GroupSupportEnabled)
+    {
         UpdatePveRunMapReadiness(map, now);
+        UpdatePveEntranceMuster(*map);
+    }
+    else
+        DestroyPveEntranceMuster(*map);
     if (sPlayerbotAIConfig.GroupSupportEnabled)
         RefreshEncounterCasts(*map, state->EnemyCasts, now);
     else
@@ -526,6 +534,7 @@ void GroupSupportMgr::DestroyMap(Map* map)
 {
     if (!map)
         return;
+    DestroyPveEntranceMuster(*map);
     DestroyPveGroundMovements(*map);
     std::lock_guard lock(_impl->Mutex);
     auto found = _impl->Maps.find({map->GetId(), map->GetInstanceId()});

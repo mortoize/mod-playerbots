@@ -9,6 +9,7 @@
 
 #include "Action.h"
 #include "NamedObjectContext.h"
+#include "PveEntranceMusterAction.h"
 #include "Strategy.h"
 #include "Trigger.h"
 
@@ -54,20 +55,27 @@ public:
     {
         creators["assigned support cast"] = &Assigned;
         creators["pve"] = &Command;
+        creators["pve entry muster"] = &Muster;
     }
 
 private:
     static Action* Assigned(PlayerbotAI* ai) { return new AssignedSupportCastAction(ai); }
     static Action* Command(PlayerbotAI* ai) { return new PveCommandAction(ai); }
+    static Action* Muster(PlayerbotAI* ai) { return new PveEntranceMusterAction(ai); }
 };
 
 class GroupSupportTriggerContext : public NamedObjectContext<Trigger>
 {
 public:
-    GroupSupportTriggerContext() { creators["assigned support due"] = &Due; }
+    GroupSupportTriggerContext()
+    {
+        creators["assigned support due"] = &Due;
+        creators["pve entry muster"] = &Muster;
+    }
 
 private:
     static Trigger* Due(PlayerbotAI* ai) { return new AssignedSupportDueTrigger(ai); }
+    static Trigger* Muster(PlayerbotAI* ai) { return new PveEntranceMusterTrigger(ai); }
 };
 
 class GroupSupportStrategyContext : public NamedObjectContext<Strategy>

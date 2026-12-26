@@ -46,6 +46,31 @@ bool PveStagedRunFrame::IsCurrent(Milliseconds now) const
     return tanks == 1 && healers == 1;
 }
 
+bool HasSamePveStagedRunSource(PveStagedRunFrame const& original, PveStagedRunFrame const& current)
+{
+    if (original.Control != current.Control || original.Group != current.Group ||
+        original.ProfileId != current.ProfileId || original.ProfileVersion != current.ProfileVersion ||
+        original.Instance != current.Instance || original.Difficulty != current.Difficulty ||
+        original.Entrance != current.Entrance || original.RunAuthority != current.RunAuthority ||
+        original.Policy != current.Policy || original.GroupAuthority != current.GroupAuthority ||
+        original.Members.size() != 5 || current.Members.size() != 5)
+        return false;
+    for (auto const& expected : original.Members)
+    {
+        auto found = std::find_if(current.Members.begin(), current.Members.end(), [&](auto const& member)
+                                  { return member.Actor.Ticket.Actor == expected.Actor.Ticket.Actor; });
+        if (found == current.Members.end() || expected.Role != found->Role ||
+            expected.Actor.Ticket.Generation != found->Actor.Ticket.Generation ||
+            expected.Actor.Ticket.Query != found->Actor.Ticket.Query ||
+            expected.Actor.AiControlEpoch != found->Actor.AiControlEpoch ||
+            expected.Actor.AiSpatialEpoch != found->Actor.AiSpatialEpoch ||
+            expected.Actor.PhaseMask != found->Actor.PhaseMask || expected.Actor.Authority != found->Actor.Authority ||
+            expected.Actor.ControlAuthority != found->Actor.ControlAuthority)
+            return false;
+    }
+    return true;
+}
+
 PveRunMapStore& PveRunMapStore::Instance() { return *SharedPveRunMapStore(); }
 
 std::shared_ptr<PveRunMapStore> const& SharedPveRunMapStore()
@@ -85,18 +110,7 @@ bool PveRunMapStore::Publish(PveStagedRunFrame frame, Milliseconds now)
     if (std::any_of(_frames.begin(), _frames.end(), [&](auto const& value)
                     { return value.first != frame.Control.Run && value.second.Group == frame.Group; }))
         return false;
-    bool sameSources = old != _frames.end() && old->second.Entrance == frame.Entrance;
-    if (sameSources)
-        for (auto const& member : frame.Members)
-        {
-            auto prior = std::find_if(old->second.Members.begin(), old->second.Members.end(), [&](auto const& value)
-                                      { return value.Actor.Ticket.Actor == member.Actor.Ticket.Actor; });
-            sameSources = sameSources && prior != old->second.Members.end() &&
-                          prior->Actor.Authority == member.Actor.Authority &&
-                          prior->Actor.AiSpatialEpoch == member.Actor.AiSpatialEpoch &&
-                          prior->Actor.Ticket.Generation == member.Actor.Ticket.Generation &&
-                          prior->Actor.Ticket.Query == member.Actor.Ticket.Query;
-        }
+    bool sameSources = old != _frames.end() && HasSamePveStagedRunSource(old->second, frame);
     frame.Publication = ++_publication;
     auto run = frame.Control.Run;
     _frames.insert_or_assign(run, std::move(frame));

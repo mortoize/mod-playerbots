@@ -1,51 +1,59 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T15:45:54.921553+00:00",
+  "at": "2026-12-26T16:12:03.441302+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1674,
+  "cpp_files": 1679,
   "results": {
     "native": {
-      "source_snapshot": "source-engine-foundation-20261226T154232652678",
+      "source_snapshot": "source-engine-foundation-20261226T160713126078",
       "tests": {
-        "tests": 519,
+        "tests": 521,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "27.317s"
+        "time": "26.352s"
       },
-      "binary_sha256": "22d5951480120c97f18fc397b2561acae0c70601a20a081a247c44fdd942afd5",
+      "binary_sha256": "fdfb51cd65ac0510eb13a902b7e3458dfb63c0380f23ea47de85cd1ea36c0264",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
     "native_uk_geometry_ai": {
-      "source_snapshot": "source-native-encounter-debug-20261226T154345932674",
+      "source_snapshot": "source-native-encounter-debug-20261226T160826207231",
       "tests": {
-        "tests": 4,
+        "tests": 5,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "0.41s"
+        "time": "0.389s"
       },
-      "binary_sha256": "22d5951480120c97f18fc397b2561acae0c70601a20a081a247c44fdd942afd5",
+      "binary_sha256": "fdfb51cd65ac0510eb13a902b7e3458dfb63c0380f23ea47de85cd1ea36c0264",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
     "native_uk_geometry_ai_sanitized": {
-      "source_snapshot": "source-native-uk-geometry-ai-sanitized-20261226T154346512052",
+      "source_snapshot": "source-native-uk-geometry-ai-sanitized-20261226T160905733832",
       "tests": {
-        "tests": 4,
+        "tests": 5,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "0.489s"
+        "time": "0.585s"
       },
-      "binary_sha256": "3fe16c400c45b7bb2ca0544398946faf058ddd08a4de77475ebb96a94e0e5f08",
+      "binary_sha256": "ade3119cfc7b11f501737d8681cf0ee27637501759f3718dceef3fe67adafe1c",
       "full_cpp_manifest_current": true,
       "instrumented_files": [
+        "src/Bot/Engine/BuildSharedActionContexts.cpp",
+        "src/Bot/Engine/BuildSharedTriggerContexts.cpp",
+        "src/Bot/Engine/BuildSharedStrategyContexts.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "src/Mgr/Pve/PveMusterClearance.cpp",
+        "src/Mgr/Support/GroupSupportAi.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
         "src/Mgr/Pve/PveGroundMovement.cpp",
         "src/Script/PlayerbotPveObserver.cpp",
         "src/Mgr/Support/GroupSupportMgr.cpp",
@@ -60,28 +68,28 @@
       ]
     },
     "native_rdf_arrival": {
-      "source_snapshot": "source-native-encounter-debug-20261226T154345894260",
+      "source_snapshot": "source-native-encounter-debug-20261226T160905060846",
       "tests": {
         "tests": 16,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "3.618s"
+        "time": "5.877s"
       },
-      "binary_sha256": "22d5951480120c97f18fc397b2561acae0c70601a20a081a247c44fdd942afd5",
+      "binary_sha256": "fdfb51cd65ac0510eb13a902b7e3458dfb63c0380f23ea47de85cd1ea36c0264",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
     "native_support": {
-      "source_snapshot": "source-native-encounter-debug-20261226T154345997748",
+      "source_snapshot": "source-native-encounter-debug-20261226T160906010394",
       "tests": {
-        "tests": 48,
+        "tests": 49,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "57.257s"
+        "time": "57.212s"
       },
-      "binary_sha256": "22d5951480120c97f18fc397b2561acae0c70601a20a081a247c44fdd942afd5",
+      "binary_sha256": "fdfb51cd65ac0510eb13a902b7e3458dfb63c0380f23ea47de85cd1ea36c0264",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     }
@@ -161,7 +169,9 @@
     "The actual native UK fixture runs normal and heroic instances, verifies all four native roar spell IDs and cancels both a real generic Mage cast and an actually started5143 Arcane Missiles channel through Engine. It loads the original server spelldifficulty_dbc overlay with the native DBC loader, in addition to original SpellDifficulty.dbc. A normal native SpellEvent tick starts the channel and native CASTING/positive duration are required; no spell timer/state is forced. Runtime CPP is unchanged fromebaafb3.",
     "Committed Staging publishes only exact selected native LFG entrance coordinates, checked dungeon/map/difficulty/type/expansion and finite native map coordinates. A changed entrance invalidates old map readiness. Unknown/missing entrance remains factual-only and cannot issue a movement task.",
     "Module-owned ground movement executes a fresh full native checked path through the original MoveSplineInit API, including two-point paths, without private MotionMaster APIs or a core change. A pointer-free task retains original session/AI/control/spatial authorization, exact map incarnation and per-actor monotonic task ID, bounded10s deadline, speed and original spline ID. Native Unit update observes actual arrival and position and cancels revoked/expired/changed-source/phase/speed tasks before native movement advancement. Foreign commands retain their spline and movement slots. Map destruction retires its incarnation and tasks; departed actors are pruned on their original map.",
-    "The first reversed real path exposed native slope math returning NaN for an exactly identical first point. Only exact zero-length points skip slope calculation; every nonzero segment still passes native floor/climb/LOS checks. Actual forward spline movement and uninitialized native motion rejection, replay/revocation/expiry/speed/phase/source/map retirement and foreign-command preservation are covered. Fixture grants are supplied executor inputs, not an actual autonomous muster plan."
+    "The first reversed real path exposed native slope math returning NaN for an exactly identical first point. Only exact zero-length points skip slope calculation; every nonzero segment still passes native floor/climb/LOS checks. Actual forward spline movement and uninitialized native motion rejection, replay/revocation/expiry/speed/phase/source/map retirement and foreign-command preservation are covered. Fixture grants are supplied executor inputs, not an actual autonomous muster plan.",
+    "Current committed Staging can issue map-owned native UK entrance recovery tasks for an exact five-headless-bot cohort, within12m of the selected original native entrance. Native instance identity, original run/group/policy and all actor control/spatial witnesses, loaded object grids, bounded256-object clearance, no combat/nearby hostiles/persistent area effect/dangerous nearby GO, and full native ground paths are required. The existing group-support strategy registers a typed pve entry muster trigger/action; central waiting policy permits it only with its current own task, and execution re-observes the native cohort and clearance. Tasks retain thirteen context witnesses, exact native map incarnation, original source, independent actor serial, deadline and destination. Native Unit movement supplies arrival; geometry or dispatch never becomes pull/ready authority.",
+    "Actual original native UK normal entrance is loaded from LFGDungeons.dbc plus original native areatrigger/teleport/lfg tables; the fixture selects the unique native UK identity rather than a hardcoded test ID. Five real headless AI actors use registered triggers and Engine in reverse task-serial order and native Unit spline updates. Missing object grids are Unknown; an inserted native hostile blocks grants. Revoking one participant observation immediately blocks every pending task before planner update; only a newly captured/published native snapshot permits a new plan. Actors physically arrive without combat and hard gear/readiness remains unready. Native motion initialization, production iteration budget10, committed-frame input and empty loaded object grid are explicit fixture inputs; no forced arrival or old atomic reactivation."
   ],
   "verified_activity_origin": "Actual world producer covers formal HumanClient/Unknown/Headless with the same socket construction flag; local place facts are fixture inputs. Native463/selected341/functional24 pass.",
   "functional_instrumented_module_test_units": 19,
@@ -1491,12 +1501,54 @@
     "prior_checkpoint": "72a67329cf64b87a73ccef3d5816d3fd795713f9",
     "prior_results_scope": "Earlier UK3/Support47 receipts are historical scoped evidence. Current foundation519, RDF16 and selected sanitizer147/RDF16/repository59 use current full1672CPP/93SQL manifests. Counts overlap and are not unique coverage totals."
   },
-  "current_cpp_match_all_five_ground_movement_results": true,
   "native_ground_movement": {
     "behavior": "Module-owned ground movement executes a fresh full native checked path through the original MoveSplineInit API, including two-point paths, without private MotionMaster APIs or a core change. A pointer-free task retains original session/AI/control/spatial authorization, exact map incarnation and per-actor monotonic task ID, bounded10s deadline, speed and original spline ID. Native Unit update observes actual arrival and position and cancels revoked/expired/changed-source/phase/speed tasks before native movement advancement. Foreign commands retain their spline and movement slots. Map destruction retires its incarnation and tasks; departed actors are pruned on their original map.",
     "geometry_fix": "The first reversed real path exposed native slope math returning NaN for an exactly identical first point. Only exact zero-length points skip slope calculation; every nonzero segment still passes native floor/climb/LOS checks. Actual forward spline movement and uninitialized native motion rejection, replay/revocation/expiry/speed/phase/source/map retirement and foreign-command preservation are covered. Fixture grants are supplied executor inputs, not an actual autonomous muster plan.",
     "limits": "Whole feature incomplete; all25profiles Declared and autonomyoff. No production task issuer or AI entry currently invokes the new low-level executor. Native movement is not safe muster, route/hazard/hostile clearance, pull permission or boss clear. Actual map-owned muster planner and typed guarded AI entry are next. Remaining16dungeon9raid AI, gear/capacity, individual filler/scheduling/reuse, utility/recovery and gameplay/performance acceptance remain unfinished. Core archives uninstrumented; no sanitizer suppressions or selected skips.",
     "prior_checkpoint": "8230bf502216fe424207915ce3db9665f5892978",
     "prior_results_scope": "Earlier selected sanitizer147/RDF16/repository59 remain historical scoped evidence. Current motion and original UK cases use eleven instrumented module/test units plus cleanup and original read-only maps/vmaps/mmaps. UK4 is included inSupport48; do not sum overlapping case counts."
+  },
+  "current_cpp_match_all_five_entrance_muster_results": true,
+  "native_entrance_muster": {
+    "behavior": "Current committed Staging can issue map-owned native UK entrance recovery tasks for an exact five-headless-bot cohort, within12m of the selected original native entrance. Native instance identity, original run/group/policy and all actor control/spatial witnesses, loaded object grids, bounded256-object clearance, no combat/nearby hostiles/persistent area effect/dangerous nearby GO, and full native ground paths are required. The existing group-support strategy registers a typed pve entry muster trigger/action; central waiting policy permits it only with its current own task, and execution re-observes the native cohort and clearance. Tasks retain thirteen context witnesses, exact native map incarnation, original source, independent actor serial, deadline and destination. Native Unit movement supplies arrival; geometry or dispatch never becomes pull/ready authority.",
+    "native_fixture": "Actual original native UK normal entrance is loaded from LFGDungeons.dbc plus original native areatrigger/teleport/lfg tables; the fixture selects the unique native UK identity rather than a hardcoded test ID. Five real headless AI actors use registered triggers and Engine in reverse task-serial order and native Unit spline updates. Missing object grids are Unknown; an inserted native hostile blocks grants. Revoking one participant observation immediately blocks every pending task before planner update; only a newly captured/published native snapshot permits a new plan. Actors physically arrive without combat and hard gear/readiness remains unready. Native motion initialization, production iteration budget10, committed-frame input and empty loaded object grid are explicit fixture inputs; no forced arrival or old atomic reactivation.",
+    "limits": "Whole feature incomplete; all25profiles Declared and autonomyoff. This is local UK entry preparation, not a complete UK route, hard safe-muster readiness, gate/performance/gear acceptance, pull permission or boss clear. The50m hostile/area-effect and15m dangerous-GO veto is deliberately conservative; full real creature/GO population and playable route feasibility remain unproved and need refinement/acceptance. Positive staged muster is native normal-mode only; existing heroic UK source/roar and RDF heroic tests do not prove heroic staged muster. Remaining16dungeon9raid execution, support/utility completion, recovery, scheduling/reuse and gameplay/performance acceptance remain unfinished. Core archives uninstrumented; no selected skips/suppressions.",
+    "prior_checkpoint": "c24b4b1347a4015963e83b5140c60a75dfa14710",
+    "historical_scoped_regressions": {
+      "waiting_engine_sanitized": {
+        "source_snapshot": "source-native-run-waiting-sanitized-20261226T160021520969",
+        "tests": {
+          "tests": 149,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.868s"
+        },
+        "binary_sha256": "6443c04439721b3588c81bbb8e0042dfd792a5a6bab1629778679746bf697044",
+        "full_cpp_manifest_current": false,
+        "source_file_differences": [
+          "src/Mgr/Pve/PveEntranceMuster.cpp",
+          "tests/PveNativeEncounterDatabaseTest.cpp"
+        ],
+        "scope": "Historical regression receipt before no-task atomic fast path and final native encounter fixture. Current native521 and nineteen-unit UK/muster sanitizer5 cover the new runtime; this is not a fresh full-source sanitizer claim."
+      },
+      "repository_sanitized": {
+        "source_snapshot": "source-pve-repository-native-sanitized-20261226T160021651009",
+        "tests": {
+          "tests": 59,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.575s"
+        },
+        "binary_sha256": "12ab3e1eb0e33b1d992ad1c36e3edff519d4397ca4d7f7f80417cdaee5d62dc0",
+        "full_cpp_manifest_current": false,
+        "source_file_differences": [
+          "src/Mgr/Pve/PveEntranceMuster.cpp",
+          "tests/PveNativeEncounterDatabaseTest.cpp"
+        ],
+        "scope": "Historical regression receipt before no-task atomic fast path and final native encounter fixture. Current native521 and nineteen-unit UK/muster sanitizer5 cover the new runtime; this is not a fresh full-source sanitizer claim."
+      }
+    }
   }
 }

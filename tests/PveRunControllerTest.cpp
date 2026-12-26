@@ -1299,3 +1299,59 @@ TEST(PveRunControllerTest, NativeEntranceRefreshCannotRetainReadinessForAnOldSpa
     EXPECT_FALSE(store.ReadReadiness(frame.Control, 1002));
     EXPECT_FALSE(store.PublishReadiness(report, 1002));
 }
+
+TEST(PveRunControllerTest, StagedSourceComparisonPreservesOnlyPublicationAndObservationRefreshes)
+{
+    auto original = StagedMapFrame();
+    original.Entrance = PveNativeEntrance{136, 574, 0, {10.0f, 20.0f, 30.0f, 0.0f}};
+    auto current = original;
+    ++current.Publication;
+    ++current.DatabaseRevision;
+    ++current.PublishedAt;
+    ++current.LeaseDeadline;
+    for (auto& member : current.Members)
+    {
+        ++member.Actor.Ticket.Sequence;
+        ++member.Actor.Ticket.SampledAt;
+    }
+    std::reverse(current.Members.begin(), current.Members.end());
+    EXPECT_TRUE(HasSamePveStagedRunSource(original, current));
+}
+
+TEST(PveRunControllerTest, AStagedTaskCannotReuseAnotherActorPhaseQueryOrAuthoritySource)
+{
+    auto original = StagedMapFrame();
+    original.Entrance = PveNativeEntrance{136, 574, 0, {10.0f, 20.0f, 30.0f, 0.0f}};
+    using Mutation = std::function<void(PveStagedRunFrame&)>;
+    std::vector<Mutation> changes{
+        [](auto& value) { ++value.Control.AuthorityEpoch; },
+        [](auto& value) { ++value.Group; },
+        [](auto& value) { ++value.ProfileId; },
+        [](auto& value) { ++value.ProfileVersion; },
+        [](auto& value) { ++value.Instance; },
+        [](auto& value) { ++value.Difficulty; },
+        [](auto& value) { value.Entrance->Position[0] += 1.0f; },
+        [](auto& value) { value.Entrance.reset(); },
+        [](auto& value) { value.RunAuthority = std::make_shared<std::atomic<bool>>(true); },
+        [](auto& value) { value.Policy = std::make_shared<std::atomic<bool>>(true); },
+        [](auto& value) { value.GroupAuthority = std::make_shared<std::atomic<bool>>(true); },
+        [](auto& value) { ++value.Members.front().Actor.Ticket.Actor.SessionEpoch; },
+        [](auto& value) { ++value.Members.front().Actor.AiControlEpoch; },
+        [](auto& value) { ++value.Members.front().Actor.AiSpatialEpoch; },
+        [](auto& value) { ++value.Members.front().Actor.PhaseMask; },
+        [](auto& value) { ++value.Members.front().Actor.Ticket.Generation; },
+        [](auto& value) { value.Members.front().Actor.Ticket.Query.Spells.push_back(116); },
+        [](auto& value) { value.Members.front().Actor.Authority = std::make_shared<std::atomic<bool>>(true); },
+        [](auto& value) { value.Members.front().Actor.ControlAuthority = std::make_shared<std::atomic<bool>>(true); },
+        [](auto& value) { value.Members.front().Role = Role::Unknown; },
+        [](auto& value) { value.Members.pop_back(); },
+    };
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        SCOPED_TRACE(index);
+        auto current = original;
+        changes[index](current);
+        EXPECT_FALSE(HasSamePveStagedRunSource(original, current));
+    }
+    EXPECT_FALSE(HasSamePveStagedRunSource({}, {}));
+}

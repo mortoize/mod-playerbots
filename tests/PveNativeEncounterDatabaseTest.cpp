@@ -32,6 +32,7 @@
 #include "InstanceSaveMgr.h"
 #include "InstanceScript.h"
 #include "LFG.h"
+#include "LFGMgr.h"
 #include "MapGrid.h"
 #include "MotionMaster.h"
 #include "MoveSpline.h"
@@ -46,12 +47,17 @@
 #include "PveActorClaims.h"
 #include "PveContent.h"
 #include "PveDungeonGoals.h"
+#include "PveEntranceMuster.h"
+#include "PveEntranceMusterAction.h"
 #include "PveGroundMovement.h"
 #include "PveGroundPath.h"
+#include "PveMusterClearance.h"
 #include "PveNativeAdmission.h"
 #include "PveNativeBindings.h"
+#include "PveNativeLfgState.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunActionGuard.h"
+#include "PveRunMapRuntime.h"
 #include "ScriptDefines/DatabaseScript.h"
 #include "ScriptDefines/PlayerScript.h"
 #include "ScriptDefines/UnitScript.h"
@@ -302,6 +308,7 @@ public:
             return !store.GetNumRows() && store.Load(path.c_str());
         };
         ASSERT_TRUE(load(sMapStore, "Map.dbc"));
+        ASSERT_TRUE(load(sLFGDungeonStore, "LFGDungeons.dbc"));
         ASSERT_TRUE(load(sSpellStore, "Spell.dbc"));
         ASSERT_TRUE(load(sSpellCastTimesStore, "SpellCastTimes.dbc"));
         ASSERT_TRUE(load(sSpellCategoryStore, "SpellCategory.dbc"));
@@ -452,6 +459,16 @@ protected:
         NativeAdmissionHook::OnEnter = {};
         if (!_ready)
             GTEST_SKIP() << "Requires the isolated native encounter database and read-only DBC fixture";
+        static bool lfgLoaded = false;
+        if (!lfgLoaded)
+        {
+            // The native manager constructor reads world configuration. The actual fixture world
+            // is installed by per-case SetUp, after static suite initialization.
+            sObjectMgr->LoadAreaTriggers();
+            sObjectMgr->LoadAreaTriggerTeleports();
+            sLFGMgr->LoadLFGDungeons();
+            lfgLoaded = true;
+        }
     }
 
     void CreateEncounter(std::uint8_t difficulty = 0)
@@ -2476,6 +2493,255 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkGroundPathRequiresActualGeometryW
 TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedGroundMotionRequiresRealArrivalAndPreservesForeignCommands)
 {
     ASSERT_NO_FATAL_FAILURE(CheckUkNativeGroundGeometry(true));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedEntryMusterUsesActualEntranceAndRegisteredAiWithoutPullReadiness)
+{
+    auto* assets = std::getenv("PLAYERBOTS_NATIVE_ENCOUNTER_TEST_DATA");
+    ASSERT_TRUE(assets);
+    struct WorkingDirectory
+    {
+        std::filesystem::path Previous = std::filesystem::current_path();
+        ~WorkingDirectory() { std::filesystem::current_path(Previous); }
+    } workingDirectory;
+    std::filesystem::current_path(assets);
+    ON_CALL(*GetWorldMock(), GetDataPath()).WillByDefault(::testing::ReturnRefOfCopy(std::string(assets) + "/"));
+    for (auto option : {CONFIG_ENABLE_MMAPS, CONFIG_VMAP_ENABLE_LOS, CONFIG_VMAP_ENABLE_HEIGHT})
+        ON_CALL(*GetWorldMock(), getBoolConfig(option)).WillByDefault(::testing::Return(true));
+    EnableSupport();
+    struct IterationBudget
+    {
+        std::uint32_t Previous = sPlayerbotAIConfig.IterationsPerTick;
+        ~IterationBudget() { sPlayerbotAIConfig.IterationsPerTick = Previous; }
+    } iterationBudget;
+    // The isolated fixture does not load module config; native production default is10.
+    sPlayerbotAIConfig.IterationsPerTick = 10;
+    _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
+    _map = std::make_unique<NativeSupportInstanceMap>(574, 960650, DUNGEON_DIFFICULTY_NORMAL, _base.get());
+    _map->CreateInstanceScript(false, {}, 0);
+    _instance = _map->GetInstanceScript();
+    ASSERT_TRUE(_instance);
+    std::uint32_t dungeon = 0;
+    for (auto const* row : sLFGDungeonStore)
+        if (auto const* native = sLFGMgr->GetLFGDungeon(row->ID))
+            if (native->map == 574 && native->difficulty == DUNGEON_DIFFICULTY_NORMAL &&
+                native->type == lfg::LFG_TYPE_DUNGEON)
+            {
+                ASSERT_EQ(dungeon, 0u);
+                dungeon = native->id;
+            }
+    ASSERT_NE(dungeon, 0u);
+    auto entrance = CapturePveNativeEntrance({dungeon, 574, DUNGEON_DIFFICULTY_NORMAL});
+    ASSERT_TRUE(entrance);
+    auto const* nativeEntrance = sLFGMgr->GetLFGDungeon(dungeon);
+    ASSERT_TRUE(nativeEntrance);
+    EXPECT_EQ(entrance->Position,
+              (std::array{nativeEntrance->x, nativeEntrance->y, nativeEntrance->z, nativeEntrance->o}));
+    std::array<float, 3> center{entrance->Position[0], entrance->Position[1], entrance->Position[2]};
+    std::array<float, 3> start{};
+    for (std::size_t index = 0; index < 5; ++index)
+    {
+        auto* player = CreateTestPlayer(960650 + index);
+        if (!index)
+            _player = player;
+        player->RemoveFromWorld();
+        player->ResetMap();
+        player->SetMap(_map.get());
+        player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        player->SetByteValue(UNIT_FIELD_BYTES_0, 1,
+                             index == 0   ? CLASS_WARRIOR
+                             : index == 1 ? CLASS_PRIEST
+                                          : CLASS_MAGE);
+        player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        player->SetObjectScale(1.0f);
+        player->SetLevel(80);
+        player->SetMaxHealth(100000);
+        player->SetHealth(100000);
+        player->setPowerType(POWER_MANA);
+        player->SetMaxPower(POWER_MANA, 100000);
+        player->SetPower(POWER_MANA, 100000);
+        player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        player->AddToWorld();
+        player->GetMapRef().link(_map.get(), player);
+        ObjectAccessor::AddObject<Player>(player);
+        if (!index)
+        {
+            bool found = false;
+            for (auto offset :
+                 {std::array{4.0f, 0.0f}, std::array{-4.0f, 0.0f}, std::array{0.0f, 4.0f}, std::array{0.0f, -4.0f}})
+            {
+                auto x = center[0] + offset[0], y = center[1] + offset[1];
+                auto z = _map->GetHeight(1, x, y, center[2] + 1.0f, true, 3.0f);
+                if (!std::isfinite(z) || z <= INVALID_HEIGHT || std::abs(z - center[2]) > 1.5f)
+                    continue;
+                player->Relocate(x, y, z, 0.0f);  // Supplied initial scene, not a product arrival.
+                if (ObservePveGroundPath(*player, center))
+                {
+                    start = {x, y, z};
+                    found = true;
+                    break;
+                }
+            }
+            ASSERT_TRUE(found);
+            EXPECT_EQ(ObservePveMusterClearance(*player, center), Readiness::Unknown);
+        }
+        player->Relocate(start[0], start[1], start[2], 0.0f);
+        _supportPlayers.push_back(player);
+        // Explicit empty loaded object-grid fixture; not a full native creature-population proof.
+        _map->InsertFixtureObject<Player>(*player);
+        player->GetMotionMaster()->Initialize();
+        sPlayerbotsMgr.AddPlayerbotData(player, true);
+        _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(player));
+        auto* ai = _supportAis.back().get();
+        ASSERT_TRUE(ai);
+        ai->ClearStrategies(BOT_STATE_COMBAT);
+        ai->ChangeStrategy(index == 0 ? "+tank assist" : index == 1 ? "+heal" : "+frost", BOT_STATE_COMBAT);
+        ai->ClearStrategies(BOT_STATE_NON_COMBAT);
+        ai->ChangeStrategy("+group support", BOT_STATE_NON_COMBAT);
+    }
+    _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
+    _supportGroup->SetLfgRoles(_supportPlayers[1]->GetGUID(), lfg::PLAYER_ROLE_HEALER);
+    for (auto* player : _supportPlayers)
+        player->SetGroup(_supportGroup.get(), 0);
+    ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    PveControlFence owner;
+    owner.Realm = 42;
+    owner.Run.Bytes.back() = 73;
+    owner.Boot.Bytes.back() = 99;
+    owner.ParticipantRevision = owner.AuthorityEpoch = 1;
+    struct Release
+    {
+        PveControlFence Owner;
+        ~Release()
+        {
+            PveRunMapStore::Instance().Remove(Owner);
+            SharedPveActorClaims()->Release(Owner);
+        }
+    } release{owner};
+    std::vector<std::uint64_t> guids;
+    std::vector<PveClaimedControl> controls;
+    PveStagedRunFrame frame;
+    frame.Control = owner;
+    frame.DatabaseRevision = 45;  // Supplied committed-frame boundary; real DB->arrival is the separate RDF fixture.
+    frame.Group = _supportGroup->GetGUID().GetRawValue();
+    frame.ProfileId = 574;
+    frame.ProfileVersion = 1;
+    frame.Instance = _map->GetInstanceId();
+    frame.Entrance = *entrance;
+    frame.RunAuthority = frame.Policy = frame.GroupAuthority = std::make_shared<std::atomic<bool>>(true);
+    for (std::size_t index = 0; index < _supportAis.size(); ++index)
+    {
+        auto& ai = *_supportAis[index];
+        auto* player = ai.GetBot();
+        SupportExecutionPolicy::Refresh(ai);
+        auto& state = ai.GetSupportState();
+        auto actor = CapturePveActor(player, &ai);
+        guids.push_back(actor.Guid);
+        controls.push_back(
+            {actor.Guid, actor.SessionEpoch, actor.AiEpoch, state.ControlEpoch(), state.CaptureControlAuthority()});
+        auto now = MonotonicNow();
+        auto& store = PveReadinessStore::Instance();
+        ASSERT_NE(store.Request(actor, {574, 1, {}, {}}, now), 0u);
+        auto ticket = store.Begin(actor, now);
+        ASSERT_TRUE(ticket);
+        auto sampled = CapturePveReadiness(*player, &ai, *ticket);
+        ASSERT_TRUE(store.Publish(sampled, MonotonicNow()));
+        auto role = index == 0 ? Role::Tank : index == 1 ? Role::Healer : Role::Damage;
+        frame.Members.push_back({role, std::move(sampled)});
+    }
+    ASSERT_TRUE(SharedPveActorClaims()->Acquire(owner, guids, controls));
+    frame.PublishedAt = MonotonicNow();
+    frame.LeaseDeadline = frame.PublishedAt + 35000;
+    auto& store = PveRunMapStore::Instance();
+    ASSERT_TRUE(store.Publish(frame, frame.PublishedAt));
+    auto published = store.Read(frame.Group, frame.ProfileId, frame.Instance, MonotonicNow());
+    ASSERT_TRUE(published);
+    frame = *published;
+    EXPECT_EQ(ObservePveMusterClearance(*_player, center), Readiness::Ready);
+    auto observation = ObservePveEntranceMuster(*_map, frame);
+    ASSERT_TRUE(observation);
+    EXPECT_EQ(observation->Members.size(), 5u);
+    _source = CreateTestCreature(960650, 23953, TEST_FACTION_HOSTILE_TO_ALL);
+    _source->SetEntry(23953);
+    _source->SetInWorld(false);
+    _source->ResetMap();
+    _source->SetTestMap(_map.get());
+    _source->Relocate(center[0] + 20.0f, center[1], center[2], 0.0f);
+    _source->SetInWorld(true);
+    _map->GetObjectsStore().Insert<Creature>(_source->GetGUID(), _source);
+    _map->InsertFixtureObject<Creature>(*_source);
+    EXPECT_EQ(ObservePveMusterClearance(*_player, center), Readiness::NotReady);
+    UpdatePveEntranceMuster(*_map);
+    EXPECT_FALSE(HasPveEntranceMusterTask(*_supportAis.front()));
+    _source->SetInWorld(false);
+    _source->RemoveFromGrid();
+    UpdatePveEntranceMuster(*_map);
+    for (auto const& ai : _supportAis)
+    {
+        ASSERT_TRUE(HasPveEntranceMusterTask(*ai));
+        auto* action = ai->GetAiObjectContext()->GetAction("pve entry muster");
+        ASSERT_TRUE(dynamic_cast<PveEntranceMusterAction*>(action));
+        ASSERT_TRUE(ai->GetCurrentEngine()->HasStrategy("group support"));
+        auto* trigger = ai->GetAiObjectContext()->GetTrigger("pve entry muster");
+        ASSERT_TRUE(dynamic_cast<PveEntranceMusterTrigger*>(trigger));
+        EXPECT_TRUE(trigger->IsActive());
+        EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*ai, *action));
+    }
+    // One participant's revoked native observation invalidates every pending group task before
+    // another map-planner tick. Logical run control remains owned; only fresh native snapshots may
+    // establish a new spatial plan. Never reactivate an old atomic witness.
+    auto& changedAi = *_supportAis.front();
+    changedAi.GetSupportState().RevokePveAuthority();
+    for (auto const& ai : _supportAis)
+    {
+        EXPECT_FALSE(HasPveEntranceMusterTask(*ai));
+        auto* action = ai->GetAiObjectContext()->GetAction("pve entry muster");
+        ASSERT_TRUE(action);
+        EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, *action));
+        EXPECT_TRUE(ai->GetBot()->IsStopped());
+    }
+    auto now = MonotonicNow();
+    auto actor = CapturePveActor(changedAi.GetBot(), &changedAi);
+    auto& nativeSnapshots = PveReadinessStore::Instance();
+    nativeSnapshots.MarkDirty(actor.Guid);
+    ASSERT_NE(nativeSnapshots.Request(actor, {574, 1, {}, {}}, now), 0u);
+    auto ticket = nativeSnapshots.Begin(actor, now);
+    ASSERT_TRUE(ticket);
+    auto sampled = CapturePveReadiness(*changedAi.GetBot(), &changedAi, *ticket);
+    ASSERT_TRUE(nativeSnapshots.Publish(sampled, MonotonicNow()));
+    frame.Members.front().Actor = std::move(sampled);
+    frame.Publication = 0;
+    frame.PublishedAt = MonotonicNow();
+    ASSERT_TRUE(store.Publish(frame, frame.PublishedAt));
+    published = store.Read(frame.Group, frame.ProfileId, frame.Instance, MonotonicNow());
+    ASSERT_TRUE(published);
+    frame = *published;
+    UpdatePveEntranceMuster(*_map);
+    for (auto const& ai : _supportAis)
+        ASSERT_TRUE(HasPveEntranceMusterTask(*ai));
+    // Independent actors can dispatch in reverse serial order without borrowing another actor's task.
+    for (auto it = _supportAis.rbegin(); it != _supportAis.rend(); ++it)
+        ASSERT_TRUE((*it)->GetCurrentEngine()->DoNextAction(nullptr)) << (*it)->GetCurrentEngine()->GetLastAction();
+    for (std::size_t tick = 0; tick < 200; ++tick)
+        for (auto* player : _supportPlayers)
+            player->Unit::Update(25);
+    for (auto* player : _supportPlayers)
+    {
+        EXPECT_LE(player->GetExactDist(center[0], center[1], center[2]), 1.0f);
+        EXPECT_TRUE(player->IsStopped());
+        EXPECT_FALSE(player->IsInCombat());
+    }
+    observation = ObservePveEntranceMuster(*_map, frame);
+    ASSERT_TRUE(observation);
+    EXPECT_TRUE(observation->Members.empty());
+    auto readiness = ObservePveRunMapReadiness(*_map, frame, MonotonicNow());
+    ASSERT_TRUE(readiness);
+    EXPECT_NE(readiness->State, Readiness::Ready);
+    UpdatePveEntranceMuster(*_map);
+    for (auto const& ai : _supportAis)
+        EXPECT_FALSE(HasPveEntranceMusterTask(*ai));
 }
 
 }  // namespace

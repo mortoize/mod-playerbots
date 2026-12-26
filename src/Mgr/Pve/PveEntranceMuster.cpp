@@ -1,0 +1,286 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include "PveEntranceMuster.h"
+
+#include <cmath>
+#include <map>
+#include <mutex>
+#include <set>
+
+#include "Group.h"
+#include "InstanceScript.h"
+#include "Map.h"
+#include "Player.h"
+#include "PlayerbotAI.h"
+#include "PlayerbotMgr.h"
+#include "PveContent.h"
+#include "PveGroundMovement.h"
+#include "PveGroundPath.h"
+#include "PveMusterClearance.h"
+#include "PveRunMapRuntime.h"
+
+namespace PlayerbotPve
+{
+std::optional<PveEntranceMusterObservation> ObservePveEntranceMuster(Map& map, PveStagedRunFrame const& frame)
+{
+    auto now = MonotonicNow();
+    // Only the native UK entry recovery volume is described here. This does not activate a
+    // Declared dungeon route or establish encounter/gear/pull readiness.
+    if (!frame.IsCurrent(now) || frame.ProfileId != 574 || frame.ProfileVersion != 1 || !frame.Entrance ||
+        map.GetId() != frame.ProfileId || map.GetInstanceId() != frame.Instance ||
+        map.GetDifficulty() != frame.Difficulty)
+        return std::nullopt;
+    auto* native = map.ToInstanceMap();
+    auto* instance = native ? native->GetInstanceScript() : nullptr;
+    auto content = instance ? CapturePveContent(*instance) : std::nullopt;
+    if (!content || content->ProfileId != frame.ProfileId || content->ProfileVersion != frame.ProfileVersion ||
+        instance->IsEncounterInProgress())
+        return std::nullopt;
+    auto readiness = ObservePveRunMapReadiness(map, frame, now);
+    if (!readiness || readiness->Cohesion != Readiness::Ready)
+        return std::nullopt;
+    auto const& entrance = frame.Entrance->Position;
+    std::array<float, 3> center{entrance[0], entrance[1], entrance[2]};
+    PveEntranceMusterObservation result;
+    result.Source = frame;
+    for (auto const& member : frame.Members)
+    {
+        Player* player = nullptr;
+        for (auto const& reference : map.GetPlayers())
+            if (auto* candidate = reference.GetSource();
+                candidate && candidate->GetGUID().GetRawValue() == member.Actor.Ticket.Actor.Guid)
+            {
+                player = candidate;
+                break;
+            }
+        if (!player || !player->IsAlive() || player->IsInCombat() || player->IsInFlight() || player->IsFlying() ||
+            player->isSwimming() || player->GetVehicle() || player->GetTransport() || player->GetCharmerGUID() ||
+            player->GetExactDist(center[0], center[1], center[2]) > 12.0f ||
+            std::abs(player->GetPositionZ() - center[2]) > 3.0f ||
+            ObservePveMusterClearance(*player, center) != Readiness::Ready)
+            return std::nullopt;
+        if (player->GetExactDist(center[0], center[1], center[2]) <= 3.0f)
+            continue;
+        auto path = ObservePveGroundPath(*player, center);
+        if (!path ||
+            std::any_of(
+                path->Points.begin(), path->Points.end(), [&](auto const& point)
+                { return std::hypot(point[0] - center[0], point[1] - center[1], point[2] - center[2]) > 12.0f; }))
+            return std::nullopt;
+        result.Members.push_back({member.Actor.Ticket.Actor, std::move(*path)});
+    }
+    result.SampledAt = MonotonicNow();
+    return frame.IsCurrent(result.SampledAt) ? std::optional{std::move(result)} : std::nullopt;
+}
+}  // namespace PlayerbotPve
+
+namespace PlayerbotPve
+{
+namespace
+{
+struct MusterTask
+{
+    PveStagedRunFrame Source;
+    PveAuthoritySource Grant;
+    std::shared_ptr<PveGroundMovementTask> Movement;
+    std::array<float, 3> Destination{};
+    Milliseconds RefreshedAt = 0;
+};
+
+struct MusterBoard
+{
+    std::uint64_t Incarnation = 0;
+    std::map<std::uint64_t, std::shared_ptr<MusterTask>> Actors;
+};
+
+struct MusterRegistry
+{
+    std::mutex Mutex;
+    std::atomic<std::size_t> Actors{0};
+    std::map<std::pair<std::uint32_t, std::uint32_t>, std::shared_ptr<MusterBoard>> Maps;
+
+    std::shared_ptr<MusterBoard> Find(Map& map, bool create = false)
+    {
+        std::lock_guard lock(Mutex);
+        auto key = std::pair{map.GetId(), map.GetInstanceId()};
+        auto found = Maps.find(key);
+        if (found != Maps.end())
+            return found->second;
+        if (!create || Maps.size() >= 64 || !map.GetInstanceId())
+            return {};
+        auto incarnation = PveGroundMovementMapIncarnation(map);
+        if (!incarnation)
+            return {};
+        auto board = std::make_shared<MusterBoard>();
+        board->Incarnation = incarnation;
+        Maps.emplace(key, board);
+        return board;
+    }
+};
+
+MusterRegistry& MusterPlans()
+{
+    static MusterRegistry registry;
+    return registry;
+}
+
+void Cancel(MusterTask& task)
+{
+    task.Grant.Revoke();
+    if (task.Movement->Status == PveGroundMovementStatus::Pending)
+        task.Movement->Status = PveGroundMovementStatus::Cancelled;
+}
+
+std::shared_ptr<MusterTask> Due(PlayerbotAI& ai)
+{
+    if (!MusterPlans().Actors.load(std::memory_order_relaxed))
+        return {};
+    auto* player = ai.GetBot();
+    auto* map = player ? player->FindMap() : nullptr;
+    auto board = map ? MusterPlans().Find(*map) : nullptr;
+    if (!board || !player->GetGroup())
+        return {};
+    auto found = board->Actors.find(player->GetGUID().GetRawValue());
+    if (found == board->Actors.end())
+        return {};
+    auto task = found->second;
+    auto now = MonotonicNow();
+    auto frame = PveRunMapStore::Instance().Read(player->GetGroup()->GetGUID().GetRawValue(), map->GetId(),
+                                                 map->GetInstanceId(), now);
+    if (!IsPveGroundMovementSourceCurrent(ai, task->Movement->Source) || !frame ||
+        !HasSamePveStagedRunSource(task->Source, *frame) || task->RefreshedAt > now || now - task->RefreshedAt > 500 ||
+        task->Movement->Status != PveGroundMovementStatus::Pending ||
+        task->Movement->Source.MapIncarnation != board->Incarnation || task->Movement->Source.Deadline <= now ||
+        !task->Movement->Source.Authorization || !task->Movement->Source.Authorization->load(std::memory_order_acquire))
+        return {};
+    return task;
+}
+}  // namespace
+
+void UpdatePveEntranceMuster(Map& map)
+{
+    auto now = MonotonicNow();
+    auto frames = PveRunMapStore::Instance().ReadMap(map.GetId(), map.GetInstanceId(), now);
+    auto board = MusterPlans().Find(map, !frames.empty());
+    if (!board)
+        return;
+    std::set<std::uint64_t> retained;
+    for (auto const& frame : frames)
+    {
+        auto observation = ObservePveEntranceMuster(map, frame);
+        if (!observation)
+            continue;
+        for (auto const& member : frame.Members)
+        {
+            auto guid = member.Actor.Ticket.Actor.Guid;
+            auto existing = board->Actors.find(guid);
+            auto demand = std::find_if(observation->Members.begin(), observation->Members.end(),
+                                       [&](auto const& value) { return value.Actor == member.Actor.Ticket.Actor; });
+            if (existing != board->Actors.end() && HasSamePveStagedRunSource(existing->second->Source, frame) &&
+                existing->second->Movement->Source.Deadline > MonotonicNow())
+            {
+                auto status = existing->second->Movement->Status;
+                if (status == PveGroundMovementStatus::Moving ||
+                    (status == PveGroundMovementStatus::Pending && demand != observation->Members.end()))
+                {
+                    existing->second->RefreshedAt = MonotonicNow();
+                    retained.insert(guid);
+                    continue;
+                }
+            }
+            if (existing != board->Actors.end())
+            {
+                Cancel(*existing->second);
+                board->Actors.erase(existing);
+                MusterPlans().Actors.fetch_sub(1, std::memory_order_relaxed);
+            }
+            if (demand == observation->Members.end() || board->Actors.size() >= 40)
+                continue;
+            auto serial = NextPveGroundMovementTaskId(map);
+            now = MonotonicNow();
+            if (!serial || frame.LeaseDeadline <= now || !frame.IsCurrent(now))
+                continue;
+            auto task = std::make_shared<MusterTask>();
+            task->Source = frame;
+            task->RefreshedAt = now;
+            task->Destination = demand->Path.Destination;
+            task->Movement = std::make_shared<PveGroundMovementTask>();
+            auto& source = task->Movement->Source;
+            source.Actor = member.Actor.Ticket.Actor;
+            source.ControlEpoch = member.Actor.AiControlEpoch;
+            source.SpatialEpoch = member.Actor.AiSpatialEpoch;
+            source.ControlAuthority = member.Actor.ControlAuthority;
+            source.SpatialAuthority = member.Actor.Authority;
+            source.MapIncarnation = board->Incarnation;
+            source.TaskId = serial;
+            source.Map = frame.ProfileId;
+            source.Instance = frame.Instance;
+            source.Phase = member.Actor.PhaseMask;
+            source.Deadline = std::min(frame.LeaseDeadline, now + 5000);
+            source.Authorization = task->Grant.Capture();
+            source.ContextAuthority = {frame.RunAuthority, frame.Policy, frame.GroupAuthority};
+            for (auto const& participant : frame.Members)
+            {
+                source.ContextAuthority.push_back(participant.Actor.Authority);
+                source.ContextAuthority.push_back(participant.Actor.ControlAuthority);
+            }
+            board->Actors.emplace(guid, task);
+            MusterPlans().Actors.fetch_add(1, std::memory_order_relaxed);
+            retained.insert(guid);
+        }
+    }
+    for (auto it = board->Actors.begin(); it != board->Actors.end();)
+        if (!retained.contains(it->first))
+        {
+            Cancel(*it->second);
+            it = board->Actors.erase(it);
+            MusterPlans().Actors.fetch_sub(1, std::memory_order_relaxed);
+        }
+        else
+            ++it;
+    PrunePveGroundMovements(map);  // Revoke only our original splines while still on their native map.
+}
+
+bool HasPveEntranceMusterTask(PlayerbotAI& ai) { return bool(Due(ai)); }
+
+bool ExecutePveEntranceMuster(PlayerbotAI& ai)
+{
+    auto task = Due(ai);
+    auto* player = ai.GetBot();
+    if (!task || !player || !player->FindMap())
+        return false;
+    auto frame = PveRunMapStore::Instance().Read(task->Source.Group, task->Source.ProfileId, task->Source.Instance,
+                                                 MonotonicNow());
+    auto observation = frame ? ObservePveEntranceMuster(*player->FindMap(), *frame) : std::nullopt;
+    if (!observation || !HasSamePveStagedRunSource(task->Source, observation->Source) ||
+        std::none_of(
+            observation->Members.begin(), observation->Members.end(), [&](auto const& member)
+            { return member.Actor == task->Movement->Source.Actor && member.Path.Destination == task->Destination; }))
+    {
+        Cancel(*task);
+        return false;
+    }
+    return StartPveGroundMovement(ai, task->Destination, task->Movement);
+}
+
+void DestroyPveEntranceMuster(Map& map)
+{
+    auto& registry = MusterPlans();
+    std::shared_ptr<MusterBoard> board;
+    {
+        std::lock_guard lock(registry.Mutex);
+        auto found = registry.Maps.find({map.GetId(), map.GetInstanceId()});
+        if (found == registry.Maps.end())
+            return;
+        board = std::move(found->second);
+        registry.Maps.erase(found);
+    }
+    registry.Actors.fetch_sub(board->Actors.size(), std::memory_order_relaxed);
+    for (auto& [guid, task] : board->Actors)
+        Cancel(*task);
+}
+}  // namespace PlayerbotPve
