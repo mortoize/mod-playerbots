@@ -76,6 +76,7 @@
 #include "SpellMgr.h"
 #include "SupportCapability.h"
 #include "SupportExecutionPolicy.h"
+#include "TargetlessHealing.h"
 #include "Transport.h"
 #include "Unit.h"
 #include "UpdateTime.h"
@@ -1897,14 +1898,13 @@ void PlayerbotAI::DoNextAction(bool min)
         return;
     }
 
-    // Clear targets if in combat but sticking with old data
+    // A native combat participant with a healing role must not need an enemy selection
+    // before its combat healing priorities become available.
     if (currentEngine == engines[BOT_STATE_NON_COMBAT] && bot->IsInCombat())
     {
-        Unit* currentTarget = aiObjectContext->GetValue<Unit*>("current target")->Get();
-        if (currentTarget != nullptr)
-        {
-            aiObjectContext->GetValue<Unit*>("current target")->Set(nullptr);
-        }
+        aiObjectContext->GetValue<Unit*>("current target")->Set(nullptr);
+        if (PlayerbotCombat::CanHealWithoutAttackTarget(*this))
+            ChangeEngine(BOT_STATE_COMBAT);
     }
 
     bool const customMode = PublicEncounter::IsCustomEncounterMode(bot->GetMapId(), bot->GetInstanceId());

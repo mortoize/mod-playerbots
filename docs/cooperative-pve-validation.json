@@ -1,75 +1,88 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T20:25:40.929219+00:00",
+  "at": "2026-12-26T21:01:04.552757+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1683,
+  "cpp_files": 1684,
   "results": {
     "native": {
-      "source_snapshot": "source-engine-foundation-20261226T201709219421",
+      "source_snapshot": "source-engine-foundation-20261226T205526981178",
       "tests": {
-        "tests": 538,
+        "tests": 541,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "26.92s"
+        "time": "26.993s"
       },
-      "binary_sha256": "caed6adf1285c70dfff7d7334ab59d1cddae31aed61e8fbf1e5aa4207df3246f",
+      "binary_sha256": "b275d3f3db6d0d3aec2ae16efab8eedbdc895a7d27e3c620bca0975f68526805",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
-    "native_class_builds": {
-      "source_snapshot": "source-native-encounter-debug-20261226T202301608396",
+    "native_bot_party_healing": {
+      "source_snapshot": "source-native-encounter-debug-20261226T205736782948",
       "tests": {
         "tests": 1,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "4.829s"
+        "time": "3.661s"
       },
-      "binary_sha256": "caed6adf1285c70dfff7d7334ab59d1cddae31aed61e8fbf1e5aa4207df3246f",
+      "binary_sha256": "b275d3f3db6d0d3aec2ae16efab8eedbdc895a7d27e3c620bca0975f68526805",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
-    "native_class_gear": {
-      "source_snapshot": "source-native-encounter-debug-20261226T201859959250",
+    "native_human_party_healing": {
+      "source_snapshot": "source-native-encounter-debug-20261226T205736797438",
       "tests": {
         "tests": 1,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "1.544s"
+        "time": "3.61s"
       },
-      "binary_sha256": "caed6adf1285c70dfff7d7334ab59d1cddae31aed61e8fbf1e5aa4207df3246f",
+      "binary_sha256": "b275d3f3db6d0d3aec2ae16efab8eedbdc895a7d27e3c620bca0975f68526805",
+      "full_cpp_manifest_current": true,
+      "instrumented_files": []
+    },
+    "native_support": {
+      "source_snapshot": "source-native-encounter-debug-20261226T205732545320",
+      "tests": {
+        "tests": 66,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "63.13s"
+      },
+      "binary_sha256": "b275d3f3db6d0d3aec2ae16efab8eedbdc895a7d27e3c620bca0975f68526805",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
     "native_rdf_arrival": {
-      "source_snapshot": "source-native-encounter-debug-20261226T202256239024",
+      "source_snapshot": "source-native-encounter-debug-20261226T205731496942",
       "tests": {
         "tests": 16,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "7.95s"
+        "time": "2.192s"
       },
-      "binary_sha256": "caed6adf1285c70dfff7d7334ab59d1cddae31aed61e8fbf1e5aa4207df3246f",
+      "binary_sha256": "b275d3f3db6d0d3aec2ae16efab8eedbdc895a7d27e3c620bca0975f68526805",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
-    "native_class_gear_sanitized": {
-      "source_snapshot": "source-native-class-gear-sanitized-20261226T202303719491",
+    "native_human_healing_sanitized": {
+      "source_snapshot": "source-native-party-healing-human-sanitized-20261226T205751678892",
       "tests": {
         "tests": 1,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "2.421s"
+        "time": "4.219s"
       },
-      "binary_sha256": "9358ce52bbb1a3ac0c9d8f55d5de773388893c5f3f0851bdfceecdd923597096",
+      "binary_sha256": "751209bb2b923a3b96e43b060784cef21bbf81640af4dda6a04e13beb9f32ef1",
       "full_cpp_manifest_current": true,
       "instrumented_files": [
         "src/Mgr/Support/SupportCapability.cpp",
@@ -78,7 +91,51 @@
         "src/Bot/Factory/PlayerbotFactory.cpp",
         "src/Bot/Factory/AiFactory.cpp",
         "src/Bot/PlayerbotAI.cpp",
+        "src/Ai/Base/Value/PartyMemberToHeal.cpp",
+        "src/Ai/Base/Actions/GenericSpellActions.cpp",
+        "src/Ai/Class/Priest/PriestActions.cpp",
+        "src/Bot/Engine/Engine.cpp",
+        "src/Ai/Base/Actions/ChooseTargetActions.cpp",
+        "src/Ai/Base/Trigger/GenericTriggers.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
         "tests/PveNativeClassGameplayTest.cpp"
+      ]
+    },
+    "native_targetless_roles_sanitized": {
+      "source_snapshot": "source-native-targetless-healing-roles-sanitized-20261226T205735723299",
+      "tests": {
+        "tests": 3,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.156s"
+      },
+      "binary_sha256": "ff1b364458b05d2a9a6cdbcde6b792e49b633ad9b97c2d5a0264f034e9b611fe",
+      "full_cpp_manifest_current": true,
+      "instrumented_files": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Ai/Base/Actions/ChooseTargetActions.cpp",
+        "src/Ai/Base/Trigger/GenericTriggers.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ]
+    },
+    "native_uk_physical_dodge_sanitized": {
+      "source_snapshot": "source-native-uk-physical-dodge-sanitized-20261226T205748038909",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "5.704s"
+      },
+      "binary_sha256": "6185b02d0918d52add3d3e7e8f5b22fb29e2827e478f79c1cdd910021dcc2f89",
+      "full_cpp_manifest_current": true,
+      "instrumented_files": [
+        "src/Ai/Base/Actions/MovementActions.cpp",
+        "src/Ai/Dungeon/UK/UKActions.cpp",
+        "src/Ai/Dungeon/UK/UKTriggers.cpp",
+        "src/Ai/Dungeon/UK/UKMultipliers.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
       ]
     }
   },
@@ -183,7 +240,10 @@
     "The original native class fixture now has a class-training/default-AI variant. It imports the original four trainer tables and actual306 Type0 class-trainer NPC templates with their native models into154 private world tables. Native trainer/default-trainer loaders, original default skills/custom spells and current class power type reproduce the relevant normal creation steps. The existing module InitClassSpells and InitAvailableSpells execute until stable with a bounded16-pass fixture guard. Each of all33 configured level80 PvE builds verifies five essential native spell roots for its class through copied readiness knowledge, creates a real default PlayerbotAI and checks native combat tank/healer/DPS strategies against the intended build. No production source/default-build changes or live learning/respec. These are native class/AI prerequisites, not final pull or performance authority.",
     "All33 builds pass actual module/native talent allocation, all71 points, AI talent weights and dominant spec detection both before and with original class-trainer learning. The trained variant additionally passes essential learned-root and actual default-strategy checks for every build. The same trained data-driven case passes ASan/UBSan/LSan on seven selected units plus cleanup. A missing DatabaseScript hook registry in the new fixture initially caused a native checked-vector assertion; the fixture now uses normal InitEnabledHooksIfNeeded before those paths, without core changes or suppressions. Fresh base538 and actual RDF16 regressions pass against the same binary/current source. Older support proofs are historical snapshots; all product CPP remains byte-identical to de8374b.",
     "The original native class fixture adds five explicit equipment presets for protectionWarrior, disciplinePriest and arcane/fire/frostMage as inputs for the first1/1/3 combat calibration cohort. Original module gear-catalog entries are completed/replaced with original item_template rows: missing rings/trinkets/offhands, reputation-bound items and engineering goggles. No profession or reputation requirement is waived. Two-handed arcane staff leaves offhand empty; warrior ranged is optional. Class-allowed trained combat proficiencies and native level skill cap are explicit fixture inputs matching existing bot-factory preparation. Actual native CanEquipNewItem, EquipNewItem and CanUseItem are required for every item. The fixture copies real item GUID/use/durability and native derived health/armor/defense/block/SP, verifies growth and immutable old facts, and records the numeric observations. No product gear generation, source change or production role/gear threshold is introduced.",
-    "All33 existing talent builds/default specializations pass the original baseline. The gear variant also performs original trainer learning, five essential roots and actual default-AI role checks for all33 builds; five selected builds equip their complete intended slots through native APIs and produce actual derived-stat observations. Native gear and seven selected-unit ASan/UBSan/LSan variants pass the same case. Base538 and actual RDF16 regressions match current source/binary. Earlier fixture failures correctly identified engineering requirements and missing level40 plate proficiency; controlled inputs were corrected without weakening native checks. A later teardown abort was traced to Item destruction after core TestPlayer.RemoveFromWorld bypassed Player inventory removal. The fixture now tracks its own equipped actors and uses native DestroyItem before player/map cleanup; no core patch, skip or suppression. All product CPP is unchanged from de8374b; this checkpoint extends validation only."
+    "All33 existing talent builds/default specializations pass the original baseline. The gear variant also performs original trainer learning, five essential roots and actual default-AI role checks for all33 builds; five selected builds equip their complete intended slots through native APIs and produce actual derived-stat observations. Native gear and seven selected-unit ASan/UBSan/LSan variants pass the same case. Base538 and actual RDF16 regressions match current source/binary. Earlier fixture failures correctly identified engineering requirements and missing level40 plate proficiency; controlled inputs were corrected without weakening native checks. A later teardown abort was traced to Item destruction after core TestPlayer.RemoveFromWorld bypassed Player inventory removal. The fixture now tracks its own equipped actors and uses native DestroyItem before player/map cleanup; no core patch, skip or suppression. All product CPP is unchanged from de8374b; this checkpoint extends validation only.",
+    "A native combat healer with no offensive target previously hit invalid-target/drop-target at relevance99 and switched to non-combat before healing priorities. The native AI dispatcher now enters combat healing for an alive native-combat participant with a healing combat strategy and no conflicting tank role. The shared targetless-healing rule suppresses only the repeated null-enemy trigger; an actual invalid enemy is still cleared and attack is stopped, while combat healing continues. Native combat end restores the normal drop/non-combat path. Damage/tank/conflicting roles retain their old target behavior. This is general class AI engine behavior for bot-only and mixed groups, not a profile activation or role-capacity grant.",
+    "The original native class scene covers all33 actual configured talent/trainer/default-AI builds and five original equipped actors. An initial supplied injury is healed by the existing FlashHeal-on-party action through native spell casting, native coefficients/procs/scripts, actual health gain and mana expenditure. With a supplied native hostile combat reference, the actual AI dispatcher promotes the targetless healer and its unmodified default Engine chooses and applies a native caster-owned PowerWordShield. The human variant removes the tank AI entirely and uses a HumanClient session; no human input is automated. Separate runtime regressions exercise actual invalid target cleanup, continued healing, native combat end, DPS/tank/conflicting roles and random-trigger numeric boundaries. Native bot/human cases, human selected14unit ASan/UBSan/LSan, separate4unit role/random sanitizers,5unit physical UK sanitizers, base541, support66 and actual RDF16 all match current full CPP/SQL source. Full native DBC and sparse runtime suites run in separate processes, preserving their initialization contracts. The original unconfigured fixture exposed RandomTrigger infinity-to-int UB; production defaults are multiplier1 and RepeatDelay2000. Product scaling now rejects nonpositive/nonfinite multipliers or unrepresentable probability ranges and preserves representable truncation/minimum-one behavior. The gameplay fixture supplies those real defaults and preserves derived native haste. A prior unobserved one-cast UK control failed to lose health; its exact old miss result was not recorded. The fixture now records native TargetInfo miss conditions, keeps every geometry and landed-damage assertion and requires an actual landed frontal/area witness within64 unforced native casts, without health/cooldown/hit-result resets. No skips/suppressions/core patches.",
+    "An additional unforced four-case physical sample observed one native normal-Smash control miss, preserved its unchanged health and then required an actual landed control through a subsequent native cast. All geometry and landed-damage checks passed. No random seed/hit override, health or cooldown reset; these are repeated physical cases, not additional unique coverage. The exact roll of the earlier failed heroic one-cast control remains unknown because it was not logged."
   ],
   "verified_activity_origin": "Actual world producer covers formal HumanClient/Unknown/Headless with the same socket construction flag; local place facts are fixture inputs. Native463/selected341/functional24 pass.",
   "functional_instrumented_module_test_units": 19,
@@ -2523,7 +2583,6 @@
       }
     }
   },
-  "current_cpp_match_all_five_native_class_gear_results": true,
   "native_class_equipment_validation": {
     "behavior": "The original native class fixture adds five explicit equipment presets for protectionWarrior, disciplinePriest and arcane/fire/frostMage as inputs for the first1/1/3 combat calibration cohort. Original module gear-catalog entries are completed/replaced with original item_template rows: missing rings/trinkets/offhands, reputation-bound items and engineering goggles. No profession or reputation requirement is waived. Two-handed arcane staff leaves offhand empty; warrior ranged is optional. Class-allowed trained combat proficiencies and native level skill cap are explicit fixture inputs matching existing bot-factory preparation. Actual native CanEquipNewItem, EquipNewItem and CanUseItem are required for every item. The fixture copies real item GUID/use/durability and native derived health/armor/defense/block/SP, verifies growth and immutable old facts, and records the numeric observations. No product gear generation, source change or production role/gear threshold is introduced.",
     "native_fixture": "All33 existing talent builds/default specializations pass the original baseline. The gear variant also performs original trainer learning, five essential roots and actual default-AI role checks for all33 builds; five selected builds equip their complete intended slots through native APIs and produce actual derived-stat observations. Native gear and seven selected-unit ASan/UBSan/LSan variants pass the same case. Base538 and actual RDF16 regressions match current source/binary. Earlier fixture failures correctly identified engineering requirements and missing level40 plate proficiency; controlled inputs were corrected without weakening native checks. A later teardown abort was traced to Item destruction after core TestPlayer.RemoveFromWorld bypassed Player inventory removal. The fixture now tracks its own equipped actors and uses native DestroyItem before player/map cleanup; no core patch, skip or suppression. All product CPP is unchanged from de8374b; this checkpoint extends validation only.",
@@ -2608,6 +2667,133 @@
           "tests/PveNativeClassGameplayTest.cpp"
         ]
       }
+    }
+  },
+  "current_cpp_match_all_eight_targetless_healing_results": true,
+  "targetless_healing_validation": {
+    "behavior": "A native combat healer with no offensive target previously hit invalid-target/drop-target at relevance99 and switched to non-combat before healing priorities. The native AI dispatcher now enters combat healing for an alive native-combat participant with a healing combat strategy and no conflicting tank role. The shared targetless-healing rule suppresses only the repeated null-enemy trigger; an actual invalid enemy is still cleared and attack is stopped, while combat healing continues. Native combat end restores the normal drop/non-combat path. Damage/tank/conflicting roles retain their old target behavior. This is general class AI engine behavior for bot-only and mixed groups, not a profile activation or role-capacity grant.",
+    "native_fixture": "The original native class scene covers all33 actual configured talent/trainer/default-AI builds and five original equipped actors. An initial supplied injury is healed by the existing FlashHeal-on-party action through native spell casting, native coefficients/procs/scripts, actual health gain and mana expenditure. With a supplied native hostile combat reference, the actual AI dispatcher promotes the targetless healer and its unmodified default Engine chooses and applies a native caster-owned PowerWordShield. The human variant removes the tank AI entirely and uses a HumanClient session; no human input is automated. Separate runtime regressions exercise actual invalid target cleanup, continued healing, native combat end, DPS/tank/conflicting roles and random-trigger numeric boundaries. Native bot/human cases, human selected14unit ASan/UBSan/LSan, separate4unit role/random sanitizers,5unit physical UK sanitizers, base541, support66 and actual RDF16 all match current full CPP/SQL source. Full native DBC and sparse runtime suites run in separate processes, preserving their initialization contracts. The original unconfigured fixture exposed RandomTrigger infinity-to-int UB; production defaults are multiplier1 and RepeatDelay2000. Product scaling now rejects nonpositive/nonfinite multipliers or unrepresentable probability ranges and preserves representable truncation/minimum-one behavior. The gameplay fixture supplies those real defaults and preserves derived native haste. A prior unobserved one-cast UK control failed to lose health; its exact old miss result was not recorded. The fixture now records native TargetInfo miss conditions, keeps every geometry and landed-damage assertion and requires an actual landed frontal/area witness within64 unforced native casts, without health/cooldown/hit-result resets. No skips/suppressions/core patches.",
+    "observations": {
+      "native_bot_party_healing": {
+        "healing_target_human": "false",
+        "flash_heal_effective": "3337",
+        "flash_heal_mana": "590",
+        "autonomous_healer_action": "|A:set facing - PREREQ|A:set facing - FAILED|A:power word: shield on party - PREREQ|A:power word: shield on party - OK"
+      },
+      "native_human_party_healing": {
+        "healing_target_human": "true",
+        "flash_heal_effective": "3362",
+        "flash_heal_mana": "590",
+        "autonomous_healer_action": "|A:set facing - PREREQ|A:set facing - FAILED|A:power word: shield on party - PREREQ|A:power word: shield on party - OK"
+      },
+      "native_human_healing_sanitized": {
+        "healing_target_human": "true",
+        "flash_heal_effective": "3287",
+        "flash_heal_mana": "590",
+        "autonomous_healer_action": "|A:set facing - PREREQ|A:set facing - FAILED|A:power word: shield on party - PREREQ|A:power word: shield on party - OK"
+      }
+    },
+    "limits": "Whole accepted feature remains unfinished, all25profilesDeclared/autonomyoff. This proves one existing FlashHeal action and one autonomous shield decision with controlled equipped actors, initial resources/injury/combat context and normal module defaults. It does not prove complete UpdateAI scheduling/headless activity cadence, an actual enemy AI fight, sustained healing, tank survival, damage rotations, full support53/utilities13, route/pull/boss clears, all16dungeon9raid gameplay or performance acceptance. Fourteen class, four runtime and five UK selected units plus cleanup are instrumented in separate variants; native core/DBC/priest spell scripts remain uninstrumented. The UK physical fixture still supplies artificial health for geometry comparison, not role-capacity proof. Counts and selected units overlap. Native private runners still need repository portability before final delivery. No PR/base merge/release/deployment/live SQL.",
+    "prior_checkpoint_results": {
+      "native": {
+        "source_snapshot": "source-engine-foundation-20261226T201709219421",
+        "tests": {
+          "tests": 538,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "26.92s"
+        },
+        "binary_sha256": "caed6adf1285c70dfff7d7334ab59d1cddae31aed61e8fbf1e5aa4207df3246f",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_class_builds": {
+        "source_snapshot": "source-native-encounter-debug-20261226T202301608396",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "4.829s"
+        },
+        "binary_sha256": "caed6adf1285c70dfff7d7334ab59d1cddae31aed61e8fbf1e5aa4207df3246f",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_class_gear": {
+        "source_snapshot": "source-native-encounter-debug-20261226T201859959250",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.544s"
+        },
+        "binary_sha256": "caed6adf1285c70dfff7d7334ab59d1cddae31aed61e8fbf1e5aa4207df3246f",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_rdf_arrival": {
+        "source_snapshot": "source-native-encounter-debug-20261226T202256239024",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "7.95s"
+        },
+        "binary_sha256": "caed6adf1285c70dfff7d7334ab59d1cddae31aed61e8fbf1e5aa4207df3246f",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_class_gear_sanitized": {
+        "source_snapshot": "source-native-class-gear-sanitized-20261226T202303719491",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.421s"
+        },
+        "binary_sha256": "9358ce52bbb1a3ac0c9d8f55d5de773388893c5f3f0851bdfceecdd923597096",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": [
+          "src/Mgr/Support/SupportCapability.cpp",
+          "src/Mgr/Support/SupportPower.cpp",
+          "src/Mgr/Pve/PveReadinessRuntime.cpp",
+          "src/Bot/Factory/PlayerbotFactory.cpp",
+          "src/Bot/Factory/AiFactory.cpp",
+          "src/Bot/PlayerbotAI.cpp",
+          "tests/PveNativeClassGameplayTest.cpp"
+        ]
+      }
+    },
+    "native_miss_coverage": {
+      "report": {
+        "samples": 1,
+        "unique_cases": 4,
+        "total_case_executions": 4,
+        "exit_code": 0,
+        "native_miss_observed": true,
+        "observed_misses": [
+          {
+            "sample": 1,
+            "case": "NativeNormalUkTankPhysicallyCrossesBehindTheCurrentSmashSource",
+            "observation": "smash_control_misses_42669",
+            "count": 1
+          }
+        ],
+        "receipts": [
+          "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261226T210022077033/validation/receipt.json"
+        ],
+        "rng_override": false,
+        "hit_override": false,
+        "health_reset_between_native_casts": false,
+        "limits": "Four unique physical geometry cases repeated in fresh native processes against one private original-data database. No forced random seed/hit, player damage or health/cooldown reset. Each case must keep all geometry/landed-damage assertions and produce a landed control within64 actual native casts. Repeated counts overlap; no class/role capacity or whole boss fight. If no native miss is observed in16 samples, this report does not claim miss-branch runtime coverage."
+      },
+      "evidence": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/native-smash-control-stress-database-service-20261226T210009832909/native-smash-control-stress.json",
+      "full_cpp_sql_manifest_current": true
     }
   }
 }

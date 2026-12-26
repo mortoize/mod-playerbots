@@ -4,25 +4,35 @@
  * or (at your option) any later version.
  */
 
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
+#include <thread>
 
 #include "AiFactory.h"
 #include "AiObjectContext.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
+#include "Engine.h"
 #include "GameGraveyard.h"
+#include "GameTime.h"
+#include "Group.h"
 #include "Item.h"
+#include "MotionMaster.h"
+#include "MovementGenerator.h"
 #include "MySQLThreading.h"
 #include "ObjectMgr.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotFactory.h"
+#include "PlayerbotMgr.h"
 #include "PveReadinessRuntime.h"
 #include "RaceMgr.h"
 #include "ScriptDefines/DatabaseScript.h"
 #include "ScriptMgr.h"
+#include "Spell.h"
+#include "SpellAuras.h"
 #include "SpellMgr.h"
 #include "Strategy.h"
 
@@ -31,8 +41,28 @@
 
 using namespace PlayerbotPve;
 
+void AddSC_priest_spell_scripts();
+
 namespace
 {
+class NativeClassFixtureGroup : public Group
+{
+public:
+    explicit NativeClassFixtureGroup(std::span<TestPlayer* const> players)
+    {
+        m_guid = ObjectGuid::Create<HighGuid::Group>(961100);
+        m_leaderGuid = players.front()->GetGUID();
+        for (auto* player : players)
+        {
+            MemberSlot member;
+            member.guid = player->GetGUID();
+            member.group = member.flags = 0;
+            member.roles = player->getClass() == CLASS_WARRIOR ? 2 : player->getClass() == CLASS_PRIEST ? 4 : 8;
+            m_memberSlots.push_back(member);
+        }
+    }
+};
+
 class PveNativeClassGameplayTest : public PlayerbotOwnedFixture
 {
 public:
@@ -75,6 +105,28 @@ public:
         sSpellMgr->LoadSpellSpecificAndAuraState();
         sSpellMgr->LoadSpellInfoCustomAttributes();
         sSpellMgr->LoadSpellLearnSkills();
+        if (std::getenv("PLAYERBOTS_NATIVE_CLASS_HEALING"))
+        {
+            auto& names = sObjectMgr->GetScriptNames();
+            ASSERT_TRUE(names.empty());
+            names.emplace_back("");
+            std::ifstream scripts("/pve-class-script-names.txt");
+            ASSERT_TRUE(scripts);
+            for (std::string name; scripts >> name;)
+                names.push_back(name);
+            std::sort(names.begin(), names.end());
+            ASSERT_EQ(std::unique(names.begin(), names.end()), names.end());
+            sSpellMgr->LoadSpellGroups();
+            sSpellMgr->LoadSpellGroupStackRules();
+            sSpellMgr->LoadSpellBonuses();
+            sSpellMgr->LoadSpellThreats();
+            sSpellMgr->LoadSpellProcs();
+            sObjectMgr->LoadSpellScriptNames();
+            AddSC_priest_spell_scripts();
+            ScriptRegistry<SpellScriptLoader>::AddALScripts();
+            sObjectMgr->ValidateSpellScripts();
+            GameTime::UpdateGameTimers();
+        }
         _ready = true;
     }
 
@@ -105,6 +157,16 @@ protected:
 
     void TearDown() override
     {
+        for (auto* player : _equippedPlayers)
+        {
+            player->InterruptNonMeleeSpells(true);
+            player->m_Events.KillAllEvents(true);
+            player->RemoveAllAuras();
+            player->GetCombatManager().EndAllCombat();
+            player->SetGroup(nullptr);
+        }
+        _partyAis.clear();
+        _partyGroup.reset();
         // Core TestPlayer::RemoveFromWorld deliberately calls only Object::RemoveFromWorld,
         // skipping Player's inventory removal. Retire our actual fixture items via their native
         // destruction path while their player/map/spell data still exist.
@@ -265,6 +327,141 @@ protected:
                       before.Combat.SpellDamageBonus[SPELL_SCHOOL_FIRE]);
     }
 
+    void CheckActualPartyHealing()
+    {
+        ASSERT_EQ(_equippedPlayers.size(), 5u);
+        struct ConfigRestore
+        {
+            bool Enabled = sPlayerbotAIConfig.Enabled;
+            bool LogGroup = sPlayerbotAIConfig.LogInGroupOnly;
+            float RandomMultiplier = sPlayerbotAIConfig.RandomChangeMultiplier;
+            std::uint32_t Repeat = sPlayerbotAIConfig.RepeatDelay;
+            std::uint32_t Iterations = sPlayerbotAIConfig.IterationsPerTick;
+            float Heal = sPlayerbotAIConfig.HealDistance, Sight = sPlayerbotAIConfig.SightDistance;
+            float Spell = sPlayerbotAIConfig.SpellDistance;
+            std::uint32_t Critical = sPlayerbotAIConfig.CriticalHealth, Low = sPlayerbotAIConfig.LowHealth;
+            std::uint32_t Medium = sPlayerbotAIConfig.MediumHealth, Almost = sPlayerbotAIConfig.AlmostFullHealth;
+            ~ConfigRestore()
+            {
+                sPlayerbotAIConfig.Enabled = Enabled;
+                sPlayerbotAIConfig.LogInGroupOnly = LogGroup;
+                sPlayerbotAIConfig.RandomChangeMultiplier = RandomMultiplier;
+                sPlayerbotAIConfig.RepeatDelay = Repeat;
+                sPlayerbotAIConfig.IterationsPerTick = Iterations;
+                sPlayerbotAIConfig.HealDistance = Heal;
+                sPlayerbotAIConfig.SightDistance = Sight;
+                sPlayerbotAIConfig.SpellDistance = Spell;
+                sPlayerbotAIConfig.CriticalHealth = Critical;
+                sPlayerbotAIConfig.LowHealth = Low;
+                sPlayerbotAIConfig.MediumHealth = Medium;
+                sPlayerbotAIConfig.AlmostFullHealth = Almost;
+            }
+        } restore;
+        // The isolated fixture does not load module config. These are its original production defaults.
+        sPlayerbotAIConfig.Enabled = true;
+        sPlayerbotAIConfig.LogInGroupOnly = false;
+        sPlayerbotAIConfig.RandomChangeMultiplier = 1.0f;
+        sPlayerbotAIConfig.RepeatDelay = 2000;
+        sPlayerbotAIConfig.IterationsPerTick = 10;
+        sPlayerbotAIConfig.HealDistance = 38.5f;
+        sPlayerbotAIConfig.SightDistance = 100.0f;
+        sPlayerbotAIConfig.SpellDistance = 28.5f;
+        sPlayerbotAIConfig.CriticalHealth = 25;
+        sPlayerbotAIConfig.LowHealth = 45;
+        sPlayerbotAIConfig.MediumHealth = 65;
+        sPlayerbotAIConfig.AlmostFullHealth = 85;
+        if (!sMovementGeneratorRegistry->HasItem(IDLE_MOTION_TYPE))
+            std::make_unique<IdleMovementFactory>().release()->RegisterSelf();
+        _partyGroup = std::make_unique<NativeClassFixtureGroup>(_equippedPlayers);
+        for (std::size_t index = 0; index < _equippedPlayers.size(); ++index)
+        {
+            auto* player = _equippedPlayers[index];
+            player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            player->SetObjectScale(1.0f);
+            // InitStatsForLevel and actual gear/talents established the native casting factor.
+            // Preserve haste instead of replacing that derived value in the gameplay scene.
+            ASSERT_TRUE(std::isfinite(player->GetFloatValue(UNIT_MOD_CAST_SPEED)));
+            ASSERT_GT(player->GetFloatValue(UNIT_MOD_CAST_SPEED), 0.0f);
+            player->SetHealth(player->GetMaxHealth());
+            player->SetPower(POWER_MANA, player->GetMaxPower(POWER_MANA));
+            player->Relocate(static_cast<float>(index), 0.0f, 0.0f, 0.0f);
+            player->GetMapRef().link(GetTestMap(), player);
+            ObjectAccessor::AddObject<Player>(player);
+            player->SetGroup(_partyGroup.get(), 0);
+            // Normal native login initializes motion before Unit updates; ForceInitValues does not.
+            player->GetMotionMaster()->Initialize();
+            sPlayerbotsMgr.AddPlayerbotData(player, true);
+            _partyAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(player));
+            ASSERT_TRUE(_partyAis.back());
+        }
+        auto* tank = _equippedPlayers[0];
+        auto* healer = _equippedPlayers[1];
+        auto* ai = _partyAis[1].get();
+        ASSERT_EQ(tank->getClass(), CLASS_WARRIOR);
+        ASSERT_EQ(healer->getClass(), CLASS_PRIEST);
+        bool const human = std::string_view(std::getenv("PLAYERBOTS_NATIVE_CLASS_HEALING")) == "human";
+        if (human)
+        {
+            // A real client participant has no bot AI or automatic input owner.
+            _partyAis[0].reset();
+            tank->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+            ASSERT_FALSE(sPlayerbotsMgr.GetLifecycleAI(tank));
+        }
+        // A supplied initial injury, not artificial maximum health or simulated boss damage.
+        tank->SetHealth(tank->GetMaxHealth() / 5);
+        auto health = tank->GetHealth();
+        auto mana = healer->GetPower(POWER_MANA);
+        EXPECT_EQ(ai->GetAiObjectContext()->GetValue<Unit*>("party member to heal")->Get(), tank);
+        ai->ChangeEngine(BOT_STATE_COMBAT);
+        auto* action = ai->GetAiObjectContext()->GetAction("flash heal on party");
+        ASSERT_TRUE(action);
+        ASSERT_EQ(action->GetTarget(), tank);
+        ASSERT_TRUE(action->isUseful());
+        ASSERT_TRUE(action->isPossible());
+        ASSERT_EQ(ai->GetCurrentEngine()->ExecuteAction("flash heal on party"), ACTION_RESULT_OK);
+        auto* cast = healer->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        ASSERT_TRUE(cast);
+        EXPECT_EQ(sSpellMgr->GetFirstSpellInChain(cast->GetSpellInfo()->Id), 2061u);
+        for (std::size_t tick = 0; tick < 160; ++tick)
+            for (auto* player : _equippedPlayers)
+                player->Unit::Update(25);
+        EXPECT_GT(tank->GetHealth(), health);
+        EXPECT_LT(healer->GetPower(POWER_MANA), mana);
+        RecordProperty("healing_target_human", human ? "true" : "false");
+        RecordProperty("flash_heal_effective", std::to_string(tank->GetHealth() - health));
+        RecordProperty("flash_heal_mana", std::to_string(mana - healer->GetPower(POWER_MANA)));
+        // Supply a native hostile combat reference, so the default combat engine does not
+        // correctly return to its non-combat engine. This opponent supplies no damage/AI fight.
+        auto* enemy = CreateTestCreature(961101, 1, TEST_FACTION_HOSTILE_TO_ALL);
+        enemy->SetEntry(1);
+        enemy->Relocate(50.0f, 0.0f, 0.0f, 0.0f);
+        ASSERT_TRUE(healer->GetCombatManager().SetInCombatWith(enemy));
+        ASSERT_TRUE(tank->GetCombatManager().SetInCombatWith(enemy));
+        ASSERT_TRUE(healer->IsInCombat());
+        // Advance the actual native cooldown clock; do not erase or spoof the cast's GCD.
+        std::this_thread::sleep_for(std::chrono::milliseconds(1600));
+        GameTime::UpdateGameTimers();
+        ai->ChangeEngine(BOT_STATE_NON_COMBAT);
+        // The actual AI dispatcher must select healing combat without an enemy target.
+        // The minimal pass isolates that transition; the next normal Engine pass selects the heal.
+        ai->DoNextAction(true);
+        ASSERT_EQ(ai->GetState(), BOT_STATE_COMBAT);
+        ASSERT_FALSE(ai->GetAiObjectContext()->GetValue<Unit*>("current target")->Get());
+        ASSERT_TRUE(ai->GetCurrentEngine()->DoNextAction(nullptr)) << ai->GetCurrentEngine()->GetLastAction();
+        RecordProperty("autonomous_healer_action", ai->GetCurrentEngine()->GetLastAction());
+        // Let the selected native spell's queued event execute before inspecting its aura.
+        for (auto* player : _equippedPlayers)
+            player->Unit::Update(25);
+        auto shield = ai->GetAiObjectContext()->GetValue<std::uint32_t>("spell id", "power word: shield")->Get();
+        ASSERT_NE(shield, 0u);
+        EXPECT_TRUE(tank->HasAura(shield, healer->GetGUID()));
+        EXPECT_EQ(tank->GetMaxHealth(), 23751u);
+        EXPECT_EQ(healer->GetMaxPower(POWER_MANA), 17353u);
+    }
+
+    std::unique_ptr<NativeClassFixtureGroup> _partyGroup;
+    std::vector<std::unique_ptr<PlayerbotAI>> _partyAis;
     std::vector<TestPlayer*> _equippedPlayers;
     std::uint32_t _equippedBuilds = 0;
     static inline bool _ready = false;
@@ -319,6 +516,12 @@ TEST_F(PveNativeClassGameplayTest, NativeConfiguredPveTalentsUseActualLevel80Poi
         player->SetLevel(80);
         player->SetSpecsCount(1);
         player->SetActiveSpec(0);
+        if (std::getenv("PLAYERBOTS_NATIVE_CLASS_HEALING"))
+        {
+            auto const* nativeClass = sChrClassesStore.LookupEntry(cls);
+            ASSERT_TRUE(nativeClass);
+            player->setPowerType(static_cast<Powers>(nativeClass->powerType));
+        }
         player->InitStatsForLevel();
         player->SetCanModifyStats(true);
         ASSERT_TRUE(player->UpdateAllStats());
@@ -380,4 +583,6 @@ TEST_F(PveNativeClassGameplayTest, NativeConfiguredPveTalentsUseActualLevel80Poi
     EXPECT_GE(builds, 30u);
     if (std::getenv("PLAYERBOTS_NATIVE_CLASS_GEAR"))
         EXPECT_EQ(_equippedBuilds, 5u);
+    if (std::getenv("PLAYERBOTS_NATIVE_CLASS_HEALING"))
+        ASSERT_NO_FATAL_FAILURE(CheckActualPartyHealing());
 }

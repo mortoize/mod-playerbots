@@ -12,8 +12,10 @@
 
 #include "AiObjectContext.h"
 #include "BotActivityRuntime.h"
+#include "ChooseTargetActions.h"
 #include "DBCStores.h"
 #include "Engine.h"
+#include "GenericTriggers.h"
 #include "Group.h"
 #include "InstanceScript.h"
 #include "LFG.h"
@@ -36,6 +38,7 @@
 #include "SpellMgr.h"
 #include "SupportCapability.h"
 #include "SupportExecutionPolicy.h"
+#include "TargetlessHealing.h"
 
 // The core fixture imports testing::Action and testing::Optional. Keep it after the module declarations.
 #include "PlayerbotOwnedFixture.h"
@@ -1341,4 +1344,95 @@ TEST_F(PveReadinessRuntimeTest, SupportFormHonorsAffectedNativeIgnoreAurasWithou
     EXPECT_EQ(ObserveSupportForm(*player, *info), false);  // Stealth still required without an affected bypass.
     info->Attributes &= ~SPELL_ATTR0_ONLY_STEALTHED;
     EXPECT_EQ(ObserveSupportForm(*player, *info), true);
+}
+
+TEST_F(PveReadinessRuntimeTest, TargetlessCombatHealerKeepsHealingAfterDroppingAnInvalidEnemy)
+{
+    auto* player = CreateTestPlayer();
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+    player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+    auto ai = CreateAi(player);
+    ai->ClearStrategies(BOT_STATE_COMBAT);
+    ai->ChangeStrategy("+heal,+dps assist", BOT_STATE_COMBAT);
+    auto* enemy = CreateTestCreature(962001, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    ASSERT_TRUE(player->GetCombatManager().SetInCombatWith(enemy));
+    ai->ChangeEngine(BOT_STATE_COMBAT);
+    InvalidTargetTrigger invalid(ai.get());
+    DropTargetAction drop(ai.get());
+    EXPECT_FALSE(invalid.IsActive());
+    // A real invalid selection is still removed; its absence must not keep dropping the healer.
+    auto* friendly = CreateTestPlayer(962002);
+    friendly->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+    ObjectAccessor::AddObject<Player>(friendly);
+    ai->GetAiObjectContext()->GetValue<Unit*>("current target")->Set(friendly);
+    ASSERT_EQ(ai->GetAiObjectContext()->GetValue<Unit*>("current target")->Get(), friendly);
+    EXPECT_TRUE(invalid.IsActive());
+    ASSERT_TRUE(drop.Execute(Event()));
+    EXPECT_EQ(ai->GetState(), BOT_STATE_COMBAT);
+    EXPECT_FALSE(ai->GetAiObjectContext()->GetValue<Unit*>("current target")->Get());
+    EXPECT_FALSE(invalid.IsActive());
+    enemy->GetCombatManager().EndAllCombat();
+    ASSERT_FALSE(player->IsInCombat());
+    EXPECT_TRUE(invalid.IsActive());
+    ASSERT_TRUE(drop.Execute(Event()));
+    EXPECT_EQ(ai->GetState(), BOT_STATE_NON_COMBAT);
+}
+
+TEST_F(PveReadinessRuntimeTest, TargetlessHealingDoesNotKeepDamageOrConflictingTankRolesInCombat)
+{
+    auto* player = CreateTestPlayer();
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+    player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+    auto ai = CreateAi(player);
+    auto* enemy = CreateTestCreature(962003, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    ASSERT_TRUE(player->GetCombatManager().SetInCombatWith(enemy));
+    for (auto const* strategy : {"+dps assist", "+heal,+tank assist", "+tank assist"})
+    {
+        SCOPED_TRACE(strategy);
+        ai->ClearStrategies(BOT_STATE_COMBAT);
+        ai->ChangeStrategy(strategy, BOT_STATE_COMBAT);
+        ai->ChangeEngine(BOT_STATE_COMBAT);
+        InvalidTargetTrigger invalid(ai.get());
+        EXPECT_TRUE(invalid.IsActive());
+        DropTargetAction drop(ai.get());
+        ASSERT_TRUE(drop.Execute(Event()));
+        EXPECT_EQ(ai->GetState(), BOT_STATE_NON_COMBAT);
+    }
+    enemy->GetCombatManager().EndAllCombat();
+}
+
+TEST_F(PveReadinessRuntimeTest, TargetlessHealingRandomTriggersRejectUnsafeScaling)
+{
+    struct Restore
+    {
+        float Multiplier = sPlayerbotAIConfig.RandomChangeMultiplier;
+        std::uint32_t Repeat = sPlayerbotAIConfig.RepeatDelay;
+        ~Restore()
+        {
+            sPlayerbotAIConfig.RandomChangeMultiplier = Multiplier;
+            sPlayerbotAIConfig.RepeatDelay = Repeat;
+        }
+    } restore;
+    auto* player = CreateTestPlayer();
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+    auto ai = CreateAi(player);
+    sPlayerbotAIConfig.RepeatDelay = 0;
+    RandomTrigger random(ai.get(), "pve random scaling", std::numeric_limits<std::int32_t>::max());
+    for (auto multiplier :
+         {0.0f, -1.0f, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+          std::numeric_limits<float>::denorm_min(), std::numeric_limits<float>::min(), 0.5f})
+    {
+        SCOPED_TRACE(multiplier);
+        sPlayerbotAIConfig.RandomChangeMultiplier = multiplier;
+        EXPECT_FALSE(random.IsActive());
+    }
+    // The integer maximum is representable in double, while the old float conversion overflowed.
+    sPlayerbotAIConfig.RandomChangeMultiplier = 1.0f;
+    (void)random.IsActive();
+    RandomTrigger certain(ai.get(), "pve certain random", 1);
+    EXPECT_TRUE(certain.IsActive());
+    sPlayerbotAIConfig.RandomChangeMultiplier = 2.0f;
+    EXPECT_TRUE(certain.IsActive());
+    sPlayerbotAIConfig.RandomChangeMultiplier = std::numeric_limits<float>::max();
+    EXPECT_TRUE(certain.IsActive());
 }

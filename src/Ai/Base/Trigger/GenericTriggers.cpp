@@ -5,6 +5,11 @@
  */
 
 #include "GenericTriggers.h"
+
+#include <cmath>
+#include <limits>
+#include <string>
+
 #include "Corpse.h"
 #include "CreatureAI.h"
 #include "GenericBuffUtils.h"
@@ -18,10 +23,10 @@
 #include "PositionValue.h"
 #include "SharedDefines.h"
 #include "TargetValue.h"
+#include "TargetlessHealing.h"
 #include "TemporarySummon.h"
 #include "ThreatManager.h"
 #include "Timer.h"
-#include <string>
 
 bool LowManaTrigger::IsActive()
 {
@@ -159,7 +164,14 @@ bool NoAttackersTrigger::IsActive()
     return !AI_VALUE(Unit*, "current target") && AI_VALUE(uint8, "my attacker count") > 0;
 }
 
-bool InvalidTargetTrigger::IsActive() { return AI_VALUE2(bool, "invalid target", "current target"); }
+bool InvalidTargetTrigger::IsActive()
+{
+    // Drop an actual invalid enemy once, but do not repeatedly leave combat because a healer
+    // has no offensive target while it is still participating in native combat.
+    if (!AI_VALUE(Unit*, "current target") && PlayerbotCombat::CanHealWithoutAttackTarget(*botAI))
+        return false;
+    return AI_VALUE2(bool, "invalid target", "current target");
+}
 
 bool NoTargetTrigger::IsActive() { return !AI_VALUE(Unit*, "current target"); }
 
@@ -275,10 +287,15 @@ bool RandomTrigger::IsActive()
         return false;
 
     lastCheck = getMSTime();
-    int32 k = (int32)(probability / sPlayerbotAIConfig.RandomChangeMultiplier);
-    if (k < 1)
-        k = 1;
-
+    auto const multiplier = sPlayerbotAIConfig.RandomChangeMultiplier;
+    if (!std::isfinite(multiplier) || multiplier <= 0.0f)
+        return false;
+    // Keep the existing truncation/minimum-one policy for representable scales. Calculate
+    // in double: converting int32 max to float already rounds it above the integer limit.
+    double const scaled = static_cast<double>(probability) / static_cast<double>(multiplier);
+    if (!std::isfinite(scaled) || scaled > std::numeric_limits<int32>::max())
+        return false;
+    int32 const k = scaled < 1.0 ? 1 : static_cast<int32>(scaled);
     return (rand() % k) == 0;
 }
 

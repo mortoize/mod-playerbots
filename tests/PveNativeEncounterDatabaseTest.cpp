@@ -320,6 +320,7 @@ public:
     static inline std::uint64_t Incarnation = 0;
     static inline std::vector<std::string> TideCasts;
     static inline std::vector<std::pair<ObjectGuid, std::uint8_t>> SmashTargets;
+    static inline std::vector<std::pair<ObjectGuid, SpellMissInfo>> SmashMisses;
 
     bool CanPrepare(Spell* spell, SpellCastTargets const*, AuraEffect const* source) override
     {
@@ -338,7 +339,10 @@ public:
         if (id == 42669 || id == 59706 || id == 42723 || id == 59709)
             for (auto const& target : *spell->GetUniqueTargetInfo())
                 if (SmashTargets.size() < 32)
+                {
                     SmashTargets.emplace_back(target.targetGUID, target.effectMask);
+                    SmashMisses.emplace_back(target.targetGUID, target.missCondition);
+                }
         Forward(spell, EnemyCastLifecycle::Executed);
     }
     void OnSpellCastCancel(Spell* spell, Unit*, SpellInfo const*, bool) override
@@ -566,6 +570,7 @@ protected:
         ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_MAX_PLAYER_LEVEL)).WillByDefault(::testing::Return(80));
         NativeEncounterCastHook::TideCasts.clear();
         NativeEncounterCastHook::SmashTargets.clear();
+        NativeEncounterCastHook::SmashMisses.clear();
         NativeAdmissionHook::Allowed = true;
         NativeAdmissionHook::Calls = 0;
         NativeAdmissionHook::OnEnter = {};
@@ -588,6 +593,7 @@ protected:
         ASSERT_FALSE(_map);
         NativeEncounterCastHook::TideCasts.clear();
         NativeEncounterCastHook::SmashTargets.clear();
+        NativeEncounterCastHook::SmashMisses.clear();
         _base = std::make_unique<Map>(631, 0, REGULAR_DIFFICULTY, nullptr);
         _map = std::make_unique<NativeSupportInstanceMap>(631, 960080 + difficulty, difficulty, _base.get());
         _map->CreateInstanceScript(false, {}, 0);
@@ -1453,6 +1459,81 @@ protected:
                             mask |= effects;
                     return mask;
                 };
+                auto missFor = [](ObjectGuid guid) -> std::optional<SpellMissInfo>
+                {
+                    for (auto const& [target, miss] : NativeEncounterCastHook::SmashMisses)
+                        if (target == guid)
+                            return miss;
+                    return std::nullopt;
+                };
+                // Native target selection does not imply a landed hit. Preserve the actual roll
+                // and every geometry/damage assertion. A landed control is required within a
+                // bounded series of real casts, without resetting health, cooldowns or hit results.
+                std::size_t controlMisses = 0, dodgerMisses = 0;
+                bool landedControl = false;
+                for (std::size_t attempt = 0; attempt < 64; ++attempt)
+                {
+                    EXPECT_EQ(maskFor(_player->GetGUID()) & (1u << EFFECT_0), 0u);
+                    EXPECT_NE(maskFor(frontal->GetGUID()) & (1u << EFFECT_0), 0u);
+                    auto controlMiss = missFor(frontal->GetGUID());
+                    ASSERT_TRUE(controlMiss);
+                    bool const controlHit = *controlMiss == SPELL_MISS_NONE;
+                    if (controlHit)
+                        EXPECT_LT(frontal->GetHealth(), frontalHealth) << "native control hit";
+                    else
+                    {
+                        ++controlMisses;
+                        EXPECT_EQ(frontal->GetHealth(), frontalHealth)
+                            << "native control miss=" << static_cast<unsigned>(*controlMiss);
+                    }
+                    bool dodgerHit = true;
+                    if (spell == SPELL_DARK_SMASH_N)
+                    {
+                        EXPECT_NE(maskFor(_player->GetGUID()) & (1u << EFFECT_2), 0u);
+                        auto dodgerMiss = missFor(_player->GetGUID());
+                        ASSERT_TRUE(dodgerMiss);
+                        dodgerHit = *dodgerMiss == SPELL_MISS_NONE;
+                        if (dodgerHit)
+                            EXPECT_LT(_player->GetHealth(), dodgerHealth) << "native area hit";
+                        else
+                        {
+                            ++dodgerMisses;
+                            EXPECT_EQ(_player->GetHealth(), dodgerHealth)
+                                << "native area miss=" << static_cast<unsigned>(*dodgerMiss);
+                        }
+                    }
+                    else
+                        EXPECT_EQ(_player->GetHealth(), dodgerHealth);
+                    ASSERT_FALSE(HasFailure());  // Never retry a geometry or landed-damage failure.
+                    if (controlHit && dodgerHit)
+                    {
+                        landedControl = true;
+                        RecordProperty("smash_control_attempts_" + std::to_string(expected),
+                                       std::to_string(attempt + 1));
+                        break;
+                    }
+                    if (attempt + 1 == 64)
+                        break;
+                    ASSERT_TRUE(_player->IsAlive());
+                    ASSERT_TRUE(frontal->IsAlive());
+                    dodgerHealth = _player->GetHealth();
+                    frontalHealth = frontal->GetHealth();
+                    NativeEncounterCastHook::SmashTargets.clear();
+                    NativeEncounterCastHook::SmashMisses.clear();
+                    ingvar->CastSpell(static_cast<Unit*>(nullptr), spell, false);
+                    ASSERT_TRUE(ingvar->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+                    for (std::size_t tick = 0; tick < 200 && ingvar->GetCurrentSpell(CURRENT_GENERIC_SPELL); ++tick)
+                    {
+                        ingvar->m_Events.Update(25);
+                        NativeSupportSpellTick::Update(*ingvar, 25);
+                        _player->Unit::Update(25);
+                        frontal->Unit::Update(25);
+                    }
+                    ASSERT_FALSE(ingvar->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+                }
+                ASSERT_TRUE(landedControl) << "No native landed frontal/area control within64 casts";
+                RecordProperty("smash_control_misses_" + std::to_string(expected), std::to_string(controlMisses));
+                RecordProperty("smash_area_misses_" + std::to_string(expected), std::to_string(dodgerMisses));
                 // Original Dark Smash has an unavoidable caster-area damage/knockdown component
                 // in addition to its frontal cone. Assert the native selected effects separately.
                 EXPECT_EQ(maskFor(_player->GetGUID()) & (1u << EFFECT_0), 0u);

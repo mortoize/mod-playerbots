@@ -5,6 +5,62 @@
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/scripts/Spells/spell_priest.cpp",
+        "data/sql/base/db_world/spell_script_names.sql",
+        "src/server/game/Movement/MovementGenerator.h",
+        "src/server/game/Combat/CombatManager.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Object/Object.cpp"
+      ],
+      "symbols": [
+        "AddSC_priest_spell_scripts",
+        "IdleMovementFactory",
+        "CombatManager::SetInCombatWith",
+        "TargetInfo::missCondition",
+        "WorldObject::SpellHitResult"
+      ],
+      "kind": "Original native priest scripts, combat references and login-motion validation inputs",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "tests/PveNativeClassGameplayTest.cpp"
+      ],
+      "behavior": "The original native class scene covers all33 actual configured talent/trainer/default-AI builds and five original equipped actors. An initial supplied injury is healed by the existing FlashHeal-on-party action through native spell casting, native coefficients/procs/scripts, actual health gain and mana expenditure. With a supplied native hostile combat reference, the actual AI dispatcher promotes the targetless healer and its unmodified default Engine chooses and applies a native caster-owned PowerWordShield. The human variant removes the tank AI entirely and uses a HumanClient session; no human input is automated. Separate runtime regressions exercise actual invalid target cleanup, continued healing, native combat end, DPS/tank/conflicting roles and random-trigger numeric boundaries. Native bot/human cases, human selected14unit ASan/UBSan/LSan, separate4unit role/random sanitizers,5unit physical UK sanitizers, base541, support66 and actual RDF16 all match current full CPP/SQL source. Full native DBC and sparse runtime suites run in separate processes, preserving their initialization contracts. The original unconfigured fixture exposed RandomTrigger infinity-to-int UB; production defaults are multiplier1 and RepeatDelay2000. Product scaling now rejects nonpositive/nonfinite multipliers or unrepresentable probability ranges and preserves representable truncation/minimum-one behavior. The gameplay fixture supplies those real defaults and preserves derived native haste. A prior unobserved one-cast UK control failed to lose health; its exact old miss result was not recorded. The fixture now records native TargetInfo miss conditions, keeps every geometry and landed-damage assertion and requires an actual landed frontal/area witness within64 unforced native casts, without health/cooldown/hit-result resets. No skips/suppressions/core patches.",
+      "reuse": "Existing public native APIs and original scripts/data; controlled fixture only, no core code copied or modified.",
+      "validation_limits": "Whole accepted feature remains unfinished, all25profilesDeclared/autonomyoff. This proves one existing FlashHeal action and one autonomous shield decision with controlled equipped actors, initial resources/injury/combat context and normal module defaults. It does not prove complete UpdateAI scheduling/headless activity cadence, an actual enemy AI fight, sustained healing, tank survival, damage rotations, full support53/utilities13, route/pull/boss clears, all16dungeon9raid gameplay or performance acceptance. Fourteen class, four runtime and five UK selected units plus cleanup are instrumented in separate variants; native core/DBC/priest spell scripts remain uninstrumented. The UK physical fixture still supplies artificial health for geometry comparison, not role-capacity proof. Counts and selected units overlap. Native private runners still need repository portability before final delivery. No PR/base merge/release/deployment/live SQL."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "85cdce15c61020d2f6f624d0a2acf4ade537a24c",
+      "paths": [
+        "src/Ai/Base/Trigger/GenericTriggers.cpp",
+        "src/Ai/Base/Actions/ChooseTargetActions.cpp",
+        "src/Ai/Base/Actions/BotStateActions.cpp",
+        "src/Bot/PlayerbotAI.cpp"
+      ],
+      "symbols": [
+        "InvalidTargetTrigger::IsActive",
+        "DropTargetAction::Execute",
+        "WakeOnCombatStartAction::Execute",
+        "PlayerbotAI::DoNextAction",
+        "RandomTrigger::IsActive"
+      ],
+      "kind": "Native reproduced healer combat-state defect and original general AI correction",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Ai/Base/Actions/ChooseTargetActions.cpp",
+        "src/Ai/Base/TargetlessHealing.h",
+        "src/Ai/Base/Trigger/GenericTriggers.cpp",
+        "src/Bot/PlayerbotAI.cpp"
+      ],
+      "behavior": "A native combat healer with no offensive target previously hit invalid-target/drop-target at relevance99 and switched to non-combat before healing priorities. The native AI dispatcher now enters combat healing for an alive native-combat participant with a healing combat strategy and no conflicting tank role. The shared targetless-healing rule suppresses only the repeated null-enemy trigger; an actual invalid enemy is still cleared and attack is stopped, while combat healing continues. Native combat end restores the normal drop/non-combat path. Damage/tank/conflicting roles retain their old target behavior. This is general class AI engine behavior for bot-only and mixed groups, not a profile activation or role-capacity grant.",
+      "reuse": "Existing module engine flow was inspected and exercised; new common role/native-combat guard and correction, no donor implementation copied.",
+      "validation_limits": "Whole accepted feature remains unfinished, all25profilesDeclared/autonomyoff. This proves one existing FlashHeal action and one autonomous shield decision with controlled equipped actors, initial resources/injury/combat context and normal module defaults. It does not prove complete UpdateAI scheduling/headless activity cadence, an actual enemy AI fight, sustained healing, tank survival, damage rotations, full support53/utilities13, route/pull/boss clears, all16dungeon9raid gameplay or performance acceptance. Fourteen class, four runtime and five UK selected units plus cleanup are instrumented in separate variants; native core/DBC/priest spell scripts remain uninstrumented. The UK physical fixture still supplies artificial health for geometry comparison, not role-capacity proof. Counts and selected units overlap. Native private runners still need repository portability before final delivery. No PR/base merge/release/deployment/live SQL."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/game/DataStores/DBCStores.cpp",
         "src/server/game/Entities/Player/Player.cpp",
         "src/server/game/Spells/SpellInfoCorrections.cpp",
