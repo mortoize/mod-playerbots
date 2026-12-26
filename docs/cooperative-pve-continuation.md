@@ -12,34 +12,30 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
-The current source passes517 paired native cases,145 focused ASan/UBSan/LeakSanitizer cases
-(sixteen module/test units plus cleanup),16 actual native RDF cases and their29-unit sanitizer run,
-and59 repository cases (nine units), plus45 actual native support cases and their26-unit sanitizer
-run. The current model has1669CPP and93SQL files. Fresh native/support proofs match
-the full CPP manifest. The earlier focused/RDF/repository sanitizer proofs match every production
-source and selected test; their sole excluded difference is uncompiled native UK fixture registration.
-This scoped reuse is recorded explicitly; it is not claimed as a fresh full-manifest run.
-Core archives remain uninstrumented; no selected skips or sanitizer suppressions are used.
+The current source passes517 paired native cases,16 actual native RDF cases and46 actual native
+support/encounter cases. Its two actual UK geometry/AI cases also pass with ASan/UBSan/LeakSanitizer
+on five module/test units plus cleanup. All five fresh full1671CPP manifests match. These UK
+cases are also included in the46 cases; counts are not added as unique tests. Core archives remain
+uninstrumented, no selected skips or sanitizer suppressions. Prior checkpoint sanitizer145/16/45
+and repository59 receipts remain historical evidence with explicit scope, not fresh full manifests.
 
-The committed-stage owner-map report now includes explicit UK encounter goals and exact loaded
-native anchors. Keleseth, the two distinct Dalronn/Skarvald spawns, and Ingvar use pinned native
-symbols and original spawn identities. Unknown later required state cannot be hidden by an earlier
-pending boss. Ingvar resurrection remains pending; forge masks are not encounter completion.
-The native resolver copies current GUID/position/phase/life/targetability and timestamps; no native
-pointers cross ticks. Missing/unloaded or duplicate native spawns yield no usable anchor set.
-Reports reject wrong source identities, partial pairs, repeated GUIDs, wrong phase, invalid positions
-and stale/future stamps. A known pending goal may have no loaded anchors and grants no action.
-The model is split from the map runtime so repository-only tests retain their native SQL boundary.
+The module observes a full native ground path using actual read-only UK maps, vmaps and mmaps.
+It rejects missing geometry, shortcuts/incomplete/short/far-from-poly paths, invalid floor/endpoints,
+nonfinite coordinates and unsupported vehicle/transport/air/swim contexts. Work is bounded80m and
+32points. Native normalized-segment climb and LOS checks retain collision/height constraints. The
+first real short-flat-route case failed under the native smoother remaining-steer-leg slope check;
+source review showed the mesh-height offset before that check. The module now checks actual path
+segments with the native climb API. The positive case passes for human and headless filters, rejects
+wrong floor/NaN/far/ignore-path/native-disable requests, and proves no motion was emitted.
 
-The actual native UK fixture loads the original instance and Keleseth BossAI. Boss state remains
-unknown until native BossAI Reset initializes it. Original SQL/DBC templates/models create the
-native actors using supplied original spawn identity/position inputs. Tests cover actual missing
-and duplicate actors, current relocation and phase. This proves native observation, not full spawn
-DB import, patrol execution, combat, route safety or boss clear. Existing staged real consumable,
-control/witness, durable RDF and support behavior remains covered by the current-source checks.
-Next work is actual native path/approach and bounded route/task execution.
+The inverted Ingvar behind trigger is fixed for ordinary mixed/bot combat too. It resolves only the
+original registered native threatened spawn in the current instance/phase, requires the current
+melee target, evaluates live front/back geometry and excludes tanks. Native tests verify front/back,
+changed boss name, unrelated target, role change, ranged distance, phase mismatch and duplicate spawn.
+These are geometry and a specific existing AI fix, not a full UK route/tactics or boss-clear claim.
+The prior committed-stage readiness/consumable/control/RDF/support work remains documented below.
 
-All25profiles remain Declared and autonomous organization remains disabled. This is partial UK encounter-goal/native-anchor observation, not a complete trash/event/route/approach/pull adapter or boss clear. Full gear/talent/capacity checks, safe muster and action directives, individual RDF filler/scheduler, progress-aware completed-run reuse, complete utility handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. Core archives remain uninstrumented; no sanitizer suppressions.
+Whole feature incomplete; all25profiles Declared and autonomyoff. Ground path is only geometry, not a safe route volume/hazard/hostile/CC predicate, approach directive, movement/pull permission or boss clear. Only the inverted Ingvar melee behind trigger is corrected here; remaining UK targeting/roar/tomb/paired kill/smash/axe tactics and16dungeon/9raid complete execution remain unfinished. Gear/capacity, individual filler/scheduler/progress-aware reuse, utility, recovery and gameplay/performance acceptance remain unfinished. Core archives uninstrumented, no sanitizer suppressions.
 No PR/base merge/release/deployment/live SQL.
 
 Native role replies now require their own exact beginning nonce and own revision, actor/session/AI,

@@ -5,8 +5,38 @@
  */
 
 #include "UKTriggers.h"
+
 #include "Playerbots.h"
+#include "PveDungeonGoals.h"
 #include "ThreatHelpers.h"
+
+Unit* FindUtgardeKeepThreatTarget(Player* bot, uint32 entry)
+{
+    auto* map = bot ? bot->FindMap() : nullptr;
+    if (!map || map->GetId() != 574 || !map->GetInstanceId() || !bot->IsInWorld() || !bot->IsAlive() ||
+        bot->IsBeingTeleported() || !bot->GetGroup())
+        return nullptr;
+    for (auto const& goal : PlayerbotPve::FindPveDungeonEncounterGoals(574, 1))
+        if (std::any_of(goal.Anchors.begin(), goal.Anchors.end(),
+                        [entry](auto const& anchor) { return anchor.Entry == entry; }))
+        {
+            auto anchors = PlayerbotPve::ObservePveDungeonGoalAnchors(*map, 1, goal.Id, bot->GetPhaseMask());
+            if (!anchors)
+                return nullptr;
+            for (auto const& anchor : *anchors)
+                if (anchor.Source.Entry == entry && anchor.Alive && anchor.Targetable)
+                {
+                    ObjectGuid guid(anchor.Guid);
+                    auto const& threatened = bot->GetThreatMgr().GetThreatenedByMeList();
+                    auto found = threatened.find(guid);
+                    auto* creature = map->GetCreature(guid);
+                    return found != threatened.end() && creature && found->second->GetOwner() == creature ? creature
+                                                                                                          : nullptr;
+                }
+            return nullptr;
+        }
+    return nullptr;
+}
 
 bool KelesethFrostTombTrigger::IsActive()
 {
@@ -65,7 +95,9 @@ bool IngvarSmashTankReturnTrigger::IsActive()
 
 bool NotBehindIngvarTrigger::IsActive()
 {
-    if (!FindThreatTarget(bot, "ingvar the plunderer") || PlayerbotAI::IsTank(bot)) { return false; }
-
-    return AI_VALUE2(bool, "behind", "current target");
+    auto* boss = FindUtgardeKeepThreatTarget(bot, 23954);
+    // SetBehindTargetAction operates on the current melee target. Never move a ranged/healing bot
+    // towards an unrelated target merely because Ingvar appears somewhere on its threat list.
+    return boss && !PlayerbotAI::IsTank(bot) && AI_VALUE(Unit*, "current target") == boss &&
+           bot->IsWithinMeleeRange(boss) && boss->HasInArc(static_cast<float>(M_PI), bot);
 }

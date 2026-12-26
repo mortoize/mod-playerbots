@@ -1,116 +1,83 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T14:33:29.620708+00:00",
+  "at": "2026-12-26T14:45:19.720853+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1669,
+  "cpp_files": 1671,
   "results": {
     "native": {
-      "source_snapshot": "source-engine-foundation-20261226T142814649794",
+      "source_snapshot": "source-engine-foundation-20261226T144158866640",
       "tests": {
         "tests": 517,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "27.195s"
+        "time": "26.804s"
       },
-      "binary_sha256": "0f343206e981f73970235cdef523fe5aaa859ed74626611cddf0714812d95528",
+      "binary_sha256": "985617210ec40447032de794d137fd160609c200b10864d8e082096e55344621",
       "full_cpp_manifest_current": true,
-      "scoped_cpp_manifest_current": true,
-      "excluded_uncompiled_test_differences": []
+      "instrumented_files": []
     },
-    "waiting_sanitized": {
-      "source_snapshot": "source-native-run-waiting-sanitized-20261226T142306217223",
+    "native_uk_geometry_ai": {
+      "source_snapshot": "source-native-encounter-debug-20261226T144314186095",
       "tests": {
-        "tests": 145,
+        "tests": 2,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "2.274s"
+        "time": "0.385s"
       },
-      "binary_sha256": "cd8c257c1244731c43c3a6d125174033ed4496e9b304c4398db44fc3286c3486",
-      "full_cpp_manifest_current": false,
-      "scoped_cpp_manifest_current": true,
-      "excluded_uncompiled_test_differences": [
+      "binary_sha256": "985617210ec40447032de794d137fd160609c200b10864d8e082096e55344621",
+      "full_cpp_manifest_current": true,
+      "instrumented_files": []
+    },
+    "native_uk_geometry_ai_sanitized": {
+      "source_snapshot": "source-native-uk-geometry-ai-sanitized-20261226T144314911833",
+      "tests": {
+        "tests": 2,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.454s"
+      },
+      "binary_sha256": "2be24c0d8b65913663eb32047dc76e35fc9db828f1ece9971728c82b6e39c5aa",
+      "full_cpp_manifest_current": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Ai/Dungeon/UK/UKTriggers.cpp",
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ]
     },
     "native_rdf_arrival": {
-      "source_snapshot": "source-native-encounter-debug-20261226T142927123878",
+      "source_snapshot": "source-native-encounter-debug-20261226T144318510086",
       "tests": {
         "tests": 16,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "3.661s"
+        "time": "2.688s"
       },
-      "binary_sha256": "0f343206e981f73970235cdef523fe5aaa859ed74626611cddf0714812d95528",
+      "binary_sha256": "985617210ec40447032de794d137fd160609c200b10864d8e082096e55344621",
       "full_cpp_manifest_current": true,
-      "scoped_cpp_manifest_current": true,
-      "excluded_uncompiled_test_differences": []
-    },
-    "native_rdf_arrival_sanitized": {
-      "source_snapshot": "source-native-lfg-database-sanitized-20261226T142314851753",
-      "tests": {
-        "tests": 16,
-        "failures": 0,
-        "disabled": 0,
-        "errors": 0,
-        "time": "4.744s"
-      },
-      "binary_sha256": "ec4fdb5f863c2ffd7017eb5fe9f1a3b7c0c8827803cb5adaf1dcb9982630c3e3",
-      "full_cpp_manifest_current": false,
-      "scoped_cpp_manifest_current": true,
-      "excluded_uncompiled_test_differences": [
-        "tests/PveNativeEncounterDatabaseTest.cpp"
-      ]
-    },
-    "repository": {
-      "source_snapshot": "source-pve-repository-native-sanitized-20261226T142306319128",
-      "tests": {
-        "tests": 59,
-        "failures": 0,
-        "disabled": 0,
-        "errors": 0,
-        "time": "4.05s"
-      },
-      "binary_sha256": "c793820c5f720cab7b54d134670ff4268b1f4e75e0750d5441a5ae39f16a15c4",
-      "full_cpp_manifest_current": false,
-      "scoped_cpp_manifest_current": true,
-      "excluded_uncompiled_test_differences": [
-        "tests/PveNativeEncounterDatabaseTest.cpp"
-      ]
+      "instrumented_files": []
     },
     "native_support": {
-      "source_snapshot": "source-native-encounter-debug-20261226T142927029714",
+      "source_snapshot": "source-native-encounter-debug-20261226T144314307358",
       "tests": {
-        "tests": 45,
+        "tests": 46,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "57.189s"
+        "time": "57.26s"
       },
-      "binary_sha256": "0f343206e981f73970235cdef523fe5aaa859ed74626611cddf0714812d95528",
+      "binary_sha256": "985617210ec40447032de794d137fd160609c200b10864d8e082096e55344621",
       "full_cpp_manifest_current": true,
-      "scoped_cpp_manifest_current": true,
-      "excluded_uncompiled_test_differences": []
-    },
-    "native_support_sanitized": {
-      "source_snapshot": "source-native-tide-database-sanitized-20261226T142927617640",
-      "tests": {
-        "tests": 45,
-        "failures": 0,
-        "disabled": 0,
-        "errors": 0,
-        "time": "58.433s"
-      },
-      "binary_sha256": "ebecd86ea7b331c31f7d48bc5afd92da3d7df0ea7108cf11022385f4cfa62c1b",
-      "full_cpp_manifest_current": true,
-      "scoped_cpp_manifest_current": true,
-      "excluded_uncompiled_test_differences": []
+      "instrumented_files": []
     }
   },
   "selected_instrumented_module_test_units": 48,
@@ -182,7 +149,8 @@
     "Committed native RDF arrival publishes a bounded value-only world-to-map staged frame, retaining exact run/policy/group/logical-control witnesses, fresh selected-profile actor snapshots and the conservative acknowledged lease deadline. It grants no gameplay action permission.",
     "Native map-owned readiness captures all five actual owned actors, current health/mana/equipment/talents/roles and pairwise phase/distance/LOS cohesion. Short-lived reports survive only source-stable world refreshes. Existing food strategy gains exact staged resource thresholds and uses real consumables during automatic owned runs; configured genuine manual behavior is preserved.",
     "Owned preparation resolves a missing explicit target only when native SpellInfo requires no explicit target and every active effect targets only the caster. Existing positive/effect/phase/source/resource checks remain. An actual native DrinkAction uses original item159/spell430, produces the native aura and consumes exactly one item despite configured food cheat; no regen gain is invented.",
-    "UK encounter goals follow explicit native selector symbols and exact registered spawn identities. The owning map copies current native GUID, position, phase, life/targetability and timestamps only when every required actor is unambiguous. Committed-stage map reports validate bounded complete anchor sets, exact source identities, distinct GUIDs, phase, finite positions and freshness. These facts grant no movement or pull authority."
+    "UK encounter goals follow explicit native selector symbols and exact registered spawn identities. The owning map copies current native GUID, position, phase, life/targetability and timestamps only when every required actor is unambiguous. Committed-stage map reports validate bounded complete anchor sets, exact source identities, distinct GUIDs, phase, finite positions and freshness. These facts grant no movement or pull authority.",
+    "Owner-map ground path uses actual read-only native maps/vmaps/mmaps, full NORMAL native path only, bounded80m/32points, valid floor/endpoint and per-normalized-segment native climb/LOS checks. The native smoother remaining-steer-leg height offset rejected the initial short flat case; the module validates actual normalized segments with the native climb API instead. Ingvar behind trigger now checks the exact registered native threatened boss, current target, live front/back geometry, non-tank role and melee distance, excluding unrelated/ranged targets, phase mismatch and duplicate sources."
   ],
   "verified_activity_origin": "Actual world producer covers formal HumanClient/Unknown/Headless with the same socket construction flag; local place facts are fixture inputs. Native463/selected341/functional24 pass.",
   "functional_instrumented_module_test_units": 19,
@@ -897,7 +865,6 @@
     },
     "limits": "All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. Five-player staged RDF facts are not raid10/25 execution. Full role-specific gear/talent checks, profile safe-muster/gate/performance/CD checks, route and action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. Native spell430 application and item159 consumption are proved; this is not full food/mana-regeneration, boss-clear or utility acceptance. Core archives remain uninstrumented; no sanitizer suppressions."
   },
-  "current_cpp_scope_verified_all_seven_native_uk_goal_results": true,
   "native_uk_goal_observation": {
     "behavior": "UK encounter goals follow explicit native selector symbols and exact registered spawn identities. The owning map copies current native GUID, position, phase, life/targetability and timestamps only when every required actor is unambiguous. Committed-stage map reports validate bounded complete anchor sets, exact source identities, distinct GUIDs, phase, finite positions and freshness. These facts grant no movement or pull authority.",
     "tests": "Five pure goal cases include native order, paired identities, missing later state, Ingvar resurrection and non-encounter forge masks. Two store cases reject wrong/stale/partial/duplicate anchors. Actual native UK instance and Keleseth BossAI initialize their state, original SQL/DBC templates/models create native creatures from supplied original spawn identity/position inputs. Missing actors, current relocation, phase and actual duplicate-spawn ambiguity are checked. No patrol or boss combat/clear claim.",
@@ -1008,5 +975,191 @@
       }
     },
     "limits": "All25profiles remain Declared and autonomous organization remains disabled. This is partial UK encounter-goal/native-anchor observation, not a complete trash/event/route/approach/pull adapter or boss clear. Full gear/talent/capacity checks, safe muster and action directives, individual RDF filler/scheduler, progress-aware completed-run reuse, complete utility handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. Core archives remain uninstrumented; no sanitizer suppressions."
+  },
+  "current_cpp_match_all_five_native_uk_geometry_results": true,
+  "native_uk_ground_geometry_and_melee_fix": {
+    "behavior": "Owner-map ground path uses actual read-only native maps/vmaps/mmaps, full NORMAL native path only, bounded80m/32points, valid floor/endpoint and per-normalized-segment native climb/LOS checks. The native smoother remaining-steer-leg height offset rejected the initial short flat case; the module validates actual normalized segments with the native climb API instead. Ingvar behind trigger now checks the exact registered native threatened boss, current target, live front/back geometry, non-tank role and melee distance, excluding unrelated/ranged targets, phase mismatch and duplicate sources.",
+    "validation": {
+      "native": {
+        "source_snapshot": "source-engine-foundation-20261226T144158866640",
+        "tests": {
+          "tests": 517,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "26.804s"
+        },
+        "binary_sha256": "985617210ec40447032de794d137fd160609c200b10864d8e082096e55344621",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_uk_geometry_ai": {
+        "source_snapshot": "source-native-encounter-debug-20261226T144314186095",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.385s"
+        },
+        "binary_sha256": "985617210ec40447032de794d137fd160609c200b10864d8e082096e55344621",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_uk_geometry_ai_sanitized": {
+        "source_snapshot": "source-native-uk-geometry-ai-sanitized-20261226T144314911833",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.454s"
+        },
+        "binary_sha256": "2be24c0d8b65913663eb32047dc76e35fc9db828f1ece9971728c82b6e39c5aa",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": [
+          "src/Mgr/Pve/PveGroundPath.cpp",
+          "src/Mgr/Pve/PveDungeonGoals.cpp",
+          "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+          "src/Ai/Dungeon/UK/UKTriggers.cpp",
+          "tests/PveNativeEncounterDatabaseTest.cpp"
+        ]
+      },
+      "native_rdf_arrival": {
+        "source_snapshot": "source-native-encounter-debug-20261226T144318510086",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.688s"
+        },
+        "binary_sha256": "985617210ec40447032de794d137fd160609c200b10864d8e082096e55344621",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_support": {
+        "source_snapshot": "source-native-encounter-debug-20261226T144314307358",
+        "tests": {
+          "tests": 46,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "57.26s"
+        },
+        "binary_sha256": "985617210ec40447032de794d137fd160609c200b10864d8e082096e55344621",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      }
+    },
+    "limits": "Whole feature incomplete; all25profiles Declared and autonomyoff. Ground path is only geometry, not a safe route volume/hazard/hostile/CC predicate, approach directive, movement/pull permission or boss clear. Only the inverted Ingvar melee behind trigger is corrected here; remaining UK targeting/roar/tomb/paired kill/smash/axe tactics and16dungeon/9raid complete execution remain unfinished. Gear/capacity, individual filler/scheduler/progress-aware reuse, utility, recovery and gameplay/performance acceptance remain unfinished. Core archives uninstrumented, no sanitizer suppressions.",
+    "prior_checkpoint": "4675e4a03a42dd1f4248090bb80f495fd5bfefae",
+    "prior_checkpoint_results": {
+      "native": {
+        "source_snapshot": "source-engine-foundation-20261226T142814649794",
+        "tests": {
+          "tests": 517,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.195s"
+        },
+        "binary_sha256": "0f343206e981f73970235cdef523fe5aaa859ed74626611cddf0714812d95528",
+        "full_cpp_manifest_current": true,
+        "scoped_cpp_manifest_current": true,
+        "excluded_uncompiled_test_differences": []
+      },
+      "waiting_sanitized": {
+        "source_snapshot": "source-native-run-waiting-sanitized-20261226T142306217223",
+        "tests": {
+          "tests": 145,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.274s"
+        },
+        "binary_sha256": "cd8c257c1244731c43c3a6d125174033ed4496e9b304c4398db44fc3286c3486",
+        "full_cpp_manifest_current": false,
+        "scoped_cpp_manifest_current": true,
+        "excluded_uncompiled_test_differences": [
+          "tests/PveNativeEncounterDatabaseTest.cpp"
+        ]
+      },
+      "native_rdf_arrival": {
+        "source_snapshot": "source-native-encounter-debug-20261226T142927123878",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.661s"
+        },
+        "binary_sha256": "0f343206e981f73970235cdef523fe5aaa859ed74626611cddf0714812d95528",
+        "full_cpp_manifest_current": true,
+        "scoped_cpp_manifest_current": true,
+        "excluded_uncompiled_test_differences": []
+      },
+      "native_rdf_arrival_sanitized": {
+        "source_snapshot": "source-native-lfg-database-sanitized-20261226T142314851753",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "4.744s"
+        },
+        "binary_sha256": "ec4fdb5f863c2ffd7017eb5fe9f1a3b7c0c8827803cb5adaf1dcb9982630c3e3",
+        "full_cpp_manifest_current": false,
+        "scoped_cpp_manifest_current": true,
+        "excluded_uncompiled_test_differences": [
+          "tests/PveNativeEncounterDatabaseTest.cpp"
+        ]
+      },
+      "repository": {
+        "source_snapshot": "source-pve-repository-native-sanitized-20261226T142306319128",
+        "tests": {
+          "tests": 59,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "4.05s"
+        },
+        "binary_sha256": "c793820c5f720cab7b54d134670ff4268b1f4e75e0750d5441a5ae39f16a15c4",
+        "full_cpp_manifest_current": false,
+        "scoped_cpp_manifest_current": true,
+        "excluded_uncompiled_test_differences": [
+          "tests/PveNativeEncounterDatabaseTest.cpp"
+        ]
+      },
+      "native_support": {
+        "source_snapshot": "source-native-encounter-debug-20261226T142927029714",
+        "tests": {
+          "tests": 45,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "57.189s"
+        },
+        "binary_sha256": "0f343206e981f73970235cdef523fe5aaa859ed74626611cddf0714812d95528",
+        "full_cpp_manifest_current": true,
+        "scoped_cpp_manifest_current": true,
+        "excluded_uncompiled_test_differences": []
+      },
+      "native_support_sanitized": {
+        "source_snapshot": "source-native-tide-database-sanitized-20261226T142927617640",
+        "tests": {
+          "tests": 45,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "58.433s"
+        },
+        "binary_sha256": "ebecd86ea7b331c31f7d48bc5afd92da3d7df0ea7108cf11022385f4cfa62c1b",
+        "full_cpp_manifest_current": true,
+        "scoped_cpp_manifest_current": true,
+        "excluded_uncompiled_test_differences": []
+      }
+    },
+    "prior_results_scope": "Historical checkpoint proofs, not fresh full-manifest sanitizer runs for this change. New changed runtime/helper/test paths receive the dedicated five-unit plus cleanup UK sanitizer run; current full native517/RDF16/Support46 regressions pass."
   }
 }

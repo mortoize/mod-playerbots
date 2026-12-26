@@ -7,6 +7,8 @@
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <limits>
+#include <sstream>
 #include <thread>
 
 #include "AiObjectContext.h"
@@ -35,11 +37,13 @@
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
 #include "PassiveAI.h"
+#include "PathGenerator.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
 #include "PveActorClaims.h"
 #include "PveContent.h"
 #include "PveDungeonGoals.h"
+#include "PveGroundPath.h"
 #include "PveNativeAdmission.h"
 #include "PveNativeBindings.h"
 #include "PveReadinessRuntime.h"
@@ -59,6 +63,7 @@
 #include "SupportExecutionPolicy.h"
 #include "Totem.h"
 #include "TotemAI.h"
+#include "UKTriggers.h"
 
 // The core fixture imports testing::Action and testing::Optional. Keep it after the module declarations.
 #include "PlayerbotOwnedFixture.h"
@@ -2013,6 +2018,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkGoalAnchorsUseExactLoadedSpawnsAn
     data(126025, 23953, 193.121f, 197.492f, 40.815f);
     data(126023, 24200, 109.516f, -33.658f, 118.861f);
     data(126024, 24201, 112.023f, -40.2865f, 118.861f);
+    data(126026, 23954, 242.677f, -333.595f, 180.56f);
     auto load = [&](std::uint32_t spawn)
     {
         auto creature = std::make_unique<Creature>();
@@ -2054,8 +2060,151 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkGoalAnchorsUseExactLoadedSpawnsAn
     EXPECT_NE((*pair)[0].Guid, (*pair)[1].Guid);
     EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 2, 2, 1));
     EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 99, 1));
+    auto* ingvar = load(126026);
+    ASSERT_TRUE(ingvar);
+    _player = CreateTestPlayer(960574);
+    _player->RemoveFromWorld();
+    _player->ResetMap();
+    _player->SetMap(_map.get());
+    _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+    _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+    _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+    _player->SetObjectScale(1.0f);
+    _player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+    _player->SetLevel(80);
+    _player->SetMaxHealth(100000);
+    _player->SetHealth(100000);
+    _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+    _player->Relocate(ingvar->GetPositionX() + 1.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
+    ingvar->SetOrientation(0.0f);
+    _map->InsertFixtureObject<Player>(*_player);
+    _player->AddToWorld();
+    _player->GetMapRef().link(_map.get(), _player);
+    ObjectAccessor::AddObject<Player>(_player);
+    _supportPlayers.push_back(_player);
+    _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
+    _player->SetGroup(_supportGroup.get(), 0);
+    sPlayerbotsMgr.AddPlayerbotData(_player, true);
+    _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(_player));
+    auto* ai = _supportAis.back().get();
+    ASSERT_TRUE(ai);
+    ai->ClearStrategies(BOT_STATE_COMBAT);
+    ai->ChangeStrategy("+dps assist", BOT_STATE_COMBAT);
+    auto* current = ai->GetAiObjectContext()->GetValue<Unit*>("current target");
+    ASSERT_TRUE(current);
+    current->Set(ingvar);
+    NotBehindIngvarTrigger behind(ai);
+    EXPECT_FALSE(behind.IsActive());  // An unengaged native spawn is not acquired as a new pull.
+    ingvar->GetThreatMgr().AddThreat(_player, 100.0f);
+    ASSERT_EQ(FindUtgardeKeepThreatTarget(_player, 23954), ingvar);
+    ingvar->SetName("Localized Ingvar");
+    EXPECT_TRUE(behind.IsActive());  // Front of actual current native boss; no English name dependency.
+    _player->Relocate(ingvar->GetPositionX() - 1.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
+    EXPECT_FALSE(behind.IsActive());  // Already behind: no repeated set-behind request.
+    _player->Relocate(ingvar->GetPositionX() + 1.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
+    current->Set(keleseth);
+    EXPECT_FALSE(behind.IsActive());
+    current->Set(ingvar);
+    ai->ChangeStrategy("-dps assist,+tank assist", BOT_STATE_COMBAT);
+    EXPECT_FALSE(behind.IsActive());
+    ai->ChangeStrategy("-tank assist,+dps assist", BOT_STATE_COMBAT);
+    _player->Relocate(ingvar->GetPositionX() + 30.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
+    EXPECT_FALSE(behind.IsActive());  // The melee positioning action cannot drag a ranged caster in.
+    _player->Relocate(ingvar->GetPositionX() + 1.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
+    ingvar->SetPhaseMask(2, false);
+    EXPECT_FALSE(behind.IsActive());
+    ingvar->SetPhaseMask(1, false);
+    ASSERT_TRUE(load(126026));
+    EXPECT_FALSE(behind.IsActive());  // Duplicate native source cannot be selected by name/proximity.
     ASSERT_TRUE(load(126025));  // Native duplicate-spawn path; ambiguity is not resolved by proximity.
     EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 1, 1));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkGroundPathRequiresActualGeometryWithoutShortcutOrMovement)
+{
+    auto* assets = std::getenv("PLAYERBOTS_NATIVE_ENCOUNTER_TEST_DATA");
+    ASSERT_TRUE(assets);
+    ASSERT_EQ(std::string_view(assets), "/pve-client-data");
+    struct WorkingDirectory
+    {
+        std::filesystem::path Previous = std::filesystem::current_path();
+        ~WorkingDirectory() { std::filesystem::current_path(Previous); }
+    } workingDirectory;
+    std::filesystem::current_path(assets);  // Native MMapMgr's unconfigured DataDir defaults to '.'.
+    ON_CALL(*GetWorldMock(), GetDataPath()).WillByDefault(::testing::ReturnRefOfCopy(std::string(assets) + "/"));
+    for (auto option : {CONFIG_ENABLE_MMAPS, CONFIG_VMAP_ENABLE_LOS, CONFIG_VMAP_ENABLE_HEIGHT})
+        ON_CALL(*GetWorldMock(), getBoolConfig(option)).WillByDefault(::testing::Return(true));
+    EnableSupport();
+    _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
+    _map = std::make_unique<NativeSupportInstanceMap>(574, 960575, DUNGEON_DIFFICULTY_NORMAL, _base.get());
+    _map->CreateInstanceScript(false, {}, 0);
+    _instance = _map->GetInstanceScript();
+    ASSERT_TRUE(_instance);
+    ASSERT_TRUE(_map->GetMapCollisionData().GetMMapData().GetNavMesh());
+    ASSERT_TRUE(_map->GetMapCollisionData().GetStaticTreeSharedPtr());
+    _player = CreateTestPlayer(960575);
+    _player->RemoveFromWorld();
+    _player->ResetMap();
+    _player->SetMap(_map.get());
+    _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+    _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+    _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+    _player->SetObjectScale(1.0f);
+    _player->SetLevel(80);
+    _player->SetMaxHealth(100000);
+    _player->SetHealth(100000);
+    // Supplied original Keleseth room position, native terrain/path computation; no boss combat.
+    _player->Relocate(193.121f, 197.492f, 40.815f, 0.0f);
+    _map->InsertFixtureObject<Player>(*_player);
+    _player->AddToWorld();
+    _player->GetMapRef().link(_map.get(), _player);
+    ObjectAccessor::AddObject<Player>(_player);
+    auto start = std::array{_player->GetPositionX(), _player->GetPositionY(), _player->GetPositionZ()};
+    std::optional<PveGroundPathObservation> observed;
+    std::ostringstream diagnostics;
+    diagnostics << "collision height=" << _player->GetCollisionHeight()
+                << " start ground=" << _map->GetHeight(1, start[0], start[1], start[2] + 1.0f, true, 3.0f);
+    for (auto offset :
+         {std::array{4.0f, 0.0f}, std::array{-4.0f, 0.0f}, std::array{0.0f, 4.0f}, std::array{0.0f, -4.0f}})
+    {
+        PathGenerator native(_player);
+        native.SetSlopeCheck(false);
+        native.SetPathLengthLimit(80.0f);
+        auto x = start[0] + offset[0], y = start[1] + offset[1];
+        auto built = native.CalculatePath(x, y, start[2], false);
+        diagnostics << " endpoint=" << x << "," << y
+                    << " ground=" << _map->GetHeight(1, x, y, start[2] + 1.0f, true, 3.0f) << " built=" << built
+                    << " type=" << native.GetPathType() << " points=" << native.GetPath().size();
+        for (auto const& point : native.GetPath())
+            diagnostics << " [" << point.x << "," << point.y << "," << point.z
+                        << " floor=" << _map->GetHeight(1, point.x, point.y, point.z + 1.0f, true, 3.0f) << "]";
+        if (auto path = ObservePveGroundPath(*_player, {start[0] + offset[0], start[1] + offset[1], start[2]}))
+        {
+            observed = std::move(path);
+            break;
+        }
+    }
+    ASSERT_TRUE(observed) << diagnostics.str();
+    EXPECT_EQ(observed->Actor, _player->GetGUID().GetRawValue());
+    EXPECT_EQ(observed->Map, 574u);
+    EXPECT_EQ(observed->Instance, 960575u);
+    EXPECT_GE(observed->Points.size(), 2u);
+    EXPECT_GT(observed->Length, 1.0f);
+    EXPECT_LE(observed->Length, 80.0f);
+    EXPECT_EQ(observed->Start, start);
+    EXPECT_EQ((std::array{_player->GetPositionX(), _player->GetPositionY(), _player->GetPositionZ()}), start);
+    EXPECT_TRUE(_player->IsStopped());  // Observation emitted no motion, spell, pull or teleport.
+    _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+    EXPECT_TRUE(ObservePveGroundPath(*_player, observed->Destination));  // Real headless native filter too.
+    EXPECT_FALSE(ObservePveGroundPath(*_player, {start[0], start[1], start[2] + 30.0f}));
+    EXPECT_FALSE(ObservePveGroundPath(*_player, {start[0] + 1000.0f, start[1], start[2]}));
+    EXPECT_FALSE(ObservePveGroundPath(*_player, {std::numeric_limits<float>::quiet_NaN(), start[1], start[2]}));
+    _player->AddUnitState(UNIT_STATE_IGNORE_PATHFINDING);
+    EXPECT_FALSE(ObservePveGroundPath(*_player, observed->Destination));
+    _player->ClearUnitState(UNIT_STATE_IGNORE_PATHFINDING);
+    ON_CALL(*GetWorldMock(), getBoolConfig(CONFIG_ENABLE_MMAPS)).WillByDefault(::testing::Return(false));
+    EXPECT_FALSE(ObservePveGroundPath(*_player, observed->Destination));
+    ClearEncounter();
 }
 
 }  // namespace

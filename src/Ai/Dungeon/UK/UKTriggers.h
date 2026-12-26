@@ -10,6 +10,9 @@
 #include "DungeonStrategyUtils.h"
 #include "Trigger.h"
 
+// Owner-map combat lookup: exact registered native UK spawn already threatening this grouped bot.
+Unit* FindUtgardeKeepThreatTarget(Player* bot, uint32 entry);
+
 enum UtgardeKeepIDs
 {
     // Prince Keleseth

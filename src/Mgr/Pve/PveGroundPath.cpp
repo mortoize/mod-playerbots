@@ -1,0 +1,80 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include "PveGroundPath.h"
+
+#include <cmath>
+
+#include "DisableMgr.h"
+#include "Map.h"
+#include "PathGenerator.h"
+#include "Player.h"
+
+namespace PlayerbotPve
+{
+std::optional<PveGroundPathObservation> ObservePveGroundPath(Player& player, std::array<float, 3> const& destination)
+{
+    auto* map = player.GetMap();
+    if (!map || !map->GetInstanceId() || !player.IsInWorld() || player.IsDuringRemoveFromWorld() ||
+        player.IsBeingTeleported() || !player.IsAlive() || player.GetTransport() || player.GetVehicle() ||
+        player.IsInFlight() || player.IsFlying() || player.isSwimming() || !player.GetPhaseMask() ||
+        !DisableMgr::IsPathfindingEnabled(map) ||
+        !Acore::IsValidMapCoord(destination[0], destination[1], destination[2]))
+        return std::nullopt;
+    constexpr float maximumLength = 80.0f;
+    if (player.GetExactDist(destination[0], destination[1], destination[2]) > maximumLength)
+        return std::nullopt;
+    // Load only native terrain/collision data, not object spawns, before creating the path query.
+    auto start = std::array{player.GetPositionX(), player.GetPositionY(), player.GetPositionZ()};
+    auto ground = [&](std::array<float, 3> const& point)
+    {
+        auto height = map->GetHeight(player.GetPhaseMask(), point[0], point[1], point[2] + 1.0f, true, 3.0f);
+        return std::isfinite(height) && height > INVALID_HEIGHT && std::abs(height - point[2]) <= 1.5f;
+    };
+    if (!ground(start) || !ground(destination) || !map->GetMapCollisionData().GetStaticTreeSharedPtr() ||
+        !map->GetMapCollisionData().GetMMapData().GetNavMesh() ||
+        !map->GetMapCollisionData().GetMMapData().GetNavMeshQuery())
+        return std::nullopt;
+    PathGenerator path(&player);
+    // The smoother checks a remaining steer leg after adding its mesh-height offset, which can
+    // reject a short flat last step. Validate the actual normalized segments with native climb
+    // checks below; never substitute a shortcut or disable collision/ground validation.
+    path.SetPathLengthLimit(maximumLength);
+    if (!path.CalculatePath(destination[0], destination[1], destination[2], false) ||
+        path.GetPathType() != PATHFIND_NORMAL || path.GetPath().size() < 2 || path.GetPath().size() > 32)
+        return std::nullopt;  // Incomplete/short/far-from-poly and no-mmap shortcuts are not ground routes.
+    auto const& end = path.GetActualEndPosition();
+    if (std::hypot(end.x - destination[0], end.y - destination[1], end.z - destination[2]) > 1.0f)
+        return std::nullopt;
+    PveGroundPathObservation result;
+    result.Actor = player.GetGUID().GetRawValue();
+    result.Map = map->GetId();
+    result.Instance = map->GetInstanceId();
+    result.Phase = player.GetPhaseMask();
+    result.Start = start;
+    result.Destination = destination;
+    auto previous = start;
+    for (auto const& point : path.GetPath())
+    {
+        auto current = std::array{point.x, point.y, point.z};
+        if (!Acore::IsValidMapCoord(point.x, point.y, point.z) || !ground(current) ||
+            !path.IsWalkableClimb(previous[0], previous[1], previous[2], point.x, point.y, point.z) ||
+            !map->isInLineOfSight(previous[0], previous[1], previous[2] + player.GetCollisionHeight(), point.x, point.y,
+                                  point.z + player.GetCollisionHeight(), result.Phase, LINEOFSIGHT_ALL_CHECKS,
+                                  VMAP::ModelIgnoreFlags::Nothing))
+            return std::nullopt;
+        result.Length += std::hypot(point.x - previous[0], point.y - previous[1], point.z - previous[2]);
+        if (!std::isfinite(result.Length) || result.Length > maximumLength)
+            return std::nullopt;
+        result.Points.push_back(current);
+        previous = current;
+    }
+    if (std::hypot(previous[0] - destination[0], previous[1] - destination[1], previous[2] - destination[2]) > 1.0f)
+        return std::nullopt;
+    result.SampledAt = MonotonicNow();
+    return result;
+}
+}  // namespace PlayerbotPve

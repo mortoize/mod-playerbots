@@ -5,6 +5,40 @@
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/game/Movement/MovementGenerators/PathGenerator.h",
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp",
+        "src/server/game/Maps/Map.cpp",
+        "src/server/game/Maps/MapCollisionData.cpp",
+        "src/server/game/Grids/GridTerrainLoader.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_ingvar_the_plunderer.cpp",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "symbols": [
+        "PathGenerator::CalculatePath",
+        "PathGenerator::FindSmoothPath",
+        "PathGenerator::IsWalkableClimb",
+        "Map::GetHeight",
+        "Map::isInLineOfSight",
+        "Unit::GetCollisionHeight"
+      ],
+      "kind": "Actual native ground geometry and exact-source Ingvar melee positioning",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveGroundPath.h",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Ai/Dungeon/UK/UKTriggers.h",
+        "src/Ai/Dungeon/UK/UKTriggers.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Owner-map ground path uses actual read-only native maps/vmaps/mmaps, full NORMAL native path only, bounded80m/32points, valid floor/endpoint and per-normalized-segment native climb/LOS checks. The native smoother remaining-steer-leg height offset rejected the initial short flat case; the module validates actual normalized segments with the native climb API instead. Ingvar behind trigger now checks the exact registered native threatened boss, current target, live front/back geometry, non-tank role and melee distance, excluding unrelated/ranged targets, phase mismatch and duplicate sources.",
+      "reuse": "Native public geometry APIs; independent bounded module-only observation, no core change, no shortcut/force destination, no movement grant. Existing own module IsBehindValue/SetBehindTargetAction/ThreatHelpers behavior was reviewed at4675e4a; the inverted trigger and unrelated current-target use were corrected using the exact native spawn observer. Original UK assets are mounted read-only and hashed by the isolated fixture.",
+      "validation_limits": "Whole feature incomplete; all25profiles Declared and autonomyoff. Ground path is only geometry, not a safe route volume/hazard/hostile/CC predicate, approach directive, movement/pull permission or boss clear. Only the inverted Ingvar melee behind trigger is corrected here; remaining UK targeting/roar/tomb/paired kill/smash/axe tactics and16dungeon/9raid complete execution remain unfinished. Gear/capacity, individual filler/scheduler/progress-aware reuse, utility, recovery and gameplay/performance acceptance remain unfinished. Core archives uninstrumented, no sanitizer suppressions."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.h",
         "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/instance_utgarde_keep.cpp",
         "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_keleseth.cpp",
