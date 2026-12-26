@@ -6,6 +6,7 @@
 
 #include "LfgActions.h"
 
+#include <algorithm>
 #include <limits>
 #include <mutex>
 
@@ -21,6 +22,7 @@
 #include "PveActorClaims.h"
 #include "PveLfgDemand.h"
 #include "PveLfgProposal.h"
+#include "PveLfgRoleCheck.h"
 #include "PveReadiness.h"
 #include "PveReadinessRuntime.h"
 #include "RandomPlayerbotMgr.h"
@@ -41,6 +43,38 @@ namespace
     {
         return player && player->GetSession() && player->GetSession()->GetSessionOrigin() == SessionOrigin::Headless &&
                !PlayerbotPve::IsPveActorClaimed(player->GetGUID().GetRawValue());
+    }
+
+    uint8 CurrentLfgRole(PlayerbotAI* ai)
+    {
+        if (!ai)
+            return PLAYER_ROLE_NONE;
+        auto role = PlayerbotPve::SelectPveCombatRole(ai->ContainsStrategy(STRATEGY_TYPE_TANK, BOT_STATE_COMBAT),
+                                                      ai->ContainsStrategy(STRATEGY_TYPE_HEAL, BOT_STATE_COMBAT),
+                                                      ai->ContainsStrategy(STRATEGY_TYPE_DPS, BOT_STATE_COMBAT));
+        switch (role)
+        {
+            case PlayerbotPve::Role::Tank:
+                return PLAYER_ROLE_TANK;
+            case PlayerbotPve::Role::Healer:
+                return PLAYER_ROLE_HEALER;
+            case PlayerbotPve::Role::Damage:
+                return PLAYER_ROLE_DAMAGE;
+            default:
+                return PLAYER_ROLE_NONE;
+        }
+    }
+
+    template <class Receipt>
+    bool MatchesLfgSourceActor(Player* actor, PlayerbotAI* ai, Receipt const& source)
+    {
+        auto* group = actor ? actor->GetGroup() : nullptr;
+        return actor && ai && PlayerbotPve::CapturePveActor(actor, ai) == source.Actor &&
+               ai->GetSupportState().ControlEpoch() == source.ControlEpoch &&
+               ai->GetSupportState().SpatialEpoch() == source.SpatialEpoch &&
+               (group ? group->GetGUID().GetRawValue() : 0) == source.GroupGuid &&
+               (!source.GroupGuid ||
+                PlayerbotPve::GroupRosterStore::Instance().Ensure(source.GroupGuid) == source.RosterRevision);
     }
 
     class LfgActorOperation : public PlayerbotOperation
@@ -89,10 +123,20 @@ namespace
     class LfgRoleCheckOperation : public LfgActorOperation
     {
     public:
-        LfgRoleCheckOperation(PlayerbotAI& ai, uint8 roles) : LfgActorOperation(ai), _roles(roles) {}
+        LfgRoleCheckOperation(PlayerbotAI& ai, PlayerbotPve::PveLfgRoleReceipt source, uint8 roles)
+            : LfgActorOperation(ai), _source(std::move(source)), _roles(roles)
+        {
+        }
         std::string GetName() const override { return "LFG role response"; }
-        bool IsValid() const override { return HasGroup() && LfgActorOperation::IsValid(); }
-
+        bool IsValid() const override
+        {
+            if (!HasGroup() || !LfgActorOperation::IsValid() ||
+                !PlayerbotPve::IsCurrentPveLfgRoleCheck(_source, PlayerbotPve::MonotonicNow()))
+                return false;
+            auto* actor = ObjectAccessor::FindConnectedPlayer(GetBotGuid());
+            auto* ai = actor ? sPlayerbotsMgr.GetLifecycleAI(actor) : nullptr;
+            return MatchesLfgSourceActor(actor, ai, _source) && CurrentLfgRole(ai) == _roles;
+        }
         bool Execute() override
         {
             auto use = PlayerbotPve::BeginPveAutomaticUse(GetBotGuid().GetRawValue());
@@ -104,10 +148,11 @@ namespace
             WorldPacket packet(CMSG_LFG_SET_ROLES);
             packet << _roles;
             actor->GetSession()->HandleLfgSetRolesOpcode(packet);
-            return true;
+            return PlayerbotPve::ObservePveLfgRoleAnswer(_source, _roles, PlayerbotPve::MonotonicNow());
         }
 
     private:
+        PlayerbotPve::PveLfgRoleReceipt _source;
         uint8 _roles;
     };
 
@@ -246,23 +291,9 @@ namespace
                 return false;
             auto* actor = ObjectAccessor::FindConnectedPlayer(GetBotGuid());
             auto* ai = actor ? sPlayerbotsMgr.GetLifecycleAI(actor) : nullptr;
-            auto* group = actor ? actor->GetGroup() : nullptr;
-            if (!actor || !ai || ai->GetSupportState().ControlEpoch() != _source.ControlEpoch ||
-                ai->GetSupportState().SpatialEpoch() != _source.SpatialEpoch)
-                return false;
-            auto role = PlayerbotPve::SelectPveCombatRole(ai->ContainsStrategy(STRATEGY_TYPE_TANK, BOT_STATE_COMBAT),
-                                                          ai->ContainsStrategy(STRATEGY_TYPE_HEAL, BOT_STATE_COMBAT),
-                                                          ai->ContainsStrategy(STRATEGY_TYPE_DPS, BOT_STATE_COMBAT));
-            uint32 nativeRole = role == PlayerbotPve::Role::Tank     ? PLAYER_ROLE_TANK
-                                : role == PlayerbotPve::Role::Healer ? PLAYER_ROLE_HEALER
-                                : role == PlayerbotPve::Role::Damage ? PLAYER_ROLE_DAMAGE
-                                                                     : PLAYER_ROLE_NONE;
-            return PlayerbotPve::CapturePveActor(actor, ai) == _source.Actor &&
-                   (group ? group->GetGUID().GetRawValue() : 0) == _source.GroupGuid &&
-                   (!_source.GroupGuid ||
-                    PlayerbotPve::GroupRosterStore::Instance().Ensure(_source.GroupGuid) == _source.RosterRevision) &&
-                   (!_accept || (!actor->isDead() && !actor->IsInCombat() && nativeRole != PLAYER_ROLE_NONE &&
-                                 nativeRole == (_source.Role & ~PLAYER_ROLE_LEADER)));
+            return MatchesLfgSourceActor(actor, ai, _source) &&
+                   (!_accept || (!actor->isDead() && !actor->IsInCombat() &&
+                                 CurrentLfgRole(ai) == (_source.Role & ~PLAYER_ROLE_LEADER)));
         }
         bool Execute() override
         {
@@ -311,22 +342,7 @@ bool LfgJoinAction::Execute(Event /*event*/) { return JoinLFG(); }
 
 uint32 LfgJoinAction::GetRoles()
 {
-    if (!botAI || !IsAutomaticLfgActor(bot))
-        return PLAYER_ROLE_NONE;
-    auto role = PlayerbotPve::SelectPveCombatRole(botAI->ContainsStrategy(STRATEGY_TYPE_TANK, BOT_STATE_COMBAT),
-                                                  botAI->ContainsStrategy(STRATEGY_TYPE_HEAL, BOT_STATE_COMBAT),
-                                                  botAI->ContainsStrategy(STRATEGY_TYPE_DPS, BOT_STATE_COMBAT));
-    switch (role)
-    {
-        case PlayerbotPve::Role::Tank:
-            return PLAYER_ROLE_TANK;
-        case PlayerbotPve::Role::Healer:
-            return PLAYER_ROLE_HEALER;
-        case PlayerbotPve::Role::Damage:
-            return PLAYER_ROLE_DAMAGE;
-        default:
-            return PLAYER_ROLE_NONE;
-    }
+    return botAI && IsAutomaticLfgActor(bot) ? CurrentLfgRole(botAI) : PLAYER_ROLE_NONE;
 }
 
 bool LfgJoinAction::JoinLFG()
@@ -350,8 +366,12 @@ bool LfgRoleCheckAction::Execute(Event /*event*/)
         if (newRoles == PLAYER_ROLE_NONE)
             return false;
         PlayerbotPve::SupportExecutionPolicy::Refresh(*botAI);
+        auto source =
+            PlayerbotPve::ReadPveLfgRoleCheck(PlayerbotPve::CapturePveActor(bot, botAI), PlayerbotPve::MonotonicNow());
+        if (!source || (source->Ready && (source->Role & ~PLAYER_ROLE_LEADER) == newRoles))
+            return false;
         if (!PlayerbotWorldThreadProcessor::instance().QueueOperation(
-                std::make_unique<LfgRoleCheckOperation>(*botAI, static_cast<uint8>(newRoles))))
+                std::make_unique<LfgRoleCheckOperation>(*botAI, *source, static_cast<uint8>(newRoles))))
             return false;
 
         LOG_INFO("playerbots", "Bot {} {}:{} <{}>: LFG role response queued", bot->GetGUID().ToString().c_str(),
@@ -483,6 +503,122 @@ bool SameProposalBinding(PlayerbotPve::PveLfgProposalReceipt const& left,
            left.ControlEpoch == right.ControlEpoch && left.SpatialEpoch == right.SpatialEpoch;
 }
 
+constexpr PlayerbotPve::Milliseconds RoleMaximumAge = LFG_TIME_ROLECHECK * IN_MILLISECONDS;
+std::mutex RoleSourceMutex;
+std::map<std::uint64_t, PlayerbotPve::PveLfgRoleReceipt> RoleSources;
+std::uint64_t RoleIdentity = 0;
+PlayerbotPve::Milliseconds NextRolePrune = 0;
+
+bool FreshRole(PlayerbotPve::PveLfgRoleReceipt const& source, PlayerbotPve::Milliseconds now)
+{
+    return source.Nonce && source.Revision && now >= source.BegunAt && now - source.BegunAt <= RoleMaximumAge;
+}
+
+bool SameRoleBinding(PlayerbotPve::PveLfgRoleReceipt const& left, PlayerbotPve::PveLfgRoleReceipt const& right)
+{
+    return left.Actor == right.Actor && left.GroupGuid == right.GroupGuid &&
+           left.RosterRevision == right.RosterRevision && left.ControlEpoch == right.ControlEpoch &&
+           left.SpatialEpoch == right.SpatialEpoch && left.LeaderGuid == right.LeaderGuid &&
+           left.Dungeons == right.Dungeons && left.Members.size() == right.Members.size() &&
+           std::equal(left.Members.begin(), left.Members.end(), right.Members.begin(),
+                      [](auto const& a, auto const& b) { return a.Guid == b.Guid; });
+}
+
+void ObserveRoleCheckPacket(WorldSession* session, WorldPacket const& packet)
+{
+    if (packet.size() < 7)
+        return;
+    auto* player = session->GetPlayer();
+    auto* ai = player ? sPlayerbotsMgr.GetLifecycleAI(player) : nullptr;
+    auto* group = player ? player->GetGroup() : nullptr;
+    PlayerbotPve::PveLfgRoleReceipt source;
+    source.Actor = PlayerbotPve::CapturePveActor(player, ai);
+    if (!source.Actor.IsValid() || source.Actor.Human || !group || group->isBGGroup() || group->isBFGroup())
+        return;
+    source.ControlEpoch = ai->GetSupportState().ControlEpoch();
+    source.SpatialEpoch = ai->GetSupportState().SpatialEpoch();
+    source.GroupGuid = group->GetGUID().GetRawValue();
+    source.RosterRevision = PlayerbotPve::GroupRosterStore::Instance().Ensure(source.GroupGuid);
+    if (!source.RosterRevision)
+        return;
+    WorldPacket data(packet);
+    data.rpos(0);
+    uint8 beginning, slots, count;
+    data >> source.State >> beginning >> slots;
+    if (source.State < LFG_ROLECHECK_FINISHED || source.State > LFG_ROLECHECK_NO_ROLE || beginning > 1 ||
+        (beginning && source.State != LFG_ROLECHECK_INITIALITING) || slots > 50 || packet.size() < 7 + slots * 4)
+        return;
+    for (uint8 index = 0; index < slots; ++index)
+        source.Dungeons.push_back(data.read<uint32>());
+    data >> count;
+    if (!count || count > MAXGROUPSIZE || packet.size() != 7 + slots * 4 + count * 14)
+        return;
+    uint8 selves = 0;
+    for (uint8 index = 0; index < count; ++index)
+    {
+        ObjectGuid guid;
+        uint8 ready;
+        PlayerbotPve::PveLfgRoleMember member;
+        data >> guid >> ready >> member.Role >> member.Level;
+        if (!guid.IsPlayer() || !guid || ready > 1 || ready != (member.Role != 0) ||
+            (member.Role & ~(PLAYER_ROLE_LEADER | PLAYER_ROLE_TANK | PLAYER_ROLE_HEALER | PLAYER_ROLE_DAMAGE)))
+            return;
+        member.Guid = guid.GetRawValue();
+        member.Ready = ready;
+        if (!index)
+            source.LeaderGuid = member.Guid;
+        if (guid == player->GetGUID())
+        {
+            ++selves;
+            source.Role = member.Role;
+            source.Ready = member.Ready;
+        }
+        source.Members.push_back(member);
+    }
+    std::sort(source.Members.begin(), source.Members.end(),
+              [](auto const& a, auto const& b) { return a.Guid < b.Guid; });
+    if (selves != 1 || source.LeaderGuid != group->GetLeaderGUID().GetRawValue() ||
+        group->GetMemberSlots().size() != source.Members.size() ||
+        std::adjacent_find(source.Members.begin(), source.Members.end(),
+                           [](auto const& a, auto const& b) { return a.Guid == b.Guid; }) != source.Members.end() ||
+        !std::all_of(source.Members.begin(), source.Members.end(),
+                     [&](auto const& member) { return group->IsMember(ObjectGuid(member.Guid)); }))
+        return;
+    auto now = PlayerbotPve::MonotonicNow();
+    std::lock_guard lock(RoleSourceMutex);
+    if (now >= NextRolePrune)
+    {
+        std::erase_if(RoleSources, [now](auto const& item) { return !FreshRole(item.second, now); });
+        NextRolePrune = now + IN_MILLISECONDS;
+    }
+    auto previous = RoleSources.find(source.Actor.Guid);
+    if (RoleIdentity == std::numeric_limits<std::uint64_t>::max())
+    {
+        RoleSources.erase(source.Actor.Guid);
+        return;
+    }
+    if (beginning)
+    {
+        if (previous == RoleSources.end() && RoleSources.size() >= MaximumProposalSources)
+            return;
+        source.Nonce = source.Revision = ++RoleIdentity;
+        source.BegunAt = now;
+    }
+    else
+    {
+        if (previous == RoleSources.end() || !FreshRole(previous->second, now) ||
+            !SameRoleBinding(previous->second, source))
+            return;  // An update cannot invent or rebind a missing native beginning.
+        source.Nonce = previous->second.Nonce;
+        source.BegunAt = previous->second.BegunAt;
+        source.Revision = previous->second.Revision;
+        if (source.Role != previous->second.Role || source.Ready != previous->second.Ready ||
+            source.State != previous->second.State)
+            source.Revision = ++RoleIdentity;
+    }
+    RoleSources[source.Actor.Guid] = std::move(source);
+}
+
 class PlayerbotPveLfgObserver : public ServerScript
 {
 public:
@@ -491,8 +627,12 @@ public:
     void OnPacketSent(WorldSession* session, WorldPacket const& packet) override
     {
         // LFGMgr emits this native message before socket delivery, also for headless sessions.
-        if (packet.GetOpcode() != SMSG_LFG_PROPOSAL_UPDATE || packet.size() != 15 + MAXGROUPSIZE * 9 || !session ||
-            session->GetSessionOrigin() != SessionOrigin::Headless || session->IsLoggingOut())
+        if ((packet.GetOpcode() != SMSG_LFG_PROPOSAL_UPDATE && packet.GetOpcode() != SMSG_LFG_ROLE_CHECK_UPDATE) ||
+            !session || session->GetSessionOrigin() != SessionOrigin::Headless || session->IsLoggingOut())
+            return;
+        if (packet.GetOpcode() == SMSG_LFG_ROLE_CHECK_UPDATE)
+            return ObserveRoleCheckPacket(session, packet);
+        if (packet.size() != 15 + MAXGROUPSIZE * 9)
             return;
         auto* player = session->GetPlayer();
         auto* ai = player ? sPlayerbotsMgr.GetLifecycleAI(player) : nullptr;
@@ -574,6 +714,37 @@ public:
 
 namespace PlayerbotPve
 {
+std::optional<PveLfgRoleReceipt> ReadPveLfgRoleCheck(PveActorIdentity const& actor, Milliseconds now)
+{
+    if (!actor.IsValid() || actor.Human)
+        return std::nullopt;
+    std::lock_guard lock(RoleSourceMutex);
+    auto found = RoleSources.find(actor.Guid);
+    if (found == RoleSources.end() || found->second.Actor != actor ||
+        found->second.State != LFG_ROLECHECK_INITIALITING || !FreshRole(found->second, now))
+        return std::nullopt;
+    return found->second;
+}
+
+bool IsCurrentPveLfgRoleCheck(PveLfgRoleReceipt const& source, Milliseconds now)
+{
+    auto current = ReadPveLfgRoleCheck(source.Actor, now);
+    return current && current->Nonce == source.Nonce && current->Revision == source.Revision &&
+           SameRoleBinding(*current, source);
+}
+
+bool ObservePveLfgRoleAnswer(PveLfgRoleReceipt const& source, std::uint8_t role, Milliseconds now)
+{
+    std::lock_guard lock(RoleSourceMutex);
+    auto found = RoleSources.find(source.Actor.Guid);
+    if (found == RoleSources.end())
+        return false;
+    auto const& current = found->second;
+    return FreshRole(current, now) && current.Nonce == source.Nonce && current.Revision > source.Revision &&
+           SameRoleBinding(current, source) && current.Ready && (current.Role & ~PLAYER_ROLE_LEADER) == role &&
+           (current.State == LFG_ROLECHECK_INITIALITING || current.State == LFG_ROLECHECK_FINISHED);
+}
+
 std::optional<PveLfgProposalReceipt> ReadPveLfgProposal(PveActorIdentity const& actor, std::uint32_t id,
                                                         Milliseconds now)
 {

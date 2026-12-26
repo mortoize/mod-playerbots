@@ -248,11 +248,22 @@ protected:
     void PrepareRoleCheck()
     {
         PrepareWorldQueue();
+        _lfgObserver = std::make_unique<ScopedLfgObserver>();
         _group = std::make_unique<BindingGroup>(_players.front());
-        _players.front()->SetGroup(_group.get(), 0);
+        for (auto* player : _players)
+        {
+            if (player != _players.front())
+                _group->AddUnexpected(player->GetGUID());
+            player->SetGroup(_group.get(), 0);
+        }
         sGroupMgr->AddGroup(_group.get());
         _ais.front()->ClearStrategies(BOT_STATE_COMBAT);
         _ais.front()->ChangeStrategy("+tank assist", BOT_STATE_COMBAT);
+        StartNativeRoleCheck();
+    }
+
+    void StartNativeRoleCheck()
+    {
         lfg::LfgGuidSet members;
         for (auto* player : _players)
             members.insert(player->GetGUID());
@@ -1062,6 +1073,69 @@ TEST_F(PveNativeRunBridgeTest, AChangedCombatRoleCannotAcceptThePreviousNativeTa
     auto after = processor.GetStatistics();
     EXPECT_EQ(after.totalOperationsProcessed, before.totalOperationsProcessed);
     EXPECT_EQ(after.totalOperationsSkipped, before.totalOperationsSkipped + 1);
+}
+
+TEST_F(PveNativeRunBridgeTest, AQueuedRoleAnswerCannotCrossASecondNativeRolecheckInTheSameGroup)
+{
+    PrepareRoleCheck();
+    auto& processor = PlayerbotWorldThreadProcessor::instance();
+    auto before = processor.GetStatistics();
+    ASSERT_TRUE(LfgRoleCheckAction(_ais.front().get()).Execute(Event()));
+    sLFGMgr->UpdateRoleCheck(_group->GetGUID());
+    StartNativeRoleCheck();
+    processor.Update(50);
+    auto after = processor.GetStatistics();
+    EXPECT_EQ(after.totalOperationsProcessed, before.totalOperationsProcessed);
+    EXPECT_EQ(after.totalOperationsSkipped, before.totalOperationsSkipped + 1);
+}
+
+TEST_F(PveNativeRunBridgeTest, ASecondQueuedRoleAnswerCannotReplayItsNativeAcknowledgedSelection)
+{
+    PrepareRoleCheck();
+    auto& processor = PlayerbotWorldThreadProcessor::instance();
+    auto before = processor.GetStatistics();
+    ASSERT_TRUE(LfgRoleCheckAction(_ais.front().get()).Execute(Event()));
+    ASSERT_TRUE(LfgRoleCheckAction(_ais.front().get()).Execute(Event()));
+    processor.Update(50);
+    auto after = processor.GetStatistics();
+    EXPECT_EQ(after.totalOperationsProcessed, before.totalOperationsProcessed + 1);
+    EXPECT_EQ(after.totalOperationsSkipped, before.totalOperationsSkipped + 1);
+}
+
+TEST_F(PveNativeRunBridgeTest, AQueuedRoleAnswerCannotRunAfterItsNativeRolecheckWasAborted)
+{
+    PrepareRoleCheck();
+    auto& processor = PlayerbotWorldThreadProcessor::instance();
+    auto before = processor.GetStatistics();
+    ASSERT_TRUE(LfgRoleCheckAction(_ais.front().get()).Execute(Event()));
+    sLFGMgr->UpdateRoleCheck(_group->GetGUID());
+    processor.Update(50);
+    auto after = processor.GetStatistics();
+    EXPECT_EQ(after.totalOperationsProcessed, before.totalOperationsProcessed);
+    EXPECT_EQ(after.totalOperationsSkipped, before.totalOperationsSkipped + 1);
+}
+
+TEST_F(PveNativeRunBridgeTest, AnAlreadyReadyNativeRoleMatchingTheAiCannotBeSubmittedAgain)
+{
+    PrepareRoleCheck();
+    ASSERT_TRUE(LfgRoleCheckAction(_ais.front().get()).Execute(Event()));
+    PlayerbotWorldThreadProcessor::instance().Update(50);
+    EXPECT_FALSE(LfgRoleCheckAction(_ais.front().get()).Execute(Event()));
+    EXPECT_EQ(PlayerbotWorldThreadProcessor::instance().GetQueueSize(), 0u);
+}
+
+TEST_F(PveNativeRunBridgeTest, AnotherMembersNativeRoleChoiceDoesNotInvalidateAnAlreadyQueuedRoleAnswer)
+{
+    PrepareRoleCheck();
+    auto& processor = PlayerbotWorldThreadProcessor::instance();
+    auto before = processor.GetStatistics();
+    ASSERT_TRUE(LfgRoleCheckAction(_ais.front().get()).Execute(Event()));
+    sLFGMgr->UpdateRoleCheck(_group->GetGUID(), _players.back()->GetGUID(), lfg::PLAYER_ROLE_DAMAGE);
+    processor.Update(50);
+    auto after = processor.GetStatistics();
+    EXPECT_EQ(after.totalOperationsProcessed, before.totalOperationsProcessed + 1);
+    EXPECT_EQ(after.totalOperationsFailed, before.totalOperationsFailed);
+    EXPECT_EQ(after.totalOperationsSkipped, before.totalOperationsSkipped);
 }
 
 TEST(PveLfgDemandTest, EachRandomCategoryIsSubmittedOnItsOwn)

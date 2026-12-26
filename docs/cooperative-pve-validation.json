@@ -1,57 +1,79 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T08:59:28.702616+00:00",
+  "at": "2026-12-26T09:13:17.783449+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1649,
-  "current_cpp_match_all_three_snapshots": false,
+  "cpp_files": 1650,
+  "current_cpp_match_all_three_snapshots": true,
   "results": {
     "native": {
-      "source_snapshot": "source-engine-foundation-20261226T085126832001",
+      "source_snapshot": "source-engine-foundation-20261226T090355415575",
       "tests": {
-        "tests": 475,
+        "tests": 480,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "26.817s"
+        "time": "26.8s"
       },
-      "binary_sha256": "a0d5a871420b55731466e67a61c4a57a36f7e8908101f3b78235c8a5f60fdf3a"
+      "binary_sha256": "5fbb11a73406c1621bc52f02abdf45b1490ca50d4d2595810401a8dd0d5bc2fb"
     },
     "selected": {
-      "source_snapshot": "source-native-adapters-sanitized-20261226T083401942348",
+      "source_snapshot": "source-native-adapters-sanitized-20261226T090720241204",
       "tests": {
-        "tests": 353,
+        "tests": 358,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "39.651s"
+        "time": "39.751s"
       },
-      "binary_sha256": "1b9a48be8291385b84fcb71d578de18b8c190b4988f46404e316a5097946888d"
+      "binary_sha256": "c3bd24b04222e7e37bc270d4f4cd0c76b69d548f2456ebc401f72b4b766aac73"
     },
     "functional": {
-      "source_snapshot": "source-native-encounter-debug-20261226T083419572137",
+      "source_snapshot": "source-native-encounter-debug-20261226T090818498942",
       "tests": {
         "tests": 43,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "57.286s"
+        "time": "57.26s"
       },
-      "binary_sha256": "62c772e9d08cebb47fefdde2811a614a32c60b6eef3494a1e3840f4606d6e268"
+      "binary_sha256": "5fbb11a73406c1621bc52f02abdf45b1490ca50d4d2595810401a8dd0d5bc2fb"
     },
     "functional_sanitized": {
-      "source_snapshot": "source-native-tide-database-sanitized-20261226T083427906496",
+      "source_snapshot": "source-native-tide-database-sanitized-20261226T090835653130",
       "tests": {
         "tests": 43,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "58.417s"
+        "time": "58.352s"
       },
-      "binary_sha256": "0fe8f6f557ec135b79cd18653d4531e650e461f3efe6cb4cfa4258f0bf2e622b"
+      "binary_sha256": "f7dba84c313aae97f6119b0a4fb92ad319a6e9011e57cd97ad8ee9ae188bebf7"
+    },
+    "native_lfg_queue": {
+      "source_snapshot": "source-native-encounter-debug-20261226T090737695936",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.24s"
+      },
+      "binary_sha256": "5fbb11a73406c1621bc52f02abdf45b1490ca50d4d2595810401a8dd0d5bc2fb"
+    },
+    "native_lfg_queue_sanitized": {
+      "source_snapshot": "source-native-lfg-database-sanitized-20261226T090921040131",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.321s"
+      },
+      "binary_sha256": "34a6a6e4c26f6cef8b477d2b4ebb83982c50ca4f6a3e4454d8228ed6ab07827f"
     },
     "repository": {
       "source_snapshot": "source-pve-repository-native-sanitized-20261226T080117748051",
@@ -63,28 +85,6 @@
         "time": "2.001s"
       },
       "binary_sha256": "9a0e3198df077c93a7bad3244c1aac351af9c263e20fcf60893cac8494482eef"
-    },
-    "native_lfg_queue": {
-      "source_snapshot": "source-native-encounter-debug-20261226T085417973410",
-      "tests": {
-        "tests": 4,
-        "failures": 0,
-        "disabled": 0,
-        "errors": 0,
-        "time": "0.255s"
-      },
-      "binary_sha256": "a0d5a871420b55731466e67a61c4a57a36f7e8908101f3b78235c8a5f60fdf3a"
-    },
-    "native_lfg_queue_sanitized": {
-      "source_snapshot": "source-native-lfg-database-sanitized-20261226T085820069109",
-      "tests": {
-        "tests": 4,
-        "failures": 0,
-        "disabled": 0,
-        "errors": 0,
-        "time": "0.301s"
-      },
-      "binary_sha256": "0d95e35c86ea4166a2ec395a9fb5ac030371799c6479794b76b66001c501e7f4"
     }
   },
   "selected_instrumented_module_test_units": 48,
@@ -113,7 +113,7 @@
     "deploy": false
   },
   "resume_only_after_user_instruction": false,
-  "current_cpp_match_native_and_selected_snapshots": false,
+  "current_cpp_match_native_and_selected_snapshots": true,
   "historical_functional_before_capacity_change": {
     "source_snapshot": "source-native-encounter-debug-20261223T143313582662",
     "tests": {
@@ -144,11 +144,12 @@
     "Direct aura reapply invalidates old coverage and accepts native scaled rank chains",
     "Captured support callbacks remain within current in-world map ownership",
     "Native party-wide Commanding Shout proves all requested recipients",
-    "Native outgoing LFG proposal source/answer receipts: exact proposal/session/AI/group roster/control/spatial binding, current single combat role and alive/noncombat acceptance, duplicate and superseded-answer rejection; human peers retain native input; no queue/destination/arrival authority"
+    "Native outgoing LFG proposal source/answer receipts: exact proposal/session/AI/group roster/control/spatial binding, current single combat role and alive/noncombat acceptance, duplicate and superseded-answer rejection; human peers retain native input; no queue/destination/arrival authority",
+    "Native rolecheck beginning/own-answer receipts: exact per-actor nonce/own revision, bounded native roster/leader and actor/group/control/spatial identity; stale second-check/aborted/duplicate/already-ready replies rejected; peers answers preserve own pending source; native own ready/role ACK required"
   ],
   "verified_activity_origin": "Actual world producer covers formal HumanClient/Unknown/Headless with the same socket construction flag; local place facts are fixture inputs. Native463/selected341/functional24 pass.",
   "functional_instrumented_module_test_units": 19,
-  "current_cpp_match_native_selected_and_both_functional_snapshots": false,
+  "current_cpp_match_native_selected_and_both_functional_snapshots": true,
   "native_threat_fixture": "Twelve actual native source/proc/redirect cases: assigned human tank, unrelated native aura, same-object reapply, missing Tricks57933 immunity, tank phase change, and absent/recreated observers. Four lifecycle cases explicitly reset the native held cooldown as fixture input. Native ProcSkillsAndAuras uses fixture DamageInfo; ThreatManager.AddThreat verifies actual distribution. No actual damage-spell combat or boss acceptance.",
   "native_guardian_cleanup": "Exact root64205 AfterHit removes only assigned DG redirect, independent of generic aura registration; retains70940. Native suppressed-apply probe stays Pending without missing recipient coverage. Assigned and unassigned DSac retain native redirect.",
   "sql_files": 93,
@@ -211,39 +212,20 @@
     "limits": "The isolated native proposal fixture supplies synthetic character/group/role data and no loaded LFG dungeon catalog (displayed entry 0). It proves native source/response causality and control-state preservation, not live queue matchmaking, content/destination admission, full-cohort formation, teleport, completion, TSan or performance acceptance."
   },
   "current_cpp_matches_native_and_lfg_queue_snapshots": true,
-  "current_production_cpp_matches_reused_regressions": true,
-  "unchanged_existing_cpp_reuse": {
-    "selected": {
-      "existing_cpp_files": 1648,
-      "unchanged": true,
-      "additional_cpp": [
-        "tests/PveNativeLfgDatabaseTest.cpp"
-      ],
-      "full_global_cpp_manifest_match": false
-    },
-    "functional": {
-      "existing_cpp_files": 1648,
-      "unchanged": true,
-      "additional_cpp": [
-        "tests/PveNativeLfgDatabaseTest.cpp"
-      ],
-      "full_global_cpp_manifest_match": false
-    },
-    "functional_sanitized": {
-      "existing_cpp_files": 1648,
-      "unchanged": true,
-      "additional_cpp": [
-        "tests/PveNativeLfgDatabaseTest.cpp"
-      ],
-      "full_global_cpp_manifest_match": false
-    }
-  },
   "native_lfg_queue_fixture": {
     "cases": 4,
     "inputs": "Actual LFGDungeons/Map/ChrRaces DBC and all original lfg_dungeon_template/areatrigger/areatrigger_teleport rows; public native loaders, actual LFGGroupScript/LFGPlayerScript, real Group Create/AddMember and private native CharacterDB111 tables",
     "behavior": "Metadata-discovered Wrath normal/heroic category, exactly one selected category,1/1/3 and queued only after final role answer; wrong composition rejected; individual bot and explicit human input queue separately",
     "limits": "Supplied actor/class/role/permission inputs, no complete native gear/talent admission, durable autonomous controller, matchmaking/full-cohort handoff, instance arrival, boss clear or performance acceptance",
     "instrumentation": "Two module/test units plus cleanup instrumented; native core archives uninstrumented; no suppressions",
-    "source_reuse": "Production and all pre-existing CPP unchanged since0687279; previous 353/43/43 proof reused by exact hashes. Only the new testfile is absent from those old global manifests, so old full-global-match flags remain false."
+    "source_reuse": "Current source rerun: native480, selected358, native/sanitized support43/43 and native/sanitized RDF4/4. All six CPP manifests match; unchanged93 SQL files retain executed repository46 proof."
+  },
+  "native_lfg_rolecheck_sources": {
+    "added_cases": 5,
+    "causal_red": "source-engine-foundation-20261226T090036353745:480 tests,4 failures before implementation,476 passed",
+    "source": "Only actual outgoing native beginning creates per-actor nonce. Subsequent updates cannot invent/rebind it. Native own role/ready or global state changes advance own revision; peers choices neither invalidate nor refresh own source age. Native45s TTL,4096 bounded records, full1..5 native member/leader GUID matching, no retained object pointers",
+    "dispatch": "Original ingress access/authority/admin/claims fences plus current actual single AI role and captured scalar actor/group/control/spatial epochs",
+    "ack": "Actual outgoing native own ready/role update for same nonce and advanced revision; native initiating/finished accepted, aborted/wrong/failed checks rejected. Packet submission is not ACK. Own ready role already matching AI is not resubmitted; initially wrong native headless leader role may be corrected. Queue phase remains separate and confirmed after native handler returns.",
+    "limits": "Source fixture directly uses public native BeginRoleCheck with five actual fixture group slots and no fabricated private state. Actual RDF4/4 also rerun. No durable autonomous controller, full character admission/matchmaking/handoff/arrival/boss/performance acceptance."
   }
 }

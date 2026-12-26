@@ -6,6 +6,32 @@
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
         "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/DungeonFinding/LFGMgr.h",
+        "src/server/game/Handlers/LFGHandler.cpp"
+      ],
+      "symbols": [
+        "LFGMgr::BeginRoleCheck",
+        "LFGMgr::UpdateRoleCheck",
+        "WorldSession::SendLfgRoleCheckUpdate",
+        "WorldSession::HandleLfgSetRolesOpcode",
+        "LFG_TIME_ROLECHECK"
+      ],
+      "kind": "Native LFG rolecheck beginning and own-answer contract; independent module nonce observer",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveLfgRoleCheck.h",
+        "src/Ai/Base/Actions/LfgActions.cpp",
+        "tests/PveNativeRunBridgeTest.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp"
+      ],
+      "behavior": "Native rolecheck beginning/own-answer receipts: exact per-actor nonce/own revision, bounded native roster/leader and actor/group/control/spatial identity; stale second-check/aborted/duplicate/already-ready replies rejected; peers answers preserve own pending source; native own ready/role ACK required",
+      "validation_limits": "Five added native role-source cases, four causal pre-implementation failures retained; actual DBC/native RDF4 cases rerun natively and with module/test sanitizers. Full current native480/selected358 ASan/UBSan/LeakSanitizer and native43/supportSAN43 pass. Core archives uninstrumented, no suppressions. Native packets/queue are distinct from durable owned organization, destination admission, handoff/arrival, boss and performance acceptance."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
         "src/server/game/DungeonFinding/LFGScripts.cpp",
         "src/server/game/Globals/ObjectMgr.cpp",
         "src/server/game/Handlers/LFGHandler.cpp",

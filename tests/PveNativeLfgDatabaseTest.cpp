@@ -34,6 +34,8 @@
 // Parse module declarations before the native fixture imports testing::Action.
 #include "PlayerbotOwnedFixture.h"
 
+void AddPlayerbotsPveLfgObserverScript();
+
 using namespace PlayerbotPve;
 
 namespace
@@ -93,6 +95,7 @@ protected:
             ASSERT_TRUE(sObjectMgr->GetMapEntranceTrigger(574));
             sLFGMgr->LoadLFGDungeons();
             lfg::AddSC_LFGScripts();
+            AddPlayerbotsPveLfgObserverScript();
             _lfgLoaded = true;
         }
         _oldEnabled = sPlayerbotAIConfig.Enabled;
