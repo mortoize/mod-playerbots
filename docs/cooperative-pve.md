@@ -162,20 +162,23 @@ DB role0 and the module's durable planned role remain distinct. This fixture is 
 Resumed at the maintainer's request on 2026-12-26. See [the continuation](cooperative-pve-continuation.md)
 and [the exact validation summary](cooperative-pve-validation.json). This branch remains an unfinished feature.
 
-The current source passes 480 paired native foundation cases and five actual native RDF queue cases.
-The five RDF cases also pass with the LFG module/test units plus cleanup instrumented with
-ASan/UBSan/LeakSanitizer. Production and every other CPP file remain unchanged since 9952b44; the
-previous 358 selected sanitizer and 43/43 native/sanitizer support cases are reused by exact hashes.
-Only the updated native RDF testfile differs from those older global manifests; that scope difference is
-explicit in the validation JSON. All 93 SQL files retain executed repository 46 proof. Core archives remain
+The current source passes 481 paired native foundation and 359 selected ASan/UBSan/LeakSanitizer cases
+with 49 module/test units plus cleanup instrumented. The actual DBC/core-script support fixture passes 43
+cases natively and again with 19 module/test units plus cleanup instrumented. Six actual native RDF cases
+pass natively and with the three LFG module/test units plus cleanup instrumented. All six CPP manifests
+match current source; all 93 unchanged SQL files retain executed repository 46 proof. Core archives remain
 uninstrumented; no suppressions or skipped cases are used.
 
-The actual native human-led two-member case keeps the human's join/role input explicit. Its headless
-healer answers only its own role; automatic HumanClient join and role actions refuse. The partial group
-enters native queue for remaining roles, distinct from a full 1/1/3 autonomous cohort. Normal/heroic 1/1/3,
-missing-healer rejection and separate singlebot/human cases remain covered. This is separate from
-complete character admission, durable autonomous organization, matchmaking/handoff/arrival, boss and
-performance acceptance.
+World-owned LFG observation now separates rolecheck, exact native random category/role/group queue,
+resolved native dungeon and actual map/instance/difficulty arrival. Value snapshots retain no native
+pointers. Stale or wrong-actor facts cannot match. A fresh owner ingress can discover the current native
+pending proposal; a strict old-ID request still cannot adopt a different ID or session. Native GUID-keyed
+backend facts grant no lease, operation correlation, character/content admission or dispatch authority.
+
+The new actual native case verifies rolecheck is not queue, queue is not arrival, stale/wrong-session
+views cannot match and no destination is invented before native handoff. Positive actual arrival and
+phase-aware durable controller/candidate scheduling remain pending. Normal/heroic 1/1/3, missing-healer,
+singlebot/explicitHuman and actual human-led partial-group cases remain covered.
 
 Native role replies now require their own exact beginning nonce and own revision, actor/session/AI,
 group roster/leader/cohort and scalar control/spatial epochs. Another check in the same group, an aborted

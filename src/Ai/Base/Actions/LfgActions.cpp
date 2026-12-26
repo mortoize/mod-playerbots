@@ -748,14 +748,22 @@ bool ObservePveLfgRoleAnswer(PveLfgRoleReceipt const& source, std::uint8_t role,
 std::optional<PveLfgProposalReceipt> ReadPveLfgProposal(PveActorIdentity const& actor, std::uint32_t id,
                                                         Milliseconds now)
 {
-    if (!actor.IsValid() || actor.Human || !id)
+    if (!id)
+        return std::nullopt;
+    auto current = ReadLatestPveLfgProposal(actor, now);
+    return current && current->Id == id ? current : std::nullopt;
+}
+
+std::optional<PveLfgProposalReceipt> ReadLatestPveLfgProposal(PveActorIdentity const& actor, Milliseconds now)
+{
+    if (!actor.IsValid() || actor.Human)
         return std::nullopt;
     std::lock_guard lock(ProposalSourceMutex);
     auto found = ProposalSources.find(actor.Guid);
     if (found == ProposalSources.end())
         return std::nullopt;
     auto const& source = found->second;
-    if (source.Actor != actor || source.Id != id || source.State != LFG_PROPOSAL_INITIATING || source.Answered ||
+    if (source.Actor != actor || source.State != LFG_PROPOSAL_INITIATING || source.Answered ||
         !FreshProposal(source, now))
         return std::nullopt;
     return source;

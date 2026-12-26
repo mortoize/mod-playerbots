@@ -7,6 +7,38 @@
       "paths": [
         "src/server/game/DungeonFinding/LFGMgr.cpp",
         "src/server/game/DungeonFinding/LFGMgr.h",
+        "src/server/game/Entities/Object/Object.h",
+        "src/server/game/Entities/Player/Player.h"
+      ],
+      "symbols": [
+        "LFGMgr::GetState",
+        "LFGMgr::GetSelectedDungeons",
+        "LFGMgr::GetRoles",
+        "LFGMgr::GetDungeon",
+        "LFGMgr::GetLFGDungeon",
+        "LFGMgr::IsLfgGroup",
+        "WorldObject::FindMap",
+        "WorldObject::GetInstanceId"
+      ],
+      "kind": "Native LFG world-state and loaded destination contract; independent module bounded observation",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveNativeLfgState.h",
+        "src/Mgr/Pve/PveNativeLfgState.cpp",
+        "src/Mgr/Pve/PveLfgProposal.h",
+        "src/Ai/Base/Actions/LfgActions.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp",
+        "tests/PveNativeRunBridgeTest.cpp"
+      ],
+      "behavior": "Native world LFG observations distinguish rolecheck, exact random queue category/role/group, resolved dungeon and actual map/instance arrival; stale/wrong-actor observations rejected; explicit latest native pending-proposal read does not relax strict old-ID requests",
+      "validation_limits": "No operation correlation, authority or character/content readiness is granted by a snapshot. Native GUID-keyed backend may outlive session; owner must correlate dispatched intent/session and durable fences. Actual native queue observation and arrival exclusion tested; no actual positive handoff/arrival or completed durable controller. Current native481/selected359, native/supportSAN43/43 and RDF6/6 pass. Core archives uninstrumented; no suppressions or boss/performance acceptance."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/DungeonFinding/LFGMgr.h",
         "src/server/game/Handlers/LFGHandler.cpp"
       ],
       "symbols": [

@@ -35,6 +35,8 @@ struct PveLfgProposalReceipt
 // Read-only, thread-safe ingress capture. A cached AI value or an incoming response is not a source.
 std::optional<PveLfgProposalReceipt> ReadPveLfgProposal(PveActorIdentity const& actor, std::uint32_t id,
                                                         Milliseconds now);
+// Fresh owner ingress may discover the current native ID; an older exact-ID request must never use this fallback.
+std::optional<PveLfgProposalReceipt> ReadLatestPveLfgProposal(PveActorIdentity const& actor, Milliseconds now);
 bool IsCurrentPveLfgProposal(PveLfgProposalReceipt const& source, Milliseconds now);
 // Confirms the native server's response for this actor/source, not acceptance by every participant.
 bool ObservePveLfgProposalAnswer(PveLfgProposalReceipt const& source, bool accepted, Milliseconds now);

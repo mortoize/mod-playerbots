@@ -24,6 +24,7 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
 #include "PlayerbotWorldThreadProcessor.h"
+#include "PveNativeLfgState.h"
 #include "PveReadinessRuntime.h"
 #include "RBAC.h"
 #include "RandomPlayerbotMgr.h"
@@ -322,6 +323,38 @@ TEST_F(PveNativeLfgDatabaseTest, AHumanLedPartialGroupKeepsHumanInputNativeWhile
     }
     EXPECT_EQ(_group->GetMembersCount(), 2u);  // A partial native queue is not a full autonomous cohort.
     EXPECT_FALSE(_group->isLFGGroup());
+}
+
+TEST_F(PveNativeLfgDatabaseTest, NativeWorldViewSeparatesRolecheckQueueAndActualArrival)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareParty(DUNGEON_DIFFICULTY_NORMAL));
+    auto actor = CapturePveActor(_players.front(), _ais.front().get());
+    PveNativeLfgQueueExpectation queue{actor, _group->GetGUID().GetRawValue(), _category, DUNGEON_DIFFICULTY_NORMAL,
+                                       lfg::PLAYER_ROLE_TANK};
+    auto pending = CapturePveNativeLfgState(actor);
+    ASSERT_TRUE(pending);
+    EXPECT_EQ(pending->GroupState, lfg::LFG_STATE_ROLECHECK);
+    EXPECT_FALSE(MatchesPveNativeLfgQueue(*pending, queue, MonotonicNow()));
+    for (std::size_t index = 1; index < 5; ++index)
+        ASSERT_NO_FATAL_FAILURE(Reply(index));
+    auto queued = CapturePveNativeLfgState(actor);
+    ASSERT_TRUE(queued);
+    EXPECT_TRUE(MatchesPveNativeLfgQueue(*queued, queue, MonotonicNow()));
+    EXPECT_FALSE(MatchesPveNativeLfgQueue(*queued, queue, queued->ObservedAt + PveReadinessStore::MaximumAge + 1));
+    auto changed = queue;
+    ++changed.Actor.SessionEpoch;
+    EXPECT_FALSE(MatchesPveNativeLfgQueue(*queued, changed, MonotonicNow()));
+    EXPECT_FALSE(CapturePveNativeLfgState(changed.Actor));
+    std::uint32_t dungeon = 0;
+    for (auto const* entry : sLFGDungeonStore)
+        if (auto const* native = sLFGMgr->GetLFGDungeon(entry->ID))
+            if (native->map == 574 && native->difficulty == DUNGEON_DIFFICULTY_NORMAL &&
+                native->type == lfg::LFG_TYPE_DUNGEON)
+                dungeon = native->id;
+    ASSERT_NE(dungeon, 0u);
+    PveNativeLfgArrivalExpectation arrival{actor, queue.GroupGuid, {dungeon, 574, DUNGEON_DIFFICULTY_NORMAL}, 1};
+    EXPECT_FALSE(MatchesPveNativeLfgArrival(*queued, arrival, MonotonicNow()));
+    EXPECT_FALSE(queued->Destination);
 }
 
 }  // namespace

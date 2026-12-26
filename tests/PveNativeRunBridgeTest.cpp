@@ -1138,6 +1138,28 @@ TEST_F(PveNativeRunBridgeTest, AnotherMembersNativeRoleChoiceDoesNotInvalidateAn
     EXPECT_EQ(after.totalOperationsSkipped, before.totalOperationsSkipped);
 }
 
+TEST_F(PveNativeRunBridgeTest, FreshProposalIngressCanReadOnlyItsCurrentNativePendingActorSource)
+{
+    PrepareNativeProposal();
+    _ais.front()->GetAiObjectContext()->GetValue<uint32>("lfg proposal")->Set(0);
+    auto actor = CapturePveActor(_players.front(), _ais.front().get());
+    auto source = ReadLatestPveLfgProposal(actor, MonotonicNow());
+    ASSERT_TRUE(source);
+    EXPECT_EQ(source->Id, _nativeProposalId);
+    EXPECT_FALSE(ReadPveLfgProposal(actor, 0, MonotonicNow()));
+    auto changed = actor;
+    ++changed.SessionEpoch;
+    EXPECT_FALSE(ReadLatestPveLfgProposal(changed, MonotonicNow()));
+    auto oldId = source->Id;
+    sLFGMgr->LeaveLfg(_group->GetGUID());
+    StartNativeProposal();
+    EXPECT_FALSE(ReadPveLfgProposal(actor, oldId, MonotonicNow()));
+    auto next = ReadLatestPveLfgProposal(actor, MonotonicNow());
+    ASSERT_TRUE(next);
+    EXPECT_EQ(next->Id, _nativeProposalId);
+    EXPECT_NE(next->Id, oldId);
+}
+
 TEST(PveLfgDemandTest, EachRandomCategoryIsSubmittedOnItsOwn)
 {
     std::vector<PveLfgDemand> demand{{lfg::RANDOM_DUNGEON_NORMAL_WOTLK, PveLfgDemandKind::Random},
