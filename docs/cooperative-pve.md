@@ -66,6 +66,25 @@ and custom/possessed AI coverage remain open.
 
 ## Readiness and published authority
 
+Native group membership and human-master selection are separate inputs to the class engine. An uncontrolled
+random bot outside battlegrounds now refreshes its default strategies once when its native group GUID changes,
+including a bot-only group with no eligible human master. This restores a solo healer's grouped healing strategy
+without inventing a bot master. Stable groups retain current strategy choices; the existing human-master admission
+and configuration overrides remain authoritative. Leaving the group restores the solo defaults.
+
+A complete native-world integration fixture creates five real characters, waits for their actual async identity
+admission, logs them into headless sessions, trains their original level80 talents/spells and equips native items.
+It then forms a native group and verifies tank/heal/three-DPS convergence through normal Player.Update/AI calls,
+without a supplied master or post-join strategy reset. Stable-group strategy retention, return to solo priest DPS
+and acknowledged native tracked logout pass. This is native lifecycle/role-context evidence, not calibrated role
+capacity, an enemy AI fight, a route or an autonomous-clear grant. The repeatable tooling is documented in
+[the native fixture guide](../scripts/native_pve/README.md).
+
+The full-world selected UBSan process currently stops in the paired core's original packed CreatureLocale/STL
+layout before bot login. That failed result is retained; no alignment suppression or core edit is part of this
+feature. Separate address-sanitized results have their own narrower scope and cannot claim a clean full-world
+UBSan result. Current results and limits are recorded in `cooperative-pve-validation.json`.
+
 Requested map-owned samples include native equipment/durability/enchantments, active talents/glyphs, AI role
 flags, health/mana, learned support ranks, cooldowns and available reagents/items. Collection runs at most once
 per second with a 1500 ms maximum age; requests expire after 30 seconds. Identity, profile and dirty events fence
@@ -302,3 +321,7 @@ remaining family/item/pet/utility/human observations, full role/gear/performance
 routes/mechanics remain in development. Full gameplay and performance acceptance remain separate gates.
 
 Data origin and preserved licences are listed in [CREDITS](../CREDITS.md).
+
+## Verified native group context and portable private fixture
+
+Latest paired native build passes541cases; the cold-item-cache full native World case passes in189.903s with five actual headless logins, trained/equipped level80 actors, automatic1/1/3roles, stable-group manual strategy preservation, native disband and tracked logout. The startup single-worker DB ACK took2281ms. Exact receipts and source scopes are in the validation JSON. Portable preparation ran the original updater/dry-run and restored per-commit flush1; all owned services stopped. Earlier support66/RDF16/human-heal1/selected ASAN+LSAN results cover identical product code before the test-only barrier addition; their whole-source manifests are historical. Inherited full-world core packed-locale UBSan failure remains open and unsuppressed. This checkpoint adds no boss-clear/role-capacity/performance claim. Continue actual native Keleseth normal combat next; whole feature remains unfinished, all25profilesDeclared/autonomyoff.

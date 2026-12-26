@@ -12,6 +12,35 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+## Verified native group context and portable private fixture
+
+Latest paired native build passes541cases; the cold-item-cache full native World case passes in189.903s with five actual headless logins, trained/equipped level80 actors, automatic1/1/3roles, stable-group manual strategy preservation, native disband and tracked logout. The startup single-worker DB ACK took2281ms. Exact receipts and source scopes are in the validation JSON. Portable preparation ran the original updater/dry-run and restored per-commit flush1; all owned services stopped. Earlier support66/RDF16/human-heal1/selected ASAN+LSAN results cover identical product code before the test-only barrier addition; their whole-source manifests are historical. Inherited full-world core packed-locale UBSan failure remains open and unsuppressed. This checkpoint adds no boss-clear/role-capacity/performance claim. Continue actual native Keleseth normal combat next; whole feature remains unfinished, all25profilesDeclared/autonomyoff.
+
+
+The native bot-only group strategy-context correction passes the complete in-process World fixture with
+five actual headless native logins, level80 talents/training/equipment, native Group creation and automatic
+tank/heal/three-DPS convergence. The priest returns from solo holy DPS to grouped healing without a human
+master or a supplied strategy reset. Stable-group manual `stay` survives32 native ticks, all five masters
+remain null, native disband restores solo priest DPS, and tracked native logout completes.
+
+Before the test-only startup barrier, the same product code passed541 foundation cases,66 native support
+cases,16 native RDF cases and the equipped human-tank healing variant. The portable verifier itself ran the complete native-world fixture.
+Its source/binary/input/tool hashes and exact scopes are in the validation JSON. The new portable original
+updater/dry-run preparer passed its actual private run; it creates an owned private fixture and does not deploy.
+
+Selected full-world UBSan fails before bot login in the unchanged paired core's packed CreatureLocale:
+an instrumented weak STL vector constructor also serves the uninstrumented native locale loader and detects
+its insufficient alignment. The result remains failed, with source/stack evidence. There is no alignment
+suppression or core patch. The separate full-world address/LSan run is a narrower check and remains separately
+reported. Actual enemy AI combat, sustained role capacity, pets/rotation/regen acceptance and all remaining
+dungeon/raid/support/utility/recovery/performance work remain open. All25profiles are Declared/autonomyoff.
+
+The next step is an actual original Keleseth normal fight with the native equipped1/1/3 cohort, preserving
+native boss AI, summons, spell costs, damage, healing, player updates and map geometry. Controlled placement
+and one tank pull are fixture inputs; they do not prove autonomous travel, organizing or a full dungeon clear.
+
+### Previous targetless-healer checkpoint (historical source)
+
 The current targetless-healer AI checkpoint passes541 paired native cases,66 native support
 cases,16 actual RDF cases and original equipped bot/human party healing variants covering all33 builds.
 The human variant, three role/random regressions and four UK physical cases pass ASan/UBSan/LSan

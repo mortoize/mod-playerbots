@@ -1,0 +1,225 @@
+"""In-process original full-world integration. No world/auth/client network listeners.
+
+Reuses only the owned T-backed fixture data initialized by the original native updater.
+Source/cache identities and original SQL are checked. No object-tree/data copies.
+"""
+import argparse
+from contextlib import contextmanager
+import datetime
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import time
+
+from party_inputs import prepare
+
+LABEL = 'playerbots-cooperative-pve-full-native-integration'
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--prepared-receipt', type=Path, required=True, help='Successful original updater/dry-run receipt')
+parser.add_argument('--build-receipt', type=Path, required=True, help='Successful paired native unit build/test receipt')
+parser.add_argument('--build', type=Path, required=True, help='Existing CMake build directory; no copy/rebuild')
+parser.add_argument('--build-lock', type=Path, required=True, help='Same flock file used by the build writer')
+parser.add_argument('--client-data', type=Path, required=True, help='Existing maps/vmaps/mmaps/dbc/Cameras directory')
+parser.add_argument('--evidence', type=Path, required=True, help='Writable run artifact directory on the work disk')
+parser.add_argument('--core', type=Path, required=True)
+parser.add_argument('--module', type=Path, default=Path(__file__).resolve().parents[2])
+parser.add_argument('--module-manifest', type=Path, help='Override relocated build receipt source_manifest path')
+parser.add_argument('--prepared-manifest', type=Path, help='Override relocated prepared receipt source_manifest path')
+parser.add_argument('--fixture-data', type=Path, help='Override relocated prepared receipt data_directory path')
+parser.add_argument('--cold-item-cache', action='store_true', help='Owned fixture only: rebuild native derived random-item cache before testing admission')
+args = parser.parse_args()
+MODULE = args.module.resolve(strict=True)
+CORE = args.core.resolve(strict=True)
+BUILD = args.build.resolve(strict=True)
+DATA = args.client_data.resolve(strict=True)
+BOOTSTRAP = args.prepared_receipt.resolve(strict=True).parent
+EVIDENCE = args.evidence.resolve()
+EVIDENCE.mkdir(parents=True, exist_ok=True)
+
+
+@contextmanager
+def cache_lock():
+    with args.build_lock.open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_SH)
+        yield
+
+
+def override(source, values):
+    for key, value in values.items():
+        prefix = key + ' = '
+        lines = source.splitlines()
+        matches = [index for index, line in enumerate(lines) if line.split('=', 1)[0].strip() == key]
+        assert len(matches) <= 1, key
+        if matches:
+            lines[matches[0]] = prefix + value
+        else:
+            lines.append(prefix + value)
+        source = '\n'.join(lines) + '\n'
+    return source
+
+
+def sha(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def inspect(container, template):
+    return subprocess.check_output(['docker', 'inspect', '--format', template, container], text=True).strip()
+
+
+def stop_owned(container, log):
+    assert inspect(container, '{{index .Config.Labels "codex.task"}}') == LABEL
+    log.write_bytes(subprocess.check_output(['docker', 'logs', container], stderr=subprocess.STDOUT))
+    subprocess.run(['docker', 'stop', '--time', '20', container], check=True, stdout=subprocess.DEVNULL)
+
+
+with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    prepared = json.loads(args.prepared_receipt.read_text())
+    assert prepared['status'] == 'prepared' and prepared['owned_services_stopped']
+    seed = json.loads(args.build_receipt.read_text())
+    assert seed['exit_code'] == 0 and seed['tests']['tests'] >= 490
+    assert seed['core'] == prepared['core']
+    assert seed['image'] == prepared['image']
+    assert prepared['names'] == {kind: 'playerbots_native_full_' + kind + '_test'
+                                 for kind in ['auth', 'characters', 'world', 'playerbots']}
+    assert prepared['template_sha256']['modules/mod-playerbots/conf/playerbots.conf.dist'] == sha(MODULE / 'conf/playerbots.conf.dist')
+    assert subprocess.check_output(['git', '-C', str(CORE), 'rev-parse', 'HEAD'], text=True).strip() == seed['core']
+    subprocess.run(['git', '-C', str(CORE), 'diff', '--quiet', 'HEAD', '--', 'src', 'data/sql', 'deps'], check=True)
+    assert sha(BUILD / 'src/test/unit_tests') == seed['binary_sha256']
+    source = (args.module_manifest or Path(seed['source_manifest'])).resolve(strict=True).parent
+    manifest = json.loads((source / 'source-manifest.json').read_text())
+    prepared_manifest = (args.prepared_manifest or Path(prepared['source_manifest'])).resolve(strict=True)
+    old_sql = {row['path']: row['sha256'] for row in json.loads(prepared_manifest.read_text())['files']
+               if row['path'].endswith('.sql')}
+    current_sql = {row['path']: row['sha256'] for row in manifest['files'] if row['path'].endswith('.sql')}
+    assert old_sql == current_sql, 'Apply changed module SQL through the owned fixture updater first'
+    for row in manifest['files']:
+        assert not Path(row['path']).is_absolute() and '..' not in Path(row['path']).parts
+        if Path(row['path']).suffix in ['.cpp', '.h', '.sql']:
+            assert sha(MODULE / row['path']) == row['sha256'], row['path']
+    core = CORE
+    fixture_data = (args.fixture_data or Path(prepared['data_directory'])).resolve(strict=True)
+    assert fixture_data.name == 'mysql-data', 'Use the owned prepared fixture data directory'
+    assert (DATA / 'dbc/Spell.dbc').is_file()
+    assert all((DATA / folder).is_dir() for folder in ['maps', 'vmaps', 'mmaps', 'Cameras'])
+    run = EVIDENCE / ('native-full-world-integration-' + datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%f'))
+    run.mkdir()
+    for directory in ['socket', 'config/modules', 'logs', 'tmp']:
+        (run / directory).mkdir(parents=True, exist_ok=True)
+    (run / 'socket').chmod(0o777)
+    world = override((BOOTSTRAP / 'config/worldserver.conf').read_text(), {
+        'Updates.EnableDatabases': '0', 'Updates.AutoSetup': '0', 'Log.Async.Enable': '0',
+        'LogsDir': '"/pve-runtime/logs"', 'TempDir': '"/pve-runtime/tmp"', 'MapUpdate.Threads': '1',
+    })
+    module = override((BOOTSTRAP / 'config/modules/playerbots.conf').read_text(), {
+        'Playerbots.Enabled': '1', 'Playerbots.Updates.EnableDatabases': '0',
+        'Playerbots.CommandServerPort': '0',
+    })
+    (run / 'config/worldserver.conf').write_text(world)
+    (run / 'config/modules/playerbots.conf').write_text(module)
+    party_mounts = prepare(core, run, MODULE)
+    report = dict(kind='In-process native full-world integration; not complete fight/clear/capacity acceptance',
+        tooling_sha256={path.name: sha(path) for path in [Path(__file__), Path(__file__).with_name('party_inputs.py')]},
+        bootstrap_receipt=str(args.prepared_receipt), source_manifest=str(source / 'source-manifest.json'),
+        native_seed_receipt=str(args.build_receipt), module_commit=subprocess.check_output(['git', '-C', str(MODULE), 'rev-parse', 'HEAD'], text=True).strip(),
+        core=prepared['core'], image=seed['image'], mysql_image=prepared['mysql_image'], binary_sha256=seed['binary_sha256'],
+        names=prepared['names'], config_sha256={p: sha(run / p) for p in ['config/worldserver.conf', 'config/modules/playerbots.conf']},
+        network='none', socket_only=True, live_sql=False, live_deployment=False, client_connections=0,
+        status='starting')
+
+    def save():
+        (run / 'receipt.json').write_text(json.dumps(report, indent=2) + '\n')
+
+    database = app = None
+    save()
+    try:
+        database = subprocess.check_output(['docker', 'run', '--rm', '--pull=never', '-d', '--network', 'none',
+            '--cpus=4', '--memory=4g', '--label', 'codex.task=' + LABEL,
+            '--mount', f'type=bind,src={fixture_data},dst=/var/lib/mysql',
+            '--mount', f'type=bind,src={run}/socket,dst=/pve-db', prepared['mysql_image'],
+            '--socket=/pve-db/mysql.sock', '--pid-file=/pve-db/mysql.pid', '--skip-networking'], text=True).strip()
+        report['mysql_container'] = database
+        save()
+        client = ['docker', 'exec', database, 'mysql', '--socket=/pve-db/mysql.sock', '-uroot', '--batch', '--skip-column-names']
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline:
+            check = subprocess.run(client + ['-e', 'SELECT 1'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            if check.returncode == 0:
+                break
+            time.sleep(1)
+        else:
+            raise RuntimeError('Owned complete fixture database did not start')
+        durability = subprocess.check_output(client + ['-e', 'SELECT @@GLOBAL.innodb_flush_log_at_trx_commit'], text=True).strip()
+        assert durability == '1', 'Integration uses official per-commit flush setting, not bootstrap import setting'
+        report['innodb_flush_log_at_trx_commit'] = int(durability)
+        # PVEN accounts are supplied by this fixture after startup. Retiring only their old
+        # test classifications prevents them being counted as an existing random bootstrap pool.
+        cleanup = ("DELETE t FROM playerbots_native_full_playerbots_test.playerbots_account_type t "
+                   "JOIN playerbots_native_full_auth_test.account a ON a.id=t.account_id "
+                   "WHERE a.username LIKE 'PVEN%'")
+        subprocess.run(client + ['--database=playerbots_native_full_playerbots_test', '-e', cleanup],
+                       check=True, stdout=subprocess.DEVNULL)
+        report['fixture_account_type_preparation'] = 'Retire only stale PVEN fixture classifications; retain characters, identities and histories'
+        if args.cold_item_cache:
+            subprocess.run(client + ['-e', 'TRUNCATE TABLE playerbots_native_full_playerbots_test.playerbots_rnditem_cache'],
+                           check=True, stdout=subprocess.DEVNULL)
+        report['native_cold_item_cache'] = args.cold_item_cache
+        command = ['docker', 'run', '--pull=never', '-d', '--network', 'none', '--read-only', f'--user={os.getuid()}:{os.getgid()}',
+            '--cpus=4', '--memory=20g', '--label', 'codex.task=' + LABEL,
+            '--mount', f'type=bind,src={core},dst=/azerothcore,readonly',
+            '--mount', f'type=bind,src={source},dst=/azerothcore/modules/mod-playerbots,readonly',
+            '--mount', f'type=bind,src={BUILD},dst=/feature-evidence/build,readonly',
+            '--mount', f'type=bind,src={run}/socket,dst=/pve-db',
+            '--mount', f'type=bind,src={run},dst=/pve-runtime',
+            '--mount', f'type=bind,src={run}/config,dst=/usr/local/etc,readonly',
+            '--mount', f'type=bind,src={DATA},dst=/pve-client-data,readonly',
+            *party_mounts,
+            '--tmpfs', '/tmp:rw,size=1g', '--env', 'HOME=/tmp', '--env', 'GCOV_PREFIX=/pve-runtime/coverage',
+            '--env', 'PLAYERBOTS_NATIVE_FULL_WORLD_CONFIG=/usr/local/etc/worldserver.conf',
+            '--workdir', '/pve-runtime', '--entrypoint', '/feature-evidence/build/src/test/unit_tests', seed['image'],
+            '--gtest_color=no', '--gtest_filter=PveNativeWorldGameplayTest.*', '--gtest_output=json:/pve-runtime/tests.json']
+        app = subprocess.check_output(command, text=True).strip()
+        report.update(test_container=app, test_command=command, status='running')
+        save()
+        print(json.dumps(dict(stage='native-full-world-integration', receipt=str(run / 'receipt.json'), container=app)), flush=True)
+        start = time.monotonic()
+        while time.monotonic() - start < 900:
+            app_state = json.loads(inspect(app, '{{json .State}}'))
+            if not app_state['Running']:
+                break
+            print(json.dumps(dict(stage='native-full-world-progress', seconds=round(time.monotonic() - start))), flush=True)
+            time.sleep(15)
+        else:
+            raise RuntimeError('Native full-world integration exceeded 15 minutes')
+        output = subprocess.check_output(['docker', 'logs', app], stderr=subprocess.STDOUT, text=True)
+        (run / 'console.log').write_text(output)
+        report['exit_code'] = app_state['ExitCode']
+        if (run / 'tests.json').exists():
+            result = json.loads((run / 'tests.json').read_text())
+            report['tests'] = {key: result[key] for key in ['tests', 'failures', 'disabled', 'errors', 'time']}
+            report['skipped'] = sum(test.get('status') == 'NOTRUN' or test.get('result') == 'SKIPPED'
+                                    for suite in result.get('testsuites', []) for test in suite.get('testsuite', []))
+            report['failures'] = [dict(suite=suite['name'], test=test['name'], failures=test['failures'])
+                                  for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])
+                                  if test.get('failures')]
+        report['status'] = 'passed' if report['exit_code'] == 0 and report.get('tests', {}).get('tests') == 1 and not any(report['tests'][key] for key in ['failures', 'disabled', 'errors']) and not report['skipped'] else 'failed'
+        save()
+        print(output[-4500:], flush=True)
+        print(json.dumps(dict(receipt=str(run / 'receipt.json'), status=report['status'], tests=report.get('tests'))), flush=True)
+    except BaseException as error:
+        report.update(status='failed', error=repr(error))
+        save()
+        raise
+    finally:
+        if app:
+            stop_owned(app, run / 'console.log')
+            subprocess.run(['docker', 'rm', app], check=True, stdout=subprocess.DEVNULL)
+        if database:
+            stop_owned(database, run / 'mysql.log')
+        report['owned_services_stopped'] = True
+        save()
+    raise SystemExit(0 if report['status'] == 'passed' else 1)

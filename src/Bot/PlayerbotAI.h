@@ -731,6 +731,7 @@ protected:
     ChatHelper chatHelper;
     std::list<ChatCommandHolder> chatCommands;
     PlayerbotAccess::Identity _masterInputIdentity;
+    ObjectGuid _strategyGroupGuid;
     std::list<ChatQueuedReply> chatReplies;
     PacketHandlingHelper botOutgoingPacketHandlers;
     PacketHandlingHelper masterIncomingPacketHandlers;

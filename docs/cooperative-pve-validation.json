@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T21:01:04.552757+00:00",
+  "at": "2026-12-26T22:28:23.554028+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1684,
+  "cpp_files": 1685,
   "results": {
     "native": {
       "source_snapshot": "source-engine-foundation-20261226T205526981178",
@@ -18,7 +18,7 @@
         "time": "26.993s"
       },
       "binary_sha256": "b275d3f3db6d0d3aec2ae16efab8eedbdc895a7d27e3c620bca0975f68526805",
-      "full_cpp_manifest_current": true,
+      "full_cpp_manifest_current": false,
       "instrumented_files": []
     },
     "native_bot_party_healing": {
@@ -31,7 +31,7 @@
         "time": "3.661s"
       },
       "binary_sha256": "b275d3f3db6d0d3aec2ae16efab8eedbdc895a7d27e3c620bca0975f68526805",
-      "full_cpp_manifest_current": true,
+      "full_cpp_manifest_current": false,
       "instrumented_files": []
     },
     "native_human_party_healing": {
@@ -44,7 +44,7 @@
         "time": "3.61s"
       },
       "binary_sha256": "b275d3f3db6d0d3aec2ae16efab8eedbdc895a7d27e3c620bca0975f68526805",
-      "full_cpp_manifest_current": true,
+      "full_cpp_manifest_current": false,
       "instrumented_files": []
     },
     "native_support": {
@@ -57,7 +57,7 @@
         "time": "63.13s"
       },
       "binary_sha256": "b275d3f3db6d0d3aec2ae16efab8eedbdc895a7d27e3c620bca0975f68526805",
-      "full_cpp_manifest_current": true,
+      "full_cpp_manifest_current": false,
       "instrumented_files": []
     },
     "native_rdf_arrival": {
@@ -70,7 +70,7 @@
         "time": "2.192s"
       },
       "binary_sha256": "b275d3f3db6d0d3aec2ae16efab8eedbdc895a7d27e3c620bca0975f68526805",
-      "full_cpp_manifest_current": true,
+      "full_cpp_manifest_current": false,
       "instrumented_files": []
     },
     "native_human_healing_sanitized": {
@@ -83,7 +83,7 @@
         "time": "4.219s"
       },
       "binary_sha256": "751209bb2b923a3b96e43b060784cef21bbf81640af4dda6a04e13beb9f32ef1",
-      "full_cpp_manifest_current": true,
+      "full_cpp_manifest_current": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportCapability.cpp",
         "src/Mgr/Support/SupportPower.cpp",
@@ -111,7 +111,7 @@
         "time": "0.156s"
       },
       "binary_sha256": "ff1b364458b05d2a9a6cdbcde6b792e49b633ad9b97c2d5a0264f034e9b611fe",
-      "full_cpp_manifest_current": true,
+      "full_cpp_manifest_current": false,
       "instrumented_files": [
         "src/Bot/PlayerbotAI.cpp",
         "src/Ai/Base/Actions/ChooseTargetActions.cpp",
@@ -129,7 +129,7 @@
         "time": "5.704s"
       },
       "binary_sha256": "6185b02d0918d52add3d3e7e8f5b22fb29e2827e478f79c1cdd910021dcc2f89",
-      "full_cpp_manifest_current": true,
+      "full_cpp_manifest_current": false,
       "instrumented_files": [
         "src/Ai/Base/Actions/MovementActions.cpp",
         "src/Ai/Dungeon/UK/UKActions.cpp",
@@ -2669,7 +2669,7 @@
       }
     }
   },
-  "current_cpp_match_all_eight_targetless_healing_results": true,
+  "current_cpp_match_all_eight_targetless_healing_results": false,
   "targetless_healing_validation": {
     "behavior": "A native combat healer with no offensive target previously hit invalid-target/drop-target at relevance99 and switched to non-combat before healing priorities. The native AI dispatcher now enters combat healing for an alive native-combat participant with a healing combat strategy and no conflicting tank role. The shared targetless-healing rule suppresses only the repeated null-enemy trigger; an actual invalid enemy is still cleared and attack is stopped, while combat healing continues. Native combat end restores the normal drop/non-combat path. Damage/tank/conflicting roles retain their old target behavior. This is general class AI engine behavior for bot-only and mixed groups, not a profile activation or role-capacity grant.",
     "native_fixture": "The original native class scene covers all33 actual configured talent/trainer/default-AI builds and five original equipped actors. An initial supplied injury is healed by the existing FlashHeal-on-party action through native spell casting, native coefficients/procs/scripts, actual health gain and mana expenditure. With a supplied native hostile combat reference, the actual AI dispatcher promotes the targetless healer and its unmodified default Engine chooses and applies a native caster-owned PowerWordShield. The human variant removes the tank AI entirely and uses a HumanClient session; no human input is automated. Separate runtime regressions exercise actual invalid target cleanup, continued healing, native combat end, DPS/tank/conflicting roles and random-trigger numeric boundaries. Native bot/human cases, human selected14unit ASan/UBSan/LSan, separate4unit role/random sanitizers,5unit physical UK sanitizers, base541, support66 and actual RDF16 all match current full CPP/SQL source. Full native DBC and sparse runtime suites run in separate processes, preserving their initialization contracts. The original unconfigured fixture exposed RandomTrigger infinity-to-int UB; production defaults are multiplier1 and RepeatDelay2000. Product scaling now rejects nonpositive/nonfinite multipliers or unrepresentable probability ranges and preserves representable truncation/minimum-one behavior. The gameplay fixture supplies those real defaults and preserves derived native haste. A prior unobserved one-cast UK control failed to lose health; its exact old miss result was not recorded. The fixture now records native TargetInfo miss conditions, keeps every geometry and landed-damage assertion and requires an actual landed frontal/area witness within64 unforced native casts, without health/cooldown/hit-result resets. No skips/suppressions/core patches.",
@@ -2794,6 +2794,168 @@
       },
       "evidence": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/native-smash-control-stress-database-service-20261226T210009832909/native-smash-control-stress.json",
       "full_cpp_sql_manifest_current": true
+    }
+  },
+  "pending_native_group_strategy_context": {
+    "status": "verified_native_group_context_checkpoint",
+    "previous_verified_checkpoint": "00da0572fb633d92e05d9477635f6f47484d117e",
+    "active_build": null,
+    "native_build_session": null,
+    "native_syntax": "source-native-syntax-20261226T223236365428",
+    "baseline_full_world_attempts": [
+      {
+        "run": "native-full-world-integration-20261226T213227163916",
+        "status": "failed",
+        "reason": "Fixture expected immediate account ID after native async CreateAccount; fixed actual DB polling. This failed run started the original module internal command server8888 in network-none container; later runs explicitly disable it."
+      },
+      {
+        "run": "native-full-world-integration-20261226T214027571557",
+        "status": "failed",
+        "reason": "All5 actual native headless login,71talents/trainerSpells/gear/stats completed; fixture wrongly expected solo random priest to be a healer. Original defaults intentionally use solo holy DPS. Test now checks native group transition."
+      },
+      {
+        "run": "native-full-world-integration-20261226T214455253303",
+        "status": "failed",
+        "reason": "Actual5-member bot-only group did not converge to tank/heal/3DPS within15s. Native saved-strategies.tsv independently confirms priest remained holyDPS withoutdisc. FindNewMaster permits only eligible human masters; prior defaults refresh depended on finding one."
+      }
+    ],
+    "current_behavior": "Track native group GUID on AI instance. For uncontrolled random bots outside battlegrounds, refresh defaults once when native membership changes without an eligible human master. Preserve stable-group choices and existing human-master admission; never fabricate a bot master.",
+    "new_test": "Native complete World/config/scripts/databases, native creation/identity/admission/headless login for5, actual level80 training/talents/items, native Group.Create/AddMember and normal Player.Update/AI role convergence without a supplied master/strategy reset.32native ticks preserve manualstay; nativeDisband must restore solo priest DPS; tracked native logout must finish.",
+    "tools": "Published scripts/native_pve prepare_full_world.py,verify_full_world.py,party_inputs.py and README. Actual original updater/dry-run preparation passed221555640561; portable native verification passed221129601788 and latest cold-item-cache223827623287. Private socket-only fixtures; owned services stopped; no deployment.",
+    "limits": "Verified native group-transition correction, not whole feature completion. All25profiles Declared/autonomyoff. No actual boss fight, route/clear, calibrated role capacity or performance acceptance. Support66/RDF16/humanHeal1 and selected ASAN/LSAN passed the same product code before test-only startup-barrier addition; exact full CPP manifests for those historical binaries differ. Full-world UBSan fails inherited packed core CreatureLocale alignment; no suppression/core edit. No PR/merge/release/deployment/liveSQL.",
+    "native_results": {
+      "native": {
+        "receipt": "source-engine-foundation-20261226T223313146798/validation/receipt.json",
+        "tests": {
+          "tests": 541,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "26.943s"
+        },
+        "binary_sha256": "41d246863ff87954be3fe50e65253dd3ddf3da1e1e66b982954744703ee46861",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_full_world": {
+        "receipt": "native-full-world-integration-20261226T223827623287/receipt.json",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "189.903s"
+        },
+        "binary_sha256": "41d246863ff87954be3fe50e65253dd3ddf3da1e1e66b982954744703ee46861",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_support": {
+        "receipt": "source-native-encounter-debug-20261226T221143701727/validation/receipt.json",
+        "tests": {
+          "tests": 66,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "62.518s"
+        },
+        "binary_sha256": "a3e77fa41bcc1ae6f1696b965af8685c033c76e00673b9148caa89565f2f61db",
+        "full_cpp_manifest_current": false,
+        "instrumented_files": []
+      },
+      "native_rdf": {
+        "receipt": "source-native-encounter-debug-20261226T221141890792/validation/receipt.json",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.687s"
+        },
+        "binary_sha256": "a3e77fa41bcc1ae6f1696b965af8685c033c76e00673b9148caa89565f2f61db",
+        "full_cpp_manifest_current": false,
+        "instrumented_files": []
+      },
+      "native_human_healing": {
+        "receipt": "source-native-encounter-debug-20261226T221322182254/validation/receipt.json",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.328s"
+        },
+        "binary_sha256": "a3e77fa41bcc1ae6f1696b965af8685c033c76e00673b9148caa89565f2f61db",
+        "full_cpp_manifest_current": false,
+        "instrumented_files": []
+      }
+    },
+    "selected_sanitizer_session": null,
+    "portable_preparation_session": null,
+    "full_native_ubsan": {
+      "status": "failed_in_original_core_before_bot_login",
+      "receipt": "source-native-full-world-group-context-sanitized-20261226T221611860167/validation/receipt.json",
+      "error": "std::vector<std::string> constructor at misaligned CreatureLocale address, requires8byte alignment",
+      "stack": [
+        "std::vector<string>::vector",
+        "CreatureLocale::CreatureLocale",
+        "ObjectMgr::LoadCreatureLocales",
+        "World::SetInitialWorldSettings"
+      ],
+      "source": "Core src/server/game/Entities/Creature/CreatureData.h pack1 region289-424 includes CreatureLocale342. Selected instrumented weak STL constructor is also called by uninstrumented native core.",
+      "policy": "Failure retained; no alignment suppression or core patch. Separate full-native address-only/LSan run is a narrower test, not a clean UBSan result. Entire-core UBSan remains blocked on this inherited core issue."
+    },
+    "first_address_only_attempt": {
+      "status": "failed_fixture_inputs_missing_and_core_empty_cache_leak",
+      "receipt": "source-native-full-world-group-context-address-sanitized-20261226T221905516007/validation/receipt.json",
+      "reason": "SAN wrapper omitted party TSV mounts; fixed. Native tracked logout reached, then LSan found1120B/5 empty BoundInstancesMapWrapper objects allocated by InstanceSaveMgr::PlayerCreateBoundInstancesMaps. Original core destructor leaves static raw-pointer cache. Test-only shutdown now deletes only empty wrappers and fails on live binds; no suppression/core edit.",
+      "resume": "Corrected mounts/empty-cache cleanup passed validation-relink-222515871439; historical test source."
+    },
+    "selected_address_sanitizer": {
+      "receipt": "source-native-full-world-group-context-address-sanitized-20261226T221905516007/validation-relink-222515871439/receipt.json",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "96.983s"
+      },
+      "binary_sha256": "8fcb0039ae20c91d059ddb6c79dda68cd6ecc0208e5ddb15ce1a28246a068d5e",
+      "instrumented_files": [
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "fixture_cleanup_sha256": "d0f0ac59b007c0d890fc736720a09dad31f6be565fbc21688d2de2577d8721f3",
+      "native_core_uninstrumented": true,
+      "inherited_core_ubsan_status": "failed_before_bot_login_retained",
+      "full_cpp_manifest_current": false
+    },
+    "portable_preparation": {
+      "receipt": "native-full-world-fixture-20261226T221555640561/receipt.json",
+      "status": "prepared",
+      "image": "sha256:23b98cf40375b47d256d332d57e996d0e7ffc0097ab614ac919e6b6f1f60f747",
+      "binary_sha256": "a5ad157557d8e215bce26defabfb3cacde679e57802610558694636baf88ed59",
+      "import_flush_policy": {
+        "before": 1,
+        "during_import": 2,
+        "persisted": false,
+        "restored_after_import": true,
+        "after": 1
+      }
+    },
+    "cold_start_fixture": {
+      "failed_run": "native-full-world-integration-20261226T222731320745",
+      "observed_failure": "Fresh native world initialized in45s but actual PlayerbotAdmin identity/login admission did not finish in unchanged60s. Original InitAfterAhBot queues12640-row MyISAM cache batch on module worker before admission bootstrap.",
+      "diagnosis_status": "Cold-cache portable native run passed; real worker INSERT/handler-commit observation retained.",
+      "current_source": "tests/PveNativeWorldGameplayTest.cpp now awaits actual single-worker SELECT1 ACK at startup and records elapsed milliseconds; QueueSize alone not a completion proof.",
+      "native_build": "source-engine-foundation-20261226T223313146798",
+      "active_build_session": null,
+      "syntax": "source-native-syntax-20261226T223236365428",
+      "next": "Actual Keleseth normal combat using original native boss AI and equipped1/1/3 cohort; production cold-start/performance acceptance remains open.",
+      "latest_receipt": "native-full-world-integration-20261226T223827623287/receipt.json",
+      "module_db_barrier_milliseconds": 2281,
+      "native_full_world_seconds": 189.903,
+      "observation": "native-full-world-integration-20261226T223827623287/native-cache-worker-observation.tsv"
     }
   }
 }

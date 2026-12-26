@@ -2,6 +2,35 @@
   "schema_version": 1,
   "entries": [
     {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "00da0572fb633d92e05d9477635f6f47484d117e",
+      "paths": [
+        "src/Bot/Factory/AiFactory.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Ai/Base/Actions/ResetAiAction.cpp",
+        "src/Bot/RandomPlayerbotMgr.cpp",
+        "src/Bot/Factory/RandomPlayerbotFactory.cpp"
+      ],
+      "symbols": [
+        "AiFactory::AddDefaultCombatStrategies",
+        "PlayerbotAI::FindNewMaster",
+        "PlayerbotAI::UpdateAIGroupMaster",
+        "PlayerbotAI::ResetStrategies",
+        "RandomPlayerbotMgr::OnPlayerLogin",
+        "ResetAiAction::Execute"
+      ],
+      "kind": "Own-source native bot-only group strategy-context correction; native World verified",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Bot/PlayerbotAI.h",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Track native group GUID on AI instance. For uncontrolled random bots outside battlegrounds, refresh defaults once when native membership changes without an eligible human master. Preserve stable-group choices and existing human-master admission; never fabricate a bot master.",
+      "reuse": "Existing module logic/API analysis; no donor module, addon dependency, copied core implementation or changed native master permission.",
+      "validation_limits": "Verified native group-transition correction, not whole feature completion. All25profiles Declared/autonomyoff. No actual boss fight, route/clear, calibrated role capacity or performance acceptance. Support66/RDF16/humanHeal1 and selected ASAN/LSAN passed the same product code before test-only startup-barrier addition; exact full CPP manifests for those historical binaries differ. Full-world UBSan fails inherited packed core CreatureLocale alignment; no suppression/core edit. No PR/merge/release/deployment/liveSQL."
+    },
+    {
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [

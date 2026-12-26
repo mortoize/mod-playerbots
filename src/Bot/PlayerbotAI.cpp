@@ -198,6 +198,7 @@ PlayerbotAI::PlayerbotAI(Player* bot)
       chatFilter(this),
       security(bot)  // reorder args - whipowill
 {
+    _strategyGroupGuid = bot->GetGroup() ? bot->GetGroup()->GetGUID() : ObjectGuid::Empty;
     if (!bot->isTaxiCheater() && HasCheat((BotCheatMask::taxi)))
         bot->SetTaxiCheater(true);
 
@@ -586,6 +587,9 @@ void PlayerbotAI::UpdateAIGroupMaster()
         return;
 
     Group* group = bot->GetGroup();
+    ObjectGuid const groupGuid = group ? group->GetGUID() : ObjectGuid::Empty;
+    bool const groupChanged = _strategyGroupGuid != groupGuid;
+    _strategyGroupGuid = groupGuid;
 
     // If bot is not in group verify that for is RandomBot before clearing  master and resetting.
     if (!group)
@@ -596,6 +600,9 @@ void PlayerbotAI::UpdateAIGroupMaster()
             Reset(true);
             ResetStrategies();
         }
+        else if (groupChanged && !bot->InBattleground() && !HasGameClientMaster() &&
+                 sRandomPlayerbotMgr.IsRandomBot(bot))
+            ResetStrategies();
         return;
     }
 
@@ -634,6 +641,14 @@ void PlayerbotAI::UpdateAIGroupMaster()
                 // we're in a battleground, stay with the pack and focus on objective
                 botAI->ChangeStrategy("-follow", BOT_STATE_NON_COMBAT);
             }
+        }
+        else if (groupChanged && !bot->InBattleground() && !HasGameClientMaster() &&
+                 sRandomPlayerbotMgr.IsRandomBot(bot))
+        {
+            // Solo random-bot defaults can replace a healer strategy with DPS. A bot-only group
+            // has no eligible human master, but its native membership still changes those defaults.
+            // Refresh once per group transition; stable groups keep their current strategy choices.
+            ResetStrategies();
         }
     }
 }
@@ -2342,6 +2357,7 @@ Strategy* PlayerbotAI::GetStrategy(std::string const name, BotState type)
 
 void PlayerbotAI::ResetStrategies(bool /*load*/)
 {
+    _strategyGroupGuid = bot->GetGroup() ? bot->GetGroup()->GetGUID() : ObjectGuid::Empty;
     for (uint8 i = 0; i < BOT_STATE_MAX; i++)
         engines[i]->removeAllStrategies();
 
