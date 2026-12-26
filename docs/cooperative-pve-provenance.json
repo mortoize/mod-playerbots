@@ -25,6 +25,40 @@
         "ReputationMgr::LoadFromDB",
         "TestPlayer::SetRaceForTest"
       ],
+      "kind": "Native populated normal Alliance five-actor staged Engine muster",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveMusterClearance.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Shared fixture NativeUkPopulation owns the original spawn-cache rows and native creature objects with exact teardown. The existing five-headless-actor staged muster scenario now uses actual HumanAlliance race/faction and native new-character DBC reputation, original162 default NPCs, registered typed trigger/action and Engine dispatch, actual native spline arrival and ownership revocation/refresh. This step upgrades the integrated native fixture; production clearance/movement behavior is unchanged from the prior checkpoint.",
+      "reuse": "Original pinned SQL, native runtime reaction/aggro/path observations and public native test helpers. No new module/addon/core edits or forced gameplay arrival.",
+      "validation_limits": "Whole feature unfinished; all25profilesDeclared/autonomyoff. Five-actor populated staged Engine muster is proved only for normalAlliance with a supplied committedDBrev45frame, actor initial positions/resources/build boundaries and no-active-event/pool inputs. NPC initial positions are original; full SmartAI/patrol/GO/calendar ticking, heroic/Horde five-actor muster, combined durableRDF-to-populated-muster, actual combat/pull/clear and performance acceptance remain unfinished. Gear/gate/performance/cooldown hardreadiness is still incomplete. Counts overlap. PopulationSAN4 instruments three units plus cleanup; geometrySAN5 instruments nineteen plus cleanup including the populated five-actor scenario. Core archives and other unchanged code remain uninstrumented; no skips/suppressions. Previous physicalSAN4/tombSAN2 historical. Full16dungeon9raid/support/utility/roles/recovery/scheduling/gameplay scope incomplete."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Globals/ObjectMgr.cpp",
+        "src/server/game/Reputation/ReputationMgr.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/test/mocks/TestPlayer.h",
+        "src/server/game/AI/CreatureAIRegistry.cpp",
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/creature_template.sql",
+        "data/sql/base/db_world/creature_equip_template.sql",
+        "data/sql/base/db_world/game_event_creature.sql",
+        "data/sql/updates/db_world/2026_06_16_00.sql"
+      ],
+      "symbols": [
+        "Creature::CanStartAttack",
+        "Creature::GetAggroRange",
+        "Creature::GetAttackDistance",
+        "ObjectMgr::LoadCreatures",
+        "ReputationMgr::LoadFromDB",
+        "TestPlayer::SetRaceForTest"
+      ],
       "kind": "Native UK populated initial entry and exact quest-NPC local path clearance",
       "license": "GPL-2.0-or-later",
       "destinations": [

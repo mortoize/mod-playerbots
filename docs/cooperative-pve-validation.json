@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T17:27:30.750210+00:00",
+  "at": "2026-12-26T17:37:22.909975+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -9,54 +9,54 @@
   "cpp_files": 1679,
   "results": {
     "native": {
-      "source_snapshot": "source-engine-foundation-20261226T172340282905",
+      "source_snapshot": "source-engine-foundation-20261226T173123098333",
       "tests": {
         "tests": 521,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "26.457s"
+        "time": "26.651s"
       },
-      "binary_sha256": "97974cc18412969c6ca5e9d706952c842967af86c050dd175174513b7ce00213",
+      "binary_sha256": "c02bd7b66ce08ce10986b2bc3b80f7fcefa516113e459df1ece8c8043f3eccac",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
     "native_support": {
-      "source_snapshot": "source-native-encounter-debug-20261226T172447045550",
+      "source_snapshot": "source-native-encounter-debug-20261226T173420735799",
       "tests": {
         "tests": 59,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "62.671s"
+        "time": "62.56s"
       },
-      "binary_sha256": "97974cc18412969c6ca5e9d706952c842967af86c050dd175174513b7ce00213",
+      "binary_sha256": "c02bd7b66ce08ce10986b2bc3b80f7fcefa516113e459df1ece8c8043f3eccac",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
     "native_rdf_arrival": {
-      "source_snapshot": "source-native-encounter-debug-20261226T172447001575",
+      "source_snapshot": "source-native-encounter-debug-20261226T173419301400",
       "tests": {
         "tests": 16,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "3.953s"
+        "time": "9.993s"
       },
-      "binary_sha256": "97974cc18412969c6ca5e9d706952c842967af86c050dd175174513b7ce00213",
+      "binary_sha256": "c02bd7b66ce08ce10986b2bc3b80f7fcefa516113e459df1ece8c8043f3eccac",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
     "native_uk_population_sanitized": {
-      "source_snapshot": "source-native-uk-population-sanitized-20261226T172447509797",
+      "source_snapshot": "source-native-uk-population-sanitized-20261226T173421241285",
       "tests": {
         "tests": 4,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "0.749s"
+        "time": "0.745s"
       },
-      "binary_sha256": "a4986abbc779c448dc8c1efe9a66d859a2c2a1f10db6fd4a003bd61d889481dd",
+      "binary_sha256": "5ca32bd611199852389b28a770c297f2c8454097f1f1fd12c3d9ecffd9c3df3b",
       "full_cpp_manifest_current": true,
       "instrumented_files": [
         "src/Mgr/Pve/PveMusterClearance.cpp",
@@ -65,15 +65,15 @@
       ]
     },
     "native_uk_geometry_ai_sanitized": {
-      "source_snapshot": "source-native-uk-geometry-ai-sanitized-20261226T172447549655",
+      "source_snapshot": "source-native-uk-geometry-ai-sanitized-20261226T173420453831",
       "tests": {
         "tests": 5,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "0.584s"
+        "time": "0.667s"
       },
-      "binary_sha256": "907f0efecb52b668c6937d55de08a97c735c4161a8849ce886c4b0a62f61d081",
+      "binary_sha256": "4ea0dc6933fccd15ad7aef80b03bf8909697216a4b4f6071411d318516f67d3b",
       "full_cpp_manifest_current": true,
       "instrumented_files": [
         "src/Bot/Engine/BuildSharedActionContexts.cpp",
@@ -181,7 +181,9 @@
     "Existing Keleseth rescue uses the current exact native boss threat source, live group members including humans, the original48400 aura caster and actual23965 TempSummon whose native summoner is that prisoner. Same-instance/phase/alive/current membership and native attackability are rechecked. Healer/tank prisoners have deterministic rescue priority. The action and DPS-assist suppression share this source; tank and healer actors retain their roles. A surviving prisoner remains rescuable after Keleseth dies only when the exact loaded native source is dead and the actual DATA_KELESETH selector is DONE. No English-name or nearest-entry tomb selection.",
     "Four normal/heroic original Smash/Dark Smash scenarios execute registered Engine dodge and return actions on actual UK maps/vmaps/mmaps. Native player spline position and boss spell events advance concurrently through dodge, original target effect masks and actual HP damage are observed, then the native movement throttle and Dark Smash knockdown expire before physical return. Frontal controls receive cone effect0; dodgers do not. Original Dark Smash caster-area effect2 still damages the dodger. Separate normal/heroic tomb cases run original42672 -> periodic spell_frost_tomb_aura -> player42714 -> native23965 AI ->48400 on a human prisoner, prove real tank/healer exclusion and phase/member invalidation, execute the registered DPS target action establish a landed original root with bounded actual native casts without forced aura/hit, and supply lethal native damage first to Keleseth and then the tomb to exercise actual boss-death/DONE and surviving-prisoner release handlers.",
     "UK entry clearance no longer treats the exact original stationary quest NPC24137/spawn1971386 as an unconditional50m movement veto for Alliance. Only the exact unique current native spawn, current original DB-data pointer, idle/no-wander/home position, faction118, no owner/vehicle/transport/cast/combat, no ScriptID/AIName/template spells and current native core are eligible. Native actual GetAggroRange/GetAttackDistance plus one second of NPC run speed and2m are compared against current position and every segment of a complete native ground path. Native CanStartAttack excludes object radii from its aggro distance. A moving, changed, duplicated, too-near or unknown source remains blocked; missing native path/data is Unknown. All other50m enemy/combat/dynamic,15m dangerous-GO and loaded-grid/256candidate limits are retained.",
-    "Four normal/heroic x Alliance/Horde scenes load original163 UK creature SQL rows via actual ObjectMgr.LoadCreatures, native templates/models/equipment and original2026_06_16_00 creature.id schema migration. Original event7spawn200845 is preserved and excluded with explicit no-active-event/pool fixture input, leaving162 native current initial actors. Actual TestPlayer.SetRaceForTest, public native SetFactionForRace and ReputationMgr.LoadFromDB(empty) establish native human/orc faction and fresh-character DBC reputation, not synthetic faction90001 or inserted standing. Both factions can observe entry clearance; Alliance additionally observes the actual complete4m ground path, refusal inside the aggro safety margin and refusal when the exact quest NPC starts native motion. No product position/arrival is forced."
+    "Four normal/heroic x Alliance/Horde scenes load original163 UK creature SQL rows via actual ObjectMgr.LoadCreatures, native templates/models/equipment and original2026_06_16_00 creature.id schema migration. Original event7spawn200845 is preserved and excluded with explicit no-active-event/pool fixture input, leaving162 native current initial actors. Actual TestPlayer.SetRaceForTest, public native SetFactionForRace and ReputationMgr.LoadFromDB(empty) establish native human/orc faction and fresh-character DBC reputation, not synthetic faction90001 or inserted standing. Both factions can observe entry clearance; Alliance additionally observes the actual complete4m ground path, refusal inside the aggro safety margin and refusal when the exact quest NPC starts native motion. No product position/arrival is forced.",
+    "Shared fixture NativeUkPopulation owns the original spawn-cache rows and native creature objects with exact teardown. The existing five-headless-actor staged muster scenario now uses actual HumanAlliance race/faction and native new-character DBC reputation, original162 default NPCs, registered typed trigger/action and Engine dispatch, actual native spline arrival and ownership revocation/refresh. This step upgrades the integrated native fixture; production clearance/movement behavior is unchanged from the prior checkpoint.",
+    "Normal Alliance1tank/1healer/3DPS actors muster in the original NPC population through actual registered Engine actions, including reverse actor dispatch, source revocation and fresh snapshot replanning. Exact Marrah is actually hostile to all five actors and outside native aggro. Native player positions move through the existing owned spline executor; the final hard readiness remains below Ready. The early unloaded-grid negative and supplied hostile-unit negative remain. Four initial normal/heroic Alliance/Horde population/path scenes continue to pass with the shared owned loader."
   ],
   "verified_activity_origin": "Actual world producer covers formal HumanClient/Unknown/Headless with the same socket construction flag; local place facts are fixture inputs. Native463/selected341/functional24 pass.",
   "functional_instrumented_module_test_units": 19,
@@ -1733,7 +1735,6 @@
       }
     }
   },
-  "current_cpp_match_all_five_uk_population_results": true,
   "native_uk_population_clearance": {
     "behavior": "UK entry clearance no longer treats the exact original stationary quest NPC24137/spawn1971386 as an unconditional50m movement veto for Alliance. Only the exact unique current native spawn, current original DB-data pointer, idle/no-wander/home position, faction118, no owner/vehicle/transport/cast/combat, no ScriptID/AIName/template spells and current native core are eligible. Native actual GetAggroRange/GetAttackDistance plus one second of NPC run speed and2m are compared against current position and every segment of a complete native ground path. Native CanStartAttack excludes object radii from its aggro distance. A moving, changed, duplicated, too-near or unknown source remains blocked; missing native path/data is Unknown. All other50m enemy/combat/dynamic,15m dangerous-GO and loaded-grid/256candidate limits are retained.",
     "native_fixture": "Four normal/heroic x Alliance/Horde scenes load original163 UK creature SQL rows via actual ObjectMgr.LoadCreatures, native templates/models/equipment and original2026_06_16_00 creature.id schema migration. Original event7spawn200845 is preserved and excluded with explicit no-active-event/pool fixture input, leaving162 native current initial actors. Actual TestPlayer.SetRaceForTest, public native SetFactionForRace and ReputationMgr.LoadFromDB(empty) establish native human/orc faction and fresh-character DBC reputation, not synthetic faction90001 or inserted standing. Both factions can observe entry clearance; Alliance additionally observes the actual complete4m ground path, refusal inside the aggro safety margin and refusal when the exact quest NPC starts native motion. No product position/arrival is forced.",
@@ -1813,6 +1814,104 @@
           "src/Ai/Dungeon/UK/UKActions.cpp",
           "src/Ai/Dungeon/UK/UKTriggers.cpp",
           "src/Ai/Dungeon/UK/UKMultipliers.cpp",
+          "tests/PveNativeEncounterDatabaseTest.cpp"
+        ]
+      }
+    }
+  },
+  "current_cpp_match_all_five_populated_staged_muster_results": true,
+  "native_uk_populated_staged_muster": {
+    "behavior": "Shared fixture NativeUkPopulation owns the original spawn-cache rows and native creature objects with exact teardown. The existing five-headless-actor staged muster scenario now uses actual HumanAlliance race/faction and native new-character DBC reputation, original162 default NPCs, registered typed trigger/action and Engine dispatch, actual native spline arrival and ownership revocation/refresh. This step upgrades the integrated native fixture; production clearance/movement behavior is unchanged from the prior checkpoint.",
+    "native_fixture": "Normal Alliance1tank/1healer/3DPS actors muster in the original NPC population through actual registered Engine actions, including reverse actor dispatch, source revocation and fresh snapshot replanning. Exact Marrah is actually hostile to all five actors and outside native aggro. Native player positions move through the existing owned spline executor; the final hard readiness remains below Ready. The early unloaded-grid negative and supplied hostile-unit negative remain. Four initial normal/heroic Alliance/Horde population/path scenes continue to pass with the shared owned loader.",
+    "limits": "Whole feature unfinished; all25profilesDeclared/autonomyoff. Five-actor populated staged Engine muster is proved only for normalAlliance with a supplied committedDBrev45frame, actor initial positions/resources/build boundaries and no-active-event/pool inputs. NPC initial positions are original; full SmartAI/patrol/GO/calendar ticking, heroic/Horde five-actor muster, combined durableRDF-to-populated-muster, actual combat/pull/clear and performance acceptance remain unfinished. Gear/gate/performance/cooldown hardreadiness is still incomplete. Counts overlap. PopulationSAN4 instruments three units plus cleanup; geometrySAN5 instruments nineteen plus cleanup including the populated five-actor scenario. Core archives and other unchanged code remain uninstrumented; no skips/suppressions. Previous physicalSAN4/tombSAN2 historical. Full16dungeon9raid/support/utility/roles/recovery/scheduling/gameplay scope incomplete.",
+    "prior_checkpoint": "c379f87bd7ac81d31b1e6a954727701aae04694b",
+    "prior_checkpoint_results": {
+      "native": {
+        "source_snapshot": "source-engine-foundation-20261226T172340282905",
+        "tests": {
+          "tests": 521,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "26.457s"
+        },
+        "binary_sha256": "97974cc18412969c6ca5e9d706952c842967af86c050dd175174513b7ce00213",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_support": {
+        "source_snapshot": "source-native-encounter-debug-20261226T172447045550",
+        "tests": {
+          "tests": 59,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "62.671s"
+        },
+        "binary_sha256": "97974cc18412969c6ca5e9d706952c842967af86c050dd175174513b7ce00213",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_rdf_arrival": {
+        "source_snapshot": "source-native-encounter-debug-20261226T172447001575",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.953s"
+        },
+        "binary_sha256": "97974cc18412969c6ca5e9d706952c842967af86c050dd175174513b7ce00213",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_uk_population_sanitized": {
+        "source_snapshot": "source-native-uk-population-sanitized-20261226T172447509797",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.749s"
+        },
+        "binary_sha256": "a4986abbc779c448dc8c1efe9a66d859a2c2a1f10db6fd4a003bd61d889481dd",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": [
+          "src/Mgr/Pve/PveMusterClearance.cpp",
+          "src/Mgr/Pve/PveGroundPath.cpp",
+          "tests/PveNativeEncounterDatabaseTest.cpp"
+        ]
+      },
+      "native_uk_geometry_ai_sanitized": {
+        "source_snapshot": "source-native-uk-geometry-ai-sanitized-20261226T172447549655",
+        "tests": {
+          "tests": 5,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.584s"
+        },
+        "binary_sha256": "907f0efecb52b668c6937d55de08a97c735c4161a8849ce886c4b0a62f61d081",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": [
+          "src/Bot/Engine/BuildSharedActionContexts.cpp",
+          "src/Bot/Engine/BuildSharedTriggerContexts.cpp",
+          "src/Bot/Engine/BuildSharedStrategyContexts.cpp",
+          "src/Mgr/Pve/PveRunMapStore.cpp",
+          "src/Mgr/Pve/PveEntranceMuster.cpp",
+          "src/Mgr/Pve/PveMusterClearance.cpp",
+          "src/Mgr/Support/GroupSupportAi.cpp",
+          "src/Mgr/Pve/PveRunActionGuard.cpp",
+          "src/Mgr/Pve/PveGroundMovement.cpp",
+          "src/Script/PlayerbotPveObserver.cpp",
+          "src/Mgr/Support/GroupSupportMgr.cpp",
+          "src/Ai/Dungeon/UK/UKActions.cpp",
+          "src/Ai/Dungeon/UK/UKMultipliers.cpp",
+          "src/Ai/Dungeon/UK/UKStrategy.cpp",
+          "src/Mgr/Pve/PveGroundPath.cpp",
+          "src/Mgr/Pve/PveDungeonGoals.cpp",
+          "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+          "src/Ai/Dungeon/UK/UKTriggers.cpp",
           "tests/PveNativeEncounterDatabaseTest.cpp"
         ]
       }

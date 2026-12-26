@@ -146,6 +146,89 @@ public:
     }
 };
 
+struct NativeUkPopulation
+{
+    std::vector<std::unique_ptr<Creature>> Creatures;
+    std::vector<std::uint32_t> Spawns;
+    ~NativeUkPopulation()
+    {
+        for (auto const& creature : Creatures)
+        {
+            creature->CleanupsBeforeDelete();
+            if (creature->IsInWorld())
+                creature->RemoveFromWorld();
+            if (creature->IsInGrid())
+                creature->RemoveFromGrid();
+            creature->ResetMap();
+        }
+        Creatures.clear();
+        for (auto spawn : Spawns)
+            sObjectMgr->DeleteCreatureData(spawn);
+    }
+
+    void LoadData()
+    {
+        sObjectMgr->LoadCreatureModelInfo();
+        sObjectMgr->LoadCreatureClassLevelStats();
+        sObjectMgr->LoadCreatureTemplates();
+        sObjectMgr->LoadEquipmentTemplates();
+        ASSERT_TRUE(sObjectMgr->GetAllCreatureData().empty());
+        sObjectMgr->LoadCreatures();
+
+        for (auto const& [spawn, data] : sObjectMgr->GetAllCreatureData())
+            Spawns.push_back(spawn);
+        ASSERT_EQ(Spawns.size(), 163u);
+    }
+
+    void Spawn(NativeSupportInstanceMap& map)
+    {
+        for (auto const& name : {"NullCreatureAI", "AggressorAI"})
+            if (!sCreatureAIRegistry->HasItem(name))
+            {
+                if (std::string_view(name) == "NullCreatureAI")
+                    std::make_unique<CreatureAIFactory<NullCreatureAI>>(name).release()->RegisterSelf();
+                else
+                    std::make_unique<CreatureAIFactory<AggressorAI>>(name).release()->RegisterSelf();
+            }
+        // This scene supplies no active game events/pools. Preserve their original relation
+        // rows and exclude those spawns rather than treating every base SQL row as active.
+        auto active = WorldDatabase.Query(
+            "SELECT c.guid FROM creature c LEFT JOIN game_event_creature e ON c.guid=e.guid "
+            "LEFT JOIN pool_creature p ON c.guid=p.guid WHERE c.map=574 AND e.guid IS NULL "
+            "AND p.guid IS NULL ORDER BY c.guid");
+        ASSERT_TRUE(active);
+        auto expectedPopulation = active->GetRowCount();
+        if (!sMovementGeneratorRegistry->HasItem(IDLE_MOTION_TYPE))
+            std::make_unique<IdleMovementFactory>().release()->RegisterSelf();
+        if (!sMovementGeneratorRegistry->HasItem(RANDOM_MOTION_TYPE))
+            std::make_unique<MovementGeneratorFactory<RandomMovementGenerator<Creature>>>(RANDOM_MOTION_TYPE)
+                .release()
+                ->RegisterSelf();
+        if (!sMovementGeneratorRegistry->HasItem(WAYPOINT_MOTION_TYPE))
+            std::make_unique<MovementGeneratorFactory<WaypointMovementGenerator<Creature>>>(WAYPOINT_MOTION_TYPE)
+                .release()
+                ->RegisterSelf();
+        do
+        {
+            auto spawn = active->Fetch()[0].Get<std::uint32_t>();
+            auto creature = std::make_unique<Creature>();
+            ASSERT_TRUE(creature->LoadCreatureFromDB(spawn, &map, false, true)) << spawn;
+            map.InsertFixtureObject<Creature>(*creature);
+            creature->AddToWorld();
+            Creatures.push_back(std::move(creature));
+        } while (active->NextRow());
+        ASSERT_EQ(Creatures.size(), expectedPopulation);
+    }
+
+    Creature* Find(std::uint32_t spawn) const
+    {
+        for (auto const& creature : Creatures)
+            if (creature->GetSpawnId() == spawn)
+                return creature.get();
+        return nullptr;
+    }
+};
+
 class NativeSupportFixtureGroup : public Group
 {
 public:
@@ -1460,35 +1543,8 @@ protected:
         for (auto option : {CONFIG_ENABLE_MMAPS, CONFIG_VMAP_ENABLE_LOS, CONFIG_VMAP_ENABLE_HEIGHT})
             ON_CALL(*GetWorldMock(), getBoolConfig(option)).WillByDefault(::testing::Return(true));
         EnableSupport();
-        sObjectMgr->LoadCreatureModelInfo();
-        sObjectMgr->LoadCreatureClassLevelStats();
-        sObjectMgr->LoadCreatureTemplates();
-        sObjectMgr->LoadEquipmentTemplates();
-        ASSERT_TRUE(sObjectMgr->GetAllCreatureData().empty());
-        sObjectMgr->LoadCreatures();
-        ASSERT_EQ(sObjectMgr->GetAllCreatureData().size(), 163u);
-        struct Population
-        {
-            std::vector<std::unique_ptr<Creature>> Creatures;
-            std::vector<std::uint32_t> Spawns;
-            ~Population()
-            {
-                for (auto const& creature : Creatures)
-                {
-                    creature->CleanupsBeforeDelete();
-                    if (creature->IsInWorld())
-                        creature->RemoveFromWorld();
-                    if (creature->IsInGrid())
-                        creature->RemoveFromGrid();
-                    creature->ResetMap();
-                }
-                Creatures.clear();
-                for (auto spawn : Spawns)
-                    sObjectMgr->DeleteCreatureData(spawn);
-            }
-        } population;
-        for (auto const& [spawn, data] : sObjectMgr->GetAllCreatureData())
-            population.Spawns.push_back(spawn);
+        NativeUkPopulation population;
+        ASSERT_NO_FATAL_FAILURE(population.LoadData());
         _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
         _map =
             std::make_unique<NativeSupportInstanceMap>(574, 960780 + difficulty * 2 + horde, difficulty, _base.get());
@@ -1531,45 +1587,8 @@ protected:
         ObjectAccessor::AddObject<Player>(_player);
         _supportPlayers.push_back(_player);
         _map->InsertFixtureObject<Player>(*_player);
-        for (auto const& name : {"NullCreatureAI", "AggressorAI"})
-            if (!sCreatureAIRegistry->HasItem(name))
-            {
-                if (std::string_view(name) == "NullCreatureAI")
-                    std::make_unique<CreatureAIFactory<NullCreatureAI>>(name).release()->RegisterSelf();
-                else
-                    std::make_unique<CreatureAIFactory<AggressorAI>>(name).release()->RegisterSelf();
-            }
-        // This scene supplies no active game events/pools. Preserve their original relation
-        // rows and exclude those spawns rather than treating every base SQL row as active.
-        auto active = WorldDatabase.Query(
-            "SELECT c.guid FROM creature c LEFT JOIN game_event_creature e ON c.guid=e.guid "
-            "LEFT JOIN pool_creature p ON c.guid=p.guid WHERE c.map=574 AND e.guid IS NULL "
-            "AND p.guid IS NULL ORDER BY c.guid");
-        ASSERT_TRUE(active);
-        auto expectedPopulation = active->GetRowCount();
-        if (!sMovementGeneratorRegistry->HasItem(IDLE_MOTION_TYPE))
-            std::make_unique<IdleMovementFactory>().release()->RegisterSelf();
-        if (!sMovementGeneratorRegistry->HasItem(RANDOM_MOTION_TYPE))
-            std::make_unique<MovementGeneratorFactory<RandomMovementGenerator<Creature>>>(RANDOM_MOTION_TYPE)
-                .release()
-                ->RegisterSelf();
-        if (!sMovementGeneratorRegistry->HasItem(WAYPOINT_MOTION_TYPE))
-            std::make_unique<MovementGeneratorFactory<WaypointMovementGenerator<Creature>>>(WAYPOINT_MOTION_TYPE)
-                .release()
-                ->RegisterSelf();
-        Creature* marrah = nullptr;
-        do
-        {
-            auto spawn = active->Fetch()[0].Get<std::uint32_t>();
-            auto creature = std::make_unique<Creature>();
-            ASSERT_TRUE(creature->LoadCreatureFromDB(spawn, _map.get(), false, true)) << spawn;
-            _map->InsertFixtureObject<Creature>(*creature);
-            creature->AddToWorld();
-            if (spawn == 1971386)
-                marrah = creature.get();
-            population.Creatures.push_back(std::move(creature));
-        } while (active->NextRow());
-        ASSERT_EQ(population.Creatures.size(), expectedPopulation);
+        ASSERT_NO_FATAL_FAILURE(population.Spawn(*_map));
+        auto* marrah = population.Find(1971386);
         ASSERT_TRUE(marrah);
         EXPECT_EQ(marrah->GetEntry(), 24137u);
         EXPECT_EQ(marrah->GetFaction(), 118u);
@@ -3056,7 +3075,9 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedEntryMusterUsesActualEntranceA
         player->RemoveFromWorld();
         player->ResetMap();
         player->SetMap(_map.get());
-        player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        player->SetRaceForTest(RACE_HUMAN);
+        player->SetByteValue(UNIT_FIELD_BYTES_0, 0, RACE_HUMAN);
+        player->SetFactionForRace(RACE_HUMAN);
         player->SetByteValue(UNIT_FIELD_BYTES_0, 1,
                              index == 0   ? CLASS_WARRIOR
                              : index == 1 ? CLASS_PRIEST
@@ -3065,6 +3086,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedEntryMusterUsesActualEntranceA
         player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
         player->SetObjectScale(1.0f);
         player->SetLevel(80);
+        player->GetReputationMgr().LoadFromDB({});
         player->SetMaxHealth(100000);
         player->SetHealth(100000);
         player->setPowerType(POWER_MANA);
@@ -3097,7 +3119,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedEntryMusterUsesActualEntranceA
         }
         player->Relocate(start[0], start[1], start[2], 0.0f);
         _supportPlayers.push_back(player);
-        // Explicit empty loaded object-grid fixture; not a full native creature-population proof.
+        // Initial actor grid; original native creature population is added before planning.
         _map->InsertFixtureObject<Player>(*player);
         player->GetMotionMaster()->Initialize();
         sPlayerbotsMgr.AddPlayerbotData(player, true);
@@ -3115,6 +3137,17 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedEntryMusterUsesActualEntranceA
         player->SetGroup(_supportGroup.get(), 0);
     ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
     GroupSupportMgr::Instance().UpdateMap(_map.get());
+    NativeUkPopulation population;
+    ASSERT_NO_FATAL_FAILURE(population.LoadData());
+    ASSERT_NO_FATAL_FAILURE(population.Spawn(*_map));
+    ASSERT_EQ(population.Creatures.size(), 162u);
+    auto* entryNpc = population.Find(1971386);
+    ASSERT_TRUE(entryNpc);
+    for (auto* player : _supportPlayers)
+    {
+        ASSERT_TRUE(entryNpc->IsHostileTo(player));
+        ASSERT_FALSE(entryNpc->CanStartAttack(player));
+    }
     PveControlFence owner;
     owner.Realm = 42;
     owner.Run.Bytes.back() = 73;
