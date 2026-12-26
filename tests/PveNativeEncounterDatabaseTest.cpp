@@ -11,7 +11,9 @@
 
 #include "AiObjectContext.h"
 #include "CellImpl.h"
+#include "CombatAI.h"
 #include "CreatureAIFactory.h"
+#include "CreatureScript.h"
 #include "DBCfmt.h"
 #include "DatabaseEnv.h"
 #include "EncounterCastObserver.h"
@@ -32,10 +34,12 @@
 #include "MySQLThreading.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
+#include "PassiveAI.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
 #include "PveActorClaims.h"
 #include "PveContent.h"
+#include "PveDungeonGoals.h"
 #include "PveNativeAdmission.h"
 #include "PveNativeBindings.h"
 #include "PveReadinessRuntime.h"
@@ -60,6 +64,8 @@
 #include "PlayerbotOwnedFixture.h"
 
 void AddSC_instance_icecrown_citadel();
+void AddSC_instance_utgarde_keep();
+void AddSC_boss_keleseth();
 void AddSC_shaman_spell_scripts();
 void AddSC_druid_spell_scripts();
 void AddSC_paladin_spell_scripts();
@@ -353,17 +359,26 @@ public:
         sSpellMgr->LoadSpellProcs();
         auto& names = sObjectMgr->GetScriptNames();
         ASSERT_TRUE(names.empty());
-        names = {"", "instance_icecrown_citadel"};
+        names = {"",
+                 "boss_keleseth",
+                 "instance_icecrown_citadel",
+                 "instance_utgarde_keep",
+                 "npc_frost_tomb",
+                 "npc_vrykul_skeleton"};
         sObjectMgr->LoadInstanceTemplate();
         ASSERT_TRUE(sObjectMgr->GetInstanceTemplate(631));
         AddSC_instance_icecrown_citadel();
+        AddSC_instance_utgarde_keep();
+        AddSC_boss_keleseth();
+        ScriptRegistry<CreatureScript>::AddALScripts();
         ScriptRegistry<InstanceMapScript>::AddALScripts();
-        ASSERT_TRUE(ScriptRegistry<InstanceMapScript>::GetScriptById(sObjectMgr->GetScriptId(names.back())));
+        ASSERT_TRUE(ScriptRegistry<InstanceMapScript>::GetScriptById(sObjectMgr->GetScriptId("instance_utgarde_keep")));
         names.push_back("playerbots_support_aura_observer");
         names.push_back("playerbots_support_threat_proc");
         names.push_back("playerbots_support_threat_source");
         names.push_back("spell_dru_barkskin");
         names.push_back("spell_dru_innervate");
+        names.push_back("spell_frost_tomb_aura");
         names.push_back("spell_hun_misdirection");
         names.push_back("spell_hun_misdirection_proc");
         names.push_back("spell_pal_hand_of_protection");
@@ -1935,6 +1950,112 @@ TEST_F(PveNativeEncounterDatabaseTest, AnOwnedRunUsesItsActualDrinkItemRatherTha
     EXPECT_EQ(player->GetHealth(), health);
     player->RemoveAurasDueToSpell(430);
     player->DestroyItemCount(159, player->GetItemCount(159, false), true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkGoalAnchorsUseExactLoadedSpawnsAndRejectMissingOrAmbiguousActors)
+{
+    EnableSupport();
+    sObjectMgr->LoadCreatureModelInfo();
+    sObjectMgr->LoadCreatureClassLevelStats();
+    sObjectMgr->LoadCreatureTemplates();
+    _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
+    _map = std::make_unique<NativeSupportInstanceMap>(574, 960574, DUNGEON_DIFFICULTY_NORMAL, _base.get());
+    _map->CreateInstanceScript(false, {}, 0);
+    _instance = _map->GetInstanceScript();
+    ASSERT_TRUE(_instance);
+    ASSERT_EQ(_map->GetScriptName(), "instance_utgarde_keep");
+    auto content = CapturePveContent(*_instance);
+    ASSERT_TRUE(content);
+    EXPECT_EQ(SelectPveDungeonEncounterGoal(*content, 0).State, PveObjectiveState::Unknown);
+    // A fresh BossState stays TO_BE_DECIDED until its actual BossAI Reset initializes it.
+    if (!sCreatureAIRegistry->HasItem("NullCreatureAI"))
+        std::make_unique<CreatureAIFactory<NullCreatureAI>>("NullCreatureAI").release()->RegisterSelf();
+    if (!sCreatureAIRegistry->HasItem("AggressorAI"))
+        std::make_unique<CreatureAIFactory<AggressorAI>>("AggressorAI").release()->RegisterSelf();
+    struct Scene
+    {
+        std::vector<std::unique_ptr<Creature>> Creatures;
+        std::vector<std::uint32_t> Spawns;
+        ~Scene()
+        {
+            for (auto const& creature : Creatures)
+            {
+                creature->CleanupsBeforeDelete();
+                if (creature->IsInWorld())
+                    creature->RemoveFromWorld();
+                if (creature->IsInGrid())
+                    creature->RemoveFromGrid();
+                creature->ResetMap();
+            }
+            Creatures.clear();
+            for (auto spawn : Spawns)
+                sObjectMgr->DeleteCreatureData(spawn);
+        }
+    } scene;
+    auto data = [&](std::uint32_t spawn, std::uint32_t entry, float x, float y, float z)
+    {
+        EXPECT_FALSE(sObjectMgr->GetCreatureData(spawn));
+        auto& row = sObjectMgr->NewOrExistCreatureData(spawn);
+        row.spawnId = spawn;
+        row.mapid = 574;
+        row.id = entry;
+        row.phaseMask = 1;
+        row.spawnMask = 3;
+        row.posX = x;
+        row.posY = y;
+        row.posZ = z;
+        row.spawntimesecs = 86400;
+        row.curhealth = 1;
+        scene.Spawns.push_back(spawn);
+    };
+    // Supplied identity/position inputs from the pinned creature rows; templates/models and the actual
+    // UK instance script are loaded from original SQL/DBC. No boss AI combat/clear is claimed.
+    data(126025, 23953, 193.121f, 197.492f, 40.815f);
+    data(126023, 24200, 109.516f, -33.658f, 118.861f);
+    data(126024, 24201, 112.023f, -40.2865f, 118.861f);
+    auto load = [&](std::uint32_t spawn)
+    {
+        auto creature = std::make_unique<Creature>();
+        if (!creature->LoadCreatureFromDB(spawn, _map.get(), false, true))
+            return static_cast<Creature*>(nullptr);
+        auto* raw = creature.get();
+        scene.Creatures.push_back(std::move(creature));
+        _map->InsertFixtureObject<Creature>(*raw);
+        raw->AddToWorld();
+        return raw;
+    };
+    EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 1, 1));
+    auto* keleseth = load(126025);
+    ASSERT_TRUE(keleseth);
+    content = CapturePveContent(*_instance);
+    ASSERT_TRUE(content);
+    EXPECT_EQ(SelectPveDungeonEncounterGoal(*content, 0).Goal, 1u);
+    auto observed = ObservePveDungeonGoalAnchors(*_map, 1, 1, 1);
+    ASSERT_TRUE(observed);
+    ASSERT_EQ(observed->size(), 1u);
+    EXPECT_EQ(observed->front().Guid, keleseth->GetGUID().GetRawValue());
+    EXPECT_EQ(observed->front().Source.Spawn, 126025u);
+    auto x = keleseth->GetPositionX();
+    keleseth->Relocate(x + 1.0f, keleseth->GetPositionY(), keleseth->GetPositionZ());
+    observed = ObservePveDungeonGoalAnchors(*_map, 1, 1, 1);
+    ASSERT_TRUE(observed);
+    EXPECT_FLOAT_EQ(observed->front().Position[0],
+                    x + 1.0f);  // Current native position, not DB home; no patrol execution claim.
+    keleseth->SetPhaseMask(2, false);
+    EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 1, 1));
+    EXPECT_TRUE(ObservePveDungeonGoalAnchors(*_map, 1, 1, 2));
+    keleseth->SetPhaseMask(1, false);
+    ASSERT_TRUE(load(126023));
+    EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 2, 1));
+    ASSERT_TRUE(load(126024));
+    auto pair = ObservePveDungeonGoalAnchors(*_map, 1, 2, 1);
+    ASSERT_TRUE(pair);
+    ASSERT_EQ(pair->size(), 2u);
+    EXPECT_NE((*pair)[0].Guid, (*pair)[1].Guid);
+    EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 2, 2, 1));
+    EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 99, 1));
+    ASSERT_TRUE(load(126025));  // Native duplicate-spawn path; ambiguity is not resolved by proximity.
+    EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 1, 1));
 }
 
 }  // namespace

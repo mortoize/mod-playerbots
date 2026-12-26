@@ -49,6 +49,7 @@ set_property(GLOBAL APPEND PROPERTY ACORE_MODULE_TEST_SOURCES
   "${CMAKE_CURRENT_LIST_DIR}/tests/PveReadinessStoreTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/PveReadinessRuntimeTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/PvePullReadinessTest.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/tests/PveDungeonGoalsTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/PlayerbotGuildTurnInAccessTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/PlayerbotSaveQueueTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/PlayerbotSpawnCatalogTest.cpp"

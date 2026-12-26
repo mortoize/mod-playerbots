@@ -74,6 +74,8 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
     }
     if (!commonPhase)
         result.Cohesion = Readiness::NotReady;
+    if (!snapshots.empty() && snapshots.front().Content)
+        result.Encounter = SelectPveDungeonEncounterGoal(*snapshots.front().Content, frame.Difficulty);
     // Pairwise native distance/LOS and vertical separation, not a guessed safe route anchor.
     for (std::size_t left = 0; left < players.size(); ++left)
         for (std::size_t right = left + 1; right < players.size(); ++right)
@@ -81,6 +83,9 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
                 std::abs(players[left]->GetPositionZ() - players[right]->GetPositionZ()) > 5.0f ||
                 !players[left]->IsWithinLOSInMap(players[right]))
                 result.Cohesion = Readiness::NotReady;
+    if (commonPhase && result.Encounter.State == PveObjectiveState::Pending)
+        if (auto anchors = ObservePveDungeonGoalAnchors(map, frame.ProfileVersion, result.Encounter.Goal, commonPhase))
+            result.Anchors = std::move(*anchors);
     now = std::max(now, MonotonicNow());
     if (!frame.IsCurrent(now))
         return std::nullopt;

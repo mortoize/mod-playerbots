@@ -12,35 +12,34 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
-The current source passes510 paired native cases,138 focused ASan/UBSan/LeakSanitizer cases
-(thirteen module/test units plus cleanup),16 actual native RDF cases and their27-unit sanitizer run,
-and59 repository cases (eight units), plus44 actual native support cases and their24-unit sanitizer
-run. All seven full1665CPP manifests and93SQL hashes match.
+The current source passes517 paired native cases,145 focused ASan/UBSan/LeakSanitizer cases
+(sixteen module/test units plus cleanup),16 actual native RDF cases and their29-unit sanitizer run,
+and59 repository cases (nine units), plus45 actual native support cases and their26-unit sanitizer
+run. The current model has1669CPP and93SQL files. Fresh native/support proofs match
+the full CPP manifest. The earlier focused/RDF/repository sanitizer proofs match every production
+source and selected test; their sole excluded difference is uncompiled native UK fixture registration.
+This scoped reuse is recorded explicitly; it is not claimed as a fresh full-manifest run.
 Core archives remain uninstrumented; no selected skips or sanitizer suppressions are used.
 
-The owning map now resolves only its five actual controlled actors and captures current native
-health/mana/equipment/talents/combat roles. Exact actor/control/spatial witnesses and the current
-run/group/lease are required; pointers remain local. Pairwise phase/distance/vertical/LOS cohesion
-is distinct from a profile's safe muster. Unknown gate/gear/performance/schedule checks stay Unknown.
-Reports live500ms, cannot write into a replacement publication, and survive a world refresh only
-with identical original observation sources. Source changes, revocation and expiry invalidate them.
+The committed-stage owner-map report now includes explicit UK encounter goals and exact loaded
+native anchors. Keleseth, the two distinct Dalronn/Skarvald spawns, and Ingvar use pinned native
+symbols and original spawn identities. Unknown later required state cannot be hidden by an earlier
+pending boss. Ingvar resurrection remains pending; forge masks are not encounter completion.
+The native resolver copies current GUID/position/phase/life/targetability and timestamps; no native
+pointers cross ticks. Missing/unloaded or duplicate native spawns yield no usable anchor set.
+Reports reject wrong source identities, partial pairs, repeated GUIDs, wrong phase, invalid positions
+and stale/future stamps. A known pending goal may have no loaded anchors and grants no action.
+The model is split from the map runtime so repository-only tests retain their native SQL boundary.
 
-The existing food strategy has two owned stable triggers for actual staged resource deficits,
-including the agreed90%tank/healer health and70%healer mana threshold. Current native resources
-are checked again. Automatic owned runs use real inventory consumables through the ordinary native
-item/cast pipeline; the configured food cheat is retained for genuine authorized manual input and
-ordinary activity. Actual Engine tests reject missing items rather than inventing regen. The native
-RDF case verifies health/mana demand and a source-stable world/map refresh after durable Staging.
-The positive real native consumable case exposed a missing explicit-target rejection: native item
-spells that target only the caster legitimately have no explicit unit target after normalization.
-The waiting guard now resolves that exact native shape without inferring an ally/area/destination
-target or permitting teleport/charm. The original item159/spell430 now applies its native drink aura
-and consumes one of two actual items, despite configured food cheat, with no invented resource gain.
-The initial failure and remaining-item fixture teardown were corrected without weakening assertions.
-This does not prove a boss clear, complete pull readiness or every food/regen variant. Actual muster,
-route/task execution and the remaining accepted scope continue next.
+The actual native UK fixture loads the original instance and Keleseth BossAI. Boss state remains
+unknown until native BossAI Reset initializes it. Original SQL/DBC templates/models create the
+native actors using supplied original spawn identity/position inputs. Tests cover actual missing
+and duplicate actors, current relocation and phase. This proves native observation, not full spawn
+DB import, patrol execution, combat, route safety or boss clear. Existing staged real consumable,
+control/witness, durable RDF and support behavior remains covered by the current-source checks.
+Next work is actual native path/approach and bounded route/task execution.
 
-All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. Five-player staged RDF facts are not raid10/25 execution. Full role-specific gear/talent checks, profile safe-muster/gate/performance/CD checks, route and action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. Native spell430 application and item159 consumption are proved; this is not full food/mana-regeneration, boss-clear or utility acceptance. Core archives remain uninstrumented; no sanitizer suppressions.
+All25profiles remain Declared and autonomous organization remains disabled. This is partial UK encounter-goal/native-anchor observation, not a complete trash/event/route/approach/pull adapter or boss clear. Full gear/talent/capacity checks, safe muster and action directives, individual RDF filler/scheduler, progress-aware completed-run reuse, complete utility handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. Core archives remain uninstrumented; no sanitizer suppressions.
 No PR/base merge/release/deployment/live SQL.
 
 Native role replies now require their own exact beginning nonce and own revision, actor/session/AI,

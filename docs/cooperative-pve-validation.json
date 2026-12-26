@@ -1,97 +1,116 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T13:57:21.314228+00:00",
+  "at": "2026-12-26T14:33:29.620708+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1665,
-  "current_cpp_match_all_three_snapshots": false,
+  "cpp_files": 1669,
   "results": {
     "native": {
-      "source_snapshot": "source-engine-foundation-20261226T134910139537",
+      "source_snapshot": "source-engine-foundation-20261226T142814649794",
       "tests": {
-        "tests": 510,
+        "tests": 517,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "26.586s"
+        "time": "27.195s"
       },
-      "binary_sha256": "67f3b15c9bdb979582d980193f7eebbf52092d14cd2ff2f6461fee42d4eeaa0d",
-      "full_cpp_manifest_current": true
+      "binary_sha256": "0f343206e981f73970235cdef523fe5aaa859ed74626611cddf0714812d95528",
+      "full_cpp_manifest_current": true,
+      "scoped_cpp_manifest_current": true,
+      "excluded_uncompiled_test_differences": []
     },
     "waiting_sanitized": {
-      "source_snapshot": "source-native-run-waiting-sanitized-20261226T135101319314",
+      "source_snapshot": "source-native-run-waiting-sanitized-20261226T142306217223",
       "tests": {
-        "tests": 138,
+        "tests": 145,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "2.167s"
+        "time": "2.274s"
       },
-      "binary_sha256": "981ce1df5c14c5a0d3e32609a915c7492b81f0d6e7dbee94c8bc88142d6d202d",
-      "full_cpp_manifest_current": true
+      "binary_sha256": "cd8c257c1244731c43c3a6d125174033ed4496e9b304c4398db44fc3286c3486",
+      "full_cpp_manifest_current": false,
+      "scoped_cpp_manifest_current": true,
+      "excluded_uncompiled_test_differences": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ]
     },
     "native_rdf_arrival": {
-      "source_snapshot": "source-native-encounter-debug-20261226T135219525418",
+      "source_snapshot": "source-native-encounter-debug-20261226T142927123878",
       "tests": {
         "tests": 16,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "5.385s"
+        "time": "3.661s"
       },
-      "binary_sha256": "67f3b15c9bdb979582d980193f7eebbf52092d14cd2ff2f6461fee42d4eeaa0d",
-      "full_cpp_manifest_current": true
+      "binary_sha256": "0f343206e981f73970235cdef523fe5aaa859ed74626611cddf0714812d95528",
+      "full_cpp_manifest_current": true,
+      "scoped_cpp_manifest_current": true,
+      "excluded_uncompiled_test_differences": []
     },
     "native_rdf_arrival_sanitized": {
-      "source_snapshot": "source-native-lfg-database-sanitized-20261226T135229758964",
+      "source_snapshot": "source-native-lfg-database-sanitized-20261226T142314851753",
       "tests": {
         "tests": 16,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "3.702s"
+        "time": "4.744s"
       },
-      "binary_sha256": "ce9e30e423a01303d728716e3a1f6991f69b83e6e396b991e4eaf7b344e4e138",
-      "full_cpp_manifest_current": true
+      "binary_sha256": "ec4fdb5f863c2ffd7017eb5fe9f1a3b7c0c8827803cb5adaf1dcb9982630c3e3",
+      "full_cpp_manifest_current": false,
+      "scoped_cpp_manifest_current": true,
+      "excluded_uncompiled_test_differences": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ]
     },
     "repository": {
-      "source_snapshot": "source-pve-repository-native-sanitized-20261226T135409838600",
+      "source_snapshot": "source-pve-repository-native-sanitized-20261226T142306319128",
       "tests": {
         "tests": 59,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "3.801s"
+        "time": "4.05s"
       },
-      "binary_sha256": "c67327219a4143652449fe6429c2b5e5fb1c8d1f4dca08b0edc71eb62006aec0",
-      "full_cpp_manifest_current": true
+      "binary_sha256": "c793820c5f720cab7b54d134670ff4268b1f4e75e0750d5441a5ae39f16a15c4",
+      "full_cpp_manifest_current": false,
+      "scoped_cpp_manifest_current": true,
+      "excluded_uncompiled_test_differences": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ]
     },
     "native_support": {
-      "source_snapshot": "source-native-encounter-debug-20261226T135219060736",
+      "source_snapshot": "source-native-encounter-debug-20261226T142927029714",
       "tests": {
-        "tests": 44,
+        "tests": 45,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "57.097s"
+        "time": "57.189s"
       },
-      "binary_sha256": "67f3b15c9bdb979582d980193f7eebbf52092d14cd2ff2f6461fee42d4eeaa0d",
-      "full_cpp_manifest_current": true
+      "binary_sha256": "0f343206e981f73970235cdef523fe5aaa859ed74626611cddf0714812d95528",
+      "full_cpp_manifest_current": true,
+      "scoped_cpp_manifest_current": true,
+      "excluded_uncompiled_test_differences": []
     },
     "native_support_sanitized": {
-      "source_snapshot": "source-native-tide-database-sanitized-20261226T135222924679",
+      "source_snapshot": "source-native-tide-database-sanitized-20261226T142927617640",
       "tests": {
-        "tests": 44,
+        "tests": 45,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "58.351s"
+        "time": "58.433s"
       },
-      "binary_sha256": "2046b15146518fed87f189cd8469402d69fb45b8be542e6114331eda7d4ad6f3",
-      "full_cpp_manifest_current": true
+      "binary_sha256": "ebecd86ea7b331c31f7d48bc5afd92da3d7df0ea7108cf11022385f4cfa62c1b",
+      "full_cpp_manifest_current": true,
+      "scoped_cpp_manifest_current": true,
+      "excluded_uncompiled_test_differences": []
     }
   },
   "selected_instrumented_module_test_units": 48,
@@ -120,7 +139,6 @@
     "deploy": false
   },
   "resume_only_after_user_instruction": false,
-  "current_cpp_match_native_and_selected_snapshots": false,
   "historical_functional_before_capacity_change": {
     "source_snapshot": "source-native-encounter-debug-20261223T143313582662",
     "tests": {
@@ -163,11 +181,11 @@
     "Original controlled run claims restrict unassigned automatic Engine/raw-spell starts while preserving genuine manual control, native defense and preparation; new formation observes native idle movement instead of taking over existing movement. Engine test actor ownership is leak-free.",
     "Committed native RDF arrival publishes a bounded value-only world-to-map staged frame, retaining exact run/policy/group/logical-control witnesses, fresh selected-profile actor snapshots and the conservative acknowledged lease deadline. It grants no gameplay action permission.",
     "Native map-owned readiness captures all five actual owned actors, current health/mana/equipment/talents/roles and pairwise phase/distance/LOS cohesion. Short-lived reports survive only source-stable world refreshes. Existing food strategy gains exact staged resource thresholds and uses real consumables during automatic owned runs; configured genuine manual behavior is preserved.",
-    "Owned preparation resolves a missing explicit target only when native SpellInfo requires no explicit target and every active effect targets only the caster. Existing positive/effect/phase/source/resource checks remain. An actual native DrinkAction uses original item159/spell430, produces the native aura and consumes exactly one item despite configured food cheat; no regen gain is invented."
+    "Owned preparation resolves a missing explicit target only when native SpellInfo requires no explicit target and every active effect targets only the caster. Existing positive/effect/phase/source/resource checks remain. An actual native DrinkAction uses original item159/spell430, produces the native aura and consumes exactly one item despite configured food cheat; no regen gain is invented.",
+    "UK encounter goals follow explicit native selector symbols and exact registered spawn identities. The owning map copies current native GUID, position, phase, life/targetability and timestamps only when every required actor is unambiguous. Committed-stage map reports validate bounded complete anchor sets, exact source identities, distinct GUIDs, phase, finite positions and freshness. These facts grant no movement or pull authority."
   ],
   "verified_activity_origin": "Actual world producer covers formal HumanClient/Unknown/Headless with the same socket construction flag; local place facts are fixture inputs. Native463/selected341/functional24 pass.",
   "functional_instrumented_module_test_units": 19,
-  "current_cpp_match_native_selected_and_both_functional_snapshots": false,
   "native_threat_fixture": "Twelve actual native source/proc/redirect cases: assigned human tank, unrelated native aura, same-object reapply, missing Tricks57933 immunity, tank phase change, and absent/recreated observers. Four lifecycle cases explicitly reset the native held cooldown as fixture input. Native ProcSkillsAndAuras uses fixture DamageInfo; ThreatManager.AddThreat verifies actual distribution. No actual damage-spell combat or boss acceptance.",
   "native_guardian_cleanup": "Exact root64205 AfterHit removes only assigned DG redirect, independent of generic aura registration; retains70940. Native suppressed-apply probe stays Pending without missing recipient coverage. Assigned and unassigned DSac retain native redirect.",
   "sql_files": 93,
@@ -229,7 +247,6 @@
     "ack": "Actual outgoing native answered/accepted update for this exact source, not a packet submission return",
     "limits": "The isolated native proposal fixture supplies synthetic character/group/role data and no loaded LFG dungeon catalog (displayed entry 0). It proves native source/response causality and control-state preservation, not live queue matchmaking, content/destination admission, full-cohort formation, teleport, completion, TSan or performance acceptance."
   },
-  "current_cpp_matches_native_and_lfg_queue_snapshots": false,
   "native_lfg_queue_fixture": {
     "cases": 16,
     "inputs": "Actual LFGDungeons/Map/ChrRaces DBC and all original lfg_dungeon_template/areatrigger/areatrigger_teleport rows; public native loaders, actual LFGGroupScript/LFGPlayerScript, real Group Create/AddMember and private native CharacterDB111 tables",
@@ -252,7 +269,6 @@
     "proposal": "Fresh owner ingress can read current native pending proposal ID. Existing exact-ID read still rejects0 and a stale old ID; old queued requests cannot adopt a new proposal or session.",
     "limits": "No operation correlation, authority or character/content readiness is granted by a snapshot. Native GUID-keyed backend may outlive session; owner must correlate dispatched intent/session and durable fences. Actual native queue observation and arrival exclusion tested; no actual positive handoff/arrival or completed durable controller."
   },
-  "current_cpp_match_all_seven_snapshots": false,
   "current_sql_match_repository_snapshot": true,
   "durable_rdf_queue": {
     "controller": "World-owned full five-member assembly followed by per-operation fresh IDs, async intent/ACK commits, actual native source/queue observations, bounded operation set, lease checks and exact claims. Unknown intent dispatches nothing; unknown ACK never repeats native join/role. No proposal acceptance yet.",
@@ -261,7 +277,6 @@
     "fixtures": "Native WorldConfig AccountInstancesPerHour default5 supplied instead of generic mock0. Actual MapDifficulty projection follows native DBCStores code; original six World tables and four DBCs. Unique actor GUID per fixture avoids stale backend GUID state masking a fresh-session lock test.",
     "limits": "All25profiles remain Declared; autonomous organization is disabled and the entire single feature is incomplete. Explicit run route/movement/pull/recovery directives, full preparation utility handling, candidate/individual fill and scheduler, eligibility-aware progress handling/completed-run reuse, all dungeon/raid mechanics and gameplay/performance acceptance remain unfinished. The new guard restricts starts; it does not grant route, native, DB, pull or clear authority. Core archives remain uninstrumented; no sanitizer suppressions."
   },
-  "current_cpp_match_all_six_snapshots": false,
   "rdf_premade_proposal_evidence": {
     "source": "Five bounded native sameGroup row flags retained as an aggregate; paired with exact current owned full5 native roster/session/1-1-3 and one common proposalID. Packet has no peerGUIDs and displayed entry remains descriptive randomcategory.",
     "status": "Separate exact-ID fresh answered/terminal status read for cohort reconciliation; old pending-ID and latest-pending APIs remain strict. Answered status grants no resend authority.",
@@ -366,7 +381,6 @@
       "full_cpp_manifest_current": false
     }
   },
-  "current_cpp_match_all_five_progress_checks": false,
   "random_progress_preservation": {
     "admission": "Central random formation validation rejects any nonzero captured destination/member bind before controller reservation/claims. Native planning and dispatch enforce this independently of injected content policy. Fixed-map/raid compatible save handling is preserved.",
     "tests": "Pure controller cases cover every supplied map with consistent temporary/permanent five-member progress and no native validation/creation/claim. Actual native normal save980001 binds all5 with supplied progress marker1; native portal admission is Ready, but new planning and an earlier join intent refuse entry and every exact native save/ID/marker remains intact.",
@@ -435,7 +449,6 @@
       "full_cpp_manifest_current": false
     }
   },
-  "current_cpp_match_all_five_rdf_arrival_checks": false,
   "durable_owned_rdf_arrival": {
     "native": "Each actor proposal response requires its exact current native source and previously committed own ACK history. Last native success captures the exact full-premade handoff; old pre-entry readiness is replaced only for factual ACK/transit ownership, never for gameplay authority.",
     "persistence": "Queue ACK commits before proposal planning; every own intent commits before one native response and every own response ACK commits before the next response. Typed one-time destination resolution journals the native chosen dungeon/map and source-locked profile/version; factual common-instance arrival journals Entering-to-Staging with no replayable native action.",
@@ -569,7 +582,6 @@
       "full_cpp_manifest_current": true
     }
   },
-  "current_cpp_match_native_waiting_and_native_rdf": true,
   "controlled_run_waiting": {
     "restriction": "Controlled claims atomically retain each original actor session/AI/control epoch and exact logical witness. GUID-only organizer claims grant no action restriction. Different/revoked/replaced owners cannot inherit an old restriction; uncertain organizer claims remain until reconciliation.",
     "engine": "The existing central support policy restricts automatic starts before usefulness and at actual Engine dispatch plus the raw-spell fast path. Living active combat, legitimate manual/emergency/owned-cleanup scopes and typed food/drink/flee/AOE avoidance remain available; friendly positive preparation checks actual effect categories and supported non-offensive totems. Positive teleport/control/unknown summon roots are not preparation permission.",
@@ -656,7 +668,6 @@
     },
     "limits": "All25profiles remain Declared; autonomous organization is disabled and the entire single feature is incomplete. Explicit run route/movement/pull/recovery directives, full preparation utility handling, candidate/individual fill and scheduler, eligibility-aware progress handling/completed-run reuse, all dungeon/raid mechanics and gameplay/performance acceptance remain unfinished. The new guard restricts starts; it does not grant route, native, DB, pull or clear authority. Core archives remain uninstrumented; no sanitizer suppressions."
   },
-  "current_cpp_match_all_five_staged_frame_results": true,
   "staged_map_frame": {
     "behavior": "Committed native RDF arrival publishes a bounded value-only world-to-map staged frame, retaining exact run/policy/group/logical-control witnesses, fresh selected-profile actor snapshots and the conservative acknowledged lease deadline. It grants no gameplay action permission.",
     "maximum_frames": 64,
@@ -726,7 +737,6 @@
     },
     "limits": "All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. Native map-owned readiness/muster/action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class/gear handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. No clear or action authority is inferred from this factual handoff. Core archives remain uninstrumented; no sanitizer suppressions."
   },
-  "current_cpp_match_all_five_native_map_results": true,
   "native_map_readiness": {
     "behavior": "Native map-owned readiness captures all five actual owned actors, current health/mana/equipment/talents/roles and pairwise phase/distance/LOS cohesion. Short-lived reports survive only source-stable world refreshes. Existing food strategy gains exact staged resource thresholds and uses real consumables during automatic owned runs; configured genuine manual behavior is preserved.",
     "report_maximum_age_ms": 500,
@@ -796,7 +806,6 @@
     },
     "limits": "All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. These map frames currently support the owned five-player RDF cohort, not raid10/25. Full role-specific gear/talent checks, profile safe-muster/gate/performance/CD checks, route and action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. No pull/clear authority is inferred from readiness facts. Positive native real-item consumption and resource gain remain separate proof work. Core archives remain uninstrumented; no sanitizer suppressions."
   },
-  "current_cpp_match_all_seven_native_drink_results": true,
   "native_implicit_caster_preparation": {
     "behavior": "Owned preparation resolves a missing explicit target only when native SpellInfo requires no explicit target and every active effect targets only the caster. Existing positive/effect/phase/source/resource checks remain. An actual native DrinkAction uses original item159/spell430, produces the native aura and consumes exactly one item despite configured food cheat; no regen gain is invented.",
     "tests": "Actual native item159/spell430 through ordinary DrinkAction and real session/item/spell handlers, aura430 present, inventory2to1, aura25990 absent, no made-up health/mana gain. Restrictive Engine case still rejects missing ally/area targets, teleport and charm.",
@@ -887,5 +896,117 @@
       }
     },
     "limits": "All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. Five-player staged RDF facts are not raid10/25 execution. Full role-specific gear/talent checks, profile safe-muster/gate/performance/CD checks, route and action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. Native spell430 application and item159 consumption are proved; this is not full food/mana-regeneration, boss-clear or utility acceptance. Core archives remain uninstrumented; no sanitizer suppressions."
+  },
+  "current_cpp_scope_verified_all_seven_native_uk_goal_results": true,
+  "native_uk_goal_observation": {
+    "behavior": "UK encounter goals follow explicit native selector symbols and exact registered spawn identities. The owning map copies current native GUID, position, phase, life/targetability and timestamps only when every required actor is unambiguous. Committed-stage map reports validate bounded complete anchor sets, exact source identities, distinct GUIDs, phase, finite positions and freshness. These facts grant no movement or pull authority.",
+    "tests": "Five pure goal cases include native order, paired identities, missing later state, Ingvar resurrection and non-encounter forge masks. Two store cases reject wrong/stale/partial/duplicate anchors. Actual native UK instance and Keleseth BossAI initialize their state, original SQL/DBC templates/models create native creatures from supplied original spawn identity/position inputs. Missing actors, current relocation, phase and actual duplicate-spawn ambiguity are checked. No patrol or boss combat/clear claim.",
+    "validation": {
+      "native": {
+        "source_snapshot": "source-engine-foundation-20261226T142814649794",
+        "tests": {
+          "tests": 517,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.195s"
+        },
+        "binary_sha256": "0f343206e981f73970235cdef523fe5aaa859ed74626611cddf0714812d95528",
+        "full_cpp_manifest_current": true,
+        "scoped_cpp_manifest_current": true,
+        "excluded_uncompiled_test_differences": []
+      },
+      "waiting_sanitized": {
+        "source_snapshot": "source-native-run-waiting-sanitized-20261226T142306217223",
+        "tests": {
+          "tests": 145,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.274s"
+        },
+        "binary_sha256": "cd8c257c1244731c43c3a6d125174033ed4496e9b304c4398db44fc3286c3486",
+        "full_cpp_manifest_current": false,
+        "scoped_cpp_manifest_current": true,
+        "excluded_uncompiled_test_differences": [
+          "tests/PveNativeEncounterDatabaseTest.cpp"
+        ]
+      },
+      "native_rdf_arrival": {
+        "source_snapshot": "source-native-encounter-debug-20261226T142927123878",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.661s"
+        },
+        "binary_sha256": "0f343206e981f73970235cdef523fe5aaa859ed74626611cddf0714812d95528",
+        "full_cpp_manifest_current": true,
+        "scoped_cpp_manifest_current": true,
+        "excluded_uncompiled_test_differences": []
+      },
+      "native_rdf_arrival_sanitized": {
+        "source_snapshot": "source-native-lfg-database-sanitized-20261226T142314851753",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "4.744s"
+        },
+        "binary_sha256": "ec4fdb5f863c2ffd7017eb5fe9f1a3b7c0c8827803cb5adaf1dcb9982630c3e3",
+        "full_cpp_manifest_current": false,
+        "scoped_cpp_manifest_current": true,
+        "excluded_uncompiled_test_differences": [
+          "tests/PveNativeEncounterDatabaseTest.cpp"
+        ]
+      },
+      "repository": {
+        "source_snapshot": "source-pve-repository-native-sanitized-20261226T142306319128",
+        "tests": {
+          "tests": 59,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "4.05s"
+        },
+        "binary_sha256": "c793820c5f720cab7b54d134670ff4268b1f4e75e0750d5441a5ae39f16a15c4",
+        "full_cpp_manifest_current": false,
+        "scoped_cpp_manifest_current": true,
+        "excluded_uncompiled_test_differences": [
+          "tests/PveNativeEncounterDatabaseTest.cpp"
+        ]
+      },
+      "native_support": {
+        "source_snapshot": "source-native-encounter-debug-20261226T142927029714",
+        "tests": {
+          "tests": 45,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "57.189s"
+        },
+        "binary_sha256": "0f343206e981f73970235cdef523fe5aaa859ed74626611cddf0714812d95528",
+        "full_cpp_manifest_current": true,
+        "scoped_cpp_manifest_current": true,
+        "excluded_uncompiled_test_differences": []
+      },
+      "native_support_sanitized": {
+        "source_snapshot": "source-native-tide-database-sanitized-20261226T142927617640",
+        "tests": {
+          "tests": 45,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "58.433s"
+        },
+        "binary_sha256": "ebecd86ea7b331c31f7d48bc5afd92da3d7df0ea7108cf11022385f4cfa62c1b",
+        "full_cpp_manifest_current": true,
+        "scoped_cpp_manifest_current": true,
+        "excluded_uncompiled_test_differences": []
+      }
+    },
+    "limits": "All25profiles remain Declared and autonomous organization remains disabled. This is partial UK encounter-goal/native-anchor observation, not a complete trash/event/route/approach/pull adapter or boss clear. Full gear/talent/capacity checks, safe muster and action directives, individual RDF filler/scheduler, progress-aware completed-run reuse, complete utility handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. Core archives remain uninstrumented; no sanitizer suppressions."
   }
 }

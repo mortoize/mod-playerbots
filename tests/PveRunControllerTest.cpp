@@ -1186,3 +1186,65 @@ TEST(PveRunControllerTest, MapReadinessRequiresEveryOriginalActorRoleAndHonestAg
     ASSERT_TRUE(store.Remove(frame.Control));
     EXPECT_FALSE(store.ReadReadiness(frame.Control, 1000));
 }
+
+TEST(PveRunControllerTest, MapGoalAnchorsRejectForeignNativeIdentitiesPartialPairsPhaseAndExpiredSamples)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    PveRunMapReadiness original;
+    original.Control = current->Control;
+    original.Publication = current->Publication;
+    original.SampledAt = 1000;
+    original.Encounter = {PveObjectiveState::Pending, 1, false};
+    original.Anchors.push_back({{23953, 126025}, 123, 1, {}, 1000, true, true});
+    for (auto const& member : current->Members)
+        original.Members.push_back({member.Actor.Ticket.Actor, member.Role, {Readiness::Unknown, {}}});
+    ASSERT_TRUE(store.PublishReadiness(original, 1000));
+    using Mutation = std::function<void(PveRunMapReadiness&)>;
+    std::vector<Mutation> changes{[](auto& r) { ++r.Anchors[0].Source.Spawn; },
+                                  [](auto& r) { ++r.Anchors[0].Source.Entry; },
+                                  [](auto& r) { r.Anchors[0].Guid = 0; },
+                                  [](auto& r) { r.Anchors[0].Phase = 2; },
+                                  [](auto& r) { r.Anchors[0].SampledAt = 1001; },
+                                  [](auto& r) { r.Anchors[0].SampledAt = 499; },
+                                  [](auto& r) { r.Anchors[0].Position[0] = std::numeric_limits<float>::quiet_NaN(); },
+                                  [](auto& r) { r.Encounter.Goal = 2; },
+                                  [](auto& r) { r.Encounter.Goal = 99; },
+                                  [](auto& r) { r.Encounter.State = PveObjectiveState::Unknown; },
+                                  [](auto& r) { r.Encounter.State = PveObjectiveState::Satisfied; }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        auto report = original;
+        changes[index](report);
+        EXPECT_FALSE(store.PublishReadiness(report, 1000)) << index;
+    }
+}
+
+TEST(PveRunControllerTest, ARealPendingGoalCanLackLoadedAnchorsAndThePairedBossRequiresDistinctCompleteSources)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    PveRunMapReadiness report;
+    report.Control = current->Control;
+    report.Publication = current->Publication;
+    report.SampledAt = 1000;
+    report.Encounter = {PveObjectiveState::Pending, 2, false};
+    for (auto const& member : current->Members)
+        report.Members.push_back({member.Actor.Ticket.Actor, member.Role, {Readiness::Unknown, {}}});
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    auto missing = store.ReadReadiness(frame.Control, 1000);
+    ASSERT_TRUE(missing);
+    EXPECT_TRUE(missing->Anchors.empty());  // No fabricated source or gameplay authority from the goal alone.
+    report.Anchors = {{{24200, 126023}, 123, 1, {}, 1000, true, true}, {{24201, 126024}, 124, 1, {}, 1000, true, true}};
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    report.Anchors[1].Guid = 123;
+    EXPECT_FALSE(store.PublishReadiness(report, 1000));
+    report.Anchors.pop_back();
+    EXPECT_FALSE(store.PublishReadiness(report, 1000));
+}

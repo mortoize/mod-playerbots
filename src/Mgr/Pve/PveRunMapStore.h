@@ -10,6 +10,7 @@
 #include <map>
 #include <shared_mutex>
 
+#include "PveDungeonGoals.h"
 #include "PvePullReadiness.h"
 #include "PveRunModel.h"
 
@@ -57,6 +58,8 @@ struct PveRunMapReadiness
     Readiness State = Readiness::Unknown;
     // Physical party cohesion is distinct from a profile's safe muster/route/hazard predicate.
     Readiness Cohesion = Readiness::Unknown;
+    PveDungeonGoalDecision Encounter;
+    std::vector<PveNativeAnchorObservation> Anchors;
     std::vector<PveRunMemberReadiness> Members;
 };
 

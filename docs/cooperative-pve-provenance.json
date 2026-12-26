@@ -5,6 +5,41 @@
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.h",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/instance_utgarde_keep.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_keleseth.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_ingvar_the_plunderer.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.cpp",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "symbols": [
+        "DATA_KELESETH",
+        "DATA_DALRONN_AND_SKARVALD",
+        "DATA_INGVAR",
+        "ForgeEventMask",
+        "Map::GetCreatureBySpawnIdStore",
+        "Creature::LoadCreatureFromDB"
+      ],
+      "kind": "UK native encounter goals and exact loaded-spawn observations",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveDungeonGoals.h",
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "tests/PveDungeonGoalsTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveRunControllerTest.cpp"
+      ],
+      "behavior": "UK encounter goals follow explicit native selector symbols and exact registered spawn identities. The owning map copies current native GUID, position, phase, life/targetability and timestamps only when every required actor is unambiguous. Committed-stage map reports validate bounded complete anchor sets, exact source identities, distinct GUIDs, phase, finite positions and freshness. These facts grant no movement or pull authority.",
+      "reuse": "Independent module-only value model and map-owned resolver using native public APIs, explicit native symbol/order and original SQL spawn identities. Keleseth state is initialized by actual BossAI Reset, never a forced ready value. Ingvar resurrection remains pending until native DONE; forge1/2/4 masks are not EncounterState kills. No donor module, mandatory addon or core change.",
+      "validation_limits": "All25profiles remain Declared and autonomous organization remains disabled. This is partial UK encounter-goal/native-anchor observation, not a complete trash/event/route/approach/pull adapter or boss clear. Full gear/talent/capacity checks, safe muster and action directives, individual RDF filler/scheduler, progress-aware completed-run reuse, complete utility handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. Core archives remain uninstrumented; no sanitizer suppressions."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/game/Handlers/SpellHandler.cpp",
         "src/server/game/Spells/Spell.cpp",
         "data/sql/base/db_world/item_template.sql"

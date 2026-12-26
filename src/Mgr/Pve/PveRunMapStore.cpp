@@ -6,6 +6,7 @@
 
 #include "PveRunMapStore.h"
 
+#include <cmath>
 #include <limits>
 #include <set>
 
@@ -142,6 +143,38 @@ bool PveRunMapStore::PublishReadiness(PveRunMapReadiness report, Milliseconds no
         found->second.Publication != report.Publication || !found->second.IsCurrent(now) ||
         report.SampledAt < found->second.PublishedAt)
         return false;
+    auto const& frame = found->second;
+    auto goals = FindPveDungeonEncounterGoals(frame.ProfileId, frame.ProfileVersion);
+    auto goal =
+        std::find_if(goals.begin(), goals.end(), [&](auto const& value) { return value.Id == report.Encounter.Goal; });
+    if (report.Anchors.size() > 2 ||
+        (report.Encounter.State == PveObjectiveState::Pending
+             ? goal == goals.end()
+             : (report.Encounter.State != PveObjectiveState::Unknown &&
+                report.Encounter.State != PveObjectiveState::Satisfied) ||
+                   report.Encounter.Goal || report.Encounter.InProgress || !report.Anchors.empty() ||
+                   (report.Encounter.State == PveObjectiveState::Satisfied && goals.empty())))
+        return false;
+    if (!report.Anchors.empty())
+    {
+        if (goal == goals.end() || report.Anchors.size() != goal->Anchors.size())
+            return false;
+        std::uint32_t commonPhase = std::numeric_limits<std::uint32_t>::max();
+        for (auto const& member : frame.Members)
+            commonPhase &= member.Actor.PhaseMask;
+        std::set<std::uint64_t> guids;
+        for (std::size_t index = 0; index < report.Anchors.size(); ++index)
+        {
+            auto const& anchor = report.Anchors[index];
+            auto const& expected = goal->Anchors[index];
+            if (anchor.Source.Spawn != expected.Spawn || anchor.Source.Entry != expected.Entry || !anchor.Guid ||
+                !guids.insert(anchor.Guid).second || !(anchor.Phase & commonPhase) || !anchor.SampledAt ||
+                anchor.SampledAt > report.SampledAt || now < anchor.SampledAt || now - anchor.SampledAt > 500 ||
+                !std::all_of(anchor.Position.begin(), anchor.Position.end(),
+                             [](auto value) { return std::isfinite(value); }))
+                return false;
+        }
+    }
     std::set<std::uint64_t> actors;
     Readiness combined = Readiness::Ready;
     for (auto const& member : report.Members)
