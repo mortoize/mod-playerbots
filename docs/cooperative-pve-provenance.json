@@ -5,6 +5,36 @@
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_keleseth.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_ingvar_the_plunderer.cpp",
+        "src/server/game/Entities/Creature/TemporarySummon.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "data/sql/base/db_world/spell_script_names.sql",
+        "data/sql/base/db_world/creature_template.sql"
+      ],
+      "symbols": [
+        "npc_frost_tomb",
+        "spell_frost_tomb_aura",
+        "TempSummon::GetSummonerGUID",
+        "Spell::GetUniqueTargetInfo"
+      ],
+      "kind": "Native UK physical smash/return and exact human-prisoner rescue",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Ai/Dungeon/UK/UKTriggers.cpp",
+        "src/Ai/Dungeon/UK/UKTriggers.h",
+        "src/Ai/Dungeon/UK/UKActions.cpp",
+        "src/Ai/Dungeon/UK/UKMultipliers.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Existing Keleseth rescue uses the current exact native boss threat source, live group members including humans, the original48400 aura caster and actual23965 TempSummon whose native summoner is that prisoner. Same-instance/phase/alive/current membership and native attackability are rechecked. Healer/tank prisoners have deterministic rescue priority. The action and DPS-assist suppression share this source; tank and healer actors retain their roles. A surviving prisoner remains rescuable after Keleseth dies only when the exact loaded native source is dead and the actual DATA_KELESETH selector is DONE. No English-name or nearest-entry tomb selection.",
+      "reuse": "Existing module UK actions and native core spell/summon/group APIs retained. Original supplied client DBC and pinned native SQL/scripts are used by private fixtures; no new module, addon, core edit or forced arrival.",
+      "validation_limits": "Whole feature unfinished; all25profiles Declared and autonomyoff. Smash probes supply a Mage actor with native tank-assist strategy, initial scene and manual original boss casts; they do not prove a real geared tank build, native boss AI scheduler/root/turn sequence or full fight. Tomb probes supply priest actor and human prisoner/initial scene; lethal damage is a test input, not a class-DPS or full rescue-time capacity proof. They do not prove assigned single-breaker coordination, skeleton tanking, pair kill-time coordination, shadow-axe avoidance or whole UK route/clear. Native521/Support55/RDF16 counts overlap. Physical SAN4 instruments five module/test units and cleanup; tomb SAN2 instruments four and cleanup. Core archives and other unchanged code remain uninstrumented; no skips/suppressions. Prior nineteen-unit SAN5/149/59 are historical/scoped. Full16dungeon9raid execution, hard gear/role/gate/performance/cooldown readiness, utility/recovery/scheduling/gameplay/performance acceptance remain unfinished."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_ingvar_the_plunderer.cpp",
         "src/server/game/Spells/Spell.cpp",
         "src/server/game/Entities/Object/Position.cpp",

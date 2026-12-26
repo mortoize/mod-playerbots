@@ -6,9 +6,13 @@
 
 #include "UKTriggers.h"
 
+#include "Group.h"
+#include "InstanceScript.h"
 #include "Playerbots.h"
 #include "PveDungeonGoals.h"
 #include "Spell.h"
+#include "SpellAuras.h"
+#include "TemporarySummon.h"
 #include "ThreatHelpers.h"
 
 Unit* FindUtgardeKeepThreatTarget(Player* bot, uint32 entry)
@@ -37,6 +41,64 @@ Unit* FindUtgardeKeepThreatTarget(Player* bot, uint32 entry)
             return nullptr;
         }
     return nullptr;
+}
+
+Unit* FindUtgardeKeepFrostTomb(Player* bot)
+{
+    // The aura caster is the actual summoned tomb; a nearby creature with entry23965 is insufficient.
+    auto* boss = FindUtgardeKeepThreatTarget(bot, 23953);
+    auto* group = bot ? bot->GetGroup() : nullptr;
+    auto* map = bot ? bot->FindMap() : nullptr;
+    if (!group || group->GetMembersCount() > 5 || !map || map->GetId() != 574 || !map->GetInstanceId() ||
+        !bot->IsInWorld() || !bot->IsAlive() || bot->IsBeingTeleported())
+        return nullptr;
+    if (!boss)
+    {
+        // A prisoner-owned tomb can outlive Keleseth. Require both the completed native encounter
+        // and its exact loaded dead source; this cannot acquire a fresh/unengaged live boss.
+        auto* native = map->ToInstanceMap();
+        auto* instance = native ? native->GetInstanceScript() : nullptr;
+        auto content = instance ? PlayerbotPve::CapturePveContent(*instance) : std::nullopt;
+        auto* profile = PlayerbotPve::FindPveContentProfile(574);
+        if (!content || !profile || content->Values.size() != profile->Selectors.size())
+            return nullptr;
+        auto selector = std::find_if(profile->Selectors.begin(), profile->Selectors.end(),
+                                     [](auto const& value) { return value.Symbol == "DATA_KELESETH"; });
+        if (selector == profile->Selectors.end() ||
+            content->Values[std::distance(profile->Selectors.begin(), selector)] != DONE)
+            return nullptr;
+        auto anchors = PlayerbotPve::ObservePveDungeonGoalAnchors(*map, 1, 1, bot->GetPhaseMask());
+        if (!anchors || anchors->size() != 1 || anchors->front().Alive)
+            return nullptr;
+        boss = map->GetCreature(ObjectGuid(anchors->front().Guid));
+        if (!boss)
+            return nullptr;
+    }
+    Unit* selected = nullptr;
+    unsigned selectedPriority = 0;
+    std::size_t visited = 0;
+    for (auto* reference = group->GetFirstMember(); reference && visited++ < 5; reference = reference->next())
+    {
+        auto* member = reference->GetSource();
+        if (!member || !member->IsInWorld() || !member->IsAlive() || member->FindMap() != bot->FindMap() ||
+            !member->InSamePhase(bot) || member->IsBeingTeleported() || member->GetExactDist(boss) > 100.0f)
+            continue;
+        auto* aura = member->GetAura(SPELL_FROST_TOMB);
+        auto* tomb = aura ? bot->GetMap()->GetCreature(aura->GetCasterGUID()) : nullptr;
+        auto* summon = tomb ? tomb->ToTempSummon() : nullptr;
+        if (!summon || summon->GetEntry() != NPC_FROST_TOMB || !summon->IsInWorld() || !summon->IsAlive() ||
+            !summon->InSamePhase(bot) || summon->GetSummonerGUID() != member->GetGUID() ||
+            !summon->isTargetableForAttack() || !bot->IsValidAttackTarget(summon))
+            continue;
+        unsigned priority = PlayerbotAI::IsHeal(member) ? 3 : PlayerbotAI::IsTank(member) ? 2 : 1;
+        if (!selected || priority > selectedPriority ||
+            (priority == selectedPriority && summon->GetGUID() < selected->GetGUID()))
+        {
+            selected = summon;
+            selectedPriority = priority;
+        }
+    }
+    return selected;
 }
 
 std::optional<uint32> IngvarRoarCastRemaining(Player* bot)
@@ -106,16 +168,7 @@ bool NeedsIngvarCastStop(Player* bot)
 
 bool KelesethFrostTombTrigger::IsActive()
 {
-    GuidVector members = AI_VALUE(GuidVector, "group members");
-    for (auto& member : members)
-    {
-        Unit* unit = botAI->GetUnit(member);
-        if (unit && unit->HasAura(SPELL_FROST_TOMB))
-        {
-            return true;
-        }
-    }
-    return false;
+    return !PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsHeal(bot) && FindUtgardeKeepFrostTomb(bot);
 }
 
 bool DalronnDpsTrigger::IsActive()

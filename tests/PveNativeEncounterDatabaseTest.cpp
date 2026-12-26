@@ -71,6 +71,7 @@
 #include "SupportCapability.h"
 #include "SupportEffectObserver.h"
 #include "SupportExecutionPolicy.h"
+#include "TemporarySummon.h"
 #include "Totem.h"
 #include "TotemAI.h"
 #include "UKActions.h"
@@ -230,6 +231,7 @@ public:
     static inline EncounterCastSignals* Signals = nullptr;
     static inline std::uint64_t Incarnation = 0;
     static inline std::vector<std::string> TideCasts;
+    static inline std::vector<std::pair<ObjectGuid, std::uint8_t>> SmashTargets;
 
     bool CanPrepare(Spell* spell, SpellCastTargets const*, AuraEffect const* source) override
     {
@@ -244,6 +246,11 @@ public:
     void OnSpellCast(Spell* spell, Unit*, SpellInfo const*, bool) override
     {
         CaptureTide(spell, nullptr, "execute");
+        auto id = spell->GetSpellInfo()->Id;
+        if (id == 42669 || id == 59706 || id == 42723 || id == 59709)
+            for (auto const& target : *spell->GetUniqueTargetInfo())
+                if (SmashTargets.size() < 32)
+                    SmashTargets.emplace_back(target.targetGUID, target.effectMask);
         Forward(spell, EnemyCastLifecycle::Executed);
     }
     void OnSpellCastCancel(Spell* spell, Unit*, SpellInfo const*, bool) override
@@ -346,9 +353,9 @@ public:
         TestMap::EnsureDBC();
         ScriptRegistry<DatabaseScript>::InitEnabledHooksIfNeeded(DATABASEHOOK_END);
         std::vector<std::uint32_t> ids(InfestVariants.begin(), InfestVariants.end());
-        ids.insert(ids.end(),
-                   {42669, 59706, 42723, 59709, 5143,  7268,  116,   11366, 42708, 59708, 42729, 59734, 430,  53527,
-                    53530, 64205, 70940, 16190, 16191, 39610, 39609, 55441, 29166, 12975, 12976, 63058, 25771});
+        ids.insert(ids.end(), {42672, 42714, 48400, 42669, 59706, 42723, 59709, 5143,  7268,  116,
+                               11366, 42708, 59708, 42729, 59734, 430,   53527, 53530, 64205, 70940,
+                               16190, 16191, 39610, 39609, 55441, 29166, 12975, 12976, 63058, 25771});
         std::set<std::uint32_t> catalogSpells(ids.begin(), ids.end());
         for (auto const& definition : SupportAbilityDefinitions)
         {
@@ -456,6 +463,10 @@ protected:
     void SetUp() override
     {
         PlayerbotOwnedFixture::SetUp();
+        // Native kill/XP code reads the production WotLK level cap; an unstubbed mock returns zero.
+        ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_MAX_PLAYER_LEVEL)).WillByDefault(::testing::Return(80));
+        NativeEncounterCastHook::TideCasts.clear();
+        NativeEncounterCastHook::SmashTargets.clear();
         NativeAdmissionHook::Allowed = true;
         NativeAdmissionHook::Calls = 0;
         NativeAdmissionHook::OnEnter = {};
@@ -477,6 +488,7 @@ protected:
     {
         ASSERT_FALSE(_map);
         NativeEncounterCastHook::TideCasts.clear();
+        NativeEncounterCastHook::SmashTargets.clear();
         _base = std::make_unique<Map>(631, 0, REGULAR_DIFFICULTY, nullptr);
         _map = std::make_unique<NativeSupportInstanceMap>(631, 960080 + difficulty, difficulty, _base.get());
         _map->CreateInstanceScript(false, {}, 0);
@@ -540,6 +552,11 @@ protected:
             player->UnsummonAllTotems();
             player->DestroyItemCount(5177, 1, true);
         }
+        for (auto guid : _ownedSummons)
+            if (auto* creature = _map->GetCreature(guid))
+                if (auto* summon = creature->ToTempSummon())
+                    summon->UnSummon();
+        _ownedSummons.clear();
         _map->RemoveAllObjectsInRemoveList();
         for (auto* player : _supportPlayers)
         {
@@ -848,8 +865,45 @@ protected:
         ClearEncounter();
     }
 
-    void CheckUkNativeGoalsAndCombat(std::uint8_t difficulty)
+    void CheckUkNativeGoalsAndCombat(std::uint8_t difficulty, std::uint32_t physicalSpell = 0, bool rescueTomb = false)
     {
+        struct PhysicalScene
+        {
+            std::function<void()> Restore;
+            ~PhysicalScene()
+            {
+                if (Restore)
+                    Restore();
+            }
+        } physicalScene;
+        if (physicalSpell)
+        {
+            auto* assets = std::getenv("PLAYERBOTS_NATIVE_ENCOUNTER_TEST_DATA");
+            ASSERT_TRUE(assets);
+            auto previousDirectory = std::filesystem::current_path();
+            auto wait = sPlayerbotAIConfig.MaxWaitForMove;
+            auto search = sPlayerbotAIConfig.MaxMovementSearchTime;
+            auto spline = sPlayerbotAIConfig.DisableMoveSplinePath;
+            auto contact = sPlayerbotAIConfig.ContactDistance;
+            physicalScene.Restore = [=]
+            {
+                std::filesystem::current_path(previousDirectory);
+                sPlayerbotAIConfig.MaxWaitForMove = wait;
+                sPlayerbotAIConfig.MaxMovementSearchTime = search;
+                sPlayerbotAIConfig.DisableMoveSplinePath = spline;
+                sPlayerbotAIConfig.ContactDistance = contact;
+            };
+            std::filesystem::current_path(assets);
+            ON_CALL(*GetWorldMock(), GetDataPath())
+                .WillByDefault(::testing::ReturnRefOfCopy(std::string(assets) + "/"));
+            for (auto option : {CONFIG_ENABLE_MMAPS, CONFIG_VMAP_ENABLE_LOS, CONFIG_VMAP_ENABLE_HEIGHT})
+                ON_CALL(*GetWorldMock(), getBoolConfig(option)).WillByDefault(::testing::Return(true));
+            // Same configured defaults as production; the isolated fixture does not load module config.
+            sPlayerbotAIConfig.MaxWaitForMove = 5000;
+            sPlayerbotAIConfig.MaxMovementSearchTime = 3;
+            sPlayerbotAIConfig.DisableMoveSplinePath = 0;
+            sPlayerbotAIConfig.ContactDistance = 0.45f;
+        }
         EnableSupport();
         sObjectMgr->LoadCreatureModelInfo();
         sObjectMgr->LoadCreatureClassLevelStats();
@@ -959,7 +1013,7 @@ protected:
         _player->RemoveFromWorld();
         _player->ResetMap();
         _player->SetMap(_map.get());
-        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, rescueTomb ? CLASS_PRIEST : CLASS_MAGE);
         _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
         _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
         _player->SetObjectScale(1.0f);
@@ -975,8 +1029,33 @@ protected:
         _player->GetMapRef().link(_map.get(), _player);
         ObjectAccessor::AddObject<Player>(_player);
         _supportPlayers.push_back(_player);
+        Player* prisoner = nullptr;
+        if (rescueTomb)
+        {
+            prisoner = CreateTestPlayer(960720 + difficulty);
+            prisoner->RemoveFromWorld();
+            prisoner->ResetMap();
+            prisoner->SetMap(_map.get());
+            prisoner->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+            prisoner->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            prisoner->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            prisoner->SetObjectScale(1.0f);
+            prisoner->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            prisoner->SetLevel(80);
+            prisoner->SetMaxHealth(100000);
+            prisoner->SetHealth(100000);
+            prisoner->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+            prisoner->Relocate(keleseth->GetPositionX() + 2.0f, keleseth->GetPositionY(), keleseth->GetPositionZ(),
+                               0.0f);
+            _map->InsertFixtureObject<Player>(*prisoner);
+            prisoner->AddToWorld();
+            prisoner->GetMapRef().link(_map.get(), prisoner);
+            ObjectAccessor::AddObject<Player>(prisoner);
+            _supportPlayers.push_back(prisoner);
+        }
         _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
-        _player->SetGroup(_supportGroup.get(), 0);
+        for (auto* player : _supportPlayers)
+            player->SetGroup(_supportGroup.get(), 0);
         sPlayerbotsMgr.AddPlayerbotData(_player, true);
         _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(_player));
         auto* ai = _supportAis.back().get();
@@ -986,6 +1065,97 @@ protected:
         auto* current = ai->GetAiObjectContext()->GetValue<Unit*>("current target");
         ASSERT_TRUE(current);
         current->Set(ingvar);
+        if (rescueTomb)
+        {
+            ASSERT_TRUE(prisoner);
+            _player->Relocate(keleseth->GetPositionX() + 1.0f, keleseth->GetPositionY(), keleseth->GetPositionZ(),
+                              0.0f);
+            _player->GetMotionMaster()->Initialize();
+            KelesethFrostTombTrigger tombTrigger(ai);
+            auto* rescue = ai->GetAiObjectContext()->GetAction("attack frost tomb");
+            ASSERT_TRUE(dynamic_cast<AttackFrostTombAction*>(rescue));
+            EXPECT_FALSE(tombTrigger.IsActive());
+            // A level80 player can resist the original normal-level boss spell. Establish a
+            // landed native input with bounded actual casts; never insert an aura or force a hit.
+            std::size_t nativeAttempts = 0;
+            for (; nativeAttempts < 64 && !prisoner->HasAura(42672); ++nativeAttempts)
+                keleseth->CastSpell(prisoner, 42672, true);
+            RecordProperty("native_frost_tomb_root_cast_attempts", static_cast<int>(nativeAttempts));
+            ASSERT_TRUE(prisoner->HasAura(42672));
+            std::list<Creature*> tombs;
+            for (std::size_t tick = 0; tick < 100 && !prisoner->HasAura(SPELL_FROST_TOMB); ++tick)
+            {
+                prisoner->m_Events.Update(25);
+                NativeSupportSpellTick::Update(*prisoner, 25);
+                tombs.clear();
+                prisoner->GetCreatureListWithEntryInGrid(tombs, NPC_FROST_TOMB, 10.0f);
+                for (auto* creature : tombs)
+                {
+                    if (std::find(_ownedSummons.begin(), _ownedSummons.end(), creature->GetGUID()) ==
+                        _ownedSummons.end())
+                        _ownedSummons.push_back(creature->GetGUID());
+                    creature->m_Events.Update(25);
+                    NativeSupportSpellTick::Update(*creature, 25);
+                }
+            }
+            auto* aura = prisoner->GetAura(SPELL_FROST_TOMB);
+            ASSERT_TRUE(aura) << "native summoned tombs=" << tombs.size();
+            auto* tomb = _map->GetCreature(aura->GetCasterGUID());
+            ASSERT_TRUE(tomb);
+            ASSERT_TRUE(tomb->ToTempSummon());
+            EXPECT_EQ(tomb->GetEntry(), static_cast<std::uint32_t>(NPC_FROST_TOMB));
+            EXPECT_EQ(tomb->ToTempSummon()->GetSummonerGUID(), prisoner->GetGUID());
+            EXPECT_FALSE(tombTrigger.IsActive());  // An unrelated unengaged boss cannot authorize a pull.
+            keleseth->GetThreatMgr().AddThreat(_player, 100.0f);
+            ASSERT_EQ(FindUtgardeKeepThreatTarget(_player, 23953), keleseth);
+            EXPECT_EQ(FindUtgardeKeepFrostTomb(_player), tomb);
+            EXPECT_TRUE(tombTrigger.IsActive());
+            EXPECT_TRUE(rescue->isUseful());
+            current->Set(keleseth);
+            ai->ChangeStrategy("-dps assist,+tank assist", BOT_STATE_COMBAT);
+            EXPECT_FALSE(tombTrigger.IsActive());
+            EXPECT_FALSE(rescue->isUseful());
+            EXPECT_FALSE(rescue->Execute(Event()));
+            EXPECT_EQ(current->Get(), keleseth);
+            ai->ChangeStrategy("-tank assist,+disc", BOT_STATE_COMBAT);
+            ASSERT_TRUE(PlayerbotAI::IsHeal(_player));
+            EXPECT_FALSE(tombTrigger.IsActive());
+            EXPECT_FALSE(rescue->isUseful());
+            EXPECT_FALSE(rescue->Execute(Event()));
+            EXPECT_EQ(current->Get(), keleseth);
+            ai->ChangeStrategy("-disc,+shadow,+dps assist", BOT_STATE_COMBAT);
+            ASSERT_FALSE(PlayerbotAI::IsHeal(_player));
+            ASSERT_TRUE(PlayerbotAI::IsDps(_player));
+            tomb->SetPhaseMask(2, false);
+            EXPECT_FALSE(tombTrigger.IsActive());
+            EXPECT_FALSE(rescue->Execute(Event()));
+            tomb->SetPhaseMask(1, false);
+            prisoner->SetGroup(nullptr);
+            EXPECT_FALSE(tombTrigger.IsActive());
+            prisoner->SetGroup(_supportGroup.get(), 0);
+            ASSERT_TRUE(tombTrigger.IsActive());
+            // Supplied lethal damage exercises the native boss death/DONE transition while its
+            // player-owned tomb remains alive. It does not establish a class DPS or boss-clear trial.
+            Unit::DealDamage(_player, keleseth, keleseth->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL,
+                             nullptr, false);
+            ASSERT_FALSE(keleseth->IsAlive());
+            ASSERT_EQ(_instance->GetBossState(0), DONE);
+            ASSERT_TRUE(prisoner->HasAura(SPELL_FROST_TOMB));
+            EXPECT_FALSE(FindUtgardeKeepThreatTarget(_player, 23953));
+            ASSERT_EQ(FindUtgardeKeepFrostTomb(_player), tomb);
+            ASSERT_TRUE(tombTrigger.IsActive());
+            ASSERT_EQ(ai->GetCurrentEngine()->ExecuteAction("attack frost tomb"), ACTION_RESULT_OK);
+            EXPECT_EQ(current->Get(), tomb);
+            EXPECT_EQ(_player->GetVictim(), tomb);
+            // Supplied lethal damage exercises the native tomb death/release handler; no full fight claim.
+            Unit::DealDamage(_player, tomb, tomb->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL,
+                             nullptr, false);
+            EXPECT_FALSE(tomb->IsAlive());
+            EXPECT_FALSE(prisoner->HasAura(SPELL_FROST_TOMB));
+            EXPECT_FALSE(tombTrigger.IsActive());
+            EXPECT_FALSE(rescue->isUseful());
+            return;
+        }
         NotBehindIngvarTrigger behind(ai);
         EXPECT_FALSE(behind.IsActive());  // An unengaged native spawn is not acquired as a new pull.
         ingvar->GetThreatMgr().AddThreat(_player, 100.0f);
@@ -1122,6 +1292,109 @@ protected:
             ASSERT_TRUE(IngvarSmashCastRemaining(_player));
             EXPECT_TRUE(smash.IsActive());
             EXPECT_TRUE(dodge->isUseful());
+            if (physicalSpell == spell)
+            {
+                if (_player->GetMotionMaster()->empty())
+                    _player->GetMotionMaster()->Initialize();
+                auto initial = std::array{_player->GetPositionX(), _player->GetPositionY(), _player->GetPositionZ()};
+                auto* frontal = CreateTestPlayer(960700 + difficulty * 10 + (spell == SPELL_DARK_SMASH_N ? 1 : 0));
+                frontal->RemoveFromWorld();
+                frontal->ResetMap();
+                frontal->SetMap(_map.get());
+                frontal->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+                frontal->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+                frontal->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+                frontal->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+                frontal->SetObjectScale(1.0f);
+                frontal->SetLevel(80);
+                frontal->SetMaxHealth(100000);
+                frontal->SetHealth(100000);
+                frontal->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+                frontal->Relocate(ingvar->GetPositionX() + 2.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
+                frontal->AddToWorld();
+                frontal->GetMapRef().link(_map.get(), frontal);
+                ObjectAccessor::AddObject<Player>(frontal);
+                _map->InsertFixtureObject<Player>(*frontal);
+                frontal->GetMotionMaster()->Initialize();
+                _supportPlayers.push_back(frontal);
+                ingvar->GetThreatMgr().AddThreat(frontal, 1.0f);
+                auto dodgerHealth = _player->GetHealth();
+                auto frontalHealth = frontal->GetHealth();
+                ASSERT_TRUE(ingvar->HasInArc(static_cast<float>(M_PI), frontal));
+                ASSERT_FALSE(_player->HasUnitState(UNIT_STATE_IGNORE_PATHFINDING));
+                ASSERT_EQ(ai->GetCurrentEngine()->ExecuteAction("ingvar dodge smash"), ACTION_RESULT_OK);
+                EXPECT_EQ((std::array{_player->GetPositionX(), _player->GetPositionY(), _player->GetPositionZ()}),
+                          initial);
+                ASSERT_FALSE(_player->movespline->Finalized());
+                for (std::size_t tick = 0; tick < 100 && !_player->movespline->Finalized(); ++tick)
+                {
+                    ingvar->m_Events.Update(25);
+                    NativeSupportSpellTick::Update(*ingvar, 25);
+                    _player->Unit::Update(25);
+                    frontal->Unit::Update(25);
+                }
+                ASSERT_TRUE(_player->movespline->Finalized());
+                EXPECT_GT(_player->GetExactDist(initial[0], initial[1], initial[2]), 1.0f);
+                EXPECT_FALSE(ingvar->HasInArc(static_cast<float>(M_PI), _player));
+                EXPECT_LE(std::abs(_player->GetPositionZ() - initial[2]), 1.5f);
+                EXPECT_TRUE(IngvarSmashCastRemaining(_player));
+                for (std::size_t tick = 0; tick < 200 && ingvar->GetCurrentSpell(CURRENT_GENERIC_SPELL); ++tick)
+                {
+                    ingvar->m_Events.Update(25);
+                    NativeSupportSpellTick::Update(*ingvar, 25);
+                    _player->Unit::Update(25);
+                    frontal->Unit::Update(25);
+                }
+                ASSERT_FALSE(ingvar->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+                auto maskFor = [](ObjectGuid guid)
+                {
+                    std::uint8_t mask = 0;
+                    for (auto const& [target, effects] : NativeEncounterCastHook::SmashTargets)
+                        if (target == guid)
+                            mask |= effects;
+                    return mask;
+                };
+                // Original Dark Smash has an unavoidable caster-area damage/knockdown component
+                // in addition to its frontal cone. Assert the native selected effects separately.
+                EXPECT_EQ(maskFor(_player->GetGUID()) & (1u << EFFECT_0), 0u);
+                EXPECT_NE(maskFor(frontal->GetGUID()) & (1u << EFFECT_0), 0u);
+                EXPECT_LT(frontal->GetHealth(), frontalHealth) << "original spell=" << expected;
+                if (spell == SPELL_DARK_SMASH_N)
+                {
+                    EXPECT_NE(maskFor(_player->GetGUID()) & (1u << EFFECT_2), 0u);
+                    EXPECT_LT(_player->GetHealth(), dodgerHealth);
+                    EXPECT_LT(dodgerHealth - _player->GetHealth(), frontalHealth - frontal->GetHealth());
+                }
+                else
+                    EXPECT_EQ(_player->GetHealth(), dodgerHealth);
+                EXPECT_TRUE(returnAfterSmash.IsActive());
+                auto behindPosition =
+                    std::array{_player->GetPositionX(), _player->GetPositionY(), _player->GetPositionZ()};
+                ActionResult returned = ACTION_RESULT_UNKNOWN;
+                // Respect the actual movement throttle and native Dark Smash knockdown expiry.
+                // No last-movement timestamp, aura or position is changed to grant permission.
+                for (std::size_t tick = 0; tick < 240; ++tick)
+                {
+                    returned = ai->GetCurrentEngine()->ExecuteAction("ingvar smash return");
+                    if (returned == ACTION_RESULT_OK)
+                        break;
+                    _player->Unit::Update(25);
+                    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+                }
+                ASSERT_EQ(returned, ACTION_RESULT_OK);
+                EXPECT_EQ((std::array{_player->GetPositionX(), _player->GetPositionY(), _player->GetPositionZ()}),
+                          behindPosition);
+                ASSERT_FALSE(_player->movespline->Finalized());
+                for (std::size_t tick = 0; tick < 100 && !_player->movespline->Finalized(); ++tick)
+                    _player->Unit::Update(25);
+                ASSERT_TRUE(_player->movespline->Finalized());
+                EXPECT_TRUE(ingvar->HasInArc(static_cast<float>(M_PI), _player));
+                EXPECT_TRUE(_player->IsWithinMeleeRange(ingvar));
+                EXPECT_LE(std::abs(_player->GetPositionZ() - initial[2]), 1.5f);
+                EXPECT_FALSE(returnAfterSmash.IsActive());
+                // Native spell targets, damage, expiry and both spline arrivals are observed.
+                continue;
+            }
             EXPECT_FALSE(returnAfterSmash.IsActive());
             EXPECT_FALSE(moveBack->isUseful());
             _player->AddUnitMovementFlag(MOVEMENTFLAG_FORWARD);  // Supplied already-moving priority boundary.
@@ -1161,8 +1434,8 @@ protected:
         EXPECT_FALSE(returnAfterSmash.IsActive());
         EXPECT_FALSE(moveBack->isUseful());
         _player->Relocate(ingvar->GetPositionX() + 1.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
-        // These are actual native cast/source/role/arc gates and refused unsafe movement. Full native
-        // physical dodge, smash damage avoidance and tank return execution are separate gameplay work.
+        // Predicate cases isolate source/role/arc gates. The dedicated physical cases also run
+        // native movement and original spell effects; boss AI scheduling/full fights remain separate.
         ASSERT_TRUE(load(126026));
         EXPECT_FALSE(behind.IsActive());  // Duplicate native source cannot be selected by name/proximity.
         ASSERT_TRUE(load(126025));        // Native duplicate-spawn path; ambiguity is not resolved by proximity.
@@ -1767,6 +2040,7 @@ protected:
     std::vector<std::pair<std::uint64_t, std::uint8_t>> _boundMembers;
     std::vector<std::uint64_t> _ownedBindingStorage;
     std::vector<Player*> _supportPlayers;
+    std::vector<ObjectGuid> _ownedSummons;
     std::vector<std::unique_ptr<PlayerbotAI>> _supportAis;
     std::unique_ptr<NativeSupportFixtureGroup> _supportGroup;
 };
@@ -2816,4 +3090,34 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedEntryMusterUsesActualEntranceA
         EXPECT_FALSE(HasPveEntranceMusterTask(*ai));
 }
 
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkTankPhysicallyCrossesBehindTheCurrentSmashSource)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, SPELL_SMASH_N));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkTankPhysicallyCrossesBehindTheCurrentSmashSource)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, SPELL_SMASH_N));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkTankPhysicallyCrossesBehindTheCurrentDarkSmashSource)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, SPELL_DARK_SMASH_N));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkTankPhysicallyCrossesBehindTheCurrentDarkSmashSource)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, SPELL_DARK_SMASH_N));
+}
+
 }  // namespace
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkDpsRescuesTheActualHumanPrisonerWithoutTakingTheTankAway)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, true));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkDpsRescuesTheActualHumanPrisonerWithoutTakingTheTankAway)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true));
+}

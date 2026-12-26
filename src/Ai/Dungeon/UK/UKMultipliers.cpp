@@ -14,24 +14,9 @@
 
 float PrinceKelesethMultiplier::GetValue(Action* action)
 {
-    if (!FindUtgardeKeepThreatTarget(bot, 23953))
-    {
-        return 1.0f;
-    }
-
-    // Suppress auto-targeting behaviour only when a tomb is up
-    if (dynamic_cast<DpsAssistAction*>(action))
-    {
-        GuidVector members = AI_VALUE(GuidVector, "group members");
-        for (auto& member : members)
-        {
-            Unit* unit = botAI->GetUnit(member);
-            if (unit && unit->HasAura(SPELL_FROST_TOMB))
-            {
-                return 0.0f;
-            }
-        }
-    }
+    if (!PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsHeal(bot) && dynamic_cast<DpsAssistAction*>(action) &&
+        FindUtgardeKeepFrostTomb(bot))
+        return 0.0f;
     return 1.0f;
 }
 

@@ -14,6 +14,7 @@
 
 // Owner-map combat lookup: exact registered native UK spawn already threatening this grouped bot.
 Unit* FindUtgardeKeepThreatTarget(Player* bot, uint32 entry);
+Unit* FindUtgardeKeepFrostTomb(Player* bot);
 std::optional<uint32> IngvarRoarCastRemaining(Player* bot);
 std::optional<uint32> IngvarSmashCastRemaining(Player* bot);
 bool NeedsIngvarTankDodge(PlayerbotAI* ai);

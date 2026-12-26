@@ -11,26 +11,18 @@
 #include "ThreatHelpers.h"
 #include "UKTriggers.h"
 
-bool AttackFrostTombAction::isUseful() { return !PlayerbotAI::IsHeal(bot); }
+bool AttackFrostTombAction::isUseful()
+{
+    auto* tomb = FindUtgardeKeepFrostTomb(bot);
+    return !PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsHeal(bot) && tomb && AI_VALUE(Unit*, "current target") != tomb;
+}
+
 bool AttackFrostTombAction::Execute(Event /*event*/)
 {
-    Unit* frostTomb = nullptr;
-    GuidVector targets = AI_VALUE(GuidVector, "possible targets no los");
-
-    for (auto& target : targets)
-    {
-        Unit* unit = botAI->GetUnit(target);
-        if (unit && unit->GetEntry() == NPC_FROST_TOMB)
-        {
-            frostTomb = unit;
-            break;
-        }
-    }
-    if (!frostTomb || AI_VALUE(Unit*, "current target") == frostTomb)
-    {
+    if (PlayerbotAI::IsTank(bot) || PlayerbotAI::IsHeal(bot))
         return false;
-    }
-    return Attack(frostTomb);
+    auto* tomb = FindUtgardeKeepFrostTomb(bot);
+    return tomb && AI_VALUE(Unit*, "current target") != tomb && Attack(tomb);
 }
 
 bool AttackDalronnAction::Execute(Event /*event*/)
