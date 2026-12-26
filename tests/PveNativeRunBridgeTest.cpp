@@ -1259,7 +1259,8 @@ TEST_F(PveNativeRunBridgeTest, ExactNativeProposalStatusDoesNotReopenAnAnsweredR
 TEST_F(PveNativeRunBridgeTest, NativePremadeConfirmationRequiresAllFiveProposalRowsToShareItsOwnedGroup)
 {
     PrepareNativeProposal();
-    _proposal.Random = PveRdfPlan{{lfg::RANDOM_DUNGEON_NORMAL_WOTLK, 0, {}}, {}};
+    // Supplied complete category coverage and binding seal isolate the native proposal-row contract.
+    _proposal = Testing::RandomProposal(_proposal.Reservation);
     auto group = _group->GetGUID().GetRawValue();
     auto confirmed = _bridge.PlanRdfOperation(_proposal, group, true, true, MonotonicNow());
     ASSERT_TRUE(confirmed);

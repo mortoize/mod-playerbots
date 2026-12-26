@@ -162,34 +162,31 @@ DB role0 and the module's durable planned role remain distinct. This fixture is 
 Resumed at the maintainer's request on 2026-12-26. See [the continuation](cooperative-pve-continuation.md)
 and [the exact validation summary](cooperative-pve-validation.json). This branch remains an unfinished feature.
 
-The current source passes 489 paired native foundation and 367 selected ASan/UBSan/LeakSanitizer
-cases with51 module/test units plus cleanup instrumented. The actual DBC/core-script support fixture
-passes43 cases natively and with19 module/test units plus cleanup instrumented. Eleven actual native
-RDF cases pass natively and with7 module/test units plus cleanup instrumented. The private socket-only
-repository suite passes49 cases, including schema idempotence and preservation of native/third-party
-spell bindings. All93 repository SQL hashes match. After the RDF fixture-only binding cleanup,
-native489 and RDF11/11 are rerun from current
-source. Selected367/support43/43/repository49 are reused only after every production/header and other
-test input matches exactly and the changed anonymous RDF fixture is absent from their executed suites;
-their older full CPP manifests are explicitly not current. Core archives remain uninstrumented;
-no suppressions or skipped cases are used.
+The current source passes490 paired native foundation cases,99 focused controller/bridge
+ASan/UBSan/LeakSanitizer cases with5 module/test units plus cleanup instrumented,12 actual native RDF
+cases natively and with7 module/test units plus cleanup instrumented, and49 private socket-only
+repository cases. All five current full CPP manifests and93 repository SQL hashes match. The earlier
+full selected367/support43/43 checkpoint remains recorded separately as historical evidence; it is
+not presented as a fresh full-source sanitizer rerun. Core archives remain uninstrumented, without
+suppressions or skipped cases.
 
-Logical actor ownership now has its own lifetime witness. A successful native worldport keeps that
-unchanged owner while canceling old context, reservations and readiness; identity/control/access/pause,
-public/manual Reset and destruction still revoke the owner. The new witness grants no spell, pull,
-queue, teleport or organizing authority. Native worldport attachment must independently match the
-known requested map, unchanged formal actor/session/AI/control and current inworld state.
+A fresh autonomous random run now preserves existing native progress before reservation/claims and
+before native join effects, even when all five participants share a compatible save. Native planning
+and dispatch enforce this alongside the central formation rule. A causal native test binds all five
+players to one actual normal save with a supplied progress marker, confirms native portal admission
+is Ready, rejects both a new plan and an earlier planned join, and preserves every actual save/ID/marker.
+Fixed-map/raid save handling is unchanged. This conservative initial rule still needs per-cohort native
+eligible-target filtering and completed-run reuse/cleanup for successive heroic loops, including the
+native completed-dungeon configuration. It is not complete random-dungeon scheduling.
 
-The actual normal full-premade RDF fixture now follows all five native proposal replies, in-place
-native group conversion, automatic native teleport and AI-driven worldport ACKs into one real nonzero
-common instance. Actual entrance/geometry and six DBCs are loaded. Normal native login bind/social/model
-initialization and grid membership are supplied to fixture actors. Instance strategies and healer-DPS
-configuration are enabled; no creature population or combat clear is claimed. The durable controller
-separately persists owned join/role/queue intentions and ACKs; it still stops after queue confirmation.
-Combining it with owned proposal acceptance, resolved destination persistence, arrival/staging and
-recovery remains unfinished, as do the scheduler/individual filler, complete gear/class readiness,
-routes, raid mechanics and gameplay/performance acceptance. All25 profiles remain Declared and
-autonomous organization remains disabled. This checkpoint does not complete the accepted feature.
+Logical actor ownership remains separate from spatial/readiness validity. Actual normal full-premade
+native proposal replies, group conversion, automatic teleport and AI worldport ACKs reach one nonzero
+common instance with instance/healer strategies enabled. Fixture-owned native bind/social/model/grid
+state is cleaned without global resets or leaks. No creature population or combat clear is claimed.
+The durable controller still stops after queue confirmation. Owned proposal acceptance, resolved
+destination/arrival/staging and recovery integration, candidate/individual fill, full gear/class
+readiness, routes, raids and gameplay/performance acceptance remain unfinished. All25 profiles remain
+Declared and autonomous organization remains disabled; the accepted single feature is incomplete.
 
 Native role replies now require their own exact beginning nonce and own revision, actor/session/AI,
 group roster/leader/cohort and scalar control/spatial epochs. Another check in the same group, an aborted

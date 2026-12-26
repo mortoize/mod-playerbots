@@ -96,7 +96,8 @@ bool SamePremadeProposal(PveRunProposal const& proposal, std::uint64_t group, Mi
 std::optional<PveRdfOperation> PveNativeRunBridge::PlanRdfOperation(PveRunProposal const& proposal, std::uint64_t group,
                                                                     bool joined, bool queueObserved, std::uint64_t now)
 {
-    if (!proposal.Random || proposal.Raid || !group || !now || proposal.Reservation.Participants.size() != 5)
+    if (!proposal.Random || proposal.Raid || !group || !now || proposal.Reservation.Participants.size() != 5 ||
+        !ValidPveFormationBaseline(proposal))
         return std::nullopt;
     PveRdfOperation operation;
     operation.Actor = proposal.LeaderGuid;

@@ -5,6 +5,33 @@
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/Instances/InstanceSaveMgr.cpp"
+      ],
+      "symbols": [
+        "LFGMgr::MakeNewGroup",
+        "LFGMgr::InitializeLockedDungeons",
+        "LFGMgr::GetCompatibleDungeons",
+        "InstanceSaveMgr::PlayerUnbindInstance"
+      ],
+      "kind": "Native RDF save-preservation admission fence",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Pve/PveNativeRdfQueue.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeRunBridgeTest.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp"
+      ],
+      "behavior": "Fresh autonomous RDF admission preserves all captured native progress before reservation or native effects, including a compatible save shared by all5; native normal-save causal test preserves exact save pointers, IDs and marker while native portal admission remains Ready.",
+      "reuse": "Independent module admission logic derived from native RDF unbind and lock-filter behavior; no new module or mandatory addon. Native core behavior and player-directed LFG are unchanged.",
+      "validation_limits": "A fresh autonomous random cohort is conservatively held when any possible category target has captured progress, even shared compatible progress. Native eligible-target filtering, completed-run reuse/cleanup and successive heroic loops remain unfinished; LFG_ALLOW_COMPLETED can change native RAID_LOCKED filtering, so existing-save admission must not be loosened without that source proof. Full gear/talent readiness, combined durable/native RDF acceptance/arrival, candidate/individual fill, staging, routes, raids, recovery and performance acceptance remain unfinished. All25 profiles Declared; autonomous organizer disabled; entire accepted feature incomplete."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/game/Handlers/MovementHandler.cpp",
         "src/server/game/DungeonFinding/LFGMgr.cpp",
         "src/server/game/Entities/Player/PlayerStorage.cpp",

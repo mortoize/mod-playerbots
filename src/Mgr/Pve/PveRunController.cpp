@@ -77,6 +77,13 @@ bool ValidPveFormationBaseline(PveRunProposal const& proposal)
             proposal.ProfileId != random.Category.CategoryId ||
             EvaluatePveRandomCoverage(random.Category, random.Coverage) != Readiness::Ready)
             return false;
+        // Native random MakeNewGroup may unbind progress before entry. A new autonomous random run
+        // must never offer an existing save for that path, even when every member shares the same save.
+        // Fixed-destination runs can still deliberately preserve their compatible captured binding.
+        for (auto const& binding : proposal.FormationBindings)
+            if (binding.DestinationInstance || std::any_of(binding.Members.begin(), binding.Members.end(),
+                                                           [](auto const& member) { return member.Instance != 0; }))
+                return false;
         for (auto const& slot : random.Category.Slots)
             targets.insert(slot.MapId);
     }

@@ -124,7 +124,8 @@ std::shared_ptr<PveWritePermit> PveNativeRunBridge::ValidateRdf(PveRunProposal c
                                                                 PveAuthorityWitness const& run, std::uint64_t now,
                                                                 bool started)
 {
-    if (!proposal.Random || proposal.Raid || !ownedGroup || !ObserveGroup(proposal, ownedGroup))
+    if (!proposal.Random || proposal.Raid || !ownedGroup || !ValidPveFormationBaseline(proposal) ||
+        !ObserveGroup(proposal, ownedGroup))
         return {};
     for (auto const& member : proposal.Reservation.Participants)
         if (!SharedPveActorClaims()->Owns(proposal.Reservation.Run.Control, member.Guid))

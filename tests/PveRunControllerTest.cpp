@@ -825,3 +825,37 @@ TEST(PveRunControllerTest, AnOwnedClaimCannotBeUsedByAnotherRunOrAuthorityGenera
     EXPECT_EQ(claims.Release(owner), 2u);
     EXPECT_FALSE(claims.Owns(owner, 1));
 }
+
+TEST(PveRunControllerTest, RandomFormationCannotReserveOrQueueOverACompatibleExistingSave)
+{
+    auto original = Testing::RandomProposal(Testing::Proposal().Reservation);
+    ASSERT_TRUE(ValidPveFormationBaseline(original));
+    for (std::size_t map = 0; map < original.FormationBindings.size(); ++map)
+        for (bool permanent : {false, true})
+        {
+            SCOPED_TRACE(map);
+            SCOPED_TRACE(permanent);
+            auto proposal = original;
+            auto& binding = proposal.FormationBindings[map];
+            binding.DestinationInstance = 100;
+            for (auto& member : binding.Members)
+            {
+                member.Instance = 100;
+                member.ResetAt = 2000;
+                member.Permanent = permanent;
+            }
+            auto fingerprint = PveNativeBindingFingerprint(proposal.FormationBindings);
+            ASSERT_TRUE(fingerprint);  // Compatible shared progress; no malformed fingerprint shortcut.
+            proposal.Reservation.Event.Detail = *fingerprint;
+            EXPECT_FALSE(ValidPveFormationBaseline(proposal));
+            PlayerbotsDatabasePool pool;
+            PveRunRepository repository(pool);
+            Testing::PveRunNativeProbe native;
+            PveRunController controller(repository, native, 42, Testing::Id(99));
+            EXPECT_FALSE(controller.Submit(proposal, 20, 1000));
+            EXPECT_EQ(native.Validations, 0u);
+            EXPECT_EQ(native.Creations, 0u);
+            EXPECT_EQ(controller.Runs(), 0u);
+            EXPECT_FALSE(controller.Holds(proposal.LeaderGuid));
+        }
+}

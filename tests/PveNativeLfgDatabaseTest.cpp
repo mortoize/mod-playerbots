@@ -413,6 +413,7 @@ protected:
         EXPECT_TRUE(binding);
         if (binding)
             proposal.FormationBindings = {*binding};
+        proposal.Reservation.Event.Detail = PveNativeBindingFingerprint(proposal.FormationBindings).value_or("");
         return proposal;
     }
 
@@ -770,4 +771,42 @@ TEST_F(PveNativeLfgDatabaseTest, ActualNativeRandomHandoffAndWorldportReachOneIn
     }
     // This proves native queue/proposal/handoff/worldport and physical instance membership, not a boss clear.
     // No dungeon creature population, role/gear admission or combined durable-controller acceptance is claimed.
+}
+
+TEST_F(PveNativeLfgDatabaseTest, AnOwnedRandomJoinCannotDiscardActualCompatibleNativeProgress)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareParty(DUNGEON_DIFFICULTY_NORMAL, true, false));
+    auto proposal = OwnedProtocolProposal(DUNGEON_DIFFICULTY_NORMAL);
+    auto group = _group->GetGUID().GetRawValue();
+    auto earlier = _bridge.PlanRdfOperation(proposal, group, false, false, MonotonicNow());
+    ASSERT_TRUE(earlier);
+    earlier->Id = Testing::Id(170);
+    ASSERT_NO_FATAL_FAILURE(Claim(proposal));
+    auto* save = sInstanceSaveMgr->AddInstanceSave(574, 980001, DUNGEON_DIFFICULTY_NORMAL);
+    ASSERT_TRUE(save);
+    save->SetCompletedEncounterMask(1);  // Supplied progress marker, no boss-clear proof.
+    std::vector<std::uint64_t> members;
+    for (auto* player : _players)
+    {
+        ASSERT_TRUE(sInstanceSaveMgr->PlayerBindToInstance(player->GetGUID(), save, false, player));
+        members.push_back(player->GetGUID().GetRawValue());
+    }
+    auto binding = CapturePveNativeBindings(574, DUNGEON_DIFFICULTY_NORMAL, proposal.LeaderGuid, members);
+    ASSERT_TRUE(binding);
+    ASSERT_EQ(binding->DestinationInstance, 980001u);
+    proposal.FormationBindings = {*binding};
+    proposal.Reservation.Event.Detail = PveNativeBindingFingerprint(proposal.FormationBindings).value();
+    EXPECT_EQ(CheckPveNativeAdmission(*binding, group).State, Readiness::Ready);
+    EXPECT_FALSE(_bridge.PlanRdfOperation(proposal, group, false, false, MonotonicNow()));
+    EXPECT_FALSE(
+        _bridge.ApplyRdfOperation(proposal, *earlier, group, _authority.Capture(), MonotonicNow()).Acknowledged);
+    EXPECT_EQ(sLFGMgr->GetState(_group->GetGUID()), lfg::LFG_STATE_NONE);
+    for (auto* player : _players)
+    {
+        auto* current = sInstanceSaveMgr->PlayerGetBoundInstance(player->GetGUID(), 574, DUNGEON_DIFFICULTY_NORMAL);
+        ASSERT_TRUE(current && current->save);
+        EXPECT_EQ(current->save, save);
+        EXPECT_EQ(current->save->GetCompletedEncounterMask(), 1u);
+        EXPECT_EQ(current->save->GetInstanceId(), 980001u);
+    }
 }
