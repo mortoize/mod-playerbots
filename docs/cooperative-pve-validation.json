@@ -1,107 +1,57 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T19:26:24.497013+00:00",
+  "at": "2026-12-26T19:46:40.928659+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1682,
+  "cpp_files": 1683,
   "results": {
     "native": {
-      "source_snapshot": "source-engine-foundation-20261226T192201036701",
+      "source_snapshot": "source-engine-foundation-20261226T194206473378",
       "tests": {
         "tests": 538,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "27.388s"
+        "time": "27.455s"
       },
-      "binary_sha256": "b137510b69f8c36eceb0d666265d8006480b018055a06affa30c3ad74983b321",
+      "binary_sha256": "336408cbb3fd1a98e5d2d1e5f094ee35dff6e5fe2cfe7f0cafee9bb2312cbfb5",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
-    "native_support": {
-      "source_snapshot": "source-native-encounter-debug-20261226T192344475720",
+    "native_class_builds": {
+      "source_snapshot": "source-native-encounter-debug-20261226T194359205931",
       "tests": {
-        "tests": 66,
+        "tests": 1,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "63.228s"
+        "time": "1.032s"
       },
-      "binary_sha256": "b137510b69f8c36eceb0d666265d8006480b018055a06affa30c3ad74983b321",
+      "binary_sha256": "336408cbb3fd1a98e5d2d1e5f094ee35dff6e5fe2cfe7f0cafee9bb2312cbfb5",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
-    "native_rdf_arrival": {
-      "source_snapshot": "source-native-encounter-debug-20261226T192342513251",
+    "native_class_builds_sanitized": {
+      "source_snapshot": "source-native-class-build-sanitized-20261226T194425691219",
       "tests": {
-        "tests": 16,
+        "tests": 1,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "2.894s"
+        "time": "1.529s"
       },
-      "binary_sha256": "b137510b69f8c36eceb0d666265d8006480b018055a06affa30c3ad74983b321",
-      "full_cpp_manifest_current": true,
-      "instrumented_files": []
-    },
-    "native_combat_statistics_sanitized": {
-      "source_snapshot": "source-native-combat-statistics-sanitized-20261226T192329921840",
-      "tests": {
-        "tests": 3,
-        "failures": 0,
-        "disabled": 0,
-        "errors": 0,
-        "time": "0.007s"
-      },
-      "binary_sha256": "f4d2cdca3450e31058bc36e196c5117f6b483d6c2bf4deec5fc2b94091df226f",
-      "full_cpp_manifest_current": true,
-      "instrumented_files": [
-        "src/Mgr/Pve/PveReadinessRuntime.cpp",
-        "tests/PveReadinessRuntimeTest.cpp"
-      ]
-    },
-    "native_support_form_power_sanitized": {
-      "source_snapshot": "source-native-support-form-sanitized-20261226T192343956028",
-      "tests": {
-        "tests": 25,
-        "failures": 0,
-        "disabled": 0,
-        "errors": 0,
-        "time": "0.575s"
-      },
-      "binary_sha256": "e3fd9dfba891a0a0313fc446cee6ec99ea2b160726bbf5e758d2df6298d74b60",
-      "full_cpp_manifest_current": true,
-      "instrumented_files": [
-        "src/Script/PlayerbotPveObserver.cpp",
-        "src/Mgr/Support/SupportCapability.cpp",
-        "src/Mgr/Support/SupportPower.cpp",
-        "src/Mgr/Pve/PveReadinessRuntime.cpp",
-        "src/Mgr/Support/GroupSupportMgr.cpp",
-        "src/Mgr/Support/AutomaticManaSupport.cpp",
-        "tests/PveNativeEncounterDatabaseTest.cpp",
-        "tests/PvePullReadinessTest.cpp",
-        "tests/PveReadinessRuntimeTest.cpp"
-      ]
-    },
-    "native_support_form_metadata_sanitized": {
-      "source_snapshot": "source-native-support-form-metadata-sanitized-20261226T192329971116",
-      "tests": {
-        "tests": 2,
-        "failures": 0,
-        "disabled": 0,
-        "errors": 0,
-        "time": "0.022s"
-      },
-      "binary_sha256": "4c0119d8eb41696754834435ba0097b8b2e3b23a1dcad6aa08197b56c1f1e0a6",
+      "binary_sha256": "11a4a972259fc16e0ed02d7294e0571110c4843b4a73850b30f917525e87a3df",
       "full_cpp_manifest_current": true,
       "instrumented_files": [
         "src/Mgr/Support/SupportCapability.cpp",
         "src/Mgr/Support/SupportPower.cpp",
         "src/Mgr/Pve/PveReadinessRuntime.cpp",
-        "tests/PveReadinessRuntimeTest.cpp"
+        "src/Bot/Factory/PlayerbotFactory.cpp",
+        "src/Bot/Factory/AiFactory.cpp",
+        "tests/PveNativeClassGameplayTest.cpp"
       ]
     }
   },
@@ -200,7 +150,9 @@
     "Owner-map support power forecasts copy current native pools and conservative cost without invoking CalcPowerCost/ApplySpellMod or changing an existing taking spell. The bounded pinned native formula includes percentage pools, permanent spell/school modifiers, base weapon speed, optional native scaler, all-pool consumption and strict health affordability. Charged discounts are not promised. Typed rune costs use original RuneCost DBC and actual cooldown/current-rune states, including death substitution. Current spell identity, integer/finite bounds and unknown metadata are checked. Item-aware scheduling now also requires known affordable power. Required-spell pull facts retain copied power/cost; unknown cost blocks, current funding applies to ReadyNow requirements. Final native cast admission remains authoritative.",
     "Four supplied-metadata runtime cases compare permanent/school/base-weapon costs to controlled native calculations, distinguish strict health/all-mana rules, reject malformed fields and prove a charged cost forecast leaves charges/current power/active-spell modifier tracking unchanged. A deliberate mutable native calculation is a positive control for the tracking side effect. A pure pull case distinguishes unknown, insufficient/current and future funding. Original Tide16190 compares its actual native zero cost, including zero current mana with its required tool; original CommandingShout47440 verifies the positive native rage funding boundary. Original BoneShield49222 compares native CheckRuneCost for typed availability, cooldown failure and death-rune substitution without consuming runes. These are resource boundaries, not complete class rotations or calibrated dungeon/raid throughput.",
     "Owner-map form observations call the pinned native SpellInfo.CheckShapeshift using current native form and original form DBC, respecting affected ignore-shapeshift auras and native strict stealth requirements. Current spell pointer identity, bounded aura traversal and representable/known form metadata are required; missing DBC forms stay unknown rather than inheriting the native logging fallback success. No form/aura/resource changes. Available support scheduling requires observed current form eligibility in addition to items, power and timing. Pull facts copy Form readiness; immediate required spells need current eligibility, future requirements retain unknown metadata but do not assume the current form cannot change. Production UnitScript native form-change hook immediately invalidates the player readiness generation and bot PvE authority. Final native cast admission remains authoritative.",
-    "Two original DBC cases compare actual ShieldWall871 across none/battle/defensive/berserker stances and FrenziedRegeneration22842 across none/cat/bear/direbear/tree/moonkin. Forms are supplied through native SetShapeshiftForm, not claimed as real shapeshift casts. ShieldWall case exercises the production native form-change hook against an actual published human readiness request: every transition retires the old generation while old value copies remain immutable. Two supplied SpellInfo/runtime cases test required and forbidden forms, out-of-range form metadata, immutable captured spell facts, native affected ignore-form aura matching, strict stealth requirement and native bypass of both checks. A pure policy case separates unknown/current-ineligible/future-change/current-ready form facts. The combined sanitizer set also reruns all four read-only power boundaries and the three original Tide/BoneShield/CommandingShout resource probes. An additional separate sparse-metadata sanitizer process runs both runtime form cases with only a supplied bear row and proves the missing-cat-row boundary. The complete original DBC has all32 rows; none is deleted or replaced to fake absence."
+    "Two original DBC cases compare actual ShieldWall871 across none/battle/defensive/berserker stances and FrenziedRegeneration22842 across none/cat/bear/direbear/tree/moonkin. Forms are supplied through native SetShapeshiftForm, not claimed as real shapeshift casts. ShieldWall case exercises the production native form-change hook against an actual published human readiness request: every transition retires the old generation while old value copies remain immutable. Two supplied SpellInfo/runtime cases test required and forbidden forms, out-of-range form metadata, immutable captured spell facts, native affected ignore-form aura matching, strict stealth requirement and native bypass of both checks. A pure policy case separates unknown/current-ineligible/future-change/current-ready form facts. The combined sanitizer set also reruns all four read-only power boundaries and the three original Tide/BoneShield/CommandingShout resource probes. An additional separate sparse-metadata sanitizer process runs both runtime form cases with only a supplied bear row and proves the missing-cat-row boundary. The complete original DBC has all32 rows; none is deleted or replaced to fake absence.",
+    "A separate native class fixture uses production LoadDBCStores, including actual talent/spell/skill caches, all112 original DBC inputs and150 private world tables. Original2026_09_21_05 creates the two additional DBC override schemas, and original race/class SQL migration is retained. The suite follows native graveyard-before-spell-corrections initialization. It creates level80 native-stat characters for all33 existing configured PvE talent templates, invokes the actual PlayerbotFactory parsed-template allocator and native LearnTalent prerequisites, and verifies each requested talent, all71 actual points, zero unspent points, copied readiness facts and AI tree-point/dominant-specialization detection. No product source, default talent template, live character or live SQL changes in this checkpoint.",
+    "The native fixture and its six selected ASan/UBSan/LSan units pass the same single data-driven case covering all33 configurations. Empty AI tree-map entries are interpreted as zero, matching the native selection API. The actual module allocator handles same-row dependencies that a naive direct LearnTalent loop does not; enhancement/frostfire are verified through that real allocator rather than changing valid templates. Initial fixture startup missed original graveyard1364 before core spell corrections; ASan and disassembly located the native null read and the fixture load order was corrected. No suppressions, skip or core workaround. Base538 cases pass against the same current binary/source. Earlier form/resource/RDF proofs remain historical source snapshots; all product CPP files are byte-identical to their de8374b checkpoint."
   ],
   "verified_activity_origin": "Actual world producer covers formal HumanClient/Unknown/Headless with the same socket construction flag; local place facts are fixture inputs. Native463/selected341/functional24 pass.",
   "functional_instrumented_module_test_units": 19,
@@ -2375,5 +2327,112 @@
       }
     }
   },
-  "current_cpp_match_all_six_native_support_form_results": true
+  "current_cpp_match_all_three_native_class_results": true,
+  "native_class_talent_validation": {
+    "behavior": "A separate native class fixture uses production LoadDBCStores, including actual talent/spell/skill caches, all112 original DBC inputs and150 private world tables. Original2026_09_21_05 creates the two additional DBC override schemas, and original race/class SQL migration is retained. The suite follows native graveyard-before-spell-corrections initialization. It creates level80 native-stat characters for all33 existing configured PvE talent templates, invokes the actual PlayerbotFactory parsed-template allocator and native LearnTalent prerequisites, and verifies each requested talent, all71 actual points, zero unspent points, copied readiness facts and AI tree-point/dominant-specialization detection. No product source, default talent template, live character or live SQL changes in this checkpoint.",
+    "native_fixture": "The native fixture and its six selected ASan/UBSan/LSan units pass the same single data-driven case covering all33 configurations. Empty AI tree-map entries are interpreted as zero, matching the native selection API. The actual module allocator handles same-row dependencies that a naive direct LearnTalent loop does not; enhancement/frostfire are verified through that real allocator rather than changing valid templates. Initial fixture startup missed original graveyard1364 before core spell corrections; ASan and disassembly located the native null read and the fixture load order was corrected. No suppressions, skip or core workaround. Base538 cases pass against the same current binary/source. Earlier form/resource/RDF proofs remain historical source snapshots; all product CPP files are byte-identical to their de8374b checkpoint.",
+    "limits": "Whole feature remains unfinished; all25profilesDeclared/autonomyoff. This validates original talent learning and AI specialization detection, not a fully trained/equipped character, final role admission, gear capacity, real class rotations, boss combat, route or performance acceptance. Characters use native original stats and supplied level/spec inputs. SAN instruments six selected units plus cleanup; core libraries/DBC loader remain uninstrumented. Counts overlap and all33 builds are one data-driven test case. Hard readiness owners, SmartAI/patrol/GO/calendar, routes/pulls/boss clears, all16dungeon9raid support/utility/recovery/gameplay/performance acceptance remain incomplete. Native private runners still need portable repository tooling before final delivery. No PR/base merge/release/deployment/live SQL.",
+    "configured_pve_builds": 33,
+    "native_dbc_inputs": 112,
+    "private_world_tables": 150,
+    "product_cpp_unchanged_from": "de8374b1e31084a947555c58bde982ef33e263f2",
+    "prior_checkpoint_results": {
+      "native": {
+        "source_snapshot": "source-engine-foundation-20261226T192201036701",
+        "tests": {
+          "tests": 538,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.388s"
+        },
+        "binary_sha256": "b137510b69f8c36eceb0d666265d8006480b018055a06affa30c3ad74983b321",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_support": {
+        "source_snapshot": "source-native-encounter-debug-20261226T192344475720",
+        "tests": {
+          "tests": 66,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "63.228s"
+        },
+        "binary_sha256": "b137510b69f8c36eceb0d666265d8006480b018055a06affa30c3ad74983b321",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_rdf_arrival": {
+        "source_snapshot": "source-native-encounter-debug-20261226T192342513251",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.894s"
+        },
+        "binary_sha256": "b137510b69f8c36eceb0d666265d8006480b018055a06affa30c3ad74983b321",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_combat_statistics_sanitized": {
+        "source_snapshot": "source-native-combat-statistics-sanitized-20261226T192329921840",
+        "tests": {
+          "tests": 3,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.007s"
+        },
+        "binary_sha256": "f4d2cdca3450e31058bc36e196c5117f6b483d6c2bf4deec5fc2b94091df226f",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": [
+          "src/Mgr/Pve/PveReadinessRuntime.cpp",
+          "tests/PveReadinessRuntimeTest.cpp"
+        ]
+      },
+      "native_support_form_power_sanitized": {
+        "source_snapshot": "source-native-support-form-sanitized-20261226T192343956028",
+        "tests": {
+          "tests": 25,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.575s"
+        },
+        "binary_sha256": "e3fd9dfba891a0a0313fc446cee6ec99ea2b160726bbf5e758d2df6298d74b60",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": [
+          "src/Script/PlayerbotPveObserver.cpp",
+          "src/Mgr/Support/SupportCapability.cpp",
+          "src/Mgr/Support/SupportPower.cpp",
+          "src/Mgr/Pve/PveReadinessRuntime.cpp",
+          "src/Mgr/Support/GroupSupportMgr.cpp",
+          "src/Mgr/Support/AutomaticManaSupport.cpp",
+          "tests/PveNativeEncounterDatabaseTest.cpp",
+          "tests/PvePullReadinessTest.cpp",
+          "tests/PveReadinessRuntimeTest.cpp"
+        ]
+      },
+      "native_support_form_metadata_sanitized": {
+        "source_snapshot": "source-native-support-form-metadata-sanitized-20261226T192329971116",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.022s"
+        },
+        "binary_sha256": "4c0119d8eb41696754834435ba0097b8b2e3b23a1dcad6aa08197b56c1f1e0a6",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": [
+          "src/Mgr/Support/SupportCapability.cpp",
+          "src/Mgr/Support/SupportPower.cpp",
+          "src/Mgr/Pve/PveReadinessRuntime.cpp",
+          "tests/PveReadinessRuntimeTest.cpp"
+        ]
+      }
+    }
+  }
 }

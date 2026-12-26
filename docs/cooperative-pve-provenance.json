@@ -5,6 +5,32 @@
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/game/DataStores/DBCStores.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Spells/SpellInfoCorrections.cpp",
+        "data/sql/updates/db_world/2026_09_21_05.sql"
+      ],
+      "symbols": [
+        "LoadDBCStores",
+        "Player::LearnTalent",
+        "Player::InitTalentForLevel",
+        "GetTalentSpellPos",
+        "GetTalentSpellCost"
+      ],
+      "kind": "Original native full class/talent initialization and existing module-template audit",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "tests/PveNativeClassGameplayTest.cpp",
+        "mod-playerbots.cmake"
+      ],
+      "behavior": "A separate native class fixture uses production LoadDBCStores, including actual talent/spell/skill caches, all112 original DBC inputs and150 private world tables. Original2026_09_21_05 creates the two additional DBC override schemas, and original race/class SQL migration is retained. The suite follows native graveyard-before-spell-corrections initialization. It creates level80 native-stat characters for all33 existing configured PvE talent templates, invokes the actual PlayerbotFactory parsed-template allocator and native LearnTalent prerequisites, and verifies each requested talent, all71 actual points, zero unspent points, copied readiness facts and AI tree-point/dominant-specialization detection. No product source, default talent template, live character or live SQL changes in this checkpoint.",
+      "reuse": "Existing native public loaders and player APIs, original data; existing module allocator/AI/config are exercised, not copied or changed.",
+      "validation_limits": "Whole feature remains unfinished; all25profilesDeclared/autonomyoff. This validates original talent learning and AI specialization detection, not a fully trained/equipped character, final role admission, gear capacity, real class rotations, boss combat, route or performance acceptance. Characters use native original stats and supplied level/spec inputs. SAN instruments six selected units plus cleanup; core libraries/DBC loader remain uninstrumented. Counts overlap and all33 builds are one data-driven test case. Hard readiness owners, SmartAI/patrol/GO/calendar, routes/pulls/boss clears, all16dungeon9raid support/utility/recovery/gameplay/performance acceptance remain incomplete. Native private runners still need portable repository tooling before final delivery. No PR/base merge/release/deployment/live SQL."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/game/Spells/Spell.cpp",
         "src/server/game/Spells/SpellInfo.cpp",
         "src/server/game/Entities/Unit/Unit.cpp",
