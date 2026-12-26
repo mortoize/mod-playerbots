@@ -31,6 +31,7 @@
 #include "GroupSupportMgr.h"
 #include "InstanceSaveMgr.h"
 #include "InstanceScript.h"
+#include "Item.h"
 #include "LFG.h"
 #include "LFGMgr.h"
 #include "MapGrid.h"
@@ -58,6 +59,7 @@
 #include "PveReadinessRuntime.h"
 #include "PveRunActionGuard.h"
 #include "PveRunMapRuntime.h"
+#include "RaceMgr.h"
 #include "RandomMovementGenerator.h"
 #include "ReputationMgr.h"
 #include "ScriptDefines/DatabaseScript.h"
@@ -420,6 +422,15 @@ public:
         ASSERT_TRUE(load(sCreatureTypeStore, "CreatureType.dbc"));
         ASSERT_TRUE(load(sCreatureFamilyStore, "CreatureFamily.dbc"));
         ASSERT_TRUE(load(sItemStore, "Item.dbc"));
+        ASSERT_TRUE(load(sSkillLineStore, "SkillLine.dbc"));
+        ASSERT_TRUE(load(sChrClassesStore, "ChrClasses.dbc"));
+        ASSERT_TRUE(load(sGtChanceToMeleeCritBaseStore, "gtChanceToMeleeCritBase.dbc"));
+        ASSERT_TRUE(load(sGtChanceToMeleeCritStore, "gtChanceToMeleeCrit.dbc"));
+        ASSERT_TRUE(load(sGtChanceToSpellCritBaseStore, "gtChanceToSpellCritBase.dbc"));
+        ASSERT_TRUE(load(sGtChanceToSpellCritStore, "gtChanceToSpellCrit.dbc"));
+        ASSERT_TRUE(load(sGtCombatRatingsStore, "gtCombatRatings.dbc"));
+        ASSERT_TRUE(load(sGtOCTClassCombatRatingScalarStore, "gtOCTClassCombatRatingScalar.dbc"));
+        ASSERT_TRUE(load(sGtRegenMPPerSptStore, "gtRegenMPPerSpt.dbc"));
         ASSERT_TRUE(load(sTotemCategoryStore, "TotemCategory.dbc"));
         ASSERT_TRUE(load(sFactionStore, "Faction.dbc"));
         ASSERT_TRUE(load(sVehicleSeatStore, "VehicleSeat.dbc"));
@@ -3336,4 +3347,138 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkEntranceObservesOriginalPop
 TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkEntranceObservesOriginalPopulationAndHordeReaction)
 {
     ASSERT_NO_FATAL_FAILURE(CheckUkNativeEntrancePopulation(DUNGEON_DIFFICULTY_HEROIC, true));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeEquippedShieldUseTracksProficiencyLevelOwnershipAndRealDurabilityLoss)
+{
+    sObjectMgr->LoadItemTemplates();
+    auto const* original = sObjectMgr->GetItemTemplate(1203);
+    ASSERT_TRUE(original);
+    EXPECT_EQ(original->InventoryType, static_cast<std::uint32_t>(INVTYPE_SHIELD));
+    auto* player = CreateTestPlayer(960812);
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    player->SetRaceForTest(RACE_HUMAN);
+    player->SetFactionForRace(RACE_HUMAN);
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+    player->SetLevel(80);
+    player->SetSkill(SKILL_SHIELD, 0, 400, 400);
+    ASSERT_EQ(player->GetSkillValue(SKILL_SHIELD), 400u);
+    std::uint16_t destination = 0;
+    ASSERT_EQ(player->CanEquipNewItem(EQUIPMENT_SLOT_OFFHAND, destination, 1203, false), EQUIP_ERR_OK);
+    auto* shield = player->EquipNewItem(destination, 1203, true);
+    ASSERT_TRUE(shield);
+    ASSERT_EQ(player->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_OFFHAND), shield);
+    auto capture = [&]
+    {
+        PveReadinessTicket ticket{CapturePveActor(player, nullptr), {574, 1, {}, {}}, 1, 1, MonotonicNow()};
+        return CapturePveReadiness(*player, nullptr, ticket);
+    };
+    auto equipped = capture();
+    auto const& fact = equipped.Equipment[EQUIPMENT_SLOT_OFFHAND];
+    ASSERT_TRUE(fact.NativeUseError);
+    EXPECT_EQ(*fact.NativeUseError, static_cast<std::uint32_t>(EQUIP_ERR_OK));
+    EXPECT_EQ(fact.Guid, shield->GetGUID().GetRawValue());
+    EXPECT_EQ(fact.Entry, 1203u);
+    EXPECT_EQ(fact.Durability, original->MaxDurability);
+    player->SetSkill(SKILL_SHIELD, 0, 0, 0);
+    EXPECT_EQ(capture().Equipment[EQUIPMENT_SLOT_OFFHAND].NativeUseError,
+              static_cast<std::uint32_t>(EQUIP_ERR_NO_REQUIRED_PROFICIENCY));
+    player->SetSkill(SKILL_SHIELD, 0, 400, 400);
+    player->SetLevel(1);
+    EXPECT_EQ(capture().Equipment[EQUIPMENT_SLOT_OFFHAND].NativeUseError,
+              static_cast<std::uint32_t>(EQUIP_ERR_CANT_EQUIP_LEVEL_I));
+    player->SetLevel(80);
+    player->DurabilityPointsLoss(shield, static_cast<std::int32_t>(original->MaxDurability));
+    ASSERT_TRUE(shield->IsBroken());
+    EXPECT_EQ(capture().Equipment[EQUIPMENT_SLOT_OFFHAND].Durability, 0u);
+    EXPECT_EQ(fact.Durability, original->MaxDurability);  // Older published facts stay immutable.
+    shield->SetOwnerGUID(ObjectGuid::Create<HighGuid::Player>(960813));
+    EXPECT_FALSE(capture().Equipment[EQUIPMENT_SLOT_OFFHAND].NativeUseError);
+    shield->SetOwnerGUID(player->GetGUID());
+    player->DestroyItem(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_OFFHAND, true);
+    EXPECT_EQ(capture().Equipment[EQUIPMENT_SLOT_OFFHAND].Entry, 0u);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOriginalLevel80ClassStatisticsUseActualRaceAndClassData)
+{
+    ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_EXPANSION)).WillByDefault(::testing::Return(2));
+    ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_START_PLAYER_LEVEL)).WillByDefault(::testing::Return(1));
+    ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_START_HEROIC_PLAYER_LEVEL)).WillByDefault(::testing::Return(55));
+    sRaceMgr->LoadRaces();
+    sObjectMgr->LoadPlayerInfo();
+    struct OriginalClass
+    {
+        std::uint8_t Class;
+        std::uint8_t Race;
+        Powers Power;
+        std::uint32_t BaseHealth;
+        std::uint32_t BaseMana;
+        std::array<std::uint32_t, MAX_STATS> Stats;
+    };
+    // Pinned player_class_stats level80 plus original player_race_stats offsets, not supplied runtime stats.
+    std::array<OriginalClass, 10> classes{
+        {{CLASS_WARRIOR, RACE_HUMAN, POWER_RAGE, 8121, 0, {174, 113, 159, 36, 59}},
+         {CLASS_PALADIN, RACE_HUMAN, POWER_MANA, 6934, 4394, {151, 90, 143, 98, 105}},
+         {CLASS_HUNTER, RACE_DWARF, POWER_MANA, 7324, 5046, {79, 177, 129, 89, 96}},
+         {CLASS_ROGUE, RACE_HUMAN, POWER_ENERGY, 7604, 0, {113, 189, 105, 43, 67}},
+         {CLASS_PRIEST, RACE_HUMAN, POWER_MANA, 6960, 3863, {43, 51, 67, 174, 181}},
+         {CLASS_DEATH_KNIGHT, RACE_HUMAN, POWER_RUNIC_POWER, 8121, 0, {175, 112, 160, 35, 59}},
+         {CLASS_SHAMAN, RACE_ORC, POWER_MANA, 6939, 4396, {123, 71, 137, 125, 145}},
+         {CLASS_MAGE, RACE_HUMAN, POWER_MANA, 6963, 3268, {36, 43, 59, 181, 174}},
+         {CLASS_WARLOCK, RACE_HUMAN, POWER_MANA, 7136, 3856, {59, 67, 89, 159, 166}},
+         {CLASS_DRUID, RACE_NIGHTELF, POWER_MANA, 7417, 3496, {85, 86, 98, 143, 159}}}};
+    for (auto const& original : classes)
+    {
+        SCOPED_TRACE(static_cast<unsigned>(original.Class));
+        auto* player = CreateTestPlayer(960820 + original.Class);
+        player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        player->SetRaceForTest(original.Race);
+        player->SetFactionForRace(original.Race);
+        player->SetByteValue(UNIT_FIELD_BYTES_0, 1, original.Class);
+        // Normal native Player::Create also initializes DK rune state before later combat cleanup.
+        player->InitRunes();
+        player->SetLevel(80);
+        player->setPowerType(original.Power);
+        player->InitStatsForLevel();
+        player->SetCanModifyStats(true);
+        ASSERT_TRUE(player->UpdateAllStats());
+        EXPECT_EQ(player->GetCreateHealth(), original.BaseHealth);
+        EXPECT_EQ(player->GetCreateMana(), original.BaseMana);
+        for (std::size_t stat = 0; stat < MAX_STATS; ++stat)
+        {
+            EXPECT_EQ(player->GetCreateStat(static_cast<Stats>(stat)), original.Stats[stat]);
+            EXPECT_EQ(player->GetStat(static_cast<Stats>(stat)), original.Stats[stat]);
+        }
+        PveReadinessTicket ticket{CapturePveActor(player, nullptr), {574, 1, {}, {}}, 1, 1, MonotonicNow()};
+        auto observed = CapturePveReadiness(*player, nullptr, ticket);
+        EXPECT_EQ(observed.Class, original.Class);
+        EXPECT_EQ(observed.Race, original.Race);
+        EXPECT_EQ(observed.Combat.Data, Readiness::Ready);
+        EXPECT_EQ(observed.Armor, original.Stats[STAT_AGILITY] * 2);
+        EXPECT_GT(observed.MaximumHealth, original.BaseHealth);
+        EXPECT_GT(observed.Combat.Weapons[BASE_ATTACK].AttackPower, 0.0f);
+        EXPECT_EQ(observed.Combat.Weapons[BASE_ATTACK].BaseIntervalMs, 2000u);
+        EXPECT_FLOAT_EQ(observed.Combat.Weapons[BASE_ATTACK].EffectiveIntervalMs, 2000.0f);
+        // Level initialization does not train defense. The native -16 percentage-point skill
+        // deficit clamps these untrained actors to zero dodge, despite valid class/race stats.
+        EXPECT_EQ(observed.DefenseSkill, 0u);
+        EXPECT_FLOAT_EQ(observed.Combat.DodgeChance, 0.0f);
+        if (original.Power == POWER_MANA)
+        {
+            EXPECT_GT(observed.MaximumMana, original.BaseMana);
+            EXPECT_GT(observed.Combat.SpellCriticalChance[SPELL_SCHOOL_HOLY], 0.0f);
+        }
+        EXPECT_EQ(observed.ActiveTalentPoints, 0u);
+        EXPECT_TRUE(std::all_of(observed.Equipment.begin(), observed.Equipment.end(),
+                                [](auto const& item) { return !item.Entry; }));
+        // Separate supplied training boundary, using the original native skill and recalculation.
+        player->SetSkill(SKILL_DEFENSE, 0, 400, 400);
+        player->UpdateDefenseBonusesMod();
+        auto trained = CapturePveReadiness(*player, nullptr, ticket);
+        EXPECT_EQ(trained.DefenseSkill, 400u);
+        EXPECT_GE(trained.Combat.DodgeChance, observed.Combat.DodgeChance);
+        if (original.Class == CLASS_WARRIOR)
+            EXPECT_GT(trained.Combat.DodgeChance, 0.0f);
+        EXPECT_FLOAT_EQ(observed.Combat.DodgeChance, 0.0f);
+    }
 }

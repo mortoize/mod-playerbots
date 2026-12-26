@@ -215,7 +215,7 @@ PveReadinessSnapshot CapturePveReadiness(Player& player, PlayerbotAI* ai, PveRea
     static_assert(std::tuple_size_v<decltype(snapshot.Equipment)> == EQUIPMENT_SLOT_END);
     for (std::uint8_t slot = EQUIPMENT_SLOT_START; slot < EQUIPMENT_SLOT_END; ++slot)
     {
-        auto const* item = player.GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
+        auto* item = player.GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
         if (!item)
             continue;
         auto& fact = snapshot.Equipment[slot];
@@ -233,6 +233,9 @@ PveReadinessSnapshot CapturePveReadiness(Player& player, PlayerbotAI* ai, PveRea
             fact.InventoryType = itemTemplate->InventoryType;
             fact.Class = itemTemplate->Class;
             fact.Subclass = itemTemplate->SubClass;
+            if (item->GetOwnerGUID() == player.GetGUID() && item->IsEquipped() && item->GetSlot() == slot &&
+                item->GetBagSlot() == INVENTORY_SLOT_BAG_0)
+                fact.NativeUseError = static_cast<std::uint32_t>(player.CanUseItem(item));
         }
     }
     for (auto const& definition : SupportAbilityDefinitions)

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T17:53:59.820269+00:00",
+  "at": "2026-12-26T18:14:41.562022+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -9,46 +9,46 @@
   "cpp_files": 1680,
   "results": {
     "native": {
-      "source_snapshot": "source-engine-foundation-20261226T174952482978",
+      "source_snapshot": "source-engine-foundation-20261226T181108363601",
       "tests": {
-        "tests": 524,
+        "tests": 526,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "26.273s"
+        "time": "26.504s"
       },
-      "binary_sha256": "2c99beeab19bb1d4ab33863205ddc78b2a7db00a9ad472d02f5aa52a9b0ceb46",
+      "binary_sha256": "9906b49052179f1612add79c11f443c76bc26b3138f51203c739ffcfd687b136",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
     "native_support": {
-      "source_snapshot": "source-native-encounter-debug-20261226T175125118102",
+      "source_snapshot": "source-native-encounter-debug-20261226T181252684673",
       "tests": {
-        "tests": 59,
+        "tests": 61,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "62.919s"
+        "time": "62.791s"
       },
-      "binary_sha256": "2c99beeab19bb1d4ab33863205ddc78b2a7db00a9ad472d02f5aa52a9b0ceb46",
+      "binary_sha256": "9906b49052179f1612add79c11f443c76bc26b3138f51203c739ffcfd687b136",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
     "native_rdf_arrival": {
-      "source_snapshot": "source-native-encounter-debug-20261226T175128821102",
+      "source_snapshot": "source-native-encounter-debug-20261226T181252101456",
       "tests": {
         "tests": 16,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "5.545s"
+        "time": "14.032s"
       },
-      "binary_sha256": "2c99beeab19bb1d4ab33863205ddc78b2a7db00a9ad472d02f5aa52a9b0ceb46",
+      "binary_sha256": "9906b49052179f1612add79c11f443c76bc26b3138f51203c739ffcfd687b136",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
     "native_combat_statistics_sanitized": {
-      "source_snapshot": "source-native-combat-statistics-sanitized-20261226T175104674568",
+      "source_snapshot": "source-native-combat-statistics-sanitized-20261226T181240097394",
       "tests": {
         "tests": 3,
         "failures": 0,
@@ -56,44 +56,28 @@
         "errors": 0,
         "time": "0.005s"
       },
-      "binary_sha256": "955f0731d757be7493b575892f23a68ad26c7db72d18bf22d898a34d75360e82",
+      "binary_sha256": "10f8bea14736c298f595703e4a9baa714c122a0d7cfcb937becbca2023992c7d",
       "full_cpp_manifest_current": true,
       "instrumented_files": [
         "src/Mgr/Pve/PveReadinessRuntime.cpp",
         "tests/PveReadinessRuntimeTest.cpp"
       ]
     },
-    "native_uk_geometry_ai_sanitized": {
-      "source_snapshot": "source-native-uk-geometry-ai-sanitized-20261226T175125858170",
+    "native_equipment_usability_sanitized": {
+      "source_snapshot": "source-native-equipment-usability-sanitized-20261226T181253347446",
       "tests": {
-        "tests": 5,
+        "tests": 13,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "0.695s"
+        "time": "0.497s"
       },
-      "binary_sha256": "d05653433aea1d427581a17daea2e49801dfa4fb02651a8ba1d9268466a62a92",
+      "binary_sha256": "4cffb58d0558f2e2d642ec421823279303418b1243ea85880ff5952618aed5b1",
       "full_cpp_manifest_current": true,
       "instrumented_files": [
-        "src/Bot/Engine/BuildSharedActionContexts.cpp",
-        "src/Bot/Engine/BuildSharedTriggerContexts.cpp",
-        "src/Bot/Engine/BuildSharedStrategyContexts.cpp",
-        "src/Mgr/Pve/PveRunMapStore.cpp",
-        "src/Mgr/Pve/PveEntranceMuster.cpp",
-        "src/Mgr/Pve/PveMusterClearance.cpp",
-        "src/Mgr/Support/GroupSupportAi.cpp",
-        "src/Mgr/Pve/PveRunActionGuard.cpp",
-        "src/Mgr/Pve/PveGroundMovement.cpp",
-        "src/Script/PlayerbotPveObserver.cpp",
-        "src/Mgr/Support/GroupSupportMgr.cpp",
-        "src/Ai/Dungeon/UK/UKActions.cpp",
-        "src/Ai/Dungeon/UK/UKMultipliers.cpp",
-        "src/Ai/Dungeon/UK/UKStrategy.cpp",
-        "src/Mgr/Pve/PveGroundPath.cpp",
-        "src/Mgr/Pve/PveDungeonGoals.cpp",
-        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
-        "src/Ai/Dungeon/UK/UKTriggers.cpp",
-        "tests/PveNativeEncounterDatabaseTest.cpp"
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PvePullReadinessTest.cpp"
       ]
     }
   },
@@ -184,7 +168,9 @@
     "Shared fixture NativeUkPopulation owns the original spawn-cache rows and native creature objects with exact teardown. The existing five-headless-actor staged muster scenario now uses actual HumanAlliance race/faction and native new-character DBC reputation, original162 default NPCs, registered typed trigger/action and Engine dispatch, actual native spline arrival and ownership revocation/refresh. This step upgrades the integrated native fixture; production clearance/movement behavior is unchanged from the prior checkpoint.",
     "Normal Alliance1tank/1healer/3DPS actors muster in the original NPC population through actual registered Engine actions, including reverse actor dispatch, source revocation and fresh snapshot replanning. Exact Marrah is actually hostile to all five actors and outside native aggro. Native player positions move through the existing owned spline executor; the final hard readiness remains below Ready. The early unloaded-grid negative and supplied hostile-unit negative remain. Four initial normal/heroic Alliance/Horde population/path scenes continue to pass with the shared owned loader.",
     "Owner-map readiness now copies current native AP, weapon damage/base and effective attack intervals, speed multipliers, melee/ranged/spell hit and crit, native cached expertise reduction, school damage/healing bonuses, resistances, cast multiplier, avoidance and shield block. No native pointers enter the DTO. Nonfinite observations and invalid attack-speed/base-time conversions return unknown combat data before unsafe casts.",
-    "Three new paired native cases exercise real haste apply/remove, native cached expertise versus the client display field, supplied native spell-power/damage/healing modifiers and removal, immutable older snapshots, NaN school crit, zero speed and oversized attack periods. The isolated expertise fixture uses the native absent-rating-row coefficient of one; this is not level80 item-rating calibration."
+    "Three new paired native cases exercise real haste apply/remove, native cached expertise versus the client display field, supplied native spell-power/damage/healing modifiers and removal, immutable older snapshots, NaN school crit, zero speed and oversized attack periods. The isolated expertise fixture uses the native absent-rating-row coefficient of one; this is not level80 item-rating calibration.",
+    "Owner-map readiness copies native CanUseItem results only from the actual owned/equipped item in its current slot. Pull checks distinguish unknown item-use data, native use rejection, impossible durability and broken gear, including optional equipped slots. Item level cannot override these checks. Native stats remain factual observations; this change does not complete functional role/gear/performance readiness.",
+    "One native scene equips original Aegis of Stormwind1203 through native CanEquipNewItem/EquipNewItem and observes actual proficiency loss, required-level failure, native durability loss, ownership mismatch and removal. Another initializes ten original level80 race/class baselines with native RaceMgr/PlayerInfo, InitRunes/InitStatsForLevel/UpdateAllStats and original SQL/DBC; exact original race/class stats, HP/mana, armor, attack periods and finite combat data are checked. Zero untrained defense is distinct from a supplied native defense400 training boundary. The owned fixture now initializes both native expertise caches, which normal login UpdateAllStats supplies but ForceInitValues bypassed."
   ],
   "verified_activity_origin": "Actual world producer covers formal HumanClient/Unknown/Headless with the same socket construction flag; local place facts are fixture inputs. Native463/selected341/functional24 pass.",
   "functional_instrumented_module_test_units": 19,
@@ -1917,7 +1903,6 @@
       }
     }
   },
-  "current_cpp_match_all_five_native_combat_statistics_results": true,
   "native_combat_statistics": {
     "behavior": "Owner-map readiness now copies current native AP, weapon damage/base and effective attack intervals, speed multipliers, melee/ranged/spell hit and crit, native cached expertise reduction, school damage/healing bonuses, resistances, cast multiplier, avoidance and shield block. No native pointers enter the DTO. Nonfinite observations and invalid attack-speed/base-time conversions return unknown combat data before unsafe casts.",
     "native_fixture": "Three new paired native cases exercise real haste apply/remove, native cached expertise versus the client display field, supplied native spell-power/damage/healing modifiers and removal, immutable older snapshots, NaN school crit, zero speed and oversized attack periods. The isolated expertise fixture uses the native absent-rating-row coefficient of one; this is not level80 item-rating calibration.",
@@ -1990,6 +1975,103 @@
           "time": "0.667s"
         },
         "binary_sha256": "4ea0dc6933fccd15ad7aef80b03bf8909697216a4b4f6071411d318516f67d3b",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": [
+          "src/Bot/Engine/BuildSharedActionContexts.cpp",
+          "src/Bot/Engine/BuildSharedTriggerContexts.cpp",
+          "src/Bot/Engine/BuildSharedStrategyContexts.cpp",
+          "src/Mgr/Pve/PveRunMapStore.cpp",
+          "src/Mgr/Pve/PveEntranceMuster.cpp",
+          "src/Mgr/Pve/PveMusterClearance.cpp",
+          "src/Mgr/Support/GroupSupportAi.cpp",
+          "src/Mgr/Pve/PveRunActionGuard.cpp",
+          "src/Mgr/Pve/PveGroundMovement.cpp",
+          "src/Script/PlayerbotPveObserver.cpp",
+          "src/Mgr/Support/GroupSupportMgr.cpp",
+          "src/Ai/Dungeon/UK/UKActions.cpp",
+          "src/Ai/Dungeon/UK/UKMultipliers.cpp",
+          "src/Ai/Dungeon/UK/UKStrategy.cpp",
+          "src/Mgr/Pve/PveGroundPath.cpp",
+          "src/Mgr/Pve/PveDungeonGoals.cpp",
+          "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+          "src/Ai/Dungeon/UK/UKTriggers.cpp",
+          "tests/PveNativeEncounterDatabaseTest.cpp"
+        ]
+      }
+    }
+  },
+  "current_cpp_match_all_five_native_equipment_results": true,
+  "native_equipment_and_class_statistics": {
+    "behavior": "Owner-map readiness copies native CanUseItem results only from the actual owned/equipped item in its current slot. Pull checks distinguish unknown item-use data, native use rejection, impossible durability and broken gear, including optional equipped slots. Item level cannot override these checks. Native stats remain factual observations; this change does not complete functional role/gear/performance readiness.",
+    "native_fixture": "One native scene equips original Aegis of Stormwind1203 through native CanEquipNewItem/EquipNewItem and observes actual proficiency loss, required-level failure, native durability loss, ownership mismatch and removal. Another initializes ten original level80 race/class baselines with native RaceMgr/PlayerInfo, InitRunes/InitStatsForLevel/UpdateAllStats and original SQL/DBC; exact original race/class stats, HP/mana, armor, attack periods and finite combat data are checked. Zero untrained defense is distinct from a supplied native defense400 training boundary. The owned fixture now initializes both native expertise caches, which normal login UpdateAllStats supplies but ForceInitValues bypassed.",
+    "limits": "Whole feature remains unfinished; all25profilesDeclared/autonomyoff. The class baselines are unarmed and unlearned; supplied defense400 and shield proficiency are test boundaries, not complete character builds, functional tank/heal/DPS capacity or gameplay acceptance. Original player SQL requires native 2026_12_08_04 race/class-mask migration, applied only to the private fixture. Native DK rune initialization is required for real combat cleanup. Five fresh manifests match; counts overlap. EquipmentSAN13 instruments three selected units plus cleanup; StatsSAN3 two plus cleanup. Native core archives and other code remain uninstrumented. No skips/suppressions. Previous geometry/population/physical/tomb sanitizer results are historical. Full SmartAI/patrol/GO/calendar, hard role/gear/gate/performance/cooldown readiness, actual routes and boss clears, all16dungeon9raid/support/utility/recovery/gameplay/performance acceptance remain incomplete. No PR/base merge/release/deployment/live SQL.",
+    "prior_checkpoint": "9be0ce02e3e7ee0226f68292a465650a4bbb1f2c",
+    "prior_checkpoint_results": {
+      "native": {
+        "source_snapshot": "source-engine-foundation-20261226T174952482978",
+        "tests": {
+          "tests": 524,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "26.273s"
+        },
+        "binary_sha256": "2c99beeab19bb1d4ab33863205ddc78b2a7db00a9ad472d02f5aa52a9b0ceb46",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_support": {
+        "source_snapshot": "source-native-encounter-debug-20261226T175125118102",
+        "tests": {
+          "tests": 59,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "62.919s"
+        },
+        "binary_sha256": "2c99beeab19bb1d4ab33863205ddc78b2a7db00a9ad472d02f5aa52a9b0ceb46",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_rdf_arrival": {
+        "source_snapshot": "source-native-encounter-debug-20261226T175128821102",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "5.545s"
+        },
+        "binary_sha256": "2c99beeab19bb1d4ab33863205ddc78b2a7db00a9ad472d02f5aa52a9b0ceb46",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_combat_statistics_sanitized": {
+        "source_snapshot": "source-native-combat-statistics-sanitized-20261226T175104674568",
+        "tests": {
+          "tests": 3,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.005s"
+        },
+        "binary_sha256": "955f0731d757be7493b575892f23a68ad26c7db72d18bf22d898a34d75360e82",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": [
+          "src/Mgr/Pve/PveReadinessRuntime.cpp",
+          "tests/PveReadinessRuntimeTest.cpp"
+        ]
+      },
+      "native_uk_geometry_ai_sanitized": {
+        "source_snapshot": "source-native-uk-geometry-ai-sanitized-20261226T175125858170",
+        "tests": {
+          "tests": 5,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.695s"
+        },
+        "binary_sha256": "d05653433aea1d427581a17daea2e49801dfa4fb02651a8ba1d9268466a62a92",
         "full_cpp_manifest_current": true,
         "instrumented_files": [
           "src/Bot/Engine/BuildSharedActionContexts.cpp",

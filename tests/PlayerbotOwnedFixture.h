@@ -22,6 +22,10 @@ protected:
                                  AccountTypes security = SEC_PLAYER)
     {
         auto* player = IntegrationTestFixture::CreateTestPlayer(guidLow, name, security);
+        // ForceInitValues bypasses normal login/UpdateAllStats. The native Player constructor
+        // leaves both combat expertise caches for that later initialization, unlike display fields.
+        player->UpdateExpertise(BASE_ATTACK);
+        player->UpdateExpertise(OFF_ATTACK);
         _players.push_back({std::unique_ptr<WorldSession>(player->GetSession()), std::unique_ptr<TestPlayer>(player)});
         return player;
     }

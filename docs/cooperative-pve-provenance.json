@@ -5,6 +5,47 @@
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Entities/Player/PlayerStorage.cpp",
+        "src/server/game/Entities/Unit/StatSystem.cpp",
+        "src/server/game/Entities/Player/RaceMgr.cpp",
+        "src/server/game/Globals/ObjectMgr.cpp",
+        "src/test/mocks/IntegrationTestFixture.h",
+        "data/sql/base/db_world/item_template.sql",
+        "data/sql/base/db_world/player_class_stats.sql",
+        "data/sql/base/db_world/player_race_stats.sql",
+        "data/sql/updates/db_world/2026_12_08_04.sql"
+      ],
+      "symbols": [
+        "Player::CanUseItem",
+        "Player::CanEquipNewItem",
+        "Player::EquipNewItem",
+        "Player::DurabilityPointsLoss",
+        "Player::InitStatsForLevel",
+        "Player::UpdateAllStats",
+        "Player::UpdateExpertise",
+        "Player::InitRunes",
+        "RaceMgr::LoadRaces",
+        "ObjectMgr::LoadPlayerInfo"
+      ],
+      "kind": "Native equipped-item use and original level80 race/class statistics",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveReadinessStore.h",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PvePullReadiness.h",
+        "tests/PvePullReadinessTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PlayerbotOwnedFixture.h"
+      ],
+      "behavior": "Owner-map readiness copies native CanUseItem results only from the actual owned/equipped item in its current slot. Pull checks distinguish unknown item-use data, native use rejection, impossible durability and broken gear, including optional equipped slots. Item level cannot override these checks. Native stats remain factual observations; this change does not complete functional role/gear/performance readiness.",
+      "reuse": "Pinned original native SQL, migration, public item-use/character-stat APIs. No core edits or product gear creation.",
+      "validation_limits": "Whole feature remains unfinished; all25profilesDeclared/autonomyoff. The class baselines are unarmed and unlearned; supplied defense400 and shield proficiency are test boundaries, not complete character builds, functional tank/heal/DPS capacity or gameplay acceptance. Original player SQL requires native 2026_12_08_04 race/class-mask migration, applied only to the private fixture. Native DK rune initialization is required for real combat cleanup. Five fresh manifests match; counts overlap. EquipmentSAN13 instruments three selected units plus cleanup; StatsSAN3 two plus cleanup. Native core archives and other code remain uninstrumented. No skips/suppressions. Previous geometry/population/physical/tomb sanitizer results are historical. Full SmartAI/patrol/GO/calendar, hard role/gear/gate/performance/cooldown readiness, actual routes and boss clears, all16dungeon9raid/support/utility/recovery/gameplay/performance acceptance remain incomplete. No PR/base merge/release/deployment/live SQL."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/game/Entities/Unit/Unit.cpp",
         "src/server/game/Entities/Unit/Unit.h",
         "src/server/game/Entities/Unit/StatSystem.cpp",

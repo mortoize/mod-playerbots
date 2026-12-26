@@ -29,6 +29,8 @@ enum class PveReadinessReason : std::uint8_t
     MissingTalents,
     MissingEquipment,
     BrokenEquipment,
+    EquipmentUse,
+    EquipmentIntegrity,
     SpellKnowledge,
     SpellCooldown,
     SpellReagents,
@@ -197,8 +199,18 @@ inline PveMemberReadinessReport EvaluatePveMember(std::optional<PveReadinessSnap
     for (std::size_t slot = 0; slot < snapshot.Equipment.size(); ++slot)
     {
         auto const& item = snapshot.Equipment[slot];
+        auto detail = static_cast<std::uint32_t>(slot);
+        if (item.Guid || item.Entry)
+        {
+            if (!item.Guid || !item.Entry || !item.TemplateKnown || !item.NativeUseError)
+                add(PveReadinessReason::EquipmentUse, Readiness::Unknown, detail);
+            else if (*item.NativeUseError != 0)  // Native EQUIP_ERR_OK, without importing core enums into the DTO.
+                add(PveReadinessReason::EquipmentUse, Readiness::NotReady, detail);
+            if (item.Durability > item.MaximumDurability)
+                add(PveReadinessReason::EquipmentIntegrity, Readiness::Unknown, detail);
+        }
         if (item.Entry && item.MaximumDurability && !item.Durability)
-            add(PveReadinessReason::BrokenEquipment, Readiness::NotReady, static_cast<std::uint32_t>(slot));
+            add(PveReadinessReason::BrokenEquipment, Readiness::NotReady, detail);
     }
     for (auto const& requirement : policy.RequiredSpells)
     {

@@ -73,6 +73,8 @@ struct PveEquipmentFact
     std::uint32_t Durability = 0;
     std::uint32_t MaximumDurability = 0;
     std::array<std::uint32_t, 12> Enchantments{};
+    // Native InventoryResult value: absent means no trustworthy own equipped-item observation.
+    std::optional<std::uint32_t> NativeUseError;
     bool TemplateKnown = false;
 };
 

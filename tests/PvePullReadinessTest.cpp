@@ -47,6 +47,7 @@ PveReadinessSnapshot Snapshot(PveMemberPullPolicy const& policy)
         auto& item = snapshot.Equipment[slot];
         item.Guid = item.Entry = slot + 1;
         item.TemplateKnown = true;
+        item.NativeUseError = 0;
         item.Durability = item.MaximumDurability = 100;
     }
     return snapshot;
@@ -228,4 +229,38 @@ TEST(PvePullReadinessTest, ADeadPausedOrCharmedActorCannotBeMadeReadyBySuccessfu
     EXPECT_TRUE(Has(report, PveReadinessReason::Dead));
     EXPECT_TRUE(Has(report, PveReadinessReason::Paused));
     EXPECT_TRUE(Has(report, PveReadinessReason::NativeControl));
+}
+
+TEST(PvePullReadinessTest, NativeEquipmentUseFailureCannotBeHiddenByItemLevelOrOptionalSlot)
+{
+    auto policy = Policy();
+    auto snapshot = Snapshot(policy);
+    auto& weapon = snapshot.Equipment[15];
+    weapon.ItemLevel = 999;
+    weapon.NativeUseError.reset();
+    auto report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(report.State, Readiness::Unknown);
+    EXPECT_TRUE(Has(report, PveReadinessReason::EquipmentUse));
+    weapon.NativeUseError = 1;
+    report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(report.State, Readiness::NotReady);
+    weapon.NativeUseError = 0;
+    ASSERT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+    snapshot.Equipment[12] = weapon;  // A non-required equipped trinket still contributes to the actual loadout.
+    snapshot.Equipment[12].NativeUseError = 1;
+    report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(report.State, Readiness::NotReady);
+    EXPECT_TRUE(Has(report, PveReadinessReason::EquipmentUse));
+}
+
+TEST(PvePullReadinessTest, ImpossibleEquipmentDurabilityIsUnknownAndNondurableItemsRemainValid)
+{
+    auto policy = Policy();
+    auto snapshot = Snapshot(policy);
+    snapshot.Equipment[0].Durability = 101;
+    auto report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(report.State, Readiness::Unknown);
+    EXPECT_TRUE(Has(report, PveReadinessReason::EquipmentIntegrity));
+    snapshot.Equipment[0].Durability = snapshot.Equipment[0].MaximumDurability = 0;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
 }
