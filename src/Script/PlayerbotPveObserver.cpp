@@ -29,6 +29,12 @@ namespace
 {
 constexpr std::uint32_t ManaTideOuterPulse = 39610;
 
+bool ObservesCurrentMap(std::shared_ptr<SupportEffectObserver> const& observer, Unit const* owner)
+{
+    return observer && owner && owner->IsInWorld() &&
+           observer == GroupSupportMgr::Instance().Observer(owner->FindMap());
+}
+
 void DirtyPveReadiness(Player* player)
 {
     if (!player)
@@ -69,7 +75,7 @@ class playerbots_support_aura_observer : public SpellScript
 {
     PrepareSpellScript(playerbots_support_aura_observer);
 
-    bool Validate(SpellInfo const* info) override { return info && (info->Id == 29166 || info->Id == 64205); }
+    bool Validate(SpellInfo const* info) override { return info && IsDirectSupportAura(info->Id); }
 
     bool Load() override
     {
@@ -83,13 +89,56 @@ class playerbots_support_aura_observer : public SpellScript
     void ObserveAura()
     {
         auto* caster = GetCaster() ? GetCaster()->ToPlayer() : nullptr;
-        if (_observer && caster)
+        if (ObservesCurrentMap(_observer, caster))
             _observer->AuraHit(caster, GetSpell(), GetHitUnit(), GetHitAura());
     }
 
     void Register() override { AfterHit += SpellHitFn(playerbots_support_aura_observer::ObserveAura); }
 
     // Keep the map incarnation that admitted this spell, including delayed hits.
+    std::shared_ptr<SupportEffectObserver> _observer;
+};
+
+class playerbots_support_direct_aura_lifecycle : public AuraScript
+{
+    PrepareAuraScript(playerbots_support_direct_aura_lifecycle);
+
+    bool Validate(SpellInfo const* info) override { return info && IsDirectSupportAura(info->Id); }
+
+    bool Load() override
+    {
+        auto* owner = GetUnitOwner();
+        if (!owner || !owner->IsPlayer())
+            return false;
+        _observer = owner->IsInWorld() ? GroupSupportMgr::Instance().Observer(owner->FindMap()) : nullptr;
+        return true;
+    }
+
+    void Applied(AuraEffect const*, AuraEffectHandleModes)
+    {
+        // A departed recipient is retired by the previous map's own update.
+        // Never mutate that observer from this aura's new map or during login.
+        auto current =
+            GetTarget()->IsInWorld() ? GroupSupportMgr::Instance().Observer(GetTarget()->FindMap()) : nullptr;
+        if (current)
+            current->AuraApplied(GetTarget(), GetAura());
+        _observer = std::move(current);
+    }
+
+    void Removed(AuraEffect const*, AuraEffectHandleModes)
+    {
+        if (ObservesCurrentMap(_observer, GetTarget()))
+            _observer->AuraRemoved(GetTarget(), GetAura());
+    }
+
+    void Register() override
+    {
+        AfterEffectApply += AuraEffectApplyFn(playerbots_support_direct_aura_lifecycle::Applied, EFFECT_ALL,
+                                              SPELL_AURA_ANY, AURA_EFFECT_HANDLE_REAL_OR_REAPPLY_MASK);
+        AfterEffectRemove += AuraEffectRemoveFn(playerbots_support_direct_aura_lifecycle::Removed, EFFECT_ALL,
+                                                SPELL_AURA_ANY, AURA_EFFECT_HANDLE_REAL);
+    }
+
     std::shared_ptr<SupportEffectObserver> _observer;
 };
 
@@ -113,7 +162,7 @@ class playerbots_support_threat_source : public SpellScript
 
     void ObserveSource()
     {
-        if (_observer && GetCaster())
+        if (ObservesCurrentMap(_observer, GetCaster()))
             _observer->ThreatSourceHit(GetCaster()->ToPlayer(), GetSpell(), GetHitUnit(), GetHitAura());
     }
 
@@ -140,15 +189,14 @@ class playerbots_support_threat_source_aura : public AuraScript
         auto* owner = GetUnitOwner();
         if (!owner || !owner->IsPlayer() || GetCasterGUID() != owner->GetGUID())
             return false;
-        _observer = GroupSupportMgr::Instance().Observer(owner->GetMap());
+        _observer = owner->IsInWorld() ? GroupSupportMgr::Instance().Observer(owner->FindMap()) : nullptr;
         return true;
     }
 
     void Applied(AuraEffect const*, AuraEffectHandleModes)
     {
-        auto current = GroupSupportMgr::Instance().Observer(GetTarget()->GetMap());
-        if (_observer && _observer != current)
-            _observer->ThreatSourceChanged(GetTarget(), GetAura(), false);
+        auto current =
+            GetTarget()->IsInWorld() ? GroupSupportMgr::Instance().Observer(GetTarget()->FindMap()) : nullptr;
         if (current)
             current->ThreatSourceChanged(GetTarget(), GetAura(), false);
         _observer = std::move(current);
@@ -156,7 +204,7 @@ class playerbots_support_threat_source_aura : public AuraScript
 
     void Removed(AuraEffect const*, AuraEffectHandleModes)
     {
-        if (_observer)
+        if (ObservesCurrentMap(_observer, GetTarget()))
             _observer->ThreatSourceChanged(GetTarget(), GetAura(), true);
     }
 
@@ -187,11 +235,14 @@ class playerbots_support_threat_proc : public SpellScript
         return bool(_observer);
     }
 
-    void CaptureSource() { _ticket = _observer ? _observer->TakeThreatProc(GetSpell()) : std::nullopt; }
+    void CaptureSource()
+    {
+        _ticket = ObservesCurrentMap(_observer, GetCaster()) ? _observer->TakeThreatProc(GetSpell()) : std::nullopt;
+    }
 
     void ObserveProc()
     {
-        if (_observer && _ticket)
+        if (_ticket && ObservesCurrentMap(_observer, GetCaster()))
             _observer->ThreatProcHit(*_ticket, GetSpell(), GetHitUnit(), GetHitAura());
     }
 
@@ -414,7 +465,7 @@ public:
 
     void OnAuraApply(Unit* recipient, Aura* aura) override
     {
-        if (recipient && aura && SupportResourceForAura(aura->GetId()))
+        if (recipient && recipient->IsInWorld() && aura && SupportResourceForAura(aura->GetId()))
             if (auto observer = GroupSupportMgr::Instance().Observer(recipient->GetMap()))
                 observer->AuraApplied(recipient, aura);
     }
@@ -422,7 +473,8 @@ public:
     void OnAuraRemove(Unit* recipient, AuraApplication* application, AuraRemoveMode) override
     {
         Aura* aura = application ? application->GetBase() : nullptr;
-        if (recipient && aura && (SupportResourceForAura(aura->GetId()) || aura->GetId() == 16191))
+        if (recipient && recipient->IsInWorld() && aura &&
+            (SupportResourceForAura(aura->GetId()) || aura->GetId() == 16191))
             if (auto observer = GroupSupportMgr::Instance().Observer(recipient->GetMap()))
                 observer->AuraRemoved(recipient, aura);
     }
@@ -454,7 +506,7 @@ private:
 void AddPlayerbotsPveHealObserverScript()
 {
     RegisterSpellScript(playerbots_support_heal_observer);
-    RegisterSpellScript(playerbots_support_aura_observer);
+    RegisterSpellAndAuraScriptPair(playerbots_support_aura_observer, playerbots_support_direct_aura_lifecycle);
     RegisterSpellAndAuraScriptPair(playerbots_support_threat_source, playerbots_support_threat_source_aura);
     RegisterSpellScript(playerbots_support_threat_proc);
     RegisterSpellScript(playerbots_support_heal_pulse_observer);

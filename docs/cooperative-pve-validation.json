@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T07:32:21.492038+00:00",
+  "at": "2026-12-26T08:20:26.347683+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -10,57 +10,57 @@
   "current_cpp_match_all_three_snapshots": true,
   "results": {
     "native": {
-      "source_snapshot": "source-engine-foundation-20261226T072432757033",
+      "source_snapshot": "source-engine-foundation-20261226T081157568115",
       "tests": {
-        "tests": 463,
+        "tests": 466,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "27.289s"
+        "time": "26.246s"
       },
-      "binary_sha256": "1f822a9f77944bd0af80f3c07f6791b62e27de0c09081d04fa1455fe9a7654e5"
+      "binary_sha256": "7bb95d9fa06ba78ba28ffb7b417ebc60a924957d95d7ed9e9a0c2a340153300d"
     },
     "selected": {
-      "source_snapshot": "source-native-adapters-sanitized-20261226T072630582125",
+      "source_snapshot": "source-native-adapters-sanitized-20261226T081508055576",
       "tests": {
-        "tests": 341,
+        "tests": 344,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "39.134s"
+        "time": "39.537s"
       },
-      "binary_sha256": "d93a640152c04f375ee0e8e26394ef0b61301ab33c1b3e100893fe14beca513c"
+      "binary_sha256": "375879065bbbc82e235527711e65730c4c87dc71388aa6b2e11fefd6bff2287e"
     },
     "functional": {
-      "source_snapshot": "source-native-encounter-debug-20261226T072641086381",
+      "source_snapshot": "source-native-encounter-debug-20261226T081527932198",
       "tests": {
-        "tests": 39,
+        "tests": 43,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "56.077s"
+        "time": "57.357s"
       },
-      "binary_sha256": "1f822a9f77944bd0af80f3c07f6791b62e27de0c09081d04fa1455fe9a7654e5"
+      "binary_sha256": "7bb95d9fa06ba78ba28ffb7b417ebc60a924957d95d7ed9e9a0c2a340153300d"
     },
     "functional_sanitized": {
-      "source_snapshot": "source-native-tide-database-sanitized-20261226T072641682286",
+      "source_snapshot": "source-native-tide-database-sanitized-20261226T081528612992",
       "tests": {
-        "tests": 39,
+        "tests": 43,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "57.128s"
+        "time": "58.332s"
       },
-      "binary_sha256": "b70b24fdda45cd3574cd24ae14e861fd8d9233c1f40a1e928ade805d4eebec0e"
+      "binary_sha256": "fef3bcc38f5bf26605e70c126a56533ffe8d40757342c1b93c405dce5bff3af7"
     },
     "repository": {
-      "source_snapshot": "source-pve-repository-native-sanitized-20261226T071423787833",
+      "source_snapshot": "source-pve-repository-native-sanitized-20261226T080117748051",
       "tests": {
         "tests": 46,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "2.166s"
+        "time": "2.001s"
       },
       "binary_sha256": "9a0e3198df077c93a7bad3244c1aac351af9c263e20fcf60893cac8494482eef"
     }
@@ -117,11 +117,65 @@
     "Exact MD/Tricks native source/proc witness and reapply ownership",
     "Tricks requires actual assigned tank57933 effect before59628 success",
     "Assigned DG exact root redirect cleanup independent of generic aura registry",
-    "Source aura lifecycle survives absent/recreated map observers"
+    "Source aura lifecycle survives absent/recreated map observers",
+    "Forty direct aura roots require exact native hit witnesses",
+    "Direct aura reapply invalidates old coverage and accepts native scaled rank chains",
+    "Captured support callbacks remain within current in-world map ownership",
+    "Native party-wide Commanding Shout proves all requested recipients"
   ],
   "verified_activity_origin": "Actual world producer covers formal HumanClient/Unknown/Headless with the same socket construction flag; local place facts are fixture inputs. Native463/selected341/functional24 pass.",
   "functional_instrumented_module_test_units": 19,
   "current_cpp_match_native_selected_and_both_functional_snapshots": true,
   "native_threat_fixture": "Twelve actual native source/proc/redirect cases: assigned human tank, unrelated native aura, same-object reapply, missing Tricks57933 immunity, tank phase change, and absent/recreated observers. Four lifecycle cases explicitly reset the native held cooldown as fixture input. Native ProcSkillsAndAuras uses fixture DamageInfo; ThreatManager.AddThreat verifies actual distribution. No actual damage-spell combat or boss acceptance.",
-  "native_guardian_cleanup": "Exact root64205 AfterHit removes only assigned DG redirect, independent of generic aura registration; retains70940. Native suppressed-apply probe stays Pending without missing recipient coverage. Assigned and unassigned DSac retain native redirect."
+  "native_guardian_cleanup": "Exact root64205 AfterHit removes only assigned DG redirect, independent of generic aura registration; retains70940. Native suppressed-apply probe stays Pending without missing recipient coverage. Assigned and unassigned DSac retain native redirect.",
+  "sql_files": 93,
+  "native_direct_aura_sources": {
+    "spell_ids": [
+      469,
+      498,
+      871,
+      974,
+      1022,
+      1044,
+      2565,
+      2825,
+      3411,
+      5599,
+      6346,
+      6940,
+      10060,
+      10278,
+      22812,
+      22842,
+      29166,
+      31821,
+      32182,
+      32593,
+      32594,
+      33206,
+      47436,
+      47439,
+      47440,
+      47585,
+      47788,
+      48707,
+      48792,
+      49016,
+      49222,
+      49283,
+      49284,
+      50720,
+      51271,
+      54428,
+      55233,
+      55694,
+      61336,
+      64205
+    ],
+    "source": "Exact native root AfterHit/current aura/cast/session/recipient; native IsRankOf and canonical resource for scaled ranks",
+    "lifecycle": "REAL_OR_REAPPLY retires old coverage even for same Aura address. Captured callbacks write only their current in-world map observer; prior maps retire departed actors in their own update.",
+    "native_cases": "Actual Barkskin -20 aura/native cooldown/core glyph63058 cleanup, same-aura refresh coverage exclusion, HoP10278 root with scaled1022 human aura, Commanding Shout all five requested recipients and native rage cost",
+    "synthetic_cases": "Three isolated SpellInfo/native spell-pipeline Barkskin boundaries: positive hit, preexisting aura with non-aura root, and application during preparation",
+    "limits": "Forty root bindings share this source adapter; this is not execution proof for every family/class, complete aura-child/item/pet/utility behavior, full native travel, TSan, boss clears or performance acceptance"
+  }
 }

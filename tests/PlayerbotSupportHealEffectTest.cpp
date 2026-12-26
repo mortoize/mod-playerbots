@@ -362,7 +362,7 @@ protected:
         auto* spell = new Spell(_bot, sSpellMgr->GetSpellInfo(spellId), TRIGGERED_NONE);
         // Load native DB bindings first, then attach this fixture's module binding without SQL.
         spell->LoadScripts();
-        if (spellId == HealSpell || spellId == 29166)
+        if (spellId == HealSpell || spellId == 29166 || spellId == 22812)
         {
             auto* loader =
                 Loader(spellId == HealSpell ? "playerbots_support_heal_observer" : "playerbots_support_aura_observer");
@@ -689,6 +689,20 @@ protected:
         sSpellMgr->SetSpellInfoForTest(Innervate, info);
         _auraRegistered = true;
         ASSERT_TRUE(_bot->addSpell(Innervate, SPEC_MASK_ALL, true));
+        ASSERT_FALSE(sSpellMgr->GetSpellInfo(Barkskin));
+        auto* defense = SpellInfoBuilder()
+                            .WithId(Barkskin)
+                            .WithEffect(0, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_DUMMY)
+                            .WithEffectImplicitTargets(0, TARGET_UNIT_TARGET_ALLY)
+                            .Build();
+        defense->DurationEntry = &_duration;
+        defense->ExplicitTargetMask = TARGET_FLAG_UNIT_ALLY;
+        defense->RangeEntry = &_range;
+        defense->ManaCost = 10;
+        defense->RecoveryTime = 30000;
+        sSpellMgr->SetSpellInfoForTest(Barkskin, defense);
+        _defenseRegistered = true;
+        ASSERT_TRUE(_bot->addSpell(Barkskin, SPEC_MASK_ALL, true));
     }
 
     void TearDown() override
@@ -698,10 +712,13 @@ protected:
             _bot->InterruptNonMeleeSpells(true);
             _bot->m_Events.KillAllEvents(true);
             _bot->RemoveAurasDueToSpell(Innervate);
+            _bot->RemoveAurasDueToSpell(Barkskin);
         }
         _nativeObserver.reset();
         if (_auraRegistered)
             sSpellMgr->SetSpellInfoForTest(Innervate, nullptr);
+        if (_defenseRegistered)
+            sSpellMgr->SetSpellInfoForTest(Barkskin, nullptr);
         PlayerbotSupportHealEffectTest::TearDown();
     }
 
@@ -711,7 +728,14 @@ protected:
                             nativeObservation);
     }
 
+    void CastBarkskin()
+    {
+        CastAssignedSupport(AbilityFamily::Barkskin, Barkskin, EVIDENCE_AURA, false, nullptr, 0, 0, 0, true);
+    }
+
     static constexpr uint32 Innervate = 29166;
+    static constexpr uint32 Barkskin = 22812;
+    bool _defenseRegistered = false;
     SpellDurationEntry _duration{};
     SpellCastTimesEntry _timing{};
     bool _auraRegistered = false;
@@ -766,6 +790,54 @@ TEST_F(PlayerbotNativeSupportAuraTest, AnUnrelatedApplyDuringPreparationCannotCo
     EXPECT_NE(task->Outcome, TaskOutcome::Success);
     EXPECT_EQ(_bot->GetPower(POWER_MANA), 100u);
     EXPECT_EQ(_bot->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(Innervate)), 0u);
+}
+
+// These are native spell-pipeline source boundaries with isolated SpellInfo, not DBC Barkskin gameplay.
+TEST_F(PlayerbotNativeSupportAuraTest, ADirectDefensiveAuraAcknowledgesItsActualAssignedHit)
+{
+    CastBarkskin();
+    ASSERT_TRUE(_bot->HasAura(Barkskin, _bot->GetGUID()));
+    auto const* task = _ledger->FindObservation(_token);
+    ASSERT_TRUE(task);
+    EXPECT_EQ(task->Outcome, TaskOutcome::Success);
+    EXPECT_NE(task->CastIncarnation, 0u);
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 90u);
+    EXPECT_GT(_bot->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(Barkskin)), 0u);
+}
+
+TEST_F(PlayerbotNativeSupportAuraTest, ADirectDefensiveRootCannotBorrowAPreexistingAura)
+{
+    ASSERT_TRUE(_bot->AddAura(Barkskin, _bot));
+    // Keep an old aura while this fixture root executes a non-aura effect.
+    const_cast<SpellInfo*>(sSpellMgr->GetSpellInfo(Barkskin))->Effects[0].Effect = SPELL_EFFECT_DUMMY;
+    CastBarkskin();
+    auto const* task = _ledger->FindObservation(_token);
+    ASSERT_TRUE(task);
+    EXPECT_NE(task->CastIncarnation, 0u);
+    EXPECT_EQ(task->ObservedEvidence & EVIDENCE_AURA, 0u);
+    EXPECT_NE(task->Outcome, TaskOutcome::Success);
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 90u);
+}
+
+TEST_F(PlayerbotNativeSupportAuraTest, AnUnrelatedDefensiveAuraCannotCommitAPreparingRoot)
+{
+    _timing.CastTime = 1000;
+    const_cast<SpellInfo*>(sSpellMgr->GetSpellInfo(Barkskin))->CastTimeEntry = &_timing;
+    CastBarkskin();
+    ASSERT_NE(_bot->GetCurrentSpell(CURRENT_GENERIC_SPELL), nullptr);
+    ASSERT_TRUE(_bot->AddAura(Barkskin, _bot));
+    auto const* task = _ledger->FindObservation(_token);
+    ASSERT_TRUE(task);
+    EXPECT_EQ(task->CastIncarnation, 0u);
+    EXPECT_EQ(task->ObservedEvidence & EVIDENCE_AURA, 0u);
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 100u);
+    _bot->m_Events.Update(1100);
+    _observer->Update(GetTestMap());
+    task = _ledger->FindObservation(_token);
+    ASSERT_TRUE(task);
+    EXPECT_EQ(task->Outcome, TaskOutcome::Success);
+    EXPECT_NE(task->CastIncarnation, 0u);
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 90u);
 }
 
 class PlayerbotSupportManaEffectTest : public PlayerbotSupportHealEffectTest

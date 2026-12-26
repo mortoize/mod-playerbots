@@ -5,6 +5,40 @@
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Spells/Auras/SpellAuras.cpp",
+        "src/server/game/Spells/SpellScript.cpp",
+        "src/server/scripts/Spells/spell_druid.cpp",
+        "src/server/scripts/Spells/spell_paladin.cpp",
+        "data/sql/base/db_world/spell_ranks.sql",
+        "data/sql/base/db_world/spell_script_names.sql"
+      ],
+      "symbols": [
+        "Spell::DoSpellHitOnUnit",
+        "SpellInfo::GetAuraRankForLevel",
+        "SpellInfo::IsRankOf",
+        "Aura::CallScriptAfterEffectApplyHandlers",
+        "spell_dru_barkskin::OnRemove",
+        "spell_pal_hand_of_protection::CheckCast"
+      ],
+      "kind": "Native direct aura hit/rank/lifecycle contract; independent module shared observer",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/SupportEffectObserver.h",
+        "src/Mgr/Support/SupportEffectObserver.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "tests/PlayerbotSupportHealEffectTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "data/sql/world/updates/2026_12_26_03_pve_direct_aura_observer.sql"
+      ],
+      "behavior": "Forty existing self/friendly/area root IDs use actual native AfterHit aura identity; generic apply or Executed lookup cannot borrow old auras. Same-address REAL_OR_REAPPLY ends old coverage. Native lower ranks require the same native chain and canonical resource. Captured callbacks verify the current in-world map observer; previous maps retire departed actors themselves. Original native scripts remain bound.",
+      "validation_limits": "Native466 and selected344 ASan/UBSan/LeakSanitizer pass. Actual DBC/core-script43 cases pass natively and with19 module/test units plus cleanup instrumented. Four added native cases cover Barkskin protection/refresh/core glyph cleanup, scaled HoP to a human and Commanding Shout to all five party members with rage cost. Three synthetic SpellInfo source boundaries remain distinct. SQL46 verifies forty own direct bindings,66 total fixture rows, repeat application and native/third-party preservation. Core archives uninstrumented; no suppressions. Not every family/class, aura child, item/pet/utility, actual travel, TSan, boss or performance acceptance."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/scripts/Spells/spell_hunter.cpp",
         "src/server/scripts/Spells/spell_rogue.cpp",
         "src/server/game/Spells/Spell.cpp",
@@ -30,8 +64,8 @@
         "tests/PveNativeEncounterDatabaseTest.cpp",
         "data/sql/world/updates/2026_12_26_01_pve_threat_observer.sql"
       ],
-      "behavior": "Bind the actual assigned root spell, effect130 explicit target hit and native source aura generation. Actual source AuraEffect child preparation supplies a bounded value-only ticket to that child spell. Generic aura application cannot acknowledge MD/Tricks. Tricks requires the actual57933 recipient hit before59628 can acknowledge threat activation. REAL_OR_REAPPLY invalidates same-address source refreshes. Native hunter/rogue scripts continue to own all proc and redirect behavior. The native AuraScript stays loaded without an observer and follows the current map observer on REAL_OR_REAPPLY; old native spell/proc handlers retain their admitting observer.",
-      "validation_limits": "Native463, selected341 and actual DBC/core-script39 cases pass; the39 cases also pass with19 module/test units plus cleanup instrumented by ASan/UBSan/LeakSanitizer. Twelve threat cases use fixture DamageInfo and actual native proc scripts/threat API; four aura lifecycle cases explicitly reset native held cooldown as fixture input. No actual damage-spell combat or boss acceptance. Paired core archives are uninstrumented; no suppressions."
+      "behavior": "Bind the actual assigned root spell, effect130 explicit target hit and native source aura generation. Actual source AuraEffect child preparation supplies a bounded value-only ticket to that child spell. Generic aura application cannot acknowledge MD/Tricks. Tricks requires the actual57933 recipient hit before59628 can acknowledge threat activation. REAL_OR_REAPPLY invalidates same-address source refreshes. Native hunter/rogue scripts continue to own all proc and redirect behavior. The source AuraScript stays loaded without an observer and follows its current in-world map on reapply. Captured native root/proc callbacks require the current map observer; previous maps retire departed actors in their own update. The source AuraScript stays loaded without an observer and follows its current in-world map on reapply. Captured native root/proc callbacks require the current map observer; previous maps retire departed actors in their own update.",
+      "validation_limits": "Current native466/selected344 and native functional43 plus functional43 module/test ASan/UBSan/LeakSanitizer cases pass. Twelve threat cases use fixture DamageInfo and actual native proc scripts/threat API; four aura lifecycle cases explicitly reset native held cooldown as fixture input. No actual damage-spell combat, full travel, TSan, boss or performance acceptance. Paired core archives uninstrumented; no suppressions."
     },
     {
       "repository": "mortoize/azerothcore-wotlk",

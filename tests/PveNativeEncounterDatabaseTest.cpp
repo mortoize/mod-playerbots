@@ -59,6 +59,7 @@
 void AddSC_instance_icecrown_citadel();
 void AddSC_shaman_spell_scripts();
 void AddSC_druid_spell_scripts();
+void AddSC_paladin_spell_scripts();
 void AddSC_hunter_spell_scripts();
 void AddSC_rogue_spell_scripts();
 void AddSC_warrior_spell_scripts();
@@ -314,7 +315,8 @@ public:
         TestMap::EnsureDBC();
         ScriptRegistry<DatabaseScript>::InitEnabledHooksIfNeeded(DATABASEHOOK_END);
         std::vector<std::uint32_t> ids(InfestVariants.begin(), InfestVariants.end());
-        ids.insert(ids.end(), {53527, 53530, 64205, 70940, 16190, 16191, 39610, 39609, 55441, 29166, 12975, 12976});
+        ids.insert(ids.end(),
+                   {53527, 53530, 64205, 70940, 16190, 16191, 39610, 39609, 55441, 29166, 12975, 12976, 63058, 25771});
         std::set<std::uint32_t> catalogSpells(ids.begin(), ids.end());
         for (auto const& definition : SupportAbilityDefinitions)
         {
@@ -357,9 +359,11 @@ public:
         names.push_back("playerbots_support_aura_observer");
         names.push_back("playerbots_support_threat_proc");
         names.push_back("playerbots_support_threat_source");
+        names.push_back("spell_dru_barkskin");
         names.push_back("spell_dru_innervate");
         names.push_back("spell_hun_misdirection");
         names.push_back("spell_hun_misdirection_proc");
+        names.push_back("spell_pal_hand_of_protection");
         names.push_back("spell_rog_tricks_of_the_trade");
         names.push_back("spell_rog_tricks_of_the_trade_proc");
         names.push_back("spell_sha_mana_tide");
@@ -372,6 +376,7 @@ public:
         sObjectMgr->LoadSpellScriptNames();
         AddSC_shaman_spell_scripts();
         AddSC_druid_spell_scripts();
+        AddSC_paladin_spell_scripts();
         AddSC_hunter_spell_scripts();
         AddSC_rogue_spell_scripts();
         AddSC_warrior_spell_scripts();
@@ -800,6 +805,64 @@ protected:
             ASSERT_EQ(caster->CastSpell(caster, 64205, false), SPELL_CAST_OK);
         EXPECT_TRUE(caster->HasAura(64205, caster->GetGUID()));
         EXPECT_FALSE(caster->HasAura(70940));
+    }
+
+    void CheckNativeDirectAura(bool refresh)
+    {
+        ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+        for (auto const& actor : _supportAis)
+            actor->GetBot()->removeSpell(16190, SPEC_MASK_ALL, false);
+        auto& ai = *_supportAis.front();
+        auto* caster = ai.GetBot();
+        caster->SetByteValue(UNIT_FIELD_BYTES_0, 0, RACE_NIGHTELF);
+        caster->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_DRUID);
+        GroupSupportMgr::Instance().UpdateMap(_map.get());
+        ASSERT_TRUE(caster->addSpell(22812, SPEC_MASK_ALL, true));
+        auto now = MonotonicNow();
+        SupportRequest request{AbilityFamily::Barkskin, caster->GetGUID().GetRawValue(), {}, {now, now + 1000},
+                               {now, now + 5000},       {now + 200, now + 300}};
+        auto assigned = GroupSupportMgr::Instance().Schedule(ai, request);
+        ASSERT_TRUE(assigned.Decision.Allowed);
+        auto ledger = ai.GetSupportState().Reservations();
+        auto due = ai.GetSupportState().DueIntent();
+        ASSERT_TRUE(due);
+        {
+            SupportExecutionScope scope(ai.GetSupportState(), due);
+            AssignedSupportCastAction cast(&ai);
+            ASSERT_TRUE(cast.Execute(Event{}));
+        }
+        auto* aura = caster->GetAura(22812, caster->GetGUID());
+        ASSERT_TRUE(aura);
+        ASSERT_TRUE(aura->GetEffect(EFFECT_1));
+        EXPECT_EQ(aura->GetEffect(EFFECT_1)->GetAmount(), -20);
+        EXPECT_GT(caster->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(22812)), 0u);
+        ASSERT_LT(MonotonicNow(), request.CoverageWindow.Begin);
+        if (refresh)
+        {
+            ASSERT_TRUE(caster->AddAura(22812, caster));
+            ASSERT_EQ(caster->GetAura(22812, caster->GetGUID()), aura);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(350));
+        GroupSupportMgr::Instance().Observer(_map.get())->Update(_map.get());
+        auto const* task = ledger->FindObservation(assigned.Token);
+        ASSERT_TRUE(task);
+        EXPECT_NE(task->CastIncarnation, 0u);
+        EXPECT_TRUE(task->ObservedEvidence & EVIDENCE_AURA);
+        if (refresh)
+        {
+            EXPECT_NE(task->Outcome, TaskOutcome::Success);
+            EXPECT_FALSE(task->HasExactCoverage(MonotonicNow()));
+        }
+        else
+        {
+            EXPECT_EQ(task->Outcome, TaskOutcome::Success);
+            EXPECT_TRUE(task->HasExactCoverage(MonotonicNow()));
+        }
+        // The original native Barkskin AuraScript must still own its glyph cleanup.
+        ASSERT_TRUE(caster->AddAura(63058, caster));
+        EXPECT_TRUE(caster->HasAura(63058));
+        caster->RemoveAurasDueToSpell(22812);
+        EXPECT_FALSE(caster->HasAura(63058));
     }
 
     void CheckNativeThreatTransfer(AbilityFamily family, std::uint32_t root, std::uint32_t proc,
@@ -1473,6 +1536,104 @@ TEST_F(PveNativeEncounterDatabaseTest, MisdirectionAuraUsesTheRecreatedObservers
 TEST_F(PveNativeEncounterDatabaseTest, TricksAuraUsesTheRecreatedObserversSourceGeneration)
 {
     CheckNativeThreatTransfer(AbilityFamily::TricksOfTheTrade, 57934, 59628, CLASS_ROGUE, 57933, 6);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeBarkskinHitProvesActualProtectionCoverageAndPreservesTheCoreScript)
+{
+    CheckNativeDirectAura(false);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeBarkskinSameAuraRefreshCannotExtendAnOldAssignmentsCoverage)
+{
+    CheckNativeDirectAura(true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeDirectAuraAcknowledgesTheCoresScaledRecipientRank)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+    for (auto const& actor : _supportAis)
+        actor->GetBot()->removeSpell(16190, SPEC_MASK_ALL, false);
+    auto& ai = *_supportAis.front();
+    auto* caster = ai.GetBot();
+    caster->SetByteValue(UNIT_FIELD_BYTES_0, 0, RACE_HUMAN);
+    caster->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PALADIN);
+    _player->SetLevel(10);
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    ASSERT_TRUE(caster->addSpell(10278, SPEC_MASK_ALL, true));
+    auto const* root = sSpellMgr->GetSpellInfo(10278);
+    ASSERT_TRUE(root);
+    auto const* scaled = root->GetAuraRankForLevel(_player->GetLevel());
+    ASSERT_TRUE(scaled);
+    ASSERT_NE(scaled->Id, root->Id);
+    ASSERT_TRUE(root->IsRankOf(scaled));
+    auto now = MonotonicNow();
+    SupportRequest request{AbilityFamily::HandOfProtection,
+                           _player->GetGUID().GetRawValue(),
+                           {},
+                           {now, now + 1000},
+                           {now, now + 5000},
+                           {}};
+    auto assigned = GroupSupportMgr::Instance().Schedule(ai, request);
+    ASSERT_TRUE(assigned.Decision.Allowed);
+    auto ledger = ai.GetSupportState().Reservations();
+    auto due = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(due);
+    {
+        SupportExecutionScope scope(ai.GetSupportState(), due);
+        AssignedSupportCastAction cast(&ai);
+        ASSERT_TRUE(cast.Execute(Event{}));
+    }
+    ASSERT_TRUE(_player->HasAura(scaled->Id, caster->GetGUID()));
+    EXPECT_FALSE(_player->HasAura(root->Id, caster->GetGUID()));
+    auto const* task = ledger->FindObservation(assigned.Token);
+    ASSERT_TRUE(task);
+    EXPECT_EQ(task->Outcome, TaskOutcome::Success);
+    EXPECT_TRUE(task->ObservedEvidence & EVIDENCE_AURA);
+    EXPECT_GT(caster->GetSpellHistory()->GetRemainingCooldown(root), 0u);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeCommandingShoutProvesEveryRequestedPartyRecipient)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+    for (auto const& actor : _supportAis)
+        actor->GetBot()->removeSpell(16190, SPEC_MASK_ALL, false);
+    auto& ai = *_supportAis.front();
+    auto* caster = ai.GetBot();
+    caster->SetByteValue(UNIT_FIELD_BYTES_0, 0, RACE_HUMAN);
+    caster->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+    caster->setPowerType(POWER_RAGE);
+    caster->SetMaxPower(POWER_RAGE, 1000);
+    caster->SetPower(POWER_RAGE, 1000);
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    ASSERT_TRUE(caster->addSpell(47440, SPEC_MASK_ALL, true));
+    auto now = MonotonicNow();
+    SupportRequest request{
+        AbilityFamily::CommandingShout, caster->GetGUID().GetRawValue(), {}, {now, now + 1000}, {now, now + 5000},
+        {now + 200, now + 300}};
+    for (auto* player : _supportPlayers)
+        request.Recipients.push_back(player->GetGUID().GetRawValue());
+    auto assigned = GroupSupportMgr::Instance().Schedule(ai, request);
+    ASSERT_TRUE(assigned.Decision.Allowed);
+    auto ledger = ai.GetSupportState().Reservations();
+    auto due = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(due);
+    {
+        SupportExecutionScope scope(ai.GetSupportState(), due);
+        AssignedSupportCastAction cast(&ai);
+        ASSERT_TRUE(cast.Execute(Event{}));
+    }
+    NativeSupportSpellTick::Update(*caster, 1);
+    for (auto* player : _supportPlayers)
+        ASSERT_TRUE(player->HasAura(47440, caster->GetGUID())) << player->GetGUID().GetRawValue();
+    ASSERT_LT(MonotonicNow(), request.CoverageWindow.Begin);
+    std::this_thread::sleep_for(std::chrono::milliseconds(350));
+    GroupSupportMgr::Instance().Observer(_map.get())->Update(_map.get());
+    auto const* task = ledger->FindObservation(assigned.Token);
+    ASSERT_TRUE(task);
+    EXPECT_EQ(task->Outcome, TaskOutcome::Success);
+    EXPECT_TRUE(task->HasExactCoverage(MonotonicNow()));
+    EXPECT_EQ(task->ObservedRecipients.size(), _supportPlayers.size());
+    EXPECT_LT(caster->GetPower(POWER_RAGE), 1000u);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, AllSupportCatalogEffectsResolveThroughCorrectedNativeSpellInfo)

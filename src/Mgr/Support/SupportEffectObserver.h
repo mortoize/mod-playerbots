@@ -22,6 +22,8 @@ class Unit;
 
 namespace PlayerbotPve
 {
+bool IsDirectSupportAura(std::uint32_t spell);
+
 struct HealPulseTicket
 {
     TaskToken Token;

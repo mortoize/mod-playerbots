@@ -200,6 +200,18 @@ struct PreparedHealPulse
 };
 }  // namespace
 
+bool IsDirectSupportAura(std::uint32_t spell)
+{
+    return std::any_of(SupportAbilityDefinitions.begin(), SupportAbilityDefinitions.end(),
+                       [spell](auto const& definition)
+                       {
+                           bool const direct = definition.Mode == AbilityMode::SelfAura ||
+                                               definition.Mode == AbilityMode::FriendlyAura ||
+                                               definition.Mode == AbilityMode::Area;
+                           return direct && Contains(definition.SpellIds, spell) && Contains(definition.AuraIds, spell);
+                       });
+}
+
 struct SupportEffectObserver::Impl
 {
     std::map<CastKey, PreparedCast> Prepared;
@@ -966,7 +978,7 @@ void SupportEffectObserver::Executed(Unit* caster, Spell* spell)
         if (definition->Mana && IsManaRecipientEligible(*spell, *unit, target.effectMask))
             _impl->Observe(cast, EVIDENCE_ELIGIBLE_COVERAGE | EVIDENCE_RECIPIENTS, target.targetGUID.GetRawValue(),
                            now);
-        if (task->Family != AbilityFamily::Innervate)
+        if (!IsDirectSupportAura(cast.SpellId))
             for (auto auraId : definition->AuraIds)
                 if (Aura* aura = unit->GetAura(auraId, player->GetGUID()))
                     AuraApplied(unit, aura);
@@ -1072,13 +1084,18 @@ void SupportEffectObserver::AuraHit(Player* caster, Spell* spell, Unit* recipien
 {
     if (!caster || !spell || !recipient || !aura || spell->GetCaster() != caster || aura->IsRemoved() ||
         caster->GetMap() != recipient->GetMap() || !caster->InSamePhase(recipient) ||
-        aura->GetId() != spell->GetSpellInfo()->Id || aura->GetCasterGUID() != caster->GetGUID() ||
-        recipient->GetAura(aura->GetId(), caster->GetGUID()) != aura)
+        aura->GetCasterGUID() != caster->GetGUID() || recipient->GetAura(aura->GetId(), caster->GetGUID()) != aura)
         return;
     auto id = spell->GetSpellInfo()->Id;
-    if (id != 29166 && id != 64205)
+    if (!IsDirectSupportAura(id))
         return;
-    auto found = _impl->Casts.find({caster->GetGUID().GetRawValue(), id});
+    auto resource = SupportResourceForSpell(id);
+    // The native hit can scale a positive aura to the recipient's level.
+    // Keep that rank in its native chain and canonical resource, not just its ID.
+    if (aura->GetId() != id &&
+        (SupportResourceForAura(aura->GetId()) != resource || !spell->GetSpellInfo()->IsRankOf(aura->GetSpellInfo())))
+        return;
+    auto found = _impl->Casts.find({caster->GetGUID().GetRawValue(), resource});
     if (found == _impl->Casts.end())
         return;
     auto& cast = found->second;
@@ -1086,11 +1103,10 @@ void SupportEffectObserver::AuraHit(Player* caster, Spell* spell, Unit* recipien
     if (cast.SpellId != spell->GetSpellInfo()->Id || cast.SpellCookie != NativeCookie(spell) ||
         !CurrentActor(caster, cast.Actor) || now >= cast.Expires)
         return;
-    if (id == 64205)
+    auto const* task = _impl->Task(cast);
+    if (id == 64205 && task && task->Family == AbilityFamily::DivineGuardian)
     {
-        auto const* task = _impl->Task(cast);
-        if (recipient != caster || !task || task->Family != AbilityFamily::DivineGuardian ||
-            !_impl->Commit(cast, id, now))
+        if (recipient != caster || !_impl->Commit(cast, resource, now))
             return;
         auto const token = task->Token;
         auto const generation = cast.Generation;
@@ -1102,7 +1118,7 @@ void SupportEffectObserver::AuraHit(Player* caster, Spell* spell, Unit* recipien
         reservations->Observe(token, generation, EVIDENCE_REDIRECT_CANCELLED, 0, now);
         return;
     }
-    _impl->ApplyAura(cast, caster, recipient, aura, id, now);
+    _impl->ApplyAura(cast, caster, recipient, aura, resource, now);
 }
 
 void SupportEffectObserver::ThreatSourceHit(Player* caster, Spell* spell, Unit* recipient, Aura* aura)
@@ -1208,7 +1224,7 @@ void SupportEffectObserver::AuraApplied(Unit* recipient, Aura* aura)
         return;
     if (resource == 34477 || resource == 57934)
         return;  // Only the exact native source/proc chain can acknowledge a threat-transfer task.
-    if (resource == 29166)
+    if (IsDirectSupportAura(aura->GetId()))
     {
         // An apply/reapply callback has no parent cast. End the old witness;
         // only the native AfterHit callback may establish a new one.

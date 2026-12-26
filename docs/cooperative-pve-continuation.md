@@ -12,27 +12,32 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
-The current source passes 463 paired native cases and 341 selected ASan/UBSan/LeakSanitizer cases
-with 48 module/test units plus cleanup instrumented. The actual DBC/core-script fixture passes 39 cases,
-also rerun with 19 module/test units plus cleanup instrumented. The 46 repository/SQL cases pass against the
-current SQL with all updates applied twice and core/third-party bindings preserved. Current CPP hashes
-match all four executed snapshots. Paired core archives remain uninstrumented; no suppressions are used.
+The current source passes 466 paired native cases and 344 selected ASan/UBSan/LeakSanitizer cases
+with 48 module/test units plus cleanup instrumented. The actual DBC/core-script fixture passes 43 cases,
+also rerun with 19 module/test units plus cleanup instrumented. The 46 repository/SQL cases pass with
+current SQL applied twice and native/third-party bindings preserved. Current CPP hashes match all four
+executed snapshots. Paired core archives remain uninstrumented; no suppressions or skipped cases are used.
 
-MD/Tricks receipts now follow the exact native root, target hit, source aura generation and child preparation.
-Unrelated proc auras, same-object refreshes, missing Tricks recipient buff and phase-changed tanks cannot
-acknowledge the assignment. Source lifecycle hooks also survive absent/recreated map observers; those four
-native fixture cases explicitly reset the held cooldown to isolate source ownership. Native proc input is
-fixture DamageInfo; native scripts and the actual threat manager own the observed proc/threat behavior.
-This establishes no actual damage-spell combat or boss acceptance.
+Forty catalogued direct aura root IDs now require their exact native AfterHit/current aura/cast/session
+witness. Generic application and Executed lookup cannot borrow an old aura. REAL_OR_REAPPLY ends old
+coverage even when the Aura address is reused. Native scaled recipient ranks retain the same native
+rank chain and canonical resource. Captured callbacks write only the current in-world map observer;
+departed actors are retired by the previous map's own update.
 
-Assigned DG cancels only its own 64205 redirect from the exact native root hit and retains 70940, even when
-generic aura registration is suppressed. Assigned and unassigned DSac retain their redirect. Missing
-recipient observations still cannot establish full coverage. Previous preparation-capacity, Innervate,
-Last Stand12976, HoR implicit target, effective defense and formal session-origin corrections remain covered.
-All 53 catalog effect identities resolve through corrected native SpellInfo; identity is not behavior proof.
+New actual native cases verify Barkskin's -20 aura, cooldown and original glyph cleanup, exclusion of
+old coverage after an unassigned refresh, scaled Hand of Protection to a human, and Commanding Shout
+coverage for all five requested party members with native rage cost. Three synthetic SpellInfo source
+boundaries remain separate from those actual DBC cases. Forty shared root bindings do not establish
+execution proof for every class/family or full aura-child/item/pet/utility behavior.
 
-Continue the remaining abilities, source/control accounting, readiness, organizer, routes and native acceptance.
-All 25 content profiles remain Declared; autonomous organization, boss clears and performance acceptance remain open.
+Previous MD/Tricks exact proc/threat, assigned DG redirect cleanup, native Tide/Innervate, Last Stand,
+HoR target, preparation-capacity and formal session-origin corrections remain covered. Threat proc
+input is fixture DamageInfo; four source-lifecycle cases explicitly reset native held cooldown as fixture
+input. There is no actual damage-spell combat, full travel, TSan, boss-clear or performance acceptance.
+
+Continue the remaining abilities, readiness, autonomous organization/RDF, routes, recovery and native
+acceptance. All 25 content profiles remain Declared; autonomous organization is disabled and the full
+accepted feature remains unfinished.
 
 ## Implemented foundations
 
