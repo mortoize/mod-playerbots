@@ -405,6 +405,7 @@ public:
         ASSERT_TRUE(load(sMapStore, "Map.dbc"));
         ASSERT_TRUE(load(sLFGDungeonStore, "LFGDungeons.dbc"));
         ASSERT_TRUE(load(sSpellStore, "Spell.dbc"));
+        ASSERT_TRUE(load(sSpellRuneCostStore, "SpellRuneCost.dbc"));
         ASSERT_TRUE(load(sSpellCastTimesStore, "SpellCastTimes.dbc"));
         ASSERT_TRUE(load(sSpellCategoryStore, "SpellCategory.dbc"));
         ASSERT_TRUE(load(sSpellDurationStore, "SpellDuration.dbc"));
@@ -3506,6 +3507,16 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeManaTideToolAvailabilityDoesNotInve
     ASSERT_TRUE(player->HasItemCount(5177, 1, false));
     ASSERT_TRUE(ObserveSupportItems(*player, *info).IsReady());
     ASSERT_TRUE(ForecastAvailableSupportBudget(*player, 16190));
+    ASSERT_TRUE(player->GetSpellModList(SPELLMOD_COST).empty());
+    auto power = ForecastSupportPower(*player, *info);
+    ASSERT_TRUE(power);
+    EXPECT_EQ(power->CostUpperBound, static_cast<std::uint32_t>(info->CalcPowerCost(player, info->GetSchoolMask())));
+    ASSERT_EQ(power->CostUpperBound, 0u);  // The actual pinned native Tide has no mana cost.
+    auto originalMana = player->GetPower(POWER_MANA);
+    player->SetPower(POWER_MANA, 0);
+    EXPECT_TRUE(ForecastAvailableSupportBudget(*player, 16190));
+    player->SetPower(POWER_MANA, originalMana);
+    EXPECT_EQ(power->Current, originalMana);
     player->DestroyItemCount(5177, 1, true);
     ASSERT_FALSE(player->HasItemTotemCategory(5));
     auto missing = ObserveSupportItems(*player, *info);
@@ -3526,4 +3537,75 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeManaTideToolAvailabilityDoesNotInve
     EXPECT_TRUE(ObserveSupportItems(*player, *info).IsReady());
     EXPECT_EQ(player->GetItemCount(5177, false), 1u);
     EXPECT_EQ(fact->Tools, Readiness::NotReady);  // Current inventory cannot rewrite an older observation.
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeBoneShieldPowerForecastRequiresTypedRunesAndAllowsDeathSubstitution)
+{
+    auto const* info = sSpellMgr->GetSpellInfo(49222);
+    ASSERT_TRUE(info);
+    ASSERT_EQ(info->PowerType, POWER_RUNE);
+    ASSERT_NE(info->RuneCostID, 0u);
+    auto* player = CreateTestPlayer(960849);
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_DEATH_KNIGHT);
+    player->SetLevel(80);
+    player->InitRunes();
+    auto originalState = player->GetRunesState();
+    auto ready = ForecastSupportPower(*player, *info);
+    ASSERT_TRUE(ready);
+    ASSERT_TRUE(ready->RuneBased);
+    ASSERT_TRUE(ready->IsAffordable());
+    std::uint32_t required = 0;
+    for (auto value : ready->RunesRequired)
+        required += value;
+    ASSERT_GT(required, 0u);
+    ASSERT_LE(required, static_cast<std::uint32_t>(MAX_RUNES));
+    Spell native(player, info, TRIGGERED_NONE);
+    EXPECT_EQ(native.CheckRuneCost(info->RuneCostID), SPELL_CAST_OK);
+    EXPECT_EQ(player->GetRunesState(), originalState);
+    for (std::uint8_t slot = 0; slot < MAX_RUNES; ++slot)
+        player->SetRuneCooldown(slot, 10000);
+    auto missing = ForecastSupportPower(*player, *info);
+    ASSERT_TRUE(missing);
+    EXPECT_FALSE(missing->IsAffordable());
+    EXPECT_EQ(native.CheckRuneCost(info->RuneCostID), SPELL_FAILED_NO_POWER);
+    for (std::uint8_t slot = 0; slot < required; ++slot)
+    {
+        player->SetCurrentRune(slot, RUNE_DEATH);
+        player->SetRuneCooldown(slot, 0);
+    }
+    auto substituted = ForecastSupportPower(*player, *info);
+    ASSERT_TRUE(substituted);
+    EXPECT_TRUE(substituted->IsAffordable());
+    EXPECT_EQ(native.CheckRuneCost(info->RuneCostID), SPELL_CAST_OK);
+    EXPECT_FALSE(missing->IsAffordable());
+    for (std::uint8_t slot = required; slot < MAX_RUNES; ++slot)
+        EXPECT_EQ(player->GetRuneCooldown(slot), 10000u);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeCommandingShoutPowerForecastUsesActualRageCostAndCurrentFunding)
+{
+    auto const* info = sSpellMgr->GetSpellInfo(47440);
+    ASSERT_TRUE(info);
+    ASSERT_EQ(info->PowerType, POWER_RAGE);
+    auto* player = CreateTestPlayer(960850);
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+    player->SetLevel(80);
+    player->setPowerType(POWER_RAGE);
+    player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+    player->SetMaxPower(POWER_RAGE, 1000);
+    player->SetPower(POWER_RAGE, 1000);
+    auto power = ForecastSupportPower(*player, *info);
+    ASSERT_TRUE(power);
+    ASSERT_GT(power->CostUpperBound, 0u);
+    EXPECT_EQ(power->CostUpperBound, static_cast<std::uint32_t>(info->CalcPowerCost(player, info->GetSchoolMask())));
+    EXPECT_TRUE(power->IsAffordable());
+    player->SetPower(POWER_RAGE, power->CostUpperBound - 1);
+    EXPECT_FALSE(ForecastAvailableSupportBudget(*player, 47440));
+    player->SetPower(POWER_RAGE, power->CostUpperBound);
+    EXPECT_TRUE(ForecastAvailableSupportBudget(*player, 47440));
+    EXPECT_EQ(player->GetPower(POWER_RAGE), power->CostUpperBound);
+    EXPECT_EQ(power->Current, 1000u);
+    EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
 }

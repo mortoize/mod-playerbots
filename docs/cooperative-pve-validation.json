@@ -1,80 +1,81 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T18:29:03.570298+00:00",
+  "at": "2026-12-26T19:06:46.436099+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1680,
+  "cpp_files": 1682,
   "results": {
     "native": {
-      "source_snapshot": "source-engine-foundation-20261226T182546825903",
+      "source_snapshot": "source-engine-foundation-20261226T190033117543",
       "tests": {
-        "tests": 530,
+        "tests": 535,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "26.751s"
+        "time": "26.757s"
       },
-      "binary_sha256": "f1c44dca9b6af9cc6c2fc70d5bf3370d94602375ddf6d277ffb3c648b0592921",
+      "binary_sha256": "b42605aba8f87253a50a2483411f82ab935affc21111f89a66a29643be1a89dd",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
     "native_support": {
-      "source_snapshot": "source-native-encounter-debug-20261226T182728307701",
+      "source_snapshot": "source-native-encounter-debug-20261226T190232696057",
       "tests": {
-        "tests": 62,
+        "tests": 64,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "62.619s"
+        "time": "64.885s"
       },
-      "binary_sha256": "f1c44dca9b6af9cc6c2fc70d5bf3370d94602375ddf6d277ffb3c648b0592921",
+      "binary_sha256": "b42605aba8f87253a50a2483411f82ab935affc21111f89a66a29643be1a89dd",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
     "native_rdf_arrival": {
-      "source_snapshot": "source-native-encounter-debug-20261226T182727536818",
+      "source_snapshot": "source-native-encounter-debug-20261226T190232205713",
       "tests": {
         "tests": 16,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "7.465s"
+        "time": "4.386s"
       },
-      "binary_sha256": "f1c44dca9b6af9cc6c2fc70d5bf3370d94602375ddf6d277ffb3c648b0592921",
+      "binary_sha256": "b42605aba8f87253a50a2483411f82ab935affc21111f89a66a29643be1a89dd",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
     "native_combat_statistics_sanitized": {
-      "source_snapshot": "source-native-combat-statistics-sanitized-20261226T182717356148",
+      "source_snapshot": "source-native-combat-statistics-sanitized-20261226T190219618638",
       "tests": {
         "tests": 3,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "0.005s"
+        "time": "0.006s"
       },
-      "binary_sha256": "aa06079930725b0b9a5ac00075d34b844b4e6df3eb5a08e6506443085a0979e1",
+      "binary_sha256": "b2d845c236b8dabb68dcbe03cb247bf377a218d66ddd42734dff93fe71c82a09",
       "full_cpp_manifest_current": true,
       "instrumented_files": [
         "src/Mgr/Pve/PveReadinessRuntime.cpp",
         "tests/PveReadinessRuntimeTest.cpp"
       ]
     },
-    "native_spell_items_sanitized": {
-      "source_snapshot": "source-native-spell-items-sanitized-20261226T182729060626",
+    "native_support_power_sanitized": {
+      "source_snapshot": "source-native-support-power-sanitized-20261226T190233398567",
       "tests": {
-        "tests": 18,
+        "tests": 20,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "0.511s"
+        "time": "0.517s"
       },
-      "binary_sha256": "4843bf0563bd862e7e912f5d6a332940ccae213997dc233a4337508a27d27a5f",
+      "binary_sha256": "00fb8cc92a1ab7b1e67ccd5b84309d80388b252ecb881bc71a79b00593e5ef75",
       "full_cpp_manifest_current": true,
       "instrumented_files": [
+        "src/Mgr/Support/SupportPower.cpp",
         "src/Mgr/Support/SupportCapability.cpp",
         "src/Mgr/Pve/PveReadinessRuntime.cpp",
         "src/Mgr/Support/GroupSupportMgr.cpp",
@@ -176,7 +177,9 @@
     "Owner-map readiness copies native CanUseItem results only from the actual owned/equipped item in its current slot. Pull checks distinguish unknown item-use data, native use rejection, impossible durability and broken gear, including optional equipped slots. Item level cannot override these checks. Native stats remain factual observations; this change does not complete functional role/gear/performance readiness.",
     "One native scene equips original Aegis of Stormwind1203 through native CanEquipNewItem/EquipNewItem and observes actual proficiency loss, required-level failure, native durability loss, ownership mismatch and removal. Another initializes ten original level80 race/class baselines with native RaceMgr/PlayerInfo, InitRunes/InitStatsForLevel/UpdateAllStats and original SQL/DBC; exact original race/class stats, HP/mana, armor, attack periods and finite combat data are checked. Zero untrained defense is distinct from a supplied native defense400 training boundary. The owned fixture now initializes both native expertise caches, which normal login UpdateAllStats supplies but ForceInitValues bypassed.",
     "Owner-map spell readiness now separates native equipped-spell requirements, consumable reagents and direct-totem/category tools from learned knowledge and cooldown. Item/trade targets remain unknown without their target context. ForecastAvailableSupportBudget combines current items with the existing timing forecast for support scheduling and automatic Mana Tide candidates. Timing-only previews and post-cast accounting remain item-independent. Required-spell pull checks always require equipment/tools, even when consumable reagent checking is disabled. KnownSupportSpell remains knowledge-only.",
-    "Original native Shield Wall871 sees its original1203 shield, accepts broken-but-equipped as native CheckItems does, and rejects a missing shield; independent BrokenEquipment pull failure remains. Original Mana Tide16190 loses tool-category availability after real5177 inventory removal, while knowledge and timing remain known; actual item restoration makes its item-aware budget available again without consumption or alteration of the old snapshot. A pure policy case separates optional consumable reagents from mandatory equipment/tools. Three explicitly supplied SpellInfo metadata boundaries cover missing item-target context, the real player no-reagent mask not waiving either tool kind, and native required main/offhand checks beyond the aura-preservation fallback. Existing learned/cooldown/reagent observation also runs under sanitizers. These are item/admission boundaries, not complete character rotations or boss clears."
+    "Original native Shield Wall871 sees its original1203 shield, accepts broken-but-equipped as native CheckItems does, and rejects a missing shield; independent BrokenEquipment pull failure remains. Original Mana Tide16190 loses tool-category availability after real5177 inventory removal, while knowledge and timing remain known; actual item restoration makes its item-aware budget available again without consumption or alteration of the old snapshot. A pure policy case separates optional consumable reagents from mandatory equipment/tools. Three explicitly supplied SpellInfo metadata boundaries cover missing item-target context, the real player no-reagent mask not waiving either tool kind, and native required main/offhand checks beyond the aura-preservation fallback. Existing learned/cooldown/reagent observation also runs under sanitizers. These are item/admission boundaries, not complete character rotations or boss clears.",
+    "Owner-map support power forecasts copy current native pools and conservative cost without invoking CalcPowerCost/ApplySpellMod or changing an existing taking spell. The bounded pinned native formula includes percentage pools, permanent spell/school modifiers, base weapon speed, optional native scaler, all-pool consumption and strict health affordability. Charged discounts are not promised. Typed rune costs use original RuneCost DBC and actual cooldown/current-rune states, including death substitution. Current spell identity, integer/finite bounds and unknown metadata are checked. Item-aware scheduling now also requires known affordable power. Required-spell pull facts retain copied power/cost; unknown cost blocks, current funding applies to ReadyNow requirements. Final native cast admission remains authoritative.",
+    "Four supplied-metadata runtime cases compare permanent/school/base-weapon costs to controlled native calculations, distinguish strict health/all-mana rules, reject malformed fields and prove a charged cost forecast leaves charges/current power/active-spell modifier tracking unchanged. A deliberate mutable native calculation is a positive control for the tracking side effect. A pure pull case distinguishes unknown, insufficient/current and future funding. Original Tide16190 compares its actual native zero cost, including zero current mana with its required tool; original CommandingShout47440 verifies the positive native rage funding boundary. Original BoneShield49222 compares native CheckRuneCost for typed availability, cooldown failure and death-rune substitution without consuming runes. These are resource boundaries, not complete class rotations or calibrated dungeon/raid throughput."
   ],
   "verified_activity_origin": "Actual world producer covers formal HumanClient/Unknown/Headless with the same socket construction flag; local place facts are fixture inputs. Native463/selected341/functional24 pass.",
   "functional_instrumented_module_test_units": 19,
@@ -2102,7 +2105,6 @@
       }
     }
   },
-  "current_cpp_match_all_five_native_spell_item_results": true,
   "native_spell_item_readiness": {
     "behavior": "Owner-map spell readiness now separates native equipped-spell requirements, consumable reagents and direct-totem/category tools from learned knowledge and cooldown. Item/trade targets remain unknown without their target context. ForecastAvailableSupportBudget combines current items with the existing timing forecast for support scheduling and automatic Mana Tide candidates. Timing-only previews and post-cast accounting remain item-independent. Required-spell pull checks always require equipment/tools, even when consumable reagent checking is disabled. KnownSupportSpell remains knowledge-only.",
     "native_fixture": "Original native Shield Wall871 sees its original1203 shield, accepts broken-but-equipped as native CheckItems does, and rejects a missing shield; independent BrokenEquipment pull failure remains. Original Mana Tide16190 loses tool-category availability after real5177 inventory removal, while knowledge and timing remain known; actual item restoration makes its item-aware budget available again without consumption or alteration of the old snapshot. A pure policy case separates optional consumable reagents from mandatory equipment/tools. Three explicitly supplied SpellInfo metadata boundaries cover missing item-target context, the real player no-reagent mask not waiving either tool kind, and native required main/offhand checks beyond the aura-preservation fallback. Existing learned/cooldown/reagent observation also runs under sanitizers. These are item/admission boundaries, not complete character rotations or boss clears.",
@@ -2179,6 +2181,91 @@
           "src/Mgr/Pve/PveReadinessRuntime.cpp",
           "tests/PveNativeEncounterDatabaseTest.cpp",
           "tests/PvePullReadinessTest.cpp"
+        ]
+      }
+    }
+  },
+  "current_cpp_match_all_five_native_support_power_results": true,
+  "native_support_power_readiness": {
+    "behavior": "Owner-map support power forecasts copy current native pools and conservative cost without invoking CalcPowerCost/ApplySpellMod or changing an existing taking spell. The bounded pinned native formula includes percentage pools, permanent spell/school modifiers, base weapon speed, optional native scaler, all-pool consumption and strict health affordability. Charged discounts are not promised. Typed rune costs use original RuneCost DBC and actual cooldown/current-rune states, including death substitution. Current spell identity, integer/finite bounds and unknown metadata are checked. Item-aware scheduling now also requires known affordable power. Required-spell pull facts retain copied power/cost; unknown cost blocks, current funding applies to ReadyNow requirements. Final native cast admission remains authoritative.",
+    "native_fixture": "Four supplied-metadata runtime cases compare permanent/school/base-weapon costs to controlled native calculations, distinguish strict health/all-mana rules, reject malformed fields and prove a charged cost forecast leaves charges/current power/active-spell modifier tracking unchanged. A deliberate mutable native calculation is a positive control for the tracking side effect. A pure pull case distinguishes unknown, insufficient/current and future funding. Original Tide16190 compares its actual native zero cost, including zero current mana with its required tool; original CommandingShout47440 verifies the positive native rage funding boundary. Original BoneShield49222 compares native CheckRuneCost for typed availability, cooldown failure and death-rune substitution without consuming runes. These are resource boundaries, not complete class rotations or calibrated dungeon/raid throughput.",
+    "limits": "Whole feature remains unfinished; all25profilesDeclared/autonomyoff. The forecast covers current native resource/formula state and avoids promised charged discounts; it does not reserve regeneration or future inventory, guarantee future cost/availability, cover every scripted effect cost, or establish stance/form/pet/target/range eligibility. Fully initialized native player/rune storage is required, as in CheckRuneCost. Original Tide base mana and several actor inputs remain supplied fixture boundaries. Five fresh manifests match; counts overlap. PowerSAN20 instruments eight selected units plus cleanup; StatsSAN3 two plus cleanup. Core archives and other code remain uninstrumented; no skips/suppressions. Previous item/equipment/class/movement sanitizer runs are historical. Functional role/gear/capacity, hard encounter/performance/cooldown owners, SmartAI/patrol/GO/calendar, routes/pulls/boss clears, all16dungeon9raid/support/utility/recovery/gameplay/performance acceptance remain incomplete. No PR/base merge/release/deployment/live SQL.",
+    "prior_checkpoint": "32d260f37a4798a1edcf4bea003c7ed129f0fe40",
+    "prior_checkpoint_results": {
+      "native": {
+        "source_snapshot": "source-engine-foundation-20261226T182546825903",
+        "tests": {
+          "tests": 530,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "26.751s"
+        },
+        "binary_sha256": "f1c44dca9b6af9cc6c2fc70d5bf3370d94602375ddf6d277ffb3c648b0592921",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_support": {
+        "source_snapshot": "source-native-encounter-debug-20261226T182728307701",
+        "tests": {
+          "tests": 62,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "62.619s"
+        },
+        "binary_sha256": "f1c44dca9b6af9cc6c2fc70d5bf3370d94602375ddf6d277ffb3c648b0592921",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_rdf_arrival": {
+        "source_snapshot": "source-native-encounter-debug-20261226T182727536818",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "7.465s"
+        },
+        "binary_sha256": "f1c44dca9b6af9cc6c2fc70d5bf3370d94602375ddf6d277ffb3c648b0592921",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_combat_statistics_sanitized": {
+        "source_snapshot": "source-native-combat-statistics-sanitized-20261226T182717356148",
+        "tests": {
+          "tests": 3,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.005s"
+        },
+        "binary_sha256": "aa06079930725b0b9a5ac00075d34b844b4e6df3eb5a08e6506443085a0979e1",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": [
+          "src/Mgr/Pve/PveReadinessRuntime.cpp",
+          "tests/PveReadinessRuntimeTest.cpp"
+        ]
+      },
+      "native_spell_items_sanitized": {
+        "source_snapshot": "source-native-spell-items-sanitized-20261226T182729060626",
+        "tests": {
+          "tests": 18,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.511s"
+        },
+        "binary_sha256": "4843bf0563bd862e7e912f5d6a332940ccae213997dc233a4337508a27d27a5f",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": [
+          "src/Mgr/Support/SupportCapability.cpp",
+          "src/Mgr/Pve/PveReadinessRuntime.cpp",
+          "src/Mgr/Support/GroupSupportMgr.cpp",
+          "src/Mgr/Support/AutomaticManaSupport.cpp",
+          "tests/PveNativeEncounterDatabaseTest.cpp",
+          "tests/PvePullReadinessTest.cpp",
+          "tests/PveReadinessRuntimeTest.cpp"
         ]
       }
     }

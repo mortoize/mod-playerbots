@@ -188,6 +188,8 @@ TEST(PvePullReadinessTest, MissingUnknownHeldAndDelayedSpellsRemainDifferentCase
     auto& spell = snapshot.Spells[0];
     spell.Knowledge = Readiness::Ready;
     spell.Reagents = Readiness::Ready;
+    spell.Power.emplace();
+    spell.Power->Type = 0;
     spell.Equipment = spell.Tools = Readiness::Ready;
     EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Unknown);
     spell.CooldownRemaining = 30000;
@@ -277,6 +279,8 @@ TEST(PvePullReadinessTest, SpellEquipmentAndToolsAreRequiredEvenWhenConsumableRe
     spell.Knowledge = Readiness::Ready;
     spell.CooldownRemaining = 0;
     spell.Reagents = Readiness::NotReady;
+    spell.Power.emplace();
+    spell.Power->Type = 0;
     spell.Tools = Readiness::Ready;
     snapshot.Spells.push_back(spell);
     auto report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
@@ -292,5 +296,33 @@ TEST(PvePullReadinessTest, SpellEquipmentAndToolsAreRequiredEvenWhenConsumableRe
     EXPECT_EQ(report.State, Readiness::NotReady);
     EXPECT_TRUE(Has(report, PveReadinessReason::SpellTools));
     observed.Tools = Readiness::Unknown;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Unknown);
+}
+
+TEST(PvePullReadinessTest, RequiredSpellPowerDistinguishesCurrentFundingFromUnknownAndFutureCosts)
+{
+    auto policy = Policy();
+    policy.RequiredSpells = {{AbilityFamily::ManaTide, 0, true, true}};
+    auto snapshot = Snapshot(policy);
+    PveSpellFact spell;
+    spell.Family = AbilityFamily::ManaTide;
+    spell.LearnedSpell = 16190;
+    spell.Knowledge = spell.Reagents = spell.Equipment = spell.Tools = Readiness::Ready;
+    spell.CooldownRemaining = 0;
+    snapshot.Spells.push_back(spell);
+    auto report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(report.State, Readiness::Unknown);
+    EXPECT_TRUE(Has(report, PveReadinessReason::SpellPower));
+    auto& power = snapshot.Spells.front().Power.emplace();
+    power.Type = 0;
+    power.Maximum = power.CostUpperBound = 100;
+    power.Current = 99;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::NotReady);
+    power.Current = 100;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+    power.Current = 99;
+    policy.RequiredSpells.front().ReadyNow = false;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+    power.Type = -1;
     EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Unknown);
 }

@@ -18,6 +18,7 @@
 #include "PveCombatStatistics.h"
 #include "PveContent.h"
 #include "PveReadiness.h"
+#include "SupportPowerBudget.h"
 
 namespace PlayerbotPve
 {
@@ -97,6 +98,7 @@ struct PveSpellFact
     Readiness Reagents = Readiness::Unknown;
     Readiness Equipment = Readiness::Unknown;
     Readiness Tools = Readiness::Unknown;
+    std::optional<SupportPowerBudget> Power;
 };
 
 struct PveReadinessSnapshot

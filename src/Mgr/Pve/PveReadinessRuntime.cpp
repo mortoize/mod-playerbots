@@ -108,6 +108,7 @@ PveSpellFact CaptureSpell(Player const& player, AbilityFamily family, std::uint3
                          : *items.Equipment ? Readiness::Ready
                                             : Readiness::NotReady;
         fact.Tools = items.Totems && items.TotemCategories ? Readiness::Ready : Readiness::NotReady;
+        fact.Power = ForecastSupportPower(player, *info);
     }
     return fact;
 }

@@ -11,6 +11,7 @@
 #include <optional>
 
 #include "SupportAbilityCatalog.h"
+#include "SupportPowerBudget.h"
 
 class Player;
 class Spell;
@@ -43,7 +44,9 @@ struct SupportItemRequirements
 // Owner-map read only, matching native unit-target CheckItems requirements. An item/trade target
 // needs its own context and leaves Equipment unknown. This is not complete cast admission.
 SupportItemRequirements ObserveSupportItems(Player const& player, SpellInfo const& info);
-// Current item requirements plus timing only; final native cast checks still own execution.
+// Fully initialized owner-map Player; does not apply/consume spell modifiers or native power/runes.
+std::optional<SupportPowerBudget> ForecastSupportPower(Player const& player, SpellInfo const& info);
+// Current items, conservative power and timing; final native cast checks still own execution.
 std::optional<SupportSpellBudget> ForecastAvailableSupportBudget(Player const& player, std::uint32_t spellId);
 
 struct SupportCastUsage

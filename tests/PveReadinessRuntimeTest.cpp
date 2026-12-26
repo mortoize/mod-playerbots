@@ -30,6 +30,7 @@
 #include "PveRunRepository.h"
 #include "PveRunRuntime.h"
 #include "Spell.h"
+#include "SpellAuras.h"
 #include "SpellHistory.h"
 #include "SpellInfoTestHelper.h"
 #include "SpellMgr.h"
@@ -1029,4 +1030,216 @@ TEST_F(PveReadinessRuntimeTest, NativeRequiredWeaponHandIsNotReplacedByTheAuraPr
     Spell offhand(player, info, TRIGGERED_NONE);
     EXPECT_EQ(offhand.CheckItems(), SPELL_FAILED_EQUIPPED_ITEM_CLASS_OFFHAND);
     EXPECT_EQ(ObserveSupportItems(*player, *info).Equipment, false);
+}
+
+TEST_F(PveReadinessRuntimeTest, SupportPowerMatchesNativePermanentAndSchoolModifiersWithoutSpendingMana)
+{
+    constexpr std::uint32_t spellId = 900042;
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(spellId));
+    auto* info = SpellInfoBuilder()
+                     .WithId(spellId)
+                     .WithSpellFamilyName(SPELLFAMILY_MAGE)
+                     .WithSpellFamilyFlags(1)
+                     .WithSchoolMask(SPELL_SCHOOL_MASK_FIRE)
+                     .Build();
+    info->PowerType = POWER_MANA;
+    info->ManaCost = 100;
+    info->ManaCostPercentage = 10;
+    sSpellMgr->SetSpellInfoForTest(spellId, info);
+    struct ReleaseSpell
+    {
+        ~ReleaseSpell() { sSpellMgr->SetSpellInfoForTest(spellId, nullptr); }
+    } cleanup;
+    auto* player = CreateTestPlayer();
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+    player->SetLevel(80);
+    player->setPowerType(POWER_MANA);
+    player->SetCreateMana(1000);
+    player->SetMaxPower(POWER_MANA, 2000);
+    player->SetPower(POWER_MANA, 500);
+    player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+    player->SetInt32Value(static_cast<uint16>(UNIT_FIELD_POWER_COST_MODIFIER) + SPELL_SCHOOL_FIRE, -20);
+    player->SetFloatValue(static_cast<uint16>(UNIT_FIELD_POWER_COST_MULTIPLIER) + SPELL_SCHOOL_FIRE, 0.25f);
+    auto flat = std::make_unique<SpellModifier>();
+    flat->op = SPELLMOD_COST;
+    flat->type = SPELLMOD_FLAT;
+    flat->value = -30;
+    flat->spellId = spellId;
+    flat->mask = flag96(1, 0, 0);
+    auto percent = std::make_unique<SpellModifier>();
+    percent->op = SPELLMOD_COST;
+    percent->type = SPELLMOD_PCT;
+    percent->value = -20;
+    percent->spellId = spellId;
+    percent->mask = flat->mask;
+    // Native AddSpellMod(false) deletes aura-less modifiers; ownership must be transferred.
+    auto* flatNative = flat.get();
+    auto* percentNative = percent.get();
+    player->AddSpellMod(flat.release(), true);
+    player->AddSpellMod(percent.release(), true);
+    struct ReleaseMods
+    {
+        Player* Owner;
+        SpellModifier* Flat;
+        SpellModifier* Percent;
+        ~ReleaseMods()
+        {
+            Owner->AddSpellMod(Percent, false);
+            Owner->AddSpellMod(Flat, false);
+        }
+    } modifiers{player, flatNative, percentNative};
+    auto forecast = ForecastSupportPower(*player, *info);
+    ASSERT_TRUE(forecast);
+    EXPECT_EQ(forecast->CostUpperBound, 150u);
+    // Controlled native comparison: these permanent modifiers have no current taking spell.
+    EXPECT_EQ(info->CalcPowerCost(player, info->GetSchoolMask()), 150);
+    EXPECT_TRUE(forecast->IsAffordable());
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+    player->SetPower(POWER_MANA, 149);
+    EXPECT_FALSE(ForecastAvailableSupportBudget(*player, spellId));
+    player->SetPower(POWER_MANA, 150);
+    EXPECT_TRUE(ForecastAvailableSupportBudget(*player, spellId));
+    EXPECT_EQ(forecast->Current, 500u);
+    EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
+}
+
+TEST_F(PveReadinessRuntimeTest, SupportPowerKeepsStrictHealthCostsAndAllManaConsumptionDistinct)
+{
+    constexpr std::uint32_t spellId = 900044;
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(spellId));
+    auto* info = SpellInfoBuilder().WithId(spellId).Build();
+    info->PowerType = POWER_HEALTH;
+    info->ManaCost = 100;
+    sSpellMgr->SetSpellInfoForTest(spellId, info);
+    struct ReleaseSpell
+    {
+        ~ReleaseSpell() { sSpellMgr->SetSpellInfoForTest(spellId, nullptr); }
+    } cleanup;
+    auto* player = CreateTestPlayer();
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARLOCK);
+    player->SetLevel(80);
+    player->setPowerType(POWER_MANA);
+    player->SetMaxHealth(500);
+    player->SetHealth(100);
+    auto health = ForecastSupportPower(*player, *info);
+    ASSERT_TRUE(health);
+    EXPECT_FALSE(health->IsAffordable());
+    player->SetHealth(101);
+    EXPECT_TRUE(ForecastSupportPower(*player, *info)->IsAffordable());
+    info->PowerType = POWER_MANA;
+    info->AttributesEx |= SPELL_ATTR1_USE_ALL_MANA;
+    player->SetMaxPower(POWER_MANA, 500);
+    player->SetPower(POWER_MANA, 250);
+    auto all = ForecastSupportPower(*player, *info);
+    ASSERT_TRUE(all);
+    EXPECT_TRUE(all->ConsumesAll);
+    EXPECT_EQ(all->CostUpperBound, 250u);
+    EXPECT_EQ(info->CalcPowerCost(player, info->GetSchoolMask()), 250);
+    EXPECT_TRUE(all->IsAffordable());
+    player->SetPower(POWER_MANA, 0);
+    EXPECT_TRUE(ForecastSupportPower(*player, *info)->IsAffordable());
+    info->PowerType = POWER_HEALTH;
+    EXPECT_FALSE(ForecastSupportPower(*player, *info)->IsAffordable());
+    EXPECT_EQ(player->GetHealth(), 101u);
+}
+
+TEST_F(PveReadinessRuntimeTest, SupportPowerDoesNotPromiseOrTrackAChargedDiscountIntoAnExistingCast)
+{
+    constexpr std::uint32_t spellId = 900045;
+    constexpr std::uint32_t modifierId = 900046;
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(spellId));
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(modifierId));
+    auto* info =
+        SpellInfoBuilder().WithId(spellId).WithSpellFamilyName(SPELLFAMILY_MAGE).WithSpellFamilyFlags(1).Build();
+    info->PowerType = POWER_MANA;
+    info->ManaCost = 100;
+    auto* modifier = SpellInfoBuilder()
+                         .WithId(modifierId)
+                         .WithSpellFamilyName(SPELLFAMILY_MAGE)
+                         .WithProcCharges(1)
+                         .WithEffect(0, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_ADD_PCT_MODIFIER)
+                         .WithEffectMiscValue(0, SPELLMOD_COST)
+                         .WithEffectBasePoints(0, -100)
+                         .Build();
+    modifier->Effects[0].SpellClassMask = flag96(1, 0, 0);
+    sSpellMgr->SetSpellInfoForTest(spellId, info);
+    sSpellMgr->SetSpellInfoForTest(modifierId, modifier);
+    auto* player = CreateTestPlayer();
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+    player->SetLevel(80);
+    player->setPowerType(POWER_MANA);
+    struct ReleaseSpells
+    {
+        Player* Owner;
+        ~ReleaseSpells()
+        {
+            Owner->RemoveAurasDueToSpell(modifierId);
+            sSpellMgr->SetSpellInfoForTest(modifierId, nullptr);
+            sSpellMgr->SetSpellInfoForTest(spellId, nullptr);
+        }
+    } cleanup{player};
+    player->SetMaxPower(POWER_MANA, 500);
+    player->SetPower(POWER_MANA, 500);
+    auto* aura = player->AddAura(modifierId, player);
+    ASSERT_TRUE(aura);
+    ASSERT_EQ(aura->GetCharges(), 1u);
+    Spell current(player, info, TRIGGERED_NONE);
+    player->SetSpellModTakingSpell(&current, true);
+    struct ReleaseTakingSpell
+    {
+        Player* Owner;
+        Spell* Current;
+        ~ReleaseTakingSpell() { Owner->SetSpellModTakingSpell(Current, false); }
+    } taking{player, &current};
+    auto forecast = ForecastSupportPower(*player, *info);
+    ASSERT_TRUE(forecast);
+    EXPECT_EQ(forecast->CostUpperBound, 100u);
+    EXPECT_TRUE(current.m_appliedMods.empty());
+    EXPECT_EQ(aura->GetCharges(), 1u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+    // Positive control proves why forecasts must not call this native mutable calculator.
+    EXPECT_EQ(info->CalcPowerCost(player, info->GetSchoolMask()), 0);
+    EXPECT_EQ(current.m_appliedMods.size(), 1u);
+    EXPECT_EQ(aura->GetCharges(), 1u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+}
+
+TEST_F(PveReadinessRuntimeTest, SupportPowerUsesNativeBaseWeaponSpeedAndRejectsMalformedPoolOrSchoolData)
+{
+    constexpr std::uint32_t spellId = 900047;
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(spellId));
+    auto* info = SpellInfoBuilder().WithId(spellId).Build();
+    info->PowerType = POWER_ENERGY;
+    info->ManaCost = 20;
+    info->AttributesEx4 |= SPELL_ATTR4_WEAPON_SPEED_COST_SCALING;
+    info->AttributesEx3 |= SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON;
+    sSpellMgr->SetSpellInfoForTest(spellId, info);
+    struct ReleaseSpell
+    {
+        ~ReleaseSpell() { sSpellMgr->SetSpellInfoForTest(spellId, nullptr); }
+    } cleanup;
+    auto* player = CreateTestPlayer();
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_ROGUE);
+    player->SetLevel(80);
+    player->setPowerType(POWER_ENERGY);
+    player->SetMaxPower(POWER_ENERGY, 100);
+    player->SetPower(POWER_ENERGY, 44);
+    player->SetAttackTime(OFF_ATTACK, 2400);
+    player->ApplyAttackTimePercentMod(OFF_ATTACK, 100.0f, true);
+    auto forecast = ForecastSupportPower(*player, *info);
+    ASSERT_TRUE(forecast);
+    EXPECT_EQ(forecast->CostUpperBound, 44u);
+    EXPECT_TRUE(forecast->IsAffordable());
+    EXPECT_EQ(info->CalcPowerCost(player, info->GetSchoolMask()), 44);
+    auto nativeSpeed = player->m_modAttackSpeedPct[OFF_ATTACK];
+    player->m_modAttackSpeedPct[OFF_ATTACK] = 0;
+    EXPECT_FALSE(ForecastSupportPower(*player, *info));
+    player->m_modAttackSpeedPct[OFF_ATTACK] = nativeSpeed;
+    player->ApplyAttackTimePercentMod(OFF_ATTACK, 100.0f, false);
+    player->SetFloatValue(UNIT_FIELD_POWER_COST_MULTIPLIER, std::numeric_limits<float>::quiet_NaN());
+    EXPECT_FALSE(ForecastSupportPower(*player, *info));
+    player->SetFloatValue(UNIT_FIELD_POWER_COST_MULTIPLIER, 0.0f);
+    player->SetUInt32Value(static_cast<uint16>(UNIT_FIELD_POWER1) + POWER_ENERGY, 101);
+    EXPECT_FALSE(ForecastSupportPower(*player, *info));
+    player->SetPower(POWER_ENERGY, 44);
 }

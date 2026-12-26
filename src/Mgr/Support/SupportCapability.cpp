@@ -125,7 +125,10 @@ SupportItemRequirements ObserveSupportItems(Player const& player, SpellInfo cons
 std::optional<SupportSpellBudget> ForecastAvailableSupportBudget(Player const& player, std::uint32_t spellId)
 {
     auto const* info = sSpellMgr->GetSpellInfo(spellId);
-    return info && ObserveSupportItems(player, *info).IsReady() ? ForecastSupportBudget(player, *info) : std::nullopt;
+    if (!info || !ObserveSupportItems(player, *info).IsReady())
+        return std::nullopt;
+    auto power = ForecastSupportPower(player, *info);
+    return power && power->IsAffordable() ? ForecastSupportBudget(player, *info) : std::nullopt;
 }
 
 std::uint32_t KnownSupportSpell(Player const& player, AbilityFamily family)
