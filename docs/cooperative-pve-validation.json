@@ -1,57 +1,57 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T08:20:26.347683+00:00",
+  "at": "2026-12-26T08:39:42.568685+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1647,
+  "cpp_files": 1648,
   "current_cpp_match_all_three_snapshots": true,
   "results": {
     "native": {
-      "source_snapshot": "source-engine-foundation-20261226T081157568115",
+      "source_snapshot": "source-engine-foundation-20261226T083240049741",
       "tests": {
-        "tests": 466,
+        "tests": 475,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "26.246s"
+        "time": "26.573s"
       },
-      "binary_sha256": "7bb95d9fa06ba78ba28ffb7b417ebc60a924957d95d7ed9e9a0c2a340153300d"
+      "binary_sha256": "62c772e9d08cebb47fefdde2811a614a32c60b6eef3494a1e3840f4606d6e268"
     },
     "selected": {
-      "source_snapshot": "source-native-adapters-sanitized-20261226T081508055576",
+      "source_snapshot": "source-native-adapters-sanitized-20261226T083401942348",
       "tests": {
-        "tests": 344,
+        "tests": 353,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "39.537s"
+        "time": "39.651s"
       },
-      "binary_sha256": "375879065bbbc82e235527711e65730c4c87dc71388aa6b2e11fefd6bff2287e"
+      "binary_sha256": "1b9a48be8291385b84fcb71d578de18b8c190b4988f46404e316a5097946888d"
     },
     "functional": {
-      "source_snapshot": "source-native-encounter-debug-20261226T081527932198",
+      "source_snapshot": "source-native-encounter-debug-20261226T083419572137",
       "tests": {
         "tests": 43,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "57.357s"
+        "time": "57.286s"
       },
-      "binary_sha256": "7bb95d9fa06ba78ba28ffb7b417ebc60a924957d95d7ed9e9a0c2a340153300d"
+      "binary_sha256": "62c772e9d08cebb47fefdde2811a614a32c60b6eef3494a1e3840f4606d6e268"
     },
     "functional_sanitized": {
-      "source_snapshot": "source-native-tide-database-sanitized-20261226T081528612992",
+      "source_snapshot": "source-native-tide-database-sanitized-20261226T083427906496",
       "tests": {
         "tests": 43,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "58.332s"
+        "time": "58.417s"
       },
-      "binary_sha256": "fef3bcc38f5bf26605e70c126a56533ffe8d40757342c1b93c405dce5bff3af7"
+      "binary_sha256": "0fe8f6f557ec135b79cd18653d4531e650e461f3efe6cb4cfa4258f0bf2e622b"
     },
     "repository": {
       "source_snapshot": "source-pve-repository-native-sanitized-20261226T080117748051",
@@ -121,7 +121,8 @@
     "Forty direct aura roots require exact native hit witnesses",
     "Direct aura reapply invalidates old coverage and accepts native scaled rank chains",
     "Captured support callbacks remain within current in-world map ownership",
-    "Native party-wide Commanding Shout proves all requested recipients"
+    "Native party-wide Commanding Shout proves all requested recipients",
+    "Native outgoing LFG proposal source/answer receipts: exact proposal/session/AI/group roster/control/spatial binding, current single combat role and alive/noncombat acceptance, duplicate and superseded-answer rejection; human peers retain native input; no queue/destination/arrival authority"
   ],
   "verified_activity_origin": "Actual world producer covers formal HumanClient/Unknown/Headless with the same socket construction flag; local place facts are fixture inputs. Native463/selected341/functional24 pass.",
   "functional_instrumented_module_test_units": 19,
@@ -177,5 +178,14 @@
     "native_cases": "Actual Barkskin -20 aura/native cooldown/core glyph63058 cleanup, same-aura refresh coverage exclusion, HoP10278 root with scaled1022 human aura, Commanding Shout all five requested recipients and native rage cost",
     "synthetic_cases": "Three isolated SpellInfo/native spell-pipeline Barkskin boundaries: positive hit, preexisting aura with non-aura root, and application during preparation",
     "limits": "Forty root bindings share this source adapter; this is not execution proof for every family/class, complete aura-child/item/pet/utility behavior, full native travel, TSan, boss clears or performance acceptance"
+  },
+  "native_lfg_proposal_sources": {
+    "roots": "Native LFGMgr AddProposal/UpdateProposal, WorldSession SendLfgUpdateProposal/SendPacket and response handler",
+    "cases": 9,
+    "causal_red": "source-engine-foundation-20261226T082249906125: four failures before implementation,466 existing cases passed",
+    "source": "Bounded mutex-protected 4096 scalar receipt store;45s source age; other peers answers neither refresh nor invalidate own pending source",
+    "fences": "Formal headless origin, exact session/AI/proposal/group roster/control/spatial epochs, current actual single combat role, existing authorization/admin/claim fences, final alive/noncombat recheck for acceptance",
+    "ack": "Actual outgoing native answered/accepted update for this exact source, not a packet submission return",
+    "limits": "The isolated native proposal fixture supplies synthetic character/group/role data and no loaded LFG dungeon catalog (displayed entry 0). It proves native source/response causality and control-state preservation, not live queue matchmaking, content/destination admission, full-cohort formation, teleport, completion, TSan or performance acceptance."
   }
 }

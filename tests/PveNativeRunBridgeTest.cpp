@@ -18,6 +18,7 @@
 #include "PlayerbotNativeSpellObserver.h"
 #include "PlayerbotWorldThreadProcessor.h"
 #include "PveLfgDemand.h"
+#include "PveLfgProposal.h"
 #include "PveNativeRunBridge.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunControllerFixture.h"
@@ -29,10 +30,35 @@
 // Parse module declarations before the core fixture imports testing::Action and testing::Optional.
 #include "PlayerbotOwnedFixture.h"
 
+void AddPlayerbotsPveLfgObserverScript();
+
 using namespace PlayerbotPve;
 
 namespace
 {
+class ScopedLfgObserver
+{
+public:
+    ScopedLfgObserver()
+    {
+        AddPlayerbotsPveLfgObserverScript();
+        for (auto const& [id, script] : ScriptRegistry<ServerScript>::ScriptPointerList)
+            if (script->GetName() == "PlayerbotPveLfgObserver")
+                _script = script;
+    }
+    ~ScopedLfgObserver()
+    {
+        for (auto& hooks : ScriptRegistry<ServerScript>::EnabledHooks)
+            std::erase(hooks, _script);
+        std::erase_if(ScriptRegistry<ServerScript>::ScriptPointerList,
+                      [&](auto const& item) { return item.second == _script; });
+        delete _script;
+    }
+
+private:
+    ServerScript* _script = nullptr;
+};
+
 class BindingGroup : public Group
 {
 public:
@@ -165,6 +191,7 @@ protected:
             sGroupMgr->RemoveGroup(_group.get());
             _group.reset();
         }
+        _lfgObserver.reset();
         _ais.clear();
         PveReadinessStore::Instance().Clear();
         GroupRosterStore::Instance().Clear();
@@ -243,10 +270,16 @@ protected:
     void PrepareNativeProposal()
     {
         PrepareJoin(true);
+        _lfgObserver = std::make_unique<ScopedLfgObserver>();
         _nativeProposalPrepared = true;
         _players.front()->SetMaxHealth(1000);
         _players.front()->SetHealth(1000);
         sLFGMgr->SetOptions(lfg::LFG_OPTION_ENABLE_DUNGEON_FINDER);
+        StartNativeProposal();
+    }
+
+    void StartNativeProposal()
+    {
         sLFGMgr->Update(0, 1);
         lfg::LfgProposal proposal(lfg::RANDOM_DUNGEON_NORMAL_WOTLK);
         proposal.group = _group->GetGUID();
@@ -256,7 +289,7 @@ protected:
         sLFGMgr->SetLeader(_group->GetGUID(), proposal.leader);
         for (auto* player : _players)
         {
-            if (player != _players.front())
+            if (player->GetGroup() != _group.get())
             {
                 _group->AddUnexpected(player->GetGUID());
                 player->SetGroup(_group.get(), 0);
@@ -269,10 +302,10 @@ protected:
                                                      : lfg::PLAYER_ROLE_DAMAGE;
             proposal.players.emplace(player->GetGUID(), member);
         }
-        auto id = sLFGMgr->AddProposal(proposal);
+        _nativeProposalId = sLFGMgr->AddProposal(proposal);
         sLFGMgr->Update(0, 2);
         ASSERT_EQ(sLFGMgr->GetState(_players.front()->GetGUID()), lfg::LFG_STATE_PROPOSAL);
-        _ais.front()->GetAiObjectContext()->GetValue<uint32>("lfg proposal")->Set(id);
+        _ais.front()->GetAiObjectContext()->GetValue<uint32>("lfg proposal")->Set(_nativeProposalId);
     }
 
     PveNativeRunBridge _bridge{[](Player*) { return true; }, [](PveRunProposal const&) { return true; }};
@@ -291,7 +324,9 @@ protected:
     std::uint32_t _lfgOptions = 0;
     std::vector<std::uint32_t> _previousDemand;
     PveControlFence _claimedControl;
+    std::unique_ptr<ScopedLfgObserver> _lfgObserver;
     bool _nativeProposalPrepared = false;
+    std::uint32_t _nativeProposalId = 0;
     bool _ownsOrcRace = false;
     bool _ownsHumanRace = false;
 };
@@ -870,6 +905,163 @@ TEST_F(PveNativeRunBridgeTest, ADeadActorsQueuedDeclineUsesTheNativeProposalRemo
     EXPECT_EQ(sLFGMgr->GetState(_players.front()->GetGUID()), lfg::LFG_STATE_NONE);
     EXPECT_TRUE(_players.front()->isDead());
     EXPECT_EQ(_players.front()->GetHealth(), 0u);
+}
+
+TEST_F(PveNativeRunBridgeTest, AProposalIdWithoutItsNativeSourceCannotEnqueueAnAnswer)
+{
+    PrepareNativeProposal();
+    _ais.front()->GetAiObjectContext()->GetValue<uint32>("lfg proposal")->Set(_nativeProposalId + 1);
+    EXPECT_FALSE(LfgAcceptAction(_ais.front().get()).Execute(Event()));
+    EXPECT_EQ(PlayerbotWorldThreadProcessor::instance().GetQueueSize(), 0u);
+}
+
+TEST_F(PveNativeRunBridgeTest, AnOldAnswerCannotCrossANewNativeProposalInTheSameGroup)
+{
+    PrepareNativeProposal();
+    auto& processor = PlayerbotWorldThreadProcessor::instance();
+    auto before = processor.GetStatistics();
+    ASSERT_TRUE(LfgAcceptAction(_ais.front().get()).Execute(Event()));
+    auto oldId = _nativeProposalId;
+    sLFGMgr->LeaveLfg(_group->GetGUID());
+    StartNativeProposal();
+    ASSERT_NE(_nativeProposalId, oldId);
+    processor.Update(50);
+    auto after = processor.GetStatistics();
+    EXPECT_EQ(after.totalOperationsProcessed, before.totalOperationsProcessed);
+    EXPECT_EQ(after.totalOperationsSkipped, before.totalOperationsSkipped + 1);
+    EXPECT_EQ(sLFGMgr->GetState(_players.front()->GetGUID()), lfg::LFG_STATE_PROPOSAL);
+}
+
+TEST_F(PveNativeRunBridgeTest, ASecondQueuedAnswerCannotReplayAnAlreadyAnsweredNativeProposal)
+{
+    PrepareNativeProposal();
+    auto& processor = PlayerbotWorldThreadProcessor::instance();
+    auto before = processor.GetStatistics();
+    ASSERT_TRUE(LfgAcceptAction(_ais.front().get()).Execute(Event()));
+    _ais.front()->GetAiObjectContext()->GetValue<uint32>("lfg proposal")->Set(_nativeProposalId);
+    ASSERT_TRUE(LfgAcceptAction(_ais.front().get()).Execute(Event()));
+    processor.Update(50);
+    auto after = processor.GetStatistics();
+    EXPECT_EQ(after.totalOperationsProcessed, before.totalOperationsProcessed + 1);
+    EXPECT_EQ(after.totalOperationsSkipped, before.totalOperationsSkipped + 1);
+}
+
+TEST_F(PveNativeRunBridgeTest, AQueuedAcceptanceCannotAcceptAfterTheActorDies)
+{
+    PrepareNativeProposal();
+    auto& processor = PlayerbotWorldThreadProcessor::instance();
+    auto before = processor.GetStatistics();
+    ASSERT_TRUE(LfgAcceptAction(_ais.front().get()).Execute(Event()));
+    _players.front()->SetHealth(0);
+    _players.front()->setDeathState(DeathState::Corpse);
+    processor.Update(50);
+    auto after = processor.GetStatistics();
+    EXPECT_EQ(after.totalOperationsProcessed, before.totalOperationsProcessed);
+    EXPECT_EQ(after.totalOperationsSkipped, before.totalOperationsSkipped + 1);
+    EXPECT_EQ(sLFGMgr->GetState(_players.front()->GetGUID()), lfg::LFG_STATE_PROPOSAL);
+    EXPECT_TRUE(_players.front()->isDead());
+}
+
+TEST_F(PveNativeRunBridgeTest, AHumanPeersNativeAnswerDoesNotInvalidateTheBotsQueuedAnswer)
+{
+    PrepareNativeProposal();
+    auto& processor = PlayerbotWorldThreadProcessor::instance();
+    auto before = processor.GetStatistics();
+    auto actor = CapturePveActor(_players.front(), _ais.front().get());
+    auto source = ReadPveLfgProposal(actor, _nativeProposalId, MonotonicNow());
+    ASSERT_TRUE(source);
+    ASSERT_TRUE(LfgAcceptAction(_ais.front().get()).Execute(Event()));
+    _players.back()->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    // Explicit human input is native; the observer must not automate that session.
+    sLFGMgr->UpdateProposal(_nativeProposalId, _players.back()->GetGUID(), true);
+    EXPECT_TRUE(IsCurrentPveLfgProposal(*source, MonotonicNow()));
+    EXPECT_FALSE(LfgAcceptAction(_ais.back().get()).Execute(Event()));
+    processor.Update(50);
+    auto after = processor.GetStatistics();
+    EXPECT_EQ(after.totalOperationsProcessed, before.totalOperationsProcessed + 1);
+    EXPECT_TRUE(ObservePveLfgProposalAnswer(*source, true, MonotonicNow()));
+    EXPECT_FALSE(IsCurrentPveLfgProposal(*source, MonotonicNow()));
+    EXPECT_FALSE(LfgAcceptAction(_ais.front().get()).Execute(Event()));
+    EXPECT_EQ(sLFGMgr->GetState(_players.front()->GetGUID()), lfg::LFG_STATE_PROPOSAL);
+}
+
+TEST_F(PveNativeRunBridgeTest, NativeProposalSourceExpiresAndCannotBeReboundToANewActorOrRoster)
+{
+    PrepareNativeProposal();
+    auto now = MonotonicNow();
+    auto actor = CapturePveActor(_players.front(), _ais.front().get());
+    auto source = ReadPveLfgProposal(actor, _nativeProposalId, now);
+    ASSERT_TRUE(source);
+    EXPECT_FALSE(IsCurrentPveLfgProposal(*source, source->ReceivedAt + 45001));
+    auto other = actor;
+    ++other.SessionEpoch;
+    EXPECT_FALSE(ReadPveLfgProposal(other, _nativeProposalId, now));
+    other = actor;
+    ++other.AiEpoch;
+    EXPECT_FALSE(ReadPveLfgProposal(other, _nativeProposalId, now));
+    other = actor;
+    other.Human = true;
+    other.AiEpoch = 0;
+    EXPECT_FALSE(ReadPveLfgProposal(other, _nativeProposalId, now));
+    ASSERT_TRUE(LfgAcceptAction(_ais.front().get()).Execute(Event()));
+    auto before = PlayerbotWorldThreadProcessor::instance().GetStatistics();
+    GroupRosterStore::Instance().MarkDirty(_group->GetGUID().GetRawValue());
+    PlayerbotWorldThreadProcessor::instance().Update(50);
+    auto after = PlayerbotWorldThreadProcessor::instance().GetStatistics();
+    EXPECT_EQ(after.totalOperationsProcessed, before.totalOperationsProcessed);
+    EXPECT_EQ(after.totalOperationsSkipped, before.totalOperationsSkipped + 1);
+}
+
+TEST_F(PveNativeRunBridgeTest, AnActualNativeProposalAnswerPreservesStunAndRoot)
+{
+    PrepareNativeProposal();
+    auto* player = _players.front();
+    player->AddUnitState(UNIT_STATE_STUNNED | UNIT_STATE_ROOT);
+    auto source = ReadPveLfgProposal(CapturePveActor(player, _ais.front().get()), _nativeProposalId, MonotonicNow());
+    ASSERT_TRUE(source);
+    ASSERT_TRUE(LfgAcceptAction(_ais.front().get()).Execute(Event()));
+    PlayerbotWorldThreadProcessor::instance().Update(50);
+    EXPECT_TRUE(ObservePveLfgProposalAnswer(*source, true, MonotonicNow()));
+    EXPECT_TRUE(player->HasUnitState(UNIT_STATE_STUNNED));
+    EXPECT_TRUE(player->HasUnitState(UNIT_STATE_ROOT));
+}
+
+TEST_F(PveNativeRunBridgeTest, ANewControlEpochCannotRefreshAnOlderNativeProposalSource)
+{
+    PrepareNativeProposal();
+    auto oldEpoch = _ais.front()->GetSupportState().ControlEpoch();
+    _ais.front()->GetSupportState().Revoke(SupportReason::StaleControl);
+    SupportExecutionPolicy::Refresh(*_ais.front());
+    ASSERT_NE(_ais.front()->GetSupportState().ControlEpoch(), oldEpoch);
+    auto& processor = PlayerbotWorldThreadProcessor::instance();
+    auto before = processor.GetStatistics();
+    ASSERT_TRUE(LfgAcceptAction(_ais.front().get()).Execute(Event()));
+    processor.Update(50);
+    auto after = processor.GetStatistics();
+    EXPECT_EQ(after.totalOperationsProcessed, before.totalOperationsProcessed);
+    EXPECT_EQ(after.totalOperationsSkipped, before.totalOperationsSkipped + 1);
+}
+
+TEST_F(PveNativeRunBridgeTest, AChangedCombatRoleCannotAcceptThePreviousNativeTankAssignment)
+{
+    PrepareNativeProposal();
+    _ais.front()->ClearStrategies(BOT_STATE_COMBAT);
+    _ais.front()->ChangeStrategy("+dps aoe", BOT_STATE_COMBAT);
+    ASSERT_TRUE(_ais.front()->ContainsStrategy(STRATEGY_TYPE_DPS, BOT_STATE_COMBAT));
+    ASSERT_FALSE(_ais.front()->ContainsStrategy(STRATEGY_TYPE_TANK, BOT_STATE_COMBAT));
+    // A native update after the role change observes the new scalar epochs but retains its tank assignment.
+    sLFGMgr->UpdateProposal(_nativeProposalId, _players.back()->GetGUID(), true);
+    auto source =
+        ReadPveLfgProposal(CapturePveActor(_players.front(), _ais.front().get()), _nativeProposalId, MonotonicNow());
+    ASSERT_TRUE(source);
+    ASSERT_EQ(source->ControlEpoch, _ais.front()->GetSupportState().ControlEpoch());
+    auto& processor = PlayerbotWorldThreadProcessor::instance();
+    auto before = processor.GetStatistics();
+    ASSERT_TRUE(LfgAcceptAction(_ais.front().get()).Execute(Event()));
+    processor.Update(50);
+    auto after = processor.GetStatistics();
+    EXPECT_EQ(after.totalOperationsProcessed, before.totalOperationsProcessed);
+    EXPECT_EQ(after.totalOperationsSkipped, before.totalOperationsSkipped + 1);
 }
 
 TEST(PveLfgDemandTest, EachRandomCategoryIsSubmittedOnItsOwn)

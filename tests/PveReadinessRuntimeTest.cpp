@@ -373,7 +373,7 @@ TEST_F(PveReadinessRuntimeTest, NativeLfgTeleportRequestsDoNotClearStunAndRoot)
     EXPECT_TRUE(player->HasUnitState(UNIT_STATE_ROOT));
 }
 
-TEST_F(PveReadinessRuntimeTest, NativeLfgStoredProposalSubmissionDoesNotClearStunAndRoot)
+TEST_F(PveReadinessRuntimeTest, AnUnbackedStoredLfgProposalCannotSubmitOrClearStunAndRoot)
 {
     auto* player = CreateTestPlayer();
     player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
@@ -382,12 +382,12 @@ TEST_F(PveReadinessRuntimeTest, NativeLfgStoredProposalSubmissionDoesNotClearStu
     player->SetHealth(1000);
     ai->GetAiObjectContext()->GetValue<uint32>("lfg proposal")->Set(930001);
     player->AddUnitState(UNIT_STATE_STUNNED | UNIT_STATE_ROOT);
-    EXPECT_TRUE(LfgAcceptAction(ai.get()).Execute(Event()));
+    EXPECT_FALSE(LfgAcceptAction(ai.get()).Execute(Event()));
     EXPECT_TRUE(player->HasUnitState(UNIT_STATE_STUNNED));
     EXPECT_TRUE(player->HasUnitState(UNIT_STATE_ROOT));
 }
 
-TEST_F(PveReadinessRuntimeTest, NativeLfgProposalPacketSubmissionDoesNotClearStunAndRoot)
+TEST_F(PveReadinessRuntimeTest, AnUnbackedLfgProposalPacketCannotSubmitOrClearStunAndRoot)
 {
     auto* player = CreateTestPlayer();
     player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
@@ -397,7 +397,7 @@ TEST_F(PveReadinessRuntimeTest, NativeLfgProposalPacketSubmissionDoesNotClearStu
     WorldPacket packet(SMSG_LFG_PROPOSAL_UPDATE);
     packet << uint32(lfg::RANDOM_DUNGEON_NORMAL_WOTLK) << uint8(0) << uint32(930002);
     player->AddUnitState(UNIT_STATE_STUNNED | UNIT_STATE_ROOT);
-    EXPECT_TRUE(LfgAcceptAction(ai.get()).Execute(Event("lfg proposal", packet)));
+    EXPECT_FALSE(LfgAcceptAction(ai.get()).Execute(Event("lfg proposal", packet)));
     EXPECT_TRUE(player->HasUnitState(UNIT_STATE_STUNNED));
     EXPECT_TRUE(player->HasUnitState(UNIT_STATE_ROOT));
 }

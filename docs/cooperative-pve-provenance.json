@@ -5,6 +5,35 @@
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/Handlers/LFGHandler.cpp",
+        "src/server/game/Server/WorldSession.cpp"
+      ],
+      "symbols": [
+        "LFGMgr::AddProposal",
+        "LFGMgr::UpdateProposal",
+        "LFGMgr::RemoveProposal",
+        "LFGMgr::MakeNewGroup",
+        "WorldSession::SendLfgUpdateProposal",
+        "WorldSession::HandleLfgProposalResultOpcode",
+        "WorldSession::SendPacket"
+      ],
+      "kind": "Native LFG proposal source and answer contract; independent module receipt observer",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveLfgProposal.h",
+        "src/Ai/Base/Actions/LfgActions.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "tests/PveNativeRunBridgeTest.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "behavior": "Native outgoing LFG proposal source/answer receipts: exact proposal/session/AI/group roster/control/spatial binding, current single combat role and alive/noncombat acceptance, duplicate and superseded-answer rejection; human peers retain native input; no queue/destination/arrival authority",
+      "validation_limits": "Nine added native source/lifecycle/control cases; four causal failures retained before the implementation. Synthetic native proposal fixture does not load an LFG dungeon catalog. Displayed dungeon entry is descriptive, not destination authority. No native matchmaking/group/teleport/boss/performance acceptance. Current native475 and selected 353 ASan/UBSan/LeakSanitizer pass; core archives uninstrumented, no suppressions."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/game/Spells/Spell.cpp",
         "src/server/game/Spells/SpellInfo.cpp",
         "src/server/game/Spells/Auras/SpellAuras.cpp",

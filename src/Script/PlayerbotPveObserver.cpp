@@ -520,9 +520,12 @@ void AddPlayerbotsPveCastObserverScripts()
 
 void AddPlayerbotsPveUnitObserverScript() { new PlayerbotPveUnitObserver(); }
 
+void AddPlayerbotsPveLfgObserverScript();
+
 void AddPlayerbotsPveObserverScripts()
 {
     AddEncounterTargetPolicyScripts();
+    AddPlayerbotsPveLfgObserverScript();
     AddPlayerbotsPveHealObserverScript();
     AddPlayerbotsPveCastObserverScripts();
     AddPlayerbotsPveUnitObserverScript();

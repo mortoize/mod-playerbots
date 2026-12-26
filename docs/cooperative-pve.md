@@ -162,11 +162,23 @@ DB role0 and the module's durable planned role remain distinct. This fixture is 
 Resumed at the maintainer's request on 2026-12-26. See [the continuation](cooperative-pve-continuation.md)
 and [the exact validation summary](cooperative-pve-validation.json). This branch remains an unfinished feature.
 
-The current source passes 466 paired native cases and 344 selected ASan/UBSan/LeakSanitizer cases
+The current source passes 475 paired native cases and 353 selected ASan/UBSan/LeakSanitizer cases
 with 48 module/test units plus cleanup instrumented. The actual DBC/core-script fixture passes 43 cases,
-also rerun with 19 module/test units plus cleanup instrumented. The 46 repository/SQL cases pass with
-current SQL applied twice and native/third-party bindings preserved. Current CPP hashes match all four
-executed snapshots. Paired core archives remain uninstrumented; no suppressions or skipped cases are used.
+also rerun with 19 module/test units plus cleanup instrumented. The 46 repository/SQL cases still match
+all 93 unchanged SQL files. Current CPP hashes match all four executed snapshots. Paired core archives
+remain uninstrumented; no suppressions or skipped cases are used.
+
+Native LFG answers now require their exact outgoing server proposal source, including session/AI,
+group roster, control and spatial epochs. A changed combat role, superseded proposal, repeated reply
+or actor dying before dispatch cannot accept. Other participants' native answers retain the bot's
+pending source; human sessions are never automated. A response succeeds only after the native server
+acknowledges this actor's answer. No unit state is cleared.
+
+Nine added native source/control cases pass; four retained regressions failed before the implementation.
+The isolated native proposal fixture uses synthetic character/group/role inputs and has no loaded LFG
+dungeon catalog (displayed entry 0). Its source/answer proof is separate from matchmaking, content or
+destination admission, full-cohort group formation, teleport and completion. The displayed entry can be
+a random category; it is never used as resolved destination authority.
 
 Forty catalogued direct aura root IDs now require their exact native AfterHit/current aura/cast/session
 witness. Generic application and Executed lookup cannot borrow an old aura. REAL_OR_REAPPLY ends old
