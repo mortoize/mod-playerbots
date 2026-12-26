@@ -138,6 +138,8 @@ struct PveReadinessSnapshot
     bool NativeBlocked = false;
     bool Paused = false;
     PveAuthorityWitness Authority;
+    // Logical actor-owner lifetime only; never substitute for Authority/current readiness before an effect.
+    PveAuthorityWitness ControlAuthority;
     std::optional<PveContentObservation> Content;
 };
 

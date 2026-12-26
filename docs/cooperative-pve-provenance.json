@@ -5,6 +5,39 @@
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/game/Handlers/MovementHandler.cpp",
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/Entities/Player/PlayerStorage.cpp",
+        "src/server/game/Maps/Map.cpp",
+        "src/test/mocks/TestPlayer.h"
+      ],
+      "symbols": [
+        "WorldSession::HandleMoveWorldportAck",
+        "LFGMgr::MakeNewGroup",
+        "LFGMgr::TeleportPlayer",
+        "Player::LoadFromDB",
+        "Map::AddPlayerToMap",
+        "InstanceSaveMgr::PlayerCreateBoundInstancesMaps"
+      ],
+      "kind": "Native worldport owner/context classification and actual RDF common-instance arrival",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Support/BotSupportState.h",
+        "src/Mgr/Pve/PveNativeWorldport.h",
+        "src/Mgr/Pve/PveReadinessStore.h",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp"
+      ],
+      "behavior": "Separate logical actor-owner and spatial/readiness witnesses; completed unchanged native worldport cancels context and old readiness without adopting another owner; public/manual Reset remains a control barrier. Actual normal RDF full5 native replies convert the premade in place and all5 native worldport ACKs reach one nonzero common instance with instance/healer strategies enabled.",
+      "reuse": "Independent module lifetime/context implementation follows the pinned public native worldport contract. Fixture initializes required native login facts from original local DBC/native APIs, without disabling native map/grid/admission checks. No new module or mandatory addon.",
+      "validation_limits": "Native normal full-premade queue/proposal/handoff/worldport/common-instance membership with owned fixture actors, supplied class/role/talent inputs and native login binding/social/model initialization; instance/healer strategies enabled. No creature population, complete gear/talent readiness, combined durable-controller/native-RDF cohort, individual filler, boss clear or performance acceptance. All25 profiles remain Declared; autonomous organizer disabled; entire accepted feature incomplete. Core archives uninstrumented; no sanitizer suppressions."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/game/DungeonFinding/LFGMgr.cpp",
         "src/server/game/DungeonFinding/LFGQueue.cpp",
         "src/server/game/Handlers/LFGHandler.cpp"

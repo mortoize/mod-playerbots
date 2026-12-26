@@ -4,6 +4,7 @@
  * or (at your option) any later version.
  */
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -16,10 +17,12 @@
 #include "GameTime.h"
 #include "Group.h"
 #include "GroupMgr.h"
+#include "InstanceSaveMgr.h"
 #include "LFGMgr.h"
 #include "LFGPackets.h"
 #include "LFGScripts.h"
 #include "LfgActions.h"
+#include "MapMgr.h"
 #include "MySQLThreading.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
@@ -36,6 +39,7 @@
 #include "PveRunControllerFixture.h"
 #include "RBAC.h"
 #include "RandomPlayerbotMgr.h"
+#include "SocialMgr.h"
 #include "Strategy.h"
 #include "SupportExecutionPolicy.h"
 #include "WorldSession.h"
@@ -49,6 +53,24 @@ using namespace PlayerbotPve;
 
 namespace
 {
+// Test-only access to the native owning raw-pointer table; never erase borrowed/pre-existing storage.
+class NativeLfgBindingStorage : public InstanceSaveMgr
+{
+public:
+    static bool Contains(ObjectGuid guid) { return playerBindStorage.contains(guid); }
+    static bool EraseEmpty(ObjectGuid guid)
+    {
+        auto found = playerBindStorage.find(guid);
+        if (found == playerBindStorage.end() || !found->second ||
+            std::any_of(std::begin(found->second->m), std::end(found->second->m),
+                        [](auto const& binds) { return !binds.empty(); }))
+            return false;
+        delete found->second;
+        playerBindStorage.erase(found);
+        return true;
+    }
+};
+
 class PveNativeLfgDatabaseTest : public PlayerbotOwnedFixture
 {
 public:
@@ -75,6 +97,8 @@ public:
         std::filesystem::path root(dbc);
         ASSERT_TRUE(sMapStore.Load((root / "Map.dbc").string().c_str()));
         ASSERT_TRUE(sChrRacesStore.Load((root / "ChrRaces.dbc").string().c_str()));
+        ASSERT_TRUE(sCreatureDisplayInfoStore.Load((root / "CreatureDisplayInfo.dbc").string().c_str()));
+        ASSERT_TRUE(sCreatureModelDataStore.Load((root / "CreatureModelData.dbc").string().c_str()));
         ASSERT_TRUE(sLFGDungeonStore.Load((root / "LFGDungeons.dbc").string().c_str()));
         DBCStorage<MapDifficultyEntry> difficulties(MapDifficultyEntryfmt);
         ASSERT_TRUE(difficulties.Load((root / "MapDifficulty.dbc").string().c_str()));
@@ -120,6 +144,13 @@ protected:
         auto* fixtureWorld = dynamic_cast<WorldMock*>(sWorld.get());
         ASSERT_TRUE(fixtureWorld);
         ON_CALL(*fixtureWorld, getIntConfig(CONFIG_MAX_INSTANCES_PER_HOUR)).WillByDefault(::testing::Return(5));
+        auto* nativeData = std::getenv("PLAYERBOTS_NATIVE_LFG_TEST_DATA");
+        ASSERT_TRUE(nativeData);
+        ASSERT_EQ(std::string_view(nativeData), "/pve-client-data");
+        _dataPath = std::string(nativeData) + "/";
+        ON_CALL(*fixtureWorld, GetDataPath()).WillByDefault(::testing::ReturnRef(_dataPath));
+        _oldInstanceStrategies = sPlayerbotAIConfig.ApplyInstanceStrategies;
+        _oldRestrictHealer = sPlayerbotAIConfig.RestrictHealerDPS;
         _oldEnabled = sPlayerbotAIConfig.Enabled;
         _oldSupport = sPlayerbotAIConfig.GroupSupportEnabled;
         _oldJoin = sPlayerbotAIConfig.RandomBotJoinLfg;
@@ -152,6 +183,47 @@ protected:
             for (auto* player : _players)
                 sLFGMgr->LeaveLfg(player->GetGUID());
             _ais.clear();
+            if (_nativeMaps)
+            {
+                // Fixture teardown only: detach native instance refs before unloading its real maps.
+                // Gameplay assertions below occur before this cleanup and use the actual native location.
+                for (auto* player : _players)
+                {
+                    auto* current = player->FindMap();
+                    if (current && player->IsInWorld())
+                    {
+                        if (player->IsInGrid())
+                            current->RemovePlayerFromMap(player, false);
+                        else
+                            player->RemoveFromWorld();
+                    }
+                    if (current && current != _originMap)
+                    {
+                        player->ResetMap();
+                        player->SetMap(_originMap);
+                    }
+                    player->SetSocialForTest(nullptr);
+                    sSocialMgr->RemovePlayerSocial(player->GetGUID());
+                }
+                sMapMgr->UnloadAll();
+            }
+            // Map refs must be gone before the last native unbind may release its instance save.
+            // These are fixture-created actors/containers only, never a global manager reset.
+            for (auto guid : _ownedBindingStorage)
+            {
+                for (std::uint8_t difficulty = 0; difficulty < MAX_DIFFICULTY; ++difficulty)
+                {
+                    auto bindings =
+                        sInstanceSaveMgr->PlayerGetBoundInstances(guid, static_cast<Difficulty>(difficulty));
+                    for (auto const& entry : bindings)
+                        sInstanceSaveMgr->PlayerUnbindInstance(guid, entry.first, static_cast<Difficulty>(difficulty),
+                                                               true);
+                }
+                EXPECT_TRUE(NativeLfgBindingStorage::EraseEmpty(guid));
+            }
+            _ownedBindingStorage.clear();
+            sPlayerbotAIConfig.ApplyInstanceStrategies = _oldInstanceStrategies;
+            sPlayerbotAIConfig.RestrictHealerDPS = _oldRestrictHealer;
             sPlayerbotAIConfig.Enabled = _oldEnabled;
             sPlayerbotAIConfig.GroupSupportEnabled = _oldSupport;
             sPlayerbotAIConfig.RandomBotJoinLfg = _oldJoin;
@@ -181,6 +253,12 @@ protected:
     {
         static std::uint32_t nextActor = 970000;
         auto* player = CreateTestPlayer(++nextActor, "NativeLfg" + std::to_string(_players.size()));
+        if (!_originMap)
+            _originMap = player->FindMap();
+        // Match the native login initialization before RDF can unbind or create an instance save.
+        if (!NativeLfgBindingStorage::Contains(player->GetGUID()))
+            _ownedBindingStorage.push_back(player->GetGUID());
+        sInstanceSaveMgr->PlayerCreateBoundInstancesMaps(player->GetGUID());
         player->GetSession()->SetSessionOrigin(human ? SessionOrigin::HumanClient : SessionOrigin::Headless);
         player->SetByteValue(UNIT_FIELD_BYTES_0, 0, RACE_HUMAN);
         player->SetByteValue(UNIT_FIELD_BYTES_0, 1,
@@ -208,6 +286,21 @@ protected:
                            BOT_STATE_COMBAT);
         SupportExecutionPolicy::Refresh(*ai);
         sLFGMgr->SetTeam(player->GetGUID(), player->GetTeamId());
+        if (_nativeMaps)
+        {
+            // Supply normal login social state and attach to the native grid before a real map transfer.
+            auto const* race = sChrRacesStore.LookupEntry(RACE_HUMAN);
+            ASSERT_TRUE(race);
+            ASSERT_TRUE(sCreatureDisplayInfoStore.LookupEntry(race->model_m));
+            player->SetDisplayId(race->model_m);
+            player->SetNativeDisplayId(race->model_m);
+            player->SetObjectScale(1.0f);
+            player->SetSocialForTest(sSocialMgr->LoadFromDB(nullptr, player->GetGUID()));
+            player->RemoveFromWorld();
+            ASSERT_TRUE(_originMap->AddPlayerToMap(player));
+            ASSERT_TRUE(player->IsInGrid());
+            SupportExecutionPolicy::Refresh(*ai);
+        }
     }
 
     void PrepareParty(Difficulty difficulty, bool healer = true, bool legacyJoin = true)
@@ -332,6 +425,11 @@ protected:
         _claimed = proposal.Reservation.Run.Control;
     }
 
+    std::string _dataPath;
+    bool _nativeMaps = false;
+    bool _oldInstanceStrategies = false;
+    bool _oldRestrictHealer = false;
+    Map* _originMap = nullptr;  // Borrowed fixture-owned map, used only while this fixture lives.
     PveControlFence _claimed;
     PveAuthoritySource _authority;
     PveNativeRunBridge _bridge{[](Player*) { return true; }, [](PveRunProposal const&) { return true; }};
@@ -340,7 +438,8 @@ protected:
     bool _configured = false, _oldEnabled = false, _oldSupport = false, _oldJoin = false, _oldProcessor = false;
     std::uint32_t _oldOptions = 0, _category = 0;
     std::vector<std::uint32_t> _oldDemand;
-    std::vector<Player*> _players;
+    std::vector<ObjectGuid> _ownedBindingStorage;
+    std::vector<TestPlayer*> _players;
     std::vector<std::unique_ptr<PlayerbotAI>> _ais;
     Group* _group = nullptr;  // GroupMgr owns native destruction.
 };
@@ -600,4 +699,75 @@ TEST_F(PveNativeLfgDatabaseTest, ActualNativeRandomMatchPublishesOneCommonPremad
     EXPECT_EQ(roles[lfg::PLAYER_ROLE_HEALER], 1u);
     EXPECT_EQ(roles[lfg::PLAYER_ROLE_DAMAGE], 3u);
     EXPECT_FALSE(_group->isLFGGroup());
+}
+
+TEST_F(PveNativeLfgDatabaseTest, ActualNativeRandomHandoffAndWorldportReachOneInstanceWithoutLosingTheirActorOwner)
+{
+    ASSERT_TRUE(std::filesystem::is_directory(_dataPath + "maps"));
+    ASSERT_TRUE(std::filesystem::is_directory(_dataPath + "vmaps"));
+    ASSERT_TRUE(std::filesystem::is_directory(_dataPath + "mmaps"));
+    sMapMgr->InitInstanceIds();
+    _nativeMaps = true;
+    sPlayerbotAIConfig.ApplyInstanceStrategies = true;
+    sPlayerbotAIConfig.RestrictHealerDPS = true;
+    ASSERT_NO_FATAL_FAILURE(CheckPremade(DUNGEON_DIFFICULTY_NORMAL));
+    sLFGMgr->Update(0, 1);
+    sLFGMgr->Update(0, 2);
+    auto group = _group->GetGUID().GetRawValue();
+    std::vector<PveReadinessSnapshot> before;
+    std::uint32_t commonProposal = 0;
+    for (std::size_t index = 0; index < _players.size(); ++index)
+    {
+        auto actor = CapturePveActor(_players[index], _ais[index].get());
+        auto source = ReadLatestPveLfgProposal(actor, MonotonicNow());
+        ASSERT_TRUE(source);
+        EXPECT_EQ(source->SameGroupMembers, 5u);
+        if (commonProposal)
+            EXPECT_EQ(source->Id, commonProposal);
+        commonProposal = source->Id;
+        PveReadinessTicket ticket{actor, {_category, 1, {}, {}}, 1, 1, MonotonicNow()};
+        before.push_back(CapturePveReadiness(*_players[index], _ais[index].get(), ticket));
+        ASSERT_TRUE(before.back().Authority && before.back().Authority->load());
+        ASSERT_TRUE(before.back().ControlAuthority && before.back().ControlAuthority->load());
+        WorldPacket answer(CMSG_LFG_PROPOSAL_RESULT);
+        answer << source->Id << true;
+        _players[index]->GetSession()->HandleLfgProposalResultOpcode(answer);
+        EXPECT_TRUE(ObservePveLfgProposalAnswer(*source, true, MonotonicNow()));
+    }
+    ASSERT_TRUE(_group->isLFGGroup());
+    ASSERT_EQ(_group->GetGUID().GetRawValue(), group);  // Full native premade converted in place.
+    auto first = CapturePveNativeLfgState(before.front().Ticket.Actor);
+    ASSERT_TRUE(first && first->Destination);
+    auto destination = *first->Destination;
+    EXPECT_NE(destination.Id, _category);
+    std::uint32_t commonInstance = 0;
+    for (std::size_t index = 0; index < _players.size(); ++index)
+    {
+        auto pending = CapturePveNativeLfgState(before[index].Ticket.Actor);
+        ASSERT_TRUE(pending);
+        EXPECT_EQ(pending->PlayerState, lfg::LFG_STATE_DUNGEON);
+        EXPECT_TRUE(pending->NativeLfgGroup);
+        EXPECT_TRUE(pending->Teleporting);
+        EXPECT_FALSE(
+            MatchesPveNativeLfgArrival(*pending, {before[index].Ticket.Actor, group, destination, 1}, MonotonicNow()));
+        _ais[index]->HandleTeleportAck();
+        auto arrived = CapturePveNativeLfgState(before[index].Ticket.Actor);
+        ASSERT_TRUE(arrived);
+        ASSERT_TRUE(arrived->InWorld);
+        ASSERT_FALSE(arrived->Teleporting);
+        ASSERT_TRUE(arrived->DungeonMap);
+        EXPECT_EQ(arrived->Map, destination.Map);
+        EXPECT_EQ(arrived->MapDifficulty, destination.Difficulty);
+        ASSERT_NE(arrived->Instance, 0u);
+        if (commonInstance)
+            EXPECT_EQ(arrived->Instance, commonInstance);
+        commonInstance = arrived->Instance;
+        EXPECT_TRUE(MatchesPveNativeLfgArrival(
+            *arrived, {before[index].Ticket.Actor, group, destination, commonInstance}, MonotonicNow()));
+        EXPECT_EQ(arrived->ControlEpoch, before[index].AiControlEpoch);
+        EXPECT_FALSE(before[index].Authority->load());
+        EXPECT_TRUE(before[index].ControlAuthority->load());
+    }
+    // This proves native queue/proposal/handoff/worldport and physical instance membership, not a boss clear.
+    // No dungeon creature population, role/gear admission or combined durable-controller acceptance is claimed.
 }

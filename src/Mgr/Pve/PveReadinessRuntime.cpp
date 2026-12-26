@@ -116,6 +116,7 @@ PveReadinessSnapshot CapturePveReadiness(Player const& player, PlayerbotAI* ai, 
     if (ai && !snapshot.Ticket.Actor.Human)
     {
         snapshot.Authority = ai->GetSupportState().CapturePveAuthority();
+        snapshot.ControlAuthority = ai->GetSupportState().CaptureControlAuthority();
         auto const& state = ai->GetSupportState();
         snapshot.AiControlEpoch = state.ControlEpoch();
         snapshot.AiSpatialEpoch = state.SpatialEpoch();

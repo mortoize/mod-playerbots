@@ -41,6 +41,7 @@ public:
             _controllerInternal == controllerInternal)
             return;
         _pveAuthority.Revoke();
+        _controlAuthority.Revoke();
         if (_reservations)
             _reservations->CancelActor(_identity, SupportReason::StaleControl);
         _identity = identity;
@@ -68,6 +69,12 @@ public:
     {
         return _identity.IsValid() && !_paused ? _pveAuthority.Capture() : PveAuthorityWitness{};
     }
+    // Owner-thread capture. This witness survives spatial/readiness invalidation only; it grants no spell,
+    // travel or organizing authority. Control, identity, pause, public Reset and destruction still revoke it.
+    PveAuthorityWitness CaptureControlAuthority()
+    {
+        return _identity.IsValid() && !_paused ? _controlAuthority.Capture() : PveAuthorityWitness{};
+    }
     void RevokePveAuthority() { _pveAuthority.Revoke(); }
     void RefreshSpatial(SupportSpatialContext const& spatial)
     {
@@ -81,15 +88,32 @@ public:
         if (_spatialEpoch == std::numeric_limits<std::uint64_t>::max())
         {
             _identity = {};
+            _controlAuthority.Revoke();
             _reservations.reset();
             return;
         }
         ++_spatialEpoch;
     }
+    void InvalidateContext(SupportReason reason)
+    {
+        _pveAuthority.Revoke();
+        if (_reservations)
+            _reservations->CancelActor(_identity, reason);
+        _dueIntent.reset();
+        _reservations.reset();
+        if (_spatialEpoch == std::numeric_limits<std::uint64_t>::max())
+        {
+            _identity = {};
+            _controlAuthority.Revoke();
+        }
+        else
+            ++_spatialEpoch;
+    }
     bool IsPaused() const { return _paused; }
     void Revoke(SupportReason reason)
     {
         _pveAuthority.Revoke();
+        _controlAuthority.Revoke();
         if (_reservations)
             _reservations->CancelActor(_identity, reason);
         _dueIntent.reset();
@@ -104,6 +128,7 @@ public:
         if (_paused == paused)
             return true;
         _pveAuthority.Revoke();
+        _controlAuthority.Revoke();
         if (_reservations)
             _reservations->CancelActor(_identity, SupportReason::Cancelled);
         _paused = paused;
@@ -179,6 +204,7 @@ public:
 
 private:
     PveAuthoritySource _pveAuthority;
+    PveAuthoritySource _controlAuthority;
     BotIdentity _identity;
     std::uint64_t _controllerGuid = 0;
     std::uint64_t _controllerSessionEpoch = 0;

@@ -24,6 +24,7 @@
 #include "PlayerbotMgr.h"
 #include "PlayerbotNativeSpellObserver.h"
 #include "PveContentCatalog.h"
+#include "PveNativeWorldport.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunRepository.h"
 #include "PveRunRuntime.h"
@@ -638,6 +639,8 @@ TEST_F(PveReadinessRuntimeTest, NativeAiDestructionRevokesAuthorityWhileTheSnaps
     ai.reset();
     EXPECT_FALSE(permit->IsValid());
     EXPECT_FALSE(snapshot.Authority->load());
+    ASSERT_TRUE(snapshot.ControlAuthority);
+    EXPECT_FALSE(snapshot.ControlAuthority->load());
 }
 
 TEST_F(PveReadinessRuntimeTest, NativeLearnAndBeforeLogoutHooksRevokeAuthorityWithoutAnotherWorldOrMapUpdate)
@@ -778,3 +781,66 @@ TEST_F(PveReadinessRuntimeTest, AnUnknownNativeMapCannotProduceAnInstanceComplet
     EXPECT_FALSE(CapturePveContent(native));
 }
 }  // namespace
+
+TEST_F(PveReadinessRuntimeTest, SpatialReadinessInvalidationDoesNotInventAChangeOfActorOwner)
+{
+    auto* player = CreateTestPlayer(920090);
+    auto ai = CreateAi(player);
+    SupportExecutionPolicy::Refresh(*ai);
+    auto before = CapturePveReadiness(*player, ai.get(), Ticket(player, ai.get()));
+    ASSERT_TRUE(before.Authority && before.Authority->load());
+    ASSERT_TRUE(before.ControlAuthority && before.ControlAuthority->load());
+    auto control = before.AiControlEpoch;
+    ai->GetSupportState().RefreshSpatial({574, 123, 1, 0, 0, 0, 0, 1});
+    EXPECT_FALSE(before.Authority->load());
+    EXPECT_TRUE(before.ControlAuthority->load());
+    EXPECT_EQ(ai->GetSupportState().ControlEpoch(), control);
+    EXPECT_GT(ai->GetSupportState().SpatialEpoch(), before.AiSpatialEpoch);
+    // A logical owner witness cannot make the already revoked readiness witness valid.
+    EXPECT_FALSE(PveWritePermit::ForWitnesses({before.Authority, before.ControlAuthority}));
+    EXPECT_TRUE(ai->GetSupportState().SetPaused(true));
+    EXPECT_FALSE(before.ControlAuthority->load());
+    EXPECT_FALSE(ai->GetSupportState().CaptureControlAuthority());
+}
+
+TEST_F(PveReadinessRuntimeTest, AManualNativeResetStillRevokesTheIndependentActorOwnerWitness)
+{
+    auto* player = CreateTestPlayer(920091);
+    auto ai = CreateAi(player);
+    SupportExecutionPolicy::Refresh(*ai);
+    auto before = CapturePveReadiness(*player, ai.get(), Ticket(player, ai.get()));
+    ASSERT_TRUE(before.ControlAuthority && before.ControlAuthority->load());
+    auto control = before.AiControlEpoch;
+    ai->Reset();
+    EXPECT_FALSE(before.Authority->load());
+    EXPECT_FALSE(before.ControlAuthority->load());
+    EXPECT_GT(ai->GetSupportState().ControlEpoch(), control);
+}
+
+TEST_F(PveReadinessRuntimeTest, NativeWorldportOwnerContinuityCannotAdoptAChangedActorControlOrIncompleteAttachment)
+{
+    PveNativeWorldportProof proof;
+    proof.Before = proof.After = {1, 2, 3, false};
+    proof.BeforeControlEpoch = proof.AfterControlEpoch = 7;
+    proof.RequestedMap = proof.AttachedMap = 574;
+    proof.NativeDestinationKnown = proof.InWorld = true;
+    proof.Teleporting = proof.Blocked = false;
+    ASSERT_TRUE(PreservesPveWorldportOwner(proof));
+    using Mutation = std::function<void(PveNativeWorldportProof&)>;
+    std::vector<Mutation> changes{
+        [](auto& p) { ++p.After.Guid; },        [](auto& p) { ++p.After.SessionEpoch; },
+        [](auto& p) { ++p.After.AiEpoch; },     [](auto& p) { p.After.Human = true; },
+        [](auto& p) { ++p.AfterControlEpoch; }, [](auto& p) { p.BeforeControlEpoch = 0; },
+        [](auto& p) { ++p.AttachedMap; },       [](auto& p) { p.NativeDestinationKnown = false; },
+        [](auto& p) { p.InWorld = false; },     [](auto& p) { p.Teleporting = true; },
+        [](auto& p) { p.Blocked = true; }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        SCOPED_TRACE(index);
+        auto changed = proof;
+        changes[index](changed);
+        EXPECT_FALSE(PreservesPveWorldportOwner(changed));
+    }
+    proof.RequestedMap = proof.AttachedMap = 0;  // Eastern Kingdoms is a real native destination.
+    EXPECT_TRUE(PreservesPveWorldportOwner(proof));
+}

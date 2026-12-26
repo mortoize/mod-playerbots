@@ -663,6 +663,7 @@ public:
     void AddTimedEvent(std::function<void()> callback, uint32 delayMs);
 
 private:
+    void ResetInternal(bool full, bool invalidateOwner);
     bool _customEncounterMode = false;
     bool _customAvoidOverride = false;
     bool _customAvoidCombat = false;

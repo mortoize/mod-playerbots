@@ -59,6 +59,8 @@
 #include "Playerbots.h"
 #include "PositionValue.h"
 #include "PublicEncounterHazards.h"
+#include "PveNativeWorldport.h"
+#include "PveReadinessRuntime.h"
 #include "PveReadinessStore.h"
 #include "RBAC.h"
 #include "RaceMgr.h"
@@ -1121,6 +1123,15 @@ void PlayerbotAI::HandleTeleportAck()
      */
     if (bot->IsBeingTeleportedFar())
     {
+        PlayerbotPve::PveNativeWorldportProof proof;
+        proof.Before = PlayerbotPve::CapturePveActor(bot, this);
+        proof.BeforeControlEpoch = _supportState.ControlEpoch();
+        proof.RequestedMap = bot->GetTeleportDest().GetMapId();
+        proof.NativeDestinationKnown = sMapStore.LookupEntry(proof.RequestedMap) != nullptr;
+        proof.Blocked = _supportState.IsPaused() || bot->GetSession()->IsLoggingOut() ||
+                        (GetMaster() && !PlayerbotAccess::CanUse(GetMaster())) ||
+                        PlayerbotAdmin::IsBlocked(bot->GetGUID()) || PlayerbotAdmin::IsHeld(bot->GetGUID()) ||
+                        PlayerbotAdmin::IsSaving(bot->GetGUID());
         bot->GetSession()->HandleMoveWorldportAck();
 
         // after worldport ACK the player should be in a valid map
@@ -1137,8 +1148,19 @@ void PlayerbotAI::HandleTeleportAck()
         if (sPlayerbotAIConfig.RestrictHealerDPS)
             EvaluateHealerDpsStrategy();
 
-        // reset AI state after teleport
-        Reset(true);
+        // A completed native worldport changes context, not the unchanged logical owner. Public/manual
+        // Reset remains a control barrier. Changed identity/control or incomplete/blocked attachment
+        // takes that strict path; no witness or epoch is refreshed to adopt a different owner.
+        proof.After = PlayerbotPve::CapturePveActor(bot, this);
+        proof.AfterControlEpoch = _supportState.ControlEpoch();
+        proof.AttachedMap = bot->GetMapId();
+        proof.InWorld = bot->IsInWorld();
+        proof.Teleporting = bot->IsBeingTeleported();
+        proof.Blocked = proof.Blocked || _supportState.IsPaused() || bot->GetSession()->IsLoggingOut() ||
+                        (GetMaster() && !PlayerbotAccess::CanUse(GetMaster())) ||
+                        PlayerbotAdmin::IsBlocked(bot->GetGUID()) || PlayerbotAdmin::IsHeld(bot->GetGUID()) ||
+                        PlayerbotAdmin::IsSaving(bot->GetGUID());
+        ResetInternal(true, !PlayerbotPve::PreservesPveWorldportOwner(proof));
 
         // clear movement only AFTER teleport is finalized and bot is in world. Skip during a taxi map-transfer
         if (bot->IsInWorld() && bot->GetMotionMaster() && !bot->IsInFlight())
@@ -1185,9 +1207,14 @@ void PlayerbotAI::HandleTeleportAck()
     }
 }
 
-void PlayerbotAI::Reset(bool full)
+void PlayerbotAI::Reset(bool full) { ResetInternal(full, true); }
+
+void PlayerbotAI::ResetInternal(bool full, bool invalidateOwner)
 {
-    _supportState.Revoke(PlayerbotPve::SupportReason::Cancelled);
+    if (invalidateOwner)
+        _supportState.Revoke(PlayerbotPve::SupportReason::Cancelled);
+    else
+        _supportState.InvalidateContext(PlayerbotPve::SupportReason::StaleContext);
     PlayerbotPve::PveReadinessStore::Instance().MarkDirty(bot->GetGUID().GetRawValue());
     if (bot->HasUnitState(UNIT_STATE_IN_FLIGHT))
         return;
