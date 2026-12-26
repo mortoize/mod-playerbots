@@ -65,7 +65,10 @@ PveActorIdentity CapturePveActor(Player const* player, PlayerbotAI* ai)
 {
     if (!player || !player->GetSession() || (ai && ai->GetBot() != player))
         return {};
-    bool human = !player->GetSession()->IsHeadless();
+    auto origin = player->GetSession()->GetSessionOrigin();
+    if (origin != SessionOrigin::HumanClient && origin != SessionOrigin::Headless)
+        return {};
+    bool human = origin == SessionOrigin::HumanClient;
     return {player->GetGUID().GetRawValue(), player->GetSession()->GetSessionEpoch(),
             human || !ai ? 0 : ai->GetInstanceEpoch(), human};
 }
@@ -103,7 +106,7 @@ PveReadinessSnapshot CapturePveReadiness(Player const& player, PlayerbotAI* ai, 
     snapshot.Mana = player.GetPower(POWER_MANA);
     snapshot.MaximumMana = player.GetMaxPower(POWER_MANA);
     snapshot.Armor = player.GetArmor();
-    snapshot.DefenseSkill = player.GetSkillValue(SKILL_DEFENSE);
+    snapshot.DefenseSkill = player.GetDefenseSkillValue();
     snapshot.FreeTalentPoints = player.GetFreeTalentPoints();
     if (auto* group = player.GetGroup())
     {

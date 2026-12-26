@@ -65,6 +65,34 @@ class playerbots_support_heal_observer : public SpellScript
     void Register() override { AfterHit += SpellHitFn(playerbots_support_heal_observer::ObserveHeal); }
 };
 
+class playerbots_support_aura_observer : public SpellScript
+{
+    PrepareSpellScript(playerbots_support_aura_observer);
+
+    bool Validate(SpellInfo const* info) override { return info && info->Id == 29166; }
+
+    bool Load() override
+    {
+        auto* caster = GetCaster() ? GetCaster()->ToPlayer() : nullptr;
+        if (!caster || !sPlayerbotsMgr.GetLifecycleAI(caster))
+            return false;
+        _observer = GroupSupportMgr::Instance().Observer(caster->GetMap());
+        return bool(_observer);
+    }
+
+    void ObserveAura()
+    {
+        auto* caster = GetCaster() ? GetCaster()->ToPlayer() : nullptr;
+        if (_observer && caster)
+            _observer->AuraHit(caster, GetSpell(), GetHitUnit(), GetHitAura());
+    }
+
+    void Register() override { AfterHit += SpellHitFn(playerbots_support_aura_observer::ObserveAura); }
+
+    // Keep the map incarnation that admitted this spell, including delayed hits.
+    std::shared_ptr<SupportEffectObserver> _observer;
+};
+
 class playerbots_support_heal_pulse_observer : public SpellScript
 {
     PrepareSpellScript(playerbots_support_heal_pulse_observer);
@@ -314,6 +342,7 @@ private:
 void AddPlayerbotsPveHealObserverScript()
 {
     RegisterSpellScript(playerbots_support_heal_observer);
+    RegisterSpellScript(playerbots_support_aura_observer);
     RegisterSpellScript(playerbots_support_heal_pulse_observer);
 }
 

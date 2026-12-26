@@ -353,6 +353,9 @@ bool SupportExecutionPolicy::AllowPreparedSpell(PlayerbotAI& ai, TaskToken const
         return false;
     auto const* task = reservations->Find(token);
     auto const* definition = task ? FindSupportAbility(task->Family) : nullptr;
+    // A second source can cover the recipient after preparation but before the native final check.
+    if (definition && task->Family == AbilityFamily::Innervate && target && target->HasAura(definition->CanonicalSpell))
+        return false;
     ExecutionIntent intent;
     intent.Origin = ExecutionOrigin::AssignedTask;
     intent.Token = token;

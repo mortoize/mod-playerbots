@@ -1,6 +1,6 @@
 # Cooperative PvE continuation
 
-Paused at the maintainer's request on 2026-12-23. This is unfinished work on
+Resumed at the maintainer's request on 2026-12-26. This is unfinished work on
 `feature/playerbots-cooperative-pve`, based on own module commit
 `e15cb48943f8b9580a56e1c854b23d9832242c67` and paired own core
 `0f6350f552cd8d99d011cc7df4dc2b5d05556c29`.
@@ -9,6 +9,21 @@ Keep this as one feature and one eventual acceptance/release unit. The branch
 checkpoint does not authorize a PR, base-branch integration, release or deployment.
 No additional module or required client addon is part of the design. RaidCooldowns
 is a credited knowledge/data source, not a client dependency or plan-transfer API.
+
+## Current continuation
+
+The current source passes462 paired native cases,340 selected ASan/UBSan/LeakSanitizer cases and24
+actual DBC/core-script functional cases. The46-case repository/SQL sanitizer result retains its exact
+older source scope; all current SQL is unchanged from that verified snapshot. The selected runs instrument
+module/test units and cleanup; paired core archives remain uninstrumented. No leak suppressions are used.
+
+This continuation fixes native preparation-capacity admission, exact Innervate aura-hit attribution and
+final overlap admission, LastStand's triggered12976 aura, HoR implicit target insertion/merge/application,
+effective defense observation, expired request cleanup and formal session-origin readiness classification.
+All53 catalog effect identities now resolve through corrected native SpellInfo; this is identity evidence,
+not execution proof for all53 families. Exact receipts and limits are in the validation summary.
+
+Continue source witnesses and all remaining abilities, readiness, organizer, routes and native acceptance.
 
 ## Implemented foundations
 
@@ -36,7 +51,7 @@ These are partial implementations with the verification scope below. All 25
 content profiles remain `Declared`; the autonomous organizer is disabled and no
 production scheduler submits complete autonomous dungeon/raid runs yet.
 
-## Verification at pause
+## Historical verification at pause
 
 The paired native Debug foundation passes 451 cases. The native ICC/DBC functional
 fixture passes 22 cases with actual Tide/Innervate/DG and mixed-group cast checks.
@@ -59,7 +74,7 @@ performance. Failed test-first and earlier fixture runs are retained locally.
 
 ## Next implementation work
 
-1. Finish native source/control accounting: actual registry-capacity stress,
+1. Finish native source/control accounting: remaining registry-capacity stress,
    actor/session/AI replacement, claims across recreated group contexts, multiple
    live native generations and parent-spell witnesses for delayed/reapplied auras.
 2. Complete all 53 support families and 13 utility policies, including item/pet,

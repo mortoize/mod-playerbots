@@ -418,6 +418,46 @@ struct SupportEffectObserver::Impl
         aura.Confirmed = now;
     }
 
+    void ApplyAura(ObservedCast& cast, Player* owner, Unit* recipient, Aura* aura, std::uint32_t resource,
+                   Milliseconds now)
+    {
+        if (!CurrentRecipient(cast, recipient))
+            return;
+        if (now >= cast.Expires || !Commit(cast, resource, now))
+            return;
+        auto const* task = Task(cast);
+        auto const* definition = task ? FindSupportAbility(task->Family) : nullptr;
+        if (!definition)
+            return;
+        bool const isProc = Contains(definition->ProcAuraIds, aura->GetId());
+        if (!Contains(definition->AuraIds, aura->GetId()) && !isProc &&
+            !(task->Family == AbilityFamily::DivineGuardian && aura->GetId() == 64205))
+            return;
+        if (isProc && recipient == owner && owner->GetThreatMgr().HasRedirects() && cast.Target == task->TargetGuid)
+            Observe(cast, EVIDENCE_THREAT_PROC, cast.Target, now);
+        else if (Contains(definition->AuraIds, aura->GetId()))
+            Observe(cast, EVIDENCE_AURA, recipient->GetGUID().GetRawValue(), now);
+        AuraKey const key{recipient->GetGUID().GetRawValue(), aura->GetId(), aura->GetCasterGUID().GetRawValue()};
+        auto old = Auras.find(key);
+        if (old != Auras.end() && old->second.CastGeneration == cast.Generation)
+            return;
+        if (Auras.size() >= MaximumObservations)
+            return;
+        auto generation = Generation();
+        if (!generation)
+            return;
+        auto duration = aura->GetDuration();
+        Auras[key] = {{cast.Actor.Guid, resource},
+                      cast.Generation,
+                      generation,
+                      now,
+                      now,
+                      duration < 0 ? cast.Expires : now + static_cast<Milliseconds>(duration),
+                      isProc ? cast.Target : recipient->GetGUID().GetRawValue(),
+                      isProc || Contains(definition->AuraIds, aura->GetId()),
+                      NativeCookie(aura)};
+    }
+
     void Retire(CastKey const& key, Milliseconds now)
     {
         for (auto it = Auras.begin(); it != Auras.end();)
@@ -633,11 +673,17 @@ bool SupportEffectObserver::CheckCast(Player* caster, Spell* spell, bool strict)
                SupportExecutionPolicy::AllowPreparedEmergency(*ai, prepared.Intent, prepared.SpellId,
                                                               ExplicitTarget(*spell));
     }
-    if (strict && scopedIntent && scopedIntent->Origin == ExecutionOrigin::AssignedTask &&
-        ((_impl->Casts.size() >= MaximumObservations && !_impl->Casts.count(key)) ||
-         ((spell->GetCastTime() > 0 || spell->GetSpellInfo()->IsChanneled()) &&
-          _impl->Prepared.size() >= MaximumObservations && !_impl->Prepared.count(key))))
-        return false;
+    if (strict && scopedIntent && scopedIntent->Origin == ExecutionOrigin::AssignedTask)
+    {
+        // The native cast time is set after the first CheckCast call.
+        auto castTime = PreviewSupportCastTime(*caster, *spell->GetSpellInfo());
+        bool const needsPreparation =
+            spell->GetSpellInfo()->IsChanneled() ||
+            (!spell->HasTriggeredCastFlag(TRIGGERED_CAST_DIRECTLY) && castTime && *castTime > 0);
+        if (!castTime || (_impl->Casts.size() >= MaximumObservations && !_impl->Casts.count(key)) ||
+            (needsPreparation && _impl->Prepared.size() >= MaximumObservations && !_impl->Prepared.count(key)))
+            return false;
+    }
     bool const assigned = (scopedIntent && scopedIntent->Origin == ExecutionOrigin::AssignedTask) ||
                           (captured && captured->Origin == ExecutionOrigin::AssignedTask);
     if (!strict && assigned)
@@ -890,9 +936,10 @@ void SupportEffectObserver::Executed(Unit* caster, Spell* spell)
         if (definition->Mana && IsManaRecipientEligible(*spell, *unit, target.effectMask))
             _impl->Observe(cast, EVIDENCE_ELIGIBLE_COVERAGE | EVIDENCE_RECIPIENTS, target.targetGUID.GetRawValue(),
                            now);
-        for (auto auraId : definition->AuraIds)
-            if (Aura* aura = unit->GetAura(auraId, player->GetGUID()))
-                AuraApplied(unit, aura);
+        if (task->Family != AbilityFamily::Innervate)
+            for (auto auraId : definition->AuraIds)
+                if (Aura* aura = unit->GetAura(auraId, player->GetGUID()))
+                    AuraApplied(unit, aura);
     }
     // Cancel only the redirect belonging to this exact assigned DG cast. Keep 70940.
     if (task->Family == AbilityFamily::DivineGuardian)
@@ -1005,6 +1052,24 @@ void SupportEffectObserver::Cancelled(Player* caster, Spell* spell)
     }
 }
 
+void SupportEffectObserver::AuraHit(Player* caster, Spell* spell, Unit* recipient, Aura* aura)
+{
+    if (!caster || !spell || !recipient || !aura || spell->GetCaster() != caster || aura->IsRemoved() ||
+        caster->GetMap() != recipient->GetMap() || !caster->InSamePhase(recipient) ||
+        spell->GetSpellInfo()->Id != 29166 || aura->GetId() != 29166 || aura->GetCasterGUID() != caster->GetGUID() ||
+        recipient->GetAura(aura->GetId(), caster->GetGUID()) != aura)
+        return;
+    auto found = _impl->Casts.find({caster->GetGUID().GetRawValue(), 29166});
+    if (found == _impl->Casts.end())
+        return;
+    auto& cast = found->second;
+    auto now = MonotonicNow();
+    if (cast.SpellId != spell->GetSpellInfo()->Id || cast.SpellCookie != NativeCookie(spell) ||
+        !CurrentActor(caster, cast.Actor) || now >= cast.Expires)
+        return;
+    _impl->ApplyAura(cast, caster, recipient, aura, 29166, now);
+}
+
 void SupportEffectObserver::AuraApplied(Unit* recipient, Aura* aura)
 {
     if (!recipient || !aura || aura->IsRemoved() || recipient->GetAura(aura->GetId(), aura->GetCasterGUID()) != aura)
@@ -1012,6 +1077,18 @@ void SupportEffectObserver::AuraApplied(Unit* recipient, Aura* aura)
     auto resource = SupportResourceForAura(aura->GetId());
     if (!resource)
         return;
+    if (resource == 29166)
+    {
+        // An apply/reapply callback has no parent cast. End the old witness;
+        // only the native AfterHit callback may establish a new one.
+        AuraKey const key{recipient->GetGUID().GetRawValue(), aura->GetId(), aura->GetCasterGUID().GetRawValue()};
+        if (auto old = _impl->Auras.find(key); old != _impl->Auras.end())
+        {
+            _impl->Confirm(key, old->second, MonotonicNow());
+            _impl->Auras.erase(old);
+        }
+        return;
+    }
     Unit* caster = ObjectAccessor::GetUnit(*recipient, aura->GetCasterGUID());
     Player* owner = caster ? caster->GetCharmerOrOwnerPlayerOrPlayerItself() : nullptr;
     if (!owner || owner->GetMap() != recipient->GetMap())
@@ -1021,41 +1098,7 @@ void SupportEffectObserver::AuraApplied(Unit* recipient, Aura* aura)
         return;
     auto now = MonotonicNow();
     auto& cast = found->second;
-    if (!CurrentRecipient(cast, recipient))
-        return;
-    if (now >= cast.Expires || !_impl->Commit(cast, resource, now))
-        return;
-    auto const* task = _impl->Task(cast);
-    auto const* definition = task ? FindSupportAbility(task->Family) : nullptr;
-    if (!definition)
-        return;
-    bool const isProc = Contains(definition->ProcAuraIds, aura->GetId());
-    if (!Contains(definition->AuraIds, aura->GetId()) && !isProc &&
-        !(task->Family == AbilityFamily::DivineGuardian && aura->GetId() == 64205))
-        return;
-    if (isProc && recipient == owner && owner->GetThreatMgr().HasRedirects() && cast.Target == task->TargetGuid)
-        _impl->Observe(cast, EVIDENCE_THREAT_PROC, cast.Target, now);
-    else if (Contains(definition->AuraIds, aura->GetId()))
-        _impl->Observe(cast, EVIDENCE_AURA, recipient->GetGUID().GetRawValue(), now);
-    AuraKey const key{recipient->GetGUID().GetRawValue(), aura->GetId(), aura->GetCasterGUID().GetRawValue()};
-    auto old = _impl->Auras.find(key);
-    if (old != _impl->Auras.end() && old->second.CastGeneration == cast.Generation)
-        return;
-    if (_impl->Auras.size() >= MaximumObservations)
-        return;
-    auto generation = _impl->Generation();
-    if (!generation)
-        return;
-    auto duration = aura->GetDuration();
-    _impl->Auras[key] = {{cast.Actor.Guid, resource},
-                         cast.Generation,
-                         generation,
-                         now,
-                         now,
-                         duration < 0 ? cast.Expires : now + static_cast<Milliseconds>(duration),
-                         isProc ? cast.Target : recipient->GetGUID().GetRawValue(),
-                         isProc || Contains(definition->AuraIds, aura->GetId()),
-                         NativeCookie(aura)};
+    _impl->ApplyAura(cast, owner, recipient, aura, resource, now);
 }
 
 void SupportEffectObserver::AuraRemoved(Unit* recipient, Aura* aura)

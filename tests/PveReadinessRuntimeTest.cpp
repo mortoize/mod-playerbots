@@ -4,8 +4,10 @@
  * or (at your option) any later version.
  */
 
+#include <chrono>
 #include <memory>
 #include <sstream>
+#include <thread>
 
 #include "AiObjectContext.h"
 #include "DBCStores.h"
@@ -22,6 +24,7 @@
 #include "PveContentCatalog.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunRepository.h"
+#include "PveRunRuntime.h"
 #include "SpellHistory.h"
 #include "SpellInfoTestHelper.h"
 #include "SpellMgr.h"
@@ -60,6 +63,8 @@ class PveReadinessRuntimeTest : public PlayerbotOwnedFixture
 protected:
     static std::unique_ptr<PlayerbotAI> CreateAi(Player* player)
     {
+        if (player->GetSession()->GetSessionOrigin() == SessionOrigin::Unknown)
+            player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
         AiObjectContext::BuildAllSharedContexts();
         return std::make_unique<PlayerbotAI>(player);
     }
@@ -85,6 +90,97 @@ struct ReadinessRuntimeConfig
         PveReadinessStore::Instance().Clear();
     }
 };
+
+TEST_F(PveReadinessRuntimeTest, DefenseObservationIncludesTheActualNativeRatingConversion)
+{
+    constexpr uint32 ratingIndex = CR_DEFENSE_SKILL * GT_MAX_LEVEL + 80 - 1;
+    constexpr uint32 classIndex = (CLASS_WARRIOR - 1) * GT_MAX_RATING + CR_DEFENSE_SKILL + 1;
+    ASSERT_FALSE(sGtCombatRatingsStore.LookupEntry(ratingIndex));
+    ASSERT_FALSE(sGtOCTClassCombatRatingScalarStore.LookupEntry(classIndex));
+    bool const addSkill = !sSkillLineStore.LookupEntry(SKILL_DEFENSE);
+    struct RatingRows
+    {
+        bool AddedSkill = false;
+        ~RatingRows()
+        {
+            if (AddedSkill)
+                sSkillLineStore.SetEntry(SKILL_DEFENSE, nullptr);
+            sGtCombatRatingsStore.SetEntry(ratingIndex, nullptr);
+            sGtOCTClassCombatRatingScalarStore.SetEntry(classIndex, nullptr);
+        }
+    } cleanup{addSkill};
+    if (addSkill)
+    {
+        auto* skill = new SkillLineEntry{};
+        skill->id = SKILL_DEFENSE;
+        skill->categoryId = SKILL_CATEGORY_WEAPON;
+        sSkillLineStore.SetEntry(SKILL_DEFENSE, skill);
+    }
+    auto* rating = new GtCombatRatingsEntry{};
+    rating->ratio = 2.0f;
+    sGtCombatRatingsStore.SetEntry(ratingIndex, rating);
+    auto* scalar = new GtOCTClassCombatRatingScalarEntry{};
+    scalar->ratio = 1.0f;
+    sGtOCTClassCombatRatingScalarStore.SetEntry(classIndex, scalar);
+    auto* player = CreateTestPlayer();
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+    player->SetLevel(80);
+    player->SetSkill(SKILL_DEFENSE, 0, 400, 400);
+    player->SetUInt32Value(static_cast<uint16>(PLAYER_FIELD_COMBAT_RATING_1) + CR_DEFENSE_SKILL, 280);
+    ASSERT_EQ(player->GetSkillValue(SKILL_DEFENSE), 400u);
+    ASSERT_EQ(player->GetDefenseSkillValue(), 540u);
+    auto observed = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+    EXPECT_EQ(observed.DefenseSkill, 540u);
+    player->SetUInt32Value(static_cast<uint16>(PLAYER_FIELD_COMBAT_RATING_1) + CR_DEFENSE_SKILL, 0);
+    observed = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+    EXPECT_EQ(observed.DefenseSkill, 400u);
+}
+
+TEST_F(PveReadinessRuntimeTest, WorldMaintenanceRetiresExpiredRequestsWhileAutonomousRunsAreDisabled)
+{
+    ReadinessRuntimeConfig config;
+    auto& store = PveReadinessStore::Instance();
+    auto* player = CreateTestPlayer();
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    auto actor = CapturePveActor(player, nullptr);
+    auto now = MonotonicNow();
+    ASSERT_GT(now, PveReadinessStore::RequestLifetime);
+    ASSERT_NE(store.Request(actor, {574, 1, {}, {}}, now - PveReadinessStore::RequestLifetime), 0u);
+    ASSERT_TRUE(store.HasRequests());
+    auto enabled = sPlayerbotAIConfig.AutonomousPveEnabled;
+    sPlayerbotAIConfig.AutonomousPveEnabled = false;
+    UpdateAutonomousPveRuns();
+    // An earlier world tick can have used the maintenance interval already.
+    if (store.HasRequests())
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(PveReadinessStore::SampleInterval + 1));
+        UpdateAutonomousPveRuns();
+    }
+    sPlayerbotAIConfig.AutonomousPveEnabled = enabled;
+    EXPECT_FALSE(store.HasRequests());
+    EXPECT_FALSE(store.MayObserve(actor.Guid, MonotonicNow()));
+}
+
+TEST_F(PveReadinessRuntimeTest, FormalSessionOriginControlsHumanAndBotReadinessIdentity)
+{
+    auto* player = CreateTestPlayer();
+    auto ai = CreateAi(player);
+    auto bot = CapturePveActor(player, ai.get());
+    ASSERT_TRUE(bot.IsValid());
+    EXPECT_FALSE(bot.Human);
+    EXPECT_EQ(bot.AiEpoch, ai->GetInstanceEpoch());
+    EXPECT_FALSE(CapturePveActor(player, nullptr).IsValid());
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    auto human = CapturePveActor(player, ai.get());
+    ASSERT_TRUE(human.IsValid());
+    EXPECT_TRUE(human.Human);
+    EXPECT_EQ(human.AiEpoch, 0u);
+    EXPECT_EQ(CapturePveActor(player, nullptr), human);
+    player->GetSession()->SetSessionOrigin(SessionOrigin::Unknown);
+    EXPECT_FALSE(CapturePveActor(player, ai.get()).IsValid());
+    EXPECT_FALSE(CapturePveActor(player, nullptr).IsValid());
+}
 
 TEST_F(PveReadinessRuntimeTest, NonCombatAndDeadAssistsCannotPublishACombatTankRole)
 {
@@ -370,6 +466,7 @@ TEST_F(PveReadinessRuntimeTest, RequestedNativePublicationUsesRegisteredAiAndRes
 {
     ReadinessRuntimeConfig config;
     auto* player = CreateTestPlayer(920033);
+    player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
     AiObjectContext::BuildAllSharedContexts();
     ObjectAccessor::AddObject<Player>(player);
     sPlayerbotsMgr.AddPlayerbotData(player, true);
@@ -457,6 +554,7 @@ TEST_F(PveReadinessRuntimeTest, NativeLearnAndBeforeLogoutHooksRevokeAuthorityWi
     ScopedPlayerbotSpellObserver observers;
     ASSERT_TRUE(observers.IsRegistered());
     auto* player = CreateTestPlayer(920038);
+    player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
     AiObjectContext::BuildAllSharedContexts();
     ObjectAccessor::AddObject<Player>(player);
     sPlayerbotsMgr.AddPlayerbotData(player, true);
@@ -482,6 +580,7 @@ TEST_F(PveReadinessRuntimeTest, NativeCombatAndResurrectionHooksRevokeReadinessW
     ScopedPlayerbotSpellObserver observers;
     ASSERT_TRUE(observers.IsRegistered());
     auto* player = CreateTestPlayer(920039);
+    player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
     ObjectAccessor::AddObject<Player>(player);
     AiObjectContext::BuildAllSharedContexts();
     sPlayerbotsMgr.AddPlayerbotData(player, true);
@@ -514,6 +613,7 @@ TEST_F(PveReadinessRuntimeTest, NativeDeathHookRevokesThePublishedReadinessSourc
     ScopedPlayerbotSpellObserver observers(true);
     ASSERT_TRUE(observers.IsRegistered());
     auto* player = CreateTestPlayer(920040);
+    player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
     ObjectAccessor::AddObject<Player>(player);
     AiObjectContext::BuildAllSharedContexts();
     sPlayerbotsMgr.AddPlayerbotData(player, true);
@@ -533,6 +633,7 @@ TEST_F(PveReadinessRuntimeTest, MapPublicationInvalidatesChangedVitalsBeforeTheO
 {
     ReadinessRuntimeConfig config;
     auto* player = CreateTestPlayer(920041);
+    player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
     ObjectAccessor::AddObject<Player>(player);
     AiObjectContext::BuildAllSharedContexts();
     sPlayerbotsMgr.AddPlayerbotData(player, true);

@@ -57,7 +57,9 @@
 void AddSC_instance_icecrown_citadel();
 void AddSC_shaman_spell_scripts();
 void AddSC_druid_spell_scripts();
+void AddSC_warrior_spell_scripts();
 void AddPlayerbotsPveCastObserverScripts();
+void AddPlayerbotsPveHealObserverScript();
 void AddPlayerbotsPveUnitObserverScript();
 
 using namespace PlayerbotPve;
@@ -272,7 +274,17 @@ public:
         TestMap::EnsureDBC();
         ScriptRegistry<DatabaseScript>::InitEnabledHooksIfNeeded(DATABASEHOOK_END);
         std::vector<std::uint32_t> ids(InfestVariants.begin(), InfestVariants.end());
-        ids.insert(ids.end(), {53527, 53530, 64205, 70940, 16190, 16191, 39610, 39609, 55441, 29166});
+        ids.insert(ids.end(), {53527, 53530, 64205, 70940, 16190, 16191, 39610, 39609, 55441, 29166, 12975, 12976});
+        std::set<std::uint32_t> catalogSpells(ids.begin(), ids.end());
+        for (auto const& definition : SupportAbilityDefinitions)
+        {
+            for (auto spells : {definition.SpellIds, definition.AuraIds, definition.LearnSpellIds,
+                                definition.ProcAuraIds, definition.PulseSpellIds})
+                catalogSpells.insert(spells.begin(), spells.end());
+            if (definition.RequiredTalent)
+                catalogSpells.insert(definition.RequiredTalent);
+        }
+        ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
         {
             ASSERT_FALSE(sSpellMgr->GetSpellInfo(id));
@@ -302,9 +314,11 @@ public:
         AddSC_instance_icecrown_citadel();
         ScriptRegistry<InstanceMapScript>::AddALScripts();
         ASSERT_TRUE(ScriptRegistry<InstanceMapScript>::GetScriptById(sObjectMgr->GetScriptId(names.back())));
+        names.push_back("playerbots_support_aura_observer");
         names.push_back("spell_dru_innervate");
         names.push_back("spell_sha_mana_tide");
         names.push_back("spell_sha_mana_tide_totem");
+        names.push_back("spell_warr_last_stand");
         ASSERT_TRUE(std::is_sorted(names.begin(), names.end()));
         ASSERT_NE(sObjectMgr->GetScriptId("spell_dru_innervate"), 0u);
         ASSERT_NE(sObjectMgr->GetScriptId("spell_sha_mana_tide"), 0u);
@@ -312,6 +326,8 @@ public:
         sObjectMgr->LoadSpellScriptNames();
         AddSC_shaman_spell_scripts();
         AddSC_druid_spell_scripts();
+        AddSC_warrior_spell_scripts();
+        AddPlayerbotsPveHealObserverScript();
         ScriptRegistry<SpellScriptLoader>::AddALScripts();
         sObjectMgr->ValidateSpellScripts();
         std::make_unique<NativeEncounterCastHook>().release();
@@ -1179,6 +1195,75 @@ TEST_F(PveNativeEncounterDatabaseTest, AutomaticInnervateTargetsTheAssignedHuman
     ASSERT_TRUE(task);
     EXPECT_EQ(task->Outcome, TaskOutcome::Success);
     EXPECT_EQ(ledger->Snapshot().size(), 1u);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, AllSupportCatalogEffectsResolveThroughCorrectedNativeSpellInfo)
+{
+    for (auto const& definition : SupportAbilityDefinitions)
+    {
+        for (auto spells : {definition.SpellIds, definition.LearnSpellIds, definition.PulseSpellIds})
+            for (auto id : spells)
+                EXPECT_NE(sSpellMgr->GetSpellInfo(id), nullptr) << definition.Code << ' ' << id;
+        for (auto auras : {definition.AuraIds, definition.ProcAuraIds})
+            for (auto id : auras)
+            {
+                auto const* info = sSpellMgr->GetSpellInfo(id);
+                ASSERT_NE(info, nullptr) << definition.Code << ' ' << id;
+                auto const& effects = info->GetEffects();
+                EXPECT_TRUE(
+                    std::any_of(effects.begin(), effects.end(), [](auto const& effect) { return effect.IsAura(); }))
+                    << definition.Code << ' ' << id;
+            }
+        if (definition.RequiredTalent)
+            EXPECT_NE(sSpellMgr->GetSpellInfo(definition.RequiredTalent), nullptr) << definition.Code;
+    }
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, AssignedLastStandObservesTheNativeTriggeredHealthAura)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+    for (auto const& ai : _supportAis)
+        ai->GetBot()->removeSpell(16190, SPEC_MASK_ALL, false);
+    auto& ai = *_supportAis.front();
+    auto* caster = ai.GetBot();
+    caster->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+    caster->SetCanModifyStats(true);
+    caster->SetCreateHealth(100000);
+    caster->UpdateMaxHealth();
+    caster->SetHealth(caster->GetMaxHealth());
+    ASSERT_TRUE(caster->addSpell(12975, SPEC_MASK_ALL, true));
+    ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    auto ledger = ai.GetSupportState().Reservations();
+    ASSERT_TRUE(ledger);
+    auto now = MonotonicNow();
+    SupportRequest request{
+        AbilityFamily::LastStand, caster->GetGUID().GetRawValue(), {}, {now, now + 1000}, {now, now + 25000}, {}};
+    auto assigned = GroupSupportMgr::Instance().Schedule(ai, request);
+    ASSERT_TRUE(assigned.Decision.Allowed);
+    auto due = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(due);
+    ASSERT_EQ(due->Token, assigned.Token);
+    auto maximum = caster->GetMaxHealth();
+    auto health = caster->GetHealth();
+    auto expected = CalculatePct(maximum, sSpellMgr->GetSpellInfo(12975)->GetEffect(EFFECT_0).CalcValue(caster));
+    {
+        SupportExecutionScope scope(ai.GetSupportState(), due);
+        AssignedSupportCastAction cast(&ai);
+        ASSERT_TRUE(cast.Execute(Event{}));
+    }
+    auto* aura = caster->GetAura(12976, caster->GetGUID());
+    ASSERT_TRUE(aura);
+    ASSERT_TRUE(aura->GetEffect(EFFECT_0));
+    EXPECT_EQ(aura->GetEffect(EFFECT_0)->GetAmount(), expected);
+    EXPECT_EQ(caster->GetMaxHealth(), maximum + expected);
+    EXPECT_EQ(caster->GetHealth(), health + expected);
+    EXPECT_FALSE(caster->HasAura(12975));
+    EXPECT_GT(caster->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(12975)), 0u);
+    auto const* task = ledger->FindObservation(assigned.Token);
+    ASSERT_TRUE(task);
+    EXPECT_EQ(task->Outcome, TaskOutcome::Success);
+    EXPECT_NE(task->CastIncarnation, 0u);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUnboundCohortHasOneFreshDestinationWithoutEntryAuthority)

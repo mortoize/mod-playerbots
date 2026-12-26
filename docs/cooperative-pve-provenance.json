@@ -5,6 +5,130 @@
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/game/Server/WorldSession.h",
+        "src/server/game/Server/WorldSession.cpp"
+      ],
+      "symbols": [
+        "WorldSession::GetSessionOrigin",
+        "WorldSession::IsHeadless",
+        "WorldSession::WorldSession"
+      ],
+      "kind": "Formal session provenance for readiness actors; independent module identity correction",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "behavior": "Readiness follows HumanClient/Headless provenance rather than the immutable socket-construction flag. Human actors carry no AI epoch even when AI remains attached; headless actors require an AI epoch; Unknown cannot become an assigned actor.",
+      "validation_limits": "Native462, selected340 sanitizer and functional24 pass. Explicit origin transitions and AI-free human snapshots are covered. This does not grant human ready-response or automatic-control authority."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "symbols": [
+        "Spell::AddUnitTarget",
+        "Spell::DoAllEffectOnTarget"
+      ],
+      "kind": "Native implicit target insertion/merge and application contract; independent module encounter guard",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/EncounterTargetPolicy.cpp",
+        "tests/PlayerbotEncounterTargetTest.cpp"
+      ],
+      "behavior": "The native aura-scaling hook runs for every unit target insertion and merge. The HoR chase exclusion clears that target effect mask and marks application excluded before BeforeHit/native effects. Ordinary adds, unrelated maps and actors without bot ownership retain native application. Native non-unit sources resolve their original unit.",
+      "validation_limits": "Four actual native target insertion/merge/application cases pass in native462 and selected340 sanitizers. This does not claim full area enumeration, traps, custom AI, HoR waves or gameplay acceptance."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Player/Player.cpp"
+      ],
+      "symbols": [
+        "Unit::GetDefenseSkillValue",
+        "Player::GetRatingBonusValue",
+        "Player::GetRatingMultiplier"
+      ],
+      "kind": "Effective native defense observation; independent module readiness correction",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "behavior": "Observe the actual native PvE defense skill, including equipped rating conversion, instead of only the base skill. The regression pins isolated GT coefficient rows and checks rating removal.",
+      "validation_limits": "Native462 and selected340 sanitizer fixtures pass. The native defense SkillLine and GT coefficients are isolated fixture inputs. This establishes no generic defense threshold, encounter survival budget or role/gear acceptance."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/scripts/Spells/spell_warrior.cpp"
+      ],
+      "symbols": [
+        "spell_warr_last_stand::HandleDummy"
+      ],
+      "kind": "Native LastStand effect identity correction; no ported implementation",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "data/pve/abilities.json",
+        "src/Mgr/Support/SupportAbilityCatalog.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Root12975 is a dummy, not an aura. The original core script calculates the native health increase and applies12976. The module observes the actual triggered health aura.",
+      "validation_limits": "Actual LastStand root, triggered12976, real health increase and task success pass in fullfunctional24. All53 effect identities pass after native corrections. Native462 and selected340 sanitizer runs cover the current module source, not all53 gameplay behaviors."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/SpellScript.cpp",
+        "src/server/scripts/Spells/spell_druid.cpp"
+      ],
+      "symbols": [
+        "Spell::CallScriptAfterHitHandlers",
+        "SpellScript::GetHitAura",
+        "spell_dru_innervate"
+      ],
+      "kind": "Native exact aura-hit witness and final target-overlap check; independent module implementation",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/SupportEffectObserver.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "data/sql/world/updates/2026_12_26_00_pve_aura_observer.sql"
+      ],
+      "behavior": "Innervate29166 receipt requires the actual parent spell and hit aura in the admitting map incarnation. Unproven apply/reapply cannot commit or extend a task. Native final admission rechecks coverage from another source. Original spell_dru_innervate binding and native mana behavior remain intact.",
+      "validation_limits": "Native455, selected333 sanitizer, actual DBC functional22 and repository46 sanitizer fixtures passed. A preexisting-aura effect attribution case explicitly bypasses the separately tested native overlap admission. New LastStand native regression is subsequent work. No boss-clear or full-core sanitizer claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "symbols": [
+        "Spell::Spell",
+        "Spell::prepare",
+        "Spell::CheckCast"
+      ],
+      "kind": "Native preparation ordering; independent module admission fix",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/SupportEffectObserver.cpp",
+        "tests/PlayerbotSupportHealEffectTest.cpp"
+      ],
+      "behavior": "Read-only cast-time preview checks preparation capacity before native cast time is initialized. No native power, cooldown or modifier charge is changed.",
+      "validation_limits": "Paired native452 and selected330 ASan/UBSan/LeakSanitizer pass. The stress case delays the native begin observation and refreshes the unchanged roster. No gameplay or full-core sanitizer claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/game/Spells/Spell.cpp",
         "src/server/game/Server/WorldSession.h"
       ],

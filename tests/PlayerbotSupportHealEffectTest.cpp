@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <chrono>
 #include <memory>
+#include <string>
 #include <thread>
+#include <vector>
 
 #include "AiObjectContext.h"
 #include "BotActivityRuntime.h"
@@ -22,6 +24,7 @@
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
+#include "SpellAuras.h"
 #include "SpellHistory.h"
 #include "SpellInfoTestHelper.h"
 #include "SpellMgr.h"
@@ -68,6 +71,40 @@ public:
         auto update = &ChannelEffectUnitAccess::_UpdateSpells;
         (unit.*update)(diff);
     }
+};
+
+class ScopedPlayerbotBeginDeferral
+{
+public:
+    ScopedPlayerbotBeginDeferral()
+    {
+        auto& hooks = ScriptRegistry<PlayerScript>::EnabledHooks[PLAYERHOOK_ON_SPELL_CAST];
+        auto found = std::find_if(hooks.begin(), hooks.end(), [](PlayerScript* script)
+                                  { return script->GetName() == "PlayerbotPvePlayerObserver"; });
+        if (found != hooks.end())
+        {
+            _script = *found;
+            _position = static_cast<std::size_t>(found - hooks.begin());
+            hooks.erase(found);
+        }
+    }
+
+    ~ScopedPlayerbotBeginDeferral()
+    {
+        if (_script)
+        {
+            auto& hooks = ScriptRegistry<PlayerScript>::EnabledHooks[PLAYERHOOK_ON_SPELL_CAST];
+            hooks.insert(hooks.begin() + std::min(_position, hooks.size()), _script);
+        }
+    }
+
+    bool IsDeferred() const { return _script != nullptr; }
+    ScopedPlayerbotBeginDeferral(ScopedPlayerbotBeginDeferral const&) = delete;
+    ScopedPlayerbotBeginDeferral& operator=(ScopedPlayerbotBeginDeferral const&) = delete;
+
+private:
+    PlayerScript* _script = nullptr;
+    std::size_t _position = 0;
 };
 
 class ChannelEffectHook : public AllSpellScript
@@ -244,12 +281,12 @@ protected:
         }
     }
 
-    SpellScriptLoader const* Loader()
+    SpellScriptLoader const* Loader(char const* name = "playerbots_support_heal_observer")
     {
-        auto find = []() -> SpellScriptLoader const*
+        auto find = [name]() -> SpellScriptLoader const*
         {
             for (auto const& entry : ScriptRegistry<SpellScriptLoader>::ALScripts)
-                if (entry.first->GetName() == "playerbots_support_heal_observer")
+                if (entry.first->GetName() == name)
                     return entry.first;
             return nullptr;
         };
@@ -309,6 +346,11 @@ protected:
                 task.Claims.push_back({{task.Token.Actor.Guid, ResourceKind::Channel, 2, 0},
                                        {task.CastWindow.Begin, task.CastWindow.End + budget->GlobalCooldown}});
         }
+        if (family == AbilityFamily::Innervate)
+            task.Claims.push_back(
+                {{0, ResourceKind::TargetAura, spellId, task.TargetGuid},
+                 {now, task.CastWindow.End + static_cast<PlayerbotPve::Milliseconds>(
+                                                 sSpellMgr->GetSpellInfo(spellId)->GetMaxDuration())}});
         ASSERT_TRUE(_ledger->Reserve(task, now).Allowed);
         _token = task.Token;
         auto intent = std::make_shared<ExecutionIntent>();
@@ -320,9 +362,10 @@ protected:
         auto* spell = new Spell(_bot, sSpellMgr->GetSpellInfo(spellId), TRIGGERED_NONE);
         // Load native DB bindings first, then attach this fixture's module binding without SQL.
         spell->LoadScripts();
-        if (spellId == HealSpell)
+        if (spellId == HealSpell || spellId == 29166)
         {
-            auto* loader = Loader();
+            auto* loader =
+                Loader(spellId == HealSpell ? "playerbots_support_heal_observer" : "playerbots_support_aura_observer");
             ASSERT_TRUE(loader);
             std::unique_ptr<SpellScript> script(loader->GetSpellScript());
             ASSERT_TRUE(script);
@@ -412,8 +455,62 @@ protected:
 
     void TearDown() override
     {
+        for (auto const& ai : _capacityActors)
+        {
+            Player* actor = ai->GetBot();
+            actor->InterruptNonMeleeSpells(true);
+            actor->m_Events.KillAllEvents(true);
+            actor->GetMapRef().unlink();
+            ObjectAccessor::RemoveObject(actor);
+        }
+        _capacityActors.clear();
         PlayerbotSupportHealEffectTest::TearDown();
         _nativeObserver.reset();
+    }
+
+    void FillNativePreparations()
+    {
+        // Delay begin observations to isolate the native preparation registry.
+        ScopedPlayerbotBeginDeferral deferred;
+        ASSERT_TRUE(deferred.IsDeferred());
+        _preparedTiming.CastTime = 1000;
+        auto* info = const_cast<SpellInfo*>(sSpellMgr->GetSpellInfo(HealSpell));
+        info->CastTimeEntry = &_preparedTiming;
+        for (uint32 index = 0; index < PreparationCapacity; ++index)
+        {
+            Player* actor = CreateTestPlayer(930000 + index, "Cap" + std::to_string(index));
+            actor->SetUInt32Value(UNIT_FIELD_DISPLAYID, Display);
+            actor->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, Display);
+            actor->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+            actor->SetLevel(80);
+            actor->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+            actor->SetMaxHealth(1000);
+            actor->SetHealth(100);
+            actor->SetMaxPower(POWER_MANA, 100);
+            actor->SetPower(POWER_MANA, 100);
+            ObjectAccessor::AddObject(actor);
+            actor->GetMapRef().link(GetTestMap(), actor);
+            sPlayerbotsMgr.AddPlayerbotData(actor, true);
+            PlayerbotAI* ai = sPlayerbotsMgr.GetLifecycleAI(actor);
+            ASSERT_TRUE(ai);
+            _capacityActors.emplace_back(ai);
+            SupportExecutionPolicy::Refresh(*ai);
+            auto intent = std::make_shared<ExecutionIntent>();
+            intent->Origin = ExecutionOrigin::Automatic;
+            intent->Actor = ai->GetSupportState().Identity();
+            intent->ActorControlEpoch = ai->GetSupportState().ControlEpoch();
+            SupportExecutionScope scope(ai->GetSupportState(), intent);
+            ASSERT_EQ(actor->CastSpell(actor, HealSpell, false), SPELL_CAST_OK) << index;
+            ASSERT_NE(actor->GetCurrentSpell(CURRENT_GENERIC_SPELL), nullptr) << index;
+            ASSERT_GT(actor->GetCurrentSpell(CURRENT_GENERIC_SPELL)->GetCastTime(), 0) << index;
+        }
+        GroupRosterSnapshot roster;
+        roster.GroupGuid = _group->GetGUID().GetRawValue();
+        roster.LeaderGuid = _bot->GetGUID().GetRawValue();
+        roster.LeaderSessionEpoch = _bot->GetSession()->GetSessionEpoch();
+        roster.Members = {{roster.LeaderGuid, roster.LeaderSessionEpoch, 0, 0, RosterMemberKind::Bot}};
+        ASSERT_TRUE(
+            GroupRosterStore::Instance().Publish(roster, _ledger->Context().WorldRosterRevision, MonotonicNow()));
     }
 
     void ReserveNativeHeal()
@@ -453,6 +550,8 @@ protected:
     std::unique_ptr<ScopedPlayerbotSpellObserver> _nativeObserver;
     std::shared_ptr<ExecutionIntent> _nativeIntent;
     SpellCastTimesEntry _preparedTiming{};
+    std::vector<std::unique_ptr<PlayerbotAI>> _capacityActors;
+    static constexpr uint32 PreparationCapacity = 4096;
 };
 
 TEST_F(PlayerbotNativeSupportGuardTest, AssignedHealUsesTheRegisteredPreparationCastAndEffectHooks)
@@ -522,6 +621,36 @@ TEST_F(PlayerbotNativeSupportGuardTest, APreparedAssignmentCannotBecomeAHumanCas
     EXPECT_EQ(_ledger->FindObservation(_token)->CastIncarnation, 0u);
 }
 
+TEST_F(PlayerbotNativeSupportGuardTest, PreparedRegistryCapacityRejectsAssignedStartAndRecoversAfterCancellation)
+{
+    ASSERT_NO_FATAL_FAILURE(FillNativePreparations());
+    ASSERT_NO_FATAL_FAILURE(ReserveNativeHeal());
+    {
+        SupportExecutionScope scope(_ai->GetSupportState(), _nativeIntent);
+        EXPECT_EQ(_bot->CastSpell(_bot, HealSpell, false), SPELL_FAILED_NOT_READY);
+    }
+    EXPECT_EQ(_bot->GetCurrentSpell(CURRENT_GENERIC_SPELL), nullptr);
+    EXPECT_EQ(_bot->GetHealth(), 100u);
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 100u);
+    EXPECT_EQ(_bot->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(HealSpell)), 0u);
+    EXPECT_EQ(_ledger->FindObservation(_token)->PreparedIncarnation, 0u);
+    _bot->InterruptNonMeleeSpells(true);
+    _bot->m_Events.KillAllEvents(true);
+    _capacityActors.front()->GetBot()->InterruptNonMeleeSpells(true);
+    _capacityActors.front()->GetBot()->m_Events.KillAllEvents(true);
+    {
+        SupportExecutionScope scope(_ai->GetSupportState(), _nativeIntent);
+        ASSERT_EQ(_bot->CastSpell(_bot, HealSpell, false), SPELL_CAST_OK);
+    }
+    EXPECT_NE(_ledger->FindObservation(_token)->PreparedIncarnation, 0u);
+    _bot->m_Events.Update(1100);
+    ChannelEffectUnitAccess::UpdateSpells(*_bot, 1100);
+    EXPECT_EQ(_bot->GetHealth(), 1000u);
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 90u);
+    EXPECT_GT(_bot->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(HealSpell)), 0u);
+    EXPECT_NE(_ledger->FindObservation(_token)->CastIncarnation, 0u);
+}
+
 TEST_F(PlayerbotNativeSupportGuardTest, FinalAssignedAdmissionRequiresAnExactRegisteredNativeSource)
 {
     ASSERT_NO_FATAL_FAILURE(ReserveNativeHeal());
@@ -535,6 +664,108 @@ TEST_F(PlayerbotNativeSupportGuardTest, FinalAssignedAdmissionRequiresAnExactReg
     EXPECT_FALSE(unregistered.CheckCast(_bot, spell.get(), false));
     EXPECT_EQ(_bot->GetPower(POWER_MANA), 100u);
     EXPECT_EQ(_ledger->FindObservation(_token)->CastIncarnation, 0u);
+}
+
+class PlayerbotNativeSupportAuraTest : public PlayerbotSupportHealEffectTest
+{
+protected:
+    void SetUp() override
+    {
+        PlayerbotSupportHealEffectTest::SetUp();
+        _nativeObserver = std::make_unique<ScopedPlayerbotSpellObserver>(true);
+        ASSERT_TRUE(_nativeObserver->IsRegistered());
+        ASSERT_FALSE(sSpellMgr->GetSpellInfo(Innervate));
+        auto* info = SpellInfoBuilder()
+                         .WithId(Innervate)
+                         .WithEffect(0, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_DUMMY)
+                         .WithEffectImplicitTargets(0, TARGET_UNIT_TARGET_ALLY)
+                         .Build();
+        _duration.Duration[0] = _duration.Duration[2] = 5000;
+        info->DurationEntry = &_duration;
+        info->ExplicitTargetMask = TARGET_FLAG_UNIT_ALLY;
+        info->RangeEntry = &_range;
+        info->ManaCost = 10;
+        info->RecoveryTime = 30000;
+        sSpellMgr->SetSpellInfoForTest(Innervate, info);
+        _auraRegistered = true;
+        ASSERT_TRUE(_bot->addSpell(Innervate, SPEC_MASK_ALL, true));
+    }
+
+    void TearDown() override
+    {
+        if (_bot)
+        {
+            _bot->InterruptNonMeleeSpells(true);
+            _bot->m_Events.KillAllEvents(true);
+            _bot->RemoveAurasDueToSpell(Innervate);
+        }
+        _nativeObserver.reset();
+        if (_auraRegistered)
+            sSpellMgr->SetSpellInfoForTest(Innervate, nullptr);
+        PlayerbotSupportHealEffectTest::TearDown();
+    }
+
+    void CastInnervate(bool nativeObservation = true)
+    {
+        CastAssignedSupport(AbilityFamily::Innervate, Innervate, EVIDENCE_AURA, false, nullptr, 0, 0, 0,
+                            nativeObservation);
+    }
+
+    static constexpr uint32 Innervate = 29166;
+    SpellDurationEntry _duration{};
+    SpellCastTimesEntry _timing{};
+    bool _auraRegistered = false;
+    std::unique_ptr<ScopedPlayerbotSpellObserver> _nativeObserver;
+};
+
+TEST_F(PlayerbotNativeSupportAuraTest, NativeAfterHitAcknowledgesTheExactAssignedAura)
+{
+    CastInnervate();
+    ASSERT_TRUE(_bot->HasAura(Innervate, _bot->GetGUID()));
+    auto const* task = _ledger->FindObservation(_token);
+    ASSERT_TRUE(task);
+    EXPECT_EQ(task->Outcome, TaskOutcome::Success);
+    EXPECT_NE(task->CastIncarnation, 0u);
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 90u);
+    EXPECT_GT(_bot->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(Innervate)), 0u);
+}
+
+TEST_F(PlayerbotNativeSupportAuraTest, AnExecutedRootCannotBorrowAPreexistingAura)
+{
+    // Isolate effect attribution from admission: a live cast is correctly refused by the overlap guard.
+    _nativeObserver.reset();
+    ASSERT_TRUE(_bot->AddAura(Innervate, _bot));
+    auto* info = const_cast<SpellInfo*>(sSpellMgr->GetSpellInfo(Innervate));
+    info->Effects[0].Effect = SPELL_EFFECT_DUMMY;
+    CastInnervate(false);
+    auto const* task = _ledger->FindObservation(_token);
+    ASSERT_TRUE(task);
+    EXPECT_NE(task->CastIncarnation, 0u);
+    EXPECT_EQ(task->ObservedEvidence & EVIDENCE_AURA, 0u);
+    EXPECT_NE(task->Outcome, TaskOutcome::Success);
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 90u);
+}
+
+TEST_F(PlayerbotNativeSupportAuraTest, AnUnrelatedApplyDuringPreparationCannotCommitTheAssignment)
+{
+    _timing.CastTime = 1000;
+    const_cast<SpellInfo*>(sSpellMgr->GetSpellInfo(Innervate))->CastTimeEntry = &_timing;
+    CastInnervate();
+    ASSERT_NE(_bot->GetCurrentSpell(CURRENT_GENERIC_SPELL), nullptr);
+    ASSERT_TRUE(_bot->AddAura(Innervate, _bot));
+    auto const* task = _ledger->FindObservation(_token);
+    ASSERT_TRUE(task);
+    EXPECT_EQ(task->CastIncarnation, 0u);
+    EXPECT_EQ(task->ObservedEvidence & EVIDENCE_AURA, 0u);
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 100u);
+    _bot->m_Events.Update(1100);
+    task = _ledger->FindObservation(_token);
+    ASSERT_TRUE(task);
+    EXPECT_EQ(task->CastIncarnation, 0u);
+    EXPECT_EQ(task->ObservedEvidence & EVIDENCE_AURA, 0u);
+    EXPECT_NE(task->Outcome, TaskOutcome::Success);
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 100u);
+    EXPECT_EQ(_bot->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(Innervate)), 0u);
 }
 
 class PlayerbotSupportManaEffectTest : public PlayerbotSupportHealEffectTest

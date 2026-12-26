@@ -34,6 +34,24 @@ using namespace PlayerbotPve;
 
 namespace
 {
+class EncounterNativeTargetAccess : public Spell
+{
+public:
+    static void Add(Spell& spell, Unit* target)
+    {
+        auto add = &EncounterNativeTargetAccess::AddUnitTarget;
+        (spell.*add)(target, 1, false, true);
+    }
+
+    static void Apply(Spell& spell)
+    {
+        auto targets = &EncounterNativeTargetAccess::m_UniqueTargetInfo;
+        auto apply = static_cast<void (Spell::*)(TargetInfo*)>(&EncounterNativeTargetAccess::DoAllEffectOnTarget);
+        for (auto& target : spell.*targets)
+            (spell.*apply)(&target);
+    }
+};
+
 class TargetPolicyPet : public Pet
 {
 public:
@@ -155,6 +173,9 @@ protected:
         for (auto* creature : {_lichKing, _add})
             if (creature)
                 GetTestMap()->GetObjectsStore().Remove<Creature>(creature->GetGUID());
+        for (auto* creature : {_lichKing, _add})
+            if (creature)
+                creature->RemoveAurasDueToSpell(Ability);
         if (_spellRegistered)
             sSpellMgr->SetSpellInfoForTest(Ability, nullptr);
         sPlayerbotAIConfig.Enabled = _enabled;
@@ -164,6 +185,34 @@ protected:
             sCreatureDisplayInfoStore.SetEntry(Display, nullptr);
             sCreatureModelDataStore.SetEntry(Display, nullptr);
         }
+    }
+
+    void CheckImplicitAuraTargets(Unit* caster, bool protectedBoss)
+    {
+        auto* info = SpellInfoBuilder()
+                         .WithId(Ability)
+                         .WithEffect(0, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_DUMMY)
+                         .WithEffectImplicitTargets(0, TARGET_UNIT_TARGET_ANY)
+                         .Build();
+        _duration.Duration[0] = _duration.Duration[2] = 5000;
+        info->DurationEntry = &_duration;
+        info->RangeEntry = &_range;
+        sSpellMgr->SetSpellInfoForTest(Ability, info);
+        Spell spell(caster, info, TRIGGERED_NONE);
+        // Exercise the actual target insertion/merge and application used by native area selection.
+        EncounterNativeTargetAccess::Add(spell, _lichKing);
+        EncounterNativeTargetAccess::Add(spell, _add);
+        EncounterNativeTargetAccess::Add(spell, _lichKing);
+        auto const* targets = spell.GetUniqueTargetInfo();
+        ASSERT_EQ(targets->size(), 2u);
+        auto boss = std::find_if(targets->begin(), targets->end(),
+                                 [&](auto const& target) { return target.targetGUID == _lichKing->GetGUID(); });
+        ASSERT_NE(boss, targets->end());
+        EXPECT_EQ(boss->effectMask == 0, protectedBoss);
+        EXPECT_EQ(bool(boss->processed), protectedBoss);
+        EncounterNativeTargetAccess::Apply(spell);
+        EXPECT_EQ(_lichKing->HasAura(Ability, caster->GetGUID()), !protectedBoss);
+        EXPECT_TRUE(_add->HasAura(Ability, caster->GetGUID()));
     }
 
     static constexpr uint32 Ability = 930005;
@@ -182,6 +231,7 @@ protected:
     bool _spellRegistered = false;
     bool _displayRegistered = false;
     SpellRangeEntry _range{};
+    SpellDurationEntry _duration{};
 };
 
 class PlayerbotNativeCastGuardTest : public PlayerbotEncounterTargetTest
@@ -351,6 +401,34 @@ TEST_F(PlayerbotEncounterTargetTest, TheNormalBotPetAttackActionRefusesTheProtec
     EXPECT_FALSE(attack.Execute(Event()));
     EXPECT_EQ(_pet->GetVictim(), nullptr);
     EXPECT_FALSE(_pet->GetCharmInfo()->IsCommandAttack());
+}
+
+TEST_F(PlayerbotEncounterTargetTest, NativeImplicitTargetsExcludeTheChaseBossAndKeepWallAdds)
+{
+    CheckImplicitAuraTargets(_bot, true);
+}
+
+TEST_F(PlayerbotEncounterTargetTest, NativeImplicitPetTargetsKeepTheBotOwnersProtection)
+{
+    CheckImplicitAuraTargets(_pet.get(), true);
+}
+
+TEST_F(PlayerbotEncounterTargetTest, HumanImplicitTargetsRetainTheirNativeApplication)
+{
+    auto* human = CreateTestPlayer(930006, "ImplicitHuman");
+    ObjectAccessor::AddObject<Player>(human);
+    SetDisplay(human);
+    CheckImplicitAuraTargets(human, false);
+}
+
+TEST_F(PlayerbotEncounterTargetTest, AnotherInstanceKeepsTheSameCreatureEntryInNativeImplicitTargets)
+{
+    const_cast<MapEntry*>(GetTestMap()->GetEntry())->MapID = 631;
+    _bot->RemoveFromWorld();
+    _bot->ResetMap();
+    _bot->SetMap(GetTestMap());
+    _bot->AddToWorld();
+    CheckImplicitAuraTargets(_bot, false);
 }
 
 TEST_F(PlayerbotEncounterTargetTest, ACustomPetAIIsPreserved)

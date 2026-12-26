@@ -45,7 +45,8 @@ class EncounterTargetSpellObserver : public AllSpellScript
 {
 public:
     EncounterTargetSpellObserver()
-        : AllSpellScript("PlayerbotEncounterTargetSpellObserver", {ALLSPELLHOOK_ON_SPELL_CHECK_CAST})
+        : AllSpellScript("PlayerbotEncounterTargetSpellObserver",
+                         {ALLSPELLHOOK_ON_SPELL_CHECK_CAST, ALLSPELLHOOK_ON_SCALE_AURA_UNIT_ADD})
     {
     }
 
@@ -55,11 +56,30 @@ public:
             result = SPELL_FAILED_BAD_TARGETS;
     }
 
+    void OnScaleAuraUnitAdd(Spell* spell, Unit* target, uint32, bool, bool, uint8, TargetInfo& info) override
+    {
+        if (IsBotEncounterProtectedTarget(SourceActor(spell), target))
+        {
+            // The core invokes this hook for every added/merged unit target, including AoE and children.
+            // Exclude application before native BeforeHit callbacks as well as native effects.
+            info.effectMask = 0;
+            info.processed = true;
+        }
+    }
+
 private:
+    static Unit const* SourceActor(Spell* spell)
+    {
+        if (!spell || !spell->GetCaster())
+            return nullptr;
+        if (auto* actor = spell->GetCaster()->ToUnit())
+            return actor;
+        return spell->GetOriginalCaster();
+    }
+
     static bool Blocked(Spell* spell)
     {
-        return spell && spell->GetCaster() &&
-               IsBotEncounterProtectedTarget(spell->GetCaster()->ToUnit(), spell->m_targets.GetUnitTarget());
+        return spell && IsBotEncounterProtectedTarget(SourceActor(spell), spell->m_targets.GetUnitTarget());
     }
 };
 

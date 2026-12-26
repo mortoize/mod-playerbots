@@ -38,6 +38,7 @@ struct Runtime
 std::unique_ptr<Runtime> State;
 bool ShuttingDown = false;
 std::uint64_t RetryAt = 0;
+Milliseconds NextReadinessPrune = 0;
 
 PveRunLimits Limits()
 {
@@ -168,6 +169,12 @@ std::optional<PveAdmissionProgress> InspectAutonomousPveRun(PveId const& run)
 void UpdateAutonomousPveRuns()
 {
     auto now = MonotonicNow();
+    auto& readiness = PveReadinessStore::Instance();
+    if (readiness.HasRequests() && now >= NextReadinessPrune)
+    {
+        readiness.Prune(now);
+        NextReadinessPrune = now + PveReadinessStore::SampleInterval;
+    }
     if (!Enabled() && State && State->Active)
     {
         State->Policy.Revoke();

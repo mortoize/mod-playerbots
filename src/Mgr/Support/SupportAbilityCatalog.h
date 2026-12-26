@@ -683,7 +683,7 @@ inline constexpr std::array<std::uint32_t, 1> LastStandSpellIds =
     {12975};
 
 inline constexpr std::array<std::uint32_t, 1> LastStandAuraIds =
-    {12975};
+    {12976};
 
 inline constexpr std::array<std::uint32_t, 1> LastStandLearnSpellIds =
     {12975};
@@ -1262,7 +1262,7 @@ inline constexpr std::uint32_t SupportResourceForAura(std::uint32_t spell)
         case 6940: return 6940;
         case 10060: return 10060;
         case 10278: return 10278;
-        case 12975: return 12975;
+        case 12976: return 12975;
         case 20707: return 47884;
         case 20762: return 47884;
         case 20763: return 47884;

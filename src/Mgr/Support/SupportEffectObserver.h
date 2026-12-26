@@ -49,6 +49,7 @@ public:
     void Healed(Player* caster, Spell* spell, Unit* recipient, std::int32_t effectiveHeal);
     void HealedPulse(HealPulseTicket const& ticket, Spell* spell, Unit* recipient, std::int32_t effectiveHeal);
     void Cancelled(Player* caster, Spell* spell);
+    void AuraHit(Player* caster, Spell* spell, Unit* recipient, Aura* aura);
     void AuraApplied(Unit* recipient, Aura* aura);
     void AuraRemoved(Unit* recipient, Aura* aura);
     void Resurrected(Player* player, float restorePercent, bool applySickness);

@@ -1024,13 +1024,22 @@
       "target_policy": "self",
       "source": "MRC.TankDefense",
       "aura_ids": [
-        12975
+        12976
       ],
       "learn_spell_ids": [
         12975
       ],
       "proc_aura_ids": [],
-      "pulse_spell_ids": []
+      "pulse_spell_ids": [],
+      "native_effect_evidence": {
+        "repository": "mortoize/azerothcore-wotlk",
+        "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+        "path": "src/server/scripts/Spells/spell_warrior.cpp",
+        "symbol": "spell_warr_last_stand::HandleDummy",
+        "root": 12975,
+        "triggered_health_aura": 12976,
+        "dbc_spell_sha256": "d5cce1a83550dcfa9eb2f0251dbb11fd24c272534b2b1a9b230924a44d817ab3"
+      }
     },
     {
       "family": "SELF_SB",
