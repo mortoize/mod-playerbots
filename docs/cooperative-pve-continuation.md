@@ -12,11 +12,20 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
-The current source passes 475 paired native cases and 353 selected ASan/UBSan/LeakSanitizer cases
-with 48 module/test units plus cleanup instrumented. The actual DBC/core-script fixture passes 43 cases,
-also rerun with 19 module/test units plus cleanup instrumented. The 46 repository/SQL cases still match
-all 93 unchanged SQL files. Current CPP hashes match all four executed snapshots. Paired core archives
-remain uninstrumented; no suppressions or skipped cases are used.
+The current source passes 475 paired native foundation cases and four additional actual native RDF queue
+cases. Those four RDF cases also pass with the LFG module/test units plus cleanup instrumented with
+ASan/UBSan/LeakSanitizer. Production and every pre-existing CPP file are unchanged since checkpoint
+0687279: the previous 353 selected sanitizer and 43/43 native/sanitizer ability cases are reused by exact
+hashes. The new RDF testfile is absent from those older global manifests; that scope difference is explicit
+in the validation JSON. All 93 SQL files retain the executed repository 46 proof. Core archives remain
+uninstrumented; no suppressions or skipped cases are used.
+
+Actual loaded DBC/native data discovers Wrath random normal and heroic categories. Exactly one category
+is selected. A real 1/1/3 group becomes queued only after its last role response; a missing healer is rejected.
+A single bot and an explicit human input queue separately. Public native loaders consume original World
+entrance/area-trigger rows, original native group hooks and a private native CharacterDB. Actor/class/role
+and permission inputs remain fixture inputs. This is separate from full gear/talent admission, durable
+autonomous organization, matchmaking/handoff, instance arrival, boss clears and performance acceptance.
 
 Native LFG answers now require their exact outgoing server proposal source, including session/AI,
 group roster, control and spatial epochs. A changed combat role, superseded proposal, repeated reply

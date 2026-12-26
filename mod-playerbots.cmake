@@ -42,6 +42,7 @@ set_property(GLOBAL APPEND PROPERTY ACORE_MODULE_TEST_SOURCES
   "${CMAKE_CURRENT_LIST_DIR}/tests/PveRunControllerTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/PveNativeRunBridgeTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/PveNativeGroupDatabaseTest.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/tests/PveNativeLfgDatabaseTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/PveNativeEncounterDatabaseTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/PveTransactionAttemptTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/PveRunRepositoryTest.cpp"

@@ -6,6 +6,38 @@
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
         "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/DungeonFinding/LFGScripts.cpp",
+        "src/server/game/Globals/ObjectMgr.cpp",
+        "src/server/game/Handlers/LFGHandler.cpp",
+        "src/test/server/game/DungeonFinding/LFGQueueJoinTest.cpp",
+        "data/sql/base/db_world/lfg_dungeon_template.sql",
+        "data/sql/base/db_world/areatrigger.sql",
+        "data/sql/base/db_world/areatrigger_teleport.sql"
+      ],
+      "symbols": [
+        "ObjectMgr::LoadAreaTriggers",
+        "ObjectMgr::LoadAreaTriggerTeleports",
+        "LFGMgr::LoadLFGDungeons",
+        "LFGMgr::JoinLfg",
+        "LFGMgr::BeginRoleCheck",
+        "LFGMgr::UpdateRoleCheck",
+        "LFGGroupScript::OnAddMember",
+        "WorldSession::HandleLfgJoinOpcode"
+      ],
+      "kind": "Native RDF rolecheck and queue contract; original entrance data and dedicated module fixture",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "tests/PveNativeLfgDatabaseTest.cpp",
+        "mod-playerbots.cmake"
+      ],
+      "behavior": "Metadata-discovered Wrath normal/heroic category, exactly one selected category,1/1/3 and queued only after final role answer; wrong composition rejected; individual bot and explicit human input queue separately",
+      "validation_limits": "Supplied actor/class/role/permission inputs, no complete native gear/talent admission, durable autonomous controller, matchmaking/full-cohort handoff, instance arrival, boss clear or performance acceptance; original entrance rows loaded rather than fabricated coordinates or weakened native checks. Session-only DF permission seed follows the pinned native LFGQueueJoinTest. Four actual native and four selected module/test sanitizer cases pass."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
         "src/server/game/Handlers/LFGHandler.cpp",
         "src/server/game/Server/WorldSession.cpp"
       ],
