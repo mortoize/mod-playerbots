@@ -1,0 +1,69 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#ifndef PLAYERBOTS_PVE_RUN_MAP_STORE_H
+#define PLAYERBOTS_PVE_RUN_MAP_STORE_H
+
+#include <map>
+#include <shared_mutex>
+
+#include "PveReadinessStore.h"
+#include "PveRunModel.h"
+
+namespace PlayerbotPve
+{
+struct PveRunMapMember
+{
+    Role Role = Role::Damage;
+    PveReadinessSnapshot Actor;
+};
+
+struct PveStagedRunFrame
+{
+    PveControlFence Control;
+    std::uint64_t DatabaseRevision = 0;
+    std::uint64_t Publication = 0;
+    std::uint64_t Group = 0;
+    std::uint32_t ProfileId = 0;
+    std::uint32_t ProfileVersion = 0;
+    std::uint32_t Instance = 0;
+    std::uint8_t Difficulty = 0;
+    Milliseconds PublishedAt = 0;
+    Milliseconds LeaseDeadline = 0;
+    PveAuthorityWitness RunAuthority;
+    PveAuthorityWitness Policy;
+    PveAuthorityWitness GroupAuthority;
+    std::vector<PveRunMapMember> Members;
+
+    // Factual ownership/readiness observation only. No move, spell, pull, ready or clear permission.
+    bool IsCurrent(Milliseconds now) const;
+};
+
+// World publishes committed-stage values after native reconciliation; map readers copy only values
+// and atomic witnesses. Never retain a Group/Player/Map pointer in this store. An entry does not
+// authorize an action; the map planner must separately establish its current native prerequisites.
+class PveRunMapStore
+{
+public:
+    static constexpr std::size_t MaximumFrames = 64;
+    static constexpr Milliseconds MaximumAge = 1500;
+    static PveRunMapStore& Instance();
+    bool Publish(PveStagedRunFrame frame, Milliseconds now);
+    std::optional<PveStagedRunFrame> Read(std::uint64_t group, std::uint32_t map, std::uint32_t instance,
+                                          Milliseconds now) const;
+    bool Remove(PveControlFence const& owner);
+    void Prune(Milliseconds now);
+    std::size_t Size() const;
+
+private:
+    mutable std::shared_mutex _mutex;
+    std::map<PveId, PveStagedRunFrame> _frames;
+    std::uint64_t _publication = 0;
+};
+std::shared_ptr<PveRunMapStore> const& SharedPveRunMapStore();
+}  // namespace PlayerbotPve
+
+#endif

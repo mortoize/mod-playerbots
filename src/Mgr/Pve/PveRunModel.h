@@ -133,6 +133,13 @@ public:
                now - _lastAck < MissedRenewLimit;
     }
 
+    std::uint64_t DispatchDeadline(PveControlFence const& fence, std::uint64_t now) const
+    {
+        if (!CanDispatch(fence, now) || _lastAck > std::numeric_limits<std::uint64_t>::max() - MissedRenewLimit)
+            return 0;
+        return std::min(_safeUntil, _lastAck + MissedRenewLimit);
+    }
+
     bool RenewDue(std::uint64_t now) const { return _lastAck && now >= _lastAck && now - _lastAck >= RenewInterval; }
     void Quarantine() { _quarantined = true; }
 

@@ -2,6 +2,26 @@
   "schema_version": 1,
   "entries": [
     {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "0034c8020246c26e53c419f443a26eaac3800e78",
+      "paths": [
+        "src/Mgr/Pve/PveReadinessStore.h",
+        "src/Mgr/Pve/PveRdfHandoff.cpp",
+        "src/Mgr/Pve/PveRunController.cpp"
+      ],
+      "kind": "Committed RDF world-to-map staged values",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunModel.h"
+      ],
+      "behavior": "Committed native RDF arrival publishes a bounded value-only world-to-map staged frame, retaining exact run/policy/group/logical-control witnesses, fresh selected-profile actor snapshots and the conservative acknowledged lease deadline. It grants no gameplay action permission.",
+      "reuse": "Original module implementation extends existing owned source, snapshot and lease designs. Values and atomic witnesses cross owner threads; no retained native pointers, new module, addon or core edit.",
+      "validation_limits": "All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. Native map-owned readiness/muster/action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class/gear handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. No clear or action authority is inferred from this factual handoff. Core archives remain uninstrumented; no sanitizer suppressions."
+    },
+    {
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [

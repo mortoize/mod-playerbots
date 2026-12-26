@@ -11,6 +11,7 @@
 #include "PveLfgCategory.h"
 #include "PveObjectiveProgress.h"
 #include "PveRunControllerFixture.h"
+#include "PveRunMapStore.h"
 #include "PveRunRuntime.h"
 #include "gtest/gtest.h"
 
@@ -18,6 +19,33 @@ using namespace PlayerbotPve;
 
 namespace
 {
+PveStagedRunFrame StagedMapFrame(PlayerbotPve::Milliseconds now = 1000)
+{
+    auto proposal = Testing::Proposal();
+    PveStagedRunFrame frame;
+    frame.Control = proposal.Reservation.Run.Control;
+    frame.DatabaseRevision = 45;
+    frame.Group = 333;
+    frame.ProfileId = 574;
+    frame.ProfileVersion = 1;
+    frame.Instance = 61;
+    frame.PublishedAt = now;
+    frame.LeaseDeadline = now + 35000;
+    frame.RunAuthority = frame.Policy = frame.GroupAuthority = std::make_shared<std::atomic<bool>>(true);
+    for (std::size_t index = 0; index < proposal.Actors.size(); ++index)
+    {
+        auto actor = proposal.Actors[index];
+        actor.Ticket.SampledAt = now;
+        actor.MapId = frame.ProfileId;
+        actor.InstanceId = frame.Instance;
+        actor.GroupGuid = frame.Group;
+        actor.PhaseMask = 1;
+        auto role = index == 0 ? Role::Tank : index == 1 ? Role::Healer : Role::Damage;
+        frame.Members.push_back({role, std::move(actor)});
+    }
+    return frame;
+}
+
 PveContentObservation ObjectiveObservation(std::uint32_t id)
 {
     auto* profile = FindPveContentProfile(id);
@@ -952,4 +980,124 @@ TEST(PveRunControllerTest, AdmissionNeedsEveryOriginalLogicalControlBeforeAnyNat
         EXPECT_EQ(repository.Pending(), 0u);
         EXPECT_EQ(controller.Runs(), 0u);
     }
+}
+
+TEST(PveRunControllerTest, StagedMapObservationsAreExactBoundedAndNeverAnActionPermit)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto observed = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Control, frame.Control);
+    EXPECT_EQ(observed->DatabaseRevision, 45u);
+    EXPECT_EQ(observed->Members.size(), 5u);
+    EXPECT_NE(observed->Publication, 0u);
+    EXPECT_FALSE(store.Read(frame.Group + 1, frame.ProfileId, frame.Instance, 1000));
+    EXPECT_FALSE(store.Read(frame.Group, frame.ProfileId + 1, frame.Instance, 1000));
+    EXPECT_FALSE(store.Read(frame.Group, frame.ProfileId, frame.Instance + 1, 1000));
+    EXPECT_FALSE(store.Read(frame.Group, frame.ProfileId, frame.Instance, 999));
+    EXPECT_FALSE(store.Read(frame.Group, frame.ProfileId, frame.Instance, 2501));
+    EXPECT_FALSE(store.Publish(*observed, 1000));  // Only the store allocates publication identities.
+    frame.PublishedAt = 1001;
+    ++frame.DatabaseRevision;
+    ASSERT_TRUE(store.Publish(frame, 1001));
+    auto next = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1001);
+    ASSERT_TRUE(next);
+    EXPECT_GT(next->Publication, observed->Publication);
+}
+
+TEST(PveRunControllerTest, StagedMapFramesLoseValidityImmediatelyWithAnyOriginalOwnerWitness)
+{
+    for (std::size_t changed = 0; changed < 5; ++changed)
+    {
+        PveRunMapStore store;
+        auto frame = StagedMapFrame();
+        auto source = std::make_shared<std::atomic<bool>>(true);
+        if (changed == 0)
+            frame.RunAuthority = source;
+        if (changed == 1)
+            frame.Policy = source;
+        if (changed == 2)
+            frame.GroupAuthority = source;
+        if (changed == 3)
+            frame.Members[0].Actor.Authority = source;
+        if (changed == 4)
+            frame.Members[0].Actor.ControlAuthority = source;
+        ASSERT_TRUE(store.Publish(frame, 1000));
+        source->store(false);
+        EXPECT_FALSE(store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000)) << changed;
+        store.Prune(1000);
+        EXPECT_EQ(store.Size(), 0u);
+    }
+}
+
+TEST(PveRunControllerTest, AStagedFrameCannotBeRetargetedOrRefreshAnotherSourceUnderTheSameFence)
+{
+    PveRunMapStore store;
+    auto original = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(original, 1000));
+    using Mutation = std::function<void(PveStagedRunFrame&)>;
+    std::vector<Mutation> changes{[](auto& f) { ++f.Control.AuthorityEpoch; },
+                                  [](auto& f) { --f.DatabaseRevision; },
+                                  [](auto& f) { f.RunAuthority = std::make_shared<std::atomic<bool>>(true); },
+                                  [](auto& f) { f.Policy = std::make_shared<std::atomic<bool>>(true); },
+                                  [](auto& f) { f.GroupAuthority = std::make_shared<std::atomic<bool>>(true); },
+                                  [](auto& f) { ++f.Members[0].Actor.Ticket.Actor.SessionEpoch; },
+                                  [](auto& f) { ++f.Members[0].Actor.Ticket.Actor.AiEpoch; },
+                                  [](auto& f) { ++f.Members[0].Actor.AiControlEpoch; },
+                                  [](auto& f)
+                                  { f.Members[0].Actor.ControlAuthority = std::make_shared<std::atomic<bool>>(true); }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        auto changed = original;
+        changes[index](changed);
+        EXPECT_FALSE(store.Publish(changed, 1000)) << index;
+    }
+    auto foreign = original.Control;
+    ++foreign.AuthorityEpoch;
+    EXPECT_FALSE(store.Remove(foreign));
+    EXPECT_EQ(store.Size(), 1u);
+    EXPECT_TRUE(store.Remove(original.Control));
+    EXPECT_EQ(store.Size(), 0u);
+}
+
+TEST(PveRunControllerTest, StagedMapShapeCannotSubstituteHumansDuplicateActorsWrongProfilesOrPartialRoles)
+{
+    using Mutation = std::function<void(PveStagedRunFrame&)>;
+    std::vector<Mutation> changes{[](auto& f) { f.Members.pop_back(); },
+                                  [](auto& f) { f.Members[1].Actor.Ticket.Actor = f.Members[0].Actor.Ticket.Actor; },
+                                  [](auto& f) { f.Members[0].Actor.Ticket.Actor.Human = true; },
+                                  [](auto& f) { f.Members[0].Actor.ControllerGuid = 99; },
+                                  [](auto& f) { ++f.Members[0].Actor.Ticket.Query.ProfileVersion; },
+                                  [](auto& f) { ++f.Members[0].Actor.GroupGuid; },
+                                  [](auto& f) { ++f.Members[0].Actor.InstanceId; },
+                                  [](auto& f) { f.Members[0].Actor.PhaseMask = 0; },
+                                  [](auto& f) { f.Members[0].Role = Role::Damage; },
+                                  [](auto& f) { f.LeaseDeadline = 1000; }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        PveRunMapStore store;
+        auto frame = StagedMapFrame();
+        changes[index](frame);
+        EXPECT_FALSE(store.Publish(frame, 1000)) << index;
+        EXPECT_EQ(store.Size(), 0u);
+    }
+}
+
+TEST(PveRunControllerTest, MapObservationsCannotOutliveTheConservativeRenewDeadlineOrTheNativeSnapshotAge)
+{
+    PveLeaseWindow lease;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(lease.Acknowledge(frame.Control, 1000, 1005));
+    EXPECT_EQ(lease.DispatchDeadline(frame.Control, 1005), 41005u);
+    EXPECT_EQ(lease.DispatchDeadline(frame.Control, 41005), 0u);
+    frame.LeaseDeadline = lease.DispatchDeadline(frame.Control, 1005);
+    frame.PublishedAt = 1005;
+    PveRunMapStore store;
+    ASSERT_TRUE(store.Publish(frame, 1005));
+    EXPECT_TRUE(store.Read(frame.Group, frame.ProfileId, frame.Instance, 2500));
+    EXPECT_FALSE(store.Read(frame.Group, frame.ProfileId, frame.Instance, 2501));
+    lease.Quarantine();
+    EXPECT_EQ(lease.DispatchDeadline(frame.Control, 1006), 0u);
 }

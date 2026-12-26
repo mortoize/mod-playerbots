@@ -20,6 +20,7 @@
 
 namespace PlayerbotPve
 {
+class PveRunMapStore;
 enum class PveGroupOperationKind : std::uint8_t
 {
     CreateGroup,
@@ -232,6 +233,7 @@ private:
     PveId _boot;
     PveRunLimits _limits;
     std::shared_ptr<PveActorClaims> _claims;
+    std::shared_ptr<PveRunMapStore> _mapStore;
     std::function<PveId()> _operationIds;
     std::map<PveId, std::shared_ptr<Entry>> _runs;
     std::map<std::uint64_t, PveId> _actors;
@@ -241,6 +243,7 @@ private:
 
     static bool Valid(PveRunProposal const& proposal);
     void Process(std::shared_ptr<Entry> const& entry);
+    void PublishMapFrame(Entry& entry);
     void Quarantine(Entry& entry);
     void Drop(PveId const& run);
     bool SubmitWrite(std::shared_ptr<Entry> const& entry, PveWriteRequest request,

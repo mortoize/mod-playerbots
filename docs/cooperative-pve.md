@@ -162,33 +162,21 @@ DB role0 and the module's durable planned role remain distinct. This fixture is 
 Resumed at the maintainer's request on 2026-12-26. See [the continuation](cooperative-pve-continuation.md)
 and [the exact validation summary](cooperative-pve-validation.json). This branch remains an unfinished feature.
 
-The current source passes500 paired native foundation cases,128 focused waiting/control/Engine
-ASan/UBSan/LeakSanitizer cases (eight module/test units plus cleanup), and16 actual native RDF cases.
-Those three full1661CPP manifests match current source. RDF sanitizer16(twenty-two units plus cleanup)
-and repository59 retain exact relevant inputs and93SQL hashes; their only whole-CPP difference is an
-excluded Engine fixture cleanup, explicitly recorded rather than called a new global source match.
+The current source passes505 paired native cases,133 focused ASan/UBSan/LeakSanitizer cases
+(nine module/test units plus cleanup),16 actual native RDF cases and their23-unit sanitizer run,
+and59 repository cases (eight units). All five full1663CPP manifests and93SQL hashes match.
 Core archives remain uninstrumented; no selected skips or sanitizer suppressions are used.
 
-Original controlled run claims now restrict unassigned automatic starts before usefulness and at
-actual Engine dispatch plus the raw-spell fast path. Exact actor session/AI/control/witness binding
-prevents a new owner inheriting an old restriction; organizer-only GUID claims confer none. Genuine
-manual/emergency/owned cleanup, active combat, typed eating/drinking/flee/AOE avoidance and friendly
-positive preparation remain possible under existing scope/resource checks. Positive teleport/control
-and arbitrary summon effects cannot use the unreserved spell fast path. Initial formation requires
-actual stopped/native idle motion; existing movement is left intact. This is a restriction, not a
-run route/pull/native action permit. The23 Engine tests now own their players/sessions and their
-128case sanitizer rerun is leak-free; no suppression or weakened assertion was introduced.
+After the native arrival is durably acknowledged, the controller publishes a factual staged frame.
+It contains exact run/policy/group/control witnesses, selected-profile snapshots and the conservative
+acknowledged lease deadline. The store is bounded to64entries and1500ms; replacement cannot retarget
+an existing owner or logical actor source. Revocation, expiry, quarantine, drop and stop invalidate it.
+Shared lifetime ownership also makes controller teardown safe during static destruction. The actual
+native/private-DB RDF case verifies the frame after revision45, with all five actors in one instance.
+This handoff grants no movement/spell/pull/readiness/clear permission. Native map-owned readiness,
+muster and specific action directives are the next implementation work.
 
-The durable owned RDF controller continues from queue ACK through each actor's exact proposal
-intent/native response/committed own ACK to one-time concrete profile/destination and factual arrival
-into durable Staging. The actual private-DB/native test still verifies the same five actors in the
-same nonzero instance, revision45 and distinct intent/ACK/state facts with production observers.
-Supplied content/talent input isolates that protocol; there is no NPC/combat/clear claim.
-
-Explicit run movement/route/pull/recovery directives and complete utility preparation remain next.
-Eligibility-aware save filtering/completed-run reuse, scheduler/individual filling, full gear/class
-readiness, every dungeon/raid mechanic and gameplay/performance acceptance remain unfinished.
-All25profiles stay Declared, autonomous organization is disabled and the whole feature is incomplete.
+All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. Native map-owned readiness/muster/action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class/gear handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. No clear or action authority is inferred from this factual handoff. Core archives remain uninstrumented; no sanitizer suppressions.
 No PR/base merge/release/deployment/live SQL.
 
 Native role replies now require their own exact beginning nonce and own revision, actor/session/AI,

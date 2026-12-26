@@ -43,6 +43,7 @@
 #include "PveRdfHandoff.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunControllerFixture.h"
+#include "PveRunMapStore.h"
 #include "PveRunStatements.h"
 #include "RBAC.h"
 #include "RandomPlayerbotMgr.h"
@@ -1192,6 +1193,13 @@ TEST_F(PveNativeLfgDatabaseTest, DurableControllerUsesRealCommitsAndNativeRdfUnt
         ASSERT_TRUE(progress && progress->Run.Instance && progress->Run.Map);
         EXPECT_EQ(progress->Run.Revision, 45u);
         EXPECT_EQ(progress->Run.State, PveRunState::Staging);
+        auto frame = PveRunMapStore::Instance().Read(progress->Run.GroupGuid, progress->Run.Map, progress->Run.Instance,
+                                                     MonotonicNow());
+        ASSERT_TRUE(frame);
+        EXPECT_EQ(frame->Control, progress->Run.Control);
+        EXPECT_EQ(frame->DatabaseRevision, 45u);
+        EXPECT_EQ(frame->Members.size(), 5u);
+        EXPECT_GT(frame->LeaseDeadline, MonotonicNow());
         EXPECT_EQ(native.NativeCalls, 17u);
         EXPECT_EQ(progress->ConfirmedOperations, 21u);
         auto events = pool.Query(

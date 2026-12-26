@@ -10,6 +10,7 @@
 #include <set>
 
 #include "DBCEnums.h"
+#include "PveRunMapStore.h"
 
 namespace PlayerbotPve
 {
@@ -208,6 +209,7 @@ PveRunController::PveRunController(PveRunRepository& repository, PveRunNativeApi
       _boot(boot),
       _limits(limits),
       _claims(claims ? std::move(claims) : std::make_shared<PveActorClaims>()),
+      _mapStore(SharedPveRunMapStore()),
       _operationIds(std::move(operationIds))
 {
 }
@@ -362,6 +364,7 @@ bool PveRunController::Submit(PveRunProposal proposal, std::size_t eligiblePool,
 void PveRunController::Quarantine(Entry& entry)
 {
     entry.Authority.Revoke();
+    _mapStore->Remove(entry.Progress.Run.Control);
     entry.Lease.Quarantine();
     entry.Progress.Phase = PveAdmissionPhase::Quarantined;
 }
@@ -372,6 +375,7 @@ void PveRunController::Drop(PveId const& run)
     if (found == _runs.end())
         return;
     found->second->Authority.Revoke();
+    _mapStore->Remove(found->second->Progress.Run.Control);
     _claims->Release(found->second->Progress.Run.Control);
     for (auto const& member : found->second->Proposal.Reservation.Participants)
         if (auto owner = _actors.find(member.Guid); owner != _actors.end() && owner->second == run)
@@ -854,6 +858,61 @@ void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shar
     }
 }
 
+void PveRunController::PublishMapFrame(Entry& entry)
+{
+    auto& store = *_mapStore;
+    auto const& run = entry.Progress.Run;
+    auto now = std::max(_now, MonotonicNow());
+    auto deadline = entry.Lease.DispatchDeadline(run.Control, now);
+    if (entry.Progress.Phase != PveAdmissionPhase::RdfStaged || run.State != PveRunState::Staging ||
+        run.Mode != PveControlMode::Autonomous || run.HumanControlSeen || !entry.RdfArrival || !deadline)
+    {
+        store.Remove(run.Control);
+        return;
+    }
+    auto ownership = Permit(entry);
+    if (!ownership || !ownership->IsValid())
+        return Quarantine(entry);
+    PveStagedRunFrame frame;
+    frame.Control = run.Control;
+    frame.DatabaseRevision = run.Revision;
+    frame.Group = run.GroupGuid;
+    frame.ProfileId = run.Map;
+    frame.ProfileVersion = run.ProfileVersion;
+    frame.Instance = run.Instance;
+    frame.Difficulty = run.Difficulty;
+    frame.PublishedAt = now;
+    frame.LeaseDeadline = deadline;
+    frame.RunAuthority = entry.Authority.Capture();
+    frame.Policy = entry.Proposal.Policy;
+    frame.GroupAuthority = entry.RdfArrival->GroupAuthority;
+    auto& readiness = PveReadinessStore::Instance();
+    // Demand all five in one pass so sampling is not serialized by the first missing actor.
+    for (auto const& initial : entry.RdfArrival->Actors)
+        readiness.Request(initial.Ticket.Actor, initial.Ticket.Query, now);
+    for (auto const& member : entry.Proposal.Reservation.Participants)
+    {
+        auto initial = std::find_if(entry.RdfArrival->Actors.begin(), entry.RdfArrival->Actors.end(),
+                                    [&](auto const& value) { return value.Ticket.Actor.Guid == member.Guid; });
+        if (initial == entry.RdfArrival->Actors.end())
+            return Quarantine(entry);
+        auto generation = readiness.Request(initial->Ticket.Actor, initial->Ticket.Query, now);
+        auto current = readiness.Read(initial->Ticket.Actor, generation, now);
+        if (!current || current->ControlAuthority != initial->ControlAuthority ||
+            current->AiControlEpoch != member.ControlEpoch)
+        {
+            store.Remove(run.Control);
+            return;
+        }
+        frame.Members.push_back({AssignedRole(member.Role), std::move(*current)});
+    }
+    // Publishing these facts is not an intent/native effect and grants no gameplay permission.
+    auto publishedAt = std::max(now, MonotonicNow());
+    frame.PublishedAt = publishedAt;
+    if (!frame.IsCurrent(publishedAt) || !ownership->IsValid() || !store.Publish(std::move(frame), publishedAt))
+        store.Remove(run.Control);
+}
+
 bool PveRunController::Update(std::uint64_t now)
 {
     if (_updating || !now || now < _now)
@@ -866,7 +925,11 @@ bool PveRunController::Update(std::uint64_t now)
         entries.push_back(entry);
     for (auto const& entry : entries)
         if (_runs.contains(entry->Progress.Run.Control.Run))
+        {
             Process(entry);
+            if (_runs.contains(entry->Progress.Run.Control.Run))
+                PublishMapFrame(*entry);
+        }
     _updating = false;
     return true;
 }
