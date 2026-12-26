@@ -1243,3 +1243,102 @@ TEST_F(PveReadinessRuntimeTest, SupportPowerUsesNativeBaseWeaponSpeedAndRejectsM
     EXPECT_FALSE(ForecastSupportPower(*player, *info));
     player->SetPower(POWER_ENERGY, 44);
 }
+
+TEST_F(PveReadinessRuntimeTest, SupportFormUsesNativeShapeMetadataAndKeepsMissingOrMalformedFormsUnknown)
+{
+    constexpr std::uint32_t spellId = 900048;
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(spellId));
+    bool const addedBear = !sSpellShapeshiftFormStore.LookupEntry(FORM_BEAR);
+    if (addedBear)
+        sSpellShapeshiftFormStore.SetEntry(FORM_BEAR, new SpellShapeshiftFormEntry{});
+    auto* info = SpellInfoBuilder().WithId(spellId).Build();
+    info->Stances = 1u << (FORM_BEAR - 1);
+    sSpellMgr->SetSpellInfoForTest(spellId, info);
+    struct ReleaseRows
+    {
+        bool AddedBear;
+        ~ReleaseRows()
+        {
+            sSpellMgr->SetSpellInfoForTest(spellId, nullptr);
+            if (AddedBear)
+                sSpellShapeshiftFormStore.SetEntry(FORM_BEAR, nullptr);
+        }
+    } cleanup{addedBear};
+    auto* player = CreateTestPlayer();
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_DRUID);
+    player->SetLevel(80);
+    player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+    player->learnSpell(spellId, false);
+    EXPECT_EQ(info->CheckShapeshift(FORM_NONE), SPELL_FAILED_ONLY_SHAPESHIFT);
+    EXPECT_EQ(ObserveSupportForm(*player, *info), false);
+    EXPECT_FALSE(ForecastAvailableSupportBudget(*player, spellId));
+    player->SetShapeshiftForm(FORM_BEAR);
+    EXPECT_EQ(ObserveSupportForm(*player, *info), true);
+    EXPECT_EQ(player->GetShapeshiftForm(), FORM_BEAR);
+    auto ticket = Ticket(player, nullptr);
+    ticket.Query.Spells = {spellId};
+    auto before = CapturePveReadiness(*player, nullptr, ticket);
+    ASSERT_EQ(before.Spells.back().Form, Readiness::Ready);
+    info->StancesNot = info->Stances;
+    EXPECT_EQ(info->CheckShapeshift(FORM_BEAR), SPELL_FAILED_NOT_SHAPESHIFT);
+    EXPECT_EQ(ObserveSupportForm(*player, *info), false);
+    EXPECT_EQ(before.Spells.back().Form, Readiness::Ready);
+    // The complete original DBC contains all32 form rows. The isolated runtime process
+    // deliberately supplies only bear metadata and exercises a truly missing row separately.
+    if (addedBear)
+    {
+        ASSERT_FALSE(sSpellShapeshiftFormStore.LookupEntry(FORM_CAT));
+        player->SetShapeshiftForm(FORM_CAT);
+        EXPECT_FALSE(ObserveSupportForm(*player, *info).has_value());
+    }
+    player->SetShapeshiftForm(static_cast<ShapeshiftForm>(255));
+    EXPECT_FALSE(ObserveSupportForm(*player, *info).has_value());
+    player->SetShapeshiftForm(FORM_NONE);
+}
+
+TEST_F(PveReadinessRuntimeTest, SupportFormHonorsAffectedNativeIgnoreAurasWithoutChangingThemOrInventingStealth)
+{
+    constexpr std::uint32_t spellId = 900049;
+    constexpr std::uint32_t ignoreId = 900050;
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(spellId));
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(ignoreId));
+    auto* info =
+        SpellInfoBuilder().WithId(spellId).WithSpellFamilyName(SPELLFAMILY_DRUID).WithSpellFamilyFlags(1).Build();
+    info->Stances = 1u << (FORM_BEAR - 1);
+    info->Attributes |= SPELL_ATTR0_ONLY_STEALTHED;
+    auto* ignore = SpellInfoBuilder()
+                       .WithId(ignoreId)
+                       .WithSpellFamilyName(SPELLFAMILY_DRUID)
+                       .WithEffect(0, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_MOD_IGNORE_SHAPESHIFT)
+                       .Build();
+    ignore->Effects[0].SpellClassMask = flag96(1, 0, 0);
+    sSpellMgr->SetSpellInfoForTest(spellId, info);
+    sSpellMgr->SetSpellInfoForTest(ignoreId, ignore);
+    auto* player = CreateTestPlayer();
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_DRUID);
+    player->SetLevel(80);
+    struct ReleaseSpells
+    {
+        Player* Owner;
+        ~ReleaseSpells()
+        {
+            Owner->RemoveAurasDueToSpell(ignoreId);
+            sSpellMgr->SetSpellInfoForTest(ignoreId, nullptr);
+            sSpellMgr->SetSpellInfoForTest(spellId, nullptr);
+        }
+    } cleanup{player};
+    EXPECT_EQ(ObserveSupportForm(*player, *info), false);
+    auto* aura = player->AddAura(ignoreId, player);
+    ASSERT_TRUE(aura);
+    EXPECT_FALSE(player->HasStealthAura());
+    EXPECT_EQ(ObserveSupportForm(*player, *info), true);  // Matches the strict native bypass of both checks.
+    EXPECT_EQ(player->GetAura(ignoreId), aura);
+    EXPECT_EQ(player->GetShapeshiftForm(), FORM_NONE);
+    info->SpellFamilyFlags = flag96(2, 0, 0);
+    EXPECT_EQ(ObserveSupportForm(*player, *info), false);
+    info->Stances = 0;
+    EXPECT_EQ(ObserveSupportForm(*player, *info), false);  // Stealth still required without an affected bypass.
+    info->Attributes &= ~SPELL_ATTR0_ONLY_STEALTHED;
+    EXPECT_EQ(ObserveSupportForm(*player, *info), true);
+}

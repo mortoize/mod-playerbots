@@ -190,7 +190,7 @@ TEST(PvePullReadinessTest, MissingUnknownHeldAndDelayedSpellsRemainDifferentCase
     spell.Reagents = Readiness::Ready;
     spell.Power.emplace();
     spell.Power->Type = 0;
-    spell.Equipment = spell.Tools = Readiness::Ready;
+    spell.Equipment = spell.Tools = spell.Form = Readiness::Ready;
     EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Unknown);
     spell.CooldownRemaining = 30000;
     EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::NotReady);
@@ -281,7 +281,7 @@ TEST(PvePullReadinessTest, SpellEquipmentAndToolsAreRequiredEvenWhenConsumableRe
     spell.Reagents = Readiness::NotReady;
     spell.Power.emplace();
     spell.Power->Type = 0;
-    spell.Tools = Readiness::Ready;
+    spell.Tools = spell.Form = Readiness::Ready;
     snapshot.Spells.push_back(spell);
     auto report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
     EXPECT_EQ(report.State, Readiness::Unknown);
@@ -307,7 +307,7 @@ TEST(PvePullReadinessTest, RequiredSpellPowerDistinguishesCurrentFundingFromUnkn
     PveSpellFact spell;
     spell.Family = AbilityFamily::ManaTide;
     spell.LearnedSpell = 16190;
-    spell.Knowledge = spell.Reagents = spell.Equipment = spell.Tools = Readiness::Ready;
+    spell.Knowledge = spell.Reagents = spell.Equipment = spell.Tools = spell.Form = Readiness::Ready;
     spell.CooldownRemaining = 0;
     snapshot.Spells.push_back(spell);
     auto report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
@@ -325,4 +325,29 @@ TEST(PvePullReadinessTest, RequiredSpellPowerDistinguishesCurrentFundingFromUnkn
     EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
     power.Type = -1;
     EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Unknown);
+}
+
+TEST(PvePullReadinessTest, RequiredSpellFormNeedsKnownMetadataAndCurrentEligibilityForImmediateUse)
+{
+    auto policy = Policy();
+    policy.RequiredSpells = {{AbilityFamily::Unknown, 871, true, true}};
+    auto snapshot = Snapshot(policy);
+    PveSpellFact spell;
+    spell.RequestedSpell = spell.LearnedSpell = 871;
+    spell.Knowledge = spell.Reagents = spell.Equipment = spell.Tools = Readiness::Ready;
+    spell.Power.emplace();
+    spell.Power->Type = 0;
+    spell.CooldownRemaining = 0;
+    snapshot.Spells.push_back(spell);
+    EXPECT_TRUE(Has(EvaluatePveMember(snapshot, policy, NativeReady(), 100), PveReadinessReason::SpellForm));
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Unknown);
+    snapshot.Spells[0].Form = Readiness::NotReady;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::NotReady);
+    policy.RequiredSpells[0].ReadyNow = false;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+    snapshot.Spells[0].Form = Readiness::Unknown;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Unknown);
+    policy.RequiredSpells[0].ReadyNow = true;
+    snapshot.Spells[0].Form = Readiness::Ready;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
 }

@@ -7,6 +7,39 @@
       "paths": [
         "src/server/game/Spells/Spell.cpp",
         "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp"
+      ],
+      "symbols": [
+        "SpellInfo::CheckShapeshift",
+        "Spell::CheckCast",
+        "AuraEffect::IsAffectedOnSpell",
+        "Unit::SetShapeshiftForm",
+        "Unit::HasStealthAura"
+      ],
+      "kind": "Native current form prerequisite and form-change readiness invalidation",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/SupportCapability.h",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Pve/PveReadinessStore.h",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PvePullReadiness.h",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "tests/PvePullReadinessTest.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Owner-map form observations call the pinned native SpellInfo.CheckShapeshift using current native form and original form DBC, respecting affected ignore-shapeshift auras and native strict stealth requirements. Current spell pointer identity, bounded aura traversal and representable/known form metadata are required; missing DBC forms stay unknown rather than inheriting the native logging fallback success. No form/aura/resource changes. Available support scheduling requires observed current form eligibility in addition to items, power and timing. Pull facts copy Form readiness; immediate required spells need current eligibility, future requirements retain unknown metadata but do not assume the current form cannot change. Production UnitScript native form-change hook immediately invalidates the player readiness generation and bot PvE authority. Final native cast admission remains authoritative.",
+      "reuse": "Pinned GPL native strict shape/stealth checks and affected-aura/native form-change APIs; bounded read-only adaptation. Original form DBC. No core edits or form/spell creation in product.",
+      "validation_limits": "Whole feature remains unfinished; all25profilesDeclared/autonomyoff. Form readiness is a current strict-native prerequisite, not complete caster aura/target/range/location/pet eligibility, a preparation action, full class rotation or role/performance proof. Actual shape spell/aura transitions, full built characters and all form-specific support gameplay remain unproved. Current resource forecasts retain their previous conservative/current-state limitations. Six fresh manifests match; counts overlap. CombinedFormPowerSAN25 instruments nine selected units plus cleanup; sparseFormSAN2 four plus cleanup; StatsSAN3 two plus cleanup. Core archives and other code remain uninstrumented; no skips/suppressions. Previous equipment/class/movement sanitizer runs are historical. Functional role/gear/capacity, hard encounter/performance/cooldown owners, SmartAI/patrol/GO/calendar, routes/pulls/boss clears, all16dungeon9raid/support/utility/recovery/gameplay/performance acceptance remain incomplete. No PR/base merge/release/deployment/live SQL."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/SpellInfo.cpp",
         "src/server/game/Entities/Player/Player.cpp",
         "src/server/game/Entities/Unit/Unit.cpp",
         "src/server/shared/DataStores/DBCStructure.h"

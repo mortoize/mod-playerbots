@@ -46,7 +46,10 @@ struct SupportItemRequirements
 SupportItemRequirements ObserveSupportItems(Player const& player, SpellInfo const& info);
 // Fully initialized owner-map Player; does not apply/consume spell modifiers or native power/runes.
 std::optional<SupportPowerBudget> ForecastSupportPower(Player const& player, SpellInfo const& info);
-// Current items, conservative power and timing; final native cast checks still own execution.
+// Current native strict form/stealth requirement, including affected ignore-form auras.
+// Unknown native form/spell metadata stays unknown. No shapeshift or aura is changed.
+std::optional<bool> ObserveSupportForm(Player const& player, SpellInfo const& info);
+// Current items, form, conservative power and timing; final native cast checks own execution.
 std::optional<SupportSpellBudget> ForecastAvailableSupportBudget(Player const& player, std::uint32_t spellId);
 
 struct SupportCastUsage

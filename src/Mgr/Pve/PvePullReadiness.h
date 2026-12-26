@@ -37,6 +37,7 @@ enum class PveReadinessReason : std::uint8_t
     SpellEquipment,
     SpellTools,
     SpellPower,
+    SpellForm,
     RequiredItem,
     NativeAdmission,
     EncounterGate,
@@ -238,6 +239,8 @@ inline PveMemberReadinessReport EvaluatePveMember(std::optional<PveReadinessSnap
             add(PveReadinessReason::SpellKnowledge, Readiness::Unknown, detail);
         add(PveReadinessReason::SpellEquipment, found->Equipment, detail);
         add(PveReadinessReason::SpellTools, found->Tools, detail);
+        add(PveReadinessReason::SpellForm,
+            found->Form == Readiness::Unknown || requirement.ReadyNow ? found->Form : Readiness::Ready, detail);
         add(PveReadinessReason::SpellPower,
             !found->Power || !found->Power->IsValid()               ? Readiness::Unknown
             : requirement.ReadyNow && !found->Power->IsAffordable() ? Readiness::NotReady

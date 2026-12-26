@@ -14,6 +14,7 @@
 #include "Item.h"
 #include "Player.h"
 #include "Spell.h"
+#include "SpellAuraEffects.h"
 #include "SpellAuras.h"
 #include "SpellHistory.h"
 #include "SpellInfo.h"
@@ -122,10 +123,32 @@ SupportItemRequirements ObserveSupportItems(Player const& player, SpellInfo cons
     return result;
 }
 
+std::optional<bool> ObserveSupportForm(Player const& player, SpellInfo const& info)
+{
+    if (!info.Id || sSpellMgr->GetSpellInfo(info.Id) != &info)
+        return std::nullopt;
+    std::size_t visited = 0;
+    // The pinned strict native CheckCast skips both shape and stealth checks for an affected aura.
+    for (auto const* effect : player.GetAuraEffectsByType(SPELL_AURA_MOD_IGNORE_SHAPESHIFT))
+    {
+        if (++visited > 128 || !effect)
+            return std::nullopt;
+        if (effect->IsAffectedOnSpell(&info))
+            return true;
+    }
+    auto form = static_cast<std::uint32_t>(player.GetShapeshiftForm());
+    // Native CheckShapeshift shifts a 32-bit mask and accepts missing DBC forms after logging.
+    // A planning observation must not mistake either malformed input for proven readiness.
+    if (form > 32 || (form && !sSpellShapeshiftFormStore.LookupEntry(form)))
+        return std::nullopt;
+    return info.CheckShapeshift(form) == SPELL_CAST_OK &&
+           (!info.HasAttribute(SPELL_ATTR0_ONLY_STEALTHED) || player.HasStealthAura());
+}
+
 std::optional<SupportSpellBudget> ForecastAvailableSupportBudget(Player const& player, std::uint32_t spellId)
 {
     auto const* info = sSpellMgr->GetSpellInfo(spellId);
-    if (!info || !ObserveSupportItems(player, *info).IsReady())
+    if (!info || !ObserveSupportItems(player, *info).IsReady() || !ObserveSupportForm(player, *info).value_or(false))
         return std::nullopt;
     auto power = ForecastSupportPower(player, *info);
     return power && power->IsAffordable() ? ForecastSupportBudget(player, *info) : std::nullopt;

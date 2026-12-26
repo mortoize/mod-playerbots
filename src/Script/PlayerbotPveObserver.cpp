@@ -451,7 +451,8 @@ class PlayerbotPveUnitObserver : public UnitScript
 public:
     PlayerbotPveUnitObserver()
         : UnitScript("PlayerbotPveUnitObserver", true,
-                     {UNITHOOK_ON_AURA_APPLY, UNITHOOK_ON_AURA_REMOVE, UNITHOOK_ON_UNIT_DEATH, UNITHOOK_ON_UNIT_UPDATE})
+                     {UNITHOOK_ON_AURA_APPLY, UNITHOOK_ON_AURA_REMOVE, UNITHOOK_ON_UNIT_DEATH, UNITHOOK_ON_UNIT_UPDATE,
+                      UNITHOOK_ON_UNIT_SET_SHAPESHIFT_FORM})
     {
     }
 
@@ -459,6 +460,11 @@ public:
     {
         if (auto* player = unit ? unit->ToPlayer() : nullptr)
             UpdatePveGroundMovement(*player, diff);
+    }
+
+    void OnUnitSetShapeshiftForm(Unit* unit, std::uint8_t) override
+    {
+        DirtyPveReadiness(unit ? unit->ToPlayer() : nullptr);
     }
 
     void OnUnitDeath(Unit* unit, Unit*) override

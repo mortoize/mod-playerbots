@@ -406,6 +406,7 @@ public:
         ASSERT_TRUE(load(sLFGDungeonStore, "LFGDungeons.dbc"));
         ASSERT_TRUE(load(sSpellStore, "Spell.dbc"));
         ASSERT_TRUE(load(sSpellRuneCostStore, "SpellRuneCost.dbc"));
+        ASSERT_TRUE(load(sSpellShapeshiftFormStore, "SpellShapeshiftForm.dbc"));
         ASSERT_TRUE(load(sSpellCastTimesStore, "SpellCastTimes.dbc"));
         ASSERT_TRUE(load(sSpellCategoryStore, "SpellCategory.dbc"));
         ASSERT_TRUE(load(sSpellDurationStore, "SpellDuration.dbc"));
@@ -3608,4 +3609,62 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeCommandingShoutPowerForecastUsesAct
     EXPECT_EQ(player->GetPower(POWER_RAGE), power->CostUpperBound);
     EXPECT_EQ(power->Current, 1000u);
     EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeShieldWallFormRequiresOriginalDefensiveStance)
+{
+    auto const* info = sSpellMgr->GetSpellInfo(871);
+    ASSERT_TRUE(info);
+    ASSERT_NE(info->Stances, 0u);
+    EnableSupport();  // Registers the production native form-change hook.
+    auto* player = CreateTestPlayer(960851);
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+    player->SetLevel(80);
+    player->setPowerType(POWER_RAGE);
+    auto& store = PveReadinessStore::Instance();
+    struct ReleaseReadiness
+    {
+        ~ReleaseReadiness() { PveReadinessStore::Instance().Clear(); }
+    } cleanup;
+    auto actor = CapturePveActor(player, nullptr);
+    for (auto form : {FORM_NONE, FORM_BATTLESTANCE, FORM_DEFENSIVESTANCE, FORM_BERSERKERSTANCE})
+    {
+        SCOPED_TRACE(static_cast<unsigned>(form));
+        auto now = MonotonicNow();
+        auto generation = store.Request(actor, {574, 1, {}, {}}, now);
+        ASSERT_NE(generation, 0u);
+        auto ticket = store.Begin(actor, now);
+        ASSERT_TRUE(ticket);
+        auto previous = CapturePveReadiness(*player, nullptr, *ticket);
+        ASSERT_TRUE(store.Publish(previous, now));
+        ASSERT_TRUE(store.Read(actor, generation, now));
+        auto oldForm = previous.Form;
+        player->SetShapeshiftForm(form);
+        EXPECT_FALSE(store.Read(actor, generation, now));
+        EXPECT_EQ(previous.Form, oldForm);  // Published value remains immutable, authority is retired.
+
+        EXPECT_EQ(ObserveSupportForm(*player, *info), info->CheckShapeshift(form) == SPELL_CAST_OK);
+        EXPECT_EQ(ObserveSupportForm(*player, *info), form == FORM_DEFENSIVESTANCE);
+        EXPECT_EQ(player->GetShapeshiftForm(), form);
+    }
+    player->SetShapeshiftForm(FORM_NONE);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeFrenziedRegenerationFormUsesOriginalBearAndDireBearRequirements)
+{
+    auto const* info = sSpellMgr->GetSpellInfo(22842);
+    ASSERT_TRUE(info);
+    auto* player = CreateTestPlayer(960852);
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_DRUID);
+    player->SetLevel(80);
+    for (auto form : {FORM_NONE, FORM_CAT, FORM_BEAR, FORM_DIREBEAR, FORM_TREE, FORM_MOONKIN})
+    {
+        SCOPED_TRACE(static_cast<unsigned>(form));
+        player->SetShapeshiftForm(form);
+        EXPECT_EQ(ObserveSupportForm(*player, *info), info->CheckShapeshift(form) == SPELL_CAST_OK);
+        EXPECT_EQ(ObserveSupportForm(*player, *info), form == FORM_BEAR || form == FORM_DIREBEAR);
+        EXPECT_EQ(player->GetShapeshiftForm(), form);
+    }
+    player->SetShapeshiftForm(FORM_NONE);
 }

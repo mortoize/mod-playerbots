@@ -99,6 +99,7 @@ struct PveSpellFact
     Readiness Equipment = Readiness::Unknown;
     Readiness Tools = Readiness::Unknown;
     std::optional<SupportPowerBudget> Power;
+    Readiness Form = Readiness::Unknown;
 };
 
 struct PveReadinessSnapshot
