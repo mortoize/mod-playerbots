@@ -15,6 +15,7 @@
 #include <unordered_map>
 
 #include "PveAuthority.h"
+#include "PveCombatStatistics.h"
 #include "PveContent.h"
 #include "PveReadiness.h"
 
@@ -118,6 +119,7 @@ struct PveReadinessSnapshot
     std::uint32_t MaximumMana = 0;
     std::uint32_t Armor = 0;
     std::uint32_t DefenseSkill = 0;
+    PveCombatStatistics Combat;
     std::uint32_t FreeTalentPoints = 0;
     std::uint32_t ActiveTalentPoints = 0;
     std::uint32_t AiRoleMask = 0;

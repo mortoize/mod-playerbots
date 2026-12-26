@@ -5,6 +5,7 @@
  */
 
 #include <chrono>
+#include <limits>
 #include <memory>
 #include <sstream>
 #include <thread>
@@ -843,4 +844,90 @@ TEST_F(PveReadinessRuntimeTest, NativeWorldportOwnerContinuityCannotAdoptAChange
     }
     proof.RequestedMap = proof.AttachedMap = 0;  // Eastern Kingdoms is a real native destination.
     EXPECT_TRUE(PreservesPveWorldportOwner(proof));
+}
+
+TEST_F(PveReadinessRuntimeTest, CombatStatisticsSeparateNativeBaseAndHastedAttackIntervals)
+{
+    auto* player = CreateTestPlayer();
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+    player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+    player->SetInt32Value(UNIT_FIELD_ATTACK_POWER, 1200);
+    player->SetFloatValue(UNIT_FIELD_ATTACK_POWER_MULTIPLIER, 0.25f);
+    player->SetFloatValue(UNIT_FIELD_MINDAMAGE, 100.0f);
+    player->SetFloatValue(UNIT_FIELD_MAXDAMAGE, 150.0f);
+    player->SetAttackTime(BASE_ATTACK, 2400);
+    player->ApplyAttackTimePercentMod(BASE_ATTACK, 100.0f, true);
+    // The native combat cache is updated from rating/auras, not the client display field.
+    player->SetLevel(80);
+    ASSERT_FALSE(sGtCombatRatingsStore.LookupEntry(CR_EXPERTISE * GT_MAX_LEVEL + 80 - 1));
+    ASSERT_FALSE(
+        sGtOCTClassCombatRatingScalarStore.LookupEntry((CLASS_WARRIOR - 1) * GT_MAX_RATING + CR_EXPERTISE + 1));
+    player->SetUInt32Value(static_cast<uint16>(PLAYER_FIELD_COMBAT_RATING_1) + CR_EXPERTISE, 26);
+    player->UpdateExpertise(BASE_ATTACK);  // Native absent-row coefficient is 1 in this isolated fixture.
+    ASSERT_FLOAT_EQ(player->GetExpertiseDodgeOrParryReduction(BASE_ATTACK), 6.5f);
+    player->SetUInt32Value(PLAYER_EXPERTISE, 0);  // Display-only changes cannot replace native combat data.
+    player->SetFloatValue(PLAYER_DODGE_PERCENTAGE, 17.5f);
+    player->m_modMeleeHitChance = 7.5f;
+    auto snapshot = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+    ASSERT_EQ(snapshot.Combat.Data, Readiness::Ready);
+    EXPECT_FLOAT_EQ(snapshot.Combat.Weapons[BASE_ATTACK].AttackPower, 1500.0f);
+    EXPECT_EQ(snapshot.Combat.Weapons[BASE_ATTACK].BaseIntervalMs, 2400u);
+    EXPECT_FLOAT_EQ(snapshot.Combat.Weapons[BASE_ATTACK].EffectiveIntervalMs, 1200.0f);
+    EXPECT_FLOAT_EQ(snapshot.Combat.Weapons[BASE_ATTACK].SpeedMultiplier, 0.5f);
+    EXPECT_FLOAT_EQ(snapshot.Combat.Weapons[BASE_ATTACK].ExpertiseReduction, 6.5f);
+    EXPECT_FLOAT_EQ(snapshot.Combat.Weapons[BASE_ATTACK].HitChance, 7.5f);
+    EXPECT_FLOAT_EQ(snapshot.Combat.DodgeChance, 17.5f);
+    EXPECT_FLOAT_EQ(snapshot.Combat.Weapons[BASE_ATTACK].MinimumDamage, 100.0f);
+    EXPECT_FLOAT_EQ(snapshot.Combat.Weapons[BASE_ATTACK].MaximumDamage, 150.0f);
+    player->ApplyAttackTimePercentMod(BASE_ATTACK, 100.0f, false);
+    auto restored = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+    EXPECT_FLOAT_EQ(restored.Combat.Weapons[BASE_ATTACK].EffectiveIntervalMs, 2400.0f);
+    EXPECT_FLOAT_EQ(snapshot.Combat.Weapons[BASE_ATTACK].EffectiveIntervalMs, 1200.0f);
+}
+
+TEST_F(PveReadinessRuntimeTest, CombatStatisticsObserveNativeSchoolDamageHealingAndModifierRemoval)
+{
+    auto* player = CreateTestPlayer();
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+    player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+    player->ApplySpellPowerBonus(900, true);
+    player->ApplySpellDamageBonus(100, true);
+    player->ApplySpellHealingBonus(200, true);
+    player->SetFloatValue(static_cast<uint16>(PLAYER_SPELL_CRIT_PERCENTAGE1) + SPELL_SCHOOL_HOLY, 15.0f);
+    player->SetUInt32Value(static_cast<uint16>(UNIT_FIELD_RESISTANCES) + SPELL_SCHOOL_FROST, 130);
+    auto snapshot = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+    ASSERT_EQ(snapshot.Combat.Data, Readiness::Ready);
+    EXPECT_EQ(snapshot.Combat.SpellDamageBonus[SPELL_SCHOOL_HOLY], 1000);
+    EXPECT_EQ(snapshot.Combat.SpellHealingBonus[SPELL_SCHOOL_HOLY], 1100);
+    EXPECT_FLOAT_EQ(snapshot.Combat.SpellCriticalChance[SPELL_SCHOOL_HOLY], 15.0f);
+    EXPECT_EQ(snapshot.Combat.Resistances[SPELL_SCHOOL_FROST], 130u);
+    player->ApplySpellPowerBonus(400, false);
+    auto changed = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+    EXPECT_EQ(changed.Combat.SpellDamageBonus[SPELL_SCHOOL_HOLY], 600);
+    EXPECT_EQ(changed.Combat.SpellHealingBonus[SPELL_SCHOOL_HOLY], 700);
+    EXPECT_EQ(snapshot.Combat.SpellHealingBonus[SPELL_SCHOOL_HOLY], 1100);
+}
+
+TEST_F(PveReadinessRuntimeTest, NonfiniteNativeCombatDataCannotBecomeAValidStatisticsObservation)
+{
+    auto* player = CreateTestPlayer();
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+    player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+    player->SetFloatValue(static_cast<uint16>(PLAYER_SPELL_CRIT_PERCENTAGE1) + SPELL_SCHOOL_FROST,
+                          std::numeric_limits<float>::quiet_NaN());
+    auto snapshot = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+    EXPECT_EQ(snapshot.Combat.Data, Readiness::Unknown);
+    EXPECT_FLOAT_EQ(snapshot.Combat.SpellCriticalChance[SPELL_SCHOOL_FROST], 0.0f);
+    player->SetFloatValue(static_cast<uint16>(PLAYER_SPELL_CRIT_PERCENTAGE1) + SPELL_SCHOOL_FROST, 0.0f);
+    player->m_modAttackSpeedPct[BASE_ATTACK] = 0.0f;
+    snapshot = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+    EXPECT_EQ(snapshot.Combat.Data, Readiness::Unknown);
+    player->m_modAttackSpeedPct[BASE_ATTACK] = 1.0f;
+    player->SetFloatValue(UNIT_FIELD_BASEATTACKTIME, std::numeric_limits<float>::max());
+    snapshot = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+    EXPECT_EQ(snapshot.Combat.Data, Readiness::Unknown);
+    player->SetAttackTime(BASE_ATTACK, 2000);
 }

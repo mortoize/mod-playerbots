@@ -5,6 +5,36 @@
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Unit/Unit.h",
+        "src/server/game/Entities/Unit/StatSystem.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Object/Updates/UpdateFields.h"
+      ],
+      "symbols": [
+        "Unit::GetAttackTime",
+        "Unit::ApplyAttackTimePercentMod",
+        "Unit::SpellBaseDamageBonusDone",
+        "Unit::SpellBaseHealingBonusDone",
+        "Player::GetExpertiseDodgeOrParryReduction",
+        "Player::UpdateExpertise"
+      ],
+      "kind": "Native factual combat statistics observation",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveCombatStatistics.h",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "behavior": "Owner-map readiness now copies current native AP, weapon damage/base and effective attack intervals, speed multipliers, melee/ranged/spell hit and crit, native cached expertise reduction, school damage/healing bonuses, resistances, cast multiplier, avoidance and shield block. No native pointers enter the DTO. Nonfinite observations and invalid attack-speed/base-time conversions return unknown combat data before unsafe casts.",
+      "reuse": "Pinned native public runtime getters and update-field semantics; no copied class rotation or new module.",
+      "validation_limits": "Whole feature remains unfinished; all25profilesDeclared/autonomyoff. Combat.Data Ready means finite factual observation only, not functional gear, role suitability, predicted DPS/HPS, performance readiness or pull authority. The new stat inputs/modifiers are supplied native test boundaries, not real equipped class performance. Five fresh manifests match; counts overlap. StatsSAN3 instruments two selected units plus fixture cleanup, geometrySAN5 nineteen plus cleanup; native core archives and other code remain uninstrumented. No skips or suppressions. Previous populationSAN4/physicalSAN4/tombSAN2 are historical. Full SmartAI/patrol/GO/calendar, hard gear/gate/performance/cooldown readiness, actual routes/pulls/boss clears, all16dungeon9raid/support/utility and performance acceptance remain incomplete. No PR/base merge/release/deployment/live SQL."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/game/Entities/Creature/Creature.cpp",
         "src/server/game/Globals/ObjectMgr.cpp",
         "src/server/game/Reputation/ReputationMgr.cpp",

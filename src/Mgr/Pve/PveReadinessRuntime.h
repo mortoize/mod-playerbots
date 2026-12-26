@@ -15,7 +15,7 @@ class PlayerbotAI;
 namespace PlayerbotPve
 {
 PveActorIdentity CapturePveActor(Player const* player, PlayerbotAI* ai);
-PveReadinessSnapshot CapturePveReadiness(Player const& player, PlayerbotAI* ai, PveReadinessTicket ticket);
+PveReadinessSnapshot CapturePveReadiness(Player& player, PlayerbotAI* ai, PveReadinessTicket ticket);
 void PublishRequestedPveReadiness(Player* player);
 }  // namespace PlayerbotPve
 

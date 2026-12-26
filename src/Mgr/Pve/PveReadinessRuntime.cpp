@@ -27,6 +27,58 @@ namespace PlayerbotPve
 {
 namespace
 {
+PveCombatStatistics CaptureCombatStatistics(Player& player)
+{
+    PveCombatStatistics stats;
+    static_assert(MAX_SPELL_SCHOOL == std::tuple_size_v<decltype(stats.SpellDamageBonus)>);
+    static_assert(MAX_ATTACK == std::tuple_size_v<decltype(stats.Weapons)>);
+    std::array minimum{UNIT_FIELD_MINDAMAGE, UNIT_FIELD_MINOFFHANDDAMAGE, UNIT_FIELD_MINRANGEDDAMAGE};
+    std::array maximum{UNIT_FIELD_MAXDAMAGE, UNIT_FIELD_MAXOFFHANDDAMAGE, UNIT_FIELD_MAXRANGEDDAMAGE};
+    std::array critical{PLAYER_CRIT_PERCENTAGE, PLAYER_OFFHAND_CRIT_PERCENTAGE, PLAYER_RANGED_CRIT_PERCENTAGE};
+    std::array hit{player.m_modMeleeHitChance, player.m_modMeleeHitChance, player.m_modRangedHitChance};
+    for (std::size_t index = 0; index < stats.Weapons.size(); ++index)
+    {
+        auto attack = static_cast<WeaponAttackType>(index);
+        auto& weapon = stats.Weapons[index];
+        weapon.AttackPower = player.GetTotalAttackPowerValue(attack);
+        weapon.MinimumDamage = player.GetFloatValue(minimum[index]);
+        weapon.MaximumDamage = player.GetFloatValue(maximum[index]);
+        weapon.EffectiveIntervalMs = player.GetFloatValue(static_cast<uint16>(UNIT_FIELD_BASEATTACKTIME) + index);
+        weapon.SpeedMultiplier = player.m_modAttackSpeedPct[index];
+        weapon.CriticalChance = player.GetFloatValue(critical[index]);
+        weapon.HitChance = hit[index];
+        weapon.ExpertiseReduction = attack == RANGED_ATTACK ? 0.0f : player.GetExpertiseDodgeOrParryReduction(attack);
+        // Native GetAttackTime reconstructs the base interval; the update field is the hasted period.
+        // Check before its float-to-uint conversion so malformed native values cannot enter that cast.
+        if (!weapon.IsFinite())
+            return {};
+        float base = weapon.EffectiveIntervalMs / weapon.SpeedMultiplier;
+        if (!std::isfinite(base) || base < 0 || static_cast<double>(base) > std::numeric_limits<std::uint32_t>::max())
+            return {};
+        weapon.BaseIntervalMs = player.GetAttackTime(attack);
+    }
+    stats.SpellHitChance = player.m_modSpellHitChance;
+    stats.CastTimeMultiplier = player.GetFloatValue(UNIT_MOD_CAST_SPEED);
+    stats.DodgeChance = player.GetFloatValue(PLAYER_DODGE_PERCENTAGE);
+    stats.ParryChance = player.GetFloatValue(PLAYER_PARRY_PERCENTAGE);
+    stats.BlockChance = player.GetFloatValue(PLAYER_BLOCK_PERCENTAGE);
+    for (std::size_t school = 0; school < stats.SpellCriticalChance.size(); ++school)
+        stats.SpellCriticalChance[school] =
+            player.GetFloatValue(static_cast<uint16>(PLAYER_SPELL_CRIT_PERCENTAGE1) + school);
+    if (!stats.IsFinite())
+        return {};
+    stats.ShieldBlockValue = player.GetShieldBlockValue();
+    for (std::size_t school = 0; school < stats.SpellDamageBonus.size(); ++school)
+    {
+        auto mask = static_cast<SpellSchoolMask>(1u << school);
+        stats.SpellDamageBonus[school] = player.SpellBaseDamageBonusDone(mask);
+        stats.SpellHealingBonus[school] = player.SpellBaseHealingBonusDone(mask);
+        stats.Resistances[school] = player.GetResistance(static_cast<SpellSchools>(school));
+    }
+    stats.Data = Readiness::Ready;
+    return stats;
+}
+
 std::uint32_t KnownRank(Player const& player, std::uint32_t requested)
 {
     auto const* info = sSpellMgr->GetSpellInfo(requested);
@@ -73,7 +125,7 @@ PveActorIdentity CapturePveActor(Player const* player, PlayerbotAI* ai)
             human || !ai ? 0 : ai->GetInstanceEpoch(), human};
 }
 
-PveReadinessSnapshot CapturePveReadiness(Player const& player, PlayerbotAI* ai, PveReadinessTicket ticket)
+PveReadinessSnapshot CapturePveReadiness(Player& player, PlayerbotAI* ai, PveReadinessTicket ticket)
 {
     PveReadinessSnapshot snapshot;
     if (!ticket.Actor.IsValid() || ticket.Actor != CapturePveActor(&player, ai) || !ticket.Query.IsValid())
@@ -107,6 +159,7 @@ PveReadinessSnapshot CapturePveReadiness(Player const& player, PlayerbotAI* ai, 
     snapshot.MaximumMana = player.GetMaxPower(POWER_MANA);
     snapshot.Armor = player.GetArmor();
     snapshot.DefenseSkill = player.GetDefenseSkillValue();
+    snapshot.Combat = CaptureCombatStatistics(player);
     snapshot.FreeTalentPoints = player.GetFreeTalentPoints();
     if (auto* group = player.GetGroup())
     {

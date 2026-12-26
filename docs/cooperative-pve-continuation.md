@@ -12,16 +12,16 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
-The current populated staged-muster checkpoint passes521 paired native cases,59 native
-support/encounter cases and16 actual RDF cases. Four initial population/faction/path scenes pass
-ASan/UBSan/LSan on three selected units plus cleanup; five geometry/AI/muster cases pass on nineteen
-selected units plus cleanup. All five full1679CPP/93SQL source manifests match.
+The current native combat-statistics checkpoint passes524 paired native cases,59 native
+support/encounter cases and16 actual RDF cases. Three native stat-conversion/integrity cases pass
+ASan/UBSan/LSan on two selected units plus cleanup; five geometry/AI/muster cases pass on nineteen
+selected units plus cleanup. All five full1680CPP/93SQL source manifests match.
 
-Shared fixture NativeUkPopulation owns the original spawn-cache rows and native creature objects with exact teardown. The existing five-headless-actor staged muster scenario now uses actual HumanAlliance race/faction and native new-character DBC reputation, original162 default NPCs, registered typed trigger/action and Engine dispatch, actual native spline arrival and ownership revocation/refresh. This step upgrades the integrated native fixture; production clearance/movement behavior is unchanged from the prior checkpoint.
+Owner-map readiness now copies current native AP, weapon damage/base and effective attack intervals, speed multipliers, melee/ranged/spell hit and crit, native cached expertise reduction, school damage/healing bonuses, resistances, cast multiplier, avoidance and shield block. No native pointers enter the DTO. Nonfinite observations and invalid attack-speed/base-time conversions return unknown combat data before unsafe casts.
 
-Normal Alliance1tank/1healer/3DPS actors muster in the original NPC population through actual registered Engine actions, including reverse actor dispatch, source revocation and fresh snapshot replanning. Exact Marrah is actually hostile to all five actors and outside native aggro. Native player positions move through the existing owned spline executor; the final hard readiness remains below Ready. The early unloaded-grid negative and supplied hostile-unit negative remain. Four initial normal/heroic Alliance/Horde population/path scenes continue to pass with the shared owned loader.
+Three new paired native cases exercise real haste apply/remove, native cached expertise versus the client display field, supplied native spell-power/damage/healing modifiers and removal, immutable older snapshots, NaN school crit, zero speed and oversized attack periods. The isolated expertise fixture uses the native absent-rating-row coefficient of one; this is not level80 item-rating calibration.
 
-Whole feature unfinished; all25profilesDeclared/autonomyoff. Five-actor populated staged Engine muster is proved only for normalAlliance with a supplied committedDBrev45frame, actor initial positions/resources/build boundaries and no-active-event/pool inputs. NPC initial positions are original; full SmartAI/patrol/GO/calendar ticking, heroic/Horde five-actor muster, combined durableRDF-to-populated-muster, actual combat/pull/clear and performance acceptance remain unfinished. Gear/gate/performance/cooldown hardreadiness is still incomplete. Counts overlap. PopulationSAN4 instruments three units plus cleanup; geometrySAN5 instruments nineteen plus cleanup including the populated five-actor scenario. Core archives and other unchanged code remain uninstrumented; no skips/suppressions. Previous physicalSAN4/tombSAN2 historical. Full16dungeon9raid/support/utility/roles/recovery/scheduling/gameplay scope incomplete.
+Whole feature remains unfinished; all25profilesDeclared/autonomyoff. Combat.Data Ready means finite factual observation only, not functional gear, role suitability, predicted DPS/HPS, performance readiness or pull authority. The new stat inputs/modifiers are supplied native test boundaries, not real equipped class performance. Five fresh manifests match; counts overlap. StatsSAN3 instruments two selected units plus fixture cleanup, geometrySAN5 nineteen plus cleanup; native core archives and other code remain uninstrumented. No skips or suppressions. Previous populationSAN4/physicalSAN4/tombSAN2 are historical. Full SmartAI/patrol/GO/calendar, hard gear/gate/performance/cooldown readiness, actual routes/pulls/boss clears, all16dungeon9raid/support/utility and performance acceptance remain incomplete. No PR/base merge/release/deployment/live SQL.
 
 Earlier checkpoint descriptions below are retained as development history.
 
