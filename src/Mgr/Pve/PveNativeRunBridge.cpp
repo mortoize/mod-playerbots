@@ -18,10 +18,12 @@
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
+#include "PlayerbotAccess.h"
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
 #include "PveNativeAdmission.h"
 #include "PveNativeBindings.h"
+#include "PveNativeLfgState.h"
 #include "RandomPlayerbotMgr.h"
 #include "Strategy.h"
 #include "World.h"
@@ -95,15 +97,74 @@ PveNativeRunBridge::PveNativeRunBridge(Eligibility eligibility, FormationPolicy 
                             : Eligibility([](Player* player) { return sRandomPlayerbotMgr.IsRandomBot(player); })),
       _formation(formation ? std::move(formation)
                            : FormationPolicy(
-                                 [](PveRunProposal const& proposal) {
-                                     return ValidPveFormationBaseline(proposal) &&
-                                            MatchesPveNativeBindings(proposal.FormationBindings.front());
+                                 [](PveRunProposal const& proposal)
+                                 {
+                                     if (!ValidPveFormationBaseline(proposal))
+                                         return false;
+                                     if (proposal.Random)
+                                     {
+                                         auto current = CapturePveRandomCategory(proposal.Random->Category.CategoryId);
+                                         if (!current || *current != proposal.Random->Category)
+                                             return false;
+                                     }
+                                     return std::all_of(proposal.FormationBindings.begin(),
+                                                        proposal.FormationBindings.end(), MatchesPveNativeBindings);
                                  }))
 {
 }
 
 std::shared_ptr<PveWritePermit> PveNativeRunBridge::Validate(PveRunProposal const& proposal, std::uint64_t ownedGroup,
                                                              PveAuthorityWitness const& run, std::uint64_t now)
+{
+    return ValidateImpl(proposal, ownedGroup, run, now, false);
+}
+
+std::shared_ptr<PveWritePermit> PveNativeRunBridge::ValidateRdf(PveRunProposal const& proposal,
+                                                                std::uint64_t ownedGroup,
+                                                                PveAuthorityWitness const& run, std::uint64_t now,
+                                                                bool started)
+{
+    if (!proposal.Random || proposal.Raid || !ownedGroup || !ObserveGroup(proposal, ownedGroup))
+        return {};
+    for (auto const& member : proposal.Reservation.Participants)
+        if (!SharedPveActorClaims()->Owns(proposal.Reservation.Run.Control, member.Guid))
+            return {};
+    auto* group = FindGroup(ownedGroup);
+    if (!group || group->GetMembersCount() != 5)
+        return {};
+    for (auto const& operation : proposal.GroupOperations)
+        if (!ObserveGroupOperation(proposal, operation, ownedGroup))
+            return {};
+    std::optional<lfg::LfgState> state;
+    for (auto const& member : proposal.Reservation.Participants)
+    {
+        PveActorIdentity actor{member.Guid, member.SessionEpoch, member.AiEpoch, false};
+        auto observed = CapturePveNativeLfgState(actor);
+        auto captured = std::find_if(proposal.Actors.begin(), proposal.Actors.end(),
+                                     [&](auto const& value) { return value.Ticket.Actor == actor; });
+        if (!observed || captured == proposal.Actors.end() || observed->GroupGuid != ownedGroup ||
+            observed->LeaderGuid != proposal.LeaderGuid || observed->Members.size() != 5 || observed->NativeLfgGroup ||
+            observed->BackendLfgGroup || !observed->DungeonFinderEnabled ||
+            observed->ControlEpoch != member.ControlEpoch || observed->SpatialEpoch != captured->AiSpatialEpoch ||
+            !observed->InWorld || observed->Teleporting || !observed->Alive || observed->InCombat ||
+            observed->PlayerState != observed->GroupState || (state && *state != observed->PlayerState))
+            return {};
+        state = observed->PlayerState;
+        if (started && (observed->Selected.size() != 1 || !observed->Selected.front().Known ||
+                        observed->Selected.front().Id != proposal.Random->Category.CategoryId ||
+                        observed->Selected.front().Difficulty != proposal.Random->Category.Difficulty))
+            return {};
+        if (started && observed->PlayerState != lfg::LFG_STATE_ROLECHECK &&
+            (observed->Roles & ~lfg::PLAYER_ROLE_LEADER) != NativeRole(member.Role))
+            return {};
+    }
+    return ValidateImpl(proposal, ownedGroup, run, now, started);
+}
+
+std::shared_ptr<PveWritePermit> PveNativeRunBridge::ValidateImpl(PveRunProposal const& proposal,
+                                                                 std::uint64_t ownedGroup,
+                                                                 PveAuthorityWitness const& run, std::uint64_t now,
+                                                                 bool rdfStarted)
 {
     if (!now || !sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled || !run ||
         !run->load(std::memory_order_acquire) || !proposal.Policy || !proposal.Policy->load(std::memory_order_acquire))
@@ -136,7 +197,11 @@ std::shared_ptr<PveWritePermit> PveNativeRunBridge::Validate(PveRunProposal cons
              leader->GetTeamId() != player->GetTeamId()) ||
             PlayerbotAdmin::IsBlocked(player->GetGUID()) || PlayerbotAdmin::IsHeld(player->GetGUID()) ||
             PlayerbotAdmin::IsSaving(player->GetGUID()) || player->GetGroupInvite() ||
-            sLFGMgr->GetState(player->GetGUID()) != lfg::LFG_STATE_NONE ||
+            !PlayerbotAccess::CanUse(player) ||
+            (rdfStarted ? sLFGMgr->GetState(player->GetGUID()) != lfg::LFG_STATE_ROLECHECK &&
+                              sLFGMgr->GetState(player->GetGUID()) != lfg::LFG_STATE_QUEUED &&
+                              sLFGMgr->GetState(player->GetGUID()) != lfg::LFG_STATE_PROPOSAL
+                        : sLFGMgr->GetState(player->GetGUID()) != lfg::LFG_STATE_NONE) ||
             (player->GetGroup() && player->GetGroup() != group) ||
             (group && group->IsMember(player->GetGUID()) != (player->GetGroup() == group)) ||
             (member.Guid == proposal.LeaderGuid && group && player->GetGroup() != group))
@@ -194,15 +259,23 @@ std::optional<bool> PveNativeRunBridge::CanTravel(PveRunProposal const& proposal
     if (!permit || !permit->IsValid() || !ValidPveFormationBaseline(proposal))
         return false;
 
-    auto report = CheckPveNativeAdmission(proposal.FormationBindings.front(), ownedGroup);
+    Readiness admission = Readiness::Ready;
+    for (auto const& binding : proposal.FormationBindings)
+    {
+        auto report = CheckPveNativeAdmission(binding, ownedGroup);
+        if (report.State == Readiness::NotReady)
+            admission = Readiness::NotReady;
+        else if (report.State == Readiness::Unknown && admission == Readiness::Ready)
+            admission = Readiness::Unknown;
+    }
     auto current = Validate(proposal, ownedGroup, run, MonotonicNow());
     if (!permit->IsValid() || !current || !current->IsValid())
         return false;
 
-    if (report.State == Readiness::Unknown)
+    if (admission == Readiness::Unknown)
         return std::nullopt;
 
-    return report.State == Readiness::Ready;
+    return admission == Readiness::Ready;
 }
 
 std::optional<std::uint64_t> PveNativeRunBridge::CreateGroup(PveRunProposal const& proposal)

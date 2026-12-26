@@ -7,6 +7,7 @@
 #include "PveRunRuntime.h"
 
 #include <boost/uuid/random_generator.hpp>
+#include <set>
 
 #include "LFGMgr.h"
 #include "Log.h"
@@ -82,8 +83,9 @@ bool Ensure(std::uint64_t now)
     if (!State->Active && !State->Repository.Pending() && (!State->Controller || !State->Controller->Runs()))
     {
         State->Limits = limits;
-        State->Controller = std::make_unique<PveRunController>(State->Repository, State->Native, realm.Id.Realm,
-                                                               State->Boot, limits, SharedPveActorClaims());
+        State->Controller =
+            std::make_unique<PveRunController>(State->Repository, State->Native, realm.Id.Realm, State->Boot, limits,
+                                               SharedPveActorClaims(), GeneratePveId);
         State->Active = true;
     }
     return State->Active;
@@ -123,8 +125,17 @@ PveId GeneratePveId()
 
 std::optional<PveId> ProposeAutonomousPveRun(PveRunProposal proposal)
 {
-    if (!IsPveContentCoreCurrent() || !IsPveProfileReady(proposal.ProfileId, proposal.Reservation.Run.ProfileVersion,
-                                                         proposal.Raid, proposal.Reservation.Run.Difficulty))
+    if (!IsPveContentCoreCurrent())
+        return std::nullopt;
+    if (proposal.Random)
+    {
+        auto category = CapturePveRandomCategory(proposal.Random->Category.CategoryId);
+        if (!category || *category != proposal.Random->Category || proposal.Raid || proposal.Reservation.Run.Map ||
+            EvaluatePveRandomCoverage(*category, proposal.Random->Coverage) != Readiness::Ready)
+            return std::nullopt;
+    }
+    else if (!IsPveProfileReady(proposal.ProfileId, proposal.Reservation.Run.ProfileVersion, proposal.Raid,
+                                proposal.Reservation.Run.Difficulty))
         return std::nullopt;
     auto now = MonotonicNow();
     if (!Ensure(now))
@@ -132,11 +143,21 @@ std::optional<PveId> ProposeAutonomousPveRun(PveRunProposal proposal)
     std::vector<std::uint64_t> members;
     for (auto const& member : proposal.Reservation.Participants)
         members.push_back(member.Guid);
-    auto bindings = CapturePveNativeBindings(proposal.Reservation.Run.Map, proposal.Reservation.Run.Difficulty,
-                                             proposal.LeaderGuid, members);
-    if (!bindings)
-        return std::nullopt;
-    proposal.FormationBindings = {std::move(*bindings)};
+    std::set<std::uint32_t> maps;
+    if (proposal.Random)
+        for (auto const& slot : proposal.Random->Category.Slots)
+            maps.insert(slot.MapId);
+    else
+        maps.insert(proposal.Reservation.Run.Map);
+    proposal.FormationBindings.clear();
+    for (auto map : maps)
+    {
+        auto bindings =
+            CapturePveNativeBindings(map, proposal.Reservation.Run.Difficulty, proposal.LeaderGuid, members);
+        if (!bindings)
+            return std::nullopt;
+        proposal.FormationBindings.push_back(std::move(*bindings));
+    }
     auto fingerprint = PveNativeBindingFingerprint(proposal.FormationBindings);
     if (!fingerprint)
         return std::nullopt;

@@ -162,23 +162,29 @@ DB role0 and the module's durable planned role remain distinct. This fixture is 
 Resumed at the maintainer's request on 2026-12-26. See [the continuation](cooperative-pve-continuation.md)
 and [the exact validation summary](cooperative-pve-validation.json). This branch remains an unfinished feature.
 
-The current source passes 481 paired native foundation and 359 selected ASan/UBSan/LeakSanitizer cases
-with 49 module/test units plus cleanup instrumented. The actual DBC/core-script support fixture passes 43
-cases natively and again with 19 module/test units plus cleanup instrumented. Six actual native RDF cases
-pass natively and with the three LFG module/test units plus cleanup instrumented. All six CPP manifests
-match current source; all 93 unchanged SQL files retain executed repository 46 proof. Core archives remain
+The current source passes 484 paired native foundation and 362 selected ASan/UBSan/LeakSanitizer cases
+with 51 module/test units plus cleanup instrumented. The actual DBC/core-script support fixture passes 43
+cases natively and again with 19 module/test units plus cleanup instrumented. Nine actual native RDF cases
+pass natively and with five module/test units plus cleanup instrumented. The private socket-only repository
+fixture passes 49 sanitizer cases, including real intent/ACK commits and lost commit acknowledgements.
+All seven full CPP manifests and the repository SQL manifest match current source. Core archives remain
 uninstrumented; no suppressions or skipped cases are used.
 
-World-owned LFG observation now separates rolecheck, exact native random category/role/group queue,
-resolved native dungeon and actual map/instance/difficulty arrival. Value snapshots retain no native
-pointers. Stale or wrong-actor facts cannot match. A fresh owner ingress can discover the current native
-pending proposal; a strict old-ID request still cannot adopt a different ID or session. Native GUID-keyed
-backend facts grant no lease, operation correlation, character/content admission or dispatch authority.
+The world-owned run controller now drives a full owned premade through separate durable RDF join,
+role-answer and queue-confirmation intents and native ACKs. Unknown DB results retain claims and never
+replay an uncertain native effect. Fresh operation IDs, current actor/session/control/role and exact
+claims are checked. Random admission seals every possible destination separately from fixed-map raids;
+the actual dungeon remains unresolved before native matching. Native LFG locks are recomputed from
+current sessions/equipment before joining, rather than inheriting an old GUID-keyed cache.
 
-The new actual native case verifies rolecheck is not queue, queue is not arrival, stale/wrong-session
-views cannot match and no destination is invented before native handoff. Positive actual arrival and
-phase-aware durable controller/candidate scheduling remain pending. Normal/heroic 1/1/3, missing-healer,
-singlebot/explicitHuman and actual human-led partial-group cases remain covered.
+The native fixture verifies the owned normal queue, actual role sources, legacy-action exclusion and
+replacement-check/replay rejection. Bare heroic equipment produces the actual native gear lock, with
+original access rows and real DBC data. The generic fixture's zero instance allowance is replaced by the
+native default five. Content policy and one talent fact are supplied fixture inputs; private repository
+controller tests use native probes separately. Combined durable/native RDF execution, complete gear and
+class readiness, matchmaking/handoff/arrival, individual fill, candidate scheduling, staging, routes,
+raid mechanics, recovery and gameplay/performance acceptance remain unfinished. All 25 profiles remain
+Declared and autonomous organization remains disabled.
 
 Native role replies now require their own exact beginning nonce and own revision, actor/session/AI,
 group roster/leader/cohort and scalar control/spatial epochs. Another check in the same group, an aborted

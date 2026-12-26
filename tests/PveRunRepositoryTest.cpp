@@ -1444,3 +1444,86 @@ TEST_F(PveRunRepositoryTest, NativePreflightIsThrottledRevocableAndNeverAnEntryA
     EXPECT_TRUE(controller.Holds(proposal.LeaderGuid));
     pool.Close();
 }
+
+TEST_F(PveRunRepositoryTest, OwnedRdfQueueAndEveryRoleWaitForDistinctDurableIntentsAndAcks)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    auto proposal = Testing::RandomProposal(Request());
+    std::uint8_t id = 150;
+    PveRunController controller(repository, native, 42, Id(99), {}, {}, [&] { return Id(id++); });
+    native.OnRdfOperation = [&](auto const& operation)
+    {
+        EXPECT_EQ(Scalar("SELECT event_kind FROM playerbots_pve_events ORDER BY seq DESC LIMIT 1"), 1u);
+        EXPECT_EQ(Scalar("SELECT actor_guid FROM playerbots_pve_events ORDER BY seq DESC LIMIT 1"), operation.Actor);
+    };
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    auto run = proposal.Reservation.Run.Control.Run;
+    ASSERT_TRUE(Pump(controller, 1000, [&] { return controller.Inspect(run)->Phase == PveAdmissionPhase::Queued; }));
+    EXPECT_EQ(native.Creations, 1u);
+    ASSERT_EQ(native.RdfApplied.size(), 6u);
+    EXPECT_EQ(native.RdfApplied.front().Kind, PveRdfOperationKind::JoinQueue);
+    EXPECT_EQ(native.RdfApplied.back().Kind, PveRdfOperationKind::ConfirmQueue);
+    EXPECT_EQ(controller.Inspect(run)->Run.State, PveRunState::Queued);
+    EXPECT_EQ(controller.Inspect(run)->Run.Map, 0u);
+    EXPECT_EQ(controller.Inspect(run)->Run.Instance, 0u);
+    EXPECT_EQ(Scalar("SELECT revision FROM playerbots_pve_runs"), 33u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=2"), 16u);
+    EXPECT_EQ(Scalar("SELECT COUNT(DISTINCT operation_id) FROM playerbots_pve_events WHERE event_kind=2"), 16u);
+    ASSERT_TRUE(controller.Update(1000));
+    EXPECT_EQ(native.RdfApplied.size(), 6u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, AnUnknownOwnedRdfAckRetainsClaimsAndNeverRepeatsItsNativeJoin)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    auto proposal = Testing::RandomProposal(Request());
+    std::uint8_t id = 150;
+    PveRunController controller(repository, native, 42, Id(99), {}, {}, [&] { return Id(id++); });
+    native.OnRdfOperation = [&](auto const&) { pool.LostCommitNext->store(true); };
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    auto run = proposal.Reservation.Run.Control.Run;
+    ASSERT_TRUE(
+        Pump(controller, 1000, [&] { return controller.Inspect(run)->Phase == PveAdmissionPhase::Quarantined; }));
+    ASSERT_EQ(native.RdfApplied.size(), 1u);
+    EXPECT_EQ(native.RdfApplied.front().Kind, PveRdfOperationKind::JoinQueue);
+    EXPECT_TRUE(controller.Holds(proposal.LeaderGuid));
+    ASSERT_TRUE(controller.Update(100000));
+    EXPECT_EQ(native.RdfApplied.size(), 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=2"), 11u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, AnUnknownOwnedRdfIntentCannotDispatchAndDoesNotRecycleItsOperationId)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    auto proposal = Testing::RandomProposal(Request());
+    std::uint8_t id = 150;
+    PveRunController controller(repository, native, 42, Id(99), {}, {}, [&] { return Id(id++); });
+    native.OnRdfPlan = [&] { pool.LostCommitNext->store(true); };
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    auto run = proposal.Reservation.Run.Control.Run;
+    ASSERT_TRUE(
+        Pump(controller, 1000, [&] { return controller.Inspect(run)->Phase == PveAdmissionPhase::Quarantined; }));
+    EXPECT_TRUE(native.RdfApplied.empty());
+    EXPECT_TRUE(controller.Holds(proposal.LeaderGuid));
+    ASSERT_TRUE(controller.Update(100000));
+    EXPECT_TRUE(native.RdfApplied.empty());
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=2"), 10u);
+    pool.Close();
+}

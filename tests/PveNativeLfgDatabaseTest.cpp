@@ -9,6 +9,7 @@
 
 #include "AiObjectContext.h"
 #include "DBCStores.h"
+#include "DBCfmt.h"
 #include "DatabaseEnv.h"
 #include "GameTime.h"
 #include "Group.h"
@@ -24,8 +25,12 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
 #include "PlayerbotWorldThreadProcessor.h"
+#include "PveNativeAdmission.h"
+#include "PveNativeBindings.h"
 #include "PveNativeLfgState.h"
+#include "PveNativeRunBridge.h"
 #include "PveReadinessRuntime.h"
+#include "PveRunControllerFixture.h"
 #include "RBAC.h"
 #include "RandomPlayerbotMgr.h"
 #include "Strategy.h"
@@ -68,6 +73,12 @@ public:
         ASSERT_TRUE(sMapStore.Load((root / "Map.dbc").string().c_str()));
         ASSERT_TRUE(sChrRacesStore.Load((root / "ChrRaces.dbc").string().c_str()));
         ASSERT_TRUE(sLFGDungeonStore.Load((root / "LFGDungeons.dbc").string().c_str()));
+        DBCStorage<MapDifficultyEntry> difficulties(MapDifficultyEntryfmt);
+        ASSERT_TRUE(difficulties.Load((root / "MapDifficulty.dbc").string().c_str()));
+        // Same value projection as native DBCStores initialization; all source rows are real client data.
+        for (auto const* entry : difficulties)
+            sMapDifficultyMap[MAKE_PAIR32(entry->MapId, entry->Difficulty)] =
+                MapDifficulty(entry->resetTime, entry->maxPlayers, entry->areaTriggerText[0] != '\0');
         sGroupMgr->InitGroupIds();
         GameTime::UpdateGameTimers();
         _ready = true;
@@ -91,6 +102,9 @@ protected:
         if (!_lfgLoaded)
         {
             // Construct the native manager after the fixture's world configuration is installed.
+            sObjectMgr->LoadInstanceTemplate();
+            sObjectMgr->LoadAccessRequirements();
+            ASSERT_TRUE(sObjectMgr->GetInstanceTemplate(574));
             sObjectMgr->LoadAreaTriggers();
             sObjectMgr->LoadAreaTriggerTeleports();
             ASSERT_TRUE(sObjectMgr->GetMapEntranceTrigger(574));
@@ -99,6 +113,10 @@ protected:
             AddPlayerbotsPveLfgObserverScript();
             _lfgLoaded = true;
         }
+        // Native WorldConfig default; the generic fixture returns zero for every unspecified integer.
+        auto* fixtureWorld = dynamic_cast<WorldMock*>(sWorld.get());
+        ASSERT_TRUE(fixtureWorld);
+        ON_CALL(*fixtureWorld, getIntConfig(CONFIG_MAX_INSTANCES_PER_HOUR)).WillByDefault(::testing::Return(5));
         _oldEnabled = sPlayerbotAIConfig.Enabled;
         _oldSupport = sPlayerbotAIConfig.GroupSupportEnabled;
         _oldJoin = sPlayerbotAIConfig.RandomBotJoinLfg;
@@ -118,6 +136,9 @@ protected:
     {
         if (_configured)
         {
+            if (_claimed.IsValid())
+                SharedPveActorClaims()->Release(_claimed);
+            PveReadinessStore::Instance().Clear();
             PlayerbotWorldThreadProcessor::instance().ClearQueue();
             if (_group)
             {
@@ -155,8 +176,8 @@ protected:
 
     void AddActor(std::uint8_t role, bool human = false)
     {
-        auto* player = CreateTestPlayer(static_cast<std::uint32_t>(970000 + _players.size()),
-                                        "NativeLfg" + std::to_string(_players.size()));
+        static std::uint32_t nextActor = 970000;
+        auto* player = CreateTestPlayer(++nextActor, "NativeLfg" + std::to_string(_players.size()));
         player->GetSession()->SetSessionOrigin(human ? SessionOrigin::HumanClient : SessionOrigin::Headless);
         player->SetByteValue(UNIT_FIELD_BYTES_0, 0, RACE_HUMAN);
         player->SetByteValue(UNIT_FIELD_BYTES_0, 1,
@@ -186,7 +207,7 @@ protected:
         sLFGMgr->SetTeam(player->GetGUID(), player->GetTeamId());
     }
 
-    void PrepareParty(Difficulty difficulty, bool healer = true)
+    void PrepareParty(Difficulty difficulty, bool healer = true, bool legacyJoin = true)
     {
         _category = Category(difficulty);
         ASSERT_NE(_category, 0u);
@@ -202,6 +223,8 @@ protected:
         for (std::size_t index = 1; index < _players.size(); ++index)
             ASSERT_TRUE(_group->AddMember(_players[index]));
         ASSERT_EQ(_group->GetMembersCount(), 5u);
+        if (!legacyJoin)
+            return;
         ASSERT_TRUE(LfgJoinAction(_ais.front().get()).Execute(Event()));
         PlayerbotWorldThreadProcessor::instance().Update(50);
         ASSERT_EQ(sLFGMgr->GetState(_group->GetGUID()), lfg::LFG_STATE_ROLECHECK);
@@ -240,6 +263,75 @@ protected:
         EXPECT_EQ(roles[lfg::PLAYER_ROLE_DAMAGE], 3u);
         EXPECT_FALSE(_group->isLFGGroup());  // Matching/formation has not yet happened.
     }
+
+    PveRunProposal OwnedProtocolProposal(Difficulty difficulty)
+    {
+        auto proposal = Testing::Proposal();
+        proposal.Reservation.Run.Map = 0;
+        proposal.Reservation.Run.Difficulty = difficulty;
+        proposal.ProfileId = _category;
+        proposal.LeaderGuid = _players.front()->GetGUID().GetRawValue();
+        proposal.Random = PveRdfPlan{{_category,
+                                      static_cast<std::uint8_t>(difficulty),
+                                      {{136, 574, 1, static_cast<std::uint8_t>(difficulty), Readiness::Ready}}},
+                                     {{574, 1, static_cast<std::uint8_t>(difficulty), Readiness::Ready}}};
+        proposal.Reservation.Participants.clear();
+        proposal.Actors.clear();
+        proposal.Roles.clear();
+        proposal.Composition.Assignments.clear();
+        std::vector<std::uint64_t> guids;
+        auto now = MonotonicNow();
+        for (std::size_t index = 0; index < _players.size(); ++index)
+        {
+            auto* player = _players[index];
+            player->SetDungeonDifficulty(difficulty);
+            auto actor = CapturePveActor(player, _ais[index].get());
+            auto& store = PveReadinessStore::Instance();
+            store.Request(actor, {_category, 1, {}, {}}, now);
+            auto ticket = store.Begin(actor, now);
+            EXPECT_TRUE(ticket);
+            if (!ticket)
+                return {};
+            auto sample = CapturePveReadiness(*player, _ais[index].get(), *ticket);
+            // Supplied talent fact and injected content policy isolate the queue protocol. No gear/readiness proof.
+            sample.ActiveTalentPoints = 1;
+            EXPECT_TRUE(store.Publish(sample, now));
+            PveLeaseParticipant member;
+            member.Guid = actor.Guid;
+            member.SessionEpoch = actor.SessionEpoch;
+            member.AiEpoch = actor.AiEpoch;
+            member.ControlEpoch = sample.AiControlEpoch;
+            member.Role = index == 0 ? PveMemberRole::Tank : index == 1 ? PveMemberRole::Healer : PveMemberRole::Damage;
+            _group->SetLfgRoles(player->GetGUID(), index == 0   ? lfg::PLAYER_ROLE_TANK
+                                                   : index == 1 ? lfg::PLAYER_ROLE_HEALER
+                                                                : lfg::PLAYER_ROLE_DAMAGE);
+            auto role = index == 0 ? Role::Tank : index == 1 ? Role::Healer : Role::Damage;
+            auto slot = static_cast<std::uint16_t>(index + 1);
+            proposal.Roles.push_back({slot, role, {}, 0});
+            proposal.Composition.Assignments.push_back({slot, actor.Guid, 0, role, false});
+            proposal.Reservation.Participants.push_back(member);
+            proposal.Actors.push_back(std::move(sample));
+            guids.push_back(actor.Guid);
+        }
+        auto binding = CapturePveNativeBindings(574, difficulty, proposal.LeaderGuid, guids);
+        EXPECT_TRUE(binding);
+        if (binding)
+            proposal.FormationBindings = {*binding};
+        return proposal;
+    }
+
+    void Claim(PveRunProposal const& proposal)
+    {
+        std::vector<std::uint64_t> actors;
+        for (auto const& member : proposal.Reservation.Participants)
+            actors.push_back(member.Guid);
+        ASSERT_TRUE(SharedPveActorClaims()->Acquire(proposal.Reservation.Run.Control, actors));
+        _claimed = proposal.Reservation.Run.Control;
+    }
+
+    PveControlFence _claimed;
+    PveAuthoritySource _authority;
+    PveNativeRunBridge _bridge{[](Player*) { return true; }, [](PveRunProposal const&) { return true; }};
 
     static inline bool _ready = false, _charactersOpen = false, _worldOpen = false, _lfgLoaded = false;
     bool _configured = false, _oldEnabled = false, _oldSupport = false, _oldJoin = false, _oldProcessor = false;
@@ -358,3 +450,111 @@ TEST_F(PveNativeLfgDatabaseTest, NativeWorldViewSeparatesRolecheckQueueAndActual
 }
 
 }  // namespace
+
+TEST_F(PveNativeLfgDatabaseTest, AnOwnedNormalQueueUsesNativeRoleSourcesAndExcludesLegacyAutomaticActions)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareParty(DUNGEON_DIFFICULTY_NORMAL, true, false));
+    auto proposal = OwnedProtocolProposal(DUNGEON_DIFFICULTY_NORMAL);
+    auto group = _group->GetGUID().GetRawValue();
+    auto join = _bridge.PlanRdfOperation(proposal, group, false, false, MonotonicNow());
+    ASSERT_TRUE(join);
+    join->Id = Testing::Id(150);
+    EXPECT_FALSE(_bridge.ApplyRdfOperation(proposal, *join, group, _authority.Capture(), MonotonicNow()).Acknowledged);
+    EXPECT_EQ(sLFGMgr->GetState(_group->GetGUID()), lfg::LFG_STATE_NONE);
+    ASSERT_NO_FATAL_FAILURE(Claim(proposal));
+    auto permit = _bridge.ValidateRdf(proposal, group, _authority.Capture(), MonotonicNow(), false);
+    ASSERT_TRUE(permit && permit->IsValid());
+    auto admission = CheckPveNativeAdmission(proposal.FormationBindings.front(), group);
+    ASSERT_EQ(admission.State, Readiness::Ready);
+    auto result = _bridge.ApplyRdfOperation(proposal, *join, group, _authority.Capture(), MonotonicNow());
+    ASSERT_TRUE(result.Acknowledged);
+    EXPECT_FALSE(result.QueueObserved);
+    EXPECT_FALSE(LfgJoinAction(_ais.front().get()).Execute(Event()));
+    bool queued = false;
+    for (std::uint8_t index = 0; index < 4; ++index)
+    {
+        auto role = _bridge.PlanRdfOperation(proposal, group, true, queued, MonotonicNow());
+        ASSERT_TRUE(role);
+        ASSERT_EQ(role->Kind, PveRdfOperationKind::AnswerRole);
+        ASSERT_TRUE(role->RoleSource);
+        role->Id = Testing::Id(151 + index);
+        result = _bridge.ApplyRdfOperation(proposal, *role, group, _authority.Capture(), MonotonicNow());
+        ASSERT_TRUE(result.Acknowledged);
+        queued = queued || result.QueueObserved;
+        EXPECT_EQ(queued, index == 3);
+        EXPECT_FALSE(
+            _bridge.ApplyRdfOperation(proposal, *role, group, _authority.Capture(), MonotonicNow()).Acknowledged);
+    }
+    auto confirm = _bridge.PlanRdfOperation(proposal, group, true, queued, MonotonicNow());
+    ASSERT_TRUE(confirm);
+    ASSERT_EQ(confirm->Kind, PveRdfOperationKind::ConfirmQueue);
+    confirm->Id = Testing::Id(155);
+    result = _bridge.ApplyRdfOperation(proposal, *confirm, group, _authority.Capture(), MonotonicNow());
+    EXPECT_TRUE(result.Acknowledged);
+    EXPECT_TRUE(result.QueueObserved);
+    EXPECT_FALSE(_group->isLFGGroup());
+    for (auto* player : _players)
+    {
+        EXPECT_EQ(sLFGMgr->GetState(player->GetGUID()), lfg::LFG_STATE_QUEUED);
+        EXPECT_EQ(player->GetHealth(), 1000u);
+    }
+}
+
+TEST_F(PveNativeLfgDatabaseTest, NativeHeroicAccessRejectsAnOwnedPartyWhoseActualEquipmentIsInsufficient)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareParty(DUNGEON_DIFFICULTY_HEROIC, true, false));
+    auto proposal = OwnedProtocolProposal(DUNGEON_DIFFICULTY_HEROIC);
+    ASSERT_NO_FATAL_FAILURE(Claim(proposal));
+    auto group = _group->GetGUID().GetRawValue();
+    auto join = _bridge.PlanRdfOperation(proposal, group, false, false, MonotonicNow());
+    ASSERT_TRUE(join);
+    join->Id = Testing::Id(150);
+    auto permit = _bridge.ValidateRdf(proposal, group, _authority.Capture(), MonotonicNow(), false);
+    ASSERT_TRUE(permit && permit->IsValid());
+    auto admission = CheckPveNativeAdmission(proposal.FormationBindings.front(), group);
+    // Native portal item-level checks default off; RDF's own fresh lock calculation still enforces them.
+    ASSERT_EQ(admission.State, Readiness::Ready);
+    EXPECT_EQ(_players.front()->GetAverageItemLevelForDF(), 0.0f);
+    EXPECT_TRUE(sLFGMgr->GetLockedDungeons(_players.front()->GetGUID()).empty());
+    EXPECT_FALSE(_bridge.ApplyRdfOperation(proposal, *join, group, _authority.Capture(), MonotonicNow()).Acknowledged);
+    bool actualGearLock = false;
+    for (auto const* entry : sLFGDungeonStore)
+    {
+        auto const* native = sLFGMgr->GetLFGDungeon(entry->ID);
+        if (!native || native->map != 574 || native->difficulty != DUNGEON_DIFFICULTY_HEROIC)
+            continue;
+        auto const& locks = sLFGMgr->GetLockedDungeons(_players.front()->GetGUID());
+        auto found = locks.find(native->Entry());
+        ASSERT_NE(found, locks.end());
+        EXPECT_EQ(found->second, lfg::LFG_LOCKSTATUS_TOO_LOW_GEAR_SCORE);
+        actualGearLock = true;
+    }
+    EXPECT_TRUE(actualGearLock);
+    EXPECT_EQ(sLFGMgr->GetState(_group->GetGUID()), lfg::LFG_STATE_NONE);
+    for (auto* player : _players)
+        EXPECT_EQ(sLFGMgr->GetState(player->GetGUID()), lfg::LFG_STATE_NONE);
+}
+
+TEST_F(PveNativeLfgDatabaseTest, AnOwnedRoleIntentCannotAnswerAReplacementNativeCheckInTheSameGroup)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareParty(DUNGEON_DIFFICULTY_NORMAL));
+    auto proposal = OwnedProtocolProposal(DUNGEON_DIFFICULTY_NORMAL);
+    ASSERT_NO_FATAL_FAILURE(Claim(proposal));
+    auto group = _group->GetGUID().GetRawValue();
+    auto role = _bridge.PlanRdfOperation(proposal, group, true, false, MonotonicNow());
+    ASSERT_TRUE(role);
+    ASSERT_EQ(role->Kind, PveRdfOperationKind::AnswerRole);
+    role->Id = Testing::Id(150);
+    sLFGMgr->LeaveLfg(_group->GetGUID());
+    WorldPackets::LFG::LFGJoin replacement{WorldPacket(CMSG_LFG_JOIN)};
+    replacement.Roles = lfg::PLAYER_ROLE_TANK;
+    replacement.Slots.push_back(_category);
+    _players.front()->GetSession()->HandleLfgJoinOpcode(replacement);
+    EXPECT_EQ(sLFGMgr->GetState(_group->GetGUID()), lfg::LFG_STATE_ROLECHECK);
+    EXPECT_FALSE(_bridge.ApplyRdfOperation(proposal, *role, group, _authority.Capture(), MonotonicNow()).Acknowledged);
+    auto fresh = _bridge.PlanRdfOperation(proposal, group, true, false, MonotonicNow());
+    ASSERT_TRUE(fresh);
+    ASSERT_TRUE(fresh->RoleSource);
+    EXPECT_NE(fresh->RoleSource->Nonce, role->RoleSource->Nonce);
+    EXPECT_FALSE(fresh->RoleSource->Ready);
+}

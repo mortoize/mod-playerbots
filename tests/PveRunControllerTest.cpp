@@ -773,3 +773,55 @@ TEST(PveRunControllerTest, InterleavedTwentyFiveMemberAssignmentsNeverOverfillAn
     for (auto const& member : proposal.Reservation.Participants)
         EXPECT_EQ(current.at(member.Guid), member.Subgroup);
 }
+
+TEST(PveRunControllerTest, RandomFormationSealsAllPossibleMapsWithoutChoosingADestination)
+{
+    auto proposal = Testing::RandomProposal(Testing::Proposal().Reservation);
+    EXPECT_TRUE(ValidPveFormationBaseline(proposal));
+    EXPECT_EQ(proposal.Reservation.Run.Map, 0u);
+    EXPECT_EQ(proposal.Reservation.Run.Instance, 0u);
+    EXPECT_EQ(proposal.FormationBindings.size(), 2u);
+    std::reverse(proposal.FormationBindings.begin(), proposal.FormationBindings.end());
+    EXPECT_TRUE(ValidPveFormationBaseline(proposal));
+}
+
+TEST(PveRunControllerTest, RandomFormationRejectsPartialCoverageForeignBindingsAndPrematureDestinations)
+{
+    auto original = Testing::RandomProposal(Testing::Proposal().Reservation);
+    using Mutation = std::function<void(PveRunProposal&)>;
+    std::vector<Mutation> changes{[](auto& p) { p.FormationBindings.pop_back(); },
+                                  [](auto& p) { p.Random->Coverage.pop_back(); },
+                                  [](auto& p) { p.Random->Coverage.back().Cohort = Readiness::Unknown; },
+                                  [](auto& p) { p.Random->Category.Slots.back().Content = Readiness::NotReady; },
+                                  [](auto& p) { p.Reservation.Run.Map = 574; },
+                                  [](auto& p) { p.Reservation.Run.Instance = 42; },
+                                  [](auto& p) { p.Raid = true; },
+                                  [](auto& p) { ++p.ProfileId; },
+                                  [](auto& p) { ++p.FormationBindings.back().Members.back().SessionEpoch; },
+                                  [](auto& p) { ++p.FormationBindings.back().Map; }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        SCOPED_TRACE(index);
+        auto proposal = original;
+        changes[index](proposal);
+        EXPECT_FALSE(ValidPveFormationBaseline(proposal));
+    }
+}
+
+TEST(PveRunControllerTest, AnOwnedClaimCannotBeUsedByAnotherRunOrAuthorityGeneration)
+{
+    PveActorClaims claims;
+    auto owner = Testing::Proposal().Reservation.Run.Control;
+    EXPECT_FALSE(claims.Owns(owner, 1));
+    ASSERT_TRUE(claims.Acquire(owner, {1, 2}));
+    EXPECT_TRUE(claims.Owns(owner, 1));
+    auto other = owner;
+    ++other.AuthorityEpoch;
+    EXPECT_FALSE(claims.Owns(other, 1));
+    other = owner;
+    other.Run = Testing::Id(2);
+    EXPECT_FALSE(claims.Owns(other, 1));
+    EXPECT_FALSE(claims.Owns(owner, 3));
+    EXPECT_EQ(claims.Release(owner), 2u);
+    EXPECT_FALSE(claims.Owns(owner, 1));
+}

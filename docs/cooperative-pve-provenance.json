@@ -6,6 +6,45 @@
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
         "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/Handlers/LFGHandler.cpp",
+        "src/server/game/DataStores/DBCStores.cpp",
+        "src/server/game/Maps/MapMgr.cpp",
+        "src/server/game/World/WorldConfig.cpp",
+        "data/sql/base/db_world/instance_template.sql",
+        "data/sql/base/db_world/dungeon_access_template.sql",
+        "data/sql/base/db_world/dungeon_access_requirements.sql"
+      ],
+      "symbols": [
+        "LFGMgr::InitializeLockedDungeons",
+        "LFGMgr::JoinLfg",
+        "LFGMgr::BeginRoleCheck",
+        "LFGMgr::UpdateRoleCheck",
+        "LFGMgr::GetState",
+        "MapMgr::PlayerCannotEnter",
+        "sMapDifficultyMap initialization",
+        "CONFIG_MAX_INSTANCES_PER_HOUR",
+        "CONFIG_DUNGEON_ACCESS_REQUIREMENTS_PORTAL_CHECK_ILVL"
+      ],
+      "kind": "Owned RDF native lock/join/role/queue contract and native MapDifficulty/access fixture projection",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRunController.h",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Pve/PveNativeRdfQueue.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "behavior": "Owned premade RDF queue/controller commits each join/role/queue-confirm intent before at-most-once native dispatch and persists actual native ACK; unknown DB outcomes retain claims without replay; complete random target/binding coverage is separate from fixed-map raid formation; native current-session LFG locks are recomputed before join",
+      "reuse": "Independent module queue/controller implementation follows public native contracts. Test MapDifficulty value projection and original SQL/DBC fixture inputs credited to the pinned core; no new module or mandatory addon.",
+      "validation_limits": "Actual native queue/role sources and owned bridge protocol with injected content policy and supplied talent fact; original native access/template/MapDifficulty inputs. DB controller sequencing separately uses native probes. No combined live durable-controller/native-RDF cohort, full gear/talent readiness, matchmaking/handoff/arrival, boss clear or performance acceptance. Candidate scheduler, individual filler, full proposal/handoff/arrival, staging, routes, raid mechanics, recovery and performance acceptance remain unfinished. Core archives uninstrumented; no sanitizer suppressions."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
         "src/server/game/DungeonFinding/LFGMgr.h",
         "src/server/game/Entities/Object/Object.h",
         "src/server/game/Entities/Player/Player.h"

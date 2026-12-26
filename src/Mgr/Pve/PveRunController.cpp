@@ -68,15 +68,28 @@ char const* AckStep(PveGroupOperationKind kind)
 
 bool ValidPveFormationBaseline(PveRunProposal const& proposal)
 {
-    // This phase forms one concrete destination. Random admission must supply its complete target set separately.
-    if (proposal.FormationBindings.size() != 1)
-        return false;
-
-    auto const& expected = proposal.FormationBindings.front();
     auto const& run = proposal.Reservation.Run;
-    if (expected.Map != run.Map || expected.RequestedDifficulty != run.Difficulty ||
-        expected.Leader != proposal.LeaderGuid || expected.Members.size() != proposal.Reservation.Participants.size())
+    std::set<std::uint32_t> targets;
+    if (proposal.Random)
+    {
+        auto const& random = *proposal.Random;
+        if (proposal.Raid || run.Map || run.Instance || run.Difficulty != random.Category.Difficulty ||
+            proposal.ProfileId != random.Category.CategoryId ||
+            EvaluatePveRandomCoverage(random.Category, random.Coverage) != Readiness::Ready)
+            return false;
+        for (auto const& slot : random.Category.Slots)
+            targets.insert(slot.MapId);
+    }
+    else
+        targets.insert(run.Map);
+
+    if (targets.size() != proposal.FormationBindings.size())
         return false;
+    for (auto const& expected : proposal.FormationBindings)
+        if (!targets.erase(expected.Map) || expected.RequestedDifficulty != run.Difficulty ||
+            expected.Leader != proposal.LeaderGuid ||
+            expected.Members.size() != proposal.Reservation.Participants.size())
+            return false;
 
     auto fingerprint = PveNativeBindingFingerprint(proposal.FormationBindings);
     if (!fingerprint || proposal.Reservation.Event.Detail != *fingerprint)
@@ -87,7 +100,7 @@ bool ValidPveFormationBaseline(PveRunProposal const& proposal)
     for (auto const& member : proposal.Reservation.Participants)
         participants.emplace_back(member.Guid, member.SessionEpoch);
 
-    for (auto const& member : expected.Members)
+    for (auto const& member : proposal.FormationBindings.front().Members)
         bindings.emplace_back(member.Guid, member.SessionEpoch);
 
     std::sort(participants.begin(), participants.end());
@@ -145,17 +158,42 @@ struct PveRunController::Entry
     bool Renew = false;
     PveGroupOperation Operation;
     std::size_t NextOperation = 0;
+    bool RdfActive = false;
+    bool RdfJoined = false;
+    bool RdfDispatched = false;
+    bool QueueObserved = false;
+    PveRdfOperation RdfOperation;
+    std::set<PveId> OperationIds;
 };
 
+namespace
+{
+char const* RdfStep(PveRdfOperationKind kind, bool ack)
+{
+    switch (kind)
+    {
+        case PveRdfOperationKind::JoinQueue:
+            return ack ? "rdf-join-observed" : "rdf-join";
+        case PveRdfOperationKind::AnswerRole:
+            return ack ? "rdf-role-observed" : "rdf-role";
+        case PveRdfOperationKind::ConfirmQueue:
+            return ack ? "rdf-queue-observed" : "rdf-queue";
+    }
+    return "invalid";
+}
+}  // namespace
+
 PveRunController::PveRunController(PveRunRepository& repository, PveRunNativeApi& native, std::uint32_t realm,
-                                   PveId boot, PveRunLimits limits, std::shared_ptr<PveActorClaims> claims)
+                                   PveId boot, PveRunLimits limits, std::shared_ptr<PveActorClaims> claims,
+                                   std::function<PveId()> operationIds)
     : _repository(repository),
       _native(native),
       _writes(repository),
       _realm(realm),
       _boot(boot),
       _limits(limits),
-      _claims(claims ? std::move(claims) : std::make_shared<PveActorClaims>())
+      _claims(claims ? std::move(claims) : std::make_shared<PveActorClaims>()),
+      _operationIds(std::move(operationIds))
 {
 }
 
@@ -163,7 +201,7 @@ PveRunController::~PveRunController() { Stop(); }
 
 bool PveRunController::Valid(PveRunProposal const& proposal)
 {
-    if (!proposal.FormationBindings.empty() && !ValidPveFormationBaseline(proposal))
+    if ((proposal.Random || !proposal.FormationBindings.empty()) && !ValidPveFormationBaseline(proposal))
         return false;
 
     auto const& request = proposal.Reservation;
@@ -247,6 +285,8 @@ bool PveRunController::Submit(PveRunProposal proposal, std::size_t eligiblePool,
         _runs.contains(proposal.Reservation.Run.Control.Run) || _runs.size() >= PveWriteQueue::MaximumPending ||
         !_limits.PoolPercent || _limits.PoolPercent > 100)
         return false;
+    if (proposal.Random && (!_operationIds || proposal.GroupOperations.empty()))
+        return false;
     auto count = proposal.Reservation.Participants.size();
     auto budget = eligiblePool / 100 * _limits.PoolPercent + eligiblePool % 100 * _limits.PoolPercent / 100;
     if (_actors.size() > budget || count > budget - _actors.size())
@@ -261,6 +301,10 @@ bool PveRunController::Submit(PveRunProposal proposal, std::size_t eligiblePool,
     auto entry = std::make_shared<Entry>();
     entry->Proposal = std::move(proposal);
     entry->Progress.Run = entry->Proposal.Reservation.Run;
+    entry->OperationIds.insert(entry->Proposal.Reservation.Event.Operation);
+    entry->OperationIds.insert(entry->Proposal.CreateOperation);
+    for (auto const& operation : entry->Proposal.GroupOperations)
+        entry->OperationIds.insert(operation.Id);
     auto permit = _native.Validate(entry->Proposal, 0, entry->Authority.Capture(), now);
     if (!permit || !permit->IsValid())
         return false;
@@ -327,8 +371,7 @@ bool PveRunController::SubmitWrite(std::shared_ptr<Entry> const& entry, PveWrite
             if (_stopped || !current || current->Progress.Run.Control != fence ||
                 current->Progress.Phase == PveAdmissionPhase::Quarantined)
                 return false;
-            auto proof =
-                _native.Validate(current->Proposal, current->Progress.NativeGroup, current->Authority.Capture(), _now);
+            auto proof = Permit(*current);
             return proof && proof->IsValid();
         },
         [entry](auto const& result) { entry->WriteResult = result; });
@@ -379,6 +422,22 @@ void PveRunController::ObserveWrite(std::shared_ptr<Entry> const& entry)
             run.State = PveRunState::Assembling;
             entry->Progress.Phase = PveAdmissionPhase::CreatingGroup;
             break;
+        case PveAdmissionPhase::WritingRdfIntent:
+            ++run.Revision;
+            ++run.EventSequence;
+            if (entry->RdfOperation.Kind == PveRdfOperationKind::ConfirmQueue)
+                run.State = PveRunState::Queued;
+            entry->Progress.Phase = PveAdmissionPhase::DispatchingRdf;
+            break;
+        case PveAdmissionPhase::WritingRdfAck:
+            ++run.Revision;
+            ++run.EventSequence;
+            ++entry->Progress.ConfirmedOperations;
+            entry->RdfJoined = true;
+            entry->Progress.Phase = entry->RdfOperation.Kind == PveRdfOperationKind::ConfirmQueue
+                                        ? PveAdmissionPhase::Queued
+                                        : PveAdmissionPhase::WaitingRdf;
+            break;
         case PveAdmissionPhase::WritingNativeAck:
             ++run.Revision;
             ++run.EventSequence;
@@ -403,7 +462,7 @@ void PveRunController::Process(std::shared_ptr<Entry> const& entry)
     }
     if (entry->WriteTicket && _writes.Inspect(entry->WriteTicket))
         return;
-    auto permit = _native.Validate(entry->Proposal, entry->Progress.NativeGroup, entry->Authority.Capture(), _now);
+    auto permit = Permit(*entry);
     if (_stopped || !permit || !permit->IsValid())
     {
         if (!entry->Progress.DatabaseMayOwn && !entry->Progress.NativeMayExist)
@@ -419,6 +478,11 @@ void PveRunController::Process(std::shared_ptr<Entry> const& entry)
         entry->Renew = true;
         if (!SubmitWrite(entry, PveRenewRequest{run, entry->Proposal.Reservation.Participants}, std::move(permit)))
             Quarantine(*entry);
+        return;
+    }
+    if (entry->RdfActive)
+    {
+        ProcessRdf(entry, std::move(permit));
         return;
     }
     if (entry->Progress.Phase == PveAdmissionPhase::ReadingLeases)
@@ -511,6 +575,13 @@ void PveRunController::Process(std::shared_ptr<Entry> const& entry)
             if (!_native.ObserveGroupOperation(entry->Proposal, operation, entry->Progress.NativeGroup))
                 return Quarantine(*entry);
 
+        if (entry->Proposal.Random)
+        {
+            entry->RdfActive = true;
+            entry->Progress.Phase = PveAdmissionPhase::WaitingRdf;
+            return;
+        }
+
         constexpr std::uint64_t AdmissionInterval = 1000;
         if (_now < entry->NextAdmissionCheck)
             return;
@@ -522,6 +593,99 @@ void PveRunController::Process(std::shared_ptr<Entry> const& entry)
         entry->NextAdmissionCheck = _now + AdmissionInterval;
         auto ready = _native.CanTravel(entry->Proposal, entry->Progress.NativeGroup, entry->Authority.Capture(), _now);
         entry->Progress.Phase = ready && *ready ? PveAdmissionPhase::ReadyForTravel : PveAdmissionPhase::Assembled;
+    }
+}
+
+std::shared_ptr<PveWritePermit> PveRunController::Permit(Entry& entry)
+{
+    if (entry.RdfActive)
+        for (auto const& member : entry.Proposal.Reservation.Participants)
+            if (!_claims->Owns(entry.Progress.Run.Control, member.Guid))
+                return {};
+    bool started =
+        entry.RdfJoined || (entry.RdfDispatched && entry.RdfOperation.Kind == PveRdfOperationKind::JoinQueue);
+    return entry.RdfActive
+               ? _native.ValidateRdf(entry.Proposal, entry.Progress.NativeGroup, entry.Authority.Capture(), _now,
+                                     started)
+               : _native.Validate(entry.Proposal, entry.Progress.NativeGroup, entry.Authority.Capture(), _now);
+}
+
+void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shared_ptr<PveWritePermit> permit)
+{
+    auto& run = entry->Progress.Run;
+    if (entry->Progress.Phase == PveAdmissionPhase::Queued)
+        return;
+    if (entry->Progress.Phase == PveAdmissionPhase::WaitingRdf)
+    {
+        if (!entry->Lease.CanDispatch(run.Control, _now))
+            return Quarantine(*entry);
+        auto next = _native.PlanRdfOperation(entry->Proposal, entry->Progress.NativeGroup, entry->RdfJoined,
+                                             entry->QueueObserved, _now);
+        if (!next)
+            return;
+        try
+        {
+            next->Id = _operationIds();
+        }
+        catch (...)
+        {
+            return Quarantine(*entry);
+        }
+        constexpr std::size_t maximumOperations = 128;
+        if (!next->Id.IsValid() || entry->OperationIds.size() >= maximumOperations ||
+            !entry->OperationIds.insert(next->Id).second || !next->Actor || next->PlannedAt != _now ||
+            !std::any_of(entry->Proposal.Reservation.Participants.begin(),
+                         entry->Proposal.Reservation.Participants.end(),
+                         [&](auto const& member) { return member.Guid == next->Actor; }))
+            return Quarantine(*entry);
+        entry->RdfOperation = std::move(*next);
+        entry->RdfDispatched = false;
+        PveTransitionRequest intent;
+        intent.Expected = run;
+        intent.Event.Operation = entry->RdfOperation.Id;
+        intent.Event.Step = RdfStep(entry->RdfOperation.Kind, false);
+        intent.Event.ActorGuid = entry->RdfOperation.Actor;
+        intent.Event.NativeReference = entry->Proposal.Random->Category.CategoryId;
+        intent.Event.Detail = "category=" + std::to_string(entry->Proposal.Random->Category.CategoryId) +
+                              ";role=" + std::to_string(entry->RdfOperation.Role) +
+                              ";planned=" + std::to_string(entry->RdfOperation.PlannedAt);
+        if (entry->RdfOperation.Kind == PveRdfOperationKind::JoinQueue)
+            intent.Event.Detail += ";previous-nonce=" + std::to_string(entry->RdfOperation.PreviousRoleNonce);
+        if (entry->RdfOperation.RoleSource)
+            intent.Event.Detail += ";nonce=" + std::to_string(entry->RdfOperation.RoleSource->Nonce) +
+                                   ";revision=" + std::to_string(entry->RdfOperation.RoleSource->Revision);
+        intent.Participants = entry->Proposal.Reservation.Participants;
+        intent.NextState = entry->RdfOperation.Kind == PveRdfOperationKind::ConfirmQueue ? PveRunState::Queued
+                                                                                         : PveRunState::Assembling;
+        intent.NextMode = PveControlMode::Autonomous;
+        intent.Difficulty = run.Difficulty;
+        intent.ModeMask = run.ModeMask;
+        entry->Progress.Phase = PveAdmissionPhase::WritingRdfIntent;
+        if (!SubmitWrite(entry, std::move(intent), std::move(permit)))
+            Quarantine(*entry);
+    }
+    else if (entry->Progress.Phase == PveAdmissionPhase::DispatchingRdf)
+    {
+        if (entry->RdfDispatched || !permit->IsValid() || !entry->Lease.CanDispatch(run.Control, _now))
+            return Quarantine(*entry);
+        entry->RdfDispatched = true;
+        auto observed = _native.ApplyRdfOperation(entry->Proposal, entry->RdfOperation, entry->Progress.NativeGroup,
+                                                  entry->Authority.Capture(), _now);
+        if (!observed.Acknowledged)
+            return Quarantine(*entry);
+        entry->QueueObserved = entry->QueueObserved || observed.QueueObserved;
+        auto ackPermit = Permit(*entry);
+        if (!ackPermit || !ackPermit->IsValid())
+            return Quarantine(*entry);
+        PveRunEvent event;
+        event.Operation = entry->RdfOperation.Id;
+        event.Step = RdfStep(entry->RdfOperation.Kind, true);
+        event.ActorGuid = entry->RdfOperation.Actor;
+        event.NativeReference =
+            entry->RdfOperation.RoleSource ? entry->RdfOperation.RoleSource->Nonce : entry->Progress.NativeGroup;
+        entry->Progress.Phase = PveAdmissionPhase::WritingRdfAck;
+        if (!SubmitWrite(entry, PveAckRequest{run, event, entry->Progress.NativeGroup}, std::move(ackPermit)))
+            Quarantine(*entry);
     }
 }
 

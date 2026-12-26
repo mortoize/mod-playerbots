@@ -11,6 +11,8 @@
 
 #include "PveActorClaims.h"
 #include "PveBindingBaseline.h"
+#include "PveLfgCategory.h"
+#include "PveLfgRoleCheck.h"
 #include "PveReadinessStore.h"
 #include "PveWriteQueue.h"
 
@@ -31,6 +33,37 @@ struct PveGroupOperation
     std::uint64_t Actor = 0;
 };
 
+struct PveRdfPlan
+{
+    PveRandomCategory Category;
+    std::vector<PveRandomMapReadiness> Coverage;
+};
+
+enum class PveRdfOperationKind : std::uint8_t
+{
+    JoinQueue,
+    AnswerRole,
+    ConfirmQueue
+};
+
+struct PveRdfOperation
+{
+    PveId Id;
+    PveRdfOperationKind Kind = PveRdfOperationKind::JoinQueue;
+    std::uint64_t Actor = 0;
+    std::uint8_t Role = 0;
+    Milliseconds PlannedAt = 0;
+    std::uint64_t PreviousRoleNonce = 0;
+    bool QueuePreviouslyObserved = false;
+    std::optional<PveLfgRoleReceipt> RoleSource;
+};
+
+struct PveRdfNativeResult
+{
+    bool Acknowledged = false;
+    bool QueueObserved = false;
+};
+
 struct PveRunProposal
 {
     PveReserveRequest Reservation;
@@ -44,6 +77,7 @@ struct PveRunProposal
     std::vector<PveGroupOperation> GroupOperations;
     bool Raid = false;
     std::vector<PveNativeBindingSnapshot> FormationBindings;
+    std::optional<PveRdfPlan> Random;
 };
 
 // Assign fresh operation IDs to this deterministic template before submission.
@@ -69,6 +103,11 @@ enum class PveAdmissionPhase : std::uint8_t
     GroupCreated,
     Assembled,
     ReadyForTravel,
+    WaitingRdf,
+    WritingRdfIntent,
+    DispatchingRdf,
+    WritingRdfAck,
+    Queued,
     Quarantined
 };
 
@@ -101,6 +140,22 @@ public:
     {
         return operation.Kind == PveGroupOperationKind::CreateGroup && ObserveGroup(proposal, group);
     }
+    virtual std::shared_ptr<PveWritePermit> ValidateRdf(PveRunProposal const&, std::uint64_t,
+                                                        PveAuthorityWitness const&, std::uint64_t, bool)
+    {
+        return {};
+    }
+    virtual std::optional<PveRdfOperation> PlanRdfOperation(PveRunProposal const&, std::uint64_t, bool, bool,
+                                                            std::uint64_t)
+    {
+        return std::nullopt;
+    }
+    // Called at most once after this exact operation's intent commits. A false result is never replayed.
+    virtual PveRdfNativeResult ApplyRdfOperation(PveRunProposal const&, PveRdfOperation const&, std::uint64_t,
+                                                 PveAuthorityWitness const&, std::uint64_t)
+    {
+        return {};
+    }
     virtual std::optional<bool> CanTravel(PveRunProposal const&, std::uint64_t, PveAuthorityWitness const&,
                                           std::uint64_t)
     {
@@ -113,7 +168,8 @@ class PveRunController
 {
 public:
     PveRunController(PveRunRepository& repository, PveRunNativeApi& native, std::uint32_t realm, PveId boot,
-                     PveRunLimits limits = {}, std::shared_ptr<PveActorClaims> claims = {});
+                     PveRunLimits limits = {}, std::shared_ptr<PveActorClaims> claims = {},
+                     std::function<PveId()> operationIds = {});
     ~PveRunController();
     PveRunController(PveRunController const&) = delete;
     PveRunController& operator=(PveRunController const&) = delete;
@@ -136,6 +192,7 @@ private:
     PveId _boot;
     PveRunLimits _limits;
     std::shared_ptr<PveActorClaims> _claims;
+    std::function<PveId()> _operationIds;
     std::map<PveId, std::shared_ptr<Entry>> _runs;
     std::map<std::uint64_t, PveId> _actors;
     std::uint64_t _now = 0;
@@ -149,6 +206,8 @@ private:
     bool SubmitWrite(std::shared_ptr<Entry> const& entry, PveWriteRequest request,
                      std::shared_ptr<PveWritePermit> permit);
     void ObserveWrite(std::shared_ptr<Entry> const& entry);
+    std::shared_ptr<PveWritePermit> Permit(Entry& entry);
+    void ProcessRdf(std::shared_ptr<Entry> const& entry, std::shared_ptr<PveWritePermit> permit);
 };
 }  // namespace PlayerbotPve
 

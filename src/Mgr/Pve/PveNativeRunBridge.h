@@ -19,6 +19,14 @@ public:
     using Eligibility = std::function<bool(Player*)>;
     using FormationPolicy = std::function<bool(PveRunProposal const&)>;
     explicit PveNativeRunBridge(Eligibility eligibility = {}, FormationPolicy formation = {});
+    std::shared_ptr<PveWritePermit> ValidateRdf(PveRunProposal const& proposal, std::uint64_t ownedGroup,
+                                                PveAuthorityWitness const& run, std::uint64_t now,
+                                                bool started) override;
+    std::optional<PveRdfOperation> PlanRdfOperation(PveRunProposal const& proposal, std::uint64_t group, bool joined,
+                                                    bool queueObserved, std::uint64_t now) override;
+    PveRdfNativeResult ApplyRdfOperation(PveRunProposal const& proposal, PveRdfOperation const& operation,
+                                         std::uint64_t group, PveAuthorityWitness const& run,
+                                         std::uint64_t now) override;
     std::optional<bool> CanTravel(PveRunProposal const& proposal, std::uint64_t ownedGroup,
                                   PveAuthorityWitness const& run, std::uint64_t now) override;
     std::shared_ptr<PveWritePermit> Validate(PveRunProposal const& proposal, std::uint64_t ownedGroup,
@@ -31,6 +39,8 @@ public:
                                std::uint64_t group) override;
 
 private:
+    std::shared_ptr<PveWritePermit> ValidateImpl(PveRunProposal const& proposal, std::uint64_t ownedGroup,
+                                                 PveAuthorityWitness const& run, std::uint64_t now, bool rdfStarted);
     Eligibility _eligible;
     FormationPolicy _formation;
 };

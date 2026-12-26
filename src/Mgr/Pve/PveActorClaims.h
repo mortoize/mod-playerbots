@@ -117,6 +117,13 @@ public:
         return _state->Actors.contains(actor);
     }
 
+    bool Owns(PveControlFence const& owner, std::uint64_t actor) const
+    {
+        std::shared_lock lock(_state->Mutex);
+        auto found = _state->Actors.find(actor);
+        return owner.IsValid() && found != _state->Actors.end() && found->second == owner;
+    }
+
     std::size_t Release(PveControlFence const& owner)
     {
         if (!owner.IsValid())

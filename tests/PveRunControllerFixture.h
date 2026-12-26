@@ -65,6 +65,33 @@ inline PveRunProposal Proposal()
     return Proposal(std::move(request));
 }
 
+inline PveRunProposal RandomProposal(PveReserveRequest request)
+{
+    auto proposal = Proposal(std::move(request));
+    proposal.ProfileId = 261;
+    proposal.Reservation.Run.Map = 0;
+    proposal.Reservation.Run.Profile = "rdf-random-normal";
+    proposal.Random = PveRdfPlan{{261, 0, {{136, 574, 1, 0, Readiness::Ready}, {137, 576, 1, 0, Readiness::Ready}}},
+                                 {{574, 1, 0, Readiness::Ready}, {576, 1, 0, Readiness::Ready}}};
+    for (auto& sample : proposal.Actors)
+        sample.Ticket.Query.ProfileId = proposal.ProfileId;
+    for (auto map : {574u, 576u})
+    {
+        PveNativeBindingSnapshot binding;
+        binding.Map = map;
+        binding.Leader = proposal.LeaderGuid;
+        for (auto const& member : proposal.Reservation.Participants)
+            binding.Members.push_back({member.Guid, member.SessionEpoch});
+        proposal.FormationBindings.push_back(std::move(binding));
+    }
+    proposal.Reservation.Event.Detail = PveNativeBindingFingerprint(proposal.FormationBindings).value();
+    proposal.GroupOperations = PlanPveGroupAssembly(proposal);
+    std::uint8_t id = 100;
+    for (auto& operation : proposal.GroupOperations)
+        operation.Id = Id(id++);
+    return proposal;
+}
+
 class PveRunNativeProbe : public PveRunNativeApi
 {
 public:
@@ -78,8 +105,45 @@ public:
     std::uint64_t Group = 555;
     std::function<void()> OnCreate;
     std::function<void(PveGroupOperation const&)> OnOperation;
+    std::vector<PveRdfOperation> RdfApplied;
+    std::function<void(PveRdfOperation const&)> OnRdfOperation;
+    std::function<void()> OnRdfPlan;
+    bool RdfAllowed = true;
     std::vector<PveGroupOperation> Applied;
     std::set<PveId> ObservedOperations;
+
+    std::shared_ptr<PveWritePermit> ValidateRdf(PveRunProposal const& proposal, std::uint64_t group,
+                                                PveAuthorityWitness const& run, std::uint64_t now, bool) override
+    {
+        return RdfAllowed ? Validate(proposal, group, run, now) : nullptr;
+    }
+    std::optional<PveRdfOperation> PlanRdfOperation(PveRunProposal const& proposal, std::uint64_t, bool, bool,
+                                                    std::uint64_t now) override
+    {
+        if (OnRdfPlan)
+            OnRdfPlan();
+        PveRdfOperation operation;
+        operation.Actor = proposal.LeaderGuid;
+        operation.PlannedAt = now;
+        if (RdfApplied.empty())
+            operation.Kind = PveRdfOperationKind::JoinQueue;
+        else if (RdfApplied.size() < 5)
+        {
+            operation.Kind = PveRdfOperationKind::AnswerRole;
+            operation.Actor = proposal.Reservation.Participants[RdfApplied.size()].Guid;
+        }
+        else
+            operation.Kind = PveRdfOperationKind::ConfirmQueue;
+        return operation;
+    }
+    PveRdfNativeResult ApplyRdfOperation(PveRunProposal const&, PveRdfOperation const& operation, std::uint64_t,
+                                         PveAuthorityWitness const&, std::uint64_t) override
+    {
+        RdfApplied.push_back(operation);
+        if (OnRdfOperation)
+            OnRdfOperation(operation);
+        return {!NativeUnknown, RdfApplied.size() >= 5};
+    }
 
     std::optional<bool> CanTravel(PveRunProposal const&, std::uint64_t, PveAuthorityWitness const&,
                                   std::uint64_t) override
