@@ -162,9 +162,10 @@ DB role0 and the module's durable planned role remain distinct. This fixture is 
 Resumed at the maintainer's request on 2026-12-26. See [the continuation](cooperative-pve-continuation.md)
 and [the exact validation summary](cooperative-pve-validation.json). This branch remains an unfinished feature.
 
-The current source passes509 paired native cases,137 focused ASan/UBSan/LeakSanitizer cases
+The current source passes510 paired native cases,138 focused ASan/UBSan/LeakSanitizer cases
 (thirteen module/test units plus cleanup),16 actual native RDF cases and their27-unit sanitizer run,
-and59 repository cases (eight units). All five full1665CPP manifests and93SQL hashes match.
+and59 repository cases (eight units), plus44 actual native support cases and their24-unit sanitizer
+run. All seven full1665CPP manifests and93SQL hashes match.
 Core archives remain uninstrumented; no selected skips or sanitizer suppressions are used.
 
 The owning map now resolves only its five actual controlled actors and captures current native
@@ -180,10 +181,16 @@ are checked again. Automatic owned runs use real inventory consumables through t
 item/cast pipeline; the configured food cheat is retained for genuine authorized manual input and
 ordinary activity. Actual Engine tests reject missing items rather than inventing regen. The native
 RDF case verifies health/mana demand and a source-stable world/map refresh after durable Staging.
-This does not prove a boss clear or complete pull readiness. Positive native item consumption and
-resource gain are the next focused verification, followed by muster/routes/action directives.
+The positive real native consumable case exposed a missing explicit-target rejection: native item
+spells that target only the caster legitimately have no explicit unit target after normalization.
+The waiting guard now resolves that exact native shape without inferring an ally/area/destination
+target or permitting teleport/charm. The original item159/spell430 now applies its native drink aura
+and consumes one of two actual items, despite configured food cheat, with no invented resource gain.
+The initial failure and remaining-item fixture teardown were corrected without weakening assertions.
+This does not prove a boss clear, complete pull readiness or every food/regen variant. Actual muster,
+route/task execution and the remaining accepted scope continue next.
 
-All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. These map frames currently support the owned five-player RDF cohort, not raid10/25. Full role-specific gear/talent checks, profile safe-muster/gate/performance/CD checks, route and action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. No pull/clear authority is inferred from readiness facts. Positive native real-item consumption and resource gain remain separate proof work. Core archives remain uninstrumented; no sanitizer suppressions.
+All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. Five-player staged RDF facts are not raid10/25 execution. Full role-specific gear/talent checks, profile safe-muster/gate/performance/CD checks, route and action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. Native spell430 application and item159 consumption are proved; this is not full food/mana-regeneration, boss-clear or utility acceptance. Core archives remain uninstrumented; no sanitizer suppressions.
 No PR/base merge/release/deployment/live SQL.
 
 Native role replies now require their own exact beginning nonce and own revision, actor/session/AI,

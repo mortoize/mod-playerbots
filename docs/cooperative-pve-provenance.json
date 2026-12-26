@@ -2,6 +2,30 @@
   "schema_version": 1,
   "entries": [
     {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Handlers/SpellHandler.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "data/sql/base/db_world/item_template.sql"
+      ],
+      "symbols": [
+        "WorldSession::HandleUseItemOpcode",
+        "Spell::InitExplicitTargets",
+        "SpellInfo::GetExplicitTargetMask"
+      ],
+      "kind": "Native implicit caster-only preparation and consumable acknowledgement",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PlayerbotSupportEngineTest.cpp"
+      ],
+      "behavior": "Owned preparation resolves a missing explicit target only when native SpellInfo requires no explicit target and every active effect targets only the caster. Existing positive/effect/phase/source/resource checks remain. An actual native DrinkAction uses original item159/spell430, produces the native aura and consumes exactly one item despite configured food cheat; no regen gain is invented.",
+      "reuse": "Independent module-only target classification using native effect metadata, original world item159 and actual spell430 DBC data. Existing module FoodActions/UseItemAction pipeline retained from own checkpointc0a75a2cb88d41b68283d2462dfe224ec7a330dd. No core modification, synthetic successful effect, item grant in product code, new module or addon.",
+      "validation_limits": "All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. Five-player staged RDF facts are not raid10/25 execution. Full role-specific gear/talent checks, profile safe-muster/gate/performance/CD checks, route and action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. Native spell430 application and item159 consumption are proved; this is not full food/mana-regeneration, boss-clear or utility acceptance. Core archives remain uninstrumented; no sanitizer suppressions."
+    },
+    {
       "repository": "mortoize/mod-playerbots",
       "commit": "1b61718d78b8d5f35e87f45a97625c115959394f",
       "paths": [

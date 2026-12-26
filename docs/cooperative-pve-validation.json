@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T13:42:41.331442+00:00",
+  "at": "2026-12-26T13:57:21.314228+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -10,63 +10,87 @@
   "current_cpp_match_all_three_snapshots": false,
   "results": {
     "native": {
-      "source_snapshot": "source-engine-foundation-20261226T133621435750",
+      "source_snapshot": "source-engine-foundation-20261226T134910139537",
       "tests": {
-        "tests": 509,
+        "tests": 510,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "26.285s"
+        "time": "26.586s"
       },
-      "binary_sha256": "35894d331daaf33d072aa86bb2671200c39736459ecd927c74205a3c124766af",
+      "binary_sha256": "67f3b15c9bdb979582d980193f7eebbf52092d14cd2ff2f6461fee42d4eeaa0d",
       "full_cpp_manifest_current": true
     },
     "waiting_sanitized": {
-      "source_snapshot": "source-native-run-waiting-sanitized-20261226T133812435363",
+      "source_snapshot": "source-native-run-waiting-sanitized-20261226T135101319314",
       "tests": {
-        "tests": 137,
+        "tests": 138,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "2.06s"
+        "time": "2.167s"
       },
-      "binary_sha256": "3b599b4e8b0648f7220215397eb406125fdfc4df177ec2bc35d7653a006cf992",
+      "binary_sha256": "981ce1df5c14c5a0d3e32609a915c7492b81f0d6e7dbee94c8bc88142d6d202d",
       "full_cpp_manifest_current": true
     },
     "native_rdf_arrival": {
-      "source_snapshot": "source-native-encounter-debug-20261226T133854152768",
+      "source_snapshot": "source-native-encounter-debug-20261226T135219525418",
       "tests": {
         "tests": 16,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "5.028s"
+        "time": "5.385s"
       },
-      "binary_sha256": "35894d331daaf33d072aa86bb2671200c39736459ecd927c74205a3c124766af",
+      "binary_sha256": "67f3b15c9bdb979582d980193f7eebbf52092d14cd2ff2f6461fee42d4eeaa0d",
       "full_cpp_manifest_current": true
     },
     "native_rdf_arrival_sanitized": {
-      "source_snapshot": "source-native-lfg-database-sanitized-20261226T133856107425",
+      "source_snapshot": "source-native-lfg-database-sanitized-20261226T135229758964",
       "tests": {
         "tests": 16,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "4.243s"
+        "time": "3.702s"
       },
-      "binary_sha256": "d1653b19b547866218e92d237ffbd597bee685824cb19ec676a57a2043769cb1",
+      "binary_sha256": "ce9e30e423a01303d728716e3a1f6991f69b83e6e396b991e4eaf7b344e4e138",
       "full_cpp_manifest_current": true
     },
     "repository": {
-      "source_snapshot": "source-pve-repository-native-sanitized-20261226T133812873929",
+      "source_snapshot": "source-pve-repository-native-sanitized-20261226T135409838600",
       "tests": {
         "tests": 59,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "3.825s"
+        "time": "3.801s"
       },
       "binary_sha256": "c67327219a4143652449fe6429c2b5e5fb1c8d1f4dca08b0edc71eb62006aec0",
+      "full_cpp_manifest_current": true
+    },
+    "native_support": {
+      "source_snapshot": "source-native-encounter-debug-20261226T135219060736",
+      "tests": {
+        "tests": 44,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "57.097s"
+      },
+      "binary_sha256": "67f3b15c9bdb979582d980193f7eebbf52092d14cd2ff2f6461fee42d4eeaa0d",
+      "full_cpp_manifest_current": true
+    },
+    "native_support_sanitized": {
+      "source_snapshot": "source-native-tide-database-sanitized-20261226T135222924679",
+      "tests": {
+        "tests": 44,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "58.351s"
+      },
+      "binary_sha256": "2046b15146518fed87f189cd8469402d69fb45b8be542e6114331eda7d4ad6f3",
       "full_cpp_manifest_current": true
     }
   },
@@ -138,7 +162,8 @@
     "Owned RDF proposal replies, resolved destination/profile and fresh common-instance arrival now continue through the real asynchronous controller to durable Staging; native ownership is separate from readiness and newer native publications cannot backdate the ACK permit.",
     "Original controlled run claims restrict unassigned automatic Engine/raw-spell starts while preserving genuine manual control, native defense and preparation; new formation observes native idle movement instead of taking over existing movement. Engine test actor ownership is leak-free.",
     "Committed native RDF arrival publishes a bounded value-only world-to-map staged frame, retaining exact run/policy/group/logical-control witnesses, fresh selected-profile actor snapshots and the conservative acknowledged lease deadline. It grants no gameplay action permission.",
-    "Native map-owned readiness captures all five actual owned actors, current health/mana/equipment/talents/roles and pairwise phase/distance/LOS cohesion. Short-lived reports survive only source-stable world refreshes. Existing food strategy gains exact staged resource thresholds and uses real consumables during automatic owned runs; configured genuine manual behavior is preserved."
+    "Native map-owned readiness captures all five actual owned actors, current health/mana/equipment/talents/roles and pairwise phase/distance/LOS cohesion. Short-lived reports survive only source-stable world refreshes. Existing food strategy gains exact staged resource thresholds and uses real consumables during automatic owned runs; configured genuine manual behavior is preserved.",
+    "Owned preparation resolves a missing explicit target only when native SpellInfo requires no explicit target and every active effect targets only the caster. Existing positive/effect/phase/source/resource checks remain. An actual native DrinkAction uses original item159/spell430, produces the native aura and consumes exactly one item despite configured food cheat; no regen gain is invented."
   ],
   "verified_activity_origin": "Actual world producer covers formal HumanClient/Unknown/Headless with the same socket construction flag; local place facts are fixture inputs. Native463/selected341/functional24 pass.",
   "functional_instrumented_module_test_units": 19,
@@ -770,5 +795,97 @@
       }
     },
     "limits": "All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. These map frames currently support the owned five-player RDF cohort, not raid10/25. Full role-specific gear/talent checks, profile safe-muster/gate/performance/CD checks, route and action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. No pull/clear authority is inferred from readiness facts. Positive native real-item consumption and resource gain remain separate proof work. Core archives remain uninstrumented; no sanitizer suppressions."
+  },
+  "current_cpp_match_all_seven_native_drink_results": true,
+  "native_implicit_caster_preparation": {
+    "behavior": "Owned preparation resolves a missing explicit target only when native SpellInfo requires no explicit target and every active effect targets only the caster. Existing positive/effect/phase/source/resource checks remain. An actual native DrinkAction uses original item159/spell430, produces the native aura and consumes exactly one item despite configured food cheat; no regen gain is invented.",
+    "tests": "Actual native item159/spell430 through ordinary DrinkAction and real session/item/spell handlers, aura430 present, inventory2to1, aura25990 absent, no made-up health/mana gain. Restrictive Engine case still rejects missing ally/area targets, teleport and charm.",
+    "validation": {
+      "native": {
+        "source_snapshot": "source-engine-foundation-20261226T134910139537",
+        "tests": {
+          "tests": 510,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "26.586s"
+        },
+        "binary_sha256": "67f3b15c9bdb979582d980193f7eebbf52092d14cd2ff2f6461fee42d4eeaa0d",
+        "full_cpp_manifest_current": true
+      },
+      "waiting_sanitized": {
+        "source_snapshot": "source-native-run-waiting-sanitized-20261226T135101319314",
+        "tests": {
+          "tests": 138,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.167s"
+        },
+        "binary_sha256": "981ce1df5c14c5a0d3e32609a915c7492b81f0d6e7dbee94c8bc88142d6d202d",
+        "full_cpp_manifest_current": true
+      },
+      "native_rdf_arrival": {
+        "source_snapshot": "source-native-encounter-debug-20261226T135219525418",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "5.385s"
+        },
+        "binary_sha256": "67f3b15c9bdb979582d980193f7eebbf52092d14cd2ff2f6461fee42d4eeaa0d",
+        "full_cpp_manifest_current": true
+      },
+      "native_rdf_arrival_sanitized": {
+        "source_snapshot": "source-native-lfg-database-sanitized-20261226T135229758964",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.702s"
+        },
+        "binary_sha256": "ce9e30e423a01303d728716e3a1f6991f69b83e6e396b991e4eaf7b344e4e138",
+        "full_cpp_manifest_current": true
+      },
+      "repository": {
+        "source_snapshot": "source-pve-repository-native-sanitized-20261226T135409838600",
+        "tests": {
+          "tests": 59,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.801s"
+        },
+        "binary_sha256": "c67327219a4143652449fe6429c2b5e5fb1c8d1f4dca08b0edc71eb62006aec0",
+        "full_cpp_manifest_current": true
+      },
+      "native_support": {
+        "source_snapshot": "source-native-encounter-debug-20261226T135219060736",
+        "tests": {
+          "tests": 44,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "57.097s"
+        },
+        "binary_sha256": "67f3b15c9bdb979582d980193f7eebbf52092d14cd2ff2f6461fee42d4eeaa0d",
+        "full_cpp_manifest_current": true
+      },
+      "native_support_sanitized": {
+        "source_snapshot": "source-native-tide-database-sanitized-20261226T135222924679",
+        "tests": {
+          "tests": 44,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "58.351s"
+        },
+        "binary_sha256": "2046b15146518fed87f189cd8469402d69fb45b8be542e6114331eda7d4ad6f3",
+        "full_cpp_manifest_current": true
+      }
+    },
+    "limits": "All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. Five-player staged RDF facts are not raid10/25 execution. Full role-specific gear/talent checks, profile safe-muster/gate/performance/CD checks, route and action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. Native spell430 application and item159 consumption are proved; this is not full food/mana-regeneration, boss-clear or utility acceptance. Core archives remain uninstrumented; no sanitizer suppressions."
   }
 }

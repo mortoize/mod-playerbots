@@ -725,3 +725,29 @@ TEST_F(PlayerbotSupportEngineTest, StagedRestTriggersHaveStableOwnedLifetimeAcro
     for (auto* node : second)
         delete node;
 }
+
+TEST_F(PlayerbotSupportEngineTest, WaitingResolvesOnlyNativeCasterOnlyPreparationWithoutAnExplicitTarget)
+{
+    ASSERT_NO_FATAL_FAILURE(HoldForOwnedRun());
+    _extraSpell = 900008;
+    auto* info = SpellInfoBuilder()
+                     .WithId(_extraSpell)
+                     .WithEffect(0, SPELL_EFFECT_APPLY_AURA)
+                     .WithEffectImplicitTargets(0, TARGET_UNIT_CASTER)
+                     .Build();
+    info->Effects[0].ApplyAuraName = SPELL_AURA_MOD_REGEN;
+    sSpellMgr->SetSpellInfoForTest(_extraSpell, info);
+    ASSERT_TRUE(info->IsPositive());
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*_ai, _extraSpell, nullptr));
+    info->Effects[0].TargetA = SpellImplicitTargetInfo(TARGET_UNIT_TARGET_ALLY);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_ai, _extraSpell, nullptr));
+    info->Effects[0].TargetA = SpellImplicitTargetInfo(TARGET_UNIT_CASTER);
+    info->Effects[0].TargetB = SpellImplicitTargetInfo(TARGET_UNIT_TARGET_ALLY);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_ai, _extraSpell, nullptr));
+    info->Effects[0].TargetB = SpellImplicitTargetInfo(0);
+    info->Effects[0].Effect = SPELL_EFFECT_TELEPORT_UNITS;
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_ai, _extraSpell, nullptr));
+    info->Effects[0].Effect = SPELL_EFFECT_APPLY_AURA;
+    info->Effects[0].ApplyAuraName = SPELL_AURA_MOD_CHARM;
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_ai, _extraSpell, nullptr));
+}

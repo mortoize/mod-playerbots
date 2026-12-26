@@ -86,6 +86,19 @@ bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
     if (player->IsAlive() && player->IsInCombat())
         return true;  // Existing combat/survival policy still applies; this restriction prevents new pulls.
     auto const* info = sSpellMgr->GetSpellInfo(spell);
+    // The native item handler can legitimately have no explicit unit target for a caster-only
+    // spell. Resolve that exact native shape; never infer self for an ally/area/destination target.
+    if (!target && info && !info->GetExplicitTargetMask() &&
+        std::any_of(std::begin(info->Effects), std::end(info->Effects),
+                    [](auto const& effect) { return effect.Effect; }) &&
+        std::all_of(std::begin(info->Effects), std::end(info->Effects),
+                    [](auto const& effect)
+                    {
+                        return !effect.Effect ||
+                               (effect.TargetA.GetTarget() == TARGET_UNIT_CASTER &&
+                                (!effect.TargetB.GetTarget() || effect.TargetB.GetTarget() == TARGET_UNIT_CASTER));
+                    }))
+        target = player;
     if (!player->IsAlive() || !info || !info->IsPositive() || !target || target->GetMap() != player->GetMap() ||
         !player->InSamePhase(target) || !player->IsFriendlyTo(target))
         return false;

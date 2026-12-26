@@ -15,6 +15,7 @@
 #include "DBCfmt.h"
 #include "DatabaseEnv.h"
 #include "EncounterCastObserver.h"
+#include "FoodActions.h"
 #include "GameGraveyard.h"
 #include "GameTime.h"
 #include "Group.h"
@@ -33,10 +34,12 @@
 #include "ObjectMgr.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
+#include "PveActorClaims.h"
 #include "PveContent.h"
 #include "PveNativeAdmission.h"
 #include "PveNativeBindings.h"
 #include "PveReadinessRuntime.h"
+#include "PveRunActionGuard.h"
 #include "ScriptDefines/DatabaseScript.h"
 #include "ScriptDefines/PlayerScript.h"
 #include "ScriptDefines/UnitScript.h"
@@ -315,8 +318,8 @@ public:
         TestMap::EnsureDBC();
         ScriptRegistry<DatabaseScript>::InitEnabledHooksIfNeeded(DATABASEHOOK_END);
         std::vector<std::uint32_t> ids(InfestVariants.begin(), InfestVariants.end());
-        ids.insert(ids.end(),
-                   {53527, 53530, 64205, 70940, 16190, 16191, 39610, 39609, 55441, 29166, 12975, 12976, 63058, 25771});
+        ids.insert(ids.end(), {430, 53527, 53530, 64205, 70940, 16190, 16191, 39610, 39609, 55441, 29166, 12975, 12976,
+                               63058, 25771});
         std::set<std::uint32_t> catalogSpells(ids.begin(), ids.end());
         for (auto const& definition : SupportAbilityDefinitions)
         {
@@ -1876,4 +1879,62 @@ TEST_F(PveNativeEncounterDatabaseTest, ABindChangedByTheNativeAdmissionHookInval
     EXPECT_EQ(NativeAdmissionHook::Calls, 1u);
     EXPECT_FALSE(MatchesPveNativeBindings(*expected));
 }
+TEST_F(PveNativeEncounterDatabaseTest, AnOwnedRunUsesItsActualDrinkItemRatherThanTheConfiguredFoodCheat)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+    _source->AttackStop();
+    _source->GetCombatManager().EndAllCombat();
+    for (auto* player : _supportPlayers)
+    {
+        player->AttackStop();
+        player->GetCombatManager().EndAllCombat();
+    }
+    auto& ai = *_supportAis.front();
+    auto* player = ai.GetBot();
+    ASSERT_FALSE(ai.GetMaster());
+    ASSERT_FALSE(player->IsInCombat());
+    ASSERT_TRUE(sObjectMgr->GetItemTemplate(159));
+    auto const* nativeDrink = sSpellMgr->GetSpellInfo(430);
+    ASSERT_TRUE(nativeDrink);
+    ASSERT_TRUE(nativeDrink->IsPositive());
+    EXPECT_EQ(nativeDrink->GetExplicitTargetMask(), 0u);
+    SupportExecutionPolicy::Refresh(ai);
+    PveControlFence owner;
+    owner.Realm = 42;
+    owner.Run.Bytes.back() = 72;
+    owner.Boot.Bytes.back() = 99;
+    owner.ParticipantRevision = owner.AuthorityEpoch = 1;
+    struct ReleaseClaim
+    {
+        PveControlFence Owner;
+        ~ReleaseClaim() { SharedPveActorClaims()->Release(Owner); }
+    } cleanup{owner};
+    auto& state = ai.GetSupportState();
+    PveClaimedControl control{player->GetGUID().GetRawValue(), player->GetSession()->GetSessionEpoch(),
+                              ai.GetInstanceEpoch(), state.ControlEpoch(), state.CaptureControlAuthority()};
+    ASSERT_TRUE(SharedPveActorClaims()->Acquire(owner, {control.Guid}, std::vector<PveClaimedControl>{control}));
+    ASSERT_TRUE(IsPveRunWaiting(ai));
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 430, nullptr));
+    ai.SetCheat(BotCheatMask::food);
+    ASSERT_TRUE(ai.HasCheat(BotCheatMask::food));
+    ASSERT_TRUE(player->StoreNewItemInBestSlots(159, 2));
+    ASSERT_EQ(player->GetItemCount(159, false), 2u);
+    auto mana = player->GetPower(POWER_MANA);
+    auto health = player->GetHealth();
+    DrinkAction drink(&ai);
+    ASSERT_TRUE(SupportExecutionPolicy::AllowAction(ai, drink));
+    ASSERT_TRUE(drink.isUseful());
+    ASSERT_TRUE(drink.isPossible());
+    ASSERT_TRUE(drink.Execute(Event()));
+    player->m_Events.Update(1);
+    NativeSupportSpellTick::Update(*player, 1);
+    EXPECT_TRUE(player->HasAura(430));
+    EXPECT_FALSE(player->HasAura(25990));
+    EXPECT_EQ(player->GetItemCount(159, false), 1u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), mana);  // Aura application is not an invented attributed gain.
+    EXPECT_EQ(player->GetHealth(), health);
+    player->RemoveAurasDueToSpell(430);
+    player->DestroyItemCount(159, player->GetItemCount(159, false), true);
+}
+
 }  // namespace
