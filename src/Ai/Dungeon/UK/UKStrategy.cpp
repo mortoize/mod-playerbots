@@ -18,6 +18,8 @@ void WotlkDungeonUKStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
              { NextAction("attack dalronn", ACTION_RAID + 1) }));
 
     // Ingvar the Plunderer
+    triggers.push_back(
+        new TriggerNode("ingvar dreadful roar", {NextAction("ingvar stop casting", ACTION_EMERGENCY + 1)}));
     triggers.push_back(new TriggerNode("ingvar smash tank",
             { NextAction("ingvar dodge smash", ACTION_MOVE + 5) }));
     triggers.push_back(new TriggerNode("ingvar smash tank return",

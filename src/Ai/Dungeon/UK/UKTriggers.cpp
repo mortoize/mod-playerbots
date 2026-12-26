@@ -8,6 +8,7 @@
 
 #include "Playerbots.h"
 #include "PveDungeonGoals.h"
+#include "Spell.h"
 #include "ThreatHelpers.h"
 
 Unit* FindUtgardeKeepThreatTarget(Player* bot, uint32 entry)
@@ -38,6 +39,33 @@ Unit* FindUtgardeKeepThreatTarget(Player* bot, uint32 entry)
     return nullptr;
 }
 
+std::optional<uint32> IngvarRoarCastRemaining(Player* bot)
+{
+    auto* boss = FindUtgardeKeepThreatTarget(bot, 23954);
+    auto* spell = boss ? boss->GetCurrentSpell(CURRENT_GENERIC_SPELL) : nullptr;
+    if (!spell || spell->getState() != SPELL_STATE_PREPARING || spell->GetCastTimeRemaining() <= 0)
+        return std::nullopt;
+    auto id = spell->GetSpellInfo()->Id;
+    if (id != SPELL_STAGGERING_ROAR_N && id != SPELL_STAGGERING_ROAR_H && id != SPELL_DREADFUL_ROAR_N &&
+        id != SPELL_DREADFUL_ROAR_H)
+        return std::nullopt;
+    return static_cast<uint32>(spell->GetCastTimeRemaining());
+}
+
+bool NeedsIngvarCastStop(Player* bot)
+{
+    auto incoming = IngvarRoarCastRemaining(bot);
+    if (!incoming)
+        return false;
+    for (auto kind : {CURRENT_GENERIC_SPELL, CURRENT_CHANNELED_SPELL})
+        if (auto* spell = bot->GetCurrentSpell(kind))
+            if ((spell->getState() == SPELL_STATE_PREPARING || spell->getState() == SPELL_STATE_CASTING) &&
+                spell->GetCastTimeRemaining() > 0 &&
+                std::int64_t(spell->GetCastTimeRemaining()) + IngvarCastStopMargin >= *incoming)
+                return true;
+    return false;
+}
+
 bool KelesethFrostTombTrigger::IsActive()
 {
     GuidVector members = AI_VALUE(GuidVector, "group members");
@@ -61,17 +89,7 @@ bool DalronnDpsTrigger::IsActive()
     return !PlayerbotAI::IsTank(bot);
 }
 
-bool IngvarDreadfulRoarTrigger::IsActive()
-{
-    Unit* boss = FindThreatTarget(bot, "ingvar the plunderer");
-    if (!boss) { return false; }
-
-    if (boss->FindCurrentSpellBySpellId(SPELL_DREADFUL_ROAR))
-    {
-        return true;
-    }
-    return false;
-}
+bool IngvarDreadfulRoarTrigger::IsActive() { return NeedsIngvarCastStop(bot); }
 
 bool IngvarSmashTankTrigger::IsActive()
 {

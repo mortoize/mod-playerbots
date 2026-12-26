@@ -25,6 +25,14 @@ public:
     bool Execute(Event event) override;
 };
 
+class IngvarStopCastingAction : public Action
+{
+public:
+    IngvarStopCastingAction(PlayerbotAI* botAI) : Action(botAI, "ingvar stop casting") {}
+    bool Execute(Event event) override;
+    bool isUseful() override;
+};
+
 class IngvarDodgeSmashAction : public MovementAction
 {
 public:

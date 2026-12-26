@@ -7,11 +7,16 @@
 #ifndef PLAYERBOTS_UKTRIGGERS_H
 #define PLAYERBOTS_UKTRIGGERS_H
 
+#include <optional>
+
 #include "DungeonStrategyUtils.h"
 #include "Trigger.h"
 
 // Owner-map combat lookup: exact registered native UK spawn already threatening this grouped bot.
 Unit* FindUtgardeKeepThreatTarget(Player* bot, uint32 entry);
+std::optional<uint32> IngvarRoarCastRemaining(Player* bot);
+bool NeedsIngvarCastStop(Player* bot);
+inline constexpr uint32 IngvarCastStopMargin = 250;
 
 enum UtgardeKeepIDs
 {

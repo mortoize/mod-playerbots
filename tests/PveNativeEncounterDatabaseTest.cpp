@@ -19,6 +19,7 @@
 #include "DBCfmt.h"
 #include "DatabaseEnv.h"
 #include "EncounterCastObserver.h"
+#include "Engine.h"
 #include "FoodActions.h"
 #include "GameGraveyard.h"
 #include "GameTime.h"
@@ -63,6 +64,8 @@
 #include "SupportExecutionPolicy.h"
 #include "Totem.h"
 #include "TotemAI.h"
+#include "UKActions.h"
+#include "UKMultipliers.h"
 #include "UKTriggers.h"
 
 // The core fixture imports testing::Action and testing::Optional. Keep it after the module declarations.
@@ -71,6 +74,7 @@
 void AddSC_instance_icecrown_citadel();
 void AddSC_instance_utgarde_keep();
 void AddSC_boss_keleseth();
+void AddSC_boss_ingvar_the_plunderer();
 void AddSC_shaman_spell_scripts();
 void AddSC_druid_spell_scripts();
 void AddSC_paladin_spell_scripts();
@@ -329,8 +333,8 @@ public:
         TestMap::EnsureDBC();
         ScriptRegistry<DatabaseScript>::InitEnabledHooksIfNeeded(DATABASEHOOK_END);
         std::vector<std::uint32_t> ids(InfestVariants.begin(), InfestVariants.end());
-        ids.insert(ids.end(), {430, 53527, 53530, 64205, 70940, 16190, 16191, 39610, 39609, 55441, 29166, 12975, 12976,
-                               63058, 25771});
+        ids.insert(ids.end(), {116,   11366, 42708, 59708, 42729, 59734, 430,   53527, 53530, 64205, 70940,
+                               16190, 16191, 39610, 39609, 55441, 29166, 12975, 12976, 63058, 25771});
         std::set<std::uint32_t> catalogSpells(ids.begin(), ids.end());
         for (auto const& definition : SupportAbilityDefinitions)
         {
@@ -365,6 +369,7 @@ public:
         auto& names = sObjectMgr->GetScriptNames();
         ASSERT_TRUE(names.empty());
         names = {"",
+                 "boss_ingvar_the_plunderer",
                  "boss_keleseth",
                  "instance_icecrown_citadel",
                  "instance_utgarde_keep",
@@ -375,6 +380,7 @@ public:
         AddSC_instance_icecrown_citadel();
         AddSC_instance_utgarde_keep();
         AddSC_boss_keleseth();
+        AddSC_boss_ingvar_the_plunderer();
         ScriptRegistry<CreatureScript>::AddALScripts();
         ScriptRegistry<InstanceMapScript>::AddALScripts();
         ASSERT_TRUE(ScriptRegistry<InstanceMapScript>::GetScriptById(sObjectMgr->GetScriptId("instance_utgarde_keep")));
@@ -2066,7 +2072,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkGoalAnchorsUseExactLoadedSpawnsAn
     _player->RemoveFromWorld();
     _player->ResetMap();
     _player->SetMap(_map.get());
-    _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+    _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
     _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
     _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
     _player->SetObjectScale(1.0f);
@@ -2114,6 +2120,69 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkGoalAnchorsUseExactLoadedSpawnsAn
     ingvar->SetPhaseMask(2, false);
     EXPECT_FALSE(behind.IsActive());
     ingvar->SetPhaseMask(1, false);
+    _player->setPowerType(POWER_MANA);
+    _player->SetMaxPower(POWER_MANA, 100000);
+    _player->SetPower(POWER_MANA, 100000);
+    _player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+    _player->SetFacingToObject(ingvar);
+    ASSERT_TRUE(_player->addSpell(11366, SPEC_MASK_ALL, true));
+    _player->CastSpell(ingvar, 11366, false);
+    auto* own = _player->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+    ASSERT_TRUE(own);
+    ASSERT_EQ(own->GetSpellInfo()->Id, 11366u);
+    auto* stop = ai->GetAiObjectContext()->GetAction("ingvar stop casting");
+    ASSERT_TRUE(dynamic_cast<IngvarStopCastingAction*>(stop));
+    IngvarDreadfulRoarTrigger roar(ai);
+    EXPECT_FALSE(roar.IsActive());
+    EXPECT_FALSE(stop->Execute(Event()));
+    EXPECT_EQ(_player->GetCurrentSpell(CURRENT_GENERIC_SPELL), own);
+    ingvar->CastSpell(static_cast<Unit*>(nullptr), 42708, false);
+    auto* incoming = ingvar->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+    ASSERT_TRUE(incoming);
+    ASSERT_TRUE(IngvarRoarCastRemaining(_player));
+    ingvar->SetPhaseMask(2, false);
+    EXPECT_FALSE(stop->Execute(Event()));
+    EXPECT_EQ(_player->GetCurrentSpell(CURRENT_GENERIC_SPELL), own);
+    ingvar->SetPhaseMask(1, false);
+    EXPECT_TRUE(roar.IsActive());
+    EXPECT_TRUE(stop->isUseful());
+    own->SetExecutedCurrently(true);  // Supplied native reentrancy fence: Unit::InterruptSpell must refuse it.
+    bool refused = stop->Execute(Event());
+    own->SetExecutedCurrently(false);
+    EXPECT_FALSE(refused);
+    EXPECT_EQ(_player->GetCurrentSpell(CURRENT_GENERIC_SPELL), own);
+    EXPECT_EQ(ai->GetCurrentEngine()->ExecuteAction("ingvar stop casting"), ACTION_RESULT_OK);
+    EXPECT_FALSE(_player->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+    EXPECT_EQ(ingvar->GetCurrentSpell(CURRENT_GENERIC_SPELL), incoming);
+    EXPECT_FALSE(stop->Execute(Event()));
+    ingvar->InterruptNonMeleeSpells(false);
+    ASSERT_TRUE(_player->addSpell(116, SPEC_MASK_ALL, true));
+    auto* frostbolt = sSpellMgr->GetSpellInfo(116);
+    ASSERT_TRUE(frostbolt);
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (_player->GetSpellHistory()->HasGlobalCooldown(frostbolt) && std::chrono::steady_clock::now() < deadline)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        GameTime::UpdateGameTimers();
+    }
+    ASSERT_FALSE(_player->GetSpellHistory()->HasGlobalCooldown(frostbolt));
+    _player->CastSpell(ingvar, 116, false);
+    own = _player->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+    ASSERT_TRUE(own);
+    ASSERT_EQ(own->GetSpellInfo()->Id, 116u);
+    ingvar->CastSpell(static_cast<Unit*>(nullptr), 42708, false);
+    ASSERT_TRUE(IngvarRoarCastRemaining(_player));
+    ASSERT_LT(own->GetCastTimeRemaining() + IngvarCastStopMargin, *IngvarRoarCastRemaining(_player));
+    EXPECT_FALSE(roar.IsActive());
+    EXPECT_FALSE(stop->Execute(Event()));  // Native short cast finishes before the visible roar.
+    EXPECT_EQ(_player->GetCurrentSpell(CURRENT_GENERIC_SPELL), own);
+    IngvarThePlundererMultiplier multiplier(ai);
+    auto* quick = ai->GetAiObjectContext()->GetAction("frostbolt");
+    auto* slow = ai->GetAiObjectContext()->GetAction("pyroblast");
+    ASSERT_TRUE(quick);
+    ASSERT_TRUE(slow);
+    EXPECT_FLOAT_EQ(multiplier.GetValue(quick), 1.0f);
+    EXPECT_FLOAT_EQ(multiplier.GetValue(slow), 0.0f);
     ASSERT_TRUE(load(126026));
     EXPECT_FALSE(behind.IsActive());  // Duplicate native source cannot be selected by name/proximity.
     ASSERT_TRUE(load(126025));  // Native duplicate-spawn path; ambiguity is not resolved by proximity.

@@ -48,7 +48,7 @@ float SkarvaldAndDalronnMultiplier::GetValue(Action* action)
 
 float IngvarThePlundererMultiplier::GetValue(Action* action)
 {
-    Unit* boss = FindThreatTarget(bot, "ingvar the plunderer");
+    Unit* boss = FindUtgardeKeepThreatTarget(bot, 23954);
     if (!boss) { return 1.0f; }
     bool isTank = PlayerbotAI::IsTank(bot);
 
@@ -71,10 +71,9 @@ float IngvarThePlundererMultiplier::GetValue(Action* action)
                 if (!spellInfo) { return 1.0f; }
 
                 uint32 castTime = spellInfo->CalcCastTime(bot);
-                if (castTime != 0)
-                {
+                auto incoming = IngvarRoarCastRemaining(bot);
+                if (castTime && incoming && std::uint64_t(castTime) + IngvarCastStopMargin >= *incoming)
                     return 0.0f;
-                }
             }
         }
         // Done with non-tank logic

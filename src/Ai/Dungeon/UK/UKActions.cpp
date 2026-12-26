@@ -5,7 +5,9 @@
  */
 
 #include "UKActions.h"
+
 #include "Playerbots.h"
+#include "Spell.h"
 #include "ThreatHelpers.h"
 #include "UKTriggers.h"
 
@@ -65,4 +67,24 @@ bool IngvarSmashReturnAction::Execute(Event /*event*/)
 
     float distance = bot->GetExactDist2d(boss->GetPosition());
     return Move(bot->GetAngle(boss), distance + bot->GetMeleeReach());
+}
+
+bool IngvarStopCastingAction::isUseful() { return NeedsIngvarCastStop(bot); }
+
+bool IngvarStopCastingAction::Execute(Event /*event*/)
+{
+    auto incoming = IngvarRoarCastRemaining(bot);
+    if (!incoming)
+        return false;
+    bool interrupted = false;
+    for (auto kind : {CURRENT_GENERIC_SPELL, CURRENT_CHANNELED_SPELL})
+        if (auto* spell = bot->GetCurrentSpell(kind))
+            if ((spell->getState() == SPELL_STATE_PREPARING || spell->getState() == SPELL_STATE_CASTING) &&
+                spell->GetCastTimeRemaining() > 0 &&
+                std::int64_t(spell->GetCastTimeRemaining()) + IngvarCastStopMargin >= *incoming)
+            {
+                bot->InterruptSpell(kind, false);
+                interrupted = !bot->GetCurrentSpell(kind) || interrupted;
+            }
+    return interrupted;
 }

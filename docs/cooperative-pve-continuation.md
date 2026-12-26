@@ -14,9 +14,9 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 The current source passes517 paired native cases,16 actual native RDF cases and46 actual native
 support/encounter cases. Its two actual UK geometry/AI cases also pass with ASan/UBSan/LeakSanitizer
-on five module/test units plus cleanup. All five fresh full1671CPP manifests match. These UK
+on eight module/test units plus cleanup. All five fresh full1671CPP manifests match. These UK
 cases are also included in the46 cases; counts are not added as unique tests. Core archives remain
-uninstrumented, no selected skips or sanitizer suppressions. Prior checkpoint sanitizer145/16/45
+uninstrumented, no selected skips or sanitizer suppressions. Earlier checkpoint sanitizer145/16/45
 and repository59 receipts remain historical evidence with explicit scope, not fresh full manifests.
 
 The module observes a full native ground path using actual read-only UK maps, vmaps and mmaps.
@@ -33,9 +33,19 @@ original registered native threatened spawn in the current instance/phase, requi
 melee target, evaluates live front/back geometry and excludes tanks. Native tests verify front/back,
 changed boss name, unrelated target, role change, ranged distance, phase mismatch and duplicate spawn.
 These are geometry and a specific existing AI fix, not a full UK route/tactics or boss-clear claim.
+The existing UK strategy now registers a timed roar stop-cast action. It observes the exact native
+threatened boss and current normal/heroic roar variants, with actual remaining cast timers. Only an
+own generic/channel cast overlapping the visible roar within250ms is considered; native interruption
+must actually clear the current cast before success is reported. Actual original Mage Pyroblast and
+Ingvar normal roar casts verify the registered action through Engine. No-roar and phase mismatch do
+not cancel; a supplied public native executing/reentrancy fence verifies native refusal is not ACKed.
+The real short Frostbolt remains, and actual spell-action multipliers allow quick casts while blocking
+slow ones. The actual native Ingvar script is now registered too; native spell/instance progression
+is used, not a synthetic SpellInfo or a forced successful cancellation. Generic normal casts are
+proved, not all channels/difficulty interactions, roar damage/school lockout or a complete fight.
 The prior committed-stage readiness/consumable/control/RDF/support work remains documented below.
 
-Whole feature incomplete; all25profiles Declared and autonomyoff. Ground path is only geometry, not a safe route volume/hazard/hostile/CC predicate, approach directive, movement/pull permission or boss clear. Only the inverted Ingvar melee behind trigger is corrected here; remaining UK targeting/roar/tomb/paired kill/smash/axe tactics and16dungeon/9raid complete execution remain unfinished. Gear/capacity, individual filler/scheduler/progress-aware reuse, utility, recovery and gameplay/performance acceptance remain unfinished. Core archives uninstrumented, no sanitizer suppressions.
+Whole feature incomplete; all25profiles Declared and autonomyoff. Ground path is only geometry, not a safe route volume/hazard/hostile/CC predicate, approach directive, movement/pull permission or boss clear. Specific Ingvar melee behind and timed generic normal-roar reactions are corrected; remaining UK targeting, roar channel/difficulty coverage, tomb/paired kill/smash/axe tactics and16dungeon/9raid complete execution remain unfinished. Gear/capacity, individual filler/scheduler/progress-aware reuse, utility, recovery and gameplay/performance acceptance remain unfinished. Core archives uninstrumented, no sanitizer suppressions.
 No PR/base merge/release/deployment/live SQL.
 
 Native role replies now require their own exact beginning nonce and own revision, actor/session/AI,
