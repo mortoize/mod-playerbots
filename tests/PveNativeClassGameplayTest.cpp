@@ -13,6 +13,7 @@
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "GameGraveyard.h"
+#include "Item.h"
 #include "MySQLThreading.h"
 #include "ObjectMgr.h"
 #include "PlayerbotAI.h"
@@ -102,7 +103,20 @@ protected:
         sObjectMgr->LoadPlayerInfo();
     }
 
-    void CheckTrainedClassAi(TestPlayer* player, unsigned cls, std::string const& name)
+    void TearDown() override
+    {
+        // Core TestPlayer::RemoveFromWorld deliberately calls only Object::RemoveFromWorld,
+        // skipping Player's inventory removal. Retire our actual fixture items via their native
+        // destruction path while their player/map/spell data still exist.
+        for (auto* player : _equippedPlayers)
+            for (std::uint8_t slot = 0; slot < EQUIPMENT_SLOT_END; ++slot)
+                if (player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+                    player->DestroyItem(INVENTORY_SLOT_BAG_0, slot, true);
+        _equippedPlayers.clear();
+        PlayerbotOwnedFixture::TearDown();
+    }
+
+    void CheckTrainedClassAi(TestPlayer* player, unsigned cls, unsigned spec, std::string const& name)
     {
         auto const* nativeClass = sChrClassesStore.LookupEntry(cls);
         ASSERT_TRUE(nativeClass);
@@ -126,6 +140,8 @@ protected:
             }
         }
         ASSERT_TRUE(stable);
+        if (std::getenv("PLAYERBOTS_NATIVE_CLASS_GEAR"))
+            ASSERT_NO_FATAL_FAILURE(CheckOriginalEquipment(player, cls, spec));
         std::map<unsigned, std::vector<std::uint32_t>> const kits{
             {CLASS_WARRIOR, {78, 100, 355, 871, 1680}},     {CLASS_PALADIN, {498, 635, 1022, 19750, 62124}},
             {CLASS_HUNTER, {75, 883, 982, 3044, 34477}},    {CLASS_ROGUE, {1752, 1766, 5277, 31224, 57934}},
@@ -160,6 +176,97 @@ protected:
             EXPECT_TRUE(ai->ContainsStrategy(STRATEGY_TYPE_DPS, BOT_STATE_COMBAT));
     }
 
+    void CheckOriginalEquipment(TestPlayer* player, unsigned cls, unsigned spec)
+    {
+        auto* file = std::getenv("PLAYERBOTS_NATIVE_CLASS_GEAR");
+        ASSERT_TRUE(file);
+        ASSERT_EQ(std::string_view(file), "/pve-class-gear.tsv");
+        std::ifstream input(file);
+        ASSERT_TRUE(input);
+        std::map<std::uint8_t, std::uint32_t> slots;
+        for (unsigned gearClass = 0, gearSpec = 0, slot = 0, item = 0; input >> gearClass >> gearSpec >> slot >> item;)
+            if (gearClass == cls && gearSpec == spec)
+            {
+                ASSERT_LT(slot, EQUIPMENT_SLOT_END);
+                ASSERT_TRUE(slots.emplace(slot, item).second);
+            }
+        if (slots.empty())
+            return;  // This controlled gear cohort contains only the first1/1/3 builds.
+        ++_equippedBuilds;
+        _equippedPlayers.push_back(player);
+        // Explicit fully trained class-skill fixture inputs at the native level cap. A level1
+        // ForceInitValues player raised directly to80 has not had normal bot-factory InitSkills.
+        // Keep this to the same allowed class combat skills; do not invoke its trade/inventory setup.
+        auto maximumSkill = player->GetMaxSkillValueForLevel();
+        std::vector<std::uint16_t> combatSkills{SKILL_DEFENSE};
+        if (cls == CLASS_WARRIOR)
+        {
+            combatSkills.push_back(SKILL_SWORDS);
+            player->SetSkill(SKILL_PLATE_MAIL, 0, 1, 1);
+            player->SetSkill(SKILL_SHIELD, 0, 1, 1);
+        }
+        else
+        {
+            combatSkills.insert(combatSkills.end(), {SKILL_STAVES, SKILL_DAGGERS, SKILL_WANDS});
+            combatSkills.push_back(cls == CLASS_PRIEST ? SKILL_MACES : SKILL_SWORDS);
+        }
+        for (auto skill : combatSkills)
+            player->SetSkill(skill, player->HasSkill(skill) ? player->GetSkillStep(skill) : 1, maximumSkill,
+                             maximumSkill);
+        player->UpdateDefenseBonusesMod();
+        PveReadinessTicket ticket{CapturePveActor(player, nullptr), {574, 1, {}, {}}, 1, 1, MonotonicNow()};
+        auto before = CapturePveReadiness(*player, nullptr, ticket);
+        for (auto const& [slot, entry] : slots)
+        {
+            SCOPED_TRACE("gear slot=" + std::to_string(slot) + " entry=" + std::to_string(entry));
+            ASSERT_TRUE(sObjectMgr->GetItemTemplate(entry));
+            ASSERT_FALSE(player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot));
+            std::uint16_t destination = 0;
+            ASSERT_EQ(player->CanEquipNewItem(slot, destination, entry, false), EQUIP_ERR_OK);
+            auto* item = player->EquipNewItem(destination, entry, true);
+            ASSERT_TRUE(item);
+            EXPECT_EQ(player->CanUseItem(item), EQUIP_ERR_OK);
+        }
+        ASSERT_TRUE(player->UpdateAllStats());
+        auto equipped = CapturePveReadiness(*player, nullptr, ticket);
+        EXPECT_EQ(equipped.Combat.Data, Readiness::Ready);
+        auto prefix = "gear_" + std::to_string(cls) + "_" + std::to_string(spec) + "_";
+        RecordProperty(prefix + "maximum_health", std::to_string(equipped.MaximumHealth));
+        RecordProperty(prefix + "maximum_mana", std::to_string(equipped.MaximumMana));
+        RecordProperty(prefix + "armor", std::to_string(equipped.Armor));
+        RecordProperty(prefix + "defense_skill", std::to_string(equipped.DefenseSkill));
+        RecordProperty(prefix + "shield_block", std::to_string(equipped.Combat.ShieldBlockValue));
+        RecordProperty(prefix + "fire_damage_bonus",
+                       std::to_string(equipped.Combat.SpellDamageBonus[SPELL_SCHOOL_FIRE]));
+        RecordProperty(prefix + "holy_healing_bonus",
+                       std::to_string(equipped.Combat.SpellHealingBonus[SPELL_SCHOOL_HOLY]));
+        EXPECT_GT(equipped.MaximumHealth, before.MaximumHealth);
+        EXPECT_GT(equipped.Armor, before.Armor);
+        for (auto const& [slot, entry] : slots)
+        {
+            auto const& fact = equipped.Equipment[slot];
+            EXPECT_EQ(fact.Entry, entry);
+            EXPECT_NE(fact.Guid, 0u);
+            ASSERT_TRUE(fact.NativeUseError);
+            EXPECT_EQ(*fact.NativeUseError, static_cast<std::uint32_t>(EQUIP_ERR_OK));
+            EXPECT_EQ(fact.Durability, fact.MaximumDurability);
+            EXPECT_EQ(before.Equipment[slot].Guid, 0u);
+        }
+        if (cls == CLASS_WARRIOR)
+        {
+            EXPECT_GT(equipped.DefenseSkill, before.DefenseSkill);
+            EXPECT_GT(equipped.Combat.ShieldBlockValue, before.Combat.ShieldBlockValue);
+        }
+        else if (cls == CLASS_PRIEST)
+            EXPECT_GT(equipped.Combat.SpellHealingBonus[SPELL_SCHOOL_HOLY],
+                      before.Combat.SpellHealingBonus[SPELL_SCHOOL_HOLY]);
+        else
+            EXPECT_GT(equipped.Combat.SpellDamageBonus[SPELL_SCHOOL_FIRE],
+                      before.Combat.SpellDamageBonus[SPELL_SCHOOL_FIRE]);
+    }
+
+    std::vector<TestPlayer*> _equippedPlayers;
+    std::uint32_t _equippedBuilds = 0;
     static inline bool _ready = false;
     static inline bool _worldOpen = false;
     static inline bool _charactersOpen = false;
@@ -178,6 +285,8 @@ TEST_F(PveNativeClassGameplayTest, NativeConfiguredPveTalentsUseActualLevel80Poi
         sObjectMgr->LoadCreatureTemplates();
         sObjectMgr->LoadTrainers();
         sObjectMgr->LoadCreatureDefaultTrainers();
+        if (std::getenv("PLAYERBOTS_NATIVE_CLASS_GEAR"))
+            sObjectMgr->LoadItemTemplates();
     }
     std::array<std::uint8_t, MAX_CLASSES> races{};
     for (auto cls :
@@ -266,7 +375,9 @@ TEST_F(PveNativeClassGameplayTest, NativeConfiguredPveTalentsUseActualLevel80Poi
         EXPECT_EQ(observed.TalentData, Readiness::Ready);
         EXPECT_EQ(observed.Combat.Data, Readiness::Ready);
         if (training)
-            ASSERT_NO_FATAL_FAILURE(CheckTrainedClassAi(player, cls, name));
+            ASSERT_NO_FATAL_FAILURE(CheckTrainedClassAi(player, cls, spec, name));
     }
     EXPECT_GE(builds, 30u);
+    if (std::getenv("PLAYERBOTS_NATIVE_CLASS_GEAR"))
+        EXPECT_EQ(_equippedBuilds, 5u);
 }

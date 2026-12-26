@@ -11,6 +11,42 @@
         "src/server/game/Globals/ObjectMgr.cpp",
         "data/sql/base/db_world/trainer.sql",
         "data/sql/base/db_world/trainer_spell.sql",
+        "data/sql/base/db_world/creature_default_trainer.sql",
+        "data/sql/base/db_world/item_template.sql"
+      ],
+      "symbols": [
+        "LoadDBCStores",
+        "Player::LearnTalent",
+        "Player::InitTalentForLevel",
+        "GetTalentSpellPos",
+        "GetTalentSpellCost",
+        "ObjectMgr::LoadTrainers",
+        "ObjectMgr::LoadCreatureDefaultTrainers",
+        "Player::CanEquipNewItem",
+        "Player::EquipNewItem",
+        "Player::CanUseItem",
+        "Player::DestroyItem"
+      ],
+      "kind": "Original native five-class equipment inputs, actual use/effects and cleanup validation",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "tests/PveNativeClassGameplayTest.cpp",
+        "mod-playerbots.cmake"
+      ],
+      "behavior": "The original native class fixture adds five explicit equipment presets for protectionWarrior, disciplinePriest and arcane/fire/frostMage as inputs for the first1/1/3 combat calibration cohort. Original module gear-catalog entries are completed/replaced with original item_template rows: missing rings/trinkets/offhands, reputation-bound items and engineering goggles. No profession or reputation requirement is waived. Two-handed arcane staff leaves offhand empty; warrior ranged is optional. Class-allowed trained combat proficiencies and native level skill cap are explicit fixture inputs matching existing bot-factory preparation. Actual native CanEquipNewItem, EquipNewItem and CanUseItem are required for every item. The fixture copies real item GUID/use/durability and native derived health/armor/defense/block/SP, verifies growth and immutable old facts, and records the numeric observations. No product gear generation, source change or production role/gear threshold is introduced.",
+      "reuse": "Existing native public loaders and player APIs, original data; existing module allocator/AI/config are exercised, not copied or changed.",
+      "validation_limits": "Whole feature remains unfinished; all25profilesDeclared/autonomyoff. Five native equipment presets with controlled training/skills are calibration inputs, not production acquisition or minimum gear/capacity thresholds. Relative native-stat growth and role labels do not establish survival, sustained HPS/DPS, rotations, procs/enchants/gems, pets/forms/targeted casts or boss combat. The five characters are not yet a proven functioning1/1/3 combat party. Seven selected units plus cleanup are instrumented; native core/item/DBC implementations remain uninstrumented. Counts overlap; all33 builds and five gear presets are one data-driven case per variant. Hard readiness owners, SmartAI/patrol/GO/calendar, routes/pulls/boss clears, all16dungeon9raid support53/utility13/recovery/gameplay/performance acceptance remain incomplete. Native private tooling needs repository portability before final delivery. No PR/base merge/release/deployment/live SQL."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/DataStores/DBCStores.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Spells/SpellInfoCorrections.cpp",
+        "src/server/game/Globals/ObjectMgr.cpp",
+        "data/sql/base/db_world/trainer.sql",
+        "data/sql/base/db_world/trainer_spell.sql",
         "data/sql/base/db_world/creature_default_trainer.sql"
       ],
       "symbols": [
