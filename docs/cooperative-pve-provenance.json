@@ -56,8 +56,8 @@
         "tests/PveNativeLfgDatabaseTest.cpp",
         "mod-playerbots.cmake"
       ],
-      "behavior": "Metadata-discovered Wrath normal/heroic category, exactly one selected category,1/1/3 and queued only after final role answer; wrong composition rejected; individual bot and explicit human input queue separately",
-      "validation_limits": "Supplied actor/class/role/permission inputs, no complete native gear/talent admission, durable autonomous controller, matchmaking/full-cohort handoff, instance arrival, boss clear or performance acceptance; original entrance rows loaded rather than fabricated coordinates or weakened native checks. Session-only DF permission seed follows the pinned native LFGQueueJoinTest. Four actual native and four selected module/test sanitizer cases pass."
+      "behavior": "Metadata-discovered Wrath normal/heroic category, exactly one selected category,1/1/3 and queued only after final role answer; wrong composition rejected; individual bot and explicit human input queue separately; human-led partial group keeps explicit human input and only its headless bot supplies its own role before native queue fill",
+      "validation_limits": "Supplied actor/class/role/permission inputs, no complete native gear/talent admission, durable autonomous controller, matchmaking/full-cohort handoff, instance arrival, boss clear or performance acceptance; five native and five module/test sanitizer cases pass, including actual human-led partial group. Synthetic actor/class/role/session-permission inputs remain explicit."
     },
     {
       "repository": "mortoize/azerothcore-wotlk",

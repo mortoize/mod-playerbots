@@ -291,4 +291,37 @@ TEST_F(PveNativeLfgDatabaseTest, ASingleBotAndAnExplicitHumanInputUseTheActualNa
     EXPECT_FALSE(_players.front()->GetGroup());
     EXPECT_FALSE(_players.back()->GetGroup());
 }
+TEST_F(PveNativeLfgDatabaseTest, AHumanLedPartialGroupKeepsHumanInputNativeWhileItsBotSuppliesItsRole)
+{
+    _category = Category(DUNGEON_DIFFICULTY_NORMAL);
+    ASSERT_NE(_category, 0u);
+    sRandomPlayerbotMgr.LfgDungeons[TEAM_ALLIANCE] = {_category};
+    ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_DAMAGE, true));
+    ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_HEALER));
+    _group = new Group();
+    ASSERT_TRUE(_group->Create(_players.front()));
+    sGroupMgr->AddGroup(_group);
+    ASSERT_TRUE(_group->AddMember(_players.back()));
+    ASSERT_EQ(_group->GetMembersCount(), 2u);
+    EXPECT_FALSE(LfgJoinAction(_ais.front().get()).Execute(Event()));
+    WorldPackets::LFG::LFGJoin packet{WorldPacket(CMSG_LFG_JOIN)};
+    packet.Roles = lfg::PLAYER_ROLE_DAMAGE;
+    packet.Slots.push_back(_category);
+    _players.front()->GetSession()->HandleLfgJoinOpcode(packet);  // Explicit human leader input.
+    ASSERT_EQ(sLFGMgr->GetState(_group->GetGUID()), lfg::LFG_STATE_ROLECHECK);
+    EXPECT_FALSE(LfgRoleCheckAction(_ais.front().get()).Execute(Event()));
+    ASSERT_TRUE(LfgRoleCheckAction(_ais.back().get()).Execute(Event()));
+    PlayerbotWorldThreadProcessor::instance().Update(50);
+    EXPECT_EQ(sLFGMgr->GetState(_group->GetGUID()), lfg::LFG_STATE_QUEUED);
+    EXPECT_EQ(sLFGMgr->GetRoles(_players.front()->GetGUID()), lfg::PLAYER_ROLE_DAMAGE);
+    EXPECT_EQ(sLFGMgr->GetRoles(_players.back()->GetGUID()), lfg::PLAYER_ROLE_HEALER);
+    for (auto* player : _players)
+    {
+        EXPECT_EQ(sLFGMgr->GetState(player->GetGUID()), lfg::LFG_STATE_QUEUED);
+        EXPECT_EQ(sLFGMgr->GetSelectedDungeons(player->GetGUID()), lfg::LfgDungeonSet({_category}));
+    }
+    EXPECT_EQ(_group->GetMembersCount(), 2u);  // A partial native queue is not a full autonomous cohort.
+    EXPECT_FALSE(_group->isLFGGroup());
+}
+
 }  // namespace
