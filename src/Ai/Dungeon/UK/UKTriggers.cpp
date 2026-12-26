@@ -52,6 +52,44 @@ std::optional<uint32> IngvarRoarCastRemaining(Player* bot)
     return static_cast<uint32>(spell->GetCastTimeRemaining());
 }
 
+std::optional<uint32> IngvarSmashCastRemaining(Player* bot)
+{
+    auto* boss = FindUtgardeKeepThreatTarget(bot, 23954);
+    auto* spell = boss ? boss->GetCurrentSpell(CURRENT_GENERIC_SPELL) : nullptr;
+    if (!spell || spell->getState() != SPELL_STATE_PREPARING || spell->GetCastTimeRemaining() <= 0)
+        return std::nullopt;
+    auto id = spell->GetSpellInfo()->Id;
+    if (id != SPELL_SMASH_N && id != SPELL_SMASH_H && id != SPELL_DARK_SMASH_N && id != SPELL_DARK_SMASH_H)
+        return std::nullopt;
+    return static_cast<uint32>(spell->GetCastTimeRemaining());
+}
+
+namespace
+{
+Unit* CurrentIngvarTankTarget(PlayerbotAI* ai)
+{
+    auto* bot = ai ? ai->GetBot() : nullptr;
+    auto* boss = FindUtgardeKeepThreatTarget(bot, 23954);
+    auto* current = ai ? ai->GetAiObjectContext()->GetValue<Unit*>("current target") : nullptr;
+    return boss && current && current->Get() == boss && PlayerbotAI::IsTank(bot) && bot->IsWithinMeleeRange(boss)
+               ? boss
+               : nullptr;
+}
+}  // namespace
+
+bool NeedsIngvarTankDodge(PlayerbotAI* ai)
+{
+    auto* boss = CurrentIngvarTankTarget(ai);
+    return boss && IngvarSmashCastRemaining(ai->GetBot()) && boss->HasInArc(static_cast<float>(M_PI), ai->GetBot());
+}
+
+bool NeedsIngvarTankReturn(PlayerbotAI* ai)
+{
+    auto* boss = CurrentIngvarTankTarget(ai);
+    // A native roar after smash does not prevent returning. An active normal/heroic smash does.
+    return boss && !IngvarSmashCastRemaining(ai->GetBot()) && !boss->HasInArc(static_cast<float>(M_PI), ai->GetBot());
+}
+
 bool NeedsIngvarCastStop(Player* bot)
 {
     auto incoming = IngvarRoarCastRemaining(bot);
@@ -82,34 +120,17 @@ bool KelesethFrostTombTrigger::IsActive()
 
 bool DalronnDpsTrigger::IsActive()
 {
-    Unit* boss = FindThreatTarget(bot, "dalronn the controller");
+    Unit* boss = FindUtgardeKeepThreatTarget(bot, 24201);
     if (!boss || !boss->isTargetableForAttack()) { return false; }
 
-    // This doesn't cause issues with healers currently and they will continue to heal even when included here
-    return !PlayerbotAI::IsTank(bot);
+    return !PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsHeal(bot);
 }
 
 bool IngvarDreadfulRoarTrigger::IsActive() { return NeedsIngvarCastStop(bot); }
 
-bool IngvarSmashTankTrigger::IsActive()
-{
-    Unit* boss = FindThreatTarget(bot, "ingvar the plunderer");
-    if (!boss || !PlayerbotAI::IsTank(bot)) { return false; }
+bool IngvarSmashTankTrigger::IsActive() { return NeedsIngvarTankDodge(botAI); }
 
-    if (boss->FindCurrentSpellBySpellId(SPELL_SMASH) ||
-        boss->FindCurrentSpellBySpellId(SPELL_DARK_SMASH))
-    {
-        return true;
-    }
-    return false;
-}
-
-bool IngvarSmashTankReturnTrigger::IsActive()
-{
-    // Ignore casting state as Ingvar will sometimes chain-cast a roar after a smash..
-    // We don't want this to prevent our tank from repositioning properly.
-    return FindThreatTarget(bot, "ingvar the plunderer") && PlayerbotAI::IsTank(bot);
-}
+bool IngvarSmashTankReturnTrigger::IsActive() { return NeedsIngvarTankReturn(botAI); }
 
 bool NotBehindIngvarTrigger::IsActive()
 {

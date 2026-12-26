@@ -346,8 +346,9 @@ public:
         TestMap::EnsureDBC();
         ScriptRegistry<DatabaseScript>::InitEnabledHooksIfNeeded(DATABASEHOOK_END);
         std::vector<std::uint32_t> ids(InfestVariants.begin(), InfestVariants.end());
-        ids.insert(ids.end(), {5143,  7268,  116,   11366, 42708, 59708, 42729, 59734, 430,   53527, 53530, 64205,
-                               70940, 16190, 16191, 39610, 39609, 55441, 29166, 12975, 12976, 63058, 25771});
+        ids.insert(ids.end(),
+                   {42669, 59706, 42723, 59709, 5143,  7268,  116,   11366, 42708, 59708, 42729, 59734, 430,  53527,
+                    53530, 64205, 70940, 16190, 16191, 39610, 39609, 55441, 29166, 12975, 12976, 63058, 25771});
         std::set<std::uint32_t> catalogSpells(ids.begin(), ids.end());
         for (auto const& definition : SupportAbilityDefinitions)
         {
@@ -371,7 +372,8 @@ public:
             for (auto spell : difficulty->SpellID)
                 if (std::find(InfestVariants.begin(), InfestVariants.end(), spell) != InfestVariants.end() ||
                     spell == SPELL_STAGGERING_ROAR_N || spell == SPELL_STAGGERING_ROAR_H ||
-                    spell == SPELL_DREADFUL_ROAR_N || spell == SPELL_DREADFUL_ROAR_H)
+                    spell == SPELL_DREADFUL_ROAR_N || spell == SPELL_DREADFUL_ROAR_H || spell == SPELL_SMASH_N ||
+                    spell == SPELL_SMASH_H || spell == SPELL_DARK_SMASH_N || spell == SPELL_DARK_SMASH_H)
                     sSpellMgr->SetSpellDifficultyId(spell, difficulty->ID);
         sGraveyard->LoadGraveyardFromDB();
         ASSERT_TRUE(sGraveyard->GetGraveyard(1364));
@@ -1091,6 +1093,76 @@ protected:
         EXPECT_EQ(ai->GetCurrentEngine()->ExecuteAction("ingvar stop casting"), ACTION_RESULT_OK);
         EXPECT_FALSE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
         EXPECT_EQ(ingvar->GetCurrentSpell(CURRENT_GENERIC_SPELL), incoming);
+        ingvar->InterruptNonMeleeSpells(false);
+        ai->ChangeStrategy("-dps assist,+tank assist", BOT_STATE_COMBAT);
+        current->Set(ingvar);
+        IngvarSmashTankTrigger smash(ai);
+        IngvarSmashTankReturnTrigger returnAfterSmash(ai);
+        auto* dodge = ai->GetAiObjectContext()->GetAction("ingvar dodge smash");
+        auto* moveBack = ai->GetAiObjectContext()->GetAction("ingvar smash return");
+        auto* follow = ai->GetAiObjectContext()->GetAction("follow");
+        ASSERT_TRUE(dynamic_cast<IngvarDodgeSmashAction*>(dodge));
+        ASSERT_TRUE(dynamic_cast<IngvarSmashReturnAction*>(moveBack));
+        ASSERT_TRUE(dynamic_cast<MovementAction*>(follow));
+        FleeAction flee(ai);
+        AvoidAoeAction avoid(ai);
+        EXPECT_FALSE(smash.IsActive());
+        EXPECT_FALSE(dodge->isUseful());
+        for (auto spell : {SPELL_SMASH_N, SPELL_DARK_SMASH_N})
+        {
+            SCOPED_TRACE(spell);
+            _player->Relocate(ingvar->GetPositionX() + 1.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
+            ingvar->SetOrientation(0.0f);
+            ingvar->CastSpell(static_cast<Unit*>(nullptr), spell, false);
+            auto* activeSmash = ingvar->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+            ASSERT_TRUE(activeSmash);
+            auto expected = spell == SPELL_SMASH_N ? (difficulty ? SPELL_SMASH_H : SPELL_SMASH_N)
+                                                   : (difficulty ? SPELL_DARK_SMASH_H : SPELL_DARK_SMASH_N);
+            EXPECT_EQ(activeSmash->GetSpellInfo()->Id, static_cast<std::uint32_t>(expected));
+            ASSERT_TRUE(IngvarSmashCastRemaining(_player));
+            EXPECT_TRUE(smash.IsActive());
+            EXPECT_TRUE(dodge->isUseful());
+            EXPECT_FALSE(returnAfterSmash.IsActive());
+            EXPECT_FALSE(moveBack->isUseful());
+            _player->AddUnitMovementFlag(MOVEMENTFLAG_FORWARD);  // Supplied already-moving priority boundary.
+            EXPECT_FLOAT_EQ(multiplier.GetValue(dodge), 1.0f);
+            EXPECT_FLOAT_EQ(multiplier.GetValue(follow), 0.0f);
+            EXPECT_FLOAT_EQ(multiplier.GetValue(&flee), 1.0f);
+            EXPECT_FLOAT_EQ(multiplier.GetValue(&avoid), 1.0f);
+            _player->RemoveUnitMovementFlag(MOVEMENTFLAG_FORWARD);
+            current->Set(keleseth);
+            EXPECT_FALSE(smash.IsActive());
+            EXPECT_FALSE(dodge->Execute(Event()));
+            EXPECT_FLOAT_EQ(multiplier.GetValue(follow), 1.0f);
+            current->Set(ingvar);
+            ingvar->SetPhaseMask(2, false);
+            EXPECT_FALSE(smash.IsActive());
+            EXPECT_FALSE(dodge->Execute(Event()));
+            ingvar->SetPhaseMask(1, false);
+            _player->Relocate(ingvar->GetPositionX() + 30.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
+            EXPECT_FALSE(smash.IsActive());
+            EXPECT_FALSE(dodge->isUseful());
+            _player->Relocate(ingvar->GetPositionX() - 1.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
+            EXPECT_FALSE(smash.IsActive());
+            EXPECT_FALSE(dodge->isUseful());
+            EXPECT_FALSE(returnAfterSmash.IsActive());
+            EXPECT_FALSE(moveBack->Execute(Event()));  // No early crossing back into the pending frontal hit.
+            ingvar->InterruptNonMeleeSpells(false);
+            EXPECT_FALSE(IngvarSmashCastRemaining(_player));
+            EXPECT_TRUE(returnAfterSmash.IsActive());
+            EXPECT_TRUE(moveBack->isUseful());
+            EXPECT_FLOAT_EQ(multiplier.GetValue(follow), 1.0f);
+            current->Set(keleseth);
+            EXPECT_FALSE(returnAfterSmash.IsActive());
+            EXPECT_FALSE(moveBack->Execute(Event()));
+            current->Set(ingvar);
+        }
+        ai->ChangeStrategy("-tank assist,+dps assist", BOT_STATE_COMBAT);
+        EXPECT_FALSE(returnAfterSmash.IsActive());
+        EXPECT_FALSE(moveBack->isUseful());
+        _player->Relocate(ingvar->GetPositionX() + 1.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
+        // These are actual native cast/source/role/arc gates and refused unsafe movement. Full native
+        // physical dodge, smash damage avoidance and tank return execution are separate gameplay work.
         ASSERT_TRUE(load(126026));
         EXPECT_FALSE(behind.IsActive());  // Duplicate native source cannot be selected by name/proximity.
         ASSERT_TRUE(load(126025));        // Native duplicate-spawn path; ambiguity is not resolved by proximity.

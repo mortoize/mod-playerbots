@@ -5,6 +5,34 @@
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_ingvar_the_plunderer.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Object/Position.cpp",
+        "data/sql/base/db_world/spelldifficulty_dbc.sql"
+      ],
+      "symbols": [
+        "EVENT_SPELL_SMASH",
+        "Spell::GetCastTimeRemaining",
+        "Position::HasInArc"
+      ],
+      "kind": "Existing UK native tank source and smash movement gates",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Ai/Dungeon/UK/UKTriggers.cpp",
+        "src/Ai/Dungeon/UK/UKTriggers.h",
+        "src/Ai/Dungeon/UK/UKActions.cpp",
+        "src/Ai/Dungeon/UK/UKMultipliers.cpp",
+        "src/Ai/Dungeon/UK/UKStrategy.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Remaining existing UK Keleseth/Dalronn/Ingvar trigger/action/multiplier lookups use exact registered native threatened spawns instead of English names. Dalronn forced DPS target action excludes healers and tanks. Ingvar tank dodge/return revalidate current native boss target, melee range, tank role and actual front/back arc. Dodge requires a current preparing normal/heroic Smash/Dark Smash with remaining cast time; return is forbidden during that smash and allowed after it ends, including during an unrelated roar. The movement multiplier no longer blocks every movement merely because the tank is moving: active smash constrains ordinary movement only for that current boss target, while the actual dodge and Flee/AvoidAOE retain priority.",
+      "reuse": "Existing module UK actions, strategy and native exact spawn resolver retained; native current spell state and original spell/difficulty data provide the mechanic source. No addon/new module/core change or invented arrival.",
+      "validation_limits": "Whole feature unfinished; all25profiles Declared and autonomyoff. These changes improve existing bot-only/mixed combat AI source and action gates, not full UK tactics/pair coordination/tomb handling/physical smash avoidance or boss clear. Prior native staged normal muster retains its documented supplied-frame/empty-loaded-grid/conservative clearance limits. Full16dungeon9raid execution, hard gear/role/gate/performance/cooldown readiness, utility/recovery/scheduling/gameplay acceptance remain unfinished. Five changed module/test units plus cleanup are instrumented; core archives and unchanged other module code remain uninstrumented. No skips/suppressions."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/game/DungeonFinding/LFGMgr.cpp",
         "src/server/game/Globals/ObjectMgr.cpp",
         "src/server/game/Grids/MapGridManager.cpp",

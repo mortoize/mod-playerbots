@@ -35,7 +35,9 @@ bool AttackFrostTombAction::Execute(Event /*event*/)
 
 bool AttackDalronnAction::Execute(Event /*event*/)
 {
-    Unit* boss = FindThreatTarget(bot, "dalronn the controller");
+    if (PlayerbotAI::IsTank(bot) || PlayerbotAI::IsHeal(bot))
+        return false;
+    Unit* boss = FindUtgardeKeepThreatTarget(bot, 24201);
     if (!boss) { return false; }
 
     if (AI_VALUE(Unit*, "current target") == boss)
@@ -45,10 +47,12 @@ bool AttackDalronnAction::Execute(Event /*event*/)
     return Attack(boss);
 }
 
-bool IngvarDodgeSmashAction::isUseful() { return !AI_VALUE2(bool, "behind", "current target"); }
+bool IngvarDodgeSmashAction::isUseful() { return NeedsIngvarTankDodge(botAI); }
 bool IngvarDodgeSmashAction::Execute(Event /*event*/)
 {
-    Unit* boss = FindThreatTarget(bot, "ingvar the plunderer");
+    if (!NeedsIngvarTankDodge(botAI))
+        return false;
+    Unit* boss = FindUtgardeKeepThreatTarget(bot, 23954);
     if (!boss) { return false; }
 
     float distance = bot->GetExactDist2d(boss->GetPosition());
@@ -59,10 +63,12 @@ bool IngvarDodgeSmashAction::Execute(Event /*event*/)
     return Move(bot->GetAngle(boss), distance + distanceExtra);
 }
 
-bool IngvarSmashReturnAction::isUseful() { return AI_VALUE2(bool, "behind", "current target"); }
+bool IngvarSmashReturnAction::isUseful() { return NeedsIngvarTankReturn(botAI); }
 bool IngvarSmashReturnAction::Execute(Event /*event*/)
 {
-    Unit* boss = FindThreatTarget(bot, "ingvar the plunderer");
+    if (!NeedsIngvarTankReturn(botAI))
+        return false;
+    Unit* boss = FindUtgardeKeepThreatTarget(bot, 23954);
     if (!boss) { return false; }
 
     float distance = bot->GetExactDist2d(boss->GetPosition());
