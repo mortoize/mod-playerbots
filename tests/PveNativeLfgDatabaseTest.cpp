@@ -8,6 +8,8 @@
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <functional>
+#include <set>
 #include <thread>
 
 #include "AiObjectContext.h"
@@ -17,12 +19,14 @@
 #include "GameTime.h"
 #include "Group.h"
 #include "GroupMgr.h"
+#include "GroupRosterStore.h"
 #include "InstanceSaveMgr.h"
 #include "LFGMgr.h"
 #include "LFGPackets.h"
 #include "LFGScripts.h"
 #include "LfgActions.h"
 #include "MapMgr.h"
+#include "MySQLPreparedStatement.h"
 #include "MySQLThreading.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
@@ -30,15 +34,19 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
 #include "PlayerbotWorldThreadProcessor.h"
+#include "PveContentCatalog.h"
 #include "PveLfgProposal.h"
 #include "PveNativeAdmission.h"
 #include "PveNativeBindings.h"
 #include "PveNativeLfgState.h"
 #include "PveNativeRunBridge.h"
+#include "PveRdfHandoff.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunControllerFixture.h"
+#include "PveRunStatements.h"
 #include "RBAC.h"
 #include "RandomPlayerbotMgr.h"
+#include "ScriptMgr.h"
 #include "SocialMgr.h"
 #include "Strategy.h"
 #include "SupportExecutionPolicy.h"
@@ -48,11 +56,75 @@
 #include "PlayerbotOwnedFixture.h"
 
 void AddPlayerbotsPveLfgObserverScript();
+void AddPlayerbotsPveCastObserverScripts();
+void AddPlayerbotsPveGroupObserverScript();
 
 using namespace PlayerbotPve;
 
 namespace
 {
+class DurableRdfConnection : public PlayerbotsDatabaseConnection
+{
+public:
+    explicit DurableRdfConnection(MySQLConnectionInfo& info) : PlayerbotsDatabaseConnection(info) {}
+    DurableRdfConnection(ProducerConsumerQueue<SQLOperation*>* queue, MySQLConnectionInfo& info)
+        : PlayerbotsDatabaseConnection(queue, info)
+    {
+    }
+
+protected:
+    void DoPrepareStatements() override
+    {
+        m_stmts.resize(MAX_PLAYERBOTS_STATEMENTS);
+        for (auto const& definition : PveStatements)
+            PrepareStatement(definition.Index, definition.Sql, CONNECTION_BOTH);
+    }
+};
+
+class DurableRdfPool : public PlayerbotsDatabasePool
+{
+protected:
+    MySQLConnection* CreateConnection(MySQLConnectionInfo& info) override { return new DurableRdfConnection(info); }
+    MySQLConnection* CreateAsyncConnection(ProducerConsumerQueue<SQLOperation*>* queue,
+                                           MySQLConnectionInfo& info) override
+    {
+        return new DurableRdfConnection(queue, info);
+    }
+};
+
+class DurableRdfBridge : public PveNativeRunBridge
+{
+public:
+    DurableRdfBridge() : PveNativeRunBridge([](Player*) { return true; }, [](PveRunProposal const&) { return true; }) {}
+    std::function<void(std::uint64_t)> BeforeNative;
+    std::uint32_t NativeCalls = 0;
+    std::optional<std::uint64_t> ApplyGroupOperation(PveRunProposal const& proposal, PveGroupOperation const& operation,
+                                                     std::uint64_t group) override
+    {
+        ++NativeCalls;
+        BeforeNative(operation.Actor);
+        return PveNativeRunBridge::ApplyGroupOperation(proposal, operation, group);
+    }
+    PveRdfNativeResult ApplyRdfOperation(PveRunProposal const& proposal, PveRdfOperation const& operation,
+                                         std::uint64_t group, PveAuthorityWitness const& run,
+                                         std::uint64_t now) override
+    {
+        ++NativeCalls;
+        BeforeNative(operation.Actor);
+        if (operation.Kind == PveRdfOperationKind::JoinQueue)
+            for (auto const& binding : proposal.FormationBindings)
+            {
+                auto admission = CheckPveNativeAdmission(binding, group);
+                EXPECT_EQ(admission.State, Readiness::Ready)
+                    << "map=" << binding.Map << ";members=" << admission.Members.size()
+                    << ";reason=" << (admission.Members.empty() ? -1 : admission.Members.back().NativeReason);
+            }
+        auto result = PveNativeRunBridge::ApplyRdfOperation(proposal, operation, group, run, now);
+        EXPECT_TRUE(result.Acknowledged) << "rdfOperation=" << static_cast<int>(operation.Kind);
+        return result;
+    }
+};
+
 // Test-only access to the native owning raw-pointer table; never erase borrowed/pre-existing storage.
 class NativeLfgBindingStorage : public InstanceSaveMgr
 {
@@ -138,6 +210,8 @@ protected:
             sLFGMgr->LoadLFGDungeons();
             lfg::AddSC_LFGScripts();
             AddPlayerbotsPveLfgObserverScript();
+            AddPlayerbotsPveCastObserverScripts();
+            AddPlayerbotsPveGroupObserverScript();
             _lfgLoaded = true;
         }
         // Native WorldConfig default; the generic fixture returns zero for every unspecified integer.
@@ -398,9 +472,10 @@ protected:
             member.AiEpoch = actor.AiEpoch;
             member.ControlEpoch = sample.AiControlEpoch;
             member.Role = index == 0 ? PveMemberRole::Tank : index == 1 ? PveMemberRole::Healer : PveMemberRole::Damage;
-            _group->SetLfgRoles(player->GetGUID(), index == 0   ? lfg::PLAYER_ROLE_TANK
-                                                   : index == 1 ? lfg::PLAYER_ROLE_HEALER
-                                                                : lfg::PLAYER_ROLE_DAMAGE);
+            if (_group)
+                _group->SetLfgRoles(player->GetGUID(), index == 0   ? lfg::PLAYER_ROLE_TANK
+                                                       : index == 1 ? lfg::PLAYER_ROLE_HEALER
+                                                                    : lfg::PLAYER_ROLE_DAMAGE);
             auto role = index == 0 ? Role::Tank : index == 1 ? Role::Healer : Role::Damage;
             auto slot = static_cast<std::uint16_t>(index + 1);
             proposal.Roles.push_back({slot, role, {}, 0});
@@ -414,6 +489,41 @@ protected:
         if (binding)
             proposal.FormationBindings = {*binding};
         proposal.Reservation.Event.Detail = PveNativeBindingFingerprint(proposal.FormationBindings).value_or("");
+        return proposal;
+    }
+
+    PveRunProposal CompleteNativeRdfPlan()
+    {
+        auto proposal = OwnedProtocolProposal(DUNGEON_DIFFICULTY_NORMAL);
+        auto category = CapturePveRandomCategory(_category);
+        EXPECT_TRUE(category);
+        if (!category)
+            return {};
+        proposal.Random->Category = *category;
+        proposal.Random->Coverage.clear();
+        proposal.FormationBindings.clear();
+        std::vector<std::uint64_t> members;
+        for (auto const& member : proposal.Reservation.Participants)
+            members.push_back(member.Guid);
+        std::set<std::uint32_t> maps;
+        for (auto& slot : proposal.Random->Category.Slots)
+        {
+            EXPECT_NE(slot.ProfileVersion, 0u);
+            if (!slot.ProfileVersion)
+                return {};
+            slot.Content = Readiness::Ready;  // Supplied content policy; production profiles stay Declared.
+            if (maps.insert(slot.MapId).second)
+            {
+                proposal.Random->Coverage.push_back(
+                    {slot.MapId, slot.ProfileVersion, slot.Difficulty, Readiness::Ready});
+                auto binding = CapturePveNativeBindings(slot.MapId, slot.Difficulty, proposal.LeaderGuid, members);
+                EXPECT_TRUE(binding);
+                if (!binding)
+                    return {};
+                proposal.FormationBindings.push_back(*binding);
+            }
+        }
+        proposal.Reservation.Event.Detail = PveNativeBindingFingerprint(proposal.FormationBindings).value();
         return proposal;
     }
 
@@ -809,4 +919,309 @@ TEST_F(PveNativeLfgDatabaseTest, AnOwnedRandomJoinCannotDiscardActualCompatibleN
         EXPECT_EQ(current->save->GetCompletedEncounterMask(), 1u);
         EXPECT_EQ(current->save->GetInstanceId(), 980001u);
     }
+}
+
+TEST_F(PveNativeLfgDatabaseTest, OwnedHandoffRequiresExactNativeSuccessAndFreshPhysicalArrival)
+{
+    sMapMgr->InitInstanceIds();
+    _nativeMaps = true;
+    sPlayerbotAIConfig.ApplyInstanceStrategies = true;
+    sPlayerbotAIConfig.RestrictHealerDPS = true;
+    ASSERT_NO_FATAL_FAILURE(CheckPremade(DUNGEON_DIFFICULTY_NORMAL));
+    auto proposal = CompleteNativeRdfPlan();
+    ASSERT_TRUE(ValidPveFormationBaseline(proposal));
+    ASSERT_NO_FATAL_FAILURE(Claim(proposal));
+    sLFGMgr->Update(0, 1);
+    sLFGMgr->Update(0, 2);
+    auto group = _group->GetGUID().GetRawValue();
+    auto operation = Testing::Id(180);  // Observation fixture input; not proof of a committed DB intent.
+    std::uint32_t common = 0;
+    for (std::size_t index = 0; index < _players.size(); ++index)
+    {
+        auto source = ReadLatestPveLfgProposal(proposal.Actors[index].Ticket.Actor, MonotonicNow());
+        ASSERT_TRUE(source);
+        if (common)
+            ASSERT_EQ(source->Id, common);
+        common = source->Id;
+        EXPECT_FALSE(ObserveOwnedPveRdfHandoff(proposal, operation, common, group));
+        WorldPacket answer(CMSG_LFG_PROPOSAL_RESULT);
+        answer << source->Id << true;  // Explicit native test input, not a controller-issued response.
+        _players[index]->GetSession()->HandleLfgProposalResultOpcode(answer);
+        EXPECT_TRUE(ObservePveLfgProposalAnswer(*source, true, MonotonicNow()));
+    }
+    auto handoff = ObserveOwnedPveRdfHandoff(proposal, operation, common, group);
+    ASSERT_TRUE(handoff);
+    ASSERT_EQ(handoff->Answers.size(), 5u);
+    EXPECT_NE(handoff->Destination.Id, _category);
+    auto transit = ValidateOwnedPveRdfTransit(proposal, *handoff, _authority.Capture());
+    ASSERT_TRUE(transit && transit->IsValid());
+    EXPECT_FALSE(ObserveOwnedPveRdfArrival(proposal, *handoff, _authority.Capture()));
+    using Mutation = std::function<void(PveRdfHandoff&)>;
+    std::vector<Mutation> changes{[](auto& value) { value.Operation = {}; },
+                                  [](auto& value) { ++value.Control.AuthorityEpoch; },
+                                  [](auto& value) { ++value.Proposal; },
+                                  [](auto& value) { ++value.Group; },
+                                  [](auto& value) { ++value.Destination.Map; },
+                                  [](auto& value) { value.ObservedAt = MonotonicNow() + 30000; },
+                                  [](auto& value) { value.ObservedAt = MonotonicNow() - 30001; },
+                                  [](auto& value) { value.Answers.pop_back(); },
+                                  [](auto& value) { ++value.Answers.front().Generation; },
+                                  [](auto& value) { value.Answers.front().Accepted = false; },
+                                  [](auto& value) { value.GroupAuthority = std::make_shared<std::atomic<bool>>(true); },
+                                  [](auto& value) { ++value.RosterRevision; }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        SCOPED_TRACE(index);
+        auto changed = *handoff;
+        changes[index](changed);
+        EXPECT_FALSE(ValidateOwnedPveRdfTransit(proposal, changed, _authority.Capture()));
+    }
+    auto unrelated = proposal;
+    ++unrelated.Reservation.Participants.front().SessionEpoch;
+    EXPECT_FALSE(ValidateOwnedPveRdfTransit(unrelated, *handoff, _authority.Capture()));
+    for (auto& ai : _ais)
+        ai->HandleTeleportAck();
+    EXPECT_FALSE(ObserveOwnedPveRdfArrival(proposal, *handoff, _authority.Capture()));
+    for (auto* player : _players)
+        PublishRequestedPveReadiness(player);  // Actual owner-side capture; no supplied post-entry snapshot.
+    auto arrival = ObserveOwnedPveRdfArrival(proposal, *handoff, _authority.Capture());
+    ASSERT_TRUE(arrival);
+    ASSERT_NE(arrival->Instance, 0u);
+    ASSERT_EQ(arrival->Actors.size(), 5u);
+    ASSERT_TRUE(arrival->ObservationPermit && arrival->ObservationPermit->IsValid());
+    for (std::size_t index = 0; index < proposal.Actors.size(); ++index)
+    {
+        EXPECT_FALSE(proposal.Actors[index].Authority->load());
+        EXPECT_TRUE(proposal.Actors[index].ControlAuthority->load());
+        EXPECT_EQ(arrival->Actors[index].MapId, handoff->Destination.Map);
+        EXPECT_EQ(arrival->Actors[index].InstanceId, arrival->Instance);
+        EXPECT_NE(arrival->Actors[index].Ticket.Generation, proposal.Actors[index].Ticket.Generation);
+    }
+    GroupRosterStore::Instance().MarkDirty(group);
+    EXPECT_FALSE(transit->IsValid());
+    EXPECT_FALSE(arrival->ObservationPermit->IsValid());
+    EXPECT_FALSE(ValidateOwnedPveRdfTransit(proposal, *handoff, _authority.Capture()));
+    // Native source/control/physical-arrival observations only. No durable acceptance loop or clear proof.
+}
+
+TEST_F(PveNativeLfgDatabaseTest, OwnedNativeProposalOperationsAcknowledgeEachActorAndTheFinalHandoffWithoutReplay)
+{
+    sMapMgr->InitInstanceIds();
+    _nativeMaps = true;
+    sPlayerbotAIConfig.ApplyInstanceStrategies = true;
+    sPlayerbotAIConfig.RestrictHealerDPS = true;
+    ASSERT_NO_FATAL_FAILURE(CheckPremade(DUNGEON_DIFFICULTY_NORMAL));
+    auto proposal = CompleteNativeRdfPlan();
+    ASSERT_TRUE(ValidPveFormationBaseline(proposal));
+    ASSERT_NO_FATAL_FAILURE(Claim(proposal));
+    sLFGMgr->Update(0, 1);
+    sLFGMgr->Update(0, 2);
+    auto group = _group->GetGUID().GetRawValue();
+    std::vector<PveLfgProposalReceipt> acknowledged;
+    std::optional<PveRdfHandoff> handoff;
+    for (std::size_t index = 0; index < _players.size(); ++index)
+    {
+        auto operation = _bridge.PlanRdfProposal(proposal, group, acknowledged, MonotonicNow());
+        ASSERT_TRUE(operation && operation->ProposalSource);
+        EXPECT_EQ(operation->Kind, PveRdfOperationKind::AnswerProposal);
+        EXPECT_EQ(operation->CommittedAnswers.size(), index);
+        operation->Id = Testing::Id(static_cast<std::uint8_t>(181 + index));
+        auto malformed = *operation;
+        ++malformed.ProposalSource->Generation;
+        EXPECT_FALSE(
+            _bridge.ApplyRdfOperation(proposal, malformed, group, _authority.Capture(), MonotonicNow()).Acknowledged);
+        auto result = _bridge.ApplyRdfOperation(proposal, *operation, group, _authority.Capture(), MonotonicNow());
+        ASSERT_TRUE(result.Acknowledged && result.ProposalAnswer);
+        EXPECT_EQ(result.ProposalAnswer->Actor.Guid, operation->Actor);
+        EXPECT_TRUE(result.ProposalAnswer->Answered && result.ProposalAnswer->Accepted);
+        EXPECT_GT(result.ProposalAnswer->Generation, operation->ProposalSource->Generation);
+        EXPECT_EQ(result.Handoff.has_value(), index == 4);
+        auto generation = result.ProposalAnswer->Generation;
+        EXPECT_FALSE(
+            _bridge.ApplyRdfOperation(proposal, *operation, group, _authority.Capture(), MonotonicNow()).Acknowledged);
+        auto unchanged =
+            ReadPveLfgProposalStatus(result.ProposalAnswer->Actor, result.ProposalAnswer->Id, MonotonicNow());
+        ASSERT_TRUE(unchanged);
+        EXPECT_EQ(unchanged->Generation, generation);
+        acknowledged.push_back(*result.ProposalAnswer);  // Simulated caller ACK history; no DB-commit proof here.
+        if (result.Handoff)
+            handoff = std::move(result.Handoff);
+    }
+    ASSERT_TRUE(handoff);
+    EXPECT_FALSE(_bridge.ValidateRdf(proposal, group, _authority.Capture(), MonotonicNow(), true));
+    auto transit = _bridge.ValidateRdfTransit(proposal, *handoff, _authority.Capture());
+    ASSERT_TRUE(transit && transit->IsValid());
+    auto destination = _bridge.ResolveRdfDestination(proposal, *handoff, _authority.Capture());
+    ASSERT_TRUE(destination);
+    EXPECT_EQ(destination->Map, handoff->Destination.Map);
+    auto const* selectedProfile = FindPveContentProfile(handoff->Destination.Map);
+    ASSERT_TRUE(selectedProfile);
+    EXPECT_EQ(destination->Profile, selectedProfile->Code);
+    EXPECT_EQ(destination->ProfileVersion, selectedProfile->Version);
+    EXPECT_FALSE(_bridge.ObserveRdfArrival(proposal, *handoff, _authority.Capture(), &*destination));
+    for (auto& ai : _ais)
+        ai->HandleTeleportAck();
+    for (auto* player : _players)
+        PublishRequestedPveReadiness(player);
+    auto arrival = _bridge.ObserveRdfArrival(proposal, *handoff, _authority.Capture(), &*destination);
+    ASSERT_TRUE(arrival);
+    EXPECT_NE(arrival->Instance, 0u);
+    EXPECT_EQ(arrival->Actors.size(), 5u);
+    for (auto const& actor : arrival->Actors)
+    {
+        EXPECT_EQ(actor.Ticket.Query.ProfileId, handoff->Destination.Map);
+        EXPECT_EQ(actor.Ticket.Query.ProfileVersion, destination->ProfileVersion);
+    }
+    auto ownership = _bridge.ValidateRdfInstanceOwnership(proposal, *arrival, _authority.Capture());
+    ASSERT_TRUE(ownership && ownership->IsValid());
+    _ais.front()->GetSupportState().InvalidateContext(SupportReason::StaleContext);
+    EXPECT_FALSE(arrival->ObservationPermit->IsValid());
+    EXPECT_TRUE(ownership->IsValid());
+    EXPECT_TRUE(_bridge.ValidateRdfInstanceOwnership(proposal, *arrival, _authority.Capture()));
+    auto malformed = *arrival;
+    ++malformed.Instance;
+    EXPECT_FALSE(_bridge.ValidateRdfInstanceOwnership(proposal, malformed, _authority.Capture()));
+    GroupRosterStore::Instance().MarkDirty(group);
+    EXPECT_FALSE(ownership->IsValid());
+    EXPECT_FALSE(_bridge.ValidateRdfInstanceOwnership(proposal, *arrival, _authority.Capture()));
+    // Actual native effects/receipts with supplied content/talent and caller intent/ACK history.
+    // Combined durable-controller sequencing and full gameplay admission are still separate work.
+}
+
+TEST_F(PveNativeLfgDatabaseTest, AnUntrackedNativePeerAcceptanceCannotBeAdoptedAsAnOwnedCommittedAnswer)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckPremade(DUNGEON_DIFFICULTY_NORMAL));
+    auto proposal = CompleteNativeRdfPlan();
+    ASSERT_TRUE(ValidPveFormationBaseline(proposal));
+    ASSERT_NO_FATAL_FAILURE(Claim(proposal));
+    sLFGMgr->Update(0, 1);
+    sLFGMgr->Update(0, 2);
+    auto actor = proposal.Actors.front().Ticket.Actor;
+    auto source = ReadLatestPveLfgProposal(actor, MonotonicNow());
+    ASSERT_TRUE(source);
+    WorldPacket answer(CMSG_LFG_PROPOSAL_RESULT);
+    answer << source->Id << true;  // Explicit unrelated native input, absent from caller DB-ACK history.
+    _players.front()->GetSession()->HandleLfgProposalResultOpcode(answer);
+    auto group = _group->GetGUID().GetRawValue();
+    EXPECT_FALSE(_bridge.PlanRdfProposal(proposal, group, {}, MonotonicNow()));
+    auto receipt = ReadPveLfgProposalStatus(actor, source->Id, MonotonicNow());
+    ASSERT_TRUE(receipt && receipt->Answered && receipt->Accepted);
+    auto invalid = *receipt;
+    ++invalid.Actor.SessionEpoch;
+    std::vector<PveLfgProposalReceipt> unrelated{invalid};
+    EXPECT_FALSE(_bridge.PlanRdfProposal(proposal, group, unrelated, MonotonicNow()));
+    EXPECT_EQ(sLFGMgr->GetState(_group->GetGUID()), lfg::LFG_STATE_PROPOSAL);
+    EXPECT_FALSE(_group->isLFGGroup());
+    auto unchanged = ReadPveLfgProposalStatus(actor, source->Id, MonotonicNow());
+    ASSERT_TRUE(unchanged);
+    EXPECT_EQ(unchanged->Generation, receipt->Generation);
+}
+
+TEST_F(PveNativeLfgDatabaseTest, DurableControllerUsesRealCommitsAndNativeRdfUntilAllFiveActorsArriveAndStage)
+{
+    auto* connection = std::getenv("PLAYERBOTS_NATIVE_LFG_PVE_TEST_DB");
+    ASSERT_TRUE(connection);
+    ASSERT_EQ(std::string_view(connection), ".;/pve-db/mysql.sock;root;;playerbots_native_lfg_pve_test");
+    DurableRdfPool pool;
+    pool.SetConnectionInfo(connection, 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    sMapMgr->InitInstanceIds();
+    _nativeMaps = true;
+    sPlayerbotAIConfig.ApplyInstanceStrategies = true;
+    sPlayerbotAIConfig.RestrictHealerDPS = true;
+    _category = Category(DUNGEON_DIFFICULTY_NORMAL);
+    ASSERT_NE(_category, 0u);
+    ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_TANK));
+    ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_HEALER));
+    for (std::size_t index = 0; index < 3; ++index)
+        ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_DAMAGE));
+    auto proposal = CompleteNativeRdfPlan();
+    proposal.Reservation.Run.Profile = "rdf-random-normal";
+    proposal.GroupOperations = PlanPveGroupAssembly(proposal);
+    std::uint8_t operation = 100;
+    for (auto& step : proposal.GroupOperations)
+        step.Id = Testing::Id(operation++);
+    PveRunRepository repository(pool);
+    DurableRdfBridge native;
+    native.BeforeNative = [&](std::uint64_t actor)
+    {
+        auto last = pool.Query("SELECT event_kind,actor_guid FROM playerbots_pve_events ORDER BY seq DESC LIMIT 1");
+        EXPECT_TRUE(last);
+        if (last)
+        {
+            EXPECT_EQ(last->Fetch()[0].Get<std::uint8_t>(), 1u);
+            EXPECT_EQ(last->Fetch()[1].Get<std::uint64_t>(), actor);
+        }
+    };
+    {
+        std::uint8_t next = 150;
+        PveRunController controller(repository, native, 42, Testing::Id(99), {}, SharedPveActorClaims(),
+                                    [&] { return Testing::Id(next++); });
+        auto now = MonotonicNow();
+        ASSERT_TRUE(controller.Submit(proposal, 20, now));
+        _claimed = proposal.Reservation.Run.Control;
+        auto run = proposal.Reservation.Run.Control.Run;
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        std::uint32_t tick = 0;
+        bool staged = false;
+        do
+        {
+            auto previous = controller.Inspect(run);
+            ASSERT_TRUE(controller.Update(MonotonicNow()));
+            if (auto* group = _players.front()->GetGroup())
+                _group = group;
+            sLFGMgr->Update(0, ++tick);
+            for (auto& ai : _ais)
+                if (ai->GetBot()->IsBeingTeleported())
+                    ai->HandleTeleportAck();
+            for (auto* player : _players)
+                sScriptMgr->OnPlayerAfterUpdate(player, 50);  // Registered production map-side producer.
+            auto progress = controller.Inspect(run);
+            ASSERT_TRUE(progress);
+            ASSERT_NE(progress->Phase, PveAdmissionPhase::Quarantined)
+                << "previous=" << (previous ? static_cast<int>(previous->Phase) : -1)
+                << ";revision=" << progress->Run.Revision << ";confirmed=" << progress->ConfirmedOperations
+                << ";nativeCalls=" << native.NativeCalls << ";group=" << progress->NativeGroup;
+            staged = progress->Phase == PveAdmissionPhase::RdfStaged;
+            if (!staged)
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        } while (!staged && std::chrono::steady_clock::now() < deadline);
+        ASSERT_TRUE(staged);
+        auto progress = controller.Inspect(run);
+        ASSERT_TRUE(progress && progress->Run.Instance && progress->Run.Map);
+        EXPECT_EQ(progress->Run.Revision, 45u);
+        EXPECT_EQ(progress->Run.State, PveRunState::Staging);
+        EXPECT_EQ(native.NativeCalls, 17u);
+        EXPECT_EQ(progress->ConfirmedOperations, 21u);
+        auto events = pool.Query(
+            "SELECT CAST(SUM(event_kind=1) AS UNSIGNED),CAST(SUM(event_kind=2) AS UNSIGNED),CAST(SUM(event_kind=5) AS "
+            "UNSIGNED),COUNT(*) "
+            "FROM playerbots_pve_events");
+        ASSERT_TRUE(events);
+        EXPECT_EQ(events->Fetch()[0].Get<std::uint64_t>(), 22u);  // Includes the reservation intent.
+        EXPECT_EQ(events->Fetch()[1].Get<std::uint64_t>(), 21u);
+        EXPECT_EQ(events->Fetch()[2].Get<std::uint64_t>(), 2u);
+        EXPECT_EQ(events->Fetch()[3].Get<std::uint64_t>(), 45u);
+        auto saved = pool.Query(
+            "SELECT map_id,instance_id,profile_id,profile_version,state "
+            "FROM playerbots_pve_runs");
+        ASSERT_TRUE(saved);
+        EXPECT_EQ(saved->Fetch()[0].Get<std::uint16_t>(), progress->Run.Map);
+        EXPECT_EQ(saved->Fetch()[1].Get<std::uint32_t>(), progress->Run.Instance);
+        EXPECT_EQ(saved->Fetch()[2].Get<std::string>(), progress->Run.Profile);
+        EXPECT_EQ(saved->Fetch()[3].Get<std::uint32_t>(), progress->Run.ProfileVersion);
+        EXPECT_EQ(saved->Fetch()[4].Get<std::uint8_t>(), 7u);
+        for (auto* player : _players)
+        {
+            EXPECT_EQ(player->GetMapId(), progress->Run.Map);
+            EXPECT_EQ(player->GetInstanceId(), progress->Run.Instance);
+            EXPECT_EQ(player->GetGroup(), _group);
+            EXPECT_TRUE(controller.Holds(player->GetGUID().GetRawValue()));
+        }
+        ASSERT_TRUE(controller.Update(MonotonicNow()));
+        EXPECT_EQ(native.NativeCalls, 17u);
+        // Full admission uses supplied content/talent input; no NPC combat/clear/performance claim.
+    }
+    pool.Close();
 }

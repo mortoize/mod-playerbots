@@ -6,6 +6,38 @@
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
         "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/Handlers/LFGHandler.cpp",
+        "src/server/game/Handlers/MovementHandler.cpp",
+        "src/server/game/Groups/Group.cpp",
+        "src/server/game/Instances/InstanceSaveMgr.cpp"
+      ],
+      "symbols": [
+        "LFGMgr::UpdateProposal",
+        "LFGMgr::MakeNewGroup",
+        "WorldSession::HandleLfgProposalResultOpcode",
+        "WorldSession::HandleMoveWorldportAckOpcode",
+        "Group::AddMember",
+        "InstanceSaveMgr::PlayerGetDestinationInstanceId"
+      ],
+      "kind": "Durable owned native RDF handoff and arrival facts",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRdfHandoff.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "behavior": "Owned RDF proposal replies, resolved destination/profile and fresh common-instance arrival now continue through the real asynchronous controller to durable Staging; native ownership is separate from readiness and newer native publications cannot backdate the ACK permit.",
+      "reuse": "Independent module source/ownership checks and factual async journal transitions around the unchanged native handlers; no core modification, new module, mandatory addon or addon plan transfer.",
+      "validation_limits": "All25 content profiles remain Declared and autonomous organization remains disabled. Full gear/talent/class readiness, individual human-queue filling, scheduler, map-owned waiting/route/pull control, completed-run reuse, eligibility-aware progress handling, recovery/return, all dungeon and raid mechanics and gameplay/performance acceptance remain unfinished. The native integration fixture supplies content/talent facts and uses test players with native session/maps and production observer hooks; it has no creature population or combat clear. Core archives remain uninstrumented; no sanitizer suppressions. The accepted single feature is incomplete."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
         "src/server/game/Instances/InstanceSaveMgr.cpp"
       ],
       "symbols": [

@@ -17,6 +17,7 @@
 #include "AsyncCallbackProcessor.h"
 #include "PlayerbotsDatabase.h"
 #include "PveAuthority.h"
+#include "PveDestinationResolution.h"
 #include "PveRunModel.h"
 #include "QueryCallback.h"
 #include "Transaction.h"
@@ -105,6 +106,23 @@ struct PveReserveRequest
     PveRunRecord Run;
     PveRunEvent Event;
     std::vector<PveLeaseParticipant> Participants;
+};
+
+struct PveResolveDestinationRequest
+{
+    PveRunRecord Expected;
+    PveRunEvent Event;
+    std::vector<PveLeaseParticipant> Participants;
+    PveDestinationResolution Destination;
+};
+
+// A factual observation of the already owned cohort, never an organizing action.
+struct PveRecordArrivalRequest
+{
+    PveRunRecord Expected;
+    PveRunEvent Event;
+    std::vector<PveLeaseParticipant> Participants;
+    std::uint32_t Instance = 0;
 };
 
 struct PveTransitionRequest
@@ -201,6 +219,10 @@ public:
                                                std::shared_ptr<PveWritePermit> const& permit);
     static PlayerbotsDatabaseTransaction Advance(PveTransitionRequest const& request,
                                                  std::shared_ptr<PveWritePermit> const& permit);
+    static PlayerbotsDatabaseTransaction ResolveDestination(PveResolveDestinationRequest const& request,
+                                                            std::shared_ptr<PveWritePermit> const& permit);
+    static PlayerbotsDatabaseTransaction RecordArrival(PveRecordArrivalRequest const& request,
+                                                       std::shared_ptr<PveWritePermit> const& permit);
     static PlayerbotsDatabaseTransaction Acknowledge(PveRunRecord const& expected, PveRunEvent const& event,
                                                      std::uint64_t observedGroupGuid,
                                                      std::shared_ptr<PveWritePermit> const& permit);

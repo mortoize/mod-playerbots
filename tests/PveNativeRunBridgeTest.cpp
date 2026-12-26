@@ -4,10 +4,14 @@
  * or (at your option) any later version.
  */
 
+#include <chrono>
+#include <thread>
+
 #include "AiObjectContext.h"
 #include "DBCStores.h"
 #include "Group.h"
 #include "GroupMgr.h"
+#include "GroupRosterRuntime.h"
 #include "GroupRosterStore.h"
 #include "LFG.h"
 #include "LFGMgr.h"
@@ -119,9 +123,11 @@ protected:
         request.Participants.clear();
         auto now = MonotonicNow();
         std::vector<PveReadinessSnapshot> samples;
+        // Native LFG caches are GUID-keyed and outlive these short-lived fixture sessions.
+        static std::uint32_t nextActor = 930100;
         for (std::uint32_t index = 0; index < 5; ++index)
         {
-            auto* player = CreateTestPlayer(930001 + index);
+            auto* player = CreateTestPlayer(++nextActor);
             player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
             ObjectAccessor::AddObject<Player>(player);
             sPlayerbotsMgr.AddPlayerbotData(player, true);
@@ -1275,4 +1281,22 @@ TEST_F(PveNativeRunBridgeTest, NativePremadeConfirmationRequiresAllFiveProposalR
     EXPECT_EQ(source->SameGroupMembers, 4u);
     EXPECT_FALSE(ReadPveLfgProposalStatus(actor, oldId, MonotonicNow()));
     EXPECT_FALSE(_bridge.PlanRdfOperation(_proposal, group, true, true, MonotonicNow()));
+}
+
+TEST_F(PveNativeRunBridgeTest, ANewerNativeRosterPublicationInsideTheTickDoesNotBackdateTheAckPermit)
+{
+    _group = std::make_unique<BindingGroup>(_players.front());
+    _players.front()->SetGroup(_group.get(), 0);
+    sGroupMgr->AddGroup(_group.get());
+    auto group = _group->GetGUID().GetRawValue();
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    auto observed = MonotonicNow();
+    ASSERT_GT(observed, _now);
+    ASSERT_TRUE(PublishWorldGroupRoster(_group.get(), observed));
+    auto permit = _bridge.Validate(_proposal, group, _run.Capture(), _now);
+    ASSERT_TRUE(permit && permit->IsValid());
+    auto roster = GroupRosterStore::Instance().Snapshot(group, MonotonicNow());
+    ASSERT_TRUE(roster);
+    EXPECT_GE(roster->PublishedAt, observed);
+    EXPECT_FALSE(_bridge.Validate(_proposal, group, _run.Capture(), _now + PveReadinessStore::MaximumAge + 1));
 }

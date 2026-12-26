@@ -162,31 +162,36 @@ DB role0 and the module's durable planned role remain distinct. This fixture is 
 Resumed at the maintainer's request on 2026-12-26. See [the continuation](cooperative-pve-continuation.md)
 and [the exact validation summary](cooperative-pve-validation.json). This branch remains an unfinished feature.
 
-The current source passes490 paired native foundation cases,99 focused controller/bridge
-ASan/UBSan/LeakSanitizer cases with5 module/test units plus cleanup instrumented,12 actual native RDF
-cases natively and with7 module/test units plus cleanup instrumented, and49 private socket-only
-repository cases. All five current full CPP manifests and93 repository SQL hashes match. The earlier
-full selected367/support43/43 checkpoint remains recorded separately as historical evidence; it is
-not presented as a fresh full-source sanitizer rerun. Core archives remain uninstrumented, without
-suppressions or skipped cases.
+The current source passes491 paired native foundation cases,100 focused controller/bridge
+ASan/UBSan/LeakSanitizer cases (five module/test units plus cleanup),16 actual native RDF cases
+natively and with twenty module/test units plus cleanup instrumented, and59 private socket-only
+repository cases. All five full CPP manifests and93 repository SQL hashes match. Core archives
+remain uninstrumented; there are no sanitizer suppressions or skipped selected cases. Earlier full
+selected367/support43/43 evidence remains historical, not a fresh full-source sanitizer rerun.
 
-A fresh autonomous random run now preserves existing native progress before reservation/claims and
-before native join effects, even when all five participants share a compatible save. Native planning
-and dispatch enforce this alongside the central formation rule. A causal native test binds all five
-players to one actual normal save with a supplied progress marker, confirms native portal admission
-is Ready, rejects both a new plan and an earlier planned join, and preserves every actual save/ID/marker.
-Fixed-map/raid save handling is unchanged. This conservative initial rule still needs per-cohort native
-eligible-target filtering and completed-run reuse/cleanup for successive heroic loops, including the
-native completed-dungeon configuration. It is not complete random-dungeon scheduling.
+The durable owned RDF controller now continues from its committed queue ACK through each actor's
+distinct proposal intent/native response/committed own ACK, then journals the native chosen dungeon,
+source-locked concrete profile/version and fresh common-instance arrival into Staging. Last proposal
+acceptance captures a factual native handoff before old pre-entry readiness becomes invalid. Exact
+logical actor controls remain separate from spatial/readiness witnesses. Physical arrival needs all
+five fresh owner-produced selected-profile snapshots and actual native binds; lease retention after
+arrival grants no pull, cast, route, readiness or clear permission. Unknown DB outcomes retain claims
+without replaying native effects. Expected group/map/instance/difficulty/mode flags and profile
+identity are now guarded. New native publications inside a handler cannot backdate its ACK check.
 
-Logical actor ownership remains separate from spatial/readiness validity. Actual normal full-premade
-native proposal replies, group conversion, automatic teleport and AI worldport ACKs reach one nonzero
-common instance with instance/healer strategies enabled. Fixture-owned native bind/social/model/grid
-state is cleaned without global resets or leaks. No creature population or combat clear is claimed.
-The durable controller still stops after queue confirmation. Owned proposal acceptance, resolved
-destination/arrival/staging and recovery integration, candidate/individual fill, full gear/class
-readiness, routes, raids and gameplay/performance acceptance remain unfinished. All25 profiles remain
-Declared and autonomous organization remains disabled; the accepted single feature is incomplete.
+A combined private-DB/native test starts with five ungrouped actors, uses the actual native group,
+rolecheck, matchmaking and five proposal replies, invokes AI worldport ACKs and production observer
+sampling, then confirms one nonzero native instance and durable Staging at revision45. The journal
+has22intent events including reservation,21native ACKs and2factual transitions;17native effects
+satisfy21confirmed operations because native AddMember already configured four member roles.
+Supplied content/talent facts isolate this protocol test; no NPC population/combat clear is claimed.
+
+Fresh random admission still conservatively preserves every captured native save. Eligibility-aware
+filtering and completed-run reuse/cleanup for successive heroic loops remain unfinished, including
+LFG_ALLOW_COMPLETED behavior. Map-owned waiting/route/pull control, candidate/individual human-queue
+fill, scheduler, full gear/class readiness, routes, raids, recovery/return and gameplay/performance
+acceptance remain unfinished. All25 profiles stay Declared and autonomous organization is disabled;
+the accepted single feature is incomplete. No PR/base merge/release/deployment/live SQL.
 
 Native role replies now require their own exact beginning nonce and own revision, actor/session/AI,
 group roster/leader/cohort and scalar control/spatial epochs. Another check in the same group, an aborted

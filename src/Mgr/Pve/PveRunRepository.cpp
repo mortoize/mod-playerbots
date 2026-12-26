@@ -110,7 +110,8 @@ void GuardRun(PlayerbotsDatabaseTransaction const& batch, PveRunRecord const& ru
 {
     batch->AppendGuard(Statement<PLAYERBOTS_GUARD_PVE_RUN>(
         run.Control.Realm, run.Control.Run.Bytes, run.Revision, run.Control.Boot.Bytes, run.State, run.ProfileVersion,
-        run.EventSequence, nextMode, run.LeaseCount, run.Profile, nextState.value_or(run.State)));
+        run.EventSequence, nextMode, run.LeaseCount, run.Profile, nextState.value_or(run.State), run.GroupGuid,
+        run.GroupGuid, run.Map, run.Instance, run.Difficulty, run.ModeMask));
 }
 
 void GuardMembers(PlayerbotsDatabaseTransaction const& batch, PveRunRecord const& run,
@@ -298,11 +299,59 @@ PlayerbotsDatabaseTransaction PveRunRepository::Advance(PveTransitionRequest con
         return nullptr;
     GuardMembers(batch, run, *members, true);
     GuardRun(batch, run, request.NextMode, request.NextState);
-    batch->Append(Statement<PLAYERBOTS_UPD_PVE_RUN_TRANSITION>(request.NextState, request.NextMode, request.NextMode,
-                                                               request.Outcome, request.Outcome, request.Map,
-                                                               request.Instance, request.Difficulty, request.ModeMask,
-                                                               run.Control.Realm, run.Control.Run.Bytes, run.Revision));
+    batch->Append(Statement<PLAYERBOTS_UPD_PVE_RUN_TRANSITION>(
+        request.NextState, request.NextMode, request.NextMode, request.Outcome, request.Outcome, run.Profile,
+        run.ProfileVersion, request.Map, request.Instance, request.Difficulty, request.ModeMask, run.Control.Realm,
+        run.Control.Run.Bytes, run.Revision));
     AppendEvent(batch, run, request.Event, PveRunEventKind::Intent);
+    return batch;
+}
+
+PlayerbotsDatabaseTransaction PveRunRepository::ResolveDestination(PveResolveDestinationRequest const& request,
+                                                                   std::shared_ptr<PveWritePermit> const& permit)
+{
+    auto const& run = request.Expected;
+    auto const& destination = request.Destination;
+    auto members = Sorted(request.Participants, false);
+    if (!Valid(run, true) || !Valid(request.Event) || !members || members->size() != 5 || run.LeaseCount != 5 ||
+        run.State != PveRunState::Queued || run.Mode != PveControlMode::Autonomous || run.HumanControlSeen || run.Map ||
+        run.Instance || !run.GroupGuid || run.Difficulty > 1 || !destination.Dungeon || !destination.Map ||
+        destination.Difficulty != run.Difficulty || !Identifier(destination.Profile, 64) ||
+        !destination.ProfileVersion || request.Event.NativeReference != destination.Dungeon)
+        return nullptr;
+    auto batch = Batch(run, permit);
+    if (!batch)
+        return nullptr;
+    GuardMembers(batch, run, *members, true);
+    GuardRun(batch, run, PveControlMode::Autonomous, PveRunState::Entering);
+    batch->Append(Statement<PLAYERBOTS_UPD_PVE_RUN_TRANSITION>(
+        PveRunState::Entering, PveControlMode::Autonomous, PveControlMode::Autonomous, 0, 0, destination.Profile,
+        destination.ProfileVersion, destination.Map, 0, destination.Difficulty, run.ModeMask, run.Control.Realm,
+        run.Control.Run.Bytes, run.Revision));
+    AppendEvent(batch, run, request.Event, PveRunEventKind::StateTransition);
+    return batch;
+}
+
+PlayerbotsDatabaseTransaction PveRunRepository::RecordArrival(PveRecordArrivalRequest const& request,
+                                                              std::shared_ptr<PveWritePermit> const& permit)
+{
+    auto const& run = request.Expected;
+    auto members = Sorted(request.Participants, false);
+    if (!Valid(run, true) || !Valid(request.Event) || !members || members->size() != 5 || run.LeaseCount != 5 ||
+        run.State != PveRunState::Entering || run.Mode != PveControlMode::Autonomous || run.HumanControlSeen ||
+        !run.Map || run.Instance || !run.GroupGuid || run.Difficulty > 1 || !request.Instance ||
+        request.Event.NativeReference != request.Instance)
+        return nullptr;
+    auto batch = Batch(run, permit);
+    if (!batch)
+        return nullptr;
+    GuardMembers(batch, run, *members, true);
+    GuardRun(batch, run, PveControlMode::Autonomous, PveRunState::Staging);
+    batch->Append(Statement<PLAYERBOTS_UPD_PVE_RUN_TRANSITION>(
+        PveRunState::Staging, PveControlMode::Autonomous, PveControlMode::Autonomous, 0, 0, run.Profile,
+        run.ProfileVersion, run.Map, request.Instance, run.Difficulty, run.ModeMask, run.Control.Realm,
+        run.Control.Run.Bytes, run.Revision));
+    AppendEvent(batch, run, request.Event, PveRunEventKind::StateTransition);
     return batch;
 }
 

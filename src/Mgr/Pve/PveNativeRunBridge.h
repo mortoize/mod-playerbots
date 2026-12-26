@@ -27,6 +27,20 @@ public:
     PveRdfNativeResult ApplyRdfOperation(PveRunProposal const& proposal, PveRdfOperation const& operation,
                                          std::uint64_t group, PveAuthorityWitness const& run,
                                          std::uint64_t now) override;
+    std::optional<PveRdfOperation> PlanRdfProposal(PveRunProposal const& proposal, std::uint64_t group,
+                                                   std::span<PveLfgProposalReceipt const> committed,
+                                                   std::uint64_t now) override;
+    std::shared_ptr<PveWritePermit> ValidateRdfTransit(PveRunProposal const& proposal, PveRdfHandoff const& handoff,
+                                                       PveAuthorityWitness const& run) override;
+    std::optional<PveDestinationResolution> ResolveRdfDestination(PveRunProposal const& proposal,
+                                                                  PveRdfHandoff const& handoff,
+                                                                  PveAuthorityWitness const& run) override;
+    std::shared_ptr<PveWritePermit> ValidateRdfInstanceOwnership(PveRunProposal const& proposal,
+                                                                 PveRdfArrival const& arrival,
+                                                                 PveAuthorityWitness const& run) override;
+    std::optional<PveRdfArrival> ObserveRdfArrival(PveRunProposal const& proposal, PveRdfHandoff const& handoff,
+                                                   PveAuthorityWitness const& run,
+                                                   PveDestinationResolution const* resolution = nullptr) override;
     std::optional<bool> CanTravel(PveRunProposal const& proposal, std::uint64_t ownedGroup,
                                   PveAuthorityWitness const& run, std::uint64_t now) override;
     std::shared_ptr<PveWritePermit> Validate(PveRunProposal const& proposal, std::uint64_t ownedGroup,
@@ -39,6 +53,9 @@ public:
                                std::uint64_t group) override;
 
 private:
+    PveRdfNativeResult ApplyRdfProposalOperation(PveRunProposal const& proposal, PveRdfOperation const& operation,
+                                                 std::uint64_t group, PveAuthorityWitness const& run,
+                                                 std::uint64_t now);
     std::shared_ptr<PveWritePermit> ValidateImpl(PveRunProposal const& proposal, std::uint64_t ownedGroup,
                                                  PveAuthorityWitness const& run, std::uint64_t now, bool rdfStarted);
     Eligibility _eligible;

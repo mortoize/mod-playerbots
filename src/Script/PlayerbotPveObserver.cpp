@@ -519,6 +519,7 @@ void AddPlayerbotsPveCastObserverScripts()
 }
 
 void AddPlayerbotsPveUnitObserverScript() { new PlayerbotPveUnitObserver(); }
+void AddPlayerbotsPveGroupObserverScript() { new PlayerbotPveGroupObserver(); }
 
 void AddPlayerbotsPveLfgObserverScript();
 
@@ -529,5 +530,5 @@ void AddPlayerbotsPveObserverScripts()
     AddPlayerbotsPveHealObserverScript();
     AddPlayerbotsPveCastObserverScripts();
     AddPlayerbotsPveUnitObserverScript();
-    new PlayerbotPveGroupObserver();
+    AddPlayerbotsPveGroupObserverScript();
 }

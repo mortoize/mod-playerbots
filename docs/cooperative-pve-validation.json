@@ -1,72 +1,72 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T11:19:14.706616+00:00",
+  "at": "2026-12-26T12:30:56.916155+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1655,
+  "cpp_files": 1659,
   "current_cpp_match_all_three_snapshots": false,
   "results": {
     "native": {
-      "source_snapshot": "source-engine-foundation-20261226T111246160655",
+      "source_snapshot": "source-engine-foundation-20261226T122606921776",
       "tests": {
-        "tests": 490,
+        "tests": 491,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "26.386s"
+        "time": "26.655s"
       },
-      "binary_sha256": "3043702fed83e41c17cfd7c38c568b784b18f847adb96f70a720eff15bbfe7dd",
+      "binary_sha256": "1dd6073dcb962b4aeb860515c1fe64ac27c4984931142fb0c0c7d46b7d6afdec",
       "full_cpp_manifest_current": true
     },
-    "progress_sanitized": {
-      "source_snapshot": "source-native-random-progress-sanitized-20261226T111441111527",
+    "controller_bridge_sanitized": {
+      "source_snapshot": "source-native-random-progress-sanitized-20261226T122722727029",
       "tests": {
-        "tests": 99,
+        "tests": 100,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "1.525s"
+        "time": "1.905s"
       },
-      "binary_sha256": "b277587bdd541baf6cac8d7996601abd7fc137d879243472003fd12057768403",
+      "binary_sha256": "9985ed791d2ee7be2c4331956d2c2391d7e9727f8b2b4c25bc8124ecc0c52089",
       "full_cpp_manifest_current": true
     },
-    "native_lfg_queue": {
-      "source_snapshot": "source-native-encounter-debug-20261226T111414539473",
+    "native_rdf_arrival": {
+      "source_snapshot": "source-native-encounter-debug-20261226T122722149395",
       "tests": {
-        "tests": 12,
+        "tests": 16,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "4.373s"
+        "time": "1.414s"
       },
-      "binary_sha256": "3043702fed83e41c17cfd7c38c568b784b18f847adb96f70a720eff15bbfe7dd",
+      "binary_sha256": "1dd6073dcb962b4aeb860515c1fe64ac27c4984931142fb0c0c7d46b7d6afdec",
       "full_cpp_manifest_current": true
     },
-    "native_lfg_queue_sanitized": {
-      "source_snapshot": "source-native-lfg-database-sanitized-20261226T111450267825",
+    "native_rdf_arrival_sanitized": {
+      "source_snapshot": "source-native-lfg-database-sanitized-20261226T122800030668",
       "tests": {
-        "tests": 12,
+        "tests": 16,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "9.092s"
+        "time": "2.87s"
       },
-      "binary_sha256": "bbbeeeeda726f0444224a54d975c1c18af7b3c2eb54da1c96ef0d6894ac001a1",
+      "binary_sha256": "59cf4e559f6f1129ad10da911750c8f1f014710f8503b5599519b7c764dd7118",
       "full_cpp_manifest_current": true
     },
     "repository": {
-      "source_snapshot": "source-pve-repository-native-sanitized-20261226T111441081131",
+      "source_snapshot": "source-pve-repository-native-sanitized-20261226T122722868869",
       "tests": {
-        "tests": 49,
+        "tests": 59,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "2.355s"
+        "time": "3.796s"
       },
-      "binary_sha256": "5cf0ccecba2220e6982c2ae1f40d35fe237f1c2c9c56d58dd83c23b1bba99607",
+      "binary_sha256": "487f2fbf65c2141e06a6cac67e92836800be1aba4934b371203c0173adc9eeea",
       "full_cpp_manifest_current": true
     }
   },
@@ -134,7 +134,8 @@
     "Owned premade RDF queue/controller commits each join/role/queue-confirm intent before at-most-once native dispatch and persists actual native ACK; unknown DB outcomes retain claims without replay; complete random target/binding coverage is separate from fixed-map raid formation; native current-session LFG locks are recomputed before join",
     "Native proposal same-group evidence is retained and required for owned full-premade queue confirmation; exact-ID answer status cannot reopen a pending request or adopt another actor/session/ID; actual native random matchmaking emits one common full-premade proposal before handoff",
     "Separate logical actor-owner and spatial/readiness witnesses; completed unchanged native worldport cancels context and old readiness without adopting another owner; public/manual Reset remains a control barrier. Actual normal RDF full5 native replies convert the premade in place and all5 native worldport ACKs reach one nonzero common instance with instance/healer strategies enabled.",
-    "Fresh autonomous RDF admission preserves all captured native progress before reservation or native effects, including a compatible save shared by all5; native normal-save causal test preserves exact save pointers, IDs and marker while native portal admission remains Ready."
+    "Fresh autonomous RDF admission preserves all captured native progress before reservation or native effects, including a compatible save shared by all5; native normal-save causal test preserves exact save pointers, IDs and marker while native portal admission remains Ready.",
+    "Owned RDF proposal replies, resolved destination/profile and fresh common-instance arrival now continue through the real asynchronous controller to durable Staging; native ownership is separate from readiness and newer native publications cannot backdate the ACK permit."
   ],
   "verified_activity_origin": "Actual world producer covers formal HumanClient/Unknown/Headless with the same socket construction flag; local place facts are fixture inputs. Native463/selected341/functional24 pass.",
   "functional_instrumented_module_test_units": 19,
@@ -200,14 +201,14 @@
     "ack": "Actual outgoing native answered/accepted update for this exact source, not a packet submission return",
     "limits": "The isolated native proposal fixture supplies synthetic character/group/role data and no loaded LFG dungeon catalog (displayed entry 0). It proves native source/response causality and control-state preservation, not live queue matchmaking, content/destination admission, full-cohort formation, teleport, completion, TSan or performance acceptance."
   },
-  "current_cpp_matches_native_and_lfg_queue_snapshots": true,
+  "current_cpp_matches_native_and_lfg_queue_snapshots": false,
   "native_lfg_queue_fixture": {
-    "cases": 12,
+    "cases": 16,
     "inputs": "Actual LFGDungeons/Map/ChrRaces DBC and all original lfg_dungeon_template/areatrigger/areatrigger_teleport rows; public native loaders, actual LFGGroupScript/LFGPlayerScript, real Group Create/AddMember and private native CharacterDB111 tables",
     "behavior": "Metadata-discovered Wrath normal/heroic category, exactly one selected category,1/1/3 and queued only after final role answer; wrong composition rejected; individual bot and explicit human input queue separately; human-led partial group keeps explicit human input and only its headless bot supplies its own role before native queue fill",
-    "limits": "A fresh autonomous random cohort is conservatively held when any possible category target has captured progress, even shared compatible progress. Native eligible-target filtering, completed-run reuse/cleanup and successive heroic loops remain unfinished; LFG_ALLOW_COMPLETED can change native RAID_LOCKED filtering, so existing-save admission must not be loosened without that source proof. Full gear/talent readiness, combined durable/native RDF acceptance/arrival, candidate/individual fill, staging, routes, raids, recovery and performance acceptance remain unfinished. All25 profiles Declared; autonomous organizer disabled; entire accepted feature incomplete.",
+    "limits": "All25 content profiles remain Declared and autonomous organization remains disabled. Full gear/talent/class readiness, individual human-queue filling, scheduler, map-owned waiting/route/pull control, completed-run reuse, eligibility-aware progress handling, recovery/return, all dungeon and raid mechanics and gameplay/performance acceptance remain unfinished. The native integration fixture supplies content/talent facts and uses test players with native session/maps and production observer hooks; it has no creature population or combat clear. Core archives remain uninstrumented; no sanitizer suppressions. The accepted single feature is incomplete.",
     "instrumentation": "Seven module/test units plus cleanup instrumented; native core archives uninstrumented; no suppressions",
-    "source_reuse": "Five current-source progress checks: native490, focused ASan/UBSan/LeakSanitizer99 (five units plus cleanup), native RDF12, RDF sanitizer12 (seven units plus cleanup), repository49; all five full CPP manifests and93 repository SQL hashes match."
+    "source_reuse": "Five current-source checks: native491, controller/bridge sanitizer100 (five units plus cleanup), native RDF16, RDF sanitizer16 (twenty units plus cleanup), repository59. All five full CPP manifests and93 repository SQL hashes match."
   },
   "native_lfg_rolecheck_sources": {
     "added_cases": 5,
@@ -230,7 +231,7 @@
     "admission": "Random proposal requires all possible category-map coverage and all destination binding seals, map/instance stay unresolved0. Runtime revalidates loaded category and every bind; all25 Declared profiles still prohibit production autonomous admission. Native preflight and current-session native InitializeLockedDungeons precede join, with final native/authority revalidation after hooks.",
     "native": "Actual full premade normal owned join/role/queue sources; claimed actors refuse legacy automatic actions; old role nonce cannot answer replacement check; same role source cannot replay. Original heroic UK180 item-level requirement produces native TOO_LOW_GEAR_SCORE for bare actual equipment. Portal item-level checks default off and do not substitute for RDF locks.",
     "fixtures": "Native WorldConfig AccountInstancesPerHour default5 supplied instead of generic mock0. Actual MapDifficulty projection follows native DBCStores code; original six World tables and four DBCs. Unique actor GUID per fixture avoids stale backend GUID state masking a fresh-session lock test.",
-    "limits": "A fresh autonomous random cohort is conservatively held when any possible category target has captured progress, even shared compatible progress. Native eligible-target filtering, completed-run reuse/cleanup and successive heroic loops remain unfinished; LFG_ALLOW_COMPLETED can change native RAID_LOCKED filtering, so existing-save admission must not be loosened without that source proof. Full gear/talent readiness, combined durable/native RDF acceptance/arrival, candidate/individual fill, staging, routes, raids, recovery and performance acceptance remain unfinished. All25 profiles Declared; autonomous organizer disabled; entire accepted feature incomplete."
+    "limits": "All25 content profiles remain Declared and autonomous organization remains disabled. Full gear/talent/class readiness, individual human-queue filling, scheduler, map-owned waiting/route/pull control, completed-run reuse, eligibility-aware progress handling, recovery/return, all dungeon and raid mechanics and gameplay/performance acceptance remain unfinished. The native integration fixture supplies content/talent facts and uses test players with native session/maps and production observer hooks; it has no creature population or combat clear. Core archives remain uninstrumented; no sanitizer suppressions. The accepted single feature is incomplete."
   },
   "current_cpp_match_all_six_snapshots": false,
   "rdf_premade_proposal_evidence": {
@@ -337,11 +338,145 @@
       "full_cpp_manifest_current": false
     }
   },
-  "current_cpp_match_all_five_progress_checks": true,
+  "current_cpp_match_all_five_progress_checks": false,
   "random_progress_preservation": {
     "admission": "Central random formation validation rejects any nonzero captured destination/member bind before controller reservation/claims. Native planning and dispatch enforce this independently of injected content policy. Fixed-map/raid compatible save handling is preserved.",
     "tests": "Pure controller cases cover every supplied map with consistent temporary/permanent five-member progress and no native validation/creation/claim. Actual native normal save980001 binds all5 with supplied progress marker1; native portal admission is Ready, but new planning and an earlier join intent refuse entry and every exact native save/ID/marker remains intact.",
     "scope": "Progress marker is a fixture input, not a boss-clear acknowledgement. Actual native queue/role/source and common-instance worldport tests continue to pass. Core archives remain uninstrumented; no sanitizer suppressions.",
     "limits": "A fresh autonomous random cohort is conservatively held when any possible category target has captured progress, even shared compatible progress. Native eligible-target filtering, completed-run reuse/cleanup and successive heroic loops remain unfinished; LFG_ALLOW_COMPLETED can change native RAID_LOCKED filtering, so existing-save admission must not be loosened without that source proof. Full gear/talent readiness, combined durable/native RDF acceptance/arrival, candidate/individual fill, staging, routes, raids, recovery and performance acceptance remain unfinished. All25 profiles Declared; autonomous organizer disabled; entire accepted feature incomplete."
+  },
+  "previous_random_progress_checkpoint_results": {
+    "native": {
+      "source_snapshot": "source-engine-foundation-20261226T111246160655",
+      "tests": {
+        "tests": 490,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.386s"
+      },
+      "binary_sha256": "3043702fed83e41c17cfd7c38c568b784b18f847adb96f70a720eff15bbfe7dd",
+      "full_cpp_manifest_current": false
+    },
+    "progress_sanitized": {
+      "source_snapshot": "source-native-random-progress-sanitized-20261226T111441111527",
+      "tests": {
+        "tests": 99,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "1.525s"
+      },
+      "binary_sha256": "b277587bdd541baf6cac8d7996601abd7fc137d879243472003fd12057768403",
+      "full_cpp_manifest_current": false
+    },
+    "native_lfg_queue": {
+      "source_snapshot": "source-native-encounter-debug-20261226T111414539473",
+      "tests": {
+        "tests": 12,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "4.373s"
+      },
+      "binary_sha256": "3043702fed83e41c17cfd7c38c568b784b18f847adb96f70a720eff15bbfe7dd",
+      "full_cpp_manifest_current": false
+    },
+    "native_lfg_queue_sanitized": {
+      "source_snapshot": "source-native-lfg-database-sanitized-20261226T111450267825",
+      "tests": {
+        "tests": 12,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "9.092s"
+      },
+      "binary_sha256": "bbbeeeeda726f0444224a54d975c1c18af7b3c2eb54da1c96ef0d6894ac001a1",
+      "full_cpp_manifest_current": false
+    },
+    "repository": {
+      "source_snapshot": "source-pve-repository-native-sanitized-20261226T111441081131",
+      "tests": {
+        "tests": 49,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.355s"
+      },
+      "binary_sha256": "5cf0ccecba2220e6982c2ae1f40d35fe237f1c2c9c56d58dd83c23b1bba99607",
+      "full_cpp_manifest_current": false
+    }
+  },
+  "current_cpp_match_all_five_rdf_arrival_checks": true,
+  "durable_owned_rdf_arrival": {
+    "native": "Each actor proposal response requires its exact current native source and previously committed own ACK history. Last native success captures the exact full-premade handoff; old pre-entry readiness is replaced only for factual ACK/transit ownership, never for gameplay authority.",
+    "persistence": "Queue ACK commits before proposal planning; every own intent commits before one native response and every own response ACK commits before the next response. Typed one-time destination resolution journals the native chosen dungeon/map and source-locked profile/version; factual common-instance arrival journals Entering-to-Staging with no replayable native action.",
+    "ownership": "Physical arrival requires all5 fresh owner-produced selected-profile snapshots, exact native destination/binds/group and unchanged logical controls. Post-arrival lease retention tolerates readiness/resource/corpse-run context changes while preserving exact native group and instance ownership; it grants no pull, movement or cast authority.",
+    "native_clock": "ValidateImpl captures no earlier than current MonotonicNow, so newer publications inside a native handler cannot make the following ACK appear backdated. Explicit later caller time still enforces expiry. Native fixtures use distinct GUIDs to avoid previous sessions' LFG caches.",
+    "database_guards": "Expected group/map/instance/difficulty/mode_mask and profile/version/revision/boot/leases are guarded. Invalid, stale or human-controlled requests reject without retargeting or duplicating arrival; uncertain commits retain claims without resending native actions.",
+    "combined_native_case": "Actual private four-table module DB + native Character/World DB + production player/group/LFG observers + owned controller: five ungrouped actors, native group/rolecheck/match, five source-proven proposal replies, AI worldport ACKs, owner-produced readiness, exact common instance and durable Staging. Revision45,22intent events including reservation,21native ACK events,2factual transitions;17native effects and21confirmed operations (four member role configurations were already natively satisfied by AddMember).",
+    "validation": {
+      "native": {
+        "source_snapshot": "source-engine-foundation-20261226T122606921776",
+        "tests": {
+          "tests": 491,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "26.655s"
+        },
+        "binary_sha256": "1dd6073dcb962b4aeb860515c1fe64ac27c4984931142fb0c0c7d46b7d6afdec",
+        "full_cpp_manifest_current": true
+      },
+      "controller_bridge_sanitized": {
+        "source_snapshot": "source-native-random-progress-sanitized-20261226T122722727029",
+        "tests": {
+          "tests": 100,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.905s"
+        },
+        "binary_sha256": "9985ed791d2ee7be2c4331956d2c2391d7e9727f8b2b4c25bc8124ecc0c52089",
+        "full_cpp_manifest_current": true
+      },
+      "native_rdf_arrival": {
+        "source_snapshot": "source-native-encounter-debug-20261226T122722149395",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.414s"
+        },
+        "binary_sha256": "1dd6073dcb962b4aeb860515c1fe64ac27c4984931142fb0c0c7d46b7d6afdec",
+        "full_cpp_manifest_current": true
+      },
+      "native_rdf_arrival_sanitized": {
+        "source_snapshot": "source-native-lfg-database-sanitized-20261226T122800030668",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.87s"
+        },
+        "binary_sha256": "59cf4e559f6f1129ad10da911750c8f1f014710f8503b5599519b7c764dd7118",
+        "full_cpp_manifest_current": true
+      },
+      "repository": {
+        "source_snapshot": "source-pve-repository-native-sanitized-20261226T122722868869",
+        "tests": {
+          "tests": 59,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.796s"
+        },
+        "binary_sha256": "487f2fbf65c2141e06a6cac67e92836800be1aba4934b371203c0173adc9eeea",
+        "full_cpp_manifest_current": true
+      }
+    },
+    "limits": "All25 content profiles remain Declared and autonomous organization remains disabled. Full gear/talent/class readiness, individual human-queue filling, scheduler, map-owned waiting/route/pull control, completed-run reuse, eligibility-aware progress handling, recovery/return, all dungeon and raid mechanics and gameplay/performance acceptance remain unfinished. The native integration fixture supplies content/talent facts and uses test players with native session/maps and production observer hooks; it has no creature population or combat clear. Core archives remain uninstrumented; no sanitizer suppressions. The accepted single feature is incomplete."
   }
 }

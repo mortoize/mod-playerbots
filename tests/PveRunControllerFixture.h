@@ -34,6 +34,7 @@ inline PveRunProposal Proposal(PveReserveRequest request)
         snapshot.AiControlEpoch = member.ControlEpoch;
         snapshot.AiSpatialEpoch = 1;
         snapshot.Authority = std::make_shared<std::atomic<bool>>(true);
+        snapshot.ControlAuthority = std::make_shared<std::atomic<bool>>(true);
         proposal.Actors.push_back(snapshot);
         auto role = member.Role == PveMemberRole::Tank     ? Role::Tank
                     : member.Role == PveMemberRole::Healer ? Role::Healer
@@ -109,6 +110,98 @@ public:
     std::function<void(PveRdfOperation const&)> OnRdfOperation;
     std::function<void()> OnRdfPlan;
     bool RdfAllowed = true;
+    bool AllowRdfProposals = false;
+    std::function<void(std::size_t)> OnRdfProposalPlan;
+    std::uint32_t ProposalPlans = 0;
+    bool AllowRdfArrival = false;
+    std::function<void()> OnRdfDestination;
+    std::function<void()> OnRdfArrival;
+
+    std::optional<PveDestinationResolution> ResolveRdfDestination(PveRunProposal const&, PveRdfHandoff const&,
+                                                                  PveAuthorityWitness const&) override
+    {
+        if (OnRdfDestination)
+            OnRdfDestination();
+        return PveDestinationResolution{136, 574, 0, "UK", 1};
+    }
+    std::shared_ptr<PveWritePermit> ValidateRdfInstanceOwnership(PveRunProposal const& proposal,
+                                                                 PveRdfArrival const& arrival,
+                                                                 PveAuthorityWitness const& run) override
+    {
+        if (!Allowed || !RdfAllowed || !arrival.Instance || arrival.Group != Group)
+            return {};
+        std::vector<PveAuthorityWitness> witnesses{run, proposal.Policy, arrival.GroupAuthority};
+        for (auto const& actor : arrival.Actors)
+            witnesses.push_back(actor.ControlAuthority);
+        return PveWritePermit::ForWitnesses(std::move(witnesses));
+    }
+    std::optional<PveRdfArrival> ObserveRdfArrival(PveRunProposal const& proposal, PveRdfHandoff const& handoff,
+                                                   PveAuthorityWitness const& run,
+                                                   PveDestinationResolution const* resolution = nullptr) override
+    {
+        if (!AllowRdfArrival || !resolution || resolution->Map != 574 || resolution->ProfileVersion != 1)
+            return std::nullopt;
+        if (OnRdfArrival)
+            OnRdfArrival();
+        PveRdfArrival arrival;
+        arrival.Control = handoff.Control;
+        arrival.Group = handoff.Group;
+        arrival.Destination = handoff.Destination;
+        arrival.GroupAuthority = handoff.GroupAuthority;
+        arrival.Instance = 8001;
+        arrival.Actors = proposal.Actors;
+        for (auto& actor : arrival.Actors)
+        {
+            actor.Ticket.Query.ProfileId = resolution->Map;
+            actor.Ticket.Query.ProfileVersion = resolution->ProfileVersion;
+            actor.Authority = std::make_shared<std::atomic<bool>>(true);
+        }
+        arrival.ObservationPermit = ValidateRdfInstanceOwnership(proposal, arrival, run);
+        return arrival;
+    }
+
+    std::optional<PveRdfOperation> PlanRdfProposal(PveRunProposal const& proposal, std::uint64_t group,
+                                                   std::span<PveLfgProposalReceipt const> committed,
+                                                   std::uint64_t now) override
+    {
+        if (!AllowRdfProposals || committed.size() >= 5)
+            return std::nullopt;
+        ++ProposalPlans;
+        if (OnRdfProposalPlan)
+            OnRdfProposalPlan(committed.size());
+        auto const& member = proposal.Reservation.Participants[committed.size()];
+        PveRdfOperation operation;
+        operation.Kind = PveRdfOperationKind::AnswerProposal;
+        operation.Actor = member.Guid;
+        operation.PlannedAt = now;
+        operation.Role = member.Role == PveMemberRole::Tank     ? lfg::PLAYER_ROLE_TANK
+                         : member.Role == PveMemberRole::Healer ? lfg::PLAYER_ROLE_HEALER
+                                                                : lfg::PLAYER_ROLE_DAMAGE;
+        PveLfgProposalReceipt source;
+        source.Actor = {member.Guid, member.SessionEpoch, member.AiEpoch, false};
+        source.Id = 77;
+        source.GroupGuid = group;
+        source.ControlEpoch = member.ControlEpoch;
+        source.SpatialEpoch = source.RosterRevision = 1;
+        source.Generation = 10 + 2 * committed.size();
+        source.ReceivedAt = now;
+        source.Role = operation.Role;
+        source.SameGroupMembers = 5;
+        operation.ProposalSource = source;
+        operation.CommittedAnswers.assign(committed.begin(), committed.end());
+        return operation;
+    }
+
+    std::shared_ptr<PveWritePermit> ValidateRdfTransit(PveRunProposal const& proposal, PveRdfHandoff const& handoff,
+                                                       PveAuthorityWitness const& run) override
+    {
+        if (!Allowed || !RdfAllowed || handoff.Control != proposal.Reservation.Run.Control || handoff.Group != Group)
+            return {};
+        std::vector<PveAuthorityWitness> witnesses{run, proposal.Policy, handoff.GroupAuthority};
+        for (auto const& actor : proposal.Actors)
+            witnesses.push_back(actor.ControlAuthority);
+        return PveWritePermit::ForWitnesses(std::move(witnesses));
+    }
     std::vector<PveGroupOperation> Applied;
     std::set<PveId> ObservedOperations;
 
@@ -136,13 +229,38 @@ public:
             operation.Kind = PveRdfOperationKind::ConfirmQueue;
         return operation;
     }
-    PveRdfNativeResult ApplyRdfOperation(PveRunProposal const&, PveRdfOperation const& operation, std::uint64_t,
-                                         PveAuthorityWitness const&, std::uint64_t) override
+    PveRdfNativeResult ApplyRdfOperation(PveRunProposal const& proposal, PveRdfOperation const& operation,
+                                         std::uint64_t group, PveAuthorityWitness const&, std::uint64_t now) override
     {
         RdfApplied.push_back(operation);
         if (OnRdfOperation)
             OnRdfOperation(operation);
-        return {!NativeUnknown, RdfApplied.size() >= 5};
+        PveRdfNativeResult result{!NativeUnknown, RdfApplied.size() >= 5};
+        if (operation.Kind == PveRdfOperationKind::AnswerProposal && operation.ProposalSource)
+        {
+            auto answer = *operation.ProposalSource;
+            ++answer.Generation;
+            answer.Answered = answer.Accepted = true;
+            result.ProposalAnswer = answer;
+            if (operation.CommittedAnswers.size() == 4)
+            {
+                PveRdfHandoff handoff;
+                handoff.Control = proposal.Reservation.Run.Control;
+                handoff.Operation = operation.Id;
+                handoff.Group = group;
+                handoff.Proposal = answer.Id;
+                handoff.Destination = {136, 574, 0};
+                handoff.ObservedAt = now;
+                handoff.RosterRevision = 1;
+                handoff.GroupAuthority = std::make_shared<std::atomic<bool>>(true);
+                handoff.Answers = operation.CommittedAnswers;
+                handoff.Answers.push_back(answer);
+                for (auto& value : handoff.Answers)
+                    value.State = 2;  // Supplied native-probe SUCCESS value; not an actual packet source.
+                result.Handoff = std::move(handoff);
+            }
+        }
+        return result;
     }
 
     std::optional<bool> CanTravel(PveRunProposal const&, std::uint64_t, PveAuthorityWitness const&,

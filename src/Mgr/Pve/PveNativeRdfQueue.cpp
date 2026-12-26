@@ -169,6 +169,8 @@ PveRdfNativeResult PveNativeRunBridge::ApplyRdfOperation(PveRunProposal const& p
                                                             : Role::Damage;
     if (actual != expected)
         return {};
+    if (operation.Kind == PveRdfOperationKind::AnswerProposal)
+        return ApplyRdfProposalOperation(proposal, operation, group, run, now);
     if (operation.Kind == PveRdfOperationKind::ConfirmQueue)
     {
         bool queued = QueueObserved(proposal, group);

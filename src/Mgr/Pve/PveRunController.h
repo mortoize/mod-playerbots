@@ -8,11 +8,13 @@
 #define PLAYERBOTS_PVE_RUN_CONTROLLER_H
 
 #include <map>
+#include <span>
 
 #include "PveActorClaims.h"
 #include "PveBindingBaseline.h"
 #include "PveLfgCategory.h"
 #include "PveLfgRoleCheck.h"
+#include "PveRdfHandoff.h"
 #include "PveReadinessStore.h"
 #include "PveWriteQueue.h"
 
@@ -43,7 +45,8 @@ enum class PveRdfOperationKind : std::uint8_t
 {
     JoinQueue,
     AnswerRole,
-    ConfirmQueue
+    ConfirmQueue,
+    AnswerProposal
 };
 
 struct PveRdfOperation
@@ -56,12 +59,17 @@ struct PveRdfOperation
     std::uint64_t PreviousRoleNonce = 0;
     bool QueuePreviouslyObserved = false;
     std::optional<PveLfgRoleReceipt> RoleSource;
+    std::optional<PveLfgProposalReceipt> ProposalSource = std::nullopt;
+    // Only answers whose own native ACK and corresponding DB ACK already committed in this run.
+    std::vector<PveLfgProposalReceipt> CommittedAnswers = {};
 };
 
 struct PveRdfNativeResult
 {
     bool Acknowledged = false;
     bool QueueObserved = false;
+    std::optional<PveLfgProposalReceipt> ProposalAnswer = std::nullopt;
+    std::optional<PveRdfHandoff> Handoff = std::nullopt;
 };
 
 struct PveRunProposal
@@ -108,6 +116,11 @@ enum class PveAdmissionPhase : std::uint8_t
     DispatchingRdf,
     WritingRdfAck,
     Queued,
+    ResolvingRdfDestination,
+    WritingRdfDestination,
+    AwaitingRdfArrival,
+    WritingRdfArrival,
+    RdfStaged,
     Quarantined
 };
 
@@ -147,6 +160,33 @@ public:
     }
     virtual std::optional<PveRdfOperation> PlanRdfOperation(PveRunProposal const&, std::uint64_t, bool, bool,
                                                             std::uint64_t)
+    {
+        return std::nullopt;
+    }
+    // Controller may call this only after its exact queue-confirmation DB ACK commits.
+    virtual std::optional<PveRdfOperation> PlanRdfProposal(PveRunProposal const&, std::uint64_t,
+                                                           std::span<PveLfgProposalReceipt const>, std::uint64_t)
+    {
+        return std::nullopt;
+    }
+    virtual std::shared_ptr<PveWritePermit> ValidateRdfTransit(PveRunProposal const&, PveRdfHandoff const&,
+                                                               PveAuthorityWitness const&)
+    {
+        return {};
+    }
+    virtual std::optional<PveDestinationResolution> ResolveRdfDestination(PveRunProposal const&, PveRdfHandoff const&,
+                                                                          PveAuthorityWitness const&)
+    {
+        return std::nullopt;
+    }
+    virtual std::shared_ptr<PveWritePermit> ValidateRdfInstanceOwnership(PveRunProposal const&, PveRdfArrival const&,
+                                                                         PveAuthorityWitness const&)
+    {
+        return {};
+    }
+    virtual std::optional<PveRdfArrival> ObserveRdfArrival(PveRunProposal const&, PveRdfHandoff const&,
+                                                           PveAuthorityWitness const&,
+                                                           PveDestinationResolution const* = nullptr)
     {
         return std::nullopt;
     }

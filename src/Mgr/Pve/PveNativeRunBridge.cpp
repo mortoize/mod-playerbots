@@ -170,6 +170,9 @@ std::shared_ptr<PveWritePermit> PveNativeRunBridge::ValidateImpl(PveRunProposal 
     if (!now || !sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled || !run ||
         !run->load(std::memory_order_acquire) || !proposal.Policy || !proposal.Policy->load(std::memory_order_acquire))
         return {};
+    // Native hooks can publish a newer roster inside the caller's tick. Never backdate a
+    // source capture to frame time; an explicitly later caller time still enforces expiry.
+    now = std::max(now, MonotonicNow());
     if (!ValidPveRunDifficulty(proposal.Raid, proposal.Reservation.Participants.size(),
                                proposal.Reservation.Run.Difficulty))
         return {};

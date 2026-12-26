@@ -169,6 +169,12 @@ struct PveRunController::Entry
     bool RdfJoined = false;
     bool RdfDispatched = false;
     bool QueueObserved = false;
+    bool QueueConfirmed = false;
+    std::vector<PveLfgProposalReceipt> RdfCommittedAnswers;
+    std::optional<PveLfgProposalReceipt> RdfNativeAnswer;
+    std::optional<PveRdfHandoff> RdfHandoff;
+    std::optional<PveDestinationResolution> RdfDestination;
+    std::optional<PveRdfArrival> RdfArrival;
     PveRdfOperation RdfOperation;
     std::set<PveId> OperationIds;
 };
@@ -185,6 +191,8 @@ char const* RdfStep(PveRdfOperationKind kind, bool ack)
             return ack ? "rdf-role-observed" : "rdf-role";
         case PveRdfOperationKind::ConfirmQueue:
             return ack ? "rdf-queue-observed" : "rdf-queue";
+        case PveRdfOperationKind::AnswerProposal:
+            return ack ? "rdf-proposal-observed" : "rdf-proposal";
     }
     return "invalid";
 }
@@ -432,7 +440,8 @@ void PveRunController::ObserveWrite(std::shared_ptr<Entry> const& entry)
         case PveAdmissionPhase::WritingRdfIntent:
             ++run.Revision;
             ++run.EventSequence;
-            if (entry->RdfOperation.Kind == PveRdfOperationKind::ConfirmQueue)
+            if (entry->RdfOperation.Kind == PveRdfOperationKind::ConfirmQueue ||
+                entry->RdfOperation.Kind == PveRdfOperationKind::AnswerProposal)
                 run.State = PveRunState::Queued;
             entry->Progress.Phase = PveAdmissionPhase::DispatchingRdf;
             break;
@@ -441,9 +450,44 @@ void PveRunController::ObserveWrite(std::shared_ptr<Entry> const& entry)
             ++run.EventSequence;
             ++entry->Progress.ConfirmedOperations;
             entry->RdfJoined = true;
-            entry->Progress.Phase = entry->RdfOperation.Kind == PveRdfOperationKind::ConfirmQueue
-                                        ? PveAdmissionPhase::Queued
-                                        : PveAdmissionPhase::WaitingRdf;
+            if (entry->RdfOperation.Kind == PveRdfOperationKind::ConfirmQueue)
+                entry->QueueConfirmed = true;
+            if (entry->RdfOperation.Kind == PveRdfOperationKind::AnswerProposal)
+            {
+                if (!entry->RdfNativeAnswer ||
+                    std::any_of(entry->RdfCommittedAnswers.begin(), entry->RdfCommittedAnswers.end(),
+                                [&](auto const& value) { return value.Actor == entry->RdfNativeAnswer->Actor; }))
+                    return Quarantine(*entry);
+                // This history advances only after the corresponding native ACK's DB commit.
+                entry->RdfCommittedAnswers.push_back(*entry->RdfNativeAnswer);
+                entry->RdfNativeAnswer.reset();
+                entry->Progress.Phase =
+                    entry->RdfHandoff ? PveAdmissionPhase::ResolvingRdfDestination : PveAdmissionPhase::Queued;
+            }
+            else
+                entry->Progress.Phase =
+                    entry->QueueConfirmed ? PveAdmissionPhase::Queued : PveAdmissionPhase::WaitingRdf;
+            break;
+        case PveAdmissionPhase::WritingRdfDestination:
+            if (!entry->RdfDestination)
+                return Quarantine(*entry);
+            ++run.Revision;
+            ++run.EventSequence;
+            run.Profile = entry->RdfDestination->Profile;
+            run.ProfileVersion = entry->RdfDestination->ProfileVersion;
+            run.Map = entry->RdfDestination->Map;
+            run.Difficulty = entry->RdfDestination->Difficulty;
+            run.State = PveRunState::Entering;
+            entry->Progress.Phase = PveAdmissionPhase::AwaitingRdfArrival;
+            break;
+        case PveAdmissionPhase::WritingRdfArrival:
+            if (!entry->RdfArrival)
+                return Quarantine(*entry);
+            ++run.Revision;
+            ++run.EventSequence;
+            run.Instance = entry->RdfArrival->Instance;
+            run.State = PveRunState::Staging;
+            entry->Progress.Phase = PveAdmissionPhase::RdfStaged;
             break;
         case PveAdmissionPhase::WritingNativeAck:
             ++run.Revision;
@@ -609,6 +653,10 @@ std::shared_ptr<PveWritePermit> PveRunController::Permit(Entry& entry)
         for (auto const& member : entry.Proposal.Reservation.Participants)
             if (!_claims->Owns(entry.Progress.Run.Control, member.Guid))
                 return {};
+    if (entry.RdfArrival)
+        return _native.ValidateRdfInstanceOwnership(entry.Proposal, *entry.RdfArrival, entry.Authority.Capture());
+    if (entry.RdfHandoff)
+        return _native.ValidateRdfTransit(entry.Proposal, *entry.RdfHandoff, entry.Authority.Capture());
     bool started =
         entry.RdfJoined || (entry.RdfDispatched && entry.RdfOperation.Kind == PveRdfOperationKind::JoinQueue);
     return entry.RdfActive
@@ -620,14 +668,74 @@ std::shared_ptr<PveWritePermit> PveRunController::Permit(Entry& entry)
 void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shared_ptr<PveWritePermit> permit)
 {
     auto& run = entry->Progress.Run;
-    if (entry->Progress.Phase == PveAdmissionPhase::Queued)
+    if (entry->Progress.Phase == PveAdmissionPhase::ResolvingRdfDestination)
+    {
+        if (!entry->RdfHandoff)
+            return Quarantine(*entry);
+        auto destination =
+            _native.ResolveRdfDestination(entry->Proposal, *entry->RdfHandoff, entry->Authority.Capture());
+        if (!destination || destination->Dungeon != entry->RdfHandoff->Destination.Id ||
+            destination->Map != entry->RdfHandoff->Destination.Map || destination->Difficulty != run.Difficulty ||
+            destination->Profile.empty() || !destination->ProfileVersion)
+            return Quarantine(*entry);
+        auto operation = _operationIds();
+        if (!operation.IsValid() || entry->OperationIds.size() >= 128 || !entry->OperationIds.insert(operation).second)
+            return Quarantine(*entry);
+        entry->RdfDestination = std::move(destination);
+        PveResolveDestinationRequest request;
+        request.Expected = run;
+        request.Event.Operation = operation;
+        request.Event.Step = "rdf-destination";
+        request.Event.NativeReference = entry->RdfDestination->Dungeon;
+        request.Event.Detail = "proposal=" + std::to_string(entry->RdfHandoff->Proposal);
+        request.Participants = entry->Proposal.Reservation.Participants;
+        request.Destination = *entry->RdfDestination;
+        entry->Progress.Phase = PveAdmissionPhase::WritingRdfDestination;
+        if (!SubmitWrite(entry, std::move(request), std::move(permit)))
+            Quarantine(*entry);
         return;
-    if (entry->Progress.Phase == PveAdmissionPhase::WaitingRdf)
+    }
+    if (entry->Progress.Phase == PveAdmissionPhase::AwaitingRdfArrival)
+    {
+        if (!entry->RdfHandoff || !entry->RdfDestination)
+            return Quarantine(*entry);
+        auto arrival = _native.ObserveRdfArrival(entry->Proposal, *entry->RdfHandoff, entry->Authority.Capture(),
+                                                 &*entry->RdfDestination);
+        if (!arrival)
+            return;
+        if (!arrival->Instance || arrival->Control != run.Control || arrival->Group != run.GroupGuid ||
+            arrival->Destination.Id != entry->RdfDestination->Dungeon || arrival->Destination.Map != run.Map ||
+            arrival->Destination.Difficulty != run.Difficulty || arrival->Actors.size() != 5 ||
+            !arrival->ObservationPermit || !arrival->ObservationPermit->IsValid())
+            return Quarantine(*entry);
+        auto operation = _operationIds();
+        if (!operation.IsValid() || entry->OperationIds.size() >= 128 || !entry->OperationIds.insert(operation).second)
+            return Quarantine(*entry);
+        entry->RdfArrival = std::move(arrival);
+        // The source-proven physical observation is journaled as a fact, never as a replayable native action.
+        PveRecordArrivalRequest request;
+        request.Expected = run;
+        request.Event.Operation = operation;
+        request.Event.Step = "rdf-arrival";
+        request.Event.NativeReference = entry->RdfArrival->Instance;
+        request.Participants = entry->Proposal.Reservation.Participants;
+        request.Instance = entry->RdfArrival->Instance;
+        entry->Progress.Phase = PveAdmissionPhase::WritingRdfArrival;
+        if (!SubmitWrite(entry, std::move(request), entry->RdfArrival->ObservationPermit))
+            Quarantine(*entry);
+        return;
+    }
+
+    if (entry->Progress.Phase == PveAdmissionPhase::AwaitingRdfArrival)
+        return;  // Destination persistence, physical-arrival ACK and staging are separate next phases.
+    if (entry->Progress.Phase == PveAdmissionPhase::WaitingRdf || entry->Progress.Phase == PveAdmissionPhase::Queued)
     {
         if (!entry->Lease.CanDispatch(run.Control, _now))
             return Quarantine(*entry);
-        auto next = _native.PlanRdfOperation(entry->Proposal, entry->Progress.NativeGroup, entry->RdfJoined,
-                                             entry->QueueObserved, _now);
+        auto next = entry->QueueConfirmed ? _native.PlanRdfProposal(entry->Proposal, entry->Progress.NativeGroup,
+                                                                    entry->RdfCommittedAnswers, _now)
+                                          : _native.PlanRdfOperation(entry->Proposal, entry->Progress.NativeGroup,
+                                                                     entry->RdfJoined, entry->QueueObserved, _now);
         if (!next)
             return;
         try
@@ -645,8 +753,13 @@ void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shar
                          entry->Proposal.Reservation.Participants.end(),
                          [&](auto const& member) { return member.Guid == next->Actor; }))
             return Quarantine(*entry);
+        if ((next->Kind == PveRdfOperationKind::AnswerProposal) != entry->QueueConfirmed ||
+            (entry->QueueConfirmed && (!next->ProposalSource || next->ProposalSource->Actor.Guid != next->Actor ||
+                                       next->CommittedAnswers != entry->RdfCommittedAnswers)))
+            return Quarantine(*entry);
         entry->RdfOperation = std::move(*next);
         entry->RdfDispatched = false;
+        entry->RdfNativeAnswer.reset();
         PveTransitionRequest intent;
         intent.Expected = run;
         intent.Event.Operation = entry->RdfOperation.Id;
@@ -661,9 +774,20 @@ void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shar
         if (entry->RdfOperation.RoleSource)
             intent.Event.Detail += ";nonce=" + std::to_string(entry->RdfOperation.RoleSource->Nonce) +
                                    ";revision=" + std::to_string(entry->RdfOperation.RoleSource->Revision);
+        if (entry->RdfOperation.ProposalSource)
+        {
+            auto const& source = *entry->RdfOperation.ProposalSource;
+            intent.Event.NativeReference = source.Id;
+            intent.Event.Detail +=
+                ";proposal=" + std::to_string(source.Id) + ";generation=" + std::to_string(source.Generation) +
+                ";control=" + std::to_string(source.ControlEpoch) + ";spatial=" + std::to_string(source.SpatialEpoch) +
+                ";roster=" + std::to_string(source.RosterRevision) +
+                ";committed=" + std::to_string(entry->RdfCommittedAnswers.size());
+        }
         intent.Participants = entry->Proposal.Reservation.Participants;
-        intent.NextState = entry->RdfOperation.Kind == PveRdfOperationKind::ConfirmQueue ? PveRunState::Queued
-                                                                                         : PveRunState::Assembling;
+        intent.NextState = (entry->QueueConfirmed || entry->RdfOperation.Kind == PveRdfOperationKind::ConfirmQueue)
+                               ? PveRunState::Queued
+                               : PveRunState::Assembling;
         intent.NextMode = PveControlMode::Autonomous;
         intent.Difficulty = run.Difficulty;
         intent.ModeMask = run.ModeMask;
@@ -680,6 +804,27 @@ void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shar
                                                   entry->Authority.Capture(), _now);
         if (!observed.Acknowledged)
             return Quarantine(*entry);
+        if (entry->RdfOperation.Kind == PveRdfOperationKind::AnswerProposal)
+        {
+            auto const& before = entry->RdfOperation.ProposalSource;
+            auto const& after = observed.ProposalAnswer;
+            bool last = entry->RdfCommittedAnswers.size() == 4;
+            if (!entry->QueueConfirmed || !before || !after || after->Actor != before->Actor ||
+                after->Id != before->Id || after->Generation <= before->Generation || !after->Answered ||
+                !after->Accepted || after->GroupGuid != entry->Progress.NativeGroup ||
+                after->ControlEpoch != before->ControlEpoch || after->Role != before->Role ||
+                after->SameGroupMembers != 5 || observed.Handoff.has_value() != last)
+                return Quarantine(*entry);
+            if (observed.Handoff &&
+                (observed.Handoff->Control != run.Control || observed.Handoff->Operation != entry->RdfOperation.Id ||
+                 observed.Handoff->Proposal != after->Id || observed.Handoff->Group != entry->Progress.NativeGroup ||
+                 observed.Handoff->Answers.size() != 5))
+                return Quarantine(*entry);
+            entry->RdfNativeAnswer = *after;
+            // Native final acceptance can already convert and teleport the party. Retain its exact proof
+            // before checking an ACK permit; pre-entry readiness is no longer the correct context there.
+            entry->RdfHandoff = std::move(observed.Handoff);
+        }
         entry->QueueObserved = entry->QueueObserved || observed.QueueObserved;
         auto ackPermit = Permit(*entry);
         if (!ackPermit || !ackPermit->IsValid())
@@ -688,8 +833,16 @@ void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shar
         event.Operation = entry->RdfOperation.Id;
         event.Step = RdfStep(entry->RdfOperation.Kind, true);
         event.ActorGuid = entry->RdfOperation.Actor;
-        event.NativeReference =
-            entry->RdfOperation.RoleSource ? entry->RdfOperation.RoleSource->Nonce : entry->Progress.NativeGroup;
+        event.NativeReference = entry->RdfNativeAnswer           ? entry->RdfNativeAnswer->Id
+                                : entry->RdfOperation.RoleSource ? entry->RdfOperation.RoleSource->Nonce
+                                                                 : entry->Progress.NativeGroup;
+        if (entry->RdfNativeAnswer)
+            event.Detail = "proposal=" + std::to_string(entry->RdfNativeAnswer->Id) +
+                           ";generation=" + std::to_string(entry->RdfNativeAnswer->Generation);
+        if (entry->RdfHandoff)
+            event.Detail += ";dungeon=" + std::to_string(entry->RdfHandoff->Destination.Id) +
+                            ";map=" + std::to_string(entry->RdfHandoff->Destination.Map) +
+                            ";difficulty=" + std::to_string(entry->RdfHandoff->Destination.Difficulty);
         entry->Progress.Phase = PveAdmissionPhase::WritingRdfAck;
         if (!SubmitWrite(entry, PveAckRequest{run, event, entry->Progress.NativeGroup}, std::move(ackPermit)))
             Quarantine(*entry);

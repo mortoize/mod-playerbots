@@ -31,6 +31,7 @@ struct PveLfgProposalReceipt
     bool Silent = false;
     bool Answered = false;
     bool Accepted = false;
+    bool operator==(PveLfgProposalReceipt const&) const = default;
 };
 
 // Read-only, thread-safe ingress capture. A cached AI value or an incoming response is not a source.

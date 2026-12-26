@@ -43,8 +43,9 @@ struct PveAdoptRequest
     PveId NewBoot;
 };
 
-using PveWriteRequest = std::variant<PveReserveRequest, PveTransitionRequest, PveRenewRequest, PveAckRequest,
-                                     PveReleaseRequest, PveAdoptRequest>;
+using PveWriteRequest =
+    std::variant<PveReserveRequest, PveTransitionRequest, PveResolveDestinationRequest, PveRecordArrivalRequest,
+                 PveRenewRequest, PveAckRequest, PveReleaseRequest, PveAdoptRequest>;
 
 enum class PveWriteStatus : std::uint8_t
 {

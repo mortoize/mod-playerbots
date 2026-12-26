@@ -128,6 +128,31 @@ protected:
         ASSERT_TRUE(Observer->Execute("DELETE FROM playerbots_pve_runs"));
     }
 
+    void PrepareQueuedDestinationResolution(PveReserveRequest& request, PveRunRecord& run)
+    {
+        request = Request();
+        request.Run.Profile = "rdf-random-normal";
+        request.Run.Map = 0;
+        ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+        run = Committed(request);
+        auto event = request.Event;
+        event.Step = "group-created";
+        ASSERT_EQ(Execute(PveRunRepository::Acknowledge(run, event, 555, Permit)).Outcome,
+                  TransactionOutcome::Committed);
+        run.Revision = run.EventSequence = 2;
+        run.GroupGuid = 555;
+        PveTransitionRequest queue;
+        queue.Expected = run;
+        queue.Event.Operation = Id(90);
+        queue.Event.Step = "rdf-queue";
+        queue.Participants = Owned(request);
+        queue.NextState = PveRunState::Queued;
+        queue.NextMode = PveControlMode::Autonomous;
+        ASSERT_EQ(Execute(PveRunRepository::Advance(queue, Permit)).Outcome, TransactionOutcome::Committed);
+        run.State = PveRunState::Queued;
+        run.Revision = run.EventSequence = 3;
+    }
+
     PveReserveRequest Request(std::uint8_t id = 1, std::uint64_t offset = 0)
     {
         PveReserveRequest request;
@@ -366,6 +391,7 @@ TEST_F(PveRunRepositoryTest, NativeAckNeedsItsPersistedIntentAndPreservesTheGrou
     run.GroupGuid = 123;
     PveTransitionRequest returning;
     returning.Expected = run;
+    returning.Map = returning.Expected.Map;
     returning.Participants = Owned(request);
     returning.Event.Operation = Id(81);
     returning.NextState = PveRunState::Returning;
@@ -386,6 +412,7 @@ TEST_F(PveRunRepositoryTest, HumanControlRemainsStickyAcrossPauseEvenWithAnIncor
     ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
     PveTransitionRequest next;
     next.Expected = Committed(request);
+    next.Map = next.Expected.Map;
     next.Event.Operation = Id(70);
     next.Participants = Owned(request);
     next.NextState = PveRunState::Staging;
@@ -466,6 +493,7 @@ TEST_F(PveRunRepositoryTest, RestartDoesNotReopenACompletedEncounterRun)
     ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
     PveTransitionRequest next;
     next.Expected = Committed(request);
+    next.Map = next.Expected.Map;
     next.Participants = Owned(request);
     next.Event.Operation = Id(60);
     next.NextState = PveRunState::Completed;
@@ -594,6 +622,7 @@ TEST_F(PveRunRepositoryTest, PersistedOutcomePreventsReopeningAfterPause)
     ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
     PveTransitionRequest next;
     next.Expected = Committed(request);
+    next.Map = next.Expected.Map;
     next.Participants = Owned(request);
     next.Event.Operation = Id(62);
     next.NextState = PveRunState::Completed;
@@ -1526,4 +1555,353 @@ TEST_F(PveRunRepositoryTest, AnUnknownOwnedRdfIntentCannotDispatchAndDoesNotRecy
     EXPECT_TRUE(native.RdfApplied.empty());
     EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=2"), 10u);
     pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, OwnedProposalRepliesWaitForQueueAndPriorReplyDbAcksAndRetainFinalHandoffControl)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    native.AllowRdfProposals = true;
+    auto proposal = Testing::RandomProposal(Request());
+    std::vector<std::shared_ptr<std::atomic<bool>>> entryContexts;
+    for (auto& actor : proposal.Actors)
+    {
+        auto source = std::make_shared<std::atomic<bool>>(true);
+        actor.Authority = source;
+        entryContexts.push_back(std::move(source));
+    }
+    std::uint8_t id = 150;
+    PveRunController controller(repository, native, 42, Id(99), {}, {}, [&] { return Id(id++); });
+    native.OnRdfProposalPlan = [&](std::size_t committed)
+    {
+        EXPECT_EQ(
+            Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='rdf-queue-observed' AND event_kind=2"),
+            1u);
+        EXPECT_EQ(
+            Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='rdf-proposal-observed' AND event_kind=2"),
+            committed);
+    };
+    native.OnRdfOperation = [&](auto const& operation)
+    {
+        if (operation.Kind != PveRdfOperationKind::AnswerProposal)
+            return;
+        EXPECT_EQ(Scalar("SELECT event_kind FROM playerbots_pve_events ORDER BY seq DESC LIMIT 1"), 1u);
+        EXPECT_EQ(Scalar("SELECT actor_guid FROM playerbots_pve_events ORDER BY seq DESC LIMIT 1"), operation.Actor);
+        EXPECT_EQ(
+            Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='rdf-proposal-observed' AND event_kind=2"),
+            operation.CommittedAnswers.size());
+        if (operation.CommittedAnswers.size() == 4)
+            for (auto const& source : entryContexts)
+                source->store(false);  // Simulated owner-side context revocation; control remains alive.
+    };
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    auto run = proposal.Reservation.Run.Control.Run;
+    ASSERT_TRUE(Pump(controller, 1000,
+                     [&] { return controller.Inspect(run)->Phase == PveAdmissionPhase::AwaitingRdfArrival; }));
+    ASSERT_EQ(native.RdfApplied.size(), 11u);
+    EXPECT_EQ(native.Creations, 1u);
+    EXPECT_EQ(native.ProposalPlans, 5u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='rdf-proposal' AND event_kind=1"), 5u);
+    EXPECT_EQ(
+        Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='rdf-proposal-observed' AND event_kind=2"),
+        5u);
+    EXPECT_EQ(Scalar("SELECT COUNT(DISTINCT operation_id) FROM playerbots_pve_events WHERE "
+                     "step_id='rdf-proposal-observed' AND event_kind=2"),
+              5u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='rdf-proposal-observed' AND detail LIKE "
+                     "'%map=574%'"),
+              1u);
+    EXPECT_EQ(Scalar("SELECT revision FROM playerbots_pve_runs"), 44u);
+    EXPECT_TRUE(controller.Holds(proposal.LeaderGuid));
+    ASSERT_TRUE(controller.Update(1001));
+    EXPECT_EQ(native.RdfApplied.size(), 11u);
+    EXPECT_EQ(controller.Inspect(run)->Phase, PveAdmissionPhase::AwaitingRdfArrival);
+    EXPECT_EQ(controller.Inspect(run)->Run.Map, 574u);
+    EXPECT_EQ(controller.Inspect(run)->Run.Profile, "UK");
+    EXPECT_EQ(controller.Inspect(run)->Run.ProfileVersion, 1u);
+    EXPECT_EQ(controller.Inspect(run)->Run.Instance, 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, AnUnknownProposalNativeAckRetainsClaimsAndNeverResendsItsAcceptedReply)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    native.AllowRdfProposals = true;
+    auto proposal = Testing::RandomProposal(Request());
+    std::uint8_t id = 150;
+    PveRunController controller(repository, native, 42, Id(99), {}, {}, [&] { return Id(id++); });
+    native.OnRdfOperation = [&](auto const& operation)
+    {
+        if (operation.Kind == PveRdfOperationKind::AnswerProposal)
+            pool.LostCommitNext->store(true);
+    };
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    auto run = proposal.Reservation.Run.Control.Run;
+    ASSERT_TRUE(
+        Pump(controller, 1000, [&] { return controller.Inspect(run)->Phase == PveAdmissionPhase::Quarantined; }));
+    ASSERT_EQ(native.RdfApplied.size(), 7u);
+    EXPECT_EQ(native.RdfApplied.back().Kind, PveRdfOperationKind::AnswerProposal);
+    EXPECT_TRUE(controller.Holds(proposal.LeaderGuid));
+    ASSERT_TRUE(controller.Update(100000));
+    EXPECT_EQ(native.RdfApplied.size(), 7u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, AnUnknownProposalIntentCannotSendAnyNativeProposalReply)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    native.AllowRdfProposals = true;
+    auto proposal = Testing::RandomProposal(Request());
+    std::uint8_t id = 150;
+    PveRunController controller(repository, native, 42, Id(99), {}, {}, [&] { return Id(id++); });
+    native.OnRdfProposalPlan = [&](std::size_t) { pool.LostCommitNext->store(true); };
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    auto run = proposal.Reservation.Run.Control.Run;
+    ASSERT_TRUE(
+        Pump(controller, 1000, [&] { return controller.Inspect(run)->Phase == PveAdmissionPhase::Quarantined; }));
+    EXPECT_EQ(native.RdfApplied.size(), 6u);
+    EXPECT_EQ(native.ProposalPlans, 1u);
+    EXPECT_TRUE(controller.Holds(proposal.LeaderGuid));
+    ASSERT_TRUE(controller.Update(100000));
+    EXPECT_EQ(native.RdfApplied.size(), 6u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, RandomDestinationResolutionIsOneTimeAndPersistsItsConcreteProfileVersion)
+{
+    PveReserveRequest request;
+    PveRunRecord run;
+    ASSERT_NO_FATAL_FAILURE(PrepareQueuedDestinationResolution(request, run));
+    PveResolveDestinationRequest resolve;
+    resolve.Expected = run;
+    resolve.Event.Operation = Id(91);
+    resolve.Event.Step = "rdf-destination";
+    resolve.Event.NativeReference = 136;
+    resolve.Participants = Owned(request);
+    resolve.Destination = {136, 574, 0, "UK", 2};  // Supplied source-locked profile version in this DB-only case.
+    ASSERT_EQ(Execute(PveRunRepository::ResolveDestination(resolve, Permit)).Outcome, TransactionOutcome::Committed);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE profile_id='UK' AND profile_version=2 AND state=6 "
+                     "AND map_id=574 AND instance_id IS NULL AND active_group_guid=555"),
+              1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='rdf-destination' AND event_kind=5 AND "
+                     "native_ref=136"),
+              1u);
+    EXPECT_EQ(Execute(PveRunRepository::ResolveDestination(resolve, Permit)).Failure,
+              TransactionFailure::GuardRejected);
+    EXPECT_EQ(Execute(PveRunRepository::Renew(run, Owned(request), Permit)).Failure, TransactionFailure::GuardRejected);
+    run.Profile = "UK";
+    run.ProfileVersion = 2;
+    run.Map = 574;
+    run.State = PveRunState::Entering;
+    run.Revision = run.EventSequence = 4;
+    ASSERT_EQ(Execute(PveRunRepository::Renew(run, Owned(request), Permit)).Outcome, TransactionOutcome::Committed);
+    resolve.Expected = run;
+    EXPECT_FALSE(PveRunRepository::ResolveDestination(resolve, Permit));
+    EXPECT_EQ(Scalar("SELECT revision FROM playerbots_pve_runs"), 4u);
+}
+
+TEST_F(PveRunRepositoryTest, InvalidDestinationResolutionCannotBuildAWriteOrRetargetAnExistingInstance)
+{
+    auto request = Request();
+    PveResolveDestinationRequest original;
+    original.Expected = Committed(request);
+    original.Expected.Profile = "rdf-random-normal";
+    original.Expected.Map = 0;
+    original.Expected.State = PveRunState::Queued;
+    original.Expected.GroupGuid = 555;
+    original.Event.Operation = Id(91);
+    original.Event.Step = "rdf-destination";
+    original.Event.NativeReference = 136;
+    original.Participants = Owned(request);
+    original.Destination = {136, 574, 0, "UK", 2};
+    using Mutation = std::function<void(PveResolveDestinationRequest&)>;
+    std::vector<Mutation> changes{[](auto& value) { value.Expected.Map = 574; },
+                                  [](auto& value) { value.Expected.Instance = 100; },
+                                  [](auto& value) { value.Expected.GroupGuid = 0; },
+                                  [](auto& value) { value.Expected.State = PveRunState::Entering; },
+                                  [](auto& value) { value.Expected.Mode = PveControlMode::SupportOnly; },
+                                  [](auto& value) { value.Expected.HumanControlSeen = true; },
+                                  [](auto& value) { value.Expected.LeaseCount = 10; },
+                                  [](auto& value) { value.Destination.Map = 0; },
+                                  [](auto& value) { value.Destination.Dungeon = 0; },
+                                  [](auto& value) { value.Destination.ProfileVersion = 0; },
+                                  [](auto& value) { value.Destination.Profile = "bad/profile"; },
+                                  [](auto& value) { value.Destination.Difficulty = 1; },
+                                  [](auto& value) { ++value.Event.NativeReference; },
+                                  [](auto& value) { value.Participants.pop_back(); }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        SCOPED_TRACE(index);
+        auto changed = original;
+        changes[index](changed);
+        EXPECT_FALSE(PveRunRepository::ResolveDestination(changed, Permit));
+    }
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 0u);
+}
+
+TEST_F(PveRunRepositoryTest, ResolutionCannotAdoptAnotherNativeGroupOrIgnoreTheCapturedCategoryVersion)
+{
+    PveReserveRequest request;
+    PveRunRecord run;
+    ASSERT_NO_FATAL_FAILURE(PrepareQueuedDestinationResolution(request, run));
+    PveResolveDestinationRequest resolve;
+    resolve.Expected = run;
+    resolve.Event.Operation = Id(91);
+    resolve.Event.Step = "rdf-destination";
+    resolve.Event.NativeReference = 136;
+    resolve.Participants = Owned(request);
+    resolve.Destination = {136, 574, 0, "UK", 2};
+    ++resolve.Expected.GroupGuid;
+    EXPECT_EQ(Execute(PveRunRepository::ResolveDestination(resolve, Permit)).Failure,
+              TransactionFailure::GuardRejected);
+    resolve.Expected = run;
+    ASSERT_TRUE(Observer->Execute("UPDATE playerbots_pve_runs SET profile_version=2"));
+    EXPECT_EQ(Execute(PveRunRepository::ResolveDestination(resolve, Permit)).Failure,
+              TransactionFailure::GuardRejected);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='rdf-destination'"), 0u);
+    EXPECT_EQ(
+        Scalar(
+            "SELECT COUNT(*) FROM playerbots_pve_runs WHERE profile_id='rdf-random-normal' AND active_group_guid=555"),
+        1u);
+}
+
+TEST_F(PveRunRepositoryTest, DurableOwnedArrivalStagesTheExactInstanceAndRetainsItsLeaseWithoutNativeReplay)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    native.AllowRdfProposals = native.AllowRdfArrival = true;
+    auto proposal = Testing::RandomProposal(Request());
+    std::uint8_t id = 150;
+    PveRunController controller(repository, native, 42, Id(99), {}, {}, [&] { return Id(id++); });
+    native.OnRdfArrival = [&]
+    {
+        EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE profile_id='UK' AND profile_version=1 "
+                         "AND map_id=574 AND instance_id IS NULL AND state=6"),
+                  1u);
+        EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='rdf-destination' AND event_kind=5"),
+                  1u);
+    };
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    auto run = proposal.Reservation.Run.Control.Run;
+    ASSERT_TRUE(Pump(controller, 1000, [&] { return controller.Inspect(run)->Phase == PveAdmissionPhase::RdfStaged; }));
+    EXPECT_EQ(controller.Inspect(run)->Run.State, PveRunState::Staging);
+    EXPECT_EQ(controller.Inspect(run)->Run.Instance, 8001u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE profile_id='UK' AND profile_version=1 "
+                     "AND map_id=574 AND instance_id=8001 AND state=7 AND revision=45"),
+              1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='rdf-arrival' AND event_kind=5 "
+                     "AND native_ref=8001"),
+              1u);
+    auto events = Scalar("SELECT COUNT(*) FROM playerbots_pve_events");
+    ASSERT_TRUE(Pump(controller, 32000, [&] { return repository.Pending() == 0; }));
+    EXPECT_EQ(controller.Inspect(run)->Phase, PveAdmissionPhase::RdfStaged);
+    EXPECT_EQ(native.Creations, 1u);
+    EXPECT_EQ(native.RdfApplied.size(), 11u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events"), events);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, AnUnknownArrivalObservationCommitRetainsClaimsWithoutReplayingNativeEffects)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    native.AllowRdfProposals = native.AllowRdfArrival = true;
+    auto proposal = Testing::RandomProposal(Request());
+    std::uint8_t id = 150;
+    PveRunController controller(repository, native, 42, Id(99), {}, {}, [&] { return Id(id++); });
+    native.OnRdfArrival = [&] { pool.LostCommitNext->store(true); };
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    auto run = proposal.Reservation.Run.Control.Run;
+    ASSERT_TRUE(
+        Pump(controller, 1000, [&] { return controller.Inspect(run)->Phase == PveAdmissionPhase::Quarantined; }));
+    EXPECT_TRUE(controller.Holds(proposal.LeaderGuid));
+    EXPECT_EQ(Scalar("SELECT instance_id FROM playerbots_pve_runs"), 8001u);
+    ASSERT_TRUE(controller.Update(100000));
+    EXPECT_EQ(native.Creations, 1u);
+    EXPECT_EQ(native.RdfApplied.size(), 11u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, ArrivalObservationIsOneTimeAndCannotChangeTheResolvedNativeDestination)
+{
+    PveReserveRequest request;
+    PveRunRecord run;
+    ASSERT_NO_FATAL_FAILURE(PrepareQueuedDestinationResolution(request, run));
+    PveResolveDestinationRequest resolve;
+    resolve.Expected = run;
+    resolve.Event = {Id(91), "rdf-destination", "", 0, 136};
+    resolve.Participants = Owned(request);
+    resolve.Destination = {136, 574, 0, "UK", 1};
+    ASSERT_EQ(Execute(PveRunRepository::ResolveDestination(resolve, Permit)).Outcome, TransactionOutcome::Committed);
+    run.Profile = "UK";
+    run.ProfileVersion = 1;
+    run.Map = 574;
+    run.State = PveRunState::Entering;
+    run.Revision = run.EventSequence = 4;
+    PveRecordArrivalRequest arrival{run, {Id(92), "rdf-arrival", "", 0, 8001}, Owned(request), 8001};
+    auto changed = arrival;
+    ++changed.Expected.Map;
+    EXPECT_EQ(Execute(PveRunRepository::RecordArrival(changed, Permit)).Failure, TransactionFailure::GuardRejected);
+    changed = arrival;
+    ++changed.Expected.GroupGuid;
+    EXPECT_EQ(Execute(PveRunRepository::RecordArrival(changed, Permit)).Failure, TransactionFailure::GuardRejected);
+    changed = arrival;
+    ++changed.Expected.ProfileVersion;
+    EXPECT_EQ(Execute(PveRunRepository::RecordArrival(changed, Permit)).Failure, TransactionFailure::GuardRejected);
+    ASSERT_EQ(Execute(PveRunRepository::RecordArrival(arrival, Permit)).Outcome, TransactionOutcome::Committed);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE state=7 AND instance_id=8001 "
+                     "AND revision=5 AND map_id=574 AND profile_id='UK'"),
+              1u);
+    EXPECT_EQ(Execute(PveRunRepository::RecordArrival(arrival, Permit)).Failure, TransactionFailure::GuardRejected);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='rdf-arrival'"), 1u);
+}
+
+TEST_F(PveRunRepositoryTest, InvalidArrivalObservationCannotClaimAnUnresolvedOrAlreadyOwnedInstance)
+{
+    auto request = Request();
+    auto run = Committed(request);
+    run.State = PveRunState::Entering;
+    run.GroupGuid = 555;
+    PveRecordArrivalRequest original{run, {Id(92), "rdf-arrival", "", 0, 8001}, Owned(request), 8001};
+    using Mutation = std::function<void(PveRecordArrivalRequest&)>;
+    std::vector<Mutation> changes{[](auto& value) { value.Expected.Map = 0; },
+                                  [](auto& value) { value.Expected.Instance = 7001; },
+                                  [](auto& value) { value.Expected.GroupGuid = 0; },
+                                  [](auto& value) { value.Expected.State = PveRunState::Queued; },
+                                  [](auto& value) { value.Expected.Mode = PveControlMode::SupportOnly; },
+                                  [](auto& value) { value.Expected.HumanControlSeen = true; },
+                                  [](auto& value) { value.Expected.Difficulty = 2; },
+                                  [](auto& value) { value.Instance = 0; },
+                                  [](auto& value) { ++value.Event.NativeReference; },
+                                  [](auto& value) { value.Participants.pop_back(); }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        SCOPED_TRACE(index);
+        auto changed = original;
+        changes[index](changed);
+        EXPECT_FALSE(PveRunRepository::RecordArrival(changed, Permit));
+    }
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 0u);
 }

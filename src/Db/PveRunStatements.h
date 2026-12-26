@@ -64,7 +64,9 @@ inline constexpr std::array PveStatements = {
         "SELECT run_id FROM playerbots_pve_runs WHERE realm_id=? AND run_id=? AND revision=? AND boot_epoch=? "
         "AND state=? AND profile_version=? AND event_seq=? AND revision<18446744073709551615 "
         "AND event_seq<18446744073709551615 AND (human_control_seen=0 OR ?<>1) AND lease_count=? "
-        "AND profile_id=? AND (outcome IS NULL OR ? IN (10,11,12,13,14)) FOR UPDATE"},
+        "AND profile_id=? AND (outcome IS NULL OR ? IN (10,11,12,13,14)) "
+        "AND (?=0 OR active_group_guid=?) AND COALESCE(map_id,0)=? "
+        "AND COALESCE(instance_id,0)=? AND difficulty=? AND mode_mask=? FOR UPDATE"},
     PveStatementDefinition{PLAYERBOTS_GUARD_PVE_GROUP_BINDING,
                            "SELECT run_id FROM playerbots_pve_runs WHERE realm_id=? AND run_id=? AND revision=? "
                            "AND (active_group_guid IS NULL OR ?=0 OR active_group_guid=?) FOR UPDATE"},
@@ -101,7 +103,8 @@ inline constexpr std::array PveStatements = {
         "UPDATE playerbots_pve_runs SET state=?,human_control_seen=(human_control_seen=1 OR ?=2),control_mode=?,"
         "outcome=COALESCE(outcome,NULLIF(?,0)),"
         "completed_at=CASE WHEN ?<>0 THEN COALESCE(completed_at,UTC_TIMESTAMP(3)) ELSE completed_at END,"
-        "map_id=?,instance_id=NULLIF(?,0),difficulty=?,mode_mask=?,revision=revision+1,event_seq=event_seq+1,"
+        "profile_id=?,profile_version=?,map_id=?,instance_id=NULLIF(?,0),difficulty=?,mode_mask=?,revision=revision+1,"
+        "event_seq=event_seq+1,"
         "updated_at=UTC_TIMESTAMP(3) WHERE realm_id=? AND run_id=? AND revision=?"},
     PveStatementDefinition{
         PLAYERBOTS_UPD_PVE_RUN_ACK,
