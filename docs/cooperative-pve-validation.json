@@ -1,122 +1,87 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T15:25:07.892842+00:00",
+  "at": "2026-12-26T15:45:54.921553+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1672,
+  "cpp_files": 1674,
   "results": {
     "native": {
-      "source_snapshot": "source-engine-foundation-20261226T151434869632",
+      "source_snapshot": "source-engine-foundation-20261226T154232652678",
       "tests": {
         "tests": 519,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "26.779s"
+        "time": "27.317s"
       },
-      "binary_sha256": "f8c4185c1218d173c5bb3125363b5d89814040a6a29678efa81b250a00464d64",
+      "binary_sha256": "22d5951480120c97f18fc397b2561acae0c70601a20a081a247c44fdd942afd5",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
+    },
+    "native_uk_geometry_ai": {
+      "source_snapshot": "source-native-encounter-debug-20261226T154345932674",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.41s"
+      },
+      "binary_sha256": "22d5951480120c97f18fc397b2561acae0c70601a20a081a247c44fdd942afd5",
+      "full_cpp_manifest_current": true,
+      "instrumented_files": []
+    },
+    "native_uk_geometry_ai_sanitized": {
+      "source_snapshot": "source-native-uk-geometry-ai-sanitized-20261226T154346512052",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.489s"
+      },
+      "binary_sha256": "3fe16c400c45b7bb2ca0544398946faf058ddd08a4de77475ebb96a94e0e5f08",
+      "full_cpp_manifest_current": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Support/GroupSupportMgr.cpp",
+        "src/Ai/Dungeon/UK/UKActions.cpp",
+        "src/Ai/Dungeon/UK/UKMultipliers.cpp",
+        "src/Ai/Dungeon/UK/UKStrategy.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Ai/Dungeon/UK/UKTriggers.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ]
     },
     "native_rdf_arrival": {
-      "source_snapshot": "source-native-encounter-debug-20261226T151707650960",
+      "source_snapshot": "source-native-encounter-debug-20261226T154345894260",
       "tests": {
         "tests": 16,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "5.215s"
+        "time": "3.618s"
       },
-      "binary_sha256": "f8c4185c1218d173c5bb3125363b5d89814040a6a29678efa81b250a00464d64",
+      "binary_sha256": "22d5951480120c97f18fc397b2561acae0c70601a20a081a247c44fdd942afd5",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
-    "native_rdf_arrival_sanitized": {
-      "source_snapshot": "source-native-lfg-database-sanitized-20261226T152042533590",
+    "native_support": {
+      "source_snapshot": "source-native-encounter-debug-20261226T154345997748",
       "tests": {
-        "tests": 16,
+        "tests": 48,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "3.697s"
+        "time": "57.257s"
       },
-      "binary_sha256": "093e07a75c8bf815f36abb79ecffcf1749f4f63310dfe4efbb5e40987a2f32c9",
-      "full_cpp_manifest_current": true,
-      "instrumented_files": [
-        "src/Mgr/Pve/PveDungeonGoals.cpp",
-        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
-        "src/Ai/Base/Actions/FoodActions.cpp",
-        "src/Ai/Base/Strategy/UseFoodStrategy.cpp",
-        "src/Mgr/Pve/PveRunMapRuntime.cpp",
-        "src/Mgr/Support/GroupSupportMgr.cpp",
-        "src/Mgr/Pve/PveRunMapStore.cpp",
-        "src/Mgr/Pve/PveRunActionGuard.cpp",
-        "src/Mgr/Support/SupportExecutionPolicy.cpp",
-        "src/Mgr/Support/GroupRosterRuntime.cpp",
-        "src/Mgr/Pve/PveNativeAdmission.cpp",
-        "src/Mgr/Pve/PveNativeBindings.cpp",
-        "src/Mgr/Pve/PveLfgCategory.cpp",
-        "src/Mgr/Pve/PveRandomCoverage.cpp",
-        "src/Mgr/Pve/PveBindingBaseline.cpp",
-        "src/Mgr/Pve/PveRunController.cpp",
-        "src/Mgr/Pve/PveRunRepository.cpp",
-        "src/Mgr/Pve/PveWriteQueue.cpp",
-        "src/Db/PlayerbotsDatabase.cpp",
-        "src/Script/PlayerbotPveObserver.cpp",
-        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
-        "src/Mgr/Pve/PveRdfHandoff.cpp",
-        "src/Bot/PlayerbotAI.cpp",
-        "src/Mgr/Pve/PveReadinessRuntime.cpp",
-        "src/Mgr/Pve/PveNativeRdfQueue.cpp",
-        "src/Mgr/Pve/PveNativeRunBridge.cpp",
-        "src/Mgr/Pve/PveNativeLfgState.cpp",
-        "src/Ai/Base/Actions/LfgActions.cpp",
-        "tests/PveNativeLfgDatabaseTest.cpp"
-      ]
-    },
-    "waiting_engine_sanitized": {
-      "source_snapshot": "source-native-run-waiting-sanitized-20261226T152009544114",
-      "tests": {
-        "tests": 147,
-        "failures": 0,
-        "disabled": 0,
-        "errors": 0,
-        "time": "2.119s"
-      },
-      "binary_sha256": "b7c2045e3d6c3cb6813ddfde6bb2525ea82ce4275f514ac642e1e8f8e69b8a83",
-      "full_cpp_manifest_current": true,
-      "instrumented_files": [
-        "src/Mgr/Pve/PveRunController.cpp",
-        "src/Mgr/Pve/PveRunMapStore.cpp",
-        "src/Mgr/Pve/PveRunMapRuntime.cpp",
-        "src/Mgr/Pve/PveDungeonGoals.cpp",
-        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
-        "tests/PveDungeonGoalsTest.cpp",
-        "src/Ai/Base/Actions/FoodActions.cpp",
-        "src/Ai/Base/Strategy/UseFoodStrategy.cpp",
-        "src/Mgr/Support/GroupSupportMgr.cpp",
-        "src/Mgr/Pve/PveNativeRunBridge.cpp",
-        "src/Mgr/Pve/PveNativeRdfQueue.cpp",
-        "src/Mgr/Pve/PveRunActionGuard.cpp",
-        "src/Mgr/Support/SupportExecutionPolicy.cpp",
-        "tests/PveRunControllerTest.cpp",
-        "tests/PveNativeRunBridgeTest.cpp",
-        "tests/PlayerbotSupportEngineTest.cpp"
-      ]
-    },
-    "repository_sanitized": {
-      "source_snapshot": "source-pve-repository-native-sanitized-20261226T152027852915",
-      "tests": {
-        "tests": 59,
-        "failures": 0,
-        "disabled": 0,
-        "errors": 0,
-        "time": "4.41s"
-      },
-      "binary_sha256": "1f50a9b762f0fa112f5233ff1c6171513a09546de98fe221ab9b41d713720193",
+      "binary_sha256": "22d5951480120c97f18fc397b2561acae0c70601a20a081a247c44fdd942afd5",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     }
@@ -194,7 +159,9 @@
     "Owner-map ground path uses actual read-only native maps/vmaps/mmaps, full NORMAL native path only, bounded80m/32points, valid floor/endpoint and per-normalized-segment native climb/LOS checks. The native smoother remaining-steer-leg height offset rejected the initial short flat case; the module validates actual normalized segments with the native climb API instead. Ingvar behind trigger now checks the exact registered native threatened boss, current target, live front/back geometry, non-tank role and melee distance, excluding unrelated/ranged targets, phase mismatch and duplicate sources.",
     "Ingvar roar reaction is registered in the existing UK strategy/action context and uses current native remaining-cast timers. It cancels only an owned generic/channel cast overlapping the visible roar with250ms margin, revalidates exact native boss/source/phase, and returns success only after the native current cast clears. A real Mage Pyroblast/normal Ingvar roar is interrupted through Engine; no-roar/phase mismatch/native reentrancy refusal preserve it. Real short Frostbolt is preserved and actual slow/quick spell-action multipliers are checked. No synthetic SpellInfo or cooldown refund.",
     "The actual native UK fixture runs normal and heroic instances, verifies all four native roar spell IDs and cancels both a real generic Mage cast and an actually started5143 Arcane Missiles channel through Engine. It loads the original server spelldifficulty_dbc overlay with the native DBC loader, in addition to original SpellDifficulty.dbc. A normal native SpellEvent tick starts the channel and native CASTING/positive duration are required; no spell timer/state is forced. Runtime CPP is unchanged fromebaafb3.",
-    "Committed Staging publishes only exact selected native LFG entrance coordinates, checked dungeon/map/difficulty/type/expansion and finite native map coordinates. A changed entrance invalidates old map readiness. Unknown/missing entrance remains factual-only and cannot issue a movement task."
+    "Committed Staging publishes only exact selected native LFG entrance coordinates, checked dungeon/map/difficulty/type/expansion and finite native map coordinates. A changed entrance invalidates old map readiness. Unknown/missing entrance remains factual-only and cannot issue a movement task.",
+    "Module-owned ground movement executes a fresh full native checked path through the original MoveSplineInit API, including two-point paths, without private MotionMaster APIs or a core change. A pointer-free task retains original session/AI/control/spatial authorization, exact map incarnation and per-actor monotonic task ID, bounded10s deadline, speed and original spline ID. Native Unit update observes actual arrival and position and cancels revoked/expired/changed-source/phase/speed tasks before native movement advancement. Foreign commands retain their spline and movement slots. Map destruction retires its incarnation and tasks; departed actors are pruned on their original map.",
+    "The first reversed real path exposed native slope math returning NaN for an exactly identical first point. Only exact zero-length points skip slope calculation; every nonzero segment still passes native floor/climb/LOS checks. Actual forward spline movement and uninitialized native motion rejection, replay/revocation/expiry/speed/phase/source/map retirement and foreign-command preservation are covered. Fixture grants are supplied executor inputs, not an actual autonomous muster plan."
   ],
   "verified_activity_origin": "Actual world producer covers formal HumanClient/Unknown/Headless with the same socket construction flag; local place facts are fixture inputs. Native463/selected341/functional24 pass.",
   "functional_instrumented_module_test_units": 19,
@@ -1518,11 +1485,18 @@
     },
     "prior_results_scope": "Historical checkpoint proofs, not fresh full-manifest sanitizer runs for this change. New changed runtime/helper/test paths receive the dedicated eight-unit plus cleanup UK sanitizer run; current full native517/RDF16/Support46 regressions pass."
   },
-  "current_cpp_match_all_five_entrance_results": true,
   "native_entrance_handoff": {
     "behavior": "Committed Staging publishes only exact selected native LFG entrance coordinates, checked dungeon/map/difficulty/type/expansion and finite native map coordinates. A changed entrance invalidates old map readiness. Unknown/missing entrance remains factual-only and cannot issue a movement task.",
     "limits": "Whole feature incomplete; all25profiles Declared and autonomyoff. Entrance is native teleport metadata, not a safe muster volume, route, hazard/hostile predicate, move/pull permission or clear. Movement task issuer/executor, remaining16dungeon9raid AI, gear/capacity, individual filler/scheduling/reuse, utility/recovery and gameplay/performance acceptance remain unfinished. Core archives uninstrumented; no sanitizer suppressions or selected skips.",
     "prior_checkpoint": "72a67329cf64b87a73ccef3d5816d3fd795713f9",
     "prior_results_scope": "Earlier UK3/Support47 receipts are historical scoped evidence. Current foundation519, RDF16 and selected sanitizer147/RDF16/repository59 use current full1672CPP/93SQL manifests. Counts overlap and are not unique coverage totals."
+  },
+  "current_cpp_match_all_five_ground_movement_results": true,
+  "native_ground_movement": {
+    "behavior": "Module-owned ground movement executes a fresh full native checked path through the original MoveSplineInit API, including two-point paths, without private MotionMaster APIs or a core change. A pointer-free task retains original session/AI/control/spatial authorization, exact map incarnation and per-actor monotonic task ID, bounded10s deadline, speed and original spline ID. Native Unit update observes actual arrival and position and cancels revoked/expired/changed-source/phase/speed tasks before native movement advancement. Foreign commands retain their spline and movement slots. Map destruction retires its incarnation and tasks; departed actors are pruned on their original map.",
+    "geometry_fix": "The first reversed real path exposed native slope math returning NaN for an exactly identical first point. Only exact zero-length points skip slope calculation; every nonzero segment still passes native floor/climb/LOS checks. Actual forward spline movement and uninitialized native motion rejection, replay/revocation/expiry/speed/phase/source/map retirement and foreign-command preservation are covered. Fixture grants are supplied executor inputs, not an actual autonomous muster plan.",
+    "limits": "Whole feature incomplete; all25profiles Declared and autonomyoff. No production task issuer or AI entry currently invokes the new low-level executor. Native movement is not safe muster, route/hazard/hostile clearance, pull permission or boss clear. Actual map-owned muster planner and typed guarded AI entry are next. Remaining16dungeon9raid AI, gear/capacity, individual filler/scheduling/reuse, utility/recovery and gameplay/performance acceptance remain unfinished. Core archives uninstrumented; no sanitizer suppressions or selected skips.",
+    "prior_checkpoint": "8230bf502216fe424207915ce3db9665f5892978",
+    "prior_results_scope": "Earlier selected sanitizer147/RDF16/repository59 remain historical scoped evidence. Current motion and original UK cases use eleven instrumented module/test units plus cleanup and original read-only maps/vmaps/mmaps. UK4 is included inSupport48; do not sum overlapping case counts."
   }
 }

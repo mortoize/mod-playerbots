@@ -13,6 +13,7 @@
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
+#include "PveGroundMovement.h"
 #include "PveReadinessRuntime.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
@@ -450,8 +451,14 @@ class PlayerbotPveUnitObserver : public UnitScript
 public:
     PlayerbotPveUnitObserver()
         : UnitScript("PlayerbotPveUnitObserver", true,
-                     {UNITHOOK_ON_AURA_APPLY, UNITHOOK_ON_AURA_REMOVE, UNITHOOK_ON_UNIT_DEATH})
+                     {UNITHOOK_ON_AURA_APPLY, UNITHOOK_ON_AURA_REMOVE, UNITHOOK_ON_UNIT_DEATH, UNITHOOK_ON_UNIT_UPDATE})
     {
+    }
+
+    void OnUnitUpdate(Unit* unit, std::uint32_t diff) override
+    {
+        if (auto* player = unit ? unit->ToPlayer() : nullptr)
+            UpdatePveGroundMovement(*player, diff);
     }
 
     void OnUnitDeath(Unit* unit, Unit*) override

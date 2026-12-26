@@ -162,12 +162,19 @@ DB role0 and the module's durable planned role remain distinct. This fixture is 
 Resumed at the maintainer's request on 2026-12-26. See [the continuation](cooperative-pve-continuation.md)
 and [the exact validation summary](cooperative-pve-validation.json). This branch remains an unfinished feature.
 
-The current entrance handoff passes519 paired native cases and16 actual RDF cases. Current
-ASan/UBSan/LeakSanitizer runs pass147 selected waiting/Engine cases,16 actual RDF cases and59
-repository cases. All five full1672CPP/93SQL manifests match. Counts overlap. Earlier UK3/Support47
-receipts remain historical scoped evidence; core archives are uninstrumented.
+The current native movement checkpoint passes519 paired native cases,16 actual RDF cases and48
+actual support/encounter cases. Its four UK geometry/AI/movement cases also pass ASan/UBSan/LSan on
+eleven module/test units plus cleanup. All five full1674CPP/93SQL manifests match. UK4 is included
+inSupport48, not additional unique coverage. Core archives remain uninstrumented.
 
-Committed Staging publishes only exact selected native LFG entrance coordinates, checked dungeon/map/difficulty/type/expansion and finite native map coordinates. A changed entrance invalidates old map readiness. Unknown/missing entrance remains factual-only and cannot issue a movement task.
+Module-owned ground movement executes a fresh full native checked path through the original MoveSplineInit API, including two-point paths, without private MotionMaster APIs or a core change. A pointer-free task retains original session/AI/control/spatial authorization, exact map incarnation and per-actor monotonic task ID, bounded10s deadline, speed and original spline ID. Native Unit update observes actual arrival and position and cancels revoked/expired/changed-source/phase/speed tasks before native movement advancement. Foreign commands retain their spline and movement slots. Map destruction retires its incarnation and tasks; departed actors are pruned on their original map.
+
+The first reversed real path exposed native slope math returning NaN for an exactly identical first point. Only exact zero-length points skip slope calculation; every nonzero segment still passes native floor/climb/LOS checks. Actual forward spline movement and uninitialized native motion rejection, replay/revocation/expiry/speed/phase/source/map retirement and foreign-command preservation are covered. Fixture grants are supplied executor inputs, not an actual autonomous muster plan.
+
+The exact native selected LFG entrance handoff remains factual metadata only. Earlier sanitizer147/
+RDF16/repository59 receipts are historical scoped evidence, not fresh full-source sanitizer runs.
+
+Whole feature incomplete; all25profiles Declared and autonomyoff. No production task issuer or AI entry currently invokes the new low-level executor. Native movement is not safe muster, route/hazard/hostile clearance, pull permission or boss clear. Actual map-owned muster planner and typed guarded AI entry are next. Remaining16dungeon9raid AI, gear/capacity, individual filler/scheduling/reuse, utility/recovery and gameplay/performance acceptance remain unfinished. Core archives uninstrumented; no sanitizer suppressions or selected skips.
 
 The module observes a full native ground path using actual read-only UK maps, vmaps and mmaps.
 It rejects missing geometry, shortcuts/incomplete/short/far-from-poly paths, invalid floor/endpoints,

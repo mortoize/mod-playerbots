@@ -5,6 +5,43 @@
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/game/Movement/MotionMaster.h",
+        "src/server/game/Movement/MotionMaster.cpp",
+        "src/server/game/Movement/MovementGenerators/PointMovementGenerator.cpp",
+        "src/server/game/Movement/MovementGenerators/EscortMovementGenerator.cpp",
+        "src/server/game/Movement/Spline/MoveSplineInit.cpp",
+        "src/server/game/Movement/Spline/MoveSpline.cpp",
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "symbols": [
+        "MoveSplineInit::MovebyPath",
+        "MoveSplineInit::Launch",
+        "MoveSpline::GetId",
+        "MoveSpline::Finalized",
+        "Unit::Update",
+        "Unit::UpdateSplineMovement",
+        "Unit::StopMoving",
+        "PathGenerator::IsWalkableClimb"
+      ],
+      "kind": "Module-owned native ground spline execution and observed ownership",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveGroundMovement.h",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Support/GroupSupportMgr.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Module-owned ground movement executes a fresh full native checked path through the original MoveSplineInit API, including two-point paths, without private MotionMaster APIs or a core change. A pointer-free task retains original session/AI/control/spatial authorization, exact map incarnation and per-actor monotonic task ID, bounded10s deadline, speed and original spline ID. Native Unit update observes actual arrival and position and cancels revoked/expired/changed-source/phase/speed tasks before native movement advancement. Foreign commands retain their spline and movement slots. Map destruction retires its incarnation and tasks; departed actors are pruned on their original map.",
+      "reuse": "Native spline API and native Unit update supply execution and arrival. Point/Escort two-point recalculation/private Mutate are not used; no core modifications or new module. Exact zero-vector slope handling is module-side. Original fixture geometry and original DBC inputs retained.",
+      "validation_limits": "Whole feature incomplete; all25profiles Declared and autonomyoff. No production task issuer or AI entry currently invokes the new low-level executor. Native movement is not safe muster, route/hazard/hostile clearance, pull permission or boss clear. Actual map-owned muster planner and typed guarded AI entry are next. Remaining16dungeon9raid AI, gear/capacity, individual filler/scheduling/reuse, utility/recovery and gameplay/performance acceptance remain unfinished. Core archives uninstrumented; no sanitizer suppressions or selected skips."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/game/DungeonFinding/LFGMgr.cpp",
         "src/server/game/DungeonFinding/LFGMgr.h",
         "src/server/game/DungeonFinding/LFG.h",

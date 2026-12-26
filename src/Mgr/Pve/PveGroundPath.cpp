@@ -60,8 +60,12 @@ std::optional<PveGroundPathObservation> ObservePveGroundPath(Player& player, std
     for (auto const& point : path.GetPath())
     {
         auto current = std::array{point.x, point.y, point.z};
+        // The native path starts at the mover. An exactly identical point has no segment/slope;
+        // native slope math on that zero vector returns NaN. Every nonzero segment still passes
+        // the native climb test, including arbitrarily short or vertical segments.
         if (!Acore::IsValidMapCoord(point.x, point.y, point.z) || !ground(current) ||
-            !path.IsWalkableClimb(previous[0], previous[1], previous[2], point.x, point.y, point.z) ||
+            (current != previous &&
+             !path.IsWalkableClimb(previous[0], previous[1], previous[2], point.x, point.y, point.z)) ||
             !map->isInLineOfSight(previous[0], previous[1], previous[2] + player.GetCollisionHeight(), point.x, point.y,
                                   point.z + player.GetCollisionHeight(), result.Phase, LINEOFSIGHT_ALL_CHECKS,
                                   VMAP::ModelIgnoreFlags::Nothing))

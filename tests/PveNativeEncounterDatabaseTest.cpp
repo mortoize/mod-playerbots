@@ -33,6 +33,8 @@
 #include "InstanceScript.h"
 #include "LFG.h"
 #include "MapGrid.h"
+#include "MotionMaster.h"
+#include "MoveSpline.h"
 #include "MovementGenerator.h"
 #include "MySQLThreading.h"
 #include "ObjectAccessor.h"
@@ -44,6 +46,7 @@
 #include "PveActorClaims.h"
 #include "PveContent.h"
 #include "PveDungeonGoals.h"
+#include "PveGroundMovement.h"
 #include "PveGroundPath.h"
 #include "PveNativeAdmission.h"
 #include "PveNativeBindings.h"
@@ -588,6 +591,242 @@ protected:
             sPlayerbotAIConfig.HighMana = _highMana;
         }
         PlayerbotOwnedFixture::TearDown();
+    }
+
+    void CheckUkNativeGroundGeometry(bool executeMovement)
+    {
+        auto* assets = std::getenv("PLAYERBOTS_NATIVE_ENCOUNTER_TEST_DATA");
+        ASSERT_TRUE(assets);
+        ASSERT_EQ(std::string_view(assets), "/pve-client-data");
+        struct WorkingDirectory
+        {
+            std::filesystem::path Previous = std::filesystem::current_path();
+            ~WorkingDirectory() { std::filesystem::current_path(Previous); }
+        } workingDirectory;
+        std::filesystem::current_path(assets);  // Native MMapMgr's unconfigured DataDir defaults to '.'.
+        ON_CALL(*GetWorldMock(), GetDataPath()).WillByDefault(::testing::ReturnRefOfCopy(std::string(assets) + "/"));
+        for (auto option : {CONFIG_ENABLE_MMAPS, CONFIG_VMAP_ENABLE_LOS, CONFIG_VMAP_ENABLE_HEIGHT})
+            ON_CALL(*GetWorldMock(), getBoolConfig(option)).WillByDefault(::testing::Return(true));
+        EnableSupport();
+        _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(574, 960575, DUNGEON_DIFFICULTY_NORMAL, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        ASSERT_TRUE(_map->GetMapCollisionData().GetMMapData().GetNavMesh());
+        ASSERT_TRUE(_map->GetMapCollisionData().GetStaticTreeSharedPtr());
+        _player = CreateTestPlayer(960575);
+        _player->RemoveFromWorld();
+        _player->ResetMap();
+        _player->SetMap(_map.get());
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+        _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        _player->SetObjectScale(1.0f);
+        _player->SetLevel(80);
+        _player->SetMaxHealth(100000);
+        _player->SetHealth(100000);
+        // Supplied original Keleseth room position, native terrain/path computation; no boss combat.
+        _player->Relocate(193.121f, 197.492f, 40.815f, 0.0f);
+        _map->InsertFixtureObject<Player>(*_player);
+        _player->AddToWorld();
+        _player->GetMapRef().link(_map.get(), _player);
+        ObjectAccessor::AddObject<Player>(_player);
+        auto start = std::array{_player->GetPositionX(), _player->GetPositionY(), _player->GetPositionZ()};
+        std::optional<PveGroundPathObservation> observed;
+        std::ostringstream diagnostics;
+        diagnostics << "collision height=" << _player->GetCollisionHeight()
+                    << " start ground=" << _map->GetHeight(1, start[0], start[1], start[2] + 1.0f, true, 3.0f);
+        for (auto offset :
+             {std::array{4.0f, 0.0f}, std::array{-4.0f, 0.0f}, std::array{0.0f, 4.0f}, std::array{0.0f, -4.0f}})
+        {
+            PathGenerator native(_player);
+            native.SetSlopeCheck(false);
+            native.SetPathLengthLimit(80.0f);
+            auto x = start[0] + offset[0], y = start[1] + offset[1];
+            auto built = native.CalculatePath(x, y, start[2], false);
+            diagnostics << " endpoint=" << x << "," << y
+                        << " ground=" << _map->GetHeight(1, x, y, start[2] + 1.0f, true, 3.0f) << " built=" << built
+                        << " type=" << native.GetPathType() << " points=" << native.GetPath().size();
+            for (auto const& point : native.GetPath())
+                diagnostics << " [" << point.x << "," << point.y << "," << point.z
+                            << " floor=" << _map->GetHeight(1, point.x, point.y, point.z + 1.0f, true, 3.0f) << "]";
+            if (auto path = ObservePveGroundPath(*_player, {start[0] + offset[0], start[1] + offset[1], start[2]}))
+            {
+                observed = std::move(path);
+                break;
+            }
+        }
+        ASSERT_TRUE(observed) << diagnostics.str();
+        EXPECT_EQ(observed->Actor, _player->GetGUID().GetRawValue());
+        EXPECT_EQ(observed->Map, 574u);
+        EXPECT_EQ(observed->Instance, 960575u);
+        EXPECT_GE(observed->Points.size(), 2u);
+        EXPECT_GT(observed->Length, 1.0f);
+        EXPECT_LE(observed->Length, 80.0f);
+        EXPECT_EQ(observed->Start, start);
+        EXPECT_EQ((std::array{_player->GetPositionX(), _player->GetPositionY(), _player->GetPositionZ()}), start);
+        EXPECT_TRUE(_player->IsStopped());  // Observation emitted no motion, spell, pull or teleport.
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        EXPECT_TRUE(ObservePveGroundPath(*_player, observed->Destination));  // Real headless native filter too.
+        EXPECT_FALSE(ObservePveGroundPath(*_player, {start[0], start[1], start[2] + 30.0f}));
+        EXPECT_FALSE(ObservePveGroundPath(*_player, {start[0] + 1000.0f, start[1], start[2]}));
+        EXPECT_FALSE(ObservePveGroundPath(*_player, {std::numeric_limits<float>::quiet_NaN(), start[1], start[2]}));
+        _player->AddUnitState(UNIT_STATE_IGNORE_PATHFINDING);
+        EXPECT_FALSE(ObservePveGroundPath(*_player, observed->Destination));
+        _player->ClearUnitState(UNIT_STATE_IGNORE_PATHFINDING);
+        ON_CALL(*GetWorldMock(), getBoolConfig(CONFIG_ENABLE_MMAPS)).WillByDefault(::testing::Return(false));
+        EXPECT_FALSE(ObservePveGroundPath(*_player, observed->Destination));
+        ON_CALL(*GetWorldMock(), getBoolConfig(CONFIG_ENABLE_MMAPS)).WillByDefault(::testing::Return(true));
+        if (executeMovement)
+        {
+            // Supplied issuer authorization isolates the executor. This is not a profile/muster grant,
+            // hostile/hazard clearance, autonomous route, AI scheduling or boss-clear acceptance.
+            sPlayerbotsMgr.AddPlayerbotData(_player, true);
+            _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(_player));
+            _supportPlayers.push_back(_player);
+            auto* ai = _supportAis.back().get();
+            ASSERT_TRUE(ai);
+            auto authorization = std::make_shared<std::atomic<bool>>(true);
+            std::uint64_t nextTask = 0;
+            auto issue = [&]
+            {
+                SupportExecutionPolicy::Refresh(*ai);
+                auto& state = ai->GetSupportState();
+                auto task = std::make_shared<PveGroundMovementTask>();
+                task->Source.Actor = CapturePveActor(_player, ai);
+                task->Source.ControlEpoch = state.ControlEpoch();
+                task->Source.SpatialEpoch = state.SpatialEpoch();
+                task->Source.ControlAuthority = state.CaptureControlAuthority();
+                task->Source.SpatialAuthority = state.CapturePveAuthority();
+                task->Source.Authorization = authorization;
+                task->Source.MapIncarnation = PveGroundMovementMapIncarnation(*_map);
+                task->Source.TaskId = ++nextTask;
+                task->Source.Map = _map->GetId();
+                task->Source.Instance = _map->GetInstanceId();
+                task->Source.Phase = _player->GetPhaseMask();
+                task->Source.Deadline = MonotonicNow() + 5000;
+                return task;
+            };
+            auto task = issue();
+            ASSERT_TRUE(_player->GetMotionMaster()->empty());
+            EXPECT_FALSE(StartPveGroundMovement(*ai, observed->Destination, task));
+            _player->GetMotionMaster()->Initialize();  // Native login initializes motion; TestPlayer does not.
+            ASSERT_FALSE(_player->GetMotionMaster()->empty());
+            auto wrongActor = issue();
+            ++wrongActor->Source.Actor.SessionEpoch;
+            EXPECT_FALSE(StartPveGroundMovement(*ai, observed->Destination, wrongActor));
+            authorization->store(false);
+            EXPECT_FALSE(StartPveGroundMovement(*ai, observed->Destination, task));
+            authorization->store(true);
+            ASSERT_TRUE(StartPveGroundMovement(*ai, observed->Destination, task));
+            EXPECT_EQ(task->Status, PveGroundMovementStatus::Moving);
+            EXPECT_FALSE(_player->IsStopped());
+            EXPECT_EQ((std::array{_player->GetPositionX(), _player->GetPositionY(), _player->GetPositionZ()}), start);
+            for (std::size_t tick = 0; tick < 200 && task->Status == PveGroundMovementStatus::Moving; ++tick)
+                _player->Unit::Update(25);  // Actual native spline update and native server position.
+            ASSERT_EQ(task->Status, PveGroundMovementStatus::Arrived);
+            EXPECT_LE(
+                _player->GetExactDist(observed->Destination[0], observed->Destination[1], observed->Destination[2]),
+                1.0f);
+            EXPECT_GT(_player->GetExactDist(start[0], start[1], start[2]), 2.0f);
+            EXPECT_TRUE(_player->IsStopped());
+            EXPECT_EQ(_player->GetMotionMaster()->GetCurrentMovementGeneratorType(), IDLE_MOTION_TYPE);
+            auto replay = std::make_shared<PveGroundMovementTask>(*task);
+            replay->Status = PveGroundMovementStatus::Pending;
+            EXPECT_FALSE(StartPveGroundMovement(*ai, start, replay));
+            task = issue();
+            PathGenerator reverseNative(_player);
+            reverseNative.SetPathLengthLimit(80.0f);
+            auto reverseBuilt = reverseNative.CalculatePath(start[0], start[1], start[2], false);
+            std::ostringstream reverseTrace;
+            reverseTrace << "built=" << reverseBuilt << " type=" << reverseNative.GetPathType()
+                         << " ignore=" << _player->HasUnitState(UNIT_STATE_IGNORE_PATHFINDING)
+                         << " phase=" << _player->GetPhaseMask() << " height=" << _player->GetCollisionHeight();
+            auto previous = std::array{_player->GetPositionX(), _player->GetPositionY(), _player->GetPositionZ()};
+            for (auto const& point : reverseNative.GetPath())
+            {
+                reverseTrace << " [" << point.x << "," << point.y << "," << point.z << " climb="
+                             << reverseNative.IsWalkableClimb(previous[0], previous[1], previous[2], point.x, point.y,
+                                                              point.z)
+                             << " floor=" << _map->GetHeight(1, point.x, point.y, point.z + 1.0f, true, 3.0f) << " los="
+                             << _map->isInLineOfSight(previous[0], previous[1],
+                                                      previous[2] + _player->GetCollisionHeight(), point.x, point.y,
+                                                      point.z + _player->GetCollisionHeight(), 1,
+                                                      LINEOFSIGHT_ALL_CHECKS, VMAP::ModelIgnoreFlags::Nothing)
+                             << "]";
+                previous = {point.x, point.y, point.z};
+            }
+            SCOPED_TRACE(reverseTrace.str());
+            auto reverse = ObservePveGroundPath(*_player, start);
+            ASSERT_TRUE(reverse) << "native arrived=" << _player->GetPositionX() << "," << _player->GetPositionY()
+                                 << "," << _player->GetPositionZ() << " stopped=" << _player->IsStopped()
+                                 << " flying=" << _player->IsFlying() << " swimming=" << _player->isSwimming()
+                                 << " combat=" << _player->IsInCombat();
+            ASSERT_TRUE(StartPveGroundMovement(*ai, start, task));
+            auto stoppedAt = std::array{_player->GetPositionX(), _player->GetPositionY(), _player->GetPositionZ()};
+            authorization->store(false);
+            _player->Unit::Update(1);
+            EXPECT_EQ(task->Status, PveGroundMovementStatus::Cancelled);
+            EXPECT_TRUE(_player->IsStopped());
+            EXPECT_TRUE(_player->movespline->Finalized());
+            EXPECT_EQ((std::array{_player->GetPositionX(), _player->GetPositionY(), _player->GetPositionZ()}),
+                      stoppedAt);
+            authorization = std::make_shared<std::atomic<bool>>(true);
+            task = issue();
+            ASSERT_TRUE(StartPveGroundMovement(*ai, start, task));
+            auto ownedSpline = _player->movespline->GetId();
+            _player->GetMotionMaster()->MovePoint(77, start[0], start[1], start[2], FORCED_MOVEMENT_NONE, 0.0f, 0.0f,
+                                                  true, false);
+            auto foreignSpline = _player->movespline->GetId();
+            EXPECT_NE(foreignSpline, ownedSpline);
+            EXPECT_EQ(task->Status, PveGroundMovementStatus::Moving);  // Await the native observer callback.
+            EXPECT_FALSE(_player->movespline->Finalized());
+            _player->Unit::Update(1);
+            EXPECT_EQ(task->Status, PveGroundMovementStatus::Cancelled);
+            authorization->store(false);  // An old grant's cancellation must not clear the new command.
+            _player->Unit::Update(1);
+            EXPECT_EQ(_player->movespline->GetId(), foreignSpline);
+            EXPECT_FALSE(_player->movespline->Finalized());
+            _player->GetMotionMaster()->Clear(false);
+            _player->StopMoving();
+            authorization = std::make_shared<std::atomic<bool>>(true);
+            task = issue();
+            task->Source.Deadline = MonotonicNow() + 100;
+            ASSERT_TRUE(StartPveGroundMovement(*ai, start, task));
+            _player->Unit::Update(200);
+            EXPECT_EQ(task->Status, PveGroundMovementStatus::Cancelled);
+            EXPECT_TRUE(_player->movespline->Finalized());
+            task = issue();
+            ASSERT_TRUE(StartPveGroundMovement(*ai, start, task));
+            _player->SetSpeed(MOVE_RUN, _player->GetSpeedRate(MOVE_RUN) * 1.1f);
+            _player->Unit::Update(1);
+            EXPECT_EQ(task->Status, PveGroundMovementStatus::Cancelled);
+            EXPECT_TRUE(_player->IsStopped());
+            task = issue();
+            ASSERT_TRUE(StartPveGroundMovement(*ai, start, task));
+            ++task->Source.TaskId;  // A reused shared result cannot retarget the running generator.
+            _player->Unit::Update(1);
+            EXPECT_EQ(task->Status, PveGroundMovementStatus::Cancelled);
+            EXPECT_TRUE(_player->IsStopped());
+            task = issue();
+            ASSERT_TRUE(StartPveGroundMovement(*ai, start, task));
+            _player->SetPhaseMask(2, false);
+            _player->Unit::Update(1);
+            EXPECT_EQ(task->Status, PveGroundMovementStatus::Cancelled);
+            EXPECT_TRUE(_player->IsStopped());
+            _player->SetPhaseMask(1, false);
+            task = issue();
+            ASSERT_TRUE(StartPveGroundMovement(*ai, start, task));
+            auto oldMapIncarnation = task->Source.MapIncarnation;
+            GroupSupportMgr::Instance().DestroyMap(_map.get());
+            EXPECT_EQ(task->Status, PveGroundMovementStatus::Cancelled);
+            EXPECT_TRUE(_player->IsStopped());
+            EXPECT_NE(PveGroundMovementMapIncarnation(*_map), oldMapIncarnation);
+            task->Status = PveGroundMovementStatus::Pending;
+            EXPECT_FALSE(StartPveGroundMovement(*ai, start, task));
+        }
+        ClearEncounter();
     }
 
     void CheckUkNativeGoalsAndCombat(std::uint8_t difficulty)
@@ -2231,89 +2470,12 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkUsesActualDifficultyRoarsAn
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkGroundPathRequiresActualGeometryWithoutShortcutOrMovement)
 {
-    auto* assets = std::getenv("PLAYERBOTS_NATIVE_ENCOUNTER_TEST_DATA");
-    ASSERT_TRUE(assets);
-    ASSERT_EQ(std::string_view(assets), "/pve-client-data");
-    struct WorkingDirectory
-    {
-        std::filesystem::path Previous = std::filesystem::current_path();
-        ~WorkingDirectory() { std::filesystem::current_path(Previous); }
-    } workingDirectory;
-    std::filesystem::current_path(assets);  // Native MMapMgr's unconfigured DataDir defaults to '.'.
-    ON_CALL(*GetWorldMock(), GetDataPath()).WillByDefault(::testing::ReturnRefOfCopy(std::string(assets) + "/"));
-    for (auto option : {CONFIG_ENABLE_MMAPS, CONFIG_VMAP_ENABLE_LOS, CONFIG_VMAP_ENABLE_HEIGHT})
-        ON_CALL(*GetWorldMock(), getBoolConfig(option)).WillByDefault(::testing::Return(true));
-    EnableSupport();
-    _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
-    _map = std::make_unique<NativeSupportInstanceMap>(574, 960575, DUNGEON_DIFFICULTY_NORMAL, _base.get());
-    _map->CreateInstanceScript(false, {}, 0);
-    _instance = _map->GetInstanceScript();
-    ASSERT_TRUE(_instance);
-    ASSERT_TRUE(_map->GetMapCollisionData().GetMMapData().GetNavMesh());
-    ASSERT_TRUE(_map->GetMapCollisionData().GetStaticTreeSharedPtr());
-    _player = CreateTestPlayer(960575);
-    _player->RemoveFromWorld();
-    _player->ResetMap();
-    _player->SetMap(_map.get());
-    _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
-    _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
-    _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
-    _player->SetObjectScale(1.0f);
-    _player->SetLevel(80);
-    _player->SetMaxHealth(100000);
-    _player->SetHealth(100000);
-    // Supplied original Keleseth room position, native terrain/path computation; no boss combat.
-    _player->Relocate(193.121f, 197.492f, 40.815f, 0.0f);
-    _map->InsertFixtureObject<Player>(*_player);
-    _player->AddToWorld();
-    _player->GetMapRef().link(_map.get(), _player);
-    ObjectAccessor::AddObject<Player>(_player);
-    auto start = std::array{_player->GetPositionX(), _player->GetPositionY(), _player->GetPositionZ()};
-    std::optional<PveGroundPathObservation> observed;
-    std::ostringstream diagnostics;
-    diagnostics << "collision height=" << _player->GetCollisionHeight()
-                << " start ground=" << _map->GetHeight(1, start[0], start[1], start[2] + 1.0f, true, 3.0f);
-    for (auto offset :
-         {std::array{4.0f, 0.0f}, std::array{-4.0f, 0.0f}, std::array{0.0f, 4.0f}, std::array{0.0f, -4.0f}})
-    {
-        PathGenerator native(_player);
-        native.SetSlopeCheck(false);
-        native.SetPathLengthLimit(80.0f);
-        auto x = start[0] + offset[0], y = start[1] + offset[1];
-        auto built = native.CalculatePath(x, y, start[2], false);
-        diagnostics << " endpoint=" << x << "," << y
-                    << " ground=" << _map->GetHeight(1, x, y, start[2] + 1.0f, true, 3.0f) << " built=" << built
-                    << " type=" << native.GetPathType() << " points=" << native.GetPath().size();
-        for (auto const& point : native.GetPath())
-            diagnostics << " [" << point.x << "," << point.y << "," << point.z
-                        << " floor=" << _map->GetHeight(1, point.x, point.y, point.z + 1.0f, true, 3.0f) << "]";
-        if (auto path = ObservePveGroundPath(*_player, {start[0] + offset[0], start[1] + offset[1], start[2]}))
-        {
-            observed = std::move(path);
-            break;
-        }
-    }
-    ASSERT_TRUE(observed) << diagnostics.str();
-    EXPECT_EQ(observed->Actor, _player->GetGUID().GetRawValue());
-    EXPECT_EQ(observed->Map, 574u);
-    EXPECT_EQ(observed->Instance, 960575u);
-    EXPECT_GE(observed->Points.size(), 2u);
-    EXPECT_GT(observed->Length, 1.0f);
-    EXPECT_LE(observed->Length, 80.0f);
-    EXPECT_EQ(observed->Start, start);
-    EXPECT_EQ((std::array{_player->GetPositionX(), _player->GetPositionY(), _player->GetPositionZ()}), start);
-    EXPECT_TRUE(_player->IsStopped());  // Observation emitted no motion, spell, pull or teleport.
-    _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
-    EXPECT_TRUE(ObservePveGroundPath(*_player, observed->Destination));  // Real headless native filter too.
-    EXPECT_FALSE(ObservePveGroundPath(*_player, {start[0], start[1], start[2] + 30.0f}));
-    EXPECT_FALSE(ObservePveGroundPath(*_player, {start[0] + 1000.0f, start[1], start[2]}));
-    EXPECT_FALSE(ObservePveGroundPath(*_player, {std::numeric_limits<float>::quiet_NaN(), start[1], start[2]}));
-    _player->AddUnitState(UNIT_STATE_IGNORE_PATHFINDING);
-    EXPECT_FALSE(ObservePveGroundPath(*_player, observed->Destination));
-    _player->ClearUnitState(UNIT_STATE_IGNORE_PATHFINDING);
-    ON_CALL(*GetWorldMock(), getBoolConfig(CONFIG_ENABLE_MMAPS)).WillByDefault(::testing::Return(false));
-    EXPECT_FALSE(ObservePveGroundPath(*_player, observed->Destination));
-    ClearEncounter();
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGroundGeometry(false));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedGroundMotionRequiresRealArrivalAndPreservesForeignCommands)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGroundGeometry(true));
 }
 
 }  // namespace

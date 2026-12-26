@@ -1,0 +1,272 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include "PveGroundMovement.h"
+
+#include <limits>
+#include <map>
+#include <mutex>
+
+#include "Map.h"
+#include "MotionMaster.h"
+#include "MoveSpline.h"
+#include "MoveSplineInit.h"
+#include "Player.h"
+#include "PlayerbotAI.h"
+#include "PlayerbotAIConfig.h"
+#include "PlayerbotAccess.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
+#include "PveGroundPath.h"
+#include "PveReadinessRuntime.h"
+#include "SupportExecutionPolicy.h"
+#include "WorldSession.h"
+
+namespace PlayerbotPve
+{
+namespace
+{
+bool Alive(PveAuthorityWitness const& witness) { return witness && witness->load(std::memory_order_acquire); }
+
+bool Current(Player& player, PveGroundMovementSource const& source)
+{
+    auto* ai = sPlayerbotsMgr.GetLifecycleAI(&player);
+    auto* session = player.GetSession();
+    if (!sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled || !ai || !session ||
+        !source.Actor.IsValid() || source.Actor.Human || !source.TaskId || !source.MapIncarnation || !source.Instance ||
+        !source.Phase || source.Deadline <= MonotonicNow() || !Alive(source.Authorization) ||
+        !Alive(source.ControlAuthority) || !Alive(source.SpatialAuthority) || !player.IsInWorld() ||
+        player.IsDuringRemoveFromWorld() || player.IsBeingTeleported() || session->IsLoggingOut() ||
+        session->GetSessionOrigin() != SessionOrigin::Headless || ai->GetMaster() || !player.IsAlive() ||
+        player.IsInCombat() || player.GetTransport() || player.GetVehicle() || player.GetCharmerGUID() ||
+        player.IsInFlight() || player.IsFlying() || player.isSwimming() || player.GetMapId() != source.Map ||
+        player.GetInstanceId() != source.Instance || player.GetPhaseMask() != source.Phase ||
+        player.HasUnitState(UNIT_STATE_NOT_MOVE) || player.IsMovementPreventedByCasting() ||
+        PlayerbotAdmin::IsBlocked(player.GetGUID()) || PlayerbotAdmin::IsHeld(player.GetGUID()) ||
+        PlayerbotAdmin::IsSaving(player.GetGUID()) || !PlayerbotAccess::CanUse(&player))
+        return false;
+    SupportExecutionPolicy::Refresh(*ai);
+    auto& state = ai->GetSupportState();
+    return !state.IsPaused() && CapturePveActor(&player, ai) == source.Actor &&
+           state.ControlEpoch() == source.ControlEpoch && state.SpatialEpoch() == source.SpatialEpoch &&
+           state.CaptureControlAuthority() == source.ControlAuthority &&
+           state.CapturePveAuthority() == source.SpatialAuthority;
+}
+
+struct Movement
+{
+    std::shared_ptr<PveGroundMovementTask> Task;
+    PveGroundMovementSource Source;
+    PveGroundPathObservation Path;
+    std::uint32_t Spline = 0;
+    Milliseconds Elapsed = 0;
+    Milliseconds Budget = 0;
+    float Speed = 0;
+
+    bool Owns(Player const& player) const { return player.movespline->GetId() == Spline; }
+
+    void Cancel(Player& player)
+    {
+        // A native foreign command may already have launched another spline. Never clear a motion
+        // slot or stop that replacement. No MotionMaster/Player/Map pointer is retained across ticks.
+        if (Owns(player))
+        {
+            player.ClearUnitState(UNIT_STATE_ROAMING | UNIT_STATE_ROAMING_MOVE);
+            if (!player.movespline->Finalized())
+                player.StopMoving();
+        }
+        if (Task->Status == PveGroundMovementStatus::Moving)
+            Task->Status = PveGroundMovementStatus::Cancelled;
+    }
+
+    bool Update(Player& player, std::uint32_t diff)
+    {
+        Elapsed += diff;
+        if (Task->Source != Source || Task->Status != PveGroundMovementStatus::Moving || Elapsed >= Budget ||
+            !Current(player, Source) || !Owns(player) || player.GetSpeed(MOVE_RUN) != Speed ||
+            player.GetMotionMaster()->GetCurrentMovementGeneratorType() != IDLE_MOTION_TYPE)
+        {
+            Cancel(player);
+            return false;
+        }
+        if (!player.movespline->Finalized())
+            return true;
+        auto const& end = Path.Destination;
+        Task->Status = player.movespline->Duration() > 0 &&
+                               player.movespline->timePassed() >= player.movespline->Duration() &&
+                               player.GetExactDist(end[0], end[1], end[2]) <= 1.0f
+                           ? PveGroundMovementStatus::Arrived
+                           : PveGroundMovementStatus::Failed;
+        player.ClearUnitState(UNIT_STATE_ROAMING | UNIT_STATE_ROAMING_MOVE);
+        return false;
+    }
+};
+
+struct MapMovements
+{
+    std::uint64_t Incarnation = 0;
+    std::map<std::uint64_t, std::uint64_t> LastTaskIds;
+    // Mutated only by this native map's owner callbacks. Cross-map access only copies the board.
+    std::map<std::uint64_t, Movement> Actors;
+};
+
+struct Registry
+{
+    std::mutex Mutex;
+    std::uint64_t NextIncarnation = 1;
+    std::atomic<std::size_t> Active{0};
+    std::map<std::pair<std::uint32_t, std::uint32_t>, std::shared_ptr<MapMovements>> Maps;
+
+    std::shared_ptr<MapMovements> Find(Map& map, bool create = false)
+    {
+        if (!map.GetInstanceId())
+            return {};
+        std::lock_guard lock(Mutex);
+        auto key = std::pair{map.GetId(), map.GetInstanceId()};
+        auto found = Maps.find(key);
+        if (found != Maps.end())
+            return found->second;
+        if (!create || Maps.size() >= 64 || NextIncarnation == std::numeric_limits<std::uint64_t>::max())
+            return {};
+        auto board = std::make_shared<MapMovements>();
+        board->Incarnation = NextIncarnation++;
+        Maps.emplace(key, board);
+        return board;
+    }
+};
+
+Registry& Movements()
+{
+    static Registry registry;
+    return registry;
+}
+}  // namespace
+
+std::uint64_t PveGroundMovementMapIncarnation(Map& map)
+{
+    auto board = Movements().Find(map, true);
+    return board ? board->Incarnation : 0;
+}
+
+bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destination,
+                            std::shared_ptr<PveGroundMovementTask> const& task)
+{
+    auto* player = ai.GetBot();
+    auto now = MonotonicNow();
+    if (!player || !player->FindMap() || !task || task->Status != PveGroundMovementStatus::Pending ||
+        task->Source.Deadline <= now || task->Source.Deadline - now > 10000 || !Current(*player, task->Source) ||
+        !player->IsStopped() || !player->movespline->Finalized() || player->GetMotionMaster()->empty() ||
+        player->GetMotionMaster()->GetCurrentMovementGeneratorType() != IDLE_MOTION_TYPE)
+        return false;
+    auto board = Movements().Find(*player->FindMap());
+    if (!board || board->Incarnation != task->Source.MapIncarnation || board->Actors.size() >= 40 ||
+        board->Actors.contains(task->Source.Actor.Guid) ||
+        (board->LastTaskIds.contains(task->Source.Actor.Guid)
+             ? task->Source.TaskId <= board->LastTaskIds.at(task->Source.Actor.Guid)
+             : board->LastTaskIds.size() >= 128))
+        return false;
+    auto path = ObservePveGroundPath(*player, destination);
+    if (!path || path->Length < 1.0f || !Current(*player, task->Source))
+        return false;
+    ::Movement::PointsArray points;
+    for (auto const& point : path->Points)
+        points.emplace_back(point[0], point[1], point[2]);
+    // Direct native spline launch retains every checked point, including two-point paths. No
+    // Point/Escort generator re-path, forceDestination, smooth curve or movement-slot takeover.
+    ::Movement::MoveSplineInit init(player);
+    init.MovebyPath(points);
+    init.SetWalk(false);
+    auto duration = init.Launch();
+    if (duration <= 0 || player->movespline->Finalized())
+    {
+        task->Status = PveGroundMovementStatus::Failed;
+        return false;
+    }
+    player->AddUnitState(UNIT_STATE_ROAMING | UNIT_STATE_ROAMING_MOVE);
+    task->Status = PveGroundMovementStatus::Moving;
+    Movement movement{
+        task, task->Source, std::move(*path), player->movespline->GetId(), 0, 0, player->GetSpeed(MOVE_RUN)};
+    now = MonotonicNow();
+    if (task->Source.Deadline <= now)
+    {
+        movement.Cancel(*player);
+        return false;
+    }
+    movement.Budget = task->Source.Deadline - now;
+    board->LastTaskIds.insert_or_assign(task->Source.Actor.Guid, task->Source.TaskId);
+    board->Actors.emplace(task->Source.Actor.Guid, std::move(movement));
+    Movements().Active.fetch_add(1, std::memory_order_relaxed);
+    return true;
+}
+
+void UpdatePveGroundMovement(Player& player, std::uint32_t diff)
+{
+    if (!Movements().Active.load(std::memory_order_relaxed))
+        return;
+    auto* map = player.FindMap();
+    auto board = map ? Movements().Find(*map) : nullptr;
+    if (!board)
+        return;
+    auto found = board->Actors.find(player.GetGUID().GetRawValue());
+    if (found != board->Actors.end() && !found->second.Update(player, diff))
+    {
+        board->Actors.erase(found);
+        Movements().Active.fetch_sub(1, std::memory_order_relaxed);
+    }
+}
+
+void PrunePveGroundMovements(Map& map)
+{
+    if (!Movements().Active.load(std::memory_order_relaxed))
+        return;
+    auto board = Movements().Find(map);
+    if (!board)
+        return;
+    // At most40 owned tasks. Resolve current native references on this map only; departed actors
+    // retire their value record without touching their new map or borrowing a replacement GUID.
+    for (auto it = board->Actors.begin(); it != board->Actors.end();)
+    {
+        Player* player = nullptr;
+        for (auto const& reference : map.GetPlayers())
+            if (auto* candidate = reference.GetSource(); candidate && candidate->GetGUID().GetRawValue() == it->first)
+            {
+                player = candidate;
+                break;
+            }
+        if (player && it->second.Update(*player, 0))
+        {
+            ++it;
+            continue;
+        }
+        if (it->second.Task->Status == PveGroundMovementStatus::Moving)
+            it->second.Task->Status = PveGroundMovementStatus::Cancelled;
+        it = board->Actors.erase(it);
+        Movements().Active.fetch_sub(1, std::memory_order_relaxed);
+    }
+}
+
+void DestroyPveGroundMovements(Map& map)
+{
+    auto& registry = Movements();
+    std::shared_ptr<MapMovements> board;
+    {
+        std::lock_guard lock(registry.Mutex);
+        auto found = registry.Maps.find({map.GetId(), map.GetInstanceId()});
+        if (found == registry.Maps.end())
+            return;
+        board = std::move(found->second);
+        registry.Maps.erase(found);
+    }
+    registry.Active.fetch_sub(board->Actors.size(), std::memory_order_relaxed);
+    for (auto const& reference : map.GetPlayers())
+        if (auto* player = reference.GetSource())
+            if (auto found = board->Actors.find(player->GetGUID().GetRawValue()); found != board->Actors.end())
+                found->second.Cancel(*player);
+    for (auto& [guid, movement] : board->Actors)
+        if (movement.Task->Status == PveGroundMovementStatus::Moving)
+            movement.Task->Status = PveGroundMovementStatus::Cancelled;
+}
+}  // namespace PlayerbotPve
