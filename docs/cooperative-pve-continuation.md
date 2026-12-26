@@ -12,7 +12,7 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
-The current source passes462 paired native cases,340 selected ASan/UBSan/LeakSanitizer cases and24
+The current source passes463 paired native cases,341 selected ASan/UBSan/LeakSanitizer cases and24
 actual DBC/core-script functional cases. The46-case repository/SQL sanitizer result retains its exact
 older source scope; all current SQL is unchanged from that verified snapshot. The selected runs instrument
 module/test units and cleanup; paired core archives remain uninstrumented. No leak suppressions are used.
@@ -21,7 +21,8 @@ This continuation fixes native preparation-capacity admission, exact Innervate a
 final overlap admission, LastStand's triggered12976 aura, HoR implicit target insertion/merge/application,
 effective defense observation, expired request cleanup and formal session-origin readiness classification.
 All53 catalog effect identities now resolve through corrected native SpellInfo; this is identity evidence,
-not execution proof for all53 families. Exact receipts and limits are in the validation summary.
+not execution proof for all53 families. World activity kinds and group counts also follow formal session
+origin, including a real producer transition regression. Exact receipts and limits are in the validation summary.
 
 Continue source witnesses and all remaining abilities, readiness, organizer, routes and native acceptance.
 

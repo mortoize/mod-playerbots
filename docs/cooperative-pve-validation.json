@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T06:45:51.471139+00:00",
+  "at": "2026-12-26T06:59:25.920869+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -10,37 +10,37 @@
   "current_cpp_match_all_three_snapshots": true,
   "results": {
     "native": {
-      "source_snapshot": "source-engine-foundation-20261226T063819439336",
+      "source_snapshot": "source-engine-foundation-20261226T065026744772",
       "tests": {
-        "tests": 462,
+        "tests": 463,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "20.106s"
+        "time": "26.071s"
       },
-      "binary_sha256": "34aaade1461c56e4e255a1c93dfe645a50d9db34cf55df60e559450cf7428f55"
+      "binary_sha256": "edf9bbefa1b398316c829bfb48903a12ad84e5ecb8d5b09fbd1385347485a86d"
     },
     "selected": {
-      "source_snapshot": "source-native-adapters-sanitized-20261226T063926420215",
+      "source_snapshot": "source-native-adapters-sanitized-20261226T065357161794",
       "tests": {
-        "tests": 340,
+        "tests": 341,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "33.152s"
+        "time": "39.203s"
       },
-      "binary_sha256": "d903fc9844895e2391b8001820dce51606c21e5084ae206e87720980344c535d"
+      "binary_sha256": "6f95ceb0da7250753b607d0ba7c99df050386682c63e70a7603b81dbfaa4fb96"
     },
     "functional": {
-      "source_snapshot": "source-native-encounter-debug-20261226T063936308064",
+      "source_snapshot": "source-native-encounter-debug-20261226T065414222943",
       "tests": {
         "tests": 24,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "55.437s"
+        "time": "55.57s"
       },
-      "binary_sha256": "34aaade1461c56e4e255a1c93dfe645a50d9db34cf55df60e559450cf7428f55"
+      "binary_sha256": "edf9bbefa1b398316c829bfb48903a12ad84e5ecb8d5b09fbd1385347485a86d"
     },
     "repository": {
       "source_snapshot": "source-pve-repository-native-sanitized-20261226T060657835548",
@@ -103,5 +103,6 @@
     "World-owned expired readiness request cleanup at most once per second",
     "Formal HumanClient/Headless readiness identity; Unknown remains unassigned",
     "All53 catalog effect identities checked through actual native SpellInfo corrections"
-  ]
+  ],
+  "verified_activity_origin": "Actual world producer covers formal HumanClient/Unknown/Headless with the same socket construction flag; local place facts are fixture inputs. Native463/selected341/functional24 pass."
 }

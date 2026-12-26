@@ -83,7 +83,9 @@ void UpdateWorldActivity()
         BotWorldActivity record;
         record.Identity = CaptureIdentity(player, ai);
         record.SampledAt = now;
-        record.Kind = !player->GetSession()->IsHeadless()         ? BotKind::Self
+        auto origin = player->GetSession()->GetSessionOrigin();
+        record.Kind = origin == SessionOrigin::HumanClient        ? BotKind::Self
+                      : origin != SessionOrigin::Headless         ? BotKind::Unknown
                       : sRandomPlayerbotMgr.IsRandomBot(player)   ? BotKind::Random
                       : sRandomPlayerbotMgr.IsAddclassBot(player) ? BotKind::Addclass
                                                                   : BotKind::Controlled;
@@ -102,9 +104,10 @@ void UpdateWorldActivity()
                     Player* current = ObjectAccessor::FindConnectedPlayer(member.guid);
                     if (!current || !current->GetSession())
                         ++entry->second.Unknown;
-                    else if (!current->GetSession()->IsHeadless())
+                    else if (current->GetSession()->GetSessionOrigin() == SessionOrigin::HumanClient)
                         ++entry->second.Humans;
-                    else if (sPlayerbotsMgr.GetLifecycleAI(current))
+                    else if (current->GetSession()->GetSessionOrigin() == SessionOrigin::Headless &&
+                             sPlayerbotsMgr.GetLifecycleAI(current))
                         ++entry->second.Bots;
                     else
                         ++entry->second.Unknown;

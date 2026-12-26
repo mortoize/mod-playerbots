@@ -10,8 +10,10 @@
 #include <thread>
 
 #include "AiObjectContext.h"
+#include "BotActivityRuntime.h"
 #include "DBCStores.h"
 #include "Engine.h"
+#include "Group.h"
 #include "InstanceScript.h"
 #include "LFG.h"
 #include "LfgActions.h"
@@ -56,6 +58,33 @@ class LfgRoleProbe : public LfgJoinAction
 public:
     using LfgJoinAction::GetRoles;
     using LfgJoinAction::LfgJoinAction;
+};
+
+class ActivityFixtureGroup : public Group
+{
+public:
+    explicit ActivityFixtureGroup(std::span<Player* const> members) : _members(members.begin(), members.end())
+    {
+        m_guid = ObjectGuid::Create<HighGuid::Group>(920045);
+        m_leaderGuid = members.front()->GetGUID();
+        for (auto* player : members)
+        {
+            MemberSlot slot;
+            slot.guid = player->GetGUID();
+            slot.group = slot.flags = slot.roles = 0;
+            m_memberSlots.push_back(slot);
+            player->SetGroup(this, 0);
+        }
+    }
+
+    ~ActivityFixtureGroup()
+    {
+        for (auto* player : _members)
+            player->SetGroup(nullptr);
+    }
+
+private:
+    std::vector<Player*> _members;
 };
 
 class PveReadinessRuntimeTest : public PlayerbotOwnedFixture
@@ -180,6 +209,69 @@ TEST_F(PveReadinessRuntimeTest, FormalSessionOriginControlsHumanAndBotReadinessI
     player->GetSession()->SetSessionOrigin(SessionOrigin::Unknown);
     EXPECT_FALSE(CapturePveActor(player, ai.get()).IsValid());
     EXPECT_FALSE(CapturePveActor(player, nullptr).IsValid());
+}
+
+TEST_F(PveReadinessRuntimeTest, WorldActivityTracksFormalHumanUnknownAndBotOriginsWithTheSameNativeSession)
+{
+    ReadinessRuntimeConfig config;
+    auto* bot = CreateTestPlayer(920045, "ActivityBot");
+    auto* peer = CreateTestPlayer(920046, "ActivityPeer");
+    std::vector<std::unique_ptr<PlayerbotAI>> actors;
+    for (auto* player : {bot, peer})
+    {
+        player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        ObjectAccessor::AddObject<Player>(player);
+        AiObjectContext::BuildAllSharedContexts();
+        sPlayerbotsMgr.AddPlayerbotData(player, true);
+        actors.emplace_back(sPlayerbotsMgr.GetLifecycleAI(player));
+        ASSERT_TRUE(actors.back());
+    }
+    std::array<Player*, 2> members{bot, peer};
+    ActivityFixtureGroup group(members);
+    std::uint64_t sequence = 0;
+    for (auto origin : {SessionOrigin::HumanClient, SessionOrigin::Unknown, SessionOrigin::Headless})
+    {
+        peer->GetSession()->SetSessionOrigin(origin);
+        // Keep the real producer's two-second timer; no private sampler state is changed.
+        std::this_thread::sleep_for(std::chrono::milliseconds(ActivitySampleInterval + 1));
+        auto now = MonotonicNow();
+        for (auto const& ai : actors)
+        {
+            // Local map facts are fixture inputs. This case checks native world roster publication.
+            BotActivityRecord local;
+            local.Identity = CaptureIdentity(ai->GetBot(), ai.get());
+            local.SampledAt = now;
+            local.Sequence = ++sequence;
+            local.Location.Kind = Place::Dungeon;
+            local.Alive = true;
+            ASSERT_TRUE(BotActivityStore::Instance().Publish(local));
+        }
+        UpdateWorldActivity();
+        auto samples = BotActivityStore::Instance().Snapshot();
+        std::erase_if(samples,
+                      [&](auto const& entry)
+                      {
+                          return entry.Identity.Guid != bot->GetGUID().GetRawValue() &&
+                                 entry.Identity.Guid != peer->GetGUID().GetRawValue();
+                      });
+        ASSERT_EQ(samples.size(), 2u);
+        for (auto const& entry : samples)
+        {
+            ASSERT_TRUE(entry.World);
+            EXPECT_EQ(entry.World->GroupGuid, group.GetGUID().GetRawValue());
+            EXPECT_EQ(entry.World->GroupBots, origin == SessionOrigin::Headless ? 2u : 1u);
+            EXPECT_EQ(entry.World->GroupHumans, origin == SessionOrigin::HumanClient ? 1u : 0u);
+            EXPECT_EQ(entry.World->GroupUnknown, origin == SessionOrigin::Unknown ? 1u : 0u);
+            if (entry.Identity.Guid == peer->GetGUID().GetRawValue())
+                EXPECT_EQ(entry.World->Kind, origin == SessionOrigin::HumanClient ? BotKind::Self
+                                             : origin == SessionOrigin::Unknown   ? BotKind::Unknown
+                                                                                  : BotKind::Controlled);
+        }
+        auto report = SummarizeActivity(samples, MonotonicNow());
+        EXPECT_EQ(report.MixedGroups, origin == SessionOrigin::HumanClient ? 1u : 0u);
+        EXPECT_EQ(report.UnknownGroups, origin == SessionOrigin::Unknown ? 1u : 0u);
+        EXPECT_EQ(report.BotOnlyGroups, origin == SessionOrigin::Headless ? 1u : 0u);
+    }
 }
 
 TEST_F(PveReadinessRuntimeTest, NonCombatAndDeadAssistsCannotPublishACombatTankRole)

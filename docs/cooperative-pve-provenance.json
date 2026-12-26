@@ -10,6 +10,26 @@
       ],
       "symbols": [
         "WorldSession::GetSessionOrigin",
+        "WorldSession::IsHeadless"
+      ],
+      "kind": "Formal session provenance for activity kinds and group composition; independent module correction",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Bot/Debug/BotActivityRuntime.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "behavior": "World activity uses HumanClient for self/human, Headless with a registered AI for bots, and explicit Unknown for unclassified sessions. It preserves the native group cache and two-second sampling interval.",
+      "validation_limits": "Native463, selected341 ASan/UBSan/LeakSanitizer and native functional24 pass with equal current CPP manifests. The new actual world producer case keeps the same session/socket construction and changes formal origin; local place facts are fixture inputs. No full gameplay or performance acceptance."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Server/WorldSession.h",
+        "src/server/game/Server/WorldSession.cpp"
+      ],
+      "symbols": [
+        "WorldSession::GetSessionOrigin",
         "WorldSession::IsHeadless",
         "WorldSession::WorldSession"
       ],
