@@ -9,16 +9,21 @@
 #include <sstream>
 
 #include "AiFactory.h"
+#include "AiObjectContext.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "GameGraveyard.h"
 #include "MySQLThreading.h"
 #include "ObjectMgr.h"
+#include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotFactory.h"
 #include "PveReadinessRuntime.h"
 #include "RaceMgr.h"
+#include "ScriptDefines/DatabaseScript.h"
+#include "ScriptMgr.h"
 #include "SpellMgr.h"
+#include "Strategy.h"
 
 // Parse native/module declarations before the core fixture imports testing::Action and testing::Optional.
 #include "PlayerbotOwnedFixture.h"
@@ -57,6 +62,8 @@ public:
         ASSERT_EQ(sMapStore.GetNumRows(), 0u);
         LoadDBCStores("/pve-client-data/");
         TestMap::EnsureDBC();
+        // The core map fixture initializes map/unit/player registries, but not database hooks.
+        ScriptRegistry<DatabaseScript>::InitEnabledHooksIfNeeded(DATABASEHOOK_END);
         sSpellMgr->LoadSpellInfoStore();
         // Native corrections adjust these two original graveyards; follow the production load order.
         sGraveyard->LoadGraveyardFromDB();
@@ -95,6 +102,64 @@ protected:
         sObjectMgr->LoadPlayerInfo();
     }
 
+    void CheckTrainedClassAi(TestPlayer* player, unsigned cls, std::string const& name)
+    {
+        auto const* nativeClass = sChrClassesStore.LookupEntry(cls);
+        ASSERT_TRUE(nativeClass);
+        ASSERT_LT(nativeClass->powerType, MAX_POWERS);
+        // ForceInitValues bypasses these normal Player::Create steps. Apply only native
+        // default skills/spells and the existing module's trainer learning in this private fixture.
+        player->setPowerType(static_cast<Powers>(nativeClass->powerType));
+        player->LearnDefaultSkills();
+        player->LearnCustomSpells();
+        PlayerbotFactory factory(player, 80, ITEM_QUALITY_RARE, 200);
+        factory.InitClassSpells();
+        bool stable = false;
+        for (std::size_t attempt = 0; attempt < 16; ++attempt)
+        {
+            auto previous = player->GetSpellMap().size();
+            factory.InitAvailableSpells();
+            if (player->GetSpellMap().size() == previous)
+            {
+                stable = true;
+                break;
+            }
+        }
+        ASSERT_TRUE(stable);
+        std::map<unsigned, std::vector<std::uint32_t>> const kits{
+            {CLASS_WARRIOR, {78, 100, 355, 871, 1680}},     {CLASS_PALADIN, {498, 635, 1022, 19750, 62124}},
+            {CLASS_HUNTER, {75, 883, 982, 3044, 34477}},    {CLASS_ROGUE, {1752, 1766, 5277, 31224, 57934}},
+            {CLASS_PRIEST, {17, 527, 2060, 2061, 6346}},    {CLASS_DEATH_KNIGHT, {45477, 47528, 49576, 49998, 56222}},
+            {CLASS_SHAMAN, {331, 1064, 8004, 8012, 57994}}, {CLASS_MAGE, {116, 133, 475, 2139, 45438}},
+            {CLASS_WARLOCK, {686, 688, 5697, 6201, 29858}}, {CLASS_DRUID, {768, 5185, 9634, 20484, 29166}}};
+        auto roots = kits.at(cls);
+        std::sort(roots.begin(), roots.end());
+        player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        AiObjectContext::BuildAllSharedContexts();
+        auto ai = std::make_unique<PlayerbotAI>(player);
+        PveReadinessTicket ticket{CapturePveActor(player, ai.get()), {574, 1, roots, {}}, 1, 1, MonotonicNow()};
+        auto facts = CapturePveReadiness(*player, ai.get(), ticket);
+        for (auto root : roots)
+        {
+            auto found =
+                std::find_if(facts.Spells.begin(), facts.Spells.end(), [root](auto const& spell)
+                             { return spell.Family == AbilityFamily::Unknown && spell.RequestedSpell == root; });
+            ASSERT_NE(found, facts.Spells.end());
+            EXPECT_EQ(found->Knowledge, Readiness::Ready) << "root=" << root;
+            EXPECT_NE(found->LearnedSpell, 0u) << "root=" << root;
+        }
+        bool tank = (cls == CLASS_WARRIOR || cls == CLASS_PALADIN) && name.starts_with("prot");
+        tank = tank || (cls == CLASS_DRUID && name.starts_with("bear")) ||
+               (cls == CLASS_DEATH_KNIGHT && name.find("blood") != std::string::npos);
+        bool healer = (cls == CLASS_PALADIN && name.starts_with("holy")) ||
+                      (cls == CLASS_PRIEST && !name.starts_with("shadow")) ||
+                      ((cls == CLASS_SHAMAN || cls == CLASS_DRUID) && name.starts_with("resto"));
+        EXPECT_EQ(ai->ContainsStrategy(STRATEGY_TYPE_TANK, BOT_STATE_COMBAT), tank);
+        EXPECT_EQ(ai->ContainsStrategy(STRATEGY_TYPE_HEAL, BOT_STATE_COMBAT), healer);
+        if (!tank && !healer)
+            EXPECT_TRUE(ai->ContainsStrategy(STRATEGY_TYPE_DPS, BOT_STATE_COMBAT));
+    }
+
     static inline bool _ready = false;
     static inline bool _worldOpen = false;
     static inline bool _charactersOpen = false;
@@ -105,6 +170,15 @@ TEST_F(PveNativeClassGameplayTest, NativeConfiguredPveTalentsUseActualLevel80Poi
 {
     std::ifstream input("/pve-class-builds.tsv");
     ASSERT_TRUE(input);
+    bool const training = std::getenv("PLAYERBOTS_NATIVE_CLASS_TRAINING") != nullptr;
+    if (training)
+    {
+        sObjectMgr->LoadCreatureModelInfo();
+        sObjectMgr->LoadCreatureClassLevelStats();
+        sObjectMgr->LoadCreatureTemplates();
+        sObjectMgr->LoadTrainers();
+        sObjectMgr->LoadCreatureDefaultTrainers();
+    }
     std::array<std::uint8_t, MAX_CLASSES> races{};
     for (auto cls :
          {CLASS_WARRIOR, CLASS_PALADIN, CLASS_ROGUE, CLASS_PRIEST, CLASS_DEATH_KNIGHT, CLASS_MAGE, CLASS_WARLOCK})
@@ -191,6 +265,8 @@ TEST_F(PveNativeClassGameplayTest, NativeConfiguredPveTalentsUseActualLevel80Poi
         EXPECT_EQ(observed.ActiveTalentPoints, 71u);
         EXPECT_EQ(observed.TalentData, Readiness::Ready);
         EXPECT_EQ(observed.Combat.Data, Readiness::Ready);
+        if (training)
+            ASSERT_NO_FATAL_FAILURE(CheckTrainedClassAi(player, cls, name));
     }
     EXPECT_GE(builds, 30u);
 }
