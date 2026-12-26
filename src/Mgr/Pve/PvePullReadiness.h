@@ -170,21 +170,21 @@ inline PveMemberReadinessReport EvaluatePveMember(std::optional<PveReadinessSnap
     auto healthMinimum = policy.AssignedRole == Role::Tank || policy.AssignedRole == Role::Healer ? 90u : 80u;
     healthMinimum = std::max(healthMinimum, static_cast<unsigned>(policy.MinimumHealthPercent));
     if (!snapshot.MaximumHealth)
-        add(PveReadinessReason::LowHealth, Readiness::Unknown);
+        add(PveReadinessReason::LowHealth, Readiness::Unknown, healthMinimum);
     else if (snapshot.Health > snapshot.MaximumHealth ||
              static_cast<std::uint64_t>(snapshot.Health) * 100 <
                  static_cast<std::uint64_t>(snapshot.MaximumHealth) * healthMinimum)
-        add(PveReadinessReason::LowHealth, Readiness::NotReady);
+        add(PveReadinessReason::LowHealth, Readiness::NotReady, healthMinimum);
     auto manaMinimum = policy.AssignedRole == Role::Healer ? 70u : policy.ManaDamage ? 40u : 0u;
     manaMinimum = std::max(manaMinimum, static_cast<unsigned>(policy.MinimumManaPercent));
     if (manaMinimum)
     {
         if (!snapshot.MaximumMana)
-            add(PveReadinessReason::LowMana, Readiness::Unknown);
+            add(PveReadinessReason::LowMana, Readiness::Unknown, manaMinimum);
         else if (snapshot.Mana > snapshot.MaximumMana ||
                  static_cast<std::uint64_t>(snapshot.Mana) * 100 <
                      static_cast<std::uint64_t>(snapshot.MaximumMana) * manaMinimum)
-            add(PveReadinessReason::LowMana, Readiness::NotReady);
+            add(PveReadinessReason::LowMana, Readiness::NotReady, manaMinimum);
     }
     for (auto slot : policy.RequiredEquipment)
     {

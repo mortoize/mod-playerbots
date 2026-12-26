@@ -5,12 +5,41 @@
  */
 
 #include "UseFoodStrategy.h"
+
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
+#include "PveRunMapRuntime.h"
+
+namespace
+{
+class PveRunRestTrigger final : public Trigger
+{
+public:
+    PveRunRestTrigger(PlayerbotAI* ai, PlayerbotPve::PveRestResource resource)
+        : Trigger(ai, resource == PlayerbotPve::PveRestResource::Health ? "pve run food" : "pve run drink"),
+          _resource(resource)
+    {
+    }
+    bool IsActive() override { return PlayerbotPve::NeedsPveRunRest(*botAI, _resource); }
+
+private:
+    PlayerbotPve::PveRestResource _resource;
+};
+}  // namespace
 
 void UseFoodStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     Strategy::InitTriggers(triggers);
+    if (!_pveFood)
+        _pveFood = std::make_unique<PveRunRestTrigger>(botAI, PlayerbotPve::PveRestResource::Health);
+    if (!_pveDrink)
+        _pveDrink = std::make_unique<PveRunRestTrigger>(botAI, PlayerbotPve::PveRestResource::Mana);
+    auto* food = new TriggerNode("pve run food", {NextAction("eat", 4.1f)});
+    food->setTrigger(_pveFood.get());
+    triggers.push_back(food);
+    auto* drink = new TriggerNode("pve run drink", {NextAction("drink", 4.2f)});
+    drink->setTrigger(_pveDrink.get());
+    triggers.push_back(drink);
     if (botAI->HasCheat(BotCheatMask::food))
     {
         triggers.push_back(new TriggerNode("medium health", { NextAction("eat", 4.1f) }));

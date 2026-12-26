@@ -23,6 +23,7 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotMgr.h"
+#include "PveRunMapRuntime.h"
 #include "Spell.h"
 #include "SpellHistory.h"
 #include "SpellInfo.h"
@@ -138,6 +139,8 @@ void GroupSupportMgr::UpdateMap(Map* map)
     if (now < state->NextUpdate)
         return;
     state->NextUpdate = now + GroupUpdateInterval;
+    if (sPlayerbotAIConfig.GroupSupportEnabled)
+        UpdatePveRunMapReadiness(map, now);
     if (sPlayerbotAIConfig.GroupSupportEnabled)
         RefreshEncounterCasts(*map, state->EnemyCasts, now);
     else

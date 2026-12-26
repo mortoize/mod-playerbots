@@ -3,6 +3,30 @@
   "entries": [
     {
       "repository": "mortoize/mod-playerbots",
+      "commit": "1b61718d78b8d5f35e87f45a97625c115959394f",
+      "paths": [
+        "src/Mgr/Pve/PvePullReadiness.h",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/GroupSupportMgr.cpp",
+        "src/Ai/Base/Actions/FoodActions.cpp",
+        "src/Ai/Base/Actions/UseItemAction.cpp",
+        "src/Ai/Base/Strategy/UseFoodStrategy.cpp"
+      ],
+      "kind": "Native staged map readiness and real-consumable preparation",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRunMapRuntime.h",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Ai/Base/Actions/FoodActions.cpp",
+        "src/Ai/Base/Strategy/UseFoodStrategy.cpp"
+      ],
+      "behavior": "Native map-owned readiness captures all five actual owned actors, current health/mana/equipment/talents/roles and pairwise phase/distance/LOS cohesion. Short-lived reports survive only source-stable world refreshes. Existing food strategy gains exact staged resource thresholds and uses real consumables during automatic owned runs; configured genuine manual behavior is preserved.",
+      "reuse": "Original module implementation reuses the native snapshot producer, central typed food/item pipeline and existing map owner callback. Native geometry uses paired core Map::GetPlayers and WorldObject::IsWithinDistInMap/IsWithinLOSInMap at core0f6350f552cd8d99d011cc7df4dc2b5d05556c29. No retained native pointers, new module, addon or core edit.",
+      "validation_limits": "All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. These map frames currently support the owned five-player RDF cohort, not raid10/25. Full role-specific gear/talent checks, profile safe-muster/gate/performance/CD checks, route and action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. No pull/clear authority is inferred from readiness facts. Positive native real-item consumption and resource gain remain separate proof work. Core archives remain uninstrumented; no sanitizer suppressions."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
       "commit": "0034c8020246c26e53c419f443a26eaac3800e78",
       "paths": [
         "src/Mgr/Pve/PveReadinessStore.h",

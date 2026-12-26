@@ -7,6 +7,8 @@
 #ifndef PLAYERBOTS_USEFOODSTRATEGY_H
 #define PLAYERBOTS_USEFOODSTRATEGY_H
 
+#include <memory>
+
 #include "Strategy.h"
 
 class PlayerbotAI;
@@ -18,6 +20,11 @@ public:
 
     void InitTriggers(std::vector<TriggerNode*>& triggers) override;
     std::string const getName() override { return "food"; }
+
+private:
+    // TriggerNode borrows triggers; this strategy owns these two stable instances across Engine resets.
+    std::unique_ptr<Trigger> _pveFood;
+    std::unique_ptr<Trigger> _pveDrink;
 };
 
 #endif

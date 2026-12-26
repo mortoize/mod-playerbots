@@ -83,9 +83,26 @@ bool PveRunMapStore::Publish(PveStagedRunFrame frame, Milliseconds now)
     if (std::any_of(_frames.begin(), _frames.end(), [&](auto const& value)
                     { return value.first != frame.Control.Run && value.second.Group == frame.Group; }))
         return false;
+    bool sameSources = old != _frames.end();
+    if (sameSources)
+        for (auto const& member : frame.Members)
+        {
+            auto prior = std::find_if(old->second.Members.begin(), old->second.Members.end(), [&](auto const& value)
+                                      { return value.Actor.Ticket.Actor == member.Actor.Ticket.Actor; });
+            sameSources = sameSources && prior != old->second.Members.end() &&
+                          prior->Actor.Authority == member.Actor.Authority &&
+                          prior->Actor.AiSpatialEpoch == member.Actor.AiSpatialEpoch &&
+                          prior->Actor.Ticket.Generation == member.Actor.Ticket.Generation &&
+                          prior->Actor.Ticket.Query == member.Actor.Ticket.Query;
+        }
     frame.Publication = ++_publication;
     auto run = frame.Control.Run;
     _frames.insert_or_assign(run, std::move(frame));
+    // A world refresh normally follows this map's update. Retain its short-lived report only
+    // while all original native observation sources remain identical; otherwise AI would never
+    // see a report between the map callback and the next world publication.
+    if (!sameSources)
+        _readiness.erase(run);
     return true;
 }
 
@@ -101,12 +118,71 @@ std::optional<PveStagedRunFrame> PveRunMapStore::Read(std::uint64_t group, std::
     return std::nullopt;
 }
 
+std::vector<PveStagedRunFrame> PveRunMapStore::ReadMap(std::uint32_t map, std::uint32_t instance,
+                                                       Milliseconds now) const
+{
+    std::vector<PveStagedRunFrame> result;
+    if (!map || !instance)
+        return result;
+    std::shared_lock lock(_mutex);
+    for (auto const& [run, frame] : _frames)
+        if (frame.ProfileId == map && frame.Instance == instance && frame.IsCurrent(now))
+            result.push_back(frame);
+    return result;
+}
+
+bool PveRunMapStore::PublishReadiness(PveRunMapReadiness report, Milliseconds now)
+{
+    if (!report.Control.IsValid() || !report.Publication || !report.SampledAt || report.SampledAt > now ||
+        now - report.SampledAt > 500 || report.Members.size() != 5)
+        return false;
+    std::unique_lock lock(_mutex);
+    auto found = _frames.find(report.Control.Run);
+    if (found == _frames.end() || found->second.Control != report.Control ||
+        found->second.Publication != report.Publication || !found->second.IsCurrent(now) ||
+        report.SampledAt < found->second.PublishedAt)
+        return false;
+    std::set<std::uint64_t> actors;
+    Readiness combined = Readiness::Ready;
+    for (auto const& member : report.Members)
+    {
+        auto expected = std::find_if(found->second.Members.begin(), found->second.Members.end(),
+                                     [&](auto const& value) { return value.Actor.Ticket.Actor == member.Actor; });
+        if (expected == found->second.Members.end() || expected->Role != member.AssignedRole ||
+            !actors.insert(member.Actor.Guid).second || member.Report.Issues.size() > 256)
+            return false;
+        if (member.Report.State == Readiness::NotReady ||
+            (combined == Readiness::Ready && member.Report.State != Readiness::Ready))
+            combined = member.Report.State;
+    }
+    if (combined != report.State)
+        return false;
+    auto previous = _readiness.find(report.Control.Run);
+    if (previous != _readiness.end() && previous->second.SampledAt > report.SampledAt)
+        return false;
+    auto run = report.Control.Run;
+    _readiness.insert_or_assign(run, std::move(report));
+    return true;
+}
+
+std::optional<PveRunMapReadiness> PveRunMapStore::ReadReadiness(PveControlFence const& owner, Milliseconds now) const
+{
+    std::shared_lock lock(_mutex);
+    auto frame = _frames.find(owner.Run);
+    auto report = _readiness.find(owner.Run);
+    if (!owner.IsValid() || frame == _frames.end() || frame->second.Control != owner || !frame->second.IsCurrent(now) ||
+        report == _readiness.end() || now < report->second.SampledAt || now - report->second.SampledAt > 500)
+        return std::nullopt;
+    return report->second;
+}
+
 bool PveRunMapStore::Remove(PveControlFence const& owner)
 {
     std::unique_lock lock(_mutex);
     auto found = _frames.find(owner.Run);
     if (!owner.IsValid() || found == _frames.end() || found->second.Control != owner)
         return false;
+    _readiness.erase(owner.Run);
     _frames.erase(found);
     return true;
 }
@@ -115,6 +191,7 @@ void PveRunMapStore::Prune(Milliseconds now)
 {
     std::unique_lock lock(_mutex);
     std::erase_if(_frames, [&](auto const& value) { return !value.second.IsCurrent(now); });
+    std::erase_if(_readiness, [&](auto const& value) { return !_frames.contains(value.first); });
 }
 
 std::size_t PveRunMapStore::Size() const

@@ -1,0 +1,182 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include "PveRunMapRuntime.h"
+
+#include <cmath>
+#include <limits>
+
+#include "Group.h"
+#include "Map.h"
+#include "Player.h"
+#include "PlayerbotAI.h"
+#include "PlayerbotAccess.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
+#include "PveActorClaims.h"
+#include "PveReadinessRuntime.h"
+#include "Strategy.h"
+#include "SupportExecutionPolicy.h"
+#include "WorldSession.h"
+
+namespace PlayerbotPve
+{
+std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedRunFrame const& frame, Milliseconds now)
+{
+    now = std::max(now, MonotonicNow());
+    if (!frame.Publication || !frame.IsCurrent(now) || map.GetId() != frame.ProfileId ||
+        map.GetInstanceId() != frame.Instance || map.GetDifficulty() != frame.Difficulty)
+        return std::nullopt;
+    std::array<Player*, 5> players{};
+    for (auto const& reference : map.GetPlayers())
+    {
+        auto* player = reference.GetSource();
+        if (!player)
+            continue;
+        for (std::size_t index = 0; index < frame.Members.size(); ++index)
+            if (player->GetGUID().GetRawValue() == frame.Members[index].Actor.Ticket.Actor.Guid)
+                players[index] = player;
+    }
+    PveRunMapReadiness result;
+    result.Control = frame.Control;
+    result.Publication = frame.Publication;
+    result.State = result.Cohesion = Readiness::Ready;
+    std::uint32_t commonPhase = std::numeric_limits<std::uint32_t>::max();
+    std::vector<PveReadinessSnapshot> snapshots;
+    for (std::size_t index = 0; index < players.size(); ++index)
+    {
+        auto* player = players[index];
+        auto const& expected = frame.Members[index].Actor;
+        auto* session = player ? player->GetSession() : nullptr;
+        auto* ai = player ? sPlayerbotsMgr.GetLifecycleAI(player) : nullptr;
+        if (!player || !session || !ai || player->GetMap() != &map || !player->IsInWorld() ||
+            player->IsDuringRemoveFromWorld() || player->IsBeingTeleported() || session->IsLoggingOut() ||
+            session->GetSessionOrigin() != SessionOrigin::Headless || ai->GetMaster() ||
+            CapturePveActor(player, ai) != expected.Ticket.Actor || !player->GetGroup() ||
+            player->GetGroup()->GetGUID().GetRawValue() != frame.Group ||
+            !SharedPveActorClaims()->Owns(frame.Control, expected.Ticket.Actor.Guid) ||
+            PlayerbotAdmin::IsBlocked(player->GetGUID()) || PlayerbotAdmin::IsHeld(player->GetGUID()) ||
+            PlayerbotAdmin::IsSaving(player->GetGUID()) || !PlayerbotAccess::CanUse(player))
+            return std::nullopt;
+        SupportExecutionPolicy::Refresh(*ai);
+        auto& state = ai->GetSupportState();
+        if (state.ControlEpoch() != expected.AiControlEpoch || state.SpatialEpoch() != expected.AiSpatialEpoch ||
+            state.CaptureControlAuthority() != expected.ControlAuthority ||
+            state.CapturePveAuthority() != expected.Authority)
+            return std::nullopt;
+        auto ticket = expected.Ticket;
+        ticket.SampledAt = MonotonicNow();
+        snapshots.push_back(CapturePveReadiness(*player, ai, std::move(ticket)));
+        commonPhase &= player->GetPhaseMask();
+    }
+    if (!commonPhase)
+        result.Cohesion = Readiness::NotReady;
+    // Pairwise native distance/LOS and vertical separation, not a guessed safe route anchor.
+    for (std::size_t left = 0; left < players.size(); ++left)
+        for (std::size_t right = left + 1; right < players.size(); ++right)
+            if (!players[left]->IsWithinDistInMap(players[right], 30.0f) ||
+                std::abs(players[left]->GetPositionZ() - players[right]->GetPositionZ()) > 5.0f ||
+                !players[left]->IsWithinLOSInMap(players[right]))
+                result.Cohesion = Readiness::NotReady;
+    now = std::max(now, MonotonicNow());
+    if (!frame.IsCurrent(now))
+        return std::nullopt;
+    for (std::size_t index = 0; index < snapshots.size(); ++index)
+    {
+        auto const& snapshot = snapshots[index];
+        PveMemberPullPolicy policy;
+        policy.Actor = snapshot.Ticket.Actor;
+        policy.SnapshotGeneration = snapshot.Ticket.Generation;
+        policy.ProfileId = policy.MapId = frame.ProfileId;
+        policy.ProfileVersion = frame.ProfileVersion;
+        policy.GroupGuid = frame.Group;
+        policy.InstanceId = frame.Instance;
+        policy.Difficulty = frame.Difficulty;
+        policy.PhaseMask = commonPhase ? commonPhase : frame.Members[index].Actor.PhaseMask;
+        policy.AssignedRole = frame.Members[index].Role;
+        policy.ManaDamage =
+            policy.AssignedRole == Role::Damage &&
+            (snapshot.Class == CLASS_PALADIN || snapshot.Class == CLASS_HUNTER || snapshot.Class == CLASS_PRIEST ||
+             snapshot.Class == CLASS_SHAMAN || snapshot.Class == CLASS_MAGE || snapshot.Class == CLASS_WARLOCK ||
+             snapshot.Class == CLASS_DRUID);
+        policy.RequiredEquipment = {0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+        PveNativeReadinessChecks checks;
+        // Arrival in the exact currently owned instance is observed. Other hard checks retain
+        // Unknown until their profile/gear/performance/schedule owner establishes them.
+        checks.Admission = Readiness::Ready;
+        auto actualRole =
+            SelectPveCombatRole(snapshot.AiRoleMask & STRATEGY_TYPE_TANK, snapshot.AiRoleMask & STRATEGY_TYPE_HEAL,
+                                snapshot.AiRoleMask & STRATEGY_TYPE_DPS);
+        checks.RoleConfiguration = actualRole == policy.AssignedRole ? Readiness::Ready : Readiness::NotReady;
+        if (result.Cohesion == Readiness::NotReady)
+            checks.SafeMuster = Readiness::NotReady;
+        auto report = EvaluatePveMember(snapshot, policy, checks, now);
+        if (report.State == Readiness::NotReady ||
+            (result.State == Readiness::Ready && report.State != Readiness::Ready))
+            result.State = report.State;
+        result.Members.push_back({snapshot.Ticket.Actor, policy.AssignedRole, std::move(report)});
+    }
+    result.SampledAt = now;
+    return result;
+}
+
+bool NeedsPveRunRest(PlayerbotAI& ai, PveRestResource resource)
+{
+    auto* player = ai.GetBot();
+    if (!player || !player->GetSession() || !player->IsInWorld() || player->IsBeingTeleported() ||
+        player->IsDuringRemoveFromWorld() || player->GetSession()->IsLoggingOut() || !player->GetGroup() ||
+        !player->IsAlive() || player->IsInCombat() || player->IsInFlight() || player->GetVehicle() ||
+        player->GetTransport() || player->GetCharmerGUID() || ai.GetMaster() || ai.GetSupportState().IsPaused() ||
+        PlayerbotAdmin::IsBlocked(player->GetGUID()) || PlayerbotAdmin::IsHeld(player->GetGUID()) ||
+        PlayerbotAdmin::IsSaving(player->GetGUID()) || !PlayerbotAccess::CanUse(player))
+        return false;
+    SupportExecutionPolicy::Refresh(ai);
+    auto now = MonotonicNow();
+    auto& store = PveRunMapStore::Instance();
+    auto frame =
+        store.Read(player->GetGroup()->GetGUID().GetRawValue(), player->GetMapId(), player->GetInstanceId(), now);
+    if (!frame)
+        return false;
+    auto actor = CapturePveActor(player, &ai);
+    auto expected = std::find_if(frame->Members.begin(), frame->Members.end(),
+                                 [&](auto const& member) { return member.Actor.Ticket.Actor == actor; });
+    auto& state = ai.GetSupportState();
+    if (expected == frame->Members.end() || state.ControlEpoch() != expected->Actor.AiControlEpoch ||
+        state.SpatialEpoch() != expected->Actor.AiSpatialEpoch ||
+        state.CaptureControlAuthority() != expected->Actor.ControlAuthority ||
+        state.CapturePveAuthority() != expected->Actor.Authority ||
+        !SharedPveActorClaims()->Owns(frame->Control, actor.Guid))
+        return false;
+    auto report = store.ReadReadiness(frame->Control, now);
+    if (!report || report->Cohesion != Readiness::Ready)
+        return false;
+    auto member = std::find_if(report->Members.begin(), report->Members.end(),
+                               [&](auto const& value) { return value.Actor == actor; });
+    if (member == report->Members.end())
+        return false;
+    auto reason = resource == PveRestResource::Health ? PveReadinessReason::LowHealth : PveReadinessReason::LowMana;
+    for (auto const& issue : member->Report.Issues)
+        if (issue.Reason == reason && issue.State == Readiness::NotReady && issue.Detail && issue.Detail <= 100)
+        {
+            auto maximum =
+                resource == PveRestResource::Health ? player->GetMaxHealth() : player->GetMaxPower(POWER_MANA);
+            auto current = resource == PveRestResource::Health ? player->GetHealth() : player->GetPower(POWER_MANA);
+            return maximum && current <= maximum &&
+                   std::uint64_t(current) * 100 < std::uint64_t(maximum) * issue.Detail;
+        }
+    return false;
+}
+
+void UpdatePveRunMapReadiness(Map* map, Milliseconds now)
+{
+    if (!map || !map->GetInstanceId())
+        return;
+    auto& store = PveRunMapStore::Instance();
+    for (auto const& frame : store.ReadMap(map->GetId(), map->GetInstanceId(), now))
+        if (auto report = ObservePveRunMapReadiness(*map, frame, now))
+            store.PublishReadiness(std::move(*report), MonotonicNow());
+}
+}  // namespace PlayerbotPve

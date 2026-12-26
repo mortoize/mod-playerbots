@@ -5,9 +5,13 @@
  */
 
 #include "FoodActions.h"
+
+#include <algorithm>
+
 #include "Event.h"
 #include "Playerbots.h"
-#include <algorithm>
+#include "PveRunActionGuard.h"
+#include "SupportExecutionPolicy.h"
 
 namespace
 {
@@ -20,6 +24,17 @@ constexpr uint32 BG_EY_NETHERSTORM_FLAG_SPELL = 34976;
 constexpr uint32 SPELL_GRACCUS_MINCE_MEAT_FRUITCAKE = 25990;
 constexpr uint32 RECOVERY_MAX_MS = 20 * IN_MILLISECONDS;
 constexpr uint32 REGEN_TICK_MS = 2 * IN_MILLISECONDS;
+
+bool FoodCheatAllowed(PlayerbotAI& ai)
+{
+    if (!ai.HasCheat(BotCheatMask::food))
+        return false;
+    if (!PlayerbotPve::IsPveRunWaiting(ai))
+        return true;
+    auto const& intent = ai.GetSupportState().Intent();
+    return intent && intent->Origin == PlayerbotPve::ExecutionOrigin::AuthorizedManual &&
+           PlayerbotPve::SupportExecutionPolicy::CheckScope(ai).Allowed;
+}
 
 bool IsFullMana(Player* bot)
 {
@@ -86,7 +101,7 @@ bool DrinkAction::Execute(Event event)
     if (IsDisallowedFoodState(bot))
         return false;
 
-    if (botAI->HasCheat(BotCheatMask::food))
+    if (FoodCheatAllowed(*botAI))
     {
         SetDuration(StartFoodCheatRecovery(bot));
         return true;
@@ -100,7 +115,7 @@ bool DrinkAction::isUseful()
     if (!bot->GetMaxPower(POWER_MANA)) // no mana pool to refill
         return false;
 
-    return !IsFullMana(bot) || (botAI->HasCheat(BotCheatMask::food) && !bot->IsFullHealth());
+    return !IsFullMana(bot) || (FoodCheatAllowed(*botAI) && !bot->IsFullHealth());
 }
 
 bool DrinkAction::isPossible()
@@ -114,7 +129,7 @@ bool DrinkAction::isPossible()
         return false;
     }
 
-    return botAI->HasCheat(BotCheatMask::food) || UseItemAction::isPossible();
+    return FoodCheatAllowed(*botAI) || UseItemAction::isPossible();
 }
 
 bool EatAction::Execute(Event event)
@@ -122,7 +137,7 @@ bool EatAction::Execute(Event event)
     if (IsDisallowedFoodState(bot))
         return false;
 
-    if (botAI->HasCheat(BotCheatMask::food))
+    if (FoodCheatAllowed(*botAI))
     {
         SetDuration(StartFoodCheatRecovery(bot));
         return true;
@@ -131,10 +146,7 @@ bool EatAction::Execute(Event event)
     return UseItemAction::Execute(event);
 }
 
-bool EatAction::isUseful()
-{
-    return !bot->IsFullHealth() || (botAI->HasCheat(BotCheatMask::food) && !IsFullMana(bot));
-}
+bool EatAction::isUseful() { return !bot->IsFullHealth() || (FoodCheatAllowed(*botAI) && !IsFullMana(bot)); }
 
 bool EatAction::isPossible()
 {
@@ -147,5 +159,5 @@ bool EatAction::isPossible()
         return false;
     }
 
-    return botAI->HasCheat(BotCheatMask::food) || UseItemAction::isPossible();
+    return FoodCheatAllowed(*botAI) || UseItemAction::isPossible();
 }

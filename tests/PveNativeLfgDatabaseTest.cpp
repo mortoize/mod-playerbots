@@ -43,6 +43,7 @@
 #include "PveRdfHandoff.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunControllerFixture.h"
+#include "PveRunMapRuntime.h"
 #include "PveRunMapStore.h"
 #include "PveRunStatements.h"
 #include "RBAC.h"
@@ -342,6 +343,12 @@ protected:
                                                                : CLASS_MAGE);
         player->SetFactionForRace(RACE_HUMAN);
         player->SetLevel(80);
+        if (role != lfg::PLAYER_ROLE_TANK)
+        {
+            // Explicit normal login resource input for this bare native actor fixture.
+            player->SetMaxPower(POWER_MANA, 1000);
+            player->SetPower(POWER_MANA, 1000);
+        }
         player->SetMaxHealth(1000);
         player->SetHealth(1000);
         // Same session-local permission input used by the pinned native LFGQueueJoinTest.
@@ -1200,6 +1207,54 @@ TEST_F(PveNativeLfgDatabaseTest, DurableControllerUsesRealCommitsAndNativeRdfUnt
         EXPECT_EQ(frame->DatabaseRevision, 45u);
         EXPECT_EQ(frame->Members.size(), 5u);
         EXPECT_GT(frame->LeaseDeadline, MonotonicNow());
+        auto* map = _players.front()->GetMap();
+        auto readiness = ObservePveRunMapReadiness(*map, *frame, MonotonicNow());
+        ASSERT_TRUE(readiness);
+        EXPECT_EQ(readiness->Members.size(), 5u);
+        EXPECT_EQ(readiness->Cohesion, Readiness::Ready);
+        EXPECT_NE(readiness->State, Readiness::Ready);  // Bare fixture equipment/talents are not full readiness.
+        auto& store = PveRunMapStore::Instance();
+        ASSERT_TRUE(store.PublishReadiness(*readiness, MonotonicNow()));
+        ASSERT_TRUE(store.ReadReadiness(frame->Control, MonotonicNow()));
+        auto* tank = _players.front();
+        auto health = tank->GetHealth();
+        tank->SetHealth(1);
+        auto injured = ObservePveRunMapReadiness(*map, *frame, MonotonicNow());
+        ASSERT_TRUE(injured);
+        auto member = std::find_if(injured->Members.begin(), injured->Members.end(), [&](auto const& value)
+                                   { return value.Actor.Guid == tank->GetGUID().GetRawValue(); });
+        ASSERT_NE(member, injured->Members.end());
+        EXPECT_TRUE(std::any_of(member->Report.Issues.begin(), member->Report.Issues.end(),
+                                [](auto const& issue) { return issue.Reason == PveReadinessReason::LowHealth; }));
+        EXPECT_EQ(injured->State, Readiness::NotReady);
+        ASSERT_TRUE(store.PublishReadiness(*injured, MonotonicNow()));
+        EXPECT_TRUE(NeedsPveRunRest(*_ais.front(), PveRestResource::Health));
+        ASSERT_TRUE(controller.Update(MonotonicNow()));
+        frame = store.Read(progress->Run.GroupGuid, progress->Run.Map, progress->Run.Instance, MonotonicNow());
+        ASSERT_TRUE(frame);
+        EXPECT_GT(frame->Publication, injured->Publication);
+        ASSERT_TRUE(store.ReadReadiness(frame->Control, MonotonicNow()));
+        EXPECT_TRUE(NeedsPveRunRest(*_ais.front(), PveRestResource::Health));
+        tank->SetHealth(health);
+        EXPECT_FALSE(NeedsPveRunRest(*_ais.front(), PveRestResource::Health));
+        auto* healer = _players[1];
+        auto mana = healer->GetPower(POWER_MANA);
+        healer->SetPower(POWER_MANA, 500);  // Above ordinary low mana, below the agreed70% healer readiness.
+        auto depleted = ObservePveRunMapReadiness(*map, *frame, MonotonicNow());
+        ASSERT_TRUE(depleted);
+        ASSERT_TRUE(store.PublishReadiness(*depleted, MonotonicNow()));
+        EXPECT_TRUE(NeedsPveRunRest(*_ais[1], PveRestResource::Mana));
+        healer->SetPower(POWER_MANA, mana);
+        EXPECT_FALSE(NeedsPveRunRest(*_ais[1], PveRestResource::Mana));
+        auto foreign = *frame;
+        ++foreign.Instance;
+        EXPECT_FALSE(ObservePveRunMapReadiness(*map, foreign, MonotonicNow()));
+        foreign = *frame;
+        ++foreign.Members[0].Actor.Ticket.Actor.SessionEpoch;
+        EXPECT_FALSE(ObservePveRunMapReadiness(*map, foreign, MonotonicNow()));
+        foreign = *frame;
+        foreign.Members[0].Actor.ControlAuthority = std::make_shared<std::atomic<bool>>(true);
+        EXPECT_FALSE(ObservePveRunMapReadiness(*map, foreign, MonotonicNow()));
         EXPECT_EQ(native.NativeCalls, 17u);
         EXPECT_EQ(progress->ConfirmedOperations, 21u);
         auto events = pool.Query(

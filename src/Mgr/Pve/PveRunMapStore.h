@@ -10,7 +10,7 @@
 #include <map>
 #include <shared_mutex>
 
-#include "PveReadinessStore.h"
+#include "PvePullReadiness.h"
 #include "PveRunModel.h"
 
 namespace PlayerbotPve
@@ -42,6 +42,24 @@ struct PveStagedRunFrame
     bool IsCurrent(Milliseconds now) const;
 };
 
+struct PveRunMemberReadiness
+{
+    PveActorIdentity Actor;
+    Role AssignedRole = Role::Unknown;
+    PveMemberReadinessReport Report;
+};
+
+struct PveRunMapReadiness
+{
+    PveControlFence Control;
+    std::uint64_t Publication = 0;
+    Milliseconds SampledAt = 0;
+    Readiness State = Readiness::Unknown;
+    // Physical party cohesion is distinct from a profile's safe muster/route/hazard predicate.
+    Readiness Cohesion = Readiness::Unknown;
+    std::vector<PveRunMemberReadiness> Members;
+};
+
 // World publishes committed-stage values after native reconciliation; map readers copy only values
 // and atomic witnesses. Never retain a Group/Player/Map pointer in this store. An entry does not
 // authorize an action; the map planner must separately establish its current native prerequisites.
@@ -54,6 +72,9 @@ public:
     bool Publish(PveStagedRunFrame frame, Milliseconds now);
     std::optional<PveStagedRunFrame> Read(std::uint64_t group, std::uint32_t map, std::uint32_t instance,
                                           Milliseconds now) const;
+    std::vector<PveStagedRunFrame> ReadMap(std::uint32_t map, std::uint32_t instance, Milliseconds now) const;
+    bool PublishReadiness(PveRunMapReadiness report, Milliseconds now);
+    std::optional<PveRunMapReadiness> ReadReadiness(PveControlFence const& owner, Milliseconds now) const;
     bool Remove(PveControlFence const& owner);
     void Prune(Milliseconds now);
     std::size_t Size() const;
@@ -61,6 +82,7 @@ public:
 private:
     mutable std::shared_mutex _mutex;
     std::map<PveId, PveStagedRunFrame> _frames;
+    std::map<PveId, PveRunMapReadiness> _readiness;
     std::uint64_t _publication = 0;
 };
 std::shared_ptr<PveRunMapStore> const& SharedPveRunMapStore();

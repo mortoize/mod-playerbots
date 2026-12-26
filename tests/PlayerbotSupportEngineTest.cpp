@@ -21,6 +21,7 @@
 #include "SpellInfoTestHelper.h"
 #include "SpellMgr.h"
 #include "SupportExecutionPolicy.h"
+#include "UseFoodStrategy.h"
 
 // The core fixture imports testing::Action; include it after module type declarations.
 #include "PlayerbotOwnedFixture.h"
@@ -667,4 +668,60 @@ TEST_F(PlayerbotSupportEngineTest, SpatialContextChangesKeepWaitingWhileNewHuman
     EXPECT_FALSE(IsPveRunWaiting(*_ai));
     EXPECT_TRUE(SharedPveActorClaims()->Owns(_waitingOwner, _bot->GetGUID().GetRawValue()));
     EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe"), ACTION_RESULT_OK);
+}
+
+TEST_F(PlayerbotSupportEngineTest, AnOwnedAutomaticRunCannotSubstituteTheFoodCheatForMissingRealConsumables)
+{
+    ASSERT_NO_FATAL_FAILURE(HoldForOwnedRun());
+    _ai->SetCheat(BotCheatMask::food);
+    ASSERT_TRUE(_ai->HasCheat(BotCheatMask::food));
+    _bot->SetMaxHealth(100);
+    _bot->SetHealth(85);
+    _bot->SetMaxPower(POWER_MANA, 100);
+    _bot->SetPower(POWER_MANA, 50);
+    EatAction eat(_ai.get());
+    DrinkAction drink(_ai.get());
+    EXPECT_FALSE(eat.isPossible());
+    EXPECT_FALSE(drink.isPossible());
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("eat"), ACTION_RESULT_IMPOSSIBLE);
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("drink"), ACTION_RESULT_IMPOSSIBLE);
+    EXPECT_EQ(_bot->GetHealth(), 85u);
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 50u);
+    EXPECT_FALSE(_bot->HasAura(25990));
+    auto manual = SelfAuthorization();
+    ASSERT_TRUE(manual);
+    {
+        SupportExecutionScope scope(_ai->GetSupportState(), manual);
+        EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*_ai, eat));
+        EXPECT_TRUE(eat.isPossible());  // Explicit authorized manual behavior keeps the configured cheat policy.
+    }
+    EXPECT_FALSE(eat.isPossible());
+    SharedPveActorClaims()->Release(_waitingOwner);
+    EXPECT_TRUE(eat.isPossible());  // Ordinary activity retains its preexisting server configuration.
+}
+
+TEST_F(PlayerbotSupportEngineTest, StagedRestTriggersHaveStableOwnedLifetimeAcrossEngineStrategyReinitialization)
+{
+    ASSERT_NO_FATAL_FAILURE(HoldForOwnedRun());
+    UseFoodStrategy strategy(_ai.get());
+    std::vector<TriggerNode*> first, second;
+    strategy.InitTriggers(first);
+    strategy.InitTriggers(second);
+    for (auto const* name : {"pve run food", "pve run drink"})
+    {
+        auto find = [&](auto const& nodes)
+        {
+            auto result = std::find_if(nodes.begin(), nodes.end(), [&](auto* node) { return node->getName() == name; });
+            return result == nodes.end() ? nullptr : (*result)->getTrigger();
+        };
+        auto* trigger = find(first);
+        EXPECT_NE(trigger, nullptr);
+        EXPECT_EQ(trigger, find(second));
+        if (trigger)
+            EXPECT_FALSE(trigger->IsActive());  // A control claim without a real staged frame is not rest demand.
+    }
+    for (auto* node : first)
+        delete node;
+    for (auto* node : second)
+        delete node;
 }

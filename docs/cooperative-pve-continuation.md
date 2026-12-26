@@ -12,21 +12,28 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
-The current source passes505 paired native cases,133 focused ASan/UBSan/LeakSanitizer cases
-(nine module/test units plus cleanup),16 actual native RDF cases and their23-unit sanitizer run,
-and59 repository cases (eight units). All five full1663CPP manifests and93SQL hashes match.
+The current source passes509 paired native cases,137 focused ASan/UBSan/LeakSanitizer cases
+(thirteen module/test units plus cleanup),16 actual native RDF cases and their27-unit sanitizer run,
+and59 repository cases (eight units). All five full1665CPP manifests and93SQL hashes match.
 Core archives remain uninstrumented; no selected skips or sanitizer suppressions are used.
 
-After the native arrival is durably acknowledged, the controller publishes a factual staged frame.
-It contains exact run/policy/group/control witnesses, selected-profile snapshots and the conservative
-acknowledged lease deadline. The store is bounded to64entries and1500ms; replacement cannot retarget
-an existing owner or logical actor source. Revocation, expiry, quarantine, drop and stop invalidate it.
-Shared lifetime ownership also makes controller teardown safe during static destruction. The actual
-native/private-DB RDF case verifies the frame after revision45, with all five actors in one instance.
-This handoff grants no movement/spell/pull/readiness/clear permission. Native map-owned readiness,
-muster and specific action directives are the next implementation work.
+The owning map now resolves only its five actual controlled actors and captures current native
+health/mana/equipment/talents/combat roles. Exact actor/control/spatial witnesses and the current
+run/group/lease are required; pointers remain local. Pairwise phase/distance/vertical/LOS cohesion
+is distinct from a profile's safe muster. Unknown gate/gear/performance/schedule checks stay Unknown.
+Reports live500ms, cannot write into a replacement publication, and survive a world refresh only
+with identical original observation sources. Source changes, revocation and expiry invalidate them.
 
-All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. Native map-owned readiness/muster/action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class/gear handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. No clear or action authority is inferred from this factual handoff. Core archives remain uninstrumented; no sanitizer suppressions.
+The existing food strategy has two owned stable triggers for actual staged resource deficits,
+including the agreed90%tank/healer health and70%healer mana threshold. Current native resources
+are checked again. Automatic owned runs use real inventory consumables through the ordinary native
+item/cast pipeline; the configured food cheat is retained for genuine authorized manual input and
+ordinary activity. Actual Engine tests reject missing items rather than inventing regen. The native
+RDF case verifies health/mana demand and a source-stable world/map refresh after durable Staging.
+This does not prove a boss clear or complete pull readiness. Positive native item consumption and
+resource gain are the next focused verification, followed by muster/routes/action directives.
+
+All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. These map frames currently support the owned five-player RDF cohort, not raid10/25. Full role-specific gear/talent checks, profile safe-muster/gate/performance/CD checks, route and action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. No pull/clear authority is inferred from readiness facts. Positive native real-item consumption and resource gain remain separate proof work. Core archives remain uninstrumented; no sanitizer suppressions.
 No PR/base merge/release/deployment/live SQL.
 
 Native role replies now require their own exact beginning nonce and own revision, actor/session/AI,

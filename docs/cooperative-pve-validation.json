@@ -1,72 +1,72 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T13:21:30.858102+00:00",
+  "at": "2026-12-26T13:42:41.331442+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1663,
+  "cpp_files": 1665,
   "current_cpp_match_all_three_snapshots": false,
   "results": {
     "native": {
-      "source_snapshot": "source-engine-foundation-20261226T131353054311",
+      "source_snapshot": "source-engine-foundation-20261226T133621435750",
       "tests": {
-        "tests": 505,
+        "tests": 509,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "26.912s"
+        "time": "26.285s"
       },
-      "binary_sha256": "ef4663d663e7b6d5ea1ae1c19c070f0c868f051418a4f4e55a5f8498076baa22",
+      "binary_sha256": "35894d331daaf33d072aa86bb2671200c39736459ecd927c74205a3c124766af",
       "full_cpp_manifest_current": true
     },
     "waiting_sanitized": {
-      "source_snapshot": "source-native-run-waiting-sanitized-20261226T131630070044",
+      "source_snapshot": "source-native-run-waiting-sanitized-20261226T133812435363",
       "tests": {
-        "tests": 133,
+        "tests": 137,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "1.843s"
+        "time": "2.06s"
       },
-      "binary_sha256": "b217c5bf791391bbc47ca5c2a4fde71c49bfaffe638ae1870921e3e9b8e7336e",
+      "binary_sha256": "3b599b4e8b0648f7220215397eb406125fdfc4df177ec2bc35d7653a006cf992",
       "full_cpp_manifest_current": true
     },
     "native_rdf_arrival": {
-      "source_snapshot": "source-native-encounter-debug-20261226T131825474124",
+      "source_snapshot": "source-native-encounter-debug-20261226T133854152768",
       "tests": {
         "tests": 16,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "9.711s"
+        "time": "5.028s"
       },
-      "binary_sha256": "ef4663d663e7b6d5ea1ae1c19c070f0c868f051418a4f4e55a5f8498076baa22",
+      "binary_sha256": "35894d331daaf33d072aa86bb2671200c39736459ecd927c74205a3c124766af",
       "full_cpp_manifest_current": true
     },
     "native_rdf_arrival_sanitized": {
-      "source_snapshot": "source-native-lfg-database-sanitized-20261226T131842224798",
+      "source_snapshot": "source-native-lfg-database-sanitized-20261226T133856107425",
       "tests": {
         "tests": 16,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "3.515s"
+        "time": "4.243s"
       },
-      "binary_sha256": "f186cae03bae6258346e00af0c01c0bbea17597ac259e4d55f49b01076e79247",
+      "binary_sha256": "d1653b19b547866218e92d237ffbd597bee685824cb19ec676a57a2043769cb1",
       "full_cpp_manifest_current": true
     },
     "repository": {
-      "source_snapshot": "source-pve-repository-native-sanitized-20261226T131630370432",
+      "source_snapshot": "source-pve-repository-native-sanitized-20261226T133812873929",
       "tests": {
         "tests": 59,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "3.646s"
+        "time": "3.825s"
       },
-      "binary_sha256": "cc12a116a7a920a7d98b9e653a3b41b1f54d0a3bea121e990fb5ee9caea371e7",
+      "binary_sha256": "c67327219a4143652449fe6429c2b5e5fb1c8d1f4dca08b0edc71eb62006aec0",
       "full_cpp_manifest_current": true
     }
   },
@@ -137,7 +137,8 @@
     "Fresh autonomous RDF admission preserves all captured native progress before reservation or native effects, including a compatible save shared by all5; native normal-save causal test preserves exact save pointers, IDs and marker while native portal admission remains Ready.",
     "Owned RDF proposal replies, resolved destination/profile and fresh common-instance arrival now continue through the real asynchronous controller to durable Staging; native ownership is separate from readiness and newer native publications cannot backdate the ACK permit.",
     "Original controlled run claims restrict unassigned automatic Engine/raw-spell starts while preserving genuine manual control, native defense and preparation; new formation observes native idle movement instead of taking over existing movement. Engine test actor ownership is leak-free.",
-    "Committed native RDF arrival publishes a bounded value-only world-to-map staged frame, retaining exact run/policy/group/logical-control witnesses, fresh selected-profile actor snapshots and the conservative acknowledged lease deadline. It grants no gameplay action permission."
+    "Committed native RDF arrival publishes a bounded value-only world-to-map staged frame, retaining exact run/policy/group/logical-control witnesses, fresh selected-profile actor snapshots and the conservative acknowledged lease deadline. It grants no gameplay action permission.",
+    "Native map-owned readiness captures all five actual owned actors, current health/mana/equipment/talents/roles and pairwise phase/distance/LOS cohesion. Short-lived reports survive only source-stable world refreshes. Existing food strategy gains exact staged resource thresholds and uses real consumables during automatic owned runs; configured genuine manual behavior is preserved."
   ],
   "verified_activity_origin": "Actual world producer covers formal HumanClient/Unknown/Headless with the same socket construction flag; local place facts are fixture inputs. Native463/selected341/functional24 pass.",
   "functional_instrumented_module_test_units": 19,
@@ -699,5 +700,75 @@
       }
     },
     "limits": "All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. Native map-owned readiness/muster/action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class/gear handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. No clear or action authority is inferred from this factual handoff. Core archives remain uninstrumented; no sanitizer suppressions."
+  },
+  "current_cpp_match_all_five_native_map_results": true,
+  "native_map_readiness": {
+    "behavior": "Native map-owned readiness captures all five actual owned actors, current health/mana/equipment/talents/roles and pairwise phase/distance/LOS cohesion. Short-lived reports survive only source-stable world refreshes. Existing food strategy gains exact staged resource thresholds and uses real consumables during automatic owned runs; configured genuine manual behavior is preserved.",
+    "report_maximum_age_ms": 500,
+    "owner_callback": "GroupSupportMgr::UpdateMap on the owning map, existing250ms interval",
+    "tests": "Two report lifecycle/source/shape cases, two actual Engine consumable/lifetime cases, actual native RDF health/healer-mana/rest-demand and source-stable world/map refresh assertions",
+    "validation": {
+      "native": {
+        "source_snapshot": "source-engine-foundation-20261226T133621435750",
+        "tests": {
+          "tests": 509,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "26.285s"
+        },
+        "binary_sha256": "35894d331daaf33d072aa86bb2671200c39736459ecd927c74205a3c124766af",
+        "full_cpp_manifest_current": true
+      },
+      "waiting_sanitized": {
+        "source_snapshot": "source-native-run-waiting-sanitized-20261226T133812435363",
+        "tests": {
+          "tests": 137,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.06s"
+        },
+        "binary_sha256": "3b599b4e8b0648f7220215397eb406125fdfc4df177ec2bc35d7653a006cf992",
+        "full_cpp_manifest_current": true
+      },
+      "native_rdf_arrival": {
+        "source_snapshot": "source-native-encounter-debug-20261226T133854152768",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "5.028s"
+        },
+        "binary_sha256": "35894d331daaf33d072aa86bb2671200c39736459ecd927c74205a3c124766af",
+        "full_cpp_manifest_current": true
+      },
+      "native_rdf_arrival_sanitized": {
+        "source_snapshot": "source-native-lfg-database-sanitized-20261226T133856107425",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "4.243s"
+        },
+        "binary_sha256": "d1653b19b547866218e92d237ffbd597bee685824cb19ec676a57a2043769cb1",
+        "full_cpp_manifest_current": true
+      },
+      "repository": {
+        "source_snapshot": "source-pve-repository-native-sanitized-20261226T133812873929",
+        "tests": {
+          "tests": 59,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.825s"
+        },
+        "binary_sha256": "c67327219a4143652449fe6429c2b5e5fb1c8d1f4dca08b0edc71eb62006aec0",
+        "full_cpp_manifest_current": true
+      }
+    },
+    "limits": "All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. These map frames currently support the owned five-player RDF cohort, not raid10/25. Full role-specific gear/talent checks, profile safe-muster/gate/performance/CD checks, route and action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. No pull/clear authority is inferred from readiness facts. Positive native real-item consumption and resource gain remain separate proof work. Core archives remain uninstrumented; no sanitizer suppressions."
   }
 }

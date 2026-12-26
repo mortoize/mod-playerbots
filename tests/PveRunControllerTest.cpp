@@ -1101,3 +1101,88 @@ TEST(PveRunControllerTest, MapObservationsCannotOutliveTheConservativeRenewDeadl
     lease.Quarantine();
     EXPECT_EQ(lease.DispatchDeadline(frame.Control, 1006), 0u);
 }
+
+TEST(PveRunControllerTest, MapReadinessSurvivesOnlySourceStableRefreshAndNeverOutlivesItsLeaseOrNativeSource)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    PveRunMapReadiness report;
+    report.Control = current->Control;
+    report.Publication = current->Publication;
+    report.SampledAt = 1000;
+    report.State = Readiness::Unknown;
+    report.Cohesion = Readiness::Ready;
+    for (auto const& member : current->Members)
+        report.Members.push_back({member.Actor.Ticket.Actor, member.Role, {Readiness::Unknown, {}}});
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    EXPECT_TRUE(store.ReadReadiness(frame.Control, 1500));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1501));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 999));
+    auto foreign = frame.Control;
+    ++foreign.AuthorityEpoch;
+    EXPECT_FALSE(store.ReadReadiness(foreign, 1000));
+    frame.PublishedAt = 1001;
+    ASSERT_TRUE(store.Publish(frame, 1001));
+    EXPECT_TRUE(store.ReadReadiness(frame.Control, 1001));
+    EXPECT_FALSE(store.PublishReadiness(report, 1001));  // An old publisher still cannot write to a new frame.
+    current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1001);
+    ASSERT_TRUE(current);
+    report.Publication = current->Publication;
+    report.SampledAt = 1001;
+    ASSERT_TRUE(store.PublishReadiness(report, 1001));
+    frame.PublishedAt = 1002;
+    ++frame.Members[0].Actor.AiSpatialEpoch;
+    ASSERT_TRUE(store.Publish(frame, 1002));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1002));
+    current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1002);
+    ASSERT_TRUE(current);
+    report.Publication = current->Publication;
+    report.SampledAt = 1002;
+    ASSERT_TRUE(store.PublishReadiness(report, 1002));
+    auto witness = std::const_pointer_cast<std::atomic<bool>>(current->Members[0].Actor.Authority);
+    witness->store(false);
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1002));
+    store.Prune(1002);
+    EXPECT_EQ(store.Size(), 0u);
+}
+
+TEST(PveRunControllerTest, MapReadinessRequiresEveryOriginalActorRoleAndHonestAggregateState)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    EXPECT_EQ(store.ReadMap(frame.ProfileId, frame.Instance, 1000).size(), 1u);
+    EXPECT_TRUE(store.ReadMap(frame.ProfileId, frame.Instance + 1, 1000).empty());
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    PveRunMapReadiness original;
+    original.Control = current->Control;
+    original.Publication = current->Publication;
+    original.SampledAt = 1000;
+    original.State = Readiness::NotReady;
+    for (auto const& member : current->Members)
+        original.Members.push_back({member.Actor.Ticket.Actor, member.Role, {Readiness::NotReady, {}}});
+    using Mutation = std::function<void(PveRunMapReadiness&)>;
+    std::vector<Mutation> changes{[](auto& r) { r.Members.pop_back(); },
+                                  [](auto& r) { r.Members[1].Actor = r.Members[0].Actor; },
+                                  [](auto& r) { ++r.Members[0].Actor.SessionEpoch; },
+                                  [](auto& r) { r.Members[0].AssignedRole = Role::Damage; },
+                                  [](auto& r) { r.State = Readiness::Ready; },
+                                  [](auto& r) { r.SampledAt = 999; },
+                                  [](auto& r) { r.SampledAt = 1001; },
+                                  [](auto& r) { ++r.Publication; },
+                                  [](auto& r) { r.Members[0].Report.Issues.resize(257); }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        auto report = original;
+        changes[index](report);
+        EXPECT_FALSE(store.PublishReadiness(report, 1000)) << index;
+        EXPECT_FALSE(store.ReadReadiness(frame.Control, 1000));
+    }
+    ASSERT_TRUE(store.PublishReadiness(original, 1000));
+    ASSERT_TRUE(store.Remove(frame.Control));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1000));
+}
