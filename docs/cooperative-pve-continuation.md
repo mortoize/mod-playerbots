@@ -12,7 +12,31 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
-## Verified native group context and portable private fixture
+The complete native World fixture now runs actual original Keleseth combat with five created, admitted,
+logged-in, trained and equipped headless bots. Normal combat passed with all five alive. Heroic combat also
+passed after the critical-healing correction; the latest native case additionally requires every actor
+alive in the same instance, free of Frost Tomb and out of combat before disband/logout. Placement and one
+tank pull are supplied scene inputs. The original population, boss scripts, native costs, damage, healing,
+regeneration, pets and World/Player/AI updates remain active. This is a cohort fight, not a pure boss-only
+damage calibration: original trash attackers can participate. It does not prove autonomous travel or a clear.
+
+Mana conservation previously vetoed low-efficiency healing of a non-tank even at critical health. The actual
+multiplier now preserves healing eligibility for a living recipient at or below configured CriticalHealth.
+It changes no health, mana or spell admission. Three native regressions cover efficiency and HP/mana boundaries
+and pass separate selected ASan/UBSan/LSan. The current paired native baseline passes544cases, support66,
+RDF16 and the original equipped human-tank healing variant. The normal aftermath case also passes. Full-native heroic address/LSan passed the gameplay body,
+but shutdown/LSan failed on retained core instance-save/bind caches (6261B/66allocations). The failure
+is retained without suppressions, core edits or deleting stored bindings. Exact scopes and receipts are
+in the validation JSON.
+
+Previous heroic wipes remain failed evidence. Debug logs showed real Tombs, native mana recovery, ordinary
+trash attackers and post-death random-bot teleport outside the instance. One successful fight does not make
+that legacy recovery path correct, prove all Tomb timings or attribute every earlier wipe to conservation.
+Full-world UBSan still exposes the inherited packed CreatureLocale alignment issue; there is no suppression
+or core patch. All25profiles remain Declared/autonomyoff. Continue the UK native encounters, route/admission
+and recovery implementation, remaining16dungeon9raid63boss/support53/util13 gameplay and performance work.
+
+## Earlier native group context checkpoint (historical source)
 
 Latest paired native build passes541cases; the cold-item-cache full native World case passes in189.903s with five actual headless logins, trained/equipped level80 actors, automatic1/1/3roles, stable-group manual strategy preservation, native disband and tracked logout. The startup single-worker DB ACK took2281ms. Exact receipts and source scopes are in the validation JSON. Portable preparation ran the original updater/dry-run and restored per-commit flush1; all owned services stopped. Earlier support66/RDF16/human-heal1/selected ASAN+LSAN results cover identical product code before the test-only barrier addition; their whole-source manifests are historical. Inherited full-world core packed-locale UBSan failure remains open and unsuppressed. This checkpoint adds no boss-clear/role-capacity/performance claim. Continue actual native Keleseth normal combat next; whole feature remains unfinished, all25profilesDeclared/autonomyoff.
 

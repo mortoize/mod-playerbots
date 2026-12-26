@@ -2825,69 +2825,81 @@
     "limits": "Verified native group-transition correction, not whole feature completion. All25profiles Declared/autonomyoff. No actual boss fight, route/clear, calibrated role capacity or performance acceptance. Support66/RDF16/humanHeal1 and selected ASAN/LSAN passed the same product code before test-only startup-barrier addition; exact full CPP manifests for those historical binaries differ. Full-world UBSan fails inherited packed core CreatureLocale alignment; no suppression/core edit. No PR/merge/release/deployment/liveSQL.",
     "native_results": {
       "native": {
-        "receipt": "source-engine-foundation-20261226T223313146798/validation/receipt.json",
+        "receipt": "source-engine-foundation-20261226T231407846654/validation/receipt.json",
+        "exit_code": 0,
+        "status": "passed",
         "tests": {
-          "tests": 541,
+          "tests": 544,
           "failures": 0,
           "disabled": 0,
           "errors": 0,
-          "time": "26.943s"
+          "time": "26.295s"
         },
-        "binary_sha256": "41d246863ff87954be3fe50e65253dd3ddf3da1e1e66b982954744703ee46861",
-        "full_cpp_manifest_current": true,
-        "instrumented_files": []
+        "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
+        "full_cpp_manifest_current": true
       },
       "native_full_world": {
-        "receipt": "native-full-world-integration-20261226T223827623287/receipt.json",
+        "receipt": "native-full-world-integration-20261226T231524333453/receipt.json",
+        "exit_code": 0,
+        "status": "passed",
         "tests": {
           "tests": 1,
           "failures": 0,
           "disabled": 0,
           "errors": 0,
-          "time": "189.903s"
+          "time": "166.442s"
         },
-        "binary_sha256": "41d246863ff87954be3fe50e65253dd3ddf3da1e1e66b982954744703ee46861",
+        "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
         "full_cpp_manifest_current": true,
-        "instrumented_files": []
+        "native_properties": {
+          "native_keleseth_heroic_frost_tomb_observed": "1",
+          "native_keleseth_heroic_wall_milliseconds": "116497",
+          "native_keleseth_heroic_aftermath_milliseconds": "0",
+          "native_keleseth_heroic_native_aftermath_resolved": "1",
+          "native_keleseth_heroic_original_ai_clear": "1"
+        }
       },
       "native_support": {
-        "receipt": "source-native-encounter-debug-20261226T221143701727/validation/receipt.json",
+        "receipt": "source-native-encounter-debug-20261226T231559342728/validation/receipt.json",
+        "exit_code": 0,
+        "status": "passed",
         "tests": {
           "tests": 66,
           "failures": 0,
           "disabled": 0,
           "errors": 0,
-          "time": "62.518s"
+          "time": "62.397s"
         },
-        "binary_sha256": "a3e77fa41bcc1ae6f1696b965af8685c033c76e00673b9148caa89565f2f61db",
-        "full_cpp_manifest_current": false,
-        "instrumented_files": []
+        "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
+        "full_cpp_manifest_current": true
       },
       "native_rdf": {
-        "receipt": "source-native-encounter-debug-20261226T221141890792/validation/receipt.json",
+        "receipt": "source-native-encounter-debug-20261226T231645429521/validation/receipt.json",
+        "exit_code": 0,
+        "status": "passed",
         "tests": {
           "tests": 16,
           "failures": 0,
           "disabled": 0,
           "errors": 0,
-          "time": "3.687s"
+          "time": "4.178s"
         },
-        "binary_sha256": "a3e77fa41bcc1ae6f1696b965af8685c033c76e00673b9148caa89565f2f61db",
-        "full_cpp_manifest_current": false,
-        "instrumented_files": []
+        "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
+        "full_cpp_manifest_current": true
       },
       "native_human_healing": {
-        "receipt": "source-native-encounter-debug-20261226T221322182254/validation/receipt.json",
+        "receipt": "source-native-encounter-debug-20261226T231846202153/validation/receipt.json",
+        "exit_code": 0,
+        "status": "passed",
         "tests": {
           "tests": 1,
           "failures": 0,
           "disabled": 0,
           "errors": 0,
-          "time": "3.328s"
+          "time": "3.251s"
         },
-        "binary_sha256": "a3e77fa41bcc1ae6f1696b965af8685c033c76e00673b9148caa89565f2f61db",
-        "full_cpp_manifest_current": false,
-        "instrumented_files": []
+        "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
+        "full_cpp_manifest_current": true
       }
     },
     "selected_sanitizer_session": null,
@@ -2957,5 +2969,176 @@
       "native_full_world_seconds": 189.903,
       "observation": "native-full-world-integration-20261226T223827623287/native-cache-worker-observation.tsv"
     }
+  },
+  "native_keleseth_normal_combat": {
+    "status": "native_combat_and_product_correction_verified_full_world_lsan_open",
+    "product_checkpoint": "8d8389956f1cf4d2811301c04228d0807ba8b1d8",
+    "native_attempt": "native-full-world-integration-20261226T224644805350/receipt.json",
+    "native_exit_code": 139,
+    "selected_address_attempt": "source-native-full-world-group-context-address-sanitized-20261226T224858389017/validation/receipt.json",
+    "selected_address_status": "failed_before_boss_fight_in_test_scene_preparation",
+    "resolved_stack": [
+      "GameObject::Create",
+      "GameObject::LoadGameObjectFromDB",
+      "GridObjectLoader::LoadGameObjects",
+      "MapGridManager::LoadGrid",
+      "Map::LoadGrid",
+      "PveNativeWorldGameplayTest::CheckNativeKelesethNormalCombat"
+    ],
+    "correction": "Test loads only terrain with parentMap.EnsureGridCreated. Parent MapInstanced has no InstanceScript and cannot host dungeon gameobjects. Native worldport creates real InstanceMap and its original NPC/GO population. No core/product change for fixture misuse.",
+    "corrected_syntax": "source-native-syntax-20261226T225123096333",
+    "scope": "Controlled five native equipped1/1/3 actors, original Keleseth normal bossAI, costs/regen/world updates. One supplied placement/pull, no supplied boss damage/healing/result. Requires actual native boss dead+instanceDONE+5alive. Not autonomous travel or route/whole-feature acceptance.",
+    "normal_native_receipt": "native-full-world-integration-20261226T225333943403/receipt.json",
+    "normal_native_milliseconds": 38256,
+    "normal_native_five_alive": true,
+    "normal_selected_address_receipt": "source-native-full-world-group-context-address-sanitized-20261226T230126786678/validation/receipt.json",
+    "normal_selected_address_tests": {
+      "tests": 1,
+      "failures": 0,
+      "time": "102.122s"
+    },
+    "normal_selected_address_binary_sha256": "933ff8c260f9d69aa1d875573c1490b3f8ace22cba4d82f7eb8e5e8d50c740d9",
+    "selected_address_scope": "AI+full native test+shutdown units; native core uninstrumented. No UBSan full-world pass: inherited core packed CreatureLocale issue retained.",
+    "native_heroic_failures": [
+      "native-full-world-integration-20261226T225840030649/receipt.json",
+      "native-full-world-integration-20261226T230358028630/receipt.json"
+    ],
+    "observed": "Actual original heroic AI, Frost Tomb aura, mana regeneration/evocation and native heal/rotation decisions. Cohort wiped; dead random bot teleported outside dungeon. Debug second run also had Dragonflayer Runecaster attackers and AoE/channel choices during rescue. No heroic capacity/clear claim.",
+    "new_product_fix": "ConserveManaStrategy formerly vetoed LOW-efficiency non-tank healing even at critical HP. Living target<=configuredCriticalHealth now preserves eligibility, independent of efficiency. No resource/health writes or bypass of native cast admission; ordinary conservation unchanged. Source-supported general bug; not yet asserted the sole wipe cause.",
+    "new_regressions": "3PlayerbotSupportEngineTest cases use native HP/MP and actual multiplier: critical non-tank all efficiencies, no resource/heal creation, critical/noncritical and mana boundaries.",
+    "active_build": null,
+    "active_build_session": null,
+    "next": "Continue actual UK pair and Ingvar original AI combat, then production route/admission/recovery; retain each failed native attempt, do not infer whole readiness from catalogs or one cohort.",
+    "current_proofs": {
+      "foundation": {
+        "receipt": "source-engine-foundation-20261226T231407846654/validation/receipt.json",
+        "exit_code": 0,
+        "status": "passed",
+        "tests": {
+          "tests": 544,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "26.295s"
+        },
+        "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
+        "full_cpp_manifest_current": true
+      },
+      "normal_combat": {
+        "receipt": "native-full-world-integration-20261226T231905274150/receipt.json",
+        "exit_code": 0,
+        "status": "passed",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "115.788s"
+        },
+        "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
+        "full_cpp_manifest_current": true,
+        "native_properties": {
+          "native_keleseth_normal_frost_tomb_observed": "0",
+          "native_keleseth_normal_wall_milliseconds": "43641",
+          "native_keleseth_normal_aftermath_milliseconds": "0",
+          "native_keleseth_normal_native_aftermath_resolved": "1",
+          "native_keleseth_normal_original_ai_clear": "1"
+        }
+      },
+      "heroic_combat": {
+        "receipt": "native-full-world-integration-20261226T231524333453/receipt.json",
+        "exit_code": 0,
+        "status": "passed",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "166.442s"
+        },
+        "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
+        "full_cpp_manifest_current": true,
+        "native_properties": {
+          "native_keleseth_heroic_frost_tomb_observed": "1",
+          "native_keleseth_heroic_wall_milliseconds": "116497",
+          "native_keleseth_heroic_aftermath_milliseconds": "0",
+          "native_keleseth_heroic_native_aftermath_resolved": "1",
+          "native_keleseth_heroic_original_ai_clear": "1"
+        }
+      },
+      "native_support": {
+        "receipt": "source-native-encounter-debug-20261226T231559342728/validation/receipt.json",
+        "exit_code": 0,
+        "status": "passed",
+        "tests": {
+          "tests": 66,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "62.397s"
+        },
+        "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
+        "full_cpp_manifest_current": true
+      },
+      "native_rdf": {
+        "receipt": "source-native-encounter-debug-20261226T231645429521/validation/receipt.json",
+        "exit_code": 0,
+        "status": "passed",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "4.178s"
+        },
+        "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
+        "full_cpp_manifest_current": true
+      },
+      "native_human_healing": {
+        "receipt": "source-native-encounter-debug-20261226T231846202153/validation/receipt.json",
+        "exit_code": 0,
+        "status": "passed",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.251s"
+        },
+        "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
+        "full_cpp_manifest_current": true
+      },
+      "critical_healing_sanitizer": {
+        "receipt": "source-native-critical-healing-conservation-sanitized-20261226T231017473563/validation/receipt.json",
+        "exit_code": 0,
+        "status": "passed",
+        "tests": {
+          "tests": 3,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.112s"
+        },
+        "binary_sha256": "010adcc3f407a03cd2033c24483db8eac729fcac796e0986d1a5b1b967403d29",
+        "full_cpp_manifest_current": false
+      },
+      "heroic_address_sanitizer": {
+        "receipt": "source-native-full-world-group-context-address-sanitized-20261226T231840664546/validation/receipt.json",
+        "exit_code": 1,
+        "status": "failed_native_core_shutdown_cache_and_lsan",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "181.744s"
+        },
+        "binary_sha256": "22e6e576663102fc2e48322e2d879028affdf7f2a17301e2ede1cb281ef5a8da",
+        "full_cpp_manifest_current": true
+      }
+    },
+    "current_scope": "Original native normal/heroic Keleseth fights with equipped1/1/3 actual headless actors, original population, boss scripts, normal World/Player/AI, costs/regen. Controlled placement/one pull are supplied. Native boss dead/DONE plus5alive/sameinstance/noTomb/OOC aftermath required. Original trash attackers can participate; not isolated boss-only DPS calibration.",
+    "sanitizer_scope": "Full-native heroic3selectedCPP units AI/Conserve/fullWorldtest plus shutdown: gameplay body passed181.744s but global shutdown failed on retained native binds and LSan6261bytes/66allocations. Native InstanceSaveMgr intentionally leaves raw-pointer save/bind caches; original destructor cleanup is commented out. Addr2line roots PlayerCreateBoundInstancesMaps/LoadCharacterBinds/LoadInstances and AddInstanceSave/PlayerBindToInstance. Failure retained, no suppression/private-access workaround/core edit or binding/history deletion. Separate critical-healing3cases/2units ASan+UBSan+LSan passed before test-only aftermath addition. Earlier normal full-native2unit address/LSan passed before Conserve correction. Inherited packed CreatureLocale full-world UBSan failure also remains failed. Native core uninstrumented.",
+    "remaining": "No autonomous travel/route/fullclear, calibrated class/raid capacity, all Tomb timing/actor combinations, native wipe recovery or performance acceptance. Existing postdeath random teleport is not fixed. All25profilesDeclared/autonomyoff; whole16dungeons9raids63boss/support53/util13 feature incomplete. No PR/merge/release/deployment/liveSQL."
   }
 }

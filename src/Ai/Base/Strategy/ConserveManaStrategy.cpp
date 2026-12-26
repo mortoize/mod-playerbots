@@ -64,6 +64,10 @@ float HealerAutoSaveManaMultiplier::GetValue(Action* action)
     Unit* target = healingAction->GetTarget();
     if (!target)
         return 1.0f;
+    // Conservation can defer routine healing, but must not veto an existing emergency heal
+    // merely because its recipient is not a tank. Native cast/resource admission still applies.
+    if (target->IsAlive() && target->GetHealthPct() <= sPlayerbotAIConfig.CriticalHealth)
+        return 1.0f;
     bool isTank = target->ToPlayer() ? PlayerbotAI::IsTank(target->ToPlayer()) : false;
     uint8 health = target->GetHealthPct();
     HealingManaEfficiency manaEfficiency = healingAction->manaEfficiency;

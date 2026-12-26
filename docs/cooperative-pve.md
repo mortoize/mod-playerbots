@@ -35,6 +35,18 @@ all families, utilities or encounters. Item resurrection/self-resurrection and s
 
 ## Native observations and encounter corrections
 
+The ordinary class healing engine no longer lets mana conservation veto an existing heal for a living
+non-tank at or below configured CriticalHealth solely because the heal has low estimated mana efficiency.
+Noncritical conservation stays unchanged; native power/cast admission still decides whether it can execute.
+This changes no health, mana or cooldown. Native regression cases check both sides of the HP/mana boundaries.
+
+The private complete-World integration fixture can run equipped1/1/3 Keleseth normal/heroic combat through
+native class engines and the original boss/population/scripts. It supplies placement and one tank pull,
+then requires actual boss death plus instance DONE, all five alive, and native aftermath resolution without
+remaining Tombs or combat. Exact results, failed attempts and sanitizer scopes are recorded separately.
+These are controlled cohort fights, with original trash still present; they do not enable autonomous runs,
+prove acquisition/travel/routes, establish all class/raid capacities or complete the accepted feature.
+
 Lay on Hands records positive effective healing through an additive module AfterHit binding. Receipts require
 the exact native cast, current actor/target sessions, task generation and control/spatial authority. Zero healing
 and revoked assignments do not produce success. Native mana costs and cooldowns remain in force.

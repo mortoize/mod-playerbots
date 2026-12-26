@@ -30,6 +30,10 @@ parser.add_argument('--module-manifest', type=Path, help='Override relocated bui
 parser.add_argument('--prepared-manifest', type=Path, help='Override relocated prepared receipt source_manifest path')
 parser.add_argument('--fixture-data', type=Path, help='Override relocated prepared receipt data_directory path')
 parser.add_argument('--cold-item-cache', action='store_true', help='Owned fixture only: rebuild native derived random-item cache before testing admission')
+parser.add_argument('--ai-debug-log', action='store_true', help='Include existing native per-action debug logs for bot-only groups; no AI behavior override')
+combat = parser.add_mutually_exclusive_group()
+combat.add_argument('--keleseth-normal', action='store_true', help='Controlled native equipped1/1/3 Keleseth normal combat; not autonomous travel/route acceptance')
+combat.add_argument('--keleseth-heroic', action='store_true', help='Controlled native equipped1/1/3 Keleseth heroic combat; not autonomous travel/route acceptance')
 args = parser.parse_args()
 MODULE = args.module.resolve(strict=True)
 CORE = args.core.resolve(strict=True)
@@ -119,6 +123,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         'Playerbots.Enabled': '1', 'Playerbots.Updates.EnableDatabases': '0',
         'Playerbots.CommandServerPort': '0',
     })
+    if args.ai_debug_log:
+        module = override(module, {'Playerbots.LogInGroupOnly': '0'})
     (run / 'config/worldserver.conf').write_text(world)
     (run / 'config/modules/playerbots.conf').write_text(module)
     party_mounts = prepare(core, run, MODULE)
@@ -168,6 +174,12 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             subprocess.run(client + ['-e', 'TRUNCATE TABLE playerbots_native_full_playerbots_test.playerbots_rnditem_cache'],
                            check=True, stdout=subprocess.DEVNULL)
         report['native_cold_item_cache'] = args.cold_item_cache
+        report['native_ai_debug_log'] = args.ai_debug_log
+        report['native_keleseth_normal_requested'] = args.keleseth_normal
+        report['native_keleseth_heroic_requested'] = args.keleseth_heroic
+        combat_environment = ['--env', 'PLAYERBOTS_NATIVE_KELESETH_NORMAL=1'] if args.keleseth_normal else []
+        if args.keleseth_heroic:
+            combat_environment = ['--env', 'PLAYERBOTS_NATIVE_KELESETH_HEROIC=1']
         command = ['docker', 'run', '--pull=never', '-d', '--network', 'none', '--read-only', f'--user={os.getuid()}:{os.getgid()}',
             '--cpus=4', '--memory=20g', '--label', 'codex.task=' + LABEL,
             '--mount', f'type=bind,src={core},dst=/azerothcore,readonly',
@@ -180,6 +192,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             *party_mounts,
             '--tmpfs', '/tmp:rw,size=1g', '--env', 'HOME=/tmp', '--env', 'GCOV_PREFIX=/pve-runtime/coverage',
             '--env', 'PLAYERBOTS_NATIVE_FULL_WORLD_CONFIG=/usr/local/etc/worldserver.conf',
+            *combat_environment,
             '--workdir', '/pve-runtime', '--entrypoint', '/feature-evidence/build/src/test/unit_tests', seed['image'],
             '--gtest_color=no', '--gtest_filter=PveNativeWorldGameplayTest.*', '--gtest_output=json:/pve-runtime/tests.json']
         app = subprocess.check_output(command, text=True).strip()

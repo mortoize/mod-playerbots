@@ -3,6 +3,28 @@
   "entries": [
     {
       "repository": "mortoize/mod-playerbots",
+      "commit": "8d8389956f1cf4d2811301c04228d0807ba8b1d8",
+      "paths": [
+        "src/Ai/Base/Strategy/ConserveManaStrategy.cpp",
+        "src/Ai/Base/Actions/GenericSpellActions.h",
+        "src/PlayerbotAIConfig.h"
+      ],
+      "symbols": [
+        "HealerAutoSaveManaMultiplier::GetValue",
+        "CastHealingSpellAction",
+        "PlayerbotAIConfig::CriticalHealth"
+      ],
+      "kind": "Own-source emergency healing eligibility correction",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Ai/Base/Strategy/ConserveManaStrategy.cpp",
+        "tests/PlayerbotSupportEngineTest.cpp"
+      ],
+      "behavior": "Mana conservation cannot veto an existing heal for a living recipient at or below configured CriticalHealth solely because it is a low-efficiency non-tank heal. Native spell/power admission remains required. Ordinary noncritical conservation is unchanged; the multiplier never modifies health or resources.",
+      "validation_limits": "Three native HP/mana boundary regressions pass within544foundation cases and separate2unit ASan/UBSan/LSan. Current normal/heroic full-World original Keleseth cases require all5alive and actual postboss Tomb/combat resolution. Full-native heroic3unit address/LSan gameplay passed but shutdown/LSan failed on retained core instance-save/bind caches6261B/66allocations; failure retained without suppressions/core changes. Native core uninstrumented; inherited packed-locale full-world UBSan issue also remains open. This does not establish all class/raid capacity, native wipe recovery, autonomous travel/clear or entire feature acceptance."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
       "commit": "00da0572fb633d92e05d9477635f6f47484d117e",
       "paths": [
         "src/Bot/Factory/AiFactory.cpp",

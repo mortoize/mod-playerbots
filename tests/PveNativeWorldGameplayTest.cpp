@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <map>
@@ -16,22 +17,27 @@
 
 #include "AccountMgr.h"
 #include "AiFactory.h"
+#include "AiObjectContext.h"
 #include "BattlegroundMgr.h"
 #include "CharacterCache.h"
 #include "CharacterChangeMgr.h"
 #include "Config.h"
+#include "Creature.h"
 #include "DatabaseEnv.h"
 #include "DatabaseLoader.h"
 #include "FeatureAccessMgr.h"
 #include "GameTime.h"
 #include "Group.h"
 #include "GroupMgr.h"
+#include "InstanceScript.h"
 #include "Item.h"
 #include "Log.h"
+#include "Map.h"
 #include "MapMgr.h"
 #include "ModuleMgr.h"
 #include "MotionMaster.h"
 #include "MySQLThreading.h"
+#include "Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
 #include "OutdoorPvPMgr.h"
@@ -49,6 +55,8 @@
 #include "ScriptLoader.h"
 #include "ScriptMgr.h"
 #include "SecretMgr.h"
+#include "Spell.h"
+#include "SpellInfo.h"
 #include "Strategy.h"
 #include "Timer.h"
 #include "World.h"
@@ -340,6 +348,183 @@ protected:
         RecordProperty(prefix + "armor", std::to_string(facts.Armor));
     }
 
+    void CheckNativeKelesethCombat(bool heroic)
+    {
+        // Controlled placement and one tank pull are fixture inputs. All subsequent combat uses
+        // original boss scripts and the normal World/Player/AI update path, costs and regeneration.
+        auto const* spawn = sObjectMgr->GetCreatureData(126025);
+        ASSERT_TRUE(spawn);
+        ASSERT_EQ(spawn->mapid, 574u);
+        ASSERT_EQ(spawn->id, 23953u);
+        auto* nativeGroup = sGroupMgr->GetGroupByGUID(_group.GetCounter());
+        ASSERT_TRUE(nativeGroup);
+        Difficulty const difficulty = heroic ? DUNGEON_DIFFICULTY_HEROIC : DUNGEON_DIFFICULTY_NORMAL;
+        nativeGroup->SetDungeonDifficulty(difficulty);
+        auto* terrain = sMapMgr->CreateBaseMap(574);
+        ASSERT_TRUE(terrain);
+        // The parent MapInstanced owns terrain, not instance objects/scripts. Load geometry only;
+        // native worldport creates the real InstanceMap and loads its creatures/gameobjects.
+        terrain->EnsureGridCreated(Acore::ComputeGridCoord(spawn->posX, spawn->posY));
+        for (auto guid : _characters)
+        {
+            auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+            ASSERT_TRUE(player);
+            player->SetDungeonDifficulty(difficulty);
+            auto* ai = sPlayerbotsMgr.GetPlayerbotAI(player);
+            ASSERT_TRUE(ai);
+            // Isolate outdoor RPG travel; preserve native class combat/buff/pet strategies.
+            ai->ChangeStrategy("-new rpg,-rpg,-grind,-gather,-quest,-lfg,-bg,-pvp,+stay", BOT_STATE_NON_COMBAT);
+        }
+        ASSERT_TRUE(WaitUntil(
+            [&]
+            {
+                return std::all_of(_characters.begin(), _characters.end(),
+                                   [](auto guid)
+                                   {
+                                       auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+                                       return player && player->IsInWorld() && !player->IsBeingTeleported();
+                                   });
+            },
+            std::chrono::seconds(30)));
+        for (std::size_t index = 0; index < _characters.size(); ++index)
+        {
+            auto* player = ObjectAccessor::FindConnectedPlayer(_characters[index]);
+            float x = spawn->posX + static_cast<float>(index) * 2.0f - 4.0f;
+            float y = spawn->posY - 18.0f;
+            float z = terrain->GetHeight(PHASEMASK_NORMAL, x, y, spawn->posZ + 20.0f, true);
+            ASSERT_TRUE(std::isfinite(z));
+            ASSERT_GT(z, INVALID_HEIGHT);
+            ASSERT_TRUE(player->TeleportTo(574, x, y, z, spawn->orientation));
+        }
+        ASSERT_TRUE(WaitUntil(
+            [&]
+            {
+                auto* tank = ObjectAccessor::FindConnectedPlayer(_characters.front());
+                if (!tank || tank->GetMapId() != 574 || !tank->GetInstanceId())
+                    return false;
+                return std::all_of(_characters.begin(), _characters.end(),
+                                   [tank](auto guid)
+                                   {
+                                       auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+                                       return player && player->IsInWorld() && !player->IsBeingTeleported() &&
+                                              player->GetMap() == tank->GetMap();
+                                   });
+            },
+            std::chrono::seconds(60)));
+        auto* tank = ObjectAccessor::FindConnectedPlayer(_characters.front());
+        ASSERT_TRUE(tank);
+        auto* map = tank->GetMap()->ToInstanceMap();
+        ASSERT_TRUE(map);
+        ASSERT_EQ(map->GetSpawnMode(), difficulty);
+        ASSERT_EQ(map->GetScriptName(), "instance_utgarde_keep");
+        auto [first, last] = map->GetCreatureBySpawnIdStore().equal_range(126025);
+        ASSERT_EQ(std::distance(first, last), 1);
+        auto* boss = first->second;
+        ASSERT_TRUE(boss && boss->IsAlive() && boss->AI());
+        ASSERT_EQ(boss->GetEntry(), 23953u);
+        ASSERT_EQ(boss->GetCreatureData(), spawn);
+        ASSERT_TRUE(map->GetInstanceScript());
+        ObjectGuid const bossGuid = boss->GetGUID();
+        uint32 const instance = map->GetInstanceId();
+        std::ofstream samples("/pve-runtime/keleseth-combat.tsv");
+        ASSERT_TRUE(samples);
+        samples << "milliseconds\tboss_health\tboss_state\tactor\thealth\tpower\tmap\tinstance"
+                   "\tcombat\tai_state\ttarget\tdistance\tboss_spell\tactor_spell\tfrost_tomb\n";
+        auto started = std::chrono::steady_clock::now();
+        uint32 nextSample = 0;
+        bool cleared = false;
+        bool frostTombObserved = false;
+        auto observe = [&]
+        {
+            auto* foundMap = sMapMgr->FindMap(574, instance);
+            auto* currentMap = foundMap ? foundMap->ToInstanceMap() : nullptr;
+            auto* currentBoss = currentMap ? currentMap->GetCreature(bossGuid) : nullptr;
+            if (!currentBoss || !currentMap->GetInstanceScript())
+                return false;
+            auto milliseconds =
+                std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started)
+                    .count();
+            bool const nativeDone =
+                !currentBoss->IsAlive() && currentMap->GetInstanceScript()->GetBossState(DATA_KELESETH) == DONE;
+            bool const sampleNow = milliseconds >= nextSample || (nativeDone && !cleared);
+            cleared = nativeDone;
+            uint32 living = 0;
+            auto* bossSpell = currentBoss->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+            for (std::size_t index = 0; index < _characters.size(); ++index)
+            {
+                auto* player = ObjectAccessor::FindConnectedPlayer(_characters[index]);
+                auto* ai = player ? sPlayerbotsMgr.GetPlayerbotAI(player) : nullptr;
+                if (player && player->IsAlive())
+                    ++living;
+                frostTombObserved = frostTombObserved || (player && player->HasAura(48400));
+                if (player && sampleNow)
+                {
+                    auto* actorSpell = player->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+                    samples << milliseconds << '\t' << currentBoss->GetHealth() << '\t'
+                            << uint32(currentMap->GetInstanceScript()->GetBossState(DATA_KELESETH)) << '\t' << index
+                            << '\t' << player->GetHealth() << '\t' << player->GetPower(player->getPowerType()) << '\t'
+                            << player->GetMapId() << '\t' << player->GetInstanceId() << '\t' << player->IsInCombat()
+                            << '\t' << (ai ? int(ai->GetState()) : -1) << '\t' << player->GetTarget().GetCounter()
+                            << '\t' << (player->GetMap() == currentMap ? player->GetDistance(currentBoss) : -1.0f)
+                            << '\t' << (bossSpell ? bossSpell->GetSpellInfo()->Id : 0) << '\t'
+                            << (actorSpell ? actorSpell->GetSpellInfo()->Id : 0) << '\t' << player->HasAura(48400)
+                            << '\n';
+                }
+            }
+            if (sampleNow)
+            {
+                nextSample = static_cast<uint32>(milliseconds) + 1000;
+                samples.flush();
+            }
+            return cleared || living == 0;
+        };
+        observe();
+        auto* tankAi = sPlayerbotsMgr.GetPlayerbotAI(tank);
+        ASSERT_TRUE(tankAi);
+        tankAi->GetAiObjectContext()->GetValue<Unit*>("current target")->Set(boss);
+        tank->SetSelection(bossGuid);
+        ASSERT_TRUE(tankAi->DoSpecificAction("attack"));
+        bool const completed = WaitUntil(observe, std::chrono::seconds(180));
+        samples.flush();
+        std::string const prefix = heroic ? "native_keleseth_heroic_" : "native_keleseth_normal_";
+        RecordProperty(prefix + "frost_tomb_observed", frostTombObserved ? 1 : 0);
+        RecordProperty(prefix + "wall_milliseconds",
+                       std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                          std::chrono::steady_clock::now() - started)
+                                          .count()));
+        ASSERT_TRUE(completed && cleared) << "See keleseth-combat.tsv for actual native combat samples";
+        // A prisoner-owned Tomb can survive the boss, and other original attackers can remain.
+        // Keep the native party/roles intact until it actually finishes those obligations.
+        auto aftermath = std::chrono::steady_clock::now();
+        ASSERT_TRUE(WaitUntil(
+            [&]
+            {
+                observe();
+                return std::all_of(_characters.begin(), _characters.end(),
+                                   [instance](auto guid)
+                                   {
+                                       auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+                                       return player && player->IsAlive() && player->GetMapId() == 574 &&
+                                              player->GetInstanceId() == instance && !player->HasAura(48400) &&
+                                              !player->IsInCombat();
+                                   });
+            },
+            std::chrono::seconds(30)))
+            << "Native party must resolve Tombs/attackers after boss death";
+        RecordProperty(prefix + "aftermath_milliseconds",
+                       std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                          std::chrono::steady_clock::now() - aftermath)
+                                          .count()));
+        RecordProperty(prefix + "native_aftermath_resolved", 1);
+        for (auto guid : _characters)
+        {
+            auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+            ASSERT_TRUE(player);
+            EXPECT_TRUE(player->IsAlive());
+        }
+        RecordProperty(prefix + "original_ai_clear", 1);
+    }
+
     std::vector<ObjectGuid> _characters;
     ObjectGuid _group;
     bool _scripts = false;
@@ -463,6 +648,11 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
     RecordProperty("native_created_and_logged_in_bots", 5);
     RecordProperty("native_trained_and_equipped_level80_bots", 5);
     RecordProperty("client_connections", 0);
+    bool const normalCombat = std::getenv("PLAYERBOTS_NATIVE_KELESETH_NORMAL");
+    bool const heroicCombat = std::getenv("PLAYERBOTS_NATIVE_KELESETH_HEROIC");
+    ASSERT_FALSE(normalCombat && heroicCombat);
+    if (normalCombat || heroicCombat)
+        ASSERT_NO_FATAL_FAILURE(CheckNativeKelesethCombat(heroicCombat));
     nativeGroup->Disband();
     _group.Clear();
     ASSERT_TRUE(WaitUntil(

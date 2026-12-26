@@ -76,6 +76,21 @@ admission/role-transition deadlines. This separates initial bulk cache writes fr
 it is not a production cold-start admission/performance guarantee. The native startup queue latency is
 recorded as `native_startup_module_db_barrier_milliseconds`.
 
+`--keleseth-normal` or `--keleseth-heroic` additionally runs a controlled combat probe against the original
+Keleseth spawn and boss script at the selected native difficulty. It places the equipped five-bot party in one native instance and supplies
+one tank attack. Damage, healing, summons, costs, regeneration and class combat decisions then use normal
+native World updates. The case requires native boss death plus instance `DONE`, and all five actors alive.
+It then keeps the native party intact until every actor is alive in that instance, free of Frost Tomb and
+out of native combat. The aftermath has a separate bounded deadline and recorded duration; no forced
+combat clearing, healing, resurrection or aura removal is supplied.
+It records one-second native observations, current spell IDs and the actual Frost Tomb aura in
+`keleseth-combat.tsv`. Current spell IDs describe casting, not attributed effective damage/healing.
+These options are implementation probes. Their availability does not establish a passed fight,
+autonomous travel/organizing or full-route acceptance.
+
+`--ai-debug-log` enables the module's existing per-action logging for bot-only groups by setting
+`Playerbots.LogInGroupOnly=0` in the private configuration. It does not change action selection.
+
 The verifier acquires a shared build lock and exclusive fixture lock, verifies the source/binary identity,
 starts only its labelled socket-only MySQL container, and checks the official per-commit InnoDB flush setting
 is `1`. It then runs only `PveNativeWorldGameplayTest.*` in a fresh process. The test uses production native

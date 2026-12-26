@@ -8,8 +8,10 @@
 
 #include "AiObjectContext.h"
 #include "ChatCommandTrigger.h"
+#include "ConserveManaStrategy.h"
 #include "Engine.h"
 #include "FoodActions.h"
+#include "GenericSpellActions.h"
 #include "Group.h"
 #include "GroupRosterStore.h"
 #include "MovementActions.h"
@@ -161,6 +163,19 @@ public:
     }
 };
 
+class CriticalHealingProbeAction : public CastHealingSpellAction
+{
+public:
+    CriticalHealingProbeAction(PlayerbotAI* ai, Unit* target, HealingManaEfficiency efficiency)
+        : CastHealingSpellAction(ai, "native critical healing probe", 30, efficiency), _target(target)
+    {
+    }
+    Unit* GetTarget() override { return _target; }
+
+private:
+    Unit* _target;
+};
+
 class PlayerbotSupportEngineTest : public PlayerbotOwnedFixture
 {
 protected:
@@ -169,6 +184,9 @@ protected:
         PlayerbotOwnedFixture::SetUp();
         _enabled = sPlayerbotAIConfig.Enabled;
         _criticalHealth = sPlayerbotAIConfig.CriticalHealth;
+        _saveManaThreshold = sPlayerbotAIConfig.SaveManaThreshold;
+        _lowHealth = sPlayerbotAIConfig.LowHealth;
+        _mediumHealth = sPlayerbotAIConfig.MediumHealth;
         _groupSupportEnabled = sPlayerbotAIConfig.GroupSupportEnabled;
         sPlayerbotAIConfig.Enabled = true;
         _controller = CreateTestPlayer(920001, "SupportOwner");
@@ -202,6 +220,9 @@ protected:
         ObjectAccessor::RemoveObject(_controller);
         sPlayerbotAIConfig.Enabled = _enabled;
         sPlayerbotAIConfig.CriticalHealth = _criticalHealth;
+        sPlayerbotAIConfig.SaveManaThreshold = _saveManaThreshold;
+        sPlayerbotAIConfig.LowHealth = _lowHealth;
+        sPlayerbotAIConfig.MediumHealth = _mediumHealth;
         sPlayerbotAIConfig.GroupSupportEnabled = _groupSupportEnabled;
         PlayerbotOwnedFixture::TearDown();
     }
@@ -279,6 +300,9 @@ protected:
     bool _enabled = false;
     bool _groupSupportEnabled = false;
     std::uint32_t _criticalHealth = 0;
+    std::uint32_t _saveManaThreshold = 0;
+    std::uint32_t _lowHealth = 0;
+    std::uint32_t _mediumHealth = 0;
     static constexpr std::uint32_t ProbeHealSpell = 900006;
     bool _registeredSpell = false;
     uint32 _extraSpell = 0;
@@ -296,6 +320,62 @@ TEST_F(PlayerbotSupportEngineTest, OrdinaryDirectActionsKeepTheUnreservedFastPat
     EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe", Event()), ACTION_RESULT_OK);
     EXPECT_EQ(_receipt.Executions, 1u);
     EXPECT_EQ(_receipt.Origin, ExecutionOrigin::Automatic);
+}
+
+TEST_F(PlayerbotSupportEngineTest, ManaConservationKeepsCriticalNonTankHealingEligibleAtEveryEfficiency)
+{
+    sPlayerbotAIConfig.CriticalHealth = 25;
+    sPlayerbotAIConfig.LowHealth = 45;
+    sPlayerbotAIConfig.MediumHealth = 70;
+    sPlayerbotAIConfig.SaveManaThreshold = 60;
+    _bot->SetMaxPower(POWER_MANA, 100);
+    _bot->SetPower(POWER_MANA, 30);
+    _controller->SetMaxHealth(100);
+    _controller->SetHealth(25);
+    ASSERT_TRUE(_controller->IsAlive());
+    ASSERT_FALSE(PlayerbotAI::IsTank(_controller));
+    HealerAutoSaveManaMultiplier multiplier(_ai.get());
+    for (auto efficiency : {HealingManaEfficiency::VERY_LOW, HealingManaEfficiency::LOW, HealingManaEfficiency::MEDIUM,
+                            HealingManaEfficiency::HIGH})
+    {
+        CriticalHealingProbeAction action(_ai.get(), _controller, efficiency);
+        EXPECT_FLOAT_EQ(multiplier.GetValue(&action), 1.0f);
+    }
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 30u);
+    EXPECT_EQ(_controller->GetHealth(), 25u);
+}
+
+TEST_F(PlayerbotSupportEngineTest, CriticalHealingEligibilityCannotCreateManaOrHealTheTarget)
+{
+    sPlayerbotAIConfig.CriticalHealth = 25;
+    sPlayerbotAIConfig.SaveManaThreshold = 60;
+    _bot->SetMaxPower(POWER_MANA, 100);
+    _bot->SetPower(POWER_MANA, 0);
+    _bot->SetMaxHealth(100);
+    _bot->SetHealth(1);
+    CriticalHealingProbeAction action(_ai.get(), _bot, HealingManaEfficiency::LOW);
+    HealerAutoSaveManaMultiplier multiplier(_ai.get());
+    EXPECT_FLOAT_EQ(multiplier.GetValue(&action), 1.0f);
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 0u);
+    EXPECT_EQ(_bot->GetHealth(), 1u);
+}
+
+TEST_F(PlayerbotSupportEngineTest, NoncriticalHealingRetainsTheExistingManaConservationBoundary)
+{
+    sPlayerbotAIConfig.CriticalHealth = 25;
+    sPlayerbotAIConfig.LowHealth = 45;
+    sPlayerbotAIConfig.MediumHealth = 70;
+    sPlayerbotAIConfig.SaveManaThreshold = 60;
+    _bot->SetMaxPower(POWER_MANA, 100);
+    _bot->SetPower(POWER_MANA, 60);
+    _controller->SetMaxHealth(100);
+    _controller->SetHealth(26);
+    CriticalHealingProbeAction action(_ai.get(), _controller, HealingManaEfficiency::LOW);
+    HealerAutoSaveManaMultiplier multiplier(_ai.get());
+    EXPECT_FLOAT_EQ(multiplier.GetValue(&action), 0.0f);
+    _bot->SetPower(POWER_MANA, 61);
+    EXPECT_FLOAT_EQ(multiplier.GetValue(&action), 1.0f);
+    EXPECT_EQ(_controller->GetHealth(), 26u);
 }
 
 TEST_F(PlayerbotSupportEngineTest, ATextualManualOriginDoesNotAuthorizeAnActionOrItsPreconditions)
