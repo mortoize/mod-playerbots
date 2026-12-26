@@ -57,7 +57,7 @@ bool ExactRoleSource(PveRunProposal const& proposal, PveLfgRoleReceipt const& so
                        });
 }
 
-bool QueueObserved(PveRunProposal const& proposal, std::uint64_t group, Milliseconds now)
+bool QueueObserved(PveRunProposal const& proposal, std::uint64_t group)
 {
     if (!proposal.Random)
         return false;
@@ -67,7 +67,7 @@ bool QueueObserved(PveRunProposal const& proposal, std::uint64_t group, Millisec
         auto current = CapturePveNativeLfgState(actor);
         PveNativeLfgQueueExpectation expected{actor, group, proposal.Random->Category.CategoryId,
                                               proposal.Random->Category.Difficulty, NativeRole(member.Role)};
-        if (!current || !MatchesPveNativeLfgQueue(*current, expected, now))
+        if (!current || !MatchesPveNativeLfgQueue(*current, expected, MonotonicNow()))
             return false;
     }
     return true;
@@ -84,7 +84,8 @@ bool SamePremadeProposal(PveRunProposal const& proposal, std::uint64_t group, Mi
         auto source = ReadLatestPveLfgProposal(Actor(member), now);
         if (!current || current->PlayerState != lfg::LFG_STATE_PROPOSAL ||
             current->GroupState != lfg::LFG_STATE_PROPOSAL || !source || source->GroupGuid != group ||
-            (id && id != source->Id) || (source->Role & ~lfg::PLAYER_ROLE_LEADER) != NativeRole(member.Role))
+            source->SameGroupMembers != 5 || (id && id != source->Id) ||
+            (source->Role & ~lfg::PLAYER_ROLE_LEADER) != NativeRole(member.Role))
             return false;
         id = source->Id;
     }
@@ -114,7 +115,7 @@ std::optional<PveRdfOperation> PveNativeRunBridge::PlanRdfOperation(PveRunPropos
         operation.PreviousRoleNonce = previous ? previous->Nonce : 0;
         return operation;
     }
-    bool currentQueue = QueueObserved(proposal, group, now);
+    bool currentQueue = QueueObserved(proposal, group);
     if (currentQueue || (queueObserved && SamePremadeProposal(proposal, group, now)))
     {
         operation.Kind = PveRdfOperationKind::ConfirmQueue;
@@ -169,7 +170,7 @@ PveRdfNativeResult PveNativeRunBridge::ApplyRdfOperation(PveRunProposal const& p
         return {};
     if (operation.Kind == PveRdfOperationKind::ConfirmQueue)
     {
-        bool queued = QueueObserved(proposal, group, now);
+        bool queued = QueueObserved(proposal, group);
         return {queued || (operation.QueuePreviouslyObserved && SamePremadeProposal(proposal, group, now)), queued};
     }
     if (operation.Kind == PveRdfOperationKind::JoinQueue)
@@ -206,7 +207,7 @@ PveRdfNativeResult PveNativeRunBridge::ApplyRdfOperation(PveRunProposal const& p
         bool observed = source && source->Nonce != operation.PreviousRoleNonce &&
                         source->BegunAt >= operation.PlannedAt && ExactRoleSource(proposal, *source, group) &&
                         source->State == lfg::LFG_ROLECHECK_INITIALITING;
-        return {observed, QueueObserved(proposal, group, MonotonicNow())};
+        return {observed, QueueObserved(proposal, group)};
     }
     if (operation.Kind != PveRdfOperationKind::AnswerRole || !operation.RoleSource ||
         operation.RoleSource->Actor != Actor(*member) || !ExactRoleSource(proposal, *operation.RoleSource, group) ||
@@ -222,6 +223,6 @@ PveRdfNativeResult PveNativeRunBridge::ApplyRdfOperation(PveRunProposal const& p
     packet << operation.Role;
     player->GetSession()->HandleLfgSetRolesOpcode(packet);
     auto after = MonotonicNow();
-    return {ObservePveLfgRoleAnswer(source, operation.Role, after), QueueObserved(proposal, group, after)};
+    return {ObservePveLfgRoleAnswer(source, operation.Role, after), QueueObserved(proposal, group)};
 }
 }  // namespace PlayerbotPve

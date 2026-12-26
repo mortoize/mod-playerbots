@@ -6,6 +6,32 @@
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
         "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/DungeonFinding/LFGQueue.cpp",
+        "src/server/game/Handlers/LFGHandler.cpp"
+      ],
+      "symbols": [
+        "LFGMgr::Update task1/task2",
+        "LFGQueue::FindGroups",
+        "WorldSession::SendLfgUpdateProposal"
+      ],
+      "kind": "Native full-premade proposal row-group evidence, exact answer status and actual random matchmaking contract",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveLfgProposal.h",
+        "src/Ai/Base/Actions/LfgActions.cpp",
+        "src/Mgr/Pve/PveNativeRdfQueue.cpp",
+        "tests/PveNativeRunBridgeTest.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp"
+      ],
+      "behavior": "Native proposal same-group evidence is retained and required for owned full-premade queue confirmation; exact-ID answer status cannot reopen a pending request or adopt another actor/session/ID; actual native random matchmaking emits one common full-premade proposal before handoff; fresh queue observations use post-capture time instead of rejecting a valid value against an earlier frame time, with deterministic delayed-frame native regression",
+      "reuse": "Independent module source/status implementation follows pinned public native packet and matchmaking contracts; no synthetic native packet source, new module or mandatory addon.",
+      "validation_limits": "Actual native queue/role sources and owned bridge protocol with injected content policy and supplied talent fact; original native access/template/MapDifficulty inputs. DB controller sequencing separately uses native probes. No combined live durable-controller/native-RDF cohort, full gear/talent readiness, matchmaking/handoff/arrival, boss clear or performance acceptance. Candidate scheduler, individual filler, full proposal/handoff/arrival, staging, routes, raid mechanics, recovery and performance acceptance remain unfinished. Core archives uninstrumented; no sanitizer suppressions."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
         "src/server/game/Handlers/LFGHandler.cpp",
         "src/server/game/DataStores/DBCStores.cpp",
         "src/server/game/Maps/MapMgr.cpp",

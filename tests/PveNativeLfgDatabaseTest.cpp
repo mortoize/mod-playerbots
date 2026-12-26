@@ -4,8 +4,10 @@
  * or (at your option) any later version.
  */
 
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <thread>
 
 #include "AiObjectContext.h"
 #include "DBCStores.h"
@@ -25,6 +27,7 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
 #include "PlayerbotWorldThreadProcessor.h"
+#include "PveLfgProposal.h"
 #include "PveNativeAdmission.h"
 #include "PveNativeBindings.h"
 #include "PveNativeLfgState.h"
@@ -485,8 +488,11 @@ TEST_F(PveNativeLfgDatabaseTest, AnOwnedNormalQueueUsesNativeRoleSourcesAndExclu
         EXPECT_FALSE(
             _bridge.ApplyRdfOperation(proposal, *role, group, _authority.Capture(), MonotonicNow()).Acknowledged);
     }
-    auto confirm = _bridge.PlanRdfOperation(proposal, group, true, queued, MonotonicNow());
+    auto frameAt = MonotonicNow();
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    auto confirm = _bridge.PlanRdfOperation(proposal, group, true, queued, frameAt);
     ASSERT_TRUE(confirm);
+    EXPECT_EQ(confirm->PlannedAt, frameAt);
     ASSERT_EQ(confirm->Kind, PveRdfOperationKind::ConfirmQueue);
     confirm->Id = Testing::Id(155);
     result = _bridge.ApplyRdfOperation(proposal, *confirm, group, _authority.Capture(), MonotonicNow());
@@ -557,4 +563,41 @@ TEST_F(PveNativeLfgDatabaseTest, AnOwnedRoleIntentCannotAnswerAReplacementNative
     ASSERT_TRUE(fresh->RoleSource);
     EXPECT_NE(fresh->RoleSource->Nonce, role->RoleSource->Nonce);
     EXPECT_FALSE(fresh->RoleSource->Ready);
+}
+
+TEST_F(PveNativeLfgDatabaseTest, ActualNativeRandomMatchPublishesOneCommonPremadeProposalBeforeHandoff)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckPremade(DUNGEON_DIFFICULTY_NORMAL));
+    // The pinned native manager splits matchmaking and world-owned proposal publication into tasks1/2.
+    sLFGMgr->Update(0, 1);
+    sLFGMgr->Update(0, 2);
+    std::uint32_t common = 0;
+    std::map<std::uint32_t, std::size_t> roles;
+    for (std::size_t index = 0; index < _players.size(); ++index)
+    {
+        auto actor = CapturePveActor(_players[index], _ais[index].get());
+        auto source = ReadLatestPveLfgProposal(actor, MonotonicNow());
+        ASSERT_TRUE(source);
+        EXPECT_EQ(source->Actor, actor);
+        EXPECT_EQ(source->GroupGuid, _group->GetGUID().GetRawValue());
+        EXPECT_EQ(source->SameGroupMembers, 5u);
+        EXPECT_EQ(source->DungeonEntry & 0x00ffffff, _category);
+        EXPECT_FALSE(source->Answered);
+        EXPECT_FALSE(source->Accepted);
+        if (common)
+            EXPECT_EQ(source->Id, common);
+        common = source->Id;
+        ++roles[source->Role & ~lfg::PLAYER_ROLE_LEADER];
+        auto current = CapturePveNativeLfgState(actor);
+        ASSERT_TRUE(current);
+        EXPECT_EQ(current->PlayerState, lfg::LFG_STATE_PROPOSAL);
+        EXPECT_EQ(current->GroupState, lfg::LFG_STATE_PROPOSAL);
+        EXPECT_FALSE(current->NativeLfgGroup);
+        EXPECT_FALSE(current->Destination);
+    }
+    EXPECT_NE(common, 0u);
+    EXPECT_EQ(roles[lfg::PLAYER_ROLE_TANK], 1u);
+    EXPECT_EQ(roles[lfg::PLAYER_ROLE_HEALER], 1u);
+    EXPECT_EQ(roles[lfg::PLAYER_ROLE_DAMAGE], 3u);
+    EXPECT_FALSE(_group->isLFGGroup());
 }

@@ -289,7 +289,7 @@ protected:
         StartNativeProposal();
     }
 
-    void StartNativeProposal()
+    void StartNativeProposal(bool samePremade = true)
     {
         sLFGMgr->Update(0, 1);
         lfg::LfgProposal proposal(lfg::RANDOM_DUNGEON_NORMAL_WOTLK);
@@ -307,7 +307,7 @@ protected:
             }
             sLFGMgr->SetGroup(player->GetGUID(), _group->GetGUID());
             lfg::LfgProposalPlayer member;
-            member.group = _group->GetGUID();
+            member.group = !samePremade && player == _players.back() ? ObjectGuid::Empty : _group->GetGUID();
             member.role = player == _players.front() ? lfg::PLAYER_ROLE_TANK
                           : player == _players[1]    ? lfg::PLAYER_ROLE_HEALER
                                                      : lfg::PLAYER_ROLE_DAMAGE;
@@ -1226,3 +1226,52 @@ TEST(PveLfgDemandTest, AnOversizedBatchIsNotSilentlyTruncatedOrEncodedBeyondNati
     EXPECT_EQ(SelectPveLfgDemand(demand, 51), std::vector<std::uint32_t>{262});
 }
 }  // namespace
+
+TEST_F(PveNativeRunBridgeTest, ExactNativeProposalStatusDoesNotReopenAnAnsweredRequestOrAdoptAnotherId)
+{
+    PrepareNativeProposal();
+    auto actor = CapturePveActor(_players.front(), _ais.front().get());
+    auto now = MonotonicNow();
+    auto pending = ReadLatestPveLfgProposal(actor, now);
+    ASSERT_TRUE(pending);
+    EXPECT_EQ(pending->SameGroupMembers, 5u);
+    EXPECT_FALSE(ReadPveLfgProposalStatus(actor, 0, now));
+    EXPECT_FALSE(ReadPveLfgProposalStatus(actor, pending->Id + 1, now));
+    auto foreign = actor;
+    ++foreign.SessionEpoch;
+    EXPECT_FALSE(ReadPveLfgProposalStatus(foreign, pending->Id, now));
+    ASSERT_TRUE(LfgAcceptAction(_ais.front().get()).Execute(Event()));
+    PlayerbotWorldThreadProcessor::instance().Update(50);
+    now = MonotonicNow();
+    auto status = ReadPveLfgProposalStatus(actor, pending->Id, now);
+    ASSERT_TRUE(status);
+    EXPECT_TRUE(status->Answered);
+    EXPECT_TRUE(status->Accepted);
+    EXPECT_EQ(status->SameGroupMembers, 5u);
+    EXPECT_GT(status->Generation, pending->Generation);
+    EXPECT_FALSE(ReadPveLfgProposal(actor, pending->Id, now));
+    EXPECT_FALSE(ReadLatestPveLfgProposal(actor, now));
+    EXPECT_FALSE(IsCurrentPveLfgProposal(*pending, now));
+    EXPECT_TRUE(ObservePveLfgProposalAnswer(*pending, true, now));
+    EXPECT_FALSE(ReadPveLfgProposalStatus(actor, pending->Id, now + 45001));
+}
+
+TEST_F(PveNativeRunBridgeTest, NativePremadeConfirmationRequiresAllFiveProposalRowsToShareItsOwnedGroup)
+{
+    PrepareNativeProposal();
+    _proposal.Random = PveRdfPlan{{lfg::RANDOM_DUNGEON_NORMAL_WOTLK, 0, {}}, {}};
+    auto group = _group->GetGUID().GetRawValue();
+    auto confirmed = _bridge.PlanRdfOperation(_proposal, group, true, true, MonotonicNow());
+    ASSERT_TRUE(confirmed);
+    EXPECT_EQ(confirmed->Kind, PveRdfOperationKind::ConfirmQueue);
+    auto oldId = _nativeProposalId;
+    sLFGMgr->LeaveLfg(_group->GetGUID());
+    StartNativeProposal(false);
+    EXPECT_NE(_nativeProposalId, oldId);
+    auto actor = CapturePveActor(_players.front(), _ais.front().get());
+    auto source = ReadLatestPveLfgProposal(actor, MonotonicNow());
+    ASSERT_TRUE(source);
+    EXPECT_EQ(source->SameGroupMembers, 4u);
+    EXPECT_FALSE(ReadPveLfgProposalStatus(actor, oldId, MonotonicNow()));
+    EXPECT_FALSE(_bridge.PlanRdfOperation(_proposal, group, true, true, MonotonicNow()));
+}

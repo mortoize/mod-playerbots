@@ -162,13 +162,16 @@ DB role0 and the module's durable planned role remain distinct. This fixture is 
 Resumed at the maintainer's request on 2026-12-26. See [the continuation](cooperative-pve-continuation.md)
 and [the exact validation summary](cooperative-pve-validation.json). This branch remains an unfinished feature.
 
-The current source passes 484 paired native foundation and 362 selected ASan/UBSan/LeakSanitizer cases
+The current source passes 486 paired native foundation and 364 selected ASan/UBSan/LeakSanitizer cases
 with 51 module/test units plus cleanup instrumented. The actual DBC/core-script support fixture passes 43
-cases natively and again with 19 module/test units plus cleanup instrumented. Nine actual native RDF cases
-pass natively and with five module/test units plus cleanup instrumented. The private socket-only repository
-fixture passes 49 sanitizer cases, including real intent/ACK commits and lost commit acknowledgements.
-All seven full CPP manifests and the repository SQL manifest match current source. Core archives remain
+cases natively and again with 19 module/test units plus cleanup instrumented. Ten actual native RDF cases
+pass natively and with five module/test units plus cleanup instrumented. The executed private socket-only repository49 proof is reused after its seven compiled units,27
+transitive local inputs and93SQL files match exactly; its old global CPP manifest is not current.
+All six fresh full CPP manifests match current source. Core archives remain
 uninstrumented; no suppressions or skipped cases are used.
+
+Fresh native queue observations are compared at post-capture time; the durable operation keeps its
+original frame timestamp. A deterministic delayed-frame fixture covers the instrumented timing regression.
 
 The world-owned run controller now drives a full owned premade through separate durable RDF join,
 role-answer and queue-confirmation intents and native ACKs. Unknown DB results retain claims and never
@@ -177,7 +180,10 @@ claims are checked. Random admission seals every possible destination separately
 the actual dungeon remains unresolved before native matching. Native LFG locks are recomputed from
 current sessions/equipment before joining, rather than inheriting an old GUID-keyed cache.
 
-The native fixture verifies the owned normal queue, actual role sources, legacy-action exclusion and
+Actual native matchmaking now emits one common full-premade proposal with all five sameGroup flags;
+its displayed randomcategory is not a resolved destination. Exact native answered status cannot reopen
+a pending request or adopt another ID/session. The native fixture also verifies the owned normal queue,
+actual role sources, legacy-action exclusion and
 replacement-check/replay rejection. Bare heroic equipment produces the actual native gear lock, with
 original access rows and real DBC data. The generic fixture's zero instance allowance is replaced by the
 native default five. Content policy and one talent fact are supplied fixture inputs; private repository

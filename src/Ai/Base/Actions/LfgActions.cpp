@@ -500,7 +500,8 @@ bool SameProposalBinding(PlayerbotPve::PveLfgProposalReceipt const& left,
     return left.Actor == right.Actor && left.Id == right.Id && left.GroupGuid == right.GroupGuid &&
            left.RosterRevision == right.RosterRevision && left.DungeonEntry == right.DungeonEntry &&
            left.Encounters == right.Encounters && left.Role == right.Role && left.Silent == right.Silent &&
-           left.ControlEpoch == right.ControlEpoch && left.SpatialEpoch == right.SpatialEpoch;
+           left.SameGroupMembers == right.SameGroupMembers && left.ControlEpoch == right.ControlEpoch &&
+           left.SpatialEpoch == right.SpatialEpoch;
 }
 
 constexpr PlayerbotPve::Milliseconds RoleMaximumAge = LFG_TIME_ROLECHECK * IN_MILLISECONDS;
@@ -675,6 +676,7 @@ public:
                 default:
                     return;
             }
+            source.SameGroupMembers += sameGroup;
             if (self)
             {
                 ++selves;
@@ -767,6 +769,19 @@ std::optional<PveLfgProposalReceipt> ReadLatestPveLfgProposal(PveActorIdentity c
         !FreshProposal(source, now))
         return std::nullopt;
     return source;
+}
+
+std::optional<PveLfgProposalReceipt> ReadPveLfgProposalStatus(PveActorIdentity const& actor, std::uint32_t id,
+                                                              Milliseconds now)
+{
+    if (!actor.IsValid() || actor.Human || !id)
+        return std::nullopt;
+    std::lock_guard lock(ProposalSourceMutex);
+    auto found = ProposalSources.find(actor.Guid);
+    if (found == ProposalSources.end() || found->second.Actor != actor || found->second.Id != id ||
+        !FreshProposal(found->second, now))
+        return std::nullopt;
+    return found->second;
 }
 
 bool IsCurrentPveLfgProposal(PveLfgProposalReceipt const& source, Milliseconds now)

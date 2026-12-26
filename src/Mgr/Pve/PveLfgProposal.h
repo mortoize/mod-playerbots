@@ -27,6 +27,7 @@ struct PveLfgProposalReceipt
     std::uint32_t Encounters = 0;
     std::uint32_t Role = 0;
     std::uint8_t State = 0;
+    std::uint8_t SameGroupMembers = 0;
     bool Silent = false;
     bool Answered = false;
     bool Accepted = false;
@@ -37,6 +38,9 @@ std::optional<PveLfgProposalReceipt> ReadPveLfgProposal(PveActorIdentity const& 
                                                         Milliseconds now);
 // Fresh owner ingress may discover the current native ID; an older exact-ID request must never use this fallback.
 std::optional<PveLfgProposalReceipt> ReadLatestPveLfgProposal(PveActorIdentity const& actor, Milliseconds now);
+// Exact-ID status includes native answered/terminal state for cohort reconciliation, not permission to answer again.
+std::optional<PveLfgProposalReceipt> ReadPveLfgProposalStatus(PveActorIdentity const& actor, std::uint32_t id,
+                                                              Milliseconds now);
 bool IsCurrentPveLfgProposal(PveLfgProposalReceipt const& source, Milliseconds now);
 // Confirms the native server's response for this actor/source, not acceptance by every participant.
 bool ObservePveLfgProposalAnswer(PveLfgProposalReceipt const& source, bool accepted, Milliseconds now);
