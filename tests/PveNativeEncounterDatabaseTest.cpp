@@ -58,6 +58,8 @@
 #include "PveReadinessRuntime.h"
 #include "PveRunActionGuard.h"
 #include "PveRunMapRuntime.h"
+#include "RandomMovementGenerator.h"
+#include "ReputationMgr.h"
 #include "ScriptDefines/DatabaseScript.h"
 #include "ScriptDefines/PlayerScript.h"
 #include "ScriptDefines/UnitScript.h"
@@ -77,6 +79,7 @@
 #include "UKActions.h"
 #include "UKMultipliers.h"
 #include "UKTriggers.h"
+#include "WaypointMovementGenerator.h"
 
 // The core fixture imports testing::Action and testing::Optional. Keep it after the module declarations.
 #include "PlayerbotOwnedFixture.h"
@@ -1440,6 +1443,166 @@ protected:
         EXPECT_FALSE(behind.IsActive());  // Duplicate native source cannot be selected by name/proximity.
         ASSERT_TRUE(load(126025));        // Native duplicate-spawn path; ambiguity is not resolved by proximity.
         EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 1, 1));
+    }
+
+    void CheckUkNativeEntrancePopulation(std::uint8_t difficulty, bool horde)
+    {
+        auto* assets = std::getenv("PLAYERBOTS_NATIVE_ENCOUNTER_TEST_DATA");
+        ASSERT_TRUE(assets);
+        auto previous = std::filesystem::current_path();
+        struct Directory
+        {
+            std::filesystem::path Previous;
+            ~Directory() { std::filesystem::current_path(Previous); }
+        } directory{previous};
+        std::filesystem::current_path(assets);
+        ON_CALL(*GetWorldMock(), GetDataPath()).WillByDefault(::testing::ReturnRefOfCopy(std::string(assets) + "/"));
+        for (auto option : {CONFIG_ENABLE_MMAPS, CONFIG_VMAP_ENABLE_LOS, CONFIG_VMAP_ENABLE_HEIGHT})
+            ON_CALL(*GetWorldMock(), getBoolConfig(option)).WillByDefault(::testing::Return(true));
+        EnableSupport();
+        sObjectMgr->LoadCreatureModelInfo();
+        sObjectMgr->LoadCreatureClassLevelStats();
+        sObjectMgr->LoadCreatureTemplates();
+        sObjectMgr->LoadEquipmentTemplates();
+        ASSERT_TRUE(sObjectMgr->GetAllCreatureData().empty());
+        sObjectMgr->LoadCreatures();
+        ASSERT_EQ(sObjectMgr->GetAllCreatureData().size(), 163u);
+        struct Population
+        {
+            std::vector<std::unique_ptr<Creature>> Creatures;
+            std::vector<std::uint32_t> Spawns;
+            ~Population()
+            {
+                for (auto const& creature : Creatures)
+                {
+                    creature->CleanupsBeforeDelete();
+                    if (creature->IsInWorld())
+                        creature->RemoveFromWorld();
+                    if (creature->IsInGrid())
+                        creature->RemoveFromGrid();
+                    creature->ResetMap();
+                }
+                Creatures.clear();
+                for (auto spawn : Spawns)
+                    sObjectMgr->DeleteCreatureData(spawn);
+            }
+        } population;
+        for (auto const& [spawn, data] : sObjectMgr->GetAllCreatureData())
+            population.Spawns.push_back(spawn);
+        _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
+        _map =
+            std::make_unique<NativeSupportInstanceMap>(574, 960780 + difficulty * 2 + horde, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        std::uint32_t dungeon = 0;
+        for (auto const* row : sLFGDungeonStore)
+            if (auto const* native = sLFGMgr->GetLFGDungeon(row->ID))
+                if (native->map == 574 && native->difficulty == difficulty)
+                {
+                    ASSERT_EQ(dungeon, 0u);
+                    dungeon = native->id;
+                }
+        ASSERT_NE(dungeon, 0u);
+        auto entrance = CapturePveNativeEntrance({dungeon, 574, difficulty});
+        ASSERT_TRUE(entrance);
+        auto const& point = entrance->Position;
+        auto* nativeActor = CreateTestPlayer(960780 + difficulty * 2 + horde);
+        _player = nativeActor;
+        _player->RemoveFromWorld();
+        _player->ResetMap();
+        _player->SetMap(_map.get());
+        nativeActor->SetRaceForTest(horde ? RACE_ORC : RACE_HUMAN);
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 0, horde ? RACE_ORC : RACE_HUMAN);
+        ASSERT_EQ(_player->getRace(true), horde ? RACE_ORC : RACE_HUMAN);
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+        _player->SetFactionForRace(horde ? RACE_ORC : RACE_HUMAN);
+        _player->SetLevel(80);
+        _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        _player->SetObjectScale(1.0f);
+        _player->SetMaxHealth(100000);
+        _player->SetHealth(100000);
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        _player->GetReputationMgr().LoadFromDB({});
+        _player->Relocate(point[0], point[1], point[2], point[3]);
+        _player->AddToWorld();
+        _player->GetMapRef().link(_map.get(), _player);
+        ObjectAccessor::AddObject<Player>(_player);
+        _supportPlayers.push_back(_player);
+        _map->InsertFixtureObject<Player>(*_player);
+        for (auto const& name : {"NullCreatureAI", "AggressorAI"})
+            if (!sCreatureAIRegistry->HasItem(name))
+            {
+                if (std::string_view(name) == "NullCreatureAI")
+                    std::make_unique<CreatureAIFactory<NullCreatureAI>>(name).release()->RegisterSelf();
+                else
+                    std::make_unique<CreatureAIFactory<AggressorAI>>(name).release()->RegisterSelf();
+            }
+        // This scene supplies no active game events/pools. Preserve their original relation
+        // rows and exclude those spawns rather than treating every base SQL row as active.
+        auto active = WorldDatabase.Query(
+            "SELECT c.guid FROM creature c LEFT JOIN game_event_creature e ON c.guid=e.guid "
+            "LEFT JOIN pool_creature p ON c.guid=p.guid WHERE c.map=574 AND e.guid IS NULL "
+            "AND p.guid IS NULL ORDER BY c.guid");
+        ASSERT_TRUE(active);
+        auto expectedPopulation = active->GetRowCount();
+        if (!sMovementGeneratorRegistry->HasItem(IDLE_MOTION_TYPE))
+            std::make_unique<IdleMovementFactory>().release()->RegisterSelf();
+        if (!sMovementGeneratorRegistry->HasItem(RANDOM_MOTION_TYPE))
+            std::make_unique<MovementGeneratorFactory<RandomMovementGenerator<Creature>>>(RANDOM_MOTION_TYPE)
+                .release()
+                ->RegisterSelf();
+        if (!sMovementGeneratorRegistry->HasItem(WAYPOINT_MOTION_TYPE))
+            std::make_unique<MovementGeneratorFactory<WaypointMovementGenerator<Creature>>>(WAYPOINT_MOTION_TYPE)
+                .release()
+                ->RegisterSelf();
+        Creature* marrah = nullptr;
+        do
+        {
+            auto spawn = active->Fetch()[0].Get<std::uint32_t>();
+            auto creature = std::make_unique<Creature>();
+            ASSERT_TRUE(creature->LoadCreatureFromDB(spawn, _map.get(), false, true)) << spawn;
+            _map->InsertFixtureObject<Creature>(*creature);
+            creature->AddToWorld();
+            if (spawn == 1971386)
+                marrah = creature.get();
+            population.Creatures.push_back(std::move(creature));
+        } while (active->NextRow());
+        ASSERT_EQ(population.Creatures.size(), expectedPopulation);
+        ASSERT_TRUE(marrah);
+        EXPECT_EQ(marrah->GetEntry(), 24137u);
+        EXPECT_EQ(marrah->GetFaction(), 118u);
+        EXPECT_EQ(marrah->IsHostileTo(_player), !horde);
+        EXPECT_EQ(_player->IsHostileTo(marrah), !horde);
+        EXPECT_FALSE(marrah->CanStartAttack(_player));
+        RecordProperty("native_marrah_aggro_range", marrah->GetAggroRange(_player));
+        RecordProperty("native_marrah_distance", marrah->GetExactDist(_player));
+        RecordProperty("native_loaded_creature_population", static_cast<int>(population.Creatures.size()));
+        EXPECT_EQ(ObservePveMusterClearance(*_player, {point[0], point[1], point[2]}), Readiness::Ready);
+        if (!horde)
+        {
+            auto pathZ = _map->GetHeight(1, point[0] + 4.0f, point[1], point[2] + 1.0f, true, 3.0f);
+            ASSERT_TRUE(std::isfinite(pathZ));
+            ASSERT_GT(pathZ, INVALID_HEIGHT);
+            _player->Relocate(point[0] + 4.0f, point[1], pathZ, point[3]);  // Supplied path-start input.
+            ASSERT_TRUE(ObservePveGroundPath(*_player, {point[0], point[1], point[2]}));
+            EXPECT_EQ(ObservePveMusterClearance(*_player, {point[0], point[1], point[2]}), Readiness::Ready);
+            _player->Relocate(point[0], point[1], point[2], point[3]);
+            // Supplied near-NPC scene: the exact same source must still block insufficient clearance.
+            auto angle = _player->GetAngle(marrah);
+            _player->Relocate(point[0] + 10.0f * std::cos(angle), point[1] + 10.0f * std::sin(angle), point[2],
+                              point[3]);
+            EXPECT_EQ(ObservePveMusterClearance(*_player, {point[0], point[1], point[2]}), Readiness::NotReady);
+            _player->Relocate(point[0], point[1], point[2], point[3]);
+            marrah->GetMotionMaster()->MovePoint(960780, marrah->GetPositionX() + 1.0f, marrah->GetPositionY(),
+                                                 marrah->GetPositionZ());
+            EXPECT_EQ(ObservePveMusterClearance(*_player, {point[0], point[1], point[2]}), Readiness::NotReady);
+        }
+        EXPECT_TRUE(_player->IsStopped());
+        EXPECT_FALSE(_player->IsInCombat());
+        // This observes original current spawn positions and native faction/reputation/aggro only.
+        // Full SmartAI/patrol, gameobject and staged five-actor gameplay acceptance remain separate.
     }
 
     void EnableSupport()
@@ -3120,4 +3283,24 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkDpsRescuesTheActualHumanPri
 TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkDpsRescuesTheActualHumanPrisonerWithoutTakingTheTankAway)
 {
     ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkEntranceObservesOriginalPopulationAndAllianceReaction)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeEntrancePopulation(DUNGEON_DIFFICULTY_NORMAL, false));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkEntranceObservesOriginalPopulationAndHordeReaction)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeEntrancePopulation(DUNGEON_DIFFICULTY_NORMAL, true));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkEntranceObservesOriginalPopulationAndAllianceReaction)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeEntrancePopulation(DUNGEON_DIFFICULTY_HEROIC, false));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkEntranceObservesOriginalPopulationAndHordeReaction)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeEntrancePopulation(DUNGEON_DIFFICULTY_HEROIC, true));
 }

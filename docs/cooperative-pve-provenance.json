@@ -5,6 +5,40 @@
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Globals/ObjectMgr.cpp",
+        "src/server/game/Reputation/ReputationMgr.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/test/mocks/TestPlayer.h",
+        "src/server/game/AI/CreatureAIRegistry.cpp",
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/creature_template.sql",
+        "data/sql/base/db_world/creature_equip_template.sql",
+        "data/sql/base/db_world/game_event_creature.sql",
+        "data/sql/updates/db_world/2026_06_16_00.sql"
+      ],
+      "symbols": [
+        "Creature::CanStartAttack",
+        "Creature::GetAggroRange",
+        "Creature::GetAttackDistance",
+        "ObjectMgr::LoadCreatures",
+        "ReputationMgr::LoadFromDB",
+        "TestPlayer::SetRaceForTest"
+      ],
+      "kind": "Native UK populated initial entry and exact quest-NPC local path clearance",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveMusterClearance.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "UK entry clearance no longer treats the exact original stationary quest NPC24137/spawn1971386 as an unconditional50m movement veto for Alliance. Only the exact unique current native spawn, current original DB-data pointer, idle/no-wander/home position, faction118, no owner/vehicle/transport/cast/combat, no ScriptID/AIName/template spells and current native core are eligible. Native actual GetAggroRange/GetAttackDistance plus one second of NPC run speed and2m are compared against current position and every segment of a complete native ground path. Native CanStartAttack excludes object radii from its aggro distance. A moving, changed, duplicated, too-near or unknown source remains blocked; missing native path/data is Unknown. All other50m enemy/combat/dynamic,15m dangerous-GO and loaded-grid/256candidate limits are retained.",
+      "reuse": "Original pinned SQL, native runtime reaction/aggro/path observations and public native test helpers. No new module/addon/core edits or forced gameplay arrival.",
+      "validation_limits": "Whole feature unfinished; all25profiles Declared/autonomyoff. Population scenes observe initial creature positions and supplied actor positions/event inactivity; full SmartAI/patrol/GO population, active-event calendars, five-actor populated staged Engine muster, combined RDF-to-muster route, actual combat/pull/clear and performance acceptance remain unfinished. The existing five geometry/AI/owned-movement/muster cases use their documented supplied-frame/empty-loaded-grid inputs. Local clearance does not establish hard SafeMuster/Gear/Gate/Performance/CD schedule readiness or profile activation. One-second speed+2m margin is an initial policy, not measured production latency acceptance. Counts overlap. Population SAN4 instruments three module/test units plus cleanup; geometry SAN5 instruments nineteen plus cleanup. Core archives and other unchanged code remain uninstrumented; no skips/suppressions. Previous physicalSAN4/tombSAN2 are historical, not freshly rebuilt full-source sanitizer evidence. Full16dungeon9raid/support/utility/roles/recovery/scheduling/gameplay/performance scope remains incomplete."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_keleseth.cpp",
         "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_ingvar_the_plunderer.cpp",
         "src/server/game/Entities/Creature/TemporarySummon.cpp",

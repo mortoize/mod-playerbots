@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T17:02:37.123773+00:00",
+  "at": "2026-12-26T17:27:30.750210+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -9,78 +9,91 @@
   "cpp_files": 1679,
   "results": {
     "native": {
-      "source_snapshot": "source-engine-foundation-20261226T165918989540",
+      "source_snapshot": "source-engine-foundation-20261226T172340282905",
       "tests": {
         "tests": 521,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "26.391s"
+        "time": "26.457s"
       },
-      "binary_sha256": "d45d7a564090c53bef68286359b5822918fc970ee5ea04987b66057fc831958c",
+      "binary_sha256": "97974cc18412969c6ca5e9d706952c842967af86c050dd175174513b7ce00213",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
     "native_support": {
-      "source_snapshot": "source-native-encounter-debug-20261226T170051243627",
+      "source_snapshot": "source-native-encounter-debug-20261226T172447045550",
       "tests": {
-        "tests": 55,
+        "tests": 59,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "62.28s"
+        "time": "62.671s"
       },
-      "binary_sha256": "d45d7a564090c53bef68286359b5822918fc970ee5ea04987b66057fc831958c",
+      "binary_sha256": "97974cc18412969c6ca5e9d706952c842967af86c050dd175174513b7ce00213",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
     "native_rdf_arrival": {
-      "source_snapshot": "source-native-encounter-debug-20261226T170050804169",
+      "source_snapshot": "source-native-encounter-debug-20261226T172447001575",
       "tests": {
         "tests": 16,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "3.862s"
+        "time": "3.953s"
       },
-      "binary_sha256": "d45d7a564090c53bef68286359b5822918fc970ee5ea04987b66057fc831958c",
+      "binary_sha256": "97974cc18412969c6ca5e9d706952c842967af86c050dd175174513b7ce00213",
       "full_cpp_manifest_current": true,
       "instrumented_files": []
     },
-    "native_uk_physical_dodge_sanitized": {
-      "source_snapshot": "source-native-uk-physical-dodge-sanitized-20261226T170051809673",
+    "native_uk_population_sanitized": {
+      "source_snapshot": "source-native-uk-population-sanitized-20261226T172447509797",
       "tests": {
         "tests": 4,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "5.583s"
+        "time": "0.749s"
       },
-      "binary_sha256": "ce34e04a742107821add3129696a890b7ddd12245434eac2069b4bb43d773025",
+      "binary_sha256": "a4986abbc779c448dc8c1efe9a66d859a2c2a1f10db6fd4a003bd61d889481dd",
       "full_cpp_manifest_current": true,
       "instrumented_files": [
-        "src/Ai/Base/Actions/MovementActions.cpp",
-        "src/Ai/Dungeon/UK/UKActions.cpp",
-        "src/Ai/Dungeon/UK/UKTriggers.cpp",
-        "src/Ai/Dungeon/UK/UKMultipliers.cpp",
+        "src/Mgr/Pve/PveMusterClearance.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp",
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ]
     },
-    "native_uk_tomb_rescue_sanitized": {
-      "source_snapshot": "source-native-uk-tomb-rescue-sanitized-20261226T170051778365",
+    "native_uk_geometry_ai_sanitized": {
+      "source_snapshot": "source-native-uk-geometry-ai-sanitized-20261226T172447549655",
       "tests": {
-        "tests": 2,
+        "tests": 5,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "0.497s"
+        "time": "0.584s"
       },
-      "binary_sha256": "5ad1fb79a9ad1f325b3b395defeaf24099629d8d7904dd7a3a065cf7d9cc6541",
+      "binary_sha256": "907f0efecb52b668c6937d55de08a97c735c4161a8849ce886c4b0a62f61d081",
       "full_cpp_manifest_current": true,
       "instrumented_files": [
+        "src/Bot/Engine/BuildSharedActionContexts.cpp",
+        "src/Bot/Engine/BuildSharedTriggerContexts.cpp",
+        "src/Bot/Engine/BuildSharedStrategyContexts.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "src/Mgr/Pve/PveMusterClearance.cpp",
+        "src/Mgr/Support/GroupSupportAi.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Support/GroupSupportMgr.cpp",
         "src/Ai/Dungeon/UK/UKActions.cpp",
-        "src/Ai/Dungeon/UK/UKTriggers.cpp",
         "src/Ai/Dungeon/UK/UKMultipliers.cpp",
+        "src/Ai/Dungeon/UK/UKStrategy.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Ai/Dungeon/UK/UKTriggers.cpp",
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ]
     }
@@ -166,7 +179,9 @@
     "Remaining existing UK Keleseth/Dalronn/Ingvar trigger/action/multiplier lookups use exact registered native threatened spawns instead of English names. Dalronn forced DPS target action excludes healers and tanks. Ingvar tank dodge/return revalidate current native boss target, melee range, tank role and actual front/back arc. Dodge requires a current preparing normal/heroic Smash/Dark Smash with remaining cast time; return is forbidden during that smash and allowed after it ends, including during an unrelated roar. The movement multiplier no longer blocks every movement merely because the tank is moving: active smash constrains ordinary movement only for that current boss target, while the actual dodge and Flee/AvoidAOE retain priority.",
     "Actual normal and heroic UK fixtures load original42669/59706 and42723/59709 spells plus original native spell-difficulty overlays. They prove cast/source/role/front-back/current-target/range/phase predicates, registered action usefulness, refusal of unsafe/unrelated movement and priority while a supplied native moving flag is present. No physical positive dodge/return execution, smash damage avoidance or full boss fight is claimed.",
     "Existing Keleseth rescue uses the current exact native boss threat source, live group members including humans, the original48400 aura caster and actual23965 TempSummon whose native summoner is that prisoner. Same-instance/phase/alive/current membership and native attackability are rechecked. Healer/tank prisoners have deterministic rescue priority. The action and DPS-assist suppression share this source; tank and healer actors retain their roles. A surviving prisoner remains rescuable after Keleseth dies only when the exact loaded native source is dead and the actual DATA_KELESETH selector is DONE. No English-name or nearest-entry tomb selection.",
-    "Four normal/heroic original Smash/Dark Smash scenarios execute registered Engine dodge and return actions on actual UK maps/vmaps/mmaps. Native player spline position and boss spell events advance concurrently through dodge, original target effect masks and actual HP damage are observed, then the native movement throttle and Dark Smash knockdown expire before physical return. Frontal controls receive cone effect0; dodgers do not. Original Dark Smash caster-area effect2 still damages the dodger. Separate normal/heroic tomb cases run original42672 -> periodic spell_frost_tomb_aura -> player42714 -> native23965 AI ->48400 on a human prisoner, prove real tank/healer exclusion and phase/member invalidation, execute the registered DPS target action establish a landed original root with bounded actual native casts without forced aura/hit, and supply lethal native damage first to Keleseth and then the tomb to exercise actual boss-death/DONE and surviving-prisoner release handlers."
+    "Four normal/heroic original Smash/Dark Smash scenarios execute registered Engine dodge and return actions on actual UK maps/vmaps/mmaps. Native player spline position and boss spell events advance concurrently through dodge, original target effect masks and actual HP damage are observed, then the native movement throttle and Dark Smash knockdown expire before physical return. Frontal controls receive cone effect0; dodgers do not. Original Dark Smash caster-area effect2 still damages the dodger. Separate normal/heroic tomb cases run original42672 -> periodic spell_frost_tomb_aura -> player42714 -> native23965 AI ->48400 on a human prisoner, prove real tank/healer exclusion and phase/member invalidation, execute the registered DPS target action establish a landed original root with bounded actual native casts without forced aura/hit, and supply lethal native damage first to Keleseth and then the tomb to exercise actual boss-death/DONE and surviving-prisoner release handlers.",
+    "UK entry clearance no longer treats the exact original stationary quest NPC24137/spawn1971386 as an unconditional50m movement veto for Alliance. Only the exact unique current native spawn, current original DB-data pointer, idle/no-wander/home position, faction118, no owner/vehicle/transport/cast/combat, no ScriptID/AIName/template spells and current native core are eligible. Native actual GetAggroRange/GetAttackDistance plus one second of NPC run speed and2m are compared against current position and every segment of a complete native ground path. Native CanStartAttack excludes object radii from its aggro distance. A moving, changed, duplicated, too-near or unknown source remains blocked; missing native path/data is Unknown. All other50m enemy/combat/dynamic,15m dangerous-GO and loaded-grid/256candidate limits are retained.",
+    "Four normal/heroic x Alliance/Horde scenes load original163 UK creature SQL rows via actual ObjectMgr.LoadCreatures, native templates/models/equipment and original2026_06_16_00 creature.id schema migration. Original event7spawn200845 is preserved and excluded with explicit no-active-event/pool fixture input, leaving162 native current initial actors. Actual TestPlayer.SetRaceForTest, public native SetFactionForRace and ReputationMgr.LoadFromDB(empty) establish native human/orc faction and fresh-character DBC reputation, not synthetic faction90001 or inserted standing. Both factions can observe entry clearance; Alliance additionally observes the actual complete4m ground path, refusal inside the aggro safety margin and refusal when the exact quest NPC starts native motion. No product position/arrival is forced."
   ],
   "verified_activity_origin": "Actual world producer covers formal HumanClient/Unknown/Headless with the same socket construction flag; local place facts are fixture inputs. Native463/selected341/functional24 pass.",
   "functional_instrumented_module_test_units": 19,
@@ -1639,7 +1654,6 @@
       }
     }
   },
-  "current_cpp_match_all_five_uk_rescue_results": true,
   "native_uk_physical_dodge_and_tomb_rescue": {
     "behavior": "Existing Keleseth rescue uses the current exact native boss threat source, live group members including humans, the original48400 aura caster and actual23965 TempSummon whose native summoner is that prisoner. Same-instance/phase/alive/current membership and native attackability are rechecked. Healer/tank prisoners have deterministic rescue priority. The action and DPS-assist suppression share this source; tank and healer actors retain their roles. A surviving prisoner remains rescuable after Keleseth dies only when the exact loaded native source is dead and the actual DATA_KELESETH selector is DONE. No English-name or nearest-entry tomb selection.",
     "native_fixture": "Four normal/heroic original Smash/Dark Smash scenarios execute registered Engine dodge and return actions on actual UK maps/vmaps/mmaps. Native player spline position and boss spell events advance concurrently through dodge, original target effect masks and actual HP damage are observed, then the native movement throttle and Dark Smash knockdown expire before physical return. Frontal controls receive cone effect0; dodgers do not. Original Dark Smash caster-area effect2 still damages the dodger. Separate normal/heroic tomb cases run original42672 -> periodic spell_frost_tomb_aura -> player42714 -> native23965 AI ->48400 on a human prisoner, prove real tank/healer exclusion and phase/member invalidation, execute the registered DPS target action establish a landed original root with bounded actual native casts without forced aura/hit, and supply lethal native damage first to Keleseth and then the tomb to exercise actual boss-death/DONE and surviving-prisoner release handlers.",
@@ -1716,6 +1730,91 @@
         "binary_sha256": "b743691286555d6ac4b6dd447985b3ac9ed206e3b9c9b1e0c02aea8f2b3b0624",
         "full_cpp_manifest_current": true,
         "instrumented_files": []
+      }
+    }
+  },
+  "current_cpp_match_all_five_uk_population_results": true,
+  "native_uk_population_clearance": {
+    "behavior": "UK entry clearance no longer treats the exact original stationary quest NPC24137/spawn1971386 as an unconditional50m movement veto for Alliance. Only the exact unique current native spawn, current original DB-data pointer, idle/no-wander/home position, faction118, no owner/vehicle/transport/cast/combat, no ScriptID/AIName/template spells and current native core are eligible. Native actual GetAggroRange/GetAttackDistance plus one second of NPC run speed and2m are compared against current position and every segment of a complete native ground path. Native CanStartAttack excludes object radii from its aggro distance. A moving, changed, duplicated, too-near or unknown source remains blocked; missing native path/data is Unknown. All other50m enemy/combat/dynamic,15m dangerous-GO and loaded-grid/256candidate limits are retained.",
+    "native_fixture": "Four normal/heroic x Alliance/Horde scenes load original163 UK creature SQL rows via actual ObjectMgr.LoadCreatures, native templates/models/equipment and original2026_06_16_00 creature.id schema migration. Original event7spawn200845 is preserved and excluded with explicit no-active-event/pool fixture input, leaving162 native current initial actors. Actual TestPlayer.SetRaceForTest, public native SetFactionForRace and ReputationMgr.LoadFromDB(empty) establish native human/orc faction and fresh-character DBC reputation, not synthetic faction90001 or inserted standing. Both factions can observe entry clearance; Alliance additionally observes the actual complete4m ground path, refusal inside the aggro safety margin and refusal when the exact quest NPC starts native motion. No product position/arrival is forced.",
+    "limits": "Whole feature unfinished; all25profiles Declared/autonomyoff. Population scenes observe initial creature positions and supplied actor positions/event inactivity; full SmartAI/patrol/GO population, active-event calendars, five-actor populated staged Engine muster, combined RDF-to-muster route, actual combat/pull/clear and performance acceptance remain unfinished. The existing five geometry/AI/owned-movement/muster cases use their documented supplied-frame/empty-loaded-grid inputs. Local clearance does not establish hard SafeMuster/Gear/Gate/Performance/CD schedule readiness or profile activation. One-second speed+2m margin is an initial policy, not measured production latency acceptance. Counts overlap. Population SAN4 instruments three module/test units plus cleanup; geometry SAN5 instruments nineteen plus cleanup. Core archives and other unchanged code remain uninstrumented; no skips/suppressions. Previous physicalSAN4/tombSAN2 are historical, not freshly rebuilt full-source sanitizer evidence. Full16dungeon9raid/support/utility/roles/recovery/scheduling/gameplay/performance scope remains incomplete.",
+    "prior_checkpoint": "682234430bdae2348bbbe676ed5cc1ffa3209ec0",
+    "prior_checkpoint_results": {
+      "native": {
+        "source_snapshot": "source-engine-foundation-20261226T165918989540",
+        "tests": {
+          "tests": 521,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "26.391s"
+        },
+        "binary_sha256": "d45d7a564090c53bef68286359b5822918fc970ee5ea04987b66057fc831958c",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_support": {
+        "source_snapshot": "source-native-encounter-debug-20261226T170051243627",
+        "tests": {
+          "tests": 55,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "62.28s"
+        },
+        "binary_sha256": "d45d7a564090c53bef68286359b5822918fc970ee5ea04987b66057fc831958c",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_rdf_arrival": {
+        "source_snapshot": "source-native-encounter-debug-20261226T170050804169",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.862s"
+        },
+        "binary_sha256": "d45d7a564090c53bef68286359b5822918fc970ee5ea04987b66057fc831958c",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": []
+      },
+      "native_uk_physical_dodge_sanitized": {
+        "source_snapshot": "source-native-uk-physical-dodge-sanitized-20261226T170051809673",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "5.583s"
+        },
+        "binary_sha256": "ce34e04a742107821add3129696a890b7ddd12245434eac2069b4bb43d773025",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": [
+          "src/Ai/Base/Actions/MovementActions.cpp",
+          "src/Ai/Dungeon/UK/UKActions.cpp",
+          "src/Ai/Dungeon/UK/UKTriggers.cpp",
+          "src/Ai/Dungeon/UK/UKMultipliers.cpp",
+          "tests/PveNativeEncounterDatabaseTest.cpp"
+        ]
+      },
+      "native_uk_tomb_rescue_sanitized": {
+        "source_snapshot": "source-native-uk-tomb-rescue-sanitized-20261226T170051778365",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.497s"
+        },
+        "binary_sha256": "5ad1fb79a9ad1f325b3b395defeaf24099629d8d7904dd7a3a065cf7d9cc6541",
+        "full_cpp_manifest_current": true,
+        "instrumented_files": [
+          "src/Ai/Dungeon/UK/UKActions.cpp",
+          "src/Ai/Dungeon/UK/UKTriggers.cpp",
+          "src/Ai/Dungeon/UK/UKMultipliers.cpp",
+          "tests/PveNativeEncounterDatabaseTest.cpp"
+        ]
       }
     }
   }
