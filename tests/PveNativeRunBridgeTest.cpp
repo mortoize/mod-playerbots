@@ -1300,3 +1300,17 @@ TEST_F(PveNativeRunBridgeTest, ANewerNativeRosterPublicationInsideTheTickDoesNot
     EXPECT_GE(roster->PublishedAt, observed);
     EXPECT_FALSE(_bridge.Validate(_proposal, group, _run.Capture(), _now + PveReadinessStore::MaximumAge + 1));
 }
+
+TEST_F(PveNativeRunBridgeTest, ANewRunCannotTakeOverAnActorsAlreadyActiveMovement)
+{
+    ASSERT_TRUE(_bridge.Validate(_proposal, 0, _run.Capture(), _now));
+    auto* player = _players.front();
+    player->AddUnitState(UNIT_STATE_ROAMING_MOVE);
+    player->AddUnitMovementFlag(MOVEMENTFLAG_FORWARD);
+    EXPECT_FALSE(_bridge.Validate(_proposal, 0, _run.Capture(), _now));
+    EXPECT_TRUE(player->HasUnitState(UNIT_STATE_ROAMING_MOVE));
+    EXPECT_TRUE(player->HasUnitMovementFlag(MOVEMENTFLAG_FORWARD));
+    player->ClearUnitState(UNIT_STATE_ROAMING_MOVE);
+    player->RemoveUnitMovementFlag(MOVEMENTFLAG_FORWARD);
+    EXPECT_TRUE(_bridge.Validate(_proposal, 0, _run.Capture(), _now));
+}

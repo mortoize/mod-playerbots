@@ -260,7 +260,8 @@ bool PveRunController::Valid(PveRunProposal const& proposal)
             ticket.Actor.AiEpoch != found->second->AiEpoch || ticket.Query.ProfileId != proposal.ProfileId ||
             ticket.Query.ProfileVersion != run.ProfileVersion || !observed.insert(ticket.Actor.Guid).second ||
             sample.AiControlEpoch != found->second->ControlEpoch || !sample.AiSpatialEpoch || sample.ControllerGuid ||
-            sample.GroupGuid || !sample.Authority || !sample.Authority->load(std::memory_order_acquire))
+            sample.GroupGuid || !sample.Authority || !sample.Authority->load(std::memory_order_acquire) ||
+            !sample.ControlAuthority || !sample.ControlAuthority->load(std::memory_order_acquire))
             return false;
     }
     std::set<std::uint64_t> assigned;
@@ -326,7 +327,11 @@ bool PveRunController::Submit(PveRunProposal proposal, std::size_t eligiblePool,
     std::vector<std::uint64_t> guids;
     for (auto const& member : entry->Proposal.Reservation.Participants)
         guids.push_back(member.Guid);
-    if (!_claims->Acquire(entry->Progress.Run.Control, guids))
+    std::vector<PveClaimedControl> controls;
+    for (auto const& actor : entry->Proposal.Actors)
+        controls.push_back({actor.Ticket.Actor.Guid, actor.Ticket.Actor.SessionEpoch, actor.Ticket.Actor.AiEpoch,
+                            actor.AiControlEpoch, actor.ControlAuthority});
+    if (!_claims->Acquire(entry->Progress.Run.Control, guids, controls))
         return false;
     auto id = entry->Progress.Run.Control.Run;
     try

@@ -14,6 +14,7 @@
 #include "GroupRosterRuntime.h"
 #include "GroupRosterStore.h"
 #include "LFGMgr.h"
+#include "MotionMaster.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
@@ -201,6 +202,8 @@ std::shared_ptr<PveWritePermit> PveNativeRunBridge::ValidateImpl(PveRunProposal 
              leader->GetTeamId() != player->GetTeamId()) ||
             PlayerbotAdmin::IsBlocked(player->GetGUID()) || PlayerbotAdmin::IsHeld(player->GetGUID()) ||
             PlayerbotAdmin::IsSaving(player->GetGUID()) || player->GetGroupInvite() ||
+            (!ownedGroup && (!player->IsStopped() ||
+                             player->GetMotionMaster()->GetCurrentMovementGeneratorType() != IDLE_MOTION_TYPE)) ||
             !PlayerbotAccess::CanUse(player) ||
             (rdfStarted ? sLFGMgr->GetState(player->GetGUID()) != lfg::LFG_STATE_ROLECHECK &&
                               sLFGMgr->GetState(player->GetGUID()) != lfg::LFG_STATE_QUEUED &&

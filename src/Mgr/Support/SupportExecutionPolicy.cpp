@@ -20,6 +20,7 @@
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotSecurity.h"
 #include "PveReadinessStore.h"
+#include "PveRunActionGuard.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "SupportCapability.h"
@@ -366,7 +367,7 @@ bool SupportExecutionPolicy::AllowPreparedSpell(PlayerbotAI& ai, TaskToken const
 
 bool SupportExecutionPolicy::AllowAction(PlayerbotAI& ai, Action& action)
 {
-    if (!CheckScope(ai).Allowed)
+    if (!CheckScope(ai).Allowed || !AllowPveRunWaitingAction(ai, action))
         return false;
     auto& state = ai.GetSupportState();
     if (!state.HasReservations())
@@ -458,6 +459,8 @@ bool SupportExecutionPolicy::AllowResources(PlayerbotAI& ai, std::uint32_t spell
 
 bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
 {
+    if (!AllowPveRunWaitingSpell(ai, spell, target))
+        return false;
     if (!ai.GetSupportState().Intent() && !ai.GetSupportState().HasReservations())
         return true;
     if (!CheckScope(ai).Allowed)

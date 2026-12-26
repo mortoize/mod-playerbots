@@ -859,3 +859,97 @@ TEST(PveRunControllerTest, RandomFormationCannotReserveOrQueueOverACompatibleExi
             EXPECT_FALSE(controller.Holds(proposal.LeaderGuid));
         }
 }
+
+TEST(PveRunControllerTest, ControlledClaimsRequireTheExactSessionAiControlAndSourceWitness)
+{
+    PveActorClaims claims;
+    auto owner = Testing::Proposal().Reservation.Run.Control;
+    PveAuthoritySource source;
+    PveClaimedControl current{1, 2, 3, 4, source.Capture()};
+    ASSERT_TRUE(claims.Acquire(owner, {1}, std::vector<PveClaimedControl>{current}));
+    EXPECT_TRUE(claims.HoldsControl(current));
+    for (std::size_t changed = 0; changed < 5; ++changed)
+    {
+        auto other = current;
+        if (changed == 0)
+            ++other.Guid;
+        if (changed == 1)
+            ++other.SessionEpoch;
+        if (changed == 2)
+            ++other.AiEpoch;
+        if (changed == 3)
+            ++other.ControlEpoch;
+        if (changed == 4)
+            other.Authority = std::make_shared<std::atomic<bool>>(true);
+        EXPECT_FALSE(claims.HoldsControl(other)) << changed;
+    }
+    auto foreign = owner;
+    ++foreign.AuthorityEpoch;
+    EXPECT_EQ(claims.Release(foreign), 0u);
+    EXPECT_TRUE(claims.HoldsControl(current));
+    EXPECT_EQ(claims.Release(owner), 1u);
+    EXPECT_FALSE(claims.HoldsControl(current));
+}
+
+TEST(PveRunControllerTest, RevokedActorControlCannotRestrictANewOwnerButKeepsItsUncertainOrganizerClaim)
+{
+    PveActorClaims claims;
+    auto owner = Testing::Proposal().Reservation.Run.Control;
+    PveAuthoritySource source;
+    PveClaimedControl current{1, 2, 3, 4, source.Capture()};
+    ASSERT_TRUE(claims.Acquire(owner, {1}, std::vector<PveClaimedControl>{current}));
+    source.Revoke();
+    EXPECT_FALSE(claims.HoldsControl(current));
+    current.Authority = source.Capture();
+    EXPECT_FALSE(claims.HoldsControl(current));
+    EXPECT_TRUE(claims.Owns(owner, 1));
+    EXPECT_FALSE(claims.BeginAutomatic(1));
+    EXPECT_EQ(claims.Release(owner), 1u);
+    ASSERT_TRUE(claims.Acquire(owner, {1}));  // An organizer-only claim grants no action restriction/authority.
+    EXPECT_FALSE(claims.HoldsControl(current));
+}
+
+TEST(PveRunControllerTest, InvalidControlledCohortsCannotPartiallyAcquireOrReplaceAnyActor)
+{
+    PveActorClaims claims;
+    auto owner = Testing::Proposal().Reservation.Run.Control;
+    PveAuthoritySource source;
+    std::vector<PveClaimedControl> original{{1, 2, 3, 4, source.Capture()}, {2, 2, 3, 4, source.Capture()}};
+    using Mutation = std::function<void(std::vector<PveClaimedControl>&)>;
+    std::vector<Mutation> changes{[](auto& values) { values.pop_back(); },
+                                  [](auto& values) { values[1].Guid = 1; },
+                                  [](auto& values) { values[1].Guid = 3; },
+                                  [](auto& values) { values[1].SessionEpoch = 0; },
+                                  [](auto& values) { values[1].AiEpoch = 0; },
+                                  [](auto& values) { values[1].ControlEpoch = 0; },
+                                  [](auto& values) { values[1].Authority.reset(); },
+                                  [](auto& values)
+                                  { values[1].Authority = std::make_shared<std::atomic<bool>>(false); }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        auto values = original;
+        changes[index](values);
+        EXPECT_FALSE(claims.Acquire(owner, {1, 2}, values)) << index;
+        EXPECT_EQ(claims.Size(), 0u);
+    }
+}
+
+TEST(PveRunControllerTest, AdmissionNeedsEveryOriginalLogicalControlBeforeAnyNativeOrDatabaseWork)
+{
+    for (std::size_t index = 0; index < 5; ++index)
+    {
+        PlayerbotsDatabasePool pool;
+        PveRunRepository repository(pool);
+        Testing::PveRunNativeProbe native;
+        PveRunController controller(repository, native, 42, Testing::Id(99));
+        auto proposal = Testing::Proposal();
+        proposal.Actors[index].ControlAuthority.reset();
+        EXPECT_FALSE(controller.Submit(proposal, 20, 1000));
+        proposal.Actors[index].ControlAuthority = std::make_shared<std::atomic<bool>>(false);
+        EXPECT_FALSE(controller.Submit(proposal, 20, 1000));
+        EXPECT_EQ(native.Validations, 0u);
+        EXPECT_EQ(native.Creations, 0u);
+        EXPECT_EQ(repository.Pending(), 0u);
+        EXPECT_EQ(controller.Runs(), 0u);
+    }
+}

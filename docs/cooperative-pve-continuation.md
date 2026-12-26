@@ -12,36 +12,34 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
-The current source passes491 paired native foundation cases,100 focused controller/bridge
-ASan/UBSan/LeakSanitizer cases (five module/test units plus cleanup),16 actual native RDF cases
-natively and with twenty module/test units plus cleanup instrumented, and59 private socket-only
-repository cases. All five full CPP manifests and93 repository SQL hashes match. Core archives
-remain uninstrumented; there are no sanitizer suppressions or skipped selected cases. Earlier full
-selected367/support43/43 evidence remains historical, not a fresh full-source sanitizer rerun.
+The current source passes500 paired native foundation cases,128 focused waiting/control/Engine
+ASan/UBSan/LeakSanitizer cases (eight module/test units plus cleanup), and16 actual native RDF cases.
+Those three full1661CPP manifests match current source. RDF sanitizer16(twenty-two units plus cleanup)
+and repository59 retain exact relevant inputs and93SQL hashes; their only whole-CPP difference is an
+excluded Engine fixture cleanup, explicitly recorded rather than called a new global source match.
+Core archives remain uninstrumented; no selected skips or sanitizer suppressions are used.
 
-The durable owned RDF controller now continues from its committed queue ACK through each actor's
-distinct proposal intent/native response/committed own ACK, then journals the native chosen dungeon,
-source-locked concrete profile/version and fresh common-instance arrival into Staging. Last proposal
-acceptance captures a factual native handoff before old pre-entry readiness becomes invalid. Exact
-logical actor controls remain separate from spatial/readiness witnesses. Physical arrival needs all
-five fresh owner-produced selected-profile snapshots and actual native binds; lease retention after
-arrival grants no pull, cast, route, readiness or clear permission. Unknown DB outcomes retain claims
-without replaying native effects. Expected group/map/instance/difficulty/mode flags and profile
-identity are now guarded. New native publications inside a handler cannot backdate its ACK check.
+Original controlled run claims now restrict unassigned automatic starts before usefulness and at
+actual Engine dispatch plus the raw-spell fast path. Exact actor session/AI/control/witness binding
+prevents a new owner inheriting an old restriction; organizer-only GUID claims confer none. Genuine
+manual/emergency/owned cleanup, active combat, typed eating/drinking/flee/AOE avoidance and friendly
+positive preparation remain possible under existing scope/resource checks. Positive teleport/control
+and arbitrary summon effects cannot use the unreserved spell fast path. Initial formation requires
+actual stopped/native idle motion; existing movement is left intact. This is a restriction, not a
+run route/pull/native action permit. The23 Engine tests now own their players/sessions and their
+128case sanitizer rerun is leak-free; no suppression or weakened assertion was introduced.
 
-A combined private-DB/native test starts with five ungrouped actors, uses the actual native group,
-rolecheck, matchmaking and five proposal replies, invokes AI worldport ACKs and production observer
-sampling, then confirms one nonzero native instance and durable Staging at revision45. The journal
-has22intent events including reservation,21native ACKs and2factual transitions;17native effects
-satisfy21confirmed operations because native AddMember already configured four member roles.
-Supplied content/talent facts isolate this protocol test; no NPC population/combat clear is claimed.
+The durable owned RDF controller continues from queue ACK through each actor's exact proposal
+intent/native response/committed own ACK to one-time concrete profile/destination and factual arrival
+into durable Staging. The actual private-DB/native test still verifies the same five actors in the
+same nonzero instance, revision45 and distinct intent/ACK/state facts with production observers.
+Supplied content/talent input isolates that protocol; there is no NPC/combat/clear claim.
 
-Fresh random admission still conservatively preserves every captured native save. Eligibility-aware
-filtering and completed-run reuse/cleanup for successive heroic loops remain unfinished, including
-LFG_ALLOW_COMPLETED behavior. Map-owned waiting/route/pull control, candidate/individual human-queue
-fill, scheduler, full gear/class readiness, routes, raids, recovery/return and gameplay/performance
-acceptance remain unfinished. All25 profiles stay Declared and autonomous organization is disabled;
-the accepted single feature is incomplete. No PR/base merge/release/deployment/live SQL.
+Explicit run movement/route/pull/recovery directives and complete utility preparation remain next.
+Eligibility-aware save filtering/completed-run reuse, scheduler/individual filling, full gear/class
+readiness, every dungeon/raid mechanic and gameplay/performance acceptance remain unfinished.
+All25profiles stay Declared, autonomous organization is disabled and the whole feature is incomplete.
+No PR/base merge/release/deployment/live SQL.
 
 Native role replies now require their own exact beginning nonce and own revision, actor/session/AI,
 group roster/leader/cohort and scalar control/spatial epochs. Another check in the same group, an aborted

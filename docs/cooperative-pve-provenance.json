@@ -5,6 +5,34 @@
       "repository": "mortoize/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/game/Entities/Unit/Unit.h",
+        "src/server/game/Movement/MotionMaster.h",
+        "src/server/game/Spells/SpellInfo.h",
+        "src/test/mocks/IntegrationTestFixture.h"
+      ],
+      "symbols": [
+        "Unit::IsStopped",
+        "MotionMaster::GetCurrentMovementGeneratorType",
+        "SpellInfo::IsPositive",
+        "IntegrationTestFixture::TearDown"
+      ],
+      "kind": "Controlled run waiting and native idle admission",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveActorClaims.h",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "tests/PlayerbotSupportEngineTest.cpp"
+      ],
+      "behavior": "Original controlled run claims restrict unassigned automatic Engine/raw-spell starts while preserving genuine manual control, native defense and preparation; new formation observes native idle movement instead of taking over existing movement. Engine test actor ownership is leak-free.",
+      "reuse": "Independent module-only restriction using existing Engine/support scope/native motion and effect APIs; existing owned test fixture reused. No new module, addon or core modification.",
+      "validation_limits": "All25profiles remain Declared; autonomous organization is disabled and the entire single feature is incomplete. Explicit run route/movement/pull/recovery directives, full preparation utility handling, candidate/individual fill and scheduler, eligibility-aware progress handling/completed-run reuse, all dungeon/raid mechanics and gameplay/performance acceptance remain unfinished. The new guard restricts starts; it does not grant route, native, DB, pull or clear authority. Core archives remain uninstrumented; no sanitizer suppressions."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/game/DungeonFinding/LFGMgr.cpp",
         "src/server/game/Handlers/LFGHandler.cpp",
         "src/server/game/Handlers/MovementHandler.cpp",

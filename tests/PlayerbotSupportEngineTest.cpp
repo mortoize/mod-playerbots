@@ -9,17 +9,21 @@
 #include "AiObjectContext.h"
 #include "ChatCommandTrigger.h"
 #include "Engine.h"
+#include "FoodActions.h"
 #include "Group.h"
 #include "GroupRosterStore.h"
+#include "MovementActions.h"
 #include "ObjectAccessor.h"
 #include "PlayerbotAI.h"
+#include "PveActorClaims.h"
+#include "PveRunActionGuard.h"
 #include "ReactionEngine.h"
 #include "SpellInfoTestHelper.h"
 #include "SpellMgr.h"
 #include "SupportExecutionPolicy.h"
 
 // The core fixture imports testing::Action; include it after module type declarations.
-#include "IntegrationTestFixture.h"
+#include "PlayerbotOwnedFixture.h"
 
 using namespace PlayerbotPve;
 
@@ -113,6 +117,7 @@ public:
         MultiplyAndPush({NextAction(action, relevance)}, 0.0f, false, event, "test");
     }
     ActionBasket* Head() { return queue.Peek(); }
+    bool Invoke(::Action* action, Event event = Event()) { return ListenAndExecute(action, event); }
 };
 
 class SupportProbeAI : public PlayerbotAI
@@ -155,12 +160,12 @@ public:
     }
 };
 
-class PlayerbotSupportEngineTest : public IntegrationTestFixture
+class PlayerbotSupportEngineTest : public PlayerbotOwnedFixture
 {
 protected:
     void SetUp() override
     {
-        IntegrationTestFixture::SetUp();
+        PlayerbotOwnedFixture::SetUp();
         _enabled = sPlayerbotAIConfig.Enabled;
         _criticalHealth = sPlayerbotAIConfig.CriticalHealth;
         _groupSupportEnabled = sPlayerbotAIConfig.GroupSupportEnabled;
@@ -177,6 +182,8 @@ protected:
 
     void TearDown() override
     {
+        if (_waitingOwner.IsValid())
+            SharedPveActorClaims()->Release(_waitingOwner);
         _ai.reset();
         if (_group)
         {
@@ -188,12 +195,29 @@ protected:
             sSpellMgr->SetSpellInfoForTest(ProbeHealSpell, nullptr);
         if (_extraSpell)
             sSpellMgr->SetSpellInfoForTest(_extraSpell, nullptr);
+        if (_waitingTotem)
+            sSpellMgr->SetSpellInfoForTest(_waitingTotem, nullptr);
         ObjectAccessor::RemoveObject(_bot);
         ObjectAccessor::RemoveObject(_controller);
         sPlayerbotAIConfig.Enabled = _enabled;
         sPlayerbotAIConfig.CriticalHealth = _criticalHealth;
         sPlayerbotAIConfig.GroupSupportEnabled = _groupSupportEnabled;
-        IntegrationTestFixture::TearDown();
+        PlayerbotOwnedFixture::TearDown();
+    }
+
+    void HoldForOwnedRun()
+    {
+        _ai->ChangeController(nullptr);
+        SupportExecutionPolicy::Refresh(*_ai);
+        _waitingOwner = {42, {}, {}, 1, 1};
+        _waitingOwner.Run.Bytes.back() = 71;
+        _waitingOwner.Boot.Bytes.back() = 99;
+        PveClaimedControl control{_bot->GetGUID().GetRawValue(), _bot->GetSession()->GetSessionEpoch(),
+                                  _ai->GetInstanceEpoch(), _ai->GetSupportState().ControlEpoch(),
+                                  _ai->GetSupportState().CaptureControlAuthority()};
+        ASSERT_TRUE(
+            SharedPveActorClaims()->Acquire(_waitingOwner, {control.Guid}, std::vector<PveClaimedControl>{control}));
+        ASSERT_TRUE(IsPveRunWaiting(*_ai));
     }
 
     SharedExecutionIntent SelfAuthorization()
@@ -249,6 +273,8 @@ protected:
         _reservation = task.Token;
     }
 
+    PveControlFence _waitingOwner;
+    std::uint32_t _waitingTotem = 0;
     bool _enabled = false;
     bool _groupSupportEnabled = false;
     std::uint32_t _criticalHealth = 0;
@@ -552,3 +578,93 @@ TEST_F(PlayerbotSupportEngineTest, DeferredCommandsDoNotAcquireFreshAuthorityAft
     EXPECT_TRUE(!trigger->Check());
 }
 }  // namespace
+
+TEST_F(PlayerbotSupportEngineTest, OwnedWaitingRejectsAutomaticEngineActionsBeforeUsefulAndAllExecutionEntrypoints)
+{
+    ASSERT_NO_FATAL_FAILURE(HoldForOwnedRun());
+    auto& engine = _ai->DirectEngine();
+    engine.Enqueue("native support probe", 100.0f);
+    EXPECT_FALSE(engine.DoNextAction(nullptr));
+    EXPECT_EQ(engine.ExecuteAction("native support probe"), ACTION_RESULT_IMPOSSIBLE);
+    auto* action = _ai->GetAiObjectContext()->GetAction("native support probe");
+    ASSERT_TRUE(action);
+    EXPECT_FALSE(engine.Invoke(action));
+    EXPECT_EQ(_receipt.UsefulChecks, 0u);
+    EXPECT_EQ(_receipt.Executions, 0u);
+    EatAction eat(_ai.get());
+    DrinkAction drink(_ai.get());
+    AvoidAoeAction avoid(_ai.get());
+    FleeAction flee(_ai.get());
+    EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*_ai, eat));
+    EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*_ai, drink));
+    EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*_ai, avoid));
+    EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*_ai, flee));
+}
+
+TEST_F(PlayerbotSupportEngineTest, WaitingDoesNotTurnAForgedManualOriginIntoControlButAllowsRealAuthorization)
+{
+    ASSERT_NO_FATAL_FAILURE(HoldForOwnedRun());
+    auto forged = std::make_shared<ExecutionIntent>();
+    forged->Origin = ExecutionOrigin::AuthorizedManual;
+    forged->Actor = _ai->GetSupportState().Identity();
+    forged->ActorControlEpoch = _ai->GetSupportState().ControlEpoch();
+    Event event("native support probe", "", _bot);
+    event.SetExecutionIntent(forged);
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe", event), ACTION_RESULT_IMPOSSIBLE);
+    EXPECT_EQ(_receipt.UsefulChecks, 0u);
+    auto manual = SelfAuthorization();
+    ASSERT_TRUE(manual);
+    event.SetExecutionIntent(manual);
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe", event), ACTION_RESULT_OK);
+    EXPECT_EQ(_receipt.Executions, 1u);
+    EXPECT_EQ(_receipt.Origin, ExecutionOrigin::AuthorizedManual);
+}
+
+TEST_F(PlayerbotSupportEngineTest, WaitingAllowsFriendlyPreparationButPositiveTeleportCannotUseTheRawSpellFastPath)
+{
+    ASSERT_NO_FATAL_FAILURE(HoldForOwnedRun());
+    auto* heal = SpellInfoBuilder()
+                     .WithId(ProbeHealSpell)
+                     .WithEffect(0, SPELL_EFFECT_HEAL)
+                     .WithEffectImplicitTargets(0, TARGET_UNIT_TARGET_ALLY)
+                     .Build();
+    sSpellMgr->SetSpellInfoForTest(ProbeHealSpell, heal);
+    _registeredSpell = true;
+    _extraSpell = 900007;
+    auto* teleport = SpellInfoBuilder().WithId(_extraSpell).WithEffect(0, SPELL_EFFECT_TELEPORT_UNITS).Build();
+    sSpellMgr->SetSpellInfoForTest(_extraSpell, teleport);
+    ASSERT_TRUE(heal->IsPositive());
+    ASSERT_TRUE(teleport->IsPositive());
+    _receipt.SpellId = ProbeHealSpell;
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe"), ACTION_RESULT_OK);
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*_ai, ProbeHealSpell, _bot));
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_ai, _extraSpell, _bot));
+    _receipt.SpellId = _extraSpell;
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe"), ACTION_RESULT_IMPOSSIBLE);
+    EXPECT_EQ(_receipt.Executions, 1u);
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(16190));
+    auto* tide = SpellInfoBuilder()
+                     .WithId(16190)
+                     .WithEffect(0, SPELL_EFFECT_SUMMON)
+                     .WithEffectImplicitTargets(0, TARGET_UNIT_CASTER)
+                     .Build();
+    sSpellMgr->SetSpellInfoForTest(16190, tide);
+    _waitingTotem = 16190;
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*_ai, 16190, _bot));
+    teleport->Effects[0].Effect = SPELL_EFFECT_SUMMON;
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_ai, _extraSpell, _bot));
+    // Supplied SpellInfo inputs test policy classification; no native cast/teleport success is claimed.
+}
+
+TEST_F(PlayerbotSupportEngineTest, SpatialContextChangesKeepWaitingWhileNewHumanControlCannotInheritTheOldRestriction)
+{
+    ASSERT_NO_FATAL_FAILURE(HoldForOwnedRun());
+    _ai->GetSupportState().InvalidateContext(SupportReason::StaleContext);
+    EXPECT_TRUE(IsPveRunWaiting(*_ai));
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe"), ACTION_RESULT_IMPOSSIBLE);
+    _ai->ChangeController(_controller);
+    SupportExecutionPolicy::Refresh(*_ai);
+    EXPECT_FALSE(IsPveRunWaiting(*_ai));
+    EXPECT_TRUE(SharedPveActorClaims()->Owns(_waitingOwner, _bot->GetGUID().GetRawValue()));
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe"), ACTION_RESULT_OK);
+}
