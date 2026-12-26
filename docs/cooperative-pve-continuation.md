@@ -12,19 +12,27 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
-The current source passes463 paired native cases,341 selected ASan/UBSan/LeakSanitizer cases and24
-actual DBC/core-script functional cases. The46-case repository/SQL sanitizer result retains its exact
-older source scope; all current SQL is unchanged from that verified snapshot. The selected runs instrument
-module/test units and cleanup; paired core archives remain uninstrumented. No leak suppressions are used.
+The current source passes 463 paired native cases and 341 selected ASan/UBSan/LeakSanitizer cases
+with 48 module/test units plus cleanup instrumented. The actual DBC/core-script fixture passes 39 cases,
+also rerun with 19 module/test units plus cleanup instrumented. The 46 repository/SQL cases pass against the
+current SQL with all updates applied twice and core/third-party bindings preserved. Current CPP hashes
+match all four executed snapshots. Paired core archives remain uninstrumented; no suppressions are used.
 
-This continuation fixes native preparation-capacity admission, exact Innervate aura-hit attribution and
-final overlap admission, LastStand's triggered12976 aura, HoR implicit target insertion/merge/application,
-effective defense observation, expired request cleanup and formal session-origin readiness classification.
-All53 catalog effect identities now resolve through corrected native SpellInfo; this is identity evidence,
-not execution proof for all53 families. World activity kinds and group counts also follow formal session
-origin, including a real producer transition regression. Exact receipts and limits are in the validation summary.
+MD/Tricks receipts now follow the exact native root, target hit, source aura generation and child preparation.
+Unrelated proc auras, same-object refreshes, missing Tricks recipient buff and phase-changed tanks cannot
+acknowledge the assignment. Source lifecycle hooks also survive absent/recreated map observers; those four
+native fixture cases explicitly reset the held cooldown to isolate source ownership. Native proc input is
+fixture DamageInfo; native scripts and the actual threat manager own the observed proc/threat behavior.
+This establishes no actual damage-spell combat or boss acceptance.
 
-Continue source witnesses and all remaining abilities, readiness, organizer, routes and native acceptance.
+Assigned DG cancels only its own 64205 redirect from the exact native root hit and retains 70940, even when
+generic aura registration is suppressed. Assigned and unassigned DSac retain their redirect. Missing
+recipient observations still cannot establish full coverage. Previous preparation-capacity, Innervate,
+Last Stand12976, HoR implicit target, effective defense and formal session-origin corrections remain covered.
+All 53 catalog effect identities resolve through corrected native SpellInfo; identity is not behavior proof.
+
+Continue the remaining abilities, source/control accounting, readiness, organizer, routes and native acceptance.
+All 25 content profiles remain Declared; autonomous organization, boss clears and performance acceptance remain open.
 
 ## Implemented foundations
 

@@ -159,15 +159,30 @@ DB role0 and the module's durable planned role remain distinct. This fixture is 
 
 ## Current verification and remaining work
 
-Paused by the maintainer on 2026-12-23. See [the continuation](cooperative-pve-continuation.md) and
-[the exact validation summary](cooperative-pve-validation.json). This branch is an unfinished checkpoint.
+Resumed at the maintainer's request on 2026-12-26. See [the continuation](cooperative-pve-continuation.md)
+and [the exact validation summary](cooperative-pve-validation.json). This branch remains an unfinished feature.
 
-The paired native Debug foundation passes 451 cases. Selected 329 cases pass ASan/UBSan/LeakSanitizer with 47
-module/test units plus cleanup instrumented. The native ICC/DBC functional fixture passes 22 cases. All current
-C++ files match all three executed source snapshots. No cases were skipped; no sanitizer suppressions were used.
-Paired core archives remain uninstrumented. The earlier native 22-case sanitizer checkpoint with 19 module/test units
-plus cleanup passed before the latest human-control/final-admission change and remains historical. It was not
-rerun for that last change. This is not full-server sanitizer, boss-clear or measured gameplay acceptance.
+The current source passes 463 paired native cases and 341 selected ASan/UBSan/LeakSanitizer cases
+with 48 module/test units plus cleanup instrumented. The actual DBC/core-script fixture passes 39 cases,
+also rerun with 19 module/test units plus cleanup instrumented. The 46 repository/SQL cases pass against the
+current SQL with all updates applied twice and core/third-party bindings preserved. Current CPP hashes
+match all four executed snapshots. Paired core archives remain uninstrumented; no suppressions are used.
+
+MD/Tricks receipts now follow the exact native root, target hit, source aura generation and child preparation.
+Unrelated proc auras, same-object refreshes, missing Tricks recipient buff and phase-changed tanks cannot
+acknowledge the assignment. Source lifecycle hooks also survive absent/recreated map observers; those four
+native fixture cases explicitly reset the held cooldown to isolate source ownership. Native proc input is
+fixture DamageInfo; native scripts and the actual threat manager own the observed proc/threat behavior.
+This establishes no actual damage-spell combat or boss acceptance.
+
+Assigned DG cancels only its own 64205 redirect from the exact native root hit and retains 70940, even when
+generic aura registration is suppressed. Assigned and unassigned DSac retain their redirect. Missing
+recipient observations still cannot establish full coverage. Previous preparation-capacity, Innervate,
+Last Stand12976, HoR implicit target, effective defense and formal session-origin corrections remain covered.
+All 53 catalog effect identities resolve through corrected native SpellInfo; identity is not behavior proof.
+
+Continue the remaining abilities, source/control accounting, readiness, organizer, routes and native acceptance.
+All 25 content profiles remain Declared; autonomous organization, boss clears and performance acceptance remain open.
 
 Native human casts outside AI scope retain priority over old bot reservations. Captured AI assignments retain
 their original authority after handoff/unbind. Final assigned admission requires the exact registered native source,
@@ -197,7 +212,7 @@ Tide or Innervate demand without inventing mana attribution. Unknown/partial res
 distinct from definitely unstarted work. Actual capacity stress, actor/session/AI
 replacement, recreated-group spent claims and multiple live source generations still need implementation/review.
 
-All25 content profiles remain Declared and the autonomous organizer remains disabled. Complete53-family/13-utility
+All 25 content profiles remain Declared and the autonomous organizer remains disabled. Complete53-family/13-utility
 support, role/gear/performance readiness, owned RDF, admission/travel/entry/recovery/release, routes and mechanics,
 and bot-only/mixed acceptance across16 dungeons and9 raids remain. The full accepted feature is incomplete. No core
 edits, new module, required client addon, merge, Release, liveSQL or deployment are included in this checkpoint.

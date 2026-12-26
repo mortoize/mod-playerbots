@@ -69,7 +69,7 @@ class playerbots_support_aura_observer : public SpellScript
 {
     PrepareSpellScript(playerbots_support_aura_observer);
 
-    bool Validate(SpellInfo const* info) override { return info && info->Id == 29166; }
+    bool Validate(SpellInfo const* info) override { return info && (info->Id == 29166 || info->Id == 64205); }
 
     bool Load() override
     {
@@ -91,6 +91,118 @@ class playerbots_support_aura_observer : public SpellScript
 
     // Keep the map incarnation that admitted this spell, including delayed hits.
     std::shared_ptr<SupportEffectObserver> _observer;
+};
+
+class playerbots_support_threat_source : public SpellScript
+{
+    PrepareSpellScript(playerbots_support_threat_source);
+
+    bool Validate(SpellInfo const* info) override
+    {
+        return info && (info->Id == 34477 || info->Id == 57934) &&
+               info->Effects[EFFECT_0].Effect == SPELL_EFFECT_REDIRECT_THREAT &&
+               info->Effects[EFFECT_1].ApplyAuraName == SPELL_AURA_DUMMY;
+    }
+
+    bool Load() override
+    {
+        if (GetCaster())
+            _observer = GroupSupportMgr::Instance().Observer(GetCaster()->GetMap());
+        return bool(_observer);
+    }
+
+    void ObserveSource()
+    {
+        if (_observer && GetCaster())
+            _observer->ThreatSourceHit(GetCaster()->ToPlayer(), GetSpell(), GetHitUnit(), GetHitAura());
+    }
+
+    void Register() override { AfterHit += SpellHitFn(playerbots_support_threat_source::ObserveSource); }
+
+    std::shared_ptr<SupportEffectObserver> _observer;
+};
+
+class playerbots_support_threat_source_aura : public AuraScript
+{
+    PrepareAuraScript(playerbots_support_threat_source_aura);
+
+    bool Validate(SpellInfo const* info) override
+    {
+        return info && (info->Id == 34477 || info->Id == 57934) &&
+               info->Effects[EFFECT_0].Effect == SPELL_EFFECT_REDIRECT_THREAT &&
+               info->Effects[EFFECT_1].ApplyAuraName == SPELL_AURA_DUMMY;
+    }
+
+    bool Load() override
+    {
+        // A source aura can predate support binding and survive map ownership changes.
+        // Keep its lifecycle hook even when no observer exists at creation time.
+        auto* owner = GetUnitOwner();
+        if (!owner || !owner->IsPlayer() || GetCasterGUID() != owner->GetGUID())
+            return false;
+        _observer = GroupSupportMgr::Instance().Observer(owner->GetMap());
+        return true;
+    }
+
+    void Applied(AuraEffect const*, AuraEffectHandleModes)
+    {
+        auto current = GroupSupportMgr::Instance().Observer(GetTarget()->GetMap());
+        if (_observer && _observer != current)
+            _observer->ThreatSourceChanged(GetTarget(), GetAura(), false);
+        if (current)
+            current->ThreatSourceChanged(GetTarget(), GetAura(), false);
+        _observer = std::move(current);
+    }
+
+    void Removed(AuraEffect const*, AuraEffectHandleModes)
+    {
+        if (_observer)
+            _observer->ThreatSourceChanged(GetTarget(), GetAura(), true);
+    }
+
+    void Register() override
+    {
+        AfterEffectApply += AuraEffectApplyFn(playerbots_support_threat_source_aura::Applied, EFFECT_1,
+                                              SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL_OR_REAPPLY_MASK);
+        AfterEffectRemove += AuraEffectRemoveFn(playerbots_support_threat_source_aura::Removed, EFFECT_1,
+                                                SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+    }
+
+    std::shared_ptr<SupportEffectObserver> _observer;
+};
+
+class playerbots_support_threat_proc : public SpellScript
+{
+    PrepareSpellScript(playerbots_support_threat_proc);
+
+    bool Validate(SpellInfo const* info) override
+    {
+        return info && (info->Id == 35079 || info->Id == 57933 || info->Id == 59628);
+    }
+
+    bool Load() override
+    {
+        if (GetCaster())
+            _observer = GroupSupportMgr::Instance().Observer(GetCaster()->GetMap());
+        return bool(_observer);
+    }
+
+    void CaptureSource() { _ticket = _observer ? _observer->TakeThreatProc(GetSpell()) : std::nullopt; }
+
+    void ObserveProc()
+    {
+        if (_observer && _ticket)
+            _observer->ThreatProcHit(*_ticket, GetSpell(), GetHitUnit(), GetHitAura());
+    }
+
+    void Register() override
+    {
+        BeforeCast += SpellCastFn(playerbots_support_threat_proc::CaptureSource);
+        AfterHit += SpellHitFn(playerbots_support_threat_proc::ObserveProc);
+    }
+
+    std::shared_ptr<SupportEffectObserver> _observer;
+    std::optional<ThreatProcTicket> _ticket;
 };
 
 class playerbots_support_heal_pulse_observer : public SpellScript
@@ -343,6 +455,8 @@ void AddPlayerbotsPveHealObserverScript()
 {
     RegisterSpellScript(playerbots_support_heal_observer);
     RegisterSpellScript(playerbots_support_aura_observer);
+    RegisterSpellAndAuraScriptPair(playerbots_support_threat_source, playerbots_support_threat_source_aura);
+    RegisterSpellScript(playerbots_support_threat_proc);
     RegisterSpellScript(playerbots_support_heal_pulse_observer);
 }
 

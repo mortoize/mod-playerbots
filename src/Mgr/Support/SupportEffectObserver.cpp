@@ -146,6 +146,10 @@ struct ObservedCast
     Milliseconds ManaSampledAt = 0;
     std::uint64_t PreviousWaterTotemGuid = 0;
     std::uintptr_t SpellCookie = 0;
+    std::uintptr_t ThreatSourceCookie = 0;
+    std::uint64_t ThreatSourceGeneration = 0;
+    bool ThreatTargetHit = false;
+    bool ThreatBuffHit = false;
 };
 
 bool CurrentRecipient(ObservedCast const& cast, Unit const* recipient)
@@ -203,6 +207,7 @@ struct SupportEffectObserver::Impl
     std::map<AuraKey, ObservedAura> Auras;
     std::map<CastKey, PreparedManaPulse> ManaPreparations;
     std::map<CastKey, PreparedHealPulse> HealPreparations;
+    std::map<std::uintptr_t, std::optional<ThreatProcTicket>> ThreatPreparations;
     std::uint64_t NextGeneration = 1;
 
     std::uint64_t Generation()
@@ -740,6 +745,32 @@ void SupportEffectObserver::PulsePreparing(Unit* caster, Spell* spell, AuraEffec
             preparation->Ticket.reset();
         }
     }
+    if (source && (source->GetId() == 34477 || source->GetId() == 57934))
+    {
+        auto* owner = caster->ToPlayer();
+        auto found = _impl->Casts.find({caster->GetGUID().GetRawValue(), source->GetId()});
+        auto id = spell->GetSpellInfo()->Id;
+        bool const child = source->GetId() == 34477 ? id == 35079 : id == 57933 || id == 59628;
+        if (!owner || !child || found == _impl->Casts.end() || source->GetBase()->IsRemoved() ||
+            source->GetCasterGUID() != caster->GetGUID() || !CurrentActor(owner, found->second.Actor))
+            return;
+        auto const& cast = found->second;
+        auto const* task = _impl->CurrentTask(cast);
+        if (!task || !cast.Committed || !cast.ThreatTargetHit || !cast.ThreatSourceGeneration ||
+            cast.ThreatSourceCookie != NativeCookie(source->GetBase()) ||
+            owner->GetAura(source->GetId(), owner->GetGUID()) != source->GetBase())
+            return;
+        auto cookie = NativeCookie(spell);
+        if (_impl->ThreatPreparations.size() >= MaximumObservations && !_impl->ThreatPreparations.count(cookie))
+            return;
+        auto [entry, inserted] = _impl->ThreatPreparations.try_emplace(cookie);
+        if (inserted)
+            entry->second =
+                ThreatProcTicket{task->Token, cast.Generation, cast.ThreatSourceGeneration, id, source->GetId(), now};
+        else
+            entry->second.reset();
+        return;
+    }
     if (!source || !source->GetTickNumber() || source->GetBase()->IsRemoved())
         return;
     Unit* sourceCaster = ObjectAccessor::GetUnit(*caster, source->GetCasterGUID());
@@ -894,7 +925,6 @@ void SupportEffectObserver::Executed(Unit* caster, Spell* spell)
     if (definition->Mana)
         _impl->SampleMana(cast, player, LocalPlayers(player->GetMap()), now, true);
     auto const taskToken = task->Token;
-    auto const castGeneration = cast.Generation;
     auto const taskReservations = cast.Reservations;
     if (definition->Mode == AbilityMode::Resurrection && cast.CanObserveRezOffer)
         if (auto* unit = ObjectAccessor::GetUnit(*player, ObjectGuid(cast.Target)); unit && unit->IsPlayer())
@@ -940,20 +970,6 @@ void SupportEffectObserver::Executed(Unit* caster, Spell* spell)
             for (auto auraId : definition->AuraIds)
                 if (Aura* aura = unit->GetAura(auraId, player->GetGUID()))
                     AuraApplied(unit, aura);
-    }
-    // Cancel only the redirect belonging to this exact assigned DG cast. Keep 70940.
-    if (task->Family == AbilityFamily::DivineGuardian)
-    {
-        AuraKey const key{cast.Actor.Guid, 64205, cast.Actor.Guid};
-        auto lease = _impl->Auras.find(key);
-        if (lease != _impl->Auras.end() && lease->second.CastGeneration == castGeneration)
-            if (Aura* redirect = player->GetAura(64205, player->GetGUID()))
-            {
-                redirect->Remove();
-                // Removing an aura can re-enter native spell code. Keep the receipt
-                // bound to the old cast even if that callback starts a new cast.
-                taskReservations->Observe(taskToken, castGeneration, EVIDENCE_REDIRECT_CANCELLED, 0, now);
-            }
     }
     taskReservations->Finish(taskToken, now);
 }
@@ -1056,10 +1072,13 @@ void SupportEffectObserver::AuraHit(Player* caster, Spell* spell, Unit* recipien
 {
     if (!caster || !spell || !recipient || !aura || spell->GetCaster() != caster || aura->IsRemoved() ||
         caster->GetMap() != recipient->GetMap() || !caster->InSamePhase(recipient) ||
-        spell->GetSpellInfo()->Id != 29166 || aura->GetId() != 29166 || aura->GetCasterGUID() != caster->GetGUID() ||
+        aura->GetId() != spell->GetSpellInfo()->Id || aura->GetCasterGUID() != caster->GetGUID() ||
         recipient->GetAura(aura->GetId(), caster->GetGUID()) != aura)
         return;
-    auto found = _impl->Casts.find({caster->GetGUID().GetRawValue(), 29166});
+    auto id = spell->GetSpellInfo()->Id;
+    if (id != 29166 && id != 64205)
+        return;
+    auto found = _impl->Casts.find({caster->GetGUID().GetRawValue(), id});
     if (found == _impl->Casts.end())
         return;
     auto& cast = found->second;
@@ -1067,7 +1086,117 @@ void SupportEffectObserver::AuraHit(Player* caster, Spell* spell, Unit* recipien
     if (cast.SpellId != spell->GetSpellInfo()->Id || cast.SpellCookie != NativeCookie(spell) ||
         !CurrentActor(caster, cast.Actor) || now >= cast.Expires)
         return;
-    _impl->ApplyAura(cast, caster, recipient, aura, 29166, now);
+    if (id == 64205)
+    {
+        auto const* task = _impl->Task(cast);
+        if (recipient != caster || !task || task->Family != AbilityFamily::DivineGuardian ||
+            !_impl->Commit(cast, id, now))
+            return;
+        auto const token = task->Token;
+        auto const generation = cast.Generation;
+        auto const reservations = cast.Reservations;
+        // This exact root hit owns the redirect, even if the bounded generic aura
+        // registry missed it. Preserve 70940 and every assigned/manual DSac redirect.
+        aura->Remove();
+        // Removal can re-enter native code and replace the current cast/assignment.
+        reservations->Observe(token, generation, EVIDENCE_REDIRECT_CANCELLED, 0, now);
+        return;
+    }
+    _impl->ApplyAura(cast, caster, recipient, aura, id, now);
+}
+
+void SupportEffectObserver::ThreatSourceHit(Player* caster, Spell* spell, Unit* recipient, Aura* aura)
+{
+    if (!caster || !spell || !recipient || spell->GetCaster() != caster)
+        return;
+    auto id = spell->GetSpellInfo()->Id;
+    if (id != 34477 && id != 57934)
+        return;
+    auto found = _impl->Casts.find({caster->GetGUID().GetRawValue(), id});
+    if (found == _impl->Casts.end())
+        return;
+    auto& cast = found->second;
+    if (cast.SpellId != id || cast.SpellCookie != NativeCookie(spell) || !CurrentActor(caster, cast.Actor) ||
+        !_impl->CurrentTask(cast) || MonotonicNow() >= cast.Expires)
+        return;
+    // The pinned native effect 130 configures the redirect on the explicit target hit.
+    // HasRedirects alone cannot identify its recipient and is never the source witness.
+    if (recipient == ExplicitTarget(*spell) && recipient->GetGUID().GetRawValue() == cast.Target &&
+        CurrentRecipient(cast, recipient) && caster->GetMap() == recipient->GetMap() && caster->InSamePhase(recipient))
+        for (auto const& hit : *spell->GetUniqueTargetInfo())
+            if (hit.targetGUID == recipient->GetGUID() && (hit.effectMask & (1u << EFFECT_0)) &&
+                hit.missCondition == SPELL_MISS_NONE)
+                cast.ThreatTargetHit = true;
+    if (recipient == caster && aura && !aura->IsRemoved() && aura->GetId() == id &&
+        aura->GetCasterGUID() == caster->GetGUID() && caster->GetAura(id, caster->GetGUID()) == aura)
+    {
+        cast.ThreatSourceCookie = NativeCookie(aura);
+        cast.ThreatSourceGeneration = _impl->Generation();
+    }
+}
+
+void SupportEffectObserver::ThreatSourceChanged(Unit* recipient, Aura* aura, bool removed)
+{
+    if (!recipient || !aura || (aura->GetId() != 34477 && aura->GetId() != 57934) ||
+        aura->GetCasterGUID() != recipient->GetGUID())
+        return;
+    auto found = _impl->Casts.find({recipient->GetGUID().GetRawValue(), aura->GetId()});
+    if (found == _impl->Casts.end() || (removed && found->second.ThreatSourceCookie != NativeCookie(aura)))
+        return;
+    // REAL_OR_REAPPLY also catches refreshes which retain the same Aura address.
+    found->second.ThreatSourceCookie = 0;
+    found->second.ThreatSourceGeneration = 0;
+    found->second.ThreatBuffHit = false;
+}
+
+std::optional<ThreatProcTicket> SupportEffectObserver::TakeThreatProc(Spell* spell)
+{
+    if (!spell)
+        return std::nullopt;
+    auto found = _impl->ThreatPreparations.find(NativeCookie(spell));
+    if (found == _impl->ThreatPreparations.end())
+        return std::nullopt;
+    auto ticket = found->second;
+    _impl->ThreatPreparations.erase(found);
+    auto const* source = spell->GetTriggeredByAuraSpellInfo();
+    auto now = MonotonicNow();
+    if (!ticket || !source || source->Id != ticket->SourceSpellId || spell->GetSpellInfo()->Id != ticket->SpellId ||
+        !spell->IsTriggered() || !spell->HasTriggeredCastFlag(TRIGGERED_CAST_DIRECTLY) || spell->GetCastTime() ||
+        spell->GetSpellInfo()->Speed || spell->GetSpellInfo()->IsChanneled() || now < ticket->PreparedAt ||
+        now - ticket->PreparedAt >= 1000)
+        return std::nullopt;
+    return ticket;
+}
+
+void SupportEffectObserver::ThreatProcHit(ThreatProcTicket const& ticket, Spell* spell, Unit* recipient, Aura* aura)
+{
+    auto* caster = spell && spell->GetCaster() ? spell->GetCaster()->ToPlayer() : nullptr;
+    if (!caster || !recipient || !aura || aura->IsRemoved() || !CurrentActor(caster, ticket.Token.Actor) ||
+        spell->GetSpellInfo()->Id != ticket.SpellId || aura->GetId() != ticket.SpellId ||
+        !spell->GetTriggeredByAuraSpellInfo() || spell->GetTriggeredByAuraSpellInfo()->Id != ticket.SourceSpellId ||
+        aura->GetCasterGUID() != caster->GetGUID() || recipient->GetAura(aura->GetId(), caster->GetGUID()) != aura)
+        return;
+    auto found = _impl->Casts.find({ticket.Token.Actor.Guid, ticket.SourceSpellId});
+    if (found == _impl->Casts.end())
+        return;
+    auto& cast = found->second;
+    auto const* task = _impl->CurrentTask(cast);
+    auto* ai = sPlayerbotsMgr.GetLifecycleAI(caster);
+    Unit* target = ObjectAccessor::GetUnit(*caster, ObjectGuid(cast.Target));
+    auto now = MonotonicNow();
+    bool const targetBuff = ticket.SpellId == 57933;
+    if (!task || task->Token != ticket.Token || cast.Generation != ticket.CastGeneration ||
+        cast.ThreatSourceGeneration != ticket.SourceGeneration || !cast.ThreatTargetHit || !ai ||
+        task->Token.ActorControlEpoch != ai->GetSupportState().ControlEpoch() ||
+        task->Token.ActorSpatialEpoch != ai->GetSupportState().SpatialEpoch() || !target || !target->IsAlive() ||
+        !CurrentRecipient(cast, target) || caster->GetMap() != target->GetMap() || !caster->InSamePhase(target) ||
+        recipient != (targetBuff ? target : caster) || now >= cast.Expires)
+        return;
+    if (targetBuff)
+        cast.ThreatBuffHit = true;
+    else if (ticket.SourceSpellId == 57934 && !cast.ThreatBuffHit)
+        return;
+    _impl->ApplyAura(cast, caster, recipient, aura, ticket.SourceSpellId, now);
 }
 
 void SupportEffectObserver::AuraApplied(Unit* recipient, Aura* aura)
@@ -1077,6 +1206,8 @@ void SupportEffectObserver::AuraApplied(Unit* recipient, Aura* aura)
     auto resource = SupportResourceForAura(aura->GetId());
     if (!resource)
         return;
+    if (resource == 34477 || resource == 57934)
+        return;  // Only the exact native source/proc chain can acknowledge a threat-transfer task.
     if (resource == 29166)
     {
         // An apply/reapply callback has no parent cast. End the old witness;
@@ -1138,6 +1269,7 @@ void SupportEffectObserver::Update(Map* map)
     // Native instant prepare -> cast callbacks are synchronous. Leftover value markers are abandoned prepares.
     _impl->HealPreparations.clear();
     _impl->ManaPreparations.clear();
+    _impl->ThreatPreparations.clear();
     auto now = MonotonicNow();
     auto localPlayers = !_impl->Auras.empty() || !_impl->Casts.empty() || !_impl->Prepared.empty()
                             ? LocalPlayers(map)
@@ -1255,6 +1387,7 @@ void SupportEffectObserver::Clear()
     _impl->Casts.clear();
     _impl->Auras.clear();
     _impl->ManaPreparations.clear();
+    _impl->ThreatPreparations.clear();
     _impl->HealPreparations.clear();
 }
 }  // namespace PlayerbotPve

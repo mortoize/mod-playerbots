@@ -33,6 +33,16 @@ struct HealPulseTicket
     Milliseconds PreparedAt = 0;
 };
 
+struct ThreatProcTicket
+{
+    TaskToken Token;
+    std::uint64_t CastGeneration = 0;
+    std::uint64_t SourceGeneration = 0;
+    std::uint32_t SpellId = 0;
+    std::uint32_t SourceSpellId = 0;
+    Milliseconds PreparedAt = 0;
+};
+
 // One instance per native map incarnation. All methods run on that map's thread.
 // Native pointers are borrowed for a call only; retained observations contain values.
 class SupportEffectObserver
@@ -50,6 +60,10 @@ public:
     void HealedPulse(HealPulseTicket const& ticket, Spell* spell, Unit* recipient, std::int32_t effectiveHeal);
     void Cancelled(Player* caster, Spell* spell);
     void AuraHit(Player* caster, Spell* spell, Unit* recipient, Aura* aura);
+    void ThreatSourceHit(Player* caster, Spell* spell, Unit* recipient, Aura* aura);
+    void ThreatSourceChanged(Unit* recipient, Aura* aura, bool removed);
+    std::optional<ThreatProcTicket> TakeThreatProc(Spell* spell);
+    void ThreatProcHit(ThreatProcTicket const& ticket, Spell* spell, Unit* recipient, Aura* aura);
     void AuraApplied(Unit* recipient, Aura* aura);
     void AuraRemoved(Unit* recipient, Aura* aura);
     void Resurrected(Player* player, float restorePercent, bool applySickness);
