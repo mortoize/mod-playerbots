@@ -188,6 +188,7 @@ TEST(PvePullReadinessTest, MissingUnknownHeldAndDelayedSpellsRemainDifferentCase
     auto& spell = snapshot.Spells[0];
     spell.Knowledge = Readiness::Ready;
     spell.Reagents = Readiness::Ready;
+    spell.Equipment = spell.Tools = Readiness::Ready;
     EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Unknown);
     spell.CooldownRemaining = 30000;
     EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::NotReady);
@@ -263,4 +264,33 @@ TEST(PvePullReadinessTest, ImpossibleEquipmentDurabilityIsUnknownAndNondurableIt
     EXPECT_TRUE(Has(report, PveReadinessReason::EquipmentIntegrity));
     snapshot.Equipment[0].Durability = snapshot.Equipment[0].MaximumDurability = 0;
     EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+}
+
+TEST(PvePullReadinessTest, SpellEquipmentAndToolsAreRequiredEvenWhenConsumableReagentsAreOptional)
+{
+    auto policy = Policy();
+    policy.RequiredSpells = {{AbilityFamily::ManaTide, 0, true, false}};
+    auto snapshot = Snapshot(policy);
+    PveSpellFact spell;
+    spell.Family = AbilityFamily::ManaTide;
+    spell.LearnedSpell = 16190;
+    spell.Knowledge = Readiness::Ready;
+    spell.CooldownRemaining = 0;
+    spell.Reagents = Readiness::NotReady;
+    spell.Tools = Readiness::Ready;
+    snapshot.Spells.push_back(spell);
+    auto report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(report.State, Readiness::Unknown);
+    EXPECT_TRUE(Has(report, PveReadinessReason::SpellEquipment));
+    auto& observed = snapshot.Spells.front();
+    observed.Equipment = Readiness::NotReady;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::NotReady);
+    observed.Equipment = Readiness::Ready;
+    ASSERT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+    observed.Tools = Readiness::NotReady;
+    report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(report.State, Readiness::NotReady);
+    EXPECT_TRUE(Has(report, PveReadinessReason::SpellTools));
+    observed.Tools = Readiness::Unknown;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Unknown);
 }

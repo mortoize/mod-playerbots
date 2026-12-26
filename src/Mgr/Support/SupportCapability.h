@@ -30,6 +30,22 @@ struct SupportSpellBudget
     bool ExclusivePet = false;
 };
 
+struct SupportItemRequirements
+{
+    std::optional<bool> Equipment;
+    bool Reagents = false;
+    bool Totems = false;
+    bool TotemCategories = false;
+
+    bool IsReady() const { return Equipment.value_or(false) && Reagents && Totems && TotemCategories; }
+};
+
+// Owner-map read only, matching native unit-target CheckItems requirements. An item/trade target
+// needs its own context and leaves Equipment unknown. This is not complete cast admission.
+SupportItemRequirements ObserveSupportItems(Player const& player, SpellInfo const& info);
+// Current item requirements plus timing only; final native cast checks still own execution.
+std::optional<SupportSpellBudget> ForecastAvailableSupportBudget(Player const& player, std::uint32_t spellId);
+
 struct SupportCastUsage
 {
     std::uint32_t CastOccupancy = 0;

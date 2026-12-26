@@ -395,7 +395,7 @@ SupportAssignment GroupSupportMgr::Schedule(PlayerbotAI& ai, SupportRequest cons
     auto spellId = KnownSupportSpell(*bot, request.Family);
     SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
     auto cooldown = ForecastSupportCooldown(*bot, spellId);
-    auto budget = ForecastSupportBudget(*bot, spellId);
+    auto budget = ForecastAvailableSupportBudget(*bot, spellId);
     if (!definition || !info || !cooldown || !budget || !bot->IsAlive())
         return reject(SupportReason::NativeUnavailable);
     if (!request.CastWindow.IsValid() || !request.EffectWindow.IsValid() || request.CastWindow.End <= now ||

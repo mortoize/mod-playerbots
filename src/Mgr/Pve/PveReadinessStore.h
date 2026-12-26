@@ -95,6 +95,8 @@ struct PveSpellFact
     std::optional<std::uint32_t> CooldownRemaining;
     std::optional<std::uint32_t> CastTime;
     Readiness Reagents = Readiness::Unknown;
+    Readiness Equipment = Readiness::Unknown;
+    Readiness Tools = Readiness::Unknown;
 };
 
 struct PveReadinessSnapshot

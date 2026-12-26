@@ -6,10 +6,12 @@
 
 #include "SupportCapability.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "DBCStores.h"
 #include "GameTime.h"
+#include "Item.h"
 #include "Player.h"
 #include "Spell.h"
 #include "SpellAuras.h"
@@ -87,6 +89,44 @@ std::optional<std::int32_t> TimingModifier(Player const& player, SpellInfo const
     return static_cast<std::int32_t>(std::max(0.0f, value));
 }
 }  // namespace
+
+SupportItemRequirements ObserveSupportItems(Player const& player, SpellInfo const& info)
+{
+    SupportItemRequirements result;
+    if (!(info.GetExplicitTargetMask() & TARGET_FLAG_ITEM_MASK))
+    {
+        result.Equipment = player.HasItemFitToSpellRequirements(&info);
+        // CheckItems separately enforces these hand flags. HasItemFit alone deliberately keeps
+        // some active non-passive auras even without a weapon and is insufficient for this check.
+        if (info.EquippedItemClass >= 0)
+            for (auto const& [attribute, attack] : {std::pair{SPELL_ATTR3_REQUIRES_MAIN_HAND_WEAPON, BASE_ATTACK},
+                                                    std::pair{SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON, OFF_ATTACK}})
+                if (info.HasAttribute(attribute))
+                {
+                    auto const* item = player.GetWeaponForAttack(attack);
+                    if (!item || item->IsBroken() || !item->IsFitToSpellRequirements(&info))
+                        result.Equipment = false;
+                }
+    }
+    result.Reagents = true;
+    if (!player.CanNoReagentCast(&info))
+        for (std::size_t index = 0; index < info.Reagent.size(); ++index)
+            if (info.Reagent[index] > 0 && info.ReagentCount[index] &&
+                !player.HasItemCount(info.Reagent[index], info.ReagentCount[index], false))
+                result.Reagents = false;
+    result.Totems = std::all_of(info.Totem.begin(), info.Totem.end(),
+                                [&](auto item) { return !item || player.HasItemCount(item, 1, false); });
+    // Native reagent exemptions do not waive direct totem items or totem categories.
+    result.TotemCategories = std::all_of(info.TotemCategory.begin(), info.TotemCategory.end(), [&](auto category)
+                                         { return !category || player.HasItemTotemCategory(category); });
+    return result;
+}
+
+std::optional<SupportSpellBudget> ForecastAvailableSupportBudget(Player const& player, std::uint32_t spellId)
+{
+    auto const* info = sSpellMgr->GetSpellInfo(spellId);
+    return info && ObserveSupportItems(player, *info).IsReady() ? ForecastSupportBudget(player, *info) : std::nullopt;
+}
 
 std::uint32_t KnownSupportSpell(Player const& player, AbilityFamily family)
 {

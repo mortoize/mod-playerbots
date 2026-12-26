@@ -29,9 +29,11 @@
 #include "PveReadinessRuntime.h"
 #include "PveRunRepository.h"
 #include "PveRunRuntime.h"
+#include "Spell.h"
 #include "SpellHistory.h"
 #include "SpellInfoTestHelper.h"
 #include "SpellMgr.h"
+#include "SupportCapability.h"
 #include "SupportExecutionPolicy.h"
 
 // The core fixture imports testing::Action and testing::Optional. Keep it after the module declarations.
@@ -930,4 +932,101 @@ TEST_F(PveReadinessRuntimeTest, NonfiniteNativeCombatDataCannotBecomeAValidStati
     snapshot = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
     EXPECT_EQ(snapshot.Combat.Data, Readiness::Unknown);
     player->SetAttackTime(BASE_ATTACK, 2000);
+}
+
+TEST_F(PveReadinessRuntimeTest, AnItemTargetSpellNeedsItsActualTargetBeforeItemAvailabilityCanBePromised)
+{
+    constexpr std::uint32_t spellId = 900039;
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(spellId));
+    auto* info = SpellInfoBuilder().WithId(spellId).Build();
+    info->Targets = TARGET_FLAG_ITEM;
+    info->_InitializeExplicitTargetMask();
+    ASSERT_NE(info->GetExplicitTargetMask() & TARGET_FLAG_ITEM_MASK, 0u);
+    sSpellMgr->SetSpellInfoForTest(spellId, info);
+    struct ReleaseSpell
+    {
+        ~ReleaseSpell() { sSpellMgr->SetSpellInfoForTest(spellId, nullptr); }
+    } cleanup;
+    auto* player = CreateTestPlayer();
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+    ASSERT_TRUE(player->addSpell(spellId, SPEC_MASK_ALL, true));
+    auto items = ObserveSupportItems(*player, *info);
+    EXPECT_FALSE(items.Equipment);
+    EXPECT_TRUE(items.Reagents && items.Totems && items.TotemCategories);
+    EXPECT_FALSE(items.IsReady());
+    EXPECT_TRUE(ForecastSupportBudget(*player, *info));  // Timing can be known independently of a missing target.
+    EXPECT_FALSE(ForecastAvailableSupportBudget(*player, spellId));
+    auto ticket = Ticket(player, nullptr);
+    ticket.Query.Spells = {spellId};
+    auto snapshot = CapturePveReadiness(*player, nullptr, ticket);
+    EXPECT_EQ(snapshot.Spells.back().Knowledge, Readiness::Ready);
+    EXPECT_EQ(snapshot.Spells.back().Equipment, Readiness::Unknown);
+    EXPECT_EQ(snapshot.Spells.back().Tools, Readiness::Ready);
+    EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
+}
+
+TEST_F(PveReadinessRuntimeTest, NativeReagentExemptionDoesNotWaiveDirectTotemOrCategoryTools)
+{
+    constexpr std::uint32_t spellId = 900040;
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(spellId));
+    // Supplied metadata boundary: real spell/material behavior is covered separately with native Tide.
+    auto* info = SpellInfoBuilder().WithId(spellId).WithSpellFamilyFlags(1).Build();
+    info->Reagent[0] = 17030;
+    info->ReagentCount[0] = 1;
+    info->Totem[0] = 5177;
+    info->TotemCategory[0] = 5;
+    sSpellMgr->SetSpellInfoForTest(spellId, info);
+    struct ReleaseSpell
+    {
+        ~ReleaseSpell() { sSpellMgr->SetSpellInfoForTest(spellId, nullptr); }
+    } cleanup;
+    auto* player = CreateTestPlayer();
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+    auto missing = ObserveSupportItems(*player, *info);
+    EXPECT_FALSE(missing.Reagents);
+    EXPECT_FALSE(missing.Totems);
+    EXPECT_FALSE(missing.TotemCategories);
+    player->SetUInt32Value(PLAYER_NO_REAGENT_COST_1, 1);
+    ASSERT_TRUE(player->CanNoReagentCast(info));
+    auto exempt = ObserveSupportItems(*player, *info);
+    EXPECT_TRUE(exempt.Reagents);
+    EXPECT_FALSE(exempt.Totems);
+    EXPECT_FALSE(exempt.TotemCategories);
+    EXPECT_FALSE(exempt.IsReady());
+    EXPECT_FALSE(ForecastAvailableSupportBudget(*player, spellId));
+    EXPECT_EQ(player->GetItemCount(17030, false), 0u);
+    EXPECT_EQ(player->GetItemCount(5177, false), 0u);
+    EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
+}
+
+TEST_F(PveReadinessRuntimeTest, NativeRequiredWeaponHandIsNotReplacedByTheAuraPreservationFallback)
+{
+    constexpr std::uint32_t spellId = 900041;
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(spellId));
+    auto* info = SpellInfoBuilder()
+                     .WithId(spellId)
+                     .WithEffect(0, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_MOD_DAMAGE_PERCENT_DONE)
+                     .Build();
+    info->EquippedItemClass = ITEM_CLASS_WEAPON;
+    info->AttributesEx3 |= SPELL_ATTR3_REQUIRES_MAIN_HAND_WEAPON;
+    sSpellMgr->SetSpellInfoForTest(spellId, info);
+    struct ReleaseSpell
+    {
+        ~ReleaseSpell() { sSpellMgr->SetSpellInfoForTest(spellId, nullptr); }
+    } cleanup;
+    auto* player = CreateTestPlayer();
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+    EXPECT_TRUE(player->HasItemFitToSpellRequirements(info));
+    Spell native(player, info, TRIGGERED_NONE);
+    EXPECT_EQ(native.CheckItems(), SPELL_FAILED_EQUIPPED_ITEM_CLASS_MAINHAND);
+    EXPECT_EQ(ObserveSupportItems(*player, *info).Equipment, false);
+    EXPECT_FALSE(ForecastAvailableSupportBudget(*player, spellId));
+    info->AttributesEx3 &= ~SPELL_ATTR3_REQUIRES_MAIN_HAND_WEAPON;
+    info->AttributesEx3 |= SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON;
+    Spell offhand(player, info, TRIGGERED_NONE);
+    EXPECT_EQ(offhand.CheckItems(), SPELL_FAILED_EQUIPPED_ITEM_CLASS_OFFHAND);
+    EXPECT_EQ(ObserveSupportItems(*player, *info).Equipment, false);
 }

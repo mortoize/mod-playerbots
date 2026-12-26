@@ -235,7 +235,7 @@ void AutomaticManaSupportPlanner::Update(std::span<Player* const> players, Group
             auto spell = KnownSupportSpell(*bot, AbilityFamily::ManaTide);
             auto const* info = spell ? sSpellMgr->GetSpellInfo(spell) : nullptr;
             auto cooldown = info ? ObserveSupportCooldown(*bot, *info) : std::nullopt;
-            auto budget = info ? ForecastSupportBudget(*bot, spell) : std::nullopt;
+            auto budget = info ? ForecastAvailableSupportBudget(*bot, spell) : std::nullopt;
             if (!cooldown || *cooldown || !budget || !budget->SummonDuration ||
                 budget->SummonDuration >
                     SupportReservations::PlanningHorizon - ManaCastWindow - PulseObservationGrace ||

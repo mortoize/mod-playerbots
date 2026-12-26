@@ -3380,6 +3380,9 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeEquippedShieldUseTracksProficiencyL
     EXPECT_EQ(fact.Guid, shield->GetGUID().GetRawValue());
     EXPECT_EQ(fact.Entry, 1203u);
     EXPECT_EQ(fact.Durability, original->MaxDurability);
+    auto const* wall = sSpellMgr->GetSpellInfo(871);
+    ASSERT_TRUE(wall);
+    EXPECT_EQ(ObserveSupportItems(*player, *wall).Equipment, true);
     player->SetSkill(SKILL_SHIELD, 0, 0, 0);
     EXPECT_EQ(capture().Equipment[EQUIPMENT_SLOT_OFFHAND].NativeUseError,
               static_cast<std::uint32_t>(EQUIP_ERR_NO_REQUIRED_PROFICIENCY));
@@ -3391,12 +3394,21 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeEquippedShieldUseTracksProficiencyL
     player->DurabilityPointsLoss(shield, static_cast<std::int32_t>(original->MaxDurability));
     ASSERT_TRUE(shield->IsBroken());
     EXPECT_EQ(capture().Equipment[EQUIPMENT_SLOT_OFFHAND].Durability, 0u);
+    // Native CheckItems accepts a broken-but-still-equipped shield for this aura. Keep that
+    // factual cast predicate distinct from the independent BrokenEquipment pull failure.
+    Spell nativeWall(player, wall, TRIGGERED_NONE);
+    EXPECT_EQ(nativeWall.CheckItems(), SPELL_CAST_OK);
+    EXPECT_EQ(ObserveSupportItems(*player, *wall).Equipment, true);
     EXPECT_EQ(fact.Durability, original->MaxDurability);  // Older published facts stay immutable.
     shield->SetOwnerGUID(ObjectGuid::Create<HighGuid::Player>(960813));
     EXPECT_FALSE(capture().Equipment[EQUIPMENT_SLOT_OFFHAND].NativeUseError);
     shield->SetOwnerGUID(player->GetGUID());
     player->DestroyItem(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_OFFHAND, true);
     EXPECT_EQ(capture().Equipment[EQUIPMENT_SLOT_OFFHAND].Entry, 0u);
+    EXPECT_EQ(ObserveSupportItems(*player, *wall).Equipment, false);
+    Spell withoutShield(player, wall, TRIGGERED_NONE);
+    EXPECT_EQ(withoutShield.CheckItems(), SPELL_FAILED_EQUIPPED_ITEM_CLASS);
+    EXPECT_FALSE(ForecastAvailableSupportBudget(*player, 871));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeOriginalLevel80ClassStatisticsUseActualRaceAndClassData)
@@ -3481,4 +3493,37 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeOriginalLevel80ClassStatisticsUseAc
             EXPECT_GT(trained.Combat.DodgeChance, 0.0f);
         EXPECT_FLOAT_EQ(observed.Combat.DodgeChance, 0.0f);
     }
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeManaTideToolAvailabilityDoesNotInventKnowledgeOrConsumeTheActualTotem)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+    auto* ai = _supportAis.front().get();
+    auto* player = ai->GetBot();
+    auto const* info = sSpellMgr->GetSpellInfo(16190);
+    ASSERT_TRUE(info);
+    ASSERT_NE(KnownSupportSpell(*player, AbilityFamily::ManaTide), 0u);
+    ASSERT_TRUE(player->HasItemCount(5177, 1, false));
+    ASSERT_TRUE(ObserveSupportItems(*player, *info).IsReady());
+    ASSERT_TRUE(ForecastAvailableSupportBudget(*player, 16190));
+    player->DestroyItemCount(5177, 1, true);
+    ASSERT_FALSE(player->HasItemTotemCategory(5));
+    auto missing = ObserveSupportItems(*player, *info);
+    EXPECT_FALSE(missing.TotemCategories);
+    EXPECT_TRUE(missing.Equipment.value_or(false) && missing.Reagents && missing.Totems);
+    EXPECT_FALSE(ForecastAvailableSupportBudget(*player, 16190));
+    EXPECT_TRUE(ForecastSupportBudget(*player, 16190));
+    EXPECT_NE(KnownSupportSpell(*player, AbilityFamily::ManaTide), 0u);
+    PveReadinessTicket ticket{CapturePveActor(player, ai), {574, 1, {}, {}}, 1, 1, MonotonicNow()};
+    auto observed = CapturePveReadiness(*player, ai, ticket);
+    auto fact = std::find_if(observed.Spells.begin(), observed.Spells.end(),
+                             [](auto const& spell) { return spell.Family == AbilityFamily::ManaTide; });
+    ASSERT_NE(fact, observed.Spells.end());
+    EXPECT_EQ(fact->Knowledge, Readiness::Ready);
+    EXPECT_EQ(fact->Tools, Readiness::NotReady);
+    ASSERT_TRUE(player->StoreNewItemInBestSlots(5177, 1));
+    EXPECT_TRUE(ForecastAvailableSupportBudget(*player, 16190));
+    EXPECT_TRUE(ObserveSupportItems(*player, *info).IsReady());
+    EXPECT_EQ(player->GetItemCount(5177, false), 1u);
+    EXPECT_EQ(fact->Tools, Readiness::NotReady);  // Current inventory cannot rewrite an older observation.
 }

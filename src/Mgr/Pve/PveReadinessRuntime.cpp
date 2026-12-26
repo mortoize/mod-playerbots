@@ -102,12 +102,12 @@ PveSpellFact CaptureSpell(Player const& player, AbilityFamily family, std::uint3
     {
         fact.CooldownRemaining = ObserveSupportCooldown(player, *info);
         fact.CastTime = PreviewSupportCastTime(player, *info);
-        fact.Reagents = Readiness::Ready;
-        if (!player.CanNoReagentCast(info))
-            for (std::size_t index = 0; index < info->Reagent.size(); ++index)
-                if (info->Reagent[index] > 0 && info->ReagentCount[index] &&
-                    !player.HasItemCount(info->Reagent[index], info->ReagentCount[index], false))
-                    fact.Reagents = Readiness::NotReady;
+        auto items = ObserveSupportItems(player, *info);
+        fact.Reagents = items.Reagents ? Readiness::Ready : Readiness::NotReady;
+        fact.Equipment = !items.Equipment   ? Readiness::Unknown
+                         : *items.Equipment ? Readiness::Ready
+                                            : Readiness::NotReady;
+        fact.Tools = items.Totems && items.TotemCategories ? Readiness::Ready : Readiness::NotReady;
     }
     return fact;
 }
