@@ -7,6 +7,10 @@
 #ifndef PLAYERBOTS_RELEASESPIRITACTION_H
 #define PLAYERBOTS_RELEASESPIRITACTION_H
 
+#include <chrono>
+#include <optional>
+#include <tuple>
+
 #include "Action.h"
 #include "ReviveFromCorpseAction.h"
 
@@ -34,11 +38,16 @@ public:
     bool Execute(Event event) override;
     bool isUseful() override;
 
+protected:
+    bool ShouldAutoRelease(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+
 private:
     bool HandleBattlegroundSpiritHealer();
-    bool ShouldAutoRelease() const;
+    bool ShouldWaitForInstanceParty(std::chrono::steady_clock::time_point now);
     bool ShouldDelayBattlegroundRelease() const;
 
+    std::tuple<uint64, ObjectGuid, uint32, uint32, uint32> _pveWaitSource{};
+    std::optional<std::chrono::steady_clock::time_point> _pveWaitStarted;
     time_t m_bgGossipTime = 0;
 };
 

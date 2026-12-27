@@ -61,6 +61,8 @@
 #include "PveRunMapRuntime.h"
 #include "RaceMgr.h"
 #include "RandomMovementGenerator.h"
+#include "RandomPlayerbotMgr.h"
+#include "ReleaseSpiritAction.h"
 #include "ReputationMgr.h"
 #include "ScriptDefines/DatabaseScript.h"
 #include "ScriptDefines/PlayerScript.h"
@@ -456,9 +458,9 @@ public:
         TestMap::EnsureDBC();
         ScriptRegistry<DatabaseScript>::InitEnabledHooksIfNeeded(DATABASEHOOK_END);
         std::vector<std::uint32_t> ids(InfestVariants.begin(), InfestVariants.end());
-        ids.insert(ids.end(), {42672, 42714, 48400, 42669, 59706, 42723, 59709, 5143,  7268,  116,
-                               11366, 42708, 59708, 42729, 59734, 430,   53527, 53530, 64205, 70940,
-                               16190, 16191, 39610, 39609, 55441, 29166, 12975, 12976, 63058, 25771});
+        ids.insert(ids.end(), {42672, 42714, 48400, 42669, 59706, 42723, 59709, 5143,  7268,  116,   11366,
+                               42708, 59708, 42729, 59734, 430,   53527, 53530, 64205, 70940, 16190, 16191,
+                               39610, 39609, 55441, 29166, 12975, 12976, 63058, 25771, 2006});
         std::set<std::uint32_t> catalogSpells(ids.begin(), ids.end());
         for (auto const& definition : SupportAbilityDefinitions)
         {
@@ -970,7 +972,67 @@ protected:
         ClearEncounter();
     }
 
-    void CheckUkNativeGoalsAndCombat(std::uint8_t difficulty, std::uint32_t physicalSpell = 0, bool rescueTomb = false)
+    void CheckNativePartyCorpseWait(Player* fallen, Player* ally, Creature* enemy, PlayerbotAI* ai)
+    {
+        class ReleaseDecision : public AutoReleaseSpiritAction
+        {
+        public:
+            using AutoReleaseSpiritAction::AutoReleaseSpiritAction;
+            using AutoReleaseSpiritAction::ShouldAutoRelease;
+        };
+        Unit::DealDamage(ally, fallen, fallen->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, nullptr,
+                         false);
+        ASSERT_FALSE(fallen->IsAlive());
+        ASSERT_EQ(fallen->getDeathState(), DeathState::JustDied);
+        fallen->KillPlayer();  // Original transition performed by Player::Update in the full native world.
+        ASSERT_EQ(fallen->getDeathState(), DeathState::Corpse);
+        ai->ChangeEngine(BOT_STATE_DEAD);
+        auto sequence = ai->GetDeathSequence();
+        ASSERT_NE(sequence, 0u);
+        ai->ChangeEngine(BOT_STATE_DEAD);
+        EXPECT_EQ(ai->GetDeathSequence(), sequence);
+        auto const now = std::chrono::steady_clock::now();
+        ReleaseDecision release(ai);
+        // Supplied native combat reference, not a complete encounter/recovery trial.
+        ally->EngageWithTarget(enemy);
+        ASSERT_TRUE(ally->IsInCombat());
+        EXPECT_FALSE(release.ShouldAutoRelease(now));
+        EXPECT_FALSE(release.isUseful());
+        EXPECT_FALSE(release.Execute(Event()));
+        EXPECT_FALSE(fallen->HasPlayerFlag(PLAYER_FLAGS_GHOST));
+        ally->CombatStop();
+        ASSERT_FALSE(ally->IsInCombat());
+        EXPECT_TRUE(release.ShouldAutoRelease(now));  // No known resurrection spell yet.
+        ASSERT_TRUE(sSpellMgr->GetSpellInfo(2006));
+        ASSERT_FALSE(ally->HasActiveSpell(2006));
+        ASSERT_TRUE(ally->addSpell(2006, SPEC_MASK_ALL, true));
+        EXPECT_FALSE(release.ShouldAutoRelease(now));
+        EXPECT_FALSE(release.ShouldAutoRelease(now + std::chrono::milliseconds(119999)));
+        EXPECT_TRUE(release.ShouldAutoRelease(now + std::chrono::seconds(120)));
+
+        ReleaseDecision separated(ai);
+        ally->SetPhaseMask(2, false);
+        EXPECT_TRUE(separated.ShouldAutoRelease(now));
+        ally->SetPhaseMask(1, false);
+        ally->SetGroup(nullptr);
+        EXPECT_TRUE(separated.ShouldAutoRelease(now));
+        ally->SetGroup(_supportGroup.get(), 0);
+        EXPECT_FALSE(separated.ShouldAutoRelease(now));
+
+        auto const originalMap = fallen->GetMap();
+        auto const originalGroup = fallen->GetGroup();
+        auto const originalHealth = fallen->GetHealth();
+        sRandomPlayerbotMgr.Revive(fallen);
+        EXPECT_EQ(fallen->GetMap(), originalMap);
+        EXPECT_EQ(fallen->GetGroup(), originalGroup);
+        EXPECT_EQ(fallen->GetHealth(), originalHealth);
+        EXPECT_FALSE(fallen->IsAlive());
+        EXPECT_FALSE(fallen->IsBeingTeleported());
+        EXPECT_FALSE(fallen->HasPlayerFlag(PLAYER_FLAGS_GHOST));
+    }
+
+    void CheckUkNativeGoalsAndCombat(std::uint8_t difficulty, std::uint32_t physicalSpell = 0, bool rescueTomb = false,
+                                     bool checkCorpseWait = false)
     {
         struct PhysicalScene
         {
@@ -1304,6 +1366,8 @@ protected:
             EXPECT_FALSE(prisoner->HasAura(SPELL_FROST_TOMB));
             EXPECT_FALSE(tombTrigger.IsActive());
             EXPECT_FALSE(rescue->isUseful());
+            if (checkCorpseWait)
+                ASSERT_NO_FATAL_FAILURE(CheckNativePartyCorpseWait(_player, prisoner, ingvar, ai));
             return;
         }
         NotBehindIngvarTrigger behind(ai);
@@ -3455,6 +3519,16 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkDpsRescuesTheActualHumanPri
 TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkDpsRescuesTheActualHumanPrisonerWithoutTakingTheTankAway)
 {
     ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkDeadBotWaitsForItsActualPartyWithoutFactoryResurrection)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, true, true));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkDeadBotWaitsForItsActualPartyWithoutFactoryResurrection)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true, true));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkEntranceObservesOriginalPopulationAndAllianceReaction)

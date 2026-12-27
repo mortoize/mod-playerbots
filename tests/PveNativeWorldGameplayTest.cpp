@@ -11,6 +11,8 @@
 #include <cstdlib>
 #include <fstream>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <sstream>
 #include <thread>
 #include <vector>
@@ -52,6 +54,7 @@
 #include "QueryCallback.h"
 #include "RandomPlayerbotMgr.h"
 #include "Realm.h"
+#include "ScriptDefines/ServerScript.h"
 #include "ScriptLoader.h"
 #include "ScriptMgr.h"
 #include "SecretMgr.h"
@@ -69,6 +72,103 @@ void AddModulesScripts();
 
 namespace
 {
+// Test-only observation of the original core packets, before its socket check.
+// No spell binding, combat input, packet mutation or production observer is added.
+class NativeCombatPacketCapture
+{
+public:
+    ~NativeCombatPacketCapture() { End(); }
+
+    bool Begin(std::string path, ObjectGuid recipient, std::chrono::steady_clock::time_point started)
+    {
+        std::lock_guard lock(_mutex);
+        EndLocked();
+        _path = std::move(path);
+        _recipient = recipient;
+        _started = started;
+        _packets = _bytes = 0;
+        _truncated = false;
+        _stream.open(_path);
+        _stream << "# pve-native-packets-v1: milliseconds\trecipient\topcode\thex_payload\n";
+        return bool(_stream);
+    }
+
+    void End()
+    {
+        std::lock_guard lock(_mutex);
+        EndLocked();
+    }
+
+    void Observe(WorldSession* session, WorldPacket const& packet)
+    {
+        if (!session || !session->GetPlayer())
+            return;
+        auto opcode = packet.GetOpcode();
+        if (opcode != SMSG_SPELLNONMELEEDAMAGELOG && opcode != SMSG_SPELLHEALLOG && opcode != SMSG_PERIODICAURALOG &&
+            opcode != SMSG_ATTACKERSTATEUPDATE)
+            return;
+        std::lock_guard lock(_mutex);
+        if (!_stream.is_open() || session->GetPlayer()->GetGUID() != _recipient)
+            return;
+        if (_bytes + packet.size() > 16 * 1024 * 1024)
+        {
+            _truncated = true;
+            return;
+        }
+        auto elapsed =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - _started).count();
+        _stream << elapsed << '\t' << _recipient.GetRawValue() << '\t' << uint32(opcode) << '\t';
+        constexpr char hex[] = "0123456789abcdef";
+        for (std::size_t index = 0; index < packet.size(); ++index)
+        {
+            auto byte = packet.contents()[index];
+            _stream << hex[byte >> 4] << hex[byte & 15];
+        }
+        _stream << '\n';
+        ++_packets;
+        _bytes += packet.size();
+    }
+
+private:
+    void EndLocked()
+    {
+        if (!_stream.is_open())
+            return;
+        _stream.close();
+        bool const completeWrite = bool(_stream);
+        std::ofstream metadata(_path + ".json");
+        metadata << "{\"format\":\"pve-native-packets-v1\",\"recipient_guid\":" << _recipient.GetRawValue()
+                 << ",\"packets\":" << _packets << ",\"payload_bytes\":" << _bytes
+                 << ",\"truncated\":" << (_truncated ? "true" : "false")
+                 << ",\"complete_write\":" << (completeWrite ? "true" : "false")
+                 << ",\"limits\":\"One native recipient visibility stream; not all-map capture or performance "
+                    "acceptance\"}\n";
+    }
+
+    std::mutex _mutex;
+    std::ofstream _stream;
+    std::string _path;
+    ObjectGuid _recipient;
+    std::chrono::steady_clock::time_point _started{};
+    std::size_t _packets = 0;
+    std::size_t _bytes = 0;
+    bool _truncated = false;
+};
+
+class NativeCombatPacketProbe : public ServerScript
+{
+public:
+    explicit NativeCombatPacketProbe(std::shared_ptr<NativeCombatPacketCapture> capture)
+        : ServerScript("pve_native_combat_packet_probe", {SERVERHOOK_ON_PACKET_SENT}), _capture(std::move(capture))
+    {
+    }
+
+    void OnPacketSent(WorldSession* session, WorldPacket const& packet) override { _capture->Observe(session, packet); }
+
+private:
+    std::shared_ptr<NativeCombatPacketCapture> _capture;
+};
+
 // This suite uses the real World, scripts, original complete databases and real Player login.
 // It must run alone in a fresh process. It starts no socket listener or client connection.
 class PveNativeWorldGameplayTest : public ::testing::Test
@@ -102,6 +202,8 @@ protected:
         sScriptMgr->SetModulesLoader(AddModulesScripts);
         sScriptMgr->Initialize();
         _scripts = true;
+        _combatCapture = std::make_shared<NativeCombatPacketCapture>();
+        new NativeCombatPacketProbe(_combatCapture);
         MySQL::Library_Init();
         _mysql = true;
         DatabaseLoader loader("server.worldserver", DatabaseLoader::DATABASE_MASK_ALL, "mod-playerbots");
@@ -143,6 +245,8 @@ protected:
 
     void TearDown() override
     {
+        if (_combatCapture)
+            _combatCapture->End();
         if (_group)
             if (auto* group = sGroupMgr->GetGroupByGUID(_group.GetCounter()))
                 group->Disband();
@@ -514,8 +618,12 @@ protected:
                    "\tcombat\tai_state\ttarget\tdistance\tboss_spell\tactor_spell\tfrost_tomb\tcompanion_health"
                    "\tactor_x\tactor_y\tactor_z\tboss_x\tboss_y\tboss_z\tactor_boss_engagement"
                    "\tselected_guid\tselected_entry\tchannel_spell\tcast_target\tchannel_target"
-                   "\ttomb_guid\ttomb_health\tboss_victim\n";
+                   "\ttomb_guid\ttomb_health\tboss_victim"
+                   "\tactor_guid\talive\tghost\tphase\tboss_orientation\tactor_orientation\twoe_aura\twoe_caster\n";
         auto started = std::chrono::steady_clock::now();
+        ASSERT_TRUE(_combatCapture);
+        ASSERT_TRUE(_combatCapture->Begin("/pve-runtime/" + std::string(objective.Name) + "-packets.tsv",
+                                          _characters.front(), started));
         uint32 nextSample = 0;
         bool cleared = false;
         bool frostTombObserved = false;
@@ -553,6 +661,9 @@ protected:
                     auto* channel = player->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
                     auto* selected = ObjectAccessor::GetUnit(*player, player->GetTarget());
                     auto* prison = player->GetAura(48400);
+                    auto* woe = player->GetAura(59735);
+                    if (!woe)
+                        woe = player->GetAura(42730);
                     auto* tomb = prison ? currentMap->GetCreature(prison->GetCasterGUID()) : nullptr;
                     samples << milliseconds << '\t' << currentBoss->GetHealth() << '\t' << nativeState << '\t' << index
                             << '\t' << player->GetHealth() << '\t' << player->GetPower(player->getPowerType()) << '\t'
@@ -572,6 +683,10 @@ protected:
                             << (tomb ? tomb->GetGUID().GetRawValue() : 0) << '\t' << (tomb ? tomb->GetHealth() : 0)
                             << '\t'
                             << (currentBoss->GetVictim() ? currentBoss->GetVictim()->GetGUID().GetRawValue() : 0)
+                            << '\t' << player->GetGUID().GetRawValue() << '\t' << player->IsAlive() << '\t'
+                            << player->HasPlayerFlag(PLAYER_FLAGS_GHOST) << '\t' << player->GetPhaseMask() << '\t'
+                            << currentBoss->GetOrientation() << '\t' << player->GetOrientation() << '\t'
+                            << (woe ? woe->GetId() : 0) << '\t' << (woe ? woe->GetCasterGUID().GetRawValue() : 0)
                             << '\n';
                 }
             }
@@ -587,6 +702,33 @@ protected:
         {
             auto* player = ObjectAccessor::FindConnectedPlayer(guid);
             ASSERT_TRUE(player);
+            // Explicit native maintenance invocation; MaxRandomBots=0 otherwise skips the pool loop.
+            ASSERT_TRUE(PlayerbotAdmin::Ready());
+            ASSERT_FALSE(PlayerbotAdmin::IsBlocked(player->GetGUID()));
+            auto* originalGroup = player->GetGroup();
+            ASSERT_TRUE(originalGroup);
+            auto* originalMap = player->GetMap();
+            auto originalPosition = player->GetPosition();
+            auto health = player->GetHealth();
+            auto power = player->GetPower(player->getPowerType());
+            std::array<ObjectGuid, EQUIPMENT_SLOT_END> equipment{};
+            for (uint8 slot = 0; slot < EQUIPMENT_SLOT_END; ++slot)
+                if (auto* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+                    equipment[slot] = item->GetGUID();
+            EXPECT_FALSE(sRandomPlayerbotMgr.ProcessBot(player));
+            EXPECT_EQ(player->GetGroup(), originalGroup);
+            EXPECT_EQ(player->GetMap(), originalMap);
+            EXPECT_EQ(player->GetHealth(), health);
+            EXPECT_EQ(player->GetPower(player->getPowerType()), power);
+            EXPECT_FALSE(player->IsBeingTeleported());
+            EXPECT_FLOAT_EQ(player->GetPositionX(), originalPosition.GetPositionX());
+            EXPECT_FLOAT_EQ(player->GetPositionY(), originalPosition.GetPositionY());
+            EXPECT_FLOAT_EQ(player->GetPositionZ(), originalPosition.GetPositionZ());
+            for (uint8 slot = 0; slot < EQUIPMENT_SLOT_END; ++slot)
+            {
+                auto* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
+                EXPECT_EQ(item ? item->GetGUID() : ObjectGuid::Empty, equipment[slot]);
+            }
             ASSERT_LE(player->GetDistance(boss), 24.0f) << "Native placement arrival must be near this boss";
             ASSERT_LE(std::abs(player->GetPositionZ() - boss->GetPositionZ()), 5.0f);
             ASSERT_TRUE(player->IsWithinLOSInMap(boss));
@@ -634,11 +776,52 @@ protected:
             EXPECT_TRUE(player->IsAlive());
         }
         RecordProperty(prefix + "original_ai_clear", 1);
+        if (encounter == DATA_KELESETH && std::getenv("PLAYERBOTS_NATIVE_PARTY_CORPSE_RECOVERY"))
+        {
+            // Explicit controlled injury AFTER the original fight/aftermath, not a production action.
+            auto victimGuid = _characters.back();
+            auto* victim = ObjectAccessor::FindConnectedPlayer(victimGuid);
+            ASSERT_TRUE(victim && victim->IsAlive());
+            RecordProperty("native_controlled_recovery_victim", std::to_string(victimGuid.GetRawValue()));
+            auto recoveryStarted = std::chrono::steady_clock::now();
+            RecordProperty(
+                "native_controlled_recovery_begin_ms",
+                std::to_string(
+                    std::chrono::duration_cast<std::chrono::milliseconds>(recoveryStarted - started).count()));
+            Unit::DealDamage(victim, victim, victim->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL,
+                             nullptr, false);
+            ASSERT_FALSE(victim->IsAlive());
+            bool leftPartySource = false;
+            bool observedDead = false;
+            ASSERT_TRUE(WaitUntil(
+                [&]
+                {
+                    auto* current = ObjectAccessor::FindConnectedPlayer(victimGuid);
+                    if (!current)
+                        return false;
+                    observedDead = observedDead || !current->IsAlive();
+                    leftPartySource = current->HasPlayerFlag(PLAYER_FLAGS_GHOST) || current->GetMapId() != 574 ||
+                                      current->GetInstanceId() != instance || !current->GetGroup() ||
+                                      current->GetGroup()->GetGUID() != _group;
+                    return leftPartySource || current->IsAlive();
+                },
+                std::chrono::seconds(60)));
+            ASSERT_TRUE(observedDead);
+            ASSERT_FALSE(leftPartySource) << "Native dead bot released or left before actual party resurrection";
+            auto* recovered = ObjectAccessor::FindConnectedPlayer(victimGuid);
+            ASSERT_TRUE(recovered && recovered->IsAlive());
+            RecordProperty("native_controlled_recovery_end_ms",
+                           std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                              std::chrono::steady_clock::now() - started)
+                                              .count()));
+            RecordProperty("native_controlled_party_resurrection", 1);
+        }
     }
 
     std::vector<ObjectGuid> _characters;
     ObjectGuid _group;
     uint32 _ukProbeInstance = 0;
+    std::shared_ptr<NativeCombatPacketCapture> _combatCapture;
     bool _scripts = false;
     bool _mysql = false;
     bool _databases = false;

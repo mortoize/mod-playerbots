@@ -5,9 +5,11 @@
  */
 
 #include "ReleaseSpiritAction.h"
+
 #include "Corpse.h"
 #include "Event.h"
 #include "GameGraveyard.h"
+#include "Group.h"
 #include "Log.h"
 #include "NearestNpcsValue.h"
 #include "ObjectDefines.h"
@@ -87,6 +89,8 @@ void ReleaseSpiritAction::LogRelease(std::string const& releaseMsg) const
 // AutoReleaseSpiritAction implementation
 bool AutoReleaseSpiritAction::Execute(Event /*event*/)
 {
+    if (!isUseful())
+        return false;
     IncrementDeathCount();
     bot->DurabilityRepairAll(false, 1.0f, false);
     LogRelease("auto released");
@@ -168,8 +172,66 @@ bool AutoReleaseSpiritAction::HandleBattlegroundSpiritHealer()
     return true;
 }
 
-bool AutoReleaseSpiritAction::ShouldAutoRelease() const
+bool AutoReleaseSpiritAction::ShouldWaitForInstanceParty(std::chrono::steady_clock::time_point now)
 {
+    auto* group = bot->GetGroup();
+    auto* map = bot->FindMap();
+    if (!group || !map || !bot->IsInWorld() || bot->IsBeingTeleported() || (!map->IsDungeon() && !map->IsRaid()))
+    {
+        _pveWaitStarted.reset();
+        _pveWaitSource = {};
+        return false;
+    }
+    auto source = std::make_tuple(botAI->GetDeathSequence(), group->GetGUID(), map->GetId(), map->GetInstanceId(),
+                                  bot->GetPhaseMask());
+    if (_pveWaitSource != source)
+    {
+        _pveWaitSource = source;
+        _pveWaitStarted.reset();
+    }
+    if (bot->isResurrectRequested())
+        return true;
+
+    bool resurrectionAvailable = false;
+    std::size_t visited = 0;
+    for (auto* ref = group->GetFirstMember(); ref && visited++ < 40; ref = ref->next())
+    {
+        auto* member = ref->GetSource();
+        if (!member || member == bot || member->GetGroup() != group || !member->IsInWorld() || !member->IsAlive() ||
+            member->IsBeingTeleported() || member->FindMap() != map || !member->InSamePhase(bot) ||
+            member->GetExactDist(bot) > 200.0f)
+            continue;
+        if (member->IsInCombat())
+        {
+            _pveWaitStarted.reset();
+            return true;
+        }
+        // Original out-of-combat resurrection families, including all native learned ranks.
+        // A known spell is an opportunity to wait, not a promise of resources or human consent.
+        for (auto root : {2006u, 7328u, 2008u, 50769u})
+            for (uint32 spell = root, rank = 0; spell && rank < 16; ++rank)
+            {
+                resurrectionAvailable = resurrectionAvailable || member->HasActiveSpell(spell);
+                auto next = sSpellMgr->GetNextSpellInChain(spell);
+                if (next == spell)
+                    break;
+                spell = next;
+            }
+    }
+    if (!resurrectionAvailable || bot->HasPreventResurectionAura())
+    {
+        _pveWaitStarted.reset();
+        return false;
+    }
+    if (!_pveWaitStarted)
+        _pveWaitStarted = now;
+    return now - *_pveWaitStarted < std::chrono::seconds(120);
+}
+
+bool AutoReleaseSpiritAction::ShouldAutoRelease(std::chrono::steady_clock::time_point now)
+{
+    if (ShouldWaitForInstanceParty(now))
+        return false;
     if (!bot->GetGroup())
         return true;
 

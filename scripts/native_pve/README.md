@@ -108,6 +108,25 @@ TSV observations also include full selected GUID/entry, native boss engagement/v
 channeled spell targets, and the actual Tomb caster GUID/health for each imprisoned actor. A selection
 counter alone cannot identify a creature; an observed cast does not establish landed damage or healing.
 
+`--party-corpse-recovery` requires a UK combat option. After Keleseth's actual fight and five-alive aftermath,
+the private test supplies one self-inflicted lethal damage input and requires the ordinary World/AI path to
+resurrect that bot within60seconds, retaining its party and instance without ghost release. It supplies no
+resurrection cast, health/mana refill or acceptance packet. The requested case must emit the native success
+property; a binary without this case fails the request. This is a controlled recovery probe, not production
+death selection or a full wipe/corpse-run implementation. Inspect the receipt before treating it as passed.
+
+The test-only combat observer records four original combat-log packet types through the core's public
+`ServerScript::OnPacketSent` hook, before its socket check. Each `*-packets.tsv` has a completion/truncation
+sidecar and one explicitly chosen recipient's visibility stream, capped at16MiB of native payload. This is
+not an all-map capture. `combat_packets.py` decodes damage, healing, periodic effects and the melee prefix;
+the verifier retains raw/decoded hashes and rejects incomplete captures. Five Python wire-contract checks
+cover packed GUIDs, absorb/resist, overheal and malformed packets. Those checks alone establish no native
+capture, landed effect or encounter result. Run them with:
+
+```bash
+python3 -B -m unittest discover -s scripts/native_pve/tests -p test_combat_packets.py
+```
+
 The verifier acquires a shared build lock and exclusive fixture lock, verifies the source/binary identity,
 starts only its labelled socket-only MySQL container, and checks the official per-commit InnoDB flush setting
 is `1`. It then runs only `PveNativeWorldGameplayTest.*` in a fresh process. The test uses production native

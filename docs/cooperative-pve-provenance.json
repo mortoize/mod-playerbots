@@ -2,6 +2,40 @@
   "schema_version": 1,
   "entries": [
     {
+      "repository": "azerothcore/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Player/PlayerUpdates.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Server/WorldSession.cpp",
+        "src/server/game/Scripting/ScriptDefines/ServerScript.h",
+        "src/server/game/Spells/SpellMgr.h"
+      ],
+      "symbols": [
+        "Player::KillPlayer",
+        "Unit::EngageWithTarget",
+        "SpellMgr::GetNextSpellInChain",
+        "WorldSession::SendPacket",
+        "ServerScript::OnPacketSent",
+        "Unit::SendSpellNonMeleeDamageLog",
+        "Unit::SendHealSpellLog",
+        "Unit::SendPeriodicAuraLog",
+        "Unit::SendAttackStateUpdate"
+      ],
+      "kind": "Native party corpse retention and original combat packet observation references",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Ai/Base/Actions/ReleaseSpiritAction.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Bot/RandomPlayerbotMgr.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/combat_packets.py"
+      ],
+      "behavior": "Independent module policy waits for actual same-party combat or bounded native resurrection opportunity instead of immediate automatic ghost release. Original explicit manual release and human-master policy remain. World-pool maintenance cannot factory-revive/refresh/disband/teleport an instance-party member. Test-only public packet hook records original core emission without packet/spell/damage mutation; Python reads the documented native wire layouts. No donor module added.",
+      "validation_limits": "Native544, focusednormal/heroic2 and selected4unit ASan/UBSan/LSan2 pass. Full-native normal originalKeleseth plus controlled post-fight death/actual partyresurrection passes, with425actualpackets. Heroic actualKelesethdeath/recovery andpair pass, butIngvar notcleared. Fullroutes/wipe/corpseruns/remainingutilities/performance incomplete; all25profilesDeclared/autonomyoff. Inherited full-core sanitizer limitations remain separate."
+    },
+    {
       "repository": "mortoize/mod-playerbots",
       "commit": "8d8389956f1cf4d2811301c04228d0807ba8b1d8",
       "paths": [

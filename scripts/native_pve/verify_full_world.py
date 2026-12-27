@@ -15,6 +15,7 @@ import subprocess
 import time
 
 from party_inputs import prepare
+from combat_packets import read_capture
 
 LABEL = 'playerbots-cooperative-pve-full-native-integration'
 parser = argparse.ArgumentParser(description=__doc__)
@@ -32,11 +33,14 @@ parser.add_argument('--fixture-data', type=Path, help='Override relocated prepar
 parser.add_argument('--cold-item-cache', action='store_true', help='Owned fixture only: rebuild native derived random-item cache before testing admission')
 parser.add_argument('--ai-debug-log', action='store_true', help='Include existing native per-action debug logs for bot-only groups; no AI behavior override')
 combat = parser.add_mutually_exclusive_group()
+parser.add_argument('--party-corpse-recovery', action='store_true', help='After native Keleseth aftermath, supply one death and require actual bot-party resurrection without ghost release')
 combat.add_argument('--keleseth-normal', action='store_true', help='Controlled native equipped1/1/3 Keleseth normal combat; not autonomous travel/route acceptance')
 combat.add_argument('--keleseth-heroic', action='store_true', help='Controlled native equipped1/1/3 Keleseth heroic combat; not autonomous travel/route acceptance')
 combat.add_argument('--uk-bosses-normal', action='store_true', help='Same native party/instance through all original UK encounters with native resource recovery; placement/pulls supplied')
 combat.add_argument('--uk-bosses-heroic', action='store_true', help='Same native party/instance through all original heroic UK encounters; not autonomous route acceptance')
 args = parser.parse_args()
+if args.party_corpse_recovery and not any([args.keleseth_normal, args.keleseth_heroic, args.uk_bosses_normal, args.uk_bosses_heroic]):
+    parser.error('--party-corpse-recovery requires a UK combat option')
 MODULE = args.module.resolve(strict=True)
 CORE = args.core.resolve(strict=True)
 BUILD = args.build.resolve(strict=True)
@@ -131,7 +135,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
     (run / 'config/modules/playerbots.conf').write_text(module)
     party_mounts = prepare(core, run, MODULE)
     report = dict(kind='Native in-process full-world integration; controlled encounter probes, not autonomous route/capacity acceptance',
-        tooling_sha256={path.name: sha(path) for path in [Path(__file__), Path(__file__).with_name('party_inputs.py')]},
+        tooling_sha256={path.name: sha(path) for path in [Path(__file__), Path(__file__).with_name('party_inputs.py'),
+                                                       Path(__file__).with_name('combat_packets.py')]},
         bootstrap_receipt=str(args.prepared_receipt), source_manifest=str(source / 'source-manifest.json'),
         native_seed_receipt=str(args.build_receipt), module_commit=subprocess.check_output(['git', '-C', str(MODULE), 'rev-parse', 'HEAD'], text=True).strip(),
         core=prepared['core'], image=seed['image'], mysql_image=prepared['mysql_image'], binary_sha256=seed['binary_sha256'],
@@ -181,6 +186,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_keleseth_heroic_requested'] = args.keleseth_heroic
         report['native_uk_bosses_normal_requested'] = args.uk_bosses_normal
         report['native_uk_bosses_heroic_requested'] = args.uk_bosses_heroic
+        report['native_party_corpse_recovery_requested'] = args.party_corpse_recovery
         combat_environment = ['--env', 'PLAYERBOTS_NATIVE_KELESETH_NORMAL=1'] if args.keleseth_normal else []
         if args.keleseth_heroic:
             combat_environment = ['--env', 'PLAYERBOTS_NATIVE_KELESETH_HEROIC=1']
@@ -188,6 +194,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment = ['--env', 'PLAYERBOTS_NATIVE_UK_BOSSES_NORMAL=1']
         if args.uk_bosses_heroic:
             combat_environment = ['--env', 'PLAYERBOTS_NATIVE_UK_BOSSES_HEROIC=1']
+        if args.party_corpse_recovery:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_PARTY_CORPSE_RECOVERY=1']
         command = ['docker', 'run', '--pull=never', '-d', '--network', 'none', '--read-only', f'--user={os.getuid()}:{os.getgid()}',
             '--cpus=4', '--memory=20g', '--label', 'codex.task=' + LABEL,
             '--mount', f'type=bind,src={core},dst=/azerothcore,readonly',
@@ -219,6 +227,20 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         output = subprocess.check_output(['docker', 'logs', app], stderr=subprocess.STDOUT, text=True)
         (run / 'console.log').write_text(output)
         report['exit_code'] = app_state['ExitCode']
+        report['combat_packet_captures'] = []
+        for capture in sorted(run.glob('*-packets.tsv')):
+            metadata_path = Path(str(capture) + '.json')
+            metadata = json.loads(metadata_path.read_text())
+            assert metadata['format'] == 'pve-native-packets-v1'
+            assert metadata['complete_write'] and not metadata['truncated'], 'Incomplete native packet observation'
+            events = read_capture(capture)
+            assert events and len(events) == metadata['packets'], 'Missing native combat packet observations'
+            assert all(event['recipient'] == metadata['recipient_guid'] for event in events)
+            decoded = capture.with_suffix('.json')
+            decoded.write_text(json.dumps(dict(metadata=metadata, events=events), indent=2) + '\n')
+            report['combat_packet_captures'].append(dict(
+                capture=capture.name, metadata=metadata, decoded=decoded.name,
+                sha256={path.name: sha(path) for path in [capture, metadata_path, decoded]}))
         if (run / 'tests.json').exists():
             result = json.loads((run / 'tests.json').read_text())
             report['tests'] = {key: result[key] for key in ['tests', 'failures', 'disabled', 'errors', 'time']}
@@ -227,6 +249,10 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             report['failures'] = [dict(suite=suite['name'], test=test['name'], failures=test['failures'])
                                   for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])
                                   if test.get('failures')]
+            if args.party_corpse_recovery:
+                assert any(test.get('native_controlled_party_resurrection') == '1'
+                           for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
+                    'Requested actual native party resurrection was not observed'
         report['status'] = 'passed' if report['exit_code'] == 0 and report.get('tests', {}).get('tests') == 1 and not any(report['tests'][key] for key in ['failures', 'disabled', 'errors']) and not report['skipped'] else 'failed'
         save()
         print(output[-4500:], flush=True)

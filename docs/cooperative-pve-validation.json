@@ -3142,7 +3142,7 @@
     "remaining": "No autonomous travel/route/fullclear, calibrated class/raid capacity, all Tomb timing/actor combinations, native wipe recovery or performance acceptance. Existing postdeath random teleport is not fixed. All25profilesDeclared/autonomyoff; whole16dungeons9raids63boss/support53/util13 feature incomplete. No PR/merge/release/deployment/liveSQL."
   },
   "native_uk_sequential_probe": {
-    "status": "historical_normal_three_encounter_pass_heroic_party_survival_unresolved",
+    "status": "heroic_native_keleseth_real_party_resurrection_and_pair_pass_ingvar_not_cleared",
     "checkpoint": "d051e9af27273c87b47130e64e0a12a26497e337",
     "baseline": "source-engine-foundation-20261226T232740034553/validation/receipt.json",
     "failed_run": "native-full-world-integration-20261226T232942068125/receipt.json",
@@ -3156,7 +3156,7 @@
     "correction": "Shared read-only test helper NativeUkEncounterState uses GetBossState only forKeleseth, GetData forpair/Ingvar. Both completion and predecessor read use it. No core/product state write or relaxed assertion.",
     "syntax": "source-native-syntax-20261226T234229037490",
     "scope": "Same5native actors/group/instance through original Keleseth,pair,Ingvar; controlled placement/pulls. Both pair bodies dead plus correct nativeDONE; Ingvar firstfeigndeath notDONE. Native betweenfightHP90tank/heal80DPS,mana70heal40caster within120s, no resource/heal/drinkwrites. Not autonomous travel/fullroute acceptance.",
-    "next": "Heroic001149 passes Keleseth/pair but fails five-alive aftermath at Ingvar. Correct automatic corpse release and investigate native encounter damage/positioning, then repeat the exact native scene. No clear acceptance.",
+    "next": "Enable configured generic AoE avoidance for bot-only groups, verify actual native availability/action and ShadowAxe exposure. Cleave positioning, safe trash/pull discipline and whole native recovery remain open.",
     "latest_failed_run": "native-full-world-integration-20261226T233640801430/receipt.json",
     "latest_native_properties": {
       "keleseth_normal_milliseconds": 45162,
@@ -3232,17 +3232,110 @@
     },
     "observed": "All3original encounters, same5actual actors/group/instance4, correctnativeDONE,5alive/noTomb/OOC aftermath each. Pairbothoriginalbodiesdead. Ingvar health1->120125 while nativeIN_PROGRESS before finaldeath/DONE. Native preIngvarresource recovery97219ms without suppliedHP/MP/drink/heals.",
     "heroic_active_session": null,
-    "heroic_receipt": "native-full-world-integration-20261227T000022421624/receipt.json",
+    "heroic_receipt": "native-full-world-integration-20261227T004822200478/receipt.json",
     "heroic_result": {
-      "receipt": "native-full-world-integration-20261227T000022421624/receipt.json",
-      "status": "failed_five_actor_aftermath_after_native_boss_death",
+      "receipt": "native-full-world-integration-20261227T004822200478/receipt.json",
+      "status": "failed",
       "tests": {
         "tests": 1,
         "failures": 1,
-        "time": "214.483s"
+        "disabled": 0,
+        "errors": 0,
+        "time": "532.692s"
       },
-      "observed": "Keleseth died/native DONE; four actors remained alive and resolved Tombs. Fire actor died at~21.5s and legacy recovery moved it to map571 at~30.9s. Required five-alive/same-instance aftermath failed. Pair/Ingvar not attempted. This run was not a full-party wipe.",
-      "cause_limits": "Action log confirms Tomb-target spell admissions blocked by a pre-existing channel. It does not attribute the earlier Fire death to Tomb handling. Prior CSV selection counters do not identify entry/type."
+      "binary_sha256": "a1651639433a93bf765ff9daf1e5cbc22cf89b46be316053c5990c88694d9cd4",
+      "properties": {
+        "native_startup_module_db_barrier_milliseconds": "10",
+        "native_1_2_maximum_health": "23751",
+        "native_1_2_maximum_mana": "0",
+        "native_1_2_armor": "22839",
+        "native_5_0_maximum_health": "13700",
+        "native_5_0_maximum_mana": "17353",
+        "native_5_0_armor": "1956",
+        "native_8_0_maximum_health": "13313",
+        "native_8_0_maximum_mana": "16608",
+        "native_8_0_armor": "1940",
+        "native_8_1_maximum_health": "13663",
+        "native_8_1_maximum_mana": "14298",
+        "native_8_1_armor": "1940",
+        "native_8_2_maximum_health": "13473",
+        "native_8_2_maximum_mana": "13998",
+        "native_8_2_armor": "1940",
+        "native_bot_only_group_role_transition": "1",
+        "native_created_and_logged_in_bots": "5",
+        "native_trained_and_equipped_level80_bots": "5",
+        "native_keleseth_heroic_frost_tomb_observed": "1",
+        "native_keleseth_heroic_wall_milliseconds": "163957",
+        "native_keleseth_heroic_aftermath_milliseconds": "14321",
+        "native_keleseth_heroic_native_aftermath_resolved": "1",
+        "native_keleseth_heroic_original_ai_clear": "1",
+        "native_skarvald_dalronn_heroic_preparation_milliseconds": "49006",
+        "native_skarvald_dalronn_heroic_frost_tomb_observed": "0",
+        "native_skarvald_dalronn_heroic_wall_milliseconds": "86196",
+        "native_skarvald_dalronn_heroic_aftermath_milliseconds": "0",
+        "native_skarvald_dalronn_heroic_native_aftermath_resolved": "1",
+        "native_skarvald_dalronn_heroic_original_ai_clear": "1",
+        "native_ingvar_heroic_preparation_milliseconds": "32111",
+        "native_ingvar_heroic_frost_tomb_observed": "0",
+        "native_ingvar_heroic_wall_milliseconds": "128399"
+      },
+      "native_combat_packets": [
+        {
+          "capture": "ingvar-packets.tsv",
+          "metadata": {
+            "format": "pve-native-packets-v1",
+            "recipient_guid": 86,
+            "packets": 679,
+            "payload_bytes": 22448,
+            "truncated": false,
+            "complete_write": true,
+            "limits": "One native recipient visibility stream; not all-map capture or performance acceptance"
+          },
+          "decoded": "ingvar-packets.json",
+          "sha256": {
+            "ingvar-packets.tsv": "42eb05180101eae171491ba6443be67b604b714c68f2cb9c309ed2deecd12d5c",
+            "ingvar-packets.tsv.json": "a9aa1ed58fbeb231ab956d48dfaa574ef9f0bd7a8d4a36f2fae378ab2a40318a",
+            "ingvar-packets.json": "6d18bf4db2a765103dc140f4e8b8a9040a2e2d7bd79d503b08899e5453ebe407"
+          }
+        },
+        {
+          "capture": "keleseth-packets.tsv",
+          "metadata": {
+            "format": "pve-native-packets-v1",
+            "recipient_guid": 86,
+            "packets": 1909,
+            "payload_bytes": 69353,
+            "truncated": false,
+            "complete_write": true,
+            "limits": "One native recipient visibility stream; not all-map capture or performance acceptance"
+          },
+          "decoded": "keleseth-packets.json",
+          "sha256": {
+            "keleseth-packets.tsv": "c078df31cb28fbcb2f9dfbd84dc579ce2e5e33a4a220da46b310b00b923fad91",
+            "keleseth-packets.tsv.json": "c8a4716726d8e092d115ffd6e12e916cf075721cf69b661528905a0e3aec29e8",
+            "keleseth-packets.json": "bf4a40cada8aa4466958ee31608c4733e072c53673beb10520493d8907b6420f"
+          }
+        },
+        {
+          "capture": "skarvald_dalronn-packets.tsv",
+          "metadata": {
+            "format": "pve-native-packets-v1",
+            "recipient_guid": 86,
+            "packets": 1009,
+            "payload_bytes": 35176,
+            "truncated": false,
+            "complete_write": true,
+            "limits": "One native recipient visibility stream; not all-map capture or performance acceptance"
+          },
+          "decoded": "skarvald_dalronn-packets.json",
+          "sha256": {
+            "skarvald_dalronn-packets.tsv": "96f1d77a94184cfa3f9123753681a6872f48b2c43eaf0a05c8e5c69f589f3dcf",
+            "skarvald_dalronn-packets.tsv.json": "fc59c2606cc6a5599ccfeb7cbe14ff7ff0adfbd866f3a429c6fbe3e587945ab8",
+            "skarvald_dalronn-packets.json": "8a6179ff29006ed90ee01dd2dbb055610a18982ffb79726b89a6988342d1318a"
+          }
+        }
+      ],
+      "observed": "Keleseth nativeDONE163957ms, aftermath14321ms: Fire actor actually died22478ms, stayed corpse inside same instance without ghost release, native Priest48171 resurrected it. Same5actors continued to pair nativeDONE86196ms; preparation49006ms, then nativepreIngvar32111ms. Ingvar failed completed&&cleared after128399ms, nativeboss still alive~31964HP; this is a retained failure, not heroic clear acceptance."
     }
   },
   "pending_native_group_tomb_engagement": {
@@ -3321,5 +3414,141 @@
       "observed": "Keleseth83120ms and pair70507ms passed nativeDONE/five-alive same-instance aftermath. Ingvar passed original first-death/resurrection/final-death state transitions, but healer and Frost DPS died; five-alive aftermath failed. Boss death alone is not acceptance. Healer73s death preceded automatic release and map571 ghost placement. Prior000022 Playerbots.log14209-14211 explicitly records AutoReleaseSpiritAction, not evidence of RandomPlayerbotMgr::Revive causing that relocation. Original rooted Ingvar heartbeat diagnostic remains unresolved. Native performance receipt is not a calibrated load test."
     },
     "remaining": "No claim of a reliable heroic clear, native death recovery, autonomous routes, full 16 dungeons/9 raids/63 encounters/53 support/13 utility behaviors or performance acceptance. All25 content profiles remain Declared/autonomy off."
+  },
+  "native_party_corpse_retention": {
+    "status": "paired_544_native_two_selected_sanitizers_two_and_full_native_controlled_resurrection_pass",
+    "source": [
+      "src/Ai/Base/Actions/ReleaseSpiritAction.cpp",
+      "src/Bot/PlayerbotAI.cpp",
+      "src/Bot/RandomPlayerbotMgr.cpp"
+    ],
+    "policy": "Automatic release waits for a live same-group/same-instance/same-phase ally in native combat within200yd; then up to120s for known original OOC resurrection ranks or an actual pending native offer. At most40members,4root families and16ranks each. Death generation/group/map/instance/phase scope invalidates old wait state. Human availability is not a guaranteed cast/acceptance. Explicit manual release remains separate; existing client-master release policy remains.",
+    "maintenance": "Random-pool ProcessBot and direct Revive return for actual instance-party members; no factory resurrection/resource/gear mutation or world teleport is used as party recovery.",
+    "regression": "Two controlled normal/heroic native fixtures use actual lethal Unit damage plus native KillPlayer (the transition normally made by Player.Update), actual member combat and learned2006. Check failed automatic execution does not create a ghost; no-known-rez release, 119999/120000ms boundary, foreign phase/departed member and no direct factory revival. These cases are not a full native player-update/OOC resurrection or corpse-run trial.",
+    "syntax": [
+      "source-native-syntax-20261227T002254222324/validation/native-syntax.json",
+      "source-native-syntax-20261227T002347703799/validation/native-syntax.json"
+    ],
+    "foundation": "source-engine-foundation-20261227T004329395847/validation/receipt.json",
+    "native": "source-native-encounter-debug-20261227T004503036354/validation/receipt.json",
+    "sanitized": "source-native-party-corpse-sanitized-20261227T004556111773/validation/receipt.json",
+    "earlier_fixture_failure": "Native004126 failed because2006 was absent from the fixture SpellInfo whitelist. Corrected by loading the original DBC row plus explicit metadata/prespell assertions; no actor policy or behavioral assertion weakened.",
+    "full_native": {
+      "receipt": "native-full-world-integration-20261227T004543037578/receipt.json",
+      "status": "passed",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "time": "156.933s"
+      },
+      "binary_sha256": "a1651639433a93bf765ff9daf1e5cbc22cf89b46be316053c5990c88694d9cd4",
+      "native_keleseth_fight_ms": 54616,
+      "aftermath_ms": 0,
+      "controlled_death_begin_ms": 54616,
+      "actual_resurrection_end_ms": 84702,
+      "native_controlled_party_resurrection": 1,
+      "actual_resurrection_wait_ms": 30086,
+      "limits": "Original normal Keleseth fight/aftermath, controlled placement/one pull. Then one supplied self-lethal death of the native equipped Frost bot; ordinary World/Player/AI resurrection without supplied rez/cost/acceptance/refill, ghost release, party or instance departure. Explicit original pool-maintenance invocation preserves5actors group/map/HP/MP/equipment/position. Not an autonomous full route, full wipe/corpse-run or capacity/performance proof."
+    },
+    "next": "Collect current native heroic004822 with real combat packets; investigate actual Ingvar damage. Native wipe/corpse-run recovery, post-ghost pool ownership and inherited free repairs remain open.",
+    "actual_battle_recovery": {
+      "receipt": "native-full-world-integration-20261227T004822200478/receipt.json",
+      "encounter": "keleseth_heroic",
+      "actor_guid": 89,
+      "first_sampled_death_ms": 22478,
+      "native_aftermath_ms": 14321,
+      "observed": "Actual fight death, corpse retained until ordinary native Priest resurrection; same5actors/instance6 continued to the next original encounter. Not a supplied resurrection."
+    }
+  },
+  "native_combat_packet_observation_preparation": {
+    "status": "normal425_packets_and_all_three_heroic_native_captures_decoded",
+    "decoder": "scripts/native_pve/combat_packets.py",
+    "wire_tests": 5,
+    "scope": "Five synthetic wire-contract checks for native packed GUIDs, separate absorb/resist, effective heal versus overheal, periodic layouts, zero melee damage and malformed packets. They do not establish native captures, combat, landed effects or gameplay acceptance.",
+    "native_source": "tests/PveNativeWorldGameplayTest.cpp; applied with original/overlay SHA checks and git apply checks after readers stopped",
+    "native_syntax": "source-native-syntax-20261227T004236986052/validation/native-syntax.json",
+    "actual_native_capture": {
+      "receipt": "native-full-world-integration-20261227T004543037578/receipt.json",
+      "packets": 425,
+      "payload_bytes": 14288,
+      "recipient_guid": 91,
+      "complete_write": true,
+      "truncated": false,
+      "capture": "keleseth-packets.tsv",
+      "decoded": "keleseth-packets.json"
+    },
+    "observation": "Test-only original ServerScript::OnPacketSent before the native socket check; one chosen native recipient visibility stream, four combat-log opcodes, 16MiB payload cap and explicit completeness/truncation sidecar. No packet/cast/damage mutation.",
+    "core_references": [
+      "src/server/game/Server/WorldSession.cpp:340",
+      "src/server/game/Entities/Unit/Unit.cpp:6652",
+      "src/server/game/Entities/Unit/Unit.cpp:6753",
+      "src/server/game/Entities/Unit/Unit.cpp:8270"
+    ],
+    "next": "Current captured healer death is attributed below; verify a targeted generic AoE availability correction and actual avoidance before claiming a reliable heroic clear.",
+    "heroic_receipt": "native-full-world-integration-20261227T004822200478/receipt.json",
+    "captures": [
+      {
+        "capture": "ingvar-packets.tsv",
+        "metadata": {
+          "format": "pve-native-packets-v1",
+          "recipient_guid": 86,
+          "packets": 679,
+          "payload_bytes": 22448,
+          "truncated": false,
+          "complete_write": true,
+          "limits": "One native recipient visibility stream; not all-map capture or performance acceptance"
+        },
+        "decoded": "ingvar-packets.json",
+        "sha256": {
+          "ingvar-packets.tsv": "42eb05180101eae171491ba6443be67b604b714c68f2cb9c309ed2deecd12d5c",
+          "ingvar-packets.tsv.json": "a9aa1ed58fbeb231ab956d48dfaa574ef9f0bd7a8d4a36f2fae378ab2a40318a",
+          "ingvar-packets.json": "6d18bf4db2a765103dc140f4e8b8a9040a2e2d7bd79d503b08899e5453ebe407"
+        }
+      },
+      {
+        "capture": "keleseth-packets.tsv",
+        "metadata": {
+          "format": "pve-native-packets-v1",
+          "recipient_guid": 86,
+          "packets": 1909,
+          "payload_bytes": 69353,
+          "truncated": false,
+          "complete_write": true,
+          "limits": "One native recipient visibility stream; not all-map capture or performance acceptance"
+        },
+        "decoded": "keleseth-packets.json",
+        "sha256": {
+          "keleseth-packets.tsv": "c078df31cb28fbcb2f9dfbd84dc579ce2e5e33a4a220da46b310b00b923fad91",
+          "keleseth-packets.tsv.json": "c8a4716726d8e092d115ffd6e12e916cf075721cf69b661528905a0e3aec29e8",
+          "keleseth-packets.json": "bf4a40cada8aa4466958ee31608c4733e072c53673beb10520493d8907b6420f"
+        }
+      },
+      {
+        "capture": "skarvald_dalronn-packets.tsv",
+        "metadata": {
+          "format": "pve-native-packets-v1",
+          "recipient_guid": 86,
+          "packets": 1009,
+          "payload_bytes": 35176,
+          "truncated": false,
+          "complete_write": true,
+          "limits": "One native recipient visibility stream; not all-map capture or performance acceptance"
+        },
+        "decoded": "skarvald_dalronn-packets.json",
+        "sha256": {
+          "skarvald_dalronn-packets.tsv": "96f1d77a94184cfa3f9123753681a6872f48b2c43eaf0a05c8e5c69f589f3dcf",
+          "skarvald_dalronn-packets.tsv.json": "fc59c2606cc6a5599ccfeb7cbe14ff7ff0adfbd866f3a429c6fbe3e587945ab8",
+          "skarvald_dalronn-packets.json": "8a6179ff29006ed90ee01dd2dbb055610a18982ffb79726b89a6988342d1318a"
+        }
+      }
+    ]
+  },
+  "native_ingvar_incoming_damage_diagnosis": {
+    "receipt": "native-full-world-integration-20261227T004822200478/receipt.json",
+    "actor_guid": 87,
+    "first_sampled_death_ms": 77330,
+    "observation": "Native59720 ShadowAxe from original23997 throw dummy hit healer5times at72746..76668ms, logged16185damage including878overkill. Native42724 Cleave earlier5events26108loggeddamage; 59709 DarkSmash2878,59708 StaggeringRoar2134,59734 DreadfulRoar941. Incoming logged effectivehealing29182 before firstsampleddeath. No59736 Woe-backlash damage was present in this recipient stream; do not blame that candidate for this death.",
+    "source_gap": "AiFactory.cpp defaultcombat strategy adds avoid aoe only when HasGameClientMaster, despite Playerbots.AutoAvoidAoe=1. Bot-only cooperative groups therefore miss this configured default. PossibleTriggersValue and AvoidUnitWithDamageAura already recognize hostile unselectable periodic-damage-trigger units such as native59719->59720.",
+    "limits": "Original uncleared trash can participate in these controlled placement scenes. Keleseth Fire death also took original Ironhelm/othertrash melee and spells plus boss59389 despite22318loggedhealing. These scenes are not isolated pure-boss capacity calibration or autonomous full routes. One recipient visibility stream; logged damage is not a reconstructed health delta. Original rooted Ingvar heartbeat diagnostics remain unresolved."
   }
 }

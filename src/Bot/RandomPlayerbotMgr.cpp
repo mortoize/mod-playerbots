@@ -1698,6 +1698,10 @@ bool RandomPlayerbotMgr::ProcessBot(Player* bot)
 {
     if (!bot || !PlayerbotAdmin::Ready() || PlayerbotAdmin::IsBlocked(bot->GetGUID()))
         return false;
+    // Instance parties own their combat/recovery. World-pool maintenance must not disband,
+    // randomize, refill or teleport a member while it is participating in that party.
+    if (bot->GetGroup() && bot->FindMap() && (bot->GetMap()->IsDungeon() || bot->GetMap()->IsRaid()))
+        return false;
 
     auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(bot->GetGUID().GetRawValue());
     if (!automaticUse)
@@ -1822,6 +1826,9 @@ bool RandomPlayerbotMgr::ProcessBot(Player* bot)
 
 void RandomPlayerbotMgr::Revive(Player* player)
 {
+    if (!player ||
+        (player->GetGroup() && player->FindMap() && (player->GetMap()->IsDungeon() || player->GetMap()->IsRaid())))
+        return;
     auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(player ? player->GetGUID().GetRawValue() : 0);
     if (!automaticUse)
         return;

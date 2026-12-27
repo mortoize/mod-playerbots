@@ -449,6 +449,7 @@ public:
     bool HasStrategy(std::string const name, BotState type);
     BotState GetState() { return currentState; };
     uint64 GetInstanceEpoch() const { return _instanceEpoch; }
+    uint64 GetDeathSequence() const { return _deathSequence; }
     PlayerbotPve::BotSupportState& GetSupportState() { return _supportState; }
     void ResetStrategies(bool load = false);
     void ReInitCurrentEngine();
@@ -726,6 +727,7 @@ protected:
     uint64 const _instanceEpoch = NextInstanceEpoch();
     uint64 _activitySessionEpoch = 0;
     uint64 _activitySequence = 0;
+    uint64 _deathSequence = 0;
     uint32 _activitySampleDelay = 0;
     BotState currentState;
     ChatHelper chatHelper;

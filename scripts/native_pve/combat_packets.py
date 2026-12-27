@@ -1,0 +1,115 @@
+"""Decode the paired WotLK core's native combat-log packets from a private fixture capture.
+
+Wire layouts: Unit::SendSpellNonMeleeDamageLog, SendHealSpellLog,
+SendPeriodicAuraLog and SendAttackStateUpdate in Entities/Unit/Unit.cpp.
+Only packets actually captured by the native fixture establish combat observations.
+"""
+import argparse
+import json
+from pathlib import Path
+import struct
+
+MELEE, HEAL, PERIODIC, SPELL_DAMAGE = 0x14A, 0x150, 0x24E, 0x250
+
+
+class Reader:
+    def __init__(self, data):
+        self.data = data
+        self.offset = 0
+
+    def read(self, fmt):
+        size = struct.calcsize('<' + fmt)
+        if self.offset + size > len(self.data):
+            raise ValueError('Truncated native combat packet')
+        value = struct.unpack_from('<' + fmt, self.data, self.offset)[0]
+        self.offset += size
+        return value
+
+    def guid(self):
+        mask = self.read('B')
+        return sum(self.read('B') << (index * 8) for index in range(8) if mask & (1 << index))
+
+
+def decode_packet(opcode, payload):
+    reader = Reader(payload)
+    if opcode == MELEE:
+        hit_info = reader.read('I')
+        source, target = reader.guid(), reader.guid()
+        amount, overkill = reader.read('I'), reader.read('I')
+        # The remaining variable attack-table fields are deliberately not interpreted.
+        return dict(kind='melee_damage', source=source, target=target, spell=0,
+                    amount=amount, overkill=overkill, hit_info=hit_info)
+    if opcode not in {HEAL, PERIODIC, SPELL_DAMAGE}:
+        raise ValueError(f'Unsupported captured opcode {opcode:#x}')
+    target, source = reader.guid(), reader.guid()
+    event = dict(source=source, target=target, spell=reader.read('I'))
+    if opcode == SPELL_DAMAGE:
+        event.update(kind='spell_damage', amount=reader.read('I'), overkill=reader.read('I'),
+                     school=reader.read('B'), absorbed=reader.read('I'), resisted=reader.read('I'))
+        reader.read('B')  # Physical-log display flag, not the damage amount.
+        reader.read('B')
+        event.update(blocked=reader.read('I'), hit_info=reader.read('I'))
+        reader.read('B')
+    elif opcode == HEAL:
+        event.update(kind='spell_heal', amount=reader.read('I'), overheal=reader.read('I'),
+                     absorbed=reader.read('I'), critical=bool(reader.read('B')))
+        reader.read('B')
+        if event['overheal'] > event['amount']:
+            raise ValueError('Native overheal exceeds the logged heal')
+        event['effective'] = event['amount'] - event['overheal']
+    else:
+        if reader.read('I') != 1:
+            raise ValueError('Expected the paired core single-aura periodic log')
+        aura = reader.read('I')
+        event['aura'] = aura
+        if aura in {3, 89}:  # PERIODIC_DAMAGE / PERIODIC_DAMAGE_PERCENT
+            event.update(kind='periodic_damage', amount=reader.read('I'), overkill=reader.read('I'),
+                         school=reader.read('I'), absorbed=reader.read('I'), resisted=reader.read('I'),
+                         critical=bool(reader.read('B')))
+        elif aura in {8, 20}:  # PERIODIC_HEAL / OBS_MOD_HEALTH
+            event.update(kind='periodic_heal', amount=reader.read('I'), overheal=reader.read('I'),
+                         absorbed=reader.read('I'), critical=bool(reader.read('B')))
+            if event['overheal'] > event['amount']:
+                raise ValueError('Native periodic overheal exceeds the logged heal')
+            event['effective'] = event['amount'] - event['overheal']
+        elif aura in {21, 24, 64}:  # OBS_MOD_POWER / PERIODIC_ENERGIZE / PERIODIC_MANA_LEECH
+            event.update(kind='periodic_power', power_type=reader.read('I'), amount=reader.read('I'))
+            if aura == 64:
+                event['multiplier'] = reader.read('f')
+        else:
+            raise ValueError(f'Unsupported native periodic aura {aura}')
+    return event
+
+
+def read_capture(path):
+    events = []
+    with path.open() as stream:
+        for line_number, line in enumerate(stream, 1):
+            if not line.strip() or line.startswith('#'):
+                continue
+            try:
+                milliseconds, recipient, opcode, payload = line.rstrip('\n').split('\t')
+                event = decode_packet(int(opcode, 0), bytes.fromhex(payload))
+                events.append(dict(milliseconds=int(milliseconds), recipient=int(recipient), **event))
+            except (ValueError, struct.error) as error:
+                raise ValueError(f'Capture line {line_number}: {error}') from error
+    return events
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('capture', type=Path, help='Native capture TSV: milliseconds, recipient GUID, opcode, hex payload')
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    events = read_capture(args.capture)
+    result = dict(kind='Decoded captured native combat logs, not autonomous clear/capacity acceptance',
+                  capture=str(args.capture), events=events,
+                  limits='Capture visibility/recipient and truncation must be checked in the native fixture receipt. '
+                         'Melee auxiliary attack-table fields are not decoded. Cast attempts and missing packets '
+                         'are not inferred as landed effects.')
+    args.output.write_text(json.dumps(result, indent=2) + '\n')
+    print(json.dumps(dict(output=str(args.output), events=len(events))))
+
+
+if __name__ == '__main__':
+    main()

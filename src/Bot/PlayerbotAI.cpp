@@ -1835,6 +1835,8 @@ void PlayerbotAI::ChangeEngine(BotState type)
                 ChangeEngineOnNonCombat();
                 break;
             case BOT_STATE_DEAD:
+                if (++_deathSequence == 0)
+                    ++_deathSequence;
                 // LOG_DEBUG("playerbots",  "=== {} DEAD ===", bot->GetName().c_str());
                 break;
             default:
