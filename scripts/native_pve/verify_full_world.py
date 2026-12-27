@@ -34,6 +34,7 @@ parser.add_argument('--fixture-data', type=Path, help='Override relocated prepar
 parser.add_argument('--cold-item-cache', action='store_true', help='Owned fixture only: rebuild native derived random-item cache before testing admission')
 parser.add_argument('--ai-debug-log', action='store_true', help='Include existing native per-action debug logs for bot-only groups; no AI behavior override')
 parser.add_argument('--controller-group', action='store_true', help='Use the durable native controller for group formation with ordinary World/AI updates; no combat or production profile activation')
+parser.add_argument('--controller-rdf-corpse-cycle', action='store_true', help='Actual level68 RDF/DB controller through native UK death, party wait, automatic release and corpse return; content/composition and other-party scheduling inputs supplied')
 parser.add_argument('--controller-lost-reservation-ack', action='store_true', help='Lose one successful private reservation COMMIT ACK, require cleanup while RAM admission revision remains zero')
 parser.add_argument('--controller-cancel-before-create', action='store_true', help='Stop the actual controller at reservation ACK, require no native group and exact DB/RAM cleanup')
 parser.add_argument('--controller-current-cleanup', action='store_true', help='Require actual current-controller DB/RAM cleanup after controlled native group disband')
@@ -51,6 +52,12 @@ combat.add_argument('--keleseth-heroic', action='store_true', help='Controlled n
 combat.add_argument('--uk-bosses-normal', action='store_true', help='Same native party/instance through all original UK encounters with native resource recovery; placement/pulls supplied')
 combat.add_argument('--uk-bosses-heroic', action='store_true', help='Same native party/instance through all original heroic UK encounters; not autonomous route acceptance')
 args = parser.parse_args()
+if args.controller_rdf_corpse_cycle:
+    if any([args.controller_recovery_receipt, args.controller_initial_recovery_receipt,
+            args.controller_current_cleanup, args.controller_cancel_before_create,
+            args.controller_lost_reservation_ack, args.controller_preserve_initial_reservation]):
+        parser.error('--controller-rdf-corpse-cycle uses a fresh current controller namespace')
+    args.controller_group = True
 if args.party_corpse_recovery and not any([args.keleseth_normal, args.keleseth_heroic, args.uk_bosses_normal, args.uk_bosses_heroic]):
     parser.error('--party-corpse-recovery requires a UK combat option')
 if args.controller_group and any([args.keleseth_normal, args.keleseth_heroic, args.uk_bosses_normal, args.uk_bosses_heroic, args.corpse_portal, args.corpse_route, args.corpse_auto_return, args.corpse_auto_cycle]):
@@ -209,6 +216,13 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_cold_item_cache'] = args.cold_item_cache
         report['native_ai_debug_log'] = args.ai_debug_log
         report['native_controller_group_requested'] = args.controller_group
+        report['native_controller_rdf_corpse_cycle_requested'] = args.controller_rdf_corpse_cycle
+        if args.controller_rdf_corpse_cycle:
+            report['native_controller_rdf_actor_inputs'] = dict(
+                level=68, native_talent_points=59, equipment='Native starter inventory; no gear grant',
+                content_policy='Explicit ready composition/category coverage input; production profiles stay Declared/off',
+                native_eligibility='Original full Wrath normal category/native level locks; no RNG or lock override',
+                owned_authority='Actual module DB controller ACKs/renewal and production ownership publisher; no supplied recovery issuer')
         report['native_controller_recovery_requested'] = bool(args.controller_recovery_receipt)
         report['native_controller_current_cleanup_requested'] = args.controller_current_cleanup
         report['native_controller_cancel_before_create_requested'] = args.controller_cancel_before_create
@@ -249,6 +263,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_CANCEL_BEFORE_CREATE=1']
         if args.controller_current_cleanup:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_CURRENT_CLEANUP=1']
+        if args.controller_rdf_corpse_cycle:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE=1']
         if args.controller_group:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_GROUP=1']
             controller_database = 'playerbots_native_controller_' + run.name.rsplit('-', 1)[1].lower()
@@ -405,7 +421,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            test.get('native_corpse_portal_wrong_binding_ack_blocked') == '1'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested actual graveyard ground route/native corpse entry was not observed'
-            if args.corpse_auto_return or args.corpse_auto_cycle:
+            if args.corpse_auto_return or args.corpse_auto_cycle or args.controller_rdf_corpse_cycle:
                 assert any(test.get('native_corpse_return_automatic') == '1' and
                            test.get('native_corpse_return_ground_moved') == '1' and
                            test.get('native_corpse_return_supplied_portal_placement') == '0' and
@@ -414,7 +430,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            int(test.get('native_corpse_return_original_instance', '0')) > 0
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested automatic native dead-AI corpse return was not observed'
-            if args.corpse_auto_cycle:
+            if args.corpse_auto_cycle or args.controller_rdf_corpse_cycle:
                 assert any(test.get('native_corpse_return_automatic_release') == '1' and
                            test.get('native_corpse_return_supplied_release') == '0' and
                            test.get('native_corpse_return_other_party_action_delayed') == '1' and
@@ -422,6 +438,15 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            int(test.get('native_corpse_return_party_wait_ms', '0')) >= 120000
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested actual automatic native release after the party resurrection wait was not observed'
+            if args.controller_rdf_corpse_cycle:
+                assert any(test.get('native_controller_rdf_corpse_cycle') == '1' and
+                           test.get('native_corpse_return_owned_controller') == '1' and
+                           test.get('native_corpse_return_other_party_support_paused') == '0' and
+                           test.get('native_controller_rdf_actor_level') == '68' and
+                           test.get('native_controller_rdf_actor_talent_points') == '59' and
+                           test.get('native_trained_level68_bots') == '5'
+                           for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
+                    'Actual current RDF controller did not retain the owned native level68 corpse cycle'
             if args.controller_group and not args.controller_cancel_before_create:
                 assert any(test.get('native_controller_group_assembled') == '1'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \

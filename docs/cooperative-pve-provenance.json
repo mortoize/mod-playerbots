@@ -3279,6 +3279,25 @@
         "tests/PveNativeLfgDatabaseTest.cpp"
       ],
       "behavior": "Use original client LFGDungeons.dbc metadata and native LFGMgr.InitializeLockedDungeons/GetLockedDungeons rather than forced random results or modified native eligibility. The pinned core LFGDungeonEntry field layout validates min/max/map/difficulty/group metadata."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "d7ab4bd90795954778e692ab722ca73e6db02df8",
+      "paths": [
+        "src/Mgr/Pve/PveNativeRdfQueue.cpp",
+        "src/Mgr/Pve/PveNativeAdmission.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "kind": "Own native RDF level-aware admission and actual controller-owned World recovery",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveNativeRdfQueue.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/verify_full_world.py"
+      ],
+      "behavior": "Use original pinned AzerothCore native LFG slot metadata, InitializeLockedDungeons/GetLockedDungeons level locks and unchanged CMSG_LFG_JOIN/role/proposal/teleport handlers. Preserve conservative complete category/save/progress/ownership fences; distinguish native RDF level eligibility from portal admission. Extend own original World/controller/recovery fixture without donor runtime dependency."
     }
   ],
   "external_modules_added": [],

@@ -12,6 +12,31 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+An actual level68 normal RDF cohort now passes native queue preflight without attempting portal
+admission to destinations that native LFG excludes for its level. The complete original category,
+content coverage and save/progress/ownership guards remain unchanged; native identities/levels are
+rechecked before the original join handler. A new19th native RDF regression covers this path.
+
+The full original World fixture now proves real native RDF arrival and actual asynchronous controller
+DB ownership across one actor's native death, real120s party-resurrection opportunity wait, automatic
+release, actual ground movement, original portal and far ACK back to the original instance. The five
+actors use native level68/59-point training and starter inventory. Composition/content readiness is
+explicit fixture input. Other four ordinary class AIs are delayed by fixture scheduling; support/control
+stays unpaused. No supplied release, corpse issuer, portal placement or recovery ownership frame.
+Original role/manual-stay/native group-absence postconditions remain checked after the cycle.
+
+Foundation567, native RDF19, selected4-unit ASan/UBSan/LSan19, full World1 and selected25-unit
+ASan/LSan World1 pass. Cleanup is instrumented; original core archives are uninstrumented. Five full
+CPP/header/SQL manifests match this checkpoint. RED evidence and the corrected RDF-versus-portal
+level diagnostic are retained in `native_owned_rdf_full_corpse_cycle`.
+
+This is one controlled recovery cycle, not functional gear/readiness, autonomous proposing or a dungeon
+clear. Full-party wipe/heroic/mixed/restart/transit cases and the wider accepted implementation remain
+unfinished; all25 profiles Declared/off. World times include startup and the real wait, with no gameplay
+performance claim. One unfinished feature; no PR/base merge/release/liveSQL/deployment.
+
+### Preceding level68 eligibility checkpoint
+
 A new native RDF fixture verifies original level68 Wrath normal eligibility: only Utgarde Keep574
 is unlocked, while Nexus576 is blocked by its native minimum level. The complete original category
 and native LFG lock calculation remain unchanged; no RNG, selection, admission or lock override.

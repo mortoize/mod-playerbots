@@ -4,6 +4,8 @@
  * or (at your option) any later version.
  */
 
+#include <set>
+
 #include "Group.h"
 #include "LFGMgr.h"
 #include "LFGPackets.h"
@@ -16,6 +18,7 @@
 #include "PveNativeAdmission.h"
 #include "PveNativeLfgState.h"
 #include "PveNativeRunBridge.h"
+#include "PveReadinessRuntime.h"
 #include "Strategy.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
@@ -55,6 +58,49 @@ bool ExactRoleSource(PveRunProposal const& proposal, PveLfgRoleReceipt const& so
                                               proposal.Reservation.Participants.end(),
                                               [&](auto const& member) { return member.Guid == row.Guid; });
                        });
+}
+
+struct NativeLevelPreflight
+{
+    std::set<std::uint32_t> Maps;
+    std::vector<std::pair<PveActorIdentity, std::uint8_t>> Actors;
+    bool operator==(NativeLevelPreflight const&) const = default;
+};
+
+// Native level exclusions only. Other lock/admission failures must retain their original guards.
+// This never edits the conservative category or its required content/role coverage.
+std::optional<NativeLevelPreflight> CaptureNativeLevelPreflight(PveRunProposal const& proposal)
+{
+    if (!proposal.Random || proposal.Reservation.Participants.size() != 5 || proposal.Random->Category.Slots.empty() ||
+        proposal.Random->Category.Slots.size() > 64)
+        return std::nullopt;
+    NativeLevelPreflight result;
+    for (auto const& member : proposal.Reservation.Participants)
+    {
+        auto* player = ObjectAccessor::FindConnectedPlayer(ObjectGuid(member.Guid));
+        auto* ai = player ? sPlayerbotsMgr.GetLifecycleAI(player) : nullptr;
+        if (!player || CapturePveActor(player, ai) != Actor(member))
+            return std::nullopt;
+        result.Actors.emplace_back(Actor(member), player->GetLevel());
+    }
+    for (auto const& slot : proposal.Random->Category.Slots)
+    {
+        auto const* native = sLFGMgr->GetLFGDungeon(slot.DungeonId);
+        if (!native || native->map != slot.MapId || native->difficulty != slot.Difficulty)
+            return std::nullopt;
+        bool levelExcluded = false;
+        for (auto const& member : proposal.Reservation.Participants)
+        {
+            auto const& locks = sLFGMgr->GetLockedDungeons(ObjectGuid(member.Guid));
+            auto lock = locks.find(native->Entry());
+            if (lock != locks.end() && (lock->second == lfg::LFG_LOCKSTATUS_TOO_LOW_LEVEL ||
+                                        lock->second == lfg::LFG_LOCKSTATUS_TOO_HIGH_LEVEL))
+                levelExcluded = true;
+        }
+        if (!levelExcluded)
+            result.Maps.insert(slot.MapId);
+    }
+    return result;
 }
 
 bool QueueObserved(PveRunProposal const& proposal, std::uint64_t group)
@@ -192,10 +238,22 @@ PveRdfNativeResult PveNativeRunBridge::ApplyRdfOperation(PveRunProposal const& p
                 return {};
             sLFGMgr->InitializeLockedDungeons(current, current->GetGroup());
         }
-        // Every conservative random target must pass native admission before starting this owned queue.
+        auto levels = CaptureNativeLevelPreflight(proposal);
+        if (!levels || levels->Maps.empty())
+            return {};
+        // Preflight every native level-eligible target, while preserving the original category,
+        // full content coverage and all binding/progress fences in ValidateRdf.
+        std::size_t preflighted = 0;
         for (auto const& binding : proposal.FormationBindings)
-            if (CheckPveNativeAdmission(binding, group).State != Readiness::Ready)
-                return {};
+            if (levels->Maps.contains(binding.Map))
+            {
+                ++preflighted;
+                if (CheckPveNativeAdmission(binding, group).State != Readiness::Ready)
+                    return {};
+            }
+        auto currentLevels = CaptureNativeLevelPreflight(proposal);
+        if (preflighted != levels->Maps.size() || !currentLevels || *currentLevels != *levels)
+            return {};
         permit = ValidateRdf(proposal, group, run, MonotonicNow(), false);
         if (!permit || !permit->IsValid())
             return {};

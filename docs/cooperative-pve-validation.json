@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T16:48:23.416251+00:00",
+  "at": "2026-12-27T17:42:57.659893+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_level68_random_normal_uk_eligibility",
+  "latest_verified_checkpoint": "native_owned_rdf_full_corpse_cycle",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -7236,7 +7236,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native_rdf": {
       "receipt": "source-native-encounter-debug-20261227T164257277720/validation/receipt.json",
@@ -7252,7 +7252,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_native_sanitizers": {
       "receipt": "source-native-lfg-level-eligibility-sanitized-20261227T164547714855/validation/receipt.json",
@@ -7268,7 +7268,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveLfgCategory.cpp",
         "tests/PveNativeLfgDatabaseTest.cpp"
@@ -7278,7 +7278,6 @@
       "full_core_sanitized": false,
       "core_archives_instrumented": false
     },
-    "current_exact_source_proofs": 3,
     "native_observations": [
       {
         "native_normal_eligibility_level": "68",
@@ -7295,6 +7294,248 @@
       "New proof is native eligibility only for one level68 actor. Existing17 RDF cases remain, including level80 queue/handoff/real controller commits and arrival; no new full-World cycle yet.",
       "Two selected product/test units plus cleanup have ASan/UBSan/LSan, no original core archives.",
       "Full owned wipe/rejoin, pending-transit/AI replacement/restart/mixed humans, production proposals, complete capacities/support/utilities,16dungeon/9raid mechanics/routes and gameplay/performance remain incomplete. All25 profiles Declared/autonomy off; one unfinished feature; no PR/base merge/release/liveSQL/deployment."
+    ],
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_owned_rdf_full_corpse_cycle": {
+    "status": "verified_selected_owned_native_cycle_whole_feature_incomplete",
+    "changes": [
+      "Native RDF queue preflight excludes only freshly calculated native too-low/too-high level slots from portal preflight, then rechecks exact identities/levels. Complete original category/content coverage, save/progress/binding and all other native eligibility guards remain.",
+      "New actual native owned level68 premade regression verifies unchanged original category, native TOO_LOW_LEVEL exclusions, successful original join ACK/ROLECHECK and UK admission.",
+      "Full original World fixture uses five actually trained level68/59-point actors with native starter inventory, explicit supplied composition/content decision, real native RDF, original private controller DDL, actual asynchronous DB ACK/renewal and production ownership publisher.",
+      "One actor dies through actual native environmental damage, waits at least120s for an actual learned party resurrection opportunity, automatically releases and walks through the original portal/far ACK to its original instance. No supplied release/issuer/portal placement or fixture ownership frame; production claims remain current. Other four ordinary class AIs are explicitly delayed by the fixture; support/control remains unpaused.",
+      "Original role transition/manual stay/group-disband/known native group-absence postconditions still run."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T171447510584/validation/receipt.json",
+      "receipt_sha256": "a975bb37573258c332c61d10c657b7557e32fcb877bd1b066498ed9138457016",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T171447510584/source-manifest.json",
+      "binary_sha256": "3d720827f934e985c97d522ded84966e2640e90b14ba6dcd0a47ce8dc399ad3f",
+      "tests": {
+        "tests": 567,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.306s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native_rdf": {
+      "receipt": "source-native-encounter-debug-20261227T171638208189/validation/receipt.json",
+      "receipt_sha256": "a7a7adf1510c40f153ee0b38b3b637b1741f3f37e089e16c8c12533e61f1f440",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T171638208189/source-manifest.json",
+      "binary_sha256": "3d720827f934e985c97d522ded84966e2640e90b14ba6dcd0a47ce8dc399ad3f",
+      "tests": {
+        "tests": 19,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "4.955s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_native_sanitizers": {
+      "receipt": "source-native-rdf-level-preflight-sanitized-20261227T171725323896/validation/receipt.json",
+      "receipt_sha256": "8ee48e178723280c966fa7cf0de85b526cdbe43c7eec79cef00a5926b9a56d36",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-rdf-level-preflight-sanitized-20261227T171725323896/source-manifest.json",
+      "binary_sha256": "202cf5df30fafb1a86b85bf26046ec1fd80cb5f7294270c017479b0b8ca27eb8",
+      "tests": {
+        "tests": 19,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "7.524s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveNativeRdfQueue.cpp",
+        "src/Mgr/Pve/PveNativeAdmission.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "sanitizers": "ASan/UBSan/LSan",
+      "full_core_sanitized": false,
+      "core_archives_instrumented": false
+    },
+    "full_world": {
+      "receipt": "native-full-world-integration-20261227T171710161010/receipt.json",
+      "receipt_sha256": "1a00821fbb2f12298b6e03caf7c63dec9928829769601e783f8f11f12144cbf1",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T171447510584/source-manifest.json",
+      "binary_sha256": "3d720827f934e985c97d522ded84966e2640e90b14ba6dcd0a47ce8dc399ad3f",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "371.69s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_full_world_sanitizers": {
+      "receipt": "source-native-owned-rdf-corpse-cycle-address-sanitized-20261227T172926932294/validation-relink-173724796443/receipt.json",
+      "receipt_sha256": "b9f266fd5cb04386414ac8ad4fb5b5f631c6b44bf9a95e0e771abbe5fff4abc0",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-owned-rdf-corpse-cycle-address-sanitized-20261227T172926932294/source-manifest.json",
+      "binary_sha256": "b91100c6d1a6ee64367b6297174cadb8a4e314b19c29c91ca763676f76808fe1",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "255.041s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveCorpseEntrance.cpp",
+        "src/Mgr/Pve/PveCorpseReturn.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Ai/Base/Actions/ReviveFromCorpseAction.cpp",
+        "src/Ai/Base/Actions/ReleaseSpiritAction.cpp",
+        "src/Ai/Base/Trigger/HealthTriggers.cpp",
+        "src/Ai/Base/Strategy/DeadStrategy.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveNativeRdfQueue.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveRdfHandoff.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveNativeLfgState.cpp",
+        "src/Mgr/Pve/PveNativeAdmission.cpp",
+        "src/Mgr/Pve/PveNativeBindings.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "sanitizers": "ASan/LSan",
+      "full_core_sanitized": false,
+      "core_archives_instrumented": false,
+      "owned_database_service": {
+        "receipt": "native-owned-rdf-corpse-cycle-sanitizer-service-20261227T173713142996/receipt.json",
+        "receipt_sha256": "e7d41c06ca8f3f2590d6ab0531242ff910fa935e371620a39b2c8c1a97f2d4c4",
+        "schema": "playerbots_native_controller_20261227t173713142996",
+        "newly_created": true,
+        "original_schema_sha256": "7df43d6a9ca339f2dc04262669cc9f0ce55e3c4c00773bce529505e76df9cb03",
+        "tables": 4,
+        "live_sql": false
+      }
+    },
+    "current_exact_source_proofs": 5,
+    "native_observations": [
+      {
+        "native_controller_rdf_actor_level": "68",
+        "native_controller_rdf_actor_talent_points": "59",
+        "native_controller_rdf_actor_equipment": "native starter inventory; no gear grant",
+        "native_corpse_return_automatic_release": "1",
+        "native_corpse_return_random_activities_disabled": "1",
+        "native_corpse_return_party_wait_ms": "124725",
+        "native_corpse_return_automatic": "1",
+        "native_corpse_return_ground_moved": "1",
+        "native_corpse_return_original_instance": "1",
+        "native_corpse_return_supplied_release": "0",
+        "native_corpse_return_other_party_support_paused": "0",
+        "native_corpse_return_owned_controller": "1",
+        "native_corpse_return_other_party_action_delayed": "1",
+        "native_corpse_return_supplied_portal_placement": "0",
+        "native_corpse_return_supplied_issuer": "0",
+        "native_corpse_return_controlled_ram_hold": "0",
+        "native_controller_rdf_corpse_cycle": "1",
+        "native_controller_rdf_original_instance": "1",
+        "native_recovery_known_group_absence": "1"
+      },
+      {
+        "native_controller_rdf_actor_level": "68",
+        "native_controller_rdf_actor_talent_points": "59",
+        "native_controller_rdf_actor_equipment": "native starter inventory; no gear grant",
+        "native_corpse_return_automatic_release": "1",
+        "native_corpse_return_random_activities_disabled": "1",
+        "native_corpse_return_party_wait_ms": "124989",
+        "native_corpse_return_automatic": "1",
+        "native_corpse_return_ground_moved": "1",
+        "native_corpse_return_original_instance": "1",
+        "native_corpse_return_supplied_release": "0",
+        "native_corpse_return_other_party_support_paused": "0",
+        "native_corpse_return_owned_controller": "1",
+        "native_corpse_return_other_party_action_delayed": "1",
+        "native_corpse_return_supplied_portal_placement": "0",
+        "native_corpse_return_supplied_issuer": "0",
+        "native_corpse_return_controlled_ram_hold": "0",
+        "native_controller_rdf_corpse_cycle": "1",
+        "native_controller_rdf_original_instance": "1",
+        "native_recovery_known_group_absence": "1"
+      }
+    ],
+    "retained_red_evidence": [
+      {
+        "receipt": "native-full-world-integration-20261227T165820311099/receipt.json",
+        "receipt_sha256": "03e6fdd677649e69646de6094eac6aa543e9ac66bd19e8a38614f3d6fa2042c5",
+        "tests": {
+          "tests": 1,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "193.386s"
+        },
+        "reason": "Original conservative per-target portal preflight blocked an actual level68 cohort before native RDF join."
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261227T170847089355/validation/receipt.json",
+        "receipt_sha256": "acbd1f268bc5253c038632f926ae721fd98ce0209594df88c5eb6be40ab5c5c7",
+        "tests": {
+          "tests": 19,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "8.993s"
+        },
+        "reason": "Regression observed the original join refusal; additional diagnostic incorrectly equated a portal minimum with the RDF minimum."
+      },
+      {
+        "receipt": "source-native-owned-rdf-corpse-cycle-address-sanitized-20261227T172926932294/validation/receipt.json",
+        "receipt_sha256": "6b329cda56ebb6b84af9e1b594d352f6787cc512d4465cfe611ae79c96dd67e0",
+        "tests": {
+          "tests": 1,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "193.484s"
+        },
+        "reason": "Fixture runner omitted docker exec -i, so its original private controller DDL was not transmitted; native pool Open correctly refused the absent namespace. Corrected stdin and verified actual4-table creation before rerun; no product guards changed."
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261227T171341057290/validation/receipt.json",
+        "receipt_sha256": "7d60c7f03f9377911eec7056d0a854b680d875aec5fb5dd5f038bf63d9d7c58b",
+        "tests": {
+          "tests": 19,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "6.511s"
+        },
+        "reason": "After the product fix, join ACK/ROLECHECK and original category were correct; only the inaccurate Nexus portal diagnostic failed. Replaced with actual native LFG TOO_LOW_LEVEL observation."
+      }
+    ],
+    "limits": [
+      "Controlled level68 eligibility/recovery proof only; supplied content/composition and starter inventory do not prove functional combat gear/capacity, autonomous selection or a full clear.",
+      "Four selected RDF units use ASan/UBSan/LSan;25 selected full-World units use ASan/LSan, both plus cleanup. Original core archives are uninstrumented; no full-core sanitizer claim.",
+      "Full World timings include startup/database/destination-cache costs and the real120s opportunity wait; no gameplay performance claim.",
+      "Full-party wipe, owned heroic World recovery, pending expired/revoked transit and AI replacement/restart/mixed humans, production proposals, complete capacities/support/utilities,16dungeon/9raid mechanics/routes and performance remain incomplete. All25 profiles Declared/autonomy off; one unfinished feature; no PR/base merge/release/liveSQL/deployment."
     ]
   }
 }

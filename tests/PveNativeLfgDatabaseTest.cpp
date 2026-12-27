@@ -417,15 +417,15 @@ protected:
         }
     }
 
-    void PrepareParty(Difficulty difficulty, bool healer = true, bool legacyJoin = true)
+    void PrepareParty(Difficulty difficulty, bool healer = true, bool legacyJoin = true, std::uint8_t level = 80)
     {
         _category = Category(difficulty);
         ASSERT_NE(_category, 0u);
         sRandomPlayerbotMgr.LfgDungeons[TEAM_ALLIANCE] = {_category};
-        ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_TANK));
-        ASSERT_NO_FATAL_FAILURE(AddActor(healer ? lfg::PLAYER_ROLE_HEALER : lfg::PLAYER_ROLE_DAMAGE));
+        ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_TANK, false, level));
+        ASSERT_NO_FATAL_FAILURE(AddActor(healer ? lfg::PLAYER_ROLE_HEALER : lfg::PLAYER_ROLE_DAMAGE, false, level));
         for (std::size_t index = 0; index < 3; ++index)
-            ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_DAMAGE));
+            ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_DAMAGE, false, level));
         _players.front()->SetDungeonDifficulty(difficulty);
         _group = new Group();
         ASSERT_TRUE(_group->Create(_players.front()));
@@ -481,10 +481,20 @@ protected:
         proposal.Reservation.Run.Difficulty = difficulty;
         proposal.ProfileId = _category;
         proposal.LeaderGuid = _players.front()->GetGUID().GetRawValue();
-        proposal.Random = PveRdfPlan{{_category,
-                                      static_cast<std::uint8_t>(difficulty),
-                                      {{136, 574, 1, static_cast<std::uint8_t>(difficulty), Readiness::Ready}}},
-                                     {{574, 1, static_cast<std::uint8_t>(difficulty), Readiness::Ready}}};
+        auto category = CapturePveRandomCategory(_category);
+        EXPECT_TRUE(category);
+        if (!category)
+            return {};
+        auto uk = std::find_if(category->Slots.begin(), category->Slots.end(),
+                               [](auto const& slot) { return slot.MapId == 574; });
+        EXPECT_NE(uk, category->Slots.end());
+        if (uk == category->Slots.end())
+            return {};
+        proposal.Random = PveRdfPlan{
+            {_category,
+             static_cast<std::uint8_t>(difficulty),
+             {{uk->DungeonId, 574, uk->ProfileVersion, static_cast<std::uint8_t>(difficulty), Readiness::Ready}}},
+            {{574, uk->ProfileVersion, static_cast<std::uint8_t>(difficulty), Readiness::Ready}}};
         proposal.Reservation.Participants.clear();
         proposal.Actors.clear();
         proposal.Roles.clear();
@@ -1442,4 +1452,46 @@ TEST_F(PveNativeLfgDatabaseTest, ALevel68WrathNormalActorHasOnlyTheOriginalUkDes
     RecordProperty("native_normal_eligibility_only_map", 574);
     RecordProperty("native_normal_eligibility_override", "none; original DBC/native lock calculation");
     // Native eligibility only: no forced RNG result, queued match or complete role/gear readiness.
+}
+
+TEST_F(PveNativeLfgDatabaseTest, AnOwnedLevel68NormalPremadePreflightsNativeEligibleTargetsWithoutChangingItsCategory)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareParty(DUNGEON_DIFFICULTY_NORMAL, true, false, 68));
+    auto proposal = CompleteNativeRdfPlan();
+    ASSERT_TRUE(proposal.Random);
+    auto category = proposal.Random->Category;
+    ASSERT_GT(category.Slots.size(), 1u);  // Coverage stays the original conservative superset.
+    auto excluded = std::find_if(proposal.FormationBindings.begin(), proposal.FormationBindings.end(),
+                                 [](auto const& binding) { return binding.Map == 576; });
+    ASSERT_NE(excluded, proposal.FormationBindings.end());
+    auto nexus =
+        std::find_if(category.Slots.begin(), category.Slots.end(), [](auto const& slot) { return slot.MapId == 576; });
+    ASSERT_NE(nexus, category.Slots.end());
+    auto const* nativeNexus = sLFGMgr->GetLFGDungeon(nexus->DungeonId);
+    ASSERT_TRUE(nativeNexus);
+    for (auto* player : _players)
+    {
+        sLFGMgr->InitializeLockedDungeons(player, _group);
+        auto const& locks = sLFGMgr->GetLockedDungeons(player->GetGUID());
+        auto lock = locks.find(nativeNexus->Entry());
+        ASSERT_NE(lock, locks.end());
+        ASSERT_EQ(lock->second, lfg::LFG_LOCKSTATUS_TOO_LOW_LEVEL);
+    }
+    // Native portal and RDF access requirements are distinct; only the actual RDF lock excludes this slot.
+    auto eligible = std::find_if(proposal.FormationBindings.begin(), proposal.FormationBindings.end(),
+                                 [](auto const& binding) { return binding.Map == 574; });
+    ASSERT_NE(eligible, proposal.FormationBindings.end());
+    ASSERT_EQ(CheckPveNativeAdmission(*eligible, _group->GetGUID().GetRawValue()).State, Readiness::Ready);
+    ASSERT_NO_FATAL_FAILURE(Claim(proposal));
+    auto join = _bridge.PlanRdfOperation(proposal, _group->GetGUID().GetRawValue(), false, false, MonotonicNow());
+    ASSERT_TRUE(join);
+    join->Id = Testing::Id(230);
+    auto applied = _bridge.ApplyRdfOperation(proposal, *join, _group->GetGUID().GetRawValue(), _authority.Capture(),
+                                             MonotonicNow());
+    EXPECT_TRUE(applied.Acknowledged);
+    EXPECT_EQ(sLFGMgr->GetState(_group->GetGUID()), lfg::LFG_STATE_ROLECHECK);
+    EXPECT_EQ(proposal.Random->Category, category);
+    for (auto* player : _players)
+        EXPECT_EQ(player->GetLevel(), 68u);
+    // Native queue/rolecheck only, not a match/arrival/combat or production content-readiness proof.
 }

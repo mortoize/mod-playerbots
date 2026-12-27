@@ -14,10 +14,12 @@
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <thread>
 #include <vector>
@@ -40,6 +42,7 @@
 #include "InstanceScript.h"
 #include "Item.h"
 #include "LFG.h"
+#include "LFGMgr.h"
 #include "LfgActions.h"
 #include "Log.h"
 #include "Map.h"
@@ -70,6 +73,7 @@
 #include "PveNativeRunBridge.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunActionGuard.h"
+#include "PveRunMapStore.h"
 #include "PveRunRuntime.h"
 #include "PveRunStatements.h"
 #include "QueryCallback.h"
@@ -424,14 +428,16 @@ protected:
         ASSERT_EQ(sCharacterCache->GetCharacterAccountIdByGuid(_characters.back()), account);
     }
 
-    void ConfigureLevel80Bot(Player* player, uint32 spec)
+    void ConfigureNativeBot(Player* player, uint32 spec, uint8 level = 80)
     {
         ASSERT_TRUE(player);
         auto* ai = sPlayerbotsMgr.GetPlayerbotAI(player);
         ASSERT_TRUE(ai);
-        player->GiveLevel(80);
+        ASSERT_TRUE(level == 68 || level == 80);
+        player->GiveLevel(level);
         player->InitTalentForLevel();
-        ASSERT_EQ(player->GetFreeTalentPoints(), 71u);
+        auto const talentPoints = static_cast<uint32>(level - 9);
+        ASSERT_EQ(player->GetFreeTalentPoints(), talentPoints);
         std::ifstream builds("/pve-class-builds.tsv");
         ASSERT_TRUE(builds);
         bool configured = false;
@@ -454,7 +460,7 @@ protected:
         }
         ASSERT_TRUE(configured);
         ASSERT_EQ(player->GetFreeTalentPoints(), 0u);
-        PlayerbotFactory factory(player, 80, ITEM_QUALITY_RARE, 200);
+        PlayerbotFactory factory(player, level, ITEM_QUALITY_RARE, 200);
         factory.InitClassSpells();
         bool stable = false;
         for (uint32 attempt = 0; attempt < 16; ++attempt)
@@ -485,31 +491,42 @@ protected:
             player->SetSkill(skill, player->HasSkill(skill) ? player->GetSkillStep(skill) : 1, maximumSkill,
                              maximumSkill);
         player->UpdateDefenseBonusesMod();
-        std::ifstream gear("/pve-class-gear.tsv");
-        ASSERT_TRUE(gear);
-        std::map<uint8, uint32> slots;
-        for (unsigned cls = 0, build = 0, slot = 0, item = 0; gear >> cls >> build >> slot >> item;)
-            if (cls == player->getClass() && build == spec)
-            {
-                ASSERT_LT(slot, EQUIPMENT_SLOT_END);
-                ASSERT_TRUE(slots.emplace(slot, item).second);
-            }
-        ASSERT_FALSE(slots.empty());
-        auto oldHealth = player->GetMaxHealth();
-        for (auto const& [slot, entry] : slots)
+        if (level == 80)
         {
-            SCOPED_TRACE("slot=" + std::to_string(slot) + " entry=" + std::to_string(entry));
-            if (player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
-                player->DestroyItem(INVENTORY_SLOT_BAG_0, slot, true);
-            uint16 destination = 0;
-            ASSERT_EQ(player->CanEquipNewItem(slot, destination, entry, false), EQUIP_ERR_OK);
-            auto* item = player->EquipNewItem(destination, entry, true);
-            ASSERT_TRUE(item);
-            ASSERT_EQ(player->CanUseItem(item), EQUIP_ERR_OK);
-            ASSERT_EQ(player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot), item);
+            std::ifstream gear("/pve-class-gear.tsv");
+            ASSERT_TRUE(gear);
+            std::map<uint8, uint32> slots;
+            for (unsigned cls = 0, build = 0, slot = 0, item = 0; gear >> cls >> build >> slot >> item;)
+                if (cls == player->getClass() && build == spec)
+                {
+                    ASSERT_LT(slot, EQUIPMENT_SLOT_END);
+                    ASSERT_TRUE(slots.emplace(slot, item).second);
+                }
+            ASSERT_FALSE(slots.empty());
+            auto oldHealth = player->GetMaxHealth();
+            for (auto const& [slot, entry] : slots)
+            {
+                SCOPED_TRACE("slot=" + std::to_string(slot) + " entry=" + std::to_string(entry));
+                if (player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+                    player->DestroyItem(INVENTORY_SLOT_BAG_0, slot, true);
+                uint16 destination = 0;
+                ASSERT_EQ(player->CanEquipNewItem(slot, destination, entry, false), EQUIP_ERR_OK);
+                auto* item = player->EquipNewItem(destination, entry, true);
+                ASSERT_TRUE(item);
+                ASSERT_EQ(player->CanUseItem(item), EQUIP_ERR_OK);
+                ASSERT_EQ(player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot), item);
+            }
+            ASSERT_TRUE(player->UpdateAllStats());
+            EXPECT_GT(player->GetMaxHealth(), oldHealth);
         }
-        ASSERT_TRUE(player->UpdateAllStats());
-        EXPECT_GT(player->GetMaxHealth(), oldHealth);
+        else
+        {
+            // Native level68 starter inventory only. No level80 gear or combat-capacity claim.
+            ASSERT_TRUE(player->UpdateAllStats());
+            RecordProperty("native_controller_rdf_actor_level", 68);
+            RecordProperty("native_controller_rdf_actor_talent_points", talentPoints);
+            RecordProperty("native_controller_rdf_actor_equipment", "native starter inventory; no gear grant");
+        }
         // Explicit initial private-scene resources, never a refill during a fight.
         player->SetFullHealth();
         player->SetPower(player->getPowerType(), player->GetMaxPower(player->getPowerType()));
@@ -532,7 +549,7 @@ protected:
             PlayerbotPve::CapturePveActor(player, ai), {574, 1, {}, {}}, 1, 1, PlayerbotPve::MonotonicNow()};
         auto facts = PlayerbotPve::CapturePveReadiness(*player, ai, ticket);
         EXPECT_EQ(facts.Combat.Data, PlayerbotPve::Readiness::Ready);
-        EXPECT_EQ(facts.ActiveTalentPoints, 71u);
+        EXPECT_EQ(facts.ActiveTalentPoints, talentPoints);
         EXPECT_EQ(facts.CandidateRole, player->getClass() == CLASS_WARRIOR  ? PlayerbotPve::Role::Tank
                                        : player->getClass() == CLASS_PRIEST ? PlayerbotPve::Role::Healer
                                                                             : PlayerbotPve::Role::Damage);
@@ -551,6 +568,7 @@ protected:
     void CheckNativeControllerGroup()
     {
         using namespace PlayerbotPve;
+        bool const ownedRdfCycle = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE");
         auto boot = GeneratePveId();
         auto* connection = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_DATABASE");
         ASSERT_TRUE(connection);
@@ -688,12 +706,12 @@ protected:
         PveAuthoritySource policy;
         PveRunProposal proposal;
         proposal.Reservation.Run.Control = {42, GeneratePveId(), boot, 1, 1};
-        proposal.Reservation.Run.Profile = "utgarde-keep-normal";
+        proposal.Reservation.Run.Profile = ownedRdfCycle ? "rdf-random-normal" : "utgarde-keep-normal";
         proposal.Reservation.Run.ProfileVersion = 1;
-        proposal.Reservation.Run.Map = 574;
+        proposal.Reservation.Run.Map = ownedRdfCycle ? 0 : 574;
         proposal.Reservation.Event.Operation = GeneratePveId();
         proposal.Reservation.Event.Step = "reserve";
-        proposal.ProfileId = 574;
+        proposal.ProfileId = ownedRdfCycle ? lfg::RANDOM_DUNGEON_NORMAL_WOTLK : 574;
         proposal.LeaderGuid = _characters.front().GetRawValue();
         proposal.CreateOperation = GeneratePveId();
         proposal.Policy = policy.Capture();
@@ -712,20 +730,23 @@ protected:
                 << ";group=" << (player && player->GetGroup() ? player->GetGroup()->GetGUID().GetRawValue() : 0)
                 << ";alive=" << (player && player->IsAlive()) << ";combat=" << (player && player->IsInCombat())
                 << ";map=" << (player ? player->GetMapId() : 0);
-            ai->ChangeStrategy("+stay", BOT_STATE_NON_COMBAT);  // Controlled fixture parking before reservation.
+            if (ownedRdfCycle)
+                ai->SetNextCheckDelay(1000);  // Fixture scheduling; no captured control/strategy mutation.
+            else
+                ai->ChangeStrategy("+stay", BOT_STATE_NON_COMBAT);  // Controlled fixture parking before reservation.
             player->GetMotionMaster()->Clear();
             player->GetMotionMaster()->MoveIdle();
             player->StopMoving();
             SupportExecutionPolicy::Refresh(*ai);
             auto actor = CapturePveActor(player, ai);
             auto& store = PveReadinessStore::Instance();
-            ASSERT_NE(store.Request(actor, {574, 1, {}, {}}, now), 0u);
+            ASSERT_NE(store.Request(actor, {proposal.ProfileId, 1, {}, {}}, now), 0u);
             auto ticket = store.Begin(actor, now);
             ASSERT_TRUE(ticket);
             auto facts = CapturePveReadiness(*player, ai, *ticket);
             auto role = index == 0 ? Role::Tank : index == 1 ? Role::Healer : Role::Damage;
             ASSERT_EQ(facts.CandidateRole, role);
-            ASSERT_EQ(facts.ActiveTalentPoints, 71u);
+            ASSERT_EQ(facts.ActiveTalentPoints, ownedRdfCycle ? 59u : 71u);
             ASSERT_TRUE(store.Publish(facts, now));
             PveLeaseParticipant member;
             member.Guid = actor.Guid;
@@ -742,16 +763,69 @@ protected:
             initialControl.push_back(facts.AiControlEpoch);
             initialAuthority.push_back(facts.Authority);
         }
-        auto bindings = CapturePveNativeBindings(574, DUNGEON_DIFFICULTY_NORMAL, proposal.LeaderGuid, guids);
-        ASSERT_TRUE(bindings);
-        proposal.FormationBindings.push_back(*bindings);
+        if (ownedRdfCycle)
+        {
+            auto category = CapturePveRandomCategory(lfg::RANDOM_DUNGEON_NORMAL_WOTLK);
+            ASSERT_TRUE(category);
+            proposal.Random = PveRdfPlan{*category, {}};
+            std::set<std::uint32_t> maps;
+            for (auto& slot : proposal.Random->Category.Slots)
+            {
+                slot.Content = Readiness::Ready;  // Fixture content decision; no production profile is enabled.
+                if (maps.insert(slot.MapId).second)
+                {
+                    proposal.Random->Coverage.push_back(
+                        {slot.MapId, slot.ProfileVersion, slot.Difficulty, Readiness::Ready});
+                    auto binding = CapturePveNativeBindings(slot.MapId, slot.Difficulty, proposal.LeaderGuid, guids);
+                    ASSERT_TRUE(binding);
+                    proposal.FormationBindings.push_back(*binding);
+                }
+            }
+            for (auto guid : _characters)
+            {
+                auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+                ASSERT_EQ(player->GetLevel(), 68u);
+                sLFGMgr->InitializeLockedDungeons(player);
+                auto const& locks = sLFGMgr->GetLockedDungeons(guid);
+                std::vector<std::uint32_t> eligible;
+                for (auto const& slot : category->Slots)
+                {
+                    auto const* native = sLFGMgr->GetLFGDungeon(slot.DungeonId);
+                    ASSERT_TRUE(native);
+                    if (!locks.contains(native->Entry()))
+                        eligible.push_back(native->map);
+                }
+                ASSERT_EQ(eligible, (std::vector<std::uint32_t>{574}));
+            }
+        }
+        else
+        {
+            auto bindings = CapturePveNativeBindings(574, DUNGEON_DIFFICULTY_NORMAL, proposal.LeaderGuid, guids);
+            ASSERT_TRUE(bindings);
+            proposal.FormationBindings.push_back(*bindings);
+        }
         auto fingerprint = PveNativeBindingFingerprint(proposal.FormationBindings);
         ASSERT_TRUE(fingerprint);
         proposal.Reservation.Event.Detail = *fingerprint;
         proposal.GroupOperations = PlanPveGroupAssembly(proposal);
         for (auto& operation : proposal.GroupOperations)
             operation.Id = GeneratePveId();
-        PveNativeRunBridge native;
+        PveNativeRunBridge::FormationPolicy contentInput;
+        if (ownedRdfCycle)
+            contentInput = [](PveRunProposal const& current)
+            {
+                if (!ValidPveFormationBaseline(current) || !current.Random)
+                    return false;
+                auto category = CapturePveRandomCategory(current.Random->Category.CategoryId);
+                if (!category)
+                    return false;
+                for (auto& slot : category->Slots)
+                    slot.Content = Readiness::Ready;  // Explicit fixture-only content decision.
+                return *category == current.Random->Category &&
+                       std::all_of(current.FormationBindings.begin(), current.FormationBindings.end(),
+                                   MatchesPveNativeBindings);
+            };
+        PveNativeRunBridge native({}, std::move(contentInput));
         // Use the production claim scope: native AI waiting guards must see this exact owner.
         // The global proposal scheduler stays disabled; all five actors belong to this isolated fixture.
         auto claims = SharedPveActorClaims();
@@ -795,8 +869,9 @@ protected:
                 cancelled = true;
                 break;  // The following controller update would persist its create intent.
             }
-            bool configured = _group && (progress->Phase == PveAdmissionPhase::Assembled ||
-                                         progress->Phase == PveAdmissionPhase::ReadyForTravel);
+            bool configured = _group && (ownedRdfCycle ? progress->Phase == PveAdmissionPhase::RdfStaged
+                                                       : progress->Phase == PveAdmissionPhase::Assembled ||
+                                                             progress->Phase == PveAdmissionPhase::ReadyForTravel);
             for (std::size_t index = 0; configured && index < _characters.size(); ++index)
             {
                 auto* player = ObjectAccessor::FindConnectedPlayer(_characters[index]);
@@ -830,6 +905,31 @@ protected:
                   << ",role=" << static_cast<int>(currentRole(ai));
         }
         RecordProperty("native_controller_group_trace", trace.str());
+        if (ownedRdfCycle)
+        {
+            ASSERT_TRUE(assembled && progress) << trace.str();
+            ASSERT_EQ(progress->Phase, PveAdmissionPhase::RdfStaged);
+            ASSERT_EQ(progress->Run.Map, 574u);
+            ASSERT_NE(progress->Run.Instance, 0u);
+            ASSERT_EQ(progress->Run.Revision, 45u);
+            auto originalInstance = progress->Run.Instance;
+            ASSERT_NO_FATAL_FAILURE(CheckNativeCorpsePortal(true, true, true,
+                                                            [&]
+                                                            {
+                                                                if (!controller.Update(MonotonicNow()))
+                                                                    return false;
+                                                                auto current = controller.Inspect(run);
+                                                                return current &&
+                                                                       current->Phase == PveAdmissionPhase::RdfStaged;
+                                                            }));
+            auto current = controller.Inspect(run);
+            ASSERT_TRUE(current && current->Phase == PveAdmissionPhase::RdfStaged) << DescribeNativeParty();
+            EXPECT_EQ(current->Run.Instance, originalInstance);
+            for (auto guid : _characters)
+                EXPECT_TRUE(controller.Holds(guid.GetRawValue()));
+            RecordProperty("native_controller_rdf_corpse_cycle", 1);
+            RecordProperty("native_controller_rdf_original_instance", originalInstance);
+        }
         controller.Stop();
         auto drain = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (repository.Pending() && std::chrono::steady_clock::now() < drain)
@@ -987,9 +1087,13 @@ protected:
         return result.str();
     }
 
-    void CheckNativeCorpsePortal(bool walk, bool automatic = false, bool autoRelease = false)
+    void CheckNativeCorpsePortal(bool walk, bool automatic = false, bool autoRelease = false,
+                                 std::function<bool()> updateOwner = {})
     {
         using namespace PlayerbotPve;
+        bool const owned = static_cast<bool>(updateOwner);
+        auto wait = [&](auto ready, std::chrono::seconds timeout)
+        { return WaitUntil([&] { return (!updateOwner || updateOwner()) && ready(); }, timeout); };
         auto const* entrance = sObjectMgr->GetAreaTriggerTeleport(4745);
         ASSERT_TRUE(entrance && entrance->target_mapId == 574);
         struct RestorePauses
@@ -1023,15 +1127,23 @@ protected:
             auto* ai = sPlayerbotsMgr.GetLifecycleAI(player);
             ASSERT_TRUE(player && ai);
             pauses.Actors.emplace_back(guid, ai->GetSupportState().IsPaused());
-            ai->GetSupportState().SetPaused(true);  // Support coordinator only; ordinary class AI remains active.
+            if (!owned)
+                ai->GetSupportState().SetPaused(true);  // Support coordinator only; ordinary class AI remains active.
         }
         uint32 instance = 0;
         for (auto guid : _characters)
         {
             auto* player = ObjectAccessor::FindConnectedPlayer(guid);
-            ASSERT_TRUE(player->TeleportTo(574, entrance->target_X, entrance->target_Y, entrance->target_Z,
-                                           entrance->target_Orientation));
-            ASSERT_TRUE(WaitUntil(
+            if (!owned)
+                ASSERT_TRUE(player->TeleportTo(574, entrance->target_X, entrance->target_Y, entrance->target_Z,
+                                               entrance->target_Orientation));
+            else
+            {
+                ASSERT_TRUE(player->IsInWorld() && !player->IsBeingTeleported());
+                ASSERT_EQ(player->GetMapId(), 574u);
+                ASSERT_FALSE(sPlayerbotsMgr.GetLifecycleAI(player)->GetSupportState().IsPaused());
+            }
+            ASSERT_TRUE(wait(
                 [&]
                 {
                     auto* current = ObjectAccessor::FindConnectedPlayer(guid);
@@ -1083,7 +1195,7 @@ protected:
             ReleaseSpiritAction release(ai);
             ASSERT_TRUE(release.Execute(Event()));
         }
-        ASSERT_TRUE(WaitUntil(
+        ASSERT_TRUE(wait(
             [&]
             {
                 pauses.RefreshDelays();
@@ -1113,7 +1225,7 @@ protected:
         {
             // Supplied portal placement isolates actual portal/worldport behavior, not a corpse route.
             ASSERT_TRUE(victim->TeleportTo(571, portal->Ground[0], portal->Ground[1], portal->Ground[2], 0));
-            ASSERT_TRUE(WaitUntil(
+            ASSERT_TRUE(wait(
                 [&]
                 {
                     auto* current = ObjectAccessor::FindConnectedPlayer(victimGuid);
@@ -1128,13 +1240,15 @@ protected:
         if (automatic)
         {
             ASSERT_TRUE(IsPveSelfCorpseReturnCandidate(*ai));
-            ASSERT_FALSE(IsPveActorClaimed(victimGuid.GetRawValue()));
+            ASSERT_EQ(IsPveActorClaimed(victimGuid.GetRawValue()), owned);
+            if (owned)
+                ASSERT_TRUE(IsPveOwnedCorpseReturnCandidate(*ai));
             auto const gravePosition = victim->GetPosition();
             bool groundMoved = false;
             uint32 observedMap = 0, observedInstance = 0;
             bool observedAlive = false, observedWorldport = false;
             std::array<float, 3> observedPosition{};
-            ASSERT_TRUE(WaitUntil(
+            ASSERT_TRUE(wait(
                 [&]
                 {
                     pauses.RefreshDelays();
@@ -1165,13 +1279,14 @@ protected:
             EXPECT_FALSE(victim->HasCorpse());
             EXPECT_GT(victim->GetHealth(), 0u);
             EXPECT_LT(victim->GetHealth(), victim->GetMaxHealth());
-            EXPECT_FALSE(IsPveActorClaimed(victimGuid.GetRawValue()));
+            EXPECT_EQ(IsPveActorClaimed(victimGuid.GetRawValue()), owned);
             EXPECT_EQ(CheckPveCorpseWorldport(*ai), PveCorpseWorldportStatus::Unmanaged);
             RecordProperty("native_corpse_return_automatic", 1);
             RecordProperty("native_corpse_return_ground_moved", 1);
             RecordProperty("native_corpse_return_original_instance", instance);
             RecordProperty("native_corpse_return_supplied_release", autoRelease ? 0 : 1);
-            RecordProperty("native_corpse_return_other_party_support_paused", 1);
+            RecordProperty("native_corpse_return_other_party_support_paused", owned ? 0 : 1);
+            RecordProperty("native_corpse_return_owned_controller", owned ? 1 : 0);
             RecordProperty("native_corpse_return_other_party_action_delayed", autoRelease ? 1 : 0);
             RecordProperty("native_corpse_return_supplied_portal_placement", 0);
             RecordProperty("native_corpse_return_supplied_issuer", 0);
@@ -1241,8 +1356,8 @@ protected:
                 auto task = std::make_shared<PveGroundMovementTask>();
                 task->Source = issue();
                 ASSERT_TRUE(StartPveGroundMovement(*ai, path->Destination, task));
-                ASSERT_TRUE(WaitUntil([&] { return task->Status != PveGroundMovementStatus::Moving; },
-                                      std::chrono::seconds(12)));
+                ASSERT_TRUE(
+                    wait([&] { return task->Status != PveGroundMovementStatus::Moving; }, std::chrono::seconds(12)));
                 ASSERT_EQ(task->Status, PveGroundMovementStatus::Arrived);
                 victim = ObjectAccessor::FindConnectedPlayer(victimGuid);
                 ai = sPlayerbotsMgr.GetLifecycleAI(victim);
@@ -1735,7 +1850,8 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
     std::array<uint32, 5> const specs{2, 0, 0, 1, 2};
     for (std::size_t index = 0; index < _characters.size(); ++index)
         ASSERT_NO_FATAL_FAILURE(
-            ConfigureLevel80Bot(ObjectAccessor::FindConnectedPlayer(_characters[index]), specs[index]));
+            ConfigureNativeBot(ObjectAccessor::FindConnectedPlayer(_characters[index]), specs[index],
+                               std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE") ? 68 : 80));
     if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP"))
         ASSERT_NO_FATAL_FAILURE(CheckNativeControllerGroup());
     if (!std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP") ||
@@ -1797,7 +1913,10 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
     for (auto guid : _characters)
         EXPECT_EQ(sPlayerbotsMgr.GetPlayerbotAI(ObjectAccessor::FindConnectedPlayer(guid))->GetMaster(), nullptr);
     RecordProperty("native_created_and_logged_in_bots", 5);
-    RecordProperty("native_trained_and_equipped_level80_bots", 5);
+    if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE"))
+        RecordProperty("native_trained_level68_bots", 5);
+    else
+        RecordProperty("native_trained_and_equipped_level80_bots", 5);
     RecordProperty("client_connections", 0);
     bool const normalCombat = std::getenv("PLAYERBOTS_NATIVE_KELESETH_NORMAL");
     bool const heroicCombat = std::getenv("PLAYERBOTS_NATIVE_KELESETH_HEROIC");
