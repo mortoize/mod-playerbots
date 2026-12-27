@@ -1422,6 +1422,79 @@ TEST_F(PveRunRepositoryTest, ControllerRamClaimsRejectOverlapAndRespectTheShared
     pool.Close();
 }
 
+TEST_F(PveRunRepositoryTest, StoppingReadOnlyAdmissionDropsRamClaimsAndDrainsOnlyItsNativeRead)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    auto claims = std::make_shared<PveActorClaims>();
+    PveRunController controller(repository, native, 42, Id(99), {}, claims);
+    auto proposal = Testing::Proposal(Request());
+    auto actor = proposal.LeaderGuid;
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    ASSERT_TRUE(controller.Holds(actor));
+    ASSERT_EQ(claims->Size(), 5u);
+    controller.Stop();
+    EXPECT_EQ(controller.Runs(), 0u);
+    EXPECT_FALSE(controller.Holds(actor));
+    EXPECT_EQ(claims->Size(), 0u);
+    EXPECT_TRUE(claims->BeginAutomatic(actor));
+    ASSERT_TRUE(Pump(controller, 1000, [&] { return repository.Pending() == 0; }));
+    EXPECT_EQ(native.Creations, 0u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 0u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases"), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, StoppingUncommittedReservationDropsClaimsAfterItsDefinitiveCompletion)
+{
+    for (bool inFlight : {false, true})
+    {
+        SCOPED_TRACE(inFlight);
+        PveTestPool pool;
+        pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+        ASSERT_EQ(pool.Open(), 0u);
+        ASSERT_TRUE(pool.PrepareStatements());
+        PveRunRepository repository(pool);
+        Testing::PveRunNativeProbe native;
+        auto claims = std::make_shared<PveActorClaims>();
+        PveRunController controller(repository, native, 42, Id(99), {}, claims);
+        auto proposal = Testing::Proposal(Request(inFlight ? 2 : 1, inFlight ? 10 : 0));
+        auto actor = proposal.LeaderGuid;
+        auto run = proposal.Reservation.Run.Control.Run;
+        ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+        ASSERT_TRUE(Pump(controller, 1000,
+                         [&]
+                         {
+                             auto progress = controller.Inspect(run);
+                             return progress && progress->Phase == PveAdmissionPhase::Reserving;
+                         }));
+        if (inFlight)
+        {
+            // Inject one tagged native attempt that definitively cannot commit.
+            // After cancellation it must not retry or retain an ownership claim.
+            pool.DeadlockNext->store(true);
+            ASSERT_TRUE(controller.Update(1000));
+            ASSERT_EQ(repository.Pending(), 1u);
+        }
+        controller.Stop();
+        ASSERT_TRUE(Pump(controller, 1000, [&] { return repository.Pending() == 0; }));
+        EXPECT_EQ(controller.Runs(), 0u);
+        EXPECT_FALSE(controller.Holds(actor));
+        EXPECT_EQ(claims->Size(), 0u);
+        EXPECT_TRUE(claims->BeginAutomatic(actor));
+        EXPECT_EQ(native.Creations, 0u);
+        EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 0u);
+        EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases"), 0u);
+        if (inFlight)
+            EXPECT_FALSE(pool.DeadlockNext->load());
+        pool.Close();
+    }
+}
+
 TEST_F(PveRunRepositoryTest, ControllerDropsOnlyReadOnlyAdmissionWhenItsNativePolicyIsRevoked)
 {
     PveTestPool pool;

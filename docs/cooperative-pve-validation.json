@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T08:04:17.142093+00:00",
+  "at": "2026-12-27T08:27:22.099837+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -4303,8 +4303,9 @@
         "errors": 0,
         "time": "28.326s"
       },
-      "all_production_cpp_headers_sql_match_current": true,
-      "full_cpp_headers_sql_match_current": true
+      "all_production_cpp_headers_sql_match_current": false,
+      "full_cpp_headers_sql_match_current": false,
+      "matched_recorded_checkpoint_sources": true
     },
     "native_repository_sanitizers": {
       "receipt": "source-pve-repository-native-sanitized-20261227T074546180191/validation/receipt.json",
@@ -4318,7 +4319,7 @@
         "errors": 0,
         "time": "5.755s"
       },
-      "all_production_cpp_headers_sql_match_current": true,
+      "all_production_cpp_headers_sql_match_current": false,
       "full_cpp_headers_sql_match_current": false,
       "module_address_undefined_and_leak_sanitizers": true,
       "core_archives_instrumented": false,
@@ -4335,7 +4336,8 @@
         "src/Db/PlayerbotsDatabase.cpp",
         "tests/PveRunRepositoryTest.cpp"
       ],
-      "scope": "10selected module/test translation units under address/undefined/leak sanitizers; paired native core DB archives remain uninstrumented. This does not instrument the full native World."
+      "scope": "10selected module/test translation units under address/undefined/leak sanitizers; paired native core DB archives remain uninstrumented. This does not instrument the full native World.",
+      "matched_recorded_checkpoint_sources": true
     },
     "native_rdf": {
       "receipt": "source-native-encounter-debug-20261227T075126230330/validation/receipt.json",
@@ -4349,10 +4351,11 @@
         "errors": 0,
         "time": "12.761s"
       },
-      "all_production_cpp_headers_sql_match_current": true,
+      "all_production_cpp_headers_sql_match_current": false,
       "full_cpp_headers_sql_match_current": false,
       "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T074753178161/validation/receipt.json",
-      "scope": "17actual native RDF cases; production sources/headers/SQL and native RDF test source match. The subsequently extended native World test is a different translation unit."
+      "scope": "17actual native RDF cases; production sources/headers/SQL and native RDF test source match. The subsequently extended native World test is a different translation unit.",
+      "matched_recorded_checkpoint_sources": true
     },
     "native_cross_process_world": {
       "receipt": "native-full-world-integration-20261227T075825019787/receipt.json",
@@ -4366,10 +4369,11 @@
         "errors": 0,
         "time": "70.733s"
       },
-      "all_production_cpp_headers_sql_match_current": true,
-      "full_cpp_headers_sql_match_current": true,
+      "all_production_cpp_headers_sql_match_current": false,
+      "full_cpp_headers_sql_match_current": false,
       "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T075619760500/validation/receipt.json",
-      "owned_services_stopped": true
+      "owned_services_stopped": true,
+      "matched_recorded_checkpoint_sources": true
     },
     "native_world_properties": {
       "native_startup_module_db_barrier_milliseconds": "10",
@@ -4454,5 +4458,82 @@
     "headers": 892,
     "sql_files": 93
   },
-  "cpp_files_includes_headers": true
+  "cpp_files_includes_headers": true,
+  "native_stopped_admission_cleanup": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Stop drops RAM-only admission when neither a durable reservation nor a native effect may exist. Pending read callbacks drain without acquiring ownership or producing DB rows.",
+      "A quarantined unacknowledged reservation processes a late definitive non-commit or never-dispatched write result, releasing its exact RAM actor claims without inventing a durable release.",
+      "Committed/indeterminate/ReconcileRequired results, acknowledged reservation revisions and possible native effects retain their existing quarantine guards."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T082117795830/validation/receipt.json",
+      "receipt_sha256": "5cad76ede6528b74e1e2808d135075a86416972d46aeb7d0165f54359076b5c3",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T082117795830/source-manifest.json",
+      "binary_sha256": "b8e07feb68343ccedf0206c0c3ceb779c24935612454444f7672fbefc494ce22",
+      "tests": {
+        "tests": 549,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.332s"
+      },
+      "full_cpp_headers_sql_match_current": true
+    },
+    "native_repository_sanitizers": {
+      "receipt": "source-pve-repository-native-sanitized-20261227T081848877636/validation/receipt.json",
+      "receipt_sha256": "8cc594c1ef1e591dc2e5339f170f153d78c47c2bd611125a809e111179f56760",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-pve-repository-native-sanitized-20261227T081848877636/source-manifest.json",
+      "binary_sha256": "b9709cb6f5da0559cf861f707b2ba2b30fdde32257b69d6550180d7934985b94",
+      "tests": {
+        "tests": 70,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "4.446s"
+      },
+      "full_cpp_headers_sql_match_current": true,
+      "module_address_undefined_and_leak_sanitizers": true,
+      "core_archives_instrumented": false
+    },
+    "native_rdf": {
+      "receipt": "source-native-encounter-debug-20261227T082445603276/validation/receipt.json",
+      "receipt_sha256": "656bfc8081a6f8dbe896f7504b22738071bdfed7102b0a60a1d2ef520b9707d4",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T082445603276/source-manifest.json",
+      "binary_sha256": "b8e07feb68343ccedf0206c0c3ceb779c24935612454444f7672fbefc494ce22",
+      "tests": {
+        "tests": 17,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "10.494s"
+      },
+      "full_cpp_headers_sql_match_current": true,
+      "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T082117795830/validation/receipt.json"
+    },
+    "red_reproductions": [
+      {
+        "receipt": "source-pve-repository-native-sanitized-20261227T081355849719/validation/receipt.json",
+        "tests": 69,
+        "failures": 1,
+        "result": "Stopped read-only admission retained1run/5actor claims and blocked BeginAutomatic, despite0DBrun/lease rows and0native creations."
+      },
+      {
+        "receipt": "source-pve-repository-native-sanitized-20261227T081650310318/validation/receipt.json",
+        "tests": 70,
+        "failures": 2,
+        "result": "Read-only and queued/in-flight definitively non-committed cancellation cases all retained RAM claims before the correction."
+      }
+    ],
+    "cases": [
+      "Stop during the initial native candidate read; drain the weak callback without any DB reservation.",
+      "Stop with a queued reservation before its first native submission.",
+      "Stop after dispatch of one injected tagged native attempt that definitively cannot commit; do not retry after cancellation."
+    ],
+    "limits": [
+      "Native repository cases instrument10selected module/test translation units under address/undefined/leak sanitizers; the core archives remain uninstrumented.",
+      "These cases release only proven non-owned admission resources. Current-boot committed/uncertain run reconciliation and native present-group/groupGUID0/cluster recovery remain unfinished.",
+      "No content profile is promoted. The autonomous proposal producer/caller, functional capacity, complete dungeon/raid routes/mechanics/support/utilities and performance acceptance remain unfinished."
+    ]
+  }
 }

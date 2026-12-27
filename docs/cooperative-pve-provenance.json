@@ -2636,6 +2636,29 @@
         "tests/PveRunRepositoryTest.cpp"
       ],
       "behavior": "Keep typed six-parameter identity/generation guards, preserve normalRelease and add explicit expired-only cleanup. Native SQL tests reproduce the sticky-flag regression, exercise timestamp changes, terminal generation, revoked/nativeUnknown proofs, real lost commit ACK and128-row paging/rescan without inventing actor ownership or native ACKs."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "f1e4921ad5a6ed85dbaedc2310d5b774e8a34878",
+      "paths": [
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "symbols": [
+        "PveRunController::Stop",
+        "PveRunController::Process",
+        "PveRunController::ObserveWrite",
+        "PveWriteQueue::Process",
+        "PveWriteQueue::Finish"
+      ],
+      "kind": "own cancellation/definite non-commit regression and existing uncertainty classification reference",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRunController.cpp",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "behavior": "Native regression cases showed cancellation retained all actor claims even before reservation or after a proven non-commit. Release only RAM-only or definitively non-committed admission without possible native effects. Keep committed/indeterminate/native uncertainty fenced; no durable release ACK or native cleanup is fabricated."
     }
   ],
   "external_modules_added": [],

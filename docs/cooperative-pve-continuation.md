@@ -12,6 +12,14 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Stopped admission no longer retains RAM actor claims when only the candidate read was pending, or when
+its unacknowledged reservation later finishes as a proven non-commit without possible native effects.
+Native regressions reproduce all three timing boundaries. Committed/indeterminate/native uncertainty
+remains quarantined. Current proofs pass549foundation,70selected repository sanitizer cases and17native
+RDF cases; exact current source manifests and red/green receipts are under
+`native_stopped_admission_cleanup`. This does not yet reconcile an owned committed current-boot run.
+
+
 Known absent-group boot recovery now passes its actual separate-process regression. The previous
 process's naturally expired five-bot claim is released after native absence proof; its five old characters
 stay offline. A new five-bot controller then reuses exactly the old native group GUID and reaches10durable

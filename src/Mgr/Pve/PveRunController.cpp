@@ -515,7 +515,19 @@ void PveRunController::ObserveWrite(std::shared_ptr<Entry> const& entry)
 void PveRunController::Process(std::shared_ptr<Entry> const& entry)
 {
     if (entry->Progress.Phase == PveAdmissionPhase::Quarantined)
+    {
+        // Cancellation may precede the queued reservation's definite failure result.
+        // No acknowledged reservation and no possible native effect means that a
+        // proven non-commit can retire RAM ownership without inventing a DB release.
+        if (!entry->Progress.Run.Revision && !entry->Progress.NativeMayExist && entry->WriteResult)
+        {
+            auto const& result = *entry->WriteResult;
+            bool const notCommitted = !result.Database || result.Database->Outcome == TransactionOutcome::NotCommitted;
+            if (notCommitted && result.Status != PveWriteStatus::ReconcileRequired)
+                Drop(entry->Progress.Run.Control.Run);
+        }
         return;
+    }
     if (entry->WriteResult)
     {
         ObserveWrite(entry);
@@ -973,8 +985,14 @@ bool PveRunController::Update(std::uint64_t now)
 void PveRunController::Stop()
 {
     _stopped = true;
+    std::vector<PveId> readOnly;
     for (auto const& [id, entry] : _runs)
-        Quarantine(*entry);
+        if (!entry->Progress.DatabaseMayOwn && !entry->Progress.NativeMayExist)
+            readOnly.push_back(id);
+        else
+            Quarantine(*entry);
+    for (auto const& id : readOnly)
+        Drop(id);
 }
 
 bool PveRunController::Holds(std::uint64_t actor) const { return _actors.contains(actor); }
