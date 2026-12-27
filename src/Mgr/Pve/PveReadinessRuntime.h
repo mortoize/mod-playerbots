@@ -15,6 +15,8 @@ class PlayerbotAI;
 namespace PlayerbotPve
 {
 PveActorIdentity CapturePveActor(Player const* player, PlayerbotAI* ai);
+// Owner-map-thread observation only; this nominal build role never grants combat readiness.
+Role CapturePveCandidateRole(Player& player);
 PveReadinessSnapshot CapturePveReadiness(Player& player, PlayerbotAI* ai, PveReadinessTicket ticket);
 void PublishRequestedPveReadiness(Player* player);
 }  // namespace PlayerbotPve

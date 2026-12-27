@@ -144,6 +144,7 @@ protected:
             auto sample = CapturePveReadiness(*player, ai, *ticket);
             // These fixtures supply role facts; this suite verifies native identity and ownership binding.
             sample.AiRoleMask = index == 0 ? STRATEGY_TYPE_TANK : index == 1 ? STRATEGY_TYPE_HEAL : STRATEGY_TYPE_DPS;
+            sample.CandidateRole = index == 0 ? Role::Tank : index == 1 ? Role::Healer : Role::Damage;
             sample.ActiveTalentPoints = 1;
             sample.Alive = true;
             ASSERT_TRUE(store.Publish(sample, now));
@@ -490,7 +491,7 @@ TEST_F(PveNativeRunBridgeTest, NativeLeaderAndGroupDifficultyMustMatchTheRequest
     EXPECT_FALSE(_bridge.ObserveGroup(_proposal, guid));
 }
 
-TEST_F(PveNativeRunBridgeTest, AConflictingCombatRoleCannotAuthorizeTheOriginallyAssignedTank)
+TEST_F(PveNativeRunBridgeTest, AnUnknownNativeBuildCannotAuthorizeTheOriginallyAssignedTank)
 {
     auto& store = PveReadinessStore::Instance();
     auto const& captured = _proposal.Actors.front();
@@ -499,7 +500,36 @@ TEST_F(PveNativeRunBridgeTest, AConflictingCombatRoleCannotAuthorizeTheOriginall
     ASSERT_TRUE(ticket);
     auto changed = captured;
     changed.Ticket = *ticket;
-    changed.AiRoleMask = STRATEGY_TYPE_TANK | STRATEGY_TYPE_HEAL | STRATEGY_TYPE_DPS;
+    changed.CandidateRole = Role::Unknown;
+    ASSERT_TRUE(store.Publish(changed, now));
+    EXPECT_FALSE(_bridge.Validate(_proposal, 0, _run.Capture(), now));
+}
+
+TEST_F(PveNativeRunBridgeTest, ASoloHealerBuildCanFormAGroupBeforeItsCombatStrategyChanges)
+{
+    auto& store = PveReadinessStore::Instance();
+    auto const& captured = _proposal.Actors[1];
+    auto now = _now + PveReadinessStore::SampleInterval;
+    auto ticket = store.Begin(captured.Ticket.Actor, now);
+    ASSERT_TRUE(ticket);
+    auto changed = captured;
+    changed.Ticket = *ticket;
+    changed.AiRoleMask = STRATEGY_TYPE_DPS;
+    ASSERT_EQ(changed.CandidateRole, Role::Healer);
+    ASSERT_TRUE(store.Publish(changed, now));
+    EXPECT_TRUE(_bridge.Validate(_proposal, 0, _run.Capture(), now));
+}
+
+TEST_F(PveNativeRunBridgeTest, AChangedNativeBuildCannotKeepItsFormerHealerAssignment)
+{
+    auto& store = PveReadinessStore::Instance();
+    auto const& captured = _proposal.Actors[1];
+    auto now = _now + PveReadinessStore::SampleInterval;
+    auto ticket = store.Begin(captured.Ticket.Actor, now);
+    ASSERT_TRUE(ticket);
+    auto changed = captured;
+    changed.Ticket = *ticket;
+    changed.CandidateRole = Role::Damage;
     ASSERT_TRUE(store.Publish(changed, now));
     EXPECT_FALSE(_bridge.Validate(_proposal, 0, _run.Capture(), now));
 }

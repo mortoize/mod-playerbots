@@ -383,8 +383,9 @@ public:
               {PLAYERHOOK_ON_SPELL_CAST, PLAYERHOOK_ON_LOGIN, PLAYERHOOK_ON_LOGOUT, PLAYERHOOK_ON_PLAYER_RESURRECT,
                PLAYERHOOK_ON_AFTER_UPDATE, PLAYERHOOK_ON_LEARN_SPELL, PLAYERHOOK_ON_FORGOT_SPELL,
                PLAYERHOOK_ON_TALENTS_RESET, PLAYERHOOK_ON_AFTER_SPEC_SLOT_CHANGED, PLAYERHOOK_ON_LEVEL_CHANGED,
-               PLAYERHOOK_ON_AFTER_SET_VISIBLE_ITEM_SLOT, PLAYERHOOK_ON_MAP_CHANGED, PLAYERHOOK_ON_BEFORE_LOGOUT,
-               PLAYERHOOK_ON_PLAYER_ENTER_COMBAT, PLAYERHOOK_ON_PLAYER_LEAVE_COMBAT, PLAYERHOOK_ON_BIND_TO_INSTANCE})
+               PLAYERHOOK_ON_PLAYER_LEARN_TALENTS, PLAYERHOOK_ON_AFTER_SET_VISIBLE_ITEM_SLOT, PLAYERHOOK_ON_MAP_CHANGED,
+               PLAYERHOOK_ON_BEFORE_LOGOUT, PLAYERHOOK_ON_PLAYER_ENTER_COMBAT, PLAYERHOOK_ON_PLAYER_LEAVE_COMBAT,
+               PLAYERHOOK_ON_BIND_TO_INSTANCE})
     {
     }
 
@@ -405,6 +406,7 @@ public:
             EnsureEncounterPetPolicy(player->GetGuardianPet());
     }
     void OnPlayerLearnSpell(Player* player, uint32) override { DirtyReadiness(player); }
+    void OnPlayerLearnTalents(Player* player, uint32, uint32, uint32) override { DirtyReadiness(player); }
     void OnPlayerForgotSpell(Player* player, uint32) override { DirtyReadiness(player); }
     void OnPlayerTalentsReset(Player* player, bool) override { DirtyReadiness(player); }
     void OnPlayerAfterSpecSlotChanged(Player* player, uint8) override { DirtyReadiness(player); }

@@ -45,13 +45,21 @@ namespace
                !PlayerbotPve::IsPveActorClaimed(player->GetGUID().GetRawValue());
     }
 
-    uint8 CurrentLfgRole(PlayerbotAI* ai)
+    // Called on the actor's map thread before crossing the existing operation queue.
+    uint8 CaptureLfgRole(PlayerbotAI* ai)
     {
         if (!ai)
             return PLAYER_ROLE_NONE;
         auto role = PlayerbotPve::SelectPveCombatRole(ai->ContainsStrategy(STRATEGY_TYPE_TANK, BOT_STATE_COMBAT),
                                                       ai->ContainsStrategy(STRATEGY_TYPE_HEAL, BOT_STATE_COMBAT),
                                                       ai->ContainsStrategy(STRATEGY_TYPE_DPS, BOT_STATE_COMBAT));
+        auto* actor = ai->GetBot();
+        if (actor && !actor->GetGroup() && !ai->GetMaster() && sRandomPlayerbotMgr.IsRandomBot(actor))
+        {
+            auto candidate = PlayerbotPve::CapturePveCandidateRole(*actor);
+            if (candidate != PlayerbotPve::Role::Unknown)
+                role = candidate;
+        }
         switch (role)
         {
             case PlayerbotPve::Role::Tank:
@@ -85,6 +93,7 @@ namespace
               _group(ai.GetBot()->GetGroup() ? ai.GetBot()->GetGroup()->GetGUID() : ObjectGuid::Empty),
               _groupRevision(_group ? PlayerbotPve::GroupRosterStore::Instance().Ensure(_group.GetRawValue()) : 0),
               _authority(ai.GetSupportState().CapturePveAuthority()),
+              _role(CaptureLfgRole(&ai)),
               _createdAt(PlayerbotPve::MonotonicNow())
         {
         }
@@ -111,12 +120,14 @@ namespace
     protected:
         bool HasGroup() const { return bool(_group); }
         bool HasAuthority() const { return _authority && _authority->load(); }
+        uint8 CapturedRole() const { return _role; }
 
     private:
         PlayerbotPve::PveActorIdentity _actor;
         ObjectGuid _group;
         uint64 _groupRevision;
         PlayerbotPve::PveAuthorityWitness _authority;
+        uint8 _role;
         uint64 _createdAt;
     };
 
@@ -135,7 +146,7 @@ namespace
                 return false;
             auto* actor = ObjectAccessor::FindConnectedPlayer(GetBotGuid());
             auto* ai = actor ? sPlayerbotsMgr.GetLifecycleAI(actor) : nullptr;
-            return MatchesLfgSourceActor(actor, ai, _source) && CurrentLfgRole(ai) == _roles;
+            return MatchesLfgSourceActor(actor, ai, _source) && CapturedRole() == _roles;
         }
         bool Execute() override
         {
@@ -188,7 +199,8 @@ namespace
                 return false;
             Player* actor = ObjectAccessor::FindConnectedPlayer(GetBotGuid());
             Group* group = actor ? actor->GetGroup() : nullptr;
-            return actor && (!group || group->GetLeaderGUID() == GetBotGuid()) &&
+            return actor && _roles != PLAYER_ROLE_NONE && CapturedRole() == _roles &&
+                   (!group || group->GetLeaderGUID() == GetBotGuid()) &&
                    sLFGMgr->GetState(GetBotGuid()) == LFG_STATE_NONE &&
                    (!group || sLFGMgr->GetState(group->GetGUID()) == LFG_STATE_NONE) &&
                    !sRandomPlayerbotMgr.LfgDungeons[actor->GetTeamId()].empty();
@@ -293,7 +305,7 @@ namespace
             auto* ai = actor ? sPlayerbotsMgr.GetLifecycleAI(actor) : nullptr;
             return MatchesLfgSourceActor(actor, ai, _source) &&
                    (!_accept || (!actor->isDead() && !actor->IsInCombat() &&
-                                 CurrentLfgRole(ai) == (_source.Role & ~PLAYER_ROLE_LEADER)));
+                                 CapturedRole() == (_source.Role & ~PLAYER_ROLE_LEADER)));
         }
         bool Execute() override
         {
@@ -342,7 +354,7 @@ bool LfgJoinAction::Execute(Event /*event*/) { return JoinLFG(); }
 
 uint32 LfgJoinAction::GetRoles()
 {
-    return botAI && IsAutomaticLfgActor(bot) ? CurrentLfgRole(botAI) : PLAYER_ROLE_NONE;
+    return botAI && IsAutomaticLfgActor(bot) ? CaptureLfgRole(botAI) : PLAYER_ROLE_NONE;
 }
 
 bool LfgJoinAction::JoinLFG()

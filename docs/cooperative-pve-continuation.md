@@ -12,6 +12,29 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Native pre-group role offers now use validated actual active-talent facts separately from actual combat
+strategies. A solo random healer can offer the healer role while keeping its solo DPS AI; fixed travel,
+RDF dispatch and staged pulls still require the assigned actual combat role. Legacy LFG operations carry
+a map-owned scalar role and revocable source authority. The native talent-learning callback now revokes
+that authority even for passive talents without a spell-book change; an actual native red/green case
+proves that a stale queued join is skipped.
+
+The native RDF fixture now learns one original tier0 talent point per actor through Player::LearnTalent,
+loads the original full DBC/talent/spell caches, and requires a real repeated map-side source refresh.
+The old transient injected talent fact was reproduced as zero after resampling and removed. This is
+protocol coverage with supplied content policy and a minimal real talent input, not combat capacity.
+Paired native546, actual RDF17, and the five-headless-login/group/solo-role World case pass. The original
+33-build selected sanitizer evidence retains identical instrumented sources/headers. All17 RDF cases
+also pass selected address/undefined sanitizers across29 module/test translation units; the native core
+is not fully instrumented. See the validation JSON for exact source manifests and scope.
+
+Continue with native controller formation under ordinary World/AI updates and the source handoff for
+automatic group strategy refresh, then the production proposal collector and the remaining accepted
+feature. All25profiles remain Declared/autonomy off; the whole feature remains unfinished. No PR,
+base merge, release, deployment or live SQL is authorized by this branch checkpoint.
+
+## Earlier native combat checkpoints
+
 The complete native World fixture now runs actual original Keleseth combat with five created, admitted,
 logged-in, trained and equipped headless bots. Normal combat passed with all five alive. Heroic combat also
 passed after the critical-healing correction; the latest native case additionally requires every actor

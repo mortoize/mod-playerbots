@@ -14,8 +14,8 @@
 
 #include "AiObjectContext.h"
 #include "DBCStores.h"
-#include "DBCfmt.h"
 #include "DatabaseEnv.h"
+#include "GameGraveyard.h"
 #include "GameTime.h"
 #include "Group.h"
 #include "GroupMgr.h"
@@ -48,8 +48,11 @@
 #include "PveRunStatements.h"
 #include "RBAC.h"
 #include "RandomPlayerbotMgr.h"
+#include "ScriptDefines/DatabaseScript.h"
 #include "ScriptMgr.h"
 #include "SocialMgr.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "Strategy.h"
 #include "SupportExecutionPolicy.h"
 #include "WorldSession.h"
@@ -168,18 +171,22 @@ public:
         WorldDatabase.SetConnectionInfo(world, 1, 1);
         ASSERT_EQ(WorldDatabase.Open(), 0u);
         _worldOpen = true;
-        std::filesystem::path root(dbc);
-        ASSERT_TRUE(sMapStore.Load((root / "Map.dbc").string().c_str()));
-        ASSERT_TRUE(sChrRacesStore.Load((root / "ChrRaces.dbc").string().c_str()));
-        ASSERT_TRUE(sCreatureDisplayInfoStore.Load((root / "CreatureDisplayInfo.dbc").string().c_str()));
-        ASSERT_TRUE(sCreatureModelDataStore.Load((root / "CreatureModelData.dbc").string().c_str()));
-        ASSERT_TRUE(sLFGDungeonStore.Load((root / "LFGDungeons.dbc").string().c_str()));
-        DBCStorage<MapDifficultyEntry> difficulties(MapDifficultyEntryfmt);
-        ASSERT_TRUE(difficulties.Load((root / "MapDifficulty.dbc").string().c_str()));
-        // Same value projection as native DBCStores initialization; all source rows are real client data.
-        for (auto const* entry : difficulties)
-            sMapDifficultyMap[MAKE_PAIR32(entry->MapId, entry->Difficulty)] =
-                MapDifficulty(entry->resetTime, entry->maxPlayers, entry->areaTriggerText[0] != '\0');
+        // Native talent learning also needs the loader's derived talent/spell caches.
+        // This isolated suite runs before its first native fixture map is constructed.
+        ASSERT_EQ(sMapStore.GetNumRows(), 0u);
+        LoadDBCStores("/pve-client-data/");
+        TestMap::EnsureDBC();
+        ScriptRegistry<DatabaseScript>::InitEnabledHooksIfNeeded(DATABASEHOOK_END);
+        sSpellMgr->LoadSpellInfoStore();
+        _spellsLoaded = true;
+        sGraveyard->LoadGraveyardFromDB();
+        ASSERT_TRUE(sGraveyard->GetGraveyard(1364));
+        ASSERT_TRUE(sGraveyard->GetGraveyard(1365));
+        sSpellMgr->LoadSpellInfoCorrections();
+        sSpellMgr->LoadSpellRanks();
+        sSpellMgr->LoadSpellSpecificAndAuraState();
+        sSpellMgr->LoadSpellInfoCustomAttributes();
+        sSpellMgr->LoadSpellLearnSkills();
         sGroupMgr->InitGroupIds();
         GameTime::UpdateGameTimers();
         _ready = true;
@@ -187,11 +194,13 @@ public:
 
     static void TearDownTestSuite()
     {
+        if (_spellsLoaded)
+            sSpellMgr->UnloadSpellInfoStore();
         if (_worldOpen)
             WorldDatabase.Close();
         if (_charactersOpen)
             CharacterDatabase.Close();
-        _ready = _charactersOpen = _worldOpen = false;
+        _ready = _charactersOpen = _worldOpen = _spellsLoaded = false;
     }
 
 protected:
@@ -220,6 +229,8 @@ protected:
         auto* fixtureWorld = dynamic_cast<WorldMock*>(sWorld.get());
         ASSERT_TRUE(fixtureWorld);
         ON_CALL(*fixtureWorld, getIntConfig(CONFIG_MAX_INSTANCES_PER_HOUR)).WillByDefault(::testing::Return(5));
+        ON_CALL(*fixtureWorld, getIntConfig(CONFIG_MAX_PLAYER_LEVEL)).WillByDefault(::testing::Return(80));
+        ON_CALL(*fixtureWorld, getIntConfig(CONFIG_EXPANSION)).WillByDefault(::testing::Return(2));
         auto* nativeData = std::getenv("PLAYERBOTS_NATIVE_LFG_TEST_DATA");
         ASSERT_TRUE(nativeData);
         ASSERT_EQ(std::string_view(nativeData), "/pve-client-data");
@@ -343,6 +354,25 @@ protected:
                                                                : CLASS_MAGE);
         player->SetFactionForRace(RACE_HUMAN);
         player->SetLevel(80);
+        player->SetSpecsCount(1);
+        player->SetActiveSpec(0);
+        player->InitTalentForLevel();
+        ASSERT_EQ(player->GetFreeTalentPoints(), 71u);
+        // Minimal native role-build input for this protocol fixture, not a complete combat build.
+        uint32 const tab = role == lfg::PLAYER_ROLE_HEALER ? 0 : 2;
+        TalentEntry const* selected = nullptr;
+        for (auto const* talent : sTalentStore)
+            if (auto const* tree = sTalentTabStore.LookupEntry(talent->TalentTab))
+                if ((tree->ClassMask & player->getClassMask()) && tree->tabpage == tab && !talent->Row &&
+                    !talent->DependsOn && talent->RankID[0])
+                {
+                    selected = talent;
+                    break;
+                }
+        ASSERT_TRUE(selected);
+        player->LearnTalent(selected->TalentID, 0);
+        ASSERT_TRUE(player->HasTalent(selected->RankID[0], player->GetActiveSpec()));
+        ASSERT_EQ(player->GetFreeTalentPoints(), 70u);
         if (role != lfg::PLAYER_ROLE_TANK)
         {
             // Explicit normal login resource input for this bare native actor fixture.
@@ -471,8 +501,10 @@ protected:
             if (!ticket)
                 return {};
             auto sample = CapturePveReadiness(*player, _ais[index].get(), *ticket);
-            // Supplied talent fact and injected content policy isolate the queue protocol. No gear/readiness proof.
-            sample.ActiveTalentPoints = 1;
+            // The one native talent point survives normal map-side resampling. Content policy
+            // is still injected to isolate the queue protocol; no full build/gear readiness proof.
+            EXPECT_EQ(sample.ActiveTalentPoints, 1u);
+            EXPECT_EQ(sample.CandidateRole, index == 0 ? Role::Tank : index == 1 ? Role::Healer : Role::Damage);
             EXPECT_TRUE(store.Publish(sample, now));
             PveLeaseParticipant member;
             member.Guid = actor.Guid;
@@ -553,7 +585,8 @@ protected:
     PveAuthoritySource _authority;
     PveNativeRunBridge _bridge{[](Player*) { return true; }, [](PveRunProposal const&) { return true; }};
 
-    static inline bool _ready = false, _charactersOpen = false, _worldOpen = false, _lfgLoaded = false;
+    static inline bool _ready = false, _charactersOpen = false, _worldOpen = false, _lfgLoaded = false,
+                       _spellsLoaded = false;
     bool _configured = false, _oldEnabled = false, _oldSupport = false, _oldJoin = false, _oldProcessor = false;
     std::uint32_t _oldOptions = 0, _category = 0;
     std::vector<std::uint32_t> _oldDemand;
@@ -605,6 +638,36 @@ TEST_F(PveNativeLfgDatabaseTest, ASingleBotAndAnExplicitHumanInputUseTheActualNa
     EXPECT_FALSE(_players.front()->GetGroup());
     EXPECT_FALSE(_players.back()->GetGroup());
 }
+TEST_F(PveNativeLfgDatabaseTest, NativePassiveTalentLearningRevokesAnAlreadyQueuedAutomaticRole)
+{
+    _category = Category(DUNGEON_DIFFICULTY_NORMAL);
+    ASSERT_NE(_category, 0u);
+    sRandomPlayerbotMgr.LfgDungeons[TEAM_ALLIANCE] = {_category};
+    ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_HEALER));
+    auto* player = _players.front();
+    ASSERT_EQ(player->GetTalentMap().size(), 1u);
+    auto const* talent = sTalentStore.LookupEntry(player->GetTalentMap().begin()->second->talentID);
+    ASSERT_TRUE(talent && talent->RankID[1]);
+    auto const* info = sSpellMgr->GetSpellInfo(talent->RankID[1]);
+    ASSERT_TRUE(info && info->HasAttribute(SPELL_ATTR0_PASSIVE));
+    ASSERT_FALSE(info->HasEffect(SPELL_EFFECT_LEARN_SPELL));
+    auto authority = _ais.front()->GetSupportState().CapturePveAuthority();
+    ASSERT_TRUE(authority && authority->load());
+    auto& processor = PlayerbotWorldThreadProcessor::instance();
+    auto before = processor.GetStatistics();
+    auto spells = player->GetSpellMap().size();
+    ASSERT_TRUE(LfgJoinAction(_ais.front().get()).Execute(Event()));
+    ASSERT_EQ(processor.GetQueueSize(), 1u);
+    player->LearnTalent(talent->TalentID, 1);
+    ASSERT_TRUE(player->HasTalent(talent->RankID[1], player->GetActiveSpec()));
+    EXPECT_EQ(player->GetSpellMap().size(), spells);
+    EXPECT_FALSE(authority->load());
+    processor.Update(50);
+    EXPECT_EQ(sLFGMgr->GetState(player->GetGUID()), lfg::LFG_STATE_NONE);
+    EXPECT_EQ(processor.GetStatistics().totalOperationsSkipped, before.totalOperationsSkipped + 1);
+    EXPECT_EQ(processor.GetStatistics().totalOperationsProcessed, before.totalOperationsProcessed);
+}
+
 TEST_F(PveNativeLfgDatabaseTest, AHumanLedPartialGroupKeepsHumanInputNativeWhileItsBotSuppliesItsRole)
 {
     _category = Category(DUNGEON_DIFFICULTY_NORMAL);
@@ -1146,6 +1209,20 @@ TEST_F(PveNativeLfgDatabaseTest, DurableControllerUsesRealCommitsAndNativeRdfUnt
         ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_DAMAGE));
     auto proposal = CompleteNativeRdfPlan();
     proposal.Reservation.Run.Profile = "rdf-random-normal";
+    // A real producer refresh must preserve the formation facts. This deliberately crosses
+    // one sampling interval before submission; initial injected facts must not hide an
+    // untrained native actor when slower DB/instrumented execution reaches the next sample.
+    std::this_thread::sleep_for(std::chrono::milliseconds(PveReadinessStore::SampleInterval));
+    for (auto* player : _players)
+        sScriptMgr->OnPlayerAfterUpdate(player, 50);
+    for (auto const& initial : proposal.Actors)
+    {
+        auto current =
+            PveReadinessStore::Instance().Read(initial.Ticket.Actor, initial.Ticket.Generation, MonotonicNow());
+        ASSERT_TRUE(current);
+        ASSERT_GT(current->ActiveTalentPoints, 0u) << "actor=" << initial.Ticket.Actor.Guid;
+        ASSERT_EQ(current->CandidateRole, initial.CandidateRole);
+    }
     proposal.GroupOperations = PlanPveGroupAssembly(proposal);
     std::uint8_t operation = 100;
     for (auto& step : proposal.GroupOperations)

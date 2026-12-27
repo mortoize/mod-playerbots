@@ -218,9 +218,10 @@ std::shared_ptr<PveWritePermit> PveNativeRunBridge::ValidateImpl(PveRunProposal 
                 proposal.Reservation.Run.Difficulty)
             return {};
         auto const& snapshot = *current;
-        auto role =
-            SelectPveCombatRole(snapshot.AiRoleMask & STRATEGY_TYPE_TANK, snapshot.AiRoleMask & STRATEGY_TYPE_HEAL,
-                                snapshot.AiRoleMask & STRATEGY_TYPE_DPS);
+        // Formation precedes the native group-driven strategy reset. A solo random healer
+        // deliberately uses DPS strategies; that does not change its native talent build.
+        // RDF dispatch and staged pull readiness still require the actual configured role.
+        auto role = snapshot.CandidateRole;
         if (snapshot.Ticket.Query != captured->Ticket.Query || snapshot.Ticket.Query.ProfileId != proposal.ProfileId ||
             snapshot.Ticket.Query.ProfileVersion != proposal.Reservation.Run.ProfileVersion ||
             snapshot.Authority != captured->Authority || snapshot.AiControlEpoch != member.ControlEpoch ||
@@ -265,6 +266,21 @@ std::optional<bool> PveNativeRunBridge::CanTravel(PveRunProposal const& proposal
     auto permit = Validate(proposal, ownedGroup, run, now);
     if (!permit || !permit->IsValid() || !ValidPveFormationBaseline(proposal))
         return false;
+
+    // Group creation may still have pre-group samples. Travel waits for map-owned proof
+    // that every member has actually adopted its assigned combat strategy in this group.
+    for (auto const& member : proposal.Reservation.Participants)
+    {
+        auto captured = std::find_if(proposal.Actors.begin(), proposal.Actors.end(),
+                                     [&](auto const& value) { return value.Ticket.Actor.Guid == member.Guid; });
+        if (captured == proposal.Actors.end())
+            return false;
+        auto current = PveReadinessStore::Instance().Read(captured->Ticket.Actor, captured->Ticket.Generation, now);
+        if (!current || !ownedGroup || current->GroupGuid != ownedGroup ||
+            SelectPveCombatRole(current->AiRoleMask & STRATEGY_TYPE_TANK, current->AiRoleMask & STRATEGY_TYPE_HEAL,
+                                current->AiRoleMask & STRATEGY_TYPE_DPS) != AssignedCombatRole(member.Role))
+            return false;
+    }
 
     Readiness admission = Readiness::Ready;
     for (auto const& binding : proposal.FormationBindings)

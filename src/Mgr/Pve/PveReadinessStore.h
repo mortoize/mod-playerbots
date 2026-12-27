@@ -129,6 +129,8 @@ struct PveReadinessSnapshot
     PveCombatStatistics Combat;
     std::uint32_t FreeTalentPoints = 0;
     std::uint32_t ActiveTalentPoints = 0;
+    // Native build classification for formation only; actual strategy readiness remains AiRoleMask.
+    Role CandidateRole = Role::Unknown;
     std::uint32_t AiRoleMask = 0;
     std::uint64_t AiControlEpoch = 0;
     std::uint64_t AiSpatialEpoch = 0;

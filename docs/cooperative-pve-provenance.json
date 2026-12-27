@@ -3,6 +3,53 @@
   "entries": [
     {
       "repository": "mortoize/mod-playerbots",
+      "commit": "bb6b46bdc7ff242fcf07a68ad4adf1106eb0d1d4",
+      "paths": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Bot/Factory/AiFactory.cpp",
+        "tests/PveNativeClassGameplayTest.cpp"
+      ],
+      "symbols": [
+        "PlayerbotAI::IsTank(bySpec=true)",
+        "PlayerbotAI::IsHeal(bySpec=true)",
+        "PlayerbotAI::IsDps(bySpec=true)",
+        "AiFactory::GetPlayerSpecTab",
+        "PveNativeClassGameplayTest"
+      ],
+      "kind": "Own-source nominal native build role, distinct from configured combat strategy",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveReadinessStore.h",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Ai/Base/Actions/LfgActions.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp"
+      ],
+      "behavior": "Reuse the existing native bySpec classifiers only after validating actual active talent rows/ranks. Capture a scalar CandidateRole on the map owner and keep actual AiRoleMask for combat configuration. Use the existing original full-DBC/class fixture setup pattern and real native tier0 talent learning instead of transient synthetic readiness talent facts. No donor module or addon dependency."
+    },
+    {
+      "repository": "azerothcore/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Scripting/ScriptDefines/PlayerScript.h"
+      ],
+      "symbols": [
+        "Player::LearnTalent",
+        "Player::addTalent",
+        "PlayerScript::OnPlayerLearnTalents",
+        "PLAYERHOOK_ON_PLAYER_LEARN_TALENTS"
+      ],
+      "kind": "Native talent lifecycle freshness for automatic PvE operations",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Script/PlayerbotPveObserver.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp"
+      ],
+      "behavior": "The native talent callback occurs after the active talent map changes, including passive talent learning without a spell-book addition. Register this callback to invalidate old PvE readiness and captured automatic LFG role authority. Actual native red/green regression preserves the existing source/queue guards."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
       "commit": "48aee7c823b98e0f4d72df5ced91b1d29aa88a6b",
       "paths": [
         "src/Bot/Factory/AiFactory.cpp",

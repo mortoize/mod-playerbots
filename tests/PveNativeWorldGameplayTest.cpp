@@ -33,6 +33,8 @@
 #include "GroupMgr.h"
 #include "InstanceScript.h"
 #include "Item.h"
+#include "LFG.h"
+#include "LfgActions.h"
 #include "Log.h"
 #include "Map.h"
 #include "MapMgr.h"
@@ -72,6 +74,13 @@ void AddModulesScripts();
 
 namespace
 {
+class NativeLfgRoleProbe : public LfgJoinAction
+{
+public:
+    using LfgJoinAction::GetRoles;
+    using LfgJoinAction::LfgJoinAction;
+};
+
 // Test-only observation of the original core packets, before its socket check.
 // No spell binding, combat input, packet mutation or production observer is added.
 class NativeCombatPacketCapture
@@ -448,6 +457,15 @@ protected:
         auto facts = PlayerbotPve::CapturePveReadiness(*player, ai, ticket);
         EXPECT_EQ(facts.Combat.Data, PlayerbotPve::Readiness::Ready);
         EXPECT_EQ(facts.ActiveTalentPoints, 71u);
+        EXPECT_EQ(facts.CandidateRole, player->getClass() == CLASS_WARRIOR  ? PlayerbotPve::Role::Tank
+                                       : player->getClass() == CLASS_PRIEST ? PlayerbotPve::Role::Healer
+                                                                            : PlayerbotPve::Role::Damage);
+        if (player->getClass() == CLASS_PRIEST && !player->GetGroup())
+        {
+            EXPECT_EQ(facts.AiRoleMask & STRATEGY_TYPE_HEAL, 0u);
+            EXPECT_NE(facts.AiRoleMask & STRATEGY_TYPE_DPS, 0u);
+            EXPECT_EQ(NativeLfgRoleProbe(ai).GetRoles(), lfg::PLAYER_ROLE_HEALER);
+        }
         std::string prefix = "native_" + std::to_string(player->getClass()) + "_" + std::to_string(spec) + "_";
         RecordProperty(prefix + "maximum_health", std::to_string(facts.MaximumHealth));
         RecordProperty(prefix + "maximum_mana", std::to_string(facts.MaximumMana));

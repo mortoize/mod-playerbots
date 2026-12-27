@@ -27,6 +27,24 @@ namespace PlayerbotPve
 {
 namespace
 {
+std::optional<PveTalentFact> CaptureTalentFact(std::uint32_t spellId, std::uint32_t talentId)
+{
+    auto const* entry = sTalentStore.LookupEntry(talentId);
+    if (!entry)
+        return std::nullopt;
+    auto found = std::find(std::begin(entry->RankID), std::end(entry->RankID), spellId);
+    if (found == std::end(entry->RankID))
+        return std::nullopt;
+    auto points = static_cast<std::uint8_t>(std::distance(std::begin(entry->RankID), found) + 1);
+    return PveTalentFact{talentId, spellId, entry->TalentTab, points};
+}
+
+Role NativeCandidateRole(Player& player)
+{
+    return SelectPveCombatRole(PlayerbotAI::IsTank(&player, true), PlayerbotAI::IsHeal(&player, true),
+                               PlayerbotAI::IsDps(&player, true));
+}
+
 PveCombatStatistics CaptureCombatStatistics(Player& player)
 {
     PveCombatStatistics stats;
@@ -128,6 +146,20 @@ PveActorIdentity CapturePveActor(Player const* player, PlayerbotAI* ai)
             human || !ai ? 0 : ai->GetInstanceEpoch(), human};
 }
 
+Role CapturePveCandidateRole(Player& player)
+{
+    bool active = false;
+    for (auto const& [spellId, talent] : player.GetTalentMap())
+    {
+        if (!talent || talent->State == PLAYERSPELL_REMOVED || !(talent->specMask & player.GetActiveSpecMask()))
+            continue;
+        if (!CaptureTalentFact(spellId, talent->talentID))
+            return Role::Unknown;
+        active = true;
+    }
+    return active ? NativeCandidateRole(player) : Role::Unknown;
+}
+
 PveReadinessSnapshot CapturePveReadiness(Player& player, PlayerbotAI* ai, PveReadinessTicket ticket)
 {
     PveReadinessSnapshot snapshot;
@@ -190,28 +222,25 @@ PveReadinessSnapshot CapturePveReadiness(Player& player, PlayerbotAI* ai, PveRea
     {
         if (!talent || talent->State == PLAYERSPELL_REMOVED || !(talent->specMask & player.GetActiveSpecMask()))
             continue;
-        auto const* entry = sTalentStore.LookupEntry(talent->talentID);
-        if (!entry)
+        auto observed = CaptureTalentFact(spellId, talent->talentID);
+        if (!observed)
         {
             snapshot.TalentData = Readiness::Unknown;
             continue;
         }
-        auto found = std::find(std::begin(entry->RankID), std::end(entry->RankID), spellId);
-        if (found == std::end(entry->RankID))
-        {
-            snapshot.TalentData = Readiness::Unknown;
-            continue;
-        }
-        auto points = static_cast<std::uint8_t>(std::distance(std::begin(entry->RankID), found) + 1);
         auto& fact = talents[talent->talentID];
-        if (points > fact.Points)
-            fact = {talent->talentID, spellId, entry->TalentTab, points};
+        if (observed->Points > fact.Points)
+            fact = *observed;
     }
     for (auto const& [id, fact] : talents)
     {
         snapshot.Talents.push_back(fact);
         snapshot.ActiveTalentPoints += fact.Points;
     }
+    // Read native talents/form on the actor's map thread, never from the world-side organizer.
+    // Requiring actual talent points avoids the classifier's level/no-talents default build.
+    if (snapshot.TalentData == Readiness::Ready && snapshot.ActiveTalentPoints)
+        snapshot.CandidateRole = NativeCandidateRole(player);
     static_assert(std::tuple_size_v<decltype(snapshot.Glyphs)> == MAX_GLYPH_SLOT_INDEX);
     for (std::uint8_t slot = 0; slot < MAX_GLYPH_SLOT_INDEX; ++slot)
         snapshot.Glyphs[slot] = player.GetGlyph(slot);

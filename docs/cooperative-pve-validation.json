@@ -3925,5 +3925,177 @@
     },
     "observed": "Actual5headless native group gains configured avoid-aoe default and returns to solo defaults on disband. Both original UK normal/heroic three-encounter sequences pass with native resource recovery, actual boss states,5alive/same-instance/noTomb/OOC aftermath. Heroic pair/Ingvar battle deaths recovered through actual native Priest resurrection; no supplied rez/refill. Actual avoid-aoe actions execute on healer/tank/mages. Normal healer had no logged ShadowAxe event; heroic healer had one59720 event2861damage and survived, versus five events16185damage/death in prior failed heroic stream. These are distinct native runs with different random outcomes, not an identical-input statistical causal experiment.",
     "remaining": "Controlled placements/one pull per encounter remain supplied and original trash can participate. No autonomous travel/route/fullclear, calibrated class capacity or load/performance acceptance. Cleave/front positioning, generic tank target policy, utility coordination, native wipe/corpse-run and post-ghost ownership remain incomplete. Original rooted Ingvar heartbeat diagnostics remain unresolved. All25contentprofiles remain Declared/autonomy off."
+  },
+  "native_pre_group_roles": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Capture validated native active-talent CandidateRole separately from actual combat AiRoleMask; missing/unspent native talents remain Unknown.",
+      "Use nominal native build roles for formation; require actual assigned combat strategies in the native group before fixed travel, RDF dispatch and staged pull readiness.",
+      "Capture legacy LFG role on the map owner with the existing atomic actor authority; solo unmastered random bots offer their native build role without altering solo AI strategy.",
+      "Observe native OnPlayerLearnTalents, including passive talents that do not enter the spell book, and revoke prior PvE readiness/queued operation authority."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T055802128350/validation/receipt.json",
+      "receipt_sha256": "a9f6cc01bd42770614a3506f0d49651e466d8aa500c718011749f95a4bb0f87d",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T055802128350/source-manifest.json",
+      "binary_sha256": "2ffff62c9fd48a11cd10ea7a2c5cca9302349fe43ca7e4f68c6254fd8b7e976c",
+      "tests": {
+        "tests": 546,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "28.295s"
+      }
+    },
+    "native_rdf": {
+      "receipt": "source-native-encounter-debug-20261227T055955472906/validation/receipt.json",
+      "receipt_sha256": "d014ed4122638693cedecf40d9438c2c5a411e5e0dba59df1c991ab21c6a110a",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T055955472906/source-manifest.json",
+      "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T055802128350/validation/receipt.json",
+      "binary_sha256": "2ffff62c9fd48a11cd10ea7a2c5cca9302349fe43ca7e4f68c6254fd8b7e976c",
+      "tests": {
+        "tests": 17,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "4.457s"
+      }
+    },
+    "native_full_world": {
+      "receipt": "native-full-world-integration-20261227T055941683424/receipt.json",
+      "receipt_sha256": "632aa01d47f9f83601ba98ba0c9a327e69d3754131e2555ac2f33e3758dbb302",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T055802128350/source-manifest.json",
+      "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T055802128350/validation/receipt.json",
+      "binary_sha256": "2ffff62c9fd48a11cd10ea7a2c5cca9302349fe43ca7e4f68c6254fd8b7e976c",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "71.662s"
+      },
+      "owned_services_stopped": true
+    },
+    "native_class_sanitizers": {
+      "receipt": "source-native-class-training-sanitized-20261227T053830573055/validation/receipt.json",
+      "receipt_sha256": "c78f0aa597f814d061de3ee034bd2ef921a679c6d5a15e13c206cd02055c1e1f",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-class-training-sanitized-20261227T053830573055/source-manifest.json",
+      "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T053516917672/validation/receipt.json",
+      "binary_sha256": "cef91e536d55edb71163803d3e52827fd8990a852bad573090c4f10c6d2af7b9",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.761s"
+      },
+      "sanitizers": "address,undefined",
+      "instrumented_files": [
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Bot/Factory/PlayerbotFactory.cpp",
+        "src/Bot/Factory/AiFactory.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeClassGameplayTest.cpp"
+      ],
+      "full_core_sanitized": false,
+      "unchanged_compiled_sources_and_headers": [
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Bot/Factory/PlayerbotFactory.cpp",
+        "src/Bot/Factory/AiFactory.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeClassGameplayTest.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.h",
+        "src/Mgr/Pve/PveReadinessStore.h",
+        "src/Bot/PlayerbotAI.h"
+      ],
+      "whole_source_manifest_historical": true,
+      "scope": "33 original level80 builds and original trainer spells; all seven instrumented sources and the shared role/AI headers remain byte-identical. Subsequent changes are the separate talent observer and native RDF fixture."
+    },
+    "native_fixture": {
+      "inputs": "native-lfg-database-service-20261227T060039897139/native-lfg-inputs.json",
+      "world_tables": 128,
+      "original_dbc_files": 112,
+      "talents": "One actual original tier0 talent point via Player.LearnTalent per actor in the assigned-role tree; not a complete combat build. Full original DBC loader builds native talent/spell caches. A real1000ms source refresh before controller submission must preserve these actual facts."
+    },
+    "reproductions": [
+      {
+        "receipt": "source-native-lfg-database-sanitized-20261227T053828900366/validation/receipt.json",
+        "result": "15/16; durable protocol quarantined after native resampling replaced the old injected talent fact."
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261227T054624392257/validation/receipt.json",
+        "result": "Real source refresh reproduced ActiveTalentPoints=0 before submission; fixed by native talent input, not a timeout or readiness bypass."
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261227T055622168909/validation/receipt.json",
+        "result": "16/17 before talent hook: actual passive talent rank changed without a spell-book change; old authority stayed true and the queued native LFG join executed. The same test passes after registering OnPlayerLearnTalents."
+      }
+    ],
+    "limits": [
+      "Nominal build classification is not functional gear/resource/role capacity or permission to pull.",
+      "The native RDF fixture supplies class/role inputs and content policy, with one actual talent point; no complete build, autonomous route or boss-clear claim.",
+      "The full World case proves actual solo healer LFG offer while solo AI stays DPS, native group role convergence, stable group/manual strategies, disband and logout; group creation is still a controlled input.",
+      "Native controller formation with ordinary AI updates still needs verification and a typed source handoff for automatic group strategy refresh. No production autonomous proposal producer exists yet.",
+      "All25 content profiles remain Declared/autonomy off; 16dungeon/9raid/63adapter coverage,53support/13utility completion, recovery, capacity and performance acceptance remain unfinished."
+    ],
+    "sanitized_rdf": {
+      "receipt": "source-native-lfg-database-sanitized-20261227T060055928637/validation/receipt.json",
+      "receipt_sha256": "b746cb9f51f4cdf8b6ee17ab767578ca31d37645016c7d3eb98dd882a096d1d5",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-lfg-database-sanitized-20261227T060055928637/source-manifest.json",
+      "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T055802128350/validation/receipt.json",
+      "binary_sha256": "8d70ab23abd27cacb30f5f2bc1beaebaf57d16cfd1f93770df4f902e1c9f4d87",
+      "tests": {
+        "tests": 17,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "5.477s"
+      },
+      "sanitizers": "address,undefined",
+      "instrumented_files": [
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Ai/Base/Actions/FoodActions.cpp",
+        "src/Ai/Base/Strategy/UseFoodStrategy.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Support/GroupSupportMgr.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Mgr/Support/GroupRosterRuntime.cpp",
+        "src/Mgr/Pve/PveNativeAdmission.cpp",
+        "src/Mgr/Pve/PveNativeBindings.cpp",
+        "src/Mgr/Pve/PveLfgCategory.cpp",
+        "src/Mgr/Pve/PveRandomCoverage.cpp",
+        "src/Mgr/Pve/PveBindingBaseline.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "src/Db/PlayerbotsDatabase.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveRdfHandoff.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveNativeRdfQueue.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Pve/PveNativeLfgState.cpp",
+        "src/Ai/Base/Actions/LfgActions.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp"
+      ],
+      "full_core_sanitized": false,
+      "native_core_weak_template_interposition_possible": true
+    },
+    "fixture_setup_corrections": {
+      "receipts": [
+        "source-native-encounter-debug-20261227T055109573095/validation/receipt.json",
+        "source-native-encounter-debug-20261227T055246101325/validation/receipt.json"
+      ],
+      "result": "Full native loader initially aborted on missing CharSections override/creature_immunities fixture tables. Added the original2026_09_21_05 migration and the complete original spell/immunity table inputs used by the existing class fixture. Subsequent native17 and selected sanitizer17 pass; no product SQL or native checks changed."
+    }
   }
 }

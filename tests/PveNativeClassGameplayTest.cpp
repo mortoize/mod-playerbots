@@ -234,6 +234,8 @@ protected:
                       ((cls == CLASS_SHAMAN || cls == CLASS_DRUID) && name.starts_with("resto"));
         EXPECT_EQ(ai->ContainsStrategy(STRATEGY_TYPE_TANK, BOT_STATE_COMBAT), tank);
         EXPECT_EQ(ai->ContainsStrategy(STRATEGY_TYPE_HEAL, BOT_STATE_COMBAT), healer);
+        EXPECT_EQ(facts.CandidateRole, tank ? Role::Tank : healer ? Role::Healer : Role::Damage);
+        EXPECT_EQ(CapturePveCandidateRole(*player), facts.CandidateRole);
         if (!tank && !healer)
             EXPECT_TRUE(ai->ContainsStrategy(STRATEGY_TYPE_DPS, BOT_STATE_COMBAT));
     }
@@ -528,6 +530,11 @@ TEST_F(PveNativeClassGameplayTest, NativeConfiguredPveTalentsUseActualLevel80Poi
         player->InitTalentForLevel();
         ASSERT_EQ(player->CalculateTalentsPoints(), 71u);
         ASSERT_EQ(player->GetFreeTalentPoints(), 71u);
+        PveReadinessTicket unspentTicket{CapturePveActor(player, nullptr), {574, 1, {}, {}}, 1, 1, MonotonicNow()};
+        auto unspent = CapturePveReadiness(*player, nullptr, unspentTicket);
+        EXPECT_EQ(unspent.ActiveTalentPoints, 0u);
+        EXPECT_EQ(unspent.CandidateRole, Role::Unknown);
+        EXPECT_EQ(CapturePveCandidateRole(*player), Role::Unknown);
         auto order = PlayerbotAIConfig::ParseTempTalentsOrder(cls, link);
         ASSERT_FALSE(order.empty());
         // Exercise the product allocator as well as native LearnTalent. It prepares declared
