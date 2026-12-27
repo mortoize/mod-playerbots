@@ -239,7 +239,7 @@ public:
     std::optional<PveAdmissionProgress> Inspect(PveId const& run) const;
     // Both proofs must follow settled DB work and exact run/boot/lease/native-state reconciliation.
     bool AcknowledgeReleased(PveControlFence const& fence, bool durableClear, bool nativeClear);
-    std::vector<PveId> QuarantinedNativeRuns() const;
+    std::vector<PveId> QuarantinedCleanupRuns() const;
     std::shared_ptr<PveRunCleanupContext const> CaptureCleanup(PveId const& run);
 
 private:

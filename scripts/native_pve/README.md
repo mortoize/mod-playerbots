@@ -207,3 +207,14 @@ available to ordinary AI again. It supplies neither a release ACK nor a direct R
 A separate fixture party supports the subsequent existing role checks; that party is not another
 autonomous proposal. This option is incompatible with old-boot namespace reuse and combat options.
 It proves terminal resource cleanup, not autonomous travel, routes or dungeon/raid completion.
+
+
+Add `--controller-cancel-before-create` to the current-cleanup command to stop the actual controller
+at its reservation ACK before it can persist or dispatch the create operation. The fixture requires
+revision1, zero confirmed group operations, no native group for any of the five actors and the exact
+`NeverDispatched` RAM cleanup context. The ordinary native observer still returns Unknown for its zero
+group GUID; the cleanup helper must not call that observer or fabricate an absence proof. It must use
+the stopped controller's separate authority, matching DB roster and advanced lease generations to
+release the run/claims. This is separate from known-group cleanup, which still requires actual native
+Disband and one real native absence observation. Unknown reservation COMMIT ACK and unknown native
+creation remain deferred. No client, production proposal producer or profile activation is involved.

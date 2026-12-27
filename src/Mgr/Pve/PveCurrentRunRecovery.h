@@ -30,7 +30,8 @@ struct PveCurrentRecoveryStatistics
     bool Stopped = false;
 };
 
-// Current-boot terminal cleanup only, for a known native group that is already gone.
+// Current-boot terminal cleanup only: native dispatch was excluded by its exact stopped
+// RAM owner, or a known native group is already gone. Unknown groupGUID0 is not proof.
 // The controller's RAM ownership is required independently of every database read.
 // No native object pointer or organizing permission is stored or reconstructed.
 class PveCurrentRunRecovery
@@ -52,7 +53,7 @@ private:
     void Retry();
     void Defer();
     bool RefreshOwner();
-    bool NativeCleared();
+    bool NativeCleanupConfirmed();
     void ProcessRead();
     void ProcessCandidates();
     PveRunRepository& _repository;

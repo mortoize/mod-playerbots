@@ -11,6 +11,13 @@
 
 namespace PlayerbotPve
 {
+enum class PveCleanupNativeDisposition : std::uint8_t
+{
+    Unknown,
+    NeverDispatched,
+    KnownGroup
+};
+
 // Published only by the owning quarantined controller. These immutable RAM facts
 // authorize cleanup of that exact claim, never native AI control or group adoption.
 // No native object pointer is retained. A DB snapshot cannot create this authority.
@@ -18,12 +25,15 @@ struct PveRunCleanupContext
 {
     PveControlFence Control;
     std::uint64_t NativeGroup = 0;
+    PveCleanupNativeDisposition Native = PveCleanupNativeDisposition::Unknown;
     std::vector<PveLeaseParticipant> Participants;
     PveAuthorityWitness Authority;
 
     bool IsCurrent() const
     {
-        return Control.IsValid() && NativeGroup && !Participants.empty() && Participants.size() <= 25 && Authority &&
+        bool const native = (Native == PveCleanupNativeDisposition::KnownGroup && NativeGroup) ||
+                            (Native == PveCleanupNativeDisposition::NeverDispatched && !NativeGroup);
+        return Control.IsValid() && native && !Participants.empty() && Participants.size() <= 25 && Authority &&
                Authority->load(std::memory_order_acquire);
     }
 };

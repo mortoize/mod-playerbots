@@ -2686,6 +2686,30 @@
         "tests/PveNativeWorldGameplayTest.cpp"
       ],
       "behavior": "ReadRecoverable omits Released rows and the foreign-boot scanner deliberately skips the active boot. Obtain only exact quarantined controller RAM contexts, use a distinct cleanup authority, prove the known native group is already absent, release through the ordinary guarded repository and verify every original lease has advanced before retiring RAM claims. Preserve uncertain commit identity and distinguish observed release from own commit ACK; never recreate actor control or mutate a native group from database facts."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "a853c21f9d7ccd69e946f0bf53005cc4896944be",
+      "paths": [
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunCleanupContext.h",
+        "src/Mgr/Pve/PveCurrentRunRecovery.cpp"
+      ],
+      "symbols": [
+        "PveRunController::Process",
+        "PveRunController::CaptureCleanup",
+        "PveCurrentRunRecovery::ProcessRead"
+      ],
+      "kind": "own fenced cleanup extension; no external module/code dependency",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRunCleanupContext.h",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveCurrentRunRecovery.cpp",
+        "tests/PveRunRepositoryTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "NativeMayExist is set immediately before the native group call, and quarantined entries cannot dispatch. An ACKed current RAM owner can therefore publish an explicit NeverDispatched cleanup disposition without treating zero group GUID as native absence. Keep Unknown/KnownGroup distinct, require complete DB roster and advanced generations, retain unknown reservation or native creation, and keep the original native absence proof for KnownGroup."
     }
   ],
   "external_modules_added": [],

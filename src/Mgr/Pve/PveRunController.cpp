@@ -1001,12 +1001,12 @@ void PveRunController::Stop()
 
 bool PveRunController::Holds(std::uint64_t actor) const { return _actors.contains(actor); }
 
-std::vector<PveId> PveRunController::QuarantinedNativeRuns() const
+std::vector<PveId> PveRunController::QuarantinedCleanupRuns() const
 {
     std::vector<PveId> result;
     for (auto const& [id, entry] : _runs)
         if (entry->Progress.Phase == PveAdmissionPhase::Quarantined && entry->Progress.DatabaseMayOwn &&
-            entry->Progress.NativeGroup)
+            entry->Progress.Run.Revision && (entry->Progress.NativeGroup || !entry->Progress.NativeMayExist))
             result.push_back(id);
     return result;
 }
@@ -1019,7 +1019,8 @@ std::shared_ptr<PveRunCleanupContext const> PveRunController::CaptureCleanup(Pve
     auto& entry = *found->second;
     auto const& control = entry.Progress.Run.Control;
     if (entry.Progress.Phase != PveAdmissionPhase::Quarantined || !entry.Progress.DatabaseMayOwn ||
-        !entry.Progress.NativeGroup || !control.IsValid())
+        !entry.Progress.Run.Revision || (!entry.Progress.NativeGroup && entry.Progress.NativeMayExist) ||
+        !control.IsValid())
         return {};
     for (auto const& member : entry.Proposal.Reservation.Participants)
         if (!member.Generation || !_claims->Owns(control, member.Guid))
@@ -1027,6 +1028,10 @@ std::shared_ptr<PveRunCleanupContext const> PveRunController::CaptureCleanup(Pve
     auto context = std::make_shared<PveRunCleanupContext>();
     context->Control = control;
     context->NativeGroup = entry.Progress.NativeGroup;
+    // NativeMayExist is set immediately before any native dispatch. Quarantined
+    // entries cannot dispatch later; groupGUID0 alone never establishes this fact.
+    context->Native = entry.Progress.NativeGroup ? PveCleanupNativeDisposition::KnownGroup
+                                                 : PveCleanupNativeDisposition::NeverDispatched;
     context->Participants = entry.Proposal.Reservation.Participants;
     context->Authority = entry.CleanupAuthority.Capture();
     return context;

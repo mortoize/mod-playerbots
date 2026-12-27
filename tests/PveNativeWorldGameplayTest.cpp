@@ -664,6 +664,8 @@ protected:
         auto run = proposal.Reservation.Run.Control.Run;
         ASSERT_TRUE(controller.Submit(proposal, _characters.size(), MonotonicNow()));
         bool assembled = false;
+        bool cancelled = false;
+        bool const cancelBeforeCreate = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_CANCEL_BEFORE_CREATE");
         std::optional<std::chrono::steady_clock::time_point> settledAt;
         auto currentRole = [](PlayerbotAI* ai)
         {
@@ -684,6 +686,11 @@ protected:
             auto progress = controller.Inspect(run);
             if (!progress || progress->Phase == PveAdmissionPhase::Quarantined)
                 break;
+            if (cancelBeforeCreate && progress->Phase == PveAdmissionPhase::Reserved)
+            {
+                cancelled = true;
+                break;  // The following controller update would persist its create intent.
+            }
             bool configured = _group && (progress->Phase == PveAdmissionPhase::Assembled ||
                                          progress->Phase == PveAdmissionPhase::ReadyForTravel);
             for (std::size_t index = 0; configured && index < _characters.size(); ++index)
@@ -727,7 +734,19 @@ protected:
             Tick();
         }
         ASSERT_EQ(repository.Pending(), 0u);
-        ASSERT_TRUE(assembled) << trace.str();
+        ASSERT_EQ(cancelled, cancelBeforeCreate) << trace.str();
+        ASSERT_EQ(assembled, !cancelBeforeCreate) << trace.str();
+        if (cancelBeforeCreate)
+        {
+            ASSERT_TRUE(progress);
+            EXPECT_EQ(progress->Run.Revision, 1u);
+            EXPECT_EQ(progress->ConfirmedOperations, 0u);
+            EXPECT_FALSE(progress->NativeMayExist);
+            EXPECT_EQ(progress->NativeGroup, 0u);
+            EXPECT_FALSE(_group);
+            for (auto guid : _characters)
+                EXPECT_FALSE(ObjectAccessor::FindConnectedPlayer(guid)->GetGroup());
+        }
         if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_CURRENT_CLEANUP"))
         {
             ASSERT_EQ(controller.Runs(), 1u);
@@ -743,16 +762,32 @@ protected:
                 facts.Members.push_back(member);
             }
             PveAuthoritySource recoveryPolicy;
-            EXPECT_EQ(CapturePveNativeRecoveryProof(facts, recoveryPolicy.Capture()).State,
-                      PveRecoveryNativeState::Present);
-            auto* group = sGroupMgr->GetGroupByGUID(_group.GetCounter());
-            ASSERT_TRUE(group);
-            group->Disband();  // Controlled native disappearance; the recovery code never disbands a group.
-            _group.Clear();
+            if (cancelBeforeCreate)
+            {
+                EXPECT_EQ(owner->Native, PveCleanupNativeDisposition::NeverDispatched);
+                EXPECT_EQ(CapturePveNativeRecoveryProof(facts, recoveryPolicy.Capture()).State,
+                          PveRecoveryNativeState::Unknown);  // Unknown GUID is not native absence evidence.
+            }
+            else
+            {
+                EXPECT_EQ(owner->Native, PveCleanupNativeDisposition::KnownGroup);
+                EXPECT_EQ(CapturePveNativeRecoveryProof(facts, recoveryPolicy.Capture()).State,
+                          PveRecoveryNativeState::Present);
+                auto* group = sGroupMgr->GetGroupByGUID(_group.GetCounter());
+                ASSERT_TRUE(group);
+                group->Disband();  // Controlled disappearance; the recovery code never disbands a group.
+                _group.Clear();
+            }
+            unsigned nativeProbes = 0;
             PveCurrentRunRecovery recovery(
-                repository, 42, boot, [&](PveStoredRun const& stored)
-                { return CapturePveNativeRecoveryProof(stored, recoveryPolicy.Capture()); }, GeneratePveId,
-                PveCurrentRecoveryHooks{[&] { return controller.QuarantinedNativeRuns(); }, [&](PveId const& id)
+                repository, 42, boot,
+                [&](PveStoredRun const& stored)
+                {
+                    ++nativeProbes;
+                    return CapturePveNativeRecoveryProof(stored, recoveryPolicy.Capture());
+                },
+                GeneratePveId,
+                PveCurrentRecoveryHooks{[&] { return controller.QuarantinedCleanupRuns(); }, [&](PveId const& id)
                                         { return controller.CaptureCleanup(id); }, [&](PveControlFence const& fence)
                                         { return controller.AcknowledgeReleased(fence, true, true); }});
             ASSERT_TRUE(WaitUntil(
@@ -767,6 +802,7 @@ protected:
             EXPECT_EQ(statistics.Released, 1u);
             EXPECT_EQ(statistics.ObservedReleased, 0u);
             EXPECT_EQ(statistics.UnknownCommits, 0u);
+            EXPECT_EQ(nativeProbes, cancelBeforeCreate ? 0u : 1u);
             EXPECT_EQ(controller.Runs(), 0u);
             EXPECT_FALSE(owner->IsCurrent());
             for (auto guid : _characters)
@@ -782,7 +818,10 @@ protected:
             // Fixture-only claim cleanup. Durable history remains for the old-boot recovery case.
             claims->Release(proposal.Reservation.Run.Control);
         }
-        RecordProperty("native_controller_group_assembled", 1);
+        if (cancelBeforeCreate)
+            RecordProperty("native_controller_cancelled_before_create", 1);
+        else
+            RecordProperty("native_controller_group_assembled", 1);
         if (recoveredGroup)
         {
             ASSERT_EQ(_group.GetRawValue(), *recoveredGroup) << trace.str();

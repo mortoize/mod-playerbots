@@ -274,7 +274,7 @@ protected:
 
     PveCurrentRecoveryHooks CleanupHooks(PveRunController& controller)
     {
-        return {[&controller] { return controller.QuarantinedNativeRuns(); }, [&controller](PveId const& run)
+        return {[&controller] { return controller.QuarantinedCleanupRuns(); }, [&controller](PveId const& run)
                 { return controller.CaptureCleanup(run); }, [&controller](PveControlFence const& fence)
                 { return controller.AcknowledgeReleased(fence, true, true); }};
     }
@@ -2561,5 +2561,236 @@ TEST_F(PveRunRepositoryTest, CurrentOwnerCleanupNeedsEveryAdvancedLeaseEvenAfter
     EXPECT_FALSE(claims->BeginAutomatic(proposal.LeaderGuid));
     EXPECT_EQ(native.Creations, 1u);
     EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=6"), 1u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, CurrentOwnerCleanupReleasesCommittedAdmissionBeforeAnyNativeDispatch)
+{
+    for (unsigned scenario = 0; scenario < 3; ++scenario)
+    {
+        SCOPED_TRACE(scenario);  // Reservation ACK, create-intent ACK, lost create-intent COMMIT ACK.
+        PveTestPool pool;
+        pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+        ASSERT_EQ(pool.Open(), 0u);
+        ASSERT_TRUE(pool.PrepareStatements());
+        PveRunRepository repository(pool);
+        Testing::PveRunNativeProbe native;
+        auto claims = std::make_shared<PveActorClaims>();
+        PveRunController controller(repository, native, 42, Id(99), {}, claims);
+        auto proposal = Testing::Proposal(Request(1 + scenario, scenario * 10));
+        proposal.CreateOperation = Id(220 + scenario);
+        auto run = proposal.Reservation.Run.Control.Run;
+        ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+        ASSERT_TRUE(Pump(controller, 1000,
+                         [&]
+                         {
+                             auto progress = controller.Inspect(run);
+                             return progress && progress->Phase == PveAdmissionPhase::Reserved;
+                         }));
+        if (scenario)
+        {
+            if (scenario == 2)
+                pool.LostCommitNext->store(true);
+            ASSERT_TRUE(Pump(controller, 1000,
+                             [&]
+                             {
+                                 auto progress = controller.Inspect(run);
+                                 return progress && progress->Phase == (scenario == 1 ? PveAdmissionPhase::CreatingGroup
+                                                                                      : PveAdmissionPhase::Quarantined);
+                             }));
+        }
+        controller.Stop();
+        auto progress = controller.Inspect(run);
+        ASSERT_TRUE(progress);
+        ASSERT_FALSE(progress->NativeMayExist);
+        ASSERT_EQ(progress->NativeGroup, 0u);
+        ASSERT_GE(progress->Run.Revision, 1u);
+        ASSERT_EQ(native.Creations, 0u);
+        unsigned probes = 0;
+        unsigned identities = 0;
+        PveCurrentRunRecovery recovery(
+            repository, 42, Id(99),
+            [&](PveStoredRun const&)
+            {
+                ++probes;  // An unknown group GUID must never be treated as a native absence proof.
+                return PveRecoveryNativeProof{};
+            },
+            [&]
+            {
+                ++identities;
+                return Id(240 + scenario);
+            },
+            CleanupHooks(controller));
+        ASSERT_TRUE(Pump(controller, recovery, 1000, [&] { return recovery.Statistics().ClaimsReleased == 1; }));
+        EXPECT_EQ(recovery.Statistics().Released, 1u);
+        EXPECT_EQ(recovery.Statistics().ObservedReleased, 0u);
+        EXPECT_EQ(probes, 0u);
+        EXPECT_EQ(identities, 1u);
+        EXPECT_EQ(native.Creations, 0u);
+        EXPECT_EQ(controller.Runs(), 0u);
+        EXPECT_EQ(claims->Size(), 0u);
+        EXPECT_TRUE(claims->BeginAutomatic(proposal.LeaderGuid));
+        EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE state=14 AND active_group_guid IS NULL"),
+                  scenario + 1u);
+        EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=2 AND run_id IS NULL"),
+                  (scenario + 1u) * 5u);
+        EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=6"), scenario + 1u);
+        EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=2"), 0u);
+        EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='reconcile-undispatched'"),
+                  scenario + 1u);
+        pool.Close();
+    }
+}
+
+TEST_F(PveRunRepositoryTest, CurrentOwnerCleanupCannotCallUnknownNativeCreationAnUndispatchedAdmission)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    native.NativeUnknown = true;
+    auto claims = std::make_shared<PveActorClaims>();
+    PveRunController controller(repository, native, 42, Id(99), {}, claims);
+    auto proposal = Testing::Proposal(Request());
+    auto run = proposal.Reservation.Run.Control.Run;
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    ASSERT_TRUE(Pump(controller, 1000,
+                     [&]
+                     {
+                         auto progress = controller.Inspect(run);
+                         return progress && progress->Phase == PveAdmissionPhase::Quarantined;
+                     }));
+    auto progress = controller.Inspect(run);
+    ASSERT_TRUE(progress && progress->NativeMayExist);
+    EXPECT_EQ(progress->NativeGroup, 0u);
+    EXPECT_FALSE(controller.CaptureCleanup(run));
+    unsigned effects = 0;
+    PveCurrentRunRecovery recovery(
+        repository, 42, Id(99),
+        [&](PveStoredRun const&)
+        {
+            ++effects;
+            return PveRecoveryNativeProof{};
+        },
+        [&]
+        {
+            ++effects;
+            return Id(240);
+        },
+        CleanupHooks(controller));
+    for (unsigned tick = 0; tick < 10; ++tick)
+    {
+        ASSERT_TRUE(controller.Update(1000));
+        recovery.Update(1000);
+    }
+    EXPECT_EQ(effects, 0u);
+    EXPECT_EQ(recovery.Statistics().Examined, 0u);
+    EXPECT_EQ(controller.Runs(), 1u);
+    EXPECT_EQ(claims->Size(), 5u);
+    EXPECT_FALSE(claims->BeginAutomatic(proposal.LeaderGuid));
+    EXPECT_EQ(native.Creations, 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=6"), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, CurrentOwnerCleanupRejectsUnexpectedDbGroupForUndispatchedAdmission)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    auto claims = std::make_shared<PveActorClaims>();
+    PveRunController controller(repository, native, 42, Id(99), {}, claims);
+    auto proposal = Testing::Proposal(Request());
+    auto run = proposal.Reservation.Run.Control.Run;
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    ASSERT_TRUE(Pump(controller, 1000,
+                     [&]
+                     {
+                         auto progress = controller.Inspect(run);
+                         return progress && progress->Phase == PveAdmissionPhase::Reserved;
+                     }));
+    controller.Stop();
+    // Deliberate inconsistent binding in this private regression DB only.
+    ASSERT_TRUE(Observer->Execute("UPDATE playerbots_pve_runs SET active_group_guid=777"));
+    unsigned effects = 0;
+    PveCurrentRunRecovery recovery(
+        repository, 42, Id(99),
+        [&](PveStoredRun const&)
+        {
+            ++effects;
+            return PveRecoveryNativeProof{};
+        },
+        [&]
+        {
+            ++effects;
+            return Id(240);
+        },
+        CleanupHooks(controller));
+    ASSERT_TRUE(Pump(controller, recovery, 1000, [&] { return recovery.Statistics().Deferred == 1; }));
+    EXPECT_EQ(effects, 0u);
+    EXPECT_EQ(recovery.Statistics().ClaimsReleased, 0u);
+    EXPECT_EQ(controller.Runs(), 1u);
+    EXPECT_EQ(claims->Size(), 5u);
+    EXPECT_EQ(native.Creations, 0u);
+    EXPECT_EQ(Scalar("SELECT active_group_guid FROM playerbots_pve_runs"), 777u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=6"), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, CurrentOwnerCleanupDoesNotInventReservationAckFromItsUnknownCommit)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    auto claims = std::make_shared<PveActorClaims>();
+    PveRunController controller(repository, native, 42, Id(99), {}, claims);
+    auto proposal = Testing::Proposal(Request());
+    auto run = proposal.Reservation.Run.Control.Run;
+    pool.LostCommitNext->store(true);
+    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
+    ASSERT_TRUE(Pump(controller, 1000,
+                     [&]
+                     {
+                         auto progress = controller.Inspect(run);
+                         return progress && progress->Phase == PveAdmissionPhase::Quarantined;
+                     }));
+    auto progress = controller.Inspect(run);
+    ASSERT_TRUE(progress && !progress->NativeMayExist);
+    EXPECT_EQ(progress->Run.Revision, 0u);
+    EXPECT_FALSE(controller.CaptureCleanup(run));
+    unsigned effects = 0;
+    PveCurrentRunRecovery recovery(
+        repository, 42, Id(99),
+        [&](PveStoredRun const&)
+        {
+            ++effects;
+            return PveRecoveryNativeProof{};
+        },
+        [&]
+        {
+            ++effects;
+            return Id(240);
+        },
+        CleanupHooks(controller));
+    for (unsigned tick = 0; tick < 10; ++tick)
+    {
+        ASSERT_TRUE(controller.Update(1000));
+        recovery.Update(1000);
+    }
+    EXPECT_EQ(effects, 0u);
+    EXPECT_EQ(recovery.Statistics().Examined, 0u);
+    EXPECT_EQ(controller.Runs(), 1u);
+    EXPECT_EQ(claims->Size(), 5u);
+    EXPECT_EQ(native.Creations, 0u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=6"), 0u);
     pool.Close();
 }

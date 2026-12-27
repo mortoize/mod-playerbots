@@ -34,6 +34,7 @@ parser.add_argument('--fixture-data', type=Path, help='Override relocated prepar
 parser.add_argument('--cold-item-cache', action='store_true', help='Owned fixture only: rebuild native derived random-item cache before testing admission')
 parser.add_argument('--ai-debug-log', action='store_true', help='Include existing native per-action debug logs for bot-only groups; no AI behavior override')
 parser.add_argument('--controller-group', action='store_true', help='Use the durable native controller for group formation with ordinary World/AI updates; no combat or production profile activation')
+parser.add_argument('--controller-cancel-before-create', action='store_true', help='Stop the actual controller at reservation ACK, require no native group and exact DB/RAM cleanup')
 parser.add_argument('--controller-current-cleanup', action='store_true', help='Require actual current-controller DB/RAM cleanup after controlled native group disband')
 parser.add_argument('--controller-recovery-receipt', type=Path, help='Reuse one successful fresh controller namespace from this prepared fixture; require old-boot cleanup and actual native group-GUID reuse')
 combat = parser.add_mutually_exclusive_group()
@@ -51,6 +52,8 @@ if args.controller_recovery_receipt and not args.controller_group:
     parser.error('--controller-recovery-receipt requires --controller-group')
 if args.controller_current_cleanup and (not args.controller_group or args.controller_recovery_receipt):
     parser.error('--controller-current-cleanup requires --controller-group and a fresh namespace')
+if args.controller_cancel_before_create and not args.controller_current_cleanup:
+    parser.error('--controller-cancel-before-create requires --controller-group --controller-current-cleanup')
 MODULE = args.module.resolve(strict=True)
 CORE = args.core.resolve(strict=True)
 BUILD = args.build.resolve(strict=True)
@@ -195,6 +198,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_controller_group_requested'] = args.controller_group
         report['native_controller_recovery_requested'] = bool(args.controller_recovery_receipt)
         report['native_controller_current_cleanup_requested'] = args.controller_current_cleanup
+        report['native_controller_cancel_before_create_requested'] = args.controller_cancel_before_create
         report['native_keleseth_normal_requested'] = args.keleseth_normal
         report['native_keleseth_heroic_requested'] = args.keleseth_heroic
         report['native_uk_bosses_normal_requested'] = args.uk_bosses_normal
@@ -209,6 +213,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment = ['--env', 'PLAYERBOTS_NATIVE_UK_BOSSES_HEROIC=1']
         if args.party_corpse_recovery:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_PARTY_CORPSE_RECOVERY=1']
+        if args.controller_cancel_before_create:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_CANCEL_BEFORE_CREATE=1']
         if args.controller_current_cleanup:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_CURRENT_CLEANUP=1']
         if args.controller_group:
@@ -323,10 +329,14 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                 assert any(test.get('native_controlled_party_resurrection') == '1'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested actual native party resurrection was not observed'
-            if args.controller_group:
+            if args.controller_group and not args.controller_cancel_before_create:
                 assert any(test.get('native_controller_group_assembled') == '1'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested actual native controller group assembly was not observed'
+            if args.controller_cancel_before_create:
+                assert any(test.get('native_controller_cancelled_before_create') == '1'
+                           for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
+                    'Requested actual pre-dispatch cancellation was not observed'
             if args.controller_current_cleanup:
                 assert any(test.get('native_controller_current_cleanup') == '1'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \

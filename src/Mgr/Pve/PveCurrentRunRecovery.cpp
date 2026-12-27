@@ -126,7 +126,7 @@ bool PveCurrentRunRecovery::RefreshOwner()
     if (state.Statistics.Stopped || !state.Owner->IsCurrent() || !current || !current->IsCurrent() ||
         current->Control != state.Owner->Control || current->Control.Realm != _realm ||
         current->Control.Boot != _boot || current->NativeGroup != state.Owner->NativeGroup ||
-        current->Participants.size() != state.Owner->Participants.size())
+        current->Native != state.Owner->Native || current->Participants.size() != state.Owner->Participants.size())
         return false;
     for (auto const& member : current->Participants)
         if (std::none_of(state.Owner->Participants.begin(), state.Owner->Participants.end(),
@@ -136,10 +136,14 @@ bool PveCurrentRunRecovery::RefreshOwner()
     return true;
 }
 
-bool PveCurrentRunRecovery::NativeCleared()
+bool PveCurrentRunRecovery::NativeCleanupConfirmed()
 {
     auto& state = *_state;
     if (state.Statistics.Stopped || !state.Owner->IsCurrent())
+        return false;
+    if (state.Owner->Native == PveCleanupNativeDisposition::NeverDispatched)
+        return true;  // Exact stopped RAM owner excludes dispatch; this is not a native absence proof.
+    if (state.Owner->Native != PveCleanupNativeDisposition::KnownGroup)
         return false;
     if (state.Native.State == PveRecoveryNativeState::Cleared && state.Native.Authority &&
         state.Native.Authority->load())
@@ -278,7 +282,7 @@ void PveCurrentRunRecovery::ProcessRead()
         Defer();
         return;
     }
-    if (!NativeCleared())
+    if (!NativeCleanupConfirmed())
     {
         if (!state.Statistics.Stopped)
             Defer();
@@ -302,9 +306,13 @@ void PveCurrentRunRecovery::ProcessRead()
     }
     PveRunEvent event;
     event.Operation = state.Operation;
-    event.Step = "reconcile-current-clear";
+    event.Step = state.Owner->Native == PveCleanupNativeDisposition::NeverDispatched ? "reconcile-undispatched"
+                                                                                     : "reconcile-current-clear";
     event.NativeReference = state.Owner->NativeGroup;
-    auto permit = PveWritePermit::ForWitnesses({_authority.Capture(), state.Owner->Authority, state.Native.Authority});
+    std::vector<PveAuthorityWitness> witnesses{_authority.Capture(), state.Owner->Authority};
+    if (state.Owner->Native == PveCleanupNativeDisposition::KnownGroup)
+        witnesses.push_back(state.Native.Authority);
+    auto permit = PveWritePermit::ForWitnesses(std::move(witnesses));
     auto batch = PveRunRepository::Release(run, event, state.Owner->Participants, true, permit);
     if (!batch)
     {
@@ -351,7 +359,7 @@ void PveCurrentRunRecovery::ProcessCandidates()
             return;
         }
     }
-    if (!state.Owner->IsCurrent() || !NativeCleared())
+    if (!state.Owner->IsCurrent() || !NativeCleanupConfirmed())
     {
         if (!state.Statistics.Stopped)
             Defer();

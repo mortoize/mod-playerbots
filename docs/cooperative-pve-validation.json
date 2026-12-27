@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T08:56:22.071852+00:00",
+  "at": "2026-12-27T09:08:58.447178+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -4560,9 +4560,10 @@
         "errors": 0,
         "time": "26.586s"
       },
-      "full_cpp_headers_sql_match_current": true,
-      "all_production_cpp_headers_sql_match_current": true,
-      "different_test_sources": []
+      "full_cpp_headers_sql_match_current": false,
+      "all_production_cpp_headers_sql_match_current": false,
+      "different_test_sources": [],
+      "matched_recorded_checkpoint_sources": true
     },
     "native_repository_sanitizers": {
       "receipt": "source-pve-repository-native-sanitized-20261227T084230182093/validation/receipt.json",
@@ -4577,7 +4578,7 @@
         "time": "4.812s"
       },
       "full_cpp_headers_sql_match_current": false,
-      "all_production_cpp_headers_sql_match_current": true,
+      "all_production_cpp_headers_sql_match_current": false,
       "different_test_sources": [
         "tests/PveNativeWorldGameplayTest.cpp"
       ],
@@ -4597,7 +4598,8 @@
         "src/Db/PlayerbotsDatabase.cpp",
         "tests/PveRunRepositoryTest.cpp"
       ],
-      "selected_units_match_current": true
+      "selected_units_match_current": true,
+      "matched_recorded_checkpoint_sources": true
     },
     "native_rdf": {
       "receipt": "source-native-encounter-debug-20261227T084741549898/validation/receipt.json",
@@ -4612,10 +4614,11 @@
         "time": "17.424s"
       },
       "full_cpp_headers_sql_match_current": false,
-      "all_production_cpp_headers_sql_match_current": true,
+      "all_production_cpp_headers_sql_match_current": false,
       "different_test_sources": [
         "tests/PveNativeWorldGameplayTest.cpp"
-      ]
+      ],
+      "matched_recorded_checkpoint_sources": true
     },
     "native_world": {
       "receipt": "native-full-world-integration-20261227T085342275771/receipt.json",
@@ -4629,8 +4632,8 @@
         "errors": 0,
         "time": "75.54s"
       },
-      "full_cpp_headers_sql_match_current": true,
-      "all_production_cpp_headers_sql_match_current": true,
+      "full_cpp_headers_sql_match_current": false,
+      "all_production_cpp_headers_sql_match_current": false,
       "different_test_sources": [],
       "owned_services_stopped": true,
       "native_properties": {
@@ -4639,7 +4642,8 @@
         "native_controller_group_assembled": "1",
         "native_recovery_known_group_absence": "1"
       },
-      "scope": "Native in-process controlled integration; no client or listener. Known-group terminal cleanup only, no route/dungeon/raid acceptance or full-World sanitizer claim."
+      "scope": "Native in-process controlled integration; no client or listener. Known-group terminal cleanup only, no route/dungeon/raid acceptance or full-World sanitizer claim.",
+      "matched_recorded_checkpoint_sources": true
     },
     "retained_failed_runs": [
       {
@@ -4654,6 +4658,148 @@
     "remaining": [
       "Committed current-boot reservation without native dispatch; unknown reservation commit; unknown native creation with groupGUID0.",
       "Present native group safe checkpoint/adoption, mixed human control, cluster ownership and wipe/corpse/return.",
+      "Production proposal producer, functional composition/gear/resources,16dungeon routes,9raids/63adapters, all53support/13utility families and full gameplay/performance acceptance."
+    ],
+    "full_feature_complete": false,
+    "autonomous_organizer_enabled": false,
+    "new_modules": [],
+    "required_client_addons": []
+  },
+  "native_undispatched_admission_cleanup": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Explicit Unknown/NeverDispatched/KnownGroup cleanup dispositions; zero native group GUID alone is never evidence. Only an ACKed current quarantined RAM controller with NativeMayExist=false can assert that its native dispatch was excluded.",
+      "NeverDispatched uses the original separate cleanup authority without calling or fabricating a native absence probe. The full stored cohort, ownership/generations and advanced lease proof remain mandatory; unexpected DB native binding is deferred.",
+      "Keep known-group native absence proof unchanged. Unknown native creation and unknown reservation COMMIT ACK retain their existing quarantine guards.",
+      "New native World mode stops the actual controller at reservation ACK/revision1/zero confirmed group operations with five real solo bots; it requires DB/RAM cleanup and zero native absence probes. The known-group mode still requires actual Disband and one real native absence probe."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T090318508219/validation/receipt.json",
+      "receipt_sha256": "7b89f5d1cde8f672f00bcb474c5e0edfa12889c27212981e559b726362fdfe10",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T090318508219/source-manifest.json",
+      "binary_sha256": "21c13928f0c7d5257a7c4c0c0280909e8802a8e38cf269c916cb3153ffcacbfb",
+      "tests": {
+        "tests": 549,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.334s"
+      },
+      "full_cpp_headers_sql_match_current": true,
+      "all_production_cpp_headers_sql_match_current": true,
+      "different_test_sources": []
+    },
+    "native_repository_sanitizers": {
+      "receipt": "source-pve-repository-native-sanitized-20261227T090120193343/validation/receipt.json",
+      "receipt_sha256": "224140d6cd2b2081de755415db3695ba21795508ac31a1193329c89e6cc55108",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-pve-repository-native-sanitized-20261227T090120193343/source-manifest.json",
+      "binary_sha256": "44e83f8f300d00d8a54d610379531798b0bccca3fd9dd6effdc43307e73cf96b",
+      "tests": {
+        "tests": 78,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "4.977s"
+      },
+      "full_cpp_headers_sql_match_current": false,
+      "all_production_cpp_headers_sql_match_current": true,
+      "different_test_sources": [
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "module_address_undefined_and_leak_sanitizers": true,
+      "core_archives_instrumented": false,
+      "full_paired_build": false,
+      "selected_units_match_current": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Mgr/Pve/PveRandomCoverage.cpp",
+        "src/Mgr/Pve/PveBindingBaseline.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveRunRecovery.cpp",
+        "src/Mgr/Pve/PveCurrentRunRecovery.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Db/PlayerbotsDatabase.cpp",
+        "tests/PveRunRepositoryTest.cpp"
+      ]
+    },
+    "native_rdf": {
+      "receipt": "source-native-encounter-debug-20261227T090522388341/validation/receipt.json",
+      "receipt_sha256": "ab8fbf2566cc3f2c2fb22d326990a54dd97af86946205e90cb71d779a8c3c2ad",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T090522388341/source-manifest.json",
+      "binary_sha256": "21c13928f0c7d5257a7c4c0c0280909e8802a8e38cf269c916cb3153ffcacbfb",
+      "tests": {
+        "tests": 17,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "7.053s"
+      },
+      "full_cpp_headers_sql_match_current": true,
+      "all_production_cpp_headers_sql_match_current": true,
+      "different_test_sources": []
+    },
+    "native_world_cancel": {
+      "receipt": "native-full-world-integration-20261227T090459505445/receipt.json",
+      "receipt_sha256": "9800becdc6945edca3062768e043aa6bb435960e0af06e89ecdbfe6c30393603",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T090318508219/source-manifest.json",
+      "binary_sha256": "21c13928f0c7d5257a7c4c0c0280909e8802a8e38cf269c916cb3153ffcacbfb",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "83.838s"
+      },
+      "full_cpp_headers_sql_match_current": true,
+      "all_production_cpp_headers_sql_match_current": true,
+      "different_test_sources": [],
+      "owned_services_stopped": true,
+      "native_properties": {
+        "native_controller_group_trace": "phase=2;revision=1;confirmed=0;actor=156,control=6->6,source=1,group=0,role=1;actor=157,control=6->6,source=1,group=0,role=3;actor=158,control=6->6,source=1,group=0,role=3;actor=159,control=6->6,source=1,group=0,role=3;actor=160,control=6->6,source=1,group=0,role=3",
+        "native_controller_current_cleanup": "1",
+        "native_controller_cancelled_before_create": "1",
+        "native_recovery_known_group_absence": "1"
+      }
+    },
+    "native_world_known_group": {
+      "receipt": "native-full-world-integration-20261227T090656729041/receipt.json",
+      "receipt_sha256": "1eb469d1ade084a61b238c11e30141e8d172f7e1c3d94ef0b396f408603be509",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T090318508219/source-manifest.json",
+      "binary_sha256": "21c13928f0c7d5257a7c4c0c0280909e8802a8e38cf269c916cb3153ffcacbfb",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "66.705s"
+      },
+      "full_cpp_headers_sql_match_current": true,
+      "all_production_cpp_headers_sql_match_current": true,
+      "different_test_sources": [],
+      "owned_services_stopped": true,
+      "native_properties": {
+        "native_controller_group_trace": "phase=8;revision=21;confirmed=10;actor=161,control=6->6,source=0,group=2256303413312618499,role=1;actor=162,control=6->6,source=0,group=2256303413312618499,role=2;actor=163,control=6->6,source=0,group=2256303413312618499,role=3;actor=164,control=6->6,source=1,group=2256303413312618499,role=3;actor=165,control=6->6,source=1,group=2256303413312618499,role=3",
+        "native_controller_current_cleanup": "1",
+        "native_controller_group_assembled": "1",
+        "native_recovery_known_group_absence": "1"
+      }
+    },
+    "regression_before_fix": {
+      "receipt": "source-pve-repository-native-sanitized-20261227T085819751186/validation/receipt.json",
+      "tests": 78,
+      "passed": 76,
+      "failures": 2,
+      "time": "14.892s",
+      "failures_reproduced": [
+        "Committed admission without native dispatch retains all five RAM claims",
+        "No targeted consistency check for the same zero-native-group owner with an unexpected DB group binding"
+      ]
+    },
+    "remaining": [
+      "Unknown reservation COMMIT ACK and previous-boot groupGUID0 without native creation; unknown native creation outcome.",
+      "Present-group checkpoint/adoption, mixed human priority, cluster ownership and wipe/corpse/return.",
       "Production proposal producer, functional composition/gear/resources,16dungeon routes,9raids/63adapters, all53support/13utility families and full gameplay/performance acceptance."
     ],
     "full_feature_complete": false,

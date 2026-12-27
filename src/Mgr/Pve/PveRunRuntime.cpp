@@ -263,7 +263,7 @@ void UpdateAutonomousPveRuns()
         if (!State->CurrentRecovery)
             State->CurrentRecovery = std::make_unique<PveCurrentRunRecovery>(
                 State->Repository, realm.Id.Realm, State->Boot, RecoveryProof, RecoveryId,
-                PveCurrentRecoveryHooks{[] { return State->Controller->QuarantinedNativeRuns(); },
+                PveCurrentRecoveryHooks{[] { return State->Controller->QuarantinedCleanupRuns(); },
                                         [](PveId const& run) { return State->Controller->CaptureCleanup(run); },
                                         [](PveControlFence const& fence)
                                         { return State->Controller->AcknowledgeReleased(fence, true, true); }});
