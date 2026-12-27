@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-26T22:28:23.554028+00:00",
+  "at": "2026-12-27T07:26:16.724899+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -4097,5 +4097,183 @@
       ],
       "result": "Full native loader initially aborted on missing CharSections override/creature_immunities fixture tables. Added the original2026_09_21_05 migration and the complete original spell/immunity table inputs used by the existing class fixture. Subsequent native17 and selected sanitizer17 pass; no product SQL or native checks changed."
     }
+  },
+  "native_formation_source_handoff": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Scope automatic bot-only group default strategy refresh synchronously; preserve logical control authority while invalidating physical readiness. Manual combat role changes still revoke logical ownership.",
+      "Use logical owner and exact native roster for formation DB intent/ACK/renew. Require freshly requested map snapshots and the original strict validation immediately before each native effect and before assembled travel/RDF transition.",
+      "Reject fresh facts that change control authority/epoch, map, instance, phase, active spec, class or race. Full membership must converge to actual assigned1/1/3 combat roles.",
+      "Keep original readiness MaximumAge1500ms. Missing fresh source waits at most the existing RequestLifetime30000ms; no native effect during that wait.",
+      "Check actor claim ownership for all controller runs, not only RDF.",
+      "Add repository-owned parameterized native foundation build driver with compatible locked cache, immutable inputs, dirty/reverted-source handling, binary/source receipts and skipped-test rejection."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T071759692164/validation/receipt.json",
+      "receipt_sha256": "c7968757858c85bb8e24f7f8c2bf04f4619e36f6fd04cf2b26c73a026c7d9b18",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T071759692164/source-manifest.json",
+      "binary_sha256": "bcea72ee1144dc482d014b19db361fc39f6f3bb3e3d40c8bed636e5de6d1d172",
+      "tests": {
+        "tests": 549,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "28.19s"
+      },
+      "cpp_headers_sql_match_current": true
+    },
+    "native_rdf": {
+      "receipt": "source-native-encounter-debug-20261227T071956953065/validation/receipt.json",
+      "receipt_sha256": "4e12b97e2ecac2b86a65e4cfef457d4659828b4a77ad83d030ee046467736e23",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T071956953065/source-manifest.json",
+      "binary_sha256": "bcea72ee1144dc482d014b19db361fc39f6f3bb3e3d40c8bed636e5de6d1d172",
+      "tests": {
+        "tests": 17,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "9.476s"
+      },
+      "cpp_headers_sql_match_current": true,
+      "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T071759692164/validation/receipt.json"
+    },
+    "native_full_world": {
+      "receipt": "native-full-world-integration-20261227T071943051424/receipt.json",
+      "receipt_sha256": "a709701a56910293b5d728e5d8c504c99b2c1ed4f444b9b3d8d1a490c13cf546",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T071759692164/source-manifest.json",
+      "binary_sha256": "bcea72ee1144dc482d014b19db361fc39f6f3bb3e3d40c8bed636e5de6d1d172",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "191.401s"
+      },
+      "cpp_headers_sql_match_current": true,
+      "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T071759692164/validation/receipt.json",
+      "owned_services_stopped": true
+    },
+    "native_class_sanitizers": {
+      "receipt": "source-native-class-training-sanitized-20261227T072049438469/validation/receipt.json",
+      "receipt_sha256": "9b7289f8d16ac6bfd57272d773ad424e3f2f916ea4dfb2fbce1acf565b52aaf5",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-class-training-sanitized-20261227T072049438469/source-manifest.json",
+      "binary_sha256": "12f762248786b49f282697efae75dd6682973a9e59b67cc5fd113f8f812872e8",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "3.364s"
+      },
+      "cpp_headers_sql_match_current": true,
+      "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T071759692164/validation/receipt.json",
+      "instrumented_files": [
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Bot/Factory/PlayerbotFactory.cpp",
+        "src/Bot/Factory/AiFactory.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeClassGameplayTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "full_core_sanitized": false,
+      "native_core_weak_template_interposition_possible": true
+    },
+    "native_rdf_sanitizers": {
+      "receipt": "source-native-lfg-database-sanitized-20261227T072046168527/validation/receipt.json",
+      "receipt_sha256": "43e8bcc9268d8103a85ddf94d708d162718d9fb492b2c1baf6d1fa4fe0007b91",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-lfg-database-sanitized-20261227T072046168527/source-manifest.json",
+      "binary_sha256": "34b81a8711e2d56ae5c4268a043beffbdf044d5d30d41381a00bfc68a6d0b350",
+      "tests": {
+        "tests": 17,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "7.029s"
+      },
+      "cpp_headers_sql_match_current": true,
+      "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T071759692164/validation/receipt.json",
+      "instrumented_files": [
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Ai/Base/Actions/FoodActions.cpp",
+        "src/Ai/Base/Strategy/UseFoodStrategy.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Support/GroupSupportMgr.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Mgr/Support/GroupRosterRuntime.cpp",
+        "src/Mgr/Pve/PveNativeAdmission.cpp",
+        "src/Mgr/Pve/PveNativeBindings.cpp",
+        "src/Mgr/Pve/PveLfgCategory.cpp",
+        "src/Mgr/Pve/PveRandomCoverage.cpp",
+        "src/Mgr/Pve/PveBindingBaseline.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "src/Db/PlayerbotsDatabase.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveRdfHandoff.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveNativeRdfQueue.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Pve/PveNativeLfgState.cpp",
+        "src/Ai/Base/Actions/LfgActions.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "full_core_sanitized": false,
+      "native_core_weak_template_interposition_possible": true
+    },
+    "native_world_observation": {
+      "native_controller_group_assembled": "1",
+      "native_controller_group_trace": "phase=8;revision=21;confirmed=10;actor=131,control=6->6,source=0,group=2256303413312618499,role=1;actor=132,control=6->6,source=0,group=2256303413312618499,role=2;actor=133,control=6->6,source=0,group=2256303413312618499,role=3;actor=134,control=6->6,source=1,group=2256303413312618499,role=3;actor=135,control=6->6,source=1,group=2256303413312618499,role=3",
+      "native_startup_module_db_barrier_milliseconds": "10"
+    },
+    "native_world_inputs": {
+      "schema": "playerbots_native_controller_20261227t071943051424",
+      "original_schema_sha256": "7df43d6a9ca339f2dc04262669cc9f0ce55e3c4c00773bce529505e76df9cb03",
+      "newly_created": true,
+      "tables": 4,
+      "scope": "Owned per-run four-table namespace; preserve earlier uncertain run histories. Startup/restart ownership reconciliation is separate and not established by this case."
+    },
+    "native_world_scope": "Five actually created/logged-in original71-point trained/equipped bots; supplied composition/content decision, production shared actor claims, normal World/Player/AI ticks,10durable operation ACKs/revision21, actual1/1/3 in one group and a further stable readiness interval. No production profile enabled or proposal producer supplied.",
+    "class_scope": "One native test exercises33original level80 talent templates with actual trainer spells;7selected module/test units plus fixture cleanup. This is not functional role-capacity calibration.",
+    "rdf_scope": "17native queue/rolecheck/proposal/worldport/arrival cases, supplied content policy and one actual original tier0 talent point per actor.29selected module/test units plus cleanup; native core remains uninstrumented.",
+    "python_tooling_contracts": {
+      "tests": 8,
+      "failures": 0,
+      "command": "python3 -B -m unittest discover -s scripts/native_pve/tests -v",
+      "scope": "3partial/reverted native-cache input contracts and5combat packet wire contracts; not native gameplay acceptance."
+    },
+    "reproductions": [
+      {
+        "receipt": "native-full-world-integration-20261227T063923101200/receipt.json",
+        "result": "Clean owned4table scope/Shared actor claims: native group members priest and arcane mage changed logical control6->8 during automatic group strategy refresh; quarantined at revision13/6ACKs."
+      },
+      {
+        "receipt": "native-full-world-integration-20261227T062455819100/receipt.json",
+        "result": "Earlier uncertain active group binding correctly blocked a reused native group identifier with SQL1062/uq_active_group. Production boot reconciliation remains open; histories retained."
+      },
+      {
+        "receipt": "source-engine-foundation-20261227T065143784229/validation/receipt.json",
+        "result": "547/548: new negative test cleared already-empty combat strategies, producing no role transition. Corrected test input to a proven actual manual strategy addition, preserving all revocation assertions."
+      },
+      {
+        "receipt": "source-engine-foundation-20261227T071632460458/validation/receipt.json",
+        "result": "Portable builder reproduced the same547/548 on identical binary; compatible cache behavior, not a passed test receipt."
+      }
+    ],
+    "limits": [
+      "Fresh per-run four-table controller namespace isolates formation, not boot/restart recovery.",
+      "No production autonomous proposal collector/caller is implemented; all25profiles remain Declared and autonomy is disabled.",
+      "No autonomous route/clear, raid strategy completeness, full wipe/corpse-run, complete support/utility families or performance acceptance is established.",
+      "Selected address/undefined sanitizer results do not instrument the full native core; weak template interposition remains possible. Prior core packed-layout/retained-bind-cache failures remain documented without suppression.",
+      "No PR, base merge, release, deployment or live SQL."
+    ]
   }
 }

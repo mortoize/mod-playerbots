@@ -19,6 +19,12 @@ public:
     using Eligibility = std::function<bool(Player*)>;
     using FormationPolicy = std::function<bool(PveRunProposal const&)>;
     explicit PveNativeRunBridge(Eligibility eligibility = {}, FormationPolicy formation = {});
+    std::shared_ptr<PveWritePermit> ValidateFormationOwner(PveRunProposal const& proposal, std::uint64_t ownedGroup,
+                                                           PveAuthorityWitness const& run, std::uint64_t now) override;
+    std::optional<std::vector<PveReadinessSnapshot>> RefreshFormationActors(PveRunProposal const& proposal,
+                                                                            std::uint64_t ownedGroup,
+                                                                            PveAuthorityWitness const& run,
+                                                                            std::uint64_t now) override;
     std::shared_ptr<PveWritePermit> ValidateRdf(PveRunProposal const& proposal, std::uint64_t ownedGroup,
                                                 PveAuthorityWitness const& run, std::uint64_t now,
                                                 bool started) override;

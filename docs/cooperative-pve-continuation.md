@@ -12,6 +12,32 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Native controller formation now passes under ordinary World/Player/AI ticks. The actual five trained,
+equipped71-point bots reach one stable1/1/3 group after10durable native operation ACKs/revision21.
+Automatic bot-only group strategy rebuilding preserves logical control6->6 while retiring the old physical
+snapshots; fresh map-owned facts are required before each further native effect and assembled travel/RDF
+transition. Manual role changes still revoke ownership. New source handoff rejects unexpected location,
+spec/class/race or logical control identity changes, with the original1500ms freshness limit unchanged.
+
+The repository-owned portable builder passes549native cases. Native RDF17, selected address/undefined
+RDF17 across29units, native World1 and native class33-build coverage across7selected units also pass.
+All five receipts' C++/header/SQL manifests match this checkpoint. The class/RDF sanitizer scope excludes
+full-core instrumentation. Exact receipt hashes, binaries, failed reproductions and limits are recorded
+in `cooperative-pve-validation.json` under `native_formation_source_handoff`.
+
+A separate restart failure (`native-full-world-integration-20261227T062455819100`) retained an uncertain
+run's active group binding, while the native group-ID allocator reused that deleted group's identifier
+after process restart. The `uq_active_group` guard correctly rejected the new binding. No old rows were
+deleted or constraint relaxed. Production boot reconciliation remains required: page recoverable runs
+through the existing asynchronous repository, inspect exact native membership/queue/instance/bind and
+current human control, and use fenced adoption or confirmed native-clear release. Expiry alone cannot
+authorize native group cleanup or recovery of an offline actor. Reused identifiers must never authorize
+changing a different current group. The controller probe now uses a fresh owned four-table namespace
+to isolate formation/source behavior; that isolation does not prove restart recovery.
+
+The repository-owned native foundation driver also passes its read-only identity plan and8Python
+contracts. It reuses one compatible locked object tree and retains changed-input dirtiness across failures.
+
 Native pre-group role offers now use validated actual active-talent facts separately from actual combat
 strategies. A solo random healer can offer the healer role while keeping its solo DPS AI; fixed travel,
 RDF dispatch and staged pulls still require the assigned actual combat role. Legacy LFG operations carry
@@ -23,14 +49,13 @@ The native RDF fixture now learns one original tier0 talent point per actor thro
 loads the original full DBC/talent/spell caches, and requires a real repeated map-side source refresh.
 The old transient injected talent fact was reproduced as zero after resampling and removed. This is
 protocol coverage with supplied content policy and a minimal real talent input, not combat capacity.
-Paired native546, actual RDF17, and the five-headless-login/group/solo-role World case pass. The original
+At the prior role checkpoint, paired native546, actual RDF17, and the five-headless-login/group/solo-role World case passed. The original
 33-build selected sanitizer evidence retains identical instrumented sources/headers. All17 RDF cases
 also pass selected address/undefined sanitizers across29 module/test translation units; the native core
 is not fully instrumented. See the validation JSON for exact source manifests and scope.
 
-Continue with native controller formation under ordinary World/AI updates and the source handoff for
-automatic group strategy refresh, then the production proposal collector and the remaining accepted
-feature. All25profiles remain Declared/autonomy off; the whole feature remains unfinished. No PR,
+Continue with production boot/native-group reconciliation, the production proposal collector and the
+remaining accepted feature. All25profiles remain Declared/autonomy off; the whole feature remains unfinished. No PR,
 base merge, release, deployment or live SQL is authorized by this branch checkpoint.
 
 ## Earlier native combat checkpoints

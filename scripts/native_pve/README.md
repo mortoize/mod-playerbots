@@ -25,6 +25,26 @@ fixture lock. No host port is published; the private database has no network int
 
 ## Running
 
+`build_foundation.py` produces the paired native build/test receipt without a machine-specific helper.
+It requires the original core and Google Test checkouts and an existing local immutable toolchain image.
+Supply their exact revisions/ID; the driver checks them before building. `--plan` performs those read-only
+input checks and prints the configuration without creating a cache or starting a container.
+
+```sh
+python3 scripts/native_pve/build_foundation.py \
+  --core /work/core --core-revision <full-core-commit> \
+  --gtest /work/dependencies/googletest --gtest-revision <full-gtest-commit> \
+  --image sha256:<local-toolchain-image-id> \
+  --cache /work/native-cache --evidence /work/evidence
+```
+
+The cache is locked exclusively for configuration/build/tests. Its recorded core, dependency, compiler
+image and CMake configuration must match on every reuse; an unrecognized existing object tree is refused.
+Changed inputs stay dirty across failed builds, including later source reversions. Only module source is
+frozen for each run; the single native object tree is reused. The receipt records the exact source manifest,
+binary hash, commands and test counts. These foundation tests are not full-world or encounter acceptance.
+An existing cache made by the earlier local foundation harness is compatible only when its identity matches.
+
 Paths below are examples; supply the actual Linux paths from the paired build and preparation receipts.
 Use the **same build lock** as the build writer. For the shared native foundation harness this is
 `<native-cache>/.lock`.
@@ -149,3 +169,16 @@ extra runtime dependency. The core/module revisions are recorded in every receip
 `2026_04_28_00_playerbots_bis_gear.sql` catalog and the paired core's original `item_template.sql`. Explicit
 fixture item substitutions are recorded with their source hashes. No spell, resource, role performance or
 boss result is invented by the input generator.
+
+`verify_full_world.py --controller-group` isolates durable native group formation under ordinary
+World/Player/AI updates. It supplies the composition decision, captures the five actual trained builds,
+and uses the native group bridge and module database; no production profile is enabled. The controller
+must remain valid through actual group-role convergence and a further readiness sample. It uses the
+production shared actor claim scope so ordinary AI waiting guards participate. Fixture teardown removes
+only this run's in-memory claims; no durable release ACK is invented, and uncertain durable rows/history
+remain for reconciliation. Each run creates an owned four-table database namespace from the original
+module SQL while the ordinary full module database handles startup and character identity. This isolates
+repeated admission cases without deleting earlier uncertain ownership or weakening the active-group
+uniqueness constraint; it does not prove restart reconciliation or native group-ID reuse handling.
+This case is exclusive with combat flags
+and does not establish automatic proposal collection, travel, routing or full run recovery.

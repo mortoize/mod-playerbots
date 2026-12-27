@@ -162,6 +162,7 @@ struct PveRunController::Entry
     std::uint64_t WriteTicket = 0;
     std::uint64_t SentAt = 0;
     std::uint64_t NextAdmissionCheck = 0;
+    std::uint64_t SourceRefreshDeadline = 0;
     bool ReadFinished = false;
     bool Renew = false;
     PveGroupOperation Operation;
@@ -602,12 +603,17 @@ void PveRunController::Process(std::shared_ptr<Entry> const& entry)
     {
         if (!permit->IsValid() || !entry->Lease.CanDispatch(run.Control, _now))
             return Quarantine(*entry);
-        entry->Progress.NativeMayExist = true;
         auto group = entry->Progress.NativeGroup;
         if (!group || !_native.ObserveGroupOperation(entry->Proposal, entry->Operation, group))
         {
+            if (!RefreshFormation(*entry))
+                return;
+            auto ready = _native.Validate(entry->Proposal, group, entry->Authority.Capture(), _now);
+            if (!ready || !ready->IsValid())
+                return;
             if (!permit->IsValid() || !entry->Lease.CanDispatch(run.Control, _now))
                 return Quarantine(*entry);
+            entry->Progress.NativeMayExist = true;
             auto result = _native.ApplyGroupOperation(entry->Proposal, entry->Operation, group);
             if (!result || !*result || (group && *result != group))
                 return Quarantine(*entry);
@@ -616,7 +622,9 @@ void PveRunController::Process(std::shared_ptr<Entry> const& entry)
         }
         if (!_native.ObserveGroupOperation(entry->Proposal, entry->Operation, group))
             return Quarantine(*entry);
-        auto ackPermit = _native.Validate(entry->Proposal, group, entry->Authority.Capture(), _now);
+        // ACK the observed social operation under its logical owner and native roster.
+        // Automatic map-side strategy refresh may already have retired pre-operation readiness.
+        auto ackPermit = _native.ValidateFormationOwner(entry->Proposal, group, entry->Authority.Capture(), _now);
         if (!ackPermit || !ackPermit->IsValid())
             return Quarantine(*entry);
         PveRunEvent event;
@@ -635,6 +643,8 @@ void PveRunController::Process(std::shared_ptr<Entry> const& entry)
             if (!_native.ObserveGroupOperation(entry->Proposal, operation, entry->Progress.NativeGroup))
                 return Quarantine(*entry);
 
+        if (!RefreshFormation(*entry))
+            return;
         if (entry->Proposal.Random)
         {
             entry->RdfActive = true;
@@ -656,22 +666,47 @@ void PveRunController::Process(std::shared_ptr<Entry> const& entry)
     }
 }
 
+bool PveRunController::RefreshFormation(Entry& entry)
+{
+    auto actors =
+        _native.RefreshFormationActors(entry.Proposal, entry.Progress.NativeGroup, entry.Authority.Capture(), _now);
+    if (!actors || actors->size() != entry.Proposal.Reservation.Participants.size())
+    {
+        // This is a wait for a new valid source, not an extension of snapshot freshness.
+        // Keep the existing maximum request lifetime as a bounded preparation window.
+        if (!entry.SourceRefreshDeadline)
+        {
+            if (_now > std::numeric_limits<std::uint64_t>::max() - PveReadinessStore::RequestLifetime)
+            {
+                Quarantine(entry);
+                return false;
+            }
+            entry.SourceRefreshDeadline = _now + PveReadinessStore::RequestLifetime;
+        }
+        else if (_now >= entry.SourceRefreshDeadline)
+            Quarantine(entry);
+        return false;
+    }
+    entry.SourceRefreshDeadline = 0;
+    entry.Proposal.Actors = std::move(*actors);
+    return true;
+}
+
 std::shared_ptr<PveWritePermit> PveRunController::Permit(Entry& entry)
 {
-    if (entry.RdfActive)
-        for (auto const& member : entry.Proposal.Reservation.Participants)
-            if (!_claims->Owns(entry.Progress.Run.Control, member.Guid))
-                return {};
+    for (auto const& member : entry.Proposal.Reservation.Participants)
+        if (!_claims->Owns(entry.Progress.Run.Control, member.Guid))
+            return {};
     if (entry.RdfArrival)
         return _native.ValidateRdfInstanceOwnership(entry.Proposal, *entry.RdfArrival, entry.Authority.Capture());
     if (entry.RdfHandoff)
         return _native.ValidateRdfTransit(entry.Proposal, *entry.RdfHandoff, entry.Authority.Capture());
     bool started =
         entry.RdfJoined || (entry.RdfDispatched && entry.RdfOperation.Kind == PveRdfOperationKind::JoinQueue);
-    return entry.RdfActive
-               ? _native.ValidateRdf(entry.Proposal, entry.Progress.NativeGroup, entry.Authority.Capture(), _now,
-                                     started)
-               : _native.Validate(entry.Proposal, entry.Progress.NativeGroup, entry.Authority.Capture(), _now);
+    return entry.RdfActive ? _native.ValidateRdf(entry.Proposal, entry.Progress.NativeGroup, entry.Authority.Capture(),
+                                                 _now, started)
+                           : _native.ValidateFormationOwner(entry.Proposal, entry.Progress.NativeGroup,
+                                                            entry.Authority.Capture(), _now);
 }
 
 void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shared_ptr<PveWritePermit> permit)

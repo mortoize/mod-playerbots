@@ -13,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <thread>
 #include <vector>
@@ -40,6 +41,7 @@
 #include "MapMgr.h"
 #include "ModuleMgr.h"
 #include "MotionMaster.h"
+#include "MySQLPreparedStatement.h"
 #include "MySQLThreading.h"
 #include "Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.h"
 #include "ObjectAccessor.h"
@@ -52,7 +54,11 @@
 #include "PlayerbotFactory.h"
 #include "PlayerbotMgr.h"
 #include "PlayerbotsDatabase.h"
+#include "PveNativeBindings.h"
+#include "PveNativeRunBridge.h"
 #include "PveReadinessRuntime.h"
+#include "PveRunRuntime.h"
+#include "PveRunStatements.h"
 #include "QueryCallback.h"
 #include "RandomPlayerbotMgr.h"
 #include "Realm.h"
@@ -63,6 +69,7 @@
 #include "Spell.h"
 #include "SpellInfo.h"
 #include "Strategy.h"
+#include "SupportExecutionPolicy.h"
 #include "Timer.h"
 #include "World.h"
 #include "WorldSession.h"
@@ -79,6 +86,40 @@ class NativeLfgRoleProbe : public LfgJoinAction
 public:
     using LfgJoinAction::GetRoles;
     using LfgJoinAction::LfgJoinAction;
+};
+
+// The ordinary module DB still runs the full startup/identity path. This additional
+// owned four-table namespace isolates repeated controller cases and retains their histories.
+class NativeControllerConnection : public PlayerbotsDatabaseConnection
+{
+public:
+    explicit NativeControllerConnection(MySQLConnectionInfo& info) : PlayerbotsDatabaseConnection(info) {}
+    NativeControllerConnection(ProducerConsumerQueue<SQLOperation*>* queue, MySQLConnectionInfo& info)
+        : PlayerbotsDatabaseConnection(queue, info)
+    {
+    }
+
+protected:
+    void DoPrepareStatements() override
+    {
+        m_stmts.resize(MAX_PLAYERBOTS_STATEMENTS);
+        for (auto const& definition : PlayerbotPve::PveStatements)
+            PrepareStatement(definition.Index, definition.Sql, CONNECTION_BOTH);
+    }
+};
+
+class NativeControllerPool : public PlayerbotsDatabasePool
+{
+protected:
+    MySQLConnection* CreateConnection(MySQLConnectionInfo& info) override
+    {
+        return new NativeControllerConnection(info);
+    }
+    MySQLConnection* CreateAsyncConnection(ProducerConsumerQueue<SQLOperation*>* queue,
+                                           MySQLConnectionInfo& info) override
+    {
+        return new NativeControllerConnection(queue, info);
+    }
 };
 
 // Test-only observation of the original core packets, before its socket check.
@@ -470,6 +511,159 @@ protected:
         RecordProperty(prefix + "maximum_health", std::to_string(facts.MaximumHealth));
         RecordProperty(prefix + "maximum_mana", std::to_string(facts.MaximumMana));
         RecordProperty(prefix + "armor", std::to_string(facts.Armor));
+    }
+
+    void CheckNativeControllerGroup()
+    {
+        using namespace PlayerbotPve;
+        auto boot = GeneratePveId();
+        PveAuthoritySource policy;
+        PveRunProposal proposal;
+        proposal.Reservation.Run.Control = {42, GeneratePveId(), boot, 1, 1};
+        proposal.Reservation.Run.Profile = "utgarde-keep-normal";
+        proposal.Reservation.Run.ProfileVersion = 1;
+        proposal.Reservation.Run.Map = 574;
+        proposal.Reservation.Event.Operation = GeneratePveId();
+        proposal.Reservation.Event.Step = "reserve";
+        proposal.ProfileId = 574;
+        proposal.LeaderGuid = _characters.front().GetRawValue();
+        proposal.CreateOperation = GeneratePveId();
+        proposal.Policy = policy.Capture();
+        // This fixture supplies the composition/content decision only. No production profile is enabled.
+        proposal.Composition.State = Readiness::Ready;
+        std::vector<std::uint64_t> guids;
+        std::vector<std::uint64_t> initialControl;
+        std::vector<PveAuthorityWitness> initialAuthority;
+        auto now = MonotonicNow();
+        for (std::size_t index = 0; index < _characters.size(); ++index)
+        {
+            auto* player = ObjectAccessor::FindConnectedPlayer(_characters[index]);
+            auto* ai = player ? sPlayerbotsMgr.GetPlayerbotAI(player) : nullptr;
+            ASSERT_TRUE(ai && !player->GetGroup() && player->IsAlive() && !player->IsInCombat());
+            ai->ChangeStrategy("+stay", BOT_STATE_NON_COMBAT);  // Controlled fixture parking before reservation.
+            player->GetMotionMaster()->Clear();
+            player->GetMotionMaster()->MoveIdle();
+            player->StopMoving();
+            SupportExecutionPolicy::Refresh(*ai);
+            auto actor = CapturePveActor(player, ai);
+            auto& store = PveReadinessStore::Instance();
+            ASSERT_NE(store.Request(actor, {574, 1, {}, {}}, now), 0u);
+            auto ticket = store.Begin(actor, now);
+            ASSERT_TRUE(ticket);
+            auto facts = CapturePveReadiness(*player, ai, *ticket);
+            auto role = index == 0 ? Role::Tank : index == 1 ? Role::Healer : Role::Damage;
+            ASSERT_EQ(facts.CandidateRole, role);
+            ASSERT_EQ(facts.ActiveTalentPoints, 71u);
+            ASSERT_TRUE(store.Publish(facts, now));
+            PveLeaseParticipant member;
+            member.Guid = actor.Guid;
+            member.SessionEpoch = actor.SessionEpoch;
+            member.AiEpoch = actor.AiEpoch;
+            member.ControlEpoch = facts.AiControlEpoch;
+            member.Role = index == 0 ? PveMemberRole::Tank : index == 1 ? PveMemberRole::Healer : PveMemberRole::Damage;
+            auto slot = static_cast<std::uint16_t>(index + 1);
+            proposal.Reservation.Participants.push_back(member);
+            proposal.Actors.push_back(facts);
+            proposal.Roles.push_back({slot, role, {}, 0});
+            proposal.Composition.Assignments.push_back({slot, member.Guid, 0, role, false});
+            guids.push_back(actor.Guid);
+            initialControl.push_back(facts.AiControlEpoch);
+            initialAuthority.push_back(facts.Authority);
+        }
+        auto bindings = CapturePveNativeBindings(574, DUNGEON_DIFFICULTY_NORMAL, proposal.LeaderGuid, guids);
+        ASSERT_TRUE(bindings);
+        proposal.FormationBindings.push_back(*bindings);
+        auto fingerprint = PveNativeBindingFingerprint(proposal.FormationBindings);
+        ASSERT_TRUE(fingerprint);
+        proposal.Reservation.Event.Detail = *fingerprint;
+        proposal.GroupOperations = PlanPveGroupAssembly(proposal);
+        for (auto& operation : proposal.GroupOperations)
+            operation.Id = GeneratePveId();
+        auto* connection = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_DATABASE");
+        ASSERT_TRUE(connection);
+        ASSERT_TRUE(
+            std::string_view(connection).starts_with(".;/pve-db/mysql.sock;root;;playerbots_native_controller_"));
+        NativeControllerPool pool;
+        pool.SetConnectionInfo(connection, 2, 1);
+        ASSERT_EQ(pool.Open(), 0u);
+        ASSERT_TRUE(pool.PrepareStatements());
+        PveRunRepository repository(pool);
+        PveNativeRunBridge native;
+        // Use the production claim scope: native AI waiting guards must see this exact owner.
+        // The global proposal scheduler stays disabled; all five actors belong to this isolated fixture.
+        auto claims = SharedPveActorClaims();
+        PveRunController controller(repository, native, 42, boot, {1, 1, 100}, claims, GeneratePveId);
+        auto run = proposal.Reservation.Run.Control.Run;
+        ASSERT_TRUE(controller.Submit(proposal, _characters.size(), MonotonicNow()));
+        bool assembled = false;
+        std::optional<std::chrono::steady_clock::time_point> settledAt;
+        auto currentRole = [](PlayerbotAI* ai)
+        {
+            return ai ? SelectPveCombatRole(ai->ContainsStrategy(STRATEGY_TYPE_TANK, BOT_STATE_COMBAT),
+                                            ai->ContainsStrategy(STRATEGY_TYPE_HEAL, BOT_STATE_COMBAT),
+                                            ai->ContainsStrategy(STRATEGY_TYPE_DPS, BOT_STATE_COMBAT))
+                      : Role::Unknown;
+        };
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        do
+        {
+            if (!controller.Update(MonotonicNow()))
+                break;
+            Tick();
+            if (auto* leader = ObjectAccessor::FindConnectedPlayer(_characters.front()))
+                if (auto* group = leader->GetGroup())
+                    _group = group->GetGUID();
+            auto progress = controller.Inspect(run);
+            if (!progress || progress->Phase == PveAdmissionPhase::Quarantined)
+                break;
+            bool configured = _group && (progress->Phase == PveAdmissionPhase::Assembled ||
+                                         progress->Phase == PveAdmissionPhase::ReadyForTravel);
+            for (std::size_t index = 0; configured && index < _characters.size(); ++index)
+            {
+                auto* player = ObjectAccessor::FindConnectedPlayer(_characters[index]);
+                auto* ai = player ? sPlayerbotsMgr.GetPlayerbotAI(player) : nullptr;
+                configured = player && player->GetGroup() && player->GetGroup()->GetGUID() == _group &&
+                             currentRole(ai) == (index == 0   ? Role::Tank
+                                                 : index == 1 ? Role::Healer
+                                                              : Role::Damage);
+            }
+            if (!configured)
+                settledAt.reset();
+            else if (!settledAt)
+                settledAt = std::chrono::steady_clock::now();
+            else
+                assembled = std::chrono::steady_clock::now() - *settledAt >=
+                            std::chrono::milliseconds(PveReadinessStore::SampleInterval);
+        } while (!assembled && std::chrono::steady_clock::now() < deadline);
+        auto progress = controller.Inspect(run);
+        std::ostringstream trace;
+        trace << "phase=" << (progress ? static_cast<int>(progress->Phase) : -1)
+              << ";revision=" << (progress ? progress->Run.Revision : 0)
+              << ";confirmed=" << (progress ? progress->ConfirmedOperations : 0);
+        for (std::size_t index = 0; index < _characters.size(); ++index)
+        {
+            auto* player = ObjectAccessor::FindConnectedPlayer(_characters[index]);
+            auto* ai = player ? sPlayerbotsMgr.GetPlayerbotAI(player) : nullptr;
+            trace << ";actor=" << _characters[index].GetRawValue() << ",control=" << initialControl[index] << "->"
+                  << (ai ? ai->GetSupportState().ControlEpoch() : 0)
+                  << ",source=" << (initialAuthority[index] && initialAuthority[index]->load())
+                  << ",group=" << (player && player->GetGroup() ? player->GetGroup()->GetGUID().GetRawValue() : 0)
+                  << ",role=" << static_cast<int>(currentRole(ai));
+        }
+        RecordProperty("native_controller_group_trace", trace.str());
+        controller.Stop();
+        auto drain = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (repository.Pending() && std::chrono::steady_clock::now() < drain)
+        {
+            controller.Update(MonotonicNow());
+            Tick();
+        }
+        // Fixture-only in-memory claim cleanup, matching the native RDF fixture. No durable
+        // release ACK is invented: uncertain database rows/history remain for reconciliation.
+        claims->Release(proposal.Reservation.Run.Control);
+        ASSERT_EQ(repository.Pending(), 0u);
+        ASSERT_TRUE(assembled) << trace.str();
+        RecordProperty("native_controller_group_assembled", 1);
     }
 
     static uint32 NativeUkEncounterState(InstanceScript& script, uint32 encounter)
@@ -922,15 +1116,21 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
     for (std::size_t index = 0; index < _characters.size(); ++index)
         ASSERT_NO_FATAL_FAILURE(
             ConfigureLevel80Bot(ObjectAccessor::FindConnectedPlayer(_characters[index]), specs[index]));
-    auto group = std::make_unique<Group>();
-    ASSERT_TRUE(group->Create(ObjectAccessor::FindConnectedPlayer(_characters.front())));
-    _group = group->GetGUID();
-    sGroupMgr->AddGroup(group.release());
+    if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP"))
+        ASSERT_NO_FATAL_FAILURE(CheckNativeControllerGroup());
+    else
+    {
+        auto group = std::make_unique<Group>();
+        ASSERT_TRUE(group->Create(ObjectAccessor::FindConnectedPlayer(_characters.front())));
+        _group = group->GetGUID();
+        sGroupMgr->AddGroup(group.release());
+    }
     auto* nativeGroup = sGroupMgr->GetGroupByGUID(_group.GetCounter());
     ASSERT_TRUE(nativeGroup);
-    for (std::size_t index = 1; index < _characters.size(); ++index)
-        ASSERT_TRUE(
-            nativeGroup->AddMember(ObjectAccessor::FindConnectedPlayer(_characters[index]), index == 1 ? 4 : 8));
+    if (!std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP"))
+        for (std::size_t index = 1; index < _characters.size(); ++index)
+            ASSERT_TRUE(
+                nativeGroup->AddMember(ObjectAccessor::FindConnectedPlayer(_characters[index]), index == 1 ? 4 : 8));
     ASSERT_EQ(nativeGroup->GetMembersCount(), 5u);
     // No supplied strategy reset/master after group creation: the normal native Player.Update/AI path
     // must restore the healer role from the solo random-bot DPS mode on its own.

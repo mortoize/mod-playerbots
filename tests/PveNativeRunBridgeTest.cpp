@@ -534,6 +534,96 @@ TEST_F(PveNativeRunBridgeTest, AChangedNativeBuildCannotKeepItsFormerHealerAssig
     EXPECT_FALSE(_bridge.Validate(_proposal, 0, _run.Capture(), now));
 }
 
+TEST_F(PveNativeRunBridgeTest, FormationOwnerWaitsForANewMapSnapshotWithoutReusingRetiredReadiness)
+{
+    auto& store = PveReadinessStore::Instance();
+    auto const captured = _proposal.Actors.front();
+    auto& state = _ais.front()->GetSupportState();
+    auto owner = _bridge.ValidateFormationOwner(_proposal, 0, _run.Capture(), _now);
+    ASSERT_TRUE(owner);
+    state.InvalidateContext(SupportReason::StaleContext);
+    store.MarkDirty(captured.Ticket.Actor.Guid);
+    EXPECT_TRUE(owner->IsValid());
+    EXPECT_FALSE(captured.Authority->load());
+    EXPECT_FALSE(_bridge.Validate(_proposal, 0, _run.Capture(), _now + 1));
+    EXPECT_FALSE(_bridge.RefreshFormationActors(_proposal, 0, _run.Capture(), _now + 1));
+    auto ticket = store.Begin(captured.Ticket.Actor, _now + 1);
+    ASSERT_TRUE(ticket);
+    auto changed = captured;  // This fixture supplies role facts; actual native builds have separate coverage.
+    changed.Ticket = *ticket;
+    changed.Authority = state.CapturePveAuthority();
+    changed.AiSpatialEpoch = state.SpatialEpoch();
+    ASSERT_TRUE(store.Publish(changed, _now + 1));
+    auto actors = _bridge.RefreshFormationActors(_proposal, 0, _run.Capture(), _now + 1);
+    ASSERT_TRUE(actors);
+    auto refreshed = _proposal;
+    refreshed.Actors = *actors;
+    EXPECT_TRUE(_bridge.Validate(refreshed, 0, _run.Capture(), _now + 1));
+    EXPECT_NE(refreshed.Actors.front().Authority, captured.Authority);
+    EXPECT_EQ(refreshed.Actors.front().ControlAuthority, captured.ControlAuthority);
+    state.Revoke(SupportReason::StaleControl);
+    EXPECT_FALSE(owner->IsValid());
+    EXPECT_FALSE(_bridge.ValidateFormationOwner(refreshed, 0, _run.Capture(), _now + 1));
+}
+
+TEST_F(PveNativeRunBridgeTest, ManualCombatRoleChangesStillRevokeFormationOwnership)
+{
+    ASSERT_FALSE(_ais.front()->ContainsStrategy(STRATEGY_TYPE_TANK, BOT_STATE_COMBAT));
+    auto owner = _bridge.ValidateFormationOwner(_proposal, 0, _run.Capture(), _now);
+    ASSERT_TRUE(owner && owner->IsValid());
+    _ais.front()->ChangeStrategy("+tank assist", BOT_STATE_COMBAT);
+    ASSERT_TRUE(_ais.front()->ContainsStrategy(STRATEGY_TYPE_TANK, BOT_STATE_COMBAT));
+    EXPECT_FALSE(owner->IsValid());
+    EXPECT_FALSE(_bridge.ValidateFormationOwner(_proposal, 0, _run.Capture(), _now));
+    EXPECT_FALSE(_bridge.RefreshFormationActors(_proposal, 0, _run.Capture(), _now));
+}
+
+TEST_F(PveNativeRunBridgeTest, FreshFormationFactsCannotCrossLocationSpecOrLogicalControlIdentity)
+{
+    auto& store = PveReadinessStore::Instance();
+    auto const captured = _proposal.Actors.front();
+    for (unsigned variant = 0; variant < 8; ++variant)
+    {
+        SCOPED_TRACE(variant);
+        auto now = _now + variant + 1;
+        store.MarkDirty(captured.Ticket.Actor.Guid);
+        auto ticket = store.Begin(captured.Ticket.Actor, now);
+        ASSERT_TRUE(ticket);
+        auto changed = captured;  // Supplied source-fence facts, not native combat capacity.
+        changed.Ticket = *ticket;
+        switch (variant)
+        {
+            case 0:
+                ++changed.MapId;
+                break;
+            case 1:
+                ++changed.InstanceId;
+                break;
+            case 2:
+                ++changed.PhaseMask;
+                break;
+            case 3:
+                changed.ActiveSpec = !changed.ActiveSpec;
+                break;
+            case 4:
+                ++changed.Class;
+                break;
+            case 5:
+                ++changed.Race;
+                break;
+            case 6:
+                ++changed.AiControlEpoch;
+                break;
+            case 7:
+                changed.ControlAuthority = std::make_shared<std::atomic_bool>(true);
+                break;
+        }
+        ASSERT_TRUE(store.Publish(changed, now));
+        EXPECT_TRUE(_bridge.ValidateFormationOwner(_proposal, 0, _run.Capture(), now));
+        EXPECT_FALSE(_bridge.RefreshFormationActors(_proposal, 0, _run.Capture(), now));
+    }
+}
+
 TEST_F(PveNativeRunBridgeTest, ACurrentRoleResponseReachesTheNativeWorldHandlerThroughTheExistingQueue)
 {
     PrepareRoleCheck();

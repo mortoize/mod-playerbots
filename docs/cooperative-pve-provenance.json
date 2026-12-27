@@ -2556,6 +2556,36 @@
         "src/Bot/PlayerbotAI.cpp"
       ],
       "behavior": "Independent module controlled-creature helper validates exact native charm/CharmInfo, actual spell list, map/phase and AI scope before TRIGGERED_NONE. NPC admission checks native readiness/category CD and GCD, matching native client-controlled admission because generic CheckCast enforces cooldowns only for players. Razuvious uses native cooldowns and separate shield/taunt actions. Putricide uses ordinary vehicle casts, native energy and no artificial cooldown writes. Vehicle entry points validate the actual spell list and propagate prepare rejection instead of reporting success. Nine isolated native controlled-unit/vehicle cases pass within native186; fake DBC/spell data do not establish boss or human-client acceptance."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "c0b3f43e9d9ebe1a706cc9ff72c621ca0d2db455",
+      "paths": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Support/BotSupportState.h",
+        "src/Mgr/Pve/PveReadinessStore.h",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Pve/PveRunController.cpp"
+      ],
+      "symbols": [
+        "PlayerbotAI::UpdateAIGroupMaster",
+        "PlayerbotAI::OnStrategyTypesChanged",
+        "BotSupportState::InvalidateContext",
+        "PveReadinessStore::MarkDirty",
+        "PveNativeRunBridge::Validate",
+        "PveRunController::Process"
+      ],
+      "kind": "own native regression and existing logical/physical source-boundary reference; independent correction",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "tests/PveNativeRunBridgeTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/build_foundation.py"
+      ],
+      "behavior": "A real native World failure showed ordinary bot-only group strategy rebuilding revoked the logical organizer. A synchronous owner-thread scope now retires physical context while preserving only that automatic rebuild owner; manual changes still revoke. Native effects require new map facts and original strict validation; DB ACKs use logical owner plus exact observed native roster. Native World and selected sanitizer proofs and the independent restart/GUID-reuse gap are recorded in native_formation_source_handoff. No external module/addon/code dependency was added."
     }
   ],
   "external_modules_added": [],

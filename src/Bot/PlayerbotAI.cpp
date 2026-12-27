@@ -85,6 +85,24 @@
 
 namespace
 {
+// Owner-thread scope only: both pointers are restored before the synchronous reset returns.
+// No native object pointer survives a tick or enters a published snapshot.
+thread_local PlayerbotAI const* ActiveGroupStrategyRefresh = nullptr;
+class GroupStrategyRefresh
+{
+public:
+    explicit GroupStrategyRefresh(PlayerbotAI const* actor)
+        : _previous(std::exchange(ActiveGroupStrategyRefresh, actor))
+    {
+    }
+    ~GroupStrategyRefresh() { ActiveGroupStrategyRefresh = _previous; }
+    GroupStrategyRefresh(GroupStrategyRefresh const&) = delete;
+    GroupStrategyRefresh& operator=(GroupStrategyRefresh const&) = delete;
+
+private:
+    PlayerbotAI const* _previous;
+};
+
 constexpr uint32 SPELL_TITAN_GRIP = 49152;
 constexpr uint32 SPELL_DK_FROST_PRESENCE = 48263;
 constexpr uint32 SPELL_GRAVITY_LAPSE_TK = 39432;
@@ -648,6 +666,7 @@ void PlayerbotAI::UpdateAIGroupMaster()
             // Solo random-bot defaults can replace a healer strategy with DPS. A bot-only group
             // has no eligible human master, but its native membership still changes those defaults.
             // Refresh once per group transition; stable groups keep their current strategy choices.
+            GroupStrategyRefresh refresh(this);
             ResetStrategies();
         }
     }
@@ -2345,7 +2364,10 @@ void PlayerbotAI::OnStrategyTypesChanged(Engine const* engine, uint32 previous, 
     };
     if (role(previous) == role(current))
         return;
-    _supportState.Revoke(PlayerbotPve::SupportReason::StaleContext);
+    if (ActiveGroupStrategyRefresh == this)
+        _supportState.InvalidateContext(PlayerbotPve::SupportReason::StaleContext);
+    else
+        _supportState.Revoke(PlayerbotPve::SupportReason::StaleContext);
     if (bot)
         PlayerbotPve::PveReadinessStore::Instance().MarkDirty(bot->GetGUID().GetRawValue());
 }

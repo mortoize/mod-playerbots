@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import time
 
@@ -32,6 +33,7 @@ parser.add_argument('--prepared-manifest', type=Path, help='Override relocated p
 parser.add_argument('--fixture-data', type=Path, help='Override relocated prepared receipt data_directory path')
 parser.add_argument('--cold-item-cache', action='store_true', help='Owned fixture only: rebuild native derived random-item cache before testing admission')
 parser.add_argument('--ai-debug-log', action='store_true', help='Include existing native per-action debug logs for bot-only groups; no AI behavior override')
+parser.add_argument('--controller-group', action='store_true', help='Use the durable native controller for group formation with ordinary World/AI updates; no combat or production profile activation')
 combat = parser.add_mutually_exclusive_group()
 parser.add_argument('--party-corpse-recovery', action='store_true', help='After native Keleseth aftermath, supply one death and require actual bot-party resurrection without ghost release')
 combat.add_argument('--keleseth-normal', action='store_true', help='Controlled native equipped1/1/3 Keleseth normal combat; not autonomous travel/route acceptance')
@@ -41,6 +43,8 @@ combat.add_argument('--uk-bosses-heroic', action='store_true', help='Same native
 args = parser.parse_args()
 if args.party_corpse_recovery and not any([args.keleseth_normal, args.keleseth_heroic, args.uk_bosses_normal, args.uk_bosses_heroic]):
     parser.error('--party-corpse-recovery requires a UK combat option')
+if args.controller_group and any([args.keleseth_normal, args.keleseth_heroic, args.uk_bosses_normal, args.uk_bosses_heroic]):
+    parser.error('--controller-group is a formation-only native integration case')
 MODULE = args.module.resolve(strict=True)
 CORE = args.core.resolve(strict=True)
 BUILD = args.build.resolve(strict=True)
@@ -182,6 +186,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            check=True, stdout=subprocess.DEVNULL)
         report['native_cold_item_cache'] = args.cold_item_cache
         report['native_ai_debug_log'] = args.ai_debug_log
+        report['native_controller_group_requested'] = args.controller_group
         report['native_keleseth_normal_requested'] = args.keleseth_normal
         report['native_keleseth_heroic_requested'] = args.keleseth_heroic
         report['native_uk_bosses_normal_requested'] = args.uk_bosses_normal
@@ -196,6 +201,27 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment = ['--env', 'PLAYERBOTS_NATIVE_UK_BOSSES_HEROIC=1']
         if args.party_corpse_recovery:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_PARTY_CORPSE_RECOVERY=1']
+        if args.controller_group:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_GROUP=1']
+            controller_database = 'playerbots_native_controller_' + run.name.rsplit('-', 1)[1].lower()
+            assert len(controller_database) <= 64 and re.fullmatch(r'[a-z0-9_]+', controller_database)
+            migration = source / 'data/sql/playerbots/updates/2026_12_22_01_cooperative_pve.sql'
+            sql = (f'CREATE DATABASE `{controller_database}`; USE `{controller_database}`;\n'.encode() +
+                   migration.read_bytes())
+            schema_client = ['docker', 'exec', '-i', database, *client[3:]]
+            result = subprocess.run(schema_client, input=sql, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            (run / 'controller-schema.log').write_bytes(result.stdout)
+            assert result.returncode == 0, 'Owned controller fixture schema creation failed'
+            tables = int(subprocess.check_output(client + ['-e',
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='" + controller_database + "'"],
+                text=True).strip())
+            assert tables == 4, 'Owned controller fixture must contain its four actual native tables'
+            report['native_controller_database'] = dict(
+                schema=controller_database, original_schema_sha256=sha(migration), newly_created=True, tables=tables,
+                scope='Owned per-run four-table namespace; preserve earlier uncertain run histories. '
+                      'Startup/restart ownership reconciliation is separate and not established by this case.')
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_DATABASE=.;/pve-db/mysql.sock;root;;' +
+                                   controller_database]
         command = ['docker', 'run', '--pull=never', '-d', '--network', 'none', '--read-only', f'--user={os.getuid()}:{os.getgid()}',
             '--cpus=4', '--memory=20g', '--label', 'codex.task=' + LABEL,
             '--mount', f'type=bind,src={core},dst=/azerothcore,readonly',
@@ -253,6 +279,10 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                 assert any(test.get('native_controlled_party_resurrection') == '1'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested actual native party resurrection was not observed'
+            if args.controller_group:
+                assert any(test.get('native_controller_group_assembled') == '1'
+                           for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
+                    'Requested actual native controller group assembly was not observed'
         report['status'] = 'passed' if report['exit_code'] == 0 and report.get('tests', {}).get('tests') == 1 and not any(report['tests'][key] for key in ['failures', 'disabled', 'errors']) and not report['skipped'] else 'failed'
         save()
         print(output[-4500:], flush=True)

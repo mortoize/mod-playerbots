@@ -142,6 +142,20 @@ public:
     virtual ~PveRunNativeApi() = default;
     virtual std::shared_ptr<PveWritePermit> Validate(PveRunProposal const& proposal, std::uint64_t ownedGroup,
                                                      PveAuthorityWitness const& run, std::uint64_t now) = 0;
+    // Formation intents/ACKs retain logical ownership; native effects still need fresh Validate proof.
+    virtual std::shared_ptr<PveWritePermit> ValidateFormationOwner(PveRunProposal const& proposal,
+                                                                   std::uint64_t ownedGroup,
+                                                                   PveAuthorityWitness const& run, std::uint64_t now)
+    {
+        return Validate(proposal, ownedGroup, run, now);
+    }
+    virtual std::optional<std::vector<PveReadinessSnapshot>> RefreshFormationActors(PveRunProposal const& proposal,
+                                                                                    std::uint64_t,
+                                                                                    PveAuthorityWitness const&,
+                                                                                    std::uint64_t)
+    {
+        return proposal.Actors;
+    }
     virtual std::optional<std::uint64_t> CreateGroup(PveRunProposal const& proposal) = 0;
     virtual bool ObserveGroup(PveRunProposal const& proposal, std::uint64_t group) = 0;
     virtual std::optional<std::uint64_t> ApplyGroupOperation(PveRunProposal const& proposal,
@@ -251,6 +265,7 @@ private:
                      std::shared_ptr<PveWritePermit> permit);
     void ObserveWrite(std::shared_ptr<Entry> const& entry);
     std::shared_ptr<PveWritePermit> Permit(Entry& entry);
+    bool RefreshFormation(Entry& entry);
     void ProcessRdf(std::shared_ptr<Entry> const& entry, std::shared_ptr<PveWritePermit> permit);
 };
 }  // namespace PlayerbotPve

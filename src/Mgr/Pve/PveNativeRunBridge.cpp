@@ -114,6 +114,104 @@ PveNativeRunBridge::PveNativeRunBridge(Eligibility eligibility, FormationPolicy 
 {
 }
 
+std::shared_ptr<PveWritePermit> PveNativeRunBridge::ValidateFormationOwner(PveRunProposal const& proposal,
+                                                                           std::uint64_t ownedGroup,
+                                                                           PveAuthorityWitness const& run,
+                                                                           std::uint64_t now)
+{
+    if (!now || !sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled || !run || !run->load() ||
+        !proposal.Policy || !proposal.Policy->load() ||
+        !ValidPveRunDifficulty(proposal.Raid, proposal.Reservation.Participants.size(),
+                               proposal.Reservation.Run.Difficulty))
+        return {};
+    now = std::max(now, MonotonicNow());
+    auto* leader = ObjectAccessor::FindConnectedPlayer(ObjectGuid(proposal.LeaderGuid));
+    auto* group = ownedGroup ? FindGroup(ownedGroup) : nullptr;
+    if (!leader || !leader->GetSession() || (ownedGroup && (!group || !ObserveGroup(proposal, ownedGroup))))
+        return {};
+    std::vector<PveAuthorityWitness> witnesses{run, proposal.Policy};
+    for (auto const& member : proposal.Reservation.Participants)
+    {
+        auto captured = std::find_if(proposal.Actors.begin(), proposal.Actors.end(),
+                                     [&](auto const& value) { return value.Ticket.Actor.Guid == member.Guid; });
+        auto* player = ObjectAccessor::FindConnectedPlayer(ObjectGuid(member.Guid));
+        auto* ai = player ? sPlayerbotsMgr.GetLifecycleAI(player) : nullptr;
+        auto* session = player ? player->GetSession() : nullptr;
+        if (captured == proposal.Actors.end() || captured->Ticket.Actor.Human ||
+            captured->Ticket.Actor.SessionEpoch != member.SessionEpoch ||
+            captured->Ticket.Actor.AiEpoch != member.AiEpoch || captured->AiControlEpoch != member.ControlEpoch ||
+            !captured->ControlAuthority || !captured->ControlAuthority->load() || !player || !session || !ai ||
+            !_eligible(player) || session->IsLoggingOut() || session->GetSessionOrigin() != SessionOrigin::Headless ||
+            session->GetSessionEpoch() != member.SessionEpoch || ai->GetInstanceEpoch() != member.AiEpoch ||
+            PlayerbotAdmin::IsBlocked(player->GetGUID()) || PlayerbotAdmin::IsHeld(player->GetGUID()) ||
+            PlayerbotAdmin::IsSaving(player->GetGUID()) || !PlayerbotAccess::CanUse(player) ||
+            player->GetGroupInvite() || sLFGMgr->GetState(player->GetGUID()) != lfg::LFG_STATE_NONE ||
+            (!leader->IsGameMaster() && !sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GROUP) &&
+             leader->GetTeamId() != player->GetTeamId()) ||
+            (player->GetGroup() && player->GetGroup() != group) ||
+            (group && group->IsMember(player->GetGUID()) != (player->GetGroup() == group)) ||
+            (member.Guid == proposal.LeaderGuid && group && player->GetGroup() != group))
+            return {};
+        if (member.Guid == proposal.LeaderGuid &&
+            (proposal.Raid ? player->GetRaidDifficulty() : player->GetDungeonDifficulty()) !=
+                proposal.Reservation.Run.Difficulty)
+            return {};
+        witnesses.push_back(captured->ControlAuthority);
+    }
+    if (group)
+    {
+        if (!PublishWorldGroupRoster(group, now))
+            return {};
+        auto roster = GroupRosterStore::Instance().Snapshot(ownedGroup, now);
+        if (!roster || !roster->Authority)
+            return {};
+        witnesses.push_back(roster->Authority);
+    }
+    if (!_formation(proposal))
+        return {};
+    return PveWritePermit::ForWitnesses(std::move(witnesses));
+}
+
+std::optional<std::vector<PveReadinessSnapshot>> PveNativeRunBridge::RefreshFormationActors(
+    PveRunProposal const& proposal, std::uint64_t ownedGroup, PveAuthorityWitness const& run, std::uint64_t now)
+{
+    auto owner = ValidateFormationOwner(proposal, ownedGroup, run, now);
+    if (!owner || !owner->IsValid())
+        return std::nullopt;
+    now = std::max(now, MonotonicNow());
+    std::vector<PveReadinessSnapshot> actors;
+    auto& store = PveReadinessStore::Instance();
+    for (auto const& captured : proposal.Actors)
+    {
+        auto generation = store.Request(captured.Ticket.Actor, captured.Ticket.Query, now);
+        auto fresh = store.Read(captured.Ticket.Actor, generation, now);
+        if (!fresh || fresh->ControlAuthority != captured.ControlAuthority ||
+            fresh->AiControlEpoch != captured.AiControlEpoch || fresh->MapId != captured.MapId ||
+            fresh->InstanceId != captured.InstanceId || fresh->PhaseMask != captured.PhaseMask ||
+            fresh->ActiveSpec != captured.ActiveSpec || fresh->Class != captured.Class || fresh->Race != captured.Race)
+            return std::nullopt;
+        actors.push_back(std::move(*fresh));
+    }
+    auto current = proposal;
+    current.Actors = actors;
+    auto ready = Validate(current, ownedGroup, run, now);
+    if (!ready || !ready->IsValid() || !owner->IsValid())
+        return std::nullopt;
+    auto* group = ownedGroup ? FindGroup(ownedGroup) : nullptr;
+    if (group && group->GetMemberSlots().size() == proposal.Reservation.Participants.size())
+        for (auto const& snapshot : actors)
+        {
+            auto member =
+                std::find_if(proposal.Reservation.Participants.begin(), proposal.Reservation.Participants.end(),
+                             [&](auto const& value) { return value.Guid == snapshot.Ticket.Actor.Guid; });
+            if (member == proposal.Reservation.Participants.end() || snapshot.GroupGuid != ownedGroup ||
+                SelectPveCombatRole(snapshot.AiRoleMask & STRATEGY_TYPE_TANK, snapshot.AiRoleMask & STRATEGY_TYPE_HEAL,
+                                    snapshot.AiRoleMask & STRATEGY_TYPE_DPS) != AssignedCombatRole(member->Role))
+                return std::nullopt;
+        }
+    return actors;
+}
+
 std::shared_ptr<PveWritePermit> PveNativeRunBridge::Validate(PveRunProposal const& proposal, std::uint64_t ownedGroup,
                                                              PveAuthorityWitness const& run, std::uint64_t now)
 {
