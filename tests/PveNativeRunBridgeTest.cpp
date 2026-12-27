@@ -349,6 +349,18 @@ protected:
     bool _ownsHumanRace = false;
 };
 
+TEST_F(PveNativeRunBridgeTest, MissingLeaderIsRejectedBeforeAnyNativeCoreMutation)
+{
+    auto proposal = _proposal;
+    proposal.LeaderGuid = 0;
+    PveGroupOperation operation{Testing::Id(220), PveGroupOperationKind::CreateGroup, _proposal.LeaderGuid};
+    auto result = _bridge.ApplyGroupOperationDetailed(proposal, operation, 0);
+    EXPECT_EQ(result.Outcome, PveGroupNativeOutcome::NotApplied);
+    EXPECT_EQ(result.Group, 0u);
+    for (auto* player : _players)
+        EXPECT_FALSE(player->GetGroup());
+}
+
 TEST_F(PveNativeRunBridgeTest, ARejectedNativeFormationPolicyCannotReserveCurrentActors)
 {
     ASSERT_TRUE(_bridge.Validate(_proposal, 0, _run.Capture(), _now));

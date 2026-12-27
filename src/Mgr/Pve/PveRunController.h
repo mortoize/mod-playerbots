@@ -137,6 +137,20 @@ struct PveAdmissionProgress
 };
 
 // Invoke only on the world thread. Each method resolves native objects for its current call.
+enum class PveGroupNativeOutcome : std::uint8_t
+{
+    Unknown,
+    // Provider proves rejection before entering any native mutation, not a failed/unknown effect.
+    NotApplied,
+    Applied
+};
+
+struct PveGroupNativeResult
+{
+    PveGroupNativeOutcome Outcome = PveGroupNativeOutcome::Unknown;
+    std::uint64_t Group = 0;
+};
+
 class PveRunNativeApi
 {
 public:
@@ -163,6 +177,14 @@ public:
                                                              PveGroupOperation const& operation, std::uint64_t)
     {
         return operation.Kind == PveGroupOperationKind::CreateGroup ? CreateGroup(proposal) : std::nullopt;
+    }
+    virtual PveGroupNativeResult ApplyGroupOperationDetailed(PveRunProposal const& proposal,
+                                                             PveGroupOperation const& operation, std::uint64_t group)
+    {
+        auto result = ApplyGroupOperation(proposal, operation, group);
+        // Legacy providers cannot establish NotApplied merely by returning no GUID.
+        return result && *result ? PveGroupNativeResult{PveGroupNativeOutcome::Applied, *result}
+                                 : PveGroupNativeResult{};
     }
     virtual bool ObserveGroupOperation(PveRunProposal const& proposal, PveGroupOperation const& operation,
                                        std::uint64_t group)

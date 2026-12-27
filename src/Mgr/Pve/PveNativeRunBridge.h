@@ -56,6 +56,8 @@ public:
     bool ObserveGroup(PveRunProposal const& proposal, std::uint64_t group) override;
     std::optional<std::uint64_t> ApplyGroupOperation(PveRunProposal const& proposal, PveGroupOperation const& operation,
                                                      std::uint64_t group) override;
+    PveGroupNativeResult ApplyGroupOperationDetailed(PveRunProposal const& proposal, PveGroupOperation const& operation,
+                                                     std::uint64_t group) override;
     bool ObserveGroupOperation(PveRunProposal const& proposal, PveGroupOperation const& operation,
                                std::uint64_t group) override;
 

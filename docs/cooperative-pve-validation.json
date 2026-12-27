@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T10:03:30.212476+00:00",
+  "at": "2026-12-27T10:28:07.018143+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -5225,6 +5225,101 @@
       "Unknown native creation outcome with groupGUID0 after durable create intent.",
       "Present-group checkpoint/adoption, mixed human priority, cluster ownership and wipe/corpse/return.",
       "Production proposal producer, functional composition/gear/resources,16dungeon routes,9raids/63adapters, all53support/13utility families and full gameplay/performance acceptance."
+    ],
+    "full_feature_complete": false,
+    "autonomous_organizer_enabled": false,
+    "new_modules": [],
+    "required_client_addons": []
+  },
+  "native_definite_group_rejection": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Detailed native group result separates Applied, NotApplied and Unknown. The legacy optional adapter never infers NotApplied from a missing GUID.",
+      "The native bridge proves NotApplied only for pre-core CreateGroup rejection: missing leader, existing group/invitation or absent CharacterDB configuration. After entry into core mutation, a missing result remains Unknown.",
+      "The controller may retire NativeMayExist only for first-create rejection with no previous possible native effect and no group reference. It then quarantines and reconciles its own committed intent/resources; there is no native ACK or dispatch retry.",
+      "NativeNeverDispatched describes the core mutation. A provider call rejected before native mutation also satisfies this disposition. Unknown/contradictory results keep the original reconciliation guard."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T101625243912/validation/receipt.json",
+      "receipt_sha256": "8477eacbc3b26753ef273f91290c6e4191199910024379d72591a1a0599a42c7",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T101625243912/source-manifest.json",
+      "binary_sha256": "9f750aaab5c35bacdf78a1bce4c38812a67a191ecc31aea3fbfc5e677151416e",
+      "tests": {
+        "tests": 550,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.783s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true
+    },
+    "native_repository_sanitizers": {
+      "receipt": "source-pve-repository-native-sanitized-20261227T101408081407/validation/receipt.json",
+      "receipt_sha256": "e9cfa5c26adaf31951bb5c8c8baa4a510bd765897fc44c8afab1c0524d5e23bf",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-pve-repository-native-sanitized-20261227T101408081407/source-manifest.json",
+      "binary_sha256": "6244c9e02861968499b9130ee3ff3fa3644a00f930fb20de90d4f77c10632909",
+      "tests": {
+        "tests": 85,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "5.847s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "module_address_undefined_and_leak_sanitizers": true,
+      "selected_module_test_units": 11,
+      "core_archives_instrumented": false,
+      "native_bridge_cpp_instrumented": false,
+      "full_world_instrumented": false
+    },
+    "native_rdf": {
+      "receipt": "source-native-encounter-debug-20261227T102246439071/validation/receipt.json",
+      "receipt_sha256": "1551c888ac24602c07f45e1a2258e17460328b830255bf69086b67139ddf8504",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T102246439071/source-manifest.json",
+      "binary_sha256": "9f750aaab5c35bacdf78a1bce4c38812a67a191ecc31aea3fbfc5e677151416e",
+      "tests": {
+        "tests": 17,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "17.241s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true
+    },
+    "native_world": {
+      "receipt": "native-full-world-integration-20261227T102230238048/receipt.json",
+      "receipt_sha256": "7acaac063140cbd6604fe7be16c449e6ec4a2718e26617a4c92a1117dd584e14",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T101625243912/source-manifest.json",
+      "binary_sha256": "9f750aaab5c35bacdf78a1bce4c38812a67a191ecc31aea3fbfc5e677151416e",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "244.38s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "owned_services_stopped": true,
+      "native_properties": {
+        "native_controller_group_trace": "phase=8;revision=21;confirmed=10;actor=206,control=6->6,source=0,group=2256303413312618499,role=1;actor=207,control=6->6,source=0,group=2256303413312618499,role=2;actor=208,control=6->6,source=0,group=2256303413312618499,role=3;actor=209,control=6->6,source=0,group=2256303413312618499,role=3;actor=210,control=6->6,source=1,group=2256303413312618499,role=3",
+        "native_controller_current_cleanup": "1",
+        "native_controller_group_assembled": "1",
+        "native_recovery_known_group_absence": "1"
+      }
+    },
+    "retained_red": {
+      "receipt": "source-pve-repository-native-sanitized-20261227T101111144497/validation/receipt.json",
+      "tests": 85,
+      "passed": 84,
+      "failures": 1,
+      "time": "6.085s",
+      "binary_sha256": "9429fa50dc8c4362052e39763f6bb0416b269a0ad5fc3353b65611971042f39e",
+      "cause": "The controller used the legacy optional API and retained NativeMayExist after a definite pre-core rejection."
+    },
+    "remaining": [
+      "Unknown native creation/crash after a durable create intent remains quarantined without authoritative proof.",
+      "Present-group checkpoint/adoption, mixed human priority, cluster ownership and wipe/corpse/return.",
+      "Production proposal producer, functional composition/gear/resources,16 dungeon routes,9 raids/63 adapters, all53 support/13 utility families and full gameplay/performance acceptance."
     ],
     "full_feature_complete": false,
     "autonomous_organizer_enabled": false,

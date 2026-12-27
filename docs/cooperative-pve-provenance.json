@@ -2765,6 +2765,30 @@
         "scripts/native_pve/verify_full_world.py"
       ],
       "behavior": "Native dispatch requires a durable create-intent ACK/revision2. Read the original canonical seq1 reservation in the same snapshot as run/member/lease facts, and exclude dispatch only at initial Reserved/revision1/event1/no-group state with the full expired matching cohort. ReleaseExpired rechecks revision/generation/expiry against a racing intent. Keep groupGUID0 itself Unknown. The two-process native fixture retains real initial history, uses natural expiry, leaves old actors offline, and reuses the existing actor claim guard only to hold its chosen fresh fixture actors against ordinary automatic relocation during the scan."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Groups/Group.cpp",
+        "src/server/game/Groups/GroupMgr.cpp",
+        "src/server/game/Globals/ObjectAccessor.cpp"
+      ],
+      "symbols": [
+        "Group::Create",
+        "GroupMgr::AddGroup",
+        "ObjectAccessor::FindConnectedPlayer"
+      ],
+      "kind": "native mutation boundary/API ordering reference; independent module implementation, no core changes",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Pve/PveRunController.h",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "tests/PveNativeRunBridgeTest.cpp",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "behavior": "Distinguish a proven pre-core rejection from successful group creation and unknown native outcome. Do not equate missing GUID with no mutation: Group::Create assigns identity and schedules character persistence before later member/script work. Only the original bridge prechecks establish NotApplied; later native uncertainty retains quarantine."
     }
   ],
   "external_modules_added": [],

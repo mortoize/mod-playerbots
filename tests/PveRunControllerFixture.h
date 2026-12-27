@@ -98,6 +98,8 @@ class PveRunNativeProbe : public PveRunNativeApi
 public:
     bool Allowed = true;
     bool NativeUnknown = false;
+    bool RejectBeforeCoreCreate = false;
+    std::uint32_t DefiniteRejections = 0;
     bool Observed = true;
     std::uint32_t Validations = 0;
     std::uint32_t Creations = 0;
@@ -284,6 +286,8 @@ public:
 
     std::optional<std::uint64_t> CreateGroup(PveRunProposal const&) override
     {
+        if (RejectBeforeCoreCreate)
+            return std::nullopt;
         ++Creations;
         if (OnCreate)
             OnCreate();
@@ -303,6 +307,16 @@ public:
         if (result)
             ObservedOperations.insert(operation.Id);
         return result;
+    }
+    PveGroupNativeResult ApplyGroupOperationDetailed(PveRunProposal const& proposal, PveGroupOperation const& operation,
+                                                     std::uint64_t group) override
+    {
+        if (RejectBeforeCoreCreate && operation.Kind == PveGroupOperationKind::CreateGroup && !group)
+        {
+            ++DefiniteRejections;
+            return {PveGroupNativeOutcome::NotApplied, 0};
+        }
+        return PveRunNativeApi::ApplyGroupOperationDetailed(proposal, operation, group);
     }
     bool ObserveGroupOperation(PveRunProposal const& proposal, PveGroupOperation const& operation,
                                std::uint64_t value) override

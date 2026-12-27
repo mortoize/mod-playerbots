@@ -250,3 +250,11 @@ actors then assemble the actual native party. Their temporary fixture claim hold
 RandomBotMgr relocation while they are selected for the old-boot scan; it grants no DB ownership or
 native acting permission. Every reused namespace is single-use: subsequent attempts encounter more
 than the original initial row and are rejected. This is separate from known-group GUID-reuse recovery.
+
+The group bridge distinguishes a definite pre-core rejection from an unknown native outcome. A
+missing leader test exercises the actual native precheck; a selected repository case requires the
+controller to release the corresponding intent without inventing a native ACK. The ordinary World
+formation/current-cleanup case separately checks the successful Detailed Applied path. A legacy
+provider returning no GUID, or an interruption after entering core mutation, remains Unknown.
+`NativeNeverDispatched` describes core mutation, including a provider call rejected before that boundary.
+These probes establish no automatic proposal collection, complete recovery or content readiness.

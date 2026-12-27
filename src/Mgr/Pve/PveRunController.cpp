@@ -629,11 +629,18 @@ void PveRunController::Process(std::shared_ptr<Entry> const& entry)
                 return;
             if (!permit->IsValid() || !entry->Lease.CanDispatch(run.Control, _now))
                 return Quarantine(*entry);
+            bool const previousMayExist = entry->Progress.NativeMayExist;
             entry->Progress.NativeMayExist = true;
-            auto result = _native.ApplyGroupOperation(entry->Proposal, entry->Operation, group);
-            if (!result || !*result || (group && *result != group))
+            auto result = _native.ApplyGroupOperationDetailed(entry->Proposal, entry->Operation, group);
+            if (result.Outcome == PveGroupNativeOutcome::NotApplied && !result.Group)
+            {
+                if (!group && !previousMayExist)
+                    entry->Progress.NativeMayExist = false;
                 return Quarantine(*entry);
-            group = *result;
+            }
+            if (result.Outcome != PveGroupNativeOutcome::Applied || !result.Group || (group && result.Group != group))
+                return Quarantine(*entry);
+            group = result.Group;
             entry->Progress.NativeGroup = group;
         }
         if (!_native.ObserveGroupOperation(entry->Proposal, entry->Operation, group))

@@ -434,6 +434,21 @@ bool PveNativeRunBridge::ObserveGroup(PveRunProposal const& proposal, std::uint6
     return leader;
 }
 
+PveGroupNativeResult PveNativeRunBridge::ApplyGroupOperationDetailed(PveRunProposal const& proposal,
+                                                                     PveGroupOperation const& operation,
+                                                                     std::uint64_t raw)
+{
+    if (operation.Kind == PveGroupOperationKind::CreateGroup)
+    {
+        auto* leader = ObjectAccessor::FindConnectedPlayer(ObjectGuid(proposal.LeaderGuid));
+        if (!leader || leader->GetGroup() || leader->GetGroupInvite() || !CharacterDatabase.GetConnectionInfo())
+            return {PveGroupNativeOutcome::NotApplied, 0};
+    }
+    // Once native code is entered, a missing GUID remains Unknown. Never infer
+    // absence of partial effects from an unsuccessful/ambiguous native return.
+    return PveRunNativeApi::ApplyGroupOperationDetailed(proposal, operation, raw);
+}
+
 std::optional<std::uint64_t> PveNativeRunBridge::ApplyGroupOperation(PveRunProposal const& proposal,
                                                                      PveGroupOperation const& operation,
                                                                      std::uint64_t raw)
