@@ -2659,6 +2659,33 @@
         "tests/PveRunRepositoryTest.cpp"
       ],
       "behavior": "Native regression cases showed cancellation retained all actor claims even before reservation or after a proven non-commit. Release only RAM-only or definitively non-committed admission without possible native effects. Keep committed/indeterminate/native uncertainty fenced; no durable release ACK or native cleanup is fabricated."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "4157a72864749fbb4da294b686f0c7c05f4f51de",
+      "paths": [
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunRecovery.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp"
+      ],
+      "symbols": [
+        "PveRunController::AcknowledgeReleased",
+        "PveRunController::Quarantine",
+        "PveRunRepository::ReadCandidates",
+        "PveRunRepository::ReadSnapshot",
+        "PveRunRepository::Release"
+      ],
+      "kind": "own terminal cleanup protocol; independent current-RAM ownership proof, no external module or addon dependency",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRunCleanupContext.h",
+        "src/Mgr/Pve/PveCurrentRunRecovery.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "tests/PveRunRepositoryTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "ReadRecoverable omits Released rows and the foreign-boot scanner deliberately skips the active boot. Obtain only exact quarantined controller RAM contexts, use a distinct cleanup authority, prove the known native group is already absent, release through the ordinary guarded repository and verify every original lease has advanced before retiring RAM claims. Preserve uncertain commit identity and distinguish observed release from own commit ACK; never recreate actor control or mutate a native group from database facts."
     }
   ],
   "external_modules_added": [],

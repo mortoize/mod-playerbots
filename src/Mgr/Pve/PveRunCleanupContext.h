@@ -1,0 +1,32 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#ifndef PLAYERBOTS_PVE_RUN_CLEANUP_CONTEXT_H
+#define PLAYERBOTS_PVE_RUN_CLEANUP_CONTEXT_H
+
+#include "PveRunRepository.h"
+
+namespace PlayerbotPve
+{
+// Published only by the owning quarantined controller. These immutable RAM facts
+// authorize cleanup of that exact claim, never native AI control or group adoption.
+// No native object pointer is retained. A DB snapshot cannot create this authority.
+struct PveRunCleanupContext
+{
+    PveControlFence Control;
+    std::uint64_t NativeGroup = 0;
+    std::vector<PveLeaseParticipant> Participants;
+    PveAuthorityWitness Authority;
+
+    bool IsCurrent() const
+    {
+        return Control.IsValid() && NativeGroup && !Participants.empty() && Participants.size() <= 25 && Authority &&
+               Authority->load(std::memory_order_acquire);
+    }
+};
+}  // namespace PlayerbotPve
+
+#endif

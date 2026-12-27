@@ -20,6 +20,7 @@
 
 namespace PlayerbotPve
 {
+struct PveRunCleanupContext;
 class PveRunMapStore;
 enum class PveGroupOperationKind : std::uint8_t
 {
@@ -238,6 +239,8 @@ public:
     std::optional<PveAdmissionProgress> Inspect(PveId const& run) const;
     // Both proofs must follow settled DB work and exact run/boot/lease/native-state reconciliation.
     bool AcknowledgeReleased(PveControlFence const& fence, bool durableClear, bool nativeClear);
+    std::vector<PveId> QuarantinedNativeRuns() const;
+    std::shared_ptr<PveRunCleanupContext const> CaptureCleanup(PveId const& run);
 
 private:
     struct Entry;

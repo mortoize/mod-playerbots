@@ -15,6 +15,7 @@
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
+#include "PveCurrentRunRecovery.h"
 #include "PveNativeBindings.h"
 #include "PveNativeRecovery.h"
 #include "PveNativeRunBridge.h"
@@ -33,6 +34,7 @@ struct Runtime
     std::unique_ptr<PveRunRecovery> Recovery;
     PveAuthoritySource RecoveryPolicy;
     std::unique_ptr<PveRunController> Controller;
+    std::unique_ptr<PveCurrentRunRecovery> CurrentRecovery;
     PveAuthoritySource Policy;
     PveId Boot;
     PveRunLimits Limits;
@@ -58,6 +60,24 @@ bool Available()
 
 bool Enabled() { return Available() && sPlayerbotAIConfig.AutonomousPveEnabled; }
 
+PveId RecoveryId()
+{
+    try
+    {
+        return GeneratePveId();
+    }
+    catch (std::exception const& error)
+    {
+        LOG_ERROR("playerbots", "Cannot create PvE recovery identity: {}", error.what());
+        return {};
+    }
+}
+
+PveRecoveryNativeProof RecoveryProof(PveStoredRun const& stored)
+{
+    return CapturePveNativeRecoveryProof(stored, State->RecoveryPolicy.Capture());
+}
+
 bool EnsureBase(std::uint64_t now)
 {
     if (!Available() || now < RetryAt)
@@ -78,21 +98,8 @@ bool EnsureBase(std::uint64_t now)
         }
     }
     if (!State->Recovery)
-        State->Recovery = std::make_unique<PveRunRecovery>(
-            State->Repository, realm.Id.Realm, State->Boot, [](PveStoredRun const& stored)
-            { return CapturePveNativeRecoveryProof(stored, State->RecoveryPolicy.Capture()); },
-            []
-            {
-                try
-                {
-                    return GeneratePveId();
-                }
-                catch (std::exception const& error)
-                {
-                    LOG_ERROR("playerbots", "Cannot create PvE recovery identity: {}", error.what());
-                    return PveId{};
-                }
-            });
+        State->Recovery =
+            std::make_unique<PveRunRecovery>(State->Repository, realm.Id.Realm, State->Boot, RecoveryProof, RecoveryId);
     return true;
 }
 
@@ -116,6 +123,7 @@ bool Ensure(std::uint64_t now)
     if (!State->Active && !State->Repository.Pending() && (!State->Controller || !State->Controller->Runs()))
     {
         State->Limits = limits;
+        State->CurrentRecovery.reset();
         State->Controller =
             std::make_unique<PveRunController>(State->Repository, State->Native, realm.Id.Realm, State->Boot, limits,
                                                SharedPveActorClaims(), GeneratePveId);
@@ -238,6 +246,7 @@ void UpdateAutonomousPveRuns()
         State->RecoveryPolicy.Revoke();
         State->Recovery->Stop();
         State->Recovery.reset();
+        State->CurrentRecovery.reset();
     }
     if (!Enabled() && State && State->Active)
     {
@@ -249,6 +258,17 @@ void UpdateAutonomousPveRuns()
         Ensure(now);
     if (State && State->Controller)
         State->Controller->Update(now);
+    if (Available() && State && State->Controller)
+    {
+        if (!State->CurrentRecovery)
+            State->CurrentRecovery = std::make_unique<PveCurrentRunRecovery>(
+                State->Repository, realm.Id.Realm, State->Boot, RecoveryProof, RecoveryId,
+                PveCurrentRecoveryHooks{[] { return State->Controller->QuarantinedNativeRuns(); },
+                                        [](PveId const& run) { return State->Controller->CaptureCleanup(run); },
+                                        [](PveControlFence const& fence)
+                                        { return State->Controller->AcknowledgeReleased(fence, true, true); }});
+        State->CurrentRecovery->Update(now);
+    }
 }
 
 void StopAutonomousPveRuns()
@@ -259,6 +279,8 @@ void StopAutonomousPveRuns()
         State->RecoveryPolicy.Revoke();
         if (State->Recovery)
             State->Recovery->Stop();
+        if (State->CurrentRecovery)
+            State->CurrentRecovery->Stop();
         State->Policy.Revoke();
         State->Active = false;
         if (State->Controller)

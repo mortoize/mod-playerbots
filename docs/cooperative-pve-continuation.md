@@ -12,12 +12,25 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
-Stopped admission no longer retains RAM actor claims when only the candidate read was pending, or when
-its unacknowledged reservation later finishes as a proven non-commit without possible native effects.
-Native regressions reproduce all three timing boundaries. Committed/indeterminate/native uncertainty
-remains quarantined. Current proofs pass549foundation,70selected repository sanitizer cases and17native
-RDF cases; exact current source manifests and red/green receipts are under
-`native_stopped_admission_cleanup`. This does not yet reconcile an owned committed current-boot run.
+Current-controller known absent-group cleanup now releases both durable leases and the original RAM
+actor claims. Immutable cleanup contexts require the exact quarantined controller owner and use a
+separate cleanup authority. A real native World party151..155 assembled with10durable ACKs/revision21;
+after controlled native Disband the module released its DB run and all five controller claims. The
+full role/manual stay checks also pass. Released DB rows are found through controller-owned hints,
+not ReadRecoverable, and RAM release requires every original lease generation to have advanced.
+Lost cleanup COMMIT ACK is observed through rereads without replay or invented owned ACKs.
+
+Current proofs:549foundation,74selected repository ASan/UBSan/LSan cases,17native RDF cases and1full
+native World integration. Exact receipts, source match scope and both retained failed fixture runs are
+under `native_current_owner_cleanup` in the validation ledger. Core DB archives and the native World
+are not instrumented by the selected11-unit sanitizer probe. All25profiles remain Declared/off.
+
+Next: committed admission stopped before any native dispatch; unknown reservation/create results;
+present-group checkpoint/adoption, mixed human control and cluster ownership. Production proposal
+collection, native complete routes/raids/support, wipe/return and acceptance remain unfinished.
+
+Stopped read-only/uncommitted admission cleanup remains verified at its recorded checkpoint
+`native_stopped_admission_cleanup`; the new current-owner tests retain those regressions.
 
 
 Known absent-group boot recovery now passes its actual separate-process regression. The previous

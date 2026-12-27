@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T08:27:22.099837+00:00",
+  "at": "2026-12-27T08:56:22.071852+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1689,
+  "cpp_files": 1692,
   "results": {
     "native": {
       "source_snapshot": "source-engine-foundation-20261226T205526981178",
@@ -4453,9 +4453,9 @@
     ]
   },
   "source_file_counts": {
-    "production_translation_units": 756,
+    "production_translation_units": 757,
     "test_translation_units": 41,
-    "headers": 892,
+    "headers": 894,
     "sql_files": 93
   },
   "cpp_files_includes_headers": true,
@@ -4478,7 +4478,8 @@
         "errors": 0,
         "time": "26.332s"
       },
-      "full_cpp_headers_sql_match_current": true
+      "full_cpp_headers_sql_match_current": false,
+      "matched_recorded_checkpoint_sources": true
     },
     "native_repository_sanitizers": {
       "receipt": "source-pve-repository-native-sanitized-20261227T081848877636/validation/receipt.json",
@@ -4492,9 +4493,10 @@
         "errors": 0,
         "time": "4.446s"
       },
-      "full_cpp_headers_sql_match_current": true,
+      "full_cpp_headers_sql_match_current": false,
       "module_address_undefined_and_leak_sanitizers": true,
-      "core_archives_instrumented": false
+      "core_archives_instrumented": false,
+      "matched_recorded_checkpoint_sources": true
     },
     "native_rdf": {
       "receipt": "source-native-encounter-debug-20261227T082445603276/validation/receipt.json",
@@ -4508,8 +4510,9 @@
         "errors": 0,
         "time": "10.494s"
       },
-      "full_cpp_headers_sql_match_current": true,
-      "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T082117795830/validation/receipt.json"
+      "full_cpp_headers_sql_match_current": false,
+      "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T082117795830/validation/receipt.json",
+      "matched_recorded_checkpoint_sources": true
     },
     "red_reproductions": [
       {
@@ -4535,5 +4538,127 @@
       "These cases release only proven non-owned admission resources. Current-boot committed/uncertain run reconciliation and native present-group/groupGUID0/cluster recovery remain unfinished.",
       "No content profile is promoted. The autonomous proposal producer/caller, functional capacity, complete dungeon/raid routes/mechanics/support/utilities and performance acceptance remain unfinished."
     ]
+  },
+  "native_current_owner_cleanup": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Current-controller hints include quarantined known native groups independently of the recoverable DB listing. Only exact RAM controller fences and cohort claims can publish immutable cleanup contexts.",
+      "Cleanup authority is separate from organizing authority. Require native known-group disappearance and exact stored participant identities before guarded asynchronous Release; preserve a single operation identity across uncertain commit ACKs.",
+      "For Released or missing run history, verify every original lease has advanced and no longer belongs to the old run before acknowledging terminal release to the controller. Read-only DB facts cannot recreate actor control.",
+      "Passive current-run cleanup is wired after controller updates and works with autonomous organizing disabled. Policy disable/shutdown/replacement revokes cleanup; callbacks keep weak scalar-only state.",
+      "The actual World fixture assembles a real party, stops its controller and supplies ordinary native Disband. Production cleanup must release its actual DB/RAM resources. A separate party supports subsequent role checks after the ordinary stable native role window."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T085226539338/validation/receipt.json",
+      "receipt_sha256": "de7aa9d985081aac94d7dccdb9c8138980e154ac475ffb4be6362e4e716a8bb8",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T085226539338/source-manifest.json",
+      "binary_sha256": "9889a0e7316cc90df6a07fb76e57c43b2d91ae139e3b5b1febe43b389e674c78",
+      "tests": {
+        "tests": 549,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.586s"
+      },
+      "full_cpp_headers_sql_match_current": true,
+      "all_production_cpp_headers_sql_match_current": true,
+      "different_test_sources": []
+    },
+    "native_repository_sanitizers": {
+      "receipt": "source-pve-repository-native-sanitized-20261227T084230182093/validation/receipt.json",
+      "receipt_sha256": "daaec99081cbdcbda9316fcff4efdb86b11b1609e3253e0fb07a041c09596855",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-pve-repository-native-sanitized-20261227T084230182093/source-manifest.json",
+      "binary_sha256": "58f6801a20886c591e3426874a838fa2035e5474de5f4e6f423fbbb8a077c9fd",
+      "tests": {
+        "tests": 74,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "4.812s"
+      },
+      "full_cpp_headers_sql_match_current": false,
+      "all_production_cpp_headers_sql_match_current": true,
+      "different_test_sources": [
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "module_address_undefined_and_leak_sanitizers": true,
+      "core_archives_instrumented": false,
+      "full_paired_build": false,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Mgr/Pve/PveRandomCoverage.cpp",
+        "src/Mgr/Pve/PveBindingBaseline.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveRunRecovery.cpp",
+        "src/Mgr/Pve/PveCurrentRunRecovery.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Db/PlayerbotsDatabase.cpp",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "selected_units_match_current": true
+    },
+    "native_rdf": {
+      "receipt": "source-native-encounter-debug-20261227T084741549898/validation/receipt.json",
+      "receipt_sha256": "ed3b12ab27644bab7e3888b8fd77cbb86a2566bb2f83f5a9644c8b51e86d471d",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T084741549898/source-manifest.json",
+      "binary_sha256": "9016907e4b45136319045ed48e59a7f072c4bb630d52bc00a1a5312eaf83a640",
+      "tests": {
+        "tests": 17,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "17.424s"
+      },
+      "full_cpp_headers_sql_match_current": false,
+      "all_production_cpp_headers_sql_match_current": true,
+      "different_test_sources": [
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ]
+    },
+    "native_world": {
+      "receipt": "native-full-world-integration-20261227T085342275771/receipt.json",
+      "receipt_sha256": "987090180eb61d780e54f258462d8cd17ccd0d55e44ad7535c1f0cc0ed23e316",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T085226539338/source-manifest.json",
+      "binary_sha256": "9889a0e7316cc90df6a07fb76e57c43b2d91ae139e3b5b1febe43b389e674c78",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "75.54s"
+      },
+      "full_cpp_headers_sql_match_current": true,
+      "all_production_cpp_headers_sql_match_current": true,
+      "different_test_sources": [],
+      "owned_services_stopped": true,
+      "native_properties": {
+        "native_controller_group_trace": "phase=8;revision=21;confirmed=10;actor=151,control=6->6,source=0,group=2256303413312618499,role=1;actor=152,control=6->6,source=0,group=2256303413312618499,role=2;actor=153,control=6->6,source=0,group=2256303413312618499,role=3;actor=154,control=6->6,source=0,group=2256303413312618499,role=3;actor=155,control=6->6,source=0,group=2256303413312618499,role=3",
+        "native_controller_current_cleanup": "1",
+        "native_controller_group_assembled": "1",
+        "native_recovery_known_group_absence": "1"
+      },
+      "scope": "Native in-process controlled integration; no client or listener. Known-group terminal cleanup only, no route/dungeon/raid acceptance or full-World sanitizer claim."
+    },
+    "retained_failed_runs": [
+      {
+        "receipt": "source-pve-repository-native-sanitized-20261227T083930955866/validation/receipt.json",
+        "cause": "Test-only duplicate operation/group identities across loop cases and invalid SQL fixture column member_guid; original core deliberately aborts invalid SQL. Corrected fixture IDs and bot_guid column; assertions retained."
+      },
+      {
+        "receipt": "native-full-world-integration-20261227T084716500981/receipt.json",
+        "cause": "Current native cleanup succeeded but later manual stay assertion failed: the replacement party initially exposed previous-party role strategies before native membership refresh. Require the existing stable native formation window before testing later manual strategy preservation; unchanged15s timeout."
+      }
+    ],
+    "remaining": [
+      "Committed current-boot reservation without native dispatch; unknown reservation commit; unknown native creation with groupGUID0.",
+      "Present native group safe checkpoint/adoption, mixed human control, cluster ownership and wipe/corpse/return.",
+      "Production proposal producer, functional composition/gear/resources,16dungeon routes,9raids/63adapters, all53support/13utility families and full gameplay/performance acceptance."
+    ],
+    "full_feature_complete": false,
+    "autonomous_organizer_enabled": false,
+    "new_modules": [],
+    "required_client_addons": []
   }
 }

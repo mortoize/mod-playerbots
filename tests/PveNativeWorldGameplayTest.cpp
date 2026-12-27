@@ -55,6 +55,7 @@
 #include "PlayerbotFactory.h"
 #include "PlayerbotMgr.h"
 #include "PlayerbotsDatabase.h"
+#include "PveCurrentRunRecovery.h"
 #include "PveNativeBindings.h"
 #include "PveNativeRecovery.h"
 #include "PveNativeRunBridge.h"
@@ -725,11 +726,62 @@ protected:
             controller.Update(MonotonicNow());
             Tick();
         }
-        // Fixture-only in-memory claim cleanup, matching the native RDF fixture. No durable
-        // release ACK is invented: uncertain database rows/history remain for reconciliation.
-        claims->Release(proposal.Reservation.Run.Control);
         ASSERT_EQ(repository.Pending(), 0u);
         ASSERT_TRUE(assembled) << trace.str();
+        if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_CURRENT_CLEANUP"))
+        {
+            ASSERT_EQ(controller.Runs(), 1u);
+            auto owner = controller.CaptureCleanup(run);
+            ASSERT_TRUE(owner && owner->IsCurrent());
+            PveStoredRun facts;
+            facts.Run.Control = owner->Control;
+            facts.Run.GroupGuid = owner->NativeGroup;
+            for (auto const& participant : owner->Participants)
+            {
+                PveStoredMember member;
+                member.Member = participant;
+                facts.Members.push_back(member);
+            }
+            PveAuthoritySource recoveryPolicy;
+            EXPECT_EQ(CapturePveNativeRecoveryProof(facts, recoveryPolicy.Capture()).State,
+                      PveRecoveryNativeState::Present);
+            auto* group = sGroupMgr->GetGroupByGUID(_group.GetCounter());
+            ASSERT_TRUE(group);
+            group->Disband();  // Controlled native disappearance; the recovery code never disbands a group.
+            _group.Clear();
+            PveCurrentRunRecovery recovery(
+                repository, 42, boot, [&](PveStoredRun const& stored)
+                { return CapturePveNativeRecoveryProof(stored, recoveryPolicy.Capture()); }, GeneratePveId,
+                PveCurrentRecoveryHooks{[&] { return controller.QuarantinedNativeRuns(); }, [&](PveId const& id)
+                                        { return controller.CaptureCleanup(id); }, [&](PveControlFence const& fence)
+                                        { return controller.AcknowledgeReleased(fence, true, true); }});
+            ASSERT_TRUE(WaitUntil(
+                [&]
+                {
+                    controller.Update(MonotonicNow());
+                    recovery.Update(MonotonicNow());
+                    return recovery.Statistics().ClaimsReleased == 1;
+                },
+                std::chrono::seconds(10)));
+            auto statistics = recovery.Statistics();
+            EXPECT_EQ(statistics.Released, 1u);
+            EXPECT_EQ(statistics.ObservedReleased, 0u);
+            EXPECT_EQ(statistics.UnknownCommits, 0u);
+            EXPECT_EQ(controller.Runs(), 0u);
+            EXPECT_FALSE(owner->IsCurrent());
+            for (auto guid : _characters)
+            {
+                EXPECT_FALSE(controller.Holds(guid.GetRawValue()));
+                EXPECT_TRUE(claims->BeginAutomatic(guid.GetRawValue()));
+            }
+            ASSERT_EQ(repository.Pending(), 0u);
+            RecordProperty("native_controller_current_cleanup", 1);
+        }
+        else
+        {
+            // Fixture-only claim cleanup. Durable history remains for the old-boot recovery case.
+            claims->Release(proposal.Reservation.Run.Control);
+        }
         RecordProperty("native_controller_group_assembled", 1);
         if (recoveredGroup)
         {
@@ -1190,8 +1242,10 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
             ConfigureLevel80Bot(ObjectAccessor::FindConnectedPlayer(_characters[index]), specs[index]));
     if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP"))
         ASSERT_NO_FATAL_FAILURE(CheckNativeControllerGroup());
-    else
+    if (!std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP") ||
+        std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_CURRENT_CLEANUP"))
     {
+        // The current-cleanup case creates a separate fixture party for the remaining role checks.
         auto group = std::make_unique<Group>();
         ASSERT_TRUE(group->Create(ObjectAccessor::FindConnectedPlayer(_characters.front())));
         _group = group->GetGUID();
@@ -1199,13 +1253,15 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
     }
     auto* nativeGroup = sGroupMgr->GetGroupByGUID(_group.GetCounter());
     ASSERT_TRUE(nativeGroup);
-    if (!std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP"))
+    if (!std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP") ||
+        std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_CURRENT_CLEANUP"))
         for (std::size_t index = 1; index < _characters.size(); ++index)
             ASSERT_TRUE(
                 nativeGroup->AddMember(ObjectAccessor::FindConnectedPlayer(_characters[index]), index == 1 ? 4 : 8));
     ASSERT_EQ(nativeGroup->GetMembersCount(), 5u);
     // No supplied strategy reset/master after group creation: the normal native Player.Update/AI path
     // must restore the healer role from the solo random-bot DPS mode on its own.
+    std::optional<std::chrono::steady_clock::time_point> rolesSettledAt;
     ASSERT_TRUE(WaitUntil(
         [&]
         {
@@ -1218,9 +1274,18 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
                     ai->ContainsStrategy(STRATEGY_TYPE_HEAL, BOT_STATE_COMBAT) != (index == 1) ||
                     (index >= 2 && !ai->ContainsStrategy(STRATEGY_TYPE_DPS, BOT_STATE_COMBAT)) ||
                     ai->HasStrategy("avoid aoe", BOT_STATE_COMBAT) != sPlayerbotAIConfig.AutoAvoidAoe)
+                {
+                    rolesSettledAt.reset();
                     return false;
+                }
             }
-            return true;
+            // A replacement party may initially expose the previous party's correct roles before
+            // ordinary AI observes its new membership. Require the same stable native window as
+            // controller formation before testing preservation of a later manual strategy choice.
+            if (!rolesSettledAt)
+                rolesSettledAt = std::chrono::steady_clock::now();
+            return std::chrono::steady_clock::now() - *rolesSettledAt >=
+                   std::chrono::milliseconds(PlayerbotPve::PveReadinessStore::SampleInterval);
         },
         std::chrono::seconds(15)));
     RecordProperty("native_bot_only_group_role_transition", 1);

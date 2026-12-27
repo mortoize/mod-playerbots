@@ -195,3 +195,15 @@ expiry. The new native process must emit explicit old-binding recovery and actua
 properties; a binary without that requested case fails verification. This namespace reuse request is
 single-use, since a further newly created run changes the preserved history. Availability of this option
 does not establish that the probe has passed: inspect its native result and receipt.
+
+
+`--controller-group --controller-current-cleanup` exercises the current controller's terminal cleanup
+in a fresh private four-table namespace. The native controller first assembles the actual bot party.
+The fixture then stops that controller and disbands the native group through the original core API.
+`PveCurrentRunRecovery` must use its RAM cleanup context, actual native absence proof, asynchronous
+repository release and complete advanced lease generations to retire the exact controller claims.
+The test requires its own durable release ACK, zero retained controller runs and all five actors
+available to ordinary AI again. It supplies neither a release ACK nor a direct RAM claim release.
+A separate fixture party supports the subsequent existing role checks; that party is not another
+autonomous proposal. This option is incompatible with old-boot namespace reuse and combat options.
+It proves terminal resource cleanup, not autonomous travel, routes or dungeon/raid completion.

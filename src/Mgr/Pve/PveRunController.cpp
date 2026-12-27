@@ -10,6 +10,7 @@
 #include <set>
 
 #include "DBCEnums.h"
+#include "PveRunCleanupContext.h"
 #include "PveRunMapStore.h"
 
 namespace PlayerbotPve
@@ -156,6 +157,7 @@ struct PveRunController::Entry
     PveRunProposal Proposal;
     PveAdmissionProgress Progress;
     PveAuthoritySource Authority;
+    PveAuthoritySource CleanupAuthority;
     PveLeaseWindow Lease;
     std::optional<PveWriteResult> WriteResult;
     std::optional<std::vector<PveLeaseCandidate>> Candidates;
@@ -365,6 +367,7 @@ bool PveRunController::Submit(PveRunProposal proposal, std::size_t eligiblePool,
 void PveRunController::Quarantine(Entry& entry)
 {
     entry.Authority.Revoke();
+    entry.CleanupAuthority.Revoke();
     _mapStore->Remove(entry.Progress.Run.Control);
     entry.Lease.Quarantine();
     entry.Progress.Phase = PveAdmissionPhase::Quarantined;
@@ -376,6 +379,7 @@ void PveRunController::Drop(PveId const& run)
     if (found == _runs.end())
         return;
     found->second->Authority.Revoke();
+    found->second->CleanupAuthority.Revoke();
     _mapStore->Remove(found->second->Progress.Run.Control);
     _claims->Release(found->second->Progress.Run.Control);
     for (auto const& member : found->second->Proposal.Reservation.Participants)
@@ -996,6 +1000,37 @@ void PveRunController::Stop()
 }
 
 bool PveRunController::Holds(std::uint64_t actor) const { return _actors.contains(actor); }
+
+std::vector<PveId> PveRunController::QuarantinedNativeRuns() const
+{
+    std::vector<PveId> result;
+    for (auto const& [id, entry] : _runs)
+        if (entry->Progress.Phase == PveAdmissionPhase::Quarantined && entry->Progress.DatabaseMayOwn &&
+            entry->Progress.NativeGroup)
+            result.push_back(id);
+    return result;
+}
+
+std::shared_ptr<PveRunCleanupContext const> PveRunController::CaptureCleanup(PveId const& run)
+{
+    auto found = _runs.find(run);
+    if (found == _runs.end())
+        return {};
+    auto& entry = *found->second;
+    auto const& control = entry.Progress.Run.Control;
+    if (entry.Progress.Phase != PveAdmissionPhase::Quarantined || !entry.Progress.DatabaseMayOwn ||
+        !entry.Progress.NativeGroup || !control.IsValid())
+        return {};
+    for (auto const& member : entry.Proposal.Reservation.Participants)
+        if (!member.Generation || !_claims->Owns(control, member.Guid))
+            return {};
+    auto context = std::make_shared<PveRunCleanupContext>();
+    context->Control = control;
+    context->NativeGroup = entry.Progress.NativeGroup;
+    context->Participants = entry.Proposal.Reservation.Participants;
+    context->Authority = entry.CleanupAuthority.Capture();
+    return context;
+}
 
 std::optional<PveAdmissionProgress> PveRunController::Inspect(PveId const& run) const
 {
