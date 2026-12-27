@@ -3473,6 +3473,31 @@
       "kind": "Original native spell ranks, real conjured item creation and passive create-item evidence",
       "license": "GPL-2.0-or-later",
       "behavior": "Independent typed owned-run utility uses original active spell/rank metadata, native item usability and ordinary PlayerbotAI spell execution. Observe original DoCreateItem PlayerScript callback only; no fabricated items, mana, cost or completion. Existing direct GiveItemAction inventory moves are not reused."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Handlers/TradeHandler.cpp",
+        "src/server/game/Handlers/ItemHandler.cpp",
+        "src/server/game/Server/Protocol/Opcodes.cpp",
+        "src/server/game/Server/Packets/ItemPackets.h",
+        "src/server/game/Entities/Player/TradeData.h",
+        "src/server/game/Entities/Player/PlayerStorage.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/SpellDefines.h"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveWaterTrade.cpp",
+        "src/Mgr/Pve/PveWaterPreparation.cpp",
+        "src/Mgr/Pve/PveRestDelay.cpp",
+        "src/Bot/Engine/PlayerbotAIBase.cpp",
+        "tests/PveActionDelayTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "kind": "Original native world-thread trade handshake and split-item own-water reserve",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Use original PROCESS_THREADUNSAFE opcode ownership, actual initiate/window/offer version checks and native inventory split/trade handlers. Existing module PlayerbotWorldThreadProcessor queues immutable requests with own exact source checks. No direct GiveItemAction inventory movement or fabricated trade completion. Passive original completion packets plus original created item GUID prove native physical delivery."
     }
   ],
   "external_modules_added": [],

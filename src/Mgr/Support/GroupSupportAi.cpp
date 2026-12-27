@@ -50,6 +50,7 @@ void GroupSupportStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("pve entry muster", {NextAction("pve entry muster", 4.0f)}));
     triggers.push_back(new TriggerNode("pve route approach", {NextAction("pve route approach", 4.0f)}));
     triggers.push_back(new TriggerNode("pve prepare water", {NextAction("pve prepare water", 25.0f)}));
+    triggers.push_back(new TriggerNode("pve supply water", {NextAction("pve supply water", 24.0f)}));
 }
 
 bool AssignedSupportCastAction::isUseful()

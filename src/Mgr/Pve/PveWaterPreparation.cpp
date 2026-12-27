@@ -6,6 +6,8 @@
 
 #include "PveWaterPreparation.h"
 
+#include <map>
+
 #include "Bag.h"
 #include "Group.h"
 #include "InstanceScript.h"
@@ -111,13 +113,66 @@ bool QuietOwnedCohort(PlayerbotAI& ai)
 }
 }  // namespace
 
-bool HasPveUsableDrink(Player& player, std::uint32_t minimumRequiredLevel)
+bool IsPveQuietProvisioningCohort(PlayerbotAI& ai) { return QuietOwnedCohort(ai); }
+
+std::optional<PveConjuredWaterStack> ObservePveConjuredWaterStack(Player& mage, Player& receiver)
+{
+    if (mage.getClass() != CLASS_MAGE || &mage == &receiver || !receiver.GetMaxPower(POWER_MANA) ||
+        mage.FindMap() != receiver.FindMap() || !mage.InSamePhase(&receiver))
+        return std::nullopt;
+    std::map<std::uint32_t, std::uint32_t> known;
+    auto const* first = sSpellMgr->GetSpellInfo(5504);
+    std::size_t visited = 0;
+    for (auto const* spell = first ? first->GetFirstRankSpell() : nullptr; spell; spell = spell->GetNextRankSpell())
+    {
+        if (++visited > 16)
+            return std::nullopt;
+        if (mage.HasActiveSpell(spell->Id))
+            if (auto item = WaterItem(mage, *spell))
+                known.emplace(item, spell->GetRank());
+    }
+    std::optional<PveConjuredWaterStack> selected;
+    std::uint32_t selectedRank = 0;
+    auto consider = [&](Item* item)
+    {
+        if (!item || !item->GetCount() || item->GetOwnerGUID() != mage.GetGUID() || item->IsInTrade() ||
+            !item->CanBeTraded(false, true) || !known.contains(item->GetEntry()) ||
+            (item->GetCount() <= 1 &&
+             !HasPveUsableDrink(mage, item->GetTemplate()->RequiredLevel, item->GetGUID().GetRawValue())) ||
+            !DrinkTemplate(receiver, item->GetTemplate()) ||
+            HasPveUsableDrink(receiver, item->GetTemplate()->RequiredLevel))
+            return;
+        ItemPosCountVec destinations;
+        if (receiver.CanStoreItem(NULL_BAG, NULL_SLOT, destinations, item, false) != EQUIP_ERR_OK)
+            return;
+        auto rank = known.at(item->GetEntry());
+        if (!selected || rank > selectedRank)
+        {
+            selectedRank = rank;
+            selected = PveConjuredWaterStack{item->GetGUID().GetRawValue(), item->GetEntry(), item->GetCount(),
+                                             item->GetTemplate()->RequiredLevel};
+        }
+    };
+    for (std::uint8_t slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
+        consider(mage.GetItemByPos(INVENTORY_SLOT_BAG_0, slot));
+    for (std::uint8_t slot = INVENTORY_SLOT_BAG_START; slot < INVENTORY_SLOT_BAG_END; ++slot)
+        if (auto* bag = mage.GetBagByPos(slot))
+        {
+            if (bag->GetBagSize() > 36)
+                return std::nullopt;
+            for (std::uint32_t index = 0; index < bag->GetBagSize(); ++index)
+                consider(bag->GetItemByPos(static_cast<std::uint8_t>(index)));
+        }
+    return selected;
+}
+
+bool HasPveUsableDrink(Player& player, std::uint32_t minimumRequiredLevel, std::uint64_t excludedGuid)
 {
     auto usable = [&](Item* item)
     {
-        return item && item->GetCount() && item->GetTemplate()->RequiredLevel >= minimumRequiredLevel &&
-               !item->IsInTrade() && player.CanUseItem(item) == EQUIP_ERR_OK &&
-               DrinkTemplate(player, item->GetTemplate());
+        return item && item->GetGUID().GetRawValue() != excludedGuid && item->GetCount() &&
+               item->GetTemplate()->RequiredLevel >= minimumRequiredLevel && !item->IsInTrade() &&
+               player.CanUseItem(item) == EQUIP_ERR_OK && DrinkTemplate(player, item->GetTemplate());
     };
     for (std::uint8_t slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
         if (usable(player.GetItemByPos(INVENTORY_SLOT_BAG_0, slot)))

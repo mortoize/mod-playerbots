@@ -11,6 +11,7 @@
 #include "NamedObjectContext.h"
 #include "PveEntranceMusterAction.h"
 #include "PveWaterPreparation.h"
+#include "PveWaterTrade.h"
 #include "Strategy.h"
 #include "Trigger.h"
 
@@ -59,6 +60,7 @@ public:
         creators["pve entry muster"] = &Muster;
         creators["pve route approach"] = &Approach;
         creators["pve prepare water"] = &Water;
+        creators["pve supply water"] = &SupplyWater;
     }
 
 private:
@@ -67,6 +69,7 @@ private:
     static Action* Muster(PlayerbotAI* ai) { return new PveEntranceMusterAction(ai); }
     static Action* Approach(PlayerbotAI* ai) { return new PveRouteApproachAction(ai); }
     static Action* Water(PlayerbotAI* ai) { return new PveWaterPreparationAction(ai); }
+    static Action* SupplyWater(PlayerbotAI* ai) { return new PveWaterTradeAction(ai); }
 };
 
 class GroupSupportTriggerContext : public NamedObjectContext<Trigger>
@@ -78,6 +81,7 @@ public:
         creators["pve entry muster"] = &Muster;
         creators["pve route approach"] = &Approach;
         creators["pve prepare water"] = &Water;
+        creators["pve supply water"] = &SupplyWater;
     }
 
 private:
@@ -85,6 +89,7 @@ private:
     static Trigger* Muster(PlayerbotAI* ai) { return new PveEntranceMusterTrigger(ai); }
     static Trigger* Approach(PlayerbotAI* ai) { return new PveRouteApproachTrigger(ai); }
     static Trigger* Water(PlayerbotAI* ai) { return new PveWaterPreparationTrigger(ai); }
+    static Trigger* SupplyWater(PlayerbotAI* ai) { return new PveWaterTradeTrigger(ai); }
 };
 
 class GroupSupportStrategyContext : public NamedObjectContext<Strategy>

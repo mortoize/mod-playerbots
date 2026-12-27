@@ -242,6 +242,15 @@ bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destina
     init.SetWalk(false);
     if (!board->Started.Consume(task->Source.TaskId))
         return false;
+    if (player->IsAlive() && player->getStandState() == UNIT_STAND_STATE_SIT)
+    {
+        player->SetStandState(UNIT_STAND_STATE_STAND);
+        if (!Current(*player, task->Source))
+        {
+            task->Status = PveGroundMovementStatus::Cancelled;
+            return false;
+        }
+    }
     auto duration = init.Launch();
     if (duration <= 0 || player->movespline->Finalized())
     {

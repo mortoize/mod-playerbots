@@ -495,6 +495,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             if args.controller_rdf_route_approach:
                 assert any(test.get('native_controller_rdf_route_approach') == '1' and
                            test.get('native_route_approach_moved_actors') == '5' and
+                           float(test.get('native_route_approach_max_advance_while_waiting', 'inf')) <= 13 and
                            test.get('native_route_approach_native_spline_actors') == '5' and
                            test.get('native_route_approach_supplied_movement') == '0' and
                            test.get('native_route_approach_supplied_post_arrival_placement') == '0' and
@@ -503,6 +504,13 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            test.get('native_route_approach_new_pulls') == '0' and
                            test.get('native_route_approach_pull_ready') == '0' and
                            test.get('native_automatic_water_created_mages') == '3' and
+                           test.get('native_automatic_water_trade_receivers') == '1' and
+                           test.get('native_owned_rest_wake_observed') == '1' and
+                           int(test.get('native_recovery_controlled_damage_episodes', '0')) > 0 and
+                           test.get('native_recovery_supplied_heals') == '0' and
+                           test.get('native_recovery_supplied_mana_changes') == '0' and
+                           test.get('native_water_trade_supplied_handshake') == '0' and
+                           test.get('native_water_trade_supplied_inventory_transfer') == '0' and
                            test.get('native_water_preparation_supplied_items') == '0' and
                            test.get('native_water_preparation_supplied_mana') == '0' and
                            test.get('native_water_preparation_supplied_casts') == '0' and

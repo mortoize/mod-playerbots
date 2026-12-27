@@ -97,6 +97,7 @@
 #include "Strategy.h"
 #include "SupportExecutionPolicy.h"
 #include "Timer.h"
+#include "TradeData.h"
 #include "World.h"
 #include "WorldSession.h"
 
@@ -269,6 +270,7 @@ struct NativeWaterCreation
 {
     std::uint64_t Actor = 0;
     std::uint64_t SessionEpoch = 0;
+    std::uint64_t ItemGuid = 0;
     std::uint32_t Item = 0;
     std::uint32_t Count = 0;
     std::uint32_t Map = 0;
@@ -279,6 +281,7 @@ struct NativeWaterCreations
 {
     std::mutex Mutex;
     std::vector<NativeWaterCreation> Items;
+    std::set<std::pair<std::uint64_t, std::uint64_t>> NativeTradeCompletions;
     bool Overflow = false;
 };
 
@@ -304,7 +307,36 @@ public:
             return;
         }
         _state->Items.push_back({player->GetGUID().GetRawValue(), player->GetSession()->GetSessionEpoch(),
-                                 item->GetEntry(), count, player->GetMapId(), player->GetInstanceId()});
+                                 item->GetGUID().GetRawValue(), item->GetEntry(), count, player->GetMapId(),
+                                 player->GetInstanceId()});
+    }
+
+private:
+    std::shared_ptr<NativeWaterCreations> _state;
+};
+
+// Observe original native completion packets on both headless sessions; never emulate accepts.
+class NativeWaterTradeProbe : public ServerScript
+{
+public:
+    explicit NativeWaterTradeProbe(std::shared_ptr<NativeWaterCreations> state)
+        : ServerScript("pve_native_water_trade_probe", {SERVERHOOK_ON_PACKET_SENT}), _state(std::move(state))
+    {
+    }
+    void OnPacketSent(WorldSession* session, WorldPacket const& packet) override
+    {
+        if (!session || session->GetSessionOrigin() != SessionOrigin::Headless || !session->GetPlayer() ||
+            packet.GetOpcode() != SMSG_TRADE_STATUS || packet.size() < sizeof(std::uint32_t) ||
+            packet.read<std::uint32_t>(0) != TRADE_STATUS_TRADE_COMPLETE)
+            return;
+        std::lock_guard lock(_state->Mutex);
+        if (_state->NativeTradeCompletions.size() >= 256)
+        {
+            _state->Overflow = true;
+            return;
+        }
+        _state->NativeTradeCompletions.emplace(session->GetPlayer()->GetGUID().GetRawValue(),
+                                               session->GetSessionEpoch());
     }
 
 private:
@@ -403,6 +435,7 @@ protected:
         new NativeCorpseWorldportDelayProbe(_corpseWorldportDelay);
         _waterCreations = std::make_shared<NativeWaterCreations>();
         new NativeWaterCreationProbe(_waterCreations);
+        new NativeWaterTradeProbe(_waterCreations);
         MySQL::Library_Init();
         _mysql = true;
         DatabaseLoader loader("server.worldserver", DatabaseLoader::DATABASE_MASK_ALL, "mod-playerbots");
@@ -1224,17 +1257,20 @@ protected:
         using namespace PlayerbotPve;
         ASSERT_TRUE(_waterCreations);
         std::set<std::uint64_t> supplied;
+        std::set<std::uint64_t> nativeReceivers;
         auto complete = WaitUntil(
             [&]
             {
                 if (!updateOwner())
                     return false;
                 std::vector<NativeWaterCreation> observed;
+                std::set<std::pair<std::uint64_t, std::uint64_t>> nativeCompletions;
                 {
                     std::lock_guard lock(_waterCreations->Mutex);
                     if (_waterCreations->Overflow)
                         return false;
                     observed = _waterCreations->Items;
+                    nativeCompletions = _waterCreations->NativeTradeCompletions;
                 }
                 for (auto guid : _characters)
                 {
@@ -1243,6 +1279,16 @@ protected:
                         !player->GetGroup() || player->GetGroup()->GetGUID() != _group ||
                         !IsPveActorClaimed(guid.GetRawValue()))
                         return false;
+                    if (player->getClass() == CLASS_PRIEST)
+                        for (auto const& created : observed)
+                            if (created.Map == 574 && created.Instance == player->GetInstanceId() &&
+                                nativeCompletions.contains({created.Actor, created.SessionEpoch}) &&
+                                nativeCompletions.contains(
+                                    {guid.GetRawValue(), player->GetSession()->GetSessionEpoch()}))
+                                if (auto* item = player->GetItemByGuid(ObjectGuid(created.ItemGuid));
+                                    item && item->GetEntry() == created.Item && item->GetCount() &&
+                                    item->GetOwnerGUID() == player->GetGUID() && HasPveUsableDrink(*player))
+                                    nativeReceivers.insert(guid.GetRawValue());
                     if (player->getClass() != CLASS_MAGE)
                         continue;
                     auto const* first = sSpellMgr->GetSpellInfo(5504);
@@ -1270,15 +1316,82 @@ protected:
                                     }))
                         supplied.insert(guid.GetRawValue());
                 }
-                return supplied.size() == 3;
+                return supplied.size() == 3 && nativeReceivers.size() == 1;
             },
             std::chrono::seconds(30));
         RecordProperty("native_automatic_water_created_mages", static_cast<int>(supplied.size()));
+        RecordProperty("native_automatic_water_trade_receivers", static_cast<int>(nativeReceivers.size()));
+        RecordProperty("native_water_trade_supplied_handshake", 0);
+        RecordProperty("native_water_trade_supplied_inventory_transfer", 0);
         RecordProperty("native_water_preparation_supplied_items", 0);
         RecordProperty("native_water_preparation_supplied_mana", 0);
         RecordProperty("native_water_preparation_supplied_casts", 0);
         ASSERT_TRUE(complete) << DescribeNativeParty();
         ASSERT_EQ(supplied.size(), 3u);
+        ASSERT_EQ(nativeReceivers.size(), 1u);
+        auto nativeTrace = []()
+        {
+            std::ifstream log("/pve-runtime/logs/Playerbots.log");
+            return std::string((std::istreambuf_iterator<char>(log)), std::istreambuf_iterator<char>());
+        };
+        auto beforeRest = nativeTrace().size();
+        auto restReceipt = "PvE owned rest completed actor=" + std::to_string(*nativeReceivers.begin()) + " resources=";
+        auto* healer = ObjectAccessor::FindConnectedPlayer(ObjectGuid(*nativeReceivers.begin()));
+        auto* tank = ObjectAccessor::FindConnectedPlayer(_characters.front());
+        ASSERT_TRUE(healer && tank && healer->GetMaxPower(POWER_MANA) && tank->GetMaxHealth() > 2);
+        unsigned damageEpisodes = 0;
+        // Controlled environment input only. Healing, mana expenditure and item use remain native AI decisions.
+        while (damageEpisodes < 8)
+        {
+            healer = ObjectAccessor::FindConnectedPlayer(ObjectGuid(*nativeReceivers.begin()));
+            tank = ObjectAccessor::FindConnectedPlayer(_characters.front());
+            ASSERT_TRUE(healer && tank && healer->GetMaxPower(POWER_MANA));
+            if (damageEpisodes &&
+                std::uint64_t(healer->GetPower(POWER_MANA)) * 100 < std::uint64_t(healer->GetMaxPower(POWER_MANA)) * 65)
+                break;
+            ASSERT_TRUE(updateOwner());
+            ASSERT_TRUE(tank->IsAlive() && healer->IsAlive() && !tank->IsInCombat() && !healer->IsInCombat());
+            auto damage = std::min(tank->GetHealth() - 1, tank->GetMaxHealth() / 2);
+            ASSERT_GT(damage, 0u);
+            tank->EnvironmentalDamage(DAMAGE_FALL, damage);
+            ++damageEpisodes;
+            ASSERT_TRUE(WaitUntil(
+                [&]
+                {
+                    if (!updateOwner())
+                        return false;
+                    auto* currentTank = ObjectAccessor::FindConnectedPlayer(_characters.front());
+                    auto* currentHealer = ObjectAccessor::FindConnectedPlayer(ObjectGuid(*nativeReceivers.begin()));
+                    return currentTank && currentHealer && currentTank->IsAlive() && currentHealer->IsAlive() &&
+                           currentTank->GetHealth() == currentTank->GetMaxHealth();
+                },
+                std::chrono::seconds(45)))
+                << "The real healer AI must restore actual controlled party damage";
+        }
+        healer = ObjectAccessor::FindConnectedPlayer(ObjectGuid(*nativeReceivers.begin()));
+        ASSERT_TRUE(healer);
+        RecordProperty("native_recovery_controlled_damage_episodes", damageEpisodes);
+        RecordProperty("native_recovery_supplied_heals", 0);
+        RecordProperty("native_recovery_supplied_mana_changes", 0);
+        ASSERT_GT(damageEpisodes, 0u);
+        ASSERT_LT(std::uint64_t(healer->GetPower(POWER_MANA)) * 100,
+                  std::uint64_t(healer->GetMaxPower(POWER_MANA)) * 65);
+        // Only a completion AFTER this new real mana deficit satisfies this recovery episode.
+        beforeRest = nativeTrace().size();
+        ASSERT_TRUE(WaitUntil(
+            [&]
+            {
+                if (!updateOwner())
+                    return false;
+                auto* currentHealer = ObjectAccessor::FindConnectedPlayer(ObjectGuid(*nativeReceivers.begin()));
+                if (!currentHealer || !currentHealer->IsAlive() || currentHealer->IsInCombat())
+                    return false;
+                auto trace = nativeTrace();
+                return trace.size() >= beforeRest && trace.find(restReceipt, beforeRest) != std::string::npos;
+            },
+            std::chrono::seconds(30)))
+            << "The actual priest must finish its own native rest before continuing, without a supplied delay reset";
+        RecordProperty("native_owned_rest_wake_observed", 1);
     }
 
     void CheckNativeRouteApproach(std::function<bool()> const& updateOwner)
@@ -1287,6 +1400,7 @@ protected:
         ASSERT_TRUE(sPlayerbotAIConfig.AutonomousPveEnabled);
         std::set<std::uint64_t> moved;
         std::set<std::uint64_t> nativeSplines;
+        float maximumAdvanceWhileWaiting = 0;
         auto started = std::chrono::steady_clock::now();
         auto deadline = started + std::chrono::seconds(60);
         std::uint32_t originalInstance = 0;
@@ -1306,6 +1420,7 @@ protected:
                 auto const& position = frame->Entrance->Position;
                 entry = {position[0], position[1], position[2]};
             }
+            float leadingDistance = 0;
             for (auto guid : _characters)
             {
                 auto* player = ObjectAccessor::FindConnectedPlayer(guid);
@@ -1314,10 +1429,18 @@ protected:
                 ASSERT_EQ(player->GetInstanceId(), originalInstance);
                 ASSERT_EQ(player->GetGroup()->GetGUID(), _group);
                 ASSERT_TRUE(IsPveActorClaimed(guid.GetRawValue()));
-                if (player->GetExactDist(entry[0], entry[1], entry[2]) > 4.5f)
+                auto distance = player->GetExactDist(entry[0], entry[1], entry[2]);
+                leadingDistance = std::max(leadingDistance, distance);
+                if (distance > 4.5f)
                     moved.insert(guid.GetRawValue());
                 if (player->movespline && !player->movespline->Finalized())
                     nativeSplines.insert(guid.GetRawValue());
+            }
+            if (moved.size() != 5)
+            {
+                maximumAdvanceWhileWaiting = std::max(maximumAdvanceWhileWaiting, leadingDistance);
+                ASSERT_LE(leadingDistance, 13.0f)
+                    << "The initial native6-unit cohort step must survive pending-task expiry and rest waits";
             }
         } while ((moved.size() != 5 || nativeSplines.size() != 5) && std::chrono::steady_clock::now() < deadline);
         std::ostringstream diagnostics;
@@ -1365,6 +1488,7 @@ protected:
                             << ",entry_clearance=" << int(ObservePveMusterClearance(*player, entry));
         RecordProperty("native_route_approach_diagnostics", diagnostics.str());
         RecordProperty("native_route_approach_moved_actors", static_cast<int>(moved.size()));
+        RecordProperty("native_route_approach_max_advance_while_waiting", std::to_string(maximumAdvanceWhileWaiting));
         RecordProperty("native_route_approach_native_spline_actors", static_cast<int>(nativeSplines.size()));
         RecordProperty("native_route_approach_original_instance", originalInstance);
         RecordProperty("native_route_approach_supplied_movement", 0);

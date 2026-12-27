@@ -8,6 +8,7 @@
 #define PLAYERBOTS_PVE_WATER_PREPARATION_H
 
 #include <cstdint>
+#include <optional>
 
 #include "Action.h"
 #include "Trigger.h"
@@ -18,8 +19,21 @@ class Unit;
 
 namespace PlayerbotPve
 {
+struct PveConjuredWaterStack
+{
+    std::uint64_t Guid = 0;
+    std::uint32_t Entry = 0;
+    std::uint32_t Count = 0;
+    std::uint32_t RequiredLevel = 0;
+    bool operator==(PveConjuredWaterStack const&) const = default;
+};
+
+// Value observations only; no trade, inventory write or spell permission.
+bool IsPveQuietProvisioningCohort(PlayerbotAI& ai);
+std::optional<PveConjuredWaterStack> ObservePveConjuredWaterStack(Player& mage, Player& receiver);
+
 // Real inventory/native spell observations only; never grants an item or restores a resource.
-bool HasPveUsableDrink(Player& player, std::uint32_t minimumRequiredLevel = 0);
+bool HasPveUsableDrink(Player& player, std::uint32_t minimumRequiredLevel = 0, std::uint64_t excludedGuid = 0);
 std::uint32_t FindPveWaterPreparationSpell(PlayerbotAI& ai);
 bool IsPveWaterPreparationSpellAllowed(PlayerbotAI& ai, std::uint32_t spell, Unit* target);
 bool ExecutePveWaterPreparation(PlayerbotAI& ai);

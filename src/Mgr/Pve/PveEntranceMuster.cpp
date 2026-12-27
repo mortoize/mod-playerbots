@@ -95,11 +95,18 @@ struct MusterTask
     std::uint16_t RouteGoal = 0;
 };
 
+struct RouteProgress
+{
+    PveStagedRunFrame Source;
+    std::optional<std::array<float, 3>> Destination;
+    std::uint16_t Goal = 0;
+};
+
 struct MusterBoard
 {
     std::uint64_t Incarnation = 0;
     std::map<std::uint64_t, std::shared_ptr<MusterTask>> Actors;
-    std::map<PveId, PveStagedRunFrame> Routes;
+    std::map<PveId, RouteProgress> Routes;
 };
 
 struct MusterRegistry
@@ -204,17 +211,17 @@ void UpdatePveEntranceMuster(Map& map)
         return;
     std::set<std::uint64_t> retained;
     for (auto it = board->Routes.begin(); it != board->Routes.end();)
-        if (!sPlayerbotAIConfig.AutonomousPveEnabled || !it->second.RunAuthority ||
-            !it->second.RunAuthority->load(std::memory_order_acquire) || !it->second.Policy ||
-            !it->second.Policy->load(std::memory_order_acquire) || !it->second.GroupAuthority ||
-            !it->second.GroupAuthority->load(std::memory_order_acquire))
+        if (!sPlayerbotAIConfig.AutonomousPveEnabled || !it->second.Source.RunAuthority ||
+            !it->second.Source.RunAuthority->load(std::memory_order_acquire) || !it->second.Source.Policy ||
+            !it->second.Source.Policy->load(std::memory_order_acquire) || !it->second.Source.GroupAuthority ||
+            !it->second.Source.GroupAuthority->load(std::memory_order_acquire))
             it = board->Routes.erase(it);
         else
             ++it;
     for (auto const& frame : frames)
     {
         auto route = board->Routes.find(frame.Control.Run);
-        if (route != board->Routes.end() && !HasSamePveStagedRunSource(route->second, frame))
+        if (route != board->Routes.end() && !HasSamePveStagedRunSource(route->second.Source, frame))
         {
             board->Routes.erase(route);
             route = board->Routes.end();
@@ -224,26 +231,31 @@ void UpdatePveEntranceMuster(Map& map)
         {
             observation = ObservePveEntranceMuster(map, frame);
             if (sPlayerbotAIConfig.AutonomousPveEnabled && board->Routes.size() < 64 && AtNativeEntry(map, frame))
-                route = board->Routes.emplace(frame.Control.Run, frame).first;
+                route = board->Routes.emplace(frame.Control.Run, RouteProgress{frame, std::nullopt, 0}).first;
         }
         if (route != board->Routes.end())
         {
-            std::optional<std::array<float, 3>> fixed;
-            std::uint16_t activeGoal = 0;
-            for (auto const& [guid, task] : board->Actors)
-                if (task->RouteGoal && HasSamePveStagedRunSource(task->Source, frame) &&
-                    task->Movement->Source.Deadline > MonotonicNow() &&
-                    (task->Movement->Status == PveGroundMovementStatus::Moving ||
-                     task->Movement->Status == PveGroundMovementStatus::Pending))
-                {
-                    fixed = task->Destination;
-                    activeGoal = task->RouteGoal;
-                    break;
-                }
-            observation = ObservePveRouteApproach(map, frame, fixed);
-            if (observation && activeGoal && observation->RouteGoal != activeGoal)
+            auto& progress = route->second;
+            observation = ObservePveRouteApproach(map, frame, progress.Destination);
+            if (observation && progress.Goal && observation->RouteGoal != progress.Goal)
+            {
+                progress.Destination.reset();
+                progress.Goal = 0;
                 observation = ObservePveRouteApproach(map, frame);
-            route->second = frame;
+            }
+            if (observation && progress.Destination && observation->Members.empty())
+            {
+                // All five physically reached this step. Pending-task expiry alone cannot advance it.
+                progress.Destination.reset();
+                progress.Goal = 0;
+                observation = ObservePveRouteApproach(map, frame);
+            }
+            if (observation && !progress.Destination && !observation->Members.empty())
+            {
+                progress.Destination = observation->Members.front().Path.Destination;
+                progress.Goal = observation->RouteGoal;
+            }
+            progress.Source = frame;
             // A blocked approach holds its place. It must not oscillate back to the entrance.
         }
         if (!observation)

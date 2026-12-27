@@ -12,6 +12,110 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+An owned quiet native five-member cohort can now supply conjured water to its non-mage mana
+users through the original native trade handlers. The map AI queues an immutable value request:
+exact owner/lease/profile/instance/group/session/AI/control/spatial witnesses and the actual
+conjured-water item GUID/entry/count/quality. The request expires within1000ms. Existing
+EnableRandomBotTrading=0, human/master/admin control, other trades, combat, transport, changed
+ownership, stale sources, unusable items and native inventory limits remain blockers.
+
+The existing world-thread operation queue invokes original PROCESS_THREADUNSAFE initiate, begin,
+set-item and two-sided accept handlers. Every stage rechecks the exact source and current native
+pair/offer. Accepts echo the partner's actual current native offer version. Money, enchantments,
+foreign offer slots and changed item/count deny execution. Only local native trade pointers exist
+inside one synchronous world operation; no native pointer is stored across ticks. Cancellation
+touches only that operation's still matching native pair.
+
+The route now retains a value-only cohort destination and native goal independently from individual
+movement-task deadlines. It may choose the next step only after every member physically reaches
+the current step volume. A resting member's expired pending task is reissued toward that same
+point; it does not let the tank advance the whole route. Existing native hazard/aggro clearance
+remains unchanged. The actual probe also bounds leading advance while any member has not yet
+moved4.5units to13units, preserving the original60-second/all5 requirements.
+
+The earlier world225257124337 stopped4/5: the tank had advanced26.987units while the priest was
+still at entry. The correct native clearance rejected the priest's longer catch-up path near
+actual aggressive guardian23961/spawn126047 at211.413,-63.4692,24.7641. That RED is retained.
+The fix retains the cohort step instead of weakening aggro distances or accepting a split party.
+
+The supplier retains usable water. If no other suitable drink exists, the original typed native
+SplitItem handler places one unit into a currently empty validated carried slot. Only the exact
+observed remaining original stack is then offered. No inventory count, owner, position or resource
+is written by this adapter. A failed trade does not undo a legitimate native split or reset state.
+Mages prepare their own water and are excluded as automatic recipients, preventing the same stack
+from circulating among the mage providers.
+
+The full original native world test observes real DoCreateItem GUIDs and original trade-complete
+packets on both headless sessions. The priest physically owns the mage's original created item GUID;
+all three mages still retain usable water. The actual owned RDF party also moves via its native
+noncombat approach, keeps its original instance/group/claims, stays out of combat and remains
+unready for pulls. No fixture item, mana, cast, handshake or inventory transfer is supplied.
+Level68/59talents/starter inventory and composition/content assessments remain explicit inputs.
+
+The exact native Drink/Eat scheduling wait is now tracked separately from subsequent timers.
+Every independent AI delay writer changes a revision; elapsed countdown preserves it. A later
+replacement wait, including one with identical duration, cannot be cleared as the earlier rest.
+Only an automatic owned quiet cohort with unchanged current sources can track/wake rest; explicit
+nonautomatic execution scopes remain outside this path. Actual positive self food/drink auras
+requiring sitting must have been observed. All associated physical health/mana pools must be full;
+active native casts/channels, stale/revoked/changed sources or unknown aura scans remain blockers.
+The native fixed rest estimate can also expire too early. If its exact delay revision still
+matches and its actual native food/drink aura remains active with unmet physical goals, only that
+same automatic rest continues with250ms checks. Its new wait revision is retained under the same
+source; the45-second episode cap remains. Aura expiry, changed sources, explicit nonautomatic
+scope, active casts/channels, a replacement delay or completed resources prevent continuation.
+Only scheduling is changed: no cast, GCD, cooldown, aura or resource is changed.
+A consumed authorized living ground task uses native SetStandState from SIT and rechecks its source
+after that callback. Ghost movement is unchanged. The actual priest rest-completion log is required by the world probe, alongside the unchanged
+60-second all-five movement deadline. A separate bounded controlled environmental-fall-damage
+episode now creates real healing demand: the original AI must heal the tank, spend native mana,
+then use its native water and complete its own rest. The required priest completion must occur
+after a new log bookmark taken after healing and the measured new mana deficit below65%.
+An earlier148.177-second world pass preceded that stricter bookmark and is retained only as a
+limited preliminary proof, not as final controlled-recovery acceptance.
+No healing spell or mana change is supplied.
+
+An earlier stricter trace probe221922925826 moved all5, created water with all3mages and delivered
+the actual original item via two-sided native completion, but lacked a priest-specific rest wake
+receipt. Its RED is retained. The new controlled recovery episode preserves that exact priest
+assertion and makes the required recovery demand explicit, rather than relying on random initial
+buff/resource timing.
+
+Targeted native diagnostic world223959546557 failed205.503s and preserved exact cause evidence:
+the priest's native drink was tracked and its self aura observed, but the unchanged own delay
+revision31 reached zero at18037ms before physical completion; the next revision43 did the same
+at24389ms. This justified bounded continuation of that same observed rest, instead of dropping
+the task when its generic estimate expired. Native assertions and the60/30-second requirements
+remain intact.
+
+The earlier native trade world214550565029 failed125.005s: original native transfer4->2 of30703x15
+succeeded after native reserve1, but the full-mana priest still held its rest wait at entry and
+only4/5 moved. RED evidence is retained; no deadline, membership, resource or native guard was lowered.
+
+Foundation591 including two delay-source contracts, native29 ground/muster/corpse/forge regressions,
+plain native-world1, selected38-unit ASan/LSan3 (world1+delay contracts2) and the original actual
+five-member wipe/11-second native transfer-stall regression1 pass against one complete1812-file
+CPP/header/SQL checkpoint.
+The selected scope includes the actual world operation queue/access implementation. Core archives,
+including original trade/split/spell handlers, remain uninstrumented. Native physical completion is
+proved; a separate durable restart-delivery ACK or general trade acceptance matrix is not claimed.
+The first selected sanitizer execution230411462770 stopped at the original RDF join guard,
+before this water/rest episode, with its previously used character namespace containing10actors.
+That RED and its native controller journal are retained. The independent revalidation preserves
+that history and uses a new complete native character/module namespace seeded by the same
+original schema/reference preparation. It relinks only the exact frozen38 successfully compiled
+instrumented objects plus cleanup against the unchanged native seed; its receipt is separate.
+This does not claim that existing actor/restart histories have been repaired.
+Private services are stopped.
+
+This is initial owned five-member water provisioning. Single-last-item replenishment, full food/
+refreshment/vendor/reagent/repair policy, mixed human groups,10/25raid utility frames, remaining
+support/recovery and calibrated capacity/performance remain unfinished. Production proposals and
+complete dungeon/raid routes/mechanics remain unfinished; all25 profiles Declared, default autonomy
+off. No new module or client addon dependency. No PR/base merge/release/liveSQL/deployment.
+
+### Preceding verified native water-preparation checkpoint
+
 Owned quiet native cohorts now expose a typed automatic Conjure Water preparation action.
 A fresh exact run/instance/group/session/AI/control/spatial authority and all five living quiet
 members are required. The actual caster must be a mage with a native active spell in the original

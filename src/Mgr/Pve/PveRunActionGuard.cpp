@@ -20,6 +20,7 @@
 #include "PveCorpseReturn.h"
 #include "PveEntranceMusterAction.h"
 #include "PveWaterPreparation.h"
+#include "PveWaterTrade.h"
 #include "ReleaseSpiritAction.h"
 #include "ReviveFromCorpseAction.h"
 #include "SpellInfo.h"
@@ -151,6 +152,8 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
     }
     if (dynamic_cast<PveEntranceMusterAction*>(&action))
         return HasPveEntranceMusterTask(ai);
+    if (dynamic_cast<PveWaterTradeAction*>(&action))
+        return HasPveWaterTradeDemand(ai);
     if (dynamic_cast<PveWaterPreparationAction*>(&action))
         return FindPveWaterPreparationSpell(ai) != 0;
     if (dynamic_cast<PveRouteApproachAction*>(&action))

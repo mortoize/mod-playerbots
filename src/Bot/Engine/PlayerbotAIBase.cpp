@@ -35,6 +35,7 @@ void PlayerbotAIBase::SetNextCheckDelay(uint32 const delay)
     // LOG_DEBUG("playerbots", "Setting lesser delay {} -> {}", nextAICheckDelay, delay);
 
     nextAICheckDelay = delay;
+    AdvanceActionDelayRevision();
 
     // if (nextAICheckDelay > sPlayerbotAIConfig.GlobalCoolDown)
     // LOG_DEBUG("playerbots",  "std::set next check delay: {}", nextAICheckDelay);
@@ -43,6 +44,7 @@ void PlayerbotAIBase::SetNextCheckDelay(uint32 const delay)
 void PlayerbotAIBase::IncreaseNextCheckDelay(uint32 delay)
 {
     nextAICheckDelay += delay;
+    AdvanceActionDelayRevision();
 
     // if (nextAICheckDelay > sPlayerbotAIConfig.GlobalCoolDown)
     //     LOG_DEBUG("playerbots",  "increase next check delay: {}", nextAICheckDelay);
@@ -57,6 +59,7 @@ void PlayerbotAIBase::YieldThread(Player* bot, uint32 delay)
         // Adding a deterministic per-bot slight offset (0–200 ms) to stagger updates and prevent cpu spikes.
         uint32 offset = bot ? (bot->GetGUID().GetCounter() % 201) : 0;
         nextAICheckDelay = delay + offset;
+        AdvanceActionDelayRevision();
     }
 }
 
@@ -67,9 +70,11 @@ bool PlayerbotAIBase::IsBotAI() const { return _isBotAI; }
 void PlayerbotAIBase::SetActionDuration(uint32 duration)
 {
     nextAICheckDelay = duration;
+    AdvanceActionDelayRevision();
 }
 
 void PlayerbotAIBase::ResetActionDuration()
 {
     nextAICheckDelay = 0;
+    AdvanceActionDelayRevision();
 }

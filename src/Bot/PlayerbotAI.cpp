@@ -66,6 +66,7 @@
 #include "PveNativeWorldport.h"
 #include "PveReadinessRuntime.h"
 #include "PveReadinessStore.h"
+#include "PveRestDelay.h"
 #include "RBAC.h"
 #include "RaceMgr.h"
 #include "RandomPlayerbotMgr.h"
@@ -426,6 +427,8 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
         inCombat = false;
     }
 
+    PlayerbotPve::WakeCompletedPveRest(*this);
+
     bool doMinimalReaction = minimal || !AllowActivity(REACT_ACTIVITY);
     if (UpdateAIReaction(elapsed, doMinimalReaction, !bot->IsInFlight()))
         return;
@@ -602,7 +605,10 @@ void PlayerbotAI::SetActionDuration(Action const* action)
             reactionEngine->SetReactionDuration(action);
     }
     else
+    {
         PlayerbotAIBase::SetActionDuration(action->GetDuration());
+        PlayerbotPve::TrackPveRestDelay(*this, *action);
+    }
 }
 
 // Helper function for UpdateAI to check group membership and handle removal if necessary
@@ -1284,7 +1290,7 @@ void PlayerbotAI::ResetInternal(bool full, bool invalidateOwner)
 
     currentEngine = engines[BOT_STATE_NON_COMBAT];
     currentState = BOT_STATE_NON_COMBAT;
-    nextAICheckDelay = 0;
+    ResetActionDuration();
     if (reactionEngine)
         reactionEngine->ResetReactions();
     whispers.clear();

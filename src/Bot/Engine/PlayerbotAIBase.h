@@ -28,12 +28,21 @@ public:
     void SetActionDuration(uint32 duration);
     void ResetActionDuration();
     bool IsActionDurationActive() const { return nextAICheckDelay > 0; }
+    uint64 GetActionDelayRevision() const { return _actionDelayRevision; }
 
 protected:
     uint32 nextAICheckDelay;
     class PerfMonitorOperation* totalPmo = nullptr;
 
 private:
+    // Countdown preserves the token; every independent delay writer invalidates it.
+    // Once exhausted, zero permanently disables new delay ownership tokens.
+    void AdvanceActionDelayRevision()
+    {
+        if (_actionDelayRevision)
+            ++_actionDelayRevision;
+    }
+    uint64 _actionDelayRevision = 1;
     bool _isBotAI;
 };
 
