@@ -17,6 +17,16 @@ struct PveOrderedPackGoal
     std::string_view Selector;
     std::uint32_t ActiveMask = 0;
     PveNativeSpawnAnchor Anchor;
+    std::array<float, 3> Home{};
+};
+
+struct PveNativeRespawnObservation
+{
+    PveNativeSpawnAnchor Source;
+    std::uint32_t Phase = 0;
+    Milliseconds SampledAt = 0;
+    std::uint64_t NativeNowSeconds = 0;
+    std::uint64_t RespawnAtSeconds = 0;
 };
 
 struct PveOrderedPackSnapshot
@@ -28,13 +38,16 @@ struct PveOrderedPackSnapshot
     std::uint8_t Difficulty = 0;
     Milliseconds SampledAt = 0;
     std::vector<PveNativeAnchorObservation> Anchors;
+    std::vector<PveNativeRespawnObservation> Respawns;
 };
 
 // Optional route packs, separate from mandatory boss/reward/completion objectives.
 // UK forge masks mean engaged-or-dead, not EncounterState DONE; death needs its exact native spawn.
 std::span<PveOrderedPackGoal const> FindPveOrderedPackGoals(std::uint32_t profile, std::uint32_t version);
 PveDungeonGoalDecision SelectPveOrderedPackGoal(PveOrderedPackSnapshot const& snapshot, Milliseconds now);
-// Map-owner read only. Missing/unloaded/ambiguous native spawns remain Unknown, never presumed killed.
+bool IsPveNativeRespawnPending(PveNativeRespawnObservation const& observed, Milliseconds now);
+// Map-owner read only. An absent actor needs an explicit unexpired native respawn record;
+// absence alone, ambiguous actors and changed spawn homes never establish a killed pack.
 std::optional<PveOrderedPackSnapshot> ObservePveOrderedPackGoals(Map& map, std::uint32_t version, std::uint32_t phase);
 }  // namespace PlayerbotPve
 

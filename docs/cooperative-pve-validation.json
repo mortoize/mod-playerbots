@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T19:55:19.164585+00:00",
+  "at": "2026-12-27T20:08:25.256372+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_uk_ordered_forge_goals",
+  "latest_verified_checkpoint": "native_uk_ordered_forge_respawn_progress",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -10016,7 +10016,7 @@
       },
       "matched_files": 1803,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native": {
       "receipt": "source-native-encounter-debug-20261227T195240303724/validation/receipt.json",
@@ -10032,7 +10032,7 @@
       },
       "matched_files": 1803,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_sanitizers": {
       "receipt": "source-native-ordered-forge-sanitized-20261227T195312298113/validation/receipt.json",
@@ -10045,6 +10045,87 @@
         "disabled": 0,
         "errors": 0,
         "time": "2.752s"
+      },
+      "matched_files": 1803,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveOrderedPackGoals.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveOrderedPackGoalsTest.cpp",
+        "tests/PveRunControllerTest.cpp"
+      ],
+      "sanitizers": "ASan/UBSan/LSan",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "behavior": "UK now has a separate bounded ordered-pack adapter for its three forge masters. It selects exact\noriginal spawn identities125904/125905/125903, not the nearest shared entry24079. Native forge masks\n1/2/4 mean engaged-or-dead; a pack completes only when its own currently observed native actor is\ndead and the corresponding mask is set. Reset reopens that pack. Missing, ambiguous, stale,\ncross-phase or inconsistent sources remain Unknown. These optional route packs never replace boss,\nreward, outro or run-clear objectives.\n\nMap-owned observation reuses the existing exact-spawn resolver, then publishes value-only ordered\npack decisions/anchors through the current run readiness frame. Store validation requires complete,\nfresh, correctly ordered native identities, finite geometry and matching phase; no pointers cross ticks.\nThis changes observation/planning facts only and grants no movement, pull or combat-capacity authority.\n\nSix new pure pack contracts and one store contract pass within foundation586. Native26 includes four\nnew normal/heroic cases: original native engagement/death progression and wrong-order/evade refusal.\nThe fixture supplies native actors and damage; the original forge-master AI and instance script change\nall forge state. It is not a bot AI forge clear. Eight selected units plus cleanup pass33 ASan/UBSan/LSan\ncases (26 native plus7 policy/store contracts), with original core archives uninstrumented. All three\ncomplete1803-file CPP/header/SQL manifests match this checkpoint.\n\nDungeon Clear's ordered-forge lesson is credited as an idea reference only (jrad7/mod-dungeon-clear\ndced92d7f7b4ddf3582d1d15f0024f0926a0bb57, UtgardeKeepEvents.cpp, AGPL3). No donor implementation,\nevent tables, module or dependency was imported. Product behavior is independently derived from the\npinned core forge-master AI, instance mask semantics and original creature.sql identities.\n\nThe initial native fixture run stopped at its sorted script-name construction assertion and skipped26\ncases; the original evidence is retained. Script names were inserted in their correct registration order;\nthe assertion remains intact and the rerun executes all26 cases.\n\nAutomatic production proposals, complete movement/pull routes, calibrated readiness/capacity,\nremaining mechanics/support/utilities, mixed/restart recovery and performance remain unfinished.\nAll25 profiles Declared/autonomy off; no PR/base merge/release/liveSQL/deployment.\n",
+    "owned_database_shutdown": [
+      {
+        "container": "c3eea75626f5fcb971a119da3f5e6cbc764bfd66e9dc0a6a460d9a175ba9aba1",
+        "running": false,
+        "removed": true,
+        "verification": "Successful labelled fixture cleanup followed by docker inspect: no such object"
+      },
+      {
+        "container": "0f938cd7babdcbf3628b85582300b5ad57ecf6ee411ce502c7666af221850a2b",
+        "running": false,
+        "removed": true,
+        "verification": "Successful labelled fixture cleanup followed by docker inspect: no such object"
+      }
+    ],
+    "retained_fixture_initialization_failure": "source-native-encounter-debug-20261227T195046162629/validation/receipt.json",
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_uk_ordered_forge_respawn_progress": {
+    "status": "verified_native_respawn_route_progress_whole_feature_incomplete",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T200127197232/validation/receipt.json",
+      "receipt_sha256": "339801813d0351c4ae7a57b98ce68604f258182dc3787889413c6ba5a763418e",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T200127197232/source-manifest.json",
+      "binary_sha256": "405dec187a9ff7e18eb7548da9c97de7db2cef3a6cd354e1f93d6409bc1d6827",
+      "tests": {
+        "tests": 589,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.219s"
+      },
+      "matched_files": 1803,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261227T200511050255/validation/receipt.json",
+      "receipt_sha256": "f16f3d741f8b3d646d955451abc2583553103c73f3afeee908f7174d56843fba",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T200511050255/source-manifest.json",
+      "binary_sha256": "405dec187a9ff7e18eb7548da9c97de7db2cef3a6cd354e1f93d6409bc1d6827",
+      "tests": {
+        "tests": 26,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "4.525s"
+      },
+      "matched_files": 1803,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_sanitizers": {
+      "receipt": "source-native-ordered-forge-respawn-sanitized-20261227T200538104090/validation/receipt.json",
+      "receipt_sha256": "313c8623a533553d56b25eb4e90df345528bb2331555f0a56cdb0b7aab6fe7dd",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-ordered-forge-respawn-sanitized-20261227T200538104090/source-manifest.json",
+      "binary_sha256": "98aaad9dc3409748a293e7d1b034408d57d4e32101f2ebcd7cfbc55c1b0ed5c1",
+      "tests": {
+        "tests": 36,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.741s"
       },
       "matched_files": 1803,
       "full_cpp_headers_sql_match_at_checkpoint": true,
@@ -10064,21 +10145,18 @@
       "core_archives_instrumented": false
     },
     "current_exact_source_proofs": 3,
-    "behavior": "UK now has a separate bounded ordered-pack adapter for its three forge masters. It selects exact\noriginal spawn identities125904/125905/125903, not the nearest shared entry24079. Native forge masks\n1/2/4 mean engaged-or-dead; a pack completes only when its own currently observed native actor is\ndead and the corresponding mask is set. Reset reopens that pack. Missing, ambiguous, stale,\ncross-phase or inconsistent sources remain Unknown. These optional route packs never replace boss,\nreward, outro or run-clear objectives.\n\nMap-owned observation reuses the existing exact-spawn resolver, then publishes value-only ordered\npack decisions/anchors through the current run readiness frame. Store validation requires complete,\nfresh, correctly ordered native identities, finite geometry and matching phase; no pointers cross ticks.\nThis changes observation/planning facts only and grants no movement, pull or combat-capacity authority.\n\nSix new pure pack contracts and one store contract pass within foundation586. Native26 includes four\nnew normal/heroic cases: original native engagement/death progression and wrong-order/evade refusal.\nThe fixture supplies native actors and damage; the original forge-master AI and instance script change\nall forge state. It is not a bot AI forge clear. Eight selected units plus cleanup pass33 ASan/UBSan/LSan\ncases (26 native plus7 policy/store contracts), with original core archives uninstrumented. All three\ncomplete1803-file CPP/header/SQL manifests match this checkpoint.\n\nDungeon Clear's ordered-forge lesson is credited as an idea reference only (jrad7/mod-dungeon-clear\ndced92d7f7b4ddf3582d1d15f0024f0926a0bb57, UtgardeKeepEvents.cpp, AGPL3). No donor implementation,\nevent tables, module or dependency was imported. Product behavior is independently derived from the\npinned core forge-master AI, instance mask semantics and original creature.sql identities.\n\nThe initial native fixture run stopped at its sorted script-name construction assertion and skipped26\ncases; the original evidence is retained. Script names were inserted in their correct registration order;\nthe assertion remains intact and the rerun executes all26 cases.\n\nAutomatic production proposals, complete movement/pull routes, calibrated readiness/capacity,\nremaining mechanics/support/utilities, mixed/restart recovery and performance remain unfinished.\nAll25 profiles Declared/autonomy off; no PR/base merge/release/liveSQL/deployment.\n",
+    "behavior": "Ordered pack progression now distinguishes actual present actors from explicit native pending\nrespawn records. After a killed forge corpse leaves the world, the map's original respawn deadline\nand forge mask can still prove that exact spawn dead. Mere absence cannot. No actor GUID, position,\nnative clock, respawn deadline or completion state is invented or written by this adapter.\n\nThe fallback requires no loaded object for that spawn in any phase, exact original source metadata/\nhome/difficulty/phase, a fresh observation and a safely future native deadline. Expired/imminent,\nambiguous, cross-phase or contradictory records remain Unknown. Changed original home metadata\nalso blocks the adapter, because native forge identity is derived from its home position.\n\nThe current run readiness store accepts a complete, bounded union of physical anchors and native\nrespawn records. It rejects duplicate or foreign sources, old/future records, living earlier packs\nand pending targets without a real living actor. Optional pack completion still grants no boss/run\ncompletion, movement or pull authority.\n\nFoundation589, native26 and selected8-unit ASan/UBSan/LSan36 pass. Normal and heroic tests use actual\nnative engagement/damage/death, inspect the original map respawn record, remove only the fixture's\nalready dead native actor from the world, and verify continued completion without a fabricated body.\nThey also reject changed source-home metadata. Core archives remain uninstrumented; all three\ncomplete1803-file CPP/header/SQL manifests match this checkpoint. Private services are removed.\n\nThis is ordered-route progress observation, not autonomous movement, a bot forge clear or restart\nownership adoption. Automatic production proposals, complete movement/pull routes, calibrated\nreadiness/capacity, remaining mechanics/support/utilities, mixed/restart recovery and performance\nremain unfinished. All25 profiles Declared/autonomy off; no PR/base merge/release/liveSQL/deployment.\n",
     "owned_database_shutdown": [
       {
-        "container": "c3eea75626f5fcb971a119da3f5e6cbc764bfd66e9dc0a6a460d9a175ba9aba1",
+        "container": "7bf28037e63349ded8355932f94d136826819682946d0e4b1722d3c416db30ff",
         "running": false,
-        "removed": true,
-        "verification": "Successful labelled fixture cleanup followed by docker inspect: no such object"
+        "removed": true
       },
       {
-        "container": "0f938cd7babdcbf3628b85582300b5ad57ecf6ee411ce502c7666af221850a2b",
+        "container": "ad3fa45269f306a94824b5e6cedba448ceb82f17f97b8628e2a44a58b75f6bd8",
         "running": false,
-        "removed": true,
-        "verification": "Successful labelled fixture cleanup followed by docker inspect: no such object"
+        "removed": true
       }
-    ],
-    "retained_fixture_initialization_failure": "source-native-encounter-debug-20261227T195046162629/validation/receipt.json"
+    ]
   }
 }

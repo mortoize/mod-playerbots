@@ -92,7 +92,10 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
         {
             result.OrderedPacks = SelectPveOrderedPackGoal(*packs, MonotonicNow());
             if (result.OrderedPacks.State != PveObjectiveState::Unknown)
+            {
                 result.OrderedPackAnchors = std::move(packs->Anchors);
+                result.OrderedPackRespawns = std::move(packs->Respawns);
+            }
         }
     now = std::max(now, MonotonicNow());
     if (!frame.IsCurrent(now))

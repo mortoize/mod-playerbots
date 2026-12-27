@@ -2109,6 +2109,12 @@ protected:
             return snapshot ? SelectPveOrderedPackGoal(*snapshot, MonotonicNow()) : PveDungeonGoalDecision{};
         };
         ASSERT_EQ(observe().Goal, 4u);
+        auto& changedHome = sObjectMgr->NewOrExistCreatureData(goals[0].Anchor.Spawn);
+        auto originalHomeX = changedHome.posX;
+        changedHome.posX += 100.0f;  // Supplied contradictory spawn metadata; native actor and progress stay intact.
+        EXPECT_FALSE(ObservePveOrderedPackGoals(*_map, 1, 1));
+        changedHome.posX = originalHomeX;
+        ASSERT_EQ(observe().Goal, 4u);
         if (reset)
         {
             scene.Creatures[2]->EngageWithTarget(_player);
@@ -2139,8 +2145,15 @@ protected:
             if (index != 2)
                 EXPECT_EQ(observe().Goal, goals[index + 1].Id);
         }
+        auto respawnAt = _map->GetCreatureRespawnTime(goals.back().Anchor.Spawn);
+        ASSERT_GT(respawnAt, GameTime::GetGameTime().count() + 2);
         scene.Creatures.back()->RemoveFromWorld();
-        EXPECT_FALSE(ObservePveOrderedPackGoals(*_map, 1, 1));  // Even a prior death cannot replace a missing source.
+        auto absent = ObservePveOrderedPackGoals(*_map, 1, 1);
+        ASSERT_TRUE(absent);  // Explicit native pending respawn, never absence alone or an invented actor.
+        ASSERT_EQ(absent->Respawns.size(), 1u);
+        EXPECT_EQ(absent->Anchors.size(), 2u);
+        EXPECT_EQ(absent->Respawns.front().RespawnAtSeconds, static_cast<std::uint64_t>(respawnAt));
+        EXPECT_EQ(SelectPveOrderedPackGoal(*absent, MonotonicNow()).State, PveObjectiveState::Satisfied);
         scene.Creatures.back()->AddToWorld();
         EXPECT_EQ(observe().State, PveObjectiveState::Satisfied);
         EXPECT_FALSE(ObservePveOrderedPackGoals(*_map, 2, 1));

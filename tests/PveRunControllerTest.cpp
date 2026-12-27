@@ -1329,6 +1329,15 @@ TEST(PveRunControllerTest, OrderedPackReadinessRetainsExactCompleteFreshSourcesW
     for (auto& anchor : original.OrderedPackAnchors)
         anchor.Alive = false;
     EXPECT_TRUE(store.PublishReadiness(original, 1000));
+    auto source = original.OrderedPackAnchors.back().Source;
+    original.OrderedPackAnchors.pop_back();
+    original.OrderedPackRespawns.push_back({source, 1, 1000, 100000, 100100});
+    EXPECT_TRUE(store.PublishReadiness(original, 1000));
+    original.OrderedPackRespawns.back().RespawnAtSeconds = 100000;
+    EXPECT_FALSE(store.PublishReadiness(original, 1000));
+    original.OrderedPackRespawns.back().RespawnAtSeconds = 100100;
+    original.OrderedPackRespawns.back().Source.Spawn = 1;
+    EXPECT_FALSE(store.PublishReadiness(original, 1000));
 }
 
 TEST(PveRunControllerTest, StagedEntranceMetadataRequiresExactNativeDestinationAndFiniteNonemptyCoordinates)

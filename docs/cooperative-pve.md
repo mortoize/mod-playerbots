@@ -3,6 +3,34 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Ordered forge progress after native corpse removal
+
+Ordered pack progression now distinguishes actual present actors from explicit native pending
+respawn records. After a killed forge corpse leaves the world, the map's original respawn deadline
+and forge mask can still prove that exact spawn dead. Mere absence cannot. No actor GUID, position,
+native clock, respawn deadline or completion state is invented or written by this adapter.
+
+The fallback requires no loaded object for that spawn in any phase, exact original source metadata/
+home/difficulty/phase, a fresh observation and a safely future native deadline. Expired/imminent,
+ambiguous, cross-phase or contradictory records remain Unknown. Changed original home metadata
+also blocks the adapter, because native forge identity is derived from its home position.
+
+The current run readiness store accepts a complete, bounded union of physical anchors and native
+respawn records. It rejects duplicate or foreign sources, old/future records, living earlier packs
+and pending targets without a real living actor. Optional pack completion still grants no boss/run
+completion, movement or pull authority.
+
+Foundation589, native26 and selected8-unit ASan/UBSan/LSan36 pass. Normal and heroic tests use actual
+native engagement/damage/death, inspect the original map respawn record, remove only the fixture's
+already dead native actor from the world, and verify continued completion without a fabricated body.
+They also reject changed source-home metadata. Core archives remain uninstrumented; all three
+complete1803-file CPP/header/SQL manifests match this checkpoint. Private services are removed.
+
+This is ordered-route progress observation, not autonomous movement, a bot forge clear or restart
+ownership adoption. Automatic production proposals, complete movement/pull routes, calibrated
+readiness/capacity, remaining mechanics/support/utilities, mixed/restart recovery and performance
+remain unfinished. All25 profiles Declared/autonomy off; no PR/base merge/release/liveSQL/deployment.
+
 ## Ordered native UK forge route goals
 
 UK now has a separate bounded ordered-pack adapter for its three forge masters. It selects exact

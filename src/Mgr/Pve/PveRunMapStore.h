@@ -12,6 +12,7 @@
 
 #include "PveDungeonGoals.h"
 #include "PveNativeEntrance.h"
+#include "PveOrderedPackGoals.h"
 #include "PvePullReadiness.h"
 #include "PveRunModel.h"
 
@@ -129,6 +130,7 @@ struct PveRunMapReadiness
     PveDungeonGoalDecision Encounter;
     PveDungeonGoalDecision OrderedPacks;
     std::vector<PveNativeAnchorObservation> OrderedPackAnchors;
+    std::vector<PveNativeRespawnObservation> OrderedPackRespawns;
     std::vector<PveNativeAnchorObservation> Anchors;
     std::vector<PveRunMemberReadiness> Members;
 };

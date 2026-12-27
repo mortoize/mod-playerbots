@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "Creature.h"
+#include "GameTime.h"
 #include "InstanceScript.h"
 #include "Map.h"
 #include "ObjectMgr.h"
@@ -85,14 +86,44 @@ std::optional<PveOrderedPackSnapshot> ObservePveOrderedPackGoals(Map& map, std::
     auto goals = FindPveOrderedPackGoals(map.GetId(), version);
     if (!content || content->ProfileVersion != version || goals.empty() || goals.size() > 8 || map.GetDifficulty() > 1)
         return std::nullopt;
-    std::vector<PveNativeSpawnAnchor> sources;
-    for (auto const& goal : goals)
-        sources.push_back(goal.Anchor);
-    auto anchors = ObserveAnchors(map, sources, phase);
-    if (!anchors)
+    PveOrderedPackSnapshot result;
+    result.Content = std::move(*content);
+    result.Instance = map.GetInstanceId();
+    result.Phase = phase;
+    result.Difficulty = map.GetDifficulty();
+    if (!result.Instance || !phase)
         return std::nullopt;
-    return PveOrderedPackSnapshot{
-        std::move(*content), map.GetInstanceId(), phase, static_cast<std::uint8_t>(map.GetDifficulty()),
-        MonotonicNow(),      std::move(*anchors)};
+    for (auto const& goal : goals)
+    {
+        auto const& source = goal.Anchor;
+        auto const* data = sObjectMgr->GetCreatureData(source.Spawn);
+        if (!data || !data->dbData || data->mapid != map.GetId() || data->id != source.Entry ||
+            !(data->spawnMask & (1u << map.GetDifficulty())) || !(data->phaseMask & phase) ||
+            !std::isfinite(data->posX) || !std::isfinite(data->posY) || !std::isfinite(data->posZ) ||
+            std::hypot(data->posX - goal.Home[0], data->posY - goal.Home[1], data->posZ - goal.Home[2]) > 0.1f)
+            return std::nullopt;  // Native forge identity is derived from its original home.
+        auto anchor = ObserveAnchors(map, std::span(&source, 1), phase);
+        if (anchor)
+        {
+            result.Anchors.push_back(anchor->front());
+            continue;
+        }
+        // Never hide ambiguous, out-of-phase or otherwise invalid loaded objects with a respawn record.
+        auto range = map.GetCreatureBySpawnIdStore().equal_range(source.Spawn);
+        if (range.first != range.second)
+            return std::nullopt;
+        auto nativeNow = GameTime::GetGameTime().count();
+        auto respawnAt = map.GetCreatureRespawnTime(source.Spawn);
+        if (nativeNow <= 0 || respawnAt <= 0)
+            return std::nullopt;
+        PveNativeRespawnObservation respawn{source, data->phaseMask, MonotonicNow(),
+                                            static_cast<std::uint64_t>(nativeNow),
+                                            static_cast<std::uint64_t>(respawnAt)};
+        if (!IsPveNativeRespawnPending(respawn, MonotonicNow()))
+            return std::nullopt;
+        result.Respawns.push_back(respawn);
+    }
+    result.SampledAt = MonotonicNow();
+    return result;
 }
 }  // namespace PlayerbotPve

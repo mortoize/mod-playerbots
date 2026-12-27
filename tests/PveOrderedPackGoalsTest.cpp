@@ -117,3 +117,48 @@ TEST(PveOrderedPackGoalsTest, HeroicUsesTheNativeForgeMasksWithoutInventingBossO
     snapshot.Difficulty = 2;
     EXPECT_EQ(SelectPveOrderedPackGoal(snapshot, 1000).State, PveObjectiveState::Unknown);
 }
+
+TEST(PveOrderedPackGoalsTest, AnAbsentSpawnNeedsItsExplicitNativePendingRespawnAndEngagedOrDeadMask)
+{
+    auto snapshot = Snapshot();
+    auto source = snapshot.Anchors.front().Source;
+    snapshot.Anchors.erase(snapshot.Anchors.begin());
+    EXPECT_EQ(SelectPveOrderedPackGoal(snapshot, 1000).State, PveObjectiveState::Unknown);
+    snapshot.Respawns.push_back({source, 1, 1000, 100000, 100100});
+    EXPECT_EQ(SelectPveOrderedPackGoal(snapshot, 1000).State, PveObjectiveState::Unknown);
+    SetMask(snapshot, 0, 1);
+    auto decision = SelectPveOrderedPackGoal(snapshot, 1000);
+    EXPECT_EQ(decision.State, PveObjectiveState::Pending);
+    EXPECT_EQ(decision.Goal, 5u);
+    EXPECT_FALSE(decision.InProgress);
+}
+
+TEST(PveOrderedPackGoalsTest, ExpiredImminentFutureAndCrossPhaseRespawnRecordsCannotReplaceADeath)
+{
+    auto snapshot = Snapshot();
+    auto source = snapshot.Anchors.front().Source;
+    snapshot.Anchors.erase(snapshot.Anchors.begin());
+    SetMask(snapshot, 0, 1);
+    for (auto deadline : {99999u, 100000u, 100002u})
+    {
+        snapshot.Respawns = {{source, 1, 1000, 100000, deadline}};
+        EXPECT_EQ(SelectPveOrderedPackGoal(snapshot, 1000).State, PveObjectiveState::Unknown);
+    }
+    snapshot.Respawns = {{source, 1, 1001, 100000, 100100}};
+    EXPECT_EQ(SelectPveOrderedPackGoal(snapshot, 1000).State, PveObjectiveState::Unknown);
+    snapshot.Respawns = {{source, 2, 1000, 100000, 100100}};
+    EXPECT_EQ(SelectPveOrderedPackGoal(snapshot, 1000).State, PveObjectiveState::Unknown);
+}
+
+TEST(PveOrderedPackGoalsTest, ARespawnRecordCannotHideAnExistingActorOrInventANativeActorGuid)
+{
+    auto snapshot = Snapshot();
+    auto source = snapshot.Anchors.front().Source;
+    SetMask(snapshot, 0, 1);
+    snapshot.Respawns = {{source, 1, 1000, 100000, 100100}};
+    EXPECT_EQ(SelectPveOrderedPackGoal(snapshot, 1000).State, PveObjectiveState::Unknown);
+    snapshot.Anchors.erase(snapshot.Anchors.begin());
+    EXPECT_EQ(SelectPveOrderedPackGoal(snapshot, 1000).Goal, 5u);
+    EXPECT_EQ(snapshot.Anchors.size(), 2u);
+    EXPECT_EQ(snapshot.Respawns.size(), 1u);
+}
