@@ -19,7 +19,7 @@ public:
     bool Execute(Event event) override;
 
 private:
-    // The request packet carries the caster guid once; retries reuse it.
+    // Packet retries retain only the GUID; every execution rechecks the current native offer.
     ObjectGuid _casterGuid;
 };
 

@@ -2841,6 +2841,43 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Preserve active grouped instance actors and dead grouped exterior actors whose native stored corpse map is dungeon/raid. Do not equate empty current-map corpse lookup with lost instance participation. Both legacy background Refresh/Revive stop before mutation; the predicate grants no recovery or movement permission. A supplied exterior-map fixture transition preserves actual original corpse state without claiming native worldport."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Entities/Player/Player.h",
+        "src/server/game/Globals/ObjectAccessor.cpp",
+        "src/server/game/Groups/Group.h",
+        "src/server/game/Handlers/MiscHandler.cpp",
+        "src/server/game/Handlers/MovementHandler.cpp",
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_keleseth.cpp"
+      ],
+      "symbols": [
+        "Player::isResurrectRequestedBy",
+        "Player::HasCorpseReclaimDelay",
+        "Player::ResurectUsingRequestData",
+        "Player::setDeathState",
+        "ObjectAccessor::GetPlayer",
+        "Group::GetMemberSlots",
+        "WorldSession::HandleResurrectResponseOpcode",
+        "WorldSession::HandleMoveTeleportAck",
+        "Spell::EffectResurrectNew",
+        "npc_frost_tomb::JustDied"
+      ],
+      "kind": "native saved-offer, current owner-map lookup, delay and resurrection lifecycle reference; independent module implementation",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/NativeResurrectRequest.h",
+        "src/Mgr/Support/NativeResurrectRequest.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Ai/Base/Actions/AcceptResurrectAction.cpp",
+        "src/Ai/Base/Actions/AcceptResurrectAction.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Admit only exact current party-native offer acceptance through claimed waiting. Use native caster GUID authority and owner-map/group/phase checks without pointers across ticks, DB actor adoption or generic recovery permission. Native handler/teleport ACK determines the actual effect. Original2006, Fury72351 and native aura lifetime/delay inputs establish controlled tests; saved request remains while alive and clears at next native death. No direct res/refill/request clearing or altered core."
     }
   ],
   "external_modules_added": [],

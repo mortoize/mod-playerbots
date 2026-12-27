@@ -11,6 +11,7 @@
 #include <sstream>
 #include <thread>
 
+#include "AcceptResurrectAction.h"
 #include "AiObjectContext.h"
 #include "CellImpl.h"
 #include "CombatAI.h"
@@ -1153,8 +1154,155 @@ protected:
         EXPECT_EQ(deaths->Get(), deathCount + 1);
     }
 
+    enum class PartyRecoveryProbe
+    {
+        None,
+        CorpseRetention,
+        ResurrectOffer
+    };
+
+    void CheckNativePartyResurrectOffer(Player* fallen, Player* caster, Creature* enemy, PlayerbotAI* ai)
+    {
+        fallen->GetCombatManager().EndAllCombat();
+        caster->GetCombatManager().EndAllCombat();
+        // Tomb death removes48400; the original42672 stun still has its own native lifetime.
+        if (auto const* root = caster->GetAura(42672))
+        {
+            auto const remaining = root->GetDuration();
+            ASSERT_GT(remaining, 0);
+            ASSERT_LE(remaining, 60000);
+            for (std::size_t tick = 0; tick < static_cast<std::size_t>(remaining / 25 + 2) && caster->HasAura(42672);
+                 ++tick)
+            {
+                caster->m_Events.Update(25);
+                NativeSupportSpellTick::Update(*caster, 25);
+            }
+        }
+        ASSERT_FALSE(caster->HasAura(42672));
+        caster->GetSession()->SetSessionOrigin(
+            _map->GetSpawnMode() == DUNGEON_DIFFICULTY_NORMAL ? SessionOrigin::HumanClient : SessionOrigin::Headless);
+        ASSERT_TRUE(caster->addSpell(2006, SPEC_MASK_ALL, true));
+        caster->SetUInt32Value(UNIT_FIELD_BASE_MANA, 4000);
+        caster->SetMaxPower(POWER_MANA, 10000);
+        caster->SetPower(POWER_MANA, 10000);
+        fallen->SetMaxPower(POWER_MANA, 1000);
+        fallen->SetPower(POWER_MANA, 0);
+        Unit::DealDamage(enemy, fallen, fallen->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, nullptr,
+                         false);
+        fallen->KillPlayer();
+        ai->ChangeEngine(BOT_STATE_DEAD);
+        ASSERT_FALSE(fallen->IsAlive());
+        ASSERT_TRUE(fallen->IsInWorld());
+        ASSERT_FALSE(ai->GetMaster());
+        SupportExecutionPolicy::Refresh(*ai);
+        PveControlFence owner{42, {}, {}, 1, 1};
+        owner.Run.Bytes.back() = 80 + _map->GetSpawnMode();
+        owner.Boot.Bytes.back() = 99;
+        struct ReleaseClaim
+        {
+            PveControlFence Owner;
+            ~ReleaseClaim() { SharedPveActorClaims()->Release(Owner); }
+        } cleanup{owner};
+        auto& state = ai->GetSupportState();
+        PveClaimedControl control{fallen->GetGUID().GetRawValue(), fallen->GetSession()->GetSessionEpoch(),
+                                  ai->GetInstanceEpoch(), state.ControlEpoch(), state.CaptureControlAuthority()};
+        ASSERT_TRUE(SharedPveActorClaims()->Acquire(owner, {control.Guid}, std::vector<PveClaimedControl>{control}));
+        ASSERT_TRUE(IsPveRunWaiting(*ai));
+        AcceptResurrectAction accept(ai);
+        ReleaseSpiritAction release(ai);
+        EXPECT_FALSE(AllowPveRunWaitingAction(*ai, accept));
+        EXPECT_FALSE(AllowPveRunWaitingAction(*ai, release));
+        ASSERT_FALSE(fallen->isResurrectRequested());
+        auto const casterMana = caster->GetPower(POWER_MANA);
+        auto const castResult = caster->CastSpell(fallen, 2006, TRIGGERED_NONE);
+        ASSERT_EQ(static_cast<unsigned>(castResult), static_cast<unsigned>(SPELL_CAST_OK))
+            << "casterCombat=" << caster->IsInCombat() << ";targetCombat=" << fallen->IsInCombat()
+            << ";casterPowerType=" << caster->getPowerType() << ";casterMana=" << caster->GetPower(POWER_MANA)
+            << ";distance=" << caster->GetExactDist(fallen) << ";los=" << caster->IsWithinLOSInMap(fallen)
+            << ";casterFaction=" << caster->GetFaction() << ";targetFaction=" << fallen->GetFaction()
+            << ";casterTombRoot=" << caster->HasAura(42672) << ";casterTomb=" << caster->HasAura(53527);
+        for (std::size_t tick = 0; tick < 1000 && !fallen->isResurrectRequested(); ++tick)
+        {
+            caster->m_Events.Update(25);
+            NativeSupportSpellTick::Update(*caster, 25);
+            fallen->m_Events.Update(25);
+            NativeSupportSpellTick::Update(*fallen, 25);
+        }
+        ASSERT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
+        EXPECT_LT(caster->GetPower(POWER_MANA), casterMana);
+        ASSERT_FALSE(fallen->HasCorpseReclaimDelay());
+        ASSERT_TRUE(AllowPveRunWaitingAction(*ai, accept));
+        caster->SetPhaseMask(2, false);
+        EXPECT_FALSE(AllowPveRunWaitingAction(*ai, accept));
+        caster->SetPhaseMask(1, false);
+        caster->SetGroup(nullptr);
+        EXPECT_FALSE(AllowPveRunWaitingAction(*ai, accept));
+        caster->SetGroup(_supportGroup.get(), 0);
+        WorldPacket malformed(SMSG_RESURRECT_REQUEST);
+        malformed << uint8(0);
+        EXPECT_FALSE(accept.Execute(Event("resurrect request", malformed)));
+        WorldPacket stale(SMSG_RESURRECT_REQUEST);
+        stale << fallen->GetGUID();
+        EXPECT_FALSE(accept.Execute(Event("resurrect request", stale)));
+        EXPECT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
+        ASSERT_TRUE(fallen->AddAura(72351, fallen));
+        EXPECT_FALSE(AllowPveRunWaitingAction(*ai, accept));
+        EXPECT_FALSE(accept.Execute(Event()));
+        EXPECT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
+        fallen->RemoveAurasDueToSpell(72351);
+        // Supplied native delay input, then real native clock expiry; never clear/reset the request.
+        fallen->SendCorpseReclaimDelay(2000);
+        ASSERT_TRUE(fallen->HasCorpseReclaimDelay());
+        EXPECT_FALSE(AllowPveRunWaitingAction(*ai, accept));
+        EXPECT_FALSE(accept.Execute(Event()));
+        EXPECT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
+        auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (fallen->HasCorpseReclaimDelay() && std::chrono::steady_clock::now() < deadline)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            GameTime::UpdateGameTimers();
+        }
+        ASSERT_FALSE(fallen->HasCorpseReclaimDelay());
+        if (_map->IsHeroic())
+        {
+            // A landed native offer remains usable when its headless caster subsequently dies.
+            Unit::DealDamage(enemy, caster, caster->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL,
+                             nullptr, false);
+            caster->KillPlayer();
+            ASSERT_FALSE(caster->IsAlive());
+            ASSERT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
+        }
+        ASSERT_TRUE(AllowPveRunWaitingAction(*ai, accept));
+        EXPECT_FALSE(AllowPveRunWaitingAction(*ai, release));
+        ASSERT_TRUE(ai->DoSpecificAction("accept resurrect", Event(), true));
+        if (fallen->IsBeingTeleportedNear())
+            ai->HandleTeleportAck();
+        ASSERT_TRUE(fallen->IsAlive());
+        EXPECT_FALSE(fallen->HasPlayerFlag(PLAYER_FLAGS_GHOST));
+        // This core retains the saved request until the next JustDied transition; alive is not reusable.
+        EXPECT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
+        EXPECT_FALSE(fallen->GetCorpse());
+        EXPECT_EQ(fallen->GetMap(), _map.get());
+        EXPECT_EQ(fallen->GetGroup(), _supportGroup.get());
+        EXPECT_GT(fallen->GetHealth(), 0u);
+        EXPECT_LT(fallen->GetHealth(), fallen->GetMaxHealth());
+        EXPECT_GT(fallen->GetPower(POWER_MANA), 0);
+        EXPECT_LT(fallen->GetPower(POWER_MANA), fallen->GetMaxPower(POWER_MANA));
+        EXPECT_TRUE(SharedPveActorClaims()->Owns(owner, control.Guid));
+        EXPECT_FALSE(accept.Execute(Event()));
+        Unit::DealDamage(enemy, fallen, fallen->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, nullptr,
+                         false);
+        fallen->KillPlayer();
+        ai->ChangeEngine(BOT_STATE_DEAD);
+        ASSERT_FALSE(fallen->IsAlive());
+        EXPECT_FALSE(fallen->isResurrectRequested());
+        EXPECT_FALSE(accept.Execute(Event()));
+        EXPECT_FALSE(ai->DoSpecificAction("accept resurrect", Event(), true));
+        EXPECT_FALSE(fallen->IsAlive());
+    }
+
     void CheckUkNativeGoalsAndCombat(std::uint8_t difficulty, std::uint32_t physicalSpell = 0, bool rescueTomb = false,
-                                     bool checkCorpseWait = false)
+                                     PartyRecoveryProbe recovery = PartyRecoveryProbe::None)
     {
         struct PhysicalScene
         {
@@ -1488,8 +1636,10 @@ protected:
             EXPECT_FALSE(prisoner->HasAura(SPELL_FROST_TOMB));
             EXPECT_FALSE(tombTrigger.IsActive());
             EXPECT_FALSE(rescue->isUseful());
-            if (checkCorpseWait)
+            if (recovery == PartyRecoveryProbe::CorpseRetention)
                 ASSERT_NO_FATAL_FAILURE(CheckNativePartyCorpseWait(_player, prisoner, ingvar, ai));
+            if (recovery == PartyRecoveryProbe::ResurrectOffer)
+                ASSERT_NO_FATAL_FAILURE(CheckNativePartyResurrectOffer(_player, prisoner, ingvar, ai));
             return;
         }
         NotBehindIngvarTrigger behind(ai);
@@ -3645,12 +3795,26 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkDpsRescuesTheActualHumanPri
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkDeadBotWaitsForItsActualPartyWithoutFactoryResurrection)
 {
-    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, true, true));
+    ASSERT_NO_FATAL_FAILURE(
+        CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, true, PartyRecoveryProbe::CorpseRetention));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkDeadBotWaitsForItsActualPartyWithoutFactoryResurrection)
 {
-    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true, true));
+    ASSERT_NO_FATAL_FAILURE(
+        CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true, PartyRecoveryProbe::CorpseRetention));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkOwnedDeadBotAcceptsItsCurrentHumanPartyResurrection)
+{
+    ASSERT_NO_FATAL_FAILURE(
+        CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, true, PartyRecoveryProbe::ResurrectOffer));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkOwnedDeadBotAcceptsItsCurrentHeadlessPartyResurrection)
+{
+    ASSERT_NO_FATAL_FAILURE(
+        CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true, PartyRecoveryProbe::ResurrectOffer));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkEntranceObservesOriginalPopulationAndAllianceReaction)

@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T10:54:06.848851+00:00",
+  "at": "2026-12-27T11:17:18.574461+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1694,
+  "cpp_files": 1696,
   "results": {
     "native": {
       "source_snapshot": "source-engine-foundation-20261226T205526981178",
@@ -4453,9 +4453,9 @@
     ]
   },
   "source_file_counts": {
-    "production_translation_units": 758,
+    "production_translation_units": 759,
     "test_translation_units": 41,
-    "headers": 895,
+    "headers": 896,
     "sql_files": 93
   },
   "cpp_files_includes_headers": true,
@@ -5486,6 +5486,100 @@
     "remaining": [
       "Allow only an exact current native resurrection offer through claimed-run waiting, with native identity/prevention/delay guards; no general dead movement/release permission.",
       "Native spirit-healer costs, physical corpse/entrance routing, wipe incarnation/budget and claimed-run recovery directive.",
+      "Production proposals, functional readiness, all dungeon/raid mechanics/support and full gameplay/performance acceptance."
+    ],
+    "full_feature_complete": false,
+    "autonomous_organizer_enabled": false
+  },
+  "native_claimed_party_resurrection": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Resolve only the current native resurrection offer through at most40 current party GUIDs. ObjectAccessor::GetPlayer(target,guid) restricts actors to the owner map; require native current request By, same group/phase, current session and no logging out/teleport. The caster may die after the offer lands; this does not invent a new cast.",
+      "The claimed dead-run waiting guard admits only AcceptResurrectAction for this exact offer, with native target prevention/delay guards. It grants no generic corpse/release/movement or self-res permission.",
+      "AcceptResurrectAction rechecks the native offer, rejects malformed/stale packets and resolves a current party offer on an empty-packet retry/new action context. During native reclaim delay it preserves the request instead of calling the core early, which would clear it. Only the native session handler performs acceptance.",
+      "Native dispatch is separate from pending teleport and observed resurrection. The native near-teleport ACK yields actual alive state/partial HP and mana; no direct resurrection/refill or resource reset is supplied.",
+      "Two new normal/human and heroic/headless native cases use an original2006 cast, actual mana consumption and native offer. Preserve both older corpse/cost/maintenance cases. Test wrong group/phase, malformed/stale packet, original Fury prevention, a supplied2000ms native reclaim delay and real expiry, and caster death after a landed offer.",
+      "This core retains request data while alive and clears it at next JustDied. Require alive replay rejection and a second real death/cached-action replay rejection, rather than modifying core data to manufacture an empty request."
+    ],
+    "foundation": {
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T111158879256/source-manifest.json",
+      "binary_sha256": "5d02ca6d1f55062427a732b10f226869a8e71f30f2be18b0a6472409c84a3fb9",
+      "tests": {
+        "tests": 550,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.419s"
+      },
+      "receipt": "source-engine-foundation-20261227T111158879256/validation/receipt.json",
+      "receipt_sha256": "62495d2b226b83e62097388efe0a21f67f1c06d1545984e032c121eaae7fb503",
+      "full_cpp_headers_sql_match_at_checkpoint": true
+    },
+    "native_party_recovery": {
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T111414035595/source-manifest.json",
+      "binary_sha256": "5d02ca6d1f55062427a732b10f226869a8e71f30f2be18b0a6472409c84a3fb9",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.313s"
+      },
+      "receipt": "source-native-encounter-debug-20261227T111414035595/validation/receipt.json",
+      "receipt_sha256": "ffd1773926350b2e77dd9b3f0cb43c9c2ca150dfafa90949938ba29f2c5452a7",
+      "full_cpp_headers_sql_match_at_checkpoint": true
+    },
+    "selected_sanitizers": {
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-party-resurrection-sanitized-20261227T111446401740/source-manifest.json",
+      "binary_sha256": "9375029a75df1abd593a71a740dbfb9123929976ebb56fe2f482a5cc36430ec7",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.328s"
+      },
+      "receipt": "source-native-party-resurrection-sanitized-20261227T111446401740/validation/receipt.json",
+      "receipt_sha256": "c7e844c6b79417e5140fd8dc345f404024c9b85ede021e9434252931d3ab30e3",
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "instrumented_files": [
+        "src/Ai/Base/Actions/AcceptResurrectAction.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Support/NativeResurrectRequest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "sanitizers": "ASan/UBSan/LSan",
+      "full_core_sanitized": false
+    },
+    "retained_red": {
+      "receipt": "source-native-encounter-debug-20261227T110645537064/validation/receipt.json",
+      "tests": 4,
+      "passed": 2,
+      "failures": 2,
+      "time": "0.41s",
+      "binary_sha256": "ced2428b167082d249c5863e19ed6e5be84251239c2174c53d579367c46e0077",
+      "cause": "Actual original2006 already consumed mana and produced the native current offer, but claimed waiting rejected its acceptance."
+    },
+    "retained_fixture_and_expectation_failures": [
+      {
+        "receipt": "source-native-encounter-debug-20261227T110047634940/validation/receipt.json",
+        "cause": "The caster remained stunned by original42672 after native tomb death removed48400, so the offer producer did not run."
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261227T110345881365/validation/receipt.json",
+        "cause": "Native cast result108=SPELL_FAILED_STUNNED confirms the producer issue. A byte-enum diagnostic caused a later console UTF8 print error after the failed receipt was written. Use unsigned diagnostics and native aura lifetime updates; no CC removal/triggered-cast workaround."
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261227T111103041688/validation/receipt.json",
+        "cause": "Actual native acceptance/alive/partial HPMP succeeded, but an incorrect fixture expectation required request data to clear on resurrection. Preserve native semantics and verify replay rejection plus next-death clearing instead."
+      }
+    ],
+    "scope": "550 foundation and4 controlled native recovery cases, with4 module/test units plus cleanup instrumented for ASan/UBSan/LSan. Core archives remain uninstrumented. Caster resources/cast and native corpse scene are supplied inputs; no automatic caster selection, full World fight, wipe/corpse route, run resume or performance acceptance.",
+    "remaining": [
+      "Native spirit-healer NPC interaction, sickness/durability costs and physical corpse/entrance routing.",
+      "Full wipe incarnation/budget, safe self-res/distributed resurrection and claimed-run recovery/resume/return directives.",
       "Production proposals, functional readiness, all dungeon/raid mechanics/support and full gameplay/performance acceptance."
     ],
     "full_feature_complete": false,

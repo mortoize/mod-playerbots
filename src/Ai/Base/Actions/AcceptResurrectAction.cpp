@@ -5,22 +5,33 @@
  */
 
 #include "AcceptResurrectAction.h"
+
 #include "Event.h"
+#include "NativeResurrectRequest.h"
 #include "Playerbots.h"
 
 bool AcceptResurrectAction::Execute(Event event)
 {
-    if (bot->IsAlive())
+    if (bot->IsAlive() || bot->HasPreventResurectionAura() || !bot->isResurrectRequested())
         return false;
 
     if (!event.getPacket().empty())
     {
+        if (event.getPacket().size() < sizeof(uint64))
+            return false;
         WorldPacket p(event.getPacket());
         p.rpos(0);
         p >> _casterGuid;
+        if (!bot->isResurrectRequestedBy(_casterGuid))
+        {
+            _casterGuid = ObjectGuid::Empty;
+            return false;
+        }
     }
+    else if (!_casterGuid || !bot->isResurrectRequestedBy(_casterGuid))
+        _casterGuid = PlayerbotPve::FindNativePartyResurrectCaster(*bot);
 
-    if (!_casterGuid)
+    if (!_casterGuid || !bot->isResurrectRequestedBy(_casterGuid))
         return false;
 
     // The core refuses accepts during the corpse-reclaim delay and deletes the
@@ -31,7 +42,7 @@ bool AcceptResurrectAction::Execute(Event event)
     WorldPacket packet(CMSG_RESURRECT_RESPONSE, 8 + 1);
     packet << _casterGuid;
     packet << uint8(1);                                        // accept
-    bot->GetSession()->HandleResurrectResponseOpcode(packet);  // queue the packet to get around race condition
+    bot->GetSession()->HandleResurrectResponseOpcode(packet);
 
-    return true;
+    return true;  // Native dispatch only; a pending teleport/resurrection is not an observed alive result.
 }

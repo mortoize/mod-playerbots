@@ -9,9 +9,11 @@
 #include <algorithm>
 #include <iterator>
 
+#include "AcceptResurrectAction.h"
 #include "Action.h"
 #include "FoodActions.h"
 #include "MovementActions.h"
+#include "NativeResurrectRequest.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PveActorClaims.h"
@@ -120,7 +122,8 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
     if (player->IsAlive() && player->IsInCombat())
         return true;
     if (!player->IsAlive())
-        return false;  // Native corpse/release routing needs its own recovery directive.
+        // An actual current party offer grants only its native acceptance, not corpse/release routing.
+        return dynamic_cast<AcceptResurrectAction*>(&action) && FindNativePartyResurrectCaster(*player);
     if (dynamic_cast<PveEntranceMusterAction*>(&action))
         return HasPveEntranceMusterTask(ai);
     if (dynamic_cast<AvoidAoeAction*>(&action) || dynamic_cast<FleeAction*>(&action) ||

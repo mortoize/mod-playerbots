@@ -13,6 +13,30 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 ## Current continuation
 
 
+Claimed dead-run waiting now admits only an exact current party-native resurrection offer. The bounded
+resolver uses at most40 party GUIDs and current owner-map actors, native request By, same group/phase,
+session and prevention/delay checks. It grants no generic corpse/release/movement or self-res permission.
+AcceptResurrectAction rejects malformed/stale input and resolves a fresh party offer on packet-free
+retry/new context. The native session handler and teleport ACK perform the actual effect; dispatch alone
+is not an alive/completed receipt. A caster dying after landing the offer does not invalidate that offer.
+
+This checkpoint passes550 foundation and4 native recovery cases, including original2006 human and
+headless casts, real mana consumption, native offers and actual partial-HPMP resurrection. Wrong phase,
+group, packet, Fury, native reclaim-delay preservation/expiry and repeat-death/cache replay are checked.
+The core retains saved request data while alive and clears it at next JustDied; no forced data clear or
+resurrection/refill is supplied. The same4 cases pass selected ASan/UBSan/LSan across4 module/test units
+plus cleanup; core archives remain uninstrumented. All3 C++/header/SQL manifests match this checkpoint.
+Exact receipts, retained RED and the corrected stun/native-request expectations are under
+`native_claimed_party_resurrection`. Supplied casts/resources are not automatic caster selection, full
+World fight, wipe/corpse route or run-resume/performance acceptance.
+
+Next: native spirit-healer NPC interaction, sickness/durability cost and physical corpse/entrance return.
+Full wipe/recovery directives, production proposals, functional capacities, all content/support and full
+gameplay/performance remain incomplete. All25 profiles stay Declared/off. One unfinished feature;
+no PR/base merge/release/deployment. The following evidence belongs to earlier recorded checkpoints.
+
+
+
 Legacy Refresh/Revive now preserve every grouped native dungeon/raid participant and a dead grouped
 actor outside whose native stored corpse map is a dungeon/raid. The shared passive predicate uses
 HasCorpse/GetCorpseLocation plus original Map DBC; a current-map GetCorpse null is not lost participation.

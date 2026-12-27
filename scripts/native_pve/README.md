@@ -271,3 +271,11 @@ creation, leaving the original stored instance corpse intact. A current-map GetC
 actual legacy Refresh/Revive must preserve ghost/group/map/resources/money/durability. The supplied
 transition does not prove a native worldport, physical corpse route or full wipe recovery. The passive
 participant predicate excludes null/ungrouped actors and grants no acting permission.
+
+Two further native cases cast original Resurrection2006 from a human/headless current party member to a
+claimed dead bot. The offer and caster mana consumption must be native. Packet-free automatic acceptance
+uses the current party offer; native teleport ACK must yield actual partial-HPMP resurrection. Negative
+phase/group/packet/Fury/reclaim-delay checks preserve the offer, including real native clock expiry. A
+landed offer survives caster death; alive and next-death replay must fail. Original42672 stun lifetime is
+updated natively before the supplied cast. This is controlled native recovery, not autonomous caster
+selection, a complete fight/wipe route or durable run resume.
