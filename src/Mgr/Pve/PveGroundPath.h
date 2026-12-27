@@ -32,6 +32,11 @@ std::optional<PveGroundPathObservation> ObservePveGroundPath(Player& player, std
 // Separate ghost geometry predicate; does not relax living-run admission or issue recovery permission.
 std::optional<PveGroundPathObservation> ObservePveCorpseGroundPath(Player& player,
                                                                    std::array<float, 3> const& destination);
+// Select a short normal ground step from a complete native long-distance corridor. Straight
+// corridor points are planning hints only; the returned movement path is freshly smoothed and
+// passes the same terrain/vmap/mmap/LOS/climb checks. No partial corridor or movement grant.
+std::optional<PveGroundPathObservation> ObservePveCorpseRouteStep(Player& player,
+                                                                  std::array<float, 3> const& destination);
 }  // namespace PlayerbotPve
 
 #endif

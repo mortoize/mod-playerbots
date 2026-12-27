@@ -128,6 +128,12 @@ TSV observations also include full selected GUID/entry, native boss engagement/v
 channeled spell targets, and the actual Tomb caster GUID/health for each imprisoned actor. A selection
 counter alone cannot identify a creature; an observed cast does not establish landed damage or healing.
 
+`--corpse-route` instead requires actual native ground movement from the real graveyard to the
+original entry volume, followed by the same native portal/ACK checks. There is no supplied portal
+placement. Explicit issuer grants, a temporary RAM claim hold and other-party AI pauses isolate
+the executor. This mode does not implement the production dead-AI recovery issuer. Required route
+observations and a positive actual step count are checked by the verifier.
+
 `--corpse-portal` is a separate controlled native integration mode. It requires actual fall death,
 release/graveyard worldport and original portal dispatch; changing the native leader binding after
 dispatch must block the far ACK. Restoring the original binding permits native original-instance

@@ -14,6 +14,7 @@
 #include "DBCStructure.h"
 #include "Map.h"
 #include "ObjectMgr.h"
+#include "PathGenerator.h"
 #include "Player.h"
 
 namespace PlayerbotPve
@@ -106,5 +107,36 @@ bool IsAtPveCorpseEntrance(Player const& player, PveCorpseEntrance const& entran
 {
     return IsPveCorpseEntranceCurrent(player, entrance) &&
            player.IsInAreaTriggerRadius(sObjectMgr->GetAreaTrigger(entrance.Trigger));
+}
+
+std::optional<PveGroundPathObservation> ObservePveCorpseEntranceRouteStep(Player& player,
+                                                                          PveCorpseEntrance const& entrance)
+{
+    if (!IsPveCorpseEntranceCurrent(player, entrance))
+        return std::nullopt;
+    if (auto step = ObservePveCorpseRouteStep(player, entrance.Ground))
+        return step;
+    PathGenerator hint(&player);
+    hint.SetUseStraightPath(true);
+    hint.SetPathLengthLimit(1200.0f);
+    if (!hint.CalculatePath(entrance.Ground[0], entrance.Ground[1], entrance.Ground[2], false) ||
+        hint.GetPathType() != PATHFIND_INCOMPLETE || hint.GetPath().size() < 2 || hint.GetPath().size() > 128)
+        return std::nullopt;
+    auto const& end = hint.GetPath().back();
+    if (!Acore::IsValidMapCoord(end.x, end.y, end.z))
+        return std::nullopt;
+    auto const floor = player.GetMap()->GetHeight(player.GetPhaseMask(), end.x, end.y, end.z + 1.0f, true, 3.0f);
+    if (!std::isfinite(floor) || floor <= INVALID_HEIGHT || std::abs(floor - end.z) > 1.5f)
+        return std::nullopt;
+    auto const& v = entrance.Volume;
+    Position const center(v[0], v[1], v[2], v[7]);
+    Position const candidate(end.x, end.y, floor, v[7]);
+    bool const inside = v[3] > 0.0f ? candidate.GetExactDist(&center) <= v[3]
+                                    : candidate.IsWithinBox(center, v[4] / 2.0f, v[5] / 2.0f, v[6] / 2.0f);
+    if (!inside)
+        return std::nullopt;
+    // Discard the incomplete hint entirely. The final goal is a valid point in the native
+    // entry volume, and a fresh complete native corridor to that point is mandatory.
+    return ObservePveCorpseRouteStep(player, {end.x, end.y, floor});
 }
 }  // namespace PlayerbotPve

@@ -6,6 +6,7 @@
 
 #include "PveGroundPath.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "DBCStores.h"
@@ -106,5 +107,74 @@ std::optional<PveGroundPathObservation> ObservePveCorpseGroundPath(Player& playe
                                                                    std::array<float, 3> const& destination)
 {
     return ObserveGroundPath(player, destination, true);
+}
+std::optional<PveGroundPathObservation> ObservePveCorpseRouteStep(Player& player,
+                                                                  std::array<float, 3> const& destination)
+{
+    auto* map = player.FindMap();
+    if (!map || !player.IsInWorld() || player.IsDuringRemoveFromWorld() || player.IsBeingTeleported() ||
+        player.IsAlive() || !player.HasPlayerFlag(PLAYER_FLAGS_GHOST) || !player.HasCorpse() || !player.GetGroup() ||
+        player.GetTransport() || player.GetVehicle() || player.IsInFlight() || player.IsFlying() ||
+        player.isSwimming() || !player.GetPhaseMask() || !DisableMgr::IsPathfindingEnabled(map) ||
+        !Acore::IsValidMapCoord(destination[0], destination[1], destination[2]) ||
+        player.GetExactDist(destination[0], destination[1], destination[2]) > 1200.0f)
+        return std::nullopt;
+    auto const maximumStep = std::min(30.0f, player.GetSpeed(MOVE_RUN) * 5.0f);
+    if (!std::isfinite(maximumStep) || maximumStep < 1.0f)
+        return std::nullopt;
+    if (auto direct = ObservePveCorpseGroundPath(player, destination); direct && direct->Length <= maximumStep)
+        return direct;
+    auto const* corpseMap = sMapStore.LookupEntry(player.GetCorpseLocation().GetMapId());
+    if (!corpseMap || (!corpseMap->IsDungeon() && !corpseMap->IsRaid()))
+        return std::nullopt;
+    auto const floor =
+        map->GetHeight(player.GetPhaseMask(), destination[0], destination[1], destination[2] + 1.0f, true, 3.0f);
+    if (!std::isfinite(floor) || floor <= INVALID_HEIGHT || std::abs(floor - destination[2]) > 1.5f)
+        return std::nullopt;
+    PathGenerator corridor(&player);
+    corridor.SetUseStraightPath(true);  // Planning only. Never launch these points as a movement spline.
+    corridor.SetPathLengthLimit(1200.0f);
+    if (!corridor.CalculatePath(destination[0], destination[1], destination[2], false) ||
+        corridor.GetPathType() != PATHFIND_NORMAL || corridor.GetPath().size() < 2 || corridor.GetPath().size() > 128)
+        return std::nullopt;
+    auto const& end = corridor.GetActualEndPosition();
+    if (std::hypot(end.x - destination[0], end.y - destination[1], end.z - destination[2]) > 1.0f)
+        return std::nullopt;
+    float total = 0;
+    auto previous = std::array{player.GetPositionX(), player.GetPositionY(), player.GetPositionZ()};
+    for (auto const& point : corridor.GetPath())
+    {
+        if (!Acore::IsValidMapCoord(point.x, point.y, point.z))
+            return std::nullopt;
+        total += std::hypot(point.x - previous[0], point.y - previous[1], point.z - previous[2]);
+        if (!std::isfinite(total) || total > 1200.0f)
+            return std::nullopt;
+        previous = {point.x, point.y, point.z};
+    }
+    for (float distance : {30.0f, 20.0f, 10.0f, 5.0f, 2.0f, 1.0f})
+    {
+        float remaining = std::min({distance, total, maximumStep});
+        previous = {player.GetPositionX(), player.GetPositionY(), player.GetPositionZ()};
+        for (auto const& point : corridor.GetPath())
+        {
+            auto const length = std::hypot(point.x - previous[0], point.y - previous[1], point.z - previous[2]);
+            if (length >= remaining && length > 0.0f)
+            {
+                auto const ratio = remaining / length;
+                std::array candidate{previous[0] + (point.x - previous[0]) * ratio,
+                                     previous[1] + (point.y - previous[1]) * ratio,
+                                     previous[2] + (point.z - previous[2]) * ratio};
+                candidate[2] =
+                    map->GetHeight(player.GetPhaseMask(), candidate[0], candidate[1], candidate[2] + 1.0f, true, 3.0f);
+                if (auto step = ObservePveCorpseGroundPath(player, candidate);
+                    step && step->Length >= 1.0f && step->Length <= maximumStep)
+                    return step;
+                break;
+            }
+            remaining -= length;
+            previous = {point.x, point.y, point.z};
+        }
+    }
+    return std::nullopt;
 }
 }  // namespace PlayerbotPve

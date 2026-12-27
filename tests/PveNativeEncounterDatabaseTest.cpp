@@ -1483,6 +1483,72 @@ protected:
         wrongPortal = *portal;
         wrongPortal.Ground[0] += 1.0f;
         EXPECT_FALSE(IsPveCorpseEntranceCurrent(*fallen, wrongPortal));
+        auto const portalPosition = fallen->GetPosition();
+        fallen->Relocate(1140.255981f, -4962.872559f, 29.707806f, 0);  // Actual native World intermediate step.
+        fallen->UpdatePositionData();
+        auto route = ObservePveCorpseEntranceRouteStep(*fallen, *portal);
+        PathGenerator corridor(fallen);
+        corridor.SetUseStraightPath(true);
+        corridor.SetPathLengthLimit(1200.0f);
+        auto built = corridor.CalculatePath(portal->Ground[0], portal->Ground[1], portal->Ground[2], false);
+        std::ostringstream routeTrace;
+        routeTrace << "built=" << built << ";type=" << corridor.GetPathType() << ";points=" << corridor.GetPath().size()
+                   << ";speed=" << fallen->GetSpeed(MOVE_RUN) << ";swimming=" << fallen->isSwimming()
+                   << ";flying=" << fallen->IsFlying() << ";floor="
+                   << exterior->GetHeight(1, fallen->GetPositionX(), fallen->GetPositionY(), fallen->GetPositionZ() + 1,
+                                          true, 3);
+        for (auto const& point : corridor.GetPath())
+            routeTrace << " [" << point.x << ',' << point.y << ',' << point.z
+                       << ";floor=" << exterior->GetHeight(1, point.x, point.y, point.z + 1, true, 3) << ']';
+        if (!route && !corridor.GetPath().empty())
+        {
+            auto const goal = corridor.GetPath().back();
+            PathGenerator complete(fallen);
+            complete.SetUseStraightPath(true);
+            complete.SetPathLengthLimit(1200);
+            auto completeBuilt = complete.CalculatePath(goal.x, goal.y, goal.z, false);
+            routeTrace << " complete=" << completeBuilt << '/' << complete.GetPathType();
+            for (float distance : {30.0f, 20.0f, 10.0f, 5.0f, 2.0f, 1.0f})
+            {
+                auto previous = std::array{fallen->GetPositionX(), fallen->GetPositionY(), fallen->GetPositionZ()};
+                float remaining = distance;
+                for (auto const& point : complete.GetPath())
+                {
+                    auto const length = std::hypot(point.x - previous[0], point.y - previous[1], point.z - previous[2]);
+                    if (length >= remaining && length > 0)
+                    {
+                        auto ratio = remaining / length;
+                        auto x = previous[0] + (point.x - previous[0]) * ratio;
+                        auto y = previous[1] + (point.y - previous[1]) * ratio;
+                        auto z = previous[2] + (point.z - previous[2]) * ratio;
+                        z = exterior->GetHeight(1, x, y, z + 1, true, 3);
+                        PathGenerator local(fallen);
+                        local.SetPathLengthLimit(80);
+                        auto localBuilt = local.CalculatePath(x, y, z, false);
+                        auto checked = ObservePveCorpseGroundPath(*fallen, {x, y, z});
+                        routeTrace << " local=" << distance << ':' << x << ',' << y << ',' << z << ';' << localBuilt
+                                   << '/' << local.GetPathType() << ";checked=" << bool(checked);
+                        auto p = std::array{fallen->GetPositionX(), fallen->GetPositionY(), fallen->GetPositionZ()};
+                        for (auto const& q : local.GetPath())
+                        {
+                            routeTrace << " {" << q.x << ',' << q.y << ',' << q.z
+                                       << ";floor=" << exterior->GetHeight(1, q.x, q.y, q.z + 1, true, 3) << ";climb="
+                                       << (p == std::array{q.x, q.y, q.z} ||
+                                           local.IsWalkableClimb(p[0], p[1], p[2], q.x, q.y, q.z))
+                                       << '}';
+                            p = {q.x, q.y, q.z};
+                        }
+                        break;
+                    }
+                    remaining -= length;
+                    previous = {point.x, point.y, point.z};
+                }
+            }
+        }
+        fallen->Relocate(portalPosition.GetPositionX(), portalPosition.GetPositionY(), portalPosition.GetPositionZ(),
+                         portalPosition.GetOrientation());
+        fallen->UpdatePositionData();
+        ASSERT_TRUE(route) << routeTrace.str();
         auto const start = std::array{fallen->GetPositionX(), fallen->GetPositionY(), fallen->GetPositionZ()};
         std::optional<PveGroundPathObservation> observed;
         for (auto offset :
@@ -1518,13 +1584,14 @@ protected:
             source.Phase = fallen->GetPhaseMask();
             source.Deadline = MonotonicNow() + 5000;
             source.Purpose = PveGroundMovementPurpose::CorpseReturn;
-            source.DeathSequence = ai->GetDeathSequence();
+            auto origin = ReadPveDeathOrigin(*ai);
+            source.NativeDeathEpoch = origin ? origin->NativeDeathEpoch : 0;
             source.GroupGuid = fallen->GetGroup()->GetGUID().GetRawValue();
             source.CorpseMap = fallen->GetCorpseLocation().GetMapId();
             source.CorpsePosition = {fallen->GetCorpseLocation().GetPositionX(),
                                      fallen->GetCorpseLocation().GetPositionY(),
                                      fallen->GetCorpseLocation().GetPositionZ()};
-            source.DeathOrigin = ReadPveDeathOrigin(*ai);
+            source.DeathOrigin = origin;
             return task;
         };
         fallen->GetMotionMaster()->Initialize();
@@ -1548,7 +1615,7 @@ protected:
         replay->Status = PveGroundMovementStatus::Pending;
         EXPECT_FALSE(StartPveGroundMovement(*ai, start, replay));
         task = issue();
-        ++task->Source.DeathSequence;
+        ++task->Source.NativeDeathEpoch;
         EXPECT_FALSE(StartPveGroundMovement(*ai, start, task));
         task = issue();
         ++task->Source.CorpseMap;

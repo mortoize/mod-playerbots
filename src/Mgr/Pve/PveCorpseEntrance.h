@@ -11,6 +11,8 @@
 #include <cstdint>
 #include <optional>
 
+#include "PveGroundPath.h"
+
 class Player;
 
 namespace PlayerbotPve
@@ -31,6 +33,11 @@ struct PveCorpseEntrance
 std::optional<PveCorpseEntrance> ObservePveCorpseEntrance(Player& player);
 bool IsPveCorpseEntranceCurrent(Player const& player, PveCorpseEntrance const& entrance);
 bool IsAtPveCorpseEntrance(Player const& player, PveCorpseEntrance const& entrance);
+// The native entry goal is its whole trigger volume, not necessarily its geometric center.
+// A mesh boundary may suggest a candidate inside that volume; only a new complete NORMAL
+// corridor and the ordinary checked local ground path can establish a movement observation.
+std::optional<PveGroundPathObservation> ObservePveCorpseEntranceRouteStep(Player& player,
+                                                                          PveCorpseEntrance const& entrance);
 }  // namespace PlayerbotPve
 
 #endif

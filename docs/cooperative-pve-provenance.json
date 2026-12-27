@@ -3063,6 +3063,35 @@
         "scripts/native_pve/verify_full_world.py"
       ],
       "behavior": "Native ACK selects its map again without repeating MapMgr::PlayerCannotEnter, so keep a distinct exact pending corpse entry guard through that point. Actual private World integration changes the leader binding after dispatch, observes blocked ACK, restores the original binding and observes native original-instance resurrection. Portal placement/issuer and controlled scheduling remain fixture inputs."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Movement/MovementGenerators/PathGenerator.h",
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/common/Collision/Management/MMapMgr.h"
+      ],
+      "symbols": [
+        "PathGenerator::SetUseStraightPath",
+        "PathGenerator::CalculatePath",
+        "PathGenerator::IsWalkableClimb",
+        "Player::IsInAreaTriggerRadius"
+      ],
+      "kind": "native navigation/entry-volume reference; independent own-module complete corridor/local-step composition",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveGroundPath.h",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveCorpseEntrance.h",
+        "src/Mgr/Pve/PveCorpseEntrance.cpp",
+        "src/Mgr/Pve/PveGroundMovement.h",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Native straight paths are planning hints only. New complete NORMAL corridors and ordinary checked smooth local paths establish each movement observation. The portal goal is the actual original trigger volume, with no incomplete movement or center teleport. Finer1m native climb-valid segments handle the measured intermediate slope."
     }
   ],
   "external_modules_added": [],

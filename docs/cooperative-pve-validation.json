@@ -6247,5 +6247,149 @@
       "World wall-clock totals include native destination-cache initialization; the different timings are not performance comparisons.",
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
+  },
+  "native_corpse_ground_route": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Observe a complete native planning corridor up to1200m/128points, then issue only freshly checked ordinary smooth local ground paths. The returned local step is at most min(30m,5seconds of current native run speed). Six bounded candidate distances30/20/10/5/2/1m retain the full terrain/vmap/mmap/LOS/climb constraints. Straight planning points are never movement splines.",
+      "The actual UK trigger volume starts before its unreachable geometric center. An incomplete center-query endpoint is only a candidate hint: require actual native ground inside the unchanged original trigger volume, discard the incomplete corridor, and require a NEW complete NORMAL corridor to that point plus the full normal local proof. No incomplete movement path is accepted.",
+      "The actual intermediate slope rejects larger native climb segments but admits a1m complete normal step; use that proven finer step instead of weakening climb checks. The controlled native geometry regression retains that actual position.",
+      "Corpse movement source now binds NativeDeathEpoch to the exact actual UnitDeath origin; an AI engine reinitialization within the same physical death no longer falsely invalidates the movement. Living movement admission remains separate.",
+      "Full native --corpse-route uses actual release/graveyard position,15 actual native ground steps to the original entry volume, native portal dispatch and original-instance partial resurrection/body retirement. The wrong-binding ACK rejection is retained. No portal placement/teleport replaces those ground steps. Issuer grants, an explicit RAM claim hold and other-party AI pauses remain controlled fixture inputs."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T133836216740/validation/receipt.json",
+      "receipt_sha256": "720d4172f689b8aefca6a62d8e216088c54233548a29beb58af088e5291e28d8",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T133836216740/source-manifest.json",
+      "binary_sha256": "b94b1797bee6e85c0a2a54ec00cc3b851dc135a8b115bfb7b66855421b2504b3",
+      "tests": {
+        "tests": 554,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.852s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1795
+    },
+    "native_geometry_regression": {
+      "receipt": "source-native-encounter-debug-20261227T134033604728/validation/receipt.json",
+      "receipt_sha256": "47526e8670e1932130848b808f6d593d0c724eb494c50b0b9c94405989f615da",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T134033604728/source-manifest.json",
+      "binary_sha256": "b94b1797bee6e85c0a2a54ec00cc3b851dc135a8b115bfb7b66855421b2504b3",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.431s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1795
+    },
+    "native_recovery_and_admission": {
+      "receipt": "source-native-encounter-debug-20261227T134113985971/validation/receipt.json",
+      "receipt_sha256": "26a3d22666c62e2db0153c23dbe71179d5abc87f35101919321678393140e22a",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T134113985971/source-manifest.json",
+      "binary_sha256": "b94b1797bee6e85c0a2a54ec00cc3b851dc135a8b115bfb7b66855421b2504b3",
+      "tests": {
+        "tests": 18,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.399s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1795
+    },
+    "full_native_ground_route": {
+      "receipt": "native-full-world-integration-20261227T134100431012/receipt.json",
+      "receipt_sha256": "34f7162608f73c06666d969e8556552fbc4220e51aed5c63619e4ddf649da8af",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T133836216740/source-manifest.json",
+      "binary_sha256": "b94b1797bee6e85c0a2a54ec00cc3b851dc135a8b115bfb7b66855421b2504b3",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "98.516s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1795,
+      "native_observations": {
+        "native_corpse_route_walked": "1",
+        "native_corpse_route_steps": "15",
+        "native_corpse_route_controlled_ram_hold": "1",
+        "native_controlled_corpse_portal_worldport": "1",
+        "native_corpse_portal_wrong_binding_ack_blocked": "1",
+        "native_corpse_portal_original_instance": "1",
+        "native_corpse_route_supplied_placement": "0"
+      },
+      "tests_sha256": "f74a9dd50d263cae00be4274afb0e8ef852ce1de6172eea75aff30ed9674d458"
+    },
+    "selected_full_world_address_sanitizers": {
+      "receipt": "source-native-corpse-route-address-sanitized-20261227T134327912984/validation/receipt.json",
+      "receipt_sha256": "c60e3bfe773d8db67474cbfeebafd068a749c3d5308897b75ca573a044168fc0",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-corpse-route-address-sanitized-20261227T134327912984/source-manifest.json",
+      "binary_sha256": "7070f3492e94d8c0b6086c8705e9b3048535dfb39f18d0a297159dcc1a504c06",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "92.484s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1795,
+      "native_observations": {
+        "native_corpse_route_walked": "1",
+        "native_corpse_route_steps": "15",
+        "native_corpse_route_controlled_ram_hold": "1",
+        "native_controlled_corpse_portal_worldport": "1",
+        "native_corpse_portal_wrong_binding_ack_blocked": "1",
+        "native_corpse_portal_original_instance": "1",
+        "native_corpse_route_supplied_placement": "0"
+      },
+      "tests_sha256": "c5e4675a4009933dda7050ad6fc95e4ea19d8cb418a89a9c589203eafde4d66a",
+      "instrumented_files": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveCorpseEntrance.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "sanitizers": "ASan/LSan",
+      "undefined_sanitizer": false,
+      "full_core_sanitized": false
+    },
+    "retained_reds": [
+      {
+        "receipt": "native-full-world-integration-20261227T131145280494/receipt.json",
+        "cause": "No complete corridor to the unreachable portal center; route observer returns Unknown at actual graveyard."
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261227T132104357990/validation/receipt.json",
+        "cause": "Native center path is INCOMPLETE, but its last native mesh point is already inside the actual entry volume."
+      },
+      {
+        "receipt": "native-full-world-integration-20261227T132550893114/receipt.json",
+        "cause": "Real native movement reached an intermediate slope where no30/20/10/5m local candidate passes native climb."
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261227T133732261504/validation/receipt.json",
+        "cause": "The complete corridor is valid; larger local paths fail actual climb, while the1m local normal path passes all checks."
+      }
+    ],
+    "limits": [
+      "Only the controlled UK normal graveyard-to-entry route has this full-world proof. No automatic recovery issuer/FindCorpse integration, all-dungeon/raid corpse routing, human-master route test, full wipe/rejoin policy or durable restart recovery is claimed.",
+      "The RAM hold and explicit issuer isolate the executor; this is not a production owned-run lease or autonomous proposal producer.",
+      "Long-lived expired/revoked pending reconciliation and AI replacement injection remain open.",
+      "Selected full-world address instrumentation covers seven product/test units plus cleanup; no core archives or UBSan. Startup-inclusive wall times are not performance acceptance.",
+      "Whole feature incomplete;25 profiles Declared/autonomy off."
+    ]
   }
 }

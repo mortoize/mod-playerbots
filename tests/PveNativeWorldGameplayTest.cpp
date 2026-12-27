@@ -59,13 +59,16 @@
 #include "PlayerbotFactory.h"
 #include "PlayerbotMgr.h"
 #include "PlayerbotsDatabase.h"
+#include "PveActorClaims.h"
 #include "PveCorpseEntrance.h"
 #include "PveCurrentRunRecovery.h"
 #include "PveGroundMovement.h"
+#include "PveGroundPath.h"
 #include "PveNativeBindings.h"
 #include "PveNativeRecovery.h"
 #include "PveNativeRunBridge.h"
 #include "PveReadinessRuntime.h"
+#include "PveRunActionGuard.h"
 #include "PveRunRuntime.h"
 #include "PveRunStatements.h"
 #include "QueryCallback.h"
@@ -948,7 +951,7 @@ protected:
         return encounter == DATA_KELESETH ? uint32(script.GetBossState(DATA_KELESETH)) : script.GetData(encounter);
     }
 
-    void CheckNativeCorpsePortal()
+    void CheckNativeCorpsePortal(bool walk)
     {
         using namespace PlayerbotPve;
         auto const* entrance = sObjectMgr->GetAreaTriggerTeleport(4745);
@@ -1016,42 +1019,101 @@ protected:
         ASSERT_TRUE(victim && ai);
         auto portal = ObservePveCorpseEntrance(*victim);
         ASSERT_TRUE(portal);
-        // Supplied portal placement isolates actual native portal/worldport behavior, not a corpse route.
-        ASSERT_TRUE(victim->TeleportTo(571, portal->Ground[0], portal->Ground[1], portal->Ground[2], 0));
-        ASSERT_TRUE(WaitUntil(
-            [&]
-            {
-                auto* current = ObjectAccessor::FindConnectedPlayer(victimGuid);
-                return current && current->IsInWorld() && !current->IsBeingTeleported();
-            },
-            std::chrono::seconds(30)));
+        if (!walk)
+        {
+            // Supplied portal placement isolates actual portal/worldport behavior, not a corpse route.
+            ASSERT_TRUE(victim->TeleportTo(571, portal->Ground[0], portal->Ground[1], portal->Ground[2], 0));
+            ASSERT_TRUE(WaitUntil(
+                [&]
+                {
+                    auto* current = ObjectAccessor::FindConnectedPlayer(victimGuid);
+                    return current && current->IsInWorld() && !current->IsBeingTeleported();
+                },
+                std::chrono::seconds(30)));
+        }
         victim = ObjectAccessor::FindConnectedPlayer(victimGuid);
         ai = sPlayerbotsMgr.GetLifecycleAI(victim);
         ASSERT_TRUE(victim && ai && !victim->IsAlive());
         ai->GetSupportState().SetPaused(false);
-        SupportExecutionPolicy::Refresh(*ai);
-        auto& state = ai->GetSupportState();
         PveAuthoritySource permission;
-        PveGroundMovementSource source;
-        source.Actor = CapturePveActor(victim, ai);
-        source.ControlEpoch = state.ControlEpoch();
-        source.SpatialEpoch = state.SpatialEpoch();
-        source.ControlAuthority = state.CaptureControlAuthority();
-        source.SpatialAuthority = state.CapturePveAuthority();
-        source.Authorization = permission.Capture();
-        source.MapIncarnation = PveGroundMovementMapIncarnation(*victim->GetMap());
-        source.TaskId = NextPveGroundMovementTaskId(*victim->GetMap());
-        source.Map = victim->GetMapId();
-        source.Instance = victim->GetInstanceId();
-        source.Phase = victim->GetPhaseMask();
-        source.Deadline = MonotonicNow() + 10000;
-        source.Purpose = PveGroundMovementPurpose::CorpseReturn;
-        source.DeathSequence = ai->GetDeathSequence();
-        source.GroupGuid = victim->GetGroup()->GetGUID().GetRawValue();
-        source.CorpseMap = victim->GetCorpseLocation().GetMapId();
-        source.CorpsePosition = {victim->GetCorpseLocation().GetPositionX(), victim->GetCorpseLocation().GetPositionY(),
-                                 victim->GetCorpseLocation().GetPositionZ()};
-        source.DeathOrigin = ReadPveDeathOrigin(*ai);
+        auto issue = [&]
+        {
+            SupportExecutionPolicy::Refresh(*ai);
+            auto& state = ai->GetSupportState();
+            PveGroundMovementSource source;
+            source.Actor = CapturePveActor(victim, ai);
+            source.ControlEpoch = state.ControlEpoch();
+            source.SpatialEpoch = state.SpatialEpoch();
+            source.ControlAuthority = state.CaptureControlAuthority();
+            source.SpatialAuthority = state.CapturePveAuthority();
+            source.Authorization = permission.Capture();
+            source.MapIncarnation = PveGroundMovementMapIncarnation(*victim->GetMap());
+            source.TaskId = NextPveGroundMovementTaskId(*victim->GetMap());
+            source.Map = victim->GetMapId();
+            source.Instance = victim->GetInstanceId();
+            source.Phase = victim->GetPhaseMask();
+            source.Deadline = MonotonicNow() + 10000;
+            source.Purpose = PveGroundMovementPurpose::CorpseReturn;
+            source.NativeDeathEpoch = original->NativeDeathEpoch;
+            source.GroupGuid = victim->GetGroup()->GetGUID().GetRawValue();
+            source.CorpseMap = victim->GetCorpseLocation().GetMapId();
+            source.CorpsePosition = {victim->GetCorpseLocation().GetPositionX(),
+                                     victim->GetCorpseLocation().GetPositionY(),
+                                     victim->GetCorpseLocation().GetPositionZ()};
+            source.DeathOrigin = ReadPveDeathOrigin(*ai);
+            return source;
+        };
+        struct ReleaseClaim
+        {
+            std::optional<PveControlFence> Owner;
+            ~ReleaseClaim()
+            {
+                if (Owner)
+                    SharedPveActorClaims()->Release(*Owner);
+            }
+        } hold;
+        uint32 steps = 0;
+        if (walk)
+        {
+            auto first = issue();
+            hold.Owner = PveControlFence{42, GeneratePveId(), GeneratePveId(), 1, 1};
+            PveClaimedControl control{first.Actor.Guid, first.Actor.SessionEpoch, first.Actor.AiEpoch,
+                                      first.ControlEpoch, first.ControlAuthority};
+            ASSERT_TRUE(
+                SharedPveActorClaims()->Acquire(*hold.Owner, {control.Guid}, std::vector<PveClaimedControl>{control}));
+            ASSERT_TRUE(IsPveRunWaiting(*ai));  // Supplied RAM hold isolates the explicit route grants.
+            while (!IsAtPveCorpseEntrance(*victim, *portal) && steps < 32)
+            {
+                auto path = ObservePveCorpseEntranceRouteStep(*victim, *portal);
+                ASSERT_TRUE(path) << "ghost=" << victim->GetPositionX() << ',' << victim->GetPositionY() << ','
+                                  << victim->GetPositionZ() << ";entry=" << portal->Ground[0] << ','
+                                  << portal->Ground[1] << ',' << portal->Ground[2]
+                                  << ";speed=" << victim->GetSpeed(MOVE_RUN) << ";swimming=" << victim->isSwimming()
+                                  << ";flying=" << victim->IsFlying()
+                                  << ";entryCurrent=" << IsPveCorpseEntranceCurrent(*victim, *portal) << ";floor="
+                                  << victim->GetMap()->GetHeight(victim->GetPhaseMask(), victim->GetPositionX(),
+                                                                 victim->GetPositionY(), victim->GetPositionZ() + 1,
+                                                                 true, 3)
+                                  << ";steps=" << steps;
+                auto task = std::make_shared<PveGroundMovementTask>();
+                task->Source = issue();
+                ASSERT_TRUE(StartPveGroundMovement(*ai, path->Destination, task));
+                ASSERT_TRUE(WaitUntil([&] { return task->Status != PveGroundMovementStatus::Moving; },
+                                      std::chrono::seconds(12)));
+                ASSERT_EQ(task->Status, PveGroundMovementStatus::Arrived);
+                victim = ObjectAccessor::FindConnectedPlayer(victimGuid);
+                ai = sPlayerbotsMgr.GetLifecycleAI(victim);
+                ASSERT_TRUE(victim && ai && !victim->IsAlive() && IsPveRunWaiting(*ai));
+                ASSERT_TRUE(ReadPveDeathOrigin(*ai) == original);
+                ++steps;
+            }
+            ASSERT_GT(steps, 0u);
+            ASSERT_TRUE(IsAtPveCorpseEntrance(*victim, *portal));
+            RecordProperty("native_corpse_route_walked", 1);
+            RecordProperty("native_corpse_route_steps", steps);
+            RecordProperty("native_corpse_route_controlled_ram_hold", 1);
+        }
+        auto source = issue();
         ASSERT_EQ(source.DeathOrigin, original);
         ASSERT_TRUE(IsPveCorpseDestinationCurrent(*ai, *original));
         ASSERT_TRUE(DispatchPveCorpseEntrance(*ai, *portal, source));
@@ -1082,7 +1144,7 @@ protected:
         RecordProperty("native_controlled_corpse_portal_worldport", 1);
         RecordProperty("native_corpse_portal_wrong_binding_ack_blocked", 1);
         RecordProperty("native_corpse_portal_original_instance", instance);
-        RecordProperty("native_corpse_route_supplied_placement", 1);
+        RecordProperty("native_corpse_route_supplied_placement", walk ? 0 : 1);
     }
 
     void CheckNativeUkCombat(bool heroic, uint32 encounter)
@@ -1598,7 +1660,7 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
     bool const ukNormal = std::getenv("PLAYERBOTS_NATIVE_UK_BOSSES_NORMAL");
     bool const ukHeroic = std::getenv("PLAYERBOTS_NATIVE_UK_BOSSES_HEROIC");
     if (std::getenv("PLAYERBOTS_NATIVE_CORPSE_PORTAL"))
-        ASSERT_NO_FATAL_FAILURE(CheckNativeCorpsePortal());
+        ASSERT_NO_FATAL_FAILURE(CheckNativeCorpsePortal(std::getenv("PLAYERBOTS_NATIVE_CORPSE_ROUTE") != nullptr));
     ASSERT_LE(int(normalCombat) + int(heroicCombat) + int(ukNormal) + int(ukHeroic), 1);
     if (normalCombat || heroicCombat)
         ASSERT_NO_FATAL_FAILURE(CheckNativeUkCombat(heroicCombat, DATA_KELESETH));

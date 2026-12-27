@@ -441,6 +441,12 @@ Important next step: native HandleMoveWorldportAck creates/selects the map again
 
 The bounded256 pending registry now survives AI replacement within its exact session and validates original owner/death/body/difficulty/destination before the real headless far ACK. Expected transit spatial invalidation grants no new authority. Native rejection/no-transit outcome, actual ACK completion and original session logout retire the record. A private full World case proves actual fall death, release/graveyard transit, original portal dispatch, wrong-binding ACK rejection and original-instance partial resurrection/body retirement. Portal placement, issuer permission and AI pauses are supplied inputs. Foundation554, native18, full World1 and selected ASan/LSan full World1 pass. Five selected product/test units plus cleanup are address-instrumented; core archives/UBSan are not. Exact hashes, observations and limits are in `native_corpse_worldport_ack`. Automatic recovery issuing, complete corpse routes/FindCorpse integration, expired/revoked pending reconciliation and full wipe/restart recovery remain unfinished.
 
+## Actual native graveyard ground route checkpoint
+
+Controlled UK normal recovery now walks15 actual native ground segments from the real graveyard to the original portal volume and completes native original-instance resurrection. There is no supplied portal placement in this mode. Straight paths remain planning only: new complete NORMAL corridors, full ordinary local geometry checks and bounded30/20/10/5/2/1m candidates are required. The actual native entry volume, rather than its unreachable center, is the goal. The mover binds the real native death epoch. Foundation554, geometry1, native18, full World1 and selected ASan/LSan full World1 pass. Seven selected product/test units plus cleanup are address-instrumented; core archives/UBSan are not. Exact hashes, retained failures and limits are in `native_corpse_ground_route`.
+
+Explicit issuer grants, an ephemeral RAM hold and other-party AI pauses remain fixture inputs. The normal dead AI/FindCorpse producer is the next integration task; no automatic recovery, every-dungeon/raid route, full wipe or durable restart adoption is claimed yet.
+
 ## Next implementation work
 
 1. Finish native source/control accounting: remaining registry-capacity stress,

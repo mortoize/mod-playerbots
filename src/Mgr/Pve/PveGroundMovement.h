@@ -52,7 +52,7 @@ struct PveGroundMovementSource
     PveAuthorityWitness Authorization;
     std::vector<PveAuthorityWitness> ContextAuthority;
     PveGroundMovementPurpose Purpose = PveGroundMovementPurpose::LivingRun;
-    std::uint64_t DeathSequence = 0;
+    std::uint64_t NativeDeathEpoch = 0;
     std::uint64_t GroupGuid = 0;
     std::uint32_t CorpseMap = 0;
     std::array<float, 3> CorpsePosition{};
