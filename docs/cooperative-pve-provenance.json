@@ -3298,6 +3298,21 @@
         "scripts/native_pve/verify_full_world.py"
       ],
       "behavior": "Use original pinned AzerothCore native LFG slot metadata, InitializeLockedDungeons/GetLockedDungeons level locks and unchanged CMSG_LFG_JOIN/role/proposal/teleport handlers. Preserve conservative complete category/save/progress/ownership fences; distinguish native RDF level eligibility from portal admission. Extend own original World/controller/recovery fixture without donor runtime dependency."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "9df230923018c64234c91873c84155e5e0ecd7ca",
+      "paths": [
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/verify_full_world.py"
+      ],
+      "kind": "Own actual controller-owned full-party native wipe fixture",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/verify_full_world.py"
+      ],
+      "behavior": "Extend own original World/controller/RDF corpse-cycle fixture to simultaneous real native deaths and independent dead-AI release/ground/portal recovery for all five. Observe original core handlers, native death epochs, actual positions and original instance rather than injecting recovery results. No donor runtime dependency or new module."
     }
   ],
   "external_modules_added": [],

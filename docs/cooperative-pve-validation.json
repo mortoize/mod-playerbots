@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T17:42:57.659893+00:00",
+  "at": "2026-12-27T17:53:22.397399+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_owned_rdf_full_corpse_cycle",
+  "latest_verified_checkpoint": "native_owned_rdf_full_party_wipe",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -7320,7 +7320,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native_rdf": {
       "receipt": "source-native-encounter-debug-20261227T171638208189/validation/receipt.json",
@@ -7336,7 +7336,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_native_sanitizers": {
       "receipt": "source-native-rdf-level-preflight-sanitized-20261227T171725323896/validation/receipt.json",
@@ -7352,7 +7352,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveNativeRdfQueue.cpp",
         "src/Mgr/Pve/PveNativeAdmission.cpp",
@@ -7378,7 +7378,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_full_world_sanitizers": {
       "receipt": "source-native-owned-rdf-corpse-cycle-address-sanitized-20261227T172926932294/validation-relink-173724796443/receipt.json",
@@ -7394,7 +7394,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Bot/PlayerbotAI.cpp",
         "src/Script/PlayerbotPveObserver.cpp",
@@ -7436,7 +7436,6 @@
         "live_sql": false
       }
     },
-    "current_exact_source_proofs": 5,
     "native_observations": [
       {
         "native_controller_rdf_actor_level": "68",
@@ -7536,6 +7535,156 @@
       "Four selected RDF units use ASan/UBSan/LSan;25 selected full-World units use ASan/LSan, both plus cleanup. Original core archives are uninstrumented; no full-core sanitizer claim.",
       "Full World timings include startup/database/destination-cache costs and the real120s opportunity wait; no gameplay performance claim.",
       "Full-party wipe, owned heroic World recovery, pending expired/revoked transit and AI replacement/restart/mixed humans, production proposals, complete capacities/support/utilities,16dungeon/9raid mechanics/routes and performance remain incomplete. All25 profiles Declared/autonomy off; one unfinished feature; no PR/base merge/release/liveSQL/deployment."
+    ],
+    "verified_checkpoint_exact_source_proofs": 5
+  },
+  "native_owned_rdf_full_party_wipe": {
+    "status": "verified_controlled_full_party_native_recovery_whole_feature_incomplete",
+    "changes": [
+      "Test/verifier only; production recovery behavior is unchanged from9df2309.",
+      "A separate strict native full-World mode uses the actual level68 normal RDF cohort and actual asynchronous controller DB ACK/renewal/ownership publisher. Five native fall deaths have distinct native death epochs, with the original instance and group retained.",
+      "During the wipe all five ordinary AIs run without supplied scheduling delays or support pauses. Native dead engines decide release, perform real ground movement and use original portals/far ACKs. No supplied release/issuer/portal placement/ownership frame/HP refill or native cooldown reset.",
+      "Each actor is observed as an exterior ghost, moving more than10m and returning alive to the same original instance/group without a corpse or pending managed worldport. Multiple ghosts overlap; native partial-health arrivals are observed. Ordinary party healing after arrival is allowed.",
+      "Original role/manual-stay/controlled native disband/known native group-absence postconditions remain."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T174343331173/validation/receipt.json",
+      "receipt_sha256": "13fd723373839e1ddb39067becf27da8ef061af593b9417480ba4c813b52309c",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T174343331173/source-manifest.json",
+      "binary_sha256": "db51e0aa68600b8a34e7fd2e775591578953c54a83f47dccf71dc00f30bb9982",
+      "tests": {
+        "tests": 567,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.146s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "full_world": {
+      "receipt": "native-full-world-integration-20261227T174524993248/receipt.json",
+      "receipt_sha256": "2cec6d7cceaf8d94025746dfa144c9883d3fcdf1e7bae5ea4c62acb9ed69c901",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T174343331173/source-manifest.json",
+      "binary_sha256": "db51e0aa68600b8a34e7fd2e775591578953c54a83f47dccf71dc00f30bb9982",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "110.353s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_full_world_sanitizers": {
+      "receipt": "source-native-owned-rdf-party-wipe-address-sanitized-20261227T174817578976/validation/receipt.json",
+      "receipt_sha256": "05fbf9cb089aa7eadfc65c0b8679b75e0306b8318d970be1ef00eb82e64126af",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-owned-rdf-party-wipe-address-sanitized-20261227T174817578976/source-manifest.json",
+      "binary_sha256": "5c6adbd805953d81001e072ca8469a9f1c8a1cb855371254efd15ee301c1c598",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "137.062s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveCorpseEntrance.cpp",
+        "src/Mgr/Pve/PveCorpseReturn.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Ai/Base/Actions/ReviveFromCorpseAction.cpp",
+        "src/Ai/Base/Actions/ReleaseSpiritAction.cpp",
+        "src/Ai/Base/Trigger/HealthTriggers.cpp",
+        "src/Ai/Base/Strategy/DeadStrategy.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveNativeRdfQueue.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveRdfHandoff.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveNativeLfgState.cpp",
+        "src/Mgr/Pve/PveNativeAdmission.cpp",
+        "src/Mgr/Pve/PveNativeBindings.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "sanitizers": "ASan/LSan",
+      "full_core_sanitized": false,
+      "core_archives_instrumented": false,
+      "owned_database_service": {
+        "receipt": "native-owned-rdf-party-wipe-sanitizer-service-20261227T174809226272/receipt.json",
+        "receipt_sha256": "94b447ce73c4753a3e2e445a20e616da6828805e57ea5d836e8f7589e6bfb0e7",
+        "schema": "playerbots_native_controller_20261227t174809226272",
+        "newly_created": true,
+        "original_schema_sha256": "7df43d6a9ca339f2dc04262669cc9f0ce55e3c4c00773bce529505e76df9cb03",
+        "tables": 4,
+        "live_sql": false
+      }
+    },
+    "current_exact_source_proofs": 3,
+    "native_observations": [
+      {
+        "native_controller_rdf_actor_level": "68",
+        "native_controller_rdf_actor_talent_points": "59",
+        "native_controller_rdf_actor_equipment": "native starter inventory; no gear grant",
+        "native_party_wipe_automatic": "1",
+        "native_party_wipe_returned": "5",
+        "native_party_wipe_ground_moved": "5",
+        "native_party_wipe_maximum_exterior_ghosts": "5",
+        "native_party_wipe_partial_health_arrivals": "5",
+        "native_party_wipe_original_instance": "1",
+        "native_party_wipe_action_delays_supplied": "0",
+        "native_party_wipe_support_pauses_supplied": "0",
+        "native_party_wipe_issuer_supplied": "0",
+        "native_party_wipe_release_supplied": "0",
+        "native_party_wipe_portal_placement_supplied": "0",
+        "native_party_wipe_milliseconds": "48597",
+        "native_controller_rdf_corpse_cycle": "0",
+        "native_controller_rdf_party_wipe": "1",
+        "native_controller_rdf_original_instance": "1",
+        "native_recovery_known_group_absence": "1"
+      },
+      {
+        "native_controller_rdf_actor_level": "68",
+        "native_controller_rdf_actor_talent_points": "59",
+        "native_controller_rdf_actor_equipment": "native starter inventory; no gear grant",
+        "native_party_wipe_automatic": "1",
+        "native_party_wipe_returned": "5",
+        "native_party_wipe_ground_moved": "5",
+        "native_party_wipe_maximum_exterior_ghosts": "5",
+        "native_party_wipe_partial_health_arrivals": "5",
+        "native_party_wipe_original_instance": "1",
+        "native_party_wipe_action_delays_supplied": "0",
+        "native_party_wipe_support_pauses_supplied": "0",
+        "native_party_wipe_issuer_supplied": "0",
+        "native_party_wipe_release_supplied": "0",
+        "native_party_wipe_portal_placement_supplied": "0",
+        "native_party_wipe_milliseconds": "48144",
+        "native_controller_rdf_corpse_cycle": "0",
+        "native_controller_rdf_party_wipe": "1",
+        "native_controller_rdf_original_instance": "1",
+        "native_recovery_known_group_absence": "1"
+      }
+    ],
+    "limits": [
+      "Controlled environmental damage/composition/content input, actual native level68/59-point training and starter inventory. No autonomous encounter/route/pull/clear or functional gear/capacity proof.",
+      "25 selected product/test units plus cleanup use ASan/LSan. Original core archives are uninstrumented; no full-core sanitizer or UBSan World claim.",
+      "Measured wipe duration is specific to this fixture, not a production performance benchmark. Full World process timing includes startup and fixture teardown.",
+      "Owned heroic full-World recovery, expired/revoked pending transit/AI replacement/restart/mixed humans, production proposals, complete readiness/support/utilities,16dungeon/9raid mechanics/routes and performance remain incomplete. All25 profiles Declared/autonomy off; one unfinished feature; no PR/base merge/release/liveSQL/deployment."
     ]
   }
 }

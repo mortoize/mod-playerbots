@@ -569,6 +569,8 @@ protected:
     {
         using namespace PlayerbotPve;
         bool const ownedRdfCycle = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE");
+        bool const partyWipe = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_PARTY_WIPE");
+        ASSERT_FALSE(partyWipe && !ownedRdfCycle);
         auto boot = GeneratePveId();
         auto* connection = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_DATABASE");
         ASSERT_TRUE(connection);
@@ -913,21 +915,24 @@ protected:
             ASSERT_NE(progress->Run.Instance, 0u);
             ASSERT_EQ(progress->Run.Revision, 45u);
             auto originalInstance = progress->Run.Instance;
-            ASSERT_NO_FATAL_FAILURE(CheckNativeCorpsePortal(true, true, true,
-                                                            [&]
-                                                            {
-                                                                if (!controller.Update(MonotonicNow()))
-                                                                    return false;
-                                                                auto current = controller.Inspect(run);
-                                                                return current &&
-                                                                       current->Phase == PveAdmissionPhase::RdfStaged;
-                                                            }));
+            auto updateOwner = [&]
+            {
+                if (!controller.Update(MonotonicNow()))
+                    return false;
+                auto current = controller.Inspect(run);
+                return current && current->Phase == PveAdmissionPhase::RdfStaged;
+            };
+            if (partyWipe)
+                ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedPartyWipe(updateOwner));
+            else
+                ASSERT_NO_FATAL_FAILURE(CheckNativeCorpsePortal(true, true, true, updateOwner));
             auto current = controller.Inspect(run);
             ASSERT_TRUE(current && current->Phase == PveAdmissionPhase::RdfStaged) << DescribeNativeParty();
             EXPECT_EQ(current->Run.Instance, originalInstance);
             for (auto guid : _characters)
                 EXPECT_TRUE(controller.Holds(guid.GetRawValue()));
-            RecordProperty("native_controller_rdf_corpse_cycle", 1);
+            RecordProperty("native_controller_rdf_corpse_cycle", partyWipe ? 0 : 1);
+            RecordProperty("native_controller_rdf_party_wipe", partyWipe ? 1 : 0);
             RecordProperty("native_controller_rdf_original_instance", originalInstance);
         }
         controller.Stop();
@@ -1085,6 +1090,117 @@ protected:
             result << ']';
         }
         return result.str();
+    }
+
+    void CheckNativeOwnedPartyWipe(std::function<bool()> const& updateOwner)
+    {
+        using namespace PlayerbotPve;
+        ASSERT_TRUE(updateOwner && updateOwner());
+        ASSERT_EQ(_characters.size(), 5u);
+        uint32 instance = 0;
+        std::set<std::uint64_t> deaths;
+        struct RestoreRandomActivities
+        {
+            float Value = sPlayerbotAIConfig.RandomChangeMultiplier;
+            ~RestoreRandomActivities() { sPlayerbotAIConfig.RandomChangeMultiplier = Value; }
+        } restore;
+        sPlayerbotAIConfig.RandomChangeMultiplier = 0;
+        for (auto guid : _characters)
+        {
+            auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+            auto* ai = player ? sPlayerbotsMgr.GetLifecycleAI(player) : nullptr;
+            ASSERT_TRUE(player && ai && player->IsInWorld() && player->IsAlive());
+            ASSERT_EQ(player->GetMapId(), 574u);
+            ASSERT_TRUE(player->GetGroup());
+            ASSERT_EQ(player->GetGroup()->GetGUID(), _group);
+            ASSERT_FALSE(player->IsInCombat());
+            ASSERT_FALSE(ai->GetSupportState().IsPaused());
+            ASSERT_TRUE(IsPveActorClaimed(guid.GetRawValue()));
+            if (!instance)
+                instance = player->GetInstanceId();
+            ASSERT_EQ(player->GetInstanceId(), instance);
+        }
+        ASSERT_NE(instance, 0u);
+        auto const started = std::chrono::steady_clock::now();
+        // Controlled damage input only. All five ordinary AIs, native death transitions,
+        // release decisions and corpse-return issuers remain active without scheduling delays.
+        for (auto guid : _characters)
+        {
+            auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+            player->EnvironmentalDamage(DAMAGE_FALL, player->GetHealth());
+            ASSERT_FALSE(player->IsAlive());
+            auto origin = ReadPveDeathOrigin(*sPlayerbotsMgr.GetLifecycleAI(player));
+            ASSERT_TRUE(origin && origin->Instance == instance && origin->Map == 574);
+            ASSERT_TRUE(deaths.insert(origin->NativeDeathEpoch).second);
+        }
+        std::array<bool, 5> ghost{}, moved{}, returned{};
+        std::array<Position, 5> grave{};
+        std::size_t maximumGhosts = 0, partialHealthArrivals = 0;
+        ASSERT_TRUE(WaitUntil(
+            [&]
+            {
+                if (!updateOwner())
+                    return false;
+                std::size_t ghosts = 0;
+                for (std::size_t index = 0; index < _characters.size(); ++index)
+                {
+                    auto* player = ObjectAccessor::FindConnectedPlayer(_characters[index]);
+                    if (!player || !player->IsInWorld() || player->IsBeingTeleported())
+                        continue;
+                    if (!player->IsAlive() && player->HasPlayerFlag(PLAYER_FLAGS_GHOST) && player->GetMapId() == 571)
+                    {
+                        ++ghosts;
+                        if (!ghost[index])
+                            grave[index] = player->GetPosition();
+                        ghost[index] = true;
+                        moved[index] = moved[index] || player->GetExactDist(grave[index]) > 10.0f;
+                    }
+                    if (!returned[index] && ghost[index] && player->IsAlive() && player->GetMapId() == 574 &&
+                        player->GetInstanceId() == instance && !player->HasCorpse())
+                    {
+                        returned[index] = true;
+                        partialHealthArrivals += player->GetHealth() < player->GetMaxHealth();
+                    }
+                }
+                maximumGhosts = std::max(maximumGhosts, ghosts);
+                return std::all_of(returned.begin(), returned.end(), [](bool value) { return value; });
+            },
+            std::chrono::seconds(150)))
+            << DescribeNativeParty();
+        EXPECT_EQ(deaths.size(), 5u);
+        EXPECT_GE(maximumGhosts, 2u);
+        EXPECT_GE(partialHealthArrivals, 1u);  // Ordinary party healing after arrival is allowed.
+        EXPECT_TRUE(std::all_of(ghost.begin(), ghost.end(), [](bool value) { return value; }));
+        EXPECT_TRUE(std::all_of(moved.begin(), moved.end(), [](bool value) { return value; }));
+        for (auto guid : _characters)
+        {
+            auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+            auto* ai = player ? sPlayerbotsMgr.GetLifecycleAI(player) : nullptr;
+            ASSERT_TRUE(player && ai && player->IsAlive() && player->IsInWorld());
+            EXPECT_EQ(player->GetMapId(), 574u);
+            EXPECT_EQ(player->GetInstanceId(), instance);
+            ASSERT_TRUE(player->GetGroup());
+            EXPECT_EQ(player->GetGroup()->GetGUID(), _group);
+            EXPECT_FALSE(player->HasCorpse());
+            EXPECT_GT(player->GetHealth(), 0u);
+            EXPECT_FALSE(ai->GetSupportState().IsPaused());
+            EXPECT_TRUE(IsPveActorClaimed(guid.GetRawValue()));
+            EXPECT_EQ(CheckPveCorpseWorldport(*ai), PveCorpseWorldportStatus::Unmanaged);
+        }
+        RecordProperty("native_party_wipe_automatic", 1);
+        RecordProperty("native_party_wipe_returned", 5);
+        RecordProperty("native_party_wipe_ground_moved", 5);
+        RecordProperty("native_party_wipe_maximum_exterior_ghosts", maximumGhosts);
+        RecordProperty("native_party_wipe_partial_health_arrivals", partialHealthArrivals);
+        RecordProperty("native_party_wipe_original_instance", instance);
+        RecordProperty("native_party_wipe_action_delays_supplied", 0);
+        RecordProperty("native_party_wipe_support_pauses_supplied", 0);
+        RecordProperty("native_party_wipe_issuer_supplied", 0);
+        RecordProperty("native_party_wipe_release_supplied", 0);
+        RecordProperty("native_party_wipe_portal_placement_supplied", 0);
+        RecordProperty(
+            "native_party_wipe_milliseconds",
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count());
     }
 
     void CheckNativeCorpsePortal(bool walk, bool automatic = false, bool autoRelease = false,

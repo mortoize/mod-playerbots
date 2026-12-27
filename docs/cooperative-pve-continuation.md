@@ -12,6 +12,28 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+A separate complete native World case now verifies a full-party wipe under the actual RDF/DB
+controller. All five level68/59-point actors die through native environmental damage, release through
+their ordinary dead AIs, walk as ghosts and return through native portal/worldport ACKs to the same
+original instance and group. Wipe-phase AIs have no supplied scheduling delay or support pause.
+No supplied release, corpse issuer, portal placement, recovery ownership frame or health refill.
+
+Every actor must be observed as an exterior ghost, moving more than10m and returning alive without
+a corpse/pending managed worldport. Multiple ghosts overlap; native partial-health arrival is observed,
+while subsequent ordinary party healing is allowed. Existing role/manual-stay and controlled native
+group-disband/known-absence postconditions still run. Production code is unchanged from9df2309.
+
+Foundation567, full World1 and selected25-unit ASan/LSan World1 pass. Cleanup is instrumented;
+original core archives are uninstrumented. Three full CPP/header/SQL manifests match this checkpoint;
+observations and exact scope are `native_owned_rdf_full_party_wipe`. Fixture times are no production
+performance benchmark. Composition/content and native starter inventory remain explicit inputs.
+
+This completes a controlled five-actor recovery proof, not an autonomous encounter/route/clear or
+functional gear/capacity proof. Heroic/mixed/restart/transit cases and the wider accepted implementation
+remain unfinished; all25 profiles Declared/off. One unfinished feature; no PR/base merge/release/liveSQL/deployment.
+
+### Preceding single-actor owned RDF checkpoint
+
 An actual level68 normal RDF cohort now passes native queue preflight without attempting portal
 admission to destinations that native LFG excludes for its level. The complete original category,
 content coverage and save/progress/ownership guards remain unchanged; native identities/levels are
