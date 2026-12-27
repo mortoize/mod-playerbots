@@ -35,6 +35,8 @@ bool IsPveDeathOriginCurrent(PlayerbotAI& ai, PveDeathOrigin const& origin);
 // Native owner-map admission pipeline only, using the same read-only destination lookup as
 // MapMgr::PlayerCannotEnter. This proves the current preflight, not a later worldport ACK.
 bool IsPveCorpseDestinationCurrent(PlayerbotAI& ai, PveDeathOrigin const& origin);
+// Detached native far-transit validation only; never use it to start movement or entry.
+bool IsPveCorpseTransitDestinationCurrent(PlayerbotAI& ai, PveDeathOrigin const& origin);
 // Exact AI lifetime cleanup; a reused player GUID must not retire a replacement AI's record.
 void RemovePveDeathOrigin(std::uint64_t guid, std::uint64_t aiEpoch);
 }  // namespace PlayerbotPve

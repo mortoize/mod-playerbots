@@ -1607,6 +1607,7 @@ protected:
         EXPECT_FALSE(reentered);
         EXPECT_EQ(NativeAdmissionHook::Calls, admissions + 1);
         EXPECT_FALSE(DispatchPveCorpseEntrance(*ai, *portal, entry->Source));
+        EXPECT_EQ(CheckPveCorpseWorldport(*ai), PveCorpseWorldportStatus::Unmanaged);
         EXPECT_EQ(NativeAdmissionHook::Calls, admissions + 1);
         EXPECT_FALSE(fallen->IsAlive());
         EXPECT_TRUE(fallen->HasPlayerFlag(PLAYER_FLAGS_GHOST));

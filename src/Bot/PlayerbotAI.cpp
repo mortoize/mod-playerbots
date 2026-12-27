@@ -60,6 +60,7 @@
 #include "PositionValue.h"
 #include "PublicEncounterHazards.h"
 #include "PveDeathOrigin.h"
+#include "PveGroundMovement.h"
 #include "PveNativeWorldport.h"
 #include "PveReadinessRuntime.h"
 #include "PveReadinessStore.h"
@@ -1161,6 +1162,9 @@ void PlayerbotAI::HandleTeleportAck()
      */
     if (bot->IsBeingTeleportedFar())
     {
+        auto const corpseWorldport = PlayerbotPve::CheckPveCorpseWorldport(*this);
+        if (corpseWorldport == PlayerbotPve::PveCorpseWorldportStatus::Blocked)
+            return;
         PlayerbotPve::PveNativeWorldportProof proof;
         proof.Before = PlayerbotPve::CapturePveActor(bot, this);
         proof.BeforeControlEpoch = _supportState.ControlEpoch();
@@ -1171,6 +1175,8 @@ void PlayerbotAI::HandleTeleportAck()
                         PlayerbotAdmin::IsBlocked(bot->GetGUID()) || PlayerbotAdmin::IsHeld(bot->GetGUID()) ||
                         PlayerbotAdmin::IsSaving(bot->GetGUID());
         bot->GetSession()->HandleMoveWorldportAck();
+        if (corpseWorldport == PlayerbotPve::PveCorpseWorldportStatus::Ready)
+            PlayerbotPve::CompletePveCorpseWorldport(*this);
 
         // after worldport ACK the player should be in a valid map
         if (!bot->GetMap())

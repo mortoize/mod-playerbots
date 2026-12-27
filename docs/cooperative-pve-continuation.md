@@ -437,6 +437,10 @@ Current corpse recovery now compares the original effective difficulty through t
 
 Important next step: native HandleMoveWorldportAck creates/selects the map again and checks newMap::CannotEnter, without repeating MapMgr::PlayerCannotEnter. A distinct pending-transit/pre-ACK guard is required before an automatic recovery issuer can rely on this preflight. There is still no automatic corpse route or FindCorpse integration.
 
+## Native pending corpse worldport and ACK checkpoint
+
+The bounded256 pending registry now survives AI replacement within its exact session and validates original owner/death/body/difficulty/destination before the real headless far ACK. Expected transit spatial invalidation grants no new authority. Native rejection/no-transit outcome, actual ACK completion and original session logout retire the record. A private full World case proves actual fall death, release/graveyard transit, original portal dispatch, wrong-binding ACK rejection and original-instance partial resurrection/body retirement. Portal placement, issuer permission and AI pauses are supplied inputs. Foundation554, native18, full World1 and selected ASan/LSan full World1 pass. Five selected product/test units plus cleanup are address-instrumented; core archives/UBSan are not. Exact hashes, observations and limits are in `native_corpse_worldport_ack`. Automatic recovery issuing, complete corpse routes/FindCorpse integration, expired/revoked pending reconciliation and full wipe/restart recovery remain unfinished.
+
 ## Next implementation work
 
 1. Finish native source/control accounting: remaining registry-capacity stress,

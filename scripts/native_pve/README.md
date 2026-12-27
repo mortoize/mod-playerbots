@@ -128,6 +128,13 @@ TSV observations also include full selected GUID/entry, native boss engagement/v
 channeled spell targets, and the actual Tomb caster GUID/health for each imprisoned actor. A selection
 counter alone cannot identify a creature; an observed cast does not establish landed damage or healing.
 
+`--corpse-portal` is a separate controlled native integration mode. It requires actual fall death,
+release/graveyard worldport and original portal dispatch; changing the native leader binding after
+dispatch must block the far ACK. Restoring the original binding permits native original-instance
+entry, partial-health resurrection and body retirement. Portal placement, issuer permission and
+temporary AI pauses are fixture inputs. This mode does not prove a walking route or autonomous
+recovery issuer. The verifier requires the corresponding native observations in the test result.
+
 `--party-corpse-recovery` requires a UK combat option. After Keleseth's actual fight and five-alive aftermath,
 the private test supplies one self-inflicted lethal damage input and requires the ordinary World/AI path to
 resurrect that bot within60seconds, retaining its party and instance without ghost release. It supplies no

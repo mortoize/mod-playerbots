@@ -138,4 +138,27 @@ bool IsPveCorpseDestinationCurrent(PlayerbotAI& ai, PveDeathOrigin const& origin
            sInstanceSaveMgr->PlayerGetDestinationInstanceId(
                ai.GetBot(), origin.Map, static_cast<Difficulty>(origin.Difficulty)) == origin.Instance;
 }
+bool IsPveCorpseTransitDestinationCurrent(PlayerbotAI& ai, PveDeathOrigin const& origin)
+{
+    auto* player = ai.GetBot();
+    auto* group = player ? player->GetGroup() : nullptr;
+    if (!player || !group || !player->IsBeingTeleportedFar() || player->IsAlive() ||
+        !player->HasPlayerFlag(PLAYER_FLAGS_GHOST) || !player->HasCorpse() ||
+        player->GetCorpseLocation().GetMapId() != origin.Map || CapturePveActor(player, &ai) != origin.Actor ||
+        group->GetGUID().GetRawValue() != origin.Group || player->GetPhaseMask() != origin.Phase)
+        return false;
+    {
+        auto& store = Store();
+        std::lock_guard lock(store.Mutex);
+        auto found = store.Actors.find({origin.Actor.Guid, origin.Actor.AiEpoch});
+        if (found == store.Actors.end() || found->second != origin)
+            return false;
+    }
+    auto const* entry = sMapStore.LookupEntry(origin.Map);
+    if (!entry)
+        return false;
+    auto difficulty = player->GetDifficulty(entry->IsRaid());
+    return GetDownscaledMapDifficultyData(origin.Map, difficulty) && difficulty == origin.Difficulty &&
+           sInstanceSaveMgr->PlayerGetDestinationInstanceId(player, origin.Map, difficulty) == origin.Instance;
+}
 }  // namespace PlayerbotPve

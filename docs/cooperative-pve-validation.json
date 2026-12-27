@@ -6144,5 +6144,108 @@
       "No successful entry/worldport, automatic recovery issuer, full graveyard route or FindCorpse integration yet.",
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
+  },
+  "native_corpse_worldport_ack": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Bound256 pointer-free corpse transit records are keyed by exact player/session lifetime and carry the original AI/control/issuer/context/death/body/difficulty/destination. Register before native handler entry and consume the issued serial before callbacks. Known non-far native outcomes and exact ACK completion retire the record; actual native session logout cleans that session.",
+      "AI replacement alone never discards the pending record. The same session with a replacement AI remains Blocked. Expected spatial invalidation during native far transit does not refresh control/issuer/death/cohort authority. A different native teleport has its own lifecycle.",
+      "Before the original headless AI far ACK, recheck the exact managed request and original effective difficulty/destination. Blocked requests do not invoke the native core ACK. Ordinary unmanaged worldports continue through the existing native path.",
+      "New private full-world --corpse-portal case uses actual five-character native creation/login/training, controlled AI pauses, actual UK entry, native fall death/cost and release/graveyard worldport. Portal placement and issuer grant are supplied. A different temporary native leader binding blocks the ACK; restoring the original binding permits actual native original-instance entry, partial-health resurrection, body retirement and replay rejection.",
+      "The verifier records the requested mode and requires its actual property observations. Existing successful immutable results were read-only audited against these gates; the Python gate was added after the functional source freeze."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T124821633644/validation/receipt.json",
+      "receipt_sha256": "a10651a5a91381cffdb1aef2078eb966a0718561901bfd0dc0a6e34d65ed6394",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T124821633644/source-manifest.json",
+      "binary_sha256": "978d599d0915e651a4c57c518688e92d92121885aeb0b514fdfe64ade32672ac",
+      "tests": {
+        "tests": 554,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.667s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1795
+    },
+    "native_recovery_and_admission": {
+      "receipt": "source-native-encounter-debug-20261227T125042977333/validation/receipt.json",
+      "receipt_sha256": "c3189793fd74366a7e9030bef1759234797261690a48f6b62d46816aae9a0f9d",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T125042977333/source-manifest.json",
+      "binary_sha256": "978d599d0915e651a4c57c518688e92d92121885aeb0b514fdfe64ade32672ac",
+      "tests": {
+        "tests": 18,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "4.438s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1795
+    },
+    "full_native_world": {
+      "receipt": "native-full-world-integration-20261227T125023104761/receipt.json",
+      "receipt_sha256": "2e4c19fffcd920a0f8bf04dbcf30993ad50468695e2a51561498e0b77688b78c",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T124821633644/source-manifest.json",
+      "binary_sha256": "978d599d0915e651a4c57c518688e92d92121885aeb0b514fdfe64ade32672ac",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "175.055s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1795,
+      "native_observations": {
+        "native_controlled_corpse_portal_worldport": "1",
+        "native_corpse_portal_wrong_binding_ack_blocked": "1",
+        "native_corpse_portal_original_instance": "1",
+        "native_corpse_route_supplied_placement": "1"
+      },
+      "tests_sha256": "735b233678b5de27ff66c5fd821695bea241f6e64a1412d96cfd373677d9d2aa"
+    },
+    "selected_full_world_address_sanitizers": {
+      "receipt": "source-native-corpse-worldport-address-sanitized-20261227T125522745011/validation/receipt.json",
+      "receipt_sha256": "b3e26bff700efd930e0ffe364973a79dfebc5e76c5b1e68471c1afb4386d2eaa",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-corpse-worldport-address-sanitized-20261227T125522745011/source-manifest.json",
+      "binary_sha256": "5ddbd3c97d9916e885377bfdc503831ce585df11bb0014f4cf55e29110d82f85",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "71.634s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1795,
+      "native_observations": {
+        "native_controlled_corpse_portal_worldport": "1",
+        "native_corpse_portal_wrong_binding_ack_blocked": "1",
+        "native_corpse_portal_original_instance": "1",
+        "native_corpse_route_supplied_placement": "1"
+      },
+      "tests_sha256": "527c5a8528167e3e2916392ebc4ee0b4d5dc761b1837f5c76f8d4f9b30eb070b",
+      "instrumented_files": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "sanitizers": "ASan/LSan",
+      "undefined_sanitizer": false,
+      "full_core_sanitized": false
+    },
+    "limits": [
+      "This is controlled native portal/ACK integration, not an automatic corpse-return issuer, a full graveyard walking route, a complete wipe/rejoin policy or FindCorpse integration.",
+      "AI replacement retention is enforced in code; this world probe injects a binding change, not AI replacement. Capacity/long-lived expired or revoked pending reconciliation and durable restart adoption remain open.",
+      "The full-world address probe instruments five selected product/test units plus cleanup, not core archives and not UBSan. No whole-core sanitizer or gameplay/performance acceptance is claimed.",
+      "World wall-clock totals include native destination-cache initialization; the different timings are not performance comparisons.",
+      "Whole feature incomplete;25 profiles Declared/autonomy off."
+    ]
   }
 }

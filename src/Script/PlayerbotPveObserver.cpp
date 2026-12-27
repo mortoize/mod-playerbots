@@ -24,6 +24,7 @@
 #include "SupportAbilityCatalog.h"
 #include "SupportEffectObserver.h"
 #include "SupportExecutionPolicy.h"
+#include "WorldSession.h"
 
 using namespace PlayerbotPve;
 
@@ -399,7 +400,12 @@ public:
                 ai->GetSupportState().Revoke(SupportReason::StaleControl);
         DirtyGroup(player);
     }
-    void OnPlayerLogout(Player* player) override { DirtyGroup(player); }
+    void OnPlayerLogout(Player* player) override
+    {
+        if (player && player->GetSession())
+            RemovePveCorpseWorldportSession(player->GetGUID().GetRawValue(), player->GetSession()->GetSessionEpoch());
+        DirtyGroup(player);
+    }
     void OnPlayerAfterUpdate(Player* player, uint32) override
     {
         PublishRequestedPveReadiness(player);

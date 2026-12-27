@@ -3033,6 +3033,36 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Require the original effective difficulty and original instance ID before native corpse portal dispatch. Zero means the core would create a new instance and is rejected. This preflight does not guard later ACK selection; that remains a separate pending-transit task."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Handlers/MovementHandler.cpp",
+        "src/server/game/Maps/MapMgr.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Instances/InstanceSaveMgr.cpp"
+      ],
+      "symbols": [
+        "WorldSession::HandleMoveWorldportAck",
+        "MapMgr::CreateMap",
+        "Player::EnvironmentalDamage",
+        "Player::RepopAtGraveyard",
+        "InstanceSaveMgr::PlayerGetDestinationInstanceId"
+      ],
+      "kind": "native ACK map re-selection and original death/release/entry lifecycle reference; independent own-module exact pending-transit guard",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveDeathOrigin.h",
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Mgr/Pve/PveGroundMovement.h",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/verify_full_world.py"
+      ],
+      "behavior": "Native ACK selects its map again without repeating MapMgr::PlayerCannotEnter, so keep a distinct exact pending corpse entry guard through that point. Actual private World integration changes the leader binding after dispatch, observes blocked ACK, restores the original binding and observes native original-instance resurrection. Portal placement/issuer and controlled scheduling remain fixture inputs."
     }
   ],
   "external_modules_added": [],

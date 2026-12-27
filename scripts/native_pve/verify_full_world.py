@@ -41,6 +41,7 @@ parser.add_argument('--controller-preserve-initial-reservation', action='store_t
 parser.add_argument('--controller-initial-recovery-receipt', type=Path, help='Reuse one successful preserved initial-only namespace; require natural expiry/journal cleanup with old actors offline')
 parser.add_argument('--controller-recovery-receipt', type=Path, help='Reuse one successful fresh controller namespace from this prepared fixture; require old-boot cleanup and actual native group-GUID reuse')
 combat = parser.add_mutually_exclusive_group()
+combat.add_argument('--corpse-portal', action='store_true', help='Controlled native death/release/portal worldport with wrong-binding ACK rejection; portal placement supplied')
 parser.add_argument('--party-corpse-recovery', action='store_true', help='After native Keleseth aftermath, supply one death and require actual bot-party resurrection without ghost release')
 combat.add_argument('--keleseth-normal', action='store_true', help='Controlled native equipped1/1/3 Keleseth normal combat; not autonomous travel/route acceptance')
 combat.add_argument('--keleseth-heroic', action='store_true', help='Controlled native equipped1/1/3 Keleseth heroic combat; not autonomous travel/route acceptance')
@@ -49,7 +50,7 @@ combat.add_argument('--uk-bosses-heroic', action='store_true', help='Same native
 args = parser.parse_args()
 if args.party_corpse_recovery and not any([args.keleseth_normal, args.keleseth_heroic, args.uk_bosses_normal, args.uk_bosses_heroic]):
     parser.error('--party-corpse-recovery requires a UK combat option')
-if args.controller_group and any([args.keleseth_normal, args.keleseth_heroic, args.uk_bosses_normal, args.uk_bosses_heroic]):
+if args.controller_group and any([args.keleseth_normal, args.keleseth_heroic, args.uk_bosses_normal, args.uk_bosses_heroic, args.corpse_portal]):
     parser.error('--controller-group is a formation-only native integration case')
 if args.controller_recovery_receipt and not args.controller_group:
     parser.error('--controller-recovery-receipt requires --controller-group')
@@ -216,6 +217,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_uk_bosses_normal_requested'] = args.uk_bosses_normal
         report['native_uk_bosses_heroic_requested'] = args.uk_bosses_heroic
         report['native_party_corpse_recovery_requested'] = args.party_corpse_recovery
+        report['native_corpse_portal_requested'] = args.corpse_portal
         combat_environment = ['--env', 'PLAYERBOTS_NATIVE_KELESETH_NORMAL=1'] if args.keleseth_normal else []
         if args.keleseth_heroic:
             combat_environment = ['--env', 'PLAYERBOTS_NATIVE_KELESETH_HEROIC=1']
@@ -225,6 +227,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment = ['--env', 'PLAYERBOTS_NATIVE_UK_BOSSES_HEROIC=1']
         if args.party_corpse_recovery:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_PARTY_CORPSE_RECOVERY=1']
+        if args.corpse_portal:
+            combat_environment = ['--env', 'PLAYERBOTS_NATIVE_CORPSE_PORTAL=1']
         if args.controller_preserve_initial_reservation:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_PRESERVE_INITIAL=1']
         if args.controller_lost_reservation_ack:
@@ -373,6 +377,14 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                 assert any(test.get('native_controlled_party_resurrection') == '1'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested actual native party resurrection was not observed'
+            if args.corpse_portal:
+                required = ['native_controlled_corpse_portal_worldport',
+                            'native_corpse_portal_wrong_binding_ack_blocked',
+                            'native_corpse_route_supplied_placement']
+                assert any(all(test.get(key) == '1' for key in required) and
+                           int(test.get('native_corpse_portal_original_instance', '0')) > 0
+                           for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
+                    'Requested actual corpse worldport and wrong-binding ACK rejection were not observed'
             if args.controller_group and not args.controller_cancel_before_create:
                 assert any(test.get('native_controller_group_assembled') == '1'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \

@@ -78,6 +78,18 @@ bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destina
 // The recovery issuer must cover the original instance/binding/cohort and revoke on any change.
 bool DispatchPveCorpseEntrance(PlayerbotAI& ai, PveCorpseEntrance const& entrance,
                                PveGroundMovementSource const& source);
+enum class PveCorpseWorldportStatus : std::uint8_t
+{
+    Unmanaged,
+    Ready,
+    Blocked
+};
+// Exact pending corpse entry only. Normal worldports remain unmanaged. Expected spatial
+// invalidation during native transit does not refresh control/issuer/death/cohort authority.
+PveCorpseWorldportStatus CheckPveCorpseWorldport(PlayerbotAI& ai);
+void CompletePveCorpseWorldport(PlayerbotAI& ai);
+// Original session logout only: no acknowledgement from this retired session can follow.
+void RemovePveCorpseWorldportSession(std::uint64_t guid, std::uint64_t sessionEpoch);
 // Owner-map lifecycle. Unit update runs before native spline/MotionMaster advancement.
 std::uint64_t PveGroundMovementMapIncarnation(Map& map);
 std::uint64_t NextPveGroundMovementTaskId(Map& map);

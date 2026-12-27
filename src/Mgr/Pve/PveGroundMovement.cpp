@@ -138,10 +138,17 @@ struct MapMovements
 
 struct Registry
 {
+    struct CorpseTransit
+    {
+        PveGroundMovementSource Source;
+        PveCorpseEntrance Entrance;
+    };
     std::mutex Mutex;
     std::uint64_t NextIncarnation = 1;
     std::atomic<std::size_t> Active{0};
     std::map<std::pair<std::uint32_t, std::uint32_t>, std::shared_ptr<MapMovements>> Maps;
+    // Pointer-free map-to-native-ACK handoff. Protected by Mutex, unlike owner-map movement boards.
+    std::map<std::pair<std::uint64_t, std::uint64_t>, CorpseTransit> CorpseTransits;
 
     std::shared_ptr<MapMovements> Find(Map& map, bool create = false)
     {
@@ -251,14 +258,86 @@ bool DispatchPveCorpseEntrance(PlayerbotAI& ai, PveCorpseEntrance const& entranc
     if (!board || board->Incarnation != source.MapIncarnation || board->Actors.contains(source.Actor.Guid) ||
         source.TaskId >= board->NextTaskId || !board->Started.CanUse(source.TaskId) ||
         !IsAtPveCorpseEntrance(*player, entrance) || !IsPveCorpseDestinationCurrent(ai, *source.DeathOrigin) ||
-        !Current(*player, source) || !board->Started.Consume(source.TaskId))
+        !Current(*player, source))
         return false;
+    {
+        auto& registry = Movements();
+        std::lock_guard lock(registry.Mutex);
+        auto key = std::pair{source.Actor.Guid, source.Actor.SessionEpoch};
+        if (registry.CorpseTransits.contains(key) || registry.CorpseTransits.size() >= 256 ||
+            !board->Started.Consume(source.TaskId))
+            return false;
+        registry.CorpseTransits.emplace(key, Registry::CorpseTransit{source, entrance});
+    }
     // Consume before calling the native handler: its hooks may reenter or reject admission.
     // Neither rejection nor a pending worldport gives permission to replay the same operation.
     WorldPacket packet(CMSG_AREATRIGGER, sizeof(std::uint32_t));
     packet << entrance.Trigger;
+    auto const actor = source.Actor;
     player->GetSession()->HandleAreaTriggerOpcode(packet);
+    if (!player->IsBeingTeleportedFar())
+        RemovePveCorpseWorldportSession(actor.Guid, actor.SessionEpoch);
     return true;
+}
+
+void RemovePveCorpseWorldportSession(std::uint64_t guid, std::uint64_t sessionEpoch)
+{
+    auto& registry = Movements();
+    std::lock_guard lock(registry.Mutex);
+    registry.CorpseTransits.erase({guid, sessionEpoch});
+}
+
+void CompletePveCorpseWorldport(PlayerbotAI& ai)
+{
+    if (auto* player = ai.GetBot(); player && player->GetSession())
+        RemovePveCorpseWorldportSession(player->GetGUID().GetRawValue(), player->GetSession()->GetSessionEpoch());
+}
+
+PveCorpseWorldportStatus CheckPveCorpseWorldport(PlayerbotAI& ai)
+{
+    auto* player = ai.GetBot();
+    if (!player)
+        return PveCorpseWorldportStatus::Unmanaged;
+    std::optional<Registry::CorpseTransit> transit;
+    {
+        auto& registry = Movements();
+        std::lock_guard lock(registry.Mutex);
+        auto* session = player->GetSession();
+        if (!session)
+            return PveCorpseWorldportStatus::Blocked;
+        auto found = registry.CorpseTransits.find({player->GetGUID().GetRawValue(), session->GetSessionEpoch()});
+        if (found != registry.CorpseTransits.end())
+            transit = found->second;
+    }
+    if (!transit)
+        return PveCorpseWorldportStatus::Unmanaged;
+    if (CapturePveActor(player, &ai) != transit->Source.Actor)
+        return PveCorpseWorldportStatus::Blocked;
+    auto const& destination = player->GetTeleportDest();
+    auto const& exit = transit->Entrance.Exit;
+    if (!player->IsBeingTeleportedFar() || destination.GetMapId() != transit->Entrance.CorpseMap ||
+        std::array{destination.GetPositionX(), destination.GetPositionY(), destination.GetPositionZ()} !=
+            std::array{exit[0], exit[1], exit[2]})
+    {
+        CompletePveCorpseWorldport(ai);  // A different native command owns its own teleport lifecycle.
+        return PveCorpseWorldportStatus::Unmanaged;
+    }
+    auto const& source = transit->Source;
+    SupportExecutionPolicy::Refresh(ai);
+    auto& state = ai.GetSupportState();
+    auto* session = player->GetSession();
+    if (!sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled || !session ||
+        session->GetSessionOrigin() != SessionOrigin::Headless || session->IsLoggingOut() || state.IsPaused() ||
+        PlayerbotAdmin::IsBlocked(player->GetGUID()) || PlayerbotAdmin::IsHeld(player->GetGUID()) ||
+        PlayerbotAdmin::IsSaving(player->GetGUID()) || !PlayerbotAccess::CanUse(player) ||
+        (ai.GetMaster() && !PlayerbotAccess::CanUse(ai.GetMaster())) || source.Deadline <= MonotonicNow() ||
+        CapturePveActor(player, &ai) != source.Actor || state.ControlEpoch() != source.ControlEpoch ||
+        state.CaptureControlAuthority() != source.ControlAuthority || !Alive(source.ControlAuthority) ||
+        !Alive(source.Authorization) ||
+        !std::all_of(source.ContextAuthority.begin(), source.ContextAuthority.end(), Alive) || !source.DeathOrigin ||
+        !IsPveCorpseTransitDestinationCurrent(ai, *source.DeathOrigin))
+        return PveCorpseWorldportStatus::Blocked;
+    return PveCorpseWorldportStatus::Ready;
 }
 
 void UpdatePveGroundMovement(Player& player, std::uint32_t diff)
