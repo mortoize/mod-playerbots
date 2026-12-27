@@ -178,6 +178,13 @@ public:
     bool IsActive() override;
 };
 
+class PvePartyCorpseTrigger final : public Trigger
+{
+public:
+    explicit PvePartyCorpseTrigger(PlayerbotAI* botAI) : Trigger(botAI, "pve party corpse", 1000) {}
+    bool IsActive() override;
+};
+
 class AoeHealTrigger : public Trigger
 {
 public:

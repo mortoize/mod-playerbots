@@ -1020,6 +1020,8 @@ protected:
         ASSERT_GT(robe->GetUInt32Value(ITEM_FIELD_MAXDURABILITY), 1u);
         EXPECT_TRUE(IsPveInstancePartyParticipant(fallen));
         EXPECT_FALSE(IsPveInstancePartyParticipant(nullptr));
+        ASSERT_TRUE(ai->GetAiObjectContext()->GetTrigger("pve party corpse"));
+        EXPECT_FALSE(ai->GetAiObjectContext()->GetTrigger("pve party corpse")->IsActive());
         fallen->DurabilityPointsLoss(robe, robe->GetUInt32Value(ITEM_FIELD_MAXDURABILITY) / 2);
         Unit::DealDamage(enemy, fallen, fallen->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, nullptr,
                          false);
@@ -1031,6 +1033,17 @@ protected:
         ai->SetNextCheckDelay(60000);  // Supplied outstanding living action, not an accelerated death timer.
         ai->UpdateAI(25);
         ASSERT_EQ(ai->GetState(), BOT_STATE_DEAD);  // Physical death must wake the ordinary AI immediately.
+        {
+            struct RestoreRandomActivities
+            {
+                float Previous = sPlayerbotAIConfig.RandomChangeMultiplier;
+                ~RestoreRandomActivities() { sPlayerbotAIConfig.RandomChangeMultiplier = Previous; }
+            } restore;
+            sPlayerbotAIConfig.RandomChangeMultiplier = 0;
+            EXPECT_FALSE(ai->GetAiObjectContext()->GetTrigger("often")->IsActive());
+            for (std::size_t sample = 0; sample < 8; ++sample)
+                EXPECT_TRUE(ai->GetAiObjectContext()->GetTrigger("pve party corpse")->IsActive());
+        }
         auto sequence = ai->GetDeathSequence();
         ASSERT_NE(sequence, 0u);
         auto origin = ReadPveDeathOrigin(*ai);
@@ -1182,6 +1195,7 @@ protected:
             sRandomPlayerbotMgr.Revive(fallen);
             EXPECT_FALSE(fallen->IsAlive());
             EXPECT_TRUE(fallen->HasPlayerFlag(PLAYER_FLAGS_GHOST));
+            EXPECT_FALSE(ai->GetAiObjectContext()->GetTrigger("pve party corpse")->IsActive());
             EXPECT_EQ(fallen->GetMap(), exterior.get());
             EXPECT_EQ(fallen->GetCorpseLocation().GetMapId(), 574u);
             EXPECT_EQ(fallen->GetGroup(), originalGroup);

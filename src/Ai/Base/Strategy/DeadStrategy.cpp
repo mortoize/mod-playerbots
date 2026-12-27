@@ -15,6 +15,9 @@ void DeadStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         new TriggerNode("often", { NextAction("auto release", relevance) }));
     triggers.push_back(
         new TriggerNode("bg active", { NextAction("auto release", relevance) }));
+    // Frequent native instance-party decisions retain AutoRelease's actual resurrection wait,
+    // offer/prevention/human policy and native handler; they do not depend on a random event.
+    triggers.push_back(new TriggerNode("pve party corpse", {NextAction("auto release", relevance + 0.5f)}));
     triggers.push_back(
         new TriggerNode("dead", { NextAction("find corpse", relevance) }));
     triggers.push_back(new TriggerNode(

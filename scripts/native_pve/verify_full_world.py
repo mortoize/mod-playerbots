@@ -418,6 +418,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                 assert any(test.get('native_corpse_return_automatic_release') == '1' and
                            test.get('native_corpse_return_supplied_release') == '0' and
                            test.get('native_corpse_return_other_party_action_delayed') == '1' and
+                           test.get('native_corpse_return_random_activities_disabled') == '1' and
                            int(test.get('native_corpse_return_party_wait_ms', '0')) >= 120000
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested actual automatic native release after the party resurrection wait was not observed'

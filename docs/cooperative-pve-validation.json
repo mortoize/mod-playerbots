@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T15:17:34.312491+00:00",
+  "at": "2026-12-27T15:32:26.862225+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_automatic_death_cycle",
+  "latest_verified_checkpoint": "native_deterministic_party_death_poll",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -6545,7 +6545,7 @@
         "time": "26.903s"
       },
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "matched_files": 1797
     },
     "native_recovery_and_admission": {
@@ -6561,7 +6561,7 @@
         "time": "2.434s"
       },
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "matched_files": 1797,
       "native_observations": {},
       "tests_sha256": "356af890a0033474f86b787aa8eda78536b9219b443d047d0e674aa6ae04e20d"
@@ -6596,8 +6596,6 @@
       },
       "tests_sha256": "69ff78a5052304b36b4ceca493cc64707bdda5fe08a9a366be3ffe7f7d3c0236"
     },
-    "current_full_world_functional_receipt": "source-native-corpse-auto-cycle-address-sanitized-20261227T150943425035/validation/receipt.json",
-    "current_exact_source_proofs": 3,
     "selected_full_world_address_sanitizers": {
       "receipt": "source-native-corpse-auto-cycle-address-sanitized-20261227T150943425035/validation/receipt.json",
       "receipt_sha256": "9ec0f4ea659dc4eebe836aecc71975f1948440646a076a5490dc7125d1c6d72d",
@@ -6611,7 +6609,7 @@
         "time": "273.597s"
       },
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "matched_files": 1797,
       "native_observations": {
         "native_corpse_return_automatic_release": "1",
@@ -6675,6 +6673,109 @@
       "No complete wipe/party recovery, organizer-owned RecoveryDirective, uncertain pending-transit reconciliation/AI replacement, restart adoption or all-content corpse routes is claimed.",
       "Selected ASan/LSan instruments eleven module/test units plus cleanup; no original core archives or UBSan. Startup-inclusive total times are not performance acceptance.",
       "Whole feature incomplete;25 profiles Declared/autonomy off; no production proposal producer, PR/base merge/release/live SQL/deployment."
+    ],
+    "verified_checkpoint_exact_source_proofs": 3,
+    "verified_checkpoint_full_world_functional_receipt": "source-native-corpse-auto-cycle-address-sanitized-20261227T150943425035/validation/receipt.json"
+  },
+  "native_deterministic_party_death_poll": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "A registered deterministic1000ms PvePartyCorpseTrigger observes a current grouped headless in-world, non-teleporting, dead non-ghost instance-party actor. It is an eligibility observation, never native control/recovery authority.",
+      "DeadStrategy polls the existing auto-release action without depending on optional RandomTrigger/often events. Native party resurrection wait, current offers, prevention, human policy and original handler remain authoritative. Self-resurrection keeps its higher priority; existing outdoor/BG triggers are unchanged.",
+      "Normal and heroic native tests resolve the actual registered trigger: false alive, repeatedly true for the actual corpse with RandomChangeMultiplier0 while often is inactive, and false for the actual exterior ghost.",
+      "The full native ordinary-AI cycle sets optional random AI activities to0 only as a declared fixture input, restores configuration afterward, and asserts0 after the native wait. Native combat hit/crit/random seed,120second wait and all60/180/150second barriers remain unchanged. Actual automatic release/ground route/original-instance partial resurrection are required without supplied release/issuer/RAM hold/portal placement."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T152150057128/validation/receipt.json",
+      "receipt_sha256": "a4d45c1ef4bca660849af3bceda03d67ce726e63a49ab73bcc963ef173156715",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T152150057128/source-manifest.json",
+      "binary_sha256": "0791e46550d8d2c2a347356314c7440b557d54104c74b42bbe31cf17aa0294dc",
+      "tests": {
+        "tests": 554,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.146s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "matched_files": 1797
+    },
+    "native_recovery_and_admission": {
+      "receipt": "source-native-encounter-debug-20261227T152441901196/validation/receipt.json",
+      "receipt_sha256": "b21ba0ed6d4b09ffae690d774d80d244264c136d507a7eda2610a9dcd3a4a05f",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T152441901196/source-manifest.json",
+      "binary_sha256": "0791e46550d8d2c2a347356314c7440b557d54104c74b42bbe31cf17aa0294dc",
+      "tests": {
+        "tests": 18,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.416s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "matched_files": 1797,
+      "native_observations": {},
+      "tests_sha256": "22e031949dcf6a110b5528d419c3b44b43e786100b4485251efd568ff0443b39"
+    },
+    "selected_full_world_address_sanitizers": {
+      "receipt": "source-native-deterministic-corpse-cycle-address-sanitized-20261227T152536974181/validation/receipt.json",
+      "receipt_sha256": "0996540bb90c480708438d3f4989ed2adc037c62f08e6812183d853fe401096b",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-deterministic-corpse-cycle-address-sanitized-20261227T152536974181/source-manifest.json",
+      "binary_sha256": "19468601bb18442092457a55bcce3003df1f9868b3338af8fbd935cf80bb6f48",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "256.206s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "matched_files": 1797,
+      "native_observations": {
+        "native_corpse_return_automatic_release": "1",
+        "native_corpse_return_random_activities_disabled": "1",
+        "native_corpse_return_party_wait_ms": "124115",
+        "native_corpse_return_automatic": "1",
+        "native_corpse_return_ground_moved": "1",
+        "native_corpse_return_original_instance": "1",
+        "native_corpse_return_supplied_release": "0",
+        "native_corpse_return_other_party_support_paused": "1",
+        "native_corpse_return_other_party_action_delayed": "1",
+        "native_corpse_return_supplied_portal_placement": "0",
+        "native_corpse_return_supplied_issuer": "0",
+        "native_corpse_return_controlled_ram_hold": "0"
+      },
+      "tests_sha256": "1234eaff7cbf7ec7cac150c9a48907de9aa914fb95104f78c0f7ee9fb1b4168e",
+      "instrumented_files": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveCorpseEntrance.cpp",
+        "src/Mgr/Pve/PveCorpseReturn.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Ai/Base/Actions/ReviveFromCorpseAction.cpp",
+        "src/Ai/Base/Actions/ReleaseSpiritAction.cpp",
+        "src/Ai/Base/Trigger/HealthTriggers.cpp",
+        "src/Ai/Base/Strategy/DeadStrategy.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "sanitizers": "ASan/LSan",
+      "undefined_sanitizer": false,
+      "full_core_sanitized": false
+    },
+    "current_exact_source_proofs": 3,
+    "elapsed_metric": "party_wait_ms is death-to-exterior-ghost wall time, including opportunity wait, native release and graveyard worldport; no early release lower bound, not performance or exact handler duration.",
+    "limits": [
+      "One full native normal UK cycle with other four actors ordinary actions explicitly delayed and random AI activities disabled. No full heroic/mixed-human cycle or complete wipe/rejoin policy.",
+      "Thirteen selected module/test units plus cleanup have ASan/LSan; no original core archives or UBSan. Startup-inclusive total times are not performance acceptance.",
+      "Owned-run pause/control recovery guards, pending-transit reconciliation, production proposals, all capacity/support/routes/mechanics and complete gameplay/performance acceptance remain unfinished.25 profiles Declared/autonomy off; no PR/base merge/release/live SQL/deployment."
     ]
   }
 }

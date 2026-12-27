@@ -996,6 +996,7 @@ protected:
         {
             std::vector<std::pair<ObjectGuid, bool>> Actors;
             std::vector<ObjectGuid> Delayed;
+            float RandomActivities = sPlayerbotAIConfig.RandomChangeMultiplier;
             void RefreshDelays()
             {
                 for (auto guid : Delayed)
@@ -1005,6 +1006,7 @@ protected:
             }
             ~RestorePauses()
             {
+                sPlayerbotAIConfig.RandomChangeMultiplier = RandomActivities;
                 for (auto const& [guid, paused] : Actors)
                     if (auto* player = ObjectAccessor::FindConnectedPlayer(guid))
                         if (auto* ai = sPlayerbotsMgr.GetLifecycleAI(player))
@@ -1046,6 +1048,8 @@ protected:
         auto* victim = ObjectAccessor::FindConnectedPlayer(victimGuid);
         auto* ai = sPlayerbotsMgr.GetLifecycleAI(victim);
         ASSERT_TRUE(victim && ai && victim->IsAlive());
+        if (autoRelease)
+            sPlayerbotAIConfig.RandomChangeMultiplier = 0;  // Fixture proves independence from optional random AI.
         auto const diedAt = std::chrono::steady_clock::now();
         victim->EnvironmentalDamage(DAMAGE_FALL, victim->GetHealth());  // Actual native PvE death/cost input.
         ASSERT_FALSE(victim->IsAlive());
@@ -1095,7 +1099,9 @@ protected:
                 std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - diedAt)
                     .count();
             ASSERT_GE(waited, 120000);
+            ASSERT_EQ(sPlayerbotAIConfig.RandomChangeMultiplier, 0.0f);
             RecordProperty("native_corpse_return_automatic_release", 1);
+            RecordProperty("native_corpse_return_random_activities_disabled", 1);
             RecordProperty("native_corpse_return_party_wait_ms", waited);
         }
         victim = ObjectAccessor::FindConnectedPlayer(victimGuid);

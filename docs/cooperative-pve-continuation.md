@@ -12,6 +12,25 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+A dedicated native instance-party corpse trigger now checks every1000ms independently of optional
+random AI activities. It observes only a grouped headless current dead non-ghost; the existing auto-release
+action still applies native party opportunity/offer/prevention/human policy and the original handler.
+Self-resurrection retains higher priority. Existing outdoor/BG trigger behavior is unchanged.
+
+Foundation554 and native18 pass. The actual registered normal/heroic trigger stays active with random
+activities disabled and rejects living/exterior-ghost actors. The full native normal cycle disables only
+optional random AI activities as an explicit fixture input, then requires actual automatic release after
+the unchanged120second opportunity wait, ground return and original-instance partial resurrection/body
+retirement, without supplied release/issuer/RAM hold/portal placement. Selected ASan/LSan covers13 module/test
+units plus cleanup; no original core archives or UBSan. Three exact current C++/header/SQL manifests match.
+Exact evidence and scope are under `native_deterministic_party_death_poll`.
+
+Next: owned-run pause/control recovery guards, full wipe/rejoin, pending-transit and mixed-human recovery,
+production proposals, complete capacity/support/routes/mechanics and gameplay/performance acceptance.
+All25 profiles stay Declared/off. One unfinished feature; no PR/base merge/release/liveSQL/deployment.
+
+### Preceding death-cycle checkpoint
+
 Ordinary native AI now has a full normal-UK death-to-return integration proof: it enters the dead
 engine, preserves the real120second party resurrection opportunity, releases through the native handler,
 receives the graveyard worldport, walks the checked ground route and returns to its original instance

@@ -3139,6 +3139,28 @@
         "tests/PveNativeWorldGameplayTest.cpp"
       ],
       "behavior": "Wake the ordinary native-death engine transition before an outdated living-action scheduler delay, without resetting native spell/GCD/cooldowns or granting native action authority. Keep the existing native120second party opportunity wait, bind it to actual physical death and scan owner-map actors only. The controlled cycle test delays only other ordinary action scheduling through the existing native API; the victim executes normal release/worldport/ground return without acceleration or free effects."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "f968cb7b5e974bac9be8173a87bb3dca0900bc81",
+      "paths": [
+        "src/Ai/Base/Strategy/DeadStrategy.cpp",
+        "src/Ai/Base/TriggerContext.h",
+        "src/Ai/Base/Trigger/GenericTriggers.cpp",
+        "src/Bot/Engine/Trigger/Trigger.cpp",
+        "src/Mgr/Pve/PvePartyPreservation.cpp"
+      ],
+      "kind": "Own deterministic native party corpse polling independent of optional random activities",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Ai/Base/Trigger/HealthTriggers.h",
+        "src/Ai/Base/Trigger/HealthTriggers.cpp",
+        "src/Ai/Base/TriggerContext.h",
+        "src/Ai/Base/Strategy/DeadStrategy.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Use the existing normal timed-trigger mechanism and native instance-party facts to schedule the existing guarded auto-release action. Optional RandomTrigger activity is not a lifecycle scheduler. No new module/addon/native effect shortcut or random combat outcome override."
     }
   ],
   "external_modules_added": [],

@@ -5,7 +5,10 @@
  */
 
 #include "HealthTriggers.h"
+
 #include "Playerbots.h"
+#include "PvePartyPreservation.h"
+#include "WorldSession.h"
 
 bool HealthInRangeTrigger::IsActive()
 {
@@ -19,6 +22,14 @@ bool PartyMemberDeadTrigger::IsActive() { return GetTarget(); }
 bool CombatPartyMemberDeadTrigger::IsActive() { return GetTarget(); }
 
 bool DeadTrigger::IsActive() { return AI_VALUE2(bool, "dead", GetTargetName()); }
+
+bool PvePartyCorpseTrigger::IsActive()
+{
+    // Native party recovery must remain scheduled when optional random activities are disabled.
+    return bot && bot->GetSession() && bot->GetSession()->GetSessionOrigin() == SessionOrigin::Headless &&
+           bot->IsInWorld() && !bot->IsBeingTeleported() && !bot->IsAlive() &&
+           !bot->HasPlayerFlag(PLAYER_FLAGS_GHOST) && PlayerbotPve::IsPveInstancePartyParticipant(bot);
+}
 
 bool AoeHealTrigger::IsActive() { return AI_VALUE2(uint8, "aoe heal", type) >= count; }
 
