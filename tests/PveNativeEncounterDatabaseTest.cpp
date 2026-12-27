@@ -3930,6 +3930,10 @@ TEST_F(PveNativeEncounterDatabaseTest, AnOwnedRunUsesItsActualDrinkItemRatherTha
                               ai.GetInstanceEpoch(), state.ControlEpoch(), state.CaptureControlAuthority()};
     ASSERT_TRUE(SharedPveActorClaims()->Acquire(owner, {control.Guid}, std::vector<PveClaimedControl>{control}));
     ASSERT_TRUE(IsPveRunWaiting(ai));
+    state.SetPaused(true);
+    state.SetPaused(false);
+    ASSERT_FALSE(IsPveRunWaiting(ai));
+    ASSERT_TRUE(SharedPveActorClaims()->Owns(owner, player->GetGUID().GetRawValue()));
     EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 430, nullptr));
     ai.SetCheat(BotCheatMask::food);
     ASSERT_TRUE(ai.HasCheat(BotCheatMask::food));

@@ -29,7 +29,7 @@ bool FoodCheatAllowed(PlayerbotAI& ai)
 {
     if (!ai.HasCheat(BotCheatMask::food))
         return false;
-    if (!PlayerbotPve::IsPveRunWaiting(ai))
+    if (!PlayerbotPve::HasPveAutomaticRunHold(ai))
         return true;
     auto const& intent = ai.GetSupportState().Intent();
     return intent && intent->Origin == PlayerbotPve::ExecutionOrigin::AuthorizedManual &&

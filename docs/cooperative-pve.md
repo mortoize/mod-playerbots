@@ -3,7 +3,27 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
-## Deterministic native party death decisions
+## Automatic claim hold after control revocation
+
+Automatic out-of-combat starts and configured food-cheat fallback now remain held while an unmastered
+headless actor has an organizer RAM claim, including pause/control revocation. Exact current-control
+waiting remains separate; a GUID hold grants no ownership/adoption, native movement or recovery permission.
+Actual claim release restores ordinary starts. Existing validated manual, human-master, emergency/combat,
+survival and preparation behavior keeps its priority.
+
+Foundation555 and native19 cases pass. The new engine test first reproduced automatic probe admission
+across pause/resume and then verifies denial until actual claim release. Missing real consumables remain
+missing; the real native drink159/430 case consumes the item after control revocation without cheat25990
+or invented resource gain. Existing human-controller noninheritance and current party resurrection remain
+covered. Selected ASan/UBSan/LSan covers3 product/test units plus cleanup; no original core archives. Three
+exact current C++/header/SQL manifests match. Exact evidence/RED/scope is under `native_automatic_claim_control_hold`.
+This checkpoint has native19 coverage, not a new full-World cycle; earlier cycles retain their own source scopes.
+
+Next: organizer-owned recovery directives, full wipe/rejoin, pending-transit/AI replacement/restart and mixed
+humans, production proposals, complete capacities/support/utilities/routes/mechanics and gameplay/performance.
+All25 profiles stay Declared/off. One unfinished feature; no PR/base merge/release/liveSQL/deployment.
+
+## Earlier deterministic party death decisions
 
 A dedicated native instance-party corpse trigger now checks every1000ms independently of optional
 random AI activities. It observes only a grouped headless current dead non-ghost; the existing auto-release

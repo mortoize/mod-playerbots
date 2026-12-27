@@ -19,6 +19,9 @@ namespace PlayerbotPve
 // or survival, and never grants native/durable action authority. Explicit run movement/pulls use
 // their separately validated route directives; ordinary random behavior cannot supply those.
 bool IsPveRunWaiting(PlayerbotAI& ai);
+// An unmastered headless actor remains held for automatic starts until its GUID claim is actually
+// released, including pause/control revocation. This is no ownership/adoption or native permission.
+bool HasPveAutomaticRunHold(PlayerbotAI& ai);
 bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action);
 bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target);
 }  // namespace PlayerbotPve

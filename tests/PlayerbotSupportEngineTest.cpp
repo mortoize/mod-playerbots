@@ -750,9 +750,30 @@ TEST_F(PlayerbotSupportEngineTest, SpatialContextChangesKeepWaitingWhileNewHuman
     EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe"), ACTION_RESULT_OK);
 }
 
+TEST_F(PlayerbotSupportEngineTest, RevokedControlDoesNotReleaseAnAutomaticActorsExistingRunClaim)
+{
+    ASSERT_NO_FATAL_FAILURE(HoldForOwnedRun());
+    ASSERT_FALSE(_bot->IsInCombat());
+    auto& state = _ai->GetSupportState();
+    state.SetPaused(true);
+    EXPECT_FALSE(IsPveRunWaiting(*_ai));
+    EXPECT_TRUE(SharedPveActorClaims()->Owns(_waitingOwner, _bot->GetGUID().GetRawValue()));
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe"), ACTION_RESULT_IMPOSSIBLE);
+    state.SetPaused(false);
+    EXPECT_FALSE(IsPveRunWaiting(*_ai));
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe"), ACTION_RESULT_IMPOSSIBLE);
+    EXPECT_EQ(SharedPveActorClaims()->Release(_waitingOwner), 1u);
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe"), ACTION_RESULT_OK);
+    EXPECT_EQ(_receipt.Executions, 1u);
+}
+
 TEST_F(PlayerbotSupportEngineTest, AnOwnedAutomaticRunCannotSubstituteTheFoodCheatForMissingRealConsumables)
 {
     ASSERT_NO_FATAL_FAILURE(HoldForOwnedRun());
+    _ai->GetSupportState().SetPaused(true);
+    _ai->GetSupportState().SetPaused(false);
+    ASSERT_FALSE(IsPveRunWaiting(*_ai));
+    ASSERT_TRUE(SharedPveActorClaims()->Owns(_waitingOwner, _bot->GetGUID().GetRawValue()));
     _ai->SetCheat(BotCheatMask::food);
     ASSERT_TRUE(_ai->HasCheat(BotCheatMask::food));
     _bot->SetMaxHealth(100);

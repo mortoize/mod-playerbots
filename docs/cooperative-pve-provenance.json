@@ -3161,6 +3161,26 @@
         "tests/PveNativeWorldGameplayTest.cpp"
       ],
       "behavior": "Use the existing normal timed-trigger mechanism and native instance-party facts to schedule the existing guarded auto-release action. Optional RandomTrigger activity is not a lifecycle scheduler. No new module/addon/native effect shortcut or random combat outcome override."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "630767cc5ffd83ec3796b4e78601d2790b6ac7a8",
+      "paths": [
+        "src/Mgr/Pve/PveActorClaims.h",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Ai/Base/Actions/FoodActions.cpp"
+      ],
+      "kind": "Own automatic-claim restriction survives control revocation without ownership adoption",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRunActionGuard.h",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Ai/Base/Actions/FoodActions.cpp",
+        "tests/PlayerbotSupportEngineTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Keep automatic unmastered headless work restricted until the organizer GUID claim is actually released, while retaining exact-control waiting as a separate observation and existing validated manual/human priority. A hold never grants ownership/native authority or resource cheats."
     }
   ],
   "external_modules_added": [],

@@ -83,9 +83,17 @@ bool IsPveRunWaiting(PlayerbotAI& ai)
                                                  state.CaptureControlAuthority()});
 }
 
+bool HasPveAutomaticRunHold(PlayerbotAI& ai)
+{
+    auto* player = ai.GetBot();
+    auto* session = player ? player->GetSession() : nullptr;
+    return player && session && session->GetSessionOrigin() == SessionOrigin::Headless && !ai.GetMaster() &&
+           IsPveActorClaimed(player->GetGUID().GetRawValue());
+}
+
 bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
 {
-    if (!IsPveRunWaiting(ai) || HasDirectControl(ai))
+    if (!HasPveAutomaticRunHold(ai) || HasDirectControl(ai))
         return true;
     auto* player = ai.GetBot();
     if (player->IsAlive() && player->IsInCombat())
@@ -122,7 +130,7 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
         !IsPveActorClaimed(ai.GetBot()->GetGUID().GetRawValue()))
         return dynamic_cast<FindCorpseAction*>(&action) ||
                (dynamic_cast<AcceptResurrectAction*>(&action) && FindNativePartyResurrectCaster(*ai.GetBot()));
-    if (!IsPveRunWaiting(ai) || HasDirectControl(ai))
+    if (!HasPveAutomaticRunHold(ai) || HasDirectControl(ai))
         return true;
     auto* player = ai.GetBot();
     if (player->IsAlive() && player->IsInCombat())
