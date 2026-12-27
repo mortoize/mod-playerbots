@@ -34,6 +34,7 @@ parser.add_argument('--fixture-data', type=Path, help='Override relocated prepar
 parser.add_argument('--cold-item-cache', action='store_true', help='Owned fixture only: rebuild native derived random-item cache before testing admission')
 parser.add_argument('--ai-debug-log', action='store_true', help='Include existing native per-action debug logs for bot-only groups; no AI behavior override')
 parser.add_argument('--controller-group', action='store_true', help='Use the durable native controller for group formation with ordinary World/AI updates; no combat or production profile activation')
+parser.add_argument('--controller-recovery-receipt', type=Path, help='Reuse one successful fresh controller namespace from this prepared fixture; require old-boot cleanup and actual native group-GUID reuse')
 combat = parser.add_mutually_exclusive_group()
 parser.add_argument('--party-corpse-recovery', action='store_true', help='After native Keleseth aftermath, supply one death and require actual bot-party resurrection without ghost release')
 combat.add_argument('--keleseth-normal', action='store_true', help='Controlled native equipped1/1/3 Keleseth normal combat; not autonomous travel/route acceptance')
@@ -45,6 +46,8 @@ if args.party_corpse_recovery and not any([args.keleseth_normal, args.keleseth_h
     parser.error('--party-corpse-recovery requires a UK combat option')
 if args.controller_group and any([args.keleseth_normal, args.keleseth_heroic, args.uk_bosses_normal, args.uk_bosses_heroic]):
     parser.error('--controller-group is a formation-only native integration case')
+if args.controller_recovery_receipt and not args.controller_group:
+    parser.error('--controller-recovery-receipt requires --controller-group')
 MODULE = args.module.resolve(strict=True)
 CORE = args.core.resolve(strict=True)
 BUILD = args.build.resolve(strict=True)
@@ -187,6 +190,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_cold_item_cache'] = args.cold_item_cache
         report['native_ai_debug_log'] = args.ai_debug_log
         report['native_controller_group_requested'] = args.controller_group
+        report['native_controller_recovery_requested'] = bool(args.controller_recovery_receipt)
         report['native_keleseth_normal_requested'] = args.keleseth_normal
         report['native_keleseth_heroic_requested'] = args.keleseth_heroic
         report['native_uk_bosses_normal_requested'] = args.uk_bosses_normal
@@ -204,22 +208,53 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         if args.controller_group:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_GROUP=1']
             controller_database = 'playerbots_native_controller_' + run.name.rsplit('-', 1)[1].lower()
-            assert len(controller_database) <= 64 and re.fullmatch(r'[a-z0-9_]+', controller_database)
             migration = source / 'data/sql/playerbots/updates/2026_12_22_01_cooperative_pve.sql'
-            sql = (f'CREATE DATABASE `{controller_database}`; USE `{controller_database}`;\n'.encode() +
-                   migration.read_bytes())
-            schema_client = ['docker', 'exec', '-i', database, *client[3:]]
-            result = subprocess.run(schema_client, input=sql, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            (run / 'controller-schema.log').write_bytes(result.stdout)
-            assert result.returncode == 0, 'Owned controller fixture schema creation failed'
+            previous = None
+            if args.controller_recovery_receipt:
+                previous_path = args.controller_recovery_receipt.resolve(strict=True)
+                previous = json.loads(previous_path.read_text())
+                assert previous['status'] == 'passed' and previous['owned_services_stopped']
+                assert previous['native_controller_group_requested']
+                assert previous['native_controller_database']['newly_created']
+                assert Path(previous['bootstrap_receipt']).resolve(strict=True) == args.prepared_receipt.resolve(strict=True)
+                assert previous['native_controller_database']['original_schema_sha256'] == sha(migration)
+                assert previous['mysql_image'] == prepared['mysql_image'] and previous['core'] == seed['core']
+                old_tests = json.loads((previous_path.parent / 'tests.json').read_text())
+                assert old_tests['tests'] == 1 and not any(old_tests[k] for k in ['failures', 'errors', 'disabled'])
+                old_case = old_tests['testsuites'][0]['testsuite'][0]
+                assert old_case['native_controller_group_assembled'] == '1'
+                groups = {int(value) for value in re.findall(r'group=(\d+)', old_case['native_controller_group_trace'])}
+                assert len(groups) == 1 and 0 < next(iter(groups)) < 2**64
+                expected_group = next(iter(groups))
+                controller_database = previous['native_controller_database']['schema']
+                assert re.fullmatch(r'playerbots_native_controller_[a-z0-9_]+', controller_database)
+                report['native_controller_recovery_source'] = dict(
+                    receipt=str(previous_path), receipt_sha256=sha(previous_path),
+                    tests_sha256=sha(previous_path.parent / 'tests.json'), expected_group_guid=expected_group)
+                combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RECOVERY=1', '--env',
+                    'PLAYERBOTS_NATIVE_CONTROLLER_RECOVERY_GROUP_GUID=' + str(expected_group)]
+            assert len(controller_database) <= 64 and re.fullmatch(r'[a-z0-9_]+', controller_database)
+            if previous is None:
+                sql = (f'CREATE DATABASE `{controller_database}`; USE `{controller_database}`;\n'.encode() +
+                       migration.read_bytes())
+                schema_client = ['docker', 'exec', '-i', database, *client[3:]]
+                result = subprocess.run(schema_client, input=sql, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                (run / 'controller-schema.log').write_bytes(result.stdout)
+                assert result.returncode == 0, 'Owned controller fixture schema creation failed'
+            else:
+                counts = subprocess.check_output(client + ['-e',
+                    f'SELECT COUNT(*),SUM(state<>14 AND active_group_guid={expected_group}) '
+                    f'FROM `{controller_database}`.playerbots_pve_runs'], text=True).strip()
+                assert counts == '1\t1', 'Reuse only the original single active binding, once; retain all histories'
+                (run / 'controller-schema.log').write_text('Reusing the owned original four-table namespace; no schema or expiry writes.\n')
             tables = int(subprocess.check_output(client + ['-e',
                 "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='" + controller_database + "'"],
                 text=True).strip())
             assert tables == 4, 'Owned controller fixture must contain its four actual native tables'
             report['native_controller_database'] = dict(
-                schema=controller_database, original_schema_sha256=sha(migration), newly_created=True, tables=tables,
-                scope='Owned per-run four-table namespace; preserve earlier uncertain run histories. '
-                      'Startup/restart ownership reconciliation is separate and not established by this case.')
+                schema=controller_database, original_schema_sha256=sha(migration), newly_created=previous is None, tables=tables,
+                scope='Owned four-table namespace; preserve all run histories. Reused history cases require '
+                      'explicit native old-boot cleanup and group-GUID reuse properties; no SQL expiry rewrite.')
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_DATABASE=.;/pve-db/mysql.sock;root;;' +
                                    controller_database]
         command = ['docker', 'run', '--pull=never', '-d', '--network', 'none', '--read-only', f'--user={os.getuid()}:{os.getgid()}',
@@ -275,6 +310,9 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             report['failures'] = [dict(suite=suite['name'], test=test['name'], failures=test['failures'])
                                   for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])
                                   if test.get('failures')]
+            report['native_recovery_known_group_absence'] = any(
+                test.get('native_recovery_known_group_absence') == '1'
+                for suite in result.get('testsuites', []) for test in suite.get('testsuite', []))
             if args.party_corpse_recovery:
                 assert any(test.get('native_controlled_party_resurrection') == '1'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
@@ -283,7 +321,12 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                 assert any(test.get('native_controller_group_assembled') == '1'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested actual native controller group assembly was not observed'
-        report['status'] = 'passed' if report['exit_code'] == 0 and report.get('tests', {}).get('tests') == 1 and not any(report['tests'][key] for key in ['failures', 'disabled', 'errors']) and not report['skipped'] else 'failed'
+            if args.controller_recovery_receipt:
+                assert any(test.get('native_controller_recovered_old_binding') == '1' and
+                           test.get('native_controller_reused_group_guid') == '1'
+                           for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
+                    'Requested actual old-boot cleanup and native group-GUID reuse were not observed'
+        report['status'] = 'passed' if report['exit_code'] == 0 and report.get('tests', {}).get('tests') == 1 and not any(report['tests'][key] for key in ['failures', 'disabled', 'errors']) and not report['skipped'] and report.get('native_recovery_known_group_absence', False) else 'failed'
         save()
         print(output[-4500:], flush=True)
         print(json.dumps(dict(receipt=str(run / 'receipt.json'), status=report['status'], tests=report.get('tests'))), flush=True)

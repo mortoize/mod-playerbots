@@ -58,7 +58,9 @@ inline constexpr std::array PveStatements = {
     PveStatementDefinition{PLAYERBOTS_GUARD_PVE_OWNED_LEASE,
                            "SELECT bot_guid FROM playerbots_pve_leases WHERE realm_id=? AND bot_guid=? AND run_id=? "
                            "AND generation=? AND boot_epoch=? AND generation<18446744073709551615 "
-                           "AND (?=0 OR expires_at>UTC_TIMESTAMP(3)) FOR UPDATE"},
+                           "AND CASE ? WHEN 0 THEN TRUE WHEN 1 THEN expires_at>UTC_TIMESTAMP(3) "
+                           "WHEN 2 THEN expires_at IS NOT NULL AND expires_at<=UTC_TIMESTAMP(3) "
+                           "ELSE FALSE END FOR UPDATE"},
     PveStatementDefinition{
         PLAYERBOTS_GUARD_PVE_RUN,
         "SELECT run_id FROM playerbots_pve_runs WHERE realm_id=? AND run_id=? AND revision=? AND boot_epoch=? "

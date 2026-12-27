@@ -19,6 +19,14 @@ namespace PlayerbotPve
 namespace
 {
 constexpr auto MaximumGeneration = std::numeric_limits<std::uint64_t>::max();
+// Matches the three time modes of PLAYERBOTS_GUARD_PVE_OWNED_LEASE. Identity/generation
+// are always required; expiry is an additional condition, never ownership by itself.
+enum class LeaseTime : std::uint8_t
+{
+    Any = 0,
+    Unexpired = 1,
+    Expired = 2
+};
 
 template <PlayerbotsDatabaseStatements Index, typename... Args>
 PlayerbotsDatabasePreparedStatement* Statement(Args const&... args)
@@ -115,13 +123,13 @@ void GuardRun(PlayerbotsDatabaseTransaction const& batch, PveRunRecord const& ru
 }
 
 void GuardMembers(PlayerbotsDatabaseTransaction const& batch, PveRunRecord const& run,
-                  std::vector<PveLeaseParticipant> const& members, bool requireUnexpired)
+                  std::vector<PveLeaseParticipant> const& members, LeaseTime time)
 {
     MemberOrdering(batch, run, members);
     for (auto const& member : members)
-        batch->AppendGuard(Statement<PLAYERBOTS_GUARD_PVE_OWNED_LEASE>(run.Control.Realm, member.Guid,
-                                                                       run.Control.Run.Bytes, member.Generation,
-                                                                       run.Control.Boot.Bytes, requireUnexpired));
+        batch->AppendGuard(Statement<PLAYERBOTS_GUARD_PVE_OWNED_LEASE>(
+            run.Control.Realm, member.Guid, run.Control.Run.Bytes, member.Generation, run.Control.Boot.Bytes,
+            static_cast<std::uint8_t>(time)));
 }
 
 void AppendEvent(PlayerbotsDatabaseTransaction const& batch, PveRunRecord const& run, PveRunEvent const& event,
@@ -266,7 +274,7 @@ PlayerbotsDatabaseTransaction PveRunRepository::Renew(PveRunRecord const& expect
     auto batch = Batch(expected, permit);
     if (!batch)
         return nullptr;
-    GuardMembers(batch, expected, *members, true);
+    GuardMembers(batch, expected, *members, LeaseTime::Unexpired);
     GuardRun(batch, expected, expected.Mode);
     for (auto const& member : *members)
         batch->Append(Statement<PLAYERBOTS_UPD_PVE_RENEW_LEASE>(expected.Control.Realm, member.Guid,
@@ -297,7 +305,7 @@ PlayerbotsDatabaseTransaction PveRunRepository::Advance(PveTransitionRequest con
     auto batch = Batch(run, permit);
     if (!batch)
         return nullptr;
-    GuardMembers(batch, run, *members, true);
+    GuardMembers(batch, run, *members, LeaseTime::Unexpired);
     GuardRun(batch, run, request.NextMode, request.NextState);
     batch->Append(Statement<PLAYERBOTS_UPD_PVE_RUN_TRANSITION>(
         request.NextState, request.NextMode, request.NextMode, request.Outcome, request.Outcome, run.Profile,
@@ -322,7 +330,7 @@ PlayerbotsDatabaseTransaction PveRunRepository::ResolveDestination(PveResolveDes
     auto batch = Batch(run, permit);
     if (!batch)
         return nullptr;
-    GuardMembers(batch, run, *members, true);
+    GuardMembers(batch, run, *members, LeaseTime::Unexpired);
     GuardRun(batch, run, PveControlMode::Autonomous, PveRunState::Entering);
     batch->Append(Statement<PLAYERBOTS_UPD_PVE_RUN_TRANSITION>(
         PveRunState::Entering, PveControlMode::Autonomous, PveControlMode::Autonomous, 0, 0, destination.Profile,
@@ -345,7 +353,7 @@ PlayerbotsDatabaseTransaction PveRunRepository::RecordArrival(PveRecordArrivalRe
     auto batch = Batch(run, permit);
     if (!batch)
         return nullptr;
-    GuardMembers(batch, run, *members, true);
+    GuardMembers(batch, run, *members, LeaseTime::Unexpired);
     GuardRun(batch, run, PveControlMode::Autonomous, PveRunState::Staging);
     batch->Append(Statement<PLAYERBOTS_UPD_PVE_RUN_TRANSITION>(
         PveRunState::Staging, PveControlMode::Autonomous, PveControlMode::Autonomous, 0, 0, run.Profile,
@@ -376,19 +384,24 @@ PlayerbotsDatabaseTransaction PveRunRepository::Acknowledge(PveRunRecord const& 
     return batch;
 }
 
-PlayerbotsDatabaseTransaction PveRunRepository::Release(PveRunRecord const& expected, PveRunEvent const& event,
-                                                        std::vector<PveLeaseParticipant> const& participants,
-                                                        bool nativeCleanupConfirmed,
-                                                        std::shared_ptr<PveWritePermit> const& permit)
+namespace
+{
+PlayerbotsDatabaseTransaction ReleaseRun(PveRunRecord const& expected, PveRunEvent const& event,
+                                         std::vector<PveLeaseParticipant> const& participants,
+                                         bool nativeCleanupConfirmed, LeaseTime time,
+                                         std::shared_ptr<PveWritePermit> const& permit)
 {
     auto members = Sorted(participants, false);
     if (!Valid(expected, true) || !Valid(event) || !members || members->size() != expected.LeaseCount ||
         !nativeCleanupConfirmed)
         return nullptr;
+    if (time == LeaseTime::Expired && std::any_of(members->begin(), members->end(), [](auto const& member)
+                                                  { return !member.ExpiredOwnershipReconciled; }))
+        return nullptr;
     auto batch = Batch(expected, permit);
     if (!batch)
         return nullptr;
-    GuardMembers(batch, expected, *members, false);
+    GuardMembers(batch, expected, *members, time);
     GuardRun(batch, expected, expected.Mode, PveRunState::Released);
     for (auto const& member : *members)
         batch->Append(Statement<PLAYERBOTS_UPD_PVE_RELEASE_LEASE>(expected.Control.Realm, member.Guid,
@@ -399,6 +412,23 @@ PlayerbotsDatabaseTransaction PveRunRepository::Release(PveRunRecord const& expe
                                                             expected.Revision));
     AppendEvent(batch, expected, event, PveRunEventKind::Release);
     return batch;
+}
+}  // namespace
+
+PlayerbotsDatabaseTransaction PveRunRepository::Release(PveRunRecord const& expected, PveRunEvent const& event,
+                                                        std::vector<PveLeaseParticipant> const& participants,
+                                                        bool nativeCleanupConfirmed,
+                                                        std::shared_ptr<PveWritePermit> const& permit)
+{
+    return ReleaseRun(expected, event, participants, nativeCleanupConfirmed, LeaseTime::Any, permit);
+}
+
+PlayerbotsDatabaseTransaction PveRunRepository::ReleaseExpired(PveRunRecord const& expected, PveRunEvent const& event,
+                                                               std::vector<PveLeaseParticipant> const& participants,
+                                                               bool nativeCleanupConfirmed,
+                                                               std::shared_ptr<PveWritePermit> const& permit)
+{
+    return ReleaseRun(expected, event, participants, nativeCleanupConfirmed, LeaseTime::Expired, permit);
 }
 
 PlayerbotsDatabaseTransaction PveRunRepository::Adopt(PveRunRecord const& expected, PveRunEvent const& event,

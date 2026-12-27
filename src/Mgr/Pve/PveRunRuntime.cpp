@@ -16,6 +16,7 @@
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
 #include "PveNativeBindings.h"
+#include "PveNativeRecovery.h"
 #include "PveNativeRunBridge.h"
 #include "RandomPlayerbotMgr.h"
 #include "Realm.h"
@@ -29,6 +30,8 @@ struct Runtime
 {
     PveNativeRunBridge Native;
     PveRunRepository Repository{PlayerbotsDatabase};
+    std::unique_ptr<PveRunRecovery> Recovery;
+    PveAuthoritySource RecoveryPolicy;
     std::unique_ptr<PveRunController> Controller;
     PveAuthoritySource Policy;
     PveId Boot;
@@ -47,15 +50,17 @@ PveRunLimits Limits()
             static_cast<std::uint8_t>(std::min(sPlayerbotAIConfig.AutonomousPvePoolPercent, 100u))};
 }
 
-bool Enabled()
+bool Available()
 {
     return !ShuttingDown && sPlayerbotAIConfig.Enabled && sPlayerbotAIConfig.GroupSupportEnabled &&
-           sPlayerbotAIConfig.AutonomousPveEnabled && sPlayerbotAIConfig.AutonomousPvePoolPercent <= 100;
+           sPlayerbotAIConfig.AutonomousPvePoolPercent <= 100;
 }
 
-bool Ensure(std::uint64_t now)
+bool Enabled() { return Available() && sPlayerbotAIConfig.AutonomousPveEnabled; }
+
+bool EnsureBase(std::uint64_t now)
 {
-    if (!Enabled() || now < RetryAt)
+    if (!Available() || now < RetryAt)
         return false;
     if (!State)
     {
@@ -72,6 +77,34 @@ bool Ensure(std::uint64_t now)
             return false;
         }
     }
+    if (!State->Recovery)
+        State->Recovery = std::make_unique<PveRunRecovery>(
+            State->Repository, realm.Id.Realm, State->Boot, [](PveStoredRun const& stored)
+            { return CapturePveNativeRecoveryProof(stored, State->RecoveryPolicy.Capture()); },
+            []
+            {
+                try
+                {
+                    return GeneratePveId();
+                }
+                catch (std::exception const& error)
+                {
+                    LOG_ERROR("playerbots", "Cannot create PvE recovery identity: {}", error.what());
+                    return PveId{};
+                }
+            });
+    return true;
+}
+
+bool Ensure(std::uint64_t now)
+{
+    if (!Enabled() || !EnsureBase(now))
+        return false;
+    auto recovery = State->Recovery->Statistics();
+    // A previous boot's unresolved binding can collide with a newly allocated native
+    // GUID. Do not organize new groups until the old owners have been reconciled.
+    if (!recovery.StartupScanComplete || recovery.Unresolved || recovery.Stopped)
+        return false;
     auto limits = Limits();
     if (State->Active && (State->Limits.Dungeons != limits.Dungeons || State->Limits.Raids != limits.Raids ||
                           State->Limits.PoolPercent != limits.PoolPercent))
@@ -196,6 +229,16 @@ void UpdateAutonomousPveRuns()
         readiness.Prune(now);
         NextReadinessPrune = now + PveReadinessStore::SampleInterval;
     }
+    if (State)
+        State->Repository.Update();
+    if (EnsureBase(now))
+        State->Recovery->Update(now);
+    else if (State && State->Recovery)
+    {
+        State->RecoveryPolicy.Revoke();
+        State->Recovery->Stop();
+        State->Recovery.reset();
+    }
     if (!Enabled() && State && State->Active)
     {
         State->Policy.Revoke();
@@ -213,6 +256,9 @@ void StopAutonomousPveRuns()
     ShuttingDown = true;
     if (State)
     {
+        State->RecoveryPolicy.Revoke();
+        if (State->Recovery)
+            State->Recovery->Stop();
         State->Policy.Revoke();
         State->Active = false;
         if (State->Controller)

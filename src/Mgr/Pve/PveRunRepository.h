@@ -230,6 +230,12 @@ public:
                                                  std::vector<PveLeaseParticipant> const& participants,
                                                  bool nativeCleanupConfirmed,
                                                  std::shared_ptr<PveWritePermit> const& permit);
+    // Historical-owner cleanup only: all participants need native reconciliation proof,
+    // and their matching leases must still be expired when the transaction executes.
+    static PlayerbotsDatabaseTransaction ReleaseExpired(PveRunRecord const& expected, PveRunEvent const& event,
+                                                        std::vector<PveLeaseParticipant> const& participants,
+                                                        bool nativeCleanupConfirmed,
+                                                        std::shared_ptr<PveWritePermit> const& permit);
 
     static PlayerbotsDatabaseTransaction Adopt(PveRunRecord const& expected, PveRunEvent const& event,
                                                std::vector<PveLeaseParticipant> const& participants,

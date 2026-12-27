@@ -12,6 +12,23 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Known absent-group boot recovery now passes its actual separate-process regression. The previous
+process's naturally expired five-bot claim is released after native absence proof; its five old characters
+stay offline. A new five-bot controller then reuses exactly the old native group GUID and reaches10durable
+ACKs/revision21 with stable1/1/3 roles. A separate server-enforced read-only audit retains both run/boot
+identities,43events, historical membership and increasing lease generations. No SQL expiry rewrite,
+history deletion, offline actor adoption or native group mutation supplied this result.
+
+The existing module World update now runs the bounded asynchronous cleanup scanner and gates new
+admission while a previous boot has unresolved rows. Its explicit expired-only release preserves normal
+current-owner release. Unknown commit acknowledgement is re-read rather than relabelled as owned success.
+Current proofs: foundation549, repository68under selected ASan/UBSan/LSan, native RDF17 and the actual
+old-boot/GUID-reuse World case. Exact receipts, source comparisons and scope are under
+`native_known_group_boot_recovery` in the validation JSON. Present-group adoption, groupGUID0/unknown
+creation, current-boot uncertainty, cluster and full recovery remain open. No production proposal
+collector/caller exists; all25profiles stay Declared/autonomy off and the whole feature remains unfinished.
+
+
 Native controller formation now passes under ordinary World/Player/AI ticks. The actual five trained,
 equipped71-point bots reach one stable1/1/3 group after10durable native operation ACKs/revision21.
 Automatic bot-only group strategy rebuilding preserves logical control6->6 while retiring the old physical
@@ -28,7 +45,7 @@ in `cooperative-pve-validation.json` under `native_formation_source_handoff`.
 A separate restart failure (`native-full-world-integration-20261227T062455819100`) retained an uncertain
 run's active group binding, while the native group-ID allocator reused that deleted group's identifier
 after process restart. The `uq_active_group` guard correctly rejected the new binding. No old rows were
-deleted or constraint relaxed. Production boot reconciliation remains required: page recoverable runs
+deleted or constraint relaxed. Broader boot reconciliation remains required beyond known absent groups: page recoverable runs
 through the existing asynchronous repository, inspect exact native membership/queue/instance/bind and
 current human control, and use fenced adoption or confirmed native-clear release. Expiry alone cannot
 authorize native group cleanup or recovery of an offline actor. Reused identifiers must never authorize
@@ -54,7 +71,7 @@ At the prior role checkpoint, paired native546, actual RDF17, and the five-headl
 also pass selected address/undefined sanitizers across29 module/test translation units; the native core
 is not fully instrumented. See the validation JSON for exact source manifests and scope.
 
-Continue with production boot/native-group reconciliation, the production proposal collector and the
+Continue with the remaining native-group/current-boot reconciliation, the production proposal collector and the
 remaining accepted feature. All25profiles remain Declared/autonomy off; the whole feature remains unfinished. No PR,
 base merge, release, deployment or live SQL is authorized by this branch checkpoint.
 

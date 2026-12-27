@@ -2586,6 +2586,56 @@
         "scripts/native_pve/build_foundation.py"
       ],
       "behavior": "A real native World failure showed ordinary bot-only group strategy rebuilding revoked the logical organizer. A synchronous owner-thread scope now retires physical context while preserving only that automatic rebuild owner; manual changes still revoke. Native effects require new map facts and original strict validation; DB ACKs use logical owner plus exact observed native roster. Native World and selected sanitizer proofs and the independent restart/GUID-reuse gap are recorded in native_formation_source_handoff. No external module/addon/code dependency was added."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Groups/GroupMgr.cpp",
+        "src/server/game/Groups/Group.cpp",
+        "src/server/game/World/World.cpp"
+      ],
+      "symbols": [
+        "GroupMgr::LoadGroups",
+        "GroupMgr::InitGroupIds",
+        "GroupMgr::GenerateGroupId",
+        "GroupMgr::GetGroupByGUID",
+        "Group::Disband"
+      ],
+      "kind": "native persistent group loading, lifetime and numeric identifier reuse reference; independent module implementation",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveNativeRecovery.cpp",
+        "src/Mgr/Pve/PveRunRecovery.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Native startup loads the persistent group set and can reuse a deleted numeric identifier. Recovery proves only a known old group absence in standalone mode; unknown/present/cluster states remain deferred. No current group/actor is mutated or adopted from the DB roster. A real separate-process fixture retains old history, cleans its expired old claim and reuses the identical native GUID with a new cohort."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "45ced5c19ce745999c752525d88c1d2517250bd1",
+      "paths": [
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveRunRepository.h",
+        "src/Db/PveRunStatements.h",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "symbols": [
+        "PveRunRepository::ReadRecoverable",
+        "PveRunRepository::ReadSnapshot",
+        "PveRunRepository::Release",
+        "PveRunRepository::Adopt"
+      ],
+      "kind": "own fenced repository and lost-commit regression reference; no external code dependency",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRunRecovery.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Db/PveRunStatements.h",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "behavior": "Keep typed six-parameter identity/generation guards, preserve normalRelease and add explicit expired-only cleanup. Native SQL tests reproduce the sticky-flag regression, exercise timestamp changes, terminal generation, revoked/nativeUnknown proofs, real lost commit ACK and128-row paging/rescan without inventing actor ownership or native ACKs."
     }
   ],
   "external_modules_added": [],

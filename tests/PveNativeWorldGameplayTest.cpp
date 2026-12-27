@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -55,6 +56,7 @@
 #include "PlayerbotMgr.h"
 #include "PlayerbotsDatabase.h"
 #include "PveNativeBindings.h"
+#include "PveNativeRecovery.h"
 #include "PveNativeRunBridge.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunRuntime.h"
@@ -517,6 +519,80 @@ protected:
     {
         using namespace PlayerbotPve;
         auto boot = GeneratePveId();
+        auto* connection = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_DATABASE");
+        ASSERT_TRUE(connection);
+        ASSERT_TRUE(
+            std::string_view(connection).starts_with(".;/pve-db/mysql.sock;root;;playerbots_native_controller_"));
+        NativeControllerPool pool;
+        pool.SetConnectionInfo(connection, 2, 1);
+        ASSERT_EQ(pool.Open(), 0u);
+        ASSERT_TRUE(pool.PrepareStatements());
+        PveRunRepository repository(pool);
+        std::optional<std::uint64_t> recoveredGroup;
+        if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RECOVERY"))
+        {
+            auto* expected = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RECOVERY_GROUP_GUID");
+            ASSERT_TRUE(expected);
+            std::string_view value(expected);
+            std::uint64_t raw = 0;
+            auto parsed = std::from_chars(value.data(), value.data() + value.size(), raw);
+            ASSERT_EQ(parsed.ec, std::errc{});
+            ASSERT_EQ(parsed.ptr, value.data() + value.size());
+            ASSERT_TRUE(ObjectGuid(raw).IsGroup());
+            for (auto guid : _characters)
+            {
+                auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+                auto* ai = player ? sPlayerbotsMgr.GetPlayerbotAI(player) : nullptr;
+                ASSERT_TRUE(ai && !player->GetGroup());
+                ai->ChangeStrategy("+stay", BOT_STATE_NON_COMBAT);
+                player->GetMotionMaster()->Clear();
+                player->GetMotionMaster()->MoveIdle();
+                player->StopMoving();
+            }
+            PveAuthoritySource recoveryPolicy;
+            std::uint64_t observedGroup = 0;
+            std::size_t offlineMembers = 0;
+            PveRunRecovery recovery(
+                repository, 42, boot,
+                [&](PveStoredRun const& stored)
+                {
+                    auto proof = CapturePveNativeRecoveryProof(stored, recoveryPolicy.Capture());
+                    if (proof.State == PveRecoveryNativeState::Cleared)
+                    {
+                        observedGroup = stored.Run.GroupGuid;
+                        offlineMembers = 0;
+                        for (auto const& member : stored.Members)
+                        {
+                            auto* old = ObjectAccessor::FindConnectedPlayer(ObjectGuid(member.Member.Guid));
+                            EXPECT_FALSE(old);  // Prior process actors stay offline; they are not adopted.
+                            offlineMembers += !old;
+                        }
+                    }
+                    return proof;
+                },
+                GeneratePveId);
+            bool cleared = WaitUntil(
+                [&]
+                {
+                    recovery.Update(MonotonicNow());
+                    auto statistics = recovery.Statistics();
+                    return statistics.StartupScanComplete && !statistics.Unresolved && statistics.Released == 1;
+                },
+                std::chrono::seconds(100));
+            auto statistics = recovery.Statistics();
+            std::ostringstream recoveryTrace;
+            recoveryTrace << "examined=" << statistics.Examined << ";released=" << statistics.Released
+                          << ";observedReleased=" << statistics.ObservedReleased
+                          << ";unresolved=" << statistics.Unresolved << ";oldGroup=" << observedGroup
+                          << ";expectedGroup=" << raw << ";offlineMembers=" << offlineMembers;
+            RecordProperty("native_controller_recovery_trace", recoveryTrace.str());
+            ASSERT_TRUE(cleared) << recoveryTrace.str();
+            ASSERT_EQ(observedGroup, raw);
+            ASSERT_EQ(offlineMembers, 5u);
+            ASSERT_EQ(repository.Pending(), 0u);
+            recoveredGroup = raw;
+            RecordProperty("native_controller_recovered_old_binding", 1);
+        }
         PveAuthoritySource policy;
         PveRunProposal proposal;
         proposal.Reservation.Run.Control = {42, GeneratePveId(), boot, 1, 1};
@@ -579,15 +655,6 @@ protected:
         proposal.GroupOperations = PlanPveGroupAssembly(proposal);
         for (auto& operation : proposal.GroupOperations)
             operation.Id = GeneratePveId();
-        auto* connection = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_DATABASE");
-        ASSERT_TRUE(connection);
-        ASSERT_TRUE(
-            std::string_view(connection).starts_with(".;/pve-db/mysql.sock;root;;playerbots_native_controller_"));
-        NativeControllerPool pool;
-        pool.SetConnectionInfo(connection, 2, 1);
-        ASSERT_EQ(pool.Open(), 0u);
-        ASSERT_TRUE(pool.PrepareStatements());
-        PveRunRepository repository(pool);
         PveNativeRunBridge native;
         // Use the production claim scope: native AI waiting guards must see this exact owner.
         // The global proposal scheduler stays disabled; all five actors belong to this isolated fixture.
@@ -664,6 +731,11 @@ protected:
         ASSERT_EQ(repository.Pending(), 0u);
         ASSERT_TRUE(assembled) << trace.str();
         RecordProperty("native_controller_group_assembled", 1);
+        if (recoveredGroup)
+        {
+            ASSERT_EQ(_group.GetRawValue(), *recoveredGroup) << trace.str();
+            RecordProperty("native_controller_reused_group_guid", 1);
+        }
     }
 
     static uint32 NativeUkEncounterState(InstanceScript& script, uint32 encounter)
@@ -1174,8 +1246,29 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
     if (ukNormal || ukHeroic)
         for (uint32 encounter = DATA_KELESETH; encounter <= DATA_INGVAR; ++encounter)
             ASSERT_NO_FATAL_FAILURE(CheckNativeUkCombat(ukHeroic, encounter));
+    PlayerbotPve::PveStoredRun oldGroup;
+    oldGroup.Run.GroupGuid = nativeGroup->GetGUID().GetRawValue();
+    for (auto guid : _characters)
+    {
+        PlayerbotPve::PveStoredMember member;
+        member.Member.Guid = guid.GetRawValue();
+        oldGroup.Members.push_back(member);
+    }
+    PlayerbotPve::PveAuthoritySource cleanupPolicy;
+    auto cleanupWitness = cleanupPolicy.Capture();
+    EXPECT_EQ(PlayerbotPve::CapturePveNativeRecoveryProof(oldGroup, cleanupWitness).State,
+              PlayerbotPve::PveRecoveryNativeState::Present);
     nativeGroup->Disband();
     _group.Clear();
+    EXPECT_EQ(PlayerbotPve::CapturePveNativeRecoveryProof(oldGroup, cleanupWitness).State,
+              PlayerbotPve::PveRecoveryNativeState::Cleared);
+    cleanupPolicy.Revoke();
+    EXPECT_EQ(PlayerbotPve::CapturePveNativeRecoveryProof(oldGroup, cleanupWitness).State,
+              PlayerbotPve::PveRecoveryNativeState::Unknown);
+    oldGroup.Run.GroupGuid = 0;
+    EXPECT_EQ(PlayerbotPve::CapturePveNativeRecoveryProof(oldGroup, cleanupPolicy.Capture()).State,
+              PlayerbotPve::PveRecoveryNativeState::Unknown);
+    RecordProperty("native_recovery_known_group_absence", 1);
     ASSERT_TRUE(WaitUntil(
         [&]
         {

@@ -182,3 +182,16 @@ repeated admission cases without deleting earlier uncertain ownership or weakeni
 uniqueness constraint; it does not prove restart reconciliation or native group-ID reuse handling.
 This case is exclusive with combat flags
 and does not establish automatic proposal collection, travel, routing or full run recovery.
+
+Every current World case also checks the native cleanup observer against its actual group: an existing
+group is present; after ordinary native disband its known GUID is absent; a revoked policy or unknown
+group identifier cannot become cleanup permission. This observation alone is not DB/restart recovery.
+
+`--controller-group --controller-recovery-receipt /work/evidence/previous-controller/receipt.json` requests
+a separate old-boot/group-GUID reuse probe. The supplied receipt must be a successful, stopped, fresh
+four-table controller namespace in the **same prepared private fixture**. The driver requires exactly
+its one original active binding and preserves the schema and every history row. It does not rewrite lease
+expiry. The new native process must emit explicit old-binding recovery and actual group-GUID reuse
+properties; a binary without that requested case fails verification. This namespace reuse request is
+single-use, since a further newly created run changes the preserved history. Availability of this option
+does not establish that the probe has passed: inspect its native result and receipt.

@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T07:26:16.724899+00:00",
+  "at": "2026-12-27T08:04:17.142093+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1685,
+  "cpp_files": 1689,
   "results": {
     "native": {
       "source_snapshot": "source-engine-foundation-20261226T205526981178",
@@ -4120,7 +4120,8 @@
         "errors": 0,
         "time": "28.19s"
       },
-      "cpp_headers_sql_match_current": true
+      "cpp_headers_sql_match_current": false,
+      "matched_recorded_checkpoint_sources": true
     },
     "native_rdf": {
       "receipt": "source-native-encounter-debug-20261227T071956953065/validation/receipt.json",
@@ -4134,8 +4135,9 @@
         "errors": 0,
         "time": "9.476s"
       },
-      "cpp_headers_sql_match_current": true,
-      "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T071759692164/validation/receipt.json"
+      "cpp_headers_sql_match_current": false,
+      "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T071759692164/validation/receipt.json",
+      "matched_recorded_checkpoint_sources": true
     },
     "native_full_world": {
       "receipt": "native-full-world-integration-20261227T071943051424/receipt.json",
@@ -4149,9 +4151,10 @@
         "errors": 0,
         "time": "191.401s"
       },
-      "cpp_headers_sql_match_current": true,
+      "cpp_headers_sql_match_current": false,
       "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T071759692164/validation/receipt.json",
-      "owned_services_stopped": true
+      "owned_services_stopped": true,
+      "matched_recorded_checkpoint_sources": true
     },
     "native_class_sanitizers": {
       "receipt": "source-native-class-training-sanitized-20261227T072049438469/validation/receipt.json",
@@ -4165,7 +4168,7 @@
         "errors": 0,
         "time": "3.364s"
       },
-      "cpp_headers_sql_match_current": true,
+      "cpp_headers_sql_match_current": false,
       "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T071759692164/validation/receipt.json",
       "instrumented_files": [
         "src/Mgr/Support/SupportCapability.cpp",
@@ -4178,7 +4181,8 @@
       ],
       "sanitizers": "address,undefined",
       "full_core_sanitized": false,
-      "native_core_weak_template_interposition_possible": true
+      "native_core_weak_template_interposition_possible": true,
+      "matched_recorded_checkpoint_sources": true
     },
     "native_rdf_sanitizers": {
       "receipt": "source-native-lfg-database-sanitized-20261227T072046168527/validation/receipt.json",
@@ -4192,7 +4196,7 @@
         "errors": 0,
         "time": "7.029s"
       },
-      "cpp_headers_sql_match_current": true,
+      "cpp_headers_sql_match_current": false,
       "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T071759692164/validation/receipt.json",
       "instrumented_files": [
         "src/Mgr/Pve/PveDungeonGoals.cpp",
@@ -4227,7 +4231,8 @@
       ],
       "sanitizers": "address,undefined",
       "full_core_sanitized": false,
-      "native_core_weak_template_interposition_possible": true
+      "native_core_weak_template_interposition_possible": true,
+      "matched_recorded_checkpoint_sources": true
     },
     "native_world_observation": {
       "native_controller_group_assembled": "1",
@@ -4275,5 +4280,179 @@
       "Selected address/undefined sanitizer results do not instrument the full native core; weak template interposition remains possible. Prior core packed-layout/retained-bind-cache failures remain documented without suppression.",
       "No PR, base merge, release, deployment or live SQL."
     ]
-  }
+  },
+  "native_known_group_boot_recovery": {
+    "status": "verified_known_absent_group_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Add explicit ReleaseExpired. Require native reconciliation proof for the complete matching cohort and expiry at transaction execution; preserve normal current-owner Release semantics even when old reconciliation flags remain in the DTO.",
+      "Extend the existing six-parameter owned-lease SQL guard with explicit Any/Unexpired/Expired modes; original0/1semantics remain unchanged. Preserve terminal generation without reset or rollover.",
+      "Add world-owned asynchronous128-row recovery paging and native known-group absence observation. Read-only DB snapshots grant no native actor control; cleanup receives only its own local revocable fence.",
+      "Re-read an uncertain cleanup commit with the same operation ID; observing released state is recorded separately from an owned commit ACK. Stop/revocation cancels unsent cleanup and weak callbacks do not retain native objects.",
+      "Initialize passive recovery through the existing module World update even when autonomous organizing is off. Defer unknown/present/unbound/cluster cases and gate new admission on a complete scan with no old unresolved rows.",
+      "Add a two-process private World probe that reuses the actual old namespace/history without expiry rewrites, releases its naturally expired old binding while5old actors remain offline, then forms a new actual1/1/3cohort with the identical native group GUID."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T075619760500/validation/receipt.json",
+      "receipt_sha256": "e930bac6dcfd5d386f1fb5f240dbfad3aa629fc9e011b53619b23482366ac168",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T075619760500/source-manifest.json",
+      "binary_sha256": "5ac2033f76803fdf4ec11d11942d798dfa978bffe7e81dfdc9d91ea80eac24c0",
+      "tests": {
+        "tests": 549,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "28.326s"
+      },
+      "all_production_cpp_headers_sql_match_current": true,
+      "full_cpp_headers_sql_match_current": true
+    },
+    "native_repository_sanitizers": {
+      "receipt": "source-pve-repository-native-sanitized-20261227T074546180191/validation/receipt.json",
+      "receipt_sha256": "5200ec7ab26880cdfd1a324d954d790f7aaad488e29c09bbdf984fe9fd4dec7b",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-pve-repository-native-sanitized-20261227T074546180191/source-manifest.json",
+      "binary_sha256": "b0300b144e0edc412151b1e0f4400c5025a063638794df2de4cd109dc72c0f8e",
+      "tests": {
+        "tests": 68,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "5.755s"
+      },
+      "all_production_cpp_headers_sql_match_current": true,
+      "full_cpp_headers_sql_match_current": false,
+      "module_address_undefined_and_leak_sanitizers": true,
+      "core_archives_instrumented": false,
+      "full_paired_build": false,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Mgr/Pve/PveRandomCoverage.cpp",
+        "src/Mgr/Pve/PveBindingBaseline.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveRunRecovery.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Db/PlayerbotsDatabase.cpp",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "scope": "10selected module/test translation units under address/undefined/leak sanitizers; paired native core DB archives remain uninstrumented. This does not instrument the full native World."
+    },
+    "native_rdf": {
+      "receipt": "source-native-encounter-debug-20261227T075126230330/validation/receipt.json",
+      "receipt_sha256": "f1b5f07a4494becba27531f62e607cb4fabecdc29b463894b9a62056e93aab51",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T075126230330/source-manifest.json",
+      "binary_sha256": "e6817d5d1f2a1f62b73ed3f7c56ebdf92c46938dc2036494a4c8b9d3eed2d99f",
+      "tests": {
+        "tests": 17,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "12.761s"
+      },
+      "all_production_cpp_headers_sql_match_current": true,
+      "full_cpp_headers_sql_match_current": false,
+      "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T074753178161/validation/receipt.json",
+      "scope": "17actual native RDF cases; production sources/headers/SQL and native RDF test source match. The subsequently extended native World test is a different translation unit."
+    },
+    "native_cross_process_world": {
+      "receipt": "native-full-world-integration-20261227T075825019787/receipt.json",
+      "receipt_sha256": "7a2bb55d1e7e165d3a9ba29b2f9550130662a698e3649685a2d1bde7018335c0",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T075619760500/source-manifest.json",
+      "binary_sha256": "5ac2033f76803fdf4ec11d11942d798dfa978bffe7e81dfdc9d91ea80eac24c0",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "70.733s"
+      },
+      "all_production_cpp_headers_sql_match_current": true,
+      "full_cpp_headers_sql_match_current": true,
+      "native_seed_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T075619760500/validation/receipt.json",
+      "owned_services_stopped": true
+    },
+    "native_world_properties": {
+      "native_startup_module_db_barrier_milliseconds": "10",
+      "native_controller_recovery_trace": "examined=1;released=1;observedReleased=0;unresolved=0;oldGroup=2256303413312618499;expectedGroup=2256303413312618499;offlineMembers=5",
+      "native_controller_recovered_old_binding": "1",
+      "native_controller_group_trace": "phase=8;revision=21;confirmed=10;actor=141,control=6->6,source=0,group=2256303413312618499,role=1;actor=142,control=6->6,source=0,group=2256303413312618499,role=2;actor=143,control=6->6,source=0,group=2256303413312618499,role=3;actor=144,control=6->6,source=0,group=2256303413312618499,role=3;actor=145,control=6->6,source=1,group=2256303413312618499,role=3",
+      "native_controller_group_assembled": "1",
+      "native_controller_reused_group_guid": "1",
+      "native_recovery_known_group_absence": "1"
+    },
+    "native_history_source": {
+      "receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/native-full-world-integration-20261227T071943051424/receipt.json",
+      "receipt_sha256": "a709701a56910293b5d728e5d8c504c99b2c1ed4f444b9b3d8d1a490c13cf546",
+      "tests_sha256": "019163e17e5e9c0c6452922a373c4cdb80d36d5bc2bc3667bfaaf1cf1568c68c",
+      "expected_group_guid": 2256303413312618499
+    },
+    "history_audit": {
+      "receipt": "native-controller-history-audit-20261227T080201630245/receipt.json",
+      "receipt_sha256": "4af5357d0c95ed2e4e0bb15bfc264c1e8f56fc3df6bc2ba9eaf14c87038531a6",
+      "server_read_only": true,
+      "server_super_read_only": true,
+      "owned_services_stopped": true,
+      "observations": {
+        "runs": [
+          [
+            "3",
+            "21",
+            "21",
+            "2256303413312618499",
+            "870FFDB9318C4AEA842A034972CDE995",
+            "4A14EAF3A8264E06A8B3B139A5F5316F"
+          ],
+          [
+            "14",
+            "22",
+            "22",
+            "0",
+            "37A8B479D72A4F00BB6FE5579C761C00",
+            "28BCE796571B4BC5B1C44BFEB210C935"
+          ]
+        ],
+        "events": [
+          [
+            "43",
+            "1",
+            "1"
+          ]
+        ],
+        "leases": [
+          [
+            "10",
+            "5",
+            "5"
+          ]
+        ],
+        "members": [
+          [
+            "10",
+            "5",
+            "5"
+          ]
+        ]
+      },
+      "scope": "Two run rows retained with distinct run/boot UUIDs: oldReleased/revision22/no active group, newAssembling/revision21/same native group.43events including one real release reference;10leases with5old generation2free and5new generation1owned;10members with5historical-left and5current. SELECT-only audit; no schema/expiry/history rewrites."
+    },
+    "regression": {
+      "receipt": "source-pve-repository-native-sanitized-20261227T073154024377/validation/receipt.json",
+      "result": "62/63: initial draft mistakenly inferred expired-only cleanup from a sticky old-reconciliation flag on a newly reserved LIVE owner. Explicit ReleaseExpired restores normalRelease; all63then68cases pass."
+    },
+    "limits": [
+      "This recovers naturally expired DB claims only after a known old native group is already absent. It does not disband a current group or acquire offline actors.",
+      "Present-group adoption/safe checkpoint, unknown groupGUID/create effects, current-boot quarantined native operations, cluster ownership and full wipe/corpse-run recovery remain unfinished.",
+      "The native cross-process test uses a supplied composition/content decision and a private realm42four-table pool. The existing production runtime hook is present, but no production autonomous proposal collector/caller is implemented.",
+      "All25content profiles remain Declared/autonomy off. No autonomous dungeon/raid clear, full route/support/utility/capacity or performance acceptance follows from this checkpoint.",
+      "Selected module/test sanitizers leave the native core uninstrumented. Previous packed-layout/retained-instance-bind-core failures remain documented without suppression.",
+      "No PR, base merge, release, deployment or live SQL."
+    ]
+  },
+  "source_file_counts": {
+    "production_translation_units": 756,
+    "test_translation_units": 41,
+    "headers": 892,
+    "sql_files": 93
+  },
+  "cpp_files_includes_headers": true
 }
