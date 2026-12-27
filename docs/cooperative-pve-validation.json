@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T17:53:22.397399+00:00",
+  "at": "2026-12-27T18:44:48.169202+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_owned_rdf_full_party_wipe",
+  "latest_verified_checkpoint": "native_owned_corpse_transfer_continuation",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -7561,7 +7561,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "full_world": {
       "receipt": "native-full-world-integration-20261227T174524993248/receipt.json",
@@ -7577,7 +7577,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_full_world_sanitizers": {
       "receipt": "source-native-owned-rdf-party-wipe-address-sanitized-20261227T174817578976/validation/receipt.json",
@@ -7593,7 +7593,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Bot/PlayerbotAI.cpp",
         "src/Script/PlayerbotPveObserver.cpp",
@@ -7635,7 +7635,6 @@
         "live_sql": false
       }
     },
-    "current_exact_source_proofs": 3,
     "native_observations": [
       {
         "native_controller_rdf_actor_level": "68",
@@ -7685,6 +7684,1091 @@
       "25 selected product/test units plus cleanup use ASan/LSan. Original core archives are uninstrumented; no full-core sanitizer or UBSan World claim.",
       "Measured wipe duration is specific to this fixture, not a production performance benchmark. Full World process timing includes startup and fixture teardown.",
       "Owned heroic full-World recovery, expired/revoked pending transit/AI replacement/restart/mixed humans, production proposals, complete readiness/support/utilities,16dungeon/9raid mechanics/routes and performance remain incomplete. All25 profiles Declared/autonomy off; one unfinished feature; no PR/base merge/release/liveSQL/deployment."
+    ],
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_owned_corpse_transfer_continuation": {
+    "status": "verified_selected_expired_owned_native_ack_continuation_whole_feature_incomplete",
+    "changes": [
+      "Reproduced an actual full-party World wipe with one real11s scheduling stall on its immutable original native return-worldport packet. Four actors returned; the target remained a ghost outsideworld with a pending far worldport until the unchanged150s return bound failed.",
+      "Expired owned-only ACK continuation requires an actual fresh ownership publication strictly after the old movement deadline, the same exact run/boot/lease fence, actor/session/AI/control/context/original native death and original instance. Original movement deadline/consumed task ID/portal dispatch are never extended or replayed.",
+      "Original ACK guards are factored into one unchanged common validator, now also repeated after fresh original MapMgr.PlayerCannotEnter admission. Native hook callbacks are followed by actor/lifecycle resolution and exact destination/context rechecks. Changed/revoked/unknown sources stay blocked.",
+      "A sealed ledger flight guard prevents native admission callback reentry; failed attempts are bounded to once per1000ms. Fresh continuation stores value-only owner/revision/publication/authorization observations and emits an existing debug-channel audit line. No new DB schema or synchronous module SQL.",
+      "The same real11s full-party wipe now returns all5 through actual ground movement/original portal/native ACKs to the same instance and group, retaining ordinary AIs and all final native postconditions.",
+      "Optional new private actor databases isolate current-cohort memory checks from an old failed fixture binding. All114 native character/37 module table definitions and FKs are copied, reference/cache data retained, actor/admin/run state starts empty; original schemas and binding fingerprint remain unchanged. Production/core code and progress are untouched."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T183226368327/validation/receipt.json",
+      "receipt_sha256": "c51ff7e9842371648713eab52c719638787d985ab1ab10598342ed6c9e03f816",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T183226368327/source-manifest.json",
+      "binary_sha256": "9057c7edf3234cf6796dbf899341170c2f5b2e313682aab133b89b80cb33bc26",
+      "tests": {
+        "tests": 567,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.322s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native_recovery": {
+      "receipt": "source-native-encounter-debug-20261227T182635927936/validation/receipt.json",
+      "receipt_sha256": "d70a38c3c01bb9144ede53b2edc4292a921999b30e7b638e55674e605fd2e08f",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T182635927936/source-manifest.json",
+      "binary_sha256": "9057c7edf3234cf6796dbf899341170c2f5b2e313682aab133b89b80cb33bc26",
+      "tests": {
+        "tests": 22,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "5.522s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_native_sanitizers": {
+      "receipt": "source-native-owned-corpse-continuation-sanitized-20261227T182624590364/validation/receipt.json",
+      "receipt_sha256": "f9045ddc7eed4eafbb50e09caeded03738cf615d31777f9c9c24b780c62bd412",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-owned-corpse-continuation-sanitized-20261227T182624590364/source-manifest.json",
+      "binary_sha256": "20ecc2bbf02e1ee3a3073e57744f2fd81420d445ef656bbfcd0b19223a4ecc48",
+      "tests": {
+        "tests": 22,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.702s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveCorpseReturn.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Ai/Base/Actions/ReleaseSpiritAction.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "sanitizers": "ASan/UBSan/LSan",
+      "full_core_sanitized": false,
+      "core_archives_instrumented": false
+    },
+    "full_world": {
+      "receipt": "native-full-world-integration-20261227T183347356771/receipt.json",
+      "receipt_sha256": "f9787f7cee435292b569faea37b4e4e5b55b0be1c4cf793cbb98a4fe89f0c2d9",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T183226368327/source-manifest.json",
+      "binary_sha256": "9057c7edf3234cf6796dbf899341170c2f5b2e313682aab133b89b80cb33bc26",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "245.355s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_full_world_sanitizers": {
+      "receipt": "source-native-owned-corpse-transfer-stall-address-sanitized-20261227T183925275705/validation/receipt.json",
+      "receipt_sha256": "6d408b08800d12e1e535cefec67c0efbc05377aa5678bac478a28a51a61361bb",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-owned-corpse-transfer-stall-address-sanitized-20261227T183925275705/source-manifest.json",
+      "binary_sha256": "f7796b4fbbd3885f87963cc007445ef2888455788148a5af0bc6154d22e6e11c",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "151.706s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveCorpseEntrance.cpp",
+        "src/Mgr/Pve/PveCorpseReturn.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Ai/Base/Actions/ReviveFromCorpseAction.cpp",
+        "src/Ai/Base/Actions/ReleaseSpiritAction.cpp",
+        "src/Ai/Base/Trigger/HealthTriggers.cpp",
+        "src/Ai/Base/Strategy/DeadStrategy.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveNativeRdfQueue.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveRdfHandoff.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveNativeLfgState.cpp",
+        "src/Mgr/Pve/PveNativeAdmission.cpp",
+        "src/Mgr/Pve/PveNativeBindings.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "sanitizers": "ASan/LSan",
+      "full_core_sanitized": false,
+      "core_archives_instrumented": false,
+      "owned_database_service": {
+        "receipt": "native-owned-corpse-transfer-stall-sanitizer-service-20261227T183914373154/receipt.json",
+        "receipt_sha256": "98dbbafb60dbf00d3b2333e6b015bb952c83d2e3081a00b0194be0bcef7e7ac8",
+        "schema": "playerbots_native_controller_20261227t183914373154",
+        "newly_created": true,
+        "original_schema_sha256": "7df43d6a9ca339f2dc04262669cc9f0ce55e3c4c00773bce529505e76df9cb03",
+        "tables": 4,
+        "live_sql": false
+      }
+    },
+    "current_exact_source_proofs": 5,
+    "native_observations": [
+      {
+        "native_controller_rdf_actor_level": "68",
+        "native_controller_rdf_actor_talent_points": "59",
+        "native_controller_rdf_actor_equipment": "native starter inventory; no gear grant",
+        "native_corpse_return_transfer_stall_ms": "11000",
+        "native_party_wipe_automatic": "1",
+        "native_party_wipe_returned": "5",
+        "native_party_wipe_ground_moved": "5",
+        "native_party_wipe_maximum_exterior_ghosts": "5",
+        "native_party_wipe_partial_health_arrivals": "5",
+        "native_party_wipe_original_instance": "1",
+        "native_party_wipe_action_delays_supplied": "0",
+        "native_party_wipe_support_pauses_supplied": "0",
+        "native_party_wipe_issuer_supplied": "0",
+        "native_party_wipe_release_supplied": "0",
+        "native_party_wipe_portal_placement_supplied": "0",
+        "native_party_wipe_milliseconds": "56931",
+        "native_controller_rdf_corpse_cycle": "0",
+        "native_controller_rdf_party_wipe": "1",
+        "native_controller_rdf_original_instance": "1",
+        "native_recovery_known_group_absence": "1"
+      },
+      {
+        "native_controller_rdf_actor_level": "68",
+        "native_controller_rdf_actor_talent_points": "59",
+        "native_controller_rdf_actor_equipment": "native starter inventory; no gear grant",
+        "native_corpse_return_transfer_stall_ms": "11000",
+        "native_party_wipe_automatic": "1",
+        "native_party_wipe_returned": "5",
+        "native_party_wipe_ground_moved": "5",
+        "native_party_wipe_maximum_exterior_ghosts": "5",
+        "native_party_wipe_partial_health_arrivals": "5",
+        "native_party_wipe_original_instance": "1",
+        "native_party_wipe_action_delays_supplied": "0",
+        "native_party_wipe_support_pauses_supplied": "0",
+        "native_party_wipe_issuer_supplied": "0",
+        "native_party_wipe_release_supplied": "0",
+        "native_party_wipe_portal_placement_supplied": "0",
+        "native_party_wipe_milliseconds": "60663",
+        "native_controller_rdf_corpse_cycle": "0",
+        "native_controller_rdf_party_wipe": "1",
+        "native_controller_rdf_original_instance": "1",
+        "native_recovery_known_group_absence": "1"
+      }
+    ],
+    "native_continuation_logs": [
+      {
+        "path": "native-full-world-integration-20261227T183347356771/logs/Playerbots.log",
+        "sha256": "08c64cbabee645e801a4814ff977853cb635848de84d50da73d75f9d1ea398ff",
+        "native_continuation_lines": [
+          "PvE corpse worldport continuation actor=3 native_death=3 task=78 run_revision=45"
+        ]
+      },
+      {
+        "path": "native-owned-corpse-transfer-stall-sanitizer-service-20261227T183914373154/logs/Playerbots.log",
+        "sha256": "762e6a669c6ede0e5a3aa64bcdc6e722b145cfa0d16a46d6deda5c0b1b73b33b",
+        "native_continuation_lines": [
+          "PvE corpse worldport continuation actor=8 native_death=3 task=80 run_revision=45"
+        ]
+      }
+    ],
+    "fresh_actor_databases": {
+      "suffix": "20261227t183347356771",
+      "names": {
+        "auth": "playerbots_native_full_auth_test",
+        "characters": "playerbots_native_full_characters_test_20261227t183347356771",
+        "world": "playerbots_native_full_world_test",
+        "playerbots": "playerbots_native_full_playerbots_test_20261227t183347356771"
+      },
+      "newly_created": true,
+      "schema": [
+        {
+          "kind": "characters",
+          "source": "playerbots_native_full_characters_test",
+          "target": "playerbots_native_full_characters_test_20261227t183347356771",
+          "tables": 114,
+          "native_definition_sha256": [
+            {
+              "table": "account_data",
+              "sha256": "38a187d9f13719c9347894408c550371f2535f32eb7ff9496b2acccaa6363d64",
+              "foreign_keys": 0
+            },
+            {
+              "table": "account_instance_times",
+              "sha256": "fa91e731bc534bb97a4bd9e2d28a04bda95fd00db4f576d12652b78fe90fbb50",
+              "foreign_keys": 0
+            },
+            {
+              "table": "account_tutorial",
+              "sha256": "a1bbdf253bc531985e30b748cc557b20db20ae0956ea58b9c75facdf5cb99467",
+              "foreign_keys": 0
+            },
+            {
+              "table": "active_arena_season",
+              "sha256": "e8dc9a73b5e2e3fe34770ec90f404a618fbc2201ca0734cc6bb8f57d99beabde",
+              "foreign_keys": 0
+            },
+            {
+              "table": "addons",
+              "sha256": "fd1a02f7b821c6e12127438fc468bebe599a6fd0edc9b9e526ea2a7483e5b265",
+              "foreign_keys": 0
+            },
+            {
+              "table": "arena_team",
+              "sha256": "4a4fa2ed89de09dfd6287a3f37c38cbfb729a5141b7e7d3d03ae5505c63cd3cf",
+              "foreign_keys": 0
+            },
+            {
+              "table": "arena_team_member",
+              "sha256": "e222389eb4aada1d5a38a739a3a1fa6c60967f19f86aaa911609ab1aaf66c0ac",
+              "foreign_keys": 0
+            },
+            {
+              "table": "auctionhouse",
+              "sha256": "1586ac6cc4245aa81f4f749957da4e0cdf24fc734dddca2fb87b38ad26c2b0b0",
+              "foreign_keys": 0
+            },
+            {
+              "table": "banned_addons",
+              "sha256": "6f32a2a750d080757923ad4c61505908689e7778e02db701fd395ddf45fe16f8",
+              "foreign_keys": 0
+            },
+            {
+              "table": "battleground_deserters",
+              "sha256": "22e42f06d5c668aa6bbf7c6f5c8a5659dcb7b62ea46f70db063cf77e42cb829f",
+              "foreign_keys": 0
+            },
+            {
+              "table": "bugreport",
+              "sha256": "766121280fe181cd7da017c31246d79bb88677ab4e8b22f26dfb31b9f4db5667",
+              "foreign_keys": 0
+            },
+            {
+              "table": "calendar_events",
+              "sha256": "47b276ed81b821b873b2dc010d702ecdca10a2e867b14ab880073d2f5b9cac29",
+              "foreign_keys": 0
+            },
+            {
+              "table": "calendar_invites",
+              "sha256": "1a6241d727368574aa09f33847e08aa841081e71039640915eea8eaffcd2ad87",
+              "foreign_keys": 0
+            },
+            {
+              "table": "channels",
+              "sha256": "2fb7f924183ec6a8468aa4a7758eed7f87a0e8ab7672d86788b9c74689c88ba6",
+              "foreign_keys": 0
+            },
+            {
+              "table": "channels_bans",
+              "sha256": "8b4d30cbf7aafd0fc99bc9bee32b82cde91d0316f63b1edd106e0bdb4c674125",
+              "foreign_keys": 0
+            },
+            {
+              "table": "channels_rights",
+              "sha256": "e784ee94a1a35b128781c90c6be533cc218796c48346c51c46873c3e15c276c4",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_account_data",
+              "sha256": "34a5d8ed7d1d2d07cfa28d07b09e5a5a055e27d837344eaedc830c85168e69ac",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_achievement",
+              "sha256": "1bc85615c61e2e5e3bcd48e9c8c40fdf1c7b070f3f0e4a49706a9a9af327281b",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_achievement_offline_updates",
+              "sha256": "66e2b3e77b2772764fb3ffdf253fa10626f2642da9d59fe4a5e205bd3b298c63",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_achievement_progress",
+              "sha256": "9e4de997c1320f70d8e439ecc8a141bb02d85307c2d51467bdf4a9d0b559c37f",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_action",
+              "sha256": "fc99ab7e81e0811bb669ab9e7b1527ee38b14339ab32572119e075e6b6f6d6b8",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_arena_stats",
+              "sha256": "c9d317b384a80c12aef1460bf1915fe8015abbde1c9d44fd8a649cdf612f298c",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_aura",
+              "sha256": "e0dd40351a434d3bb54ff29ba6b0ca72849a44cc728a387b4767512cdbd3dac3",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_banned",
+              "sha256": "cf966a94315433644d9c05dd1843c8df766643a891e31a8a40c0180c4bbbfcf2",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_battleground_random",
+              "sha256": "e2b583498711ae5f6299abc7846d2d3c58ad53989b85078c54099f5dffa1e37d",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_brew_of_the_month",
+              "sha256": "5765e47894a4720499cc6c606cc1a5ae62ceef47639c00a5e1e0138595dd653b",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_declinedname",
+              "sha256": "45182a4d0a2f2ac6a8d65abf1066c50ddf119297b439f48ae07acf4b6cfc77fc",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_entry_point",
+              "sha256": "01a835a5a83e634f421125b8c08da666fee328727c1bb4ff7456b517c6d9de4c",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_equipmentsets",
+              "sha256": "ab942bed5a96f49ea7194fb944ee6cbc6e6d183854dabfccc80e14cd1746a579",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_gifts",
+              "sha256": "4315d84f4a7c221f7cb94ae2153517ec6232cfd69174dba98c342728db518f12",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_glyphs",
+              "sha256": "e240b80b9db8002a2d648b19a6442f07d745a6430dcd2a4f7eec936e62ba0804",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_homebind",
+              "sha256": "14edfd3129f8b73e58f4955466b14632027ff821176731b082026605f70f0921",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_instance",
+              "sha256": "0b70a893ef1824eee1489a01f37ecffeefa73f9904ebadf2173644824ed1dfae",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_inventory",
+              "sha256": "6173673332960c90ee8d33dd59f6e75b012d1070afa57301324c72cc58c0ff9b",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_pet",
+              "sha256": "e12bd7d541263697be1b16aaa5e1c68cdceffbadfbab6b73cbccce6af6319f20",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_pet_autocast",
+              "sha256": "24ad08fe79134e5296d44f8a418ca77e10160750a34bfa4d1a81e354720f20a6",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_pet_declinedname",
+              "sha256": "81c162a04de715f228abe786b218806901df94f0229738694850eefcac902fd3",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_queststatus",
+              "sha256": "4466d73fe0211b94fbe1409d1d1d7bc16937f8c0a84e2a9a3ea70e2017c0f8c3",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_queststatus_daily",
+              "sha256": "f9724ef1a9f38d2c1e72babf538915d0358f1fb5b5cb456dcd662daed26a84df",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_queststatus_monthly",
+              "sha256": "046c37285cac1b891cd0f525eca243f3bf015c2b8c3a70eeacc4754b99d8381d",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_queststatus_rewarded",
+              "sha256": "298b02ade12d0900a8bd81fe44d9e5536fe9261145a893f7d33329159d604a78",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_queststatus_seasonal",
+              "sha256": "71831d597b45bf5b4da75549b6b31162dfdb440e2578e006ba4eecc414792b55",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_queststatus_weekly",
+              "sha256": "c72e32e3723671a87a630342235a7cdbfd538979c1db3c6e9158f00f8c1fd720",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_reputation",
+              "sha256": "5f86164dcb7016c265bee9a57eebac8d698ac8cc84674356a1e09f125db3f9ba",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_settings",
+              "sha256": "7d94b22ff82b676b6efa2ea027c50f11cdb04037a95b40303a47913ad8958e00",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_skills",
+              "sha256": "9b8124d01554131ac17dea6647e0b8c531a9acd68b9e3f336cf7383d0aa39823",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_social",
+              "sha256": "1516113c83b767854e5537ee1f5cf030cd6c8ab9b9936634d53583b8f80de118",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_spell",
+              "sha256": "f51811ad2be3b499f079a62c7e21344f95059ecaa0970e62a2b70f7b6e6e76ad",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_spell_cooldown",
+              "sha256": "25f1336cb49cf7fc394df0e7765f98f1e031d5b913585ea318dca646f02f580f",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_stats",
+              "sha256": "022372bcc67b3bead13acde84e83c1a121ab575175a4889503c4ee67e4c0a616",
+              "foreign_keys": 0
+            },
+            {
+              "table": "character_talent",
+              "sha256": "dea9b7f6dedb456d078f4466a4996261afaa80b47bae31a234b99779607a4651",
+              "foreign_keys": 0
+            },
+            {
+              "table": "characters",
+              "sha256": "b710eb37c210205840846746e2f935cd7be4e24b33bcccc39c9b491ce1edf541",
+              "foreign_keys": 0
+            },
+            {
+              "table": "chat_filter",
+              "sha256": "22594825fb2349354ae4896f4486943aedc153b6170c049100ae052506bf1d1a",
+              "foreign_keys": 0
+            },
+            {
+              "table": "corpse",
+              "sha256": "1d577f01f7a705c8a85c8a0f352b95621e2fde35221f7896c77d83bde60d4978",
+              "foreign_keys": 0
+            },
+            {
+              "table": "creature_respawn",
+              "sha256": "8393a8f4860c7104663dae0628f9dfecb33fb8bd823a3204f56340649f684e54",
+              "foreign_keys": 0
+            },
+            {
+              "table": "game_event_condition_save",
+              "sha256": "738bb5f1b4e44f478167541693e8138d4c8c7236a069b6fe824d2dbb67dc91de",
+              "foreign_keys": 0
+            },
+            {
+              "table": "game_event_save",
+              "sha256": "15ba948c7a7fa5739153edb14324ac4f46b09b6f17e6feb22f922cbbd6ff8fd1",
+              "foreign_keys": 0
+            },
+            {
+              "table": "gameobject_respawn",
+              "sha256": "1d36297bc08ff6eee1e0d88ac3fad872147f84d27af372cd7d1d2c6a924e03a7",
+              "foreign_keys": 0
+            },
+            {
+              "table": "gm_subsurvey",
+              "sha256": "cb2345a7403b68030ddd5cc86ab1ba6b2771b51e6b4097e435ef775ade87010e",
+              "foreign_keys": 0
+            },
+            {
+              "table": "gm_survey",
+              "sha256": "b47f62c05b861269b488bd88505e4bddf4955b37d56bf4651cc15db40440e630",
+              "foreign_keys": 0
+            },
+            {
+              "table": "gm_ticket",
+              "sha256": "88226d74b2453e39f2174440047f11cdc856ccf03cbfac76fa52e146807ef868",
+              "foreign_keys": 0
+            },
+            {
+              "table": "group_member",
+              "sha256": "9c429d1fe46d072a45fd0f7ea63c8c098bd26b368368ed4ea19085f848a0ecc2",
+              "foreign_keys": 0
+            },
+            {
+              "table": "groups",
+              "sha256": "131ffa9da2cd0a2b06aa990228c826702b743c6299a4d1943d048fb7b69fe4fd",
+              "foreign_keys": 0
+            },
+            {
+              "table": "guild",
+              "sha256": "c571d79f898c8db6515a30974ccdfc5c10daa07c79095df91efbae9d778b45cf",
+              "foreign_keys": 0
+            },
+            {
+              "table": "guild_bank_eventlog",
+              "sha256": "6686e8f509d800b4ba1bc94888d1c863732f7e233109212c872a1ded61521916",
+              "foreign_keys": 0
+            },
+            {
+              "table": "guild_bank_item",
+              "sha256": "f5adb53e8de2ae82cee17ee69265f1147cd662ea92d9bbfa375393bdbce78e18",
+              "foreign_keys": 0
+            },
+            {
+              "table": "guild_bank_right",
+              "sha256": "3cb4ae892b0f044056c852cbf1029ff7f16e93a852df8f00212dd6d231d06ef5",
+              "foreign_keys": 0
+            },
+            {
+              "table": "guild_bank_tab",
+              "sha256": "e024ecc0c6320667d2c7ffc3b22bac15816551f78e158a7afe00884c22e8cc9c",
+              "foreign_keys": 0
+            },
+            {
+              "table": "guild_eventlog",
+              "sha256": "e95f67bfc8e2f1461dce83ffd69f8b4ef545981debceec4c7c441e2d9ec561c2",
+              "foreign_keys": 0
+            },
+            {
+              "table": "guild_member",
+              "sha256": "65c05108492a3c0a2e51bd8e7e1dd4b5215fd7d9bc3700b9e2b12ade10d934c1",
+              "foreign_keys": 0
+            },
+            {
+              "table": "guild_member_withdraw",
+              "sha256": "b9c1bc41b42ec369ff68d491d3291ac65c5f14f654e718aa2a70d045b023ae59",
+              "foreign_keys": 0
+            },
+            {
+              "table": "guild_rank",
+              "sha256": "00d088f5ca74117113c756d8de319d7e7ce1d8f03db3926fde02082edd48c53f",
+              "foreign_keys": 0
+            },
+            {
+              "table": "instance",
+              "sha256": "c1181d4fb280843e2dd77bae550388ca3c14f8427d0a1a81909454847c330b37",
+              "foreign_keys": 0
+            },
+            {
+              "table": "instance_reset",
+              "sha256": "754193568630de1be26d0e0ba771d3685e787116763972e705647e91f6eea6de",
+              "foreign_keys": 0
+            },
+            {
+              "table": "instance_saved_go_state_data",
+              "sha256": "f33bdf5781f20fe467e89ae17cdae6052e523b62029e36f7e462bd7f4cecd7d0",
+              "foreign_keys": 0
+            },
+            {
+              "table": "item_instance",
+              "sha256": "18f2c1538b91b236296bffcb787fafbe3eebce804cd8a67cb2ea7faa70dae6b4",
+              "foreign_keys": 0
+            },
+            {
+              "table": "item_loot_storage",
+              "sha256": "eac3f036b42d6a123ef145815fe28a9be832c711315cc41d9bdeb207f5698c1c",
+              "foreign_keys": 0
+            },
+            {
+              "table": "item_refund_instance",
+              "sha256": "64bb91ab3334e47aa43168e7d1dc13a57684b149abdd5d0e85863e1086504d33",
+              "foreign_keys": 0
+            },
+            {
+              "table": "item_soulbound_trade_data",
+              "sha256": "8bd891ed81db67f0f081273c29310c7ef2178be5505cc3adea9df67bc0c34853",
+              "foreign_keys": 0
+            },
+            {
+              "table": "lag_reports",
+              "sha256": "63286be642378814cf4b934f1df7499b6056c75e61bebebb624b72be72552096",
+              "foreign_keys": 0
+            },
+            {
+              "table": "lfg_data",
+              "sha256": "0bdfffa33818844021a93c3894e683b92fb2abce222cab360a7e1daa06146e71",
+              "foreign_keys": 0
+            },
+            {
+              "table": "log_arena_fights",
+              "sha256": "2cbf52eda8c8c3abc5737ebb316bb707d14b21e7bfba3511d04dced968d84d17",
+              "foreign_keys": 0
+            },
+            {
+              "table": "log_arena_memberstats",
+              "sha256": "191d863aa4bb3d6a6dd728e52d398089609f1b85a8bb236d5e7d7b1e163f6fbd",
+              "foreign_keys": 0
+            },
+            {
+              "table": "log_encounter",
+              "sha256": "c342bf44cff3560c6c574396dd50bb75701b7217c6ace57f41b5d5d3e4b2b0a8",
+              "foreign_keys": 0
+            },
+            {
+              "table": "log_money",
+              "sha256": "ddc1307fb6c3038e0ee22d26039cea618393e0cd8fdf0283451b426c9ba2e895",
+              "foreign_keys": 0
+            },
+            {
+              "table": "mail",
+              "sha256": "f2e83312304ed453f49692ecebfac94215966c62620ead5d18bbadabea625ba2",
+              "foreign_keys": 0
+            },
+            {
+              "table": "mail_items",
+              "sha256": "3529ee706b75ebb7e7ac69814480001a5fff26b9f85684c3e8fce95a858f5cce",
+              "foreign_keys": 0
+            },
+            {
+              "table": "mail_server_character",
+              "sha256": "dee917f9525e03b1a27a25e3bde40930a88404cb316e406712d1884f71fb5198",
+              "foreign_keys": 1
+            },
+            {
+              "table": "mail_server_template",
+              "sha256": "04e5822a621f2fa565cd0b12123ae55b69a7d00c3914848f5fa5f402760f35c5",
+              "foreign_keys": 0
+            },
+            {
+              "table": "mail_server_template_conditions",
+              "sha256": "247810fe9201329ecfd95ce0344716dbebbbad116f290083dd2d5ce7a0a4bdce",
+              "foreign_keys": 1
+            },
+            {
+              "table": "mail_server_template_items",
+              "sha256": "3443fb3c77ae7b9517c58260305391f17cba62b4600822c507268e2007d25323",
+              "foreign_keys": 1
+            },
+            {
+              "table": "managed_session_save_receipts",
+              "sha256": "079c4321068add9b0b433d8ca1dded924a3611d37c810585e7eec38c46a06753",
+              "foreign_keys": 0
+            },
+            {
+              "table": "pet_aura",
+              "sha256": "a4d527a00add11e95d5fa0b606c86ae2868fba3858c2c2a104eeb0ae23687b7b",
+              "foreign_keys": 0
+            },
+            {
+              "table": "pet_spell",
+              "sha256": "6d1b2c84fab69e3db3cf03091a6cc1bda5f58307ef4418c50cced4f35b4c4f6c",
+              "foreign_keys": 0
+            },
+            {
+              "table": "pet_spell_cooldown",
+              "sha256": "9ac22c1c0a3cf09ca8c7f8e94b506744a021056dfbb457020e4d8ff6b39b79fa",
+              "foreign_keys": 0
+            },
+            {
+              "table": "petition",
+              "sha256": "21d32878cd2816cec3407b40d06124077364ec27c2fa3b32ab8a4e62793501f3",
+              "foreign_keys": 0
+            },
+            {
+              "table": "petition_sign",
+              "sha256": "8eb8382a7da84c6fd9384ad56ba1e81d4fff72f572c93c450806b9627513db39",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_arena_team_names",
+              "sha256": "331e69873536af9308083e871031d749bed98fde2fa3dc0ff9afd3cfbf88380d",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_guild_names",
+              "sha256": "88dc13ada32fc500a0b1e9fe8e570bf477989c70280eacfc38442ac89e3d8dfe",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_names",
+              "sha256": "81ad4674c8dda13bab8886d771b50960fa837bfa82876f4b58e9abe2b83b2641",
+              "foreign_keys": 0
+            },
+            {
+              "table": "pool_quest_save",
+              "sha256": "0ca780fbb8f0cbf0c19cfe676d9735a66ac29e412f662c9b616d528f95a8d830",
+              "foreign_keys": 0
+            },
+            {
+              "table": "profanity_name",
+              "sha256": "57e15b2d88393a6cd9260fc90680f08040307ce2031539ab3472f2990adfdc63",
+              "foreign_keys": 0
+            },
+            {
+              "table": "pvpstats_battlegrounds",
+              "sha256": "2e76a4948b725add89129692b2277f9e4122fb87fbba1b636d59f34ef6f5aab8",
+              "foreign_keys": 0
+            },
+            {
+              "table": "pvpstats_players",
+              "sha256": "6fd2eb02e53c0cb22b6fb6dafb7fb1fda2981b204070f64c2578fd4a4517e924",
+              "foreign_keys": 0
+            },
+            {
+              "table": "quest_tracker",
+              "sha256": "44587c2b0c466dda8279de5217245da6c25a57d565610abbcf18a0f0c74fd900",
+              "foreign_keys": 0
+            },
+            {
+              "table": "recovery_item",
+              "sha256": "aa04226b6847f8a5a0cd6c263359e27a7c529c1ac906c02898ee8f0d31aec3d2",
+              "foreign_keys": 0
+            },
+            {
+              "table": "recovery_item_loot",
+              "sha256": "cebc55083089af874c9623d7441ba5b809416fd0fc209cdcae9a3a61520c3b1b",
+              "foreign_keys": 0
+            },
+            {
+              "table": "reserved_name",
+              "sha256": "9fe2f5cf2dac86dc9b25a3d3132d1bcd4eff71e1acb5bec5c4a201d63be531ad",
+              "foreign_keys": 0
+            },
+            {
+              "table": "spam_reports",
+              "sha256": "ee2a0ee6f15762efc69fde54ad1aed0e115b79a0550263fc5679d6b4a4ae7dac",
+              "foreign_keys": 0
+            },
+            {
+              "table": "updates",
+              "sha256": "79b0215054b4fb18feb089fa032d7f8f48042addca4c60427ef7867427bcd215",
+              "foreign_keys": 0
+            },
+            {
+              "table": "updates_include",
+              "sha256": "397e57406082da3197be81f90ff2ad8bd3e4dba46537e2f779c4f8b2af489348",
+              "foreign_keys": 0
+            },
+            {
+              "table": "warden_action",
+              "sha256": "8692ad61598905df62c322d94e586ae091dd165803d52393f33e1da9412d5e9d",
+              "foreign_keys": 0
+            },
+            {
+              "table": "world_state",
+              "sha256": "b4071e778a71b440bcff1c8c539f2343258c0b41b70c47114d412383419f2fae",
+              "foreign_keys": 0
+            },
+            {
+              "table": "worldstates",
+              "sha256": "084f70531be4f79cd283cee5af357e295b0def0a973a7a51b4b31bbcc7d9ae99",
+              "foreign_keys": 0
+            }
+          ],
+          "copied_reference_tables": [
+            "active_arena_season",
+            "addons",
+            "instance_reset",
+            "pool_quest_save",
+            "updates",
+            "updates_include",
+            "warden_action",
+            "world_state",
+            "worldstates"
+          ]
+        },
+        {
+          "kind": "playerbots",
+          "source": "playerbots_native_full_playerbots_test",
+          "target": "playerbots_native_full_playerbots_test_20261227t183347356771",
+          "tables": 37,
+          "native_definition_sha256": [
+            {
+              "table": "ai_playerbot_texts",
+              "sha256": "32baf41421fc876fec9660f52d1667fd1ebca1b30c6414c80b2ed49ff468c4a0",
+              "foreign_keys": 0
+            },
+            {
+              "table": "ai_playerbot_texts_chance",
+              "sha256": "6b141f60b439628bf6afdbc639bc7f92b326b6c44fe547be23cc415c5992c5a5",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_account_keys",
+              "sha256": "d72328b8ae2b507d9aa991a3f2a6e5ab21a09e08feff3db1b34baff3f8d05a53",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_account_links",
+              "sha256": "ee9ee5100afe78fa081ed9ac1e6af2a18a7a1776ac4994e00950543f1cd75cc1",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_account_type",
+              "sha256": "8c34caae9b28c5f4687e70c8000dd5f778dc10d66d2fa56fdf782d835797eaae",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_admin_control",
+              "sha256": "08b89fdafe00087d1128fac2c0177fd909dc43ad9c893ae95b18354b0e58a396",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_admin_operation_events",
+              "sha256": "e7c21b034b279f200d8b1f0b1102eb2469c739cbb656bc52ff5a6d667df19239",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_admin_operations",
+              "sha256": "53722488b03c1e2708bb29a9231cf7b99c9386f53d69e9d6765e4c225754f8e7",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_admin_registry",
+              "sha256": "c710accb6911875db07a3ed748e25a46f38690f56ce31d79a6bfc89f77a97faf",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_admin_save_receipts",
+              "sha256": "383192c0384697b83044a145b022a21a91add821eea6a0c5f65fd63471a9db78",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_bis_gear",
+              "sha256": "d7d20f2c7ddf87c0023faa81087baa28cf1f00a8f71eac43410a5aa9e3238dd0",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_custom_strategy",
+              "sha256": "56e82af265fed645beac7462f0dd6b92448e0501945d7105c4c52cb090cf4edc",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_db_store",
+              "sha256": "c03cd8a310bfc93e8210a30c19e11ee187a1a92bbdf42d1a64ff2fd6e3167906",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_dungeon_suggestion_abbrevation",
+              "sha256": "455f3eb3ba74b810dbc09d42f306aedc4fc341407fcb437f8cb5956da6b96e47",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_dungeon_suggestion_definition",
+              "sha256": "c067a55580ecc8fe91f2e85ef1683e35d0874fddaf8567e5bee305e8ceb2459f",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_dungeon_suggestion_strategy",
+              "sha256": "13cab2e2bddb372e0dd4797994ab13115a22690784b55600ed7d59d43a07e2f5",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_enchants",
+              "sha256": "6a8e73c92e88903196434713d11d120e827e19d7e8a515af6be358b1e942af04",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_equip_cache",
+              "sha256": "c7e91f4f7baa9417555fcb5450c7fa1a3595860501a2ae4d94364a7359e101a5",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_guild_tasks",
+              "sha256": "640fad9bad5b4bee33bccb45c9231cdf8b23c3f0a09eaaa0a5440f30f893aaa3",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_item_info_cache",
+              "sha256": "f44604331b84608cf800b26671479568c7de4bb18eee03119b9bf9502e080683",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_preferred_mounts",
+              "sha256": "55b24ab20e19fc786752a02bc128b7d78448beb7b94917ab473da76a530bd1c7",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_pve_events",
+              "sha256": "12f11186f1e2f506f53895743374135991d4ec33611f85406a275943586029c9",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_pve_leases",
+              "sha256": "6b58645fc6dfb8b8e46719e9b50dde28857b1fe6f0173c1d28cb3b97ec164d61",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_pve_members",
+              "sha256": "21cae3105dff15a8fa8e61c84d365c9ba72a8fb7460aa73d67ef00a421b32f6d",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_pve_runs",
+              "sha256": "8e4cf5e63c192140e50c724497f7099af2a3a50e6020f090aecff97741914082",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_random_bots",
+              "sha256": "45348421b0349f64b960a2f8a2b787cecf393eb59a15380f645bdd74372b4f70",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_rarity_cache",
+              "sha256": "f9bd74448c6322dfe94a0818c4f1467fdc2e99c8681446b91e61429d8698f279",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_rnditem_cache",
+              "sha256": "2a3d785b435101a9b624b02736b347ee055e3d91618f4ab581c7e0746db96067",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_tele_cache",
+              "sha256": "4a01508735a09add1fd9d7b0a6bb19519d91ebe2498fe0d9f129f2c5c98bbb84",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_travelnode",
+              "sha256": "2cc50f5badab19d5de01dc9e6541451b82d578e68fe67104ae4674d57b61a612",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_travelnode_link",
+              "sha256": "f9eb6e4c152a5c0ad12135149a3f2029b7a84d3acd117953d5ec3092f9e04628",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_travelnode_path",
+              "sha256": "f50ad8325ca99ec1090b4c06e763403d5931ba56029d6fd72e478478a5fd0fc7",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_weightscale_data",
+              "sha256": "ba8c1fa8f0f15ccbc33c1c33f3cced4661cfae1c18f345f136fac0c83335e4a2",
+              "foreign_keys": 0
+            },
+            {
+              "table": "playerbots_weightscales",
+              "sha256": "d4f198068c18227f7f8e789a969961243d8ef25161b87278b84530724ba34ef7",
+              "foreign_keys": 0
+            },
+            {
+              "table": "updates",
+              "sha256": "b33a15ca4404fcf35928f3394cced64a3ddbc082e4b9948cb856043c12848afc",
+              "foreign_keys": 0
+            },
+            {
+              "table": "updates_include",
+              "sha256": "f17a85fc90e5a91a8ce1298d5de0bbcb8b67bc3d08e988f60e2865f9c229adb8",
+              "foreign_keys": 0
+            },
+            {
+              "table": "version_db_playerbots",
+              "sha256": "407cf2e1d1b15938a086d71c0936b49438ada87a2ed8350baebd35d8076ef41b",
+              "foreign_keys": 1
+            }
+          ],
+          "copied_reference_tables": [
+            "ai_playerbot_texts",
+            "ai_playerbot_texts_chance",
+            "playerbots_bis_gear",
+            "playerbots_custom_strategy",
+            "playerbots_dungeon_suggestion_abbrevation",
+            "playerbots_dungeon_suggestion_definition",
+            "playerbots_dungeon_suggestion_strategy",
+            "playerbots_enchants",
+            "playerbots_equip_cache",
+            "playerbots_item_info_cache",
+            "playerbots_rarity_cache",
+            "playerbots_rnditem_cache",
+            "playerbots_tele_cache",
+            "playerbots_travelnode",
+            "playerbots_travelnode_link",
+            "playerbots_travelnode_path",
+            "playerbots_weightscale_data",
+            "playerbots_weightscales",
+            "updates",
+            "updates_include",
+            "version_db_playerbots"
+          ]
+        }
+      ],
+      "sql_sha256": "e0d0fe6d77956086d720d631f2f46796c64951789a52fe725f90cbfe4646b71b",
+      "original_binding_rows_sha256": "fae31474add5b680b72e05f5c888165025a4609624cf6a3ef3f70e14086a7248",
+      "original_bindings_unchanged": true,
+      "original_schemas_preserved": true,
+      "native_foreign_keys_preserved": true,
+      "character_state": "Empty new native actor state; all original base character-schema reference/seed tables copied",
+      "playerbots_state": "Original reference/catalog/cache data copied; new actor/ownership state empty",
+      "world": "Original complete native World database shared read only by fixture preparation",
+      "live_sql": false
+    },
+    "fixture_preparation_reds": [
+      {
+        "receipt": "native-full-world-integration-20261227T182600712861/receipt.json",
+        "receipt_sha256": "5545862082c01d7ba5e0066e5dab54cdf5838bf63dac4e053c152632b3ebe455",
+        "reason": "Fixture schema guard rejected CREATE TABLE LIKE because native FKs would be dropped. No target DDL executed; replaced by complete original SHOW CREATE TABLE definitions and exact FK counts."
+      },
+      {
+        "receipt": "native-full-world-integration-20261227T182926133627/receipt.json",
+        "receipt_sha256": "3ecec70e7252368e892fab4b9ac1289d02da59bb282ce60cbe5e4c7580ebeac0",
+        "reason": "Fresh schemas preserved native FKs and original bindings, but lacked native active_arena_season startup seed. Added all9 base character-schema reference/seed tables from pinned original core SQL; no actor/progress state copied."
+      }
+    ],
+    "retained_core_shutdown_failure": {
+      "receipt": "source-native-owned-corpse-transfer-stall-address-sanitized-20261227T180953217492/validation/receipt.json",
+      "receipt_sha256": "89a567f47f986d66b51e5a3e24f8d8f72feebecec681b308dc639a34d3bf9906",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "159.641s"
+      },
+      "exit_code": 1,
+      "leak_bytes": 551,
+      "leak_allocations": 6,
+      "old_actor": 323,
+      "cause": "Original core startup InstanceSaveMgr loads an earlier offline fixture binding and intentionally does not destroy its raw cache. Global fixture refuses a nonempty bound cache. No continuation allocation in the symbolized stacks.",
+      "symbols": "source-native-owned-corpse-transfer-stall-address-sanitized-20261227T180953217492/validation/leak-symbols.txt",
+      "symbols_sha256": "87daab9ca993cffdf8520a31d5f66ef42a2bdc17b0f6b20e86e0c1aac043eee2",
+      "original_binding_preserved": true,
+      "resolution": "Optional separate fresh114-character/37-module schemas preserve original schemas, FKs, native reference/cache data and original binding histories; current cohort memory is checked independently. Original core destructor behavior is unchanged."
+    },
+    "retained_red": {
+      "receipt": "native-full-world-integration-20261227T175814683796/receipt.json",
+      "receipt_sha256": "46bdd8aaf07f9602041efec813b2856d528966d79540c65bbe85e2debb4f66fe",
+      "tests": {
+        "tests": 1,
+        "failures": 1,
+        "disabled": 0,
+        "errors": 0,
+        "time": "226.655s"
+      },
+      "observed_stall_ms": 11000
+    },
+    "limits": [
+      "Continuation is for an expired already-dispatched portal under the exact still-current owned run only. Revoked ownership, replacement AI/session, raw/unclaimed expired transfers, restart and human takeover are not newly authorized or reconciled.",
+      "Seven selected recovery units use ASan/UBSan/LSan22 and25 selected World units use ASan/LSan1, both plus cleanup; original core archives uninstrumented. Native22 is regression scope, while the actual expired ACK branch is exercised by full World.",
+      "Original core shutdown behavior with earlier loaded persistent binds remains a known external limit; isolated fresh actor state gives a clean current-cohort check, without leak suppression, artificial unbinding or progress reset.",
+      "Controlled environmental damage, native68/59-point training/starter inventory and supplied composition/content remain fixture inputs. Real11s stall is explicit scheduling input, with unchanged150s return limit. Timings are fixture-specific, no production performance benchmark or autonomous dungeon clear.",
+      "Owned heroic full-World, pending revocation/AI replacement/restart/mixed humans, production proposals, complete readiness/support/utilities,16dungeon/9raid mechanics/routes and performance remain incomplete. All25 profiles Declared/autonomy off; one unfinished feature; no PR/base merge/release/liveSQL/deployment."
     ]
   }
 }

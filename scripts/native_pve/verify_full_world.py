@@ -16,6 +16,7 @@ import subprocess
 import time
 
 from party_inputs import prepare
+from actor_databases import prepare_actor_databases
 from combat_packets import read_capture
 
 LABEL = 'playerbots-cooperative-pve-full-native-integration'
@@ -32,10 +33,12 @@ parser.add_argument('--module-manifest', type=Path, help='Override relocated bui
 parser.add_argument('--prepared-manifest', type=Path, help='Override relocated prepared receipt source_manifest path')
 parser.add_argument('--fixture-data', type=Path, help='Override relocated prepared receipt data_directory path')
 parser.add_argument('--cold-item-cache', action='store_true', help='Owned fixture only: rebuild native derived random-item cache before testing admission')
+parser.add_argument('--fresh-actor-databases', action='store_true', help='New complete native character/module schemas with original reference data and empty actor state; preserve original fixture histories')
 parser.add_argument('--ai-debug-log', action='store_true', help='Include existing native per-action debug logs for bot-only groups; no AI behavior override')
 parser.add_argument('--controller-group', action='store_true', help='Use the durable native controller for group formation with ordinary World/AI updates; no combat or production profile activation')
 parser.add_argument('--controller-rdf-corpse-cycle', action='store_true', help='Actual level68 RDF/DB controller through native UK death, party wait, automatic release and corpse return; content/composition and other-party scheduling inputs supplied')
 parser.add_argument('--controller-rdf-party-wipe', action='store_true', help='Actual current RDF controller with five simultaneous native deaths, automatic release and ground return; no wipe-phase AI delays or support pauses')
+parser.add_argument('--controller-rdf-corpse-transfer-stall', action='store_true', help='Actual current RDF corpse cycle or full-party wipe with a real11s stall on one original return-worldport packet; require fresh native continuation to original instance')
 parser.add_argument('--controller-lost-reservation-ack', action='store_true', help='Lose one successful private reservation COMMIT ACK, require cleanup while RAM admission revision remains zero')
 parser.add_argument('--controller-cancel-before-create', action='store_true', help='Stop the actual controller at reservation ACK, require no native group and exact DB/RAM cleanup')
 parser.add_argument('--controller-current-cleanup', action='store_true', help='Require actual current-controller DB/RAM cleanup after controlled native group disband')
@@ -53,7 +56,9 @@ combat.add_argument('--keleseth-heroic', action='store_true', help='Controlled n
 combat.add_argument('--uk-bosses-normal', action='store_true', help='Same native party/instance through all original UK encounters with native resource recovery; placement/pulls supplied')
 combat.add_argument('--uk-bosses-heroic', action='store_true', help='Same native party/instance through all original heroic UK encounters; not autonomous route acceptance')
 args = parser.parse_args()
-if args.controller_rdf_party_wipe:
+if args.fresh_actor_databases and any([args.controller_recovery_receipt, args.controller_initial_recovery_receipt, args.controller_preserve_initial_reservation]):
+    parser.error('Fresh actor databases cannot reuse or preserve another process actor/ownership namespace')
+if args.controller_rdf_party_wipe or args.controller_rdf_corpse_transfer_stall:
     args.controller_rdf_corpse_cycle = True
 if args.controller_rdf_corpse_cycle:
     if any([args.controller_recovery_receipt, args.controller_initial_recovery_receipt,
@@ -172,7 +177,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
     party_mounts = prepare(core, run, MODULE)
     report = dict(kind='Native in-process full-world integration; controlled encounter probes, not autonomous route/capacity acceptance',
         tooling_sha256={path.name: sha(path) for path in [Path(__file__), Path(__file__).with_name('party_inputs.py'),
-                                                       Path(__file__).with_name('combat_packets.py')]},
+                                                       Path(__file__).with_name('combat_packets.py'),
+                                                       Path(__file__).with_name('actor_databases.py')]},
         bootstrap_receipt=str(args.prepared_receipt), source_manifest=str(source / 'source-manifest.json'),
         native_seed_receipt=str(args.build_receipt), module_commit=subprocess.check_output(['git', '-C', str(MODULE), 'rev-parse', 'HEAD'], text=True).strip(),
         core=prepared['core'], image=seed['image'], mysql_image=prepared['mysql_image'], binary_sha256=seed['binary_sha256'],
@@ -205,22 +211,35 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         durability = subprocess.check_output(client + ['-e', 'SELECT @@GLOBAL.innodb_flush_log_at_trx_commit'], text=True).strip()
         assert durability == '1', 'Integration uses official per-commit flush setting, not bootstrap import setting'
         report['innodb_flush_log_at_trx_commit'] = int(durability)
+        names = dict(prepared['names'])
+        if args.fresh_actor_databases:
+            actor_fixture = prepare_actor_databases(client, names, run.name.rsplit('-', 1)[1].lower(), run)
+            names = actor_fixture['names']
+            report['fresh_actor_databases'] = actor_fixture
+            world = override(world, {'CharacterDatabaseInfo': '".;/pve-db/mysql.sock;root;;' + names['characters'] + '"',
+                                     'PlayerbotsDatabaseInfo': '".;/pve-db/mysql.sock;root;;' + names['playerbots'] + '"'})
+            module = override(module, {'PlayerbotsDatabaseInfo': '".;/pve-db/mysql.sock;root;;' + names['playerbots'] + '"'})
+            (run / 'config/worldserver.conf').write_text(world)
+            (run / 'config/modules/playerbots.conf').write_text(module)
+            report['names'] = names
+            report['config_sha256'] = {p: sha(run / p) for p in ['config/worldserver.conf', 'config/modules/playerbots.conf']}
+
         # PVEN accounts are supplied by this fixture after startup. Retiring only their old
         # test classifications prevents them being counted as an existing random bootstrap pool.
-        cleanup = ("DELETE t FROM playerbots_native_full_playerbots_test.playerbots_account_type t "
-                   "JOIN playerbots_native_full_auth_test.account a ON a.id=t.account_id "
-                   "WHERE a.username LIKE 'PVEN%'")
-        subprocess.run(client + ['--database=playerbots_native_full_playerbots_test', '-e', cleanup],
+        cleanup = ("DELETE t FROM " + names['playerbots'] + ".playerbots_account_type t "
+                   "JOIN " + names['auth'] + ".account a ON a.id=t.account_id WHERE a.username LIKE 'PVEN%'")
+        subprocess.run(client + ['--database=' + names['playerbots'], '-e', cleanup],
                        check=True, stdout=subprocess.DEVNULL)
         report['fixture_account_type_preparation'] = 'Retire only stale PVEN fixture classifications; retain characters, identities and histories'
         if args.cold_item_cache:
-            subprocess.run(client + ['-e', 'TRUNCATE TABLE playerbots_native_full_playerbots_test.playerbots_rnditem_cache'],
+            subprocess.run(client + ['-e', 'TRUNCATE TABLE ' + names['playerbots'] + '.playerbots_rnditem_cache'],
                            check=True, stdout=subprocess.DEVNULL)
         report['native_cold_item_cache'] = args.cold_item_cache
         report['native_ai_debug_log'] = args.ai_debug_log
         report['native_controller_group_requested'] = args.controller_group
         report['native_controller_rdf_corpse_cycle_requested'] = args.controller_rdf_corpse_cycle
         report['native_controller_rdf_party_wipe_requested'] = args.controller_rdf_party_wipe
+        report['native_controller_rdf_corpse_transfer_stall_requested'] = args.controller_rdf_corpse_transfer_stall
         if args.controller_rdf_corpse_cycle:
             report['native_controller_rdf_actor_inputs'] = dict(
                 level=68, native_talent_points=59, equipment='Native starter inventory; no gear grant',
@@ -261,6 +280,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment = ['--env', 'PLAYERBOTS_NATIVE_CORPSE_PORTAL=1', '--env', 'PLAYERBOTS_NATIVE_CORPSE_AUTO_RETURN=1']
         if args.corpse_auto_cycle:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CORPSE_AUTO_CYCLE=1']
+        if args.fresh_actor_databases:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_ACTOR_FIXTURE_SUFFIX=' + report['fresh_actor_databases']['suffix']]
         if args.controller_preserve_initial_reservation:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_PRESERVE_INITIAL=1']
         if args.controller_lost_reservation_ack:
@@ -273,6 +294,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE=1']
         if args.controller_rdf_party_wipe:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_PARTY_WIPE=1']
+        if args.controller_rdf_corpse_transfer_stall:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_TRANSFER_STALL=1']
         if args.controller_group:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_GROUP=1']
             controller_database = 'playerbots_native_controller_' + run.name.rsplit('-', 1)[1].lower()
@@ -455,6 +478,10 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            test.get('native_trained_level68_bots') == '5'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Actual current RDF controller did not retain the owned native level68 corpse cycle'
+            if args.controller_rdf_corpse_transfer_stall:
+                assert any(int(test.get('native_corpse_return_transfer_stall_ms', '0')) >= 11000
+                           for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
+                    'Requested real native corpse return-worldport scheduling stall was not observed'
             if args.controller_rdf_party_wipe:
                 assert any(test.get('native_controller_rdf_party_wipe') == '1' and
                            test.get('native_party_wipe_automatic') == '1' and

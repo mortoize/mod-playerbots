@@ -12,6 +12,38 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+A real11s scheduling stall on one original return-worldport packet reproduced a stuck owned
+full-party wipe: four bots returned, the target remained an exterior ghost pending far ACK. The
+unchanged150s return assertion failed; that RED receipt is retained.
+
+An expired owned transfer now needs a fresh post-expiry controller ownership publication, exact
+original run/session/AI/control/context/death/instance and successful original native admission.
+Native hooks are followed by actor/lifecycle and complete ACK/destination rechecks. A sealed ledger
+flight guard prevents callback reentry, with failed attempts limited to once per1000ms. The original
+movement deadline, consumed task ID and portal dispatch are never extended or replayed. A new
+value-only ACK continuation records current owner/revision/times and emits a native debug audit line.
+No changed/revoked/unknown source is adopted; no synchronous module SQL or schema change.
+
+The identical real11s World stall now returns all5 to the original instance with ordinary wipe-phase
+AIs and original final postconditions. Foundation567, native recovery22, selected7-unit
+ASan/UBSan/LSan22, full World1 and selected25-unit ASan/LSan World1 pass. Cleanup is instrumented;
+original core archives are uninstrumented. An earlier selected World run passed the gameplay test
+but failed shutdown with551 bytes/6 allocations from the original core's startup-loaded old offline
+actor323 bind. Symbols and failure are retained. The optional fresh actor fixture copies complete114
+character/37 module schemas, FKs and native reference/cache data into new namespaces with empty actor
+state, preserving all original schemas/bindings/histories. It checks the current cohort independently;
+the original core destructor is unchanged, with no leak suppression, fabricated unbind or progress reset.
+Five full CPP/header/SQL manifests match this checkpoint;
+native audit logs and scope are `native_owned_corpse_transfer_continuation`.
+
+This handles an expired still-owned pending ACK. Revoked/replaced/restarted/human and raw/unclaimed
+expired transfers remain separate gaps, as do heroic/full route/clear/readiness/proposal and wider
+accepted implementation tasks. Controlled damage/composition/content/starter inventory and the real
+stall are explicit fixture inputs; no production performance claim. All25 profiles Declared/off.
+One unfinished feature; no PR/base merge/release/liveSQL/deployment.
+
+### Preceding full-party wipe checkpoint
+
 A separate complete native World case now verifies a full-party wipe under the actual RDF/DB
 controller. All five level68/59-point actors die through native environmental damage, release through
 their ordinary dead AIs, walk as ghosts and return through native portal/worldport ACKs to the same

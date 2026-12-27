@@ -11,10 +11,13 @@
 #include <mutex>
 
 #include "Group.h"
+#include "Log.h"
 #include "Map.h"
+#include "MapMgr.h"
 #include "MotionMaster.h"
 #include "MoveSpline.h"
 #include "MoveSplineInit.h"
+#include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
@@ -26,6 +29,7 @@
 #include "PveGroundPath.h"
 #include "PveGroundTaskWindow.h"
 #include "PveReadinessRuntime.h"
+#include "PveRunMapStore.h"
 #include "SupportExecutionPolicy.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
@@ -142,11 +146,21 @@ struct MapMovements
 
 struct Registry
 {
+    struct CorpseAckContinuation
+    {
+        PveControlFence Control;
+        std::uint64_t DatabaseRevision = 0;
+        Milliseconds OwnerPublishedAt = 0;
+        Milliseconds AuthorizedAt = 0;
+    };
     struct CorpseTransit
     {
         PveGroundMovementSource Source;
         PveCorpseEntrance Entrance;
         std::shared_ptr<PveAuthoritySource const> RetainedIssuer;
+        bool CheckingContinuation = false;
+        Milliseconds ContinuationRetryAt = 0;
+        std::optional<CorpseAckContinuation> Continuation = std::nullopt;
     };
     std::mutex Mutex;
     std::uint64_t NextIncarnation = 1;
@@ -299,6 +313,115 @@ void CompletePveCorpseWorldport(PlayerbotAI& ai)
         RemovePveCorpseWorldportSession(player->GetGUID().GetRawValue(), player->GetSession()->GetSessionEpoch());
 }
 
+namespace
+{
+bool CurrentCorpseTransit(PlayerbotAI& ai, Registry::CorpseTransit const& transit)
+{
+    auto* player = ai.GetBot();
+    if (!player)
+        return false;
+    auto const& destination = player->GetTeleportDest();
+    auto const& exit = transit.Entrance.Exit;
+    if (!player->IsBeingTeleportedFar() || destination.GetMapId() != transit.Entrance.CorpseMap ||
+        std::array{destination.GetPositionX(), destination.GetPositionY(), destination.GetPositionZ()} !=
+            std::array{exit[0], exit[1], exit[2]})
+        return false;
+    auto const& source = transit.Source;
+    SupportExecutionPolicy::Refresh(ai);
+    auto& state = ai.GetSupportState();
+    auto* session = player->GetSession();
+    if (!sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled || !session ||
+        session->GetSessionOrigin() != SessionOrigin::Headless || session->IsLoggingOut() || state.IsPaused() ||
+        PlayerbotAdmin::IsBlocked(player->GetGUID()) || PlayerbotAdmin::IsHeld(player->GetGUID()) ||
+        PlayerbotAdmin::IsSaving(player->GetGUID()) || !PlayerbotAccess::CanUse(player) ||
+        (ai.GetMaster() && !PlayerbotAccess::CanUse(ai.GetMaster())) || CapturePveActor(player, &ai) != source.Actor ||
+        state.ControlEpoch() != source.ControlEpoch || state.CaptureControlAuthority() != source.ControlAuthority ||
+        !Alive(source.ControlAuthority) || !Alive(source.Authorization) ||
+        !std::all_of(source.ContextAuthority.begin(), source.ContextAuthority.end(), Alive) || !source.DeathOrigin ||
+        !IsPveCorpseTransitDestinationCurrent(ai, *source.DeathOrigin) ||
+        (source.SelfRecovery && !IsPveSelfCorpseReturnContextCurrent(ai, source)) ||
+        (source.RecoveryOwner.IsValid() && !IsPveOwnedCorpseReturnContextCurrent(ai, source)))
+        return false;
+    return true;
+}
+
+bool AuthorizeOwnedCorpseContinuation(PlayerbotAI& ai, Registry::CorpseTransit const& transit)
+{
+    auto const& source = transit.Source;
+    if (source.SelfRecovery || !source.RecoveryOwner.IsValid() || !source.RecoveryDatabaseRevision ||
+        !source.DeathOrigin || !source.NativeDeathEpoch ||
+        source.NativeDeathEpoch != source.DeathOrigin->NativeDeathEpoch)
+        return false;
+    auto now = MonotonicNow();
+    auto owner = PveRunOwnershipStore::Instance().Read(source.GroupGuid, source.Actor, now);
+    if (!owner || owner->Control != source.RecoveryOwner || owner->DatabaseRevision < source.RecoveryDatabaseRevision ||
+        owner->PublishedAt <= source.Deadline)
+        return false;  // A pre-expiry publication cannot authorize this new ACK decision.
+    auto const key = std::pair{source.Actor.Guid, source.Actor.SessionEpoch};
+    auto& registry = Movements();
+    {
+        std::lock_guard lock(registry.Mutex);
+        auto found = registry.CorpseTransits.find(key);
+        if (found == registry.CorpseTransits.end() || found->second.Source != source ||
+            found->second.Entrance != transit.Entrance || found->second.CheckingContinuation ||
+            now < found->second.ContinuationRetryAt)
+            return false;
+        found->second.CheckingContinuation = true;
+        found->second.ContinuationRetryAt = now + 1000;
+    }
+    struct FinishAttempt
+    {
+        std::pair<std::uint64_t, std::uint64_t> Key;
+        std::uint64_t Task = 0;
+        std::uint64_t Incarnation = 0;
+        ~FinishAttempt()
+        {
+            auto& registry = Movements();
+            std::lock_guard lock(registry.Mutex);
+            auto found = registry.CorpseTransits.find(Key);
+            if (found != registry.CorpseTransits.end() && found->second.Source.TaskId == Task &&
+                found->second.Source.MapIncarnation == Incarnation)
+                found->second.CheckingContinuation = false;
+        }
+    } finish{key, source.TaskId, source.MapIncarnation};
+    auto* player = ObjectAccessor::FindConnectedPlayer(ObjectGuid(source.Actor.Guid));
+    if (!player || sPlayerbotsMgr.GetLifecycleAI(player) != &ai || player->IsGameMaster() ||
+        CapturePveActor(player, &ai) != source.Actor ||
+        sMapMgr->PlayerCannotEnter(source.DeathOrigin->Map, player, false) != Map::CAN_ENTER)
+        return false;
+    // Native admission hooks can invalidate or remove actors. Resolve the same lifecycle again,
+    // then repeat every original ACK guard, including the exact original native instance.
+    player = ObjectAccessor::FindConnectedPlayer(ObjectGuid(source.Actor.Guid));
+    auto* currentAi = player ? sPlayerbotsMgr.GetLifecycleAI(player) : nullptr;
+    if (!player || currentAi != &ai || player->IsGameMaster() || CapturePveActor(player, currentAi) != source.Actor ||
+        !CurrentCorpseTransit(*currentAi, transit))
+        return false;
+    now = MonotonicNow();
+    owner = PveRunOwnershipStore::Instance().Read(source.GroupGuid, source.Actor, now);
+    if (!owner || owner->Control != source.RecoveryOwner || owner->DatabaseRevision < source.RecoveryDatabaseRevision ||
+        owner->PublishedAt <= source.Deadline)
+        return false;
+    {
+        std::lock_guard lock(registry.Mutex);
+        auto found = registry.CorpseTransits.find(key);
+        now = MonotonicNow();
+        if (found == registry.CorpseTransits.end() || found->second.Source != source ||
+            found->second.Entrance != transit.Entrance || !owner->IsCurrent(now) || !Alive(source.Authorization) ||
+            !Alive(source.ControlAuthority) ||
+            !std::all_of(source.ContextAuthority.begin(), source.ContextAuthority.end(), Alive))
+            return false;
+        // This is a fresh, native-admitted continuation of an already dispatched portal, bound
+        // to the same immutable ledger/source and current DB owner. The old movement deadline,
+        // consumed task ID and original portal dispatch are never extended or replayed.
+        found->second.Continuation = {owner->Control, owner->DatabaseRevision, owner->PublishedAt, now};
+        found->second.ContinuationRetryAt = 0;
+    }
+    LOG_DEBUG("playerbots", "PvE corpse worldport continuation actor={} native_death={} task={} run_revision={}",
+              source.Actor.Guid, source.NativeDeathEpoch, source.TaskId, owner->DatabaseRevision);
+    return true;
+}
+}  // namespace
+
 PveCorpseWorldportStatus CheckPveCorpseWorldport(PlayerbotAI& ai)
 {
     auto* player = ai.GetBot();
@@ -328,22 +451,8 @@ PveCorpseWorldportStatus CheckPveCorpseWorldport(PlayerbotAI& ai)
         CompletePveCorpseWorldport(ai);  // A different native command owns its own teleport lifecycle.
         return PveCorpseWorldportStatus::Unmanaged;
     }
-    auto const& source = transit->Source;
-    SupportExecutionPolicy::Refresh(ai);
-    auto& state = ai.GetSupportState();
-    auto* session = player->GetSession();
-    if (!sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled || !session ||
-        session->GetSessionOrigin() != SessionOrigin::Headless || session->IsLoggingOut() || state.IsPaused() ||
-        PlayerbotAdmin::IsBlocked(player->GetGUID()) || PlayerbotAdmin::IsHeld(player->GetGUID()) ||
-        PlayerbotAdmin::IsSaving(player->GetGUID()) || !PlayerbotAccess::CanUse(player) ||
-        (ai.GetMaster() && !PlayerbotAccess::CanUse(ai.GetMaster())) || source.Deadline <= MonotonicNow() ||
-        CapturePveActor(player, &ai) != source.Actor || state.ControlEpoch() != source.ControlEpoch ||
-        state.CaptureControlAuthority() != source.ControlAuthority || !Alive(source.ControlAuthority) ||
-        !Alive(source.Authorization) ||
-        !std::all_of(source.ContextAuthority.begin(), source.ContextAuthority.end(), Alive) || !source.DeathOrigin ||
-        !IsPveCorpseTransitDestinationCurrent(ai, *source.DeathOrigin) ||
-        (source.SelfRecovery && !IsPveSelfCorpseReturnContextCurrent(ai, source)) ||
-        (source.RecoveryOwner.IsValid() && !IsPveOwnedCorpseReturnContextCurrent(ai, source)))
+    if (!CurrentCorpseTransit(ai, *transit) ||
+        (transit->Source.Deadline <= MonotonicNow() && !AuthorizeOwnedCorpseContinuation(ai, *transit)))
         return PveCorpseWorldportStatus::Blocked;
     return PveCorpseWorldportStatus::Ready;
 }

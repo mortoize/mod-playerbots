@@ -258,6 +258,43 @@ private:
     std::shared_ptr<NativeCombatPacketCapture> _capture;
 };
 
+struct NativeCorpseWorldportDelay
+{
+    std::atomic<std::uint64_t> Actor{0};
+    std::atomic<std::uint64_t> Milliseconds{0};
+};
+
+// Test-only real scheduling stall after the original portal has selected its native destination.
+// Observe the immutable packet; do not change positions, clocks, guards or the worldport handler.
+class NativeCorpseWorldportDelayProbe : public ServerScript
+{
+public:
+    explicit NativeCorpseWorldportDelayProbe(std::shared_ptr<NativeCorpseWorldportDelay> delay)
+        : ServerScript("pve_native_corpse_worldport_delay_probe", {SERVERHOOK_ON_PACKET_SENT}), _delay(std::move(delay))
+    {
+    }
+
+    void OnPacketSent(WorldSession* session, WorldPacket const& packet) override
+    {
+        auto actor = _delay->Actor.load(std::memory_order_acquire);
+        auto* player = session ? session->GetPlayer() : nullptr;
+        if (!actor || !player || session->GetSessionOrigin() != SessionOrigin::Headless ||
+            player->GetGUID().GetRawValue() != actor || packet.GetOpcode() != SMSG_NEW_WORLD ||
+            packet.size() < sizeof(uint32) || packet.read<uint32>(0) != 574 || player->IsAlive() ||
+            !player->HasPlayerFlag(PLAYER_FLAGS_GHOST) || !player->HasCorpse() ||
+            !_delay->Actor.compare_exchange_strong(actor, 0, std::memory_order_acq_rel))
+            return;
+        auto const started = std::chrono::steady_clock::now();
+        std::this_thread::sleep_for(std::chrono::milliseconds(11000));
+        _delay->Milliseconds.store(
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count(),
+            std::memory_order_release);
+    }
+
+private:
+    std::shared_ptr<NativeCorpseWorldportDelay> _delay;
+};
+
 // This suite uses the real World, scripts, original complete databases and real Player login.
 // It must run alone in a fresh process. It starts no socket listener or client connection.
 class PveNativeWorldGameplayTest : public ::testing::Test
@@ -276,10 +313,25 @@ protected:
         ASSERT_TRUE(sConfigMgr->LoadModulesConfigs());
         sLog->LoadAdditionalFromConfig();
         ASSERT_FALSE(sConfigMgr->isDryRun());
+        std::string actorFixtureSuffix;
+        if (auto* suffix = std::getenv("PLAYERBOTS_NATIVE_ACTOR_FIXTURE_SUFFIX"))
+        {
+            actorFixtureSuffix = suffix;
+            ASSERT_FALSE(actorFixtureSuffix.empty());
+            ASSERT_LE(actorFixtureSuffix.size(), 24u);
+            ASSERT_TRUE(std::all_of(actorFixtureSuffix.begin(), actorFixtureSuffix.end(), [](char value)
+                                    { return (value >= 'a' && value <= 'z') || (value >= '0' && value <= '9'); }));
+            RecordProperty("native_actor_fixture_suffix", actorFixtureSuffix);
+        }
         for (auto const& [key, database] : std::initializer_list<std::pair<char const*, char const*>>{
                  {"Login", "auth"}, {"Character", "characters"}, {"World", "world"}, {"Playerbots", "playerbots"}})
-            ASSERT_EQ(sConfigMgr->GetOption<std::string>(std::string(key) + "DatabaseInfo", ""),
-                      std::string(".;/pve-db/mysql.sock;root;;playerbots_native_full_") + database + "_test");
+        {
+            auto expected = std::string(".;/pve-db/mysql.sock;root;;playerbots_native_full_") + database + "_test";
+            if (!actorFixtureSuffix.empty() &&
+                (std::string_view(database) == "characters" || std::string_view(database) == "playerbots"))
+                expected += "_" + actorFixtureSuffix;
+            ASSERT_EQ(sConfigMgr->GetOption<std::string>(std::string(key) + "DatabaseInfo", ""), expected);
+        }
         ASSERT_FALSE(sConfigMgr->GetOption<bool>("Playerbots.RandomBotAutologin", true));
         ASSERT_EQ(sConfigMgr->GetOption<uint32>("Playerbots.MaxRandomBots", 1), 0u);
         ASSERT_EQ(sConfigMgr->GetOption<uint32>("Playerbots.CommandServerPort", 8888), 0u);
@@ -293,6 +345,8 @@ protected:
         _scripts = true;
         _combatCapture = std::make_shared<NativeCombatPacketCapture>();
         new NativeCombatPacketProbe(_combatCapture);
+        _corpseWorldportDelay = std::make_shared<NativeCorpseWorldportDelay>();
+        new NativeCorpseWorldportDelayProbe(_corpseWorldportDelay);
         MySQL::Library_Init();
         _mysql = true;
         DatabaseLoader loader("server.worldserver", DatabaseLoader::DATABASE_MASK_ALL, "mod-playerbots");
@@ -1121,6 +1175,16 @@ protected:
             ASSERT_EQ(player->GetInstanceId(), instance);
         }
         ASSERT_NE(instance, 0u);
+        bool const stall = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_TRANSFER_STALL");
+        ASSERT_TRUE(_corpseWorldportDelay);
+        struct DisarmTransferDelay
+        {
+            std::shared_ptr<NativeCorpseWorldportDelay> Delay;
+            ~DisarmTransferDelay() { Delay->Actor.store(0, std::memory_order_release); }
+        } disarm{_corpseWorldportDelay};
+        ASSERT_EQ(_corpseWorldportDelay->Milliseconds.load(), 0u);
+        if (stall)
+            _corpseWorldportDelay->Actor.store(_characters[2].GetRawValue(), std::memory_order_release);
         auto const started = std::chrono::steady_clock::now();
         // Controlled damage input only. All five ordinary AIs, native death transitions,
         // release decisions and corpse-return issuers remain active without scheduling delays.
@@ -1136,7 +1200,7 @@ protected:
         std::array<bool, 5> ghost{}, moved{}, returned{};
         std::array<Position, 5> grave{};
         std::size_t maximumGhosts = 0, partialHealthArrivals = 0;
-        ASSERT_TRUE(WaitUntil(
+        auto const completed = WaitUntil(
             [&]
             {
                 if (!updateOwner())
@@ -1165,8 +1229,12 @@ protected:
                 maximumGhosts = std::max(maximumGhosts, ghosts);
                 return std::all_of(returned.begin(), returned.end(), [](bool value) { return value; });
             },
-            std::chrono::seconds(150)))
-            << DescribeNativeParty();
+            std::chrono::seconds(150));
+        auto const stallMilliseconds = _corpseWorldportDelay->Milliseconds.load(std::memory_order_acquire);
+        RecordProperty("native_corpse_return_transfer_stall_ms", stallMilliseconds);
+        if (stall)
+            EXPECT_GE(stallMilliseconds, 11000u);
+        ASSERT_TRUE(completed) << DescribeNativeParty();
         EXPECT_EQ(deaths.size(), 5u);
         EXPECT_GE(maximumGhosts, 2u);
         EXPECT_GE(partialHealthArrivals, 1u);  // Ordinary party healing after arrival is allowed.
@@ -1359,12 +1427,23 @@ protected:
             ASSERT_EQ(IsPveActorClaimed(victimGuid.GetRawValue()), owned);
             if (owned)
                 ASSERT_TRUE(IsPveOwnedCorpseReturnCandidate(*ai));
+            bool const stall = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_TRANSFER_STALL");
+            ASSERT_FALSE(stall && (!owned || !autoRelease));
+            ASSERT_TRUE(_corpseWorldportDelay);
+            struct DisarmTransferDelay
+            {
+                std::shared_ptr<NativeCorpseWorldportDelay> Delay;
+                ~DisarmTransferDelay() { Delay->Actor.store(0, std::memory_order_release); }
+            } disarm{_corpseWorldportDelay};
+            ASSERT_EQ(_corpseWorldportDelay->Milliseconds.load(), 0u);
+            if (stall)
+                _corpseWorldportDelay->Actor.store(victimGuid.GetRawValue(), std::memory_order_release);
             auto const gravePosition = victim->GetPosition();
             bool groundMoved = false;
             uint32 observedMap = 0, observedInstance = 0;
             bool observedAlive = false, observedWorldport = false;
             std::array<float, 3> observedPosition{};
-            ASSERT_TRUE(wait(
+            auto const returned = wait(
                 [&]
                 {
                     pauses.RefreshDelays();
@@ -1381,11 +1460,16 @@ protected:
                         groundMoved = true;
                     return current->IsInWorld() && !current->IsBeingTeleported() && current->IsAlive();
                 },
-                std::chrono::seconds(150)))
-                << "Automatic dead-AI return did not complete;map=" << observedMap << ";instance=" << observedInstance
-                << ";alive=" << observedAlive << ";worldport=" << observedWorldport
-                << ";position=" << observedPosition[0] << ',' << observedPosition[1] << ',' << observedPosition[2]
-                << ";groundMoved=" << groundMoved;
+                std::chrono::seconds(150));
+            auto const stallMilliseconds = _corpseWorldportDelay->Milliseconds.load(std::memory_order_acquire);
+            RecordProperty("native_corpse_return_transfer_stall_ms", stallMilliseconds);
+            if (stall)
+                EXPECT_GE(stallMilliseconds, 11000u);
+            ASSERT_TRUE(returned) << "Automatic dead-AI return did not complete;map=" << observedMap
+                                  << ";instance=" << observedInstance << ";alive=" << observedAlive
+                                  << ";worldport=" << observedWorldport << ";position=" << observedPosition[0] << ','
+                                  << observedPosition[1] << ',' << observedPosition[2]
+                                  << ";groundMoved=" << groundMoved;
             victim = ObjectAccessor::FindConnectedPlayer(victimGuid);
             ai = sPlayerbotsMgr.GetLifecycleAI(victim);
             ASSERT_TRUE(victim && ai && groundMoved);
@@ -1886,6 +1970,7 @@ protected:
     ObjectGuid _group;
     uint32 _ukProbeInstance = 0;
     std::shared_ptr<NativeCombatPacketCapture> _combatCapture;
+    std::shared_ptr<NativeCorpseWorldportDelay> _corpseWorldportDelay;
     bool _scripts = false;
     bool _mysql = false;
     bool _databases = false;

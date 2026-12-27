@@ -3313,6 +3313,24 @@
         "scripts/native_pve/verify_full_world.py"
       ],
       "behavior": "Extend own original World/controller/RDF corpse-cycle fixture to simultaneous real native deaths and independent dead-AI release/ground/portal recovery for all five. Observe original core handlers, native death epochs, actual positions and original instance rather than injecting recovery results. No donor runtime dependency or new module."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "d882bdc136ef7ecd164987c9703dc50441608c17",
+      "paths": [
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "kind": "Own fresh owned corpse ACK continuation preserves original native admission and fences",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/verify_full_world.py",
+        "scripts/native_pve/actor_databases.py"
+      ],
+      "behavior": "Use pinned original AzerothCore MapMgr.PlayerCannotEnter for fresh ghost/worldport admission, then re-resolve actor and original destination after native script hooks. Native WorldSession.LogoutPlayer forcibly completes far transfers and is not used as a permission-preserving fix. Original movement grant remains expired; a distinct current-owner ACK continuation targets only the already-dispatched native operation."
     }
   ],
   "external_modules_added": [],
