@@ -43,6 +43,7 @@ parser.add_argument('--controller-recovery-receipt', type=Path, help='Reuse one 
 combat = parser.add_mutually_exclusive_group()
 combat.add_argument('--corpse-portal', action='store_true', help='Controlled native death/release/portal worldport with wrong-binding ACK rejection; portal placement supplied')
 combat.add_argument('--corpse-route', action='store_true', help='Controlled native death/release and actual ground steps from the graveyard to the original portal; issuer/RAM hold supplied')
+combat.add_argument('--corpse-auto-return', action='store_true', help='Normal dead AI must issue/execute actual graveyard ground return and native original-instance entry; death/release and other-party pause supplied')
 parser.add_argument('--party-corpse-recovery', action='store_true', help='After native Keleseth aftermath, supply one death and require actual bot-party resurrection without ghost release')
 combat.add_argument('--keleseth-normal', action='store_true', help='Controlled native equipped1/1/3 Keleseth normal combat; not autonomous travel/route acceptance')
 combat.add_argument('--keleseth-heroic', action='store_true', help='Controlled native equipped1/1/3 Keleseth heroic combat; not autonomous travel/route acceptance')
@@ -51,7 +52,7 @@ combat.add_argument('--uk-bosses-heroic', action='store_true', help='Same native
 args = parser.parse_args()
 if args.party_corpse_recovery and not any([args.keleseth_normal, args.keleseth_heroic, args.uk_bosses_normal, args.uk_bosses_heroic]):
     parser.error('--party-corpse-recovery requires a UK combat option')
-if args.controller_group and any([args.keleseth_normal, args.keleseth_heroic, args.uk_bosses_normal, args.uk_bosses_heroic, args.corpse_portal, args.corpse_route]):
+if args.controller_group and any([args.keleseth_normal, args.keleseth_heroic, args.uk_bosses_normal, args.uk_bosses_heroic, args.corpse_portal, args.corpse_route, args.corpse_auto_return]):
     parser.error('--controller-group is a formation-only native integration case')
 if args.controller_recovery_receipt and not args.controller_group:
     parser.error('--controller-recovery-receipt requires --controller-group')
@@ -220,6 +221,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_party_corpse_recovery_requested'] = args.party_corpse_recovery
         report['native_corpse_portal_requested'] = args.corpse_portal
         report['native_corpse_route_requested'] = args.corpse_route
+        report['native_corpse_auto_return_requested'] = args.corpse_auto_return
         combat_environment = ['--env', 'PLAYERBOTS_NATIVE_KELESETH_NORMAL=1'] if args.keleseth_normal else []
         if args.keleseth_heroic:
             combat_environment = ['--env', 'PLAYERBOTS_NATIVE_KELESETH_HEROIC=1']
@@ -233,6 +235,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment = ['--env', 'PLAYERBOTS_NATIVE_CORPSE_PORTAL=1']
         if args.corpse_route:
             combat_environment = ['--env', 'PLAYERBOTS_NATIVE_CORPSE_PORTAL=1', '--env', 'PLAYERBOTS_NATIVE_CORPSE_ROUTE=1']
+        if args.corpse_auto_return:
+            combat_environment = ['--env', 'PLAYERBOTS_NATIVE_CORPSE_PORTAL=1', '--env', 'PLAYERBOTS_NATIVE_CORPSE_AUTO_RETURN=1']
         if args.controller_preserve_initial_reservation:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_PRESERVE_INITIAL=1']
         if args.controller_lost_reservation_ack:
@@ -397,6 +401,15 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            test.get('native_corpse_portal_wrong_binding_ack_blocked') == '1'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested actual graveyard ground route/native corpse entry was not observed'
+            if args.corpse_auto_return:
+                assert any(test.get('native_corpse_return_automatic') == '1' and
+                           test.get('native_corpse_return_ground_moved') == '1' and
+                           test.get('native_corpse_return_supplied_portal_placement') == '0' and
+                           test.get('native_corpse_return_supplied_issuer') == '0' and
+                           test.get('native_corpse_return_controlled_ram_hold') == '0' and
+                           int(test.get('native_corpse_return_original_instance', '0')) > 0
+                           for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
+                    'Requested automatic native dead-AI corpse return was not observed'
             if args.controller_group and not args.controller_cancel_before_create:
                 assert any(test.get('native_controller_group_assembled') == '1'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \

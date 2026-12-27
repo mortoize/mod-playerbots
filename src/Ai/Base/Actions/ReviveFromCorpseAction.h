@@ -7,7 +7,14 @@
 #ifndef PLAYERBOTS_REVIVEFROMCORPSEACTION_H
 #define PLAYERBOTS_REVIVEFROMCORPSEACTION_H
 
+#include <memory>
+
 #include "MovementActions.h"
+
+namespace PlayerbotPve
+{
+struct PveCorpseReturnState;
+}
 
 class PlayerbotAI;
 
@@ -28,6 +35,9 @@ public:
 
     bool Execute(Event event) override;
     bool isUseful() override;
+
+private:
+    std::shared_ptr<PlayerbotPve::PveCorpseReturnState> _corpseReturn;
 };
 
 class SpiritHealerAction : public MovementAction

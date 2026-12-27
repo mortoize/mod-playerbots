@@ -12,6 +12,28 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Ordinary FindCorpse AI now issues and executes supported native UK574 corpse return from exterior571.
+It requires an exact current native death/original-instance destination, current actor/control/group and
+fresh World-roster session witnesses, and refuses organizer claims, stay/guard, prevention and pending
+resurrection offers. Geometry never issues permission. Actual complete native ground splines and the
+original entry/worldport/resurrection handlers perform the effects. The far-ACK handoff retains only
+the issuer's value lifetime; no native pointer or closure is retained. Supported self-return stays active
+even with BotActiveAlone0, without granting grind/RPG/travel activity. Native tick checks avoid roster copies.
+
+This checkpoint passes554 foundation and18 native recovery/admission cases. Full native World ordinary
+AI returns the ghost by actual ground movement to its original instance, with partial native resurrection
+and corpse retirement, without supplied issuer/RAM hold/portal placement. Actual release and four paused
+party members remain controlled inputs. The same case passes selected ASan/LSan across10 module/test units
+plus cleanup, with core archives uninstrumented and no UBSan. Exact manifests, retained failed passive
+scheduling proof and observation scopes are under `native_automatic_corpse_return` in the validation JSON.
+
+Next: automatic release/native death-wait and full party recovery, organizer-owned directives, mixed
+human-master behavior, pending-transit reconciliation and all-content corpse routes. Production proposals,
+functional capacities, complete53-family/13-utility support and16-dungeon/9-raid gameplay/performance remain
+unfinished. All25 profiles stay Declared/off. One feature; no PR/base merge/release/liveSQL/deployment.
+
+## Earlier checkpoint evidence
+
 
 The native ground executor now has a separate CorpseReturn purpose. A dead grouped ghost with a native
 instance corpse can use the same strict complete80m/32point terrain/vmap/mmap/LOS/climb geometry on an

@@ -17,7 +17,9 @@
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PveActorClaims.h"
+#include "PveCorpseReturn.h"
 #include "PveEntranceMusterAction.h"
+#include "ReviveFromCorpseAction.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "SupportCapability.h"
@@ -116,6 +118,10 @@ bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
 
 bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
 {
+    if (!HasDirectControl(ai) && IsPveSelfCorpseReturnCandidate(ai) &&
+        !IsPveActorClaimed(ai.GetBot()->GetGUID().GetRawValue()))
+        return dynamic_cast<FindCorpseAction*>(&action) ||
+               (dynamic_cast<AcceptResurrectAction*>(&action) && FindNativePartyResurrectCaster(*ai.GetBot()));
     if (!IsPveRunWaiting(ai) || HasDirectControl(ai))
         return true;
     auto* player = ai.GetBot();

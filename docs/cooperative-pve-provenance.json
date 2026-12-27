@@ -3092,6 +3092,32 @@
         "tests/PveNativeWorldGameplayTest.cpp"
       ],
       "behavior": "Native straight paths are planning hints only. New complete NORMAL corridors and ordinary checked smooth local paths establish each movement observation. The portal goal is the actual original trigger volume, with no incomplete movement or center teleport. Finer1m native climb-valid segments handle the measured intermediate slope."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "10608c59da8bf813e69b55ec3228a8a389aabe7e",
+      "paths": [
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveCorpseEntrance.cpp",
+        "src/Mgr/Support/GroupRosterStore.h",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Ai/Base/Actions/ReviveFromCorpseAction.cpp"
+      ],
+      "kind": "Own prior bounded native recovery and AI scheduling; independent native self-recovery composition",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveCorpseReturn.h",
+        "src/Mgr/Pve/PveCorpseReturn.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Ai/Base/Actions/ReviveFromCorpseAction.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Support/GroupRosterStore.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Ordinary FindCorpse AI composes existing current-native origin, complete path/arrival, exact original-instance entry and published roster witnesses. Only supported unclaimed corpse-return scheduling is kept active. The native far ACK retains issuer value lifetime, without native pointers, permission refresh or free movement/resurrection."
     }
   ],
   "external_modules_added": [],

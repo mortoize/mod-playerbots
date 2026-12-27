@@ -3,6 +3,28 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native self corpse return
+
+Ordinary FindCorpse AI now issues and executes supported native UK574 corpse return from exterior571.
+It requires an exact current native death/original-instance destination, current actor/control/group and
+fresh World-roster session witnesses, and refuses organizer claims, stay/guard, prevention and pending
+resurrection offers. Geometry never issues permission. Actual complete native ground splines and the
+original entry/worldport/resurrection handlers perform the effects. The far-ACK handoff retains only
+the issuer's value lifetime; no native pointer or closure is retained. Supported self-return stays active
+even with BotActiveAlone0, without granting grind/RPG/travel activity. Native tick checks avoid roster copies.
+
+This checkpoint passes554 foundation and18 native recovery/admission cases. Full native World ordinary
+AI returns the ghost by actual ground movement to its original instance, with partial native resurrection
+and corpse retirement, without supplied issuer/RAM hold/portal placement. Actual release and four paused
+party members remain controlled inputs. The same case passes selected ASan/LSan across10 module/test units
+plus cleanup, with core archives uninstrumented and no UBSan. Exact manifests, retained failed passive
+scheduling proof and observation scopes are under `native_automatic_corpse_return` in the validation JSON.
+
+Next: automatic release/native death-wait and full party recovery, organizer-owned directives, mixed
+human-master behavior, pending-transit reconciliation and all-content corpse routes. Production proposals,
+functional capacities, complete53-family/13-utility support and16-dungeon/9-raid gameplay/performance remain
+unfinished. All25 profiles stay Declared/off. One feature; no PR/base merge/release/liveSQL/deployment.
+
 ## Activity and support execution
 
 Map-owned activity samples use full bot/session/AI identities, sequence guards and freshness. The existing
@@ -336,4 +358,4 @@ Data origin and preserved licences are listed in [CREDITS](../CREDITS.md).
 
 ## Verified native group context and portable private fixture
 
-Latest paired native build passes541cases; the cold-item-cache full native World case passes in189.903s with five actual headless logins, trained/equipped level80 actors, automatic1/1/3roles, stable-group manual strategy preservation, native disband and tracked logout. The startup single-worker DB ACK took2281ms. Exact receipts and source scopes are in the validation JSON. Portable preparation ran the original updater/dry-run and restored per-commit flush1; all owned services stopped. Earlier support66/RDF16/human-heal1/selected ASAN+LSAN results cover identical product code before the test-only barrier addition; their whole-source manifests are historical. Inherited full-world core packed-locale UBSan failure remains open and unsuppressed. This checkpoint adds no boss-clear/role-capacity/performance claim. Continue actual native Keleseth normal combat next; whole feature remains unfinished, all25profilesDeclared/autonomyoff.
+The historical541-case native checkpoint passed; the cold-item-cache full native World case passes in189.903s with five actual headless logins, trained/equipped level80 actors, automatic1/1/3roles, stable-group manual strategy preservation, native disband and tracked logout. The startup single-worker DB ACK took2281ms. Exact receipts and source scopes are in the validation JSON. Portable preparation ran the original updater/dry-run and restored per-commit flush1; all owned services stopped. Earlier support66/RDF16/human-heal1/selected ASAN+LSAN results cover identical product code before the test-only barrier addition; their whole-source manifests are historical. Inherited full-world core packed-locale UBSan failure remains open and unsuppressed. This checkpoint adds no boss-clear/role-capacity/performance claim. Continue actual native Keleseth normal combat next; whole feature remains unfinished, all25profilesDeclared/autonomyoff.

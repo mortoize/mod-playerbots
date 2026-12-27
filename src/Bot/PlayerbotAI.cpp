@@ -59,6 +59,8 @@
 #include "Playerbots.h"
 #include "PositionValue.h"
 #include "PublicEncounterHazards.h"
+#include "PveActorClaims.h"
+#include "PveCorpseReturn.h"
 #include "PveDeathOrigin.h"
 #include "PveGroundMovement.h"
 #include "PveNativeWorldport.h"
@@ -5182,6 +5184,15 @@ bool PlayerbotAI::AllowActive(ActivityType activityType)
 
     // always allow packet handling (e.g. group invites, trade, loot, friend requests etc)
     if (activityType == PACKET_ACTIVITY)
+        return true;
+
+    // An actual supported instance corpse return continues after the native graveyard worldport.
+    // Keep only its AI/reaction/party/ground scheduling active; action/source policy still owns
+    // permission. Do not start grind/RPG/travel work or take an organizer's claimed actor.
+    if ((activityType == ALL_ACTIVITY || activityType == REACT_ACTIVITY || activityType == PARTY_ACTIVITY ||
+         activityType == DETAILED_MOVE_ACTIVITY) &&
+        !PlayerbotPve::IsPveActorClaimed(bot->GetGUID().GetRawValue()) &&
+        PlayerbotPve::IsPveSelfCorpseReturnCandidate(*this))
         return true;
 
     // all bots forced active, no rotation or scaling needed

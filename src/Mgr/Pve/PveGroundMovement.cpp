@@ -22,6 +22,7 @@
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
 #include "PveCorpseEntrance.h"
+#include "PveCorpseReturn.h"
 #include "PveGroundPath.h"
 #include "PveGroundTaskWindow.h"
 #include "PveReadinessRuntime.h"
@@ -69,6 +70,8 @@ bool Current(Player& player, PveGroundMovementSource const& source)
             return false;
     }
     else if (!source.Instance || ai->GetMaster() || !player.IsAlive())
+        return false;
+    if (source.SelfRecovery && !IsPveSelfCorpseReturnContextCurrent(*ai, source))
         return false;
     SupportExecutionPolicy::Refresh(*ai);
     auto& state = ai->GetSupportState();
@@ -142,6 +145,7 @@ struct Registry
     {
         PveGroundMovementSource Source;
         PveCorpseEntrance Entrance;
+        std::shared_ptr<PveAuthoritySource const> RetainedIssuer;
     };
     std::mutex Mutex;
     std::uint64_t NextIncarnation = 1;
@@ -244,7 +248,8 @@ bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destina
 }
 
 bool DispatchPveCorpseEntrance(PlayerbotAI& ai, PveCorpseEntrance const& entrance,
-                               PveGroundMovementSource const& source)
+                               PveGroundMovementSource const& source,
+                               std::shared_ptr<PveAuthoritySource const> retainedIssuer)
 {
     auto* player = ai.GetBot();
     auto const now = MonotonicNow();
@@ -267,7 +272,7 @@ bool DispatchPveCorpseEntrance(PlayerbotAI& ai, PveCorpseEntrance const& entranc
         if (registry.CorpseTransits.contains(key) || registry.CorpseTransits.size() >= 256 ||
             !board->Started.Consume(source.TaskId))
             return false;
-        registry.CorpseTransits.emplace(key, Registry::CorpseTransit{source, entrance});
+        registry.CorpseTransits.emplace(key, Registry::CorpseTransit{source, entrance, std::move(retainedIssuer)});
     }
     // Consume before calling the native handler: its hooks may reenter or reject admission.
     // Neither rejection nor a pending worldport gives permission to replay the same operation.
@@ -335,7 +340,8 @@ PveCorpseWorldportStatus CheckPveCorpseWorldport(PlayerbotAI& ai)
         state.CaptureControlAuthority() != source.ControlAuthority || !Alive(source.ControlAuthority) ||
         !Alive(source.Authorization) ||
         !std::all_of(source.ContextAuthority.begin(), source.ContextAuthority.end(), Alive) || !source.DeathOrigin ||
-        !IsPveCorpseTransitDestinationCurrent(ai, *source.DeathOrigin))
+        !IsPveCorpseTransitDestinationCurrent(ai, *source.DeathOrigin) ||
+        (source.SelfRecovery && !IsPveSelfCorpseReturnContextCurrent(ai, source)))
         return PveCorpseWorldportStatus::Blocked;
     return PveCorpseWorldportStatus::Ready;
 }

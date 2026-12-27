@@ -61,6 +61,7 @@
 #include "PlayerbotsDatabase.h"
 #include "PveActorClaims.h"
 #include "PveCorpseEntrance.h"
+#include "PveCorpseReturn.h"
 #include "PveCurrentRunRecovery.h"
 #include "PveGroundMovement.h"
 #include "PveGroundPath.h"
@@ -951,7 +952,7 @@ protected:
         return encounter == DATA_KELESETH ? uint32(script.GetBossState(DATA_KELESETH)) : script.GetData(encounter);
     }
 
-    void CheckNativeCorpsePortal(bool walk)
+    void CheckNativeCorpsePortal(bool walk, bool automatic = false)
     {
         using namespace PlayerbotPve;
         auto const* entrance = sObjectMgr->GetAreaTriggerTeleport(4745);
@@ -1019,7 +1020,7 @@ protected:
         ASSERT_TRUE(victim && ai);
         auto portal = ObservePveCorpseEntrance(*victim);
         ASSERT_TRUE(portal);
-        if (!walk)
+        if (!walk && !automatic)
         {
             // Supplied portal placement isolates actual portal/worldport behavior, not a corpse route.
             ASSERT_TRUE(victim->TeleportTo(571, portal->Ground[0], portal->Ground[1], portal->Ground[2], 0));
@@ -1035,6 +1036,57 @@ protected:
         ai = sPlayerbotsMgr.GetLifecycleAI(victim);
         ASSERT_TRUE(victim && ai && !victim->IsAlive());
         ai->GetSupportState().SetPaused(false);
+        if (automatic)
+        {
+            ASSERT_TRUE(IsPveSelfCorpseReturnCandidate(*ai));
+            ASSERT_FALSE(IsPveActorClaimed(victimGuid.GetRawValue()));
+            auto const gravePosition = victim->GetPosition();
+            bool groundMoved = false;
+            uint32 observedMap = 0, observedInstance = 0;
+            bool observedAlive = false, observedWorldport = false;
+            std::array<float, 3> observedPosition{};
+            ASSERT_TRUE(WaitUntil(
+                [&]
+                {
+                    auto* current = ObjectAccessor::FindConnectedPlayer(victimGuid);
+                    if (!current)
+                        return false;
+                    observedMap = current->GetMapId();
+                    observedInstance = current->GetInstanceId();
+                    observedAlive = current->IsAlive();
+                    observedWorldport = current->IsBeingTeleported();
+                    observedPosition = {current->GetPositionX(), current->GetPositionY(), current->GetPositionZ()};
+                    if (current->IsInWorld() && current->GetMapId() == 571 &&
+                        current->GetExactDist(gravePosition) > 10.0f)
+                        groundMoved = true;
+                    return current->IsInWorld() && !current->IsBeingTeleported() && current->IsAlive();
+                },
+                std::chrono::seconds(150)))
+                << "Automatic dead-AI return did not complete;map=" << observedMap << ";instance=" << observedInstance
+                << ";alive=" << observedAlive << ";worldport=" << observedWorldport
+                << ";position=" << observedPosition[0] << ',' << observedPosition[1] << ',' << observedPosition[2]
+                << ";groundMoved=" << groundMoved;
+            victim = ObjectAccessor::FindConnectedPlayer(victimGuid);
+            ai = sPlayerbotsMgr.GetLifecycleAI(victim);
+            ASSERT_TRUE(victim && ai && groundMoved);
+            EXPECT_EQ(victim->GetMapId(), 574u);
+            EXPECT_EQ(victim->GetInstanceId(), instance);
+            EXPECT_EQ(victim->GetGroup()->GetGUID(), _group);
+            EXPECT_FALSE(victim->HasCorpse());
+            EXPECT_GT(victim->GetHealth(), 0u);
+            EXPECT_LT(victim->GetHealth(), victim->GetMaxHealth());
+            EXPECT_FALSE(IsPveActorClaimed(victimGuid.GetRawValue()));
+            EXPECT_EQ(CheckPveCorpseWorldport(*ai), PveCorpseWorldportStatus::Unmanaged);
+            RecordProperty("native_corpse_return_automatic", 1);
+            RecordProperty("native_corpse_return_ground_moved", 1);
+            RecordProperty("native_corpse_return_original_instance", instance);
+            RecordProperty("native_corpse_return_supplied_release", 1);
+            RecordProperty("native_corpse_return_other_party_paused", 1);
+            RecordProperty("native_corpse_return_supplied_portal_placement", 0);
+            RecordProperty("native_corpse_return_supplied_issuer", 0);
+            RecordProperty("native_corpse_return_controlled_ram_hold", 0);
+            return;
+        }
         PveAuthoritySource permission;
         auto issue = [&]
         {
@@ -1660,7 +1712,9 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
     bool const ukNormal = std::getenv("PLAYERBOTS_NATIVE_UK_BOSSES_NORMAL");
     bool const ukHeroic = std::getenv("PLAYERBOTS_NATIVE_UK_BOSSES_HEROIC");
     if (std::getenv("PLAYERBOTS_NATIVE_CORPSE_PORTAL"))
-        ASSERT_NO_FATAL_FAILURE(CheckNativeCorpsePortal(std::getenv("PLAYERBOTS_NATIVE_CORPSE_ROUTE") != nullptr));
+        ASSERT_NO_FATAL_FAILURE(
+            CheckNativeCorpsePortal(std::getenv("PLAYERBOTS_NATIVE_CORPSE_ROUTE") != nullptr,
+                                    std::getenv("PLAYERBOTS_NATIVE_CORPSE_AUTO_RETURN") != nullptr));
     ASSERT_LE(int(normalCombat) + int(heroicCombat) + int(ukNormal) + int(ukHeroic), 1);
     if (normalCombat || heroicCombat)
         ASSERT_NO_FATAL_FAILURE(CheckNativeUkCombat(heroicCombat, DATA_KELESETH));

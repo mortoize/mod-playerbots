@@ -51,6 +51,7 @@
 #include "PveActorClaims.h"
 #include "PveContent.h"
 #include "PveCorpseEntrance.h"
+#include "PveCorpseReturn.h"
 #include "PveDungeonGoals.h"
 #include "PveEntranceMuster.h"
 #include "PveEntranceMusterAction.h"
@@ -64,11 +65,13 @@
 #include "PveReadinessRuntime.h"
 #include "PveRunActionGuard.h"
 #include "PveRunMapRuntime.h"
+#include "PveRunRuntime.h"
 #include "RaceMgr.h"
 #include "RandomMovementGenerator.h"
 #include "RandomPlayerbotMgr.h"
 #include "ReleaseSpiritAction.h"
 #include "ReputationMgr.h"
+#include "ReviveFromCorpseAction.h"
 #include "ScriptDefines/DatabaseScript.h"
 #include "ScriptDefines/PlayerScript.h"
 #include "ScriptDefines/UnitScript.h"
@@ -1595,6 +1598,64 @@ protected:
             return task;
         };
         fallen->GetMotionMaster()->Initialize();
+        ASSERT_TRUE(IsPveSelfCorpseReturnCandidate(*ai));
+        auto const activeAlone = sPlayerbotAIConfig.BotActiveAlone;
+        sPlayerbotAIConfig.BotActiveAlone = 0;
+        EXPECT_TRUE(ai->AllowActivity(ALL_ACTIVITY, true));
+        EXPECT_TRUE(ai->AllowActivity(REACT_ACTIVITY, true));
+        EXPECT_TRUE(ai->AllowActivity(DETAILED_MOVE_ACTIVITY, true));
+        sPlayerbotAIConfig.BotActiveAlone = activeAlone;
+        ASSERT_TRUE(PublishWorldGroupRoster(fallen->GetGroup(), MonotonicNow()));
+        auto roster =
+            GroupRosterStore::Instance().Snapshot(fallen->GetGroup()->GetGUID().GetRawValue(), MonotonicNow());
+        ASSERT_TRUE(roster);
+        auto self = issue();
+        self->Source.SelfRecovery = true;
+        self->Source.SelfRecoveryRosterRevision = roster->Revision;
+        self->Source.ContextAuthority = {roster->Authority};
+        ASSERT_TRUE(IsPveSelfCorpseReturnContextCurrent(*ai, self->Source));
+        FindCorpseAction find(ai);
+        SpiritHealerAction healer(ai);
+        EXPECT_TRUE(find.isUseful());  // The actual corpse is on another native map.
+        EXPECT_TRUE(AllowPveRunWaitingAction(*ai, find));
+        EXPECT_FALSE(AllowPveRunWaitingAction(*ai, healer));
+        auto foreign = self->Source;
+        ++foreign.Actor.SessionEpoch;
+        EXPECT_FALSE(IsPveSelfCorpseReturnContextCurrent(*ai, foreign));
+        foreign = self->Source;
+        foreign.ContextAuthority.clear();
+        EXPECT_FALSE(IsPveSelfCorpseReturnContextCurrent(*ai, foreign));
+        foreign.ContextAuthority = {std::make_shared<std::atomic<bool>>(true)};
+        EXPECT_FALSE(IsPveSelfCorpseReturnContextCurrent(*ai, foreign));
+        foreign = self->Source;
+        ++foreign.SelfRecoveryRosterRevision;
+        EXPECT_FALSE(IsPveSelfCorpseReturnContextCurrent(*ai, foreign));
+        GroupRosterStore::Instance().MarkDirty(self->Source.GroupGuid);
+        EXPECT_FALSE(IsPveSelfCorpseReturnContextCurrent(*ai, self->Source));
+        ASSERT_TRUE(PublishWorldGroupRoster(fallen->GetGroup(), MonotonicNow()));
+        roster = GroupRosterStore::Instance().Snapshot(self->Source.GroupGuid, MonotonicNow());
+        ASSERT_TRUE(roster);
+        self->Source.ContextAuthority = {roster->Authority};
+        self->Source.SelfRecoveryRosterRevision = roster->Revision;
+        EXPECT_TRUE(IsPveSelfCorpseReturnContextCurrent(*ai, self->Source));
+        PveControlFence recoveryOwner{42, GeneratePveId(), GeneratePveId(), 1, 1};
+        struct ReleaseRecoveryClaim
+        {
+            PveControlFence Owner;
+            ~ReleaseRecoveryClaim() { SharedPveActorClaims()->Release(Owner); }
+        } recoveryClaim{recoveryOwner};
+        ASSERT_TRUE(SharedPveActorClaims()->Acquire(recoveryOwner, {self->Source.Actor.Guid}));
+        EXPECT_FALSE(IsPveSelfCorpseReturnContextCurrent(*ai, self->Source));
+        EXPECT_FALSE(StartPveGroundMovement(*ai, observed->Destination, self));
+        std::shared_ptr<PveCorpseReturnState> recovery;
+        EXPECT_FALSE(ExecutePveSelfCorpseReturn(*ai, recovery));
+        EXPECT_EQ(SharedPveActorClaims()->Release(recoveryOwner), 1u);
+        auto const hadStay = ai->HasStrategy("stay", BOT_STATE_NON_COMBAT);
+        ai->ChangeStrategy("+stay", BOT_STATE_NON_COMBAT);
+        EXPECT_FALSE(IsPveSelfCorpseReturnContextCurrent(*ai, self->Source));
+        if (!hadStay)
+            ai->ChangeStrategy("-stay", BOT_STATE_NON_COMBAT);
+        SupportExecutionPolicy::Refresh(*ai);
         auto living = issue();
         living->Source.Purpose = PveGroundMovementPurpose::LivingRun;
         EXPECT_FALSE(StartPveGroundMovement(*ai, observed->Destination, living));

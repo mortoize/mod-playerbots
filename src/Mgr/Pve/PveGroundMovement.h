@@ -57,6 +57,8 @@ struct PveGroundMovementSource
     std::uint32_t CorpseMap = 0;
     std::array<float, 3> CorpsePosition{};
     std::optional<PveDeathOrigin> DeathOrigin;
+    bool SelfRecovery = false;
+    std::uint64_t SelfRecoveryRosterRevision = 0;
     bool operator==(PveGroundMovementSource const&) const = default;
 };
 
@@ -77,7 +79,8 @@ bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destina
 // True means dispatch only. The core owns admission/resurrection/worldport and their completion.
 // The recovery issuer must cover the original instance/binding/cohort and revoke on any change.
 bool DispatchPveCorpseEntrance(PlayerbotAI& ai, PveCorpseEntrance const& entrance,
-                               PveGroundMovementSource const& source);
+                               PveGroundMovementSource const& source,
+                               std::shared_ptr<PveAuthoritySource const> retainedIssuer = {});
 enum class PveCorpseWorldportStatus : std::uint8_t
 {
     Unmanaged,

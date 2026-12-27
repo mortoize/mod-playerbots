@@ -156,6 +156,16 @@ public:
         return revision && found != _groups.end() && found->second.Revision == revision && Fresh(found->second, now);
     }
 
+    bool IsCurrent(std::uint64_t guid, std::uint64_t revision, Milliseconds now,
+                   PveAuthorityWitness const& authority) const
+    {
+        std::lock_guard lock(_mutex);
+        auto found = _groups.find(guid);
+        return revision && authority && authority->load(std::memory_order_acquire) && found != _groups.end() &&
+               found->second.Revision == revision && Fresh(found->second, now) &&
+               found->second.Snapshot->Authority == authority;
+    }
+
     void Retain(std::vector<std::uint64_t> const& groups)
     {
         auto ordered = groups;
