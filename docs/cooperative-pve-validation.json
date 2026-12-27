@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T16:35:22.291581+00:00",
+  "at": "2026-12-27T16:48:23.416251+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_owned_corpse_release_eligibility",
+  "latest_verified_checkpoint": "native_level68_random_normal_uk_eligibility",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -7104,7 +7104,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native_recovery_admission": {
       "receipt": "source-native-encounter-debug-20261227T163209386465/validation/receipt.json",
@@ -7120,7 +7120,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_native_sanitizers": {
       "receipt": "source-native-owned-corpse-release-sanitized-20261227T163301127351/validation/receipt.json",
@@ -7136,7 +7136,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveCorpseReturn.cpp",
         "src/Mgr/Pve/PveRunActionGuard.cpp",
@@ -7150,7 +7150,6 @@
       "full_core_sanitized": false,
       "core_archives_instrumented": false
     },
-    "current_exact_source_proofs": 3,
     "retained_fixture_failures": [
       {
         "receipt": "source-native-encounter-debug-20261227T161538674587/validation/receipt.json",
@@ -7213,6 +7212,89 @@
       "No new full-World owned death/release/return with a continuously running real controller is claimed. Native release eligibility uses declared fixture ownership; production controller publication has separate RDF evidence.",
       "Complete wipe/rejoin, pending-transit reconciliation/AI replacement, restart and mixed humans remain unfinished. Self-resurrection policy and stale/cross-map resurrection-offer provenance still need work.",
       "Six selected units plus cleanup have ASan/UBSan/LSan, no original core archives. Production proposals, complete capacities/support/utilities,16dungeon/9raid mechanics/routes and gameplay/performance remain incomplete. All25 profiles Declared/autonomy off; one unfinished feature; no PR/base merge/release/liveSQL/deployment."
+    ],
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_level68_random_normal_uk_eligibility": {
+    "status": "verified_test_preparation_whole_feature_incomplete",
+    "changes": [
+      "No production code changes. The native actor fixture can initialize level68 using the original59 talent points and one actually learned native role talent; default80/71-point behavior remains unchanged.",
+      "A new actual native LFG lock test captures the complete original Wrath normal category, calculates native per-player locks and verifies only map574 is unlocked at68, while Nexus576 is TOO_LOW_LEVEL. No category/lock table, RNG, slot list, native level requirement or admission result is overridden.",
+      "This establishes a native eligibility input for a deterministic full controller/UK recovery fixture. It does not yet prove matching, physical arrival, complete role/gear readiness or an owned full-World corpse cycle."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T164010879669/validation/receipt.json",
+      "receipt_sha256": "761f5071bbdb1ab0a2d477c2b9870a36f4809f731296ce0a2a8f412c51c112f1",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T164010879669/source-manifest.json",
+      "binary_sha256": "a0ac42278511f618a94c4555a25a326b2b822de3984d83e874491ad6f22b19dd",
+      "tests": {
+        "tests": 567,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.171s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native_rdf": {
+      "receipt": "source-native-encounter-debug-20261227T164257277720/validation/receipt.json",
+      "receipt_sha256": "9e7d9f4cd5785266f9f161c7f8ffa114686d6b67123ac223901f8b0bfaebad3e",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T164257277720/source-manifest.json",
+      "binary_sha256": "a0ac42278511f618a94c4555a25a326b2b822de3984d83e874491ad6f22b19dd",
+      "tests": {
+        "tests": 18,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "10.464s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_native_sanitizers": {
+      "receipt": "source-native-lfg-level-eligibility-sanitized-20261227T164547714855/validation/receipt.json",
+      "receipt_sha256": "1d4b0de67bf1a4d474745ab57646a4370da56fb26fbaeb8a4393df3a41364479",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-lfg-level-eligibility-sanitized-20261227T164547714855/source-manifest.json",
+      "binary_sha256": "7ecc722b6c52660803543fa880bd7df69c25288c01ffe0937ed0a2888dba87d7",
+      "tests": {
+        "tests": 18,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "11.363s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveLfgCategory.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "sanitizers": "ASan/UBSan/LSan",
+      "full_core_sanitized": false,
+      "core_archives_instrumented": false
+    },
+    "current_exact_source_proofs": 3,
+    "native_observations": [
+      {
+        "native_normal_eligibility_level": "68",
+        "native_normal_eligibility_only_map": "574",
+        "native_normal_eligibility_override": "none; original DBC/native lock calculation"
+      },
+      {
+        "native_normal_eligibility_level": "68",
+        "native_normal_eligibility_only_map": "574",
+        "native_normal_eligibility_override": "none; original DBC/native lock calculation"
+      }
+    ],
+    "limits": [
+      "New proof is native eligibility only for one level68 actor. Existing17 RDF cases remain, including level80 queue/handoff/real controller commits and arrival; no new full-World cycle yet.",
+      "Two selected product/test units plus cleanup have ASan/UBSan/LSan, no original core archives.",
+      "Full owned wipe/rejoin, pending-transit/AI replacement/restart/mixed humans, production proposals, complete capacities/support/utilities,16dungeon/9raid mechanics/routes and gameplay/performance remain incomplete. All25 profiles Declared/autonomy off; one unfinished feature; no PR/base merge/release/liveSQL/deployment."
     ]
   }
 }

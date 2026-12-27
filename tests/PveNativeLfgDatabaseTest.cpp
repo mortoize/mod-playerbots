@@ -336,7 +336,7 @@ protected:
         return found.size() == 1 ? found.front() : 0;
     }
 
-    void AddActor(std::uint8_t role, bool human = false)
+    void AddActor(std::uint8_t role, bool human = false, std::uint8_t level = 80)
     {
         static std::uint32_t nextActor = 970000;
         auto* player = CreateTestPlayer(++nextActor, "NativeLfg" + std::to_string(_players.size()));
@@ -353,11 +353,13 @@ protected:
                              : role == lfg::PLAYER_ROLE_HEALER ? CLASS_PRIEST
                                                                : CLASS_MAGE);
         player->SetFactionForRace(RACE_HUMAN);
-        player->SetLevel(80);
+        ASSERT_GE(level, 10u);
+        player->SetLevel(level);
         player->SetSpecsCount(1);
         player->SetActiveSpec(0);
         player->InitTalentForLevel();
-        ASSERT_EQ(player->GetFreeTalentPoints(), 71u);
+        auto const talentPoints = static_cast<std::uint32_t>(level - 9);
+        ASSERT_EQ(player->GetFreeTalentPoints(), talentPoints);
         // Minimal native role-build input for this protocol fixture, not a complete combat build.
         uint32 const tab = role == lfg::PLAYER_ROLE_HEALER ? 0 : 2;
         TalentEntry const* selected = nullptr;
@@ -372,7 +374,7 @@ protected:
         ASSERT_TRUE(selected);
         player->LearnTalent(selected->TalentID, 0);
         ASSERT_TRUE(player->HasTalent(selected->RankID[0], player->GetActiveSpec()));
-        ASSERT_EQ(player->GetFreeTalentPoints(), 70u);
+        ASSERT_EQ(player->GetFreeTalentPoints(), talentPoints - 1);
         if (role != lfg::PLAYER_ROLE_TANK)
         {
             // Explicit normal login resource input for this bare native actor fixture.
@@ -1409,4 +1411,35 @@ TEST_F(PveNativeLfgDatabaseTest, DurableControllerUsesRealCommitsAndNativeRdfUnt
         // Full admission uses supplied content/talent input; no NPC combat/clear/performance claim.
     }
     pool.Close();
+}
+
+TEST_F(PveNativeLfgDatabaseTest, ALevel68WrathNormalActorHasOnlyTheOriginalUkDestinationUnlocked)
+{
+    _category = Category(DUNGEON_DIFFICULTY_NORMAL);
+    ASSERT_NE(_category, 0u);
+    ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_TANK, false, 68));
+    auto* player = _players.front();
+    auto category = CapturePveRandomCategory(_category);
+    ASSERT_TRUE(category);
+    sLFGMgr->InitializeLockedDungeons(player);
+    auto const& locks = sLFGMgr->GetLockedDungeons(player->GetGUID());
+    std::vector<std::uint32_t> eligible;
+    bool nexusTooLow = false;
+    for (auto const& slot : category->Slots)
+    {
+        auto const* native = sLFGMgr->GetLFGDungeon(slot.DungeonId);
+        ASSERT_TRUE(native);
+        auto found = locks.find(native->Entry());
+        if (found == locks.end())
+            eligible.push_back(native->map);
+        else if (native->map == 576)
+            nexusTooLow = found->second == lfg::LFG_LOCKSTATUS_TOO_LOW_LEVEL;
+    }
+    ASSERT_EQ(eligible, (std::vector<std::uint32_t>{574}));
+    EXPECT_TRUE(nexusTooLow);
+    EXPECT_EQ(player->GetLevel(), 68u);
+    RecordProperty("native_normal_eligibility_level", 68);
+    RecordProperty("native_normal_eligibility_only_map", 574);
+    RecordProperty("native_normal_eligibility_override", "none; original DBC/native lock calculation");
+    // Native eligibility only: no forced RNG result, queued match or complete role/gear readiness.
 }

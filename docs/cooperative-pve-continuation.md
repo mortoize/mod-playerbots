@@ -12,6 +12,22 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+A new native RDF fixture verifies original level68 Wrath normal eligibility: only Utgarde Keep574
+is unlocked, while Nexus576 is blocked by its native minimum level. The complete original category
+and native LFG lock calculation remain unchanged; no RNG, selection, admission or lock override.
+The fixture learns one native role talent from the actual59-point level68 budget; this is protocol
+input, not full role/gear capacity. Default level80 initialization and all existing17 RDF cases remain.
+
+Foundation567 and native18 pass; selected2-unit ASan/UBSan/LSan18 pass, plus cleanup with original core
+archives uninstrumented. Both native reports record68/574/no override. Three exact source manifests
+match; scope/evidence is `native_level68_random_normal_uk_eligibility`. No production code change.
+
+This prepares the full controller-to-UK recovery fixture, but does not yet prove native matching,
+physical arrival or a full owned World corpse cycle. All broader implementation/acceptance gaps remain;
+all25 profiles Declared/off. One unfinished feature; no PR/base merge/release/liveSQL/deployment.
+
+### Preceding owned-release checkpoint
+
 Typed automatic release eligibility now requires the current owned UK normal/heroic corpse and
 original instance, fresh run/lease/control and all five claims, current native five-actor recovery facts
 without combat/block/phase/taxi/charm/vehicle conflicts, current access/admin state, no offer/prevent/

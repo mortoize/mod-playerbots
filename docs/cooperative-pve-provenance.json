@@ -3265,6 +3265,20 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Reuse exact run/instance/lease/control/native recovery facts and the original native party-wait/repop action. Native InstanceScript event state and CreatureAI evade/home APIs remain authoritative; test fixture lifecycle corrections never remove production guards."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "adc51c8c74fdda91870d8d2a7e52f2860f87d1d6",
+      "paths": [
+        "tests/PveNativeLfgDatabaseTest.cpp",
+        "src/Mgr/Pve/PveLfgCategory.cpp"
+      ],
+      "kind": "Own native RDF eligibility fixture uses original level68 Wrath locks",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "tests/PveNativeLfgDatabaseTest.cpp"
+      ],
+      "behavior": "Use original client LFGDungeons.dbc metadata and native LFGMgr.InitializeLockedDungeons/GetLockedDungeons rather than forced random results or modified native eligibility. The pinned core LFGDungeonEntry field layout validates min/max/map/difficulty/group metadata."
     }
   ],
   "external_modules_added": [],
