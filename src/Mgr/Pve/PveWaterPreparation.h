@@ -33,6 +33,8 @@ bool IsPveQuietProvisioningCohort(PlayerbotAI& ai);
 std::optional<PveConjuredWaterStack> ObservePveConjuredWaterStack(Player& mage, Player& receiver);
 
 // Real inventory/native spell observations only; never grants an item or restores a resource.
+std::optional<std::uint32_t> ObservePveUsableDrinkCount(Player& player, std::uint32_t minimumRequiredLevel = 0,
+                                                        std::uint64_t excludedGuid = 0);
 bool HasPveUsableDrink(Player& player, std::uint32_t minimumRequiredLevel = 0, std::uint64_t excludedGuid = 0);
 std::uint32_t FindPveWaterPreparationSpell(PlayerbotAI& ai);
 bool IsPveWaterPreparationSpellAllowed(PlayerbotAI& ai, std::uint32_t spell, Unit* target);

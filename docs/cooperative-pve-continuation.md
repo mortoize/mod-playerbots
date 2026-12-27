@@ -12,6 +12,44 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+The owned native mage water action now measures the actual usable carried stock and replenishes
+below two items. Retaining the last own drink after native trade no longer disables preparation.
+The two-item floor is a stocking policy, not encounter mana capacity. Rank selection, original
+cast costs/time/inventory limits and exact current quiet five-member ownership remain unchanged.
+
+Stock observations include only currently owned usable nontraded native mana drinks meeting the
+required-level quality floor. Backpack and at most four native bags of36slots are scanned;
+unknown oversized bags or a count overflow deny new preparation. No bank, fabricated count,
+resource restoration, item creation or permission is introduced by this observer.
+
+A verified quiet cohort step now has priority22: after water preparation25 and delivery24,
+before optional party buff cycles. The native health, cohesion, hazard/aggro and no-pull guards
+remain unchanged. Active owned native rest keeps its exact delay. The retained world232332725478
+had3/5moving within the unchanged60seconds while the priest cycled through party buffs;
+the tank stayed at5.980812units, so the existing cohort barrier correctly prevented a split.
+
+The original native DrinkAction regression proves actual stock2->1->0 plus reserved-GUID and
+quality exclusions. The native owned five-member scene proves demand0/1, no demand2 and default-off
+denial using an explicitly learned original5504 and supplied native inventory. Those controlled
+fixture items are inputs, not evidence of automatic creation. The separate unchanged full-world
+probe still requires actual3mage creation, original two-sided native delivery, all5movement,
+post-damage priest rest completion, original instance/group/claims and no new pull.
+
+Foundation591, native29, full-world1 and selected10-unit ASan/UBSan39 pass against one complete1812-file
+CPP/header/SQL checkpoint. Original core archives are uninstrumented; private services are stopped.
+The initial sparse native29 and selected39 runs232345759938/232406659921 retained a RED at
+the new5504 demand assertion: their limited fixture had neither that original SpellInfo nor
+the original5350 created-item row. The fixture now loads those original DBC/SQL inputs;
+the product action guard and stock assertion are unchanged.
+Previous38-unit world sanitizer and five-member wipe/11s-stall evidence remains the preceding
+verified checkpoint, not an exact-source proof for this later stock change.
+
+Food/refreshment, vendor/reagent/repair policy, calibrated capacity, production proposal scheduling,
+full16dungeon/9raid routes and mechanics, mixed groups and10/25native staging remain incomplete.
+All25 profiles stay Declared and default autonomy off. No PR/base merge/release/liveSQL/deployment.
+
+### Preceding verified native water trade checkpoint
+
 An owned quiet native five-member cohort can now supply conjured water to its non-mage mana
 users through the original native trade handlers. The map AI queues an immutable value request:
 exact owner/lease/profile/instance/group/session/AI/control/spatial witnesses and the actual

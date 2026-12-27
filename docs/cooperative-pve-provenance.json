@@ -3498,6 +3498,22 @@
       "kind": "Original native world-thread trade handshake and split-item own-water reserve",
       "license": "GPL-2.0-or-later",
       "behavior": "Use original PROCESS_THREADUNSAFE opcode ownership, actual initiate/window/offer version checks and native inventory split/trade handlers. Existing module PlayerbotWorldThreadProcessor queues immutable requests with own exact source checks. No direct GiveItemAction inventory movement or fabricated trade completion. Passive original completion packets plus original created item GUID prove native physical delivery."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Player/PlayerStorage.cpp",
+        "src/server/game/Entities/Item/Item.h",
+        "src/server/game/Entities/Item/Container/Bag.h"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveWaterPreparation.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Original native carried inventory usability and quantity observations",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Reuse native ownership, usability, item count, trade state and carried slot bounds. Extend the module own-water observer with an unknown-capable stock count and a two-item preparation floor. No donor code, new module or native inventory/resource write."
     }
   ],
   "external_modules_added": [],

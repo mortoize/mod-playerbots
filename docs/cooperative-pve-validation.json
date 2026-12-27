@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T23:19:09.411259+00:00",
+  "at": "2026-12-27T23:33:59.962529+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_owned_world_thread_water_trade",
+  "latest_verified_checkpoint": "native_owned_usable_water_stock_replenishment",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -10412,7 +10412,7 @@
       },
       "matched_files": 1812,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native_regressions": {
       "receipt": "source-native-encounter-debug-20261227T230008140018/validation/receipt.json",
@@ -10428,7 +10428,7 @@
       },
       "matched_files": 1812,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "world_trade_water_and_approach": {
       "receipt": "native-full-world-integration-20261227T225939261569/receipt.json",
@@ -10444,7 +10444,7 @@
       },
       "matched_files": 1812,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_world_sanitizers": {
       "receipt": "source-native-owned-water-trade-address-sanitized-20261227T230411462770/validation-relink-231451665426/receipt.json",
@@ -10460,7 +10460,7 @@
       },
       "matched_files": 1812,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Bot/PlayerbotAI.cpp",
         "src/Script/PlayerbotPveObserver.cpp",
@@ -10519,9 +10519,8 @@
       },
       "matched_files": 1812,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
-    "current_exact_source_proofs": 5,
     "behavior": "An owned quiet native five-member cohort can now supply conjured water to its non-mage mana\nusers through the original native trade handlers. The map AI queues an immutable value request:\nexact owner/lease/profile/instance/group/session/AI/control/spatial witnesses and the actual\nconjured-water item GUID/entry/count/quality. The request expires within1000ms. Existing\nEnableRandomBotTrading=0, human/master/admin control, other trades, combat, transport, changed\nownership, stale sources, unusable items and native inventory limits remain blockers.\n\nThe existing world-thread operation queue invokes original PROCESS_THREADUNSAFE initiate, begin,\nset-item and two-sided accept handlers. Every stage rechecks the exact source and current native\npair/offer. Accepts echo the partner's actual current native offer version. Money, enchantments,\nforeign offer slots and changed item/count deny execution. Only local native trade pointers exist\ninside one synchronous world operation; no native pointer is stored across ticks. Cancellation\ntouches only that operation's still matching native pair.\n\nThe route now retains a value-only cohort destination and native goal independently from individual\nmovement-task deadlines. It may choose the next step only after every member physically reaches\nthe current step volume. A resting member's expired pending task is reissued toward that same\npoint; it does not let the tank advance the whole route. Existing native hazard/aggro clearance\nremains unchanged. The actual probe also bounds leading advance while any member has not yet\nmoved4.5units to13units, preserving the original60-second/all5 requirements.\n\nThe earlier world225257124337 stopped4/5: the tank had advanced26.987units while the priest was\nstill at entry. The correct native clearance rejected the priest's longer catch-up path near\nactual aggressive guardian23961/spawn126047 at211.413,-63.4692,24.7641. That RED is retained.\nThe fix retains the cohort step instead of weakening aggro distances or accepting a split party.\n\nThe supplier retains usable water. If no other suitable drink exists, the original typed native\nSplitItem handler places one unit into a currently empty validated carried slot. Only the exact\nobserved remaining original stack is then offered. No inventory count, owner, position or resource\nis written by this adapter. A failed trade does not undo a legitimate native split or reset state.\nMages prepare their own water and are excluded as automatic recipients, preventing the same stack\nfrom circulating among the mage providers.\n\nThe full original native world test observes real DoCreateItem GUIDs and original trade-complete\npackets on both headless sessions. The priest physically owns the mage's original created item GUID;\nall three mages still retain usable water. The actual owned RDF party also moves via its native\nnoncombat approach, keeps its original instance/group/claims, stays out of combat and remains\nunready for pulls. No fixture item, mana, cast, handshake or inventory transfer is supplied.\nLevel68/59talents/starter inventory and composition/content assessments remain explicit inputs.\n\nThe exact native Drink/Eat scheduling wait is now tracked separately from subsequent timers.\nEvery independent AI delay writer changes a revision; elapsed countdown preserves it. A later\nreplacement wait, including one with identical duration, cannot be cleared as the earlier rest.\nOnly an automatic owned quiet cohort with unchanged current sources can track/wake rest; explicit\nnonautomatic execution scopes remain outside this path. Actual positive self food/drink auras\nrequiring sitting must have been observed. All associated physical health/mana pools must be full;\nactive native casts/channels, stale/revoked/changed sources or unknown aura scans remain blockers.\nThe native fixed rest estimate can also expire too early. If its exact delay revision still\nmatches and its actual native food/drink aura remains active with unmet physical goals, only that\nsame automatic rest continues with250ms checks. Its new wait revision is retained under the same\nsource; the45-second episode cap remains. Aura expiry, changed sources, explicit nonautomatic\nscope, active casts/channels, a replacement delay or completed resources prevent continuation.\nOnly scheduling is changed: no cast, GCD, cooldown, aura or resource is changed.\nA consumed authorized living ground task uses native SetStandState from SIT and rechecks its source\nafter that callback. Ghost movement is unchanged. The actual priest rest-completion log is required by the world probe, alongside the unchanged\n60-second all-five movement deadline. A separate bounded controlled environmental-fall-damage\nepisode now creates real healing demand: the original AI must heal the tank, spend native mana,\nthen use its native water and complete its own rest. The required priest completion must occur\nafter a new log bookmark taken after healing and the measured new mana deficit below65%.\nAn earlier148.177-second world pass preceded that stricter bookmark and is retained only as a\nlimited preliminary proof, not as final controlled-recovery acceptance.\nNo healing spell or mana change is supplied.\n\nAn earlier stricter trace probe221922925826 moved all5, created water with all3mages and delivered\nthe actual original item via two-sided native completion, but lacked a priest-specific rest wake\nreceipt. Its RED is retained. The new controlled recovery episode preserves that exact priest\nassertion and makes the required recovery demand explicit, rather than relying on random initial\nbuff/resource timing.\n\nTargeted native diagnostic world223959546557 failed205.503s and preserved exact cause evidence:\nthe priest's native drink was tracked and its self aura observed, but the unchanged own delay\nrevision31 reached zero at18037ms before physical completion; the next revision43 did the same\nat24389ms. This justified bounded continuation of that same observed rest, instead of dropping\nthe task when its generic estimate expired. Native assertions and the60/30-second requirements\nremain intact.\n\nThe earlier native trade world214550565029 failed125.005s: original native transfer4->2 of30703x15\nsucceeded after native reserve1, but the full-mana priest still held its rest wait at entry and\nonly4/5 moved. RED evidence is retained; no deadline, membership, resource or native guard was lowered.\n\nFoundation591 including two delay-source contracts, native29 ground/muster/corpse/forge regressions,\nplain native-world1, selected38-unit ASan/LSan3 (world1+delay contracts2) and the original actual\nfive-member wipe/11-second native transfer-stall regression1 pass against one complete1812-file\nCPP/header/SQL checkpoint.\nThe selected scope includes the actual world operation queue/access implementation. Core archives,\nincluding original trade/split/spell handlers, remain uninstrumented. Native physical completion is\nproved; a separate durable restart-delivery ACK or general trade acceptance matrix is not claimed.\nThe first selected sanitizer execution230411462770 stopped at the original RDF join guard,\nbefore this water/rest episode, with its previously used character namespace containing10actors.\nThat RED and its native controller journal are retained. The independent revalidation preserves\nthat history and uses a new complete native character/module namespace seeded by the same\noriginal schema/reference preparation. It relinks only the exact frozen38 successfully compiled\ninstrumented objects plus cleanup against the unchanged native seed; its receipt is separate.\nThis does not claim that existing actor/restart histories have been repaired.\nPrivate services are stopped.\n\nThis is initial owned five-member water provisioning. Single-last-item replenishment, full food/\nrefreshment/vendor/reagent/repair policy, mixed human groups,10/25raid utility frames, remaining\nsupport/recovery and calibrated capacity/performance remain unfinished. Production proposals and\ncomplete dungeon/raid routes/mechanics remain unfinished; all25 profiles Declared, default autonomy\noff. No new module or client addon dependency. No PR/base merge/release/liveSQL/deployment.\n",
     "retained_red_evidence": [
       "native-full-world-integration-20261227T214550565029",
@@ -10530,6 +10529,96 @@
       "native-full-world-integration-20261227T223959546557",
       "native-full-world-integration-20261227T225257124337",
       "source-native-owned-water-trade-address-sanitized-20261227T230411462770/validation"
+    ],
+    "verified_checkpoint_exact_source_proofs": 5
+  },
+  "native_owned_usable_water_stock_replenishment": {
+    "status": "verified_native_stock_and_replenishment_demand_whole_feature_incomplete",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T232834493907/validation/receipt.json",
+      "receipt_sha256": "ac9722eab80371da86622a829144a54436c16d69600e13e2e4683ec5f52657b1",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T232834493907/source-manifest.json",
+      "binary_sha256": "2a0e4a9cd3f57c4280a0d2a3b707ff3336aad265476de17dfc4f9ff91ab539d4",
+      "tests": {
+        "tests": 591,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.74s"
+      },
+      "matched_files": 1812,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native_regressions": {
+      "receipt": "source-native-encounter-debug-20261227T233039123752/validation/receipt.json",
+      "receipt_sha256": "3f62785855274e942db0aa4be1dbe0fa6b8e440ad7510441287f1971b08e9d94",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T233039123752/source-manifest.json",
+      "binary_sha256": "2a0e4a9cd3f57c4280a0d2a3b707ff3336aad265476de17dfc4f9ff91ab539d4",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.572s"
+      },
+      "matched_files": 1812,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "world_water_trade_rest_and_cohort": {
+      "receipt": "native-full-world-integration-20261227T233025288310/receipt.json",
+      "receipt_sha256": "a9dcd5fc915c6765ed8ee01c91c0c0a245b13a5b70a94c1a39b81549d0472cc1",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T232834493907/source-manifest.json",
+      "binary_sha256": "2a0e4a9cd3f57c4280a0d2a3b707ff3336aad265476de17dfc4f9ff91ab539d4",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "140.499s"
+      },
+      "matched_files": 1812,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_native_sanitizers": {
+      "receipt": "source-native-water-stock-regressions-sanitized-20261227T233039672937/validation/receipt.json",
+      "receipt_sha256": "51f993b749a3295ba363b0ecd4255a4bb351f99f9589acd64e1cbb55f4fa3f6d",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-water-stock-regressions-sanitized-20261227T233039672937/source-manifest.json",
+      "binary_sha256": "5e252f2e439164f5e010fb777e4145b7820db43bbffd6b3bc213e4d8cb7018a4",
+      "tests": {
+        "tests": 39,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.933s"
+      },
+      "matched_files": 1812,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/GroupSupportAi.cpp",
+        "src/Mgr/Pve/PveWaterPreparation.cpp",
+        "src/Mgr/Pve/PveOrderedPackGoals.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveOrderedPackGoalsTest.cpp",
+        "tests/PveRunControllerTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "sanitizers": "address,undefined"
+    },
+    "current_exact_source_proofs": 4,
+    "behavior": "The owned native mage water action now measures the actual usable carried stock and replenishes\nbelow two items. Retaining the last own drink after native trade no longer disables preparation.\nThe two-item floor is a stocking policy, not encounter mana capacity. Rank selection, original\ncast costs/time/inventory limits and exact current quiet five-member ownership remain unchanged.\n\nStock observations include only currently owned usable nontraded native mana drinks meeting the\nrequired-level quality floor. Backpack and at most four native bags of36slots are scanned;\nunknown oversized bags or a count overflow deny new preparation. No bank, fabricated count,\nresource restoration, item creation or permission is introduced by this observer.\n\nA verified quiet cohort step now has priority22: after water preparation25 and delivery24,\nbefore optional party buff cycles. The native health, cohesion, hazard/aggro and no-pull guards\nremain unchanged. Active owned native rest keeps its exact delay. The retained world232332725478\nhad3/5moving within the unchanged60seconds while the priest cycled through party buffs;\nthe tank stayed at5.980812units, so the existing cohort barrier correctly prevented a split.\n\nThe original native DrinkAction regression proves actual stock2->1->0 plus reserved-GUID and\nquality exclusions. The native owned five-member scene proves demand0/1, no demand2 and default-off\ndenial using an explicitly learned original5504 and supplied native inventory. Those controlled\nfixture items are inputs, not evidence of automatic creation. The separate unchanged full-world\nprobe still requires actual3mage creation, original two-sided native delivery, all5movement,\npost-damage priest rest completion, original instance/group/claims and no new pull.\n\nFoundation591, native29, full-world1 and selected10-unit ASan/UBSan39 pass against one complete1812-file\nCPP/header/SQL checkpoint. Original core archives are uninstrumented; private services are stopped.\nThe initial sparse native29 and selected39 runs232345759938/232406659921 retained a RED at\nthe new5504 demand assertion: their limited fixture had neither that original SpellInfo nor\nthe original5350 created-item row. The fixture now loads those original DBC/SQL inputs;\nthe product action guard and stock assertion are unchanged.\nPrevious38-unit world sanitizer and five-member wipe/11s-stall evidence remains the preceding\nverified checkpoint, not an exact-source proof for this later stock change.\n\nFood/refreshment, vendor/reagent/repair policy, calibrated capacity, production proposal scheduling,\nfull16dungeon/9raid routes and mechanics, mixed groups and10/25native staging remain incomplete.\nAll25 profiles stay Declared and default autonomy off. No PR/base merge/release/liveSQL/deployment.\n",
+    "retained_red_evidence": [
+      "source-native-encounter-debug-20261227T232345759938",
+      "source-native-water-stock-regressions-sanitized-20261227T232406659921",
+      "native-full-world-integration-20261227T232332725478"
     ]
   }
 }

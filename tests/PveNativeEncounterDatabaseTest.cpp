@@ -68,6 +68,7 @@
 #include "PveRunMapRuntime.h"
 #include "PveRunMapStore.h"
 #include "PveRunRuntime.h"
+#include "PveWaterPreparation.h"
 #include "RaceMgr.h"
 #include "RandomMovementGenerator.h"
 #include "RandomPlayerbotMgr.h"
@@ -485,8 +486,8 @@ public:
         ScriptRegistry<DatabaseScript>::InitEnabledHooksIfNeeded(DATABASEHOOK_END);
         std::vector<std::uint32_t> ids(InfestVariants.begin(), InfestVariants.end());
         ids.insert(ids.end(), {42672, 42714, 48400, 42669, 59706, 42723, 59709, 5143,  7268,  116,   11366, 42708,
-                               59708, 42729, 59734, 430,   53527, 53530, 64205, 70940, 16190, 16191, 39610, 39609,
-                               55441, 29166, 12975, 12976, 63058, 25771, 2006,  72351, 8326,  21169, 15007});
+                               59708, 42729, 59734, 5504,  430,   53527, 53530, 64205, 70940, 16190, 16191, 39610,
+                               39609, 55441, 29166, 12975, 12976, 63058, 25771, 2006,  72351, 8326,  21169, 15007});
         std::set<std::uint32_t> catalogSpells(ids.begin(), ids.end());
         for (auto const& definition : SupportAbilityDefinitions)
         {
@@ -4372,6 +4373,12 @@ TEST_F(PveNativeEncounterDatabaseTest, AnOwnedRunUsesItsActualDrinkItemRatherTha
     ASSERT_TRUE(ai.HasCheat(BotCheatMask::food));
     ASSERT_TRUE(player->StoreNewItemInBestSlots(159, 2));
     ASSERT_EQ(player->GetItemCount(159, false), 2u);
+    ASSERT_EQ(ObservePveUsableDrinkCount(*player), std::optional<std::uint32_t>{2});
+    auto* water = player->GetItemByEntry(159);
+    ASSERT_TRUE(water);
+    EXPECT_EQ(ObservePveUsableDrinkCount(*player, 0, water->GetGUID().GetRawValue()), std::optional<std::uint32_t>{0});
+    EXPECT_EQ(ObservePveUsableDrinkCount(*player, water->GetTemplate()->RequiredLevel + 1),
+              std::optional<std::uint32_t>{0});
     auto mana = player->GetPower(POWER_MANA);
     auto health = player->GetHealth();
     DrinkAction drink(&ai);
@@ -4384,10 +4391,12 @@ TEST_F(PveNativeEncounterDatabaseTest, AnOwnedRunUsesItsActualDrinkItemRatherTha
     EXPECT_TRUE(player->HasAura(430));
     EXPECT_FALSE(player->HasAura(25990));
     EXPECT_EQ(player->GetItemCount(159, false), 1u);
+    EXPECT_EQ(ObservePveUsableDrinkCount(*player), std::optional<std::uint32_t>{1});
     EXPECT_EQ(player->GetPower(POWER_MANA), mana);  // Aura application is not an invented attributed gain.
     EXPECT_EQ(player->GetHealth(), health);
     player->RemoveAurasDueToSpell(430);
     player->DestroyItemCount(159, player->GetItemCount(159, false), true);
+    EXPECT_EQ(ObservePveUsableDrinkCount(*player), std::optional<std::uint32_t>{0});
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkGoalAnchorsUseExactLoadedSpawnsAndRejectMissingOrAmbiguousActors)
@@ -4517,6 +4526,8 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedEntryMusterUsesActualEntranceA
         ai->ChangeStrategy(index == 0 ? "+tank assist" : index == 1 ? "+heal" : "+frost", BOT_STATE_COMBAT);
         ai->ClearStrategies(BOT_STATE_NON_COMBAT);
         ai->ChangeStrategy("+group support", BOT_STATE_NON_COMBAT);
+        if (player->getClass() == CLASS_MAGE)
+            player->learnSpell(5504, false);  // Explicit known native provisioning spell in this supplied scene.
     }
     _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
     _supportGroup->SetLfgRoles(_supportPlayers[1]->GetGUID(), lfg::PLAYER_ROLE_HEALER);
@@ -4588,6 +4599,39 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedEntryMusterUsesActualEntranceA
     auto published = store.Read(frame.Group, frame.ProfileId, frame.Instance, MonotonicNow());
     ASSERT_TRUE(published);
     frame = *published;
+    {
+        struct AutonomyScope
+        {
+            bool Previous = sPlayerbotAIConfig.AutonomousPveEnabled;
+            ~AutonomyScope() { sPlayerbotAIConfig.AutonomousPveEnabled = Previous; }
+        } autonomyScope;
+        sPlayerbotAIConfig.AutonomousPveEnabled = true;
+        auto& mageAi = *_supportAis[2];
+        auto* mage = mageAi.GetBot();
+        ASSERT_TRUE(IsPveQuietProvisioningCohort(mageAi));
+        ASSERT_TRUE(sSpellMgr->GetSpellInfo(5504));
+        ASSERT_TRUE(sObjectMgr->GetItemTemplate(5350));
+        ASSERT_TRUE(mage->HasActiveSpell(5504));
+        auto spell = FindPveWaterPreparationSpell(mageAi);
+        ASSERT_EQ(spell, 5504u);
+        auto const* nativeSpell = sSpellMgr->GetSpellInfo(spell);
+        ASSERT_TRUE(nativeSpell);
+        std::uint32_t waterEntry = 0;
+        for (auto const& effect : nativeSpell->Effects)
+            if (effect.Effect == SPELL_EFFECT_CREATE_ITEM)
+                waterEntry = effect.ItemType;
+        ASSERT_NE(waterEntry, 0u);
+        ASSERT_TRUE(mage->StoreNewItemInBestSlots(waterEntry, 1));
+        EXPECT_EQ(ObservePveUsableDrinkCount(*mage), std::optional<std::uint32_t>{1});
+        EXPECT_EQ(FindPveWaterPreparationSpell(mageAi), spell);
+        ASSERT_TRUE(mage->StoreNewItemInBestSlots(waterEntry, 1));
+        EXPECT_EQ(ObservePveUsableDrinkCount(*mage), std::optional<std::uint32_t>{2});
+        EXPECT_EQ(FindPveWaterPreparationSpell(mageAi), 0u);
+        mage->DestroyItemCount(waterEntry, 2, true);
+        EXPECT_EQ(FindPveWaterPreparationSpell(mageAi), spell);
+        sPlayerbotAIConfig.AutonomousPveEnabled = false;
+        EXPECT_EQ(FindPveWaterPreparationSpell(mageAi), 0u);
+    }
     EXPECT_EQ(ObservePveMusterClearance(*_player, center), Readiness::Ready);
     auto observation = ObservePveEntranceMuster(*_map, frame);
     ASSERT_TRUE(observation);

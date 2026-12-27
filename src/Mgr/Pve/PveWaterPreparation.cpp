@@ -6,6 +6,7 @@
 
 #include "PveWaterPreparation.h"
 
+#include <limits>
 #include <map>
 
 #include "Bag.h"
@@ -166,27 +167,36 @@ std::optional<PveConjuredWaterStack> ObservePveConjuredWaterStack(Player& mage, 
     return selected;
 }
 
-bool HasPveUsableDrink(Player& player, std::uint32_t minimumRequiredLevel, std::uint64_t excludedGuid)
+std::optional<std::uint32_t> ObservePveUsableDrinkCount(Player& player, std::uint32_t minimumRequiredLevel,
+                                                        std::uint64_t excludedGuid)
 {
-    auto usable = [&](Item* item)
+    std::uint64_t count = 0;
+    auto observe = [&](Item* item)
     {
-        return item && item->GetGUID().GetRawValue() != excludedGuid && item->GetCount() &&
-               item->GetTemplate()->RequiredLevel >= minimumRequiredLevel && !item->IsInTrade() &&
-               player.CanUseItem(item) == EQUIP_ERR_OK && DrinkTemplate(player, item->GetTemplate());
+        if (item && item->GetOwnerGUID() == player.GetGUID() && item->GetGUID().GetRawValue() != excludedGuid &&
+            item->GetCount() && item->GetTemplate()->RequiredLevel >= minimumRequiredLevel && !item->IsInTrade() &&
+            player.CanUseItem(item) == EQUIP_ERR_OK && DrinkTemplate(player, item->GetTemplate()))
+            count += item->GetCount();
     };
     for (std::uint8_t slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
-        if (usable(player.GetItemByPos(INVENTORY_SLOT_BAG_0, slot)))
-            return true;
+        observe(player.GetItemByPos(INVENTORY_SLOT_BAG_0, slot));
     for (std::uint8_t slot = INVENTORY_SLOT_BAG_START; slot < INVENTORY_SLOT_BAG_END; ++slot)
         if (auto* bag = player.GetBagByPos(slot))
         {
             if (bag->GetBagSize() > 36)
-                return false;
+                return std::nullopt;
             for (std::uint32_t index = 0; index < bag->GetBagSize(); ++index)
-                if (usable(bag->GetItemByPos(static_cast<std::uint8_t>(index))))
-                    return true;
+                observe(bag->GetItemByPos(static_cast<std::uint8_t>(index)));
         }
-    return false;
+    if (count > std::numeric_limits<std::uint32_t>::max())
+        return std::nullopt;
+    return static_cast<std::uint32_t>(count);
+}
+
+bool HasPveUsableDrink(Player& player, std::uint32_t minimumRequiredLevel, std::uint64_t excludedGuid)
+{
+    auto count = ObservePveUsableDrinkCount(player, minimumRequiredLevel, excludedGuid);
+    return count && *count > 0;
 }
 
 std::uint32_t FindPveWaterPreparationSpell(PlayerbotAI& ai)
@@ -208,7 +218,12 @@ std::uint32_t FindPveWaterPreparationSpell(PlayerbotAI& ai)
     if (!selected)
         return 0;
     auto const* item = sObjectMgr->GetItemTemplate(WaterItem(*player, *selected));
-    return item && !HasPveUsableDrink(*player, item->RequiredLevel) ? selected->Id : 0;
+    if (!item)
+        return 0;
+    auto count = ObservePveUsableDrinkCount(*player, item->RequiredLevel);
+    // Keep at least two real usable drinks: the final own reserve must not stop replenishment.
+    // This is a stocking floor, not a calibrated encounter mana-capacity assessment.
+    return count && *count < 2 ? selected->Id : 0;
 }
 
 bool IsPveWaterPreparationSpellAllowed(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
