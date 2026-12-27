@@ -4,8 +4,11 @@
  * or (at your option) any later version.
  */
 
+#include <errmsg.h>
+
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <charconv>
 #include <chrono>
 #include <cmath>
@@ -97,9 +100,23 @@ class NativeControllerConnection : public PlayerbotsDatabaseConnection
 {
 public:
     explicit NativeControllerConnection(MySQLConnectionInfo& info) : PlayerbotsDatabaseConnection(info) {}
-    NativeControllerConnection(ProducerConsumerQueue<SQLOperation*>* queue, MySQLConnectionInfo& info)
-        : PlayerbotsDatabaseConnection(queue, info)
+    NativeControllerConnection(ProducerConsumerQueue<SQLOperation*>* queue, MySQLConnectionInfo& info,
+                               std::shared_ptr<std::atomic_bool> lostCommit)
+        : PlayerbotsDatabaseConnection(queue, info), _lostCommit(std::move(lostCommit))
     {
+    }
+
+    bool Execute(std::string_view sql) override
+    {
+        bool success = MySQLConnection::Execute(sql);
+        if (success && sql == "COMMIT" && _lostCommit && _lostCommit->exchange(false))
+        {
+            // Test-only: the private DB committed, but its caller loses this one ACK.
+            _lastStatementError = CR_SERVER_LOST;
+            _lastQuerySucceeded = false;
+            return false;
+        }
+        return success;
     }
 
 protected:
@@ -109,10 +126,16 @@ protected:
         for (auto const& definition : PlayerbotPve::PveStatements)
             PrepareStatement(definition.Index, definition.Sql, CONNECTION_BOTH);
     }
+
+private:
+    std::shared_ptr<std::atomic_bool> _lostCommit;
 };
 
 class NativeControllerPool : public PlayerbotsDatabasePool
 {
+public:
+    std::shared_ptr<std::atomic_bool> LostCommitNext = std::make_shared<std::atomic_bool>(false);
+
 protected:
     MySQLConnection* CreateConnection(MySQLConnectionInfo& info) override
     {
@@ -121,7 +144,7 @@ protected:
     MySQLConnection* CreateAsyncConnection(ProducerConsumerQueue<SQLOperation*>* queue,
                                            MySQLConnectionInfo& info) override
     {
-        return new NativeControllerConnection(queue, info);
+        return new NativeControllerConnection(queue, info, LostCommitNext);
     }
 };
 
@@ -662,6 +685,9 @@ protected:
         auto claims = SharedPveActorClaims();
         PveRunController controller(repository, native, 42, boot, {1, 1, 100}, claims, GeneratePveId);
         auto run = proposal.Reservation.Run.Control.Run;
+        bool const lostReservationAck = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_LOST_RESERVATION_ACK");
+        if (lostReservationAck)
+            pool.LostCommitNext->store(true);
         ASSERT_TRUE(controller.Submit(proposal, _characters.size(), MonotonicNow()));
         bool assembled = false;
         bool cancelled = false;
@@ -684,9 +710,15 @@ protected:
                 if (auto* group = leader->GetGroup())
                     _group = group->GetGUID();
             auto progress = controller.Inspect(run);
-            if (!progress || progress->Phase == PveAdmissionPhase::Quarantined)
+            if (!progress)
                 break;
-            if (cancelBeforeCreate && progress->Phase == PveAdmissionPhase::Reserved)
+            if (progress->Phase == PveAdmissionPhase::Quarantined)
+            {
+                cancelled = lostReservationAck && !progress->Run.Revision && !progress->ConfirmedOperations &&
+                            !progress->NativeMayExist && !progress->NativeGroup;
+                break;
+            }
+            if (cancelBeforeCreate && !lostReservationAck && progress->Phase == PveAdmissionPhase::Reserved)
             {
                 cancelled = true;
                 break;  // The following controller update would persist its create intent.
@@ -739,8 +771,9 @@ protected:
         if (cancelBeforeCreate)
         {
             ASSERT_TRUE(progress);
-            EXPECT_EQ(progress->Run.Revision, 1u);
+            EXPECT_EQ(progress->Run.Revision, lostReservationAck ? 0u : 1u);
             EXPECT_EQ(progress->ConfirmedOperations, 0u);
+            EXPECT_FALSE(pool.LostCommitNext->load());
             EXPECT_FALSE(progress->NativeMayExist);
             EXPECT_EQ(progress->NativeGroup, 0u);
             EXPECT_FALSE(_group);
@@ -752,6 +785,13 @@ protected:
             ASSERT_EQ(controller.Runs(), 1u);
             auto owner = controller.CaptureCleanup(run);
             ASSERT_TRUE(owner && owner->IsCurrent());
+            EXPECT_EQ(owner->ReservationAcknowledged, !lostReservationAck);
+            if (lostReservationAck)
+            {
+                EXPECT_EQ(controller.Inspect(run)->Run.Revision, 0u);
+                for (auto const& member : owner->Participants)
+                    EXPECT_EQ(member.Generation, 1u);
+            }
             PveStoredRun facts;
             facts.Run.Control = owner->Control;
             facts.Run.GroupGuid = owner->NativeGroup;
@@ -818,6 +858,8 @@ protected:
             // Fixture-only claim cleanup. Durable history remains for the old-boot recovery case.
             claims->Release(proposal.Reservation.Run.Control);
         }
+        if (lostReservationAck)
+            RecordProperty("native_controller_unknown_reservation_cleanup", 1);
         if (cancelBeforeCreate)
             RecordProperty("native_controller_cancelled_before_create", 1);
         else

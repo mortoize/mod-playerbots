@@ -24,6 +24,9 @@ enum class PveCleanupNativeDisposition : std::uint8_t
 struct PveRunCleanupContext
 {
     PveControlFence Control;
+    PveId ReservationOperation;
+    std::string ReservationStep;
+    bool ReservationAcknowledged = false;
     std::uint64_t NativeGroup = 0;
     PveCleanupNativeDisposition Native = PveCleanupNativeDisposition::Unknown;
     std::vector<PveLeaseParticipant> Participants;
@@ -33,8 +36,11 @@ struct PveRunCleanupContext
     {
         bool const native = (Native == PveCleanupNativeDisposition::KnownGroup && NativeGroup) ||
                             (Native == PveCleanupNativeDisposition::NeverDispatched && !NativeGroup);
-        return Control.IsValid() && native && !Participants.empty() && Participants.size() <= 25 && Authority &&
-               Authority->load(std::memory_order_acquire);
+        bool const reservation = ReservationOperation.IsValid() && !ReservationStep.empty() &&
+                                 ReservationStep.size() <= 96 &&
+                                 (ReservationAcknowledged || Native == PveCleanupNativeDisposition::NeverDispatched);
+        return Control.IsValid() && reservation && native && !Participants.empty() && Participants.size() <= 25 &&
+               Authority && Authority->load(std::memory_order_acquire);
     }
 };
 }  // namespace PlayerbotPve

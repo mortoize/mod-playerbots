@@ -12,30 +12,31 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
-Current-controller cleanup now distinguishes an ACKed admission stopped before any native dispatch
-from a known native group that has already disappeared. `NeverDispatched` comes only from the exact
-quarantined RAM owner; zero group GUID does not establish native absence. No native probe is called
-for that disposition. Complete DB cohort/ownership and advanced lease generations are still required.
-Unknown native creation and unknown reservation COMMIT ACK remain quarantined.
+Current-controller terminal cleanup now also reconciles an unknown reservation COMMIT ACK without
+inventing admission or native AI authority. It uses only the exact quarantined RAM attempt, original
+operation ID and copied expected generation, an initial Reserved/revision1/event1/no-group database
+snapshot and the durable original Intent=true/Ack=false proof. Capturing cleanup leaves RAM admission
+revision0 unchanged. Missing/conflicting evidence retains all claims. Already released cohorts use
+advanced lease proof and do not replay writes. Native dispatch remains excluded independently.
 
-Current proofs:549foundation,78selected repository ASan/UBSan/LSan cases,17native RDF cases and two
-separate full native World integration runs on the same binary. One stops real bots156..160 at
-reservation revision1/zero confirmed group operations and releases DB/RAM claims. The other assembles
-an actual native party and requires Disband followed by one native absence proof and the same exact
-claim cleanup. Both include the ordinary native role/stay checks and stopped owned private services.
-Exact receipts/source-match scope and the76/78pre-fix regression are under
-`native_undispatched_admission_cleanup` in the validation ledger. Selected sanitizers cover11module/test
-units; core DB archives and the native World are not instrumented by that probe.
+Current proofs:549foundation,81selected repository ASan/UBSan/LSan cases,17native RDF cases and three
+separate full native World integration runs on the same binary. One loses an actual successful private
+reservation COMMIT ACK for bots166..170, leaves controller RAM revision0/confirmed0/group0, then requires
+DB/RAM release with zero native absence probes. The others cover acknowledged cancellation before
+native dispatch and a real assembled group followed by native Disband/absence cleanup. All also pass
+the ordinary role/stay checks and stop their owned private services. Exact receipts, source match scope
+and both retained failed runs are under `native_unknown_reservation_cleanup` in the validation ledger.
+Selected sanitizers cover11module/test units; core DB archives and native World are not instrumented.
 
-Next: unknown reservation COMMIT ACK, previous-boot groupGUID0 without native creation, unknown native
-creation outcome; present-group checkpoint/adoption, mixed human priority and cluster ownership.
-Production proposal collection, functional capacities, all native dungeon/raid routes/mechanics/support,
-wipe/return and complete gameplay/performance acceptance remain unfinished. All25profiles are still
-Declared/off; this checkpoint is part of the one feature, not full autonomous content completion.
+Next: previous-boot groupGUID0 with no durable native create intent, unknown native creation outcome;
+present-group checkpoint/adoption, mixed human priority and cluster ownership. Production proposal
+collection, functional capacities, all native dungeon/raid routes/mechanics/support, wipe/return and
+complete gameplay/performance acceptance remain unfinished. All25profiles are Declared/off. This is
+one feature; the checkpoint does not complete autonomous content support or authorize its release.
 
-Earlier known-group current-owner cleanup and stopped read-only/uncommitted admission regressions are
-retained in the current suites and at their recorded historical checkpoints
-`native_current_owner_cleanup` and `native_stopped_admission_cleanup`.
+Earlier known-group and undispatched acknowledged-owner regressions are retained in the current suites
+and at their recorded historical checkpoints `native_current_owner_cleanup`,
+`native_undispatched_admission_cleanup` and `native_stopped_admission_cleanup`.
 
 
 Known absent-group boot recovery now passes its actual separate-process regression. The previous

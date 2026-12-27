@@ -27,6 +27,10 @@ bool OwnedSnapshot(PveStoredRun const& stored, PveRunCleanupContext const& owner
         run.Control.Boot != owner.Control.Boot || (run.GroupGuid && run.GroupGuid != owner.NativeGroup) ||
         stored.Members.size() != owner.Participants.size() || run.LeaseCount != owner.Participants.size())
         return false;
+    if (!owner.ReservationAcknowledged &&
+        (run.State != PveRunState::Reserved || run.Revision != 1 || run.EventSequence != 1 || run.GroupGuid ||
+         !stored.LastConfirmedStep.empty()))
+        return false;
     for (auto const& expected : owner.Participants)
     {
         auto found = std::find_if(stored.Members.begin(), stored.Members.end(),
@@ -63,6 +67,8 @@ struct PveCurrentRunRecovery::State
     std::optional<PveSnapshotRead> Read;
     std::optional<std::optional<std::vector<PveLeaseCandidate>>> Candidates;
     std::optional<TransactionExecutionResult> Write;
+    std::optional<std::optional<PveOperationRecord>> ReservationRead;
+    bool ReservationConfirmed = false;
     PveRecoveryNativeProof Native;
     PveId Operation;
     bool Terminal = false;
@@ -100,6 +106,8 @@ void PveCurrentRunRecovery::Finish()
     state.Read.reset();
     state.Candidates.reset();
     state.Write.reset();
+    state.ReservationRead.reset();
+    state.ReservationConfirmed = false;
     state.Native = {};
     state.Operation = {};
     state.Terminal = state.OwnCommit = false;
@@ -126,7 +134,11 @@ bool PveCurrentRunRecovery::RefreshOwner()
     if (state.Statistics.Stopped || !state.Owner->IsCurrent() || !current || !current->IsCurrent() ||
         current->Control != state.Owner->Control || current->Control.Realm != _realm ||
         current->Control.Boot != _boot || current->NativeGroup != state.Owner->NativeGroup ||
-        current->Native != state.Owner->Native || current->Participants.size() != state.Owner->Participants.size())
+        current->Native != state.Owner->Native ||
+        current->ReservationAcknowledged != state.Owner->ReservationAcknowledged ||
+        current->ReservationOperation != state.Owner->ReservationOperation ||
+        current->ReservationStep != state.Owner->ReservationStep ||
+        current->Participants.size() != state.Owner->Participants.size())
         return false;
     for (auto const& member : current->Participants)
         if (std::none_of(state.Owner->Participants.begin(), state.Owner->Participants.end(),
@@ -187,6 +199,18 @@ void PveCurrentRunRecovery::Update(std::uint64_t now)
                 ++state.Statistics.UnknownCommits;
             Retry();
         }
+        return;
+    }
+    if (state.ReservationRead)
+    {
+        auto result = std::move(*state.ReservationRead);
+        state.ReservationRead.reset();
+        if (!result)
+            Retry();
+        else if (!result->IntentRecorded || result->AckRecorded)
+            Defer();
+        else
+            state.ReservationConfirmed = true;
         return;
     }
     if (state.Read)
@@ -280,6 +304,25 @@ void PveCurrentRunRecovery::ProcessRead()
     if (!terminal && (!read.Snapshot || !OwnedSnapshot(*read.Snapshot, *state.Owner)))
     {
         Defer();
+        return;
+    }
+    if (!terminal && !state.Owner->ReservationAcknowledged && !state.ReservationConfirmed)
+    {
+        state.Read = std::move(read);
+        std::weak_ptr<State> weak = _state;
+        PveOperationFence fence{state.Owner->Control, state.Owner->ReservationOperation, 1};
+        state.Waiting =
+            _repository.ReadOperation(fence,
+                                      [weak](std::optional<PveOperationRecord> result)
+                                      {
+                                          if (auto current = weak.lock(); current && !current->Statistics.Stopped)
+                                          {
+                                              current->ReservationRead.emplace(std::move(result));
+                                              current->Waiting = false;
+                                          }
+                                      });
+        if (!state.Waiting)
+            Retry();
         return;
     }
     if (!NativeCleanupConfirmed())

@@ -2710,6 +2710,33 @@
         "tests/PveNativeWorldGameplayTest.cpp"
       ],
       "behavior": "NativeMayExist is set immediately before the native group call, and quarantined entries cannot dispatch. An ACKed current RAM owner can therefore publish an explicit NeverDispatched cleanup disposition without treating zero group GUID as native absence. Keep Unknown/KnownGroup distinct, require complete DB roster and advanced generations, retain unknown reservation or native creation, and keep the original native absence proof for KnownGroup."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "e4d05f51dded08a0b47a7c92c2160cbb2b378dee",
+      "paths": [
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Db/PveRunStatements.h",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "symbols": [
+        "PveRunController::ObserveWrite",
+        "PveRunRepository::ReadOperation",
+        "PveRunRepository::Reserve",
+        "PLAYERBOTS_INS_PVE_RUN",
+        "PveTestConnection::Execute"
+      ],
+      "kind": "own exact-attempt cleanup extension and native commit-loss fixture; no external module/code dependency",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRunCleanupContext.h",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveCurrentRunRecovery.cpp",
+        "tests/PveRunRepositoryTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "An unknown reservation COMMIT must not become an admission ACK. Use only its original quarantined RAM request, deterministic expected generation, exact initial DB snapshot and durable original operation proof for terminal cleanup. LastConfirmedStep is empty after native Reserve; the original schema sets it only at later confirmation. Keep native dispatch excluded, preserve all typed guards, distinguish already observed release from own cleanup commit and inject loss only after an actual successful private fixture COMMIT."
     }
   ],
   "external_modules_added": [],

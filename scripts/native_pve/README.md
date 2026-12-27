@@ -216,5 +216,19 @@ revision1, zero confirmed group operations, no native group for any of the five 
 group GUID; the cleanup helper must not call that observer or fabricate an absence proof. It must use
 the stopped controller's separate authority, matching DB roster and advanced lease generations to
 release the run/claims. This is separate from known-group cleanup, which still requires actual native
-Disband and one real native absence observation. Unknown reservation COMMIT ACK and unknown native
-creation remain deferred. No client, production proposal producer or profile activation is involved.
+Disband and one real native absence observation. Unknown native creation remains deferred. An
+unacknowledged reservation has its separate operation-proof cleanup path described below. No client,
+production proposal producer or profile activation is involved.
+
+
+Add `--controller-lost-reservation-ack` to the cancel-before-create command to lose one actual successful
+reservation COMMIT acknowledgement in the fixture's additional private four-table pool. Ordinary module
+DB connections are unchanged. The native controller must quarantine at RAM revision0 with no confirmed
+native operation or group. Its cleanup context copies the expected post-reservation generation from the
+original RAM request; capturing it must not acknowledge admission or change the controller's revision.
+The helper requires the original durable reservation operation, exact initial Reserved/revision1/event1
+snapshot with no confirmed native step, and matching full ownership/generations. It then releases only
+those DB/RAM resources. The fixture requires zero native absence probes and the additional
+`native_controller_unknown_reservation_cleanup=1` property. It never submits a new proposal or reconstructs
+AI authority from database members. Selected native SQL regressions also cover a missing original intent,
+a different coherent generation, and an already released cohort with no replayed write.

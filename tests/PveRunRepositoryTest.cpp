@@ -272,6 +272,18 @@ protected:
         return true;
     }
 
+    bool PrepareUnknownReservation(PveTestPool& pool, PveRunController& controller, PveRunProposal const& proposal)
+    {
+        pool.LostCommitNext->store(true);
+        return controller.Submit(proposal, 20, 1000) &&
+               Pump(controller, 1000,
+                    [&]
+                    {
+                        auto progress = controller.Inspect(proposal.Reservation.Run.Control.Run);
+                        return progress && progress->Phase == PveAdmissionPhase::Quarantined;
+                    });
+    }
+
     PveCurrentRecoveryHooks CleanupHooks(PveRunController& controller)
     {
         return {[&controller] { return controller.QuarantinedCleanupRuns(); }, [&controller](PveId const& run)
@@ -2742,7 +2754,7 @@ TEST_F(PveRunRepositoryTest, CurrentOwnerCleanupRejectsUnexpectedDbGroupForUndis
     pool.Close();
 }
 
-TEST_F(PveRunRepositoryTest, CurrentOwnerCleanupDoesNotInventReservationAckFromItsUnknownCommit)
+TEST_F(PveRunRepositoryTest, CurrentOwnerCleanupRetiresUnknownReservationWithoutInventingItsAdmissionAck)
 {
     PveTestPool pool;
     pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
@@ -2754,18 +2766,63 @@ TEST_F(PveRunRepositoryTest, CurrentOwnerCleanupDoesNotInventReservationAckFromI
     PveRunController controller(repository, native, 42, Id(99), {}, claims);
     auto proposal = Testing::Proposal(Request());
     auto run = proposal.Reservation.Run.Control.Run;
-    pool.LostCommitNext->store(true);
-    ASSERT_TRUE(controller.Submit(proposal, 20, 1000));
-    ASSERT_TRUE(Pump(controller, 1000,
-                     [&]
-                     {
-                         auto progress = controller.Inspect(run);
-                         return progress && progress->Phase == PveAdmissionPhase::Quarantined;
-                     }));
+    ASSERT_TRUE(PrepareUnknownReservation(pool, controller, proposal));
     auto progress = controller.Inspect(run);
     ASSERT_TRUE(progress && !progress->NativeMayExist);
-    EXPECT_EQ(progress->Run.Revision, 0u);
-    EXPECT_FALSE(controller.CaptureCleanup(run));
+    ASSERT_EQ(progress->Run.Revision, 0u);
+    auto cleanup = controller.CaptureCleanup(run);
+    ASSERT_TRUE(cleanup);
+    EXPECT_EQ(controller.Inspect(run)->Run.Revision, 0u);  // Capturing cleanup never invents admission ACK.
+    ASSERT_EQ(cleanup->Participants.size(), 5u);
+    for (auto const& member : cleanup->Participants)
+        EXPECT_EQ(member.Generation, 1u);  // Deterministic expected result of this RAM attempt's generation0.
+    unsigned probes = 0;
+    unsigned writes = 0;
+    PveCurrentRunRecovery recovery(
+        repository, 42, Id(99),
+        [&](PveStoredRun const&)
+        {
+            ++probes;
+            return PveRecoveryNativeProof{};
+        },
+        [&]
+        {
+            ++writes;
+            return Id(240);
+        },
+        CleanupHooks(controller));
+    ASSERT_TRUE(Pump(controller, recovery, 1000, [&] { return recovery.Statistics().ClaimsReleased == 1; }));
+    EXPECT_EQ(probes, 0u);
+    EXPECT_EQ(writes, 1u);
+    EXPECT_EQ(recovery.Statistics().Released, 1u);
+    EXPECT_EQ(recovery.Statistics().ObservedReleased, 0u);
+    EXPECT_EQ(controller.Runs(), 0u);
+    EXPECT_EQ(claims->Size(), 0u);
+    EXPECT_TRUE(claims->BeginAutomatic(proposal.LeaderGuid));
+    EXPECT_FALSE(cleanup->IsCurrent());
+    EXPECT_EQ(native.Creations, 0u);
+    EXPECT_EQ(Scalar("SELECT revision FROM playerbots_pve_runs WHERE state=14"), 2u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=2 AND run_id IS NULL"), 5u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=6"), 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=2"), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, UnknownReservationCleanupKeepsClaimsWithoutItsOriginalDurableIntent)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    auto claims = std::make_shared<PveActorClaims>();
+    PveRunController controller(repository, native, 42, Id(99), {}, claims);
+    auto proposal = Testing::Proposal(Request());
+    ASSERT_TRUE(PrepareUnknownReservation(pool, controller, proposal));
+    // Deliberately corrupt only this private fixture's reservation operation identity.
+    ASSERT_TRUE(Observer->Execute(
+        "UPDATE playerbots_pve_events SET operation_id=UNHEX('000000000000000000000000000000EE') WHERE event_kind=1"));
     unsigned effects = 0;
     PveCurrentRunRecovery recovery(
         repository, 42, Id(99),
@@ -2780,17 +2837,97 @@ TEST_F(PveRunRepositoryTest, CurrentOwnerCleanupDoesNotInventReservationAckFromI
             return Id(240);
         },
         CleanupHooks(controller));
-    for (unsigned tick = 0; tick < 10; ++tick)
-    {
-        ASSERT_TRUE(controller.Update(1000));
-        recovery.Update(1000);
-    }
+    ASSERT_TRUE(Pump(controller, recovery, 1000, [&] { return recovery.Statistics().Deferred == 1; }));
     EXPECT_EQ(effects, 0u);
-    EXPECT_EQ(recovery.Statistics().Examined, 0u);
+    EXPECT_EQ(controller.Runs(), 1u);
+    EXPECT_EQ(claims->Size(), 5u);
+    EXPECT_FALSE(claims->BeginAutomatic(proposal.LeaderGuid));
+    EXPECT_EQ(native.Creations, 0u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=6"), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, UnknownReservationCleanupRequiresItsExactExpectedPostReservationGeneration)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    auto claims = std::make_shared<PveActorClaims>();
+    PveRunController controller(repository, native, 42, Id(99), {}, claims);
+    auto proposal = Testing::Proposal(Request());
+    ASSERT_TRUE(PrepareUnknownReservation(pool, controller, proposal));
+    // Coherent but unexpected ownership generation in this private regression DB.
+    ASSERT_TRUE(Observer->Execute("UPDATE playerbots_pve_leases SET generation=2"));
+    ASSERT_TRUE(Observer->Execute("UPDATE playerbots_pve_members SET lease_generation=2"));
+    unsigned effects = 0;
+    PveCurrentRunRecovery recovery(
+        repository, 42, Id(99),
+        [&](PveStoredRun const&)
+        {
+            ++effects;
+            return PveRecoveryNativeProof{};
+        },
+        [&]
+        {
+            ++effects;
+            return Id(240);
+        },
+        CleanupHooks(controller));
+    ASSERT_TRUE(Pump(controller, recovery, 1000, [&] { return recovery.Statistics().Deferred == 1; }));
+    EXPECT_EQ(effects, 0u);
     EXPECT_EQ(controller.Runs(), 1u);
     EXPECT_EQ(claims->Size(), 5u);
     EXPECT_EQ(native.Creations, 0u);
-    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs"), 1u);
     EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=6"), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, UnknownReservationCleanupObservesAlreadyReleasedCohortWithoutReplayingAWrite)
+{
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    Testing::PveRunNativeProbe native;
+    auto claims = std::make_shared<PveActorClaims>();
+    PveRunController controller(repository, native, 42, Id(99), {}, claims);
+    auto proposal = Testing::Proposal(Request());
+    auto run = proposal.Reservation.Run.Control.Run;
+    ASSERT_TRUE(PrepareUnknownReservation(pool, controller, proposal));
+    ASSERT_EQ(controller.Inspect(run)->Run.Revision, 0u);
+    auto event = proposal.Reservation.Event;
+    event.Operation = Id(230);
+    event.Step = "previous-release";
+    ASSERT_EQ(Execute(PveRunRepository::Release(Committed(proposal.Reservation), event, Owned(proposal.Reservation),
+                                                true, Permit))
+                  .Outcome,
+              TransactionOutcome::Committed);
+    unsigned effects = 0;
+    PveCurrentRunRecovery recovery(
+        repository, 42, Id(99),
+        [&](PveStoredRun const&)
+        {
+            ++effects;
+            return PveRecoveryNativeProof{};
+        },
+        [&]
+        {
+            ++effects;
+            return Id(240);
+        },
+        CleanupHooks(controller));
+    ASSERT_TRUE(Pump(controller, recovery, 1000, [&] { return recovery.Statistics().ClaimsReleased == 1; }));
+    EXPECT_EQ(effects, 0u);
+    EXPECT_EQ(recovery.Statistics().Released, 0u);
+    EXPECT_EQ(recovery.Statistics().ObservedReleased, 1u);
+    EXPECT_EQ(controller.Runs(), 0u);
+    EXPECT_EQ(claims->Size(), 0u);
+    EXPECT_TRUE(claims->BeginAutomatic(proposal.LeaderGuid));
+    EXPECT_EQ(native.Creations, 0u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=6"), 1u);
     pool.Close();
 }

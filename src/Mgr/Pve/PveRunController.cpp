@@ -1006,7 +1006,7 @@ std::vector<PveId> PveRunController::QuarantinedCleanupRuns() const
     std::vector<PveId> result;
     for (auto const& [id, entry] : _runs)
         if (entry->Progress.Phase == PveAdmissionPhase::Quarantined && entry->Progress.DatabaseMayOwn &&
-            entry->Progress.Run.Revision && (entry->Progress.NativeGroup || !entry->Progress.NativeMayExist))
+            (entry->Progress.NativeGroup || !entry->Progress.NativeMayExist))
             result.push_back(id);
     return result;
 }
@@ -1019,20 +1019,29 @@ std::shared_ptr<PveRunCleanupContext const> PveRunController::CaptureCleanup(Pve
     auto& entry = *found->second;
     auto const& control = entry.Progress.Run.Control;
     if (entry.Progress.Phase != PveAdmissionPhase::Quarantined || !entry.Progress.DatabaseMayOwn ||
-        !entry.Progress.Run.Revision || (!entry.Progress.NativeGroup && entry.Progress.NativeMayExist) ||
+        (!entry.Progress.NativeGroup && entry.Progress.NativeMayExist) ||
+        (!entry.Progress.Run.Revision && (entry.Progress.NativeGroup || entry.Progress.NativeMayExist)) ||
         !control.IsValid())
         return {};
     for (auto const& member : entry.Proposal.Reservation.Participants)
-        if (!member.Generation || !_claims->Owns(control, member.Guid))
+        if ((entry.Progress.Run.Revision ? !member.Generation
+                                         : member.Generation >= std::numeric_limits<std::uint64_t>::max() - 1) ||
+            !_claims->Owns(control, member.Guid))
             return {};
     auto context = std::make_shared<PveRunCleanupContext>();
     context->Control = control;
+    context->ReservationOperation = entry.Proposal.Reservation.Event.Operation;
+    context->ReservationStep = entry.Proposal.Reservation.Event.Step;
+    context->ReservationAcknowledged = entry.Progress.Run.Revision != 0;
     context->NativeGroup = entry.Progress.NativeGroup;
     // NativeMayExist is set immediately before any native dispatch. Quarantined
     // entries cannot dispatch later; groupGUID0 alone never establishes this fact.
     context->Native = entry.Progress.NativeGroup ? PveCleanupNativeDisposition::KnownGroup
                                                  : PveCleanupNativeDisposition::NeverDispatched;
     context->Participants = entry.Proposal.Reservation.Participants;
+    if (!context->ReservationAcknowledged)
+        for (auto& member : context->Participants)
+            ++member.Generation;  // Expected result of this original attempt, never an admission ACK.
     context->Authority = entry.CleanupAuthority.Capture();
     return context;
 }
