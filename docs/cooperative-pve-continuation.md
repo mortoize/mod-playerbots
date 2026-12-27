@@ -12,6 +12,32 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Ordinary native AI now has a full normal-UK death-to-return integration proof: it enters the dead
+engine, preserves the real120second party resurrection opportunity, releases through the native handler,
+receives the graveyard worldport, walks the checked ground route and returns to its original instance
+with native partial resurrection and corpse retirement. No supplied release/issuer/RAM hold/portal placement
+or forced victim-engine change. The fixture explicitly delays the other four actors normal actions;
+this is distinct from support-coordinator pause, which leaves ordinary class AI active.
+
+Physical death now wakes ordinary AI scheduling before an outstanding living action delay. The normal/heroic
+regression proves a60000ms pending action cannot retain combat AI after actual death and a25ms update.
+Native spell/GCD/cooldowns remain authoritative. The party wait binds the actual native DeathEpoch and
+scans only owner-map actors (bounded128).
+An engine state change cannot extend the current native death wait. Foundation554 and native18 cases
+pass, including normal/heroic engine-change expiry. The full normal cycle and selected ASan/LSan across11
+module/test units plus cleanup pass; core archives are uninstrumented, no UBSan. Current foundation, native18
+and selected full-World sanitizer manifests match. The preceding plain full-World cycle is historical and
+separately labeled. Exact observations and retained failed fixture assumptions are under
+`native_automatic_death_cycle`.
+
+Next: deterministic instance-party release polling, owned-run pause/control recovery guards, complete
+wipe/rejoin and pending-transit reconciliation,
+organizer-owned RecoveryDirectives, mixed humans and remaining content routes/mechanics/capacity/support.
+All25 profiles stay Declared/off; the whole feature, production proposals and gameplay/performance acceptance
+remain incomplete. One feature; no PR/base merge/release/liveSQL/deployment.
+
+### Preceding self-return checkpoint
+
 Ordinary FindCorpse AI now issues and executes supported native UK574 corpse return from exterior571.
 It requires an exact current native death/original-instance destination, current actor/control/group and
 fresh World-roster session witnesses, and refuses organizer claims, stay/guard, prevention and pending
@@ -22,8 +48,7 @@ even with BotActiveAlone0, without granting grind/RPG/travel activity. Native ti
 
 This checkpoint passes554 foundation and18 native recovery/admission cases. Full native World ordinary
 AI returns the ghost by actual ground movement to its original instance, with partial native resurrection
-and corpse retirement, without supplied issuer/RAM hold/portal placement. Actual release and four paused
-party members remain controlled inputs. The same case passes selected ASan/LSan across10 module/test units
+and corpse retirement, without supplied issuer/RAM hold/portal placement. Actual release and four support-coordinator pauses remain controlled inputs; ordinary class AI remains active. The same case passes selected ASan/LSan across10 module/test units
 plus cleanup, with core archives uninstrumented and no UBSan. Exact manifests, retained failed passive
 scheduling proof and observation scopes are under `native_automatic_corpse_return` in the validation JSON.
 
@@ -467,7 +492,7 @@ The bounded256 pending registry now survives AI replacement within its exact ses
 
 Controlled UK normal recovery now walks15 actual native ground segments from the real graveyard to the original portal volume and completes native original-instance resurrection. There is no supplied portal placement in this mode. Straight paths remain planning only: new complete NORMAL corridors, full ordinary local geometry checks and bounded30/20/10/5/2/1m candidates are required. The actual native entry volume, rather than its unreachable center, is the goal. The mover binds the real native death epoch. Foundation554, geometry1, native18, full World1 and selected ASan/LSan full World1 pass. Seven selected product/test units plus cleanup are address-instrumented; core archives/UBSan are not. Exact hashes, retained failures and limits are in `native_corpse_ground_route`.
 
-Explicit issuer grants, an ephemeral RAM hold and other-party AI pauses remain fixture inputs. The normal dead AI/FindCorpse producer is the next integration task; no automatic recovery, every-dungeon/raid route, full wipe or durable restart adoption is claimed yet.
+Explicit issuer grants, an ephemeral RAM hold and other-party support-coordinator pauses (ordinary class AI remains active) remain fixture inputs. The normal dead AI/FindCorpse producer is the next integration task; no automatic recovery, every-dungeon/raid route, full wipe or durable restart adoption is claimed yet.
 
 ## Next implementation work
 

@@ -82,6 +82,7 @@
 #include "SecretMgr.h"
 #include "Spell.h"
 #include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "Strategy.h"
 #include "SupportExecutionPolicy.h"
 #include "Timer.h"
@@ -952,7 +953,41 @@ protected:
         return encounter == DATA_KELESETH ? uint32(script.GetBossState(DATA_KELESETH)) : script.GetData(encounter);
     }
 
-    void CheckNativeCorpsePortal(bool walk, bool automatic = false)
+    std::string DescribeNativeParty()
+    {
+        std::ostringstream result;
+        for (auto guid : _characters)
+        {
+            result << " [" << guid.GetCounter();
+            if (auto* player = ObjectAccessor::FindConnectedPlayer(guid))
+            {
+                auto* map = player->FindMap();
+                result << ":" << player->GetName() << ";world=" << player->IsInWorld() << ";map=" << player->GetMapId()
+                       << ";instance=" << player->GetInstanceId() << ";teleport=" << player->IsBeingTeleported()
+                       << ";alive=" << player->IsAlive() << ";ghost=" << player->HasPlayerFlag(PLAYER_FLAGS_GHOST)
+                       << ";combat=" << player->IsInCombat() << ";phase=" << player->GetPhaseMask()
+                       << ";offer=" << player->isResurrectRequested()
+                       << ";prevent=" << player->HasPreventResurectionAura();
+                if (auto* ai = sPlayerbotsMgr.GetLifecycleAI(player))
+                {
+                    auto origin = PlayerbotPve::ReadPveDeathOrigin(*ai);
+                    result << ";ai=" << int(ai->GetState()) << ";engineDeath=" << ai->GetDeathSequence()
+                           << ";nativeDeath=" << (origin ? origin->NativeDeathEpoch : 0)
+                           << ";supportPaused=" << ai->GetSupportState().IsPaused()
+                           << ";actionDelay=" << ai->IsActionDurationActive()
+                           << ";activity=" << ai->IsActivityAllowedCached();
+                }
+                else
+                    result << ";ai=missing";
+            }
+            else
+                result << ";player=missing";
+            result << ']';
+        }
+        return result.str();
+    }
+
+    void CheckNativeCorpsePortal(bool walk, bool automatic = false, bool autoRelease = false)
     {
         using namespace PlayerbotPve;
         auto const* entrance = sObjectMgr->GetAreaTriggerTeleport(4745);
@@ -960,12 +995,24 @@ protected:
         struct RestorePauses
         {
             std::vector<std::pair<ObjectGuid, bool>> Actors;
+            std::vector<ObjectGuid> Delayed;
+            void RefreshDelays()
+            {
+                for (auto guid : Delayed)
+                    if (auto* player = ObjectAccessor::FindConnectedPlayer(guid))
+                        if (auto* ai = sPlayerbotsMgr.GetLifecycleAI(player))
+                            ai->SetNextCheckDelay(1000);  // Explicit fixture scheduling, not a product pause command.
+            }
             ~RestorePauses()
             {
                 for (auto const& [guid, paused] : Actors)
                     if (auto* player = ObjectAccessor::FindConnectedPlayer(guid))
                         if (auto* ai = sPlayerbotsMgr.GetLifecycleAI(player))
                             ai->GetSupportState().SetPaused(paused);
+                for (auto guid : Delayed)
+                    if (auto* player = ObjectAccessor::FindConnectedPlayer(guid))
+                        if (auto* ai = sPlayerbotsMgr.GetLifecycleAI(player))
+                            ai->ResetActionDuration();
             }
         } pauses;
         for (auto guid : _characters)
@@ -974,7 +1021,7 @@ protected:
             auto* ai = sPlayerbotsMgr.GetLifecycleAI(player);
             ASSERT_TRUE(player && ai);
             pauses.Actors.emplace_back(guid, ai->GetSupportState().IsPaused());
-            ai->GetSupportState().SetPaused(true);  // Controlled scheduling, not automatic party recovery.
+            ai->GetSupportState().SetPaused(true);  // Support coordinator only; ordinary class AI remains active.
         }
         uint32 instance = 0;
         for (auto guid : _characters)
@@ -999,22 +1046,58 @@ protected:
         auto* victim = ObjectAccessor::FindConnectedPlayer(victimGuid);
         auto* ai = sPlayerbotsMgr.GetLifecycleAI(victim);
         ASSERT_TRUE(victim && ai && victim->IsAlive());
+        auto const diedAt = std::chrono::steady_clock::now();
         victim->EnvironmentalDamage(DAMAGE_FALL, victim->GetHealth());  // Actual native PvE death/cost input.
         ASSERT_FALSE(victim->IsAlive());
-        ai->ChangeEngine(BOT_STATE_DEAD);
+        if (!autoRelease)
+            ai->ChangeEngine(BOT_STATE_DEAD);
         auto original = ReadPveDeathOrigin(*ai);
         ASSERT_TRUE(original);
         ASSERT_EQ(original->Instance, instance);
-        ReleaseSpiritAction release(ai);
-        ASSERT_TRUE(release.Execute(Event()));
+        if (autoRelease)
+        {
+            bool nativeResurrectionKnown = false;
+            auto* healer = ObjectAccessor::FindConnectedPlayer(_characters[1]);
+            ASSERT_TRUE(healer && healer->IsAlive() && healer->GetMap() == victim->GetMap());
+            for (uint32 spell = 2006, rank = 0; spell && rank < 16; ++rank)
+            {
+                nativeResurrectionKnown = nativeResurrectionKnown || healer->HasActiveSpell(spell);
+                spell = sSpellMgr->GetNextSpellInChain(spell);
+            }
+            ASSERT_TRUE(nativeResurrectionKnown);  // Actual native opportunity, without a promised response.
+            for (auto guid : _characters)
+                if (auto* member = ObjectAccessor::FindConnectedPlayer(guid); member && member->IsAlive())
+                    ASSERT_FALSE(member->IsInCombat()) << DescribeNativeParty();
+            for (auto guid : _characters)
+                if (guid != victimGuid)
+                    pauses.Delayed.push_back(guid);
+            pauses.RefreshDelays();
+            ai->GetSupportState().SetPaused(false);
+        }
+        else
+        {
+            ReleaseSpiritAction release(ai);
+            ASSERT_TRUE(release.Execute(Event()));
+        }
         ASSERT_TRUE(WaitUntil(
             [&]
             {
+                pauses.RefreshDelays();
                 auto* current = ObjectAccessor::FindConnectedPlayer(victimGuid);
                 return current && current->IsInWorld() && !current->IsBeingTeleported() && current->GetMapId() == 571 &&
                        current->HasPlayerFlag(PLAYER_FLAGS_GHOST);
             },
-            std::chrono::seconds(30)));
+            std::chrono::seconds(autoRelease ? 180 : 30)))
+            << DescribeNativeParty();
+        if (autoRelease)
+        {
+            auto const waited =
+                std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - diedAt)
+                    .count();
+            ASSERT_GE(waited, 120000);
+            RecordProperty("native_corpse_return_automatic_release", 1);
+            RecordProperty("native_corpse_return_party_wait_ms", waited);
+        }
         victim = ObjectAccessor::FindConnectedPlayer(victimGuid);
         ai = sPlayerbotsMgr.GetLifecycleAI(victim);
         ASSERT_TRUE(victim && ai);
@@ -1048,6 +1131,7 @@ protected:
             ASSERT_TRUE(WaitUntil(
                 [&]
                 {
+                    pauses.RefreshDelays();
                     auto* current = ObjectAccessor::FindConnectedPlayer(victimGuid);
                     if (!current)
                         return false;
@@ -1080,8 +1164,9 @@ protected:
             RecordProperty("native_corpse_return_automatic", 1);
             RecordProperty("native_corpse_return_ground_moved", 1);
             RecordProperty("native_corpse_return_original_instance", instance);
-            RecordProperty("native_corpse_return_supplied_release", 1);
-            RecordProperty("native_corpse_return_other_party_paused", 1);
+            RecordProperty("native_corpse_return_supplied_release", autoRelease ? 0 : 1);
+            RecordProperty("native_corpse_return_other_party_support_paused", 1);
+            RecordProperty("native_corpse_return_other_party_action_delayed", autoRelease ? 1 : 0);
             RecordProperty("native_corpse_return_supplied_portal_placement", 0);
             RecordProperty("native_corpse_return_supplied_issuer", 0);
             RecordProperty("native_corpse_return_controlled_ram_hold", 0);
@@ -1628,7 +1713,8 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
                                    return player && player->IsInWorld() && sPlayerbotsMgr.GetPlayerbotAI(player);
                                });
         },
-        std::chrono::seconds(60)));
+        std::chrono::seconds(60)))
+        << DescribeNativeParty();
     for (auto guid : _characters)
     {
         auto* player = ObjectAccessor::FindConnectedPlayer(guid);
@@ -1712,9 +1798,9 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
     bool const ukNormal = std::getenv("PLAYERBOTS_NATIVE_UK_BOSSES_NORMAL");
     bool const ukHeroic = std::getenv("PLAYERBOTS_NATIVE_UK_BOSSES_HEROIC");
     if (std::getenv("PLAYERBOTS_NATIVE_CORPSE_PORTAL"))
-        ASSERT_NO_FATAL_FAILURE(
-            CheckNativeCorpsePortal(std::getenv("PLAYERBOTS_NATIVE_CORPSE_ROUTE") != nullptr,
-                                    std::getenv("PLAYERBOTS_NATIVE_CORPSE_AUTO_RETURN") != nullptr));
+        ASSERT_NO_FATAL_FAILURE(CheckNativeCorpsePortal(std::getenv("PLAYERBOTS_NATIVE_CORPSE_ROUTE") != nullptr,
+                                                        std::getenv("PLAYERBOTS_NATIVE_CORPSE_AUTO_RETURN") != nullptr,
+                                                        std::getenv("PLAYERBOTS_NATIVE_CORPSE_AUTO_CYCLE") != nullptr));
     ASSERT_LE(int(normalCombat) + int(heroicCombat) + int(ukNormal) + int(ukHeroic), 1);
     if (normalCombat || heroicCombat)
         ASSERT_NO_FATAL_FAILURE(CheckNativeUkCombat(heroicCombat, DATA_KELESETH));

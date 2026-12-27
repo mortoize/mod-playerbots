@@ -369,6 +369,11 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
     if (master && !bot->IsInCombat() && PlayerbotAccess::GetState(master) != PlayerbotAccess::State::Allowed)
         return;
 
+    // Wake the normal death transition immediately. A living movement/rest action's scheduling
+    // delay no longer applies after physical death; native spell/GCD/cooldown rules remain in force.
+    if (!bot->IsAlive() && currentState != BOT_STATE_DEAD)
+        ResetActionDuration();
+
     // Bots send no movement opcodes, so m_lastFallZ stays frozen and Player::IsFalling() (a Z test
     // against it) blocks LFG teleports. Unit::IsFalling() is the flag test, so real falls keep theirs.
     if (!bot->Unit::IsFalling())

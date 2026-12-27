@@ -1027,7 +1027,10 @@ protected:
         ASSERT_EQ(fallen->getDeathState(), DeathState::JustDied);
         fallen->KillPlayer();  // Original transition performed by Player::Update in the full native world.
         ASSERT_EQ(fallen->getDeathState(), DeathState::Corpse);
-        ai->ChangeEngine(BOT_STATE_DEAD);
+        ASSERT_NE(ai->GetState(), BOT_STATE_DEAD);
+        ai->SetNextCheckDelay(60000);  // Supplied outstanding living action, not an accelerated death timer.
+        ai->UpdateAI(25);
+        ASSERT_EQ(ai->GetState(), BOT_STATE_DEAD);  // Physical death must wake the ordinary AI immediately.
         auto sequence = ai->GetDeathSequence();
         ASSERT_NE(sequence, 0u);
         auto origin = ReadPveDeathOrigin(*ai);
@@ -1060,7 +1063,13 @@ protected:
         ASSERT_TRUE(ally->addSpell(2006, SPEC_MASK_ALL, true));
         EXPECT_FALSE(release.ShouldAutoRelease(now));
         EXPECT_FALSE(release.ShouldAutoRelease(now + std::chrono::milliseconds(119999)));
+        auto const beforeEngineChange = ai->GetDeathSequence();
+        ai->ChangeEngine(BOT_STATE_NON_COMBAT);
+        ai->ChangeEngine(BOT_STATE_DEAD);
+        EXPECT_NE(ai->GetDeathSequence(), beforeEngineChange);
+        EXPECT_EQ(ReadPveDeathOrigin(*ai), origin);
         EXPECT_TRUE(release.ShouldAutoRelease(now + std::chrono::seconds(120)));
+        // A real subsequent native death still gets its own fresh wait; engine churn cannot extend this one.
 
         ReleaseDecision separated(ai);
         ally->SetPhaseMask(2, false);

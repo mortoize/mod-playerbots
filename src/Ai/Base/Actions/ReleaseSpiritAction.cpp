@@ -16,6 +16,7 @@
 #include "ObjectGuid.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
+#include "PveDeathOrigin.h"
 #include "ServerFacade.h"
 
 // ReleaseSpiritAction implementation
@@ -183,27 +184,43 @@ bool AutoReleaseSpiritAction::ShouldWaitForInstanceParty(std::chrono::steady_clo
         _pveWaitSource = {};
         return false;
     }
-    auto source = std::make_tuple(botAI->GetDeathSequence(), group->GetGUID(), map->GetId(), map->GetInstanceId(),
-                                  bot->GetPhaseMask());
+    auto origin = PlayerbotPve::ReadPveDeathOrigin(*botAI);
+    // One physical death keeps its wait across ordinary engine changes. Unknown legacy deaths
+    // retain their old engine-sequence fallback, in a separate field from native death epochs.
+    auto source = std::make_tuple(origin ? origin->NativeDeathEpoch : 0, origin ? 0 : botAI->GetDeathSequence(),
+                                  group->GetGUID(), map->GetId(), map->GetInstanceId(), bot->GetPhaseMask());
     if (_pveWaitSource != source)
     {
+        LOG_DEBUG("playerbots", "{} PvE death wait source native={} engine={} time={}", bot->GetName(),
+                  origin ? origin->NativeDeathEpoch : 0, botAI->GetDeathSequence(), PlayerbotPve::MonotonicNow());
         _pveWaitSource = source;
         _pveWaitStarted.reset();
     }
     if (bot->isResurrectRequested())
+    {
+        LOG_DEBUG("playerbots", "{} PvE death wait native offer time={}", bot->GetName(), PlayerbotPve::MonotonicNow());
         return true;
+    }
 
     bool resurrectionAvailable = false;
     std::size_t visited = 0;
-    for (auto* ref = group->GetFirstMember(); ref && visited++ < 40; ref = ref->next())
+    // Current map actors only: never follow World-owned group references into another map.
+    for (auto const& reference : map->GetPlayers())
     {
-        auto* member = ref->GetSource();
+        if (++visited > 128)
+        {
+            resurrectionAvailable = true;  // Unknown remainder permits only the same bounded wait.
+            break;
+        }
+        auto* member = reference.GetSource();
         if (!member || member == bot || member->GetGroup() != group || !member->IsInWorld() || !member->IsAlive() ||
             member->IsBeingTeleported() || member->FindMap() != map || !member->InSamePhase(bot) ||
             member->GetExactDist(bot) > 200.0f)
             continue;
         if (member->IsInCombat())
         {
+            LOG_DEBUG("playerbots", "{} PvE death wait party combat member={} time={}", bot->GetName(),
+                      member->GetName(), PlayerbotPve::MonotonicNow());
             _pveWaitStarted.reset();
             return true;
         }
@@ -226,6 +243,9 @@ bool AutoReleaseSpiritAction::ShouldWaitForInstanceParty(std::chrono::steady_clo
     }
     if (!_pveWaitStarted)
         _pveWaitStarted = now;
+    auto const elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - *_pveWaitStarted).count();
+    LOG_DEBUG("playerbots", "{} PvE death wait native={} elapsed={} limit=120000 time={}", bot->GetName(),
+              origin ? origin->NativeDeathEpoch : 0, elapsed, PlayerbotPve::MonotonicNow());
     return now - *_pveWaitStarted < std::chrono::seconds(120);
 }
 

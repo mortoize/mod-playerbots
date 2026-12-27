@@ -3118,6 +3118,27 @@
         "tests/PveNativeWorldGameplayTest.cpp"
       ],
       "behavior": "Ordinary FindCorpse AI composes existing current-native origin, complete path/arrival, exact original-instance entry and published roster witnesses. Only supported unclaimed corpse-return scheduling is kept active. The native far ACK retains issuer value lifetime, without native pointers, permission refresh or free movement/resurrection."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "baa3396c7e56a76b6dd9dc5e464a6c60c36d0282",
+      "paths": [
+        "src/Ai/Base/Actions/ReleaseSpiritAction.cpp",
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Mgr/Pve/PveCorpseReturn.cpp",
+        "src/Bot/Engine/PlayerbotAIBase.cpp",
+        "src/Bot/PlayerbotAI.cpp"
+      ],
+      "kind": "Own native death-bound party wait and ordinary-AI release/return integration",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Ai/Base/Actions/ReleaseSpiritAction.cpp",
+        "src/Ai/Base/Actions/ReleaseSpiritAction.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Wake the ordinary native-death engine transition before an outdated living-action scheduler delay, without resetting native spell/GCD/cooldowns or granting native action authority. Keep the existing native120second party opportunity wait, bind it to actual physical death and scan owner-map actors only. The controlled cycle test delays only other ordinary action scheduling through the existing native API; the victim executes normal release/worldport/ground return without acceleration or free effects."
     }
   ],
   "external_modules_added": [],

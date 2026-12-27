@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T14:21:00.133418+00:00",
+  "at": "2026-12-27T15:17:34.312491+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6255,7 +6255,7 @@
       "The actual UK trigger volume starts before its unreachable geometric center. An incomplete center-query endpoint is only a candidate hint: require actual native ground inside the unchanged original trigger volume, discard the incomplete corridor, and require a NEW complete NORMAL corridor to that point plus the full normal local proof. No incomplete movement path is accepted.",
       "The actual intermediate slope rejects larger native climb segments but admits a1m complete normal step; use that proven finer step instead of weakening climb checks. The controlled native geometry regression retains that actual position.",
       "Corpse movement source now binds NativeDeathEpoch to the exact actual UnitDeath origin; an AI engine reinitialization within the same physical death no longer falsely invalidates the movement. Living movement admission remains separate.",
-      "Full native --corpse-route uses actual release/graveyard position,15 actual native ground steps to the original entry volume, native portal dispatch and original-instance partial resurrection/body retirement. The wrong-binding ACK rejection is retained. No portal placement/teleport replaces those ground steps. Issuer grants, an explicit RAM claim hold and other-party AI pauses remain controlled fixture inputs."
+      "Full native --corpse-route uses actual release/graveyard position,15 actual native ground steps to the original entry volume, native portal dispatch and original-instance partial resurrection/body retirement. The wrong-binding ACK rejection is retained. No portal placement/teleport replaces those ground steps. Issuer grants, an explicit RAM claim hold and other-party support-coordinator pauses (ordinary class AI remains active) remain controlled fixture inputs."
     ],
     "foundation": {
       "receipt": "source-engine-foundation-20261227T133836216740/validation/receipt.json",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_automatic_corpse_return",
+  "latest_verified_checkpoint": "native_automatic_death_cycle",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -6401,7 +6401,7 @@
       "Native Unit checks use an exact fresh World roster revision and its original atomic witness without copying the complete roster on every tick. Invalid revision, foreign witness/session, dirty roster and organizer claim are rejected.",
       "A supported native corpse return keeps AI/reaction/party/ground scheduling active outside the instance even with BotActiveAlone0. This grants no grind/RPG/travel work or native action permission.",
       "The native transit ledger retains the non-native issuer value lifetime through the original far ACK. No Player/AI/Map pointers or closures are retained. Current native original-destination/control/cohort checks still gate acknowledgement.",
-      "The full World probe requires ordinary dead AI to issue/execute actual graveyard ground movement and original-instance partial resurrection/corpse retirement. It supplies no raw issuer, RAM hold or portal placement. Actual death/release and four paused party members are controlled inputs."
+      "The full World probe requires ordinary dead AI to issue/execute actual graveyard ground movement and original-instance partial resurrection/corpse retirement. It supplies no raw issuer, RAM hold or portal placement. Actual death/release and four support-coordinator-paused party members (ordinary class AI remains active) are controlled inputs."
     ],
     "foundation": {
       "receipt": "source-engine-foundation-20261227T141139658228/validation/receipt.json",
@@ -6515,9 +6515,165 @@
       }
     ],
     "limits": [
-      "Full World proof currently covers one normal UK return after supplied release, with four other party AIs paused. Heroic geometry/native costs have targeted coverage; a full heroic automatic return and mixed human-master route are not established.",
+      "Full World proof currently covers one normal UK return after supplied release, with four other party support coordinators paused; ordinary class AI remains active. Heroic geometry/native costs have targeted coverage; a full heroic automatic return and mixed human-master route are not established.",
       "No organizer-owned recovery directive, automatic release in the full World probe, complete wipe/rejoin policy, pending-transit reconciliation/AI replacement injection, all-dungeon/raid corpse routing or durable recovery is claimed.",
       "Selected ASan/LSan instruments ten module/test units plus cleanup; no original core archives or UBSan. Startup-inclusive total times are not performance acceptance.",
+      "Whole feature incomplete;25 profiles Declared/autonomy off; no production proposal producer, PR/base merge/release/live SQL/deployment."
+    ],
+    "pause_scope_correction": "The historical native_corpse_return_other_party_paused=1 property recorded BotSupportState::SetPaused only. This pauses support coordination, not ordinary class AI. A later native cycle fixture actually observed the ordinary priest resurrection while this flag was set. Immutable receipts are retained; the automatic-return/ground/original-instance observations remain valid."
+  },
+  "native_automatic_death_cycle": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Physical death wakes PlayerbotAI ordinary scheduling before the old living action-duration gate; native DoNextAction performs the actual dead-engine transition. The normal/heroic native regression first failed with a60000ms outstanding action delay and now passes with a25ms update. This changes neither native spell/GCD/cooldowns nor health, resurrection, teleport or timers.",
+      "Instance party resurrection wait now binds the actual native DeathEpoch, with a separate legacy engine fallback. Engine state churn cannot restart a current native death wait; the normal/heroic native regression checks the original120second expiry after a real engine-sequence change.",
+      "Scan only current same-map Player references, with a128actor bound. Never follow World-owned group references into another map. An unknown scan remainder permits only the same bounded wait.",
+      "Full native ordinary AI now transitions to the dead engine, waits for an actual learned priest resurrection opportunity, releases through the original handler, receives the native graveyard worldport, walks the checked path and returns to the original instance with native partial resurrection/body retirement. No supplied release/issuer/RAM hold/portal placement or forced victim-engine transition.",
+      "The cycle fixture explicitly refreshes other four actors normal action delay through their native AI scheduling API and restores it afterwards. Support-coordinator pause is labeled separately and never presented as global class-AI pause. The victim AI and its120second real wait remain unaccelerated."
+    ],
+    "elapsed_metric": "native_corpse_return_party_wait_ms measures actual death-to-exterior-ghost wall time, including the bounded party opportunity wait, native release and graveyard worldport. It is a lower-bound no-early-release assertion, not an exact release-handler duration or gameplay performance result.",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T150704621525/validation/receipt.json",
+      "receipt_sha256": "9f4b36c828fc330b1da4bbf33faf02dbdef3b6d0520a77ba60abdb31b71ee92d",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T150704621525/source-manifest.json",
+      "binary_sha256": "612ae39e0d382631dc8ddc54a4600af8164a0641a6c0da34cc2a1ae4fd3a8991",
+      "tests": {
+        "tests": 554,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.903s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "matched_files": 1797
+    },
+    "native_recovery_and_admission": {
+      "receipt": "source-native-encounter-debug-20261227T150855595751/validation/receipt.json",
+      "receipt_sha256": "2f2c3533ba7570f53cf312711134944f381f82b063686cb9b65487ff0140f18e",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T150855595751/source-manifest.json",
+      "binary_sha256": "612ae39e0d382631dc8ddc54a4600af8164a0641a6c0da34cc2a1ae4fd3a8991",
+      "tests": {
+        "tests": 18,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.434s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "matched_files": 1797,
+      "native_observations": {},
+      "tests_sha256": "356af890a0033474f86b787aa8eda78536b9219b443d047d0e674aa6ae04e20d"
+    },
+    "historical_uninstrumented_automatic_cycle": {
+      "receipt": "native-full-world-integration-20261227T143300721498/receipt.json",
+      "receipt_sha256": "95be4a9c0b3fed0e8872efcc4eff1d83073edbccce6c7fabe8e8ec40fcea29a5",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T143125038279/source-manifest.json",
+      "binary_sha256": "beb812b7b091eeab8c0023e276922fb6f66ea9b3c3b1cf79d942e7b20e92e7e8",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "242.915s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "matched_files": 1797,
+      "native_observations": {
+        "native_corpse_return_automatic_release": "1",
+        "native_corpse_return_party_wait_ms": "144445",
+        "native_corpse_return_automatic": "1",
+        "native_corpse_return_ground_moved": "1",
+        "native_corpse_return_original_instance": "1",
+        "native_corpse_return_supplied_release": "0",
+        "native_corpse_return_other_party_support_paused": "1",
+        "native_corpse_return_other_party_action_delayed": "1",
+        "native_corpse_return_supplied_portal_placement": "0",
+        "native_corpse_return_supplied_issuer": "0",
+        "native_corpse_return_controlled_ram_hold": "0"
+      },
+      "tests_sha256": "69ff78a5052304b36b4ceca493cc64707bdda5fe08a9a366be3ffe7f7d3c0236"
+    },
+    "current_full_world_functional_receipt": "source-native-corpse-auto-cycle-address-sanitized-20261227T150943425035/validation/receipt.json",
+    "current_exact_source_proofs": 3,
+    "selected_full_world_address_sanitizers": {
+      "receipt": "source-native-corpse-auto-cycle-address-sanitized-20261227T150943425035/validation/receipt.json",
+      "receipt_sha256": "9ec0f4ea659dc4eebe836aecc71975f1948440646a076a5490dc7125d1c6d72d",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-corpse-auto-cycle-address-sanitized-20261227T150943425035/source-manifest.json",
+      "binary_sha256": "8360e05d932701b9c99ea1316ae384353d5befff52312dc95f107c1d2e79f12d",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "273.597s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "matched_files": 1797,
+      "native_observations": {
+        "native_corpse_return_automatic_release": "1",
+        "native_corpse_return_party_wait_ms": "141728",
+        "native_corpse_return_automatic": "1",
+        "native_corpse_return_ground_moved": "1",
+        "native_corpse_return_original_instance": "1",
+        "native_corpse_return_supplied_release": "0",
+        "native_corpse_return_other_party_support_paused": "1",
+        "native_corpse_return_other_party_action_delayed": "1",
+        "native_corpse_return_supplied_portal_placement": "0",
+        "native_corpse_return_supplied_issuer": "0",
+        "native_corpse_return_controlled_ram_hold": "0"
+      },
+      "tests_sha256": "57090ceaf0b9ef088b9b85b70d03ce7e32eecda88491212a420bc8d56794598e",
+      "instrumented_files": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveCorpseEntrance.cpp",
+        "src/Mgr/Pve/PveCorpseReturn.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Ai/Base/Actions/ReviveFromCorpseAction.cpp",
+        "src/Ai/Base/Actions/ReleaseSpiritAction.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "sanitizers": "ASan/LSan",
+      "undefined_sanitizer": false,
+      "full_core_sanitized": false
+    },
+    "retained_reds": [
+      {
+        "receipt": "source-engine-foundation-20261227T142251157273/validation/receipt.json",
+        "cause": "World test omitted its explicit native SpellMgr header; fixed before functional execution."
+      },
+      {
+        "receipt": "native-full-world-integration-20261227T142538218652/receipt.json",
+        "cause": "The ordinary priest correctly resurrected the victim while its support coordinator was paused; no ghost release followed. The fixture incorrectly assumed support pause blocked class AI. Retain the native resurrection/acceptance logs and fix only explicit fixture action scheduling."
+      }
+    ],
+    "selected_sanitizer_initial_login_red": {
+      "receipt": "source-native-corpse-auto-cycle-address-sanitized-20261227T143819750172/validation/receipt.json",
+      "cause": "Initial selected instrumentation run timed out at the unchanged60second five-character login barrier before the death cycle. Four actors logged in; Pvearccc was missing. No ASan/LSan report. Root cause unidentified; retain the failure and rerun identical frozen objects/source with new owned runtime inputs."
+    },
+    "physical_death_wake_red": {
+      "receipt": "source-native-encounter-debug-20261227T150626418293/validation/receipt.json",
+      "tests": 18,
+      "failures": 2,
+      "cause": "Actual normal and heroic corpse plus outstanding60000ms living action wait: UpdateAI25ms retained combat state0 instead of dead state2."
+    },
+    "diagnostic_full_cycle_red": {
+      "receipt": "source-native-corpse-auto-cycle-address-sanitized-20261227T145531996130/validation/receipt.json",
+      "cause": "Initial scene/combat/party/offer/prevention/epoch checks were valid. At the180second exterior-ghost assertion, the native wait was only112116ms old; its first decision had begun late. No ASan/LSan report. Preserve the observed timing rather than lengthening the timeout."
+    },
+    "limits": [
+      "Full native cycle proof is one normal UK death with an actual alive learned priest whose ordinary actions are deliberately delayed by the fixture. The120second actual wait is asserted. Heroic wait has targeted native coverage; full heroic/mixed-human death cycles are not established.",
+      "No complete wipe/party recovery, organizer-owned RecoveryDirective, uncertain pending-transit reconciliation/AI replacement, restart adoption or all-content corpse routes is claimed.",
+      "Selected ASan/LSan instruments eleven module/test units plus cleanup; no original core archives or UBSan. Startup-inclusive total times are not performance acceptance.",
       "Whole feature incomplete;25 profiles Declared/autonomy off; no production proposal producer, PR/base merge/release/live SQL/deployment."
     ]
   }

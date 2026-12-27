@@ -46,7 +46,7 @@ private:
     bool ShouldWaitForInstanceParty(std::chrono::steady_clock::time_point now);
     bool ShouldDelayBattlegroundRelease() const;
 
-    std::tuple<uint64, ObjectGuid, uint32, uint32, uint32> _pveWaitSource{};
+    std::tuple<uint64, uint64, ObjectGuid, uint32, uint32, uint32> _pveWaitSource{};
     std::optional<std::chrono::steady_clock::time_point> _pveWaitStarted;
     time_t m_bgGossipTime = 0;
 };
