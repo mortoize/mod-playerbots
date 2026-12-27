@@ -1531,9 +1531,37 @@ protected:
         task = issue();
         ++task->Source.GroupGuid;
         EXPECT_FALSE(StartPveGroundMovement(*ai, start, task));
+        auto entry = issue();
+        entry->Source.Deadline = MonotonicNow() + 20000;
+        EXPECT_FALSE(DispatchPveCorpseEntrance(*ai, *portal, entry->Source));
+        entry = issue();
+        EXPECT_FALSE(DispatchPveCorpseEntrance(*ai, wrongPortal, entry->Source));
+        ASSERT_TRUE(fallen->AddAura(72351, fallen));
+        entry = issue();
+        EXPECT_FALSE(DispatchPveCorpseEntrance(*ai, *portal, entry->Source));
+        fallen->RemoveAurasDueToSpell(72351);
+        entry = issue();
+        NativeAdmissionHook::Allowed = false;  // Supplied native admission veto, not successful worldport proof.
+        struct RestoreAdmission
+        {
+            ~RestoreAdmission() { NativeAdmissionHook::Allowed = true; }
+        } restoreAdmission;
+        auto const admissions = NativeAdmissionHook::Calls;
+        bool reentered = true;
+        NativeAdmissionHook::OnEnter = [&] { reentered = DispatchPveCorpseEntrance(*ai, *portal, entry->Source); };
+        ASSERT_TRUE(DispatchPveCorpseEntrance(*ai, *portal, entry->Source));
+        EXPECT_FALSE(reentered);
+        EXPECT_EQ(NativeAdmissionHook::Calls, admissions + 1);
+        EXPECT_FALSE(DispatchPveCorpseEntrance(*ai, *portal, entry->Source));
+        EXPECT_EQ(NativeAdmissionHook::Calls, admissions + 1);
+        EXPECT_FALSE(fallen->IsAlive());
+        EXPECT_TRUE(fallen->HasPlayerFlag(PLAYER_FLAGS_GHOST));
+        EXPECT_FALSE(fallen->IsBeingTeleported());
+        EXPECT_EQ(fallen->GetCorpseLocation().GetMapId(), 574u);
         authorization->store(false);
         task = issue();
         EXPECT_FALSE(StartPveGroundMovement(*ai, start, task));
+        EXPECT_FALSE(DispatchPveCorpseEntrance(*ai, *portal, task->Source));
     }
 
     void CheckUkNativeGoalsAndCombat(std::uint8_t difficulty, std::uint32_t physicalSpell = 0, bool rescueTomb = false,

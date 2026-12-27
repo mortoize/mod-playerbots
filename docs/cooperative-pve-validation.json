@@ -5935,5 +5935,73 @@
       "Corpse portal dispatch, automatic recovery directive, graveyard route and FindCorpse integration remain open.",
       "Whole feature incomplete;25Declared/autonomy off."
     ]
+  },
+  "native_corpse_portal_dispatch": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Separate issuer-granted CorpseReturn entry operation. Require exact current actor/session/AI/control/spatial/death/group/body facts, bounded deadline, actual current portal volume, stopped idle native movement, no pending resurrection offer and no resurrection prohibition.",
+      "Use the same owner-map issued serial window as the mover. Consume before invoking the original CMSG_AREATRIGGER handler. True means dispatched; native admission, resurrection, teleport and arrival remain separate outcomes.",
+      "Controlled original UK exterior ghost case supplies a native PlayerCanEnterMap veto. The actual handler reaches that hook exactly once; reentrant and subsequent replay are rejected. The ghost/body remain and no teleport occurs. Invalid target, oversized deadline, prohibition and revoked issuer are rejected."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T121023133301/validation/receipt.json",
+      "receipt_sha256": "dcdd2b56adb5ec5c29eae7c472c51f6588d815e6fc6da65582e2eeb4306fc1dc",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T121023133301/source-manifest.json",
+      "binary_sha256": "3934d38879aec4044f72c74bb2bd7b6344ed4d0615ce9cdfe49a9a97dacc1ac9",
+      "tests": {
+        "tests": 554,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.225s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1793
+    },
+    "native_recovery_and_entry_veto": {
+      "receipt": "source-native-encounter-debug-20261227T121211469177/validation/receipt.json",
+      "receipt_sha256": "d720f29f1b6c766e7ca93a1c69aab27926f9dae4cb68e0f672b48a46f0d33419",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T121211469177/source-manifest.json",
+      "binary_sha256": "3934d38879aec4044f72c74bb2bd7b6344ed4d0615ce9cdfe49a9a97dacc1ac9",
+      "tests": {
+        "tests": 7,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.393s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1793
+    },
+    "selected_sanitizers": {
+      "receipt": "source-native-corpse-return-sanitized-20261227T121244505143/validation/receipt.json",
+      "receipt_sha256": "13fcd125198887802aade01b10aa180fec92f8ee2800ab4bbd9a48ab7ba649f4",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-corpse-return-sanitized-20261227T121244505143/source-manifest.json",
+      "binary_sha256": "d6c127ee7ed1e8834880e147977a8ad8b247b2eff5c5a49ac336ddaf88745e6e",
+      "tests": {
+        "tests": 7,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.47s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1793,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveCorpseEntrance.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "sanitizers": "ASan/UBSan/LSan",
+      "full_core_sanitized": false
+    },
+    "limits": [
+      "Original instance/binding/cohort authorization must be supplied by the recovery issuer; there is no automatic issuer or FindCorpse integration yet.",
+      "The supplied admission veto proves native dispatch/rejection, not successful worldport, entry resurrection, graveyard route or full wipe recovery.",
+      "Whole feature incomplete;25 profiles Declared/autonomy off."
+    ]
   }
 }

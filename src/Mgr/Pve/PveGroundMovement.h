@@ -15,6 +15,8 @@ class PlayerbotAI;
 
 namespace PlayerbotPve
 {
+struct PveCorpseEntrance;
+
 enum class PveGroundMovementStatus : std::uint8_t
 {
     Pending,
@@ -69,6 +71,12 @@ struct PveGroundMovementTask
 // native spline arrival AND native position, never a successful dispatch or forced relocation.
 bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destination,
                             std::shared_ptr<PveGroundMovementTask> const& task);
+// Separate issuer-granted corpse-entry subtask. Consume an issued owner-map serial once and
+// invoke the original CMSG_AREATRIGGER handler only while physically inside the current portal.
+// True means dispatch only. The core owns admission/resurrection/worldport and their completion.
+// The recovery issuer must cover the original instance/binding/cohort and revoke on any change.
+bool DispatchPveCorpseEntrance(PlayerbotAI& ai, PveCorpseEntrance const& entrance,
+                               PveGroundMovementSource const& source);
 // Owner-map lifecycle. Unit update runs before native spline/MotionMaster advancement.
 std::uint64_t PveGroundMovementMapIncarnation(Map& map);
 std::uint64_t NextPveGroundMovementTaskId(Map& map);

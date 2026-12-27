@@ -2960,6 +2960,27 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Select original portals leading from the current ghost map to its stored instance corpse map. Require actual ground within native volume and compare native metadata afresh; never infer dispatch permission or completion from geometry."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Handlers/MiscHandler.cpp",
+        "src/server/game/Maps/MapMgr.cpp"
+      ],
+      "symbols": [
+        "WorldSession::HandleAreaTriggerOpcode",
+        "MapMgr::PlayerCannotEnter",
+        "PlayerScript::OnPlayerCanEnterMap"
+      ],
+      "kind": "original native portal/admission pipeline invoked through a separately fenced own-module executor",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveGroundMovement.h",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Consume a currently authorized corpse-entry task once before the actual core area-trigger handler. Preserve native admission rejection and distinguish dispatch from physical entry or resurrection. The integration supplies an admission veto and verifies one actual hook call plus reentrant/repeated dispatch rejection."
     }
   ],
   "external_modules_added": [],

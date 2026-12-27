@@ -423,6 +423,10 @@ Original ObjectMgr area-trigger/teleport metadata now identifies a bounded curre
 
 The owner-map mover now tracks a fixed4096 task serial window instead of128 lifetime actor GUIDs. Old/duplicate serials stay rejected after slot reuse, recent tasks may start out of issue order, and unissued serials cannot launch. Foundation554, living native5, recovery native7 and selected ASan/UBSan/LSan11 pass. The serial tests cover40000 IDs, not40000 native players or gameplay performance. Exact source/hash scopes are in `native_ground_task_replay_window`.
 
+## Native corpse portal dispatch checkpoint
+
+A separately authorized corpse-entry operation now invokes the original area-trigger handler only at the actual current entry volume with current death/body/actor authority, stopped idle motion and no resurrection prohibition/offer. The owner-map serial is consumed before native callbacks. A supplied native admission veto proves one handler/hook dispatch and rejection of reentrant or later replay while preserving the ghost and corpse without teleport. Foundation554, native7 and selected ASan/UBSan/LSan7 pass. This does not prove successful entry/worldport or provide the missing original-instance recovery issuer, route or FindCorpse integration. Exact receipts are in `native_corpse_portal_dispatch`.
+
 ## Next implementation work
 
 1. Finish native source/control accounting: remaining registry-capacity stress,

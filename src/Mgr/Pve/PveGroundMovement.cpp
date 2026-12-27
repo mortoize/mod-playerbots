@@ -21,10 +21,12 @@
 #include "PlayerbotAccess.h"
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
+#include "PveCorpseEntrance.h"
 #include "PveGroundPath.h"
 #include "PveGroundTaskWindow.h"
 #include "PveReadinessRuntime.h"
 #include "SupportExecutionPolicy.h"
+#include "WorldPacket.h"
 #include "WorldSession.h"
 
 namespace PlayerbotPve
@@ -230,6 +232,31 @@ bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destina
     movement.Budget = task->Source.Deadline - now;
     board->Actors.emplace(task->Source.Actor.Guid, std::move(movement));
     Movements().Active.fetch_add(1, std::memory_order_relaxed);
+    return true;
+}
+
+bool DispatchPveCorpseEntrance(PlayerbotAI& ai, PveCorpseEntrance const& entrance,
+                               PveGroundMovementSource const& source)
+{
+    auto* player = ai.GetBot();
+    auto const now = MonotonicNow();
+    if (!player || !player->FindMap() || source.Purpose != PveGroundMovementPurpose::CorpseReturn ||
+        source.Deadline <= now || source.Deadline - now > 10000 || !Current(*player, source) ||
+        player->HasPreventResurectionAura() || player->isResurrectRequested() || !player->IsStopped() ||
+        !player->movespline->Finalized() || player->GetMotionMaster()->empty() ||
+        player->GetMotionMaster()->GetCurrentMovementGeneratorType() != IDLE_MOTION_TYPE)
+        return false;
+    auto board = Movements().Find(*player->FindMap());
+    if (!board || board->Incarnation != source.MapIncarnation || board->Actors.contains(source.Actor.Guid) ||
+        source.TaskId >= board->NextTaskId || !board->Started.CanUse(source.TaskId) ||
+        !IsAtPveCorpseEntrance(*player, entrance) || !Current(*player, source) ||
+        !board->Started.Consume(source.TaskId))
+        return false;
+    // Consume before calling the native handler: its hooks may reenter or reject admission.
+    // Neither rejection nor a pending worldport gives permission to replay the same operation.
+    WorldPacket packet(CMSG_AREATRIGGER, sizeof(std::uint32_t));
+    packet << entrance.Trigger;
+    player->GetSession()->HandleAreaTriggerOpcode(packet);
     return true;
 }
 
