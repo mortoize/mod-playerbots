@@ -12,6 +12,48 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Owned quiet native cohorts now expose a typed automatic Conjure Water preparation action.
+A fresh exact run/instance/group/session/AI/control/spatial authority and all five living quiet
+members are required. The actual caster must be a mage with a native active spell in the original
+Conjure Water rank chain. Rank traversal is bounded16; every nonempty effect must be native
+self-targeted CREATE_ITEM yielding a usable conjured mana drink. No localized names or numeric
+spell-ID ordering choose a rank.
+
+The highest usable known native rank determines the minimum native item required-level quality.
+Existing equally advanced usable water prevents unnecessary conjuring. Actual backpack/bag items
+are observed with fixed native slot bounds, usability, item count and trade-state checks. Native
+required-level is a provisioning quality proxy, not a calibrated mana budget or combat capacity.
+
+The existing normal CanCastSpell/CastSpell pipeline retains native costs, cast time, cooldowns,
+item creation, inventory limits and failure handling. The owned-run spell gate admits only that
+exact current self-targeted preparation. No arbitrary CREATE_ITEM, reagent/resource injection,
+inventory write, native refresh or pull-readiness exception is introduced.
+
+The full original native world probe observes actual Spell::DoCreateItem via its PlayerScript hook.
+All three real mage AIs create and retain usable native water while the actual five-member
+RDF/DB-controller party performs its verified noncombat approach. The fixture supplies no water,
+mana or preparation cast. The original instance/group/claims and no-combat/pull-unknown conditions
+remain required. Existing level68/59talents/starter inventory and composition/content inputs are
+still explicit; this is not gear/capacity or autonomous dungeon-clear acceptance.
+
+Foundation589, native29 ground/muster/corpse/forge regressions, plain native-world1 and selected
+32-unit ASan/LSan native-world1 pass against one complete1807-file CPP/header/SQL checkpoint.
+Original core archives remain uninstrumented. Private services are stopped.
+The earlier water world attempt failed before owned RDF admission because account81 generated
+Pvewarddd/Pvemenddd: native three-consecutive-letter validation set AT_LOGIN_RENAME. Its RED and
+private read-only SQL/native-source diagnosis are retained. The fixture now uses a nonrepeating
+base25 suffix and explicitly applies the original native create-name checks before saving. It also
+asserts that the original invalid names remain rejected. No native guard or timeout was weakened.
+
+This checkpoint prepares each mage's own water. Native world-thread trade to other members, food,
+broader mixed-party utilities and complete provisioning remain unfinished. The existing direct
+GiveItemAction inventory transfer is not reused or presented as a native trade. All25 profiles
+remain Declared, default autonomy off. Production proposals, complete routes/mechanics/calibrated
+readiness, remaining support/recovery and performance acceptance remain unfinished.
+No PR, base merge, release, live SQL or deployment is claimed.
+
+### Preceding verified noncombat approach checkpoint
+
 The owned native UK cohort can now start a typed noncombat first-floor forge approach.
 A fresh exact original instance/owner/roster/control frame selects the next actual living ordered
 forge anchor. The tank's complete native NORMAL corridor supplies a local step of at most6 units;

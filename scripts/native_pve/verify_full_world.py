@@ -502,6 +502,10 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            test.get('native_route_approach_supplied_ai_delay') == '0' and
                            test.get('native_route_approach_new_pulls') == '0' and
                            test.get('native_route_approach_pull_ready') == '0' and
+                           test.get('native_automatic_water_created_mages') == '3' and
+                           test.get('native_water_preparation_supplied_items') == '0' and
+                           test.get('native_water_preparation_supplied_mana') == '0' and
+                           test.get('native_water_preparation_supplied_casts') == '0' and
                            int(test.get('native_route_approach_original_instance', '0')) > 0
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Actual current RDF cohort did not perform its own safe native ground approach'

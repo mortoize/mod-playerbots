@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T21:16:08.431036+00:00",
+  "at": "2026-12-27T21:37:01.250169+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_uk_owned_noncombat_route_approach",
+  "latest_verified_checkpoint": "native_owned_conjured_water_preparation",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -10175,7 +10175,7 @@
       },
       "matched_files": 1805,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native_regressions": {
       "receipt": "source-native-encounter-debug-20261227T210945741365/validation/receipt.json",
@@ -10191,7 +10191,7 @@
       },
       "matched_files": 1805,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "world_approach": {
       "receipt": "native-full-world-integration-20261227T205941503041/receipt.json",
@@ -10207,7 +10207,7 @@
       },
       "matched_files": 1805,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_world_sanitizers": {
       "receipt": "source-native-owned-route-approach-address-sanitized-20261227T210637277575/validation/receipt.json",
@@ -10223,7 +10223,7 @@
       },
       "matched_files": 1805,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Bot/PlayerbotAI.cpp",
         "src/Script/PlayerbotPveObserver.cpp",
@@ -10275,15 +10275,125 @@
       },
       "matched_files": 1805,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
-    "current_exact_source_proofs": 5,
     "behavior": "The owned native UK cohort can now start a typed noncombat first-floor forge approach.\nA fresh exact original instance/owner/roster/control frame selects the next actual living ordered\nforge anchor. The tank's complete native NORMAL corridor supplies a local step of at most6 units;\nevery participant gets a newly verified native ground path. All five must remain alive, quiet,\nhealthy and coherent. Current collision, grid availability, nearby actors, native aggro ranges,\nscripted triggers and interactive hazards gate the entire cohort before issue and execution.\n\nThe exact original entry quest NPC is permitted only with unchanged native source/home/faction,\npassive reaction, no script/control/cast/motion and no combat. This is not a general friendly or\npassive NPC exemption. Entry position receipt is distinct from hazard clearance. Noncombat walking\ndoes not require pull mana; the separate pull evaluator retains all original mana/capacity/gear\ngates. The actual probe asserts pull readiness remains unavailable and nobody enters combat.\n\nSteps reuse the original bounded map-owned movement authority, task serials, deadlines, native\nsplines and source witnesses. Current pending/moving tasks share one step destination; expired\ntasks are freshly planned against the entire current cohort and bounded cohesion.\nBlocked forward travel holds position, rather than reverting to entry. There is no attack grant,\nteleport, supplied post-arrival movement, resource refill, support pause or approach-phase AI delay.\n\nThe full original in-process world fixture uses the real five-member RDF/DB controller ownership.\nAll five actually move more than4.5 units from native entry and expose active native splines within\nthe unchanged60-second deadline, retaining original map574/instance/group/claims. Actor level68,\n59talents/starter inventory and composition/content assessments remain explicit fixture inputs.\nThis proves an initial safe approach, not the complete forge corridor, pull, boss clear or capacity.\n\nFoundation589, native29, plain native-world approach1, selected31-unit ASan/LSan native-world1 and\nthe real five-member wipe/11-second native transfer-stall regression1 pass against one complete\n1805-file CPP/header/SQL checkpoint. Original core archives are not sanitizer-instrumented.\nEarlier failing approach evidence remains preserved. Private services are stopped.\n\nAll25 profiles remain Declared; default autonomy remains off. Production proposal scheduling,\ncomplete dungeon/raid routes and mechanics, calibrated capacity, legitimate consumable provisioning,\nremaining support/utilities, mixed/restart recovery and performance acceptance remain unfinished.\nNo PR, base merge, release, live SQL or deployment is claimed.\n",
     "retained_red_evidence": [
       "native-full-world-integration-20261227T202528043191",
       "native-full-world-integration-20261227T202901149502",
       "native-full-world-integration-20261227T203855142524",
       "native-full-world-integration-20261227T204751086281"
-    ]
+    ],
+    "verified_checkpoint_exact_source_proofs": 5
+  },
+  "native_owned_conjured_water_preparation": {
+    "status": "verified_native_automatic_conjured_water_whole_feature_incomplete",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T212701259880/validation/receipt.json",
+      "receipt_sha256": "5092afd7f5a5bfb6fdb31725c9a6b734815a66e051ec165673d92f812dd9ed96",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T212701259880/source-manifest.json",
+      "binary_sha256": "8fa829055ab3255d90f74743bec7f7df505a382f766d9058efc22d117a1751b5",
+      "tests": {
+        "tests": 589,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.438s"
+      },
+      "matched_files": 1807,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native_regressions": {
+      "receipt": "source-native-encounter-debug-20261227T212905894711/validation/receipt.json",
+      "receipt_sha256": "59f8f18d0c489a0fa21da41e0a31476673c751d2bcf76f0bf7ece6e7d1cd374e",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T212905894711/source-manifest.json",
+      "binary_sha256": "8fa829055ab3255d90f74743bec7f7df505a382f766d9058efc22d117a1751b5",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.537s"
+      },
+      "matched_files": 1807,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "world_water_and_approach": {
+      "receipt": "native-full-world-integration-20261227T212839214726/receipt.json",
+      "receipt_sha256": "f558d06c500b7bc9eadf623c01ef6178e8acaf9318498ffba0661e36a503148b",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T212701259880/source-manifest.json",
+      "binary_sha256": "8fa829055ab3255d90f74743bec7f7df505a382f766d9058efc22d117a1751b5",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "95.742s"
+      },
+      "matched_files": 1807,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_world_sanitizers": {
+      "receipt": "source-native-owned-water-preparation-address-sanitized-20261227T213133933886/validation/receipt.json",
+      "receipt_sha256": "036226fb2208ce61aa387e0862375ba4dade7b266d82cf5b920ec3a5311335e8",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-owned-water-preparation-address-sanitized-20261227T213133933886/source-manifest.json",
+      "binary_sha256": "8d0dc4d188dd1071520b675e731de373a41748b2d54116354a486799252ff99f",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "117.845s"
+      },
+      "matched_files": 1807,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveCorpseEntrance.cpp",
+        "src/Mgr/Pve/PveCorpseReturn.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Ai/Base/Actions/ReviveFromCorpseAction.cpp",
+        "src/Ai/Base/Actions/ReleaseSpiritAction.cpp",
+        "src/Ai/Base/Trigger/HealthTriggers.cpp",
+        "src/Ai/Base/Strategy/DeadStrategy.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveNativeRdfQueue.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveRdfHandoff.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveNativeLfgState.cpp",
+        "src/Mgr/Pve/PveNativeAdmission.cpp",
+        "src/Mgr/Pve/PveNativeBindings.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveWaterPreparation.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "src/Mgr/Pve/PveMusterClearance.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Support/GroupSupportAi.cpp",
+        "src/Mgr/Support/GroupSupportMgr.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "sanitizers": "ASan/LSan",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "current_exact_source_proofs": 4,
+    "behavior": "Owned quiet native cohorts now expose a typed automatic Conjure Water preparation action.\nA fresh exact run/instance/group/session/AI/control/spatial authority and all five living quiet\nmembers are required. The actual caster must be a mage with a native active spell in the original\nConjure Water rank chain. Rank traversal is bounded16; every nonempty effect must be native\nself-targeted CREATE_ITEM yielding a usable conjured mana drink. No localized names or numeric\nspell-ID ordering choose a rank.\n\nThe highest usable known native rank determines the minimum native item required-level quality.\nExisting equally advanced usable water prevents unnecessary conjuring. Actual backpack/bag items\nare observed with fixed native slot bounds, usability, item count and trade-state checks. Native\nrequired-level is a provisioning quality proxy, not a calibrated mana budget or combat capacity.\n\nThe existing normal CanCastSpell/CastSpell pipeline retains native costs, cast time, cooldowns,\nitem creation, inventory limits and failure handling. The owned-run spell gate admits only that\nexact current self-targeted preparation. No arbitrary CREATE_ITEM, reagent/resource injection,\ninventory write, native refresh or pull-readiness exception is introduced.\n\nThe full original native world probe observes actual Spell::DoCreateItem via its PlayerScript hook.\nAll three real mage AIs create and retain usable native water while the actual five-member\nRDF/DB-controller party performs its verified noncombat approach. The fixture supplies no water,\nmana or preparation cast. The original instance/group/claims and no-combat/pull-unknown conditions\nremain required. Existing level68/59talents/starter inventory and composition/content inputs are\nstill explicit; this is not gear/capacity or autonomous dungeon-clear acceptance.\n\nFoundation589, native29 ground/muster/corpse/forge regressions, plain native-world1 and selected\n32-unit ASan/LSan native-world1 pass against one complete1807-file CPP/header/SQL checkpoint.\nOriginal core archives remain uninstrumented. Private services are stopped.\nThe earlier water world attempt failed before owned RDF admission because account81 generated\nPvewarddd/Pvemenddd: native three-consecutive-letter validation set AT_LOGIN_RENAME. Its RED and\nprivate read-only SQL/native-source diagnosis are retained. The fixture now uses a nonrepeating\nbase25 suffix and explicitly applies the original native create-name checks before saving. It also\nasserts that the original invalid names remain rejected. No native guard or timeout was weakened.\n\nThis checkpoint prepares each mage's own water. Native world-thread trade to other members, food,\nbroader mixed-party utilities and complete provisioning remain unfinished. The existing direct\nGiveItemAction inventory transfer is not reused or presented as a native trade. All25 profiles\nremain Declared, default autonomy off. Production proposals, complete routes/mechanics/calibrated\nreadiness, remaining support/recovery and performance acceptance remain unfinished.\nNo PR, base merge, release, live SQL or deployment is claimed.\n",
+    "retained_red_evidence": [
+      "native-full-world-integration-20261227T212045074449"
+    ],
+    "fixture_name_diagnosis": "native-water-login-diagnosis-20261227T212045/receipt.json"
   }
 }

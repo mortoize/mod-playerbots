@@ -19,6 +19,7 @@
 #include "PveActorClaims.h"
 #include "PveCorpseReturn.h"
 #include "PveEntranceMusterAction.h"
+#include "PveWaterPreparation.h"
 #include "ReleaseSpiritAction.h"
 #include "ReviveFromCorpseAction.h"
 #include "SpellInfo.h"
@@ -116,6 +117,8 @@ bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
     if (!player->IsAlive() || !info || !info->IsPositive() || !target || target->GetMap() != player->GetMap() ||
         !player->InSamePhase(target) || !player->IsFriendlyTo(target))
         return false;
+    if (IsPveWaterPreparationSpellAllowed(ai, spell, target))
+        return true;
     auto resource = SupportResourceForSpell(spell);
     bool supportTotem =
         resource &&
@@ -148,6 +151,8 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
     }
     if (dynamic_cast<PveEntranceMusterAction*>(&action))
         return HasPveEntranceMusterTask(ai);
+    if (dynamic_cast<PveWaterPreparationAction*>(&action))
+        return FindPveWaterPreparationSpell(ai) != 0;
     if (dynamic_cast<PveRouteApproachAction*>(&action))
         return HasPveRouteApproachTask(ai);
     if (dynamic_cast<AvoidAoeAction*>(&action) || dynamic_cast<FleeAction*>(&action) ||

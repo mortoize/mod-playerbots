@@ -81,10 +81,12 @@
 #include "PveRunMapStore.h"
 #include "PveRunRuntime.h"
 #include "PveRunStatements.h"
+#include "PveWaterPreparation.h"
 #include "QueryCallback.h"
 #include "RandomPlayerbotMgr.h"
 #include "Realm.h"
 #include "ReleaseSpiritAction.h"
+#include "ScriptDefines/PlayerScript.h"
 #include "ScriptDefines/ServerScript.h"
 #include "ScriptLoader.h"
 #include "ScriptMgr.h"
@@ -263,6 +265,52 @@ private:
     std::shared_ptr<NativeCombatPacketCapture> _capture;
 };
 
+struct NativeWaterCreation
+{
+    std::uint64_t Actor = 0;
+    std::uint64_t SessionEpoch = 0;
+    std::uint32_t Item = 0;
+    std::uint32_t Count = 0;
+    std::uint32_t Map = 0;
+    std::uint32_t Instance = 0;
+};
+
+struct NativeWaterCreations
+{
+    std::mutex Mutex;
+    std::vector<NativeWaterCreation> Items;
+    bool Overflow = false;
+};
+
+// Observe the original Spell::DoCreateItem hook. No items, costs or spell outcomes are supplied.
+class NativeWaterCreationProbe : public PlayerScript
+{
+public:
+    explicit NativeWaterCreationProbe(std::shared_ptr<NativeWaterCreations> state)
+        : PlayerScript("pve_native_water_creation_probe", {PLAYERHOOK_ON_CREATE_ITEM}), _state(std::move(state))
+    {
+    }
+
+    void OnPlayerCreateItem(Player* player, Item* item, uint32 count) override
+    {
+        if (!player || !item || !count || player->getClass() != CLASS_MAGE || !player->GetSession() ||
+            player->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
+            !item->GetTemplate()->IsConjuredConsumable() || item->GetTemplate()->SubClass != ITEM_SUBCLASS_FOOD)
+            return;
+        std::lock_guard lock(_state->Mutex);
+        if (_state->Items.size() >= 256)
+        {
+            _state->Overflow = true;
+            return;
+        }
+        _state->Items.push_back({player->GetGUID().GetRawValue(), player->GetSession()->GetSessionEpoch(),
+                                 item->GetEntry(), count, player->GetMapId(), player->GetInstanceId()});
+    }
+
+private:
+    std::shared_ptr<NativeWaterCreations> _state;
+};
+
 struct NativeCorpseWorldportDelay
 {
     std::atomic<std::uint64_t> Actor{0};
@@ -353,6 +401,8 @@ protected:
         new NativeCombatPacketProbe(_combatCapture);
         _corpseWorldportDelay = std::make_shared<NativeCorpseWorldportDelay>();
         new NativeCorpseWorldportDelayProbe(_corpseWorldportDelay);
+        _waterCreations = std::make_shared<NativeWaterCreations>();
+        new NativeWaterCreationProbe(_waterCreations);
         MySQL::Library_Init();
         _mysql = true;
         DatabaseLoader loader("server.worldserver", DatabaseLoader::DATABASE_MASK_ALL, "mod-playerbots");
@@ -452,6 +502,7 @@ protected:
 
     void CreateCharacter(uint32 account, std::string const& name, uint8 playerClass)
     {
+        ASSERT_EQ(ObjectMgr::CheckPlayerName(name, true, LOCALE_enUS), CHAR_NAME_SUCCESS) << name;
         auto session =
             std::make_unique<WorldSession>(account, "", 0, nullptr, SEC_PLAYER, EXPANSION_WRATH_OF_THE_LICH_KING,
                                            time_t(0), LOCALE_enUS, 0, false, false, 0);
@@ -993,7 +1044,10 @@ protected:
                 return current && current->Phase == PveAdmissionPhase::RdfStaged;
             };
             if (routeApproach)
+            {
                 ASSERT_NO_FATAL_FAILURE(CheckNativeRouteApproach(updateOwner));
+                ASSERT_NO_FATAL_FAILURE(CheckNativeWaterPreparation(updateOwner));
+            }
             else if (partyWipe)
                 ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedPartyWipe(updateOwner));
             else
@@ -1163,6 +1217,68 @@ protected:
             result << ']';
         }
         return result.str();
+    }
+
+    void CheckNativeWaterPreparation(std::function<bool()> const& updateOwner)
+    {
+        using namespace PlayerbotPve;
+        ASSERT_TRUE(_waterCreations);
+        std::set<std::uint64_t> supplied;
+        auto complete = WaitUntil(
+            [&]
+            {
+                if (!updateOwner())
+                    return false;
+                std::vector<NativeWaterCreation> observed;
+                {
+                    std::lock_guard lock(_waterCreations->Mutex);
+                    if (_waterCreations->Overflow)
+                        return false;
+                    observed = _waterCreations->Items;
+                }
+                for (auto guid : _characters)
+                {
+                    auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+                    if (!player || !player->IsAlive() || player->IsInCombat() || player->GetMapId() != 574 ||
+                        !player->GetGroup() || player->GetGroup()->GetGUID() != _group ||
+                        !IsPveActorClaimed(guid.GetRawValue()))
+                        return false;
+                    if (player->getClass() != CLASS_MAGE)
+                        continue;
+                    auto const* first = sSpellMgr->GetSpellInfo(5504);
+                    std::set<std::uint32_t> nativeWaterItems;
+                    std::size_t visited = 0;
+                    for (auto const* spell = first ? first->GetFirstRankSpell() : nullptr; spell;
+                         spell = spell->GetNextRankSpell())
+                    {
+                        if (++visited > 16)
+                            return false;
+                        if (player->HasActiveSpell(spell->Id))
+                            for (auto const& effect : spell->Effects)
+                                if (effect.Effect == SPELL_EFFECT_CREATE_ITEM && effect.ItemType)
+                                    nativeWaterItems.insert(effect.ItemType);
+                    }
+                    if (HasPveUsableDrink(*player) &&
+                        std::any_of(observed.begin(), observed.end(),
+                                    [&](auto const& item)
+                                    {
+                                        return item.Actor == guid.GetRawValue() &&
+                                               item.SessionEpoch == player->GetSession()->GetSessionEpoch() &&
+                                               item.Map == 574 && item.Instance == player->GetInstanceId() &&
+                                               item.Count > 0 && nativeWaterItems.contains(item.Item) &&
+                                               player->GetItemCount(item.Item, false) > 0;
+                                    }))
+                        supplied.insert(guid.GetRawValue());
+                }
+                return supplied.size() == 3;
+            },
+            std::chrono::seconds(30));
+        RecordProperty("native_automatic_water_created_mages", static_cast<int>(supplied.size()));
+        RecordProperty("native_water_preparation_supplied_items", 0);
+        RecordProperty("native_water_preparation_supplied_mana", 0);
+        RecordProperty("native_water_preparation_supplied_casts", 0);
+        ASSERT_TRUE(complete) << DescribeNativeParty();
+        ASSERT_EQ(supplied.size(), 3u);
     }
 
     void CheckNativeRouteApproach(std::function<bool()> const& updateOwner)
@@ -2087,6 +2203,7 @@ protected:
     uint32 _ukProbeInstance = 0;
     std::shared_ptr<NativeCombatPacketCapture> _combatCapture;
     std::shared_ptr<NativeCorpseWorldportDelay> _corpseWorldportDelay;
+    std::shared_ptr<NativeWaterCreations> _waterCreations;
     bool _scripts = false;
     bool _mysql = false;
     bool _databases = false;
@@ -2110,9 +2227,22 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
         account = sAccountMgr->GetId(accountName);
     } while (!account && std::chrono::steady_clock::now() < accountDeadline);
     ASSERT_NE(account, 0u);
+    // Preserve native name checks. Ordinary base26 can produce Pveward+dd/Pvemend+dd,
+    // which the original login loader correctly rejects as three consecutive letters.
+    EXPECT_EQ(ObjectMgr::CheckPlayerName("Pvewarddd"), CHAR_NAME_THREE_CONSECUTIVE);
+    EXPECT_EQ(ObjectMgr::CheckPlayerName("Pvemenddd"), CHAR_NAME_THREE_CONSECUTIVE);
     std::string suffix;
-    for (uint32 remaining = account; remaining; remaining /= 26)
-        suffix += static_cast<char>('a' + remaining % 26);
+    std::uint32_t previous = 26;
+    for (uint32 remaining = account; remaining; remaining /= 25)
+    {
+        auto letter = remaining % 25;
+        if (letter >= previous)
+            ++letter;
+        suffix += static_cast<char>('a' + letter);
+        previous = letter;
+    }
+    ASSERT_FALSE(suffix.empty());
+    ASSERT_LE(suffix.size(), 4u);
     for (auto const& [name, playerClass] :
          std::initializer_list<std::pair<char const*, uint8>>{{"Pveward", CLASS_WARRIOR},
                                                               {"Pvemend", CLASS_PRIEST},

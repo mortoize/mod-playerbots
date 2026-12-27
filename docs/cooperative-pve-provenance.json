@@ -3453,6 +3453,26 @@
       "kind": "Original native path, aggro, reaction and hazard observations for noncombat approach",
       "license": "GPL-2.0-or-later",
       "behavior": "Independent mod-playerbots adapter uses original native map geometry and Creature reaction/aggro semantics. No donor module, code, event tables, client addon or fabricated movement/readiness."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Spells/SpellInfo.h",
+        "src/server/game/Entities/Player/PlayerStorage.cpp",
+        "src/server/game/Globals/ObjectMgr.cpp",
+        "src/server/game/Scripting/ScriptDefines/PlayerScript.h"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveWaterPreparation.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Support/GroupSupportAi.h",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "kind": "Original native spell ranks, real conjured item creation and passive create-item evidence",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Independent typed owned-run utility uses original active spell/rank metadata, native item usability and ordinary PlayerbotAI spell execution. Observe original DoCreateItem PlayerScript callback only; no fabricated items, mana, cost or completion. Existing direct GiveItemAction inventory moves are not reused."
     }
   ],
   "external_modules_added": [],
