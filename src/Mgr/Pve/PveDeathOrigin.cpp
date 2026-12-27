@@ -11,7 +11,10 @@
 #include <mutex>
 
 #include "Corpse.h"
+#include "DBCStores.h"
+#include "DBCStructure.h"
 #include "Group.h"
+#include "InstanceSaveMgr.h"
 #include "Map.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
@@ -42,6 +45,12 @@ bool Matches(PlayerbotAI& ai, PveDeathOrigin const& origin)
     if (!player || !map || !group || !player->IsInWorld() || player->IsDuringRemoveFromWorld() || player->IsAlive() ||
         player->IsBeingTeleported() || CapturePveActor(player, &ai) != origin.Actor || !origin.NativeDeathEpoch ||
         group->GetGUID().GetRawValue() != origin.Group || player->GetPhaseMask() != origin.Phase)
+        return false;
+    auto const* entry = sMapStore.LookupEntry(origin.Map);
+    if (!entry)
+        return false;
+    auto difficulty = player->GetDifficulty(entry->IsRaid());
+    if (!GetDownscaledMapDifficultyData(origin.Map, difficulty) || difficulty != origin.Difficulty)
         return false;
     if (map->IsDungeon() || map->IsRaid())
     {
@@ -121,5 +130,12 @@ bool IsPveDeathOriginCurrent(PlayerbotAI& ai, PveDeathOrigin const& origin)
 {
     auto current = ReadPveDeathOrigin(ai);
     return current && *current == origin;
+}
+
+bool IsPveCorpseDestinationCurrent(PlayerbotAI& ai, PveDeathOrigin const& origin)
+{
+    return IsPveDeathOriginCurrent(ai, origin) &&
+           sInstanceSaveMgr->PlayerGetDestinationInstanceId(
+               ai.GetBot(), origin.Map, static_cast<Difficulty>(origin.Difficulty)) == origin.Instance;
 }
 }  // namespace PlayerbotPve

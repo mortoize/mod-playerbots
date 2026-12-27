@@ -250,8 +250,8 @@ bool DispatchPveCorpseEntrance(PlayerbotAI& ai, PveCorpseEntrance const& entranc
     auto board = Movements().Find(*player->FindMap());
     if (!board || board->Incarnation != source.MapIncarnation || board->Actors.contains(source.Actor.Guid) ||
         source.TaskId >= board->NextTaskId || !board->Started.CanUse(source.TaskId) ||
-        !IsAtPveCorpseEntrance(*player, entrance) || !Current(*player, source) ||
-        !board->Started.Consume(source.TaskId))
+        !IsAtPveCorpseEntrance(*player, entrance) || !IsPveCorpseDestinationCurrent(ai, *source.DeathOrigin) ||
+        !Current(*player, source) || !board->Started.Consume(source.TaskId))
         return false;
     // Consume before calling the native handler: its hooks may reenter or reject admission.
     // Neither rejection nor a pending worldport gives permission to replay the same operation.

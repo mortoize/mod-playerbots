@@ -431,6 +431,12 @@ A separately authorized corpse-entry operation now invokes the original area-tri
 
 The original native UnitDeath hook now captures pointer-free actor lifetime and map/instance/difficulty/phase/group facts with a separate native death epoch. Two real deaths around an actual party resurrection produce different epochs before the next AI state transition. The fixed4096-entry memory-only store is retired by exact AI lifetime, and corpse movement/portal dispatch require its exact current origin. Normal/heroic retention, body retirement and missing/altered instance-source cases pass. Foundation554, native7 and selected ASan/UBSan/LSan7 pass with seven selected product/test units plus cleanup instrumented; core archives are not. Exact receipts are in `native_death_origin`. Original destination-binding/ACK validation, a recovery issuer, full routes and restart reconciliation remain open.
 
+## Native corpse difficulty and destination preflight checkpoint
+
+Current corpse recovery now compares the original effective difficulty through the core downscaling API. Portal dispatch additionally requires the exact original nonzero destination instance from the same read-only native lookup used by MapMgr. A new-instance target and a different temporary binding are rejected; the original target permits one native handler call under the existing supplied admission veto. Foundation554 and native18/selected ASan/UBSan/LSan18 pass, including eleven earlier binding/admission regressions. Three selected product/test units plus cleanup are instrumented; core archives are not. Exact receipts are in `native_corpse_admission_preflight`.
+
+Important next step: native HandleMoveWorldportAck creates/selects the map again and checks newMap::CannotEnter, without repeating MapMgr::PlayerCannotEnter. A distinct pending-transit/pre-ACK guard is required before an automatic recovery issuer can rely on this preflight. There is still no automatic corpse route or FindCorpse integration.
+
 ## Next implementation work
 
 1. Finish native source/control accounting: remaining registry-capacity stress,

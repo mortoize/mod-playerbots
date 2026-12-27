@@ -3008,6 +3008,31 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Capture the original native instance before release/transit and distinguish a later real death independently of AI engine scheduling. The native fatal hook can run during Spirit of Redemption before physical death; stored facts never permit an alive actor to use corpse recovery. No core modification or foreign-map corpse pointer is used."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Maps/MapMgr.cpp",
+        "src/server/game/Instances/InstanceSaveMgr.cpp",
+        "src/server/game/DataStores/DBCStores.cpp",
+        "src/server/game/Handlers/MovementHandler.cpp"
+      ],
+      "symbols": [
+        "MapMgr::PlayerCannotEnter",
+        "InstanceSaveMgr::PlayerGetDestinationInstanceId",
+        "GetDownscaledMapDifficultyData",
+        "WorldSession::HandleMoveWorldportAck"
+      ],
+      "kind": "original native effective difficulty and read-only destination selection reference; independent own-module preflight",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveDeathOrigin.h",
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Require the original effective difficulty and original instance ID before native corpse portal dispatch. Zero means the core would create a new instance and is rejected. This preflight does not guard later ACK selection; that remains a separate pending-transit task."
     }
   ],
   "external_modules_added": [],

@@ -10,6 +10,7 @@
 #include <limits>
 #include <sstream>
 #include <thread>
+#include <tuple>
 
 #include "AcceptResurrectAction.h"
 #include "AiObjectContext.h"
@@ -664,8 +665,8 @@ protected:
     {
         if (!_map)
             return;
-        for (auto const& [guid, difficulty] : _boundMembers)
-            sInstanceSaveMgr->PlayerUnbindInstance(ObjectGuid(guid), 631, static_cast<Difficulty>(difficulty), true);
+        for (auto const& [guid, map, difficulty] : _boundMembers)
+            sInstanceSaveMgr->PlayerUnbindInstance(ObjectGuid(guid), map, static_cast<Difficulty>(difficulty), true);
         _boundMembers.clear();
         for (auto guid : _ownedBindingStorage)
             EXPECT_TRUE(NativeSupportBindingStorage::EraseEmpty(ObjectGuid(guid)));
@@ -1580,6 +1581,26 @@ protected:
             ~RestoreAdmission() { NativeAdmissionHook::Allowed = true; }
         } restoreAdmission;
         auto const admissions = NativeAdmissionHook::Calls;
+        auto changedDifficulty = issue();
+        fallen->SetDungeonDifficulty(DUNGEON_DIFFICULTY_HEROIC);
+        EXPECT_FALSE(ReadPveDeathOrigin(*ai));
+        EXPECT_FALSE(StartPveGroundMovement(*ai, start, changedDifficulty));
+        EXPECT_FALSE(DispatchPveCorpseEntrance(*ai, *portal, changedDifficulty->Source));
+        EXPECT_EQ(NativeAdmissionHook::Calls, admissions);
+        fallen->SetDungeonDifficulty(DUNGEON_DIFFICULTY_NORMAL);
+        EXPECT_EQ(ReadPveDeathOrigin(*ai), entry->Source.DeathOrigin);
+        ASSERT_FALSE(IsPveCorpseDestinationCurrent(*ai, *entry->Source.DeathOrigin));
+        EXPECT_FALSE(DispatchPveCorpseEntrance(*ai, *portal, entry->Source));  // Would create a new instance.
+        EXPECT_EQ(NativeAdmissionHook::Calls, admissions);
+        ASSERT_NO_FATAL_FAILURE(
+            BindFixtureMember(0, _map->GetInstanceId() + 10, false, DUNGEON_DIFFICULTY_NORMAL, 574));
+        entry = issue();
+        EXPECT_FALSE(IsPveCorpseDestinationCurrent(*ai, *entry->Source.DeathOrigin));
+        EXPECT_FALSE(DispatchPveCorpseEntrance(*ai, *portal, entry->Source));  // Different native destination.
+        EXPECT_EQ(NativeAdmissionHook::Calls, admissions);
+        ASSERT_NO_FATAL_FAILURE(BindFixtureMember(0, _map->GetInstanceId(), false, DUNGEON_DIFFICULTY_NORMAL, 574));
+        entry = issue();
+        ASSERT_TRUE(IsPveCorpseDestinationCurrent(*ai, *entry->Source.DeathOrigin));
         bool reentered = true;
         NativeAdmissionHook::OnEnter = [&] { reentered = DispatchPveCorpseEntrance(*ai, *portal, entry->Source); };
         ASSERT_TRUE(DispatchPveCorpseEntrance(*ai, *portal, entry->Source));
@@ -1743,6 +1764,7 @@ protected:
         ASSERT_GT(ingvar->GetMaxHealth(), 1u);
         ingvar->SetFullHealth();  // Supplied fresh-fixture health before real channel effects; no product healing.
         _player = CreateTestPlayer(960574 + difficulty);
+        _player->SetDungeonDifficulty(static_cast<Difficulty>(difficulty));  // Supplied native entry difficulty.
         _player->RemoveFromWorld();
         _player->ResetMap();
         _player->SetMap(_map.get());
@@ -2959,21 +2981,22 @@ protected:
     bool _admissionGroupRegistered = false;
 
     void BindFixtureMember(std::size_t member, std::uint32_t instance, bool permanent,
-                           Difficulty difficulty = RAID_DIFFICULTY_10MAN_NORMAL)
+                           Difficulty difficulty = RAID_DIFFICULTY_10MAN_NORMAL, std::uint32_t map = 631)
     {
         ASSERT_LT(member, _supportPlayers.size());
-        auto* save = sInstanceSaveMgr->AddInstanceSave(631, instance, difficulty);
+        auto* save = sInstanceSaveMgr->AddInstanceSave(map, instance, difficulty);
         ASSERT_TRUE(save);
-        auto const* nativeDifficulty = GetMapDifficultyData(631, difficulty);
+        auto const* nativeDifficulty = GetMapDifficultyData(map, difficulty);
         ASSERT_TRUE(nativeDifficulty);
-        ASSERT_GT(nativeDifficulty->resetTime, 0u);
-        save->SetResetTime(GameTime::GetGameTime().count() + nativeDifficulty->resetTime);
+        if (nativeDifficulty->resetTime)
+            save->SetResetTime(GameTime::GetGameTime().count() + nativeDifficulty->resetTime);
         auto* player = _supportPlayers[member];
         if (!NativeSupportBindingStorage::Contains(player->GetGUID()))
             _ownedBindingStorage.push_back(player->GetGUID().GetRawValue());
         sInstanceSaveMgr->PlayerCreateBoundInstancesMaps(player->GetGUID());
         ASSERT_TRUE(sInstanceSaveMgr->PlayerBindToInstance(player->GetGUID(), save, permanent, player));
-        _boundMembers.emplace_back(player->GetGUID().GetRawValue(), static_cast<std::uint8_t>(save->GetDifficulty()));
+        _boundMembers.emplace_back(player->GetGUID().GetRawValue(), map,
+                                   static_cast<std::uint8_t>(save->GetDifficulty()));
     }
 
     static constexpr std::array<std::uint32_t, 4> InfestVariants{70541, 73779, 73780, 73781};
@@ -2994,7 +3017,7 @@ protected:
     bool _supportEnabled = false;
     std::uint32_t _mediumMana = 0;
     std::uint32_t _highMana = 0;
-    std::vector<std::pair<std::uint64_t, std::uint8_t>> _boundMembers;
+    std::vector<std::tuple<std::uint64_t, std::uint32_t, std::uint8_t>> _boundMembers;
     std::vector<std::uint64_t> _ownedBindingStorage;
     std::vector<Player*> _supportPlayers;
     std::vector<ObjectGuid> _ownedSummons;

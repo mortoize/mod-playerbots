@@ -6076,5 +6076,73 @@
       "No durable restart adoption, graveyard route, automatic recovery issuer or FindCorpse integration yet.",
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
+  },
+  "native_corpse_admission_preflight": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Recheck the player requested mode through original GetDownscaledMapDifficultyData and require the effective native mode to equal the death-instance mode. A changed normal-to-heroic mode invalidates the current origin and denies movement/entry without any handler call.",
+      "Before consuming an entry serial or calling the core handler, use the same read-only InstanceSaveMgr::PlayerGetDestinationInstanceId lookup used in MapMgr::PlayerCannotEnter. The destination must be the exact original nonzero instance; a new-instance destination or different native save is rejected.",
+      "The controlled UK ghost case uses public native temporary bindings first to a different instance, then to the original instance. Original destination permits one actual handler invocation that is still denied by the supplied native admission veto. No physical worldport is claimed.",
+      "Fixture binding helper now carries an explicit map, retaining631 default behavior and original native normal reset handling. Cleanup unbinds that exact map. Eleven existing native binding/admission cases pass alongside the seven recovery cases."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T123332551950/validation/receipt.json",
+      "receipt_sha256": "1c7c5346d44d3262abd338a747b0097c8d7f6698f6f1270136263bec1894c13a",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T123332551950/source-manifest.json",
+      "binary_sha256": "e029d4bc27e424e58737be83629463e2b4ebc815013921d1e15d2aa695b838ca",
+      "tests": {
+        "tests": 554,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.281s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1795
+    },
+    "native_corpse_and_binding_admission": {
+      "receipt": "source-native-encounter-debug-20261227T123518909721/validation/receipt.json",
+      "receipt_sha256": "f2d3754f639de6092f060b83fd67338f698caf0d1b7cb0b326d165777f349fa5",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T123518909721/source-manifest.json",
+      "binary_sha256": "e029d4bc27e424e58737be83629463e2b4ebc815013921d1e15d2aa695b838ca",
+      "tests": {
+        "tests": 18,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.392s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1795
+    },
+    "selected_sanitizers": {
+      "receipt": "source-native-corpse-admission-sanitized-20261227T123605515841/validation/receipt.json",
+      "receipt_sha256": "c80e8368d61edcb6ee6cdfa09de81e87eca54981da6f0d0b918d62a67101190e",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-corpse-admission-sanitized-20261227T123605515841/source-manifest.json",
+      "binary_sha256": "2ebc991384a26a5642a63773d6712d50ff5d9d39526583ba9e886df77833820e",
+      "tests": {
+        "tests": 18,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.478s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1795,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "sanitizers": "ASan/UBSan/LSan",
+      "full_core_sanitized": false
+    },
+    "limits": [
+      "The core worldport ACK creates/selects its map again and does not repeat MapMgr::PlayerCannotEnter. A binding change after this preflight still needs a distinct pre-ACK guard/reconciliation.",
+      "No successful entry/worldport, automatic recovery issuer, full graveyard route or FindCorpse integration yet.",
+      "Whole feature incomplete;25 profiles Declared/autonomy off."
+    ]
   }
 }
