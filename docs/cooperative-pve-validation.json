@@ -3142,7 +3142,7 @@
     "remaining": "No autonomous travel/route/fullclear, calibrated class/raid capacity, all Tomb timing/actor combinations, native wipe recovery or performance acceptance. Existing postdeath random teleport is not fixed. All25profilesDeclared/autonomyoff; whole16dungeons9raids63boss/support53/util13 feature incomplete. No PR/merge/release/deployment/liveSQL."
   },
   "native_uk_sequential_probe": {
-    "status": "heroic_native_keleseth_real_party_resurrection_and_pair_pass_ingvar_not_cleared",
+    "status": "controlled_native_normal_and_heroic_three_encounters_pass_not_autonomous_route",
     "checkpoint": "d051e9af27273c87b47130e64e0a12a26497e337",
     "baseline": "source-engine-foundation-20261226T232740034553/validation/receipt.json",
     "failed_run": "native-full-world-integration-20261226T232942068125/receipt.json",
@@ -3156,7 +3156,7 @@
     "correction": "Shared read-only test helper NativeUkEncounterState uses GetBossState only forKeleseth, GetData forpair/Ingvar. Both completion and predecessor read use it. No core/product state write or relaxed assertion.",
     "syntax": "source-native-syntax-20261226T234229037490",
     "scope": "Same5native actors/group/instance through original Keleseth,pair,Ingvar; controlled placement/pulls. Both pair bodies dead plus correct nativeDONE; Ingvar firstfeigndeath notDONE. Native betweenfightHP90tank/heal80DPS,mana70heal40caster within120s, no resource/heal/drinkwrites. Not autonomous travel/fullroute acceptance.",
-    "next": "Enable configured generic AoE avoidance for bot-only groups, verify actual native availability/action and ShadowAxe exposure. Cleave positioning, safe trash/pull discipline and whole native recovery remain open.",
+    "next": "Native role affordance for ungrouped organizer candidates, then full native organization/readiness/routes.",
     "latest_failed_run": "native-full-world-integration-20261226T233640801430/receipt.json",
     "latest_native_properties": {
       "keleseth_normal_milliseconds": 45162,
@@ -3170,16 +3170,16 @@
     "active_build": null,
     "active_build_session": null,
     "normal_result": {
-      "receipt": "native-full-world-integration-20261226T234435436207/receipt.json",
+      "receipt": "native-full-world-integration-20261227T010644329218/receipt.json",
       "tests": {
         "tests": 1,
         "failures": 0,
         "disabled": 0,
         "errors": 0,
-        "time": "286.469s"
+        "time": "364.678s"
       },
-      "binary_sha256": "b2c387b324cd16563574b89a7805a0b9b54b3180bf74bb7f12c9944b560758a4",
-      "native_properties": {
+      "binary_sha256": "13e435ab69cfa026c0327cc8be12d163618214f547fb1e411cf27537a6b91fea",
+      "properties": {
         "native_startup_module_db_barrier_milliseconds": "10",
         "native_1_2_maximum_health": "23751",
         "native_1_2_maximum_mana": "0",
@@ -3200,40 +3200,191 @@
         "native_created_and_logged_in_bots": "5",
         "native_trained_and_equipped_level80_bots": "5",
         "native_keleseth_normal_frost_tomb_observed": "1",
-        "native_keleseth_normal_wall_milliseconds": "39192",
-        "native_keleseth_normal_aftermath_milliseconds": "0",
+        "native_keleseth_normal_wall_milliseconds": "32450",
+        "native_keleseth_normal_aftermath_milliseconds": "4280",
         "native_keleseth_normal_native_aftermath_resolved": "1",
         "native_keleseth_normal_original_ai_clear": "1",
-        "native_skarvald_dalronn_normal_preparation_milliseconds": "0",
+        "native_skarvald_dalronn_normal_preparation_milliseconds": "36299",
         "native_skarvald_dalronn_normal_frost_tomb_observed": "0",
-        "native_skarvald_dalronn_normal_wall_milliseconds": "30824",
+        "native_skarvald_dalronn_normal_wall_milliseconds": "39511",
         "native_skarvald_dalronn_normal_aftermath_milliseconds": "0",
         "native_skarvald_dalronn_normal_native_aftermath_resolved": "1",
         "native_skarvald_dalronn_normal_original_ai_clear": "1",
-        "native_ingvar_normal_preparation_milliseconds": "97219",
+        "native_ingvar_normal_preparation_milliseconds": "32088",
         "native_ingvar_normal_frost_tomb_observed": "0",
-        "native_ingvar_normal_wall_milliseconds": "68612",
+        "native_ingvar_normal_wall_milliseconds": "63840",
         "native_ingvar_normal_aftermath_milliseconds": "0",
         "native_ingvar_normal_native_aftermath_resolved": "1",
         "native_ingvar_normal_original_ai_clear": "1",
         "native_random_healer_returns_to_solo_defaults": "1"
       },
-      "ingvar_native_health_transition": [
+      "native_combat_packets": [
         {
-          "before_milliseconds": "38837",
-          "before_health": "1",
-          "after_milliseconds": "39922",
-          "after_health": "120125",
-          "native_state": "1"
+          "capture": "ingvar-packets.tsv",
+          "metadata": {
+            "format": "pve-native-packets-v1",
+            "recipient_guid": 96,
+            "packets": 366,
+            "payload_bytes": 11612,
+            "truncated": false,
+            "complete_write": true,
+            "limits": "One native recipient visibility stream; not all-map capture or performance acceptance"
+          },
+          "decoded": "ingvar-packets.json",
+          "sha256": {
+            "ingvar-packets.tsv": "a47aae23d28b1de1b90ce563eeba0f7ce9ab1bc7aad794354c92af28479e2ebe",
+            "ingvar-packets.tsv.json": "9dc460ae49719d630673566509a7b3ed52929796e7c0336312d96b013010f143",
+            "ingvar-packets.json": "7d875a492fec7d628cd0e06431ceff61e76be49744dfca8e75cdd7577d628274"
+          }
+        },
+        {
+          "capture": "keleseth-packets.tsv",
+          "metadata": {
+            "format": "pve-native-packets-v1",
+            "recipient_guid": 96,
+            "packets": 381,
+            "payload_bytes": 12509,
+            "truncated": false,
+            "complete_write": true,
+            "limits": "One native recipient visibility stream; not all-map capture or performance acceptance"
+          },
+          "decoded": "keleseth-packets.json",
+          "sha256": {
+            "keleseth-packets.tsv": "0506a11e2398adb6e5a96de8ecb178520695bb493ea27df8ca03f34655da1827",
+            "keleseth-packets.tsv.json": "e8981457658050fd527e0478c814c551e223ed57d790b124ec2e8f3786c72625",
+            "keleseth-packets.json": "eaa9ec2afbf7068897441da1713128e40162a815dd401646bc1233b167efe951"
+          }
+        },
+        {
+          "capture": "skarvald_dalronn-packets.tsv",
+          "metadata": {
+            "format": "pve-native-packets-v1",
+            "recipient_guid": 96,
+            "packets": 375,
+            "payload_bytes": 12441,
+            "truncated": false,
+            "complete_write": true,
+            "limits": "One native recipient visibility stream; not all-map capture or performance acceptance"
+          },
+          "decoded": "skarvald_dalronn-packets.json",
+          "sha256": {
+            "skarvald_dalronn-packets.tsv": "a7ab6312a768d29ba92f0c8e3e3631c8e1cc6214ab825c8628203bc45fae5bed",
+            "skarvald_dalronn-packets.tsv.json": "c456ed029b8be02d5aacdee04de20f18de7429937cb89924d18582eb5447c19b",
+            "skarvald_dalronn-packets.json": "461531c6acf3f3a0453952e337a8ae1aaab36a13264fe4c262f8d07847130844"
+          }
         }
-      ],
-      "native_log_diagnostic": "Original rooted Ingvar heartbeat diagnostic appears4times from core Unit::SendMovementHeartbeat; causal owner not resolved, no suppression. This result is not a clean-log/performance acceptance.",
-      "full_cpp_manifest_current": false
+      ]
     },
-    "observed": "All3original encounters, same5actual actors/group/instance4, correctnativeDONE,5alive/noTomb/OOC aftermath each. Pairbothoriginalbodiesdead. Ingvar health1->120125 while nativeIN_PROGRESS before finaldeath/DONE. Native preIngvarresource recovery97219ms without suppliedHP/MP/drink/heals.",
+    "observed": "Actual5headless native group gains configured avoid-aoe default and returns to solo defaults on disband. Both original UK normal/heroic three-encounter sequences pass with native resource recovery, actual boss states,5alive/same-instance/noTomb/OOC aftermath. Heroic pair/Ingvar battle deaths recovered through actual native Priest resurrection; no supplied rez/refill. Actual avoid-aoe actions execute on healer/tank/mages. Normal healer had no logged ShadowAxe event; heroic healer had one59720 event2861damage and survived, versus five events16185damage/death in prior failed heroic stream. These are distinct native runs with different random outcomes, not an identical-input statistical causal experiment.",
     "heroic_active_session": null,
-    "heroic_receipt": "native-full-world-integration-20261227T004822200478/receipt.json",
+    "heroic_receipt": "native-full-world-integration-20261227T010644575575/receipt.json",
     "heroic_result": {
+      "receipt": "native-full-world-integration-20261227T010644575575/receipt.json",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "622.378s"
+      },
+      "binary_sha256": "13e435ab69cfa026c0327cc8be12d163618214f547fb1e411cf27537a6b91fea",
+      "properties": {
+        "native_startup_module_db_barrier_milliseconds": "10",
+        "native_1_2_maximum_health": "23751",
+        "native_1_2_maximum_mana": "0",
+        "native_1_2_armor": "22839",
+        "native_5_0_maximum_health": "13700",
+        "native_5_0_maximum_mana": "17353",
+        "native_5_0_armor": "1956",
+        "native_8_0_maximum_health": "13313",
+        "native_8_0_maximum_mana": "16608",
+        "native_8_0_armor": "1940",
+        "native_8_1_maximum_health": "13663",
+        "native_8_1_maximum_mana": "14298",
+        "native_8_1_armor": "1940",
+        "native_8_2_maximum_health": "13473",
+        "native_8_2_maximum_mana": "13998",
+        "native_8_2_armor": "1940",
+        "native_bot_only_group_role_transition": "1",
+        "native_created_and_logged_in_bots": "5",
+        "native_trained_and_equipped_level80_bots": "5",
+        "native_keleseth_heroic_frost_tomb_observed": "1",
+        "native_keleseth_heroic_wall_milliseconds": "147183",
+        "native_keleseth_heroic_aftermath_milliseconds": "0",
+        "native_keleseth_heroic_native_aftermath_resolved": "1",
+        "native_keleseth_heroic_original_ai_clear": "1",
+        "native_skarvald_dalronn_heroic_preparation_milliseconds": "57332",
+        "native_skarvald_dalronn_heroic_frost_tomb_observed": "0",
+        "native_skarvald_dalronn_heroic_wall_milliseconds": "79821",
+        "native_skarvald_dalronn_heroic_aftermath_milliseconds": "13775",
+        "native_skarvald_dalronn_heroic_native_aftermath_resolved": "1",
+        "native_skarvald_dalronn_heroic_original_ai_clear": "1",
+        "native_ingvar_heroic_preparation_milliseconds": "25530",
+        "native_ingvar_heroic_frost_tomb_observed": "0",
+        "native_ingvar_heroic_wall_milliseconds": "116637",
+        "native_ingvar_heroic_aftermath_milliseconds": "22482",
+        "native_ingvar_heroic_native_aftermath_resolved": "1",
+        "native_ingvar_heroic_original_ai_clear": "1",
+        "native_random_healer_returns_to_solo_defaults": "1"
+      },
+      "native_combat_packets": [
+        {
+          "capture": "ingvar-packets.tsv",
+          "metadata": {
+            "format": "pve-native-packets-v1",
+            "recipient_guid": 91,
+            "packets": 937,
+            "payload_bytes": 29857,
+            "truncated": false,
+            "complete_write": true,
+            "limits": "One native recipient visibility stream; not all-map capture or performance acceptance"
+          },
+          "decoded": "ingvar-packets.json",
+          "sha256": {
+            "ingvar-packets.tsv": "090ff16d1dc58efbb29d4b365ec057f83c4d1128c7091d32194996ad5f5fd33f",
+            "ingvar-packets.tsv.json": "8f57e79e1a44f08ae8fdda49d1a6bdea45b279ebbd2f7c43cc798ad26462ee68",
+            "ingvar-packets.json": "f2d68932498eff028c6dea14288c40a5b6510a13c492b6994b4e0b202352c8c1"
+          }
+        },
+        {
+          "capture": "keleseth-packets.tsv",
+          "metadata": {
+            "format": "pve-native-packets-v1",
+            "recipient_guid": 91,
+            "packets": 1556,
+            "payload_bytes": 53056,
+            "truncated": false,
+            "complete_write": true,
+            "limits": "One native recipient visibility stream; not all-map capture or performance acceptance"
+          },
+          "decoded": "keleseth-packets.json",
+          "sha256": {
+            "keleseth-packets.tsv": "62e66f58a44cbb748651c413eeb494085ff69da53e1dcf51cabfedc139c60f21",
+            "keleseth-packets.tsv.json": "67cfeda071ff0fe0112f639c0731ff7ae626df01e3095ce5b0ed621aa8e9fded",
+            "keleseth-packets.json": "8f19ea3a9ec3006b765e58bec3c93c648bbfa0a03fb4c3fdb8e24a89204695eb"
+          }
+        },
+        {
+          "capture": "skarvald_dalronn-packets.tsv",
+          "metadata": {
+            "format": "pve-native-packets-v1",
+            "recipient_guid": 91,
+            "packets": 659,
+            "payload_bytes": 25762,
+            "truncated": false,
+            "complete_write": true,
+            "limits": "One native recipient visibility stream; not all-map capture or performance acceptance"
+          },
+          "decoded": "skarvald_dalronn-packets.json",
+          "sha256": {
+            "skarvald_dalronn-packets.tsv": "76412dbabf612d21af4ad1b2b1cbf5fb8aba0cd9c9a95d6449fbcbca986f4d1a",
+            "skarvald_dalronn-packets.tsv.json": "a2c062aadc6a75029f32127540072c9c5e218e1b247f585fbe18ad219cc1e2f0",
+            "skarvald_dalronn-packets.json": "a8d07b2f8dd626d051fb43a7b34ba4a535d4ea85a9337d309d384427bbbbf037"
+          }
+        }
+      ]
+    },
+    "prior_heroic_failure_before_group_aoe": {
       "receipt": "native-full-world-integration-20261227T004822200478/receipt.json",
       "status": "failed",
       "tests": {
@@ -3550,5 +3701,229 @@
     "observation": "Native59720 ShadowAxe from original23997 throw dummy hit healer5times at72746..76668ms, logged16185damage including878overkill. Native42724 Cleave earlier5events26108loggeddamage; 59709 DarkSmash2878,59708 StaggeringRoar2134,59734 DreadfulRoar941. Incoming logged effectivehealing29182 before firstsampleddeath. No59736 Woe-backlash damage was present in this recipient stream; do not blame that candidate for this death.",
     "source_gap": "AiFactory.cpp defaultcombat strategy adds avoid aoe only when HasGameClientMaster, despite Playerbots.AutoAvoidAoe=1. Bot-only cooperative groups therefore miss this configured default. PossibleTriggersValue and AvoidUnitWithDamageAura already recognize hostile unselectable periodic-damage-trigger units such as native59719->59720.",
     "limits": "Original uncleared trash can participate in these controlled placement scenes. Keleseth Fire death also took original Ironhelm/othertrash melee and spells plus boss59389 despite22318loggedhealing. These scenes are not isolated pure-boss capacity calibration or autonomous full routes. One recipient visibility stream; logged damage is not a reconstructed health delta. Original rooted Ingvar heartbeat diagnostics remain unresolved."
+  },
+  "native_bot_only_group_aoe_default": {
+    "status": "paired_544_and_native_normal_heroic_three_encounter_probes_pass",
+    "source": "src/Bot/Factory/AiFactory.cpp",
+    "correction": "Honor AutoAvoidAoe for either an actual game-client master or actual group membership. Bot-only cooperative groups receive the configured default; unmastered solo defaults and the explicit config switch remain.",
+    "regression": "Full native World checks no default on unmastered solo actors, all5 grouped native actors match AutoAvoidAoe, and disbanded healer returns to no-AoE solo defaults. Existing stable stay choice remains checked.",
+    "syntax": "source-native-syntax-20261227T010238990192/validation/native-syntax.json",
+    "foundation": "source-engine-foundation-20261227T010340472231/validation/receipt.json",
+    "binary_sha256": "13e435ab69cfa026c0327cc8be12d163618214f547fb1e411cf27537a6b91fea",
+    "next": "Native role affordance for ungrouped organizer candidates, then full native organization/readiness/routes.",
+    "normal": {
+      "receipt": "native-full-world-integration-20261227T010644329218/receipt.json",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "364.678s"
+      },
+      "binary_sha256": "13e435ab69cfa026c0327cc8be12d163618214f547fb1e411cf27537a6b91fea",
+      "properties": {
+        "native_startup_module_db_barrier_milliseconds": "10",
+        "native_1_2_maximum_health": "23751",
+        "native_1_2_maximum_mana": "0",
+        "native_1_2_armor": "22839",
+        "native_5_0_maximum_health": "13700",
+        "native_5_0_maximum_mana": "17353",
+        "native_5_0_armor": "1956",
+        "native_8_0_maximum_health": "13313",
+        "native_8_0_maximum_mana": "16608",
+        "native_8_0_armor": "1940",
+        "native_8_1_maximum_health": "13663",
+        "native_8_1_maximum_mana": "14298",
+        "native_8_1_armor": "1940",
+        "native_8_2_maximum_health": "13473",
+        "native_8_2_maximum_mana": "13998",
+        "native_8_2_armor": "1940",
+        "native_bot_only_group_role_transition": "1",
+        "native_created_and_logged_in_bots": "5",
+        "native_trained_and_equipped_level80_bots": "5",
+        "native_keleseth_normal_frost_tomb_observed": "1",
+        "native_keleseth_normal_wall_milliseconds": "32450",
+        "native_keleseth_normal_aftermath_milliseconds": "4280",
+        "native_keleseth_normal_native_aftermath_resolved": "1",
+        "native_keleseth_normal_original_ai_clear": "1",
+        "native_skarvald_dalronn_normal_preparation_milliseconds": "36299",
+        "native_skarvald_dalronn_normal_frost_tomb_observed": "0",
+        "native_skarvald_dalronn_normal_wall_milliseconds": "39511",
+        "native_skarvald_dalronn_normal_aftermath_milliseconds": "0",
+        "native_skarvald_dalronn_normal_native_aftermath_resolved": "1",
+        "native_skarvald_dalronn_normal_original_ai_clear": "1",
+        "native_ingvar_normal_preparation_milliseconds": "32088",
+        "native_ingvar_normal_frost_tomb_observed": "0",
+        "native_ingvar_normal_wall_milliseconds": "63840",
+        "native_ingvar_normal_aftermath_milliseconds": "0",
+        "native_ingvar_normal_native_aftermath_resolved": "1",
+        "native_ingvar_normal_original_ai_clear": "1",
+        "native_random_healer_returns_to_solo_defaults": "1"
+      },
+      "native_combat_packets": [
+        {
+          "capture": "ingvar-packets.tsv",
+          "metadata": {
+            "format": "pve-native-packets-v1",
+            "recipient_guid": 96,
+            "packets": 366,
+            "payload_bytes": 11612,
+            "truncated": false,
+            "complete_write": true,
+            "limits": "One native recipient visibility stream; not all-map capture or performance acceptance"
+          },
+          "decoded": "ingvar-packets.json",
+          "sha256": {
+            "ingvar-packets.tsv": "a47aae23d28b1de1b90ce563eeba0f7ce9ab1bc7aad794354c92af28479e2ebe",
+            "ingvar-packets.tsv.json": "9dc460ae49719d630673566509a7b3ed52929796e7c0336312d96b013010f143",
+            "ingvar-packets.json": "7d875a492fec7d628cd0e06431ceff61e76be49744dfca8e75cdd7577d628274"
+          }
+        },
+        {
+          "capture": "keleseth-packets.tsv",
+          "metadata": {
+            "format": "pve-native-packets-v1",
+            "recipient_guid": 96,
+            "packets": 381,
+            "payload_bytes": 12509,
+            "truncated": false,
+            "complete_write": true,
+            "limits": "One native recipient visibility stream; not all-map capture or performance acceptance"
+          },
+          "decoded": "keleseth-packets.json",
+          "sha256": {
+            "keleseth-packets.tsv": "0506a11e2398adb6e5a96de8ecb178520695bb493ea27df8ca03f34655da1827",
+            "keleseth-packets.tsv.json": "e8981457658050fd527e0478c814c551e223ed57d790b124ec2e8f3786c72625",
+            "keleseth-packets.json": "eaa9ec2afbf7068897441da1713128e40162a815dd401646bc1233b167efe951"
+          }
+        },
+        {
+          "capture": "skarvald_dalronn-packets.tsv",
+          "metadata": {
+            "format": "pve-native-packets-v1",
+            "recipient_guid": 96,
+            "packets": 375,
+            "payload_bytes": 12441,
+            "truncated": false,
+            "complete_write": true,
+            "limits": "One native recipient visibility stream; not all-map capture or performance acceptance"
+          },
+          "decoded": "skarvald_dalronn-packets.json",
+          "sha256": {
+            "skarvald_dalronn-packets.tsv": "a7ab6312a768d29ba92f0c8e3e3631c8e1cc6214ab825c8628203bc45fae5bed",
+            "skarvald_dalronn-packets.tsv.json": "c456ed029b8be02d5aacdee04de20f18de7429937cb89924d18582eb5447c19b",
+            "skarvald_dalronn-packets.json": "461531c6acf3f3a0453952e337a8ae1aaab36a13264fe4c262f8d07847130844"
+          }
+        }
+      ]
+    },
+    "heroic": {
+      "receipt": "native-full-world-integration-20261227T010644575575/receipt.json",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "622.378s"
+      },
+      "binary_sha256": "13e435ab69cfa026c0327cc8be12d163618214f547fb1e411cf27537a6b91fea",
+      "properties": {
+        "native_startup_module_db_barrier_milliseconds": "10",
+        "native_1_2_maximum_health": "23751",
+        "native_1_2_maximum_mana": "0",
+        "native_1_2_armor": "22839",
+        "native_5_0_maximum_health": "13700",
+        "native_5_0_maximum_mana": "17353",
+        "native_5_0_armor": "1956",
+        "native_8_0_maximum_health": "13313",
+        "native_8_0_maximum_mana": "16608",
+        "native_8_0_armor": "1940",
+        "native_8_1_maximum_health": "13663",
+        "native_8_1_maximum_mana": "14298",
+        "native_8_1_armor": "1940",
+        "native_8_2_maximum_health": "13473",
+        "native_8_2_maximum_mana": "13998",
+        "native_8_2_armor": "1940",
+        "native_bot_only_group_role_transition": "1",
+        "native_created_and_logged_in_bots": "5",
+        "native_trained_and_equipped_level80_bots": "5",
+        "native_keleseth_heroic_frost_tomb_observed": "1",
+        "native_keleseth_heroic_wall_milliseconds": "147183",
+        "native_keleseth_heroic_aftermath_milliseconds": "0",
+        "native_keleseth_heroic_native_aftermath_resolved": "1",
+        "native_keleseth_heroic_original_ai_clear": "1",
+        "native_skarvald_dalronn_heroic_preparation_milliseconds": "57332",
+        "native_skarvald_dalronn_heroic_frost_tomb_observed": "0",
+        "native_skarvald_dalronn_heroic_wall_milliseconds": "79821",
+        "native_skarvald_dalronn_heroic_aftermath_milliseconds": "13775",
+        "native_skarvald_dalronn_heroic_native_aftermath_resolved": "1",
+        "native_skarvald_dalronn_heroic_original_ai_clear": "1",
+        "native_ingvar_heroic_preparation_milliseconds": "25530",
+        "native_ingvar_heroic_frost_tomb_observed": "0",
+        "native_ingvar_heroic_wall_milliseconds": "116637",
+        "native_ingvar_heroic_aftermath_milliseconds": "22482",
+        "native_ingvar_heroic_native_aftermath_resolved": "1",
+        "native_ingvar_heroic_original_ai_clear": "1",
+        "native_random_healer_returns_to_solo_defaults": "1"
+      },
+      "native_combat_packets": [
+        {
+          "capture": "ingvar-packets.tsv",
+          "metadata": {
+            "format": "pve-native-packets-v1",
+            "recipient_guid": 91,
+            "packets": 937,
+            "payload_bytes": 29857,
+            "truncated": false,
+            "complete_write": true,
+            "limits": "One native recipient visibility stream; not all-map capture or performance acceptance"
+          },
+          "decoded": "ingvar-packets.json",
+          "sha256": {
+            "ingvar-packets.tsv": "090ff16d1dc58efbb29d4b365ec057f83c4d1128c7091d32194996ad5f5fd33f",
+            "ingvar-packets.tsv.json": "8f57e79e1a44f08ae8fdda49d1a6bdea45b279ebbd2f7c43cc798ad26462ee68",
+            "ingvar-packets.json": "f2d68932498eff028c6dea14288c40a5b6510a13c492b6994b4e0b202352c8c1"
+          }
+        },
+        {
+          "capture": "keleseth-packets.tsv",
+          "metadata": {
+            "format": "pve-native-packets-v1",
+            "recipient_guid": 91,
+            "packets": 1556,
+            "payload_bytes": 53056,
+            "truncated": false,
+            "complete_write": true,
+            "limits": "One native recipient visibility stream; not all-map capture or performance acceptance"
+          },
+          "decoded": "keleseth-packets.json",
+          "sha256": {
+            "keleseth-packets.tsv": "62e66f58a44cbb748651c413eeb494085ff69da53e1dcf51cabfedc139c60f21",
+            "keleseth-packets.tsv.json": "67cfeda071ff0fe0112f639c0731ff7ae626df01e3095ce5b0ed621aa8e9fded",
+            "keleseth-packets.json": "8f19ea3a9ec3006b765e58bec3c93c648bbfa0a03fb4c3fdb8e24a89204695eb"
+          }
+        },
+        {
+          "capture": "skarvald_dalronn-packets.tsv",
+          "metadata": {
+            "format": "pve-native-packets-v1",
+            "recipient_guid": 91,
+            "packets": 659,
+            "payload_bytes": 25762,
+            "truncated": false,
+            "complete_write": true,
+            "limits": "One native recipient visibility stream; not all-map capture or performance acceptance"
+          },
+          "decoded": "skarvald_dalronn-packets.json",
+          "sha256": {
+            "skarvald_dalronn-packets.tsv": "76412dbabf612d21af4ad1b2b1cbf5fb8aba0cd9c9a95d6449fbcbca986f4d1a",
+            "skarvald_dalronn-packets.tsv.json": "a2c062aadc6a75029f32127540072c9c5e218e1b247f585fbe18ad219cc1e2f0",
+            "skarvald_dalronn-packets.json": "a8d07b2f8dd626d051fb43a7b34ba4a535d4ea85a9337d309d384427bbbbf037"
+          }
+        }
+      ]
+    },
+    "observed": "Actual5headless native group gains configured avoid-aoe default and returns to solo defaults on disband. Both original UK normal/heroic three-encounter sequences pass with native resource recovery, actual boss states,5alive/same-instance/noTomb/OOC aftermath. Heroic pair/Ingvar battle deaths recovered through actual native Priest resurrection; no supplied rez/refill. Actual avoid-aoe actions execute on healer/tank/mages. Normal healer had no logged ShadowAxe event; heroic healer had one59720 event2861damage and survived, versus five events16185damage/death in prior failed heroic stream. These are distinct native runs with different random outcomes, not an identical-input statistical causal experiment.",
+    "remaining": "Controlled placements/one pull per encounter remain supplied and original trash can participate. No autonomous travel/route/fullclear, calibrated class capacity or load/performance acceptance. Cleave/front positioning, generic tank target policy, utility coordination, native wipe/corpse-run and post-ghost ownership remain incomplete. Original rooted Ingvar heartbeat diagnostics remain unresolved. All25contentprofiles remain Declared/autonomy off."
   }
 }

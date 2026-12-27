@@ -2,6 +2,30 @@
   "schema_version": 1,
   "entries": [
     {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "48aee7c823b98e0f4d72df5ced91b1d29aa88a6b",
+      "paths": [
+        "src/Bot/Factory/AiFactory.cpp",
+        "src/Ai/Base/Strategy/CombatStrategy.cpp",
+        "src/Ai/Base/Actions/MovementActions.cpp",
+        "src/Ai/Base/Value/PossibleTargetsValue.cpp"
+      ],
+      "symbols": [
+        "AiFactory::AddDefaultCombatStrategies",
+        "AvoidAoeStrategy",
+        "AvoidAoeAction::AvoidUnitWithDamageAura",
+        "PossibleTriggersValue"
+      ],
+      "kind": "Own-source configured AoE avoidance for bot-only cooperative groups",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Bot/Factory/AiFactory.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Use the existing configured avoidance strategy for actual group members even without a game-client master. Preserve unmastered solo defaults and the config switch. Independent default eligibility correction; existing hazard sensing and movement implementations reused, no donor module added.",
+      "validation_limits": "Controlled placements/one pull per encounter remain supplied and original trash can participate. No autonomous travel/route/fullclear, calibrated class capacity or load/performance acceptance. Cleave/front positioning, generic tank target policy, utility coordination, native wipe/corpse-run and post-ghost ownership remain incomplete. Original rooted Ingvar heartbeat diagnostics remain unresolved. All25contentprofiles remain Declared/autonomy off."
+    },
+    {
       "repository": "azerothcore/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [

@@ -441,6 +441,8 @@ protected:
         }
         if (player->getClass() == CLASS_MAGE)
             EXPECT_TRUE(ai->ContainsStrategy(STRATEGY_TYPE_DPS, BOT_STATE_COMBAT));
+        if (!player->GetGroup() && !ai->HasGameClientMaster())
+            EXPECT_FALSE(ai->HasStrategy("avoid aoe", BOT_STATE_COMBAT));
         PlayerbotPve::PveReadinessTicket ticket{
             PlayerbotPve::CapturePveActor(player, ai), {574, 1, {}, {}}, 1, 1, PlayerbotPve::MonotonicNow()};
         auto facts = PlayerbotPve::CapturePveReadiness(*player, ai, ticket);
@@ -924,7 +926,8 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
                 if (!player || player->GetGroup() != nativeGroup || !ai ||
                     ai->ContainsStrategy(STRATEGY_TYPE_TANK, BOT_STATE_COMBAT) != (index == 0) ||
                     ai->ContainsStrategy(STRATEGY_TYPE_HEAL, BOT_STATE_COMBAT) != (index == 1) ||
-                    (index >= 2 && !ai->ContainsStrategy(STRATEGY_TYPE_DPS, BOT_STATE_COMBAT)))
+                    (index >= 2 && !ai->ContainsStrategy(STRATEGY_TYPE_DPS, BOT_STATE_COMBAT)) ||
+                    ai->HasStrategy("avoid aoe", BOT_STATE_COMBAT) != sPlayerbotAIConfig.AutoAvoidAoe)
                     return false;
             }
             return true;
@@ -959,7 +962,8 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
         [&]
         {
             return healerAi->HasStrategy("holy dps", BOT_STATE_COMBAT) &&
-                   !healerAi->ContainsStrategy(STRATEGY_TYPE_HEAL, BOT_STATE_COMBAT);
+                   !healerAi->ContainsStrategy(STRATEGY_TYPE_HEAL, BOT_STATE_COMBAT) &&
+                   !healerAi->HasStrategy("avoid aoe", BOT_STATE_COMBAT);
         },
         std::chrono::seconds(15)));
     RecordProperty("native_random_healer_returns_to_solo_defaults", 1);

@@ -290,7 +290,7 @@ void AiFactory::AddDefaultCombatStrategies(Player* player, PlayerbotAI* const fa
     if (!player->InBattleground())
         engine->addStrategiesNoInit("racials", "chat", "default", "cast time", "potions", "duel", "boost", nullptr);
 
-    if (sPlayerbotAIConfig.AutoAvoidAoe && facade->HasGameClientMaster())
+    if (sPlayerbotAIConfig.AutoAvoidAoe && (facade->HasGameClientMaster() || player->GetGroup()))
         engine->addStrategy("avoid aoe", false);
 
     engine->addStrategy("formation", false);
