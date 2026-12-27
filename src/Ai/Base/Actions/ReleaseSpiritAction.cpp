@@ -16,7 +16,9 @@
 #include "ObjectGuid.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
+#include "PveCorpseReturn.h"
 #include "PveDeathOrigin.h"
+#include "PveRunActionGuard.h"
 #include "ServerFacade.h"
 
 // ReleaseSpiritAction implementation
@@ -114,6 +116,8 @@ bool AutoReleaseSpiritAction::Execute(Event /*event*/)
 
 bool AutoReleaseSpiritAction::isUseful()
 {
+    if (PlayerbotPve::HasPveAutomaticRunHold(*botAI) && !PlayerbotPve::CanPveOwnedCorpseRelease(*botAI))
+        return false;
     if (!bot->isDead() || bot->InArena() || bot->HasPreventResurectionAura())
         return false;
 

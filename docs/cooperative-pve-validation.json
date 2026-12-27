@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T16:11:21.123331+00:00",
+  "at": "2026-12-27T16:35:22.291581+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_cross_map_party_recovery_facts",
+  "latest_verified_checkpoint": "native_owned_corpse_release_eligibility",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -7032,7 +7032,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native_rdf": {
       "receipt": "source-native-encounter-debug-20261227T160913887309/validation/receipt.json",
@@ -7048,7 +7048,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_native_sanitizers": {
       "receipt": "source-native-recovery-facts-sanitized-20261227T161000433951/validation/receipt.json",
@@ -7064,7 +7064,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveRunController.cpp",
         "src/Mgr/Pve/PveRunMapStore.cpp",
@@ -7075,11 +7075,144 @@
       "full_core_sanitized": false,
       "core_archives_instrumented": false
     },
-    "current_exact_source_proofs": 3,
     "limits": [
       "No automatic release/wipe decision is implemented by these factual observations. Current native encounter/event and actor execution prerequisites remain required.",
       "Mixed-map recovery frame shape is covered by pure regressions. Native RDF coverage has five actual inside-instance actors; this checkpoint does not claim a new full-World owned death/release/return cycle.",
       "Three selected units plus cleanup have ASan/UBSan/LSan, no original core archives. Full wipe/rejoin, pending-transit/AI replacement/restart/mixed humans, production proposals, complete capacities/support/utilities,16dungeon/9raid mechanics/routes and gameplay/performance remain incomplete. All25 profiles Declared/autonomy off; one unfinished feature; no PR/base merge/release/liveSQL/deployment."
+    ],
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_owned_corpse_release_eligibility": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Typed automatic release for an owned UK normal/heroic corpse requires current native death/original instance, exact fresh owned run/lease/control and all five cohort claims, fresh five-actor recovery facts, no member combat/native block/taxi/charm/vehicle or phase separation, current native access/admin state, no offer/prevent-resurrection/stay/guard and an idle actual native InstanceScript.",
+      "The action guard permits only AutoReleaseSpiritAction for this release observation. Its native isUseful rechecks the owner while automatically held. Existing native party-resurrection wait, corpse/ghost/prevent checks, timer and original repop handler remain unchanged; self-resurrection/spirit healer do not inherit this permission.",
+      "Two normal/heroic native five-headless-actor tests supply an explicit owner and sample all actors through the actual native readiness producer. Original boss AI engagement under a supplied opposing NPC faction establishes IN_PROGRESS independently of party combat. Native fall death, actual AI evade/home completion, current ally combat, original72351 and recovery removal exercise the gates without forced boss/Unit states.",
+      "The new tests verify eligibility and typed action policy, not actual release execution, native120s wait elapse or corpse worldport completion. Existing native party-wait, resurrection/cost/admission and actual owned ground-step cases remain in the22-case native suite."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T163030624802/validation/receipt.json",
+      "receipt_sha256": "abdcfd192ae7d34f2882e4886ef78cb88d32d560941428f3c2d43ec8d9e7fe28",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T163030624802/source-manifest.json",
+      "binary_sha256": "62350defff509d342504d79bbcf3cb82c6d8077e7a31371820d085f4f9626914",
+      "tests": {
+        "tests": 567,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.794s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native_recovery_admission": {
+      "receipt": "source-native-encounter-debug-20261227T163209386465/validation/receipt.json",
+      "receipt_sha256": "4c332940a3a933347703347183b5b11609bf53405c2bc33112b0d1c621c91963",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T163209386465/source-manifest.json",
+      "binary_sha256": "62350defff509d342504d79bbcf3cb82c6d8077e7a31371820d085f4f9626914",
+      "tests": {
+        "tests": 22,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.521s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_native_sanitizers": {
+      "receipt": "source-native-owned-corpse-release-sanitized-20261227T163301127351/validation/receipt.json",
+      "receipt_sha256": "07371ba58dcd8635faa975da060afbf25daf1c7c6b7e4c3333a9438ac0874f18",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-owned-corpse-release-sanitized-20261227T163301127351/source-manifest.json",
+      "binary_sha256": "d3a97e465e3e0267bf0aeb4d934837faa2ad37e053b656a97e570a3487af5ac8",
+      "tests": {
+        "tests": 22,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.726s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveCorpseReturn.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Ai/Base/Actions/ReleaseSpiritAction.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "sanitizers": "ASan/UBSan/LSan",
+      "full_core_sanitized": false,
+      "core_archives_instrumented": false
+    },
+    "current_exact_source_proofs": 3,
+    "retained_fixture_failures": [
+      {
+        "receipt": "source-native-encounter-debug-20261227T161538674587/validation/receipt.json",
+        "receipt_sha256": "a44483114734122ff40dc74d3ae6a1a4ae7e23e703cb08409a49b4d1f7d752ac",
+        "tests": {
+          "tests": 21,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.857s"
+        },
+        "binary_sha256": "9c5690cc5e6b5a77f68cc7f8a259744564d0bc4ea3a74366d670f12925c4fc01",
+        "cause": "Fixture incorrectly assumed its earlier encounter still remained active after party death; native instance was already idle.",
+        "classification": "retained_fixture_precondition_failure_no_product_guard_weakening"
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261227T161911262619/validation/receipt.json",
+        "receipt_sha256": "1c986ca2110cb20041fa67fc1c1f1a56c1aae400abfd9e047b448ec1597790d6",
+        "tests": {
+          "tests": 21,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.484s"
+        },
+        "binary_sha256": "a2a72477b4a5d7bac5299f5870ebc3a9da5b0f9c89095bb449e4692f137a9f64",
+        "cause": "The fixture tried NPC engagement after native combat/evade transitions and could not establish native combat.",
+        "classification": "retained_fixture_precondition_failure_no_product_guard_weakening"
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261227T162213306836/validation/receipt.json",
+        "receipt_sha256": "4a0adf5f41564f9aaf98ff94bad213f59ff9c1cd0415f1a3fe1f0a20d53388bc",
+        "tests": {
+          "tests": 21,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.477s"
+        },
+        "binary_sha256": "256a1d52e016bbdd3de373e024508f49ce96266c8acd894ef6f51ea43067c50c",
+        "cause": "Moving the engagement before death was insufficient while the helper still followed the unrelated tomb combat/evade scene.",
+        "classification": "retained_fixture_precondition_failure_no_product_guard_weakening"
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261227T162533702615/validation/receipt.json",
+        "receipt_sha256": "6c4e714d1e2d52ce4d14cb4bd1fac43aec8d57932c4e3267eb318121be6166f4",
+        "tests": {
+          "tests": 21,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.475s"
+        },
+        "binary_sha256": "52a16f4e0193b3d977cd6e259c87630497c784670e4d1c971d35b215de35194a",
+        "cause": "After isolating the scenario, event veto/idle eligibility passed; later ally combat was attempted against a still-evading temporarily friendly NPC.",
+        "classification": "retained_fixture_precondition_failure_no_product_guard_weakening"
+      }
+    ],
+    "limits": [
+      "No new full-World owned death/release/return with a continuously running real controller is claimed. Native release eligibility uses declared fixture ownership; production controller publication has separate RDF evidence.",
+      "Complete wipe/rejoin, pending-transit reconciliation/AI replacement, restart and mixed humans remain unfinished. Self-resurrection policy and stale/cross-map resurrection-offer provenance still need work.",
+      "Six selected units plus cleanup have ASan/UBSan/LSan, no original core archives. Production proposals, complete capacities/support/utilities,16dungeon/9raid mechanics/routes and gameplay/performance remain incomplete. All25 profiles Declared/autonomy off; one unfinished feature; no PR/base merge/release/liveSQL/deployment."
     ]
   }
 }

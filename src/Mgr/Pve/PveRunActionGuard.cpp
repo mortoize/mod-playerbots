@@ -19,6 +19,7 @@
 #include "PveActorClaims.h"
 #include "PveCorpseReturn.h"
 #include "PveEntranceMusterAction.h"
+#include "ReleaseSpiritAction.h"
 #include "ReviveFromCorpseAction.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
@@ -139,8 +140,10 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
     {
         if (dynamic_cast<AcceptResurrectAction*>(&action) && FindNativePartyResurrectCaster(*player))
             return true;
-        // Only the typed corpse executor may use this original-instance recovery observation.
-        // Release/self-resurrection/spirit-healer and unrelated movement remain held.
+        if (dynamic_cast<AutoReleaseSpiritAction*>(&action))
+            return CanPveOwnedCorpseRelease(ai);
+        // Only typed original-instance recovery may act. Self-resurrection/spirit-healer and
+        // unrelated movement remain held; native release retains its own wait/handler checks.
         return dynamic_cast<FindCorpseAction*>(&action) && IsPveOwnedCorpseReturnCandidate(ai);
     }
     if (dynamic_cast<PveEntranceMusterAction*>(&action))

@@ -20,6 +20,9 @@ struct PveGroundMovementSource;
 bool IsPveSelfCorpseReturnCandidate(PlayerbotAI& ai);
 bool IsPveSelfCorpseReturnContextCurrent(PlayerbotAI& ai, PveGroundMovementSource const& source);
 // Exact currently owned original-instance recovery, distinct from unclaimed self recovery.
+// Original-instance auto-release eligibility only. The native action still owns party-resurrection
+// waiting, prevent-resurrection, corpse state and the original repop handler.
+bool CanPveOwnedCorpseRelease(PlayerbotAI& ai);
 bool IsPveOwnedCorpseReturnCandidate(PlayerbotAI& ai);
 bool IsPveOwnedCorpseReturnContextCurrent(PlayerbotAI& ai, PveGroundMovementSource const& source);
 bool ExecutePveCorpseReturn(PlayerbotAI& ai, std::shared_ptr<PveCorpseReturnState>& state);

@@ -12,6 +12,27 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Typed automatic release eligibility now requires the current owned UK normal/heroic corpse and
+original instance, fresh run/lease/control and all five claims, current native five-actor recovery facts
+without combat/block/phase/taxi/charm/vehicle conflicts, current access/admin state, no offer/prevent/
+stay/guard and an idle actual native instance event. AutoReleaseSpiritAction rechecks this before its
+unchanged native party-resurrection waiting and repop handler. Self-resurrection/spirit healer stay held.
+
+Foundation567 and native22 pass, including normal/heroic five-headless-actor release eligibility under
+a declared owner. The native readiness producer samples real actors; original NPC/boss AI engagement
+uses a supplied opposing-faction input, and native evade/home movement returns the event to idle.
+Actual member combat, original72351 and recovery removal revoke eligibility. Four fixture-precondition
+failures are retained; guards/assertions/timers were not weakened. These cases prove policy eligibility,
+not execution of release, native120s wait or worldport. Selected6-unit ASan/UBSan/LSan22 pass; no original
+core archives. Three exact manifests match; exact scope is `native_owned_corpse_release_eligibility`.
+
+Next is full owned native death/release/return under continuous controller ownership, then complete
+wipe/rejoin, pending-transit/AI replacement/restart/mixed humans and resurrection-offer provenance.
+Production proposals, full capacities/support/utilities/routes/mechanics and gameplay/performance remain
+incomplete. All25 profiles Declared/off; one unfinished feature; no PR/base merge/release/liveSQL/deployment.
+
+### Preceding cross-map recovery-facts checkpoint
+
 The controller now separately publishes all five current native recovery observations under the
 exact owned run/instance/lease. Alive/ghost/combat facts retain session/AI/control/spatial/query/group
 sources and1500ms freshness. The frame accepts original-instance actors or a supported UK exterior

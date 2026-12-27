@@ -3245,6 +3245,26 @@
         "tests/PveNativeLfgDatabaseTest.cpp"
       ],
       "behavior": "Reuse the original map-owned native readiness producer to publish current five-actor recovery facts under exact run/instance/lease/control fences. No additional module/addon, cross-map native-object access or action permission."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "065116c3ca9ce2ba3de62fbd53b5d871ca950ebd",
+      "paths": [
+        "src/Mgr/Pve/PveCorpseReturn.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Ai/Base/Actions/ReleaseSpiritAction.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp"
+      ],
+      "kind": "Own native owned-corpse release gate retains current event and cohort prerequisites",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveCorpseReturn.h",
+        "src/Mgr/Pve/PveCorpseReturn.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Ai/Base/Actions/ReleaseSpiritAction.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Reuse exact run/instance/lease/control/native recovery facts and the original native party-wait/repop action. Native InstanceScript event state and CreatureAI evade/home APIs remain authoritative; test fixture lifecycle corrections never remove production guards."
     }
   ],
   "external_modules_added": [],

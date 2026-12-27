@@ -10,10 +10,14 @@
 
 #include "Group.h"
 #include "GroupRosterStore.h"
+#include "InstanceScript.h"
+#include "Map.h"
 #include "MoveSpline.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
+#include "PlayerbotAccess.h"
+#include "PlayerbotAdminMgr.h"
 #include "PveActorClaims.h"
 #include "PveContent.h"
 #include "PveCorpseEntrance.h"
@@ -85,6 +89,40 @@ bool IsPveSelfCorpseReturnContextCurrent(PlayerbotAI& ai, PveGroundMovementSourc
            source.ContextAuthority.front() && source.ContextAuthority.front()->load(std::memory_order_acquire) &&
            GroupRosterStore::Instance().IsCurrent(source.GroupGuid, source.SelfRecoveryRosterRevision, MonotonicNow(),
                                                   source.ContextAuthority.front());
+}
+
+bool CanPveOwnedCorpseRelease(PlayerbotAI& ai)
+{
+    auto* player = ai.GetBot();
+    auto* session = player ? player->GetSession() : nullptr;
+    if (!sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled || !IsPveContentCoreCurrent() ||
+        !player || !session || session->GetSessionOrigin() != SessionOrigin::Headless || session->IsLoggingOut() ||
+        !player->IsInWorld() || player->IsBeingTeleported() || player->IsDuringRemoveFromWorld() || !player->isDead() ||
+        player->HasPlayerFlag(PLAYER_FLAGS_GHOST) || player->InBattleground() || player->IsInCombat() ||
+        player->isResurrectRequested() || player->HasPreventResurectionAura() || player->GetMapId() != 574 ||
+        player->GetTransport() || player->GetVehicle() || player->GetCharmerGUID() ||
+        PlayerbotAdmin::IsBlocked(player->GetGUID()) || PlayerbotAdmin::IsHeld(player->GetGUID()) ||
+        PlayerbotAdmin::IsSaving(player->GetGUID()) || !PlayerbotAccess::CanUse(player) ||
+        ai.HasStrategy("stay", BOT_STATE_NON_COMBAT) || ai.HasStrategy("guard", BOT_STATE_NON_COMBAT))
+        return false;
+    SupportExecutionPolicy::Refresh(ai);
+    auto origin = ReadPveDeathOrigin(ai);
+    auto owner = origin ? OwnedRecovery(ai, *origin) : std::nullopt;
+    auto* map = player->GetMap()->ToInstanceMap();
+    auto* instance = map ? map->GetInstanceScript() : nullptr;
+    if (!owner || !origin || player->GetInstanceId() != origin->Instance || !instance ||
+        instance->IsEncounterInProgress())
+        return false;
+    auto recovery = PveRunOwnershipStore::Instance().ReadRecovery(owner->Group, origin->Actor, MonotonicNow());
+    if (!recovery || recovery->Owner.Control != owner->Control || recovery->Owner.RunAuthority != owner->RunAuthority ||
+        recovery->Owner.Policy != owner->Policy || recovery->Owner.GroupAuthority != owner->GroupAuthority)
+        return false;
+    return std::all_of(recovery->Members.begin(), recovery->Members.end(),
+                       [&](auto const& member)
+                       {
+                           return !member.InCombat && !member.NativeBlocked && !member.OnTaxi && !member.CharmerGuid &&
+                                  !member.VehicleGuid && (member.PhaseMask & origin->Phase);
+                       });
 }
 
 bool IsPveOwnedCorpseReturnCandidate(PlayerbotAI& ai)

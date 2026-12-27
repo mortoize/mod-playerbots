@@ -1221,7 +1221,8 @@ protected:
         ResurrectOffer,
         SpiritHealer,
         GhostGround,
-        OwnedGhostGround
+        OwnedGhostGround,
+        OwnedRelease
     };
 
     void CheckNativePartyResurrectOffer(Player* fallen, Player* caster, Creature* enemy, PlayerbotAI* ai)
@@ -1436,6 +1437,143 @@ protected:
         EXPECT_EQ(fallen->GetMoney(), money);
         EXPECT_FALSE(action.isUseful());
         EXPECT_FALSE(action.Execute(Event()));
+    }
+
+    void CheckNativeOwnedCorpseRelease(Player* fallen, Creature* enemy, Creature* boss, PlayerbotAI* ai)
+    {
+        ASSERT_EQ(_supportPlayers.size(), 5u);
+        // Establish native NPC combat before the party death, so native wipe/evade does not
+        // retire the encounter first. Its opposing faction is an explicit fixture input.
+        auto const originalFaction = enemy->GetFaction();
+        struct RestoreFaction
+        {
+            Creature* Actor;
+            std::uint32_t Faction;
+            ~RestoreFaction() { Actor->SetFaction(Faction); }
+        } restoreFaction{enemy, originalFaction};
+        enemy->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        boss->EngageWithTarget(enemy);
+        ASSERT_TRUE(boss->IsInCombat());
+        ASSERT_TRUE(enemy->IsInCombat());
+        ASSERT_TRUE(_instance->IsEncounterInProgress());
+        RecordProperty("native_owned_release_event_input", "Native NPC engagement with supplied opposing faction");
+        fallen->EnvironmentalDamage(DAMAGE_FALL, fallen->GetHealth());
+        ASSERT_FALSE(fallen->IsAlive());
+        fallen->KillPlayer();
+        ai->ChangeEngine(BOT_STATE_DEAD);
+        ASSERT_TRUE(ReadPveDeathOrigin(*ai));
+        AutoReleaseSpiritAction release(ai);
+        PveControlFence control{42, GeneratePveId(), GeneratePveId(), 1, 1};
+        std::vector<std::uint64_t> actors;
+        for (auto* member : _supportPlayers)
+            actors.push_back(member->GetGUID().GetRawValue());
+        ASSERT_TRUE(SharedPveActorClaims()->Acquire(control, actors));
+        struct CleanupRecovery
+        {
+            PveControlFence Owner;
+            ~CleanupRecovery()
+            {
+                PveRunOwnershipStore::Instance().Remove(Owner);
+                SharedPveActorClaims()->Release(Owner);
+            }
+        } cleanup{control};
+        EXPECT_FALSE(CanPveOwnedCorpseRelease(*ai));
+        EXPECT_FALSE(AllowPveRunWaitingAction(*ai, release));
+        EXPECT_FALSE(release.isUseful());
+        ASSERT_TRUE(PublishWorldGroupRoster(fallen->GetGroup(), MonotonicNow()));
+        auto roster =
+            GroupRosterStore::Instance().Snapshot(fallen->GetGroup()->GetGUID().GetRawValue(), MonotonicNow());
+        ASSERT_TRUE(roster);
+        PveOwnedRunFrame owner;
+        owner.Control = control;
+        owner.DatabaseRevision = 45;  // Supplied owner; production controller publication has separate RDF coverage.
+        owner.Group = fallen->GetGroup()->GetGUID().GetRawValue();
+        owner.ProfileId = 574;
+        owner.ProfileVersion = 1;
+        owner.Instance = _map->GetInstanceId();
+        owner.Difficulty = static_cast<std::uint8_t>(_map->GetDifficulty());
+        owner.PublishedAt = MonotonicNow();
+        owner.LeaseDeadline = owner.PublishedAt + 35000;
+        owner.RunAuthority = std::make_shared<std::atomic<bool>>(true);
+        owner.Policy = std::make_shared<std::atomic<bool>>(true);
+        owner.GroupAuthority = roster->Authority;
+        for (std::size_t index = 0; index < _supportPlayers.size(); ++index)
+        {
+            auto* member = _supportPlayers[index];
+            auto* memberAi = sPlayerbotsMgr.GetLifecycleAI(member);
+            ASSERT_TRUE(memberAi);
+            SupportExecutionPolicy::Refresh(*memberAi);
+            owner.Members.push_back({CapturePveActor(member, memberAi),
+                                     index == 0   ? Role::Tank
+                                     : index == 1 ? Role::Healer
+                                                  : Role::Damage,
+                                     memberAi->GetSupportState().ControlEpoch(),
+                                     memberAi->GetSupportState().CaptureControlAuthority()});
+        }
+        auto& store = PveRunOwnershipStore::Instance();
+        ASSERT_TRUE(store.Publish(owner, owner.PublishedAt));
+        EXPECT_FALSE(CanPveOwnedCorpseRelease(*ai));  // Ownership is not fresh native cohort recovery evidence.
+        auto publish = [&]
+        {
+            owner.PublishedAt = MonotonicNow();
+            ASSERT_TRUE(store.Publish(owner, owner.PublishedAt));
+            PveRunRecoveryFrame recovery;
+            recovery.Owner = owner;
+            for (auto* member : _supportPlayers)
+            {
+                auto* memberAi = sPlayerbotsMgr.GetLifecycleAI(member);
+                auto actor = CapturePveActor(member, memberAi);
+                auto generation = PveReadinessStore::Instance().Request(actor, {574, 1, {}, {}}, MonotonicNow());
+                PublishRequestedPveReadiness(member);  // Actual native map-side producer, including vital invalidation.
+                auto current = PveReadinessStore::Instance().Read(actor, generation, MonotonicNow());
+                // A vital change advances generation. Re-read under the same current query after native sampling.
+                if (!current)
+                {
+                    generation = PveReadinessStore::Instance().Request(actor, {574, 1, {}, {}}, MonotonicNow());
+                    current = PveReadinessStore::Instance().Read(actor, generation, MonotonicNow());
+                }
+                ASSERT_TRUE(current);
+                recovery.Members.push_back(*current);
+            }
+            ASSERT_TRUE(store.PublishRecovery(std::move(recovery), MonotonicNow()));
+        };
+        ASSERT_NO_FATAL_FAILURE(publish());
+        EXPECT_FALSE(CanPveOwnedCorpseRelease(*ai));  // The actual boss/event remains in progress.
+        for (auto* member : _supportPlayers)
+            member->GetCombatManager().EndAllCombat();
+        ASSERT_NO_FATAL_FAILURE(publish());
+        ASSERT_TRUE(_instance->IsEncounterInProgress());
+        EXPECT_FALSE(CanPveOwnedCorpseRelease(*ai));  // Quiet players alone cannot erase a native encounter.
+        boss->AI()->EnterEvadeMode();
+        enemy->AI()->EnterEvadeMode();
+        for (auto* member : _supportPlayers)
+            member->GetCombatManager().EndAllCombat();
+        ASSERT_FALSE(_instance->IsEncounterInProgress());
+        ASSERT_NO_FATAL_FAILURE(publish());
+        ASSERT_TRUE(CanPveOwnedCorpseRelease(*ai));
+        EXPECT_TRUE(AllowPveRunWaitingAction(*ai, release));
+        SpiritHealerAction healer(ai);
+        SelfResurrectAction selfRes(ai);
+        EXPECT_FALSE(AllowPveRunWaitingAction(*ai, healer));
+        EXPECT_FALSE(AllowPveRunWaitingAction(*ai, selfRes));
+        enemy->SetFaction(originalFaction);
+        for (std::size_t tick = 0; tick < 200 && enemy->IsInEvadeMode(); ++tick)
+            enemy->Update(25);  // Actual native home movement retires evade; no Unit-state override.
+        ASSERT_FALSE(enemy->IsInEvadeMode());
+        ASSERT_TRUE(_supportPlayers[2]->GetCombatManager().SetInCombatWith(enemy));
+        ASSERT_NO_FATAL_FAILURE(publish());
+        EXPECT_FALSE(CanPveOwnedCorpseRelease(*ai));
+        _supportPlayers[2]->GetCombatManager().EndAllCombat();
+        ASSERT_NO_FATAL_FAILURE(publish());
+        ASSERT_TRUE(CanPveOwnedCorpseRelease(*ai));
+        ASSERT_TRUE(fallen->AddAura(72351, fallen));
+        EXPECT_FALSE(CanPveOwnedCorpseRelease(*ai));
+        EXPECT_FALSE(release.isUseful());
+        fallen->RemoveAurasDueToSpell(72351);
+        ASSERT_TRUE(store.RemoveRecovery(control));
+        EXPECT_FALSE(CanPveOwnedCorpseRelease(*ai));
+        EXPECT_FALSE(release.isUseful());
+        // Eligibility only: no supplied repop/ghost/teleport or shortened native party wait.
     }
 
     void CheckNativeExteriorGhostGround(Player* fallen, Creature* enemy, PlayerbotAI* ai, bool owned = false)
@@ -2050,7 +2188,7 @@ protected:
             ObjectAccessor::AddObject<Player>(prisoner);
             _supportPlayers.push_back(prisoner);
         }
-        if (recovery == PartyRecoveryProbe::OwnedGhostGround)
+        if (recovery == PartyRecoveryProbe::OwnedGhostGround || recovery == PartyRecoveryProbe::OwnedRelease)
         {
             ASSERT_TRUE(prisoner);
             prisoner->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
@@ -2079,7 +2217,7 @@ protected:
         _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
         for (auto* player : _supportPlayers)
             player->SetGroup(_supportGroup.get(), 0);
-        if (recovery == PartyRecoveryProbe::OwnedGhostGround)
+        if (recovery == PartyRecoveryProbe::OwnedGhostGround || recovery == PartyRecoveryProbe::OwnedRelease)
             for (auto* member : _supportPlayers)
                 if (member != _player)
                 {
@@ -2097,6 +2235,12 @@ protected:
         auto* current = ai->GetAiObjectContext()->GetValue<Unit*>("current target");
         ASSERT_TRUE(current);
         current->Set(ingvar);
+        if (recovery == PartyRecoveryProbe::OwnedRelease)
+        {
+            // Isolate release policy before the tomb-rescue scenario's intentional combat/evade transitions.
+            ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedCorpseRelease(_player, ingvar, keleseth, ai));
+            return;
+        }
         if (rescueTomb)
         {
             ASSERT_TRUE(prisoner);
@@ -4438,6 +4582,18 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeExteriorGhostGroundStepUsesCurrentD
 {
     ASSERT_NO_FATAL_FAILURE(
         CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, true, PartyRecoveryProbe::GhostGround));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedCorpseReleaseRequiresFreshQuietCohortAndAnIdleOriginalInstance)
+{
+    ASSERT_NO_FATAL_FAILURE(
+        CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, true, PartyRecoveryProbe::OwnedRelease));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicOwnedCorpseReleaseRequiresFreshQuietCohortAndAnIdleOriginalInstance)
+{
+    ASSERT_NO_FATAL_FAILURE(
+        CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true, PartyRecoveryProbe::OwnedRelease));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedExteriorGhostRequiresItsCurrentRunAndUsesTheCorpseIssuer)
