@@ -181,6 +181,12 @@ struct Objects
 };
 }  // namespace
 
+bool IsPveCurrentUkEntryQuestGiver(Player& observer, Creature& creature)
+{
+    Objects objects{observer, {observer.GetPositionX(), observer.GetPositionY(), observer.GetPositionZ()}};
+    return objects.IsCurrentUkEntryQuestGiver(creature);
+}
+
 Readiness ObservePveMusterClearance(Player& observer, std::array<float, 3> const& center)
 {
     auto* map = observer.FindMap();

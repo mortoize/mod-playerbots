@@ -12,12 +12,15 @@
 #include "PveReadiness.h"
 
 class Player;
+class Creature;
 
 namespace PlayerbotPve
 {
 // Native local object clearance only. Missing native object-grid data or exhausted scan is Unknown.
 // A clear observation is not a dungeon route, movement authorization or global readiness.
 Readiness ObservePveMusterClearance(Player& observer, std::array<float, 3> const& center);
+// Exact pinned entry-NPC metadata observation only; callers still preserve native aggro clearance.
+bool IsPveCurrentUkEntryQuestGiver(Player& observer, Creature& creature);
 }  // namespace PlayerbotPve
 
 #endif

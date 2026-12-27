@@ -28,6 +28,21 @@ public:
     explicit PveEntranceMusterTrigger(PlayerbotAI* ai) : Trigger(ai, "pve entry muster", 0) {}
     bool IsActive() override { return HasPveEntranceMusterTask(*botAI); }
 };
+class PveRouteApproachAction final : public Action
+{
+public:
+    explicit PveRouteApproachAction(PlayerbotAI* ai) : Action(ai, "pve route approach") {}
+    bool isUseful() override { return HasPveRouteApproachTask(*botAI); }
+    bool isPossible() override { return HasPveRouteApproachTask(*botAI); }
+    bool Execute(Event) override { return ExecutePveRouteApproach(*botAI); }
+};
+
+class PveRouteApproachTrigger final : public Trigger
+{
+public:
+    explicit PveRouteApproachTrigger(PlayerbotAI* ai) : Trigger(ai, "pve route approach", 0) {}
+    bool IsActive() override { return HasPveRouteApproachTask(*botAI); }
+};
 }  // namespace PlayerbotPve
 
 #endif

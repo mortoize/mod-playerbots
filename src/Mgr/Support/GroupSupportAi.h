@@ -56,12 +56,14 @@ public:
         creators["assigned support cast"] = &Assigned;
         creators["pve"] = &Command;
         creators["pve entry muster"] = &Muster;
+        creators["pve route approach"] = &Approach;
     }
 
 private:
     static Action* Assigned(PlayerbotAI* ai) { return new AssignedSupportCastAction(ai); }
     static Action* Command(PlayerbotAI* ai) { return new PveCommandAction(ai); }
     static Action* Muster(PlayerbotAI* ai) { return new PveEntranceMusterAction(ai); }
+    static Action* Approach(PlayerbotAI* ai) { return new PveRouteApproachAction(ai); }
 };
 
 class GroupSupportTriggerContext : public NamedObjectContext<Trigger>
@@ -71,11 +73,13 @@ public:
     {
         creators["assigned support due"] = &Due;
         creators["pve entry muster"] = &Muster;
+        creators["pve route approach"] = &Approach;
     }
 
 private:
     static Trigger* Due(PlayerbotAI* ai) { return new AssignedSupportDueTrigger(ai); }
     static Trigger* Muster(PlayerbotAI* ai) { return new PveEntranceMusterTrigger(ai); }
+    static Trigger* Approach(PlayerbotAI* ai) { return new PveRouteApproachTrigger(ai); }
 };
 
 class GroupSupportStrategyContext : public NamedObjectContext<Strategy>

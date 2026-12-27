@@ -108,25 +108,34 @@ std::optional<PveGroundPathObservation> ObservePveCorpseGroundPath(Player& playe
 {
     return ObserveGroundPath(player, destination, true);
 }
-std::optional<PveGroundPathObservation> ObservePveCorpseRouteStep(Player& player,
-                                                                  std::array<float, 3> const& destination)
+namespace
+{
+std::optional<PveGroundPathObservation> ObserveRouteStep(Player& player, std::array<float, 3> const& destination,
+                                                         bool corpseReturn, float stepLimit)
 {
     auto* map = player.FindMap();
     if (!map || !player.IsInWorld() || player.IsDuringRemoveFromWorld() || player.IsBeingTeleported() ||
-        player.IsAlive() || !player.HasPlayerFlag(PLAYER_FLAGS_GHOST) || !player.HasCorpse() || !player.GetGroup() ||
         player.GetTransport() || player.GetVehicle() || player.IsInFlight() || player.IsFlying() ||
         player.isSwimming() || !player.GetPhaseMask() || !DisableMgr::IsPathfindingEnabled(map) ||
         !Acore::IsValidMapCoord(destination[0], destination[1], destination[2]) ||
         player.GetExactDist(destination[0], destination[1], destination[2]) > 1200.0f)
         return std::nullopt;
-    auto const maximumStep = std::min(30.0f, player.GetSpeed(MOVE_RUN) * 5.0f);
+    if (corpseReturn
+            ? player.IsAlive() || !player.HasPlayerFlag(PLAYER_FLAGS_GHOST) || !player.HasCorpse() || !player.GetGroup()
+            : !map->GetInstanceId() || !player.IsAlive() || player.HasPlayerFlag(PLAYER_FLAGS_GHOST) ||
+                  player.IsInCombat())
+        return std::nullopt;
+    auto const maximumStep = std::min(stepLimit, player.GetSpeed(MOVE_RUN) * 5.0f);
     if (!std::isfinite(maximumStep) || maximumStep < 1.0f)
         return std::nullopt;
-    if (auto direct = ObservePveCorpseGroundPath(player, destination); direct && direct->Length <= maximumStep)
+    if (auto direct = ObserveGroundPath(player, destination, corpseReturn); direct && direct->Length <= maximumStep)
         return direct;
-    auto const* corpseMap = sMapStore.LookupEntry(player.GetCorpseLocation().GetMapId());
-    if (!corpseMap || (!corpseMap->IsDungeon() && !corpseMap->IsRaid()))
-        return std::nullopt;
+    if (corpseReturn)
+    {
+        auto const* corpseMap = sMapStore.LookupEntry(player.GetCorpseLocation().GetMapId());
+        if (!corpseMap || (!corpseMap->IsDungeon() && !corpseMap->IsRaid()))
+            return std::nullopt;
+    }
     auto const floor =
         map->GetHeight(player.GetPhaseMask(), destination[0], destination[1], destination[2] + 1.0f, true, 3.0f);
     if (!std::isfinite(floor) || floor <= INVALID_HEIGHT || std::abs(floor - destination[2]) > 1.5f)
@@ -166,7 +175,7 @@ std::optional<PveGroundPathObservation> ObservePveCorpseRouteStep(Player& player
                                      previous[2] + (point.z - previous[2]) * ratio};
                 candidate[2] =
                     map->GetHeight(player.GetPhaseMask(), candidate[0], candidate[1], candidate[2] + 1.0f, true, 3.0f);
-                if (auto step = ObservePveCorpseGroundPath(player, candidate);
+                if (auto step = ObserveGroundPath(player, candidate, corpseReturn);
                     step && step->Length >= 1.0f && step->Length <= maximumStep)
                     return step;
                 break;
@@ -176,5 +185,18 @@ std::optional<PveGroundPathObservation> ObservePveCorpseRouteStep(Player& player
         }
     }
     return std::nullopt;
+}
+}  // namespace
+
+std::optional<PveGroundPathObservation> ObservePveCorpseRouteStep(Player& player,
+                                                                  std::array<float, 3> const& destination)
+{
+    return ObserveRouteStep(player, destination, true, 30.0f);
+}
+
+std::optional<PveGroundPathObservation> ObservePveLivingRouteStep(Player& player,
+                                                                  std::array<float, 3> const& destination)
+{
+    return ObserveRouteStep(player, destination, false, 6.0f);
 }
 }  // namespace PlayerbotPve

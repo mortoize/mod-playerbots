@@ -148,6 +148,8 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
     }
     if (dynamic_cast<PveEntranceMusterAction*>(&action))
         return HasPveEntranceMusterTask(ai);
+    if (dynamic_cast<PveRouteApproachAction*>(&action))
+        return HasPveRouteApproachTask(ai);
     if (dynamic_cast<AvoidAoeAction*>(&action) || dynamic_cast<FleeAction*>(&action) ||
         dynamic_cast<FleeWithPetAction*>(&action) || dynamic_cast<EatAction*>(&action) ||
         dynamic_cast<DrinkAction*>(&action))

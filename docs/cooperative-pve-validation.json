@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T20:08:25.256372+00:00",
+  "at": "2026-12-27T21:16:08.431036+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_uk_ordered_forge_respawn_progress",
+  "latest_verified_checkpoint": "native_uk_owned_noncombat_route_approach",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -10097,7 +10097,7 @@
       },
       "matched_files": 1803,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native": {
       "receipt": "source-native-encounter-debug-20261227T200511050255/validation/receipt.json",
@@ -10113,7 +10113,7 @@
       },
       "matched_files": 1803,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_sanitizers": {
       "receipt": "source-native-ordered-forge-respawn-sanitized-20261227T200538104090/validation/receipt.json",
@@ -10129,7 +10129,7 @@
       },
       "matched_files": 1803,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveOrderedPackGoals.cpp",
         "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
@@ -10144,7 +10144,6 @@
       "additional_fixture_cleanup_instrumented": true,
       "core_archives_instrumented": false
     },
-    "current_exact_source_proofs": 3,
     "behavior": "Ordered pack progression now distinguishes actual present actors from explicit native pending\nrespawn records. After a killed forge corpse leaves the world, the map's original respawn deadline\nand forge mask can still prove that exact spawn dead. Mere absence cannot. No actor GUID, position,\nnative clock, respawn deadline or completion state is invented or written by this adapter.\n\nThe fallback requires no loaded object for that spawn in any phase, exact original source metadata/\nhome/difficulty/phase, a fresh observation and a safely future native deadline. Expired/imminent,\nambiguous, cross-phase or contradictory records remain Unknown. Changed original home metadata\nalso blocks the adapter, because native forge identity is derived from its home position.\n\nThe current run readiness store accepts a complete, bounded union of physical anchors and native\nrespawn records. It rejects duplicate or foreign sources, old/future records, living earlier packs\nand pending targets without a real living actor. Optional pack completion still grants no boss/run\ncompletion, movement or pull authority.\n\nFoundation589, native26 and selected8-unit ASan/UBSan/LSan36 pass. Normal and heroic tests use actual\nnative engagement/damage/death, inspect the original map respawn record, remove only the fixture's\nalready dead native actor from the world, and verify continued completion without a fabricated body.\nThey also reject changed source-home metadata. Core archives remain uninstrumented; all three\ncomplete1803-file CPP/header/SQL manifests match this checkpoint. Private services are removed.\n\nThis is ordered-route progress observation, not autonomous movement, a bot forge clear or restart\nownership adoption. Automatic production proposals, complete movement/pull routes, calibrated\nreadiness/capacity, remaining mechanics/support/utilities, mixed/restart recovery and performance\nremain unfinished. All25 profiles Declared/autonomy off; no PR/base merge/release/liveSQL/deployment.\n",
     "owned_database_shutdown": [
       {
@@ -10157,6 +10156,134 @@
         "running": false,
         "removed": true
       }
+    ],
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_uk_owned_noncombat_route_approach": {
+    "status": "verified_initial_native_noncombat_approach_whole_feature_incomplete",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T205536126713/validation/receipt.json",
+      "receipt_sha256": "b2941f997a764abe526a502b43aebe8d2a31c3c1e05cf623539ec27446666087",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T205536126713/source-manifest.json",
+      "binary_sha256": "0e86884d300453e9918b64442b3742663663ba2a5971af58b688a063a5d77f0a",
+      "tests": {
+        "tests": 589,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.365s"
+      },
+      "matched_files": 1805,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native_regressions": {
+      "receipt": "source-native-encounter-debug-20261227T210945741365/validation/receipt.json",
+      "receipt_sha256": "f22012e53c96ebcce1c8ec0b5f268ab451f8da65de1f77787fe4b0639bf298ef",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T210945741365/source-manifest.json",
+      "binary_sha256": "0e86884d300453e9918b64442b3742663663ba2a5971af58b688a063a5d77f0a",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.573s"
+      },
+      "matched_files": 1805,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "world_approach": {
+      "receipt": "native-full-world-integration-20261227T205941503041/receipt.json",
+      "receipt_sha256": "778774cb979409d2d3d99117ed322ee5a856c93362a656ab247d32d7aeccba4d",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T205536126713/source-manifest.json",
+      "binary_sha256": "0e86884d300453e9918b64442b3742663663ba2a5971af58b688a063a5d77f0a",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "292.065s"
+      },
+      "matched_files": 1805,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_world_sanitizers": {
+      "receipt": "source-native-owned-route-approach-address-sanitized-20261227T210637277575/validation/receipt.json",
+      "receipt_sha256": "715e1a085ca8bcd1c90b23741fbe856f7269e0ef4ebaf2b9b5fb406846c82b95",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-owned-route-approach-address-sanitized-20261227T210637277575/source-manifest.json",
+      "binary_sha256": "8f0b7d12621bcf9ae8d0b074bfc08b09542de922a67bcdb53a5e26c7afdfe60b",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "131.123s"
+      },
+      "matched_files": 1805,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveCorpseEntrance.cpp",
+        "src/Mgr/Pve/PveCorpseReturn.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Ai/Base/Actions/ReviveFromCorpseAction.cpp",
+        "src/Ai/Base/Actions/ReleaseSpiritAction.cpp",
+        "src/Ai/Base/Trigger/HealthTriggers.cpp",
+        "src/Ai/Base/Strategy/DeadStrategy.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveNativeRdfQueue.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveRdfHandoff.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveNativeLfgState.cpp",
+        "src/Mgr/Pve/PveNativeAdmission.cpp",
+        "src/Mgr/Pve/PveNativeBindings.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "src/Mgr/Pve/PveMusterClearance.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Support/GroupSupportAi.cpp",
+        "src/Mgr/Support/GroupSupportMgr.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "sanitizers": "ASan/LSan",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "world_wipe_stall_regression": {
+      "receipt": "native-full-world-integration-20261227T211211427436/receipt.json",
+      "receipt_sha256": "37d3d7be62d0bcf4b1f577d73e8c8cc55e0e5e59f579588f13d3376bf065aa70",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T205536126713/source-manifest.json",
+      "binary_sha256": "0e86884d300453e9918b64442b3742663663ba2a5971af58b688a063a5d77f0a",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "136.536s"
+      },
+      "matched_files": 1805,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "current_exact_source_proofs": 5,
+    "behavior": "The owned native UK cohort can now start a typed noncombat first-floor forge approach.\nA fresh exact original instance/owner/roster/control frame selects the next actual living ordered\nforge anchor. The tank's complete native NORMAL corridor supplies a local step of at most6 units;\nevery participant gets a newly verified native ground path. All five must remain alive, quiet,\nhealthy and coherent. Current collision, grid availability, nearby actors, native aggro ranges,\nscripted triggers and interactive hazards gate the entire cohort before issue and execution.\n\nThe exact original entry quest NPC is permitted only with unchanged native source/home/faction,\npassive reaction, no script/control/cast/motion and no combat. This is not a general friendly or\npassive NPC exemption. Entry position receipt is distinct from hazard clearance. Noncombat walking\ndoes not require pull mana; the separate pull evaluator retains all original mana/capacity/gear\ngates. The actual probe asserts pull readiness remains unavailable and nobody enters combat.\n\nSteps reuse the original bounded map-owned movement authority, task serials, deadlines, native\nsplines and source witnesses. Current pending/moving tasks share one step destination; expired\ntasks are freshly planned against the entire current cohort and bounded cohesion.\nBlocked forward travel holds position, rather than reverting to entry. There is no attack grant,\nteleport, supplied post-arrival movement, resource refill, support pause or approach-phase AI delay.\n\nThe full original in-process world fixture uses the real five-member RDF/DB controller ownership.\nAll five actually move more than4.5 units from native entry and expose active native splines within\nthe unchanged60-second deadline, retaining original map574/instance/group/claims. Actor level68,\n59talents/starter inventory and composition/content assessments remain explicit fixture inputs.\nThis proves an initial safe approach, not the complete forge corridor, pull, boss clear or capacity.\n\nFoundation589, native29, plain native-world approach1, selected31-unit ASan/LSan native-world1 and\nthe real five-member wipe/11-second native transfer-stall regression1 pass against one complete\n1805-file CPP/header/SQL checkpoint. Original core archives are not sanitizer-instrumented.\nEarlier failing approach evidence remains preserved. Private services are stopped.\n\nAll25 profiles remain Declared; default autonomy remains off. Production proposal scheduling,\ncomplete dungeon/raid routes and mechanics, calibrated capacity, legitimate consumable provisioning,\nremaining support/utilities, mixed/restart recovery and performance acceptance remain unfinished.\nNo PR, base merge, release, live SQL or deployment is claimed.\n",
+    "retained_red_evidence": [
+      "native-full-world-integration-20261227T202528043191",
+      "native-full-world-integration-20261227T202901149502",
+      "native-full-world-integration-20261227T203855142524",
+      "native-full-world-integration-20261227T204751086281"
     ]
   }
 }

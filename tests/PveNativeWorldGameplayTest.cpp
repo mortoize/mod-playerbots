@@ -49,6 +49,7 @@
 #include "MapMgr.h"
 #include "ModuleMgr.h"
 #include "MotionMaster.h"
+#include "MoveSpline.h"
 #include "MySQLPreparedStatement.h"
 #include "MySQLThreading.h"
 #include "Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.h"
@@ -69,11 +70,14 @@
 #include "PveFormationPlanner.h"
 #include "PveGroundMovement.h"
 #include "PveGroundPath.h"
+#include "PveMusterClearance.h"
 #include "PveNativeBindings.h"
 #include "PveNativeRecovery.h"
 #include "PveNativeRunBridge.h"
 #include "PveReadinessRuntime.h"
+#include "PveRouteApproach.h"
 #include "PveRunActionGuard.h"
+#include "PveRunMapRuntime.h"
 #include "PveRunMapStore.h"
 #include "PveRunRuntime.h"
 #include "PveRunStatements.h"
@@ -337,7 +341,8 @@ protected:
         ASSERT_EQ(sConfigMgr->GetOption<uint32>("Playerbots.MaxRandomBots", 1), 0u);
         ASSERT_EQ(sConfigMgr->GetOption<uint32>("Playerbots.CommandServerPort", 8888), 0u);
         ASSERT_EQ(sConfigMgr->GetOption<std::string>("Playerbots.BotCheats", "unexpected"), "");
-        ASSERT_FALSE(sConfigMgr->GetOption<bool>("Playerbots.AutonomousPve.Enabled", true));
+        ASSERT_EQ(sConfigMgr->GetOption<bool>("Playerbots.AutonomousPve.Enabled", true),
+                  std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_ROUTE_APPROACH") != nullptr);
 
         GameTime::UpdateGameTimers();
         sScriptMgr->SetScriptLoader(AddScripts);
@@ -625,6 +630,8 @@ protected:
         using namespace PlayerbotPve;
         bool const ownedRdfCycle = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE");
         bool const partyWipe = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_PARTY_WIPE");
+        bool const routeApproach = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_ROUTE_APPROACH");
+        ASSERT_FALSE(routeApproach && (partyWipe || !ownedRdfCycle));
         ASSERT_FALSE(partyWipe && !ownedRdfCycle);
         auto boot = GeneratePveId();
         auto* connection = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_DATABASE");
@@ -985,7 +992,9 @@ protected:
                 auto current = controller.Inspect(run);
                 return current && current->Phase == PveAdmissionPhase::RdfStaged;
             };
-            if (partyWipe)
+            if (routeApproach)
+                ASSERT_NO_FATAL_FAILURE(CheckNativeRouteApproach(updateOwner));
+            else if (partyWipe)
                 ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedPartyWipe(updateOwner));
             else
                 ASSERT_NO_FATAL_FAILURE(CheckNativeCorpsePortal(true, true, true, updateOwner));
@@ -994,7 +1003,8 @@ protected:
             EXPECT_EQ(current->Run.Instance, originalInstance);
             for (auto guid : _characters)
                 EXPECT_TRUE(controller.Holds(guid.GetRawValue()));
-            RecordProperty("native_controller_rdf_corpse_cycle", partyWipe ? 0 : 1);
+            RecordProperty("native_controller_rdf_corpse_cycle", partyWipe || routeApproach ? 0 : 1);
+            RecordProperty("native_controller_rdf_route_approach", routeApproach ? 1 : 0);
             RecordProperty("native_controller_rdf_party_wipe", partyWipe ? 1 : 0);
             RecordProperty("native_controller_rdf_original_instance", originalInstance);
         }
@@ -1153,6 +1163,102 @@ protected:
             result << ']';
         }
         return result.str();
+    }
+
+    void CheckNativeRouteApproach(std::function<bool()> const& updateOwner)
+    {
+        using namespace PlayerbotPve;
+        ASSERT_TRUE(sPlayerbotAIConfig.AutonomousPveEnabled);
+        std::set<std::uint64_t> moved;
+        std::set<std::uint64_t> nativeSplines;
+        auto started = std::chrono::steady_clock::now();
+        auto deadline = started + std::chrono::seconds(60);
+        std::uint32_t originalInstance = 0;
+        std::array<float, 3> entry{};
+        do
+        {
+            ASSERT_TRUE(updateOwner()) << DescribeNativeParty();
+            Tick();
+            auto* leader = ObjectAccessor::FindConnectedPlayer(_characters.front());
+            ASSERT_TRUE(leader && leader->GetGroup() && leader->GetMapId() == 574);
+            if (!originalInstance)
+            {
+                originalInstance = leader->GetInstanceId();
+                auto frame =
+                    PveRunMapStore::Instance().Read(_group.GetRawValue(), 574, originalInstance, MonotonicNow());
+                ASSERT_TRUE(frame && frame->Entrance);
+                auto const& position = frame->Entrance->Position;
+                entry = {position[0], position[1], position[2]};
+            }
+            for (auto guid : _characters)
+            {
+                auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+                ASSERT_TRUE(player && player->IsAlive() && !player->IsInCombat() && !player->IsGameMaster());
+                ASSERT_EQ(player->GetMapId(), 574u);
+                ASSERT_EQ(player->GetInstanceId(), originalInstance);
+                ASSERT_EQ(player->GetGroup()->GetGUID(), _group);
+                ASSERT_TRUE(IsPveActorClaimed(guid.GetRawValue()));
+                if (player->GetExactDist(entry[0], entry[1], entry[2]) > 4.5f)
+                    moved.insert(guid.GetRawValue());
+                if (player->movespline && !player->movespline->Finalized())
+                    nativeSplines.insert(guid.GetRawValue());
+            }
+        } while ((moved.size() != 5 || nativeSplines.size() != 5) && std::chrono::steady_clock::now() < deadline);
+        std::ostringstream diagnostics;
+        auto frame = PveRunMapStore::Instance().Read(_group.GetRawValue(), 574, originalInstance, MonotonicNow());
+        diagnostics << "frame=" << bool(frame);
+        if (frame)
+        {
+            auto* leader = ObjectAccessor::FindConnectedPlayer(_characters.front());
+            auto* map = leader ? leader->FindMap() : nullptr;
+            if (map)
+            {
+                auto muster = ObservePveEntranceMuster(*map, *frame);
+                PveRouteApproachDiagnostic issue;
+                auto route = ObservePveRouteApproach(*map, *frame, std::nullopt, &issue);
+                auto report = ObservePveRunMapReadiness(*map, *frame, MonotonicNow());
+                diagnostics << ";muster=" << bool(muster) << ";muster_demands=" << (muster ? muster->Members.size() : 0)
+                            << ";route=" << bool(route) << ";route_reason=" << issue.Reason
+                            << ";route_actor=" << issue.Actor << ";blocker=" << issue.Blocker
+                            << ";report=" << bool(report);
+                if (auto* creature = issue.Blocker ? map->GetCreature(ObjectGuid(issue.Blocker)) : nullptr)
+                    diagnostics << ";blocker_entry=" << creature->GetEntry() << ",spawn=" << creature->GetSpawnId()
+                                << ",xyz=" << creature->GetPositionX() << "," << creature->GetPositionY() << ","
+                                << creature->GetPositionZ() << ",react=" << int(creature->GetReactState())
+                                << ",immune_pc=" << creature->IsImmuneToPC() << ",civilian=" << creature->IsCivilian()
+                                << ",aggro=" << creature->GetAggroRange(leader)
+                                << ",attack_distance=" << creature->GetAttackDistance(leader)
+                                << ",speed=" << creature->GetSpeed(MOVE_RUN);
+                if (report)
+                {
+                    RecordProperty("native_route_approach_pull_ready", report->State == Readiness::Ready ? 1 : 0);
+                    EXPECT_NE(report->State, Readiness::Ready);  // Movement never supplies missing pull capacity.
+                    diagnostics << ";cohesion=" << int(report->Cohesion) << ";packs=" << int(report->OrderedPacks.State)
+                                << ":" << report->OrderedPacks.Goal << ";anchors=" << report->OrderedPackAnchors.size()
+                                << ";respawns=" << report->OrderedPackRespawns.size();
+                }
+            }
+        }
+        for (auto guid : _characters)
+            if (auto* player = ObjectAccessor::FindConnectedPlayer(guid))
+                diagnostics << ";actor=" << guid.GetRawValue() << ",xyz=" << player->GetPositionX() << ","
+                            << player->GetPositionY() << "," << player->GetPositionZ()
+                            << ",entry_dist=" << player->GetExactDist(entry[0], entry[1], entry[2])
+                            << ",hp=" << player->GetHealth() << "/" << player->GetMaxHealth()
+                            << ",mp=" << player->GetPower(POWER_MANA) << "/" << player->GetMaxPower(POWER_MANA)
+                            << ",entry_clearance=" << int(ObservePveMusterClearance(*player, entry));
+        RecordProperty("native_route_approach_diagnostics", diagnostics.str());
+        RecordProperty("native_route_approach_moved_actors", static_cast<int>(moved.size()));
+        RecordProperty("native_route_approach_native_spline_actors", static_cast<int>(nativeSplines.size()));
+        RecordProperty("native_route_approach_original_instance", originalInstance);
+        RecordProperty("native_route_approach_supplied_movement", 0);
+        RecordProperty("native_route_approach_supplied_post_arrival_placement", 0);
+        RecordProperty("native_route_approach_supplied_support_pause", 0);
+        RecordProperty("native_route_approach_supplied_ai_delay", 0);
+        RecordProperty("native_route_approach_new_pulls", 0);
+        ASSERT_EQ(moved.size(), 5u) << diagnostics.str() << DescribeNativeParty();
+        ASSERT_EQ(nativeSplines.size(), 5u) << DescribeNativeParty();
+        EXPECT_TRUE(updateOwner());
     }
 
     void CheckNativeOwnedPartyWipe(std::function<bool()> const& updateOwner)

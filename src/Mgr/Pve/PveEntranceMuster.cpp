@@ -13,14 +13,17 @@
 
 #include "Group.h"
 #include "InstanceScript.h"
+#include "Log.h"
 #include "Map.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
+#include "PlayerbotAIConfig.h"
 #include "PlayerbotMgr.h"
 #include "PveContent.h"
 #include "PveGroundMovement.h"
 #include "PveGroundPath.h"
 #include "PveMusterClearance.h"
+#include "PveRouteApproach.h"
 #include "PveRunMapRuntime.h"
 
 namespace PlayerbotPve
@@ -89,12 +92,14 @@ struct MusterTask
     std::shared_ptr<PveGroundMovementTask> Movement;
     std::array<float, 3> Destination{};
     Milliseconds RefreshedAt = 0;
+    std::uint16_t RouteGoal = 0;
 };
 
 struct MusterBoard
 {
     std::uint64_t Incarnation = 0;
     std::map<std::uint64_t, std::shared_ptr<MusterTask>> Actors;
+    std::map<PveId, PveStagedRunFrame> Routes;
 };
 
 struct MusterRegistry
@@ -135,7 +140,34 @@ void Cancel(MusterTask& task)
         task.Movement->Status = PveGroundMovementStatus::Cancelled;
 }
 
-std::shared_ptr<MusterTask> Due(PlayerbotAI& ai)
+bool AtNativeEntry(Map& map, PveStagedRunFrame const& frame)
+{
+    auto now = MonotonicNow();
+    if (!frame.IsCurrent(now) || !frame.Entrance || frame.ProfileId != 574 || frame.ProfileVersion != 1 ||
+        map.GetId() != frame.ProfileId || map.GetInstanceId() != frame.Instance ||
+        map.GetDifficulty() != frame.Difficulty)
+        return false;
+    auto readiness = ObservePveRunMapReadiness(map, frame, now);
+    if (!readiness || readiness->Cohesion != Readiness::Ready)
+        return false;
+    auto const& entry = frame.Entrance->Position;
+    for (auto const& member : frame.Members)
+    {
+        Player* found = nullptr;
+        for (auto const& reference : map.GetPlayers())
+            if (auto* player = reference.GetSource();
+                player && player->GetGUID().GetRawValue() == member.Actor.Ticket.Actor.Guid)
+                found = player;
+        if (!found || !found->IsAlive() || found->IsInCombat() || found->IsInFlight() || found->IsFlying() ||
+            found->GetTransport() || found->GetVehicle() || found->GetCharmerGUID() ||
+            found->GetExactDist(entry[0], entry[1], entry[2]) > 3.0f)
+            return false;
+    }
+    // Position receipt only. Each forward step still needs the separate full native route clearance.
+    return frame.IsCurrent(MonotonicNow());
+}
+
+std::shared_ptr<MusterTask> Due(PlayerbotAI& ai, bool route = false)
 {
     if (!MusterPlans().Actors.load(std::memory_order_relaxed))
         return {};
@@ -148,6 +180,8 @@ std::shared_ptr<MusterTask> Due(PlayerbotAI& ai)
     if (found == board->Actors.end())
         return {};
     auto task = found->second;
+    if (bool(task->RouteGoal) != route || (route && !sPlayerbotAIConfig.AutonomousPveEnabled))
+        return {};
     auto now = MonotonicNow();
     auto frame = PveRunMapStore::Instance().Read(player->GetGroup()->GetGUID().GetRawValue(), map->GetId(),
                                                  map->GetInstanceId(), now);
@@ -169,9 +203,49 @@ void UpdatePveEntranceMuster(Map& map)
     if (!board)
         return;
     std::set<std::uint64_t> retained;
+    for (auto it = board->Routes.begin(); it != board->Routes.end();)
+        if (!sPlayerbotAIConfig.AutonomousPveEnabled || !it->second.RunAuthority ||
+            !it->second.RunAuthority->load(std::memory_order_acquire) || !it->second.Policy ||
+            !it->second.Policy->load(std::memory_order_acquire) || !it->second.GroupAuthority ||
+            !it->second.GroupAuthority->load(std::memory_order_acquire))
+            it = board->Routes.erase(it);
+        else
+            ++it;
     for (auto const& frame : frames)
     {
-        auto observation = ObservePveEntranceMuster(map, frame);
+        auto route = board->Routes.find(frame.Control.Run);
+        if (route != board->Routes.end() && !HasSamePveStagedRunSource(route->second, frame))
+        {
+            board->Routes.erase(route);
+            route = board->Routes.end();
+        }
+        std::optional<PveEntranceMusterObservation> observation;
+        if (route == board->Routes.end())
+        {
+            observation = ObservePveEntranceMuster(map, frame);
+            if (sPlayerbotAIConfig.AutonomousPveEnabled && board->Routes.size() < 64 && AtNativeEntry(map, frame))
+                route = board->Routes.emplace(frame.Control.Run, frame).first;
+        }
+        if (route != board->Routes.end())
+        {
+            std::optional<std::array<float, 3>> fixed;
+            std::uint16_t activeGoal = 0;
+            for (auto const& [guid, task] : board->Actors)
+                if (task->RouteGoal && HasSamePveStagedRunSource(task->Source, frame) &&
+                    task->Movement->Source.Deadline > MonotonicNow() &&
+                    (task->Movement->Status == PveGroundMovementStatus::Moving ||
+                     task->Movement->Status == PveGroundMovementStatus::Pending))
+                {
+                    fixed = task->Destination;
+                    activeGoal = task->RouteGoal;
+                    break;
+                }
+            observation = ObservePveRouteApproach(map, frame, fixed);
+            if (observation && activeGoal && observation->RouteGoal != activeGoal)
+                observation = ObservePveRouteApproach(map, frame);
+            route->second = frame;
+            // A blocked approach holds its place. It must not oscillate back to the entrance.
+        }
         if (!observation)
             continue;
         for (auto const& member : frame.Members)
@@ -181,6 +255,7 @@ void UpdatePveEntranceMuster(Map& map)
             auto demand = std::find_if(observation->Members.begin(), observation->Members.end(),
                                        [&](auto const& value) { return value.Actor == member.Actor.Ticket.Actor; });
             if (existing != board->Actors.end() && HasSamePveStagedRunSource(existing->second->Source, frame) &&
+                existing->second->RouteGoal == observation->RouteGoal &&
                 existing->second->Movement->Source.Deadline > MonotonicNow())
             {
                 auto status = existing->second->Movement->Status;
@@ -206,6 +281,7 @@ void UpdatePveEntranceMuster(Map& map)
                 continue;
             auto task = std::make_shared<MusterTask>();
             task->Source = frame;
+            task->RouteGoal = observation->RouteGoal;
             task->RefreshedAt = now;
             task->Destination = demand->Path.Destination;
             task->Movement = std::make_shared<PveGroundMovementTask>();
@@ -247,16 +323,21 @@ void UpdatePveEntranceMuster(Map& map)
 
 bool HasPveEntranceMusterTask(PlayerbotAI& ai) { return bool(Due(ai)); }
 
-bool ExecutePveEntranceMuster(PlayerbotAI& ai)
+namespace
 {
-    auto task = Due(ai);
+bool ExecuteMuster(PlayerbotAI& ai, bool route)
+{
+    auto task = Due(ai, route);
     auto* player = ai.GetBot();
     if (!task || !player || !player->FindMap())
         return false;
     auto frame = PveRunMapStore::Instance().Read(task->Source.Group, task->Source.ProfileId, task->Source.Instance,
                                                  MonotonicNow());
-    auto observation = frame ? ObservePveEntranceMuster(*player->FindMap(), *frame) : std::nullopt;
-    if (!observation || !HasSamePveStagedRunSource(task->Source, observation->Source) ||
+    auto observation = !frame  ? std::nullopt
+                       : route ? ObservePveRouteApproach(*player->FindMap(), *frame, task->Destination)
+                               : ObservePveEntranceMuster(*player->FindMap(), *frame);
+    if (!observation || observation->RouteGoal != task->RouteGoal ||
+        !HasSamePveStagedRunSource(task->Source, observation->Source) ||
         std::none_of(
             observation->Members.begin(), observation->Members.end(), [&](auto const& member)
             { return member.Actor == task->Movement->Source.Actor && member.Path.Destination == task->Destination; }))
@@ -264,8 +345,19 @@ bool ExecutePveEntranceMuster(PlayerbotAI& ai)
         Cancel(*task);
         return false;
     }
-    return StartPveGroundMovement(ai, task->Destination, task->Movement);
+    bool started = StartPveGroundMovement(ai, task->Destination, task->Movement);
+    if (started && route)
+        LOG_DEBUG("playerbots", "PvE route approach actor={} goal={} task={} map={} instance={}",
+                  task->Movement->Source.Actor.Guid, task->RouteGoal, task->Movement->Source.TaskId,
+                  task->Source.ProfileId, task->Source.Instance);
+    return started;
 }
+
+}  // namespace
+
+bool ExecutePveEntranceMuster(PlayerbotAI& ai) { return ExecuteMuster(ai, false); }
+bool HasPveRouteApproachTask(PlayerbotAI& ai) { return bool(Due(ai, true)); }
+bool ExecutePveRouteApproach(PlayerbotAI& ai) { return ExecuteMuster(ai, true); }
 
 void DestroyPveEntranceMuster(Map& map)
 {

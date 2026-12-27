@@ -37,6 +37,7 @@ parser.add_argument('--fresh-actor-databases', action='store_true', help='New co
 parser.add_argument('--ai-debug-log', action='store_true', help='Include existing native per-action debug logs for bot-only groups; no AI behavior override')
 parser.add_argument('--controller-group', action='store_true', help='Use the durable native controller for group formation with ordinary World/AI updates; no combat or production profile activation')
 parser.add_argument('--controller-rdf-corpse-cycle', action='store_true', help='Actual level68 RDF/DB controller through native UK death, party wait, automatic release and corpse return; content/composition and other-party scheduling inputs supplied')
+parser.add_argument('--controller-rdf-route-approach', action='store_true', help='Actual current level68 RDF controller and ordinary AI must move all5 beyond the original UK entry on native safe noncombat steps; no supplied movement or post-arrival placement')
 parser.add_argument('--controller-rdf-party-wipe', action='store_true', help='Actual current RDF controller with five simultaneous native deaths, automatic release and ground return; no wipe-phase AI delays or support pauses')
 parser.add_argument('--controller-rdf-corpse-transfer-stall', action='store_true', help='Actual current RDF corpse cycle or full-party wipe with a real11s stall on one original return-worldport packet; require fresh native continuation to original instance')
 parser.add_argument('--corpse-transfer-stall', action='store_true', help='One real11s scheduling stall on an automatic native corpse return-worldport; works with unclaimed or current-controller recovery')
@@ -61,7 +62,9 @@ if args.corpse_transfer_stall and not any([args.corpse_auto_return, args.corpse_
     parser.error('--corpse-transfer-stall requires an automatic corpse-return or current RDF recovery mode')
 if args.fresh_actor_databases and any([args.controller_recovery_receipt, args.controller_initial_recovery_receipt, args.controller_preserve_initial_reservation]):
     parser.error('Fresh actor databases cannot reuse or preserve another process actor/ownership namespace')
-if args.controller_rdf_party_wipe or args.controller_rdf_corpse_transfer_stall:
+if args.controller_rdf_route_approach and any([args.controller_rdf_party_wipe, args.controller_rdf_corpse_transfer_stall, args.corpse_transfer_stall]):
+    parser.error('Route approach is separate from native corpse recovery injection')
+if args.controller_rdf_party_wipe or args.controller_rdf_corpse_transfer_stall or args.controller_rdf_route_approach:
     args.controller_rdf_corpse_cycle = True
 if args.controller_rdf_corpse_cycle:
     if any([args.controller_recovery_receipt, args.controller_initial_recovery_receipt,
@@ -175,6 +178,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
     })
     if args.ai_debug_log:
         module = override(module, {'Playerbots.LogInGroupOnly': '0'})
+    if args.controller_rdf_route_approach:
+        module = override(module, {'Playerbots.AutonomousPve.Enabled': '1'})
     (run / 'config/worldserver.conf').write_text(world)
     (run / 'config/modules/playerbots.conf').write_text(module)
     party_mounts = prepare(core, run, MODULE)
@@ -241,6 +246,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_ai_debug_log'] = args.ai_debug_log
         report['native_controller_group_requested'] = args.controller_group
         report['native_controller_rdf_corpse_cycle_requested'] = args.controller_rdf_corpse_cycle
+        report['native_controller_rdf_route_approach_requested'] = args.controller_rdf_route_approach
         report['native_controller_rdf_party_wipe_requested'] = args.controller_rdf_party_wipe
         report['native_controller_rdf_corpse_transfer_stall_requested'] = args.controller_rdf_corpse_transfer_stall
         report['native_corpse_transfer_stall_requested'] = args.corpse_transfer_stall
@@ -298,6 +304,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_CURRENT_CLEANUP=1']
         if args.controller_rdf_corpse_cycle:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE=1']
+        if args.controller_rdf_route_approach:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_ROUTE_APPROACH=1']
         if args.controller_rdf_party_wipe:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_PARTY_WIPE=1']
         if args.controller_rdf_corpse_transfer_stall:
@@ -458,7 +466,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            test.get('native_corpse_portal_wrong_binding_ack_blocked') == '1'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested actual graveyard ground route/native corpse entry was not observed'
-            if args.corpse_auto_return or args.corpse_auto_cycle or (args.controller_rdf_corpse_cycle and not args.controller_rdf_party_wipe):
+            if args.corpse_auto_return or args.corpse_auto_cycle or (args.controller_rdf_corpse_cycle and not args.controller_rdf_party_wipe and not args.controller_rdf_route_approach):
                 assert any(test.get('native_corpse_return_automatic') == '1' and
                            test.get('native_corpse_return_ground_moved') == '1' and
                            test.get('native_corpse_return_supplied_portal_placement') == '0' and
@@ -467,7 +475,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            int(test.get('native_corpse_return_original_instance', '0')) > 0
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested automatic native dead-AI corpse return was not observed'
-            if args.corpse_auto_cycle or (args.controller_rdf_corpse_cycle and not args.controller_rdf_party_wipe):
+            if args.corpse_auto_cycle or (args.controller_rdf_corpse_cycle and not args.controller_rdf_party_wipe and not args.controller_rdf_route_approach):
                 assert any(test.get('native_corpse_return_automatic_release') == '1' and
                            test.get('native_corpse_return_supplied_release') == '0' and
                            test.get('native_corpse_return_other_party_action_delayed') == '1' and
@@ -475,7 +483,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            int(test.get('native_corpse_return_party_wait_ms', '0')) >= 120000
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested actual automatic native release after the party resurrection wait was not observed'
-            if args.controller_rdf_corpse_cycle and not args.controller_rdf_party_wipe:
+            if args.controller_rdf_corpse_cycle and not args.controller_rdf_party_wipe and not args.controller_rdf_route_approach:
                 assert any(test.get('native_controller_rdf_corpse_cycle') == '1' and
                            test.get('native_corpse_return_owned_controller') == '1' and
                            test.get('native_corpse_return_other_party_support_paused') == '0' and
@@ -484,6 +492,19 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            test.get('native_trained_level68_bots') == '5'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Actual current RDF controller did not retain the owned native level68 corpse cycle'
+            if args.controller_rdf_route_approach:
+                assert any(test.get('native_controller_rdf_route_approach') == '1' and
+                           test.get('native_route_approach_moved_actors') == '5' and
+                           test.get('native_route_approach_native_spline_actors') == '5' and
+                           test.get('native_route_approach_supplied_movement') == '0' and
+                           test.get('native_route_approach_supplied_post_arrival_placement') == '0' and
+                           test.get('native_route_approach_supplied_support_pause') == '0' and
+                           test.get('native_route_approach_supplied_ai_delay') == '0' and
+                           test.get('native_route_approach_new_pulls') == '0' and
+                           test.get('native_route_approach_pull_ready') == '0' and
+                           int(test.get('native_route_approach_original_instance', '0')) > 0
+                           for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
+                    'Actual current RDF cohort did not perform its own safe native ground approach'
             if args.controller_rdf_corpse_transfer_stall or args.corpse_transfer_stall:
                 assert any(int(test.get('native_corpse_return_transfer_stall_ms', '0')) >= 11000
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \

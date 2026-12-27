@@ -26,6 +26,7 @@ struct PveEntranceMusterObservation
     PveStagedRunFrame Source;
     Milliseconds SampledAt = 0;
     std::vector<PveEntranceMusterMember> Members;
+    std::uint16_t RouteGoal = 0;
 };
 
 // Current committed UK Staging cohort, bounded native entrance recovery volume, original native
@@ -36,6 +37,9 @@ void UpdatePveEntranceMuster(Map& map);
 void DestroyPveEntranceMuster(Map& map);
 bool HasPveEntranceMusterTask(PlayerbotAI& ai);
 bool ExecutePveEntranceMuster(PlayerbotAI& ai);
+// Separate typed noncombat route step; shares the owned executor, not entry-return semantics.
+bool HasPveRouteApproachTask(PlayerbotAI& ai);
+bool ExecutePveRouteApproach(PlayerbotAI& ai);
 }  // namespace PlayerbotPve
 
 #endif

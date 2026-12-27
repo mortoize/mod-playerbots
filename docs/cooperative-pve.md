@@ -3,6 +3,43 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Initial native noncombat UK approach
+
+The owned native UK cohort can now start a typed noncombat first-floor forge approach.
+A fresh exact original instance/owner/roster/control frame selects the next actual living ordered
+forge anchor. The tank's complete native NORMAL corridor supplies a local step of at most6 units;
+every participant gets a newly verified native ground path. All five must remain alive, quiet,
+healthy and coherent. Current collision, grid availability, nearby actors, native aggro ranges,
+scripted triggers and interactive hazards gate the entire cohort before issue and execution.
+
+The exact original entry quest NPC is permitted only with unchanged native source/home/faction,
+passive reaction, no script/control/cast/motion and no combat. This is not a general friendly or
+passive NPC exemption. Entry position receipt is distinct from hazard clearance. Noncombat walking
+does not require pull mana; the separate pull evaluator retains all original mana/capacity/gear
+gates. The actual probe asserts pull readiness remains unavailable and nobody enters combat.
+
+Steps reuse the original bounded map-owned movement authority, task serials, deadlines, native
+splines and source witnesses. Current pending/moving tasks share one step destination; expired
+tasks are freshly planned against the entire current cohort and bounded cohesion.
+Blocked forward travel holds position, rather than reverting to entry. There is no attack grant,
+teleport, supplied post-arrival movement, resource refill, support pause or approach-phase AI delay.
+
+The full original in-process world fixture uses the real five-member RDF/DB controller ownership.
+All five actually move more than4.5 units from native entry and expose active native splines within
+the unchanged60-second deadline, retaining original map574/instance/group/claims. Actor level68,
+59talents/starter inventory and composition/content assessments remain explicit fixture inputs.
+This proves an initial safe approach, not the complete forge corridor, pull, boss clear or capacity.
+
+Foundation589, native29, plain native-world approach1, selected31-unit ASan/LSan native-world1 and
+the real five-member wipe/11-second native transfer-stall regression1 pass against one complete
+1805-file CPP/header/SQL checkpoint. Original core archives are not sanitizer-instrumented.
+Earlier failing approach evidence remains preserved. Private services are stopped.
+
+All25 profiles remain Declared; default autonomy remains off. Production proposal scheduling,
+complete dungeon/raid routes and mechanics, calibrated capacity, legitimate consumable provisioning,
+remaining support/utilities, mixed/restart recovery and performance acceptance remain unfinished.
+No PR, base merge, release, live SQL or deployment is claimed.
+
 ## Ordered forge progress after native corpse removal
 
 Ordered pack progression now distinguishes actual present actors from explicit native pending
