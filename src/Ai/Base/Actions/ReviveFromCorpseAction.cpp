@@ -86,7 +86,7 @@ bool ReviveFromCorpseAction::Execute(Event event)
 bool FindCorpseAction::Execute(Event /*event*/)
 {
     if (PlayerbotPve::IsPveSelfCorpseReturnCandidate(*botAI))
-        return PlayerbotPve::ExecutePveSelfCorpseReturn(*botAI, _corpseReturn);
+        return PlayerbotPve::ExecutePveCorpseReturn(*botAI, _corpseReturn);
     _corpseReturn.reset();
     if (bot->InBattleground())
         return false;

@@ -5193,11 +5193,12 @@ bool PlayerbotAI::AllowActive(ActivityType activityType)
 
     // An actual supported instance corpse return continues after the native graveyard worldport.
     // Keep only its AI/reaction/party/ground scheduling active; action/source policy still owns
-    // permission. Do not start grind/RPG/travel work or take an organizer's claimed actor.
+    // permission. A claimed actor needs its separately current owned recovery source.
     if ((activityType == ALL_ACTIVITY || activityType == REACT_ACTIVITY || activityType == PARTY_ACTIVITY ||
          activityType == DETAILED_MOVE_ACTIVITY) &&
-        !PlayerbotPve::IsPveActorClaimed(bot->GetGUID().GetRawValue()) &&
-        PlayerbotPve::IsPveSelfCorpseReturnCandidate(*this))
+        ((!PlayerbotPve::IsPveActorClaimed(bot->GetGUID().GetRawValue()) &&
+          PlayerbotPve::IsPveSelfCorpseReturnCandidate(*this)) ||
+         PlayerbotPve::IsPveOwnedCorpseReturnCandidate(*this)))
         return true;
 
     // all bots forced active, no rotation or scaling needed

@@ -3202,6 +3202,29 @@
         "tests/PveNativeLfgDatabaseTest.cpp"
       ],
       "behavior": "Separate logical native instance/lease ownership from spatial readiness using existing control/roster/binding fences. No third-party module, actor adoption, reconstructed permission or native bypass."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "5cd988d4ad99f3422aef7c04cadf31a82097e9e7",
+      "paths": [
+        "src/Mgr/Pve/PveCorpseReturn.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveDeathOrigin.cpp"
+      ],
+      "kind": "Own current-run corpse return uses the original native ground issuer",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveCorpseReturn.h",
+        "src/Mgr/Pve/PveCorpseReturn.cpp",
+        "src/Mgr/Pve/PveGroundMovement.h",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Ai/Base/Actions/ReviveFromCorpseAction.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Extend the original native corpse-ground issuer with exact current run/lease/control/cohort fences, retaining the existing unclaimed branch and native destination/admission/ACK guards. No added module or addon."
     }
   ],
   "external_modules_added": [],

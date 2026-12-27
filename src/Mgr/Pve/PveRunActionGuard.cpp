@@ -136,8 +136,13 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
     if (player->IsAlive() && player->IsInCombat())
         return true;
     if (!player->IsAlive())
-        // An actual current party offer grants only its native acceptance, not corpse/release routing.
-        return dynamic_cast<AcceptResurrectAction*>(&action) && FindNativePartyResurrectCaster(*player);
+    {
+        if (dynamic_cast<AcceptResurrectAction*>(&action) && FindNativePartyResurrectCaster(*player))
+            return true;
+        // Only the typed corpse executor may use this original-instance recovery observation.
+        // Release/self-resurrection/spirit-healer and unrelated movement remain held.
+        return dynamic_cast<FindCorpseAction*>(&action) && IsPveOwnedCorpseReturnCandidate(ai);
+    }
     if (dynamic_cast<PveEntranceMusterAction*>(&action))
         return HasPveEntranceMusterTask(ai);
     if (dynamic_cast<AvoidAoeAction*>(&action) || dynamic_cast<FleeAction*>(&action) ||

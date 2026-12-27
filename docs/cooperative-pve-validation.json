@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T15:53:44.746835+00:00",
+  "at": "2026-12-27T16:02:59.519555+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_instance_ownership_independent_of_spatial_readiness",
+  "latest_verified_checkpoint": "native_owned_exterior_corpse_return_issuer",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -6884,7 +6884,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native_rdf": {
       "receipt": "source-native-encounter-debug-20261227T155108874652/validation/receipt.json",
@@ -6900,7 +6900,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_native_sanitizers": {
       "receipt": "source-native-owned-instance-sanitized-20261227T155203683520/validation/receipt.json",
@@ -6916,7 +6916,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveRunController.cpp",
         "src/Mgr/Pve/PveRunMapStore.cpp",
@@ -6927,11 +6927,87 @@
       "full_core_sanitized": false,
       "core_archives_instrumented": false
     },
-    "current_exact_source_proofs": 3,
     "limits": [
       "Ownership facts alone grant no corpse/release/movement/resurrection action. The organizer recovery directive/executor remains the next task.",
       "Three selected units plus fixture cleanup have ASan/UBSan/LSan; no original core archives. No new full-World route, combat or performance claim.",
       "Full owned wipe/rejoin, pending-transit reconciliation/AI replacement, restart and mixed humans remain unfinished, as do production proposal generation, full capacities/support/utilities,16dungeon/9raid mechanics/routes and gameplay/performance acceptance. All25 profiles Declared/autonomy off; one unfinished feature; no PR/base merge/release/liveSQL/deployment."
+    ],
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_owned_exterior_corpse_return_issuer": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "A supported UK exterior ghost can use the typed corpse-return issuer while owned by the exact current committed run. Its fresh ownership frame must retain the original native death instance/map/difficulty/group, exact actor/session/AI/control witness and all five cohort claims. Unclaimed self recovery remains separate.",
+      "The source records owner fence and minimum committed DB revision plus current roster/run/policy/group witnesses. Each native movement callback and detached corpse-worldport ACK rechecks current ownership, original native destination and existing actor/control/portal/death guards. No geometry, RAM hold, replacement actor or stale source can grant recovery.",
+      "Only FindCorpse and limited AI/reaction/party/ground scheduling use owned corpse-return eligibility. Automatic release, self resurrection and spirit healer remain held. Native handler/cost/admission and actual normal navmesh/spline execution remain unchanged.",
+      "A new native five-headless-actor regression supplies an explicit ownership frame, denies a bare claim, rejects eight wrong/stale source mutations, executes a real ground step through the actual corpse issuer, verifies physical movement while still a ghost, then removes ownership and verifies denial. The earlier native RDF17 suite independently proves production controller publication; these are not one end-to-end owned run."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T155700146620/validation/receipt.json",
+      "receipt_sha256": "8e0a938d41709c411d74df0a8ba79cd920c6dea1a81b5162c590a806c9e4238d",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T155700146620/source-manifest.json",
+      "binary_sha256": "19c8dcfae9456bb07abce518974743f3531e89d002c6e82686af294a67f02c26",
+      "tests": {
+        "tests": 562,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.793s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native_recovery_admission": {
+      "receipt": "source-native-encounter-debug-20261227T160009203047/validation/receipt.json",
+      "receipt_sha256": "58c5fbbd35a9c74189bfbddc68df2cd176e93525f092c7474ac14ea4a9c981a0",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T160009203047/source-manifest.json",
+      "binary_sha256": "19c8dcfae9456bb07abce518974743f3531e89d002c6e82686af294a67f02c26",
+      "tests": {
+        "tests": 20,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "3.791s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_native_sanitizers": {
+      "receipt": "source-native-owned-corpse-return-sanitized-20261227T160048252858/validation/receipt.json",
+      "receipt_sha256": "32ed1cb077d42b6746d0cd8a6132bbaccf6632983dc8558064ff56e089fe4987",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-owned-corpse-return-sanitized-20261227T160048252858/source-manifest.json",
+      "binary_sha256": "e0afe94ca0593774018d4d7c9b40dc438e5b4b70e4df78618a90861ac617db36",
+      "tests": {
+        "tests": 20,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.672s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveCorpseReturn.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Ai/Base/Actions/ReviveFromCorpseAction.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "sanitizers": "ASan/UBSan/LSan",
+      "full_core_sanitized": false,
+      "core_archives_instrumented": false
+    },
+    "current_exact_source_proofs": 3,
+    "limits": [
+      "New proof is one physical owned corpse-return ground step with a supplied owner frame, not full World death/release/portal/ACK under a continuously running real controller. Earlier unclaimed full-World cycles retain their historical source scopes.",
+      "Automatic owned release/wipe decisions, full wipe/rejoin, pending-transit reconciliation/AI replacement, restart and mixed humans remain unfinished.",
+      "Seven selected units plus fixture cleanup have ASan/UBSan/LSan; no original core archives. Production proposals, complete capacities/support/utilities,16dungeon/9raid mechanics/routes and gameplay/performance remain incomplete. All25 profiles Declared/autonomy off; one unfinished feature; no PR/base merge/release/liveSQL/deployment."
     ]
   }
 }

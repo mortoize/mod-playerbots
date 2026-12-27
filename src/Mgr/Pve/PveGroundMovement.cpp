@@ -71,7 +71,8 @@ bool Current(Player& player, PveGroundMovementSource const& source)
     }
     else if (!source.Instance || ai->GetMaster() || !player.IsAlive())
         return false;
-    if (source.SelfRecovery && !IsPveSelfCorpseReturnContextCurrent(*ai, source))
+    if ((source.SelfRecovery && !IsPveSelfCorpseReturnContextCurrent(*ai, source)) ||
+        (source.RecoveryOwner.IsValid() && !IsPveOwnedCorpseReturnContextCurrent(*ai, source)))
         return false;
     SupportExecutionPolicy::Refresh(*ai);
     auto& state = ai->GetSupportState();
@@ -341,7 +342,8 @@ PveCorpseWorldportStatus CheckPveCorpseWorldport(PlayerbotAI& ai)
         !Alive(source.Authorization) ||
         !std::all_of(source.ContextAuthority.begin(), source.ContextAuthority.end(), Alive) || !source.DeathOrigin ||
         !IsPveCorpseTransitDestinationCurrent(ai, *source.DeathOrigin) ||
-        (source.SelfRecovery && !IsPveSelfCorpseReturnContextCurrent(ai, source)))
+        (source.SelfRecovery && !IsPveSelfCorpseReturnContextCurrent(ai, source)) ||
+        (source.RecoveryOwner.IsValid() && !IsPveOwnedCorpseReturnContextCurrent(ai, source)))
         return PveCorpseWorldportStatus::Blocked;
     return PveCorpseWorldportStatus::Ready;
 }

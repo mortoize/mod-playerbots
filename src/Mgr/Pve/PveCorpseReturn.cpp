@@ -19,6 +19,7 @@
 #include "PveCorpseEntrance.h"
 #include "PveGroundMovement.h"
 #include "PveReadinessRuntime.h"
+#include "PveRunMapStore.h"
 #include "SupportExecutionPolicy.h"
 #include "WorldSession.h"
 
@@ -29,6 +30,31 @@ struct PveCorpseReturnState
     std::shared_ptr<PveAuthoritySource> Issuer;
     std::shared_ptr<PveGroundMovementTask> Movement;
 };
+
+namespace
+{
+std::optional<PveOwnedRunFrame> OwnedRecovery(PlayerbotAI& ai, PveDeathOrigin const& origin)
+{
+    auto* player = ai.GetBot();
+    if (!player || !player->GetGroup() || ai.GetMaster() || ai.GetSupportState().IsPaused() || origin.Map != 574 ||
+        origin.Difficulty > 1 || origin.Actor != CapturePveActor(player, &ai))
+        return std::nullopt;
+    auto owner = PveRunOwnershipStore::Instance().Read(player->GetGroup()->GetGUID().GetRawValue(), origin.Actor,
+                                                       MonotonicNow());
+    if (!owner || owner->ProfileId != origin.Map || owner->Instance != origin.Instance ||
+        owner->Difficulty != origin.Difficulty || owner->Group != origin.Group)
+        return std::nullopt;
+    auto const& support = ai.GetSupportState();
+    auto member = std::find_if(owner->Members.begin(), owner->Members.end(),
+                               [&](auto const& value) { return value.Actor == origin.Actor; });
+    if (member == owner->Members.end() || member->ControlEpoch != support.ControlEpoch() ||
+        member->ControlAuthority != ai.GetSupportState().CaptureControlAuthority() ||
+        std::any_of(owner->Members.begin(), owner->Members.end(),
+                    [&](auto const& value) { return !SharedPveActorClaims()->Owns(owner->Control, value.Actor.Guid); }))
+        return std::nullopt;
+    return owner;
+}
+}  // namespace
 
 bool IsPveSelfCorpseReturnCandidate(PlayerbotAI& ai)
 {
@@ -48,10 +74,10 @@ bool IsPveSelfCorpseReturnContextCurrent(PlayerbotAI& ai, PveGroundMovementSourc
 {
     auto* player = ai.GetBot();
     if (!IsPveContentCoreCurrent() || !player || player->isResurrectRequested() ||
-        player->HasPreventResurectionAura() || IsPveActorClaimed(source.Actor.Guid) || !source.DeathOrigin ||
-        source.DeathOrigin->Map != 574 || source.DeathOrigin->Difficulty > 1 ||
-        source.Purpose != PveGroundMovementPurpose::CorpseReturn || ai.HasStrategy("stay", BOT_STATE_NON_COMBAT) ||
-        ai.HasStrategy("guard", BOT_STATE_NON_COMBAT))
+        player->HasPreventResurectionAura() || IsPveActorClaimed(source.Actor.Guid) || source.RecoveryOwner.IsValid() ||
+        source.RecoveryDatabaseRevision || !source.DeathOrigin || source.DeathOrigin->Map != 574 ||
+        source.DeathOrigin->Difficulty > 1 || source.Purpose != PveGroundMovementPurpose::CorpseReturn ||
+        ai.HasStrategy("stay", BOT_STATE_NON_COMBAT) || ai.HasStrategy("guard", BOT_STATE_NON_COMBAT))
         return false;
     // Issuance checked the exact published member/session. Its atomic roster fence and fresh
     // revision prove the same values without copying up to40 members on every native Unit tick.
@@ -61,12 +87,41 @@ bool IsPveSelfCorpseReturnContextCurrent(PlayerbotAI& ai, PveGroundMovementSourc
                                                   source.ContextAuthority.front());
 }
 
-bool ExecutePveSelfCorpseReturn(PlayerbotAI& ai, std::shared_ptr<PveCorpseReturnState>& state)
+bool IsPveOwnedCorpseReturnCandidate(PlayerbotAI& ai)
+{
+    if (!IsPveSelfCorpseReturnCandidate(ai))
+        return false;
+    SupportExecutionPolicy::Refresh(ai);
+    auto origin = ReadPveDeathOrigin(ai);
+    return origin && OwnedRecovery(ai, *origin).has_value();
+}
+
+bool IsPveOwnedCorpseReturnContextCurrent(PlayerbotAI& ai, PveGroundMovementSource const& source)
+{
+    auto* player = ai.GetBot();
+    if (!IsPveContentCoreCurrent() || !player || source.SelfRecovery || !source.RecoveryOwner.IsValid() ||
+        !source.RecoveryDatabaseRevision || source.Purpose != PveGroundMovementPurpose::CorpseReturn ||
+        !source.DeathOrigin || CapturePveActor(player, &ai) != source.Actor || player->isResurrectRequested() ||
+        player->HasPreventResurectionAura() || ai.HasStrategy("stay", BOT_STATE_NON_COMBAT) ||
+        ai.HasStrategy("guard", BOT_STATE_NON_COMBAT) || source.ContextAuthority.size() != 4)
+        return false;
+    auto owner = OwnedRecovery(ai, *source.DeathOrigin);
+    return owner && owner->Control == source.RecoveryOwner && owner->Group == source.GroupGuid &&
+           source.ControlEpoch == ai.GetSupportState().ControlEpoch() &&
+           source.ControlAuthority == ai.GetSupportState().CaptureControlAuthority() &&
+           owner->DatabaseRevision >= source.RecoveryDatabaseRevision &&
+           source.ContextAuthority[1] == owner->RunAuthority && source.ContextAuthority[2] == owner->Policy &&
+           source.ContextAuthority[3] == owner->GroupAuthority &&
+           GroupRosterStore::Instance().IsCurrent(source.GroupGuid, source.SelfRecoveryRosterRevision, MonotonicNow(),
+                                                  source.ContextAuthority[0]);
+}
+
+bool ExecutePveCorpseReturn(PlayerbotAI& ai, std::shared_ptr<PveCorpseReturnState>& state)
 {
     auto* player = ai.GetBot();
     auto automatic = player ? BeginPveAutomaticUse(player->GetGUID().GetRawValue()) : PveActorClaims::AutomaticUse{};
-    if (!automatic || !IsPveSelfCorpseReturnCandidate(ai) || player->isResurrectRequested() ||
-        player->HasPreventResurectionAura())
+    if (!IsPveSelfCorpseReturnCandidate(ai) || (!automatic && !IsPveOwnedCorpseReturnCandidate(ai)) ||
+        player->isResurrectRequested() || player->HasPreventResurectionAura())
     {
         state.reset();
         return false;
@@ -113,15 +168,26 @@ bool ExecutePveSelfCorpseReturn(PlayerbotAI& ai, std::shared_ptr<PveCorpseReturn
     source.Phase = player->GetPhaseMask();
     source.Deadline = MonotonicNow() + 10000;
     source.Purpose = PveGroundMovementPurpose::CorpseReturn;
-    source.SelfRecovery = true;
+    source.SelfRecovery = static_cast<bool>(automatic);
     source.SelfRecoveryRosterRevision = roster->Revision;
+    if (!automatic)
+    {
+        auto owner = OwnedRecovery(ai, *origin);
+        if (!owner)
+            return false;
+        source.RecoveryOwner = owner->Control;
+        source.RecoveryDatabaseRevision = owner->DatabaseRevision;
+        source.ContextAuthority.insert(source.ContextAuthority.end(),
+                                       {owner->RunAuthority, owner->Policy, owner->GroupAuthority});
+    }
     source.NativeDeathEpoch = origin->NativeDeathEpoch;
     source.GroupGuid = origin->Group;
     source.CorpseMap = player->GetCorpseLocation().GetMapId();
     source.CorpsePosition = {player->GetCorpseLocation().GetPositionX(), player->GetCorpseLocation().GetPositionY(),
                              player->GetCorpseLocation().GetPositionZ()};
     source.DeathOrigin = origin;
-    if (!IsPveSelfCorpseReturnContextCurrent(ai, source))
+    if (automatic ? !IsPveSelfCorpseReturnContextCurrent(ai, source)
+                  : !IsPveOwnedCorpseReturnContextCurrent(ai, source))
         return false;
     if (IsAtPveCorpseEntrance(*player, *entrance))
     {

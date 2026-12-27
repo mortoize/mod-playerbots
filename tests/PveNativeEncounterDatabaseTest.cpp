@@ -65,6 +65,7 @@
 #include "PveReadinessRuntime.h"
 #include "PveRunActionGuard.h"
 #include "PveRunMapRuntime.h"
+#include "PveRunMapStore.h"
 #include "PveRunRuntime.h"
 #include "RaceMgr.h"
 #include "RandomMovementGenerator.h"
@@ -1219,7 +1220,8 @@ protected:
         CorpseRetention,
         ResurrectOffer,
         SpiritHealer,
-        GhostGround
+        GhostGround,
+        OwnedGhostGround
     };
 
     void CheckNativePartyResurrectOffer(Player* fallen, Player* caster, Creature* enemy, PlayerbotAI* ai)
@@ -1436,7 +1438,7 @@ protected:
         EXPECT_FALSE(action.Execute(Event()));
     }
 
-    void CheckNativeExteriorGhostGround(Player* fallen, Creature* enemy, PlayerbotAI* ai)
+    void CheckNativeExteriorGhostGround(Player* fallen, Creature* enemy, PlayerbotAI* ai, bool owned = false)
     {
         sObjectMgr->LoadAreaTriggers();
         sObjectMgr->LoadAreaTriggerTeleports();
@@ -1667,11 +1669,98 @@ protected:
             PveControlFence Owner;
             ~ReleaseRecoveryClaim() { SharedPveActorClaims()->Release(Owner); }
         } recoveryClaim{recoveryOwner};
-        ASSERT_TRUE(SharedPveActorClaims()->Acquire(recoveryOwner, {self->Source.Actor.Guid}));
+        std::vector<std::uint64_t> claimed{self->Source.Actor.Guid};
+        if (owned)
+            for (auto* member : _supportPlayers)
+                if (member != fallen)
+                    claimed.push_back(member->GetGUID().GetRawValue());
+        ASSERT_TRUE(SharedPveActorClaims()->Acquire(recoveryOwner, claimed));
         EXPECT_FALSE(IsPveSelfCorpseReturnContextCurrent(*ai, self->Source));
         EXPECT_FALSE(StartPveGroundMovement(*ai, observed->Destination, self));
         std::shared_ptr<PveCorpseReturnState> recovery;
-        EXPECT_FALSE(ExecutePveSelfCorpseReturn(*ai, recovery));
+        EXPECT_FALSE(ExecutePveCorpseReturn(*ai, recovery));
+        if (owned)
+        {
+            ASSERT_EQ(_supportPlayers.size(), 5u);
+            // Supplied recovery ownership isolates the map issuer. Actual controller DB/native
+            // ownership publication is independently exercised by the17-case native RDF suite.
+            PveOwnedRunFrame owner;
+            owner.Control = recoveryOwner;
+            owner.DatabaseRevision = 45;
+            owner.Group = self->Source.GroupGuid;
+            owner.ProfileId = 574;
+            owner.ProfileVersion = 1;
+            owner.Instance = _map->GetInstanceId();
+            owner.PublishedAt = MonotonicNow();
+            owner.LeaseDeadline = owner.PublishedAt + 35000;
+            auto run = std::make_shared<std::atomic<bool>>(true);
+            owner.RunAuthority = run;
+            owner.Policy = std::make_shared<std::atomic<bool>>(true);
+            owner.GroupAuthority = roster->Authority;
+            for (std::size_t index = 0; index < _supportPlayers.size(); ++index)
+            {
+                auto* member = _supportPlayers[index];
+                auto* memberAi = sPlayerbotsMgr.GetLifecycleAI(member);
+                ASSERT_TRUE(memberAi);
+                SupportExecutionPolicy::Refresh(*memberAi);
+                owner.Members.push_back({CapturePveActor(member, memberAi),
+                                         index == 0   ? Role::Tank
+                                         : index == 1 ? Role::Healer
+                                                      : Role::Damage,
+                                         memberAi->GetSupportState().ControlEpoch(),
+                                         memberAi->GetSupportState().CaptureControlAuthority()});
+            }
+            struct RemoveOwner
+            {
+                PveControlFence Owner;
+                ~RemoveOwner() { PveRunOwnershipStore::Instance().Remove(Owner); }
+            } removeOwner{owner.Control};
+            auto& owners = PveRunOwnershipStore::Instance();
+            ASSERT_TRUE(owners.Publish(owner, owner.PublishedAt));
+            ASSERT_TRUE(IsPveOwnedCorpseReturnCandidate(*ai));
+            EXPECT_TRUE(AllowPveRunWaitingAction(*ai, find));
+            EXPECT_FALSE(AllowPveRunWaitingAction(*ai, healer));
+            AutoReleaseSpiritAction release(ai);
+            EXPECT_FALSE(AllowPveRunWaitingAction(*ai, release));
+            auto directive = issue();
+            directive->Source.RecoveryOwner = owner.Control;
+            directive->Source.RecoveryDatabaseRevision = owner.DatabaseRevision;
+            directive->Source.SelfRecoveryRosterRevision = roster->Revision;
+            directive->Source.ContextAuthority = {roster->Authority, owner.RunAuthority, owner.Policy,
+                                                  owner.GroupAuthority};
+            ASSERT_TRUE(IsPveOwnedCorpseReturnContextCurrent(*ai, directive->Source));
+            using Mutation = std::function<void(PveGroundMovementSource&)>;
+            for (auto const& change :
+                 std::vector<Mutation>{[](auto& value) { ++value.RecoveryOwner.AuthorityEpoch; }, [](auto& value)
+                                       { ++value.RecoveryDatabaseRevision; }, [](auto& value) { ++value.GroupGuid; },
+                                       [](auto& value) { ++value.Actor.SessionEpoch; }, [](auto& value)
+                                       { ++value.ControlEpoch; }, [](auto& value) { ++value.DeathOrigin->Instance; },
+                                       [](auto& value) { value.SelfRecovery = true; }, [](auto& value)
+                                       { value.ContextAuthority[1] = std::make_shared<std::atomic<bool>>(true); }})
+            {
+                auto wrong = directive->Source;
+                change(wrong);
+                EXPECT_FALSE(IsPveOwnedCorpseReturnContextCurrent(*ai, wrong));
+            }
+            ASSERT_NO_FATAL_FAILURE(BindFixtureMember(0, _map->GetInstanceId(), false, DUNGEON_DIFFICULTY_NORMAL, 574));
+            fallen->Relocate(1140.255981f, -4962.872559f, 29.707806f, 0);
+            fallen->UpdatePositionData();
+            auto next = ObservePveCorpseEntranceRouteStep(*fallen, *portal);
+            ASSERT_TRUE(next);
+            auto before = fallen->GetPosition();
+            ASSERT_TRUE(ExecutePveCorpseReturn(*ai, recovery));
+            for (std::size_t tick = 0; tick < 200; ++tick)
+                fallen->Unit::Update(25);
+            EXPECT_LE(fallen->GetExactDist(next->Destination[0], next->Destination[1], next->Destination[2]), 1.0f);
+            EXPECT_GT(fallen->GetExactDist(before.GetPositionX(), before.GetPositionY(), before.GetPositionZ()), 0.1f);
+            EXPECT_FALSE(fallen->IsAlive());
+            EXPECT_TRUE(fallen->HasPlayerFlag(PLAYER_FLAGS_GHOST));
+            ASSERT_TRUE(owners.Remove(owner.Control));
+            EXPECT_FALSE(IsPveOwnedCorpseReturnContextCurrent(*ai, directive->Source));
+            EXPECT_FALSE(AllowPveRunWaitingAction(*ai, find));
+            EXPECT_FALSE(ExecutePveCorpseReturn(*ai, recovery));
+            return;
+        }
         EXPECT_EQ(SharedPveActorClaims()->Release(recoveryOwner), 1u);
         auto const hadStay = ai->HasStrategy("stay", BOT_STATE_NON_COMBAT);
         ai->ChangeStrategy("+stay", BOT_STATE_NON_COMBAT);
@@ -1782,7 +1871,8 @@ protected:
                     Restore();
             }
         } physicalScene;
-        if (physicalSpell || recovery == PartyRecoveryProbe::GhostGround)
+        if (physicalSpell || recovery == PartyRecoveryProbe::GhostGround ||
+            recovery == PartyRecoveryProbe::OwnedGhostGround)
         {
             auto* assets = std::getenv("PLAYERBOTS_NATIVE_ENCOUNTER_TEST_DATA");
             ASSERT_TRUE(assets);
@@ -1960,9 +2050,44 @@ protected:
             ObjectAccessor::AddObject<Player>(prisoner);
             _supportPlayers.push_back(prisoner);
         }
+        if (recovery == PartyRecoveryProbe::OwnedGhostGround)
+        {
+            ASSERT_TRUE(prisoner);
+            prisoner->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+            for (std::uint32_t index = 2; index < 5; ++index)
+            {
+                auto* member = CreateTestPlayer(960740 + index);
+                member->RemoveFromWorld();
+                member->ResetMap();
+                member->SetMap(_map.get());
+                member->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+                member->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+                member->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+                member->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+                member->SetLevel(80);
+                member->SetMaxHealth(100000);
+                member->SetHealth(100000);
+                member->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+                member->Relocate(prisoner->GetPosition());
+                _map->InsertFixtureObject<Player>(*member);
+                member->AddToWorld();
+                member->GetMapRef().link(_map.get(), member);
+                ObjectAccessor::AddObject<Player>(member);
+                _supportPlayers.push_back(member);
+            }
+        }
         _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
         for (auto* player : _supportPlayers)
             player->SetGroup(_supportGroup.get(), 0);
+        if (recovery == PartyRecoveryProbe::OwnedGhostGround)
+            for (auto* member : _supportPlayers)
+                if (member != _player)
+                {
+                    sPlayerbotsMgr.AddPlayerbotData(member, true);
+                    _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(member));
+                    ASSERT_TRUE(_supportAis.back());
+                    SupportExecutionPolicy::Refresh(*_supportAis.back());
+                }
         sPlayerbotsMgr.AddPlayerbotData(_player, true);
         _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(_player));
         auto* ai = _supportAis.back().get();
@@ -2112,8 +2237,9 @@ protected:
                 ASSERT_NO_FATAL_FAILURE(CheckNativePartyResurrectOffer(_player, prisoner, ingvar, ai));
             if (recovery == PartyRecoveryProbe::SpiritHealer)
                 ASSERT_NO_FATAL_FAILURE(CheckNativeSpiritHealerCost(_player, ingvar, ai));
-            if (recovery == PartyRecoveryProbe::GhostGround)
-                ASSERT_NO_FATAL_FAILURE(CheckNativeExteriorGhostGround(_player, ingvar, ai));
+            if (recovery == PartyRecoveryProbe::GhostGround || recovery == PartyRecoveryProbe::OwnedGhostGround)
+                ASSERT_NO_FATAL_FAILURE(CheckNativeExteriorGhostGround(
+                    _player, ingvar, ai, recovery == PartyRecoveryProbe::OwnedGhostGround));
             return;
         }
         NotBehindIngvarTrigger behind(ai);
@@ -4312,6 +4438,12 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeExteriorGhostGroundStepUsesCurrentD
 {
     ASSERT_NO_FATAL_FAILURE(
         CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, true, PartyRecoveryProbe::GhostGround));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedExteriorGhostRequiresItsCurrentRunAndUsesTheCorpseIssuer)
+{
+    ASSERT_NO_FATAL_FAILURE(
+        CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, true, PartyRecoveryProbe::OwnedGhostGround));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkEntranceObservesOriginalPopulationAndAllianceReaction)

@@ -8,6 +8,7 @@
 #define PLAYERBOTS_PVE_GROUND_MOVEMENT_H
 
 #include "PveDeathOrigin.h"
+#include "PveRunModel.h"
 
 class Map;
 class Player;
@@ -59,6 +60,8 @@ struct PveGroundMovementSource
     std::optional<PveDeathOrigin> DeathOrigin;
     bool SelfRecovery = false;
     std::uint64_t SelfRecoveryRosterRevision = 0;
+    PveControlFence RecoveryOwner;
+    std::uint64_t RecoveryDatabaseRevision = 0;
     bool operator==(PveGroundMovementSource const&) const = default;
 };
 

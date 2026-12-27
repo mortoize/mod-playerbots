@@ -16,10 +16,13 @@ namespace PlayerbotPve
 struct PveCorpseReturnState;
 struct PveGroundMovementSource;
 
-// Native self-recovery only; this does not authorize an organizer-owned run or activate a route.
+// Supported native exterior geometry only; no ownership or permission is inferred from this predicate.
 bool IsPveSelfCorpseReturnCandidate(PlayerbotAI& ai);
 bool IsPveSelfCorpseReturnContextCurrent(PlayerbotAI& ai, PveGroundMovementSource const& source);
-bool ExecutePveSelfCorpseReturn(PlayerbotAI& ai, std::shared_ptr<PveCorpseReturnState>& state);
+// Exact currently owned original-instance recovery, distinct from unclaimed self recovery.
+bool IsPveOwnedCorpseReturnCandidate(PlayerbotAI& ai);
+bool IsPveOwnedCorpseReturnContextCurrent(PlayerbotAI& ai, PveGroundMovementSource const& source);
+bool ExecutePveCorpseReturn(PlayerbotAI& ai, std::shared_ptr<PveCorpseReturnState>& state);
 }  // namespace PlayerbotPve
 
 #endif

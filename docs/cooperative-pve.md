@@ -3,6 +3,27 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Owned native corpse-return issuer
+
+The typed corpse-return issuer now accepts a supported UK exterior ghost only under its exact
+fresh committed-run ownership, original native death/instance/difficulty/group, current session/AI/
+control, all five cohort claims and original roster/run/policy/group witnesses. Movement callbacks
+and detached corpse-worldport ACK recheck the owner and existing native source/destination guards.
+Unclaimed self recovery remains separate. Only FindCorpse and limited recovery scheduling are enabled;
+automatic release/self-resurrection/spirit healer remain held. No free resurrection or forced location.
+
+Foundation562 and native20 pass. The new five-headless-actor native case supplies a declared owner frame,
+rejects bare/stale/wrong ownership, then physically moves one normal ground step via the actual issuer
+and denies further work after owner removal. The earlier RDF17 suite separately proves production
+controller ownership publication. This is not a full continuously controlled World death/release/return
+cycle. Selected7-unit ASan/UBSan/LSan20 pass; original core archives are not instrumented. Three exact
+source manifests match; exact scope/evidence is `native_owned_exterior_corpse_return_issuer`.
+
+Next: owned automatic release/wipe policy and full controller recovery, pending-transit/AI replacement,
+restart, mixed-human recovery, production proposals, complete capacities/support/utilities/routes/
+mechanics and gameplay/performance. All25 profiles Declared/off; the one feature is unfinished.
+No PR/base merge/release/liveSQL/deployment.
+
 ## Native instance ownership during recovery
 
 The controller now publishes a separate factual owned-instance frame before spatial readiness.
