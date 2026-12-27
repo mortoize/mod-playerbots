@@ -12,6 +12,40 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+UK now has a separate bounded ordered-pack adapter for its three forge masters. It selects exact
+original spawn identities125904/125905/125903, not the nearest shared entry24079. Native forge masks
+1/2/4 mean engaged-or-dead; a pack completes only when its own currently observed native actor is
+dead and the corresponding mask is set. Reset reopens that pack. Missing, ambiguous, stale,
+cross-phase or inconsistent sources remain Unknown. These optional route packs never replace boss,
+reward, outro or run-clear objectives.
+
+Map-owned observation reuses the existing exact-spawn resolver, then publishes value-only ordered
+pack decisions/anchors through the current run readiness frame. Store validation requires complete,
+fresh, correctly ordered native identities, finite geometry and matching phase; no pointers cross ticks.
+This changes observation/planning facts only and grants no movement, pull or combat-capacity authority.
+
+Six new pure pack contracts and one store contract pass within foundation586. Native26 includes four
+new normal/heroic cases: original native engagement/death progression and wrong-order/evade refusal.
+The fixture supplies native actors and damage; the original forge-master AI and instance script change
+all forge state. It is not a bot AI forge clear. Eight selected units plus cleanup pass33 ASan/UBSan/LSan
+cases (26 native plus7 policy/store contracts), with original core archives uninstrumented. All three
+complete1803-file CPP/header/SQL manifests match this checkpoint.
+
+Dungeon Clear's ordered-forge lesson is credited as an idea reference only (jrad7/mod-dungeon-clear
+dced92d7f7b4ddf3582d1d15f0024f0926a0bb57, UtgardeKeepEvents.cpp, AGPL3). No donor implementation,
+event tables, module or dependency was imported. Product behavior is independently derived from the
+pinned core forge-master AI, instance mask semantics and original creature.sql identities.
+
+The initial native fixture run stopped at its sorted script-name construction assertion and skipped26
+cases; the original evidence is retained. Script names were inserted in their correct registration order;
+the assertion remains intact and the rerun executes all26 cases.
+
+Automatic production proposals, complete movement/pull routes, calibrated readiness/capacity,
+remaining mechanics/support/utilities, mixed/restart recovery and performance remain unfinished.
+All25 profiles Declared/autonomy off; no PR/base merge/release/liveSQL/deployment.
+
+### Preceding native formation planner checkpoint
+
 The bounded formation planner now creates an unowned proposal template from up to128 current
 headless actor observations and profile-specific capacity assessments. It uses actual active native
 build roles and learned spell/support capabilities, selects distinct actors for5/10/25 slots, assigns

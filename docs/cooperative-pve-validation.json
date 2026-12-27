@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T19:41:56.763881+00:00",
+  "at": "2026-12-27T19:55:19.164585+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_formation_planner",
+  "latest_verified_checkpoint": "native_uk_ordered_forge_goals",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -9928,7 +9928,7 @@
       },
       "matched_files": 1800,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_sanitizers": {
       "receipt": "source-pve-formation-planner-sanitized-20261227T193548682823/validation/receipt.json",
@@ -9944,7 +9944,7 @@
       },
       "matched_files": 1800,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveFormationPlanner.cpp",
         "src/Mgr/Pve/PveRandomCoverage.cpp",
@@ -9969,9 +9969,8 @@
       },
       "matched_files": 1800,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
-    "current_exact_source_proofs": 3,
     "behavior": "The bounded formation planner now creates an unowned proposal template from up to128 current\nheadless actor observations and profile-specific capacity assessments. It uses actual active native\nbuild roles and learned spell/support capabilities, selects distinct actors for5/10/25 slots, assigns\nfresh raid subgroups with at most5 members and respects explicit subgroup requirements. Existing\ngroup solvers retain their original subgroup-preserving default. No offspec activation is inferred.\n\nMissing capacity stays Unknown; current statistics/talents alone never establish combat suitability.\nStale/future/wrong-profile samples, revoked control/spatial witnesses, human/master/group/death/\ncombat/native-control states and duplicate GUID lifetimes cannot supply a Ready cohort. The complete\noriginal random category and exact per-map cohort coverage are retained. The template owns no actor,\nnative group, binding, DB lease or operation ID; normal runtime admission still must validate/submit it.\n\nTwelve new formation contracts plus the existing567 foundation tests pass. Four selected units plus\ncleanup pass21 ASan/UBSan/LSan contracts; core archives are uninstrumented. The full original World\nfixture now uses the real planner instead of handwritten role assignments and passes native RDF,\nall-five death/ground/original-instance recovery and the real11s ACK stall. Content and combat capacity\nare explicit fixture inputs; this adds actual composition integration, not a gear/readiness or clear proof.\nAll three full CPP/header/SQL manifests match this1800-file checkpoint.\n\nThe automatic production candidate/profile scheduler, calibrated capacity policies, full routes/\nmechanics/support utilities, human/restart reconciliation and performance remain unfinished. All25\nprofiles remain Declared/autonomy off. No PR/base merge/release/liveSQL/deployment.\n",
     "native_observations": {
       "native_controller_rdf_actor_level": "68",
@@ -9998,6 +9997,88 @@
     "retained_test_input_failure": {
       "receipt": "source-engine-foundation-20261227T193121164405/validation/receipt.json",
       "reason": "New test initially used260, the native TBC heroic category. Corrected the test to the original native RANDOM_DUNGEON_NORMAL_WOTLK enum; product coverage/admission guards unchanged."
-    }
+    },
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_uk_ordered_forge_goals": {
+    "status": "verified_native_ordered_pack_observation_whole_feature_incomplete",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T195107781816/validation/receipt.json",
+      "receipt_sha256": "50e3d3f5debd30683b8f6617f017fed721b8cb7b4ee6cb0b25a7dfae1bcc9929",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T195107781816/source-manifest.json",
+      "binary_sha256": "6638cfb178a2571f768dee9182e10c5e792f7b03a711729f7776e64163700abb",
+      "tests": {
+        "tests": 586,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.27s"
+      },
+      "matched_files": 1803,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261227T195240303724/validation/receipt.json",
+      "receipt_sha256": "b181aa75c2b01a466fbb79e0bd36c5d19b2855dc1bc74e7aa1657deff2c7b37c",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T195240303724/source-manifest.json",
+      "binary_sha256": "6638cfb178a2571f768dee9182e10c5e792f7b03a711729f7776e64163700abb",
+      "tests": {
+        "tests": 26,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "4.969s"
+      },
+      "matched_files": 1803,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_sanitizers": {
+      "receipt": "source-native-ordered-forge-sanitized-20261227T195312298113/validation/receipt.json",
+      "receipt_sha256": "9b1d8baaaaad5e9560538140bc18c4b9dc024f40361f620b649f7aa6c9e64550",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-ordered-forge-sanitized-20261227T195312298113/source-manifest.json",
+      "binary_sha256": "ee128b6084537af0a19ebcb954520ba8ff938746c2bcb317fe8f24ada6401389",
+      "tests": {
+        "tests": 33,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.752s"
+      },
+      "matched_files": 1803,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveOrderedPackGoals.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveOrderedPackGoalsTest.cpp",
+        "tests/PveRunControllerTest.cpp"
+      ],
+      "sanitizers": "ASan/UBSan/LSan",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "current_exact_source_proofs": 3,
+    "behavior": "UK now has a separate bounded ordered-pack adapter for its three forge masters. It selects exact\noriginal spawn identities125904/125905/125903, not the nearest shared entry24079. Native forge masks\n1/2/4 mean engaged-or-dead; a pack completes only when its own currently observed native actor is\ndead and the corresponding mask is set. Reset reopens that pack. Missing, ambiguous, stale,\ncross-phase or inconsistent sources remain Unknown. These optional route packs never replace boss,\nreward, outro or run-clear objectives.\n\nMap-owned observation reuses the existing exact-spawn resolver, then publishes value-only ordered\npack decisions/anchors through the current run readiness frame. Store validation requires complete,\nfresh, correctly ordered native identities, finite geometry and matching phase; no pointers cross ticks.\nThis changes observation/planning facts only and grants no movement, pull or combat-capacity authority.\n\nSix new pure pack contracts and one store contract pass within foundation586. Native26 includes four\nnew normal/heroic cases: original native engagement/death progression and wrong-order/evade refusal.\nThe fixture supplies native actors and damage; the original forge-master AI and instance script change\nall forge state. It is not a bot AI forge clear. Eight selected units plus cleanup pass33 ASan/UBSan/LSan\ncases (26 native plus7 policy/store contracts), with original core archives uninstrumented. All three\ncomplete1803-file CPP/header/SQL manifests match this checkpoint.\n\nDungeon Clear's ordered-forge lesson is credited as an idea reference only (jrad7/mod-dungeon-clear\ndced92d7f7b4ddf3582d1d15f0024f0926a0bb57, UtgardeKeepEvents.cpp, AGPL3). No donor implementation,\nevent tables, module or dependency was imported. Product behavior is independently derived from the\npinned core forge-master AI, instance mask semantics and original creature.sql identities.\n\nThe initial native fixture run stopped at its sorted script-name construction assertion and skipped26\ncases; the original evidence is retained. Script names were inserted in their correct registration order;\nthe assertion remains intact and the rerun executes all26 cases.\n\nAutomatic production proposals, complete movement/pull routes, calibrated readiness/capacity,\nremaining mechanics/support/utilities, mixed/restart recovery and performance remain unfinished.\nAll25 profiles Declared/autonomy off; no PR/base merge/release/liveSQL/deployment.\n",
+    "owned_database_shutdown": [
+      {
+        "container": "c3eea75626f5fcb971a119da3f5e6cbc764bfd66e9dc0a6a460d9a175ba9aba1",
+        "running": false,
+        "removed": true,
+        "verification": "Successful labelled fixture cleanup followed by docker inspect: no such object"
+      },
+      {
+        "container": "0f938cd7babdcbf3628b85582300b5ad57ecf6ee411ce502c7666af221850a2b",
+        "running": false,
+        "removed": true,
+        "verification": "Successful labelled fixture cleanup followed by docker inspect: no such object"
+      }
+    ],
+    "retained_fixture_initialization_failure": "source-native-encounter-debug-20261227T195046162629/validation/receipt.json"
   }
 }

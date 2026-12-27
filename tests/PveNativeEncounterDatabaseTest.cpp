@@ -61,6 +61,7 @@
 #include "PveNativeAdmission.h"
 #include "PveNativeBindings.h"
 #include "PveNativeLfgState.h"
+#include "PveOrderedPackGoals.h"
 #include "PvePartyPreservation.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunActionGuard.h"
@@ -99,6 +100,7 @@
 
 void AddSC_instance_icecrown_citadel();
 void AddSC_instance_utgarde_keep();
+void AddSC_utgarde_keep();
 void AddSC_boss_keleseth();
 void AddSC_boss_ingvar_the_plunderer();
 void AddSC_shaman_spell_scripts();
@@ -526,12 +528,15 @@ public:
                  "boss_keleseth",
                  "instance_icecrown_citadel",
                  "instance_utgarde_keep",
+                 "npc_dragonflayer_forge_master",
+                 "npc_enslaved_proto_drake",
                  "npc_frost_tomb",
                  "npc_vrykul_skeleton"};
         sObjectMgr->LoadInstanceTemplate();
         ASSERT_TRUE(sObjectMgr->GetInstanceTemplate(631));
         AddSC_instance_icecrown_citadel();
         AddSC_instance_utgarde_keep();
+        AddSC_utgarde_keep();
         AddSC_boss_keleseth();
         AddSC_boss_ingvar_the_plunderer();
         ScriptRegistry<CreatureScript>::AddALScripts();
@@ -550,6 +555,8 @@ public:
         names.push_back("spell_rog_tricks_of_the_trade_proc");
         names.push_back("spell_sha_mana_tide");
         names.push_back("spell_sha_mana_tide_totem");
+        names.push_back("spell_ticking_time_bomb_aura");
+        names.push_back("spell_uk_second_wind");
         names.push_back("spell_warr_last_stand");
         ASSERT_TRUE(std::is_sorted(names.begin(), names.end()));
         ASSERT_NE(sObjectMgr->GetScriptId("spell_dru_innervate"), 0u);
@@ -2019,6 +2026,125 @@ protected:
         task = issue();
         EXPECT_FALSE(StartPveGroundMovement(*ai, start, task));
         EXPECT_FALSE(DispatchPveCorpseEntrance(*ai, *portal, task->Source));
+    }
+
+    void CheckUkOrderedForges(std::uint8_t difficulty, bool reset)
+    {
+        EnableSupport();
+        sObjectMgr->LoadCreatureModelInfo();
+        sObjectMgr->LoadCreatureClassLevelStats();
+        sObjectMgr->LoadCreatureTemplates();
+        _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(574, 980574 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        struct Scene
+        {
+            std::vector<std::unique_ptr<Creature>> Creatures;
+            std::vector<std::uint32_t> Spawns;
+            ~Scene()
+            {
+                for (auto const& creature : Creatures)
+                {
+                    creature->CleanupsBeforeDelete();
+                    if (creature->IsInWorld())
+                        creature->RemoveFromWorld();
+                    if (creature->IsInGrid())
+                        creature->RemoveFromGrid();
+                    creature->ResetMap();
+                }
+                Creatures.clear();
+                for (auto spawn : Spawns)
+                    sObjectMgr->DeleteCreatureData(spawn);
+            }
+        } scene;
+        // Exact original creature.sql home positions; native templates, difficulty variants,
+        // forge-master AI and instance script supply all subsequent state changes.
+        std::array<std::array<float, 3>, 3> homes{
+            {{349.556f, -39.3328f, 24.7641f}, {385.775f, -16.2345f, 24.7641f}, {347.623f, 4.63357f, 24.7349f}}};
+        auto goals = FindPveOrderedPackGoals(574, 1);
+        ASSERT_EQ(goals.size(), 3u);
+        EXPECT_FALSE(ObservePveOrderedPackGoals(*_map, 1, 1));
+        for (std::size_t index = 0; index < goals.size(); ++index)
+        {
+            auto const& source = goals[index].Anchor;
+            ASSERT_FALSE(sObjectMgr->GetCreatureData(source.Spawn));
+            auto& row = sObjectMgr->NewOrExistCreatureData(source.Spawn);
+            row.spawnId = source.Spawn;
+            row.mapid = 574;
+            row.id = source.Entry;
+            row.phaseMask = 1;
+            row.spawnMask = 3;
+            row.posX = homes[index][0];
+            row.posY = homes[index][1];
+            row.posZ = homes[index][2];
+            row.spawntimesecs = 86400;
+            row.curhealth = 35928;
+            scene.Spawns.push_back(source.Spawn);
+            auto creature = std::make_unique<Creature>();
+            ASSERT_TRUE(creature->LoadCreatureFromDB(source.Spawn, _map.get(), false, true));
+            _map->InsertFixtureObject<Creature>(*creature);
+            creature->AddToWorld();
+            ASSERT_TRUE(creature->AI());
+            ASSERT_EQ(creature->GetScriptName(), "npc_dragonflayer_forge_master");
+            scene.Creatures.push_back(std::move(creature));
+        }
+        _player = CreateTestPlayer(980800 + difficulty);
+        _player->RemoveFromWorld();
+        _player->ResetMap();
+        _player->SetMap(_map.get());
+        _player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        _player->SetLevel(80);
+        _player->Relocate(homes[0][0] + 1, homes[0][1], homes[0][2], 0);
+        _map->InsertFixtureObject<Player>(*_player);
+        _player->AddToWorld();
+        _player->GetMapRef().link(_map.get(), _player);
+        ObjectAccessor::AddObject<Player>(_player);
+        _supportPlayers.push_back(_player);
+        auto observe = [&]
+        {
+            auto snapshot = ObservePveOrderedPackGoals(*_map, 1, 1);
+            EXPECT_TRUE(snapshot);
+            return snapshot ? SelectPveOrderedPackGoal(*snapshot, MonotonicNow()) : PveDungeonGoalDecision{};
+        };
+        ASSERT_EQ(observe().Goal, 4u);
+        if (reset)
+        {
+            scene.Creatures[2]->EngageWithTarget(_player);
+            EXPECT_EQ(_instance->GetData(102), 0u);  // Native third-master precondition refuses the pull.
+            EXPECT_EQ(observe().Goal, 4u);
+            scene.Creatures[0]->EngageWithTarget(_player);
+            ASSERT_EQ(_instance->GetData(100), 1u);
+            EXPECT_TRUE(observe().InProgress);
+            scene.Creatures[0]->AI()->EnterEvadeMode();
+            EXPECT_EQ(_instance->GetData(100), 0u);
+            EXPECT_EQ(observe().Goal, 4u);
+            EXPECT_FALSE(observe().InProgress);
+            return;
+        }
+        for (std::size_t index = 0; index < goals.size(); ++index)
+        {
+            auto* forge = scene.Creatures[index].get();
+            _player->Relocate(homes[index][0] + 1, homes[index][1], homes[index][2], 0);
+            forge->EngageWithTarget(_player);
+            ASSERT_EQ(_instance->GetData(100 + index), goals[index].ActiveMask);
+            EXPECT_EQ(observe().Goal, goals[index].Id);
+            EXPECT_TRUE(observe().InProgress);
+            Unit::DealDamage(_player, forge, forge->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL,
+                             nullptr, false);
+            ASSERT_FALSE(forge->IsAlive());
+            ASSERT_EQ(_instance->GetData(100 + index), goals[index].ActiveMask);
+            EXPECT_EQ(observe().State, index == 2 ? PveObjectiveState::Satisfied : PveObjectiveState::Pending);
+            if (index != 2)
+                EXPECT_EQ(observe().Goal, goals[index + 1].Id);
+        }
+        scene.Creatures.back()->RemoveFromWorld();
+        EXPECT_FALSE(ObservePveOrderedPackGoals(*_map, 1, 1));  // Even a prior death cannot replace a missing source.
+        scene.Creatures.back()->AddToWorld();
+        EXPECT_EQ(observe().State, PveObjectiveState::Satisfied);
+        EXPECT_FALSE(ObservePveOrderedPackGoals(*_map, 2, 1));
+        EXPECT_FALSE(ObservePveOrderedPackGoals(*_map, 1, 2));
     }
 
     void CheckUkNativeGoalsAndCombat(std::uint8_t difficulty, std::uint32_t physicalSpell = 0, bool rescueTomb = false,
@@ -4962,4 +5088,24 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeFrenziedRegenerationFormUsesOrigina
         EXPECT_EQ(player->GetShapeshiftForm(), form);
     }
     player->SetShapeshiftForm(FORM_NONE);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkForgeOrderUsesActualEngagementMasksAndOriginalSpawnDeaths)
+{
+    CheckUkOrderedForges(0, false);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkForgeOrderUsesActualEngagementMasksAndOriginalSpawnDeaths)
+{
+    CheckUkOrderedForges(1, false);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkForgeWrongOrderAndEvadeCannotAdvanceTheRoute)
+{
+    CheckUkOrderedForges(0, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkForgeWrongOrderAndEvadeCannotAdvanceTheRoute)
+{
+    CheckUkOrderedForges(1, true);
 }

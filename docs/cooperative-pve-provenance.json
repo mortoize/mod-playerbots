@@ -3383,6 +3383,36 @@
       "kind": "Own bounded native-build formation proposal selection",
       "license": "GPL-2.0-or-later",
       "behavior": "Reuse own deterministic bipartite role/capability matching and current immutable native observations. Add explicit new-subgroup placement for ungrouped cohorts while retaining existing subgroup-preserving defaults. Keep profile capacity/content, native admission and durable ownership separate; no donor runtime dependency or new module."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/instance_utgarde_keep.cpp",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveOrderedPackGoals.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Native UK forge identity mask and original AI event semantics",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Read native home-position classification, exact original spawn IDs and1/2/4 mask semantics. Observe actual current spawn deaths separately from engagement; execute original NPC AI in tests without manual SetData or forced completion."
+    },
+    {
+      "repository": "jrad7/mod-dungeon-clear",
+      "commit": "dced92d7f7b4ddf3582d1d15f0024f0926a0bb57",
+      "paths": [
+        "src/Ai/Dungeon/DungeonClear/Data/Events/UtgardeKeepEvents.cpp"
+      ],
+      "blob_sha": "7d5483c33b60cf1bd105ebc6c2d7b50def94e160",
+      "source_sha256": "a9b785bafd63607f7867e6f1e34ca53b2da9b9062b6f83f4a6ee3e946a605692",
+      "kind": "Knowledge reference only: order same-entry UK forge masters",
+      "license": "AGPL-3.0-or-later",
+      "reuse": "Idea/behavior reference only; no donor code, event tables or module imported. Independent implementation uses pinned native core semantics and exact spawn observations.",
+      "code_imported": false
     }
   ],
   "external_modules_added": [],

@@ -1288,6 +1288,49 @@ TEST(PveRunControllerTest, ARealPendingGoalCanLackLoadedAnchorsAndThePairedBossR
     EXPECT_FALSE(store.PublishReadiness(report, 1000));
 }
 
+TEST(PveRunControllerTest, OrderedPackReadinessRetainsExactCompleteFreshSourcesWithoutGrantingBossCompletion)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    PveRunMapReadiness original;
+    original.Control = current->Control;
+    original.Publication = current->Publication;
+    original.SampledAt = 1000;
+    original.OrderedPacks = {PveObjectiveState::Pending, 4, false};
+    original.OrderedPackAnchors = {{{24079, 125904}, 1, 1, {}, 1000, true, true},
+                                   {{24079, 125905}, 2, 1, {}, 1000, true, true},
+                                   {{24079, 125903}, 3, 1, {}, 1000, true, true}};
+    for (auto const& member : current->Members)
+        original.Members.push_back({member.Actor.Ticket.Actor, member.Role, {Readiness::Unknown, {}}});
+    ASSERT_TRUE(store.PublishReadiness(original, 1000));
+    auto observed = store.ReadReadiness(frame.Control, 1000);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Encounter.State, PveObjectiveState::Unknown);
+    using Mutation = std::function<void(PveRunMapReadiness&)>;
+    std::vector<Mutation> changes{[](auto& r) { r.OrderedPackAnchors.pop_back(); },
+                                  [](auto& r) { std::swap(r.OrderedPackAnchors[0], r.OrderedPackAnchors[1]); },
+                                  [](auto& r) { r.OrderedPackAnchors[0].Source.Spawn = 1; },
+                                  [](auto& r) { r.OrderedPackAnchors[1].Guid = r.OrderedPackAnchors[0].Guid; },
+                                  [](auto& r) { r.OrderedPackAnchors[0].Phase = 2; },
+                                  [](auto& r) { r.OrderedPackAnchors[0].SampledAt = 499; },
+                                  [](auto& r) { r.OrderedPacks.Goal = 99; },
+                                  [](auto& r) { r.OrderedPacks = {PveObjectiveState::Satisfied, 0, false}; },
+                                  [](auto& r) { r.OrderedPacks = {}; }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        auto report = original;
+        changes[index](report);
+        EXPECT_FALSE(store.PublishReadiness(report, 1000)) << index;
+    }
+    original.OrderedPacks = {PveObjectiveState::Satisfied, 0, false};
+    for (auto& anchor : original.OrderedPackAnchors)
+        anchor.Alive = false;
+    EXPECT_TRUE(store.PublishReadiness(original, 1000));
+}
+
 TEST(PveRunControllerTest, StagedEntranceMetadataRequiresExactNativeDestinationAndFiniteNonemptyCoordinates)
 {
     auto frame = StagedMapFrame();

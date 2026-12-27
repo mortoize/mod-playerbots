@@ -66,7 +66,8 @@ set_property(GLOBAL APPEND PROPERTY ACORE_MODULE_TEST_SOURCES
   "${CMAKE_CURRENT_LIST_DIR}/tests/SupportExecutionScopeTest.cpp")
 set_property(GLOBAL APPEND PROPERTY ACORE_MODULE_TEST_SOURCES
   "${CMAKE_CURRENT_LIST_DIR}/tests/PveRosterCapacityTest.cpp"
-  "${CMAKE_CURRENT_LIST_DIR}/tests/PveFormationPlannerTest.cpp")
+  "${CMAKE_CURRENT_LIST_DIR}/tests/PveFormationPlannerTest.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/tests/PveOrderedPackGoalsTest.cpp")
 set_property(GLOBAL APPEND PROPERTY ACORE_MODULE_TEST_INCLUDES
   "${CMAKE_CURRENT_LIST_DIR}/src/Ai/Raid/ICC"
   "${CMAKE_CURRENT_LIST_DIR}/src/Admin"

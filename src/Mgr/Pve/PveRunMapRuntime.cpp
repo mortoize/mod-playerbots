@@ -17,6 +17,7 @@
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
 #include "PveActorClaims.h"
+#include "PveOrderedPackGoals.h"
 #include "PveReadinessRuntime.h"
 #include "Strategy.h"
 #include "SupportExecutionPolicy.h"
@@ -86,6 +87,13 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
     if (commonPhase && result.Encounter.State == PveObjectiveState::Pending)
         if (auto anchors = ObservePveDungeonGoalAnchors(map, frame.ProfileVersion, result.Encounter.Goal, commonPhase))
             result.Anchors = std::move(*anchors);
+    if (commonPhase)
+        if (auto packs = ObservePveOrderedPackGoals(map, frame.ProfileVersion, commonPhase))
+        {
+            result.OrderedPacks = SelectPveOrderedPackGoal(*packs, MonotonicNow());
+            if (result.OrderedPacks.State != PveObjectiveState::Unknown)
+                result.OrderedPackAnchors = std::move(packs->Anchors);
+        }
     now = std::max(now, MonotonicNow());
     if (!frame.IsCurrent(now))
         return std::nullopt;

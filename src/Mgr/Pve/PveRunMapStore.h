@@ -127,6 +127,8 @@ struct PveRunMapReadiness
     // Physical party cohesion is distinct from a profile's safe muster/route/hazard predicate.
     Readiness Cohesion = Readiness::Unknown;
     PveDungeonGoalDecision Encounter;
+    PveDungeonGoalDecision OrderedPacks;
+    std::vector<PveNativeAnchorObservation> OrderedPackAnchors;
     std::vector<PveNativeAnchorObservation> Anchors;
     std::vector<PveRunMemberReadiness> Members;
 };

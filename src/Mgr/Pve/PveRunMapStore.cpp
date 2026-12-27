@@ -10,6 +10,8 @@
 #include <limits>
 #include <set>
 
+#include "PveOrderedPackGoals.h"
+
 namespace PlayerbotPve
 {
 namespace
@@ -387,6 +389,36 @@ bool PveRunMapStore::PublishReadiness(PveRunMapReadiness report, Milliseconds no
                              [](auto value) { return std::isfinite(value); }))
                 return false;
         }
+    }
+    auto packs = FindPveOrderedPackGoals(frame.ProfileId, frame.ProfileVersion);
+    auto pack = std::find_if(packs.begin(), packs.end(),
+                             [&](auto const& value) { return value.Id == report.OrderedPacks.Goal; });
+    if (report.OrderedPackAnchors.size() > 8 ||
+        (report.OrderedPacks.State == PveObjectiveState::Pending
+             ? pack == packs.end() || report.OrderedPackAnchors.size() != packs.size()
+             : report.OrderedPacks.Goal || report.OrderedPacks.InProgress ||
+                   (report.OrderedPacks.State == PveObjectiveState::Unknown
+                        ? !report.OrderedPackAnchors.empty()
+                        : report.OrderedPacks.State != PveObjectiveState::Satisfied || packs.empty() ||
+                              report.OrderedPackAnchors.size() != packs.size())))
+        return false;
+    std::uint32_t commonPackPhase = std::numeric_limits<std::uint32_t>::max();
+    for (auto const& member : frame.Members)
+        commonPackPhase &= member.Actor.PhaseMask;
+    std::set<std::uint64_t> packGuids;
+    for (std::size_t index = 0; index < report.OrderedPackAnchors.size(); ++index)
+    {
+        auto const& anchor = report.OrderedPackAnchors[index];
+        auto const& expected = packs[index].Anchor;
+        if (anchor.Source.Spawn != expected.Spawn || anchor.Source.Entry != expected.Entry || !anchor.Guid ||
+            !packGuids.insert(anchor.Guid).second || !(anchor.Phase & commonPackPhase) || !anchor.SampledAt ||
+            anchor.SampledAt > report.SampledAt || now < anchor.SampledAt || now - anchor.SampledAt > 500 ||
+            !std::all_of(anchor.Position.begin(), anchor.Position.end(),
+                         [](auto value) { return std::isfinite(value); }) ||
+            (report.OrderedPacks.State == PveObjectiveState::Satisfied && anchor.Alive) ||
+            (report.OrderedPacks.State == PveObjectiveState::Pending && anchor.Source.Spawn == pack->Anchor.Spawn &&
+             !anchor.Alive))
+            return false;
     }
     std::set<std::uint64_t> actors;
     Readiness combined = Readiness::Ready;
