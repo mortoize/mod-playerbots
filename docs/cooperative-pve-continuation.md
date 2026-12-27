@@ -13,6 +13,29 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 ## Current continuation
 
 
+SpiritHealerAction now uses the native NPC/session handler for an actually interactable same-phase
+spirit healer, preserving native ghost/faction/template/flag/range checks, sickness and configured
+durability loss. It no longer calls direct resurrection/bones itself. A nearby valid NPC does not depend
+on a graveyard lookup or local corpse pointer; missing graveyard is checked before dereference. Alive,
+nonworld, teleporting, non-ghost or prevented actors cannot activate it. Failed movement cannot use the
+legacy direct-teleport fallback for an instance party participant.
+
+This checkpoint passes550 foundation and6 native recovery cases. Original NPC6491 and sickness15007
+produce actual native ghost-to-alive/corpse retirement and configured25percent item loss: robe6610
+stays un-repaired at35/70 before interaction and becomes18/70, with unchanged money and party. The same
+6 cases pass selected ASan/UBSan/LSan across2 module/test units plus cleanup; core archives remain
+uninstrumented. All3 source manifests match this checkpoint. Exact receipts, the retained crash and
+UBSan-proven null GraveyardStruct dereference are under `native_spirit_healer_interaction`.
+The original NPC has controlled scene placement; no real graveyard spawn, outdoor ghost worldport,
+physical return, complete wipe/run resume or performance acceptance is established.
+
+Next: actual physical corpse/entrance return and safe movement/recovery directives. Production
+proposals, functional capacities, all content/support and full gameplay/performance remain incomplete.
+All25 profiles stay Declared/off. One unfinished feature; no PR/base merge/release/deployment.
+The following evidence belongs to earlier recorded checkpoints.
+
+
+
 Claimed dead-run waiting now admits only an exact current party-native resurrection offer. The bounded
 resolver uses at most40 party GUIDs and current owner-map actors, native request By, same group/phase,
 session and prevention/delay checks. It grants no generic corpse/release/movement or self-res permission.

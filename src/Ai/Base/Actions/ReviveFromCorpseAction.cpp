@@ -5,13 +5,16 @@
  */
 
 #include "ReviveFromCorpseAction.h"
+
 #include "Corpse.h"
+#include "Creature.h"
 #include "Event.h"
 #include "FleeManager.h"
 #include "GameGraveyard.h"
 #include "MapMgr.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
+#include "PvePartyPreservation.h"
 #include "RandomPlayerbotMgr.h"
 #include "ServerFacade.h"
 
@@ -305,51 +308,42 @@ GraveyardStruct const* SpiritHealerAction::GetGrave(bool startZone)
 bool SpiritHealerAction::Execute(Event /*event*/)
 {
     // GetGrave() picks world graveyards; teleporting there from a BG removes the bot from it.
-    if (bot->InBattleground())
+    if (bot->InBattleground() || !isUseful())
         return false;
-
-    Corpse* corpse = bot->GetCorpse();
-    if (!corpse)
-    {
-        botAI->TellError("I am not a spirit");
-        return false;
-    }
 
     uint32 dCount = AI_VALUE(uint32, "death count");
-    int64 deadTime = time(nullptr) - corpse->GetGhostTime();
+    // A real nearby healer does not depend on a graveyard lookup or locally visible corpse.
+    auto const npcs = AI_VALUE(GuidVector, "nearest npcs");
+    std::size_t visited = 0;
+    for (auto const guid : npcs)
+    {
+        if (++visited > 128)
+            break;
+        auto* npc = bot->GetNPCIfCanInteractWith(guid, UNIT_NPC_FLAG_SPIRITHEALER);
+        if (!npc || !npc->InSamePhase(bot))
+            continue;
+        WorldPacket packet(CMSG_SPIRIT_HEALER_ACTIVATE);
+        packet << guid;
+        bot->GetSession()->HandleSpiritHealerActivateOpcode(packet);
+        if (!bot->IsAlive())
+            return false;
+        LOG_DEBUG("playerbots", "Bot {} {}:{} <{}> revived at native spirit healer", bot->GetGUID().ToString(),
+                  bot->GetTeamId() == TEAM_ALLIANCE ? "A" : "H", bot->GetLevel(), bot->GetName());
+        context->GetValue<Unit*>("current target")->Set(nullptr);
+        bot->SetTarget();
+        botAI->TellMaster(PlayerbotTextMgr::instance().GetBotTextOrDefault("hello", "Hello", {}));
+        if (dCount > 20)
+            context->GetValue<uint32>("death count")->Set(0);
+        return true;
+    }
 
+    Corpse const* corpse = bot->GetCorpse();
+    // A corpse on another map has no local pointer; unknown age cannot request start-zone relocation.
+    int64 deadTime = corpse ? time(nullptr) - corpse->GetGhostTime() : 0;
     GraveyardStruct const* ClosestGrave =
         GetGrave(dCount > 10 || deadTime > 15 * MINUTE || AI_VALUE(uint8, "durability") < 10);
-
-    if (bot->GetDistance2d(ClosestGrave->x, ClosestGrave->y) < sPlayerbotAIConfig.SightDistance)
-    {
-        GuidVector npcs = AI_VALUE(GuidVector, "nearest npcs");
-        for (GuidVector::iterator i = npcs.begin(); i != npcs.end(); i++)
-        {
-            Unit* unit = botAI->GetUnit(*i);
-            if (unit && unit->HasNpcFlag(UNIT_NPC_FLAG_SPIRITHEALER))
-            {
-                LOG_DEBUG("playerbots", "Bot {} {}:{} <{}> revives at spirit healer", bot->GetGUID().ToString().c_str(),
-                          bot->GetTeamId() == TEAM_ALLIANCE ? "A" : "H", bot->GetLevel(), bot->GetName());
-                PlayerbotChatHandler ch(bot);
-                bot->ResurrectPlayer(0.5f);
-                bot->SpawnCorpseBones();
-                context->GetValue<Unit*>("current target")->Set(nullptr);
-                bot->SetTarget();
-                botAI->TellMaster(PlayerbotTextMgr::instance().GetBotTextOrDefault("hello", "Hello", {}));
-
-                if (dCount > 20)
-                    context->GetValue<uint32>("death count")->Set(0);
-
-                return true;
-            }
-        }
-    }
-
     if (!ClosestGrave)
-    {
         return false;
-    }
 
     bool moved = false;
 
@@ -360,6 +354,9 @@ bool SpiritHealerAction::Execute(Event /*event*/)
 
     if (moved)
         return true;
+
+    if (PlayerbotPve::IsPveInstancePartyParticipant(bot))
+        return false;
 
     // if (!IsRealPlayer(botAI->GetMaster()))
     // {
@@ -375,4 +372,8 @@ bool SpiritHealerAction::Execute(Event /*event*/)
     return false;
 }
 
-bool SpiritHealerAction::isUseful() { return bot->HasPlayerFlag(PLAYER_FLAGS_GHOST); }
+bool SpiritHealerAction::isUseful()
+{
+    return !bot->IsAlive() && bot->IsInWorld() && !bot->IsBeingTeleported() && bot->HasPlayerFlag(PLAYER_FLAGS_GHOST) &&
+           !bot->HasPreventResurectionAura();
+}

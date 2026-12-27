@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T11:17:18.574461+00:00",
+  "at": "2026-12-27T11:32:09.378179+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -5579,6 +5579,100 @@
     "scope": "550 foundation and4 controlled native recovery cases, with4 module/test units plus cleanup instrumented for ASan/UBSan/LSan. Core archives remain uninstrumented. Caster resources/cast and native corpse scene are supplied inputs; no automatic caster selection, full World fight, wipe/corpse route, run resume or performance acceptance.",
     "remaining": [
       "Native spirit-healer NPC interaction, sickness/durability costs and physical corpse/entrance routing.",
+      "Full wipe incarnation/budget, safe self-res/distributed resurrection and claimed-run recovery/resume/return directives.",
+      "Production proposals, functional readiness, all dungeon/raid mechanics/support and full gameplay/performance acceptance."
+    ],
+    "full_feature_complete": false,
+    "autonomous_organizer_enabled": false
+  },
+  "native_spirit_healer_interaction": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Use the native CMSG_SPIRIT_HEALER_ACTIVATE/session handler for an actually interactable same-phase spirit-healer NPC. Native faction/ghost-visible template/flags/distance checks, resurrection sickness and configured durability loss remain core-owned; remove direct ResurrectPlayer/SpawnCorpseBones from the AI action.",
+      "Check at most128 nearby cached NPC GUIDs and revalidate the final native interaction. A real nearby healer does not depend on a graveyard lookup or locally visible corpse pointer. Return success only after observed native alive state.",
+      "Reject alive/nonworld/teleporting/non-ghost/prevention states. Guard a missing graveyard before dereference. A foreign-map corpse pointer is not required for actual NPC interaction; unknown corpse age is not a fabricated elapsed-time fact.",
+      "A failed graveyard movement cannot use the legacy direct-teleport fallback for a native instance party participant. This adds no complete physical return or claimed-run directive.",
+      "Add original NPC6491/template/model rows to the private fixture and original15007 SpellInfo. Two controlled normal/heroic NPC cases use actual native ghost/corpse creation, original damaged item6610, native NPC interaction eligibility and actual sickness/cost; keep the preceding four recovery cases."
+    ],
+    "foundation": {
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T112728188330/source-manifest.json",
+      "binary_sha256": "b748cf79cdaf5230b5994190ab30ce03fa24495220d15ac192172999e284196b",
+      "tests": {
+        "tests": 550,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.66s"
+      },
+      "receipt": "source-engine-foundation-20261227T112728188330/validation/receipt.json",
+      "receipt_sha256": "602c21300225b2631594d06e23a33279b0c54dc856a321e3b756e73b7762f07f",
+      "full_cpp_headers_sql_match_at_checkpoint": true
+    },
+    "native_party_recovery": {
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T112912740224/source-manifest.json",
+      "binary_sha256": "b748cf79cdaf5230b5994190ab30ce03fa24495220d15ac192172999e284196b",
+      "tests": {
+        "tests": 6,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.327s"
+      },
+      "receipt": "source-native-encounter-debug-20261227T112912740224/validation/receipt.json",
+      "receipt_sha256": "e8980dd0c27f432adb9e220f18e232c9eeca8e8a097a6e84dbc09fb8e553b495",
+      "full_cpp_headers_sql_match_at_checkpoint": true
+    },
+    "selected_sanitizers": {
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-spirit-healer-sanitized-20261227T112941269624/source-manifest.json",
+      "binary_sha256": "349418f1856bda3986005de3dd510f2a5f357d04ffe074d0be48c4b387bf018f",
+      "tests": {
+        "tests": 6,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.357s"
+      },
+      "receipt": "source-native-spirit-healer-sanitized-20261227T112941269624/validation/receipt.json",
+      "receipt_sha256": "bb458754d395baf4a2373b41644958064facc9bcec1e5cb47f1c83764c8e1b46",
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "instrumented_files": [
+        "src/Ai/Base/Actions/ReviveFromCorpseAction.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "sanitizers": "ASan/UBSan/LSan",
+      "full_core_sanitized": false
+    },
+    "retained_red": [
+      {
+        "receipt": "source-native-encounter-debug-20261227T112416921900/validation/receipt.json",
+        "process_return_code": 139,
+        "tests": null,
+        "cause": "Four earlier cases passed; the first native spirit-healer case crashed before result completion. Do not count this as six completed tests."
+      },
+      {
+        "receipt": "source-native-spirit-healer-sanitized-20261227T112459462859/validation/receipt.json",
+        "binary_sha256": "4dc452f883fc94d3b9ce57a8efb82fe80d5fda918158e1596b8876e3a4b0680d",
+        "tests": null,
+        "cause": "UBSan proves member access within null const GraveyardStruct in ReviveFromCorpseAction.cpp324:42. Keep the failed full result and diagnostics."
+      }
+    ],
+    "observed_costs": {
+      "native_npc_template": 6491,
+      "sickness_aura": 15007,
+      "fixture_configured_spirit_durability_loss_percent": 25,
+      "original_item": 6610,
+      "maximum_durability": 70,
+      "damaged_before": 35,
+      "native_after": 18,
+      "money_changed": false,
+      "party_retained": true,
+      "native_corpse_retired": true
+    },
+    "scope": "550 foundation and6 controlled native recovery cases, with2 module/test units plus cleanup instrumented for ASan/UBSan/LSan. Core archives remain uninstrumented. The original NPC is placed in a controlled instance interaction scene; no real graveyard spawn, outdoor ghost worldport, physical route, full wipe/run resume or performance acceptance is established.",
+    "remaining": [
+      "Physical corpse/entrance routing and safe movement, including external ghost/no-local-corpse handling.",
       "Full wipe incarnation/budget, safe self-res/distributed resurrection and claimed-run recovery/resume/return directives.",
       "Production proposals, functional readiness, all dungeon/raid mechanics/support and full gameplay/performance acceptance."
     ],

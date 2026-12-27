@@ -463,7 +463,7 @@ public:
         std::vector<std::uint32_t> ids(InfestVariants.begin(), InfestVariants.end());
         ids.insert(ids.end(), {42672, 42714, 48400, 42669, 59706, 42723, 59709, 5143,  7268,  116,   11366, 42708,
                                59708, 42729, 59734, 430,   53527, 53530, 64205, 70940, 16190, 16191, 39610, 39609,
-                               55441, 29166, 12975, 12976, 63058, 25771, 2006,  72351, 8326,  21169});
+                               55441, 29166, 12975, 12976, 63058, 25771, 2006,  72351, 8326,  21169, 15007});
         std::set<std::uint32_t> catalogSpells(ids.begin(), ids.end());
         for (auto const& definition : SupportAbilityDefinitions)
         {
@@ -1158,7 +1158,8 @@ protected:
     {
         None,
         CorpseRetention,
-        ResurrectOffer
+        ResurrectOffer,
+        SpiritHealer
     };
 
     void CheckNativePartyResurrectOffer(Player* fallen, Player* caster, Creature* enemy, PlayerbotAI* ai)
@@ -1299,6 +1300,71 @@ protected:
         EXPECT_FALSE(accept.Execute(Event()));
         EXPECT_FALSE(ai->DoSpecificAction("accept resurrect", Event(), true));
         EXPECT_FALSE(fallen->IsAlive());
+    }
+
+    void CheckNativeSpiritHealerCost(Player* fallen, Creature* enemy, PlayerbotAI* ai)
+    {
+        sObjectMgr->LoadItemTemplates();
+        ASSERT_TRUE(sObjectMgr->GetItemTemplate(6610));
+        ASSERT_TRUE(sObjectMgr->GetCreatureTemplate(6491));
+        fallen->SetSkill(SKILL_CLOTH, 0, 400, 400);
+        std::uint16_t destination = 0;
+        ASSERT_EQ(fallen->CanEquipNewItem(EQUIPMENT_SLOT_CHEST, destination, 6610, false), EQUIP_ERR_OK);
+        auto* robe = fallen->EquipNewItem(destination, 6610, true);
+        ASSERT_TRUE(robe);
+        struct OwnedRobe
+        {
+            Player* Owner;
+            ~OwnedRobe() { Owner->DestroyItem(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_CHEST, true); }
+        } cleanupRobe{fallen};
+        Unit::DealDamage(enemy, fallen, fallen->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, nullptr,
+                         false);
+        fallen->KillPlayer();
+        ai->ChangeEngine(BOT_STATE_DEAD);
+        fallen->BuildPlayerRepop();  // Native ghost/corpse creation in a controlled NPC-interaction scene.
+        ASSERT_TRUE(fallen->HasPlayerFlag(PLAYER_FLAGS_GHOST));
+        ASSERT_TRUE(fallen->GetCorpse());
+        ASSERT_TRUE(fallen->IsInWorld());
+        fallen->DurabilityPointsLoss(robe, robe->GetUInt32Value(ITEM_FIELD_MAXDURABILITY) / 2);
+        auto const durability = robe->GetUInt32Value(ITEM_FIELD_DURABILITY);
+        auto const money = fallen->GetMoney();
+        ASSERT_FALSE(fallen->HasAura(15007));
+        ON_CALL(*GetWorldMock(), getRate(RATE_DURABILITY_LOSS_ON_SPIRIT_RESURRECT))
+            .WillByDefault(::testing::Return(25.0f));
+        ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_DEATH_SICKNESS_LEVEL)).WillByDefault(::testing::Return(11));
+        if (!sCreatureAIRegistry->HasItem("NullCreatureAI"))
+            std::make_unique<CreatureAIFactory<NullCreatureAI>>("NullCreatureAI").release()->RegisterSelf();
+        // Original NPC/template/model, supplied placement; no real graveyard spawn or return-route claim.
+        NativeUkPopulation ownedNpc;
+        auto healer = std::make_unique<Creature>();
+        ASSERT_TRUE(healer->Create(_map->GenerateLowGuid<HighGuid::Unit>(), _map.get(), fallen->GetPhaseMask(), 6491, 0,
+                                   fallen->GetPositionX() + 2.0f, fallen->GetPositionY(), fallen->GetPositionZ(),
+                                   fallen->GetOrientation()));
+        _map->InsertFixtureObject<Creature>(*healer);
+        healer->AddToWorld();
+        auto const healerGuid = healer->GetGUID();
+        ownedNpc.Creatures.push_back(std::move(healer));
+        ASSERT_TRUE(fallen->GetNPCIfCanInteractWith(healerGuid, UNIT_NPC_FLAG_SPIRITHEALER));
+        auto* nearest = ai->GetAiObjectContext()->GetValue<GuidVector>("nearest npcs");
+        nearest->Reset();
+        auto const candidates = nearest->Get();
+        ASSERT_NE(std::find(candidates.begin(), candidates.end(), healerGuid), candidates.end());
+        auto const group = fallen->GetGroup();
+        SpiritHealerAction action(ai);
+        ASSERT_TRUE(action.isUseful());
+        ASSERT_TRUE(action.Execute(Event()));
+        ASSERT_TRUE(fallen->IsAlive());
+        EXPECT_FALSE(fallen->HasPlayerFlag(PLAYER_FLAGS_GHOST));
+        EXPECT_FALSE(fallen->HasCorpse());
+        EXPECT_FALSE(fallen->GetCorpse());
+        EXPECT_EQ(fallen->GetGroup(), group);
+        EXPECT_TRUE(fallen->HasAura(15007));
+        auto const loss = std::max(1u, robe->GetUInt32Value(ITEM_FIELD_MAXDURABILITY) / 4);
+        ASSERT_GT(durability, loss);
+        EXPECT_EQ(robe->GetUInt32Value(ITEM_FIELD_DURABILITY), durability - loss);
+        EXPECT_EQ(fallen->GetMoney(), money);
+        EXPECT_FALSE(action.isUseful());
+        EXPECT_FALSE(action.Execute(Event()));
     }
 
     void CheckUkNativeGoalsAndCombat(std::uint8_t difficulty, std::uint32_t physicalSpell = 0, bool rescueTomb = false,
@@ -1640,6 +1706,8 @@ protected:
                 ASSERT_NO_FATAL_FAILURE(CheckNativePartyCorpseWait(_player, prisoner, ingvar, ai));
             if (recovery == PartyRecoveryProbe::ResurrectOffer)
                 ASSERT_NO_FATAL_FAILURE(CheckNativePartyResurrectOffer(_player, prisoner, ingvar, ai));
+            if (recovery == PartyRecoveryProbe::SpiritHealer)
+                ASSERT_NO_FATAL_FAILURE(CheckNativeSpiritHealerCost(_player, ingvar, ai));
             return;
         }
         NotBehindIngvarTrigger behind(ai);
@@ -3815,6 +3883,18 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkOwnedDeadBotAcceptsItsCurre
 {
     ASSERT_NO_FATAL_FAILURE(
         CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true, PartyRecoveryProbe::ResurrectOffer));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkSpiritHealerUsesOriginalNpcSicknessAndDurabilityCost)
+{
+    ASSERT_NO_FATAL_FAILURE(
+        CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, true, PartyRecoveryProbe::SpiritHealer));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkSpiritHealerUsesOriginalNpcSicknessAndDurabilityCost)
+{
+    ASSERT_NO_FATAL_FAILURE(
+        CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true, PartyRecoveryProbe::SpiritHealer));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkEntranceObservesOriginalPopulationAndAllianceReaction)

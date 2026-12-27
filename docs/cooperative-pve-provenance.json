@@ -2878,6 +2878,33 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Admit only exact current party-native offer acceptance through claimed waiting. Use native caster GUID authority and owner-map/group/phase checks without pointers across ticks, DB actor adoption or generic recovery permission. Native handler/teleport ACK determines the actual effect. Original2006, Fury72351 and native aura lifetime/delay inputs establish controlled tests; saved request remains while alive and clears at next native death. No direct res/refill/request clearing or altered core."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Handlers/NPCHandler.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "data/sql/base/db_world/creature_template.sql",
+        "data/sql/base/db_world/creature_template_model.sql",
+        "data/sql/base/db_world/creature_model_info.sql",
+        "data/sql/base/db_world/item_template.sql"
+      ],
+      "symbols": [
+        "WorldSession::HandleSpiritHealerActivateOpcode",
+        "WorldSession::SendSpiritResurrect",
+        "Player::GetNPCIfCanInteractWith",
+        "Player::ResurrectPlayer",
+        "Player::DurabilityLossAll",
+        "Player::SpawnCorpseBones"
+      ],
+      "kind": "native spirit-healer interaction, sickness/durability authority and original NPC/item reference; independent module correction",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Ai/Base/Actions/ReviveFromCorpseAction.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Dispatch actual NPC interaction through the native session handler, preserving its ghost/faction/template/flag/range predicates, sickness and configured durability cost. Revalidate AI phase and avoid null graveyard dereference; no direct AI resurrection, free repair or arbitrary instance-party teleport fallback. Controlled original6491/15007/6610 scene verifies native effect/cost without claiming a real graveyard route."
     }
   ],
   "external_modules_added": [],

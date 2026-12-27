@@ -279,3 +279,10 @@ phase/group/packet/Fury/reclaim-delay checks preserve the offer, including real 
 landed offer survives caster death; alive and next-death replay must fail. Original42672 stun lifetime is
 updated natively before the supplied cast. This is controlled native recovery, not autonomous caster
 selection, a complete fight/wipe route or durable run resume.
+
+Two controlled spirit-healer cases create a real native ghost/corpse and place an original6491 NPC
+nearby, using original template/model and sickness15007 data. Native interaction eligibility must hold;
+SpiritHealerAction must use the native NPC handler and produce actual sickness/configured durability
+loss without repair, money change or party loss. The original35/70 item becomes18/70 at a supplied
+25percent native server rate. This verifies NPC interaction/cost, not a real graveyard spawn, external
+ghost worldport, physical return route or complete wipe/run resume.
