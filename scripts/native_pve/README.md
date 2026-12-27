@@ -265,3 +265,9 @@ Original item6610 is equipped and damaged through native APIs; blocked/allowed r
 durability and money, and only allowed release increments the death counter. The fixture supplies enemy
 creature lethal damage and cleans its own item/corpse through native APIs. This is a controlled death/release
 regression, separate from the World `--party-corpse-recovery` option and from a complete ghost return route.
+
+The normal/heroic native party cases also supply an exterior-map transition after actual native corpse
+creation, leaving the original stored instance corpse intact. A current-map GetCorpse lookup is empty;
+actual legacy Refresh/Revive must preserve ghost/group/map/resources/money/durability. The supplied
+transition does not prove a native worldport, physical corpse route or full wipe recovery. The passive
+participant predicate excludes null/ungrouped actors and grants no acting permission.

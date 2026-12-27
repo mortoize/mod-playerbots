@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T10:43:08.640291+00:00",
+  "at": "2026-12-27T10:54:06.848851+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1692,
+  "cpp_files": 1694,
   "results": {
     "native": {
       "source_snapshot": "source-engine-foundation-20261226T205526981178",
@@ -4453,9 +4453,9 @@
     ]
   },
   "source_file_counts": {
-    "production_translation_units": 757,
+    "production_translation_units": 758,
     "test_translation_units": 41,
-    "headers": 894,
+    "headers": 895,
     "sql_files": 93
   },
   "cpp_files_includes_headers": true,
@@ -5410,6 +5410,83 @@
       "Background Refresh/Revive protection must also cover ghosts outside the instance with an instance corpse.",
       "Native spirit-healer costs, actual ghost-to-entrance/corpse routing, wipe incarnation/budget and claimed-run recovery directive.",
       "Present-group adoption, production proposals, all16dungeons/9raids/63adapters/53support/13utility families and full gameplay/performance acceptance."
+    ],
+    "full_feature_complete": false,
+    "autonomous_organizer_enabled": false
+  },
+  "native_instance_corpse_preservation": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Use one owner-thread native participant predicate for background Refresh and Revive. A grouped actor in a native dungeon/raid is preserved, including a living participant.",
+      "A dead grouped actor outside the instance is also preserved when HasCorpse/GetCorpseLocation and original Map DBC identify an instance corpse. GetCorpse resolves the current map only; no foreign map object/pointer, DB query, adoption or action permission is required.",
+      "Guard Refresh before free resurrection, equipment/resource/money regeneration, strategy reset or group leave; guard Revive before event writes/refresh/random relocation. Existing shared actor claims remain separate.",
+      "Extend both original normal/heroic native party cases after actual native release/corpse creation with a supplied exterior-map transition. GetCorpse is empty while native HasCorpse/stored574 remain. Actual Refresh/Revive preserve ghost/group/map/health/mana/money/durability; ungrouped/native-null cases do not invent instance participation.",
+      "Restore fixture map context and clean only its own actual corpse/item via native APIs. The exterior-map input is not a claimed native worldport/corpse-run result."
+    ],
+    "foundation": {
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T105000945992/source-manifest.json",
+      "binary_sha256": "c54ca8d3b0f1748eb57f4fdf02bc842546ca7787fdc895f325838792fff21f6f",
+      "tests": {
+        "tests": 550,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.535s"
+      },
+      "receipt": "source-engine-foundation-20261227T105000945992/validation/receipt.json",
+      "receipt_sha256": "06b2936806734ba3b77604bf49003375bc806f768038437e0689e0c21e9be7ad",
+      "full_cpp_headers_sql_match_at_checkpoint": true
+    },
+    "native_normal_heroic": {
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T105140870273/source-manifest.json",
+      "binary_sha256": "c54ca8d3b0f1748eb57f4fdf02bc842546ca7787fdc895f325838792fff21f6f",
+      "tests": {
+        "tests": 2,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.4s"
+      },
+      "receipt": "source-native-encounter-debug-20261227T105140870273/validation/receipt.json",
+      "receipt_sha256": "9924bc9fe9dfa8c7f1f971034bd567ab304a6d9ed2383768e9464b5337557cb9",
+      "full_cpp_headers_sql_match_at_checkpoint": true
+    },
+    "selected_sanitizers": {
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-party-corpse-sanitized-20261227T105141513582/source-manifest.json",
+      "binary_sha256": "c2dcaa37b9029daa2b2045531a9fe3865f5a2ca770718a06d3318dc9cbebaee1",
+      "tests": {
+        "tests": 2,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.472s"
+      },
+      "receipt": "source-native-party-corpse-sanitized-20261227T105141513582/validation/receipt.json",
+      "receipt_sha256": "bc0d61a8aebf620cdb9407b1931e833bbe6a59417dc427297cd63d20cadeabc9",
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "instrumented_files": [
+        "src/Bot/RandomPlayerbotMgr.cpp",
+        "src/Mgr/Pve/PvePartyPreservation.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "sanitizers": "ASan/UBSan/LSan",
+      "full_core_sanitized": false
+    },
+    "retained_red": {
+      "receipt": "source-native-encounter-debug-20261227T104921900836/validation/receipt.json",
+      "tests": 2,
+      "failures": 2,
+      "time": "0.454s",
+      "binary_sha256": "a0f92d6f21362489b9374be56d23dbfc121e2c50015075a495fe877524a92502",
+      "cause": "The extracted current-map-only native predicate fails to recognize a dead grouped exterior-map actor with its original native instance corpse. The assertion precedes unsafe legacy mutation."
+    },
+    "scope": "550 foundation and2 controlled native cases, with3 changed module/test units plus cleanup instrumented for ASan/UBSan/LSan. Native core archives and unchanged release/AI units are uninstrumented by this probe; their preceding release-cost4-unit sanitizer evidence is separately recorded. No complete ghost route, full wipe or autonomous restart/gameplay/performance acceptance.",
+    "remaining": [
+      "Allow only an exact current native resurrection offer through claimed-run waiting, with native identity/prevention/delay guards; no general dead movement/release permission.",
+      "Native spirit-healer costs, physical corpse/entrance routing, wipe incarnation/budget and claimed-run recovery directive.",
+      "Production proposals, functional readiness, all dungeon/raid mechanics/support and full gameplay/performance acceptance."
     ],
     "full_feature_complete": false,
     "autonomous_organizer_enabled": false

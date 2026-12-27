@@ -13,6 +13,28 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 ## Current continuation
 
 
+Legacy Refresh/Revive now preserve every grouped native dungeon/raid participant and a dead grouped
+actor outside whose native stored corpse map is a dungeon/raid. The shared passive predicate uses
+HasCorpse/GetCorpseLocation plus original Map DBC; a current-map GetCorpse null is not lost participation.
+It grants no actor control, resurrection or travel permission. Refresh stops before free repair,
+resource/money regeneration or party leave; Revive stops before event writes/refresh/random relocation.
+
+This checkpoint passes550 foundation cases and both native normal/heroic party cases, including actual
+release/corpse creation followed by a supplied exterior-map input. Actual Refresh/Revive preserve the
+ghost, group, map, HP/mana, money and durability. The same2 cases pass selected ASan/UBSan/LSan across
+3 changed module/test units plus cleanup. Core archives and unchanged release/AI units are not covered
+by this probe; their preceding4-unit release-cost evidence remains separately recorded. All3 source
+manifests match the checkpoint. Exact receipts, retained RED and scope are under
+`native_instance_corpse_preservation`. This is not a native ghost worldport/physical return result.
+
+Next: exact native resurrection-offer acceptance through claimed-run waiting; native spirit-healer
+costs, physical corpse/entrance routing and full wipe/recovery directives. Production proposals,
+functional capacities, all content/support and full gameplay/performance remain incomplete.
+All25 profiles stay Declared/off. One unfinished feature; no PR/base merge/release/deployment.
+The following evidence belongs to its explicitly recorded earlier checkpoints.
+
+
+
 Manual and automatic spirit release no longer repair equipment for free. Native resurrection-prevention
 including original Fury of Frostmourne now rejects release before counters/dispatch. Self-res requires
 a valid native request, no ghost state and the native prevention/bypass predicate. Neither path supplies

@@ -57,6 +57,7 @@
 #include "PveNativeAdmission.h"
 #include "PveNativeBindings.h"
 #include "PveNativeLfgState.h"
+#include "PvePartyPreservation.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunActionGuard.h"
 #include "PveRunMapRuntime.h"
@@ -994,6 +995,8 @@ protected:
             ~OwnedRobe() { Owner->DestroyItem(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_CHEST, true); }
         } ownedRobe{fallen};
         ASSERT_GT(robe->GetUInt32Value(ITEM_FIELD_MAXDURABILITY), 1u);
+        EXPECT_TRUE(IsPveInstancePartyParticipant(fallen));
+        EXPECT_FALSE(IsPveInstancePartyParticipant(nullptr));
         fallen->DurabilityPointsLoss(robe, robe->GetUInt32Value(ITEM_FIELD_MAXDURABILITY) / 2);
         Unit::DealDamage(enemy, fallen, fallen->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, nullptr,
                          false);
@@ -1091,6 +1094,58 @@ protected:
         EXPECT_FALSE(selfRes.Execute(Event()));
         EXPECT_EQ(fallen->GetUInt32Value(PLAYER_SELF_RES_SPELL), 21169u);
         fallen->SetUInt32Value(PLAYER_SELF_RES_SPELL, 0);
+        {
+            // Supplied exterior-map transition, not a claimed native worldport/corpse-run result.
+            auto exterior = std::make_unique<Map>(571, 0, REGULAR_DIFFICULTY, nullptr);
+            ASSERT_FALSE(exterior->IsDungeon());
+            ASSERT_FALSE(exterior->IsRaid());
+            auto const wasInWorld = fallen->IsInWorld();
+            auto const wasInGrid = fallen->IsInGrid();
+            struct RestoreMap
+            {
+                std::function<void()> Restore;
+                ~RestoreMap() { Restore(); }
+            } restore{[&, wasInWorld, wasInGrid]
+                      {
+                          fallen->ResetMap();
+                          fallen->SetMap(_map.get());
+                          if (wasInGrid)
+                              _map->InsertFixtureObject<Player>(*fallen);
+                          if (wasInWorld)
+                          {
+                              fallen->AddToWorld();
+                              fallen->GetMapRef().link(_map.get(), fallen);
+                          }
+                      }};
+            if (fallen->IsInWorld())
+                fallen->RemoveFromWorld();
+            if (fallen->IsInGrid())
+                fallen->RemoveFromGrid();
+            fallen->GetMapRef().unlink();
+            fallen->ResetMap();
+            fallen->SetMap(exterior.get());
+            EXPECT_FALSE(fallen->GetCorpse());
+            ASSERT_TRUE(fallen->HasCorpse());
+            EXPECT_EQ(fallen->GetCorpseLocation().GetMapId(), 574u);
+            fallen->SetGroup(nullptr);
+            EXPECT_FALSE(IsPveInstancePartyParticipant(fallen));
+            fallen->SetGroup(originalGroup, 0);
+            ASSERT_TRUE(IsPveInstancePartyParticipant(fallen));
+            ASSERT_EQ(sPlayerbotsMgr.GetPlayerbotAI(fallen), ai);
+            auto const health = fallen->GetHealth();
+            auto const mana = fallen->GetPower(POWER_MANA);
+            sRandomPlayerbotMgr.Refresh(fallen);
+            sRandomPlayerbotMgr.Revive(fallen);
+            EXPECT_FALSE(fallen->IsAlive());
+            EXPECT_TRUE(fallen->HasPlayerFlag(PLAYER_FLAGS_GHOST));
+            EXPECT_EQ(fallen->GetMap(), exterior.get());
+            EXPECT_EQ(fallen->GetCorpseLocation().GetMapId(), 574u);
+            EXPECT_EQ(fallen->GetGroup(), originalGroup);
+            EXPECT_EQ(fallen->GetHealth(), health);
+            EXPECT_EQ(fallen->GetPower(POWER_MANA), mana);
+            EXPECT_EQ(fallen->GetMoney(), money);
+            EXPECT_EQ(robe->GetUInt32Value(ITEM_FIELD_DURABILITY), durability);
+        }
         // Retire only this fixture's actual corpse through the public native lifecycle.
         fallen->SpawnCorpseBones(false);
         EXPECT_FALSE(fallen->GetCorpse());

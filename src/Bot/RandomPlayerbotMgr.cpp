@@ -49,6 +49,7 @@
 #include "PlayerbotsDatabase.h"
 #include "Position.h"
 #include "PveActorClaims.h"
+#include "PvePartyPreservation.h"
 #include "RaceMgr.h"
 #include "Random.h"
 #include "RandomPlayerbotFactory.h"
@@ -1826,8 +1827,7 @@ bool RandomPlayerbotMgr::ProcessBot(Player* bot)
 
 void RandomPlayerbotMgr::Revive(Player* player)
 {
-    if (!player ||
-        (player->GetGroup() && player->FindMap() && (player->GetMap()->IsDungeon() || player->GetMap()->IsRaid())))
+    if (!player || PlayerbotPve::IsPveInstancePartyParticipant(player))
         return;
     auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(player ? player->GetGUID().GetRawValue() : 0);
     if (!automaticUse)
@@ -2511,6 +2511,8 @@ uint32 RandomPlayerbotMgr::GetZoneLevel(uint16 mapId, float teleX, float teleY, 
 
 void RandomPlayerbotMgr::Refresh(Player* bot)
 {
+    if (!bot || PlayerbotPve::IsPveInstancePartyParticipant(bot))
+        return;
     auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(bot ? bot->GetGUID().GetRawValue() : 0);
     if (!automaticUse)
         return;

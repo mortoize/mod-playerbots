@@ -2814,6 +2814,33 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Match native ghost and prevent-resurrection admission, retaining the native self-res bypass attribute. Native spirit release grants no equipment repair. Original72351/8326/21169 DBC records and original item6610 support controlled native death/release/cost regression with public item/corpse lifecycle; no synthetic SpellInfo, forced ghost/corpse flags or free resurrection."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Entities/Player/Player.h",
+        "src/server/game/Maps/Map.cpp",
+        "src/server/shared/DataStores/DBCStructure.h"
+      ],
+      "symbols": [
+        "Player::GetCorpse",
+        "Player::HasCorpse",
+        "Player::GetCorpseLocation",
+        "Map::GetCorpseByPlayer",
+        "MapEntry::IsDungeon",
+        "MapEntry::IsRaid"
+      ],
+      "kind": "native current-map corpse lookup and stored corpse identity reference; independent passive module guard",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PvePartyPreservation.h",
+        "src/Mgr/Pve/PvePartyPreservation.cpp",
+        "src/Bot/RandomPlayerbotMgr.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Preserve active grouped instance actors and dead grouped exterior actors whose native stored corpse map is dungeon/raid. Do not equate empty current-map corpse lookup with lost instance participation. Both legacy background Refresh/Revive stop before mutation; the predicate grants no recovery or movement permission. A supplied exterior-map fixture transition preserves actual original corpse state without claiming native worldport."
     }
   ],
   "external_modules_added": [],
