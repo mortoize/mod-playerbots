@@ -54,8 +54,9 @@ Unit* FindUtgardeKeepFrostTomb(Player* bot)
         return nullptr;
     if (!boss)
     {
-        // A prisoner-owned tomb can outlive Keleseth. Require both the completed native encounter
-        // and its exact loaded dead source; this cannot acquire a fresh/unengaged live boss.
+        // A rescuer may be fighting adds without its own boss threat reference. Require an
+        // ongoing native encounter and an actual engaged member of this same bounded party.
+        // A prisoner-owned tomb can also outlive the exact completed native boss.
         auto* native = map->ToInstanceMap();
         auto* instance = native ? native->GetInstanceScript() : nullptr;
         auto content = instance ? PlayerbotPve::CapturePveContent(*instance) : std::nullopt;
@@ -64,13 +65,35 @@ Unit* FindUtgardeKeepFrostTomb(Player* bot)
             return nullptr;
         auto selector = std::find_if(profile->Selectors.begin(), profile->Selectors.end(),
                                      [](auto const& value) { return value.Symbol == "DATA_KELESETH"; });
-        if (selector == profile->Selectors.end() ||
-            content->Values[std::distance(profile->Selectors.begin(), selector)] != DONE)
+        if (selector == profile->Selectors.end())
             return nullptr;
-        auto anchors = PlayerbotPve::ObservePveDungeonGoalAnchors(*map, 1, 1, bot->GetPhaseMask());
-        if (!anchors || anchors->size() != 1 || anchors->front().Alive)
-            return nullptr;
-        boss = map->GetCreature(ObjectGuid(anchors->front().Guid));
+        auto const state = content->Values[std::distance(profile->Selectors.begin(), selector)];
+        if (state == IN_PROGRESS)
+        {
+            std::size_t visited = 0;
+            for (auto* reference = group->GetFirstMember(); reference && visited++ < 5; reference = reference->next())
+            {
+                auto* member = reference->GetSource();
+                if (!member || member == bot || member->GetGroup() != group || !member->IsInWorld() ||
+                    !member->IsAlive() || !member->IsInCombat() || member->FindMap() != map ||
+                    !member->InSamePhase(bot) || member->IsBeingTeleported())
+                    continue;
+                auto* engaged = FindUtgardeKeepThreatTarget(member, 23953);
+                if (engaged && engaged->IsEngaged() && engaged->InSamePhase(bot) &&
+                    member->GetExactDist(engaged) <= 100.0f && bot->GetExactDist(engaged) <= 100.0f)
+                {
+                    boss = engaged;
+                    break;
+                }
+            }
+        }
+        else if (state == DONE)
+        {
+            auto anchors = PlayerbotPve::ObservePveDungeonGoalAnchors(*map, 1, 1, bot->GetPhaseMask());
+            if (!anchors || anchors->size() != 1 || anchors->front().Alive)
+                return nullptr;
+            boss = map->GetCreature(ObjectGuid(anchors->front().Guid));
+        }
         if (!boss)
             return nullptr;
     }

@@ -22,7 +22,16 @@ bool AttackFrostTombAction::Execute(Event /*event*/)
     if (PlayerbotAI::IsTank(bot) || PlayerbotAI::IsHeal(bot))
         return false;
     auto* tomb = FindUtgardeKeepFrostTomb(bot);
-    return tomb && AI_VALUE(Unit*, "current target") != tomb && Attack(tomb);
+    if (!tomb || AI_VALUE(Unit*, "current target") == tomb || !Attack(tomb))
+        return false;
+
+    // Changing selection does not retarget a spell already in flight or being channeled.
+    // Finish the urgent switch without cancelling healing, buffs or a cast at this Tomb.
+    for (auto kind : {CURRENT_GENERIC_SPELL, CURRENT_CHANNELED_SPELL})
+        if (auto* spell = bot->GetCurrentSpell(kind))
+            if (!spell->GetSpellInfo()->IsPositive() && spell->m_targets.GetUnitTargetGUID() != tomb->GetGUID())
+                bot->InterruptSpell(kind, false);
+    return true;
 }
 
 bool AttackDalronnAction::Execute(Event /*event*/)

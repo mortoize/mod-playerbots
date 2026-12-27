@@ -367,7 +367,7 @@
         "time": "26.63s"
       },
       "binary_sha256": "1ae27a3b10aad4de6d3155753a355e5ae9250f4f49d8d09f8713908981cfd8de",
-      "full_cpp_manifest_current": true
+      "full_cpp_manifest_current": false
     },
     "selected": {
       "source_snapshot": "source-native-adapters-sanitized-20261226T105947390146",
@@ -415,7 +415,7 @@
         "time": "1.515s"
       },
       "binary_sha256": "1ae27a3b10aad4de6d3155753a355e5ae9250f4f49d8d09f8713908981cfd8de",
-      "full_cpp_manifest_current": true
+      "full_cpp_manifest_current": false
     },
     "native_lfg_queue_sanitized": {
       "source_snapshot": "source-native-lfg-database-sanitized-20261226T110737539871",
@@ -427,7 +427,7 @@
         "time": "0.865s"
       },
       "binary_sha256": "a8fd0f3727665c368737c4c8a9772f5e5a48885f8de642d011510f126be0724a",
-      "full_cpp_manifest_current": true
+      "full_cpp_manifest_current": false
     },
     "repository": {
       "source_snapshot": "source-pve-repository-native-sanitized-20261226T105947454539",
@@ -528,7 +528,7 @@
           "time": "26.655s"
         },
         "binary_sha256": "1dd6073dcb962b4aeb860515c1fe64ac27c4984931142fb0c0c7d46b7d6afdec",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "controller_bridge_sanitized": {
         "source_snapshot": "source-native-random-progress-sanitized-20261226T122722727029",
@@ -540,7 +540,7 @@
           "time": "1.905s"
         },
         "binary_sha256": "9985ed791d2ee7be2c4331956d2c2391d7e9727f8b2b4c25bc8124ecc0c52089",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "native_rdf_arrival": {
         "source_snapshot": "source-native-encounter-debug-20261226T122722149395",
@@ -552,7 +552,7 @@
           "time": "1.414s"
         },
         "binary_sha256": "1dd6073dcb962b4aeb860515c1fe64ac27c4984931142fb0c0c7d46b7d6afdec",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "native_rdf_arrival_sanitized": {
         "source_snapshot": "source-native-lfg-database-sanitized-20261226T122800030668",
@@ -564,7 +564,7 @@
           "time": "2.87s"
         },
         "binary_sha256": "59cf4e559f6f1129ad10da911750c8f1f014710f8503b5599519b7c764dd7118",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "repository": {
         "source_snapshot": "source-pve-repository-native-sanitized-20261226T122722868869",
@@ -576,7 +576,7 @@
           "time": "3.796s"
         },
         "binary_sha256": "487f2fbf65c2141e06a6cac67e92836800be1aba4934b371203c0173adc9eeea",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       }
     },
     "limits": "All25 content profiles remain Declared and autonomous organization remains disabled. Full gear/talent/class readiness, individual human-queue filling, scheduler, map-owned waiting/route/pull control, completed-run reuse, eligibility-aware progress handling, recovery/return, all dungeon and raid mechanics and gameplay/performance acceptance remain unfinished. The native integration fixture supplies content/talent facts and uses test players with native session/maps and production observer hooks; it has no creature population or combat clear. Core archives remain uninstrumented; no sanitizer suppressions. The accepted single feature is incomplete."
@@ -592,7 +592,7 @@
         "time": "26.655s"
       },
       "binary_sha256": "1dd6073dcb962b4aeb860515c1fe64ac27c4984931142fb0c0c7d46b7d6afdec",
-      "full_cpp_manifest_current": true
+      "full_cpp_manifest_current": false
     },
     "controller_bridge_sanitized": {
       "source_snapshot": "source-native-random-progress-sanitized-20261226T122722727029",
@@ -604,7 +604,7 @@
         "time": "1.905s"
       },
       "binary_sha256": "9985ed791d2ee7be2c4331956d2c2391d7e9727f8b2b4c25bc8124ecc0c52089",
-      "full_cpp_manifest_current": true
+      "full_cpp_manifest_current": false
     },
     "native_rdf_arrival": {
       "source_snapshot": "source-native-encounter-debug-20261226T122722149395",
@@ -616,7 +616,7 @@
         "time": "1.414s"
       },
       "binary_sha256": "1dd6073dcb962b4aeb860515c1fe64ac27c4984931142fb0c0c7d46b7d6afdec",
-      "full_cpp_manifest_current": true
+      "full_cpp_manifest_current": false
     },
     "native_rdf_arrival_sanitized": {
       "source_snapshot": "source-native-lfg-database-sanitized-20261226T122800030668",
@@ -628,7 +628,7 @@
         "time": "2.87s"
       },
       "binary_sha256": "59cf4e559f6f1129ad10da911750c8f1f014710f8503b5599519b7c764dd7118",
-      "full_cpp_manifest_current": true
+      "full_cpp_manifest_current": false
     },
     "repository": {
       "source_snapshot": "source-pve-repository-native-sanitized-20261226T122722868869",
@@ -640,7 +640,7 @@
         "time": "3.796s"
       },
       "binary_sha256": "487f2fbf65c2141e06a6cac67e92836800be1aba4934b371203c0173adc9eeea",
-      "full_cpp_manifest_current": true
+      "full_cpp_manifest_current": false
     }
   },
   "controlled_run_waiting": {
@@ -660,7 +660,7 @@
           "time": "26.491s"
         },
         "binary_sha256": "92d19aca88be4b56b010fd1f1b8909a20fc90fe19dd3ffcddab94bdb8c614f84",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "excluded_cpp_differences": [],
         "relevant_module_units_and_all_headers_current": true
       },
@@ -674,7 +674,7 @@
           "time": "1.884s"
         },
         "binary_sha256": "e4a9d1889f2a45d972fc57903165341f3ad637ab0c8d2b6f9fee4e278a32d068",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "excluded_cpp_differences": [],
         "relevant_module_units_and_all_headers_current": true
       },
@@ -688,7 +688,7 @@
           "time": "4.698s"
         },
         "binary_sha256": "92d19aca88be4b56b010fd1f1b8909a20fc90fe19dd3ffcddab94bdb8c614f84",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "excluded_cpp_differences": [],
         "relevant_module_units_and_all_headers_current": true
       },
@@ -745,7 +745,7 @@
           "time": "26.912s"
         },
         "binary_sha256": "ef4663d663e7b6d5ea1ae1c19c070f0c868f051418a4f4e55a5f8498076baa22",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "waiting_sanitized": {
         "source_snapshot": "source-native-run-waiting-sanitized-20261226T131630070044",
@@ -757,7 +757,7 @@
           "time": "1.843s"
         },
         "binary_sha256": "b217c5bf791391bbc47ca5c2a4fde71c49bfaffe638ae1870921e3e9b8e7336e",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "native_rdf_arrival": {
         "source_snapshot": "source-native-encounter-debug-20261226T131825474124",
@@ -769,7 +769,7 @@
           "time": "9.711s"
         },
         "binary_sha256": "ef4663d663e7b6d5ea1ae1c19c070f0c868f051418a4f4e55a5f8498076baa22",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "native_rdf_arrival_sanitized": {
         "source_snapshot": "source-native-lfg-database-sanitized-20261226T131842224798",
@@ -781,7 +781,7 @@
           "time": "3.515s"
         },
         "binary_sha256": "f186cae03bae6258346e00af0c01c0bbea17597ac259e4d55f49b01076e79247",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "repository": {
         "source_snapshot": "source-pve-repository-native-sanitized-20261226T131630370432",
@@ -793,7 +793,7 @@
           "time": "3.646s"
         },
         "binary_sha256": "cc12a116a7a920a7d98b9e653a3b41b1f54d0a3bea121e990fb5ee9caea371e7",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       }
     },
     "limits": "All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. Native map-owned readiness/muster/action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class/gear handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. No clear or action authority is inferred from this factual handoff. Core archives remain uninstrumented; no sanitizer suppressions."
@@ -814,7 +814,7 @@
           "time": "26.285s"
         },
         "binary_sha256": "35894d331daaf33d072aa86bb2671200c39736459ecd927c74205a3c124766af",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "waiting_sanitized": {
         "source_snapshot": "source-native-run-waiting-sanitized-20261226T133812435363",
@@ -826,7 +826,7 @@
           "time": "2.06s"
         },
         "binary_sha256": "3b599b4e8b0648f7220215397eb406125fdfc4df177ec2bc35d7653a006cf992",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "native_rdf_arrival": {
         "source_snapshot": "source-native-encounter-debug-20261226T133854152768",
@@ -838,7 +838,7 @@
           "time": "5.028s"
         },
         "binary_sha256": "35894d331daaf33d072aa86bb2671200c39736459ecd927c74205a3c124766af",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "native_rdf_arrival_sanitized": {
         "source_snapshot": "source-native-lfg-database-sanitized-20261226T133856107425",
@@ -850,7 +850,7 @@
           "time": "4.243s"
         },
         "binary_sha256": "d1653b19b547866218e92d237ffbd597bee685824cb19ec676a57a2043769cb1",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "repository": {
         "source_snapshot": "source-pve-repository-native-sanitized-20261226T133812873929",
@@ -862,7 +862,7 @@
           "time": "3.825s"
         },
         "binary_sha256": "c67327219a4143652449fe6429c2b5e5fb1c8d1f4dca08b0edc71eb62006aec0",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       }
     },
     "limits": "All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. These map frames currently support the owned five-player RDF cohort, not raid10/25. Full role-specific gear/talent checks, profile safe-muster/gate/performance/CD checks, route and action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. No pull/clear authority is inferred from readiness facts. Positive native real-item consumption and resource gain remain separate proof work. Core archives remain uninstrumented; no sanitizer suppressions."
@@ -881,7 +881,7 @@
           "time": "26.586s"
         },
         "binary_sha256": "67f3b15c9bdb979582d980193f7eebbf52092d14cd2ff2f6461fee42d4eeaa0d",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "waiting_sanitized": {
         "source_snapshot": "source-native-run-waiting-sanitized-20261226T135101319314",
@@ -893,7 +893,7 @@
           "time": "2.167s"
         },
         "binary_sha256": "981ce1df5c14c5a0d3e32609a915c7492b81f0d6e7dbee94c8bc88142d6d202d",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "native_rdf_arrival": {
         "source_snapshot": "source-native-encounter-debug-20261226T135219525418",
@@ -905,7 +905,7 @@
           "time": "5.385s"
         },
         "binary_sha256": "67f3b15c9bdb979582d980193f7eebbf52092d14cd2ff2f6461fee42d4eeaa0d",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "native_rdf_arrival_sanitized": {
         "source_snapshot": "source-native-lfg-database-sanitized-20261226T135229758964",
@@ -917,7 +917,7 @@
           "time": "3.702s"
         },
         "binary_sha256": "ce9e30e423a01303d728716e3a1f6991f69b83e6e396b991e4eaf7b344e4e138",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "repository": {
         "source_snapshot": "source-pve-repository-native-sanitized-20261226T135409838600",
@@ -929,7 +929,7 @@
           "time": "3.801s"
         },
         "binary_sha256": "c67327219a4143652449fe6429c2b5e5fb1c8d1f4dca08b0edc71eb62006aec0",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "native_support": {
         "source_snapshot": "source-native-encounter-debug-20261226T135219060736",
@@ -941,7 +941,7 @@
           "time": "57.097s"
         },
         "binary_sha256": "67f3b15c9bdb979582d980193f7eebbf52092d14cd2ff2f6461fee42d4eeaa0d",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "native_support_sanitized": {
         "source_snapshot": "source-native-tide-database-sanitized-20261226T135222924679",
@@ -953,7 +953,7 @@
           "time": "58.351s"
         },
         "binary_sha256": "2046b15146518fed87f189cd8469402d69fb45b8be542e6114331eda7d4ad6f3",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       }
     },
     "limits": "All25profiles remain Declared; autonomous organization is disabled. The entire single feature is incomplete. Five-player staged RDF facts are not raid10/25 execution. Full role-specific gear/talent checks, profile safe-muster/gate/performance/CD checks, route and action directives, candidate/scheduler/individual fill, eligibility-aware progress handling/completed-run reuse, complete utility/class handling,16dungeon routes,9raids/63boss-event tactics and gameplay/performance acceptance remain unfinished. Native spell430 application and item159 consumption are proved; this is not full food/mana-regeneration, boss-clear or utility acceptance. Core archives remain uninstrumented; no sanitizer suppressions."
@@ -972,7 +972,7 @@
           "time": "27.195s"
         },
         "binary_sha256": "0f343206e981f73970235cdef523fe5aaa859ed74626611cddf0714812d95528",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "scoped_cpp_manifest_current": true,
         "excluded_uncompiled_test_differences": []
       },
@@ -1002,7 +1002,7 @@
           "time": "3.661s"
         },
         "binary_sha256": "0f343206e981f73970235cdef523fe5aaa859ed74626611cddf0714812d95528",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "scoped_cpp_manifest_current": true,
         "excluded_uncompiled_test_differences": []
       },
@@ -1048,7 +1048,7 @@
           "time": "57.189s"
         },
         "binary_sha256": "0f343206e981f73970235cdef523fe5aaa859ed74626611cddf0714812d95528",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "scoped_cpp_manifest_current": true,
         "excluded_uncompiled_test_differences": []
       },
@@ -1062,7 +1062,7 @@
           "time": "58.433s"
         },
         "binary_sha256": "ebecd86ea7b331c31f7d48bc5afd92da3d7df0ea7108cf11022385f4cfa62c1b",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "scoped_cpp_manifest_current": true,
         "excluded_uncompiled_test_differences": []
       }
@@ -1082,7 +1082,7 @@
           "time": "26.804s"
         },
         "binary_sha256": "985617210ec40447032de794d137fd160609c200b10864d8e082096e55344621",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_uk_geometry_ai": {
@@ -1095,7 +1095,7 @@
           "time": "0.385s"
         },
         "binary_sha256": "985617210ec40447032de794d137fd160609c200b10864d8e082096e55344621",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_uk_geometry_ai_sanitized": {
@@ -1108,7 +1108,7 @@
           "time": "0.454s"
         },
         "binary_sha256": "2be24c0d8b65913663eb32047dc76e35fc9db828f1ece9971728c82b6e39c5aa",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Mgr/Pve/PveGroundPath.cpp",
           "src/Mgr/Pve/PveDungeonGoals.cpp",
@@ -1127,7 +1127,7 @@
           "time": "2.688s"
         },
         "binary_sha256": "985617210ec40447032de794d137fd160609c200b10864d8e082096e55344621",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_support": {
@@ -1140,7 +1140,7 @@
           "time": "57.26s"
         },
         "binary_sha256": "985617210ec40447032de794d137fd160609c200b10864d8e082096e55344621",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       }
     },
@@ -1157,7 +1157,7 @@
           "time": "27.195s"
         },
         "binary_sha256": "0f343206e981f73970235cdef523fe5aaa859ed74626611cddf0714812d95528",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "scoped_cpp_manifest_current": true,
         "excluded_uncompiled_test_differences": []
       },
@@ -1187,7 +1187,7 @@
           "time": "3.661s"
         },
         "binary_sha256": "0f343206e981f73970235cdef523fe5aaa859ed74626611cddf0714812d95528",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "scoped_cpp_manifest_current": true,
         "excluded_uncompiled_test_differences": []
       },
@@ -1233,7 +1233,7 @@
           "time": "57.189s"
         },
         "binary_sha256": "0f343206e981f73970235cdef523fe5aaa859ed74626611cddf0714812d95528",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "scoped_cpp_manifest_current": true,
         "excluded_uncompiled_test_differences": []
       },
@@ -1247,7 +1247,7 @@
           "time": "58.433s"
         },
         "binary_sha256": "ebecd86ea7b331c31f7d48bc5afd92da3d7df0ea7108cf11022385f4cfa62c1b",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "scoped_cpp_manifest_current": true,
         "excluded_uncompiled_test_differences": []
       }
@@ -1267,7 +1267,7 @@
           "time": "26.635s"
         },
         "binary_sha256": "d3fe5baf0ed62c5f539c2f13cdf527d2a20208794296728000086e38c084f399",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_uk_geometry_ai": {
@@ -1280,7 +1280,7 @@
           "time": "0.338s"
         },
         "binary_sha256": "d3fe5baf0ed62c5f539c2f13cdf527d2a20208794296728000086e38c084f399",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_uk_geometry_ai_sanitized": {
@@ -1293,7 +1293,7 @@
           "time": "0.44s"
         },
         "binary_sha256": "e3315567d2c6909c1d799caeee3a8dac8c449a04eceb9df5281a43cc1be2aa56",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Ai/Dungeon/UK/UKActions.cpp",
           "src/Ai/Dungeon/UK/UKMultipliers.cpp",
@@ -1315,7 +1315,7 @@
           "time": "7.996s"
         },
         "binary_sha256": "d3fe5baf0ed62c5f539c2f13cdf527d2a20208794296728000086e38c084f399",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_support": {
@@ -1328,7 +1328,7 @@
           "time": "56.95s"
         },
         "binary_sha256": "d3fe5baf0ed62c5f539c2f13cdf527d2a20208794296728000086e38c084f399",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       }
     },
@@ -1345,7 +1345,7 @@
           "time": "26.804s"
         },
         "binary_sha256": "985617210ec40447032de794d137fd160609c200b10864d8e082096e55344621",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_uk_geometry_ai": {
@@ -1358,7 +1358,7 @@
           "time": "0.385s"
         },
         "binary_sha256": "985617210ec40447032de794d137fd160609c200b10864d8e082096e55344621",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_uk_geometry_ai_sanitized": {
@@ -1371,7 +1371,7 @@
           "time": "0.454s"
         },
         "binary_sha256": "2be24c0d8b65913663eb32047dc76e35fc9db828f1ece9971728c82b6e39c5aa",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Mgr/Pve/PveGroundPath.cpp",
           "src/Mgr/Pve/PveDungeonGoals.cpp",
@@ -1390,7 +1390,7 @@
           "time": "2.688s"
         },
         "binary_sha256": "985617210ec40447032de794d137fd160609c200b10864d8e082096e55344621",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_support": {
@@ -1403,7 +1403,7 @@
           "time": "57.26s"
         },
         "binary_sha256": "985617210ec40447032de794d137fd160609c200b10864d8e082096e55344621",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       }
     },
@@ -1422,7 +1422,7 @@
           "time": "26.389s"
         },
         "binary_sha256": "58f37960b0671fba50e84fa72c46262519cfe8283c8e803b1932c8cb4c78a77b",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_uk_geometry_ai": {
@@ -1435,7 +1435,7 @@
           "time": "0.344s"
         },
         "binary_sha256": "58f37960b0671fba50e84fa72c46262519cfe8283c8e803b1932c8cb4c78a77b",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_uk_geometry_ai_sanitized": {
@@ -1448,7 +1448,7 @@
           "time": "0.48s"
         },
         "binary_sha256": "11f5b6f8b39450ec7c55f27520a82c97d66286d5b6a3b98d1da2d7174c49f8c7",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Ai/Dungeon/UK/UKActions.cpp",
           "src/Ai/Dungeon/UK/UKMultipliers.cpp",
@@ -1470,7 +1470,7 @@
           "time": "8.761s"
         },
         "binary_sha256": "58f37960b0671fba50e84fa72c46262519cfe8283c8e803b1932c8cb4c78a77b",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_support": {
@@ -1483,7 +1483,7 @@
           "time": "57.142s"
         },
         "binary_sha256": "58f37960b0671fba50e84fa72c46262519cfe8283c8e803b1932c8cb4c78a77b",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       }
     },
@@ -1500,7 +1500,7 @@
           "time": "26.635s"
         },
         "binary_sha256": "d3fe5baf0ed62c5f539c2f13cdf527d2a20208794296728000086e38c084f399",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_uk_geometry_ai": {
@@ -1513,7 +1513,7 @@
           "time": "0.338s"
         },
         "binary_sha256": "d3fe5baf0ed62c5f539c2f13cdf527d2a20208794296728000086e38c084f399",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_uk_geometry_ai_sanitized": {
@@ -1526,7 +1526,7 @@
           "time": "0.44s"
         },
         "binary_sha256": "e3315567d2c6909c1d799caeee3a8dac8c449a04eceb9df5281a43cc1be2aa56",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Ai/Dungeon/UK/UKActions.cpp",
           "src/Ai/Dungeon/UK/UKMultipliers.cpp",
@@ -1548,7 +1548,7 @@
           "time": "7.996s"
         },
         "binary_sha256": "d3fe5baf0ed62c5f539c2f13cdf527d2a20208794296728000086e38c084f399",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_support": {
@@ -1561,7 +1561,7 @@
           "time": "56.95s"
         },
         "binary_sha256": "d3fe5baf0ed62c5f539c2f13cdf527d2a20208794296728000086e38c084f399",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       }
     },
@@ -1639,7 +1639,7 @@
           "time": "26.352s"
         },
         "binary_sha256": "fdfb51cd65ac0510eb13a902b7e3458dfb63c0380f23ea47de85cd1ea36c0264",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_uk_geometry_ai": {
@@ -1652,7 +1652,7 @@
           "time": "0.389s"
         },
         "binary_sha256": "fdfb51cd65ac0510eb13a902b7e3458dfb63c0380f23ea47de85cd1ea36c0264",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_uk_geometry_ai_sanitized": {
@@ -1665,7 +1665,7 @@
           "time": "0.585s"
         },
         "binary_sha256": "ade3119cfc7b11f501737d8681cf0ee27637501759f3718dceef3fe67adafe1c",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Bot/Engine/BuildSharedActionContexts.cpp",
           "src/Bot/Engine/BuildSharedTriggerContexts.cpp",
@@ -1698,7 +1698,7 @@
           "time": "5.877s"
         },
         "binary_sha256": "fdfb51cd65ac0510eb13a902b7e3458dfb63c0380f23ea47de85cd1ea36c0264",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_support": {
@@ -1711,7 +1711,7 @@
           "time": "57.212s"
         },
         "binary_sha256": "fdfb51cd65ac0510eb13a902b7e3458dfb63c0380f23ea47de85cd1ea36c0264",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       }
     }
@@ -1732,7 +1732,7 @@
           "time": "26.134s"
         },
         "binary_sha256": "b743691286555d6ac4b6dd447985b3ac9ed206e3b9c9b1e0c02aea8f2b3b0624",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_uk_geometry_ai": {
@@ -1745,7 +1745,7 @@
           "time": "0.676s"
         },
         "binary_sha256": "b743691286555d6ac4b6dd447985b3ac9ed206e3b9c9b1e0c02aea8f2b3b0624",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_uk_tank_sources_sanitized": {
@@ -1758,7 +1758,7 @@
           "time": "0.439s"
         },
         "binary_sha256": "abbdcb6703fda816c41729ccc8a27a8acc6213e9152089dbb9bf7fb4f069a131",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Ai/Dungeon/UK/UKActions.cpp",
           "src/Ai/Dungeon/UK/UKMultipliers.cpp",
@@ -1777,7 +1777,7 @@
           "time": "4.274s"
         },
         "binary_sha256": "b743691286555d6ac4b6dd447985b3ac9ed206e3b9c9b1e0c02aea8f2b3b0624",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_support": {
@@ -1790,7 +1790,7 @@
           "time": "57.199s"
         },
         "binary_sha256": "b743691286555d6ac4b6dd447985b3ac9ed206e3b9c9b1e0c02aea8f2b3b0624",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       }
     }
@@ -1811,7 +1811,7 @@
           "time": "26.391s"
         },
         "binary_sha256": "d45d7a564090c53bef68286359b5822918fc970ee5ea04987b66057fc831958c",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_support": {
@@ -1824,7 +1824,7 @@
           "time": "62.28s"
         },
         "binary_sha256": "d45d7a564090c53bef68286359b5822918fc970ee5ea04987b66057fc831958c",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_rdf_arrival": {
@@ -1837,7 +1837,7 @@
           "time": "3.862s"
         },
         "binary_sha256": "d45d7a564090c53bef68286359b5822918fc970ee5ea04987b66057fc831958c",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_uk_physical_dodge_sanitized": {
@@ -1850,7 +1850,7 @@
           "time": "5.583s"
         },
         "binary_sha256": "ce34e04a742107821add3129696a890b7ddd12245434eac2069b4bb43d773025",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Ai/Base/Actions/MovementActions.cpp",
           "src/Ai/Dungeon/UK/UKActions.cpp",
@@ -1869,7 +1869,7 @@
           "time": "0.497s"
         },
         "binary_sha256": "5ad1fb79a9ad1f325b3b395defeaf24099629d8d7904dd7a3a065cf7d9cc6541",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Ai/Dungeon/UK/UKActions.cpp",
           "src/Ai/Dungeon/UK/UKTriggers.cpp",
@@ -1895,7 +1895,7 @@
           "time": "26.457s"
         },
         "binary_sha256": "97974cc18412969c6ca5e9d706952c842967af86c050dd175174513b7ce00213",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_support": {
@@ -1908,7 +1908,7 @@
           "time": "62.671s"
         },
         "binary_sha256": "97974cc18412969c6ca5e9d706952c842967af86c050dd175174513b7ce00213",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_rdf_arrival": {
@@ -1921,7 +1921,7 @@
           "time": "3.953s"
         },
         "binary_sha256": "97974cc18412969c6ca5e9d706952c842967af86c050dd175174513b7ce00213",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_uk_population_sanitized": {
@@ -1934,7 +1934,7 @@
           "time": "0.749s"
         },
         "binary_sha256": "a4986abbc779c448dc8c1efe9a66d859a2c2a1f10db6fd4a003bd61d889481dd",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Mgr/Pve/PveMusterClearance.cpp",
           "src/Mgr/Pve/PveGroundPath.cpp",
@@ -1951,7 +1951,7 @@
           "time": "0.584s"
         },
         "binary_sha256": "907f0efecb52b668c6937d55de08a97c735c4161a8849ce886c4b0a62f61d081",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Bot/Engine/BuildSharedActionContexts.cpp",
           "src/Bot/Engine/BuildSharedTriggerContexts.cpp",
@@ -1992,7 +1992,7 @@
           "time": "26.651s"
         },
         "binary_sha256": "c02bd7b66ce08ce10986b2bc3b80f7fcefa516113e459df1ece8c8043f3eccac",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_support": {
@@ -2005,7 +2005,7 @@
           "time": "62.56s"
         },
         "binary_sha256": "c02bd7b66ce08ce10986b2bc3b80f7fcefa516113e459df1ece8c8043f3eccac",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_rdf_arrival": {
@@ -2018,7 +2018,7 @@
           "time": "9.993s"
         },
         "binary_sha256": "c02bd7b66ce08ce10986b2bc3b80f7fcefa516113e459df1ece8c8043f3eccac",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_uk_population_sanitized": {
@@ -2031,7 +2031,7 @@
           "time": "0.745s"
         },
         "binary_sha256": "5ca32bd611199852389b28a770c297f2c8454097f1f1fd12c3d9ecffd9c3df3b",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Mgr/Pve/PveMusterClearance.cpp",
           "src/Mgr/Pve/PveGroundPath.cpp",
@@ -2048,7 +2048,7 @@
           "time": "0.667s"
         },
         "binary_sha256": "4ea0dc6933fccd15ad7aef80b03bf8909697216a4b4f6071411d318516f67d3b",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Bot/Engine/BuildSharedActionContexts.cpp",
           "src/Bot/Engine/BuildSharedTriggerContexts.cpp",
@@ -2089,7 +2089,7 @@
           "time": "26.273s"
         },
         "binary_sha256": "2c99beeab19bb1d4ab33863205ddc78b2a7db00a9ad472d02f5aa52a9b0ceb46",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_support": {
@@ -2102,7 +2102,7 @@
           "time": "62.919s"
         },
         "binary_sha256": "2c99beeab19bb1d4ab33863205ddc78b2a7db00a9ad472d02f5aa52a9b0ceb46",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_rdf_arrival": {
@@ -2115,7 +2115,7 @@
           "time": "5.545s"
         },
         "binary_sha256": "2c99beeab19bb1d4ab33863205ddc78b2a7db00a9ad472d02f5aa52a9b0ceb46",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_combat_statistics_sanitized": {
@@ -2128,7 +2128,7 @@
           "time": "0.005s"
         },
         "binary_sha256": "955f0731d757be7493b575892f23a68ad26c7db72d18bf22d898a34d75360e82",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Mgr/Pve/PveReadinessRuntime.cpp",
           "tests/PveReadinessRuntimeTest.cpp"
@@ -2144,7 +2144,7 @@
           "time": "0.695s"
         },
         "binary_sha256": "d05653433aea1d427581a17daea2e49801dfa4fb02651a8ba1d9268466a62a92",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Bot/Engine/BuildSharedActionContexts.cpp",
           "src/Bot/Engine/BuildSharedTriggerContexts.cpp",
@@ -2185,7 +2185,7 @@
           "time": "26.504s"
         },
         "binary_sha256": "9906b49052179f1612add79c11f443c76bc26b3138f51203c739ffcfd687b136",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_support": {
@@ -2198,7 +2198,7 @@
           "time": "62.791s"
         },
         "binary_sha256": "9906b49052179f1612add79c11f443c76bc26b3138f51203c739ffcfd687b136",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_rdf_arrival": {
@@ -2211,7 +2211,7 @@
           "time": "14.032s"
         },
         "binary_sha256": "9906b49052179f1612add79c11f443c76bc26b3138f51203c739ffcfd687b136",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_combat_statistics_sanitized": {
@@ -2224,7 +2224,7 @@
           "time": "0.005s"
         },
         "binary_sha256": "10f8bea14736c298f595703e4a9baa714c122a0d7cfcb937becbca2023992c7d",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Mgr/Pve/PveReadinessRuntime.cpp",
           "tests/PveReadinessRuntimeTest.cpp"
@@ -2240,7 +2240,7 @@
           "time": "0.497s"
         },
         "binary_sha256": "4cffb58d0558f2e2d642ec421823279303418b1243ea85880ff5952618aed5b1",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Mgr/Pve/PveReadinessRuntime.cpp",
           "tests/PveNativeEncounterDatabaseTest.cpp",
@@ -2265,7 +2265,7 @@
           "time": "26.751s"
         },
         "binary_sha256": "f1c44dca9b6af9cc6c2fc70d5bf3370d94602375ddf6d277ffb3c648b0592921",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_support": {
@@ -2278,7 +2278,7 @@
           "time": "62.619s"
         },
         "binary_sha256": "f1c44dca9b6af9cc6c2fc70d5bf3370d94602375ddf6d277ffb3c648b0592921",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_rdf_arrival": {
@@ -2291,7 +2291,7 @@
           "time": "7.465s"
         },
         "binary_sha256": "f1c44dca9b6af9cc6c2fc70d5bf3370d94602375ddf6d277ffb3c648b0592921",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_combat_statistics_sanitized": {
@@ -2304,7 +2304,7 @@
           "time": "0.005s"
         },
         "binary_sha256": "aa06079930725b0b9a5ac00075d34b844b4e6df3eb5a08e6506443085a0979e1",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Mgr/Pve/PveReadinessRuntime.cpp",
           "tests/PveReadinessRuntimeTest.cpp"
@@ -2320,7 +2320,7 @@
           "time": "0.511s"
         },
         "binary_sha256": "4843bf0563bd862e7e912f5d6a332940ccae213997dc233a4337508a27d27a5f",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Mgr/Support/SupportCapability.cpp",
           "src/Mgr/Pve/PveReadinessRuntime.cpp",
@@ -2349,7 +2349,7 @@
           "time": "26.757s"
         },
         "binary_sha256": "b42605aba8f87253a50a2483411f82ab935affc21111f89a66a29643be1a89dd",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_support": {
@@ -2362,7 +2362,7 @@
           "time": "64.885s"
         },
         "binary_sha256": "b42605aba8f87253a50a2483411f82ab935affc21111f89a66a29643be1a89dd",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_rdf_arrival": {
@@ -2375,7 +2375,7 @@
           "time": "4.386s"
         },
         "binary_sha256": "b42605aba8f87253a50a2483411f82ab935affc21111f89a66a29643be1a89dd",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_combat_statistics_sanitized": {
@@ -2388,7 +2388,7 @@
           "time": "0.006s"
         },
         "binary_sha256": "b2d845c236b8dabb68dcbe03cb247bf377a218d66ddd42734dff93fe71c82a09",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Mgr/Pve/PveReadinessRuntime.cpp",
           "tests/PveReadinessRuntimeTest.cpp"
@@ -2404,7 +2404,7 @@
           "time": "0.517s"
         },
         "binary_sha256": "00fb8cc92a1ab7b1e67ccd5b84309d80388b252ecb881bc71a79b00593e5ef75",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Mgr/Support/SupportPower.cpp",
           "src/Mgr/Support/SupportCapability.cpp",
@@ -2437,7 +2437,7 @@
           "time": "27.388s"
         },
         "binary_sha256": "b137510b69f8c36eceb0d666265d8006480b018055a06affa30c3ad74983b321",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_support": {
@@ -2450,7 +2450,7 @@
           "time": "63.228s"
         },
         "binary_sha256": "b137510b69f8c36eceb0d666265d8006480b018055a06affa30c3ad74983b321",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_rdf_arrival": {
@@ -2463,7 +2463,7 @@
           "time": "2.894s"
         },
         "binary_sha256": "b137510b69f8c36eceb0d666265d8006480b018055a06affa30c3ad74983b321",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_combat_statistics_sanitized": {
@@ -2476,7 +2476,7 @@
           "time": "0.007s"
         },
         "binary_sha256": "f4d2cdca3450e31058bc36e196c5117f6b483d6c2bf4deec5fc2b94091df226f",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Mgr/Pve/PveReadinessRuntime.cpp",
           "tests/PveReadinessRuntimeTest.cpp"
@@ -2492,7 +2492,7 @@
           "time": "0.575s"
         },
         "binary_sha256": "e3fd9dfba891a0a0313fc446cee6ec99ea2b160726bbf5e758d2df6298d74b60",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Script/PlayerbotPveObserver.cpp",
           "src/Mgr/Support/SupportCapability.cpp",
@@ -2515,7 +2515,7 @@
           "time": "0.022s"
         },
         "binary_sha256": "4c0119d8eb41696754834435ba0097b8b2e3b23a1dcad6aa08197b56c1f1e0a6",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Mgr/Support/SupportCapability.cpp",
           "src/Mgr/Support/SupportPower.cpp",
@@ -2545,7 +2545,7 @@
           "time": "27.455s"
         },
         "binary_sha256": "336408cbb3fd1a98e5d2d1e5f094ee35dff6e5fe2cfe7f0cafee9bb2312cbfb5",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_class_builds": {
@@ -2558,7 +2558,7 @@
           "time": "1.032s"
         },
         "binary_sha256": "336408cbb3fd1a98e5d2d1e5f094ee35dff6e5fe2cfe7f0cafee9bb2312cbfb5",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_class_builds_sanitized": {
@@ -2571,7 +2571,7 @@
           "time": "1.529s"
         },
         "binary_sha256": "11a4a972259fc16e0ed02d7294e0571110c4843b4a73850b30f917525e87a3df",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Mgr/Support/SupportCapability.cpp",
           "src/Mgr/Support/SupportPower.cpp",
@@ -2604,7 +2604,7 @@
           "time": "27.062s"
         },
         "binary_sha256": "f83b543d5278cc1ca0a058edf10cf26a77d406d17f8e85a46fc787f13b32b36e",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_class_builds": {
@@ -2617,7 +2617,7 @@
           "time": "1.095s"
         },
         "binary_sha256": "f83b543d5278cc1ca0a058edf10cf26a77d406d17f8e85a46fc787f13b32b36e",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_class_training": {
@@ -2630,7 +2630,7 @@
           "time": "1.505s"
         },
         "binary_sha256": "f83b543d5278cc1ca0a058edf10cf26a77d406d17f8e85a46fc787f13b32b36e",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_rdf_arrival": {
@@ -2643,7 +2643,7 @@
           "time": "8.208s"
         },
         "binary_sha256": "f83b543d5278cc1ca0a058edf10cf26a77d406d17f8e85a46fc787f13b32b36e",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_class_training_sanitized": {
@@ -2656,7 +2656,7 @@
           "time": "2.435s"
         },
         "binary_sha256": "d62adc25f2a7a97b6985e13f51a3639031dacf13b87fcb0ba53c89ec1d469cb7",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Mgr/Support/SupportCapability.cpp",
           "src/Mgr/Support/SupportPower.cpp",
@@ -2705,7 +2705,7 @@
           "time": "26.92s"
         },
         "binary_sha256": "caed6adf1285c70dfff7d7334ab59d1cddae31aed61e8fbf1e5aa4207df3246f",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_class_builds": {
@@ -2718,7 +2718,7 @@
           "time": "4.829s"
         },
         "binary_sha256": "caed6adf1285c70dfff7d7334ab59d1cddae31aed61e8fbf1e5aa4207df3246f",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_class_gear": {
@@ -2731,7 +2731,7 @@
           "time": "1.544s"
         },
         "binary_sha256": "caed6adf1285c70dfff7d7334ab59d1cddae31aed61e8fbf1e5aa4207df3246f",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_rdf_arrival": {
@@ -2744,7 +2744,7 @@
           "time": "7.95s"
         },
         "binary_sha256": "caed6adf1285c70dfff7d7334ab59d1cddae31aed61e8fbf1e5aa4207df3246f",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": []
       },
       "native_class_gear_sanitized": {
@@ -2757,7 +2757,7 @@
           "time": "2.421s"
         },
         "binary_sha256": "9358ce52bbb1a3ac0c9d8f55d5de773388893c5f3f0851bdfceecdd923597096",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "instrumented_files": [
           "src/Mgr/Support/SupportCapability.cpp",
           "src/Mgr/Support/SupportPower.cpp",
@@ -2836,7 +2836,7 @@
           "time": "26.295s"
         },
         "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "native_full_world": {
         "receipt": "native-full-world-integration-20261226T231524333453/receipt.json",
@@ -2850,7 +2850,7 @@
           "time": "166.442s"
         },
         "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "native_properties": {
           "native_keleseth_heroic_frost_tomb_observed": "1",
           "native_keleseth_heroic_wall_milliseconds": "116497",
@@ -2871,7 +2871,7 @@
           "time": "62.397s"
         },
         "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "native_rdf": {
         "receipt": "source-native-encounter-debug-20261226T231645429521/validation/receipt.json",
@@ -2885,7 +2885,7 @@
           "time": "4.178s"
         },
         "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "native_human_healing": {
         "receipt": "source-native-encounter-debug-20261226T231846202153/validation/receipt.json",
@@ -2899,7 +2899,7 @@
           "time": "3.251s"
         },
         "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       }
     },
     "selected_sanitizer_session": null,
@@ -3022,7 +3022,7 @@
           "time": "26.295s"
         },
         "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "normal_combat": {
         "receipt": "native-full-world-integration-20261226T231905274150/receipt.json",
@@ -3036,7 +3036,7 @@
           "time": "115.788s"
         },
         "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "native_properties": {
           "native_keleseth_normal_frost_tomb_observed": "0",
           "native_keleseth_normal_wall_milliseconds": "43641",
@@ -3057,7 +3057,7 @@
           "time": "166.442s"
         },
         "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
-        "full_cpp_manifest_current": true,
+        "full_cpp_manifest_current": false,
         "native_properties": {
           "native_keleseth_heroic_frost_tomb_observed": "1",
           "native_keleseth_heroic_wall_milliseconds": "116497",
@@ -3078,7 +3078,7 @@
           "time": "62.397s"
         },
         "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "native_rdf": {
         "receipt": "source-native-encounter-debug-20261226T231645429521/validation/receipt.json",
@@ -3092,7 +3092,7 @@
           "time": "4.178s"
         },
         "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "native_human_healing": {
         "receipt": "source-native-encounter-debug-20261226T231846202153/validation/receipt.json",
@@ -3106,7 +3106,7 @@
           "time": "3.251s"
         },
         "binary_sha256": "90585d5ab4d6ea45acdc7e964c510c4ec98ddfe891336a41f47f79aa86aef013",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       },
       "critical_healing_sanitizer": {
         "receipt": "source-native-critical-healing-conservation-sanitized-20261226T231017473563/validation/receipt.json",
@@ -3134,11 +3134,192 @@
           "time": "181.744s"
         },
         "binary_sha256": "22e6e576663102fc2e48322e2d879028affdf7f2a17301e2ede1cb281ef5a8da",
-        "full_cpp_manifest_current": true
+        "full_cpp_manifest_current": false
       }
     },
     "current_scope": "Original native normal/heroic Keleseth fights with equipped1/1/3 actual headless actors, original population, boss scripts, normal World/Player/AI, costs/regen. Controlled placement/one pull are supplied. Native boss dead/DONE plus5alive/sameinstance/noTomb/OOC aftermath required. Original trash attackers can participate; not isolated boss-only DPS calibration.",
     "sanitizer_scope": "Full-native heroic3selectedCPP units AI/Conserve/fullWorldtest plus shutdown: gameplay body passed181.744s but global shutdown failed on retained native binds and LSan6261bytes/66allocations. Native InstanceSaveMgr intentionally leaves raw-pointer save/bind caches; original destructor cleanup is commented out. Addr2line roots PlayerCreateBoundInstancesMaps/LoadCharacterBinds/LoadInstances and AddInstanceSave/PlayerBindToInstance. Failure retained, no suppression/private-access workaround/core edit or binding/history deletion. Separate critical-healing3cases/2units ASan+UBSan+LSan passed before test-only aftermath addition. Earlier normal full-native2unit address/LSan passed before Conserve correction. Inherited packed CreatureLocale full-world UBSan failure also remains failed. Native core uninstrumented.",
     "remaining": "No autonomous travel/route/fullclear, calibrated class/raid capacity, all Tomb timing/actor combinations, native wipe recovery or performance acceptance. Existing postdeath random teleport is not fixed. All25profilesDeclared/autonomyoff; whole16dungeons9raids63boss/support53/util13 feature incomplete. No PR/merge/release/deployment/liveSQL."
+  },
+  "native_uk_sequential_probe": {
+    "status": "historical_normal_three_encounter_pass_heroic_party_survival_unresolved",
+    "checkpoint": "d051e9af27273c87b47130e64e0a12a26497e337",
+    "baseline": "source-engine-foundation-20261226T232740034553/validation/receipt.json",
+    "failed_run": "native-full-world-integration-20261226T232942068125/receipt.json",
+    "observed_properties": {
+      "keleseth_normal_wall_milliseconds": 47527,
+      "keleseth_normal_aftermath_milliseconds": 2733,
+      "keleseth_normal_frost_tomb_observed": true,
+      "skarvald_dalronn_normal_native_resource_recovery_milliseconds": 44437
+    },
+    "failure": "Test predecessor assertion queried GetData(DATA_KELESETH)==0 despite actual BossState(DATA_KELESETH)==DONE. Original instance script keeps those paths separate. Same-instance check and native resource recovery already passed before this assertion; pair fight had not started.",
+    "correction": "Shared read-only test helper NativeUkEncounterState uses GetBossState only forKeleseth, GetData forpair/Ingvar. Both completion and predecessor read use it. No core/product state write or relaxed assertion.",
+    "syntax": "source-native-syntax-20261226T234229037490",
+    "scope": "Same5native actors/group/instance through original Keleseth,pair,Ingvar; controlled placement/pulls. Both pair bodies dead plus correct nativeDONE; Ingvar firstfeigndeath notDONE. Native betweenfightHP90tank/heal80DPS,mana70heal40caster within120s, no resource/heal/drinkwrites. Not autonomous travel/fullroute acceptance.",
+    "next": "Heroic001149 passes Keleseth/pair but fails five-alive aftermath at Ingvar. Correct automatic corpse release and investigate native encounter damage/positioning, then repeat the exact native scene. No clear acceptance.",
+    "latest_failed_run": "native-full-world-integration-20261226T233640801430/receipt.json",
+    "latest_native_properties": {
+      "keleseth_normal_milliseconds": 45162,
+      "skarvald_dalronn_normal_milliseconds": 35748,
+      "first_two_encounters_native_done_five_alive_and_aftermath": true,
+      "ingvar_preparation_milliseconds": 382
+    },
+    "observed_failure": "Ingvar actual first sample distance85yards for every actor; native attack action returnedfalse. Actual XYZ were not recorded then, so precise placement/height/LOS cause not established. Prior fixed y-18/nativeGetHeight placement had no same-floor or actual-arrival-distance validation.",
+    "persisted_positions": "native-full-world-integration-20261226T233640801430/native-saved-character-positions.tsv shows actors already outside dungeon after logout; not a combat-position witness. Read-only owned socket DB diagnostic stopped its service.",
+    "current_fixture": "Bounded16directions/radius18 search for all5 same-floor heights within4oforiginalspawn+nativeLOS. After actualnativeTP, requirewithin24ofloadedboss/vertical5/nativeLOS beforepull. TSV now capturesactualactor/bossXYZ. Existing nativeattack success requirement unchanged. No productAI/state/resource write.",
+    "active_build": null,
+    "active_build_session": null,
+    "normal_result": {
+      "receipt": "native-full-world-integration-20261226T234435436207/receipt.json",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "286.469s"
+      },
+      "binary_sha256": "b2c387b324cd16563574b89a7805a0b9b54b3180bf74bb7f12c9944b560758a4",
+      "native_properties": {
+        "native_startup_module_db_barrier_milliseconds": "10",
+        "native_1_2_maximum_health": "23751",
+        "native_1_2_maximum_mana": "0",
+        "native_1_2_armor": "22839",
+        "native_5_0_maximum_health": "13700",
+        "native_5_0_maximum_mana": "17353",
+        "native_5_0_armor": "1956",
+        "native_8_0_maximum_health": "13313",
+        "native_8_0_maximum_mana": "16608",
+        "native_8_0_armor": "1940",
+        "native_8_1_maximum_health": "13663",
+        "native_8_1_maximum_mana": "14298",
+        "native_8_1_armor": "1940",
+        "native_8_2_maximum_health": "13473",
+        "native_8_2_maximum_mana": "13998",
+        "native_8_2_armor": "1940",
+        "native_bot_only_group_role_transition": "1",
+        "native_created_and_logged_in_bots": "5",
+        "native_trained_and_equipped_level80_bots": "5",
+        "native_keleseth_normal_frost_tomb_observed": "1",
+        "native_keleseth_normal_wall_milliseconds": "39192",
+        "native_keleseth_normal_aftermath_milliseconds": "0",
+        "native_keleseth_normal_native_aftermath_resolved": "1",
+        "native_keleseth_normal_original_ai_clear": "1",
+        "native_skarvald_dalronn_normal_preparation_milliseconds": "0",
+        "native_skarvald_dalronn_normal_frost_tomb_observed": "0",
+        "native_skarvald_dalronn_normal_wall_milliseconds": "30824",
+        "native_skarvald_dalronn_normal_aftermath_milliseconds": "0",
+        "native_skarvald_dalronn_normal_native_aftermath_resolved": "1",
+        "native_skarvald_dalronn_normal_original_ai_clear": "1",
+        "native_ingvar_normal_preparation_milliseconds": "97219",
+        "native_ingvar_normal_frost_tomb_observed": "0",
+        "native_ingvar_normal_wall_milliseconds": "68612",
+        "native_ingvar_normal_aftermath_milliseconds": "0",
+        "native_ingvar_normal_native_aftermath_resolved": "1",
+        "native_ingvar_normal_original_ai_clear": "1",
+        "native_random_healer_returns_to_solo_defaults": "1"
+      },
+      "ingvar_native_health_transition": [
+        {
+          "before_milliseconds": "38837",
+          "before_health": "1",
+          "after_milliseconds": "39922",
+          "after_health": "120125",
+          "native_state": "1"
+        }
+      ],
+      "native_log_diagnostic": "Original rooted Ingvar heartbeat diagnostic appears4times from core Unit::SendMovementHeartbeat; causal owner not resolved, no suppression. This result is not a clean-log/performance acceptance.",
+      "full_cpp_manifest_current": false
+    },
+    "observed": "All3original encounters, same5actual actors/group/instance4, correctnativeDONE,5alive/noTomb/OOC aftermath each. Pairbothoriginalbodiesdead. Ingvar health1->120125 while nativeIN_PROGRESS before finaldeath/DONE. Native preIngvarresource recovery97219ms without suppliedHP/MP/drink/heals.",
+    "heroic_active_session": null,
+    "heroic_receipt": "native-full-world-integration-20261227T000022421624/receipt.json",
+    "heroic_result": {
+      "receipt": "native-full-world-integration-20261227T000022421624/receipt.json",
+      "status": "failed_five_actor_aftermath_after_native_boss_death",
+      "tests": {
+        "tests": 1,
+        "failures": 1,
+        "time": "214.483s"
+      },
+      "observed": "Keleseth died/native DONE; four actors remained alive and resolved Tombs. Fire actor died at~21.5s and legacy recovery moved it to map571 at~30.9s. Required five-alive/same-instance aftermath failed. Pair/Ingvar not attempted. This run was not a full-party wipe.",
+      "cause_limits": "Action log confirms Tomb-target spell admissions blocked by a pre-existing channel. It does not attribute the earlier Fire death to Tomb handling. Prior CSV selection counters do not identify entry/type."
+    }
+  },
+  "pending_native_group_tomb_engagement": {
+    "status": "focused_native_and_selected_sanitizers_pass",
+    "product_source": "src/Ai/Dungeon/UK/UKTriggers.cpp",
+    "previous": "Tomb resolver required rescuer ownbossThreat or completedboss. Native BossAI initially zones actors into combat, but a real peractor threat reference can later be absent; sameparty ongoing encounter must still support rescue.",
+    "correction": "If ownsource absent, require typed native Keleseth IN_PROGRESS plus a live/nonteleporting samegroup/samemap/samephase member in actualcombat, its exactregisteredboss threat witness, engagedboss and100yd bounds. Visit<=5members. Exactprisoner-owned23965summon/aura, rolepriority andcompleteddeadboss checks remain. No pull/readinessauthoritygrant.",
+    "regression": "Existing2normal/heroic nativeTomb cases nownativeEngageWithTarget(humanprisoner), nativeCombatStop onlyrescuer to supplyloss afterBossAI.DoZoneInCombat; assertnativeIN_PROGRESS/membercombat/reference andnorescuerreference. RequireTombrecognition; rejectdifferentphase anddepartedmember. Existingunengaged/role/postbossdeath assertions retained. Fixtureinputs, not fullfight proof.",
+    "source_reference": "Core Unit::EngageWithTarget and BossAI::_JustEngagedWith/DoZoneInCombat, original module resolver; no copied core implementation or newmodule.",
+    "diagnostics": "FullWorldTSV adds actual nativeboss.IsEngagedBy(actor); old failedheroic lacked thatfield, do not retrofitcausality.",
+    "syntax": [
+      "source-native-syntax-20261226T235535414794",
+      "source-native-syntax-20261226T235642537031"
+    ],
+    "active_build": "source-engine-foundation-20261226T235725148604",
+    "active_build_session": null,
+    "next": "Ongoing whole-party heroic failure remains separate. Living actors had native boss engagement; the witness fallback alone does not establish a wipe correction.",
+    "native_receipt": "source-native-encounter-debug-20261226T235950355099/validation/receipt.json",
+    "sanitizer_receipt": "source-native-uk-tomb-rescue-sanitized-20261227T000035344757/validation/receipt.json"
+  },
+  "native_uk_tomb_cast_switch": {
+    "status": "native_544_focused_two_selected_sanitizers_pass_full_heroic_fails_ingvar_party_survival",
+    "product_source": "src/Ai/Dungeon/UK/UKActions.cpp",
+    "correction": "After a successful validated Tomb attack switch, interrupt only native generic/channel spells whose SpellInfo is harmful and whose original unit target differs from that Tomb. Positive spells, casts at the Tomb and failed switches are retained. No resource/cooldown write or privileged cast.",
+    "regression": "Original Pyroblast in normal and Arcane Missiles in heroic run through native CastSpell. Failed different-phase rescue keeps the actual cast; successful rescue clears it and retains native target/victim and mana. Existing healer/tank/foreign-prisoner guards and post-boss rescue remain.",
+    "provenance": "Original module AttackAction::Attack changes selection/current target but does not retarget an existing native Spell. Native Spell::m_targets and Unit::InterruptSpell are called through public core APIs; no copied donor implementation or new module.",
+    "syntax": "source-native-syntax-20261227T000807888687/validation/native-syntax.json",
+    "foundation": {
+      "exit_code": 0,
+      "tests": {
+        "tests": 544,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.27s"
+      },
+      "binary_sha256": "a6667f14d4ec45f12371547cc8f6535ba1be07819c18681f5cde278822d04bc4",
+      "receipt": "source-engine-foundation-20261227T000853992729/validation/receipt.json"
+    },
+    "native": {
+      "exit_code": 0,
+      "tests": {
+        "tests": 2,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.472s"
+      },
+      "binary_sha256": "a6667f14d4ec45f12371547cc8f6535ba1be07819c18681f5cde278822d04bc4",
+      "receipt": "source-native-encounter-debug-20261227T001119594959/validation/receipt.json"
+    },
+    "sanitized": {
+      "exit_code": 0,
+      "tests": {
+        "tests": 2,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.472s"
+      },
+      "binary_sha256": "ca45e43edb6392242f6a3ddeed4439637291d6b8bf9c4bbc578ceb8acdd94b29",
+      "receipt": "source-native-uk-tomb-rescue-sanitized-20261227T001202027582/validation/receipt.json"
+    },
+    "full_heroic": {
+      "exit_code": 1,
+      "status": "failed",
+      "tests": {
+        "tests": 1,
+        "failures": 1,
+        "disabled": 0,
+        "errors": 0,
+        "time": "517.883s"
+      },
+      "binary_sha256": "a6667f14d4ec45f12371547cc8f6535ba1be07819c18681f5cde278822d04bc4",
+      "receipt": "native-full-world-integration-20261227T001149224585/receipt.json",
+      "observed": "Keleseth83120ms and pair70507ms passed nativeDONE/five-alive same-instance aftermath. Ingvar passed original first-death/resurrection/final-death state transitions, but healer and Frost DPS died; five-alive aftermath failed. Boss death alone is not acceptance. Healer73s death preceded automatic release and map571 ghost placement. Prior000022 Playerbots.log14209-14211 explicitly records AutoReleaseSpiritAction, not evidence of RandomPlayerbotMgr::Revive causing that relocation. Original rooted Ingvar heartbeat diagnostic remains unresolved. Native performance receipt is not a calibrated load test."
+    },
+    "remaining": "No claim of a reliable heroic clear, native death recovery, autonomous routes, full 16 dungeons/9 raids/63 encounters/53 support/13 utility behaviors or performance acceptance. All25 content profiles remain Declared/autonomy off."
   }
 }

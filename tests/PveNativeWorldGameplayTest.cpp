@@ -348,14 +348,60 @@ protected:
         RecordProperty(prefix + "armor", std::to_string(facts.Armor));
     }
 
-    void CheckNativeKelesethCombat(bool heroic)
+    static uint32 NativeUkEncounterState(InstanceScript& script, uint32 encounter)
     {
+        return encounter == DATA_KELESETH ? uint32(script.GetBossState(DATA_KELESETH)) : script.GetData(encounter);
+    }
+
+    void CheckNativeUkCombat(bool heroic, uint32 encounter)
+    {
+        struct NativeEncounter
+        {
+            uint32 Spawn;
+            uint32 Entry;
+            uint32 CompanionSpawn;
+            uint32 CompanionEntry;
+            char const* Name;
+        };
+        std::array<NativeEncounter, 3> const encounters{{{126025, 23953, 0, 0, "keleseth"},
+                                                         {126023, 24200, 126024, 24201, "skarvald_dalronn"},
+                                                         {126026, 23954, 0, 0, "ingvar"}}};
+        ASSERT_LT(encounter, encounters.size());
+        auto const& objective = encounters[encounter];
         // Controlled placement and one tank pull are fixture inputs. All subsequent combat uses
         // original boss scripts and the normal World/Player/AI update path, costs and regeneration.
-        auto const* spawn = sObjectMgr->GetCreatureData(126025);
+        auto const* spawn = sObjectMgr->GetCreatureData(objective.Spawn);
         ASSERT_TRUE(spawn);
         ASSERT_EQ(spawn->mapid, 574u);
-        ASSERT_EQ(spawn->id, 23953u);
+        ASSERT_EQ(spawn->id, objective.Entry);
+        std::string const prefix = "native_" + std::string(objective.Name) + (heroic ? "_heroic_" : "_normal_");
+        if (encounter)
+        {
+            // Accepted initial resource policy, observed through actual native updates. No refill,
+            // supplied heal/drink or readiness/pull authority is created by this probe.
+            auto recovery = std::chrono::steady_clock::now();
+            ASSERT_TRUE(WaitUntil(
+                [&]
+                {
+                    for (std::size_t index = 0; index < _characters.size(); ++index)
+                    {
+                        auto* player = ObjectAccessor::FindConnectedPlayer(_characters[index]);
+                        if (!player || !player->IsAlive() || player->IsInCombat() || player->IsBeingTeleported() ||
+                            player->GetMapId() != 574 || player->GetInstanceId() != _ukProbeInstance ||
+                            player->GetHealthPct() < (index <= 1 ? 90.0f : 80.0f) ||
+                            (player->getPowerType() == POWER_MANA &&
+                             player->GetPowerPct(POWER_MANA) < (index == 1 ? 70.0f : 40.0f)))
+                            return false;
+                    }
+                    return true;
+                },
+                std::chrono::seconds(120)))
+                << "Native party must recover between original encounters";
+            RecordProperty(prefix + "preparation_milliseconds",
+                           std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                              std::chrono::steady_clock::now() - recovery)
+                                              .count()));
+        }
         auto* nativeGroup = sGroupMgr->GetGroupByGUID(_group.GetCounter());
         ASSERT_TRUE(nativeGroup);
         Difficulty const difficulty = heroic ? DUNGEON_DIFFICULTY_HEROIC : DUNGEON_DIFFICULTY_NORMAL;
@@ -386,15 +432,36 @@ protected:
                                    });
             },
             std::chrono::seconds(30)));
+        std::array<std::array<float, 3>, 5> scene{};
+        bool placementFound = false;
+        for (uint32 direction = 0; direction < 16 && !placementFound; ++direction)
+        {
+            float const angle = -float(M_PI) / 2.0f + float(direction) * float(M_PI) / 8.0f;
+            placementFound = true;
+            for (std::size_t index = 0; index < _characters.size(); ++index)
+            {
+                float const offset = static_cast<float>(index) * 2.0f - 4.0f;
+                float const x = spawn->posX + 18.0f * std::cos(angle) - offset * std::sin(angle);
+                float const y = spawn->posY + 18.0f * std::sin(angle) + offset * std::cos(angle);
+                terrain->EnsureGridCreated(Acore::ComputeGridCoord(x, y));
+                float const z = terrain->GetHeight(PHASEMASK_NORMAL, x, y, spawn->posZ + 5.0f, true);
+                if (!std::isfinite(z) || z <= INVALID_HEIGHT || std::abs(z - spawn->posZ) > 4.0f ||
+                    !terrain->isInLineOfSight(x, y, z + 1.0f, spawn->posX, spawn->posY, spawn->posZ + 1.0f,
+                                              PHASEMASK_NORMAL, LINEOFSIGHT_ALL_CHECKS,
+                                              VMAP::ModelIgnoreFlags::Nothing))
+                {
+                    placementFound = false;
+                    break;
+                }
+                scene[index] = {x, y, z};
+            }
+        }
+        ASSERT_TRUE(placementFound) << "No same-floor native LOS placement around original spawn";
         for (std::size_t index = 0; index < _characters.size(); ++index)
         {
             auto* player = ObjectAccessor::FindConnectedPlayer(_characters[index]);
-            float x = spawn->posX + static_cast<float>(index) * 2.0f - 4.0f;
-            float y = spawn->posY - 18.0f;
-            float z = terrain->GetHeight(PHASEMASK_NORMAL, x, y, spawn->posZ + 20.0f, true);
-            ASSERT_TRUE(std::isfinite(z));
-            ASSERT_GT(z, INVALID_HEIGHT);
-            ASSERT_TRUE(player->TeleportTo(574, x, y, z, spawn->orientation));
+            auto const& point = scene[index];
+            ASSERT_TRUE(player->TeleportTo(574, point[0], point[1], point[2], spawn->orientation));
         }
         ASSERT_TRUE(WaitUntil(
             [&]
@@ -417,19 +484,37 @@ protected:
         ASSERT_TRUE(map);
         ASSERT_EQ(map->GetSpawnMode(), difficulty);
         ASSERT_EQ(map->GetScriptName(), "instance_utgarde_keep");
-        auto [first, last] = map->GetCreatureBySpawnIdStore().equal_range(126025);
+        ASSERT_TRUE(map->GetInstanceScript());
+        if (_ukProbeInstance)
+            ASSERT_EQ(map->GetInstanceId(), _ukProbeInstance);
+        _ukProbeInstance = map->GetInstanceId();
+        if (encounter)
+            ASSERT_EQ(NativeUkEncounterState(*map->GetInstanceScript(), encounter - 1), DONE);
+        auto [first, last] = map->GetCreatureBySpawnIdStore().equal_range(objective.Spawn);
         ASSERT_EQ(std::distance(first, last), 1);
         auto* boss = first->second;
         ASSERT_TRUE(boss && boss->IsAlive() && boss->AI());
-        ASSERT_EQ(boss->GetEntry(), 23953u);
+        ASSERT_EQ(boss->GetEntry(), objective.Entry);
         ASSERT_EQ(boss->GetCreatureData(), spawn);
-        ASSERT_TRUE(map->GetInstanceScript());
         ObjectGuid const bossGuid = boss->GetGUID();
+        ObjectGuid companionGuid;
+        if (objective.CompanionSpawn)
+        {
+            auto [companion, end] = map->GetCreatureBySpawnIdStore().equal_range(objective.CompanionSpawn);
+            ASSERT_EQ(std::distance(companion, end), 1);
+            ASSERT_TRUE(companion->second->IsAlive() && companion->second->AI());
+            ASSERT_EQ(companion->second->GetEntry(), objective.CompanionEntry);
+            ASSERT_EQ(companion->second->GetCreatureData(), sObjectMgr->GetCreatureData(objective.CompanionSpawn));
+            companionGuid = companion->second->GetGUID();
+        }
         uint32 const instance = map->GetInstanceId();
-        std::ofstream samples("/pve-runtime/keleseth-combat.tsv");
+        std::ofstream samples("/pve-runtime/" + std::string(objective.Name) + "-combat.tsv");
         ASSERT_TRUE(samples);
         samples << "milliseconds\tboss_health\tboss_state\tactor\thealth\tpower\tmap\tinstance"
-                   "\tcombat\tai_state\ttarget\tdistance\tboss_spell\tactor_spell\tfrost_tomb\n";
+                   "\tcombat\tai_state\ttarget\tdistance\tboss_spell\tactor_spell\tfrost_tomb\tcompanion_health"
+                   "\tactor_x\tactor_y\tactor_z\tboss_x\tboss_y\tboss_z\tactor_boss_engagement"
+                   "\tselected_guid\tselected_entry\tchannel_spell\tcast_target\tchannel_target"
+                   "\ttomb_guid\ttomb_health\tboss_victim\n";
         auto started = std::chrono::steady_clock::now();
         uint32 nextSample = 0;
         bool cleared = false;
@@ -441,11 +526,16 @@ protected:
             auto* currentBoss = currentMap ? currentMap->GetCreature(bossGuid) : nullptr;
             if (!currentBoss || !currentMap->GetInstanceScript())
                 return false;
+            auto* companion = companionGuid ? currentMap->GetCreature(companionGuid) : nullptr;
+            if (companionGuid && !companion)
+                return false;
+            // Keleseth uses native BossAI state; the paired original scripts use GetData.
+            uint32 const nativeState = NativeUkEncounterState(*currentMap->GetInstanceScript(), encounter);
             auto milliseconds =
                 std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started)
                     .count();
             bool const nativeDone =
-                !currentBoss->IsAlive() && currentMap->GetInstanceScript()->GetBossState(DATA_KELESETH) == DONE;
+                !currentBoss->IsAlive() && (!companion || !companion->IsAlive()) && nativeState == DONE;
             bool const sampleNow = milliseconds >= nextSample || (nativeDone && !cleared);
             cleared = nativeDone;
             uint32 living = 0;
@@ -460,14 +550,28 @@ protected:
                 if (player && sampleNow)
                 {
                     auto* actorSpell = player->GetCurrentSpell(CURRENT_GENERIC_SPELL);
-                    samples << milliseconds << '\t' << currentBoss->GetHealth() << '\t'
-                            << uint32(currentMap->GetInstanceScript()->GetBossState(DATA_KELESETH)) << '\t' << index
+                    auto* channel = player->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+                    auto* selected = ObjectAccessor::GetUnit(*player, player->GetTarget());
+                    auto* prison = player->GetAura(48400);
+                    auto* tomb = prison ? currentMap->GetCreature(prison->GetCasterGUID()) : nullptr;
+                    samples << milliseconds << '\t' << currentBoss->GetHealth() << '\t' << nativeState << '\t' << index
                             << '\t' << player->GetHealth() << '\t' << player->GetPower(player->getPowerType()) << '\t'
                             << player->GetMapId() << '\t' << player->GetInstanceId() << '\t' << player->IsInCombat()
                             << '\t' << (ai ? int(ai->GetState()) : -1) << '\t' << player->GetTarget().GetCounter()
                             << '\t' << (player->GetMap() == currentMap ? player->GetDistance(currentBoss) : -1.0f)
                             << '\t' << (bossSpell ? bossSpell->GetSpellInfo()->Id : 0) << '\t'
                             << (actorSpell ? actorSpell->GetSpellInfo()->Id : 0) << '\t' << player->HasAura(48400)
+                            << '\t' << (companion ? companion->GetHealth() : 0) << '\t' << player->GetPositionX()
+                            << '\t' << player->GetPositionY() << '\t' << player->GetPositionZ() << '\t'
+                            << currentBoss->GetPositionX() << '\t' << currentBoss->GetPositionY() << '\t'
+                            << currentBoss->GetPositionZ() << '\t' << currentBoss->IsEngagedBy(player) << '\t'
+                            << player->GetTarget().GetRawValue() << '\t' << (selected ? selected->GetEntry() : 0)
+                            << '\t' << (channel ? channel->GetSpellInfo()->Id : 0) << '\t'
+                            << (actorSpell ? actorSpell->m_targets.GetUnitTargetGUID().GetRawValue() : 0) << '\t'
+                            << (channel ? channel->m_targets.GetUnitTargetGUID().GetRawValue() : 0) << '\t'
+                            << (tomb ? tomb->GetGUID().GetRawValue() : 0) << '\t' << (tomb ? tomb->GetHealth() : 0)
+                            << '\t'
+                            << (currentBoss->GetVictim() ? currentBoss->GetVictim()->GetGUID().GetRawValue() : 0)
                             << '\n';
                 }
             }
@@ -479,6 +583,14 @@ protected:
             return cleared || living == 0;
         };
         observe();
+        for (auto guid : _characters)
+        {
+            auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+            ASSERT_TRUE(player);
+            ASSERT_LE(player->GetDistance(boss), 24.0f) << "Native placement arrival must be near this boss";
+            ASSERT_LE(std::abs(player->GetPositionZ() - boss->GetPositionZ()), 5.0f);
+            ASSERT_TRUE(player->IsWithinLOSInMap(boss));
+        }
         auto* tankAi = sPlayerbotsMgr.GetPlayerbotAI(tank);
         ASSERT_TRUE(tankAi);
         tankAi->GetAiObjectContext()->GetValue<Unit*>("current target")->Set(boss);
@@ -486,13 +598,12 @@ protected:
         ASSERT_TRUE(tankAi->DoSpecificAction("attack"));
         bool const completed = WaitUntil(observe, std::chrono::seconds(180));
         samples.flush();
-        std::string const prefix = heroic ? "native_keleseth_heroic_" : "native_keleseth_normal_";
         RecordProperty(prefix + "frost_tomb_observed", frostTombObserved ? 1 : 0);
         RecordProperty(prefix + "wall_milliseconds",
                        std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
                                           std::chrono::steady_clock::now() - started)
                                           .count()));
-        ASSERT_TRUE(completed && cleared) << "See keleseth-combat.tsv for actual native combat samples";
+        ASSERT_TRUE(completed && cleared) << "See " << objective.Name << "-combat.tsv for actual native combat samples";
         // A prisoner-owned Tomb can survive the boss, and other original attackers can remain.
         // Keep the native party/roles intact until it actually finishes those obligations.
         auto aftermath = std::chrono::steady_clock::now();
@@ -527,6 +638,7 @@ protected:
 
     std::vector<ObjectGuid> _characters;
     ObjectGuid _group;
+    uint32 _ukProbeInstance = 0;
     bool _scripts = false;
     bool _mysql = false;
     bool _databases = false;
@@ -650,9 +762,14 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
     RecordProperty("client_connections", 0);
     bool const normalCombat = std::getenv("PLAYERBOTS_NATIVE_KELESETH_NORMAL");
     bool const heroicCombat = std::getenv("PLAYERBOTS_NATIVE_KELESETH_HEROIC");
-    ASSERT_FALSE(normalCombat && heroicCombat);
+    bool const ukNormal = std::getenv("PLAYERBOTS_NATIVE_UK_BOSSES_NORMAL");
+    bool const ukHeroic = std::getenv("PLAYERBOTS_NATIVE_UK_BOSSES_HEROIC");
+    ASSERT_LE(int(normalCombat) + int(heroicCombat) + int(ukNormal) + int(ukHeroic), 1);
     if (normalCombat || heroicCombat)
-        ASSERT_NO_FATAL_FAILURE(CheckNativeKelesethCombat(heroicCombat));
+        ASSERT_NO_FATAL_FAILURE(CheckNativeUkCombat(heroicCombat, DATA_KELESETH));
+    if (ukNormal || ukHeroic)
+        for (uint32 encounter = DATA_KELESETH; encounter <= DATA_INGVAR; ++encounter)
+            ASSERT_NO_FATAL_FAILURE(CheckNativeUkCombat(ukHeroic, encounter));
     nativeGroup->Disband();
     _group.Clear();
     ASSERT_TRUE(WaitUntil(

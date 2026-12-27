@@ -34,6 +34,8 @@ parser.add_argument('--ai-debug-log', action='store_true', help='Include existin
 combat = parser.add_mutually_exclusive_group()
 combat.add_argument('--keleseth-normal', action='store_true', help='Controlled native equipped1/1/3 Keleseth normal combat; not autonomous travel/route acceptance')
 combat.add_argument('--keleseth-heroic', action='store_true', help='Controlled native equipped1/1/3 Keleseth heroic combat; not autonomous travel/route acceptance')
+combat.add_argument('--uk-bosses-normal', action='store_true', help='Same native party/instance through all original UK encounters with native resource recovery; placement/pulls supplied')
+combat.add_argument('--uk-bosses-heroic', action='store_true', help='Same native party/instance through all original heroic UK encounters; not autonomous route acceptance')
 args = parser.parse_args()
 MODULE = args.module.resolve(strict=True)
 CORE = args.core.resolve(strict=True)
@@ -128,7 +130,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
     (run / 'config/worldserver.conf').write_text(world)
     (run / 'config/modules/playerbots.conf').write_text(module)
     party_mounts = prepare(core, run, MODULE)
-    report = dict(kind='In-process native full-world integration; not complete fight/clear/capacity acceptance',
+    report = dict(kind='Native in-process full-world integration; controlled encounter probes, not autonomous route/capacity acceptance',
         tooling_sha256={path.name: sha(path) for path in [Path(__file__), Path(__file__).with_name('party_inputs.py')]},
         bootstrap_receipt=str(args.prepared_receipt), source_manifest=str(source / 'source-manifest.json'),
         native_seed_receipt=str(args.build_receipt), module_commit=subprocess.check_output(['git', '-C', str(MODULE), 'rev-parse', 'HEAD'], text=True).strip(),
@@ -177,9 +179,15 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_ai_debug_log'] = args.ai_debug_log
         report['native_keleseth_normal_requested'] = args.keleseth_normal
         report['native_keleseth_heroic_requested'] = args.keleseth_heroic
+        report['native_uk_bosses_normal_requested'] = args.uk_bosses_normal
+        report['native_uk_bosses_heroic_requested'] = args.uk_bosses_heroic
         combat_environment = ['--env', 'PLAYERBOTS_NATIVE_KELESETH_NORMAL=1'] if args.keleseth_normal else []
         if args.keleseth_heroic:
             combat_environment = ['--env', 'PLAYERBOTS_NATIVE_KELESETH_HEROIC=1']
+        if args.uk_bosses_normal:
+            combat_environment = ['--env', 'PLAYERBOTS_NATIVE_UK_BOSSES_NORMAL=1']
+        if args.uk_bosses_heroic:
+            combat_environment = ['--env', 'PLAYERBOTS_NATIVE_UK_BOSSES_HEROIC=1']
         command = ['docker', 'run', '--pull=never', '-d', '--network', 'none', '--read-only', f'--user={os.getuid()}:{os.getgid()}',
             '--cpus=4', '--memory=20g', '--label', 'codex.task=' + LABEL,
             '--mount', f'type=bind,src={core},dst=/azerothcore,readonly',

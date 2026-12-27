@@ -91,6 +91,23 @@ autonomous travel/organizing or full-route acceptance.
 `--ai-debug-log` enables the module's existing per-action logging for bot-only groups by setting
 `Playerbots.LogInGroupOnly=0` in the private configuration. It does not change action selection.
 
+`--uk-bosses-normal` and `--uk-bosses-heroic` extend the probe to Keleseth, the Skarvald/Dalronn pair and
+Ingvar in order. The same party and actual instance must survive across encounters. Between fights, native
+updates must restore HP to90% for tank/healer or80% for DPS and mana to70% for healer or40% for caster DPS.
+No refill, supplied healing/drinking, boss kill or encounter-state write is performed. Each encounter still
+uses controlled placement and one tank pull, so this is not autonomous travel/route or full-clear acceptance.
+The pair requires both exact native spawns dead; pair/Ingvar completion comes from their original GetData
+state, while Keleseth uses native BossAI state. Ingvar's first feign death cannot satisfy final native DONE.
+These are implementation probes; consult the exact receipt before treating any case as passed.
+Scene placement searches at most16 directions at18yards from the original spawn. All five points must
+have native floor heights within4yards of that spawn and static native LOS. After native teleport completion,
+every actor must actually be within24yards, within5yards vertically and in native LOS of the loaded boss.
+The sampled TSV includes actual actor/boss XYZ, so a wrong level or incomplete arrival cannot masquerade
+as a class-combat failure. This placement logic is private fixture setup, not production movement/travel.
+TSV observations also include full selected GUID/entry, native boss engagement/victim, generic and
+channeled spell targets, and the actual Tomb caster GUID/health for each imprisoned actor. A selection
+counter alone cannot identify a creature; an observed cast does not establish landed damage or healing.
+
 The verifier acquires a shared build lock and exclusive fixture lock, verifies the source/binary identity,
 starts only its labelled socket-only MySQL container, and checks the official per-commit InnoDB flush setting
 is `1`. It then runs only `PveNativeWorldGameplayTest.*` in a fresh process. The test uses production native

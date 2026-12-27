@@ -1211,6 +1211,26 @@ protected:
             EXPECT_EQ(tomb->GetEntry(), static_cast<std::uint32_t>(NPC_FROST_TOMB));
             EXPECT_EQ(tomb->ToTempSummon()->GetSummonerGUID(), prisoner->GetGUID());
             EXPECT_FALSE(tombTrigger.IsActive());  // An unrelated unengaged boss cannot authorize a pull.
+            // Actual native engagement belongs to another party member. A rescuer fighting adds
+            // need not first damage the boss before it can recognize this party's native Tomb.
+            keleseth->EngageWithTarget(prisoner);
+            // Native BossAI zones the party into combat. Retire only the rescuer's native
+            // reference to supply the threat-loss scenario; keep the actual prisoner engagement.
+            _player->CombatStop();
+            ASSERT_EQ(_instance->GetBossState(0), IN_PROGRESS);
+            ASSERT_TRUE(prisoner->IsInCombat());
+            ASSERT_TRUE(keleseth->IsEngagedBy(prisoner));
+            ASSERT_FALSE(keleseth->IsEngagedBy(_player));
+            EXPECT_FALSE(FindUtgardeKeepThreatTarget(_player, 23953));
+            EXPECT_EQ(FindUtgardeKeepFrostTomb(_player), tomb);
+            EXPECT_TRUE(tombTrigger.IsActive());
+            prisoner->SetPhaseMask(2, false);
+            EXPECT_FALSE(FindUtgardeKeepFrostTomb(_player));
+            prisoner->SetPhaseMask(1, false);
+            prisoner->SetGroup(nullptr);
+            EXPECT_FALSE(FindUtgardeKeepFrostTomb(_player));
+            prisoner->SetGroup(_supportGroup.get(), 0);
+            EXPECT_EQ(FindUtgardeKeepFrostTomb(_player), tomb);
             keleseth->GetThreatMgr().AddThreat(_player, 100.0f);
             ASSERT_EQ(FindUtgardeKeepThreatTarget(_player, 23953), keleseth);
             EXPECT_EQ(FindUtgardeKeepFrostTomb(_player), tomb);
@@ -1239,6 +1259,31 @@ protected:
             EXPECT_FALSE(tombTrigger.IsActive());
             prisoner->SetGroup(_supportGroup.get(), 0);
             ASSERT_TRUE(tombTrigger.IsActive());
+            _player->setPowerType(POWER_MANA);
+            _player->SetMaxPower(POWER_MANA, 100000);
+            _player->SetPower(POWER_MANA, 100000);
+            _player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+            _player->SetFacingToObject(keleseth);
+            // Supplied original class spells exercise actual native preparing/channel state.
+            uint32 const oldSpellId = difficulty == DUNGEON_DIFFICULTY_HEROIC ? 5143 : 11366;
+            auto const oldSpellKind =
+                difficulty == DUNGEON_DIFFICULTY_HEROIC ? CURRENT_CHANNELED_SPELL : CURRENT_GENERIC_SPELL;
+            ASSERT_TRUE(_player->addSpell(oldSpellId, SPEC_MASK_ALL, true));
+            _player->CastSpell(keleseth, oldSpellId, false);
+            auto* oldSpell = _player->GetCurrentSpell(oldSpellKind);
+            ASSERT_TRUE(oldSpell);
+            ASSERT_EQ(oldSpell->m_targets.GetUnitTargetGUID(), keleseth->GetGUID());
+            auto const powerBeforeSwitch = _player->GetPower(POWER_MANA);
+            tomb->SetPhaseMask(2, false);
+            EXPECT_FALSE(rescue->Execute(Event()));
+            EXPECT_EQ(_player->GetCurrentSpell(oldSpellKind), oldSpell);
+            tomb->SetPhaseMask(1, false);
+            ASSERT_EQ(ai->GetCurrentEngine()->ExecuteAction("attack frost tomb"), ACTION_RESULT_OK);
+            EXPECT_FALSE(_player->GetCurrentSpell(oldSpellKind));
+            EXPECT_EQ(current->Get(), tomb);
+            EXPECT_EQ(_player->GetVictim(), tomb);
+            EXPECT_EQ(_player->GetPower(POWER_MANA), powerBeforeSwitch);
+            current->Set(keleseth);
             // Supplied lethal damage exercises the native boss death/DONE transition while its
             // player-owned tomb remains alive. It does not establish a class DPS or boss-clear trial.
             Unit::DealDamage(_player, keleseth, keleseth->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL,
