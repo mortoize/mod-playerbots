@@ -3364,6 +3364,25 @@
       "kind": "Use existing immutable world roster for native party resurrection admission",
       "license": "GPL-2.0-or-later",
       "behavior": "Reuse own world roster revision/authority and native session epochs. Preserve pinned AzerothCore HandleResurrectResponseOpcode completed-offer semantics, including sender death; no third-party runtime dependency."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "945431bb0ce3117ef7d92dd3c9dd612e4d3530f8",
+      "paths": [
+        "src/Mgr/Support/PveReadiness.h",
+        "src/Mgr/Pve/PveReadinessStore.h",
+        "src/Mgr/Pve/PveRunController.h",
+        "src/Mgr/Pve/PveRandomCoverage.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveFormationPlanner.h",
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "tests/PveFormationPlannerTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "kind": "Own bounded native-build formation proposal selection",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Reuse own deterministic bipartite role/capability matching and current immutable native observations. Add explicit new-subgroup placement for ungrouped cohorts while retaining existing subgroup-preserving defaults. Keep profile capacity/content, native admission and durable ownership separate; no donor runtime dependency or new module."
     }
   ],
   "external_modules_added": [],

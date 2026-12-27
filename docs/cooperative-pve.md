@@ -3,6 +3,31 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native-build formation proposal selection
+
+The bounded formation planner now creates an unowned proposal template from up to128 current
+headless actor observations and profile-specific capacity assessments. It uses actual active native
+build roles and learned spell/support capabilities, selects distinct actors for5/10/25 slots, assigns
+fresh raid subgroups with at most5 members and respects explicit subgroup requirements. Existing
+group solvers retain their original subgroup-preserving default. No offspec activation is inferred.
+
+Missing capacity stays Unknown; current statistics/talents alone never establish combat suitability.
+Stale/future/wrong-profile samples, revoked control/spatial witnesses, human/master/group/death/
+combat/native-control states and duplicate GUID lifetimes cannot supply a Ready cohort. The complete
+original random category and exact per-map cohort coverage are retained. The template owns no actor,
+native group, binding, DB lease or operation ID; normal runtime admission still must validate/submit it.
+
+Twelve new formation contracts plus the existing567 foundation tests pass. Four selected units plus
+cleanup pass21 ASan/UBSan/LSan contracts; core archives are uninstrumented. The full original World
+fixture now uses the real planner instead of handwritten role assignments and passes native RDF,
+all-five death/ground/original-instance recovery and the real11s ACK stall. Content and combat capacity
+are explicit fixture inputs; this adds actual composition integration, not a gear/readiness or clear proof.
+All three full CPP/header/SQL manifests match this1800-file checkpoint.
+
+The automatic production candidate/profile scheduler, calibrated capacity policies, full routes/
+mechanics/support utilities, human/restart reconciliation and performance remain unfinished. All25
+profiles remain Declared/autonomy off. No PR/base merge/release/liveSQL/deployment.
+
 ## Current native party resurrection roster admission
 
 Native party resurrection permission now reads an immutable, fresh world-published group roster.

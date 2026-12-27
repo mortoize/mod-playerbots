@@ -1,0 +1,147 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include "PveFormationPlanner.h"
+
+#include <set>
+
+namespace PlayerbotPve
+{
+namespace
+{
+Readiness Observation(PveReadinessSnapshot const& actor, PveFormationRequest const& request, Milliseconds now)
+{
+    auto const& ticket = actor.Ticket;
+    if (!ticket.Actor.IsValid() || ticket.Actor.Human || !actor.AiControlEpoch || !actor.AiSpatialEpoch ||
+        actor.ControllerGuid || actor.GroupGuid || !actor.Alive || actor.Ghost || actor.InCombat || actor.OnTaxi ||
+        actor.CharmerGuid || actor.VehicleGuid || actor.NativeBlocked || actor.Paused ||
+        actor.CandidateRole == Role::Unknown || actor.TalentData != Readiness::Ready || !actor.ActiveTalentPoints ||
+        !actor.Authority || !actor.Authority->load(std::memory_order_acquire) || !actor.ControlAuthority ||
+        !actor.ControlAuthority->load(std::memory_order_acquire))
+        return Readiness::NotReady;
+    if (!ticket.Query.IsValid() || ticket.Query.ProfileId != request.ProfileId ||
+        ticket.Query.ProfileVersion != request.ProfileVersion || !ticket.Generation || !ticket.Sequence ||
+        !ticket.SampledAt || now < ticket.SampledAt || now - ticket.SampledAt > PveReadinessStore::MaximumAge)
+        return Readiness::Unknown;
+    return Readiness::Ready;
+}
+}  // namespace
+
+PveFormationDecision PlanPveFormation(PveFormationRequest const& request,
+                                      std::span<PveFormationCandidate const> candidates, Milliseconds now)
+{
+    auto deny = [](Readiness state, SupportReason reason)
+    { return PveFormationDecision{{state, reason, {}}, std::nullopt}; };
+    auto count = request.Roles.size();
+    if (!now || !request.ProfileId || !request.ProfileVersion || request.Profile.empty() ||
+        request.Profile.size() > 64 || candidates.size() > 128 ||
+        !ValidPveRunDifficulty(request.Raid, count, request.Difficulty) ||
+        (request.Random ? request.Raid || request.Map || request.Random->Category.CategoryId != request.ProfileId ||
+                              request.Random->Category.Difficulty != request.Difficulty
+                        : !request.Map || request.Map != request.ProfileId))
+        return deny(Readiness::NotReady, SupportReason::InvalidIdentity);
+    if (request.Content != Readiness::Ready)
+        return deny(request.Content, SupportReason::UnknownState);
+    if (request.Random)
+    {
+        auto coverage = EvaluatePveRandomCoverage(request.Random->Category, request.Random->Coverage);
+        if (coverage != Readiness::Ready)
+            return deny(coverage, SupportReason::UnknownState);
+    }
+    std::size_t tanks = 0;
+    std::size_t healers = 0;
+    std::array<std::size_t, 5> subgroups{};
+    for (auto const& role : request.Roles)
+    {
+        tanks += role.AssignedRole == Role::Tank;
+        healers += role.AssignedRole == Role::Healer;
+        if ((role.AssignedRole != Role::Tank && role.AssignedRole != Role::Healer &&
+             role.AssignedRole != Role::Damage) ||
+            role.Required.size() > 64 ||
+            (role.Subgroup && (*role.Subgroup >= (request.Raid ? 5 : 1) || ++subgroups[*role.Subgroup] > 5)))
+            return deny(Readiness::NotReady, SupportReason::NoCapacity);
+    }
+    if (request.Raid ? tanks < 2 || healers < (count == 10 ? 2u : 4u) : tanks != 1 || healers != 1)
+        return deny(Readiness::NotReady, SupportReason::NoCapacity);
+    std::vector<RosterCandidate> roster;
+    std::set<std::uint64_t> identities;
+    for (auto const& candidate : candidates)
+    {
+        auto const& actor = candidate.Actor;
+        if (!actor.Ticket.Actor.Guid || !identities.insert(actor.Ticket.Actor.Guid).second ||
+            actor.Spells.size() > 128 || actor.Talents.size() > 128 || actor.Items.size() > 32 ||
+            (actor.Content && actor.Content->Values.size() > 128))
+            return deny(Readiness::NotReady, SupportReason::InvalidIdentity);
+        RosterCandidate member;
+        member.Guid = actor.Ticket.Actor.Guid;
+        member.Observation = Observation(actor, request, now);
+        RoleLoadout loadout;
+        loadout.Id = actor.ActiveSpec;
+        loadout.AssignedRole = actor.CandidateRole;
+        loadout.Gear = candidate.Capacity;
+        for (auto const& spell : actor.Spells)
+            if (spell.Knowledge == Readiness::Ready && spell.LearnedSpell)
+            {
+                if (spell.Family != AbilityFamily::Unknown)
+                    loadout.Capabilities.insert(
+                        {CapabilityKind::SupportAbility, static_cast<std::uint32_t>(spell.Family)});
+                else if (spell.RequestedSpell)
+                    loadout.Capabilities.insert({CapabilityKind::KnownSpell, spell.RequestedSpell});
+            }
+        member.Loadouts.push_back(std::move(loadout));
+        roster.push_back(std::move(member));
+    }
+    // Formation assigns new subgroups; it must not pretend ungrouped actors already belong to them.
+    auto composition = PlanRoles(std::move(roster), request.Roles, false, false, false);
+    if (composition.State != Readiness::Ready)
+        return {std::move(composition), std::nullopt};
+    PveRunProposal proposal;
+    proposal.ProfileId = request.ProfileId;
+    proposal.Reservation.Run.Profile = request.Profile;
+    proposal.Reservation.Run.ProfileVersion = request.ProfileVersion;
+    proposal.Reservation.Run.Map = request.Map;
+    proposal.Reservation.Run.Difficulty = request.Difficulty;
+    proposal.Raid = request.Raid;
+    proposal.Roles = request.Roles;
+    proposal.Random = request.Random;
+    proposal.Composition = composition;
+    for (auto const& assignment : composition.Assignments)
+    {
+        auto candidate = std::find_if(candidates.begin(), candidates.end(), [&](auto const& value)
+                                      { return value.Actor.Ticket.Actor.Guid == assignment.Guid; });
+        auto requirement = std::find_if(request.Roles.begin(), request.Roles.end(),
+                                        [&](auto const& role) { return role.Slot == assignment.Slot; });
+        if (candidate == candidates.end() || requirement == request.Roles.end() || assignment.NeedsActivation)
+            return deny(Readiness::Unknown, SupportReason::UnknownState);
+        std::uint8_t subgroup = 0;
+        if (requirement->Subgroup)
+            subgroup = *requirement->Subgroup;
+        else
+        {
+            auto available = std::find_if(subgroups.begin(), subgroups.end(), [](auto used) { return used < 5; });
+            if (available == subgroups.end())
+                return deny(Readiness::NotReady, SupportReason::NoCapacity);
+            subgroup = static_cast<std::uint8_t>(std::distance(subgroups.begin(), available));
+            ++subgroups[subgroup];
+        }
+        auto const& actor = candidate->Actor;
+        PveLeaseParticipant member;
+        member.Guid = actor.Ticket.Actor.Guid;
+        member.SessionEpoch = actor.Ticket.Actor.SessionEpoch;
+        member.AiEpoch = actor.Ticket.Actor.AiEpoch;
+        member.ControlEpoch = actor.AiControlEpoch;
+        member.Subgroup = subgroup;
+        member.Role = assignment.AssignedRole == Role::Tank     ? PveMemberRole::Tank
+                      : assignment.AssignedRole == Role::Healer ? PveMemberRole::Healer
+                                                                : PveMemberRole::Damage;
+        proposal.Reservation.Participants.push_back(member);
+        proposal.Actors.push_back(actor);
+        if (assignment.AssignedRole == Role::Tank && (!proposal.LeaderGuid || member.Guid < proposal.LeaderGuid))
+            proposal.LeaderGuid = member.Guid;
+    }
+    return {std::move(composition), std::move(proposal)};
+}
+}  // namespace PlayerbotPve

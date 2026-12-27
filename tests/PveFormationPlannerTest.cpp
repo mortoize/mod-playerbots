@@ -1,0 +1,269 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include <gtest/gtest.h>
+
+#include "LFG.h"
+#include "PveFormationPlanner.h"
+
+using namespace PlayerbotPve;
+
+namespace
+{
+PveFormationRequest Request(std::size_t count = 5)
+{
+    PveFormationRequest request;
+    request.ProfileId = request.Map = count == 5 ? 574 : 631;
+    request.ProfileVersion = 1;
+    request.Profile = count == 5 ? "utgarde-keep-normal" : "icc-normal";
+    request.Content = Readiness::Ready;
+    request.Raid = count != 5;
+    request.Difficulty = count == 25 ? 1 : 0;
+    for (std::size_t index = 0; index < count; ++index)
+    {
+        auto tanks = count == 5 ? 1u : 2u;
+        auto healers = count == 5 ? 1u : count == 10 ? 3u : 6u;
+        auto role = index < tanks ? Role::Tank : index < tanks + healers ? Role::Healer : Role::Damage;
+        request.Roles.push_back({static_cast<std::uint16_t>(index + 1), role, {}, std::nullopt});
+    }
+    return request;
+}
+
+std::vector<PveFormationCandidate> Candidates(PveFormationRequest const& request)
+{
+    std::vector<PveFormationCandidate> result;
+    for (auto const& role : request.Roles)
+    {
+        PveFormationCandidate candidate;
+        auto& actor = candidate.Actor;
+        actor.Ticket = {{role.Slot, 3, 5, false}, {request.ProfileId, 1, {}, {}}, 7, 9, 1000};
+        actor.CandidateRole = role.AssignedRole;
+        actor.ActiveSpec = role.Slot % 2;
+        actor.AiControlEpoch = 11;
+        actor.AiSpatialEpoch = 13;
+        actor.Alive = true;
+        actor.TalentData = Readiness::Ready;
+        actor.ActiveTalentPoints = 71;
+        actor.Authority = std::make_shared<std::atomic<bool>>(true);
+        actor.ControlAuthority = std::make_shared<std::atomic<bool>>(true);
+        candidate.Capacity = Readiness::Ready;  // Supplied profile assessment, not inferred from item level.
+        result.push_back(std::move(candidate));
+    }
+    return result;
+}
+}  // namespace
+
+TEST(PveFormationPlannerTest, DungeonSelectionCreatesAnUnownedOneOneThreeTemplateFromCurrentNativeBuilds)
+{
+    auto request = Request();
+    auto candidates = Candidates(request);
+    std::reverse(candidates.begin(), candidates.end());
+    auto plan = PlanPveFormation(request, candidates, 1000);
+    ASSERT_TRUE(plan.Proposal);
+    auto const& proposal = *plan.Proposal;
+    EXPECT_EQ(plan.Composition.State, Readiness::Ready);
+    EXPECT_EQ(proposal.LeaderGuid, 1u);
+    EXPECT_FALSE(proposal.Reservation.Run.Control.IsValid());
+    EXPECT_FALSE(proposal.CreateOperation.IsValid());
+    EXPECT_FALSE(proposal.Policy);
+    EXPECT_TRUE(proposal.FormationBindings.empty());
+    ASSERT_EQ(proposal.Reservation.Participants.size(), 5u);
+    for (std::size_t index = 0; index < 5; ++index)
+    {
+        auto const& member = proposal.Reservation.Participants[index];
+        EXPECT_GE(member.Guid, 1u);
+        EXPECT_LE(member.Guid, 5u);
+        EXPECT_EQ(member.SessionEpoch, 3u);
+        EXPECT_EQ(member.AiEpoch, 5u);
+        EXPECT_EQ(member.ControlEpoch, 11u);
+        EXPECT_EQ(member.Generation, 0u);
+        EXPECT_EQ(member.Subgroup, 0u);
+        EXPECT_EQ(proposal.Composition.Assignments[index].Loadout, member.Guid % 2);
+    }
+}
+
+TEST(PveFormationPlannerTest, TenAndTwentyFiveMemberRaidsUseDistinctActorsAndAtMostFivePerSubgroup)
+{
+    for (auto count : {10u, 25u})
+    {
+        auto request = Request(count);
+        request.Roles[0].Subgroup = 1;
+        request.Roles[2].Subgroup = 1;
+        auto plan = PlanPveFormation(request, Candidates(request), 1000);
+        ASSERT_TRUE(plan.Proposal);
+        std::set<std::uint64_t> actors;
+        std::array<unsigned, 5> groups{};
+        for (auto const& member : plan.Proposal->Reservation.Participants)
+        {
+            EXPECT_TRUE(actors.insert(member.Guid).second);
+            EXPECT_LE(++groups[member.Subgroup], 5u);
+            auto assignment = std::find_if(plan.Composition.Assignments.begin(), plan.Composition.Assignments.end(),
+                                           [&](auto const& value) { return value.Guid == member.Guid; });
+            ASSERT_NE(assignment, plan.Composition.Assignments.end());
+            if (assignment->Slot == 1 || assignment->Slot == 3)
+                EXPECT_EQ(member.Subgroup, 1u);
+        }
+        EXPECT_EQ(actors.size(), count);
+    }
+}
+
+TEST(PveFormationPlannerTest, ARequiredKnownSpellSelectsARealProviderWithoutDuplicatingActors)
+{
+    auto request = Request(25);
+    request.Roles[2].Required.insert({CapabilityKind::KnownSpell, 605});
+    auto candidates = Candidates(request);
+    candidates[3].Actor.Spells.push_back({AbilityFamily::Unknown, 605, 605, Readiness::Ready});
+    auto plan = PlanPveFormation(request, candidates, 1000);
+    ASSERT_TRUE(plan.Proposal);
+    EXPECT_EQ(plan.Composition.Assignments[2].Guid, 4u);
+    EXPECT_EQ(std::count_if(plan.Composition.Assignments.begin(), plan.Composition.Assignments.end(),
+                            [](auto const& value) { return value.Guid == 4; }),
+              1);
+    candidates[3].Actor.Spells[0].Knowledge = Readiness::Unknown;
+    EXPECT_FALSE(PlanPveFormation(request, candidates, 1000).Proposal);
+}
+
+TEST(PveFormationPlannerTest, MissingMeasuredCapacityRemainsUnknownDespiteKnownTalentsAndStatistics)
+{
+    auto request = Request();
+    auto candidates = Candidates(request);
+    candidates[0].Capacity = Readiness::Unknown;
+    auto plan = PlanPveFormation(request, candidates, 1000);
+    EXPECT_FALSE(plan.Proposal);
+    EXPECT_EQ(plan.Composition.State, Readiness::Unknown);
+    candidates[0].Capacity = Readiness::NotReady;
+    EXPECT_EQ(PlanPveFormation(request, candidates, 1000).Composition.State, Readiness::NotReady);
+}
+
+TEST(PveFormationPlannerTest, StaleAndFutureSamplesCannotSupplyARequiredRole)
+{
+    auto request = Request();
+    auto candidates = Candidates(request);
+    EXPECT_FALSE(PlanPveFormation(request, candidates, 999).Proposal);
+    EXPECT_FALSE(PlanPveFormation(request, candidates, 2501).Proposal);
+    candidates[0].Actor.Ticket.Sequence = 0;
+    EXPECT_FALSE(PlanPveFormation(request, candidates, 1000).Proposal);
+}
+
+TEST(PveFormationPlannerTest, RevokedSpatialOrControlAuthorityCannotSupplyARequiredRole)
+{
+    for (bool control : {false, true})
+    {
+        auto request = Request();
+        auto candidates = Candidates(request);
+        auto& actor = candidates[0].Actor;
+        auto source = std::make_shared<std::atomic<bool>>(true);
+        (control ? actor.ControlAuthority : actor.Authority) = source;
+        source->store(false);
+        EXPECT_FALSE(PlanPveFormation(request, candidates, 1000).Proposal);
+    }
+}
+
+TEST(PveFormationPlannerTest, HumanControlledGroupedDeadAndNativeBlockedActorsAreExcluded)
+{
+    auto request = Request();
+    for (int kind = 0; kind < 8; ++kind)
+    {
+        auto candidates = Candidates(request);
+        auto& actor = candidates[0].Actor;
+        switch (kind)
+        {
+            case 0:
+                actor.Ticket.Actor.Human = true;
+                actor.Ticket.Actor.AiEpoch = 0;
+                break;
+            case 1:
+                actor.ControllerGuid = 99;
+                break;
+            case 2:
+                actor.GroupGuid = 99;
+                break;
+            case 3:
+                actor.Alive = false;
+                break;
+            case 4:
+                actor.NativeBlocked = true;
+                break;
+            case 5:
+                actor.VehicleGuid = 99;
+                break;
+            case 6:
+                actor.InCombat = true;
+                break;
+            case 7:
+                actor.Paused = true;
+                break;
+        }
+        EXPECT_FALSE(PlanPveFormation(request, candidates, 1000).Proposal) << kind;
+    }
+}
+
+TEST(PveFormationPlannerTest, AValidReplacementCanFillAStaleTankButCannotDuplicateTheHealer)
+{
+    auto request = Request();
+    auto candidates = Candidates(request);
+    auto replacement = candidates[0];
+    replacement.Actor.Ticket.Actor.Guid = 9;
+    candidates[0].Actor.Ticket.SampledAt = 999;
+    candidates.push_back(replacement);
+    auto plan = PlanPveFormation(request, candidates, 2500);
+    ASSERT_TRUE(plan.Proposal);
+    EXPECT_EQ(plan.Proposal->LeaderGuid, 9u);
+    candidates.erase(candidates.begin() + 1);
+    EXPECT_FALSE(PlanPveFormation(request, candidates, 2500).Proposal);
+}
+
+TEST(PveFormationPlannerTest, DuplicateGuidWithDifferentLifetimesRejectsTheWholeObservationBatch)
+{
+    auto request = Request();
+    auto candidates = Candidates(request);
+    auto duplicate = candidates[0];
+    ++duplicate.Actor.Ticket.Actor.SessionEpoch;
+    candidates.push_back(duplicate);
+    EXPECT_FALSE(PlanPveFormation(request, candidates, 1000).Proposal);
+}
+
+TEST(PveFormationPlannerTest, UnknownContentAndUnsupportedMechanicCapabilitiesNeverBecomeReady)
+{
+    auto request = Request();
+    request.Content = Readiness::Unknown;
+    EXPECT_FALSE(PlanPveFormation(request, Candidates(request), 1000).Proposal);
+    request.Content = Readiness::Ready;
+    request.Roles[0].Required.insert({CapabilityKind::Vehicle, 7});
+    EXPECT_FALSE(PlanPveFormation(request, Candidates(request), 1000).Proposal);
+}
+
+TEST(PveFormationPlannerTest, IncompleteRandomCoverageCannotBeNarrowedIntoAnAcceptedProposal)
+{
+    auto request = Request();
+    request.Map = 0;
+    request.ProfileId = lfg::RANDOM_DUNGEON_NORMAL_WOTLK;
+    request.Random = PveRdfPlan{
+        {lfg::RANDOM_DUNGEON_NORMAL_WOTLK, 0, {{136, 574, 1, 0, Readiness::Ready}, {137, 576, 1, 0, Readiness::Ready}}},
+        {{574, 1, 0, Readiness::Ready}}};
+    auto candidates = Candidates(request);
+    EXPECT_FALSE(PlanPveFormation(request, candidates, 1000).Proposal);
+    request.Random->Coverage.push_back({576, 1, 0, Readiness::Ready});
+    auto plan = PlanPveFormation(request, candidates, 1000);
+    ASSERT_TRUE(plan.Proposal);
+    EXPECT_EQ(plan.Proposal->Random->Category, request.Random->Category);
+    EXPECT_EQ(plan.Proposal->Reservation.Run.Map, 0u);
+}
+
+TEST(PveFormationPlannerTest, InvalidCountsSubgroupOverflowAndUnboundedCandidateInputsAreRejected)
+{
+    auto request = Request(25);
+    auto candidates = Candidates(request);
+    for (auto& role : request.Roles)
+        role.Subgroup = 0;
+    EXPECT_FALSE(PlanPveFormation(request, candidates, 1000).Proposal);
+    request = Request();
+    candidates = Candidates(request);
+    candidates.resize(129);
+    EXPECT_FALSE(PlanPveFormation(request, candidates, 1000).Proposal);
+    request.Roles.pop_back();
+    EXPECT_FALSE(PlanPveFormation(request, {}, 1000).Proposal);
+}

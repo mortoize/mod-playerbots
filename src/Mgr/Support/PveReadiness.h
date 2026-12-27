@@ -98,7 +98,7 @@ struct ReadinessReport
 };
 
 inline ReadinessReport PlanRoles(std::vector<RosterCandidate> candidates, std::vector<RoleRequirement> requirements,
-                                 bool requireHumanReady, bool allowLoadoutActivation)
+                                 bool requireHumanReady, bool allowLoadoutActivation, bool preserveSubgroups = true)
 {
     if (requirements.empty() || requirements.size() > 25)
         return {Readiness::NotReady, SupportReason::NoCapacity, {}};
@@ -138,7 +138,7 @@ inline ReadinessReport PlanRoles(std::vector<RosterCandidate> candidates, std::v
                 if (candidate.Observation == Readiness::NotReady ||
                     (!includeUnknown && candidate.Observation != Readiness::Ready) ||
                     (requireHumanReady && candidate.Human && !candidate.ReadyConfirmed && !includeUnknown) ||
-                    (requirement.Subgroup && candidate.Subgroup != *requirement.Subgroup))
+                    (preserveSubgroups && requirement.Subgroup && candidate.Subgroup != *requirement.Subgroup))
                     continue;
                 for (std::size_t option = 0; option < candidate.Loadouts.size(); ++option)
                 {

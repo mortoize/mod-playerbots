@@ -66,6 +66,7 @@
 #include "PveCorpseEntrance.h"
 #include "PveCorpseReturn.h"
 #include "PveCurrentRunRecovery.h"
+#include "PveFormationPlanner.h"
 #include "PveGroundMovement.h"
 #include "PveGroundPath.h"
 #include "PveNativeBindings.h"
@@ -771,8 +772,9 @@ protected:
         proposal.LeaderGuid = _characters.front().GetRawValue();
         proposal.CreateOperation = GeneratePveId();
         proposal.Policy = policy.Capture();
-        // This fixture supplies the composition/content decision only. No production profile is enabled.
-        proposal.Composition.State = Readiness::Ready;
+        // Content and combat capacity are explicit protocol/recovery fixture inputs.
+        // Production composition is selected from current native builds by the real formation planner.
+        std::vector<PveFormationCandidate> formationCandidates;
         std::vector<std::uint64_t> guids;
         std::vector<std::uint64_t> initialControl;
         std::vector<PveAuthorityWitness> initialAuthority;
@@ -804,17 +806,9 @@ protected:
             ASSERT_EQ(facts.CandidateRole, role);
             ASSERT_EQ(facts.ActiveTalentPoints, ownedRdfCycle ? 59u : 71u);
             ASSERT_TRUE(store.Publish(facts, now));
-            PveLeaseParticipant member;
-            member.Guid = actor.Guid;
-            member.SessionEpoch = actor.SessionEpoch;
-            member.AiEpoch = actor.AiEpoch;
-            member.ControlEpoch = facts.AiControlEpoch;
-            member.Role = index == 0 ? PveMemberRole::Tank : index == 1 ? PveMemberRole::Healer : PveMemberRole::Damage;
             auto slot = static_cast<std::uint16_t>(index + 1);
-            proposal.Reservation.Participants.push_back(member);
-            proposal.Actors.push_back(facts);
             proposal.Roles.push_back({slot, role, {}, 0});
-            proposal.Composition.Assignments.push_back({slot, member.Guid, 0, role, false});
+            formationCandidates.push_back({facts, Readiness::Ready});
             guids.push_back(actor.Guid);
             initialControl.push_back(facts.AiControlEpoch);
             initialAuthority.push_back(facts.Authority);
@@ -860,6 +854,21 @@ protected:
             ASSERT_TRUE(bindings);
             proposal.FormationBindings.push_back(*bindings);
         }
+        PveFormationRequest formation;
+        formation.ProfileId = proposal.ProfileId;
+        formation.ProfileVersion = proposal.Reservation.Run.ProfileVersion;
+        formation.Profile = proposal.Reservation.Run.Profile;
+        formation.Map = proposal.Reservation.Run.Map;
+        formation.Content = Readiness::Ready;  // Fixture decision; production profiles remain Declared.
+        formation.Roles = proposal.Roles;
+        formation.Random = proposal.Random;
+        auto selected = PlanPveFormation(formation, formationCandidates, MonotonicNow());
+        ASSERT_TRUE(selected.Proposal);
+        ASSERT_EQ(selected.Proposal->LeaderGuid, proposal.LeaderGuid);
+        proposal.Reservation.Participants = std::move(selected.Proposal->Reservation.Participants);
+        proposal.Actors = std::move(selected.Proposal->Actors);
+        proposal.Composition = std::move(selected.Composition);
+        RecordProperty("native_controller_formation_planner", 1);
         auto fingerprint = PveNativeBindingFingerprint(proposal.FormationBindings);
         ASSERT_TRUE(fingerprint);
         proposal.Reservation.Event.Detail = *fingerprint;
