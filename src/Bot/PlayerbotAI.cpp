@@ -59,6 +59,7 @@
 #include "Playerbots.h"
 #include "PositionValue.h"
 #include "PublicEncounterHazards.h"
+#include "PveDeathOrigin.h"
 #include "PveNativeWorldport.h"
 #include "PveReadinessRuntime.h"
 #include "PveReadinessStore.h"
@@ -311,6 +312,8 @@ PlayerbotAI::PlayerbotAI(Player* bot)
 PlayerbotAI::~PlayerbotAI()
 {
     _supportState.Revoke(PlayerbotPve::SupportReason::Cancelled);
+    if (bot)
+        PlayerbotPve::RemovePveDeathOrigin(bot->GetGUID().GetRawValue(), _instanceEpoch);
     if (bot)
         PlayerbotPve::BotActivityStore::Instance().Remove(
             {bot->GetGUID().GetRawValue(), _activitySessionEpoch, _instanceEpoch});
@@ -1844,6 +1847,9 @@ void PlayerbotAI::ChangeEngine(BotState type)
         currentEngine = engine;
         currentState = type;
         ReInitCurrentEngine();
+
+        if (type != BOT_STATE_DEAD && bot && bot->IsAlive())
+            PlayerbotPve::RemovePveDeathOrigin(bot->GetGUID().GetRawValue(), _instanceEpoch);
 
         switch (type)
         {

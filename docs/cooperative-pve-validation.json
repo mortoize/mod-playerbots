@@ -6003,5 +6003,78 @@
       "The supplied admission veto proves native dispatch/rejection, not successful worldport, entry resurrection, graveyard route or full wipe recovery.",
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
+  },
+  "native_death_origin": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Capture original map/instance/difficulty/phase/group/position and exact session/AI identity from the original native UnitScript::OnUnitDeath event. A separate monotonically allocated NativeDeathEpoch changes even before an AI engine tick observes another death. No source reconstruction at a later ghost map.",
+      "Memory-only4096-record store keyed by player GUID plus exact AI epoch, containing values only. AI destruction/alive engine transition retire only that lifetime. Current observations require a dead current actor/group/phase and the original instance or an exterior ghost retaining that corpse map. Alive, detached, teleporting and body-retired actors cannot obtain a current observation.",
+      "Corpse movement and portal operations now require the exact current stored origin in addition to existing control/death/body fences. A missing or altered original-instance record is rejected.",
+      "Controlled normal/heroic native tests preserve the original instance/difficulty through the external-map interval and reject cleanup for a different AI lifetime. Human/headless native resurrection tests then kill the actor again and prove a new native death epoch before another AI engine transition; the old origin is no longer current."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T122322459422/validation/receipt.json",
+      "receipt_sha256": "c156ce067deb79155d777212a15465dcbb9a77a07d75ae0c2ec7b615943ead02",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T122322459422/source-manifest.json",
+      "binary_sha256": "fb1822532d0a5e97e8b9264018d8c3ebf6a68933a562c0e8f8ffb7d088520f5e",
+      "tests": {
+        "tests": 554,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.227s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1795
+    },
+    "native_recovery_and_death_origin": {
+      "receipt": "source-native-encounter-debug-20261227T122515340379/validation/receipt.json",
+      "receipt_sha256": "8da1e630daf5c5bc8c028a15bd601a56283bcf94785b5b14a0017b5805fbe07c",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T122515340379/source-manifest.json",
+      "binary_sha256": "fb1822532d0a5e97e8b9264018d8c3ebf6a68933a562c0e8f8ffb7d088520f5e",
+      "tests": {
+        "tests": 7,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "4.897s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1795
+    },
+    "selected_sanitizers": {
+      "receipt": "source-native-death-origin-sanitized-20261227T122556905476/validation/receipt.json",
+      "receipt_sha256": "a122cb9e8b208e1dd165728c733684c6cd49aacb549a41208fbebbe9e50381e8",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-death-origin-sanitized-20261227T122556905476/source-manifest.json",
+      "binary_sha256": "84fd7d2e095dec1fad1d472af9f6e098886322c99e55cb20350f1b599f2fce29",
+      "tests": {
+        "tests": 7,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.467s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1795,
+      "instrumented_files": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveCorpseEntrance.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "sanitizers": "ASan/UBSan/LSan",
+      "full_core_sanitized": false
+    },
+    "limits": [
+      "The core Spirit of Redemption fatal callback is allowed to record facts while the temporary form remains alive; no current origin is usable while alive. This specific class transition is not exercised by these seven cases.",
+      "These are original-instance facts, not an automatic recovery grant. Native destination bindings and worldport ACK still need recovery integration.",
+      "No durable restart adoption, graveyard route, automatic recovery issuer or FindCorpse integration yet.",
+      "Whole feature incomplete;25 profiles Declared/autonomy off."
+    ]
   }
 }

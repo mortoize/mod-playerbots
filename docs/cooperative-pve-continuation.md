@@ -427,6 +427,10 @@ The owner-map mover now tracks a fixed4096 task serial window instead of128 life
 
 A separately authorized corpse-entry operation now invokes the original area-trigger handler only at the actual current entry volume with current death/body/actor authority, stopped idle motion and no resurrection prohibition/offer. The owner-map serial is consumed before native callbacks. A supplied native admission veto proves one handler/hook dispatch and rejection of reentrant or later replay while preserving the ghost and corpse without teleport. Foundation554, native7 and selected ASan/UBSan/LSan7 pass. This does not prove successful entry/worldport or provide the missing original-instance recovery issuer, route or FindCorpse integration. Exact receipts are in `native_corpse_portal_dispatch`.
 
+## Original native death instance checkpoint
+
+The original native UnitDeath hook now captures pointer-free actor lifetime and map/instance/difficulty/phase/group facts with a separate native death epoch. Two real deaths around an actual party resurrection produce different epochs before the next AI state transition. The fixed4096-entry memory-only store is retired by exact AI lifetime, and corpse movement/portal dispatch require its exact current origin. Normal/heroic retention, body retirement and missing/altered instance-source cases pass. Foundation554, native7 and selected ASan/UBSan/LSan7 pass with seven selected product/test units plus cleanup instrumented; core archives are not. Exact receipts are in `native_death_origin`. Original destination-binding/ACK validation, a recovery issuer, full routes and restart reconciliation remain open.
+
 ## Next implementation work
 
 1. Finish native source/control accounting: remaining registry-capacity stress,

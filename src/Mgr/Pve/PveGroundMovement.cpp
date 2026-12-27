@@ -61,7 +61,8 @@ bool Current(Player& player, PveGroundMovementSource const& source)
         auto const* group = player.GetGroup();
         auto const& corpse = player.GetCorpseLocation();
         if (player.IsAlive() || !player.HasPlayerFlag(PLAYER_FLAGS_GHOST) || !player.HasCorpse() || !group ||
-            !source.DeathSequence || source.DeathSequence != ai->GetDeathSequence() || !source.GroupGuid ||
+            !source.DeathOrigin || !IsPveDeathOriginCurrent(*ai, *source.DeathOrigin) || !source.DeathSequence ||
+            source.DeathSequence != ai->GetDeathSequence() || !source.GroupGuid ||
             source.GroupGuid != group->GetGUID().GetRawValue() || source.CorpseMap != corpse.GetMapId() ||
             source.CorpsePosition != std::array{corpse.GetPositionX(), corpse.GetPositionY(), corpse.GetPositionZ()} ||
             (ai->GetMaster() && !PlayerbotAccess::CanUse(ai->GetMaster())))

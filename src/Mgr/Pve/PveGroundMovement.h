@@ -7,7 +7,7 @@
 #ifndef PLAYERBOTS_PVE_GROUND_MOVEMENT_H
 #define PLAYERBOTS_PVE_GROUND_MOVEMENT_H
 
-#include "PveReadinessStore.h"
+#include "PveDeathOrigin.h"
 
 class Map;
 class Player;
@@ -56,6 +56,7 @@ struct PveGroundMovementSource
     std::uint64_t GroupGuid = 0;
     std::uint32_t CorpseMap = 0;
     std::array<float, 3> CorpsePosition{};
+    std::optional<PveDeathOrigin> DeathOrigin;
     bool operator==(PveGroundMovementSource const&) const = default;
 };
 

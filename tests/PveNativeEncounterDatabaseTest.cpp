@@ -1026,8 +1026,19 @@ protected:
         ai->ChangeEngine(BOT_STATE_DEAD);
         auto sequence = ai->GetDeathSequence();
         ASSERT_NE(sequence, 0u);
+        auto origin = ReadPveDeathOrigin(*ai);
+        ASSERT_TRUE(origin);
+        EXPECT_EQ(origin->Actor, CapturePveActor(fallen, ai));
+        EXPECT_NE(origin->NativeDeathEpoch, 0u);
+        EXPECT_EQ(origin->Map, 574u);
+        EXPECT_EQ(origin->Instance, _map->GetInstanceId());
+        EXPECT_EQ(origin->Difficulty, _map->GetDifficulty());
+        EXPECT_EQ(origin->Group, fallen->GetGroup()->GetGUID().GetRawValue());
         ai->ChangeEngine(BOT_STATE_DEAD);
         EXPECT_EQ(ai->GetDeathSequence(), sequence);
+        EXPECT_EQ(ReadPveDeathOrigin(*ai), origin);
+        RemovePveDeathOrigin(fallen->GetGUID().GetRawValue(), ai->GetInstanceEpoch() + 1);
+        EXPECT_EQ(ReadPveDeathOrigin(*ai), origin);
         auto const now = std::chrono::steady_clock::now();
         ReleaseDecision release(ai);
         // Supplied native combat reference, not a complete encounter/recovery trial.
@@ -1146,6 +1157,7 @@ protected:
             EXPECT_FALSE(fallen->GetCorpse());
             ASSERT_TRUE(fallen->HasCorpse());
             EXPECT_EQ(fallen->GetCorpseLocation().GetMapId(), 574u);
+            EXPECT_FALSE(ReadPveDeathOrigin(*ai));  // Detached fixture actor has no current recovery observation.
             fallen->SetGroup(nullptr);
             EXPECT_FALSE(IsPveInstancePartyParticipant(fallen));
             fallen->SetGroup(originalGroup, 0);
@@ -1165,9 +1177,11 @@ protected:
             EXPECT_EQ(fallen->GetMoney(), money);
             EXPECT_EQ(robe->GetUInt32Value(ITEM_FIELD_DURABILITY), durability);
         }
+        EXPECT_EQ(ReadPveDeathOrigin(*ai), origin);  // Original instance fact survived the exterior-map interval.
         // Retire only this fixture's actual corpse through the public native lifecycle.
         fallen->SpawnCorpseBones(false);
         EXPECT_FALSE(fallen->GetCorpse());
+        EXPECT_FALSE(ReadPveDeathOrigin(*ai));
         EXPECT_FALSE(manual.Execute(Event()));  // Ghost rejection does not depend on a locally visible corpse.
         EXPECT_EQ(deaths->Get(), deathCount + 1);
     }
@@ -1214,6 +1228,8 @@ protected:
         ASSERT_FALSE(fallen->IsAlive());
         ASSERT_TRUE(fallen->IsInWorld());
         ASSERT_FALSE(ai->GetMaster());
+        auto firstOrigin = ReadPveDeathOrigin(*ai);
+        ASSERT_TRUE(firstOrigin);
         SupportExecutionPolicy::Refresh(*ai);
         PveControlFence owner{42, {}, {}, 1, 1};
         owner.Run.Bytes.back() = 80 + _map->GetSpawnMode();
@@ -1310,9 +1326,16 @@ protected:
         EXPECT_LT(fallen->GetPower(POWER_MANA), fallen->GetMaxPower(POWER_MANA));
         EXPECT_TRUE(SharedPveActorClaims()->Owns(owner, control.Guid));
         EXPECT_FALSE(accept.Execute(Event()));
+        auto const engineDeathSequence = ai->GetDeathSequence();
         Unit::DealDamage(enemy, fallen, fallen->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, nullptr,
                          false);
         fallen->KillPlayer();
+        // The native death fence advances before another AI engine transition can observe the death.
+        auto nextOrigin = ReadPveDeathOrigin(*ai);
+        ASSERT_TRUE(nextOrigin);
+        EXPECT_EQ(ai->GetDeathSequence(), engineDeathSequence);
+        EXPECT_NE(nextOrigin->NativeDeathEpoch, firstOrigin->NativeDeathEpoch);
+        EXPECT_FALSE(IsPveDeathOriginCurrent(*ai, *firstOrigin));
         ai->ChangeEngine(BOT_STATE_DEAD);
         ASSERT_FALSE(fallen->IsAlive());
         EXPECT_FALSE(fallen->isResurrectRequested());
@@ -1500,6 +1523,7 @@ protected:
             source.CorpsePosition = {fallen->GetCorpseLocation().GetPositionX(),
                                      fallen->GetCorpseLocation().GetPositionY(),
                                      fallen->GetCorpseLocation().GetPositionZ()};
+            source.DeathOrigin = ReadPveDeathOrigin(*ai);
             return task;
         };
         fallen->GetMotionMaster()->Initialize();
@@ -1507,6 +1531,9 @@ protected:
         living->Source.Purpose = PveGroundMovementPurpose::LivingRun;
         EXPECT_FALSE(StartPveGroundMovement(*ai, observed->Destination, living));
         auto task = issue();  // Supplied authorization isolates the executor; no automatic recovery directive.
+        ASSERT_TRUE(task->Source.DeathOrigin);
+        EXPECT_EQ(task->Source.DeathOrigin->Map, 574u);
+        EXPECT_EQ(task->Source.DeathOrigin->Instance, _map->GetInstanceId());
         ASSERT_TRUE(StartPveGroundMovement(*ai, observed->Destination, task));
         for (std::size_t tick = 0; tick < 200 && task->Status == PveGroundMovementStatus::Moving; ++tick)
             fallen->Unit::Update(25);
@@ -1530,6 +1557,12 @@ protected:
         EXPECT_FALSE(StartPveGroundMovement(*ai, start, task));
         task = issue();
         ++task->Source.GroupGuid;
+        EXPECT_FALSE(StartPveGroundMovement(*ai, start, task));
+        task = issue();
+        ++task->Source.DeathOrigin->Instance;
+        EXPECT_FALSE(StartPveGroundMovement(*ai, start, task));
+        task = issue();
+        task->Source.DeathOrigin.reset();
         EXPECT_FALSE(StartPveGroundMovement(*ai, start, task));
         auto entry = issue();
         entry->Source.Deadline = MonotonicNow() + 20000;

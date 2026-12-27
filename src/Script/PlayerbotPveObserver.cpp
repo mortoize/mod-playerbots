@@ -13,6 +13,7 @@
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
+#include "PveDeathOrigin.h"
 #include "PveGroundMovement.h"
 #include "PveReadinessRuntime.h"
 #include "ScriptMgr.h"
@@ -474,6 +475,9 @@ public:
         if (unit)
         {
             DirtyPveReadiness(unit->ToPlayer());
+            if (auto* player = unit->ToPlayer())
+                if (auto* ai = sPlayerbotsMgr.GetLifecycleAI(player))
+                    ObservePveNativeDeath(*ai);
             GroupSupportMgr::Instance().EnemySourceDied(unit);
         }
     }
