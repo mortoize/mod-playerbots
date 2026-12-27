@@ -46,6 +46,15 @@ struct PveOwnedRunFrame
     bool IsCurrent(Milliseconds now) const;
 };
 
+// Independently sampled current native recovery facts. Alive/combat/ghost are observations, not
+// permission to release or resurrect. Exterior ghosts need not share the original instance map.
+struct PveRunRecoveryFrame
+{
+    PveOwnedRunFrame Owner;
+    std::vector<PveReadinessSnapshot> Members;
+    bool IsCurrent(Milliseconds now) const;
+};
+
 // Values/atomic fences only: no native pointers, location assertions or authority reconstruction.
 class PveRunOwnershipStore
 {
@@ -54,6 +63,10 @@ public:
     static constexpr Milliseconds MaximumAge = 1500;
     static PveRunOwnershipStore& Instance();
     bool Publish(PveOwnedRunFrame frame, Milliseconds now);
+    bool PublishRecovery(PveRunRecoveryFrame frame, Milliseconds now);
+    std::optional<PveRunRecoveryFrame> ReadRecovery(std::uint64_t group, PveActorIdentity const& actor,
+                                                    Milliseconds now) const;
+    bool RemoveRecovery(PveControlFence const& owner);
     std::optional<PveOwnedRunFrame> Read(std::uint64_t group, PveActorIdentity const& actor, Milliseconds now) const;
     bool Remove(PveControlFence const& owner);
     void Prune(Milliseconds now);
@@ -62,6 +75,7 @@ public:
 private:
     mutable std::shared_mutex _mutex;
     std::map<PveId, PveOwnedRunFrame> _frames;
+    std::map<PveId, PveRunRecoveryFrame> _recovery;
 };
 std::shared_ptr<PveRunOwnershipStore> const& SharedPveRunOwnershipStore();
 

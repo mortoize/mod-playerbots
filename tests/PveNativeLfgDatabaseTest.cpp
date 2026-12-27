@@ -1289,6 +1289,16 @@ TEST_F(PveNativeLfgDatabaseTest, DurableControllerUsesRealCommitsAndNativeRdfUnt
         EXPECT_EQ(owner->Control, progress->Run.Control);
         EXPECT_EQ(owner->DatabaseRevision, 45u);
         EXPECT_EQ(owner->Instance, progress->Run.Instance);
+        auto recovery =
+            ownershipStore.ReadRecovery(progress->Run.GroupGuid, owner->Members.front().Actor, MonotonicNow());
+        ASSERT_TRUE(recovery);
+        EXPECT_EQ(recovery->Members.size(), 5u);
+        for (auto const& member : recovery->Members)
+        {
+            EXPECT_TRUE(member.Alive);
+            EXPECT_FALSE(member.Ghost);
+            EXPECT_FALSE(member.InCombat);
+        }
         EXPECT_EQ(frame->Members.size(), 5u);
         EXPECT_GT(frame->LeaseDeadline, MonotonicNow());
         ASSERT_TRUE(frame->Entrance);
@@ -1388,6 +1398,8 @@ TEST_F(PveNativeLfgDatabaseTest, DurableControllerUsesRealCommitsAndNativeRdfUnt
         ASSERT_TRUE(controller.Update(MonotonicNow()));
         EXPECT_TRUE(ownershipStore.Read(progress->Run.GroupGuid, owner->Members.front().Actor, MonotonicNow()));
         EXPECT_FALSE(store.Read(progress->Run.GroupGuid, progress->Run.Map, progress->Run.Instance, MonotonicNow()));
+        EXPECT_FALSE(
+            ownershipStore.ReadRecovery(progress->Run.GroupGuid, owner->Members.front().Actor, MonotonicNow()));
         EXPECT_EQ(controller.Inspect(run)->Phase, PveAdmissionPhase::RdfStaged);
         _ais.front()->GetSupportState().SetPaused(true);
         ASSERT_TRUE(controller.Update(MonotonicNow()));

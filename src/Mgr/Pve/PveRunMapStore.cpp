@@ -15,6 +15,16 @@ namespace PlayerbotPve
 namespace
 {
 bool Alive(PveAuthorityWitness const& witness) { return witness && witness->load(std::memory_order_acquire); }
+
+bool SameOwnedSource(PveOwnedRunFrame const& first, PveOwnedRunFrame const& second)
+{
+    return first.Control == second.Control && first.Group == second.Group && first.ProfileId == second.ProfileId &&
+           first.ProfileVersion == second.ProfileVersion && first.Instance == second.Instance &&
+           first.Difficulty == second.Difficulty && first.RunAuthority == second.RunAuthority &&
+           first.Policy == second.Policy && first.GroupAuthority == second.GroupAuthority &&
+           first.Members.size() == 5 && second.Members.size() == 5 &&
+           std::is_permutation(first.Members.begin(), first.Members.end(), second.Members.begin());
+}
 }  // namespace
 
 bool PveOwnedRunFrame::IsCurrent(Milliseconds now) const
@@ -36,6 +46,36 @@ bool PveOwnedRunFrame::IsCurrent(Milliseconds now) const
         healers += member.AssignedRole == Role::Healer;
     }
     return tanks == 1 && healers == 1;
+}
+
+bool PveRunRecoveryFrame::IsCurrent(Milliseconds now) const
+{
+    if (!Owner.IsCurrent(now) || Members.size() != 5)
+        return false;
+    std::set<std::uint64_t> actors;
+    for (auto const& snapshot : Members)
+    {
+        auto const& ticket = snapshot.Ticket;
+        auto member = std::find_if(Owner.Members.begin(), Owner.Members.end(),
+                                   [&](auto const& expected) { return expected.Actor == ticket.Actor; });
+        if (member == Owner.Members.end() || !actors.insert(ticket.Actor.Guid).second || !ticket.Query.IsValid() ||
+            !ticket.Generation || !ticket.Sequence || !ticket.SampledAt || now < ticket.SampledAt ||
+            now - ticket.SampledAt > PveReadinessStore::MaximumAge || ticket.Query.ProfileId != Owner.ProfileId ||
+            ticket.Query.ProfileVersion != Owner.ProfileVersion ||
+            snapshot.Spells.size() > SupportAbilityDefinitions.size() + 64 || snapshot.Items.size() > 32 ||
+            snapshot.Talents.size() > 256 || snapshot.GroupGuid != Owner.Group || snapshot.ControllerGuid ||
+            snapshot.Paused || (snapshot.Alive && snapshot.Ghost) || !snapshot.PhaseMask || !snapshot.MapId ||
+            snapshot.AiControlEpoch != member->ControlEpoch || snapshot.ControlAuthority != member->ControlAuthority ||
+            !snapshot.AiSpatialEpoch || !Alive(snapshot.Authority) || !Alive(snapshot.ControlAuthority))
+            return false;
+        bool const inside = snapshot.MapId == Owner.ProfileId && snapshot.InstanceId == Owner.Instance &&
+                            snapshot.Difficulty == Owner.Difficulty;
+        bool const exterior = Owner.ProfileId == 574 && snapshot.MapId == 571 && !snapshot.InstanceId &&
+                              !snapshot.Alive && snapshot.Ghost;
+        if (!inside && !exterior)
+            return false;
+    }
+    return true;
 }
 
 PveRunOwnershipStore& PveRunOwnershipStore::Instance() { return *SharedPveRunOwnershipStore(); }
@@ -83,6 +123,59 @@ bool PveRunOwnershipStore::Publish(PveOwnedRunFrame frame, Milliseconds now)
     return true;
 }
 
+bool PveRunOwnershipStore::PublishRecovery(PveRunRecoveryFrame frame, Milliseconds now)
+{
+    if (!frame.IsCurrent(now))
+        return false;
+    std::unique_lock lock(_mutex);
+    auto found = _frames.find(frame.Owner.Control.Run);
+    if (found == _frames.end() || !found->second.IsCurrent(now) ||
+        found->second.DatabaseRevision < frame.Owner.DatabaseRevision || !SameOwnedSource(found->second, frame.Owner))
+        return false;
+    auto previous = _recovery.find(frame.Owner.Control.Run);
+    if (previous != _recovery.end())
+        for (auto const& member : frame.Members)
+        {
+            auto old = std::find_if(previous->second.Members.begin(), previous->second.Members.end(),
+                                    [&](auto const& value) { return value.Ticket.Actor == member.Ticket.Actor; });
+            if (old == previous->second.Members.end() || old->Ticket.SampledAt > member.Ticket.SampledAt)
+                return false;
+        }
+    auto run = frame.Owner.Control.Run;
+    _recovery.insert_or_assign(run, std::move(frame));
+    return true;
+}
+
+std::optional<PveRunRecoveryFrame> PveRunOwnershipStore::ReadRecovery(std::uint64_t group,
+                                                                      PveActorIdentity const& actor,
+                                                                      Milliseconds now) const
+{
+    if (!group || !actor.IsValid() || actor.Human)
+        return std::nullopt;
+    std::shared_lock lock(_mutex);
+    for (auto const& [run, frame] : _recovery)
+    {
+        auto owner = _frames.find(run);
+        if (owner != _frames.end() && owner->second.IsCurrent(now) && frame.Owner.Group == group &&
+            owner->second.DatabaseRevision >= frame.Owner.DatabaseRevision && frame.IsCurrent(now) &&
+            SameOwnedSource(owner->second, frame.Owner) &&
+            std::any_of(frame.Owner.Members.begin(), frame.Owner.Members.end(),
+                        [&](auto const& member) { return member.Actor == actor; }))
+            return frame;
+    }
+    return std::nullopt;
+}
+
+bool PveRunOwnershipStore::RemoveRecovery(PveControlFence const& owner)
+{
+    std::unique_lock lock(_mutex);
+    auto found = _recovery.find(owner.Run);
+    if (!owner.IsValid() || found == _recovery.end() || found->second.Owner.Control != owner)
+        return false;
+    _recovery.erase(found);
+    return true;
+}
+
 std::optional<PveOwnedRunFrame> PveRunOwnershipStore::Read(std::uint64_t group, PveActorIdentity const& actor,
                                                            Milliseconds now) const
 {
@@ -103,6 +196,7 @@ bool PveRunOwnershipStore::Remove(PveControlFence const& owner)
     auto found = _frames.find(owner.Run);
     if (!owner.IsValid() || found == _frames.end() || found->second.Control != owner)
         return false;
+    _recovery.erase(owner.Run);
     _frames.erase(found);
     return true;
 }
@@ -111,6 +205,8 @@ void PveRunOwnershipStore::Prune(Milliseconds now)
 {
     std::unique_lock lock(_mutex);
     std::erase_if(_frames, [&](auto const& value) { return !value.second.IsCurrent(now); });
+    std::erase_if(_recovery,
+                  [&](auto const& value) { return !_frames.contains(value.first) || !value.second.IsCurrent(now); });
 }
 
 std::size_t PveRunOwnershipStore::Size() const

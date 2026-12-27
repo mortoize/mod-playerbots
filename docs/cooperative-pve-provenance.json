@@ -3225,6 +3225,26 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Extend the original native corpse-ground issuer with exact current run/lease/control/cohort fences, retaining the existing unclaimed branch and native destination/admission/ACK guards. No added module or addon."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "0b54cab4b743734d9ac2fe08477a3cb910fce387",
+      "paths": [
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveReadinessStore.h",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunController.cpp"
+      ],
+      "kind": "Own bounded native cohort recovery facts survive legal exterior ghost placement",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp"
+      ],
+      "behavior": "Reuse the original map-owned native readiness producer to publish current five-actor recovery facts under exact run/instance/lease/control fences. No additional module/addon, cross-map native-object access or action permission."
     }
   ],
   "external_modules_added": [],

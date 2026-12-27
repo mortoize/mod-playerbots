@@ -959,8 +959,10 @@ void PveRunController::PublishMapFrame(Entry& entry)
     }
     // Native ownership includes all original bindings and the current lease. It deliberately
     // precedes living/map readiness: a legal death/ghost transit is not an ownership transfer.
-    if (!ownership->IsValid() || !_ownershipStore->Publish(std::move(owner), now))
+    if (!ownership->IsValid() || !_ownershipStore->Publish(owner, now))
         return Quarantine(entry);
+    PveRunRecoveryFrame recovery;
+    recovery.Owner = std::move(owner);
     PveStagedRunFrame frame;
     frame.Control = run.Control;
     frame.DatabaseRevision = run.Revision;
@@ -991,10 +993,16 @@ void PveRunController::PublishMapFrame(Entry& entry)
             current->AiControlEpoch != member.ControlEpoch)
         {
             store.Remove(run.Control);
+            _ownershipStore->RemoveRecovery(run.Control);
             return;
         }
+        recovery.Members.push_back(*current);
         frame.Members.push_back({AssignedRole(member.Role), std::move(*current)});
     }
+    // Recovery facts remain usable while an original-instance corpse is legally on the exterior.
+    // They describe native state only; a release decision still needs current map/event prerequisites.
+    if (!ownership->IsValid() || !_ownershipStore->PublishRecovery(std::move(recovery), MonotonicNow()))
+        _ownershipStore->RemoveRecovery(run.Control);
     // Publishing these facts is not an intent/native effect and grants no gameplay permission.
     auto publishedAt = std::max(now, MonotonicNow());
     frame.PublishedAt = publishedAt;

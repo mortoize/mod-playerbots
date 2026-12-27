@@ -3,6 +3,26 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native party recovery observations across maps
+
+The controller now separately publishes all five current native recovery observations under the
+exact owned run/instance/lease. Alive/ghost/combat facts retain session/AI/control/spatial/query/group
+sources and1500ms freshness. The frame accepts original-instance actors or a supported UK exterior
+ghost on571; missing/stale/foreign/paused/human-controlled/contradictory sources fail closed. Combat is
+an observation, not permission. Spatial invalidation removes recovery facts without transferring the
+logical owner. Owner removal/pruning retires recovery facts. No new native pointers cross maps.
+
+Foundation567 and native RDF17 pass. Five pure regressions include mixed instance/exterior-ghost facts.
+The real DB/native RDF controller case verifies five actual alive/non-combat inside-instance samples
+and retirement after spatial invalidation; a full owned cross-map death/return cycle is not claimed.
+Selected3-unit ASan/UBSan/LSan17 pass; core archives are not instrumented. Three exact source manifests
+match; scope/evidence is `native_cross_map_party_recovery_facts` in the validation JSON.
+
+Next is the owned release/wipe decision using these facts and current native event/actor prerequisites.
+Full wipe/rejoin, pending-transit/AI replacement/restart/mixed humans, production proposals, complete
+capacities/support/utilities/routes/mechanics and gameplay/performance remain incomplete. All25 profiles
+Declared/off. One unfinished feature; no PR/base merge/release/liveSQL/deployment.
+
 ## Owned native corpse-return issuer
 
 The typed corpse-return issuer now accepts a supported UK exterior ghost only under its exact

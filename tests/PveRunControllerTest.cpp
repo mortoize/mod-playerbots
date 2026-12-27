@@ -69,6 +69,22 @@ PveOwnedRunFrame OwnedRunFrame(PlayerbotPve::Milliseconds now = 1000)
     return frame;
 }
 
+PveRunRecoveryFrame RecoveryFrame(PlayerbotPve::Milliseconds now = 1000)
+{
+    PveRunRecoveryFrame frame;
+    frame.Owner = OwnedRunFrame(now);
+    auto staged = StagedMapFrame(now);
+    for (std::size_t index = 0; index < staged.Members.size(); ++index)
+    {
+        auto snapshot = staged.Members[index].Actor;
+        snapshot.ControlAuthority = frame.Owner.Members[index].ControlAuthority;
+        snapshot.Alive = true;
+        snapshot.Ghost = snapshot.InCombat = false;
+        frame.Members.push_back(std::move(snapshot));
+    }
+    return frame;
+}
+
 PveContentObservation ObjectiveObservation(std::uint32_t id)
 {
     auto* profile = FindPveContentProfile(id);
@@ -1545,4 +1561,135 @@ TEST(PveRunControllerTest, OwnedInstanceObservationStorageIsBoundedAndPrunesExpi
     EXPECT_EQ(store.Size(), 0u);
     frame.PublishedAt = 2501;
     EXPECT_TRUE(store.Publish(frame, 2501));
+}
+
+TEST(PveRunControllerTest, RecoveryFactsRetainTheExactCohortAcrossOriginalInstanceAndSupportedExteriorGhosts)
+{
+    PveRunOwnershipStore store;
+    auto frame = RecoveryFrame();
+    frame.Members[0].Alive = false;
+    frame.Members[0].Ghost = true;
+    frame.Members[0].MapId = 571;
+    frame.Members[0].InstanceId = 0;
+    ASSERT_TRUE(store.Publish(frame.Owner, 1000));
+    ASSERT_TRUE(store.PublishRecovery(frame, 1000));
+    auto report = store.ReadRecovery(frame.Owner.Group, frame.Owner.Members.front().Actor, 1000);
+    ASSERT_TRUE(report);
+    EXPECT_TRUE(report->Members[0].Ghost);
+    EXPECT_EQ(report->Members[0].MapId, 571u);
+    EXPECT_EQ(report->Members[1].InstanceId, frame.Owner.Instance);
+    frame.Members[1].InCombat = true;  // Factual combat observations never themselves grant release.
+    ASSERT_TRUE(store.PublishRecovery(frame, 1000));
+    EXPECT_TRUE(store.ReadRecovery(frame.Owner.Group, frame.Owner.Members.front().Actor, 1000)->Members[1].InCombat);
+}
+
+TEST(PveRunControllerTest, RecoveryFactsRejectMissingStaleForeignOrRevokedNativeActorSources)
+{
+    using Mutation = std::function<void(PveRunRecoveryFrame&)>;
+    for (auto const& change :
+         std::vector<Mutation>{
+             [](auto& f) { f.Members.pop_back(); }, [](auto& f) { f.Members[1] = f.Members[0]; },
+             [](auto& f) { ++f.Members[0].Ticket.Actor.SessionEpoch; }, [](auto& f) { ++f.Members[0].AiControlEpoch; },
+             [](auto& f) { ++f.Members[0].GroupGuid; }, [](auto& f) { f.Members[0].ControllerGuid = 99; },
+             [](auto& f) { f.Members[0].Paused = true; }, [](auto& f) { f.Members[0].Ghost = true; }, [](auto& f)
+             { f.Members[0].Ticket.SampledAt = 0; }, [](auto& f) { ++f.Members[0].Ticket.Query.ProfileVersion; },
+             [](auto& f) { f.Members[0].ControlAuthority = std::make_shared<std::atomic<bool>>(true); },
+             [](auto& f) { f.Members[0].Authority = std::make_shared<std::atomic<bool>>(false); },
+             [](auto& f) { ++f.Members[0].InstanceId; }, [](auto& f) { f.Members[0].Difficulty = 1; },
+             [](auto& f)
+             {
+                 f.Members[0].MapId = 571;
+                 f.Members[0].InstanceId = 0;
+             },
+             [](auto& f)
+             {
+                 f.Members[0].MapId = 575;
+                 f.Members[0].Ghost = true;
+                 f.Members[0].Alive = false;
+             }})
+    {
+        PveRunOwnershipStore store;
+        auto frame = RecoveryFrame();
+        ASSERT_TRUE(store.Publish(frame.Owner, 1000));
+        change(frame);
+        EXPECT_FALSE(store.PublishRecovery(frame, 1000));
+        EXPECT_FALSE(store.ReadRecovery(frame.Owner.Group, frame.Owner.Members.front().Actor, 1000));
+    }
+    PveRunOwnershipStore store;
+    auto frame = RecoveryFrame();
+    auto source = std::make_shared<std::atomic<bool>>(true);
+    frame.Members[3].Authority = source;
+    ASSERT_TRUE(store.Publish(frame.Owner, 1000));
+    ASSERT_TRUE(store.PublishRecovery(frame, 1000));
+    source->store(false);
+    EXPECT_FALSE(store.ReadRecovery(frame.Owner.Group, frame.Owner.Members.front().Actor, 1000));
+    EXPECT_TRUE(store.Read(frame.Owner.Group, frame.Owner.Members.front().Actor, 1000));
+}
+
+TEST(PveRunControllerTest, RecoveryFactsCannotCreateOwnershipOrReplaceTheCurrentRunInstanceOrDatabaseRevision)
+{
+    PveRunOwnershipStore store;
+    auto frame = RecoveryFrame();
+    EXPECT_FALSE(store.PublishRecovery(frame, 1000));
+    ASSERT_TRUE(store.Publish(frame.Owner, 1000));
+    using Mutation = std::function<void(PveRunRecoveryFrame&)>;
+    for (auto const& change :
+         std::vector<Mutation>{[](auto& f) { ++f.Owner.Control.AuthorityEpoch; },
+                               [](auto& f) { ++f.Owner.DatabaseRevision; },
+                               [](auto& f)
+                               {
+                                   ++f.Owner.Group;
+                                   for (auto& m : f.Members)
+                                       ++m.GroupGuid;
+                               },
+                               [](auto& f)
+                               {
+                                   ++f.Owner.Instance;
+                                   for (auto& m : f.Members)
+                                       ++m.InstanceId;
+                               },
+                               [](auto& f) { f.Owner.RunAuthority = std::make_shared<std::atomic<bool>>(true); }})
+    {
+        auto wrong = frame;
+        change(wrong);
+        EXPECT_FALSE(store.PublishRecovery(wrong, 1000));
+    }
+    EXPECT_FALSE(store.ReadRecovery(frame.Owner.Group + 1, frame.Owner.Members.front().Actor, 1000));
+}
+
+TEST(PveRunControllerTest, RecoveryFactsCannotRefreshPastSamplesOrOutliveTheirNativeSourcesAndLease)
+{
+    PveRunOwnershipStore store;
+    auto frame = RecoveryFrame();
+    ASSERT_TRUE(store.Publish(frame.Owner, 1000));
+    ASSERT_TRUE(store.PublishRecovery(frame, 1000));
+    auto refreshed = frame;
+    refreshed.Owner.PublishedAt = 1500;
+    for (auto& snapshot : refreshed.Members)
+        snapshot.Ticket.SampledAt = 1500;
+    ASSERT_TRUE(store.Publish(refreshed.Owner, 1500));
+    ASSERT_TRUE(store.PublishRecovery(refreshed, 1500));
+    EXPECT_FALSE(store.PublishRecovery(frame, 1500));
+    EXPECT_TRUE(store.ReadRecovery(frame.Owner.Group, frame.Owner.Members.front().Actor, 3000));
+    EXPECT_FALSE(store.ReadRecovery(frame.Owner.Group, frame.Owner.Members.front().Actor, 3001));
+    auto foreign = frame.Owner.Control;
+    ++foreign.AuthorityEpoch;
+    EXPECT_FALSE(store.RemoveRecovery(foreign));
+    EXPECT_TRUE(store.RemoveRecovery(frame.Owner.Control));
+    EXPECT_TRUE(store.Read(frame.Owner.Group, frame.Owner.Members.front().Actor, 1500));
+}
+
+TEST(PveRunControllerTest, RemovingOrPruningOwnershipAlsoRetiresAllRecoveryObservations)
+{
+    PveRunOwnershipStore store;
+    auto frame = RecoveryFrame();
+    ASSERT_TRUE(store.Publish(frame.Owner, 1000));
+    ASSERT_TRUE(store.PublishRecovery(frame, 1000));
+    ASSERT_TRUE(store.Remove(frame.Owner.Control));
+    EXPECT_FALSE(store.ReadRecovery(frame.Owner.Group, frame.Owner.Members.front().Actor, 1000));
+    ASSERT_TRUE(store.Publish(frame.Owner, 1000));
+    ASSERT_TRUE(store.PublishRecovery(frame, 1000));
+    store.Prune(2501);
+    EXPECT_EQ(store.Size(), 0u);
+    EXPECT_FALSE(store.ReadRecovery(frame.Owner.Group, frame.Owner.Members.front().Actor, 2501));
 }
