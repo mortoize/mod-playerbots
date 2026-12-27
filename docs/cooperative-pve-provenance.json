@@ -2789,6 +2789,31 @@
         "tests/PveRunRepositoryTest.cpp"
       ],
       "behavior": "Distinguish a proven pre-core rejection from successful group creation and unknown native outcome. Do not equate missing GUID with no mutation: Group::Create assigns identity and schedules character persistence before later member/script work. Only the original bridge prechecks establish NotApplied; later native uncertainty retains quarantine."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Handlers/MiscHandler.cpp",
+        "src/server/game/Handlers/SpellHandler.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "data/sql/base/db_world/item_template.sql"
+      ],
+      "symbols": [
+        "WorldSession::HandleRepopRequestOpcode",
+        "WorldSession::HandleSelfResOpcode",
+        "Player::BuildPlayerRepop",
+        "Player::CreateCorpse",
+        "Player::SpawnCorpseBones",
+        "Player::DurabilityPointsLoss"
+      ],
+      "kind": "native death/release/self-res API and original item data reference; independent module correction",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Ai/Base/Actions/ReleaseSpiritAction.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Match native ghost and prevent-resurrection admission, retaining the native self-res bypass attribute. Native spirit release grants no equipment repair. Original72351/8326/21169 DBC records and original item6610 support controlled native death/release/cost regression with public item/corpse lifecycle; no synthetic SpellInfo, forced ghost/corpse flags or free resurrection."
     }
   ],
   "external_modules_added": [],

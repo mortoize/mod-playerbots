@@ -12,6 +12,28 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+
+Manual and automatic spirit release no longer repair equipment for free. Native resurrection-prevention
+including original Fury of Frostmourne now rejects release before counters/dispatch. Self-res requires
+a valid native request, no ghost state and the native prevention/bypass predicate. Neither path supplies
+resurrection, power, cooldown or equipment state. This corrects the shared release AI, including bot-only
+and human-participating groups; no human player input is generated.
+
+Current proofs:550 foundation cases, two actual normal/heroic native party-death/release cases and the
+same two cases under selected ASan/UBSan/LSan. The original robe remains35/70 with unchanged money;
+blocked release leaves the counter/request untouched and actual allowed release creates a native PvE
+corpse/ghost with exactly one death count. Four module/test units plus cleanup are instrumented; core
+archives remain uninstrumented. All three C++/header/SQL manifests match this checkpoint. Exact receipts,
+source scope, retained RED and the corrected private missing-item/PvP-damage fixture inputs are under
+`native_release_costs_and_prevention` in the validation ledger. This is not complete wipe/corpse routing.
+
+Next: protect background Refresh/Revive for a ghost outside the instance whose actual corpse remains
+inside, then native spirit-healer costs and physical return. Autonomous claimed-run recovery directives,
+production proposals, complete content/support/readiness and full gameplay/performance remain open.
+All25 profiles stay Declared/off; the one feature is unfinished, with no PR/base merge/release/deployment.
+The following formation/journal evidence belongs to its explicitly recorded earlier checkpoint.
+
+
 Native group operations now report Applied, NotApplied or Unknown. A legacy missing GUID remains
 Unknown. The native bridge may prove NotApplied only when CreateGroup is rejected before entering
 core mutation. The controller can then retire the first-create native uncertainty and release its

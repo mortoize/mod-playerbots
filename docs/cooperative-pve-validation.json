@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T10:28:07.018143+00:00",
+  "at": "2026-12-27T10:43:08.640291+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -5325,5 +5325,93 @@
     "autonomous_organizer_enabled": false,
     "new_modules": [],
     "required_client_addons": []
+  },
+  "native_release_costs_and_prevention": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Remove unconditional free equipment repair from manual and automatic spirit release. Native player release preserves actual durability and money; ordinary repair remains a separate action.",
+      "Reject native prevent-resurrection auras before release counters/messaging/dispatch. Reject a ghost independently of a locally visible corpse.",
+      "SelfRes action uses the native non-ghost/valid spell/prevent-resurrection predicate, preserving the original bypass attribute. Execution rechecks the predicate and calls only the native session handler.",
+      "Extend the existing normal/heroic native party-retention cases with original item6610, actual native equip/durability loss, Fury of Frostmourne72351, Reincarnation request21169, blocked actions and actual native release/ghost/PvEcorpse creation. Preserve all prior combat/rez-wait/phase/group/no-factory-res assertions.",
+      "The fixture damage dealer is an actual enemy creature; a human ally was correctly classified by the native core as PvP death. Only fixture-owned item/corpse state is cleaned through public native APIs."
+    ],
+    "foundation": {
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T103833859758/source-manifest.json",
+      "binary_sha256": "4fc1159e184f8265fc14be36b69e946ef6d224ad3a4bfb81e4a045a040539173",
+      "tests": {
+        "tests": 550,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.156s"
+      },
+      "receipt": "source-engine-foundation-20261227T103833859758/validation/receipt.json",
+      "receipt_sha256": "fb8e8a4016873c8aad8303ab8c3d4cefce1ab3f7b77fc7ae3747e1bc8fd1db61",
+      "full_cpp_headers_sql_match_at_checkpoint": true
+    },
+    "native_normal_heroic": {
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T104053273643/source-manifest.json",
+      "binary_sha256": "4fc1159e184f8265fc14be36b69e946ef6d224ad3a4bfb81e4a045a040539173",
+      "tests": {
+        "tests": 2,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.443s"
+      },
+      "receipt": "source-native-encounter-debug-20261227T104053273643/validation/receipt.json",
+      "receipt_sha256": "74d984efe3c346104f30139b298d713f33d174ee747c2634a61f6fc5edeb63f6",
+      "full_cpp_headers_sql_match_at_checkpoint": true
+    },
+    "selected_sanitizers": {
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-party-corpse-sanitized-20261227T104053849470/source-manifest.json",
+      "binary_sha256": "9c5d7d1a272a0468c6273a5ff0601111b762933db585e874168ef303bdf5a531",
+      "tests": {
+        "tests": 2,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.474s"
+      },
+      "receipt": "source-native-party-corpse-sanitized-20261227T104053849470/validation/receipt.json",
+      "receipt_sha256": "176f196bdd2bf779a14543dfa9180368bbfe15451e8016893523cbbe448b1e86",
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "instrumented_files": [
+        "src/Ai/Base/Actions/ReleaseSpiritAction.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Bot/RandomPlayerbotMgr.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "sanitizers": "ASan/UBSan/LSan",
+      "full_core_sanitized": false
+    },
+    "retained_red": {
+      "receipt": "source-native-encounter-debug-20261227T103754330341/validation/receipt.json",
+      "tests": 2,
+      "failures": 2,
+      "time": "0.372s",
+      "observed": [
+        "Blocked release returned true and deathCount changed0->2.",
+        "Original robe durability changed35->70 without payment.",
+        "Blocked self-res and ghost self-res returned true.",
+        "A separate fixture issue used human lethal damage and correctly produced a PvP rather than PvE corpse; use enemy creature damage, not forced corpse flags."
+      ]
+    },
+    "retained_preparation_failures": [
+      {
+        "source": "source-native-party-corpse-sanitized-20261227T103429506567",
+        "cause": "Native Item::CreateItem aborted because the private fixture item subset did not include original6610. This is not a product sanitizer defect. Add the original SQL row and explicit template assertion."
+      }
+    ],
+    "scope": "Two controlled native party-death/retention/release cases with private socket-only DB and original DBC/item data. Four module/test units plus cleanup instrumented; core libraries remain uninstrumented. No autonomous wipe/ghost path, complete route or performance acceptance.",
+    "remaining": [
+      "Background Refresh/Revive protection must also cover ghosts outside the instance with an instance corpse.",
+      "Native spirit-healer costs, actual ghost-to-entrance/corpse routing, wipe incarnation/budget and claimed-run recovery directive.",
+      "Present-group adoption, production proposals, all16dungeons/9raids/63adapters/53support/13utility families and full gameplay/performance acceptance."
+    ],
+    "full_feature_complete": false,
+    "autonomous_organizer_enabled": false
   }
 }

@@ -258,3 +258,10 @@ formation/current-cleanup case separately checks the successful Detailed Applied
 provider returning no GUID, or an interruption after entering core mutation, remains Unknown.
 `NativeNeverDispatched` describes core mutation, including a provider call rejected before that boundary.
 These probes establish no automatic proposal collection, complete recovery or content readiness.
+
+The normal/heroic native party corpse-retention cases additionally exercise original Fury of Frostmourne
+release prevention, an original Reincarnation request and actual native release/ghost/PvEcorpse creation.
+Original item6610 is equipped and damaged through native APIs; blocked/allowed release must preserve its
+durability and money, and only allowed release increments the death counter. The fixture supplies enemy
+creature lethal damage and cleans its own item/corpse through native APIs. This is a controlled death/release
+regression, separate from the World `--party-corpse-recovery` option and from a complete ghost return route.

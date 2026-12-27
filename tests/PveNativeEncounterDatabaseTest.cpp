@@ -14,6 +14,7 @@
 #include "AiObjectContext.h"
 #include "CellImpl.h"
 #include "CombatAI.h"
+#include "Corpse.h"
 #include "CreatureAIFactory.h"
 #include "CreatureScript.h"
 #include "DBCfmt.h"
@@ -458,9 +459,9 @@ public:
         TestMap::EnsureDBC();
         ScriptRegistry<DatabaseScript>::InitEnabledHooksIfNeeded(DATABASEHOOK_END);
         std::vector<std::uint32_t> ids(InfestVariants.begin(), InfestVariants.end());
-        ids.insert(ids.end(), {42672, 42714, 48400, 42669, 59706, 42723, 59709, 5143,  7268,  116,   11366,
-                               42708, 59708, 42729, 59734, 430,   53527, 53530, 64205, 70940, 16190, 16191,
-                               39610, 39609, 55441, 29166, 12975, 12976, 63058, 25771, 2006});
+        ids.insert(ids.end(), {42672, 42714, 48400, 42669, 59706, 42723, 59709, 5143,  7268,  116,   11366, 42708,
+                               59708, 42729, 59734, 430,   53527, 53530, 64205, 70940, 16190, 16191, 39610, 39609,
+                               55441, 29166, 12975, 12976, 63058, 25771, 2006,  72351, 8326,  21169});
         std::set<std::uint32_t> catalogSpells(ids.begin(), ids.end());
         for (auto const& definition : SupportAbilityDefinitions)
         {
@@ -980,7 +981,21 @@ protected:
             using AutoReleaseSpiritAction::AutoReleaseSpiritAction;
             using AutoReleaseSpiritAction::ShouldAutoRelease;
         };
-        Unit::DealDamage(ally, fallen, fallen->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, nullptr,
+        sObjectMgr->LoadItemTemplates();
+        ASSERT_TRUE(sObjectMgr->GetItemTemplate(6610));
+        fallen->SetSkill(SKILL_CLOTH, 0, 400, 400);
+        std::uint16_t destination = 0;
+        ASSERT_EQ(fallen->CanEquipNewItem(EQUIPMENT_SLOT_CHEST, destination, 6610, false), EQUIP_ERR_OK);
+        auto* robe = fallen->EquipNewItem(destination, 6610, true);
+        ASSERT_TRUE(robe);
+        struct OwnedRobe
+        {
+            Player* Owner;
+            ~OwnedRobe() { Owner->DestroyItem(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_CHEST, true); }
+        } ownedRobe{fallen};
+        ASSERT_GT(robe->GetUInt32Value(ITEM_FIELD_MAXDURABILITY), 1u);
+        fallen->DurabilityPointsLoss(robe, robe->GetUInt32Value(ITEM_FIELD_MAXDURABILITY) / 2);
+        Unit::DealDamage(enemy, fallen, fallen->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, nullptr,
                          false);
         ASSERT_FALSE(fallen->IsAlive());
         ASSERT_EQ(fallen->getDeathState(), DeathState::JustDied);
@@ -1029,6 +1044,58 @@ protected:
         EXPECT_FALSE(fallen->IsAlive());
         EXPECT_FALSE(fallen->IsBeingTeleported());
         EXPECT_FALSE(fallen->HasPlayerFlag(PLAYER_FLAGS_GHOST));
+
+        auto const durability = robe->GetUInt32Value(ITEM_FIELD_DURABILITY);
+        auto const money = fallen->GetMoney();
+        auto* deaths = ai->GetAiObjectContext()->GetValue<std::uint32_t>("death count");
+        auto const deathCount = deaths->Get();
+        ally->SetPhaseMask(2, false);                 // No remaining party resurrection opportunity in this phase.
+        ASSERT_TRUE(fallen->AddAura(72351, fallen));  // Original Fury of Frostmourne release prohibition.
+        ASSERT_TRUE(fallen->HasPreventResurectionAura());
+        ReleaseSpiritAction manual(ai);
+        EXPECT_FALSE(release.isUseful());
+        EXPECT_FALSE(manual.Execute(Event()));
+        EXPECT_FALSE(release.Execute(Event()));
+        EXPECT_EQ(deaths->Get(), deathCount);
+        EXPECT_EQ(robe->GetUInt32Value(ITEM_FIELD_DURABILITY), durability);
+        EXPECT_EQ(fallen->GetMoney(), money);
+        EXPECT_FALSE(fallen->HasPlayerFlag(PLAYER_FLAGS_GHOST));
+        EXPECT_FALSE(fallen->GetCorpse());
+        EXPECT_EQ(fallen->GetMap(), originalMap);
+        EXPECT_EQ(fallen->GetGroup(), originalGroup);
+
+        fallen->SetUInt32Value(PLAYER_SELF_RES_SPELL, 21169);  // Original Reincarnation request, no cast supplied.
+        SelfResurrectAction selfRes(ai);
+        EXPECT_FALSE(selfRes.isUseful());
+        EXPECT_FALSE(selfRes.Execute(Event()));
+        EXPECT_EQ(fallen->GetUInt32Value(PLAYER_SELF_RES_SPELL), 21169u);
+        fallen->RemoveAurasDueToSpell(72351);
+        EXPECT_TRUE(selfRes.isUseful());
+        fallen->SetUInt32Value(PLAYER_SELF_RES_SPELL, 0);
+
+        // Actual native release/corpse creation, not a supplied ghost flag or resurrection.
+        ASSERT_TRUE(_map->GetSpawnMode() == DUNGEON_DIFFICULTY_NORMAL ? manual.Execute(Event())
+                                                                      : release.Execute(Event()));
+        EXPECT_TRUE(fallen->HasPlayerFlag(PLAYER_FLAGS_GHOST));
+        EXPECT_FALSE(fallen->IsAlive());
+        ASSERT_TRUE(fallen->GetCorpse());
+        EXPECT_EQ(fallen->GetCorpse()->GetType(), CORPSE_RESURRECTABLE_PVE);
+        EXPECT_EQ(fallen->GetCorpse()->GetMapId(), 574u);
+        EXPECT_EQ(fallen->GetCorpse()->GetInstanceId(), originalMap->GetInstanceId());
+        EXPECT_EQ(robe->GetUInt32Value(ITEM_FIELD_DURABILITY), durability);
+        EXPECT_EQ(fallen->GetMoney(), money);
+        EXPECT_EQ(deaths->Get(), deathCount + 1);
+        EXPECT_FALSE(release.isUseful());
+        fallen->SetUInt32Value(PLAYER_SELF_RES_SPELL, 21169);
+        EXPECT_FALSE(selfRes.isUseful());
+        EXPECT_FALSE(selfRes.Execute(Event()));
+        EXPECT_EQ(fallen->GetUInt32Value(PLAYER_SELF_RES_SPELL), 21169u);
+        fallen->SetUInt32Value(PLAYER_SELF_RES_SPELL, 0);
+        // Retire only this fixture's actual corpse through the public native lifecycle.
+        fallen->SpawnCorpseBones(false);
+        EXPECT_FALSE(fallen->GetCorpse());
+        EXPECT_FALSE(manual.Execute(Event()));  // Ghost rejection does not depend on a locally visible corpse.
+        EXPECT_EQ(deaths->Get(), deathCount + 1);
     }
 
     void CheckUkNativeGoalsAndCombat(std::uint8_t difficulty, std::uint32_t physicalSpell = 0, bool rescueTomb = false,

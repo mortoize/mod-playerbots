@@ -35,12 +35,15 @@ bool ReleaseSpiritAction::Execute(Event event)
         return false;
     }
 
-    if (bot->GetCorpse() && bot->HasPlayerFlag(PLAYER_FLAGS_GHOST))
+    if (bot->HasPlayerFlag(PLAYER_FLAGS_GHOST))
     {
         botAI->TellMasterNoFacing(PlayerbotTextMgr::instance().GetBotTextOrDefault(
             "release_spirit_already_spirit", "I am already a spirit", {}));
         return false;
     }
+
+    if (bot->HasPreventResurectionAura())
+        return false;
 
     WorldPacket const& packet = event.getPacket();
     const std::string message = !packet.empty() && packet.GetOpcode() == CMSG_REPOP_REQUEST
@@ -49,7 +52,6 @@ bool ReleaseSpiritAction::Execute(Event event)
     botAI->TellMasterNoFacing(message);
 
     IncrementDeathCount();
-    bot->DurabilityRepairAll(false, 1.0f, false);
     LogRelease("released");
 
     WorldPacket releasePacket(CMSG_REPOP_REQUEST);
@@ -92,7 +94,6 @@ bool AutoReleaseSpiritAction::Execute(Event /*event*/)
     if (!isUseful())
         return false;
     IncrementDeathCount();
-    bot->DurabilityRepairAll(false, 1.0f, false);
     LogRelease("auto released");
 
     WorldPacket packet(CMSG_REPOP_REQUEST);
@@ -112,7 +113,7 @@ bool AutoReleaseSpiritAction::Execute(Event /*event*/)
 
 bool AutoReleaseSpiritAction::isUseful()
 {
-    if (!bot->isDead() || bot->InArena())
+    if (!bot->isDead() || bot->InArena() || bot->HasPreventResurectionAura())
         return false;
 
     if (bot->InBattleground())
@@ -316,15 +317,16 @@ void RepopAction::PerformGraveyardTeleport(GraveyardStruct const* graveyard) con
 // SelfResurrectAction implementation for Warlock's Soulstone Resurrection/Shaman's Reincarnation
 bool SelfResurrectAction::Execute(Event /*event*/)
 {
-    if (!bot->IsAlive() && bot->GetUInt32Value(PLAYER_SELF_RES_SPELL))
-    {
-        WorldPacket packet(CMSG_SELF_RES);
-        bot->GetSession()->HandleSelfResOpcode(packet);
-        return true;
-    }
-    return false;
+    if (!isUseful())
+        return false;
+    WorldPacket packet(CMSG_SELF_RES);
+    bot->GetSession()->HandleSelfResOpcode(packet);
+    return true;
 }
 bool SelfResurrectAction::isUseful()
 {
-    return !bot->IsAlive() && bot->GetUInt32Value(PLAYER_SELF_RES_SPELL);
+    if (bot->IsAlive() || bot->HasPlayerFlag(PLAYER_FLAGS_GHOST))
+        return false;
+    auto const* spell = sSpellMgr->GetSpellInfo(bot->GetUInt32Value(PLAYER_SELF_RES_SPELL));
+    return spell && (!bot->HasPreventResurectionAura() || spell->HasAttribute(SPELL_ATTR7_BYPASS_NO_RESURRECTION_AURA));
 }
