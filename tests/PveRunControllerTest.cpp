@@ -47,6 +47,28 @@ PveStagedRunFrame StagedMapFrame(PlayerbotPve::Milliseconds now = 1000)
     return frame;
 }
 
+PveOwnedRunFrame OwnedRunFrame(PlayerbotPve::Milliseconds now = 1000)
+{
+    auto staged = StagedMapFrame(now);
+    PveOwnedRunFrame frame;
+    frame.Control = staged.Control;
+    frame.DatabaseRevision = staged.DatabaseRevision;
+    frame.Group = staged.Group;
+    frame.ProfileId = staged.ProfileId;
+    frame.ProfileVersion = staged.ProfileVersion;
+    frame.Instance = staged.Instance;
+    frame.Difficulty = staged.Difficulty;
+    frame.PublishedAt = now;
+    frame.LeaseDeadline = staged.LeaseDeadline;
+    frame.RunAuthority = staged.RunAuthority;
+    frame.Policy = staged.Policy;
+    frame.GroupAuthority = staged.GroupAuthority;
+    for (auto const& member : staged.Members)
+        frame.Members.push_back(
+            {member.Actor.Ticket.Actor, member.Role, member.Actor.AiControlEpoch, member.Actor.ControlAuthority});
+    return frame;
+}
+
 PveContentObservation ObjectiveObservation(std::uint32_t id)
 {
     auto* profile = FindPveContentProfile(id);
@@ -1354,4 +1376,173 @@ TEST(PveRunControllerTest, AStagedTaskCannotReuseAnotherActorPhaseQueryOrAuthori
         EXPECT_FALSE(HasSamePveStagedRunSource(original, current));
     }
     EXPECT_FALSE(HasSamePveStagedRunSource({}, {}));
+}
+
+TEST(PveRunControllerTest, OwnedInstanceFactsDoNotRequireLivingReadinessOrACommonCurrentMap)
+{
+    PveRunOwnershipStore store;
+    auto frame = OwnedRunFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    for (auto const& member : frame.Members)
+    {
+        auto observed = store.Read(frame.Group, member.Actor, 1000);
+        ASSERT_TRUE(observed);
+        EXPECT_EQ(observed->Control, frame.Control);
+        EXPECT_EQ(observed->Instance, frame.Instance);
+    }
+    auto wrongActor = frame.Members.front().Actor;
+    ++wrongActor.SessionEpoch;
+    EXPECT_FALSE(store.Read(frame.Group, wrongActor, 1000));
+    wrongActor = frame.Members.front().Actor;
+    ++wrongActor.AiEpoch;
+    EXPECT_FALSE(store.Read(frame.Group, wrongActor, 1000));
+    EXPECT_FALSE(store.Read(frame.Group + 1, frame.Members.front().Actor, 1000));
+    EXPECT_FALSE(store.Read(frame.Group, frame.Members.front().Actor, 999));
+    EXPECT_TRUE(store.Read(frame.Group, frame.Members.front().Actor, 2500));
+    EXPECT_FALSE(store.Read(frame.Group, frame.Members.front().Actor, 2501));
+}
+
+TEST(PveRunControllerTest, OwnedInstanceFactsExpireAtTheLeaseAndCannotOutliveAnyOriginalWitness)
+{
+    for (std::size_t changed = 0; changed < 4; ++changed)
+    {
+        auto frame = OwnedRunFrame();
+        auto source = std::make_shared<std::atomic<bool>>(true);
+        if (changed == 0)
+            frame.RunAuthority = source;
+        if (changed == 1)
+            frame.Policy = source;
+        if (changed == 2)
+            frame.GroupAuthority = source;
+        if (changed == 3)
+            frame.Members[2].ControlAuthority = source;
+        PveRunOwnershipStore store;
+        ASSERT_TRUE(store.Publish(frame, 1000));
+        source->store(false);
+        EXPECT_FALSE(store.Read(frame.Group, frame.Members.front().Actor, 1000));
+        store.Prune(1000);
+        EXPECT_EQ(store.Size(), 0u);
+    }
+    auto frame = OwnedRunFrame(2000);
+    frame.LeaseDeadline = 2100;
+    PveRunOwnershipStore store;
+    ASSERT_TRUE(store.Publish(frame, 2000));
+    EXPECT_TRUE(store.Read(frame.Group, frame.Members.front().Actor, 2099));
+    EXPECT_FALSE(store.Read(frame.Group, frame.Members.front().Actor, 2100));
+}
+
+TEST(PveRunControllerTest, OwnedInstanceRefreshCannotAdoptAnotherRunCohortOrAuthority)
+{
+    auto original = OwnedRunFrame();
+    using Mutation = std::function<void(PveOwnedRunFrame&)>;
+    std::vector<Mutation> changes{[](auto& f) { ++f.Control.AuthorityEpoch; },
+                                  [](auto& f) { ++f.Control.ParticipantRevision; },
+                                  [](auto& f) { ++f.Group; },
+                                  [](auto& f) { ++f.ProfileId; },
+                                  [](auto& f) { ++f.ProfileVersion; },
+                                  [](auto& f) { ++f.Instance; },
+                                  [](auto& f) { f.Difficulty = 1; },
+                                  [](auto& f) { f.RunAuthority = std::make_shared<std::atomic<bool>>(true); },
+                                  [](auto& f) { f.Policy = std::make_shared<std::atomic<bool>>(true); },
+                                  [](auto& f) { f.GroupAuthority = std::make_shared<std::atomic<bool>>(true); },
+                                  [](auto& f) { ++f.Members[0].Actor.SessionEpoch; },
+                                  [](auto& f) { ++f.Members[0].Actor.AiEpoch; },
+                                  [](auto& f) { ++f.Members[0].ControlEpoch; },
+                                  [](auto& f)
+                                  { f.Members[0].ControlAuthority = std::make_shared<std::atomic<bool>>(true); },
+                                  [](auto& f) { std::swap(f.Members[0].AssignedRole, f.Members[1].AssignedRole); }};
+    for (auto const& change : changes)
+    {
+        PveRunOwnershipStore store;
+        ASSERT_TRUE(store.Publish(original, 1000));
+        auto changed = original;
+        changed.PublishedAt = 1001;
+        change(changed);
+        EXPECT_FALSE(store.Publish(changed, 1001));
+        ASSERT_TRUE(store.Read(original.Group, original.Members.front().Actor, 1001));
+    }
+}
+
+TEST(PveRunControllerTest, OwnedInstanceShapeRejectsHumansDuplicatesMissingRolesAndUncommittedFacts)
+{
+    using Mutation = std::function<void(PveOwnedRunFrame&)>;
+    for (auto const& change :
+         std::vector<Mutation>{
+             [](auto& f) { f.DatabaseRevision = 0; }, [](auto& f) { f.Instance = 0; },
+             [](auto& f) { f.Members[0].Actor.Human = true; }, [](auto& f) { f.Members[1].Actor = f.Members[0].Actor; },
+             [](auto& f) { f.Members[0].ControlEpoch = 0; }, [](auto& f) { f.Members[0].AssignedRole = Role::Damage; },
+             [](auto& f) { f.Members[1].AssignedRole = Role::Unknown; }, [](auto& f) { f.Members.pop_back(); },
+             [](auto& f) { f.Difficulty = 2; }})
+    {
+        PveRunOwnershipStore store;
+        auto frame = OwnedRunFrame();
+        change(frame);
+        EXPECT_FALSE(store.Publish(frame, 1000));
+        EXPECT_EQ(store.Size(), 0u);
+    }
+}
+
+TEST(PveRunControllerTest, OwnedInstanceRefreshAcceptsOnlyForwardRevisionAndTimeWithoutRetargeting)
+{
+    PveRunOwnershipStore store;
+    auto frame = OwnedRunFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto changed = frame;
+    --changed.DatabaseRevision;
+    changed.PublishedAt = 1001;
+    EXPECT_FALSE(store.Publish(changed, 1001));
+    changed = frame;
+    changed.PublishedAt = 999;
+    EXPECT_FALSE(store.Publish(changed, 999));
+    changed = frame;
+    ++changed.DatabaseRevision;
+    changed.PublishedAt = 1001;
+    std::reverse(changed.Members.begin(), changed.Members.end());
+    ASSERT_TRUE(store.Publish(changed, 1001));
+    EXPECT_EQ(store.Read(frame.Group, frame.Members.front().Actor, 1001)->DatabaseRevision, changed.DatabaseRevision);
+    auto foreign = frame.Control;
+    ++foreign.AuthorityEpoch;
+    EXPECT_FALSE(store.Remove(foreign));
+    EXPECT_TRUE(store.Remove(frame.Control));
+    EXPECT_EQ(store.Size(), 0u);
+}
+
+TEST(PveRunControllerTest, OwnedInstanceFactsNeverAllowTwoRunsToPublishTheSameGroupOrActor)
+{
+    PveRunOwnershipStore store;
+    auto frame = OwnedRunFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto other = frame;
+    ++other.Control.Run.Bytes[0];
+    EXPECT_FALSE(store.Publish(other, 1000));
+    ++other.Group;
+    EXPECT_FALSE(store.Publish(other, 1000));
+    for (auto& member : other.Members)
+        member.Actor.Guid += 100;
+    ASSERT_TRUE(store.Publish(other, 1000));
+    EXPECT_EQ(store.Size(), 2u);
+}
+
+TEST(PveRunControllerTest, OwnedInstanceObservationStorageIsBoundedAndPrunesExpiredFacts)
+{
+    PveRunOwnershipStore store;
+    auto frame = OwnedRunFrame();
+    for (std::size_t index = 0; index < PveRunOwnershipStore::MaximumFrames; ++index)
+    {
+        frame.Control.Run.Bytes[0] = static_cast<std::uint8_t>(index + 1);
+        ++frame.Group;
+        for (auto& member : frame.Members)
+            member.Actor.Guid += 100;
+        ASSERT_TRUE(store.Publish(frame, 1000));
+    }
+    EXPECT_EQ(store.Size(), PveRunOwnershipStore::MaximumFrames);
+    ++frame.Control.Run.Bytes[0];
+    ++frame.Group;
+    for (auto& member : frame.Members)
+        member.Actor.Guid += 100;
+    EXPECT_FALSE(store.Publish(frame, 1000));
+    store.Prune(2501);
+    EXPECT_EQ(store.Size(), 0u);
+    frame.PublishedAt = 2501;
+    EXPECT_TRUE(store.Publish(frame, 2501));
 }

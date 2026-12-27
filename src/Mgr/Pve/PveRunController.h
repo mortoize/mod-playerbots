@@ -22,6 +22,7 @@ namespace PlayerbotPve
 {
 struct PveRunCleanupContext;
 class PveRunMapStore;
+class PveRunOwnershipStore;
 enum class PveGroupOperationKind : std::uint8_t
 {
     CreateGroup,
@@ -274,6 +275,7 @@ private:
     PveRunLimits _limits;
     std::shared_ptr<PveActorClaims> _claims;
     std::shared_ptr<PveRunMapStore> _mapStore;
+    std::shared_ptr<PveRunOwnershipStore> _ownershipStore;
     std::function<PveId()> _operationIds;
     std::map<PveId, std::shared_ptr<Entry>> _runs;
     std::map<std::uint64_t, PveId> _actors;

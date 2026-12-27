@@ -17,6 +17,54 @@
 
 namespace PlayerbotPve
 {
+// World-owned instance ownership, independent of living readiness or current map location.
+// This is evidence for a recovery planner, never an action/movement/resurrection grant.
+struct PveOwnedRunMember
+{
+    PveActorIdentity Actor;
+    Role AssignedRole = Role::Unknown;
+    std::uint64_t ControlEpoch = 0;
+    PveAuthorityWitness ControlAuthority;
+    bool operator==(PveOwnedRunMember const&) const = default;
+};
+
+struct PveOwnedRunFrame
+{
+    PveControlFence Control;
+    std::uint64_t DatabaseRevision = 0;
+    std::uint64_t Group = 0;
+    std::uint32_t ProfileId = 0;
+    std::uint32_t ProfileVersion = 0;
+    std::uint32_t Instance = 0;
+    std::uint8_t Difficulty = 0;
+    Milliseconds PublishedAt = 0;
+    Milliseconds LeaseDeadline = 0;
+    PveAuthorityWitness RunAuthority;
+    PveAuthorityWitness Policy;
+    PveAuthorityWitness GroupAuthority;
+    std::vector<PveOwnedRunMember> Members;
+    bool IsCurrent(Milliseconds now) const;
+};
+
+// Values/atomic fences only: no native pointers, location assertions or authority reconstruction.
+class PveRunOwnershipStore
+{
+public:
+    static constexpr std::size_t MaximumFrames = 64;
+    static constexpr Milliseconds MaximumAge = 1500;
+    static PveRunOwnershipStore& Instance();
+    bool Publish(PveOwnedRunFrame frame, Milliseconds now);
+    std::optional<PveOwnedRunFrame> Read(std::uint64_t group, PveActorIdentity const& actor, Milliseconds now) const;
+    bool Remove(PveControlFence const& owner);
+    void Prune(Milliseconds now);
+    std::size_t Size() const;
+
+private:
+    mutable std::shared_mutex _mutex;
+    std::map<PveId, PveOwnedRunFrame> _frames;
+};
+std::shared_ptr<PveRunOwnershipStore> const& SharedPveRunOwnershipStore();
+
 struct PveRunMapMember
 {
     Role Role = Role::Damage;

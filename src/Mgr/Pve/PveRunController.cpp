@@ -213,6 +213,7 @@ PveRunController::PveRunController(PveRunRepository& repository, PveRunNativeApi
       _limits(limits),
       _claims(claims ? std::move(claims) : std::make_shared<PveActorClaims>()),
       _mapStore(SharedPveRunMapStore()),
+      _ownershipStore(SharedPveRunOwnershipStore()),
       _operationIds(std::move(operationIds))
 {
 }
@@ -369,6 +370,7 @@ void PveRunController::Quarantine(Entry& entry)
     entry.Authority.Revoke();
     entry.CleanupAuthority.Revoke();
     _mapStore->Remove(entry.Progress.Run.Control);
+    _ownershipStore->Remove(entry.Progress.Run.Control);
     entry.Lease.Quarantine();
     entry.Progress.Phase = PveAdmissionPhase::Quarantined;
 }
@@ -381,6 +383,7 @@ void PveRunController::Drop(PveId const& run)
     found->second->Authority.Revoke();
     found->second->CleanupAuthority.Revoke();
     _mapStore->Remove(found->second->Progress.Run.Control);
+    _ownershipStore->Remove(found->second->Progress.Run.Control);
     _claims->Release(found->second->Progress.Run.Control);
     for (auto const& member : found->second->Proposal.Reservation.Participants)
         if (auto owner = _actors.find(member.Guid); owner != _actors.end() && owner->second == run)
@@ -926,10 +929,37 @@ void PveRunController::PublishMapFrame(Entry& entry)
         run.Mode != PveControlMode::Autonomous || run.HumanControlSeen || !entry.RdfArrival || !deadline)
     {
         store.Remove(run.Control);
+        _ownershipStore->Remove(run.Control);
         return;
     }
     auto ownership = Permit(entry);
     if (!ownership || !ownership->IsValid())
+        return Quarantine(entry);
+    PveOwnedRunFrame owner;
+    owner.Control = run.Control;
+    owner.DatabaseRevision = run.Revision;
+    owner.Group = run.GroupGuid;
+    owner.ProfileId = run.Map;
+    owner.ProfileVersion = run.ProfileVersion;
+    owner.Instance = run.Instance;
+    owner.Difficulty = run.Difficulty;
+    owner.PublishedAt = now;
+    owner.LeaseDeadline = deadline;
+    owner.RunAuthority = entry.Authority.Capture();
+    owner.Policy = entry.Proposal.Policy;
+    owner.GroupAuthority = entry.RdfArrival->GroupAuthority;
+    for (auto const& member : entry.Proposal.Reservation.Participants)
+    {
+        auto initial = std::find_if(entry.RdfArrival->Actors.begin(), entry.RdfArrival->Actors.end(),
+                                    [&](auto const& value) { return value.Ticket.Actor.Guid == member.Guid; });
+        if (initial == entry.RdfArrival->Actors.end())
+            return Quarantine(entry);
+        owner.Members.push_back(
+            {initial->Ticket.Actor, AssignedRole(member.Role), member.ControlEpoch, initial->ControlAuthority});
+    }
+    // Native ownership includes all original bindings and the current lease. It deliberately
+    // precedes living/map readiness: a legal death/ghost transit is not an ownership transfer.
+    if (!ownership->IsValid() || !_ownershipStore->Publish(std::move(owner), now))
         return Quarantine(entry);
     PveStagedRunFrame frame;
     frame.Control = run.Control;

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T15:40:00.812551+00:00",
+  "at": "2026-12-27T15:53:44.746835+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_automatic_claim_control_hold",
+  "latest_verified_checkpoint": "native_instance_ownership_independent_of_spatial_readiness",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -6799,7 +6799,7 @@
         "time": "27.274s"
       },
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "matched_files": 1797
     },
     "native_recovery_admission_and_real_consumable": {
@@ -6815,7 +6815,7 @@
         "time": "2.425s"
       },
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "matched_files": 1797,
       "native_observations": {},
       "tests_sha256": "1b730eb92f88e39644d59677d22e4637c6ea2df6def548308d3a40aeb274ea0f"
@@ -6833,7 +6833,7 @@
         "time": "2.536s"
       },
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "matched_files": 1797,
       "native_observations": {},
       "tests_sha256": "b6d876b7c8d62c6d9c34e64ccc6b844a735df60d0a4da2feed6bf7bc51824f58",
@@ -6848,7 +6848,6 @@
       "undefined_sanitizer": true,
       "full_core_sanitized": false
     },
-    "current_exact_source_proofs": 3,
     "retained_red": {
       "receipt": "source-engine-foundation-20261227T153302910697/validation/receipt.json",
       "tests": 555,
@@ -6860,6 +6859,79 @@
       "No ownership/RecoveryDirective or permission is reconstructed from a GUID hold. Full owned-run wipe/rejoin, pending-transit reconciliation/AI replacement, restart and mixed-human recovery remain unfinished.",
       "Three selected product/test units plus cleanup have ASan/UBSan/LSan; no original core archives. This checkpoint has native19 coverage, not a new full-World cycle; earlier full-World cycles retain their original source scopes.",
       "Production proposals, functional capacity, complete support/utilities,16dungeon/9raid routes/mechanics and complete gameplay/performance acceptance remain unfinished.25 profiles Declared/autonomy off; no PR/base merge/release/live SQL/deployment."
+    ],
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_instance_ownership_independent_of_spatial_readiness": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "A separate World-published owned-instance frame records committed run/DB revision, original instance/profile/difficulty, unexpired lease, exact five session/AI/control identities, 1tank/1healer/3damage and original run/policy/group/control atomic witnesses. It deliberately contains no current map/living readiness or action permission.",
+      "The controller publishes only after native exact-cohort/group/LFG/destination/binding ownership validation, under its current lease and Autonomous Staging state, before requesting spatial readiness. Quarantine, drop and invalid staging remove the ownership frame. Legal recovery observations cannot replace a run, group, instance, member, role or authority source.",
+      "The store is limited to64 frames with1500ms freshness. Duplicate group or actor across runs, stale time/revision, human/duplicate/partial actors, missing roles, authority revocation and deadline expiry fail closed.",
+      "Seven pure regressions cover the ownership contracts. The original17-case native RDF suite includes actual module DB commits, rolecheck/queue/proposal/worldport/arrival and now verifies ownership publication, spatial witness loss without logical owner loss, then pause revocation causing quarantine and immediate owner removal."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T154657851810/validation/receipt.json",
+      "receipt_sha256": "bebdd64e6e5c2687dcfa3ce4053028ad3cf067048d7c13711dc661a5590139b7",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T154657851810/source-manifest.json",
+      "binary_sha256": "1ab4b12a086ca9c6ef6baddac1e4b74163491b9f1565178b45e8d97ac5c56a33",
+      "tests": {
+        "tests": 562,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.855s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native_rdf": {
+      "receipt": "source-native-encounter-debug-20261227T155108874652/validation/receipt.json",
+      "receipt_sha256": "ffe209182c399ccaceddeafadad30697fc9fbfc943512475def1f63fd38d6d67",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T155108874652/source-manifest.json",
+      "binary_sha256": "1ab4b12a086ca9c6ef6baddac1e4b74163491b9f1565178b45e8d97ac5c56a33",
+      "tests": {
+        "tests": 17,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "9.097s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_native_sanitizers": {
+      "receipt": "source-native-owned-instance-sanitized-20261227T155203683520/validation/receipt.json",
+      "receipt_sha256": "915cac7f1e83e1e97edd7158370b162ba94716929ff86f3f960153282354e6f7",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-owned-instance-sanitized-20261227T155203683520/source-manifest.json",
+      "binary_sha256": "067010ac4f0400096464b584cffd02449f15ccd373172a35134203228f86e22d",
+      "tests": {
+        "tests": 17,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "10.2s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "sanitizers": "ASan/UBSan/LSan",
+      "full_core_sanitized": false,
+      "core_archives_instrumented": false
+    },
+    "current_exact_source_proofs": 3,
+    "limits": [
+      "Ownership facts alone grant no corpse/release/movement/resurrection action. The organizer recovery directive/executor remains the next task.",
+      "Three selected units plus fixture cleanup have ASan/UBSan/LSan; no original core archives. No new full-World route, combat or performance claim.",
+      "Full owned wipe/rejoin, pending-transit reconciliation/AI replacement, restart and mixed humans remain unfinished, as do production proposal generation, full capacities/support/utilities,16dungeon/9raid mechanics/routes and gameplay/performance acceptance. All25 profiles Declared/autonomy off; one unfinished feature; no PR/base merge/release/liveSQL/deployment."
     ]
   }
 }

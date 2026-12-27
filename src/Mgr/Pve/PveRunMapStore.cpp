@@ -17,6 +17,108 @@ namespace
 bool Alive(PveAuthorityWitness const& witness) { return witness && witness->load(std::memory_order_acquire); }
 }  // namespace
 
+bool PveOwnedRunFrame::IsCurrent(Milliseconds now) const
+{
+    if (!Control.IsValid() || !DatabaseRevision || !Group || !ProfileId || !ProfileVersion || !Instance ||
+        Difficulty > 1 || !PublishedAt || now < PublishedAt || now - PublishedAt > PveRunOwnershipStore::MaximumAge ||
+        LeaseDeadline <= now || !Alive(RunAuthority) || !Alive(Policy) || !Alive(GroupAuthority) || Members.size() != 5)
+        return false;
+    std::set<std::uint64_t> actors;
+    std::size_t tanks = 0, healers = 0;
+    for (auto const& member : Members)
+    {
+        if (!member.Actor.IsValid() || member.Actor.Human || !actors.insert(member.Actor.Guid).second ||
+            !member.ControlEpoch || !Alive(member.ControlAuthority) ||
+            (member.AssignedRole != Role::Tank && member.AssignedRole != Role::Healer &&
+             member.AssignedRole != Role::Damage))
+            return false;
+        tanks += member.AssignedRole == Role::Tank;
+        healers += member.AssignedRole == Role::Healer;
+    }
+    return tanks == 1 && healers == 1;
+}
+
+PveRunOwnershipStore& PveRunOwnershipStore::Instance() { return *SharedPveRunOwnershipStore(); }
+
+std::shared_ptr<PveRunOwnershipStore> const& SharedPveRunOwnershipStore()
+{
+    static auto store = std::make_shared<PveRunOwnershipStore>();
+    return store;
+}
+
+bool PveRunOwnershipStore::Publish(PveOwnedRunFrame frame, Milliseconds now)
+{
+    if (frame.PublishedAt != now || !frame.IsCurrent(now))
+        return false;
+    std::unique_lock lock(_mutex);
+    auto old = _frames.find(frame.Control.Run);
+    if (old == _frames.end() && _frames.size() >= MaximumFrames)
+        return false;
+    if (old != _frames.end())
+    {
+        auto const& previous = old->second;
+        if (previous.Control != frame.Control || previous.DatabaseRevision > frame.DatabaseRevision ||
+            previous.PublishedAt > now || previous.Group != frame.Group || previous.ProfileId != frame.ProfileId ||
+            previous.ProfileVersion != frame.ProfileVersion || previous.Instance != frame.Instance ||
+            previous.Difficulty != frame.Difficulty || previous.RunAuthority != frame.RunAuthority ||
+            previous.Policy != frame.Policy || previous.GroupAuthority != frame.GroupAuthority ||
+            previous.Members.size() != frame.Members.size())
+            return false;
+        for (auto const& member : previous.Members)
+            if (std::find(frame.Members.begin(), frame.Members.end(), member) == frame.Members.end())
+                return false;
+    }
+    for (auto const& [run, existing] : _frames)
+        if (run != frame.Control.Run &&
+            (existing.Group == frame.Group ||
+             std::any_of(existing.Members.begin(), existing.Members.end(),
+                         [&](auto const& member)
+                         {
+                             return std::any_of(frame.Members.begin(), frame.Members.end(),
+                                                [&](auto const& next) { return next.Actor.Guid == member.Actor.Guid; });
+                         })))
+            return false;
+    auto run = frame.Control.Run;
+    _frames.insert_or_assign(run, std::move(frame));
+    return true;
+}
+
+std::optional<PveOwnedRunFrame> PveRunOwnershipStore::Read(std::uint64_t group, PveActorIdentity const& actor,
+                                                           Milliseconds now) const
+{
+    if (!group || !actor.IsValid() || actor.Human)
+        return std::nullopt;
+    std::shared_lock lock(_mutex);
+    for (auto const& [run, frame] : _frames)
+        if (frame.Group == group && frame.IsCurrent(now) &&
+            std::any_of(frame.Members.begin(), frame.Members.end(),
+                        [&](auto const& member) { return member.Actor == actor; }))
+            return frame;
+    return std::nullopt;
+}
+
+bool PveRunOwnershipStore::Remove(PveControlFence const& owner)
+{
+    std::unique_lock lock(_mutex);
+    auto found = _frames.find(owner.Run);
+    if (!owner.IsValid() || found == _frames.end() || found->second.Control != owner)
+        return false;
+    _frames.erase(found);
+    return true;
+}
+
+void PveRunOwnershipStore::Prune(Milliseconds now)
+{
+    std::unique_lock lock(_mutex);
+    std::erase_if(_frames, [&](auto const& value) { return !value.second.IsCurrent(now); });
+}
+
+std::size_t PveRunOwnershipStore::Size() const
+{
+    std::shared_lock lock(_mutex);
+    return _frames.size();
+}
+
 bool PveStagedRunFrame::IsCurrent(Milliseconds now) const
 {
     if (!Control.IsValid() || !DatabaseRevision || !Group || !ProfileId || !ProfileVersion || !Instance ||

@@ -1282,6 +1282,13 @@ TEST_F(PveNativeLfgDatabaseTest, DurableControllerUsesRealCommitsAndNativeRdfUnt
         ASSERT_TRUE(frame);
         EXPECT_EQ(frame->Control, progress->Run.Control);
         EXPECT_EQ(frame->DatabaseRevision, 45u);
+        auto& ownershipStore = PveRunOwnershipStore::Instance();
+        auto owner =
+            ownershipStore.Read(progress->Run.GroupGuid, frame->Members.front().Actor.Ticket.Actor, MonotonicNow());
+        ASSERT_TRUE(owner);
+        EXPECT_EQ(owner->Control, progress->Run.Control);
+        EXPECT_EQ(owner->DatabaseRevision, 45u);
+        EXPECT_EQ(owner->Instance, progress->Run.Instance);
         EXPECT_EQ(frame->Members.size(), 5u);
         EXPECT_GT(frame->LeaseDeadline, MonotonicNow());
         ASSERT_TRUE(frame->Entrance);
@@ -1374,6 +1381,19 @@ TEST_F(PveNativeLfgDatabaseTest, DurableControllerUsesRealCommitsAndNativeRdfUnt
         }
         ASSERT_TRUE(controller.Update(MonotonicNow()));
         EXPECT_EQ(native.NativeCalls, 17u);
+        // Spatial readiness may disappear during recovery, while the exact logical owner remains.
+        auto originalSpatial = _ais.front()->GetSupportState().CapturePveAuthority();
+        _ais.front()->GetSupportState().RevokePveAuthority();
+        EXPECT_FALSE(originalSpatial->load());
+        ASSERT_TRUE(controller.Update(MonotonicNow()));
+        EXPECT_TRUE(ownershipStore.Read(progress->Run.GroupGuid, owner->Members.front().Actor, MonotonicNow()));
+        EXPECT_FALSE(store.Read(progress->Run.GroupGuid, progress->Run.Map, progress->Run.Instance, MonotonicNow()));
+        EXPECT_EQ(controller.Inspect(run)->Phase, PveAdmissionPhase::RdfStaged);
+        _ais.front()->GetSupportState().SetPaused(true);
+        ASSERT_TRUE(controller.Update(MonotonicNow()));
+        EXPECT_EQ(controller.Inspect(run)->Phase, PveAdmissionPhase::Quarantined);
+        EXPECT_FALSE(ownershipStore.Read(progress->Run.GroupGuid, owner->Members.front().Actor, MonotonicNow()));
+        _ais.front()->GetSupportState().SetPaused(false);
         // Full admission uses supplied content/talent input; no NPC combat/clear/performance claim.
     }
     pool.Close();

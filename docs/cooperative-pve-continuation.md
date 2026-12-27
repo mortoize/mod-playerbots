@@ -12,6 +12,24 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+The controller now publishes a separate factual owned-instance frame before spatial readiness.
+It retains the exact committed run, instance, five actor identities/control sources and1/1/3 roles
+under the original native cohort/bindings, unexpired lease and run/policy/group witnesses. Death or
+spatial invalidation cannot transfer ownership. It grants no action, movement, release or resurrection.
+The64-frame store expires observations after1500ms and rejects retargeting or actor/group overlap.
+Quarantine/drop/control revocation removes the current owner. Seven new regressions and the native
+RDF17 commit-to-arrival suite pass, including spatial-loss retention and pause-loss quarantine.
+Foundation562 and selected3-unit ASan/UBSan/LSan17 pass; core archives are not instrumented.
+Three exact C++/header/SQL manifests match; exact evidence is in
+`native_instance_ownership_independent_of_spatial_readiness` in the validation JSON.
+
+Next is the organizer recovery directive/executor. Full wipe/rejoin, pending-transit/AI replacement,
+restart, mixed-human recovery, production proposals, complete capacities/support/utilities/routes/
+mechanics and gameplay/performance remain incomplete. All25 profiles stay Declared/off. One unfinished
+feature; no PR/base merge/release/liveSQL/deployment.
+
+### Preceding automatic-hold checkpoint
+
 Automatic out-of-combat starts and configured food-cheat fallback now remain held while an unmastered
 headless actor has an organizer RAM claim, including pause/control revocation. Exact current-control
 waiting remains separate; a GUID hold grants no ownership/adoption, native movement or recovery permission.

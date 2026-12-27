@@ -3181,6 +3181,27 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Keep automatic unmastered headless work restricted until the organizer GUID claim is actually released, while retaining exact-control waiting as a separate observation and existing validated manual/human priority. A hold never grants ownership/native authority or resource cheats."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "e7fb46fbcc5248ec179017fc8a98e461b05dda67",
+      "paths": [
+        "src/Mgr/Pve/PveRdfHandoff.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Support/BotSupportState.h"
+      ],
+      "kind": "Own instance ownership survives spatial recovery invalidation without granting actions",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunController.h",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp"
+      ],
+      "behavior": "Separate logical native instance/lease ownership from spatial readiness using existing control/roster/binding fences. No third-party module, actor adoption, reconstructed permission or native bypass."
     }
   ],
   "external_modules_added": [],
