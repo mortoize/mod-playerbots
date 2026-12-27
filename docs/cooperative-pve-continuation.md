@@ -419,6 +419,10 @@ performance. Failed test-first and earlier fixture runs are retained locally.
 
 Original ObjectMgr area-trigger/teleport metadata now identifies a bounded current-map entry to the stored instance corpse map. Native ground projection must remain inside the trigger volume; complete metadata and ground are rechecked. The controlled exterior case verifies UK4745/571/574 and rejects changed map, exit or ground. This observer issues no movement or portal permission. Foundation550, native recovery7 and selected ASan/UBSan/LSan7 pass; the four selected product/test units are instrumented, core archives are not. Exact receipts/hashes are in `native_corpse_entrance_observation`. Full automatic corpse return and the whole feature remain unfinished.
 
+## Native ground task lifetime capacity checkpoint
+
+The owner-map mover now tracks a fixed4096 task serial window instead of128 lifetime actor GUIDs. Old/duplicate serials stay rejected after slot reuse, recent tasks may start out of issue order, and unissued serials cannot launch. Foundation554, living native5, recovery native7 and selected ASan/UBSan/LSan11 pass. The serial tests cover40000 IDs, not40000 native players or gameplay performance. Exact source/hash scopes are in `native_ground_task_replay_window`.
+
 ## Next implementation work
 
 1. Finish native source/control accounting: remaining registry-capacity stress,

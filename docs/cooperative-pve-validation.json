@@ -5849,5 +5849,91 @@
       "No automatic recovery directive, graveyard-to-entrance route, wipe planner or FindCorpse integration yet.",
       "All25 profiles remain Declared/autonomy off; whole feature incomplete."
     ]
+  },
+  "native_ground_task_replay_window": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Replace the map-lifetime128 distinct actor replay registry with a fixed4096 native task serial window. Memory remains bounded and fresh serials do not exhaust after successive actor cohorts.",
+      "Only serials actually issued by the current owner-map incarnation can launch. Consume before the native spline launch; duplicates and all serials outside the scheduling window remain rejected. Recent tasks may launch out of issue order.",
+      "Four registered tests cover40000 serials, recent out-of-order scheduling, expired never-started tasks and uint64 terminal arithmetic. This is a serial-window test, not a40000-player stress/gameplay result.",
+      "The actual living native movement fixture now uses the production map serial issuer and rejects an unissued future ID. Existing living and ghost spline/server-position, revocation and replay cases remain successful."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T120541856644/validation/receipt.json",
+      "receipt_sha256": "b2e8dd6f6d4a99610c0d8e6daa7c6fe2b4ee2c22b63d6547e586c4d1ee4f1f1e",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T120541856644/source-manifest.json",
+      "binary_sha256": "59fe15a63524dfb4023b7437b800deaa7ab050a7e64dca09304bb47747fce398",
+      "tests": {
+        "tests": 554,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.467s"
+      },
+      "full_cpp_headers_sql_cmake_match_at_checkpoint": true,
+      "matched_files": 1794
+    },
+    "living_geometry_muster": {
+      "receipt": "source-native-encounter-debug-20261227T120722498789/validation/receipt.json",
+      "receipt_sha256": "edc96d1fd86514ff310280e59f73fbacb912a83967b70123ad00993b44af3c9b",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T120722498789/source-manifest.json",
+      "binary_sha256": "59fe15a63524dfb4023b7437b800deaa7ab050a7e64dca09304bb47747fce398",
+      "tests": {
+        "tests": 5,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "1.331s"
+      },
+      "full_cpp_headers_sql_cmake_match_at_checkpoint": true,
+      "matched_files": 1794
+    },
+    "native_party_recovery": {
+      "receipt": "source-native-encounter-debug-20261227T120722450182/validation/receipt.json",
+      "receipt_sha256": "b233f397fc76be28a6f81052d9f1fece62ad180bac23f8447c47b95997f747d5",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T120722450182/source-manifest.json",
+      "binary_sha256": "59fe15a63524dfb4023b7437b800deaa7ab050a7e64dca09304bb47747fce398",
+      "tests": {
+        "tests": 7,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.4s"
+      },
+      "full_cpp_headers_sql_cmake_match_at_checkpoint": true,
+      "matched_files": 1794
+    },
+    "selected_sanitizers": {
+      "receipt": "source-native-ground-task-window-sanitized-20261227T120743942980/validation/receipt.json",
+      "receipt_sha256": "301207de1bd204c9e5d63e60aa61bea5b011d7ea49027f07ad518181f309f3db",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-ground-task-window-sanitized-20261227T120743942980/source-manifest.json",
+      "binary_sha256": "b69a38d4f7a491407a54524a7ccd0437e174aba47b1af57150ea22162ee972a1",
+      "tests": {
+        "tests": 11,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.499s"
+      },
+      "full_cpp_headers_sql_cmake_match_at_checkpoint": true,
+      "matched_files": 1794,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveCorpseEntrance.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveGroundTaskWindowTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "sanitizers": "ASan/UBSan/LSan",
+      "full_core_sanitized": false
+    },
+    "python_native_verifier_tests": 8,
+    "limits": [
+      "No long-lived world population/performance acceptance is claimed.",
+      "Corpse portal dispatch, automatic recovery directive, graveyard route and FindCorpse integration remain open.",
+      "Whole feature incomplete;25Declared/autonomy off."
+    ]
   }
 }

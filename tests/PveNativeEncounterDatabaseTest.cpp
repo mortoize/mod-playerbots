@@ -850,7 +850,6 @@ protected:
             auto* ai = _supportAis.back().get();
             ASSERT_TRUE(ai);
             auto authorization = std::make_shared<std::atomic<bool>>(true);
-            std::uint64_t nextTask = 0;
             auto issue = [&]
             {
                 SupportExecutionPolicy::Refresh(*ai);
@@ -863,7 +862,7 @@ protected:
                 task->Source.SpatialAuthority = state.CapturePveAuthority();
                 task->Source.Authorization = authorization;
                 task->Source.MapIncarnation = PveGroundMovementMapIncarnation(*_map);
-                task->Source.TaskId = ++nextTask;
+                task->Source.TaskId = NextPveGroundMovementTaskId(*_map);
                 task->Source.Map = _map->GetId();
                 task->Source.Instance = _map->GetInstanceId();
                 task->Source.Phase = _player->GetPhaseMask();
@@ -878,6 +877,9 @@ protected:
             auto wrongActor = issue();
             ++wrongActor->Source.Actor.SessionEpoch;
             EXPECT_FALSE(StartPveGroundMovement(*ai, observed->Destination, wrongActor));
+            auto unissued = issue();
+            unissued->Source.TaskId += 100000;
+            EXPECT_FALSE(StartPveGroundMovement(*ai, observed->Destination, unissued));
             authorization->store(false);
             EXPECT_FALSE(StartPveGroundMovement(*ai, observed->Destination, task));
             authorization->store(true);

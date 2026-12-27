@@ -20,6 +20,7 @@ target_link_libraries(modules
     mysql)
 
 set_property(GLOBAL APPEND PROPERTY ACORE_MODULE_TEST_SOURCES
+  "${CMAKE_CURRENT_LIST_DIR}/tests/PveGroundTaskWindowTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/IccBpcPolicyTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/IccValithriaPolicyTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/IccLichKingPolicyTest.cpp"

@@ -22,6 +22,7 @@
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
 #include "PveGroundPath.h"
+#include "PveGroundTaskWindow.h"
 #include "PveReadinessRuntime.h"
 #include "SupportExecutionPolicy.h"
 #include "WorldSession.h"
@@ -127,7 +128,7 @@ struct MapMovements
 {
     std::uint64_t Incarnation = 0;
     std::uint64_t NextTaskId = 1;
-    std::map<std::uint64_t, std::uint64_t> LastTaskIds;
+    PveGroundTaskWindow Started;
     // Mutated only by this native map's owner callbacks. Cross-map access only copies the board.
     std::map<std::uint64_t, Movement> Actors;
 };
@@ -192,10 +193,8 @@ bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destina
         return false;
     auto board = Movements().Find(*player->FindMap());
     if (!board || board->Incarnation != task->Source.MapIncarnation || board->Actors.size() >= 40 ||
-        board->Actors.contains(task->Source.Actor.Guid) ||
-        (board->LastTaskIds.contains(task->Source.Actor.Guid)
-             ? task->Source.TaskId <= board->LastTaskIds.at(task->Source.Actor.Guid)
-             : board->LastTaskIds.size() >= 128))
+        board->Actors.contains(task->Source.Actor.Guid) || task->Source.TaskId >= board->NextTaskId ||
+        !board->Started.CanUse(task->Source.TaskId))
         return false;
     auto path = task->Source.Purpose == PveGroundMovementPurpose::CorpseReturn
                     ? ObservePveCorpseGroundPath(*player, destination)
@@ -210,6 +209,8 @@ bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destina
     ::Movement::MoveSplineInit init(player);
     init.MovebyPath(points);
     init.SetWalk(false);
+    if (!board->Started.Consume(task->Source.TaskId))
+        return false;
     auto duration = init.Launch();
     if (duration <= 0 || player->movespline->Finalized())
     {
@@ -227,10 +228,6 @@ bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destina
         return false;
     }
     movement.Budget = task->Source.Deadline - now;
-    board->LastTaskIds.insert_or_assign(task->Source.Actor.Guid, task->Source.TaskId);
-    board->NextTaskId = std::max(board->NextTaskId, task->Source.TaskId == std::numeric_limits<std::uint64_t>::max()
-                                                        ? task->Source.TaskId
-                                                        : task->Source.TaskId + 1);
     board->Actors.emplace(task->Source.Actor.Guid, std::move(movement));
     Movements().Active.fetch_add(1, std::memory_order_relaxed);
     return true;
