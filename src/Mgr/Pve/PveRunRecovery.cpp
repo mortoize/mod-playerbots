@@ -219,14 +219,27 @@ void PveRunRecovery::ProcessSnapshot()
         member.ExpiredOwnershipReconciled = true;
         members.push_back(member);
     }
-    auto native = _probe(stored);
-    if (state.Stopped)
-        return;
-    if (native.State != PveRecoveryNativeState::Cleared || !native.Authority || !native.Authority->load())
+    bool const undispatched = run.State == PveRunState::Reserved && run.Revision == 1 && run.EventSequence == 1 &&
+                              !run.GroupGuid && !run.Instance && run.Mode == PveControlMode::Autonomous &&
+                              !run.HumanControlSeen && stored.LastConfirmedStep.empty() &&
+                              stored.InitialReservationOperation.has_value();
+    PveAuthorityWitness nativeAuthority;
+    if (!undispatched)
     {
-        DeferCurrent();
-        return;
+        auto native = _probe(stored);
+        if (state.Stopped)
+            return;
+        if (native.State != PveRecoveryNativeState::Cleared || !native.Authority || !native.Authority->load())
+        {
+            DeferCurrent();
+            return;
+        }
+        nativeAuthority = std::move(native.Authority);
     }
+    // Native dispatch requires a durable create-intent ACK and revision2 first.
+    // The initial journal state excludes that effect. ReleaseExpired rechecks the
+    // exact revision/generations/expiry, serializing against any racing intent.
+    // This does not turn an unknown group GUID into a native absence observation.
     if (_serial == std::numeric_limits<std::uint64_t>::max())
     {
         Stop();
@@ -247,9 +260,12 @@ void PveRunRecovery::ProcessSnapshot()
     }
     PveRunEvent event;
     event.Operation = state.Operation;
-    event.Step = "reconcile-native-clear";
+    event.Step = undispatched ? "reconcile-no-native-intent" : "reconcile-native-clear";
     event.NativeReference = run.GroupGuid;
-    auto permit = PveWritePermit::ForWitnesses({_authority.Capture(), native.Authority});
+    std::vector<PveAuthorityWitness> witnesses{_authority.Capture()};
+    if (nativeAuthority)
+        witnesses.push_back(std::move(nativeAuthority));
+    auto permit = PveWritePermit::ForWitnesses(std::move(witnesses));
     auto batch = PveRunRepository::ReleaseExpired(run, event, members, true, permit);
     if (!batch)
     {

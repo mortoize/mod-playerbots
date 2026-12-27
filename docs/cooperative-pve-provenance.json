@@ -2737,6 +2737,34 @@
         "tests/PveNativeWorldGameplayTest.cpp"
       ],
       "behavior": "An unknown reservation COMMIT must not become an admission ACK. Use only its original quarantined RAM request, deterministic expected generation, exact initial DB snapshot and durable original operation proof for terminal cleanup. LastConfirmedStep is empty after native Reserve; the original schema sets it only at later confirmation. Keep native dispatch excluded, preserve all typed guards, distinguish already observed release from own cleanup commit and inject loss only after an actual successful private fixture COMMIT."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "733232c4b3eaa1cceeb9d65b56ce345321927e13",
+      "paths": [
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Db/PveRunStatements.h",
+        "src/Bot/RandomPlayerbotMgr.cpp"
+      ],
+      "symbols": [
+        "PveRunController::Process",
+        "PveRunRepository::Reserve",
+        "PveRunRepository::ReleaseExpired",
+        "PLAYERBOTS_SEL_PVE_SNAPSHOT",
+        "PlayerbotPve::BeginPveAutomaticUse"
+      ],
+      "kind": "own journal ordering and existing automatic actor guard; no external module/code dependency",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Db/PveRunStatements.h",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveRunRecovery.cpp",
+        "tests/PveRunRepositoryTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/verify_full_world.py"
+      ],
+      "behavior": "Native dispatch requires a durable create-intent ACK/revision2. Read the original canonical seq1 reservation in the same snapshot as run/member/lease facts, and exclude dispatch only at initial Reserved/revision1/event1/no-group state with the full expired matching cohort. ReleaseExpired rechecks revision/generation/expiry against a racing intent. Keep groupGUID0 itself Unknown. The two-process native fixture retains real initial history, uses natural expiry, leaves old actors offline, and reuses the existing actor claim guard only to hold its chosen fresh fixture actors against ordinary automatic relocation during the scan."
     }
   ],
   "external_modules_added": [],

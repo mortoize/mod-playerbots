@@ -36,8 +36,9 @@ struct PveRecoveryStatistics
     bool Stopped = false;
 };
 
-// World-thread DB cleanup only. A native probe must confirm the old incarnation's
-// cleanup; this reader never grants actor control, adopts a group or dispatches AI.
+// World-thread DB cleanup only. A canonical initial reservation journal can exclude
+// native dispatch; later states need a native probe confirming the old incarnation's
+// cleanup. This reader never grants actor control, adopts a group or dispatches AI.
 // Probe/ID callbacks must not retain native object pointers across calls/ticks.
 class PveRunRecovery
 {

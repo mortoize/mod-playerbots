@@ -154,7 +154,7 @@ bool BinaryId(Field const& field, PveId& output)
 
 PveSnapshotRead DecodeSnapshot(PreparedQueryResult result, std::uint32_t realm, PveId const& id)
 {
-    if (!result || result->GetFieldCount() != 30 || !result->GetRowCount() || result->GetRowCount() > 25)
+    if (!result || result->GetFieldCount() != 32 || !result->GetRowCount() || result->GetRowCount() > 25)
         return {};
     auto fields = result->Fetch();
     if (fields[0].IsNull())
@@ -180,6 +180,13 @@ PveSnapshotRead DecodeSnapshot(PreparedQueryResult result, std::uint32_t realm, 
     run.EventSequence = fields[13].Get<std::uint64_t>();
     run.HumanControlSeen = fields[14].Get<std::uint8_t>() != 0;
     run.LeaseCount = fields[15].Get<std::uint8_t>();
+    if (fields[31].Get<std::uint64_t>() != 0)
+    {
+        PveId operation;
+        if (!BinaryId(fields[30], operation))
+            return {};
+        stored.InitialReservationOperation = operation;
+    }
     if (!Identifier(run.Profile, 64) || !run.ProfileVersion || !run.Revision || state < 1 || state > 14 || mode < 1 ||
         mode > 3 || stored.Outcome > 5 || !run.LeaseCount || run.LeaseCount > 25 ||
         !Identifier(stored.LastConfirmedStep, 96, true))

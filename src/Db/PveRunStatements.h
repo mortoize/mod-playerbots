@@ -180,10 +180,15 @@ inline constexpr std::array PveStatements = {
         "r.human_control_seen,r.lease_count,m.member_guid,m.member_kind,m.role,m.subgroup,m.session_epoch,"
         "m.ai_epoch,m.controller_guid,m.control_epoch,m.lease_generation,l.run_id,l.generation,l.boot_epoch,"
         "CAST(GREATEST(0,TIMESTAMPDIFF(MICROSECOND,UTC_TIMESTAMP(3),l.expires_at) DIV 1000) AS UNSIGNED),"
-        "CAST(CASE WHEN l.run_id IS NULL THEN 1 WHEN l.expires_at<=UTC_TIMESTAMP(3) THEN 1 ELSE 0 END AS UNSIGNED) "
+        "CAST(CASE WHEN l.run_id IS NULL THEN 1 WHEN l.expires_at<=UTC_TIMESTAMP(3) THEN 1 ELSE 0 END AS UNSIGNED),"
+        "event_origin.operation_id,CAST(CASE WHEN event_origin.event_kind=1 AND event_origin.run_revision=1 "
+        "AND event_origin.step_id='reserve' AND event_origin.actor_guid IS NULL AND event_origin.native_ref IS NULL "
+        "THEN 1 ELSE 0 END AS UNSIGNED) "
         "FROM (SELECT 1) anchor LEFT JOIN playerbots_pve_runs r ON r.realm_id=? AND r.run_id=? "
         "LEFT JOIN playerbots_pve_members m ON m.realm_id=r.realm_id AND m.run_id=r.run_id AND m.left_at IS NULL "
         "LEFT JOIN playerbots_pve_leases l ON l.realm_id=m.realm_id AND l.bot_guid=m.member_guid "
+        "LEFT JOIN playerbots_pve_events event_origin ON event_origin.realm_id=r.realm_id "
+        "AND event_origin.run_id=r.run_id AND event_origin.seq=1 "
         "ORDER BY m.member_guid LIMIT 26"},
     PveStatementDefinition{
         PLAYERBOTS_UPD_PVE_ADOPT_RUN,

@@ -12,31 +12,34 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
-Current-controller terminal cleanup now also reconciles an unknown reservation COMMIT ACK without
-inventing admission or native AI authority. It uses only the exact quarantined RAM attempt, original
-operation ID and copied expected generation, an initial Reserved/revision1/event1/no-group database
-snapshot and the durable original Intent=true/Ack=false proof. Capturing cleanup leaves RAM admission
-revision0 unchanged. Missing/conflicting evidence retains all claims. Already released cohorts use
-advanced lease proof and do not replay writes. Native dispatch remains excluded independently.
+Previous-boot initial-only reservations can now release expired claims through their canonical first
+journal event, without interpreting groupGUID0 as native absence. The same32-field snapshot includes
+run/member/lease facts and the original seq1 event. Only exact Reserved/revision1/event1/no-group state
+can exclude dispatch: native creation needs a prior durable intent ACK/revision2. Every original lease
+must still match and be expired when ReleaseExpired executes. Later/contradictory states remain held.
 
-Current proofs:549foundation,81selected repository ASan/UBSan/LSan cases,17native RDF cases and three
-separate full native World integration runs on the same binary. One loses an actual successful private
-reservation COMMIT ACK for bots166..170, leaves controller RAM revision0/confirmed0/group0, then requires
-DB/RAM release with zero native absence probes. The others cover acknowledged cancellation before
-native dispatch and a real assembled group followed by native Disband/absence cleanup. All also pass
-the ordinary role/stay checks and stop their owned private services. Exact receipts, source match scope
-and both retained failed runs are under `native_unknown_reservation_cleanup` in the validation ledger.
-Selected sanitizers cover11module/test units; core DB archives and native World are not instrumented.
+Current proofs:549foundation,84selected repository ASan/UBSan/LSan cases,17native RDF cases, actual
+separate-process initial setup/recovery and a current-owner unacknowledged-reservation regression.
+Old actors191..195 remain offline, old journal-only run releases with zero native probes, and different
+actors196..200 assemble an actual1/1/3native party with10durable ACKs/revision21. The server-enforced
+read-only audit retains two distinct run/boot identities,23events,10leases and10members: oldReleased/rev2,
+five old generation2free leases and five historical members; five new generation1owned leases/current members. The old
+run's actual created-to-released age is163.218seconds; no expiry rewrite/history reset supplied it.
+Exact receipts/source match scope and both retained failed runs are under
+`native_previous_boot_initial_cleanup` in the validation ledger. Selected sanitizers cover11module/test
+units; core DB archives and native World are not instrumented by that probe.
 
-Next: previous-boot groupGUID0 with no durable native create intent, unknown native creation outcome;
-present-group checkpoint/adoption, mixed human priority and cluster ownership. Production proposal
-collection, functional capacities, all native dungeon/raid routes/mechanics/support, wipe/return and
-complete gameplay/performance acceptance remain unfinished. All25profiles are Declared/off. This is
-one feature; the checkpoint does not complete autonomous content support or authorize its release.
+The first receiver's old journal cleanup succeeded but its whole World case failed when ordinary
+RandomBotMgr relocated its preselected fresh inputs during the old-boot wait. A fixture-only shared
+claim hold now protects those fresh actors for that wait, without DB ownership, native acting permission
+or HP/MP/position reset. Its already released source was retained; the passing probe uses a new namespace.
 
-Earlier known-group and undispatched acknowledged-owner regressions are retained in the current suites
-and at their recorded historical checkpoints `native_current_owner_cleanup`,
-`native_undispatched_admission_cleanup` and `native_stopped_admission_cleanup`.
+Next: unknown native creation outcome after a durable intent; present-group checkpoint/adoption, mixed
+human priority and cluster ownership. Production proposal collection, functional capacities, all native
+dungeon/raid routes/mechanics/support, wipe/return and complete gameplay/performance acceptance remain
+unfinished. All25profiles are Declared/off. One feature remains in progress; no PR/base merge/release or
+deployment follows from this checkpoint. Earlier current-owner and known-group regressions remain in
+the current suites and at their recorded historical checkpoints.
 
 
 Known absent-group boot recovery now passes its actual separate-process regression. The previous

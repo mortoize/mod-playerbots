@@ -37,6 +37,8 @@ parser.add_argument('--controller-group', action='store_true', help='Use the dur
 parser.add_argument('--controller-lost-reservation-ack', action='store_true', help='Lose one successful private reservation COMMIT ACK, require cleanup while RAM admission revision remains zero')
 parser.add_argument('--controller-cancel-before-create', action='store_true', help='Stop the actual controller at reservation ACK, require no native group and exact DB/RAM cleanup')
 parser.add_argument('--controller-current-cleanup', action='store_true', help='Require actual current-controller DB/RAM cleanup after controlled native group disband')
+parser.add_argument('--controller-preserve-initial-reservation', action='store_true', help='Fresh setup only: retain one actual unacknowledged initial reservation for the next process; no durable cleanup')
+parser.add_argument('--controller-initial-recovery-receipt', type=Path, help='Reuse one successful preserved initial-only namespace; require natural expiry/journal cleanup with old actors offline')
 parser.add_argument('--controller-recovery-receipt', type=Path, help='Reuse one successful fresh controller namespace from this prepared fixture; require old-boot cleanup and actual native group-GUID reuse')
 combat = parser.add_mutually_exclusive_group()
 parser.add_argument('--party-corpse-recovery', action='store_true', help='After native Keleseth aftermath, supply one death and require actual bot-party resurrection without ghost release')
@@ -53,10 +55,14 @@ if args.controller_recovery_receipt and not args.controller_group:
     parser.error('--controller-recovery-receipt requires --controller-group')
 if args.controller_current_cleanup and (not args.controller_group or args.controller_recovery_receipt):
     parser.error('--controller-current-cleanup requires --controller-group and a fresh namespace')
-if args.controller_cancel_before_create and not args.controller_current_cleanup:
-    parser.error('--controller-cancel-before-create requires --controller-group --controller-current-cleanup')
+if args.controller_cancel_before_create and not (args.controller_current_cleanup or args.controller_preserve_initial_reservation):
+    parser.error('--controller-cancel-before-create requires a current-cleanup or explicit preserved-initial setup')
 if args.controller_lost_reservation_ack and not args.controller_cancel_before_create:
     parser.error('--controller-lost-reservation-ack requires --controller-cancel-before-create and its cleanup options')
+if args.controller_preserve_initial_reservation and (not args.controller_group or not args.controller_lost_reservation_ack or args.controller_current_cleanup or args.controller_recovery_receipt or args.controller_initial_recovery_receipt):
+    parser.error('--controller-preserve-initial-reservation requires a fresh group/lost-ACK/cancel setup without cleanup or recovery')
+if args.controller_initial_recovery_receipt and (not args.controller_group or args.controller_recovery_receipt or args.controller_current_cleanup or args.controller_cancel_before_create):
+    parser.error('--controller-initial-recovery-receipt requires --controller-group without other recovery/cancel/cleanup modes')
 MODULE = args.module.resolve(strict=True)
 CORE = args.core.resolve(strict=True)
 BUILD = args.build.resolve(strict=True)
@@ -203,6 +209,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_controller_current_cleanup_requested'] = args.controller_current_cleanup
         report['native_controller_cancel_before_create_requested'] = args.controller_cancel_before_create
         report['native_controller_lost_reservation_ack_requested'] = args.controller_lost_reservation_ack
+        report['native_controller_preserve_initial_requested'] = args.controller_preserve_initial_reservation
+        report['native_controller_initial_recovery_requested'] = bool(args.controller_initial_recovery_receipt)
         report['native_keleseth_normal_requested'] = args.keleseth_normal
         report['native_keleseth_heroic_requested'] = args.keleseth_heroic
         report['native_uk_bosses_normal_requested'] = args.uk_bosses_normal
@@ -217,6 +225,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment = ['--env', 'PLAYERBOTS_NATIVE_UK_BOSSES_HEROIC=1']
         if args.party_corpse_recovery:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_PARTY_CORPSE_RECOVERY=1']
+        if args.controller_preserve_initial_reservation:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_PRESERVE_INITIAL=1']
         if args.controller_lost_reservation_ack:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_LOST_RESERVATION_ACK=1']
         if args.controller_cancel_before_create:
@@ -228,8 +238,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             controller_database = 'playerbots_native_controller_' + run.name.rsplit('-', 1)[1].lower()
             migration = source / 'data/sql/playerbots/updates/2026_12_22_01_cooperative_pve.sql'
             previous = None
-            if args.controller_recovery_receipt:
-                previous_path = args.controller_recovery_receipt.resolve(strict=True)
+            if args.controller_recovery_receipt or args.controller_initial_recovery_receipt:
+                previous_path = (args.controller_recovery_receipt or args.controller_initial_recovery_receipt).resolve(strict=True)
                 previous = json.loads(previous_path.read_text())
                 assert previous['status'] == 'passed' and previous['owned_services_stopped']
                 assert previous['native_controller_group_requested']
@@ -240,17 +250,29 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                 old_tests = json.loads((previous_path.parent / 'tests.json').read_text())
                 assert old_tests['tests'] == 1 and not any(old_tests[k] for k in ['failures', 'errors', 'disabled'])
                 old_case = old_tests['testsuites'][0]['testsuite'][0]
-                assert old_case['native_controller_group_assembled'] == '1'
                 groups = {int(value) for value in re.findall(r'group=(\d+)', old_case['native_controller_group_trace'])}
-                assert len(groups) == 1 and 0 < next(iter(groups)) < 2**64
-                expected_group = next(iter(groups))
+                if args.controller_initial_recovery_receipt:
+                    assert previous['native_controller_preserve_initial_requested']
+                    assert old_case['native_controller_preserved_initial_reservation'] == '1' and groups == {0}
+                    old_actors = sorted(int(value) for value in re.findall(r'actor=(\d+),control=', old_case['native_controller_group_trace']))
+                    assert len(old_actors) == len(set(old_actors)) == 5
+                    assert all(0 < actor < 2**64 for actor in old_actors)
+                    expected_group = 0
+                else:
+                    assert old_case['native_controller_group_assembled'] == '1'
+                    assert len(groups) == 1 and 0 < next(iter(groups)) < 2**64
+                    expected_group = next(iter(groups))
                 controller_database = previous['native_controller_database']['schema']
                 assert re.fullmatch(r'playerbots_native_controller_[a-z0-9_]+', controller_database)
                 report['native_controller_recovery_source'] = dict(
                     receipt=str(previous_path), receipt_sha256=sha(previous_path),
                     tests_sha256=sha(previous_path.parent / 'tests.json'), expected_group_guid=expected_group)
-                combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RECOVERY=1', '--env',
-                    'PLAYERBOTS_NATIVE_CONTROLLER_RECOVERY_GROUP_GUID=' + str(expected_group)]
+                if args.controller_initial_recovery_receipt:
+                    combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_INITIAL_RECOVERY=1', '--env',
+                        'PLAYERBOTS_NATIVE_CONTROLLER_INITIAL_OLD_ACTORS=' + ','.join(map(str, old_actors))]
+                else:
+                    combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RECOVERY=1', '--env',
+                        'PLAYERBOTS_NATIVE_CONTROLLER_RECOVERY_GROUP_GUID=' + str(expected_group)]
             assert len(controller_database) <= 64 and re.fullmatch(r'[a-z0-9_]+', controller_database)
             if previous is None:
                 sql = (f'CREATE DATABASE `{controller_database}`; USE `{controller_database}`;\n'.encode() +
@@ -260,10 +282,25 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                 (run / 'controller-schema.log').write_bytes(result.stdout)
                 assert result.returncode == 0, 'Owned controller fixture schema creation failed'
             else:
+                predicate = ('state=2 AND revision=1 AND event_seq=1 AND active_group_guid IS NULL '
+                             'AND last_confirmed_step IS NULL') if args.controller_initial_recovery_receipt else \
+                            f'state<>14 AND active_group_guid={expected_group}'
                 counts = subprocess.check_output(client + ['-e',
-                    f'SELECT COUNT(*),SUM(state<>14 AND active_group_guid={expected_group}) '
-                    f'FROM `{controller_database}`.playerbots_pve_runs'], text=True).strip()
-                assert counts == '1\t1', 'Reuse only the original single active binding, once; retain all histories'
+                    f'SELECT COUNT(*),SUM({predicate}) FROM `{controller_database}`.playerbots_pve_runs'], text=True).strip()
+                assert counts == '1\t1', 'Reuse only the original single active run, once; retain all histories'
+                if args.controller_initial_recovery_receipt:
+                    initial = subprocess.check_output(client + ['-e',
+                        f'SELECT COUNT(*),SUM(seq=1 AND event_kind=1 AND run_revision=1 AND step_id=\'reserve\' '
+                        f'AND actor_guid IS NULL AND native_ref IS NULL) FROM `{controller_database}`.playerbots_pve_events'], text=True).strip()
+                    assert initial == '1\t1', 'Initial-only source must retain its exact original reservation intent'
+                    lease_count = subprocess.check_output(client + ['-e',
+                        f'SELECT COUNT(*),SUM(generation=1 AND run_id IS NOT NULL AND boot_epoch IS NOT NULL AND expires_at IS NOT NULL) '
+                        f'FROM `{controller_database}`.playerbots_pve_leases'], text=True).strip()
+                    assert lease_count == '5\t5', 'Preserve all original five owned generations and natural expiry'
+                    actors = subprocess.check_output(client + ['-e',
+                        f'SELECT GROUP_CONCAT(member_guid ORDER BY member_guid SEPARATOR \',\') '
+                        f'FROM `{controller_database}`.playerbots_pve_members WHERE left_at IS NULL AND member_kind=1'], text=True).strip()
+                    assert actors == ','.join(map(str, old_actors)), 'Receipt actors must match the complete original DB cohort'
                 (run / 'controller-schema.log').write_text('Reusing the owned original four-table namespace; no schema or expiry writes.\n')
             tables = int(subprocess.check_output(client + ['-e',
                 "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='" + controller_database + "'"],
@@ -271,8 +308,9 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             assert tables == 4, 'Owned controller fixture must contain its four actual native tables'
             report['native_controller_database'] = dict(
                 schema=controller_database, original_schema_sha256=sha(migration), newly_created=previous is None, tables=tables,
-                scope='Owned four-table namespace; preserve all run histories. Reused history cases require '
-                      'explicit native old-boot cleanup and group-GUID reuse properties; no SQL expiry rewrite.')
+                scope='Owned four-table namespace; preserve all histories. Known-group reuse requires native '
+                      'cleanup/GUID-reuse properties; initial-only reuse requires journal cleanup with old actors offline. '
+                      'No SQL expiry rewrite.')
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_DATABASE=.;/pve-db/mysql.sock;root;;' +
                                    controller_database]
         command = ['docker', 'run', '--pull=never', '-d', '--network', 'none', '--read-only', f'--user={os.getuid()}:{os.getgid()}',
@@ -339,10 +377,18 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                 assert any(test.get('native_controller_group_assembled') == '1'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested actual native controller group assembly was not observed'
-            if args.controller_lost_reservation_ack:
+            if args.controller_lost_reservation_ack and not args.controller_preserve_initial_reservation:
                 assert any(test.get('native_controller_unknown_reservation_cleanup') == '1'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested actual unacknowledged reservation cleanup was not observed'
+            if args.controller_preserve_initial_reservation:
+                assert any(test.get('native_controller_preserved_initial_reservation') == '1'
+                           for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
+                    'Requested preserved initial reservation setup was not observed'
+            if args.controller_initial_recovery_receipt:
+                assert any(test.get('native_controller_initial_recovery') == '1'
+                           for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
+                    'Requested actual previous-boot initial reservation cleanup was not observed'
             if args.controller_cancel_before_create:
                 assert any(test.get('native_controller_cancelled_before_create') == '1'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \

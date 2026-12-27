@@ -232,3 +232,21 @@ those DB/RAM resources. The fixture requires zero native absence probes and the 
 `native_controller_unknown_reservation_cleanup=1` property. It never submits a new proposal or reconstructs
 AI authority from database members. Selected native SQL regressions also cover a missing original intent,
 a different coherent generation, and an already released cohort with no replayed write.
+
+
+For the separate-process initial-only case, run a fresh setup with `--controller-group
+--controller-cancel-before-create --controller-lost-reservation-ack
+--controller-preserve-initial-reservation`, without `--controller-current-cleanup`. It retains one
+actual committed reservation at RAM revision0/group0. Only fixture RAM claims are released; no durable
+cleanup ACK is supplied. The setup must pass and stop its owned services.
+
+Then use `--controller-group --controller-initial-recovery-receipt /work/setup/receipt.json`. The driver
+requires that exact successful fresh namespace in the same prepared private fixture: one initial
+run/revision/event, the original canonical reservation event, all five owned generation1 leases and
+the exact five receipt actors. It retains all rows and waits for natural90-second expiry. No expiry,
+history or schema rewrite is permitted. The native reader must release the old run through journal
+proof with zero native absence probes, while the five old actors remain offline; five different fresh
+actors then assemble the actual native party. Their temporary fixture claim hold prevents ordinary
+RandomBotMgr relocation while they are selected for the old-boot scan; it grants no DB ownership or
+native acting permission. Every reused namespace is single-use: subsequent attempts encounter more
+than the original initial row and are rejected. This is separate from known-group GUID-reuse recovery.

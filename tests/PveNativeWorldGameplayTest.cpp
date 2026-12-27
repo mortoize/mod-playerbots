@@ -553,16 +553,20 @@ protected:
         ASSERT_TRUE(pool.PrepareStatements());
         PveRunRepository repository(pool);
         std::optional<std::uint64_t> recoveredGroup;
-        if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RECOVERY"))
+        bool const initialRecovery = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_INITIAL_RECOVERY");
+        if (initialRecovery || std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RECOVERY"))
         {
             auto* expected = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RECOVERY_GROUP_GUID");
-            ASSERT_TRUE(expected);
-            std::string_view value(expected);
             std::uint64_t raw = 0;
-            auto parsed = std::from_chars(value.data(), value.data() + value.size(), raw);
-            ASSERT_EQ(parsed.ec, std::errc{});
-            ASSERT_EQ(parsed.ptr, value.data() + value.size());
-            ASSERT_TRUE(ObjectGuid(raw).IsGroup());
+            if (!initialRecovery)
+            {
+                ASSERT_TRUE(expected);
+                std::string_view value(expected);
+                auto parsed = std::from_chars(value.data(), value.data() + value.size(), raw);
+                ASSERT_EQ(parsed.ec, std::errc{});
+                ASSERT_EQ(parsed.ptr, value.data() + value.size());
+                ASSERT_TRUE(ObjectGuid(raw).IsGroup());
+            }
             for (auto guid : _characters)
             {
                 auto* player = ObjectAccessor::FindConnectedPlayer(guid);
@@ -573,13 +577,57 @@ protected:
                 player->GetMotionMaster()->MoveIdle();
                 player->StopMoving();
             }
+            // Fixture-only: these five fresh actors were selected before the old-boot scan.
+            // Hold their ordinary automatic relocation/grouping during that wait, through the
+            // existing claim guard. This grants no DB ownership or native acting permission.
+            struct FreshActorHold
+            {
+                std::shared_ptr<PveActorClaims> Claims;
+                PveControlFence Fence;
+                ~FreshActorHold() { Claims->Release(Fence); }
+            } freshHold{SharedPveActorClaims(), {42, GeneratePveId(), boot, 1, 1}};
+            std::vector<std::uint64_t> freshActors;
+            for (auto actor : _characters)
+                freshActors.push_back(actor.GetRawValue());
+            ASSERT_TRUE(freshHold.Claims->Acquire(freshHold.Fence, freshActors));
             PveAuthoritySource recoveryPolicy;
             std::uint64_t observedGroup = 0;
             std::size_t offlineMembers = 0;
+            std::vector<ObjectGuid> oldActors;
+            if (initialRecovery)
+            {
+                auto* old = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_INITIAL_OLD_ACTORS");
+                ASSERT_TRUE(old);
+                std::string_view list(old);
+                while (!list.empty())
+                {
+                    auto end = list.find(',');
+                    auto part = list.substr(0, end);
+                    std::uint64_t guid = 0;
+                    auto parsed = std::from_chars(part.data(), part.data() + part.size(), guid);
+                    ASSERT_EQ(parsed.ec, std::errc{});
+                    ASSERT_EQ(parsed.ptr, part.data() + part.size());
+                    ASSERT_NE(guid, 0u);
+                    ObjectGuid actor(guid);
+                    ASSERT_TRUE(actor.IsPlayer());
+                    ASSERT_EQ(std::find(oldActors.begin(), oldActors.end(), actor), oldActors.end());
+                    ASSERT_EQ(std::find(_characters.begin(), _characters.end(), actor), _characters.end());
+                    ASSERT_FALSE(ObjectAccessor::FindConnectedPlayer(actor));
+                    oldActors.push_back(actor);
+                    ASSERT_LE(oldActors.size(), 5u);
+                    if (end == std::string_view::npos)
+                        break;
+                    list.remove_prefix(end + 1);
+                }
+                ASSERT_EQ(oldActors.size(), 5u);
+                offlineMembers = oldActors.size();
+            }
+            unsigned nativeProbes = 0;
             PveRunRecovery recovery(
                 repository, 42, boot,
                 [&](PveStoredRun const& stored)
                 {
+                    ++nativeProbes;
                     auto proof = CapturePveNativeRecoveryProof(stored, recoveryPolicy.Capture());
                     if (proof.State == PveRecoveryNativeState::Cleared)
                     {
@@ -608,14 +656,25 @@ protected:
             recoveryTrace << "examined=" << statistics.Examined << ";released=" << statistics.Released
                           << ";observedReleased=" << statistics.ObservedReleased
                           << ";unresolved=" << statistics.Unresolved << ";oldGroup=" << observedGroup
-                          << ";expectedGroup=" << raw << ";offlineMembers=" << offlineMembers;
+                          << ";expectedGroup=" << raw << ";offlineMembers=" << offlineMembers
+                          << ";nativeProbes=" << nativeProbes;
             RecordProperty("native_controller_recovery_trace", recoveryTrace.str());
             ASSERT_TRUE(cleared) << recoveryTrace.str();
             ASSERT_EQ(observedGroup, raw);
             ASSERT_EQ(offlineMembers, 5u);
             ASSERT_EQ(repository.Pending(), 0u);
-            recoveredGroup = raw;
-            RecordProperty("native_controller_recovered_old_binding", 1);
+            if (initialRecovery)
+            {
+                EXPECT_EQ(nativeProbes, 0u);
+                for (auto actor : oldActors)
+                    EXPECT_FALSE(ObjectAccessor::FindConnectedPlayer(actor));
+                RecordProperty("native_controller_initial_recovery", 1);
+            }
+            else
+            {
+                recoveredGroup = raw;
+                RecordProperty("native_controller_recovered_old_binding", 1);
+            }
         }
         PveAuthoritySource policy;
         PveRunProposal proposal;
@@ -639,7 +698,11 @@ protected:
         {
             auto* player = ObjectAccessor::FindConnectedPlayer(_characters[index]);
             auto* ai = player ? sPlayerbotsMgr.GetPlayerbotAI(player) : nullptr;
-            ASSERT_TRUE(ai && !player->GetGroup() && player->IsAlive() && !player->IsInCombat());
+            ASSERT_TRUE(ai && !player->GetGroup() && player->IsAlive() && !player->IsInCombat())
+                << "fresh actor=" << _characters[index].GetRawValue() << ";ai=" << bool(ai)
+                << ";group=" << (player && player->GetGroup() ? player->GetGroup()->GetGUID().GetRawValue() : 0)
+                << ";alive=" << (player && player->IsAlive()) << ";combat=" << (player && player->IsInCombat())
+                << ";map=" << (player ? player->GetMapId() : 0);
             ai->ChangeStrategy("+stay", BOT_STATE_NON_COMBAT);  // Controlled fixture parking before reservation.
             player->GetMotionMaster()->Clear();
             player->GetMotionMaster()->MoveIdle();
@@ -859,7 +922,12 @@ protected:
             claims->Release(proposal.Reservation.Run.Control);
         }
         if (lostReservationAck)
-            RecordProperty("native_controller_unknown_reservation_cleanup", 1);
+        {
+            if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_PRESERVE_INITIAL"))
+                RecordProperty("native_controller_preserved_initial_reservation", 1);
+            else
+                RecordProperty("native_controller_unknown_reservation_cleanup", 1);
+        }
         if (cancelBeforeCreate)
             RecordProperty("native_controller_cancelled_before_create", 1);
         else
@@ -1324,9 +1392,10 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
     if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP"))
         ASSERT_NO_FATAL_FAILURE(CheckNativeControllerGroup());
     if (!std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP") ||
+        std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_CANCEL_BEFORE_CREATE") ||
         std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_CURRENT_CLEANUP"))
     {
-        // The current-cleanup case creates a separate fixture party for the remaining role checks.
+        // Cancellation/current-cleanup cases create a separate fixture party for the remaining role checks.
         auto group = std::make_unique<Group>();
         ASSERT_TRUE(group->Create(ObjectAccessor::FindConnectedPlayer(_characters.front())));
         _group = group->GetGUID();
@@ -1335,6 +1404,7 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
     auto* nativeGroup = sGroupMgr->GetGroupByGUID(_group.GetCounter());
     ASSERT_TRUE(nativeGroup);
     if (!std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP") ||
+        std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_CANCEL_BEFORE_CREATE") ||
         std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_CURRENT_CLEANUP"))
         for (std::size_t index = 1; index < _characters.size(); ++index)
             ASSERT_TRUE(

@@ -175,6 +175,9 @@ struct PveStoredRun
     PveRunRecord Run;
     std::uint8_t Outcome = 0;
     std::string LastConfirmedStep;
+    // Canonical first reservation event, read in the same statement as run/member/lease facts.
+    // This journal evidence can exclude an unrecorded native dispatch, never grant AI control.
+    std::optional<PveId> InitialReservationOperation;
     std::vector<PveStoredMember> Members;
 };
 
@@ -230,8 +233,8 @@ public:
                                                  std::vector<PveLeaseParticipant> const& participants,
                                                  bool nativeCleanupConfirmed,
                                                  std::shared_ptr<PveWritePermit> const& permit);
-    // Historical-owner cleanup only: all participants need native reconciliation proof,
-    // and their matching leases must still be expired when the transaction executes.
+    // Historical-owner cleanup only: native effects must be closed or excluded by journal proof,
+    // and all matching leases must still be expired when the transaction executes.
     static PlayerbotsDatabaseTransaction ReleaseExpired(PveRunRecord const& expected, PveRunEvent const& event,
                                                         std::vector<PveLeaseParticipant> const& participants,
                                                         bool nativeCleanupConfirmed,
