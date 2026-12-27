@@ -11,6 +11,7 @@
 #include <mutex>
 
 #include "Group.h"
+#include "GroupRosterStore.h"
 #include "Log.h"
 #include "Map.h"
 #include "MapMgr.h"
@@ -24,6 +25,7 @@
 #include "PlayerbotAccess.h"
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
+#include "PveActorClaims.h"
 #include "PveCorpseEntrance.h"
 #include "PveCorpseReturn.h"
 #include "PveGroundPath.h"
@@ -345,17 +347,44 @@ bool CurrentCorpseTransit(PlayerbotAI& ai, Registry::CorpseTransit const& transi
     return true;
 }
 
-bool AuthorizeOwnedCorpseContinuation(PlayerbotAI& ai, Registry::CorpseTransit const& transit)
+bool AuthorizeCorpseContinuation(PlayerbotAI& ai, Registry::CorpseTransit const& transit)
 {
     auto const& source = transit.Source;
-    if (source.SelfRecovery || !source.RecoveryOwner.IsValid() || !source.RecoveryDatabaseRevision ||
-        !source.DeathOrigin || !source.NativeDeathEpoch ||
-        source.NativeDeathEpoch != source.DeathOrigin->NativeDeathEpoch)
+    if (!source.DeathOrigin || !source.NativeDeathEpoch ||
+        source.NativeDeathEpoch != source.DeathOrigin->NativeDeathEpoch ||
+        (source.SelfRecovery
+             ? source.RecoveryOwner.IsValid() || source.RecoveryDatabaseRevision || source.ContextAuthority.size() != 1
+             : !source.RecoveryOwner.IsValid() || !source.RecoveryDatabaseRevision))
+        return false;
+    // Keep an unclaimed actor unclaimed through native hooks. This grants no run ownership and
+    // cannot adopt another controller's GUID claim, even when its AI/control was revoked.
+    auto automatic = source.SelfRecovery ? BeginPveAutomaticUse(source.Actor.Guid) : PveActorClaims::AutomaticUse{};
+    if (source.SelfRecovery && !automatic)
         return false;
     auto now = MonotonicNow();
-    auto owner = PveRunOwnershipStore::Instance().Read(source.GroupGuid, source.Actor, now);
-    if (!owner || owner->Control != source.RecoveryOwner || owner->DatabaseRevision < source.RecoveryDatabaseRevision ||
-        owner->PublishedAt <= source.Deadline)
+    std::optional<PveOwnedRunFrame> owner;
+    std::optional<GroupRosterSnapshot> roster;
+    auto refreshContext = [&]
+    {
+        now = MonotonicNow();
+        if (source.SelfRecovery)
+        {
+            roster = GroupRosterStore::Instance().Snapshot(source.GroupGuid, now);
+            return roster && roster->Revision == source.SelfRecoveryRosterRevision &&
+                   roster->Authority == source.ContextAuthority.front() && roster->PublishedAt > source.Deadline &&
+                   std::any_of(roster->Members.begin(), roster->Members.end(),
+                               [&](auto const& member)
+                               {
+                                   return member.Guid == source.Actor.Guid &&
+                                          member.SessionEpoch == source.Actor.SessionEpoch &&
+                                          member.Kind == RosterMemberKind::Bot;
+                               });
+        }
+        owner = PveRunOwnershipStore::Instance().Read(source.GroupGuid, source.Actor, now);
+        return owner && owner->Control == source.RecoveryOwner &&
+               owner->DatabaseRevision >= source.RecoveryDatabaseRevision && owner->PublishedAt > source.Deadline;
+    };
+    if (!refreshContext())
         return false;  // A pre-expiry publication cannot authorize this new ACK decision.
     auto const key = std::pair{source.Actor.Guid, source.Actor.SessionEpoch};
     auto& registry = Movements();
@@ -396,28 +425,30 @@ bool AuthorizeOwnedCorpseContinuation(PlayerbotAI& ai, Registry::CorpseTransit c
     if (!player || currentAi != &ai || player->IsGameMaster() || CapturePveActor(player, currentAi) != source.Actor ||
         !CurrentCorpseTransit(*currentAi, transit))
         return false;
-    now = MonotonicNow();
-    owner = PveRunOwnershipStore::Instance().Read(source.GroupGuid, source.Actor, now);
-    if (!owner || owner->Control != source.RecoveryOwner || owner->DatabaseRevision < source.RecoveryDatabaseRevision ||
-        owner->PublishedAt <= source.Deadline)
+    if (!refreshContext())
         return false;
     {
         std::lock_guard lock(registry.Mutex);
         auto found = registry.CorpseTransits.find(key);
         now = MonotonicNow();
         if (found == registry.CorpseTransits.end() || found->second.Source != source ||
-            found->second.Entrance != transit.Entrance || !owner->IsCurrent(now) || !Alive(source.Authorization) ||
-            !Alive(source.ControlAuthority) ||
+            found->second.Entrance != transit.Entrance || (owner && !owner->IsCurrent(now)) ||
+            (roster && (now < roster->PublishedAt || now - roster->PublishedAt > GroupRosterStore::MaximumAge ||
+                        !Alive(roster->Authority))) ||
+            !Alive(source.Authorization) || !Alive(source.ControlAuthority) ||
             !std::all_of(source.ContextAuthority.begin(), source.ContextAuthority.end(), Alive))
             return false;
-        // This is a fresh, native-admitted continuation of an already dispatched portal, bound
-        // to the same immutable ledger/source and current DB owner. The old movement deadline,
-        // consumed task ID and original portal dispatch are never extended or replayed.
-        found->second.Continuation = {owner->Control, owner->DatabaseRevision, owner->PublishedAt, now};
+        // Fresh native-admitted continuation of the same dispatched portal and immutable source.
+        // Owned runs retain their exact DB fence; unclaimed actors retain the exact fresh roster
+        // and automatic-use guard. The old movement deadline, task and portal are never replayed.
+        found->second.Continuation = {owner ? owner->Control : PveControlFence{}, owner ? owner->DatabaseRevision : 0,
+                                      owner ? owner->PublishedAt : roster->PublishedAt, now};
         found->second.ContinuationRetryAt = 0;
     }
-    LOG_DEBUG("playerbots", "PvE corpse worldport continuation actor={} native_death={} task={} run_revision={}",
-              source.Actor.Guid, source.NativeDeathEpoch, source.TaskId, owner->DatabaseRevision);
+    LOG_DEBUG("playerbots",
+              "PvE corpse worldport continuation actor={} native_death={} task={} run_revision={} mode={}",
+              source.Actor.Guid, source.NativeDeathEpoch, source.TaskId, owner ? owner->DatabaseRevision : 0,
+              source.SelfRecovery ? "unclaimed" : "owned");
     return true;
 }
 }  // namespace
@@ -452,7 +483,7 @@ PveCorpseWorldportStatus CheckPveCorpseWorldport(PlayerbotAI& ai)
         return PveCorpseWorldportStatus::Unmanaged;
     }
     if (!CurrentCorpseTransit(ai, *transit) ||
-        (transit->Source.Deadline <= MonotonicNow() && !AuthorizeOwnedCorpseContinuation(ai, *transit)))
+        (transit->Source.Deadline <= MonotonicNow() && !AuthorizeCorpseContinuation(ai, *transit)))
         return PveCorpseWorldportStatus::Blocked;
     return PveCorpseWorldportStatus::Ready;
 }

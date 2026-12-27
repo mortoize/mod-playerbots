@@ -3331,6 +3331,23 @@
         "scripts/native_pve/actor_databases.py"
       ],
       "behavior": "Use pinned original AzerothCore MapMgr.PlayerCannotEnter for fresh ghost/worldport admission, then re-resolve actor and original destination after native script hooks. Native WorldSession.LogoutPlayer forcibly completes far transfers and is not used as a permission-preserving fix. Original movement grant remains expired; a distinct current-owner ACK continuation targets only the already-dispatched native operation."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "dfa33ac6abb2bf26d9e64f47a5eecb767d2064c2",
+      "paths": [
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Support/GroupRosterStore.h",
+        "src/Mgr/Pve/PveActorClaims.h"
+      ],
+      "kind": "Own shared AI unclaimed corpse continuation uses fresh unchanged world roster",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/verify_full_world.py"
+      ],
+      "behavior": "Extend own original same-owner native ACK continuation using the existing immutable world roster fence and automatic-use reservation for unclaimed AI actors. Preserve original core PlayerCannotEnter and after-hook identity/destination validation; native portal/worldport actions remain unchanged. No donor runtime dependency or new module."
     }
   ],
   "external_modules_added": [],

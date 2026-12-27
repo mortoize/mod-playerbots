@@ -39,6 +39,7 @@ parser.add_argument('--controller-group', action='store_true', help='Use the dur
 parser.add_argument('--controller-rdf-corpse-cycle', action='store_true', help='Actual level68 RDF/DB controller through native UK death, party wait, automatic release and corpse return; content/composition and other-party scheduling inputs supplied')
 parser.add_argument('--controller-rdf-party-wipe', action='store_true', help='Actual current RDF controller with five simultaneous native deaths, automatic release and ground return; no wipe-phase AI delays or support pauses')
 parser.add_argument('--controller-rdf-corpse-transfer-stall', action='store_true', help='Actual current RDF corpse cycle or full-party wipe with a real11s stall on one original return-worldport packet; require fresh native continuation to original instance')
+parser.add_argument('--corpse-transfer-stall', action='store_true', help='One real11s scheduling stall on an automatic native corpse return-worldport; works with unclaimed or current-controller recovery')
 parser.add_argument('--controller-lost-reservation-ack', action='store_true', help='Lose one successful private reservation COMMIT ACK, require cleanup while RAM admission revision remains zero')
 parser.add_argument('--controller-cancel-before-create', action='store_true', help='Stop the actual controller at reservation ACK, require no native group and exact DB/RAM cleanup')
 parser.add_argument('--controller-current-cleanup', action='store_true', help='Require actual current-controller DB/RAM cleanup after controlled native group disband')
@@ -56,6 +57,8 @@ combat.add_argument('--keleseth-heroic', action='store_true', help='Controlled n
 combat.add_argument('--uk-bosses-normal', action='store_true', help='Same native party/instance through all original UK encounters with native resource recovery; placement/pulls supplied')
 combat.add_argument('--uk-bosses-heroic', action='store_true', help='Same native party/instance through all original heroic UK encounters; not autonomous route acceptance')
 args = parser.parse_args()
+if args.corpse_transfer_stall and not any([args.corpse_auto_return, args.corpse_auto_cycle, args.controller_rdf_corpse_cycle, args.controller_rdf_party_wipe, args.controller_rdf_corpse_transfer_stall]):
+    parser.error('--corpse-transfer-stall requires an automatic corpse-return or current RDF recovery mode')
 if args.fresh_actor_databases and any([args.controller_recovery_receipt, args.controller_initial_recovery_receipt, args.controller_preserve_initial_reservation]):
     parser.error('Fresh actor databases cannot reuse or preserve another process actor/ownership namespace')
 if args.controller_rdf_party_wipe or args.controller_rdf_corpse_transfer_stall:
@@ -240,6 +243,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_controller_rdf_corpse_cycle_requested'] = args.controller_rdf_corpse_cycle
         report['native_controller_rdf_party_wipe_requested'] = args.controller_rdf_party_wipe
         report['native_controller_rdf_corpse_transfer_stall_requested'] = args.controller_rdf_corpse_transfer_stall
+        report['native_corpse_transfer_stall_requested'] = args.corpse_transfer_stall
         if args.controller_rdf_corpse_cycle:
             report['native_controller_rdf_actor_inputs'] = dict(
                 level=68, native_talent_points=59, equipment='Native starter inventory; no gear grant',
@@ -280,6 +284,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment = ['--env', 'PLAYERBOTS_NATIVE_CORPSE_PORTAL=1', '--env', 'PLAYERBOTS_NATIVE_CORPSE_AUTO_RETURN=1']
         if args.corpse_auto_cycle:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CORPSE_AUTO_CYCLE=1']
+        if args.corpse_transfer_stall:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CORPSE_TRANSFER_STALL=1']
         if args.fresh_actor_databases:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_ACTOR_FIXTURE_SUFFIX=' + report['fresh_actor_databases']['suffix']]
         if args.controller_preserve_initial_reservation:
@@ -478,7 +484,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            test.get('native_trained_level68_bots') == '5'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Actual current RDF controller did not retain the owned native level68 corpse cycle'
-            if args.controller_rdf_corpse_transfer_stall:
+            if args.controller_rdf_corpse_transfer_stall or args.corpse_transfer_stall:
                 assert any(int(test.get('native_corpse_return_transfer_stall_ms', '0')) >= 11000
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested real native corpse return-worldport scheduling stall was not observed'

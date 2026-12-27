@@ -3,6 +3,32 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Shared AI continuation of an expired unclaimed corpse ACK
+
+Shared AI now continues an expired unclaimed native corpse worldport under an exact automatic-use
+reservation and fresh post-expiry unchanged world roster. Original revision/authority, bot GUID/session,
+AI/control/death/group/phase/issuer/destination and native admission remain mandatory. Native hooks
+are followed by complete lifecycle/context/destination rechecks. Owned sources keep exact DB fences
+and current member-control witnesses. No stale source is adopted or old movement/portal replayed.
+
+The original unclaimed real11s stall failed after actual ground movement with a ghost pending far ACK;
+that RED is retained. The corrected unclaimed full World returns through the original portal/ACK to the
+same instance. Initial native entry/release and level80 role gear are explicit fixture inputs; actual
+route/corpse issuer/portal/ACK are product actions. Four other support coordinators are paused as a
+preexisting fixture input, with no ordinary class-AI scheduling delay. This adds shared corpse-return
+coverage, not a new automatic-release/wait or mixed-human/full-clear proof.
+
+Foundation567, native22, selected7-unit ASan/UBSan/LSan22, unclaimed World1, owned real11s full-party
+wipe World1 regression and selected13-unit unclaimed ASan/LSan World1 pass. Cleanup is instrumented;
+original core archives are uninstrumented. Six full CPP/header/SQL manifests match this checkpoint;
+mode-specific native audit lines and scope are `native_unclaimed_corpse_transfer_continuation`.
+Fresh actor schemas preserve native FKs/reference data and all original fixture histories. The prior
+original-core shutdown cache limitation remains documented, without fabricated unbinding or suppression.
+
+Revoked/replaced/restarted/human reconciliation, production proposals, complete readiness/support/
+utilities,16dungeon/9raid mechanics/routes and performance remain unfinished. All25 profiles Declared/off.
+One unfinished feature; no PR/base merge/release/liveSQL/deployment.
+
 ## Fresh continuation of an expired owned corpse ACK
 
 A real11s scheduling stall on one original return-worldport packet reproduced a stuck owned

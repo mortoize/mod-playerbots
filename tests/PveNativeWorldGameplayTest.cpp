@@ -1175,7 +1175,8 @@ protected:
             ASSERT_EQ(player->GetInstanceId(), instance);
         }
         ASSERT_NE(instance, 0u);
-        bool const stall = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_TRANSFER_STALL");
+        bool const stall = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_TRANSFER_STALL") ||
+                           std::getenv("PLAYERBOTS_NATIVE_CORPSE_TRANSFER_STALL");
         ASSERT_TRUE(_corpseWorldportDelay);
         struct DisarmTransferDelay
         {
@@ -1427,8 +1428,8 @@ protected:
             ASSERT_EQ(IsPveActorClaimed(victimGuid.GetRawValue()), owned);
             if (owned)
                 ASSERT_TRUE(IsPveOwnedCorpseReturnCandidate(*ai));
-            bool const stall = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_TRANSFER_STALL");
-            ASSERT_FALSE(stall && (!owned || !autoRelease));
+            bool const stall = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_TRANSFER_STALL") ||
+                               std::getenv("PLAYERBOTS_NATIVE_CORPSE_TRANSFER_STALL");
             ASSERT_TRUE(_corpseWorldportDelay);
             struct DisarmTransferDelay
             {
