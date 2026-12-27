@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T19:07:43.386515+00:00",
+  "at": "2026-12-27T19:23:59.644167+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_unclaimed_corpse_transfer_continuation",
+  "latest_verified_checkpoint": "native_party_resurrection_current_roster",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -8794,7 +8794,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native_recovery": {
       "receipt": "source-native-encounter-debug-20261227T185629543984/validation/receipt.json",
@@ -8810,7 +8810,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_native_sanitizers": {
       "receipt": "source-native-owned-corpse-continuation-sanitized-20261227T185630172130/validation/receipt.json",
@@ -8826,7 +8826,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveGroundMovement.cpp",
         "src/Mgr/Pve/PveCorpseReturn.cpp",
@@ -8855,7 +8855,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "owned_full_world_regression": {
       "receipt": "native-full-world-integration-20261227T185936159427/receipt.json",
@@ -8871,7 +8871,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_unclaimed_world_sanitizers": {
       "receipt": "source-native-unclaimed-corpse-transfer-stall-address-sanitized-20261227T190311013086/validation/receipt.json",
@@ -8887,7 +8887,7 @@
       },
       "matched_files": 1797,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Bot/PlayerbotAI.cpp",
         "src/Script/PlayerbotPveObserver.cpp",
@@ -8913,7 +8913,6 @@
         "fresh_actor_suffix": "20261227t185615870496"
       }
     },
-    "current_exact_source_proofs": 6,
     "native_observations": [
       {
         "native_actor_fixture_suffix": "20261227t185615870496",
@@ -9836,6 +9835,81 @@
       "Seven selected recovery units use ASan/UBSan/LSan22 and13 selected unclaimed World units use ASan/LSan1, both plus cleanup; original core archives uninstrumented. Owned World is a plain native regression under current source.",
       "Fresh isolated actor schemas retain complete native definitions/FKs/global reference data and original fixture histories. The preceding symbolized original-core cache shutdown issue remains documented; no core destructor change, artificial unbinding or leak suppression.",
       "Changed/revoked/replaced/restarted sources and explicit human takeover remain separate reconciliation gaps; no adoption. Production proposals, complete readiness/support/utilities,16dungeon/9raid mechanics/routes and performance remain incomplete. All25 profiles Declared/autonomy off; one unfinished feature; no PR/base merge/release/liveSQL/deployment."
-    ]
+    ],
+    "verified_checkpoint_exact_source_proofs": 6
+  },
+  "native_party_resurrection_current_roster": {
+    "status": "verified_selected_native_roster_admission_whole_feature_incomplete",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T191730017031/validation/receipt.json",
+      "receipt_sha256": "3fa944923bf444b1dd26984020b5e9b4a108128260a82d6bf19db4c175298b11",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T191730017031/source-manifest.json",
+      "binary_sha256": "557c894b5d09f566f7a8ee5ac54e131ed8802ac49e3c14d7d3be79c551847264",
+      "tests": {
+        "tests": 567,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.448s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native_recovery": {
+      "receipt": "source-native-encounter-debug-20261227T192002131694/validation/receipt.json",
+      "receipt_sha256": "1e8515ed9af325b1865cd9c9913d43537cd42bd5f7db354931d745cf5b1a16ea",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T192002131694/source-manifest.json",
+      "binary_sha256": "557c894b5d09f566f7a8ee5ac54e131ed8802ac49e3c14d7d3be79c551847264",
+      "tests": {
+        "tests": 22,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.529s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_native_sanitizers": {
+      "receipt": "source-native-resurrect-roster-sanitized-20261227T192001865271/validation/receipt.json",
+      "receipt_sha256": "d8a33bbc19dc93f54a40313d18adcdd9ef72c0dd572f7aa0697c523302194a6b",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-resurrect-roster-sanitized-20261227T192001865271/source-manifest.json",
+      "binary_sha256": "fb4eb7bf334ec5e1cfbd82937141982d379622fb6fa779419ae0891b60c508dd",
+      "tests": {
+        "tests": 22,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.698s"
+      },
+      "matched_files": 1797,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/NativeResurrectRequest.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Ai/Base/Actions/AcceptResurrectAction.cpp",
+        "src/Mgr/Support/GroupRosterRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "ASan/UBSan/LSan",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "current_exact_source_proofs": 3,
+    "behavior": "Native party resurrection permission now reads an immutable, fresh world-published group roster.\nThe target and the same-map native offer sender must match its current session epochs; dirty/stale\nrosters deny permission until republished. The map-owned resolver no longer iterates the world-owned\nnative group member container. It rechecks roster revision/authority after resolving the native sender.\n\nThe existing normal human-party and heroic headless-party native spell fixtures first reproduced\nthree permission failures each (wrong target epoch, wrong sender epoch, dirty roster). All six now deny\nwithout deleting the completed native offer, then permit again after actual world roster publication.\nThe heroic case still accepts a completed offer after the sender dies, as the original core permits.\nThis verifies current roster/session admission, not historical offer provenance or cross-map offers.\n\nFoundation567 and native recovery22 pass. Five selected units plus cleanup pass ASan/UBSan/LSan22;\noriginal core archives remain uninstrumented. All three complete CPP/header/SQL manifests match this\ncheckpoint. The original two-case RED is retained in native_party_resurrection_current_roster.\n\nProduction proposals, complete readiness/support/utilities,16 dungeon/9 raid mechanics/routes,\nrestart/human reconciliation and performance remain unfinished. All25 profiles Declared/autonomy off.\nOne unfinished feature; no PR/base merge/release/liveSQL/deployment.\n",
+    "retained_red": {
+      "receipt": "source-native-encounter-debug-20261227T191621270950/validation/receipt.json",
+      "receipt_sha256": "c614eb15e27fb82cc501dd1b214ceb03dc5eed8abcb451f8634301db7f765628",
+      "tests": {
+        "tests": 22,
+        "failures": 2,
+        "disabled": 0,
+        "errors": 0,
+        "time": "4.637s"
+      }
+    }
   }
 }

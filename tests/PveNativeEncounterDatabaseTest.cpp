@@ -1297,7 +1297,30 @@ protected:
         ASSERT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
         EXPECT_LT(caster->GetPower(POWER_MANA), casterMana);
         ASSERT_FALSE(fallen->HasCorpseReclaimDelay());
+        auto const groupGuid = _supportGroup->GetGUID().GetRawValue();
+        auto& rosters = GroupRosterStore::Instance();
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
         ASSERT_TRUE(AllowPveRunWaitingAction(*ai, accept));
+        // Explicit stale-value inputs, with the original native offer and sessions unchanged.
+        for (auto guid : {fallen->GetGUID(), caster->GetGUID()})
+        {
+            auto roster = rosters.Snapshot(groupGuid, MonotonicNow());
+            ASSERT_TRUE(roster);
+            auto wrong = *roster;
+            auto member = std::find_if(wrong.Members.begin(), wrong.Members.end(),
+                                       [&](auto const& value) { return value.Guid == guid.GetRawValue(); });
+            ASSERT_NE(member, wrong.Members.end());
+            ++member->SessionEpoch;
+            ASSERT_TRUE(rosters.Publish(std::move(wrong), roster->Revision, MonotonicNow()));
+            EXPECT_FALSE(AllowPveRunWaitingAction(*ai, accept));
+            EXPECT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
+            ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+            EXPECT_TRUE(AllowPveRunWaitingAction(*ai, accept));
+        }
+        rosters.MarkDirty(groupGuid);
+        EXPECT_FALSE(AllowPveRunWaitingAction(*ai, accept));
+        EXPECT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
         caster->SetPhaseMask(2, false);
         EXPECT_FALSE(AllowPveRunWaitingAction(*ai, accept));
         caster->SetPhaseMask(1, false);
@@ -1329,6 +1352,7 @@ protected:
             GameTime::UpdateGameTimers();
         }
         ASSERT_FALSE(fallen->HasCorpseReclaimDelay());
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
         if (_map->IsHeroic())
         {
             // A landed native offer remains usable when its headless caster subsequently dies.

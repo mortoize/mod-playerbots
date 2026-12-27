@@ -3348,6 +3348,22 @@
         "scripts/native_pve/verify_full_world.py"
       ],
       "behavior": "Extend own original same-owner native ACK continuation using the existing immutable world roster fence and automatic-use reservation for unclaimed AI actors. Preserve original core PlayerCannotEnter and after-hook identity/destination validation; native portal/worldport actions remain unchanged. No donor runtime dependency or new module."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "c5b2af6f4dd4bfecdcf5d1011e54a23e43b6e269",
+      "paths": [
+        "src/Mgr/Support/NativeResurrectRequest.cpp",
+        "src/Mgr/Support/GroupRosterRuntime.cpp",
+        "src/Mgr/Support/GroupRosterStore.h"
+      ],
+      "destinations": [
+        "src/Mgr/Support/NativeResurrectRequest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Use existing immutable world roster for native party resurrection admission",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Reuse own world roster revision/authority and native session epochs. Preserve pinned AzerothCore HandleResurrectResponseOpcode completed-offer semantics, including sender death; no third-party runtime dependency."
     }
   ],
   "external_modules_added": [],

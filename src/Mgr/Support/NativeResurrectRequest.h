@@ -13,7 +13,8 @@ class Player;
 
 namespace PlayerbotPve
 {
-// Current owner-map observation only. Resolves an existing native offer, not permission to cast or move.
+// Consume fresh world-owned membership/session values; resolve only the caster on the target owner map.
+// An existing native offer is observed without granting permission to cast or move.
 ObjectGuid FindNativePartyResurrectCaster(Player const& target);
 }  // namespace PlayerbotPve
 

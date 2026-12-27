@@ -3,6 +3,27 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Current native party resurrection roster admission
+
+Native party resurrection permission now reads an immutable, fresh world-published group roster.
+The target and the same-map native offer sender must match its current session epochs; dirty/stale
+rosters deny permission until republished. The map-owned resolver no longer iterates the world-owned
+native group member container. It rechecks roster revision/authority after resolving the native sender.
+
+The existing normal human-party and heroic headless-party native spell fixtures first reproduced
+three permission failures each (wrong target epoch, wrong sender epoch, dirty roster). All six now deny
+without deleting the completed native offer, then permit again after actual world roster publication.
+The heroic case still accepts a completed offer after the sender dies, as the original core permits.
+This verifies current roster/session admission, not historical offer provenance or cross-map offers.
+
+Foundation567 and native recovery22 pass. Five selected units plus cleanup pass ASan/UBSan/LSan22;
+original core archives remain uninstrumented. All three complete CPP/header/SQL manifests match this
+checkpoint. The original two-case RED is retained in native_party_resurrection_current_roster.
+
+Production proposals, complete readiness/support/utilities,16 dungeon/9 raid mechanics/routes,
+restart/human reconciliation and performance remain unfinished. All25 profiles Declared/autonomy off.
+One unfinished feature; no PR/base merge/release/liveSQL/deployment.
+
 ## Shared AI continuation of an expired unclaimed corpse ACK
 
 Shared AI now continues an expired unclaimed native corpse worldport under an exact automatic-use
