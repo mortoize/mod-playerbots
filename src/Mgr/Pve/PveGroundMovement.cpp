@@ -10,6 +10,7 @@
 #include <map>
 #include <mutex>
 
+#include "Group.h"
 #include "Map.h"
 #include "MotionMaster.h"
 #include "MoveSpline.h"
@@ -35,19 +36,35 @@ bool Current(Player& player, PveGroundMovementSource const& source)
 {
     auto* ai = sPlayerbotsMgr.GetLifecycleAI(&player);
     auto* session = player.GetSession();
+    bool const corpseReturn = source.Purpose == PveGroundMovementPurpose::CorpseReturn;
+    if (!corpseReturn && source.Purpose != PveGroundMovementPurpose::LivingRun)
+        return false;
     if (!sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled || !ai || !session ||
-        !source.Actor.IsValid() || source.Actor.Human || !source.TaskId || !source.MapIncarnation || !source.Instance ||
-        !source.Phase || source.Deadline <= MonotonicNow() || !Alive(source.Authorization) ||
-        !Alive(source.ControlAuthority) || !Alive(source.SpatialAuthority) || source.ContextAuthority.size() > 16 ||
+        !source.Actor.IsValid() || source.Actor.Human || !source.TaskId || !source.MapIncarnation || !source.Phase ||
+        source.Deadline <= MonotonicNow() || !Alive(source.Authorization) || !Alive(source.ControlAuthority) ||
+        !Alive(source.SpatialAuthority) || source.ContextAuthority.size() > 16 ||
         !std::all_of(source.ContextAuthority.begin(), source.ContextAuthority.end(), Alive) || !player.IsInWorld() ||
         player.IsDuringRemoveFromWorld() || player.IsBeingTeleported() || session->IsLoggingOut() ||
-        session->GetSessionOrigin() != SessionOrigin::Headless || ai->GetMaster() || !player.IsAlive() ||
-        player.IsInCombat() || player.GetTransport() || player.GetVehicle() || player.GetCharmerGUID() ||
-        player.IsInFlight() || player.IsFlying() || player.isSwimming() || player.GetMapId() != source.Map ||
-        player.GetInstanceId() != source.Instance || player.GetPhaseMask() != source.Phase ||
-        player.HasUnitState(UNIT_STATE_NOT_MOVE) || player.IsMovementPreventedByCasting() ||
-        PlayerbotAdmin::IsBlocked(player.GetGUID()) || PlayerbotAdmin::IsHeld(player.GetGUID()) ||
-        PlayerbotAdmin::IsSaving(player.GetGUID()) || !PlayerbotAccess::CanUse(&player))
+        session->GetSessionOrigin() != SessionOrigin::Headless || player.IsInCombat() || player.GetTransport() ||
+        player.GetVehicle() || player.GetCharmerGUID() || player.IsInFlight() || player.IsFlying() ||
+        player.isSwimming() || player.GetMapId() != source.Map || player.GetInstanceId() != source.Instance ||
+        player.GetPhaseMask() != source.Phase || player.HasUnitState(UNIT_STATE_NOT_MOVE) ||
+        player.IsMovementPreventedByCasting() || PlayerbotAdmin::IsBlocked(player.GetGUID()) ||
+        PlayerbotAdmin::IsHeld(player.GetGUID()) || PlayerbotAdmin::IsSaving(player.GetGUID()) ||
+        !PlayerbotAccess::CanUse(&player))
+        return false;
+    if (corpseReturn)
+    {
+        auto const* group = player.GetGroup();
+        auto const& corpse = player.GetCorpseLocation();
+        if (player.IsAlive() || !player.HasPlayerFlag(PLAYER_FLAGS_GHOST) || !player.HasCorpse() || !group ||
+            !source.DeathSequence || source.DeathSequence != ai->GetDeathSequence() || !source.GroupGuid ||
+            source.GroupGuid != group->GetGUID().GetRawValue() || source.CorpseMap != corpse.GetMapId() ||
+            source.CorpsePosition != std::array{corpse.GetPositionX(), corpse.GetPositionY(), corpse.GetPositionZ()} ||
+            (ai->GetMaster() && !PlayerbotAccess::CanUse(ai->GetMaster())))
+            return false;
+    }
+    else if (!source.Instance || ai->GetMaster() || !player.IsAlive())
         return false;
     SupportExecutionPolicy::Refresh(*ai);
     auto& state = ai->GetSupportState();
@@ -124,8 +141,6 @@ struct Registry
 
     std::shared_ptr<MapMovements> Find(Map& map, bool create = false)
     {
-        if (!map.GetInstanceId())
-            return {};
         std::lock_guard lock(Mutex);
         auto key = std::pair{map.GetId(), map.GetInstanceId()};
         auto found = Maps.find(key);
@@ -182,7 +197,9 @@ bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destina
              ? task->Source.TaskId <= board->LastTaskIds.at(task->Source.Actor.Guid)
              : board->LastTaskIds.size() >= 128))
         return false;
-    auto path = ObservePveGroundPath(*player, destination);
+    auto path = task->Source.Purpose == PveGroundMovementPurpose::CorpseReturn
+                    ? ObservePveCorpseGroundPath(*player, destination)
+                    : ObservePveGroundPath(*player, destination);
     if (!path || path->Length < 1.0f || !Current(*player, task->Source))
         return false;
     ::Movement::PointsArray points;

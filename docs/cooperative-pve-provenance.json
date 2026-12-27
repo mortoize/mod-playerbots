@@ -2905,6 +2905,36 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Dispatch actual NPC interaction through the native session handler, preserving its ghost/faction/template/flag/range predicates, sickness and configured durability cost. Revalidate AI phase and avoid null graveyard dereference; no direct AI resurrection, free repair or arbitrary instance-party teleport fallback. Controlled original6491/15007/6610 scene verifies native effect/cost without claiming a real graveyard route."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Movement/MovementGenerators/PointMovementGenerator.cpp",
+        "src/server/game/Movement/Spline/MoveSplineInit.cpp",
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "data/sql/base/db_world/areatrigger_teleport.sql"
+      ],
+      "symbols": [
+        "PointMovementGenerator::DoInitialize",
+        "Movement::MoveSplineInit::MovebyPath",
+        "Movement::MoveSplineInit::Launch",
+        "PathGenerator::CalculatePath",
+        "Unit::Update",
+        "Player::GetCorpseLocation"
+      ],
+      "kind": "native fallback/explicit spline and stored corpse identity reference; independent extension of own ground executor",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveGroundPath.h",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveGroundMovement.h",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Native PointMovement can fall back to direct MoveTo after path failure, so retain exact validated native ground points and explicit spline launch. A separate corpse purpose binds current death/group/body facts without weakening living admission. Original4745 metadata anchors a controlled exterior ghost scene; actual native spline position proves the step, not an automatic route/worldport/portal grant."
     }
   ],
   "external_modules_added": [],

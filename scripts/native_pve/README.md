@@ -286,3 +286,10 @@ SpiritHealerAction must use the native NPC handler and produce actual sickness/c
 loss without repair, money change or party loss. The original35/70 item becomes18/70 at a supplied
 25percent native server rate. This verifies NPC interaction/cost, not a real graveyard spawn, external
 ghost worldport, physical return route or complete wipe/run resume.
+
+The exterior ghost ground case leaves an actual574 corpse and supplies a571 scene at original portal4745.
+Its separately authorized CorpseReturn task must follow a complete native terrain/vmap/mmap path and
+arrive through actual Unit spline/server-position updates. LivingRun remains separate. Current death,
+group, stored corpse map/XYZ and native owner/issuer identity fence the task; bad/replayed/revoked tasks
+fail. Placement/issuer are controlled inputs: this is a physical step, not native worldport/portal entry,
+a complete corpse route, an automatic recovery directive or full wipe/run-resume acceptance.

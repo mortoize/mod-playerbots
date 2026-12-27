@@ -24,6 +24,12 @@ enum class PveGroundMovementStatus : std::uint8_t
     Failed
 };
 
+enum class PveGroundMovementPurpose : std::uint8_t
+{
+    LivingRun,
+    CorpseReturn
+};
+
 // Map-owned, short-lived movement subtask. The route/muster planner must issue its authorization
 // after its profile, hazard, hostile, gate and cohort checks. Geometry never issues this grant.
 // No native object pointer or closure is retained. The issuer revokes Authorization on any source
@@ -43,6 +49,11 @@ struct PveGroundMovementSource
     PveAuthorityWitness SpatialAuthority;
     PveAuthorityWitness Authorization;
     std::vector<PveAuthorityWitness> ContextAuthority;
+    PveGroundMovementPurpose Purpose = PveGroundMovementPurpose::LivingRun;
+    std::uint64_t DeathSequence = 0;
+    std::uint64_t GroupGuid = 0;
+    std::uint32_t CorpseMap = 0;
+    std::array<float, 3> CorpsePosition{};
     bool operator==(PveGroundMovementSource const&) const = default;
 };
 

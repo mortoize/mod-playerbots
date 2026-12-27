@@ -153,6 +153,21 @@ public:
     }
 };
 
+class NativeSupportWorldMap : public Map
+{
+public:
+    using Map::Map;
+
+    template <class T>
+    void InsertFixtureObject(T& object)
+    {
+        Cell cell(object.GetPositionX(), object.GetPositionY());
+        EnsureGridCreated(GridCoord(cell.GridX(), cell.GridY()));
+        _mapGridManager.GetGrid(cell.GridX(), cell.GridY())->SetObjectDataLoaded();
+        AddToGrid<T>(&object, cell);
+    }
+};
+
 struct NativeUkPopulation
 {
     std::vector<std::unique_ptr<Creature>> Creatures;
@@ -1159,7 +1174,8 @@ protected:
         None,
         CorpseRetention,
         ResurrectOffer,
-        SpiritHealer
+        SpiritHealer,
+        GhostGround
     };
 
     void CheckNativePartyResurrectOffer(Player* fallen, Player* caster, Creature* enemy, PlayerbotAI* ai)
@@ -1367,6 +1383,140 @@ protected:
         EXPECT_FALSE(action.Execute(Event()));
     }
 
+    void CheckNativeExteriorGhostGround(Player* fallen, Creature* enemy, PlayerbotAI* ai)
+    {
+        sObjectMgr->LoadAreaTriggers();
+        sObjectMgr->LoadAreaTriggerTeleports();
+        auto const* entrance = sObjectMgr->GetAreaTrigger(4745);
+        auto const* teleport = sObjectMgr->GetAreaTriggerTeleport(4745);
+        ASSERT_TRUE(entrance);
+        ASSERT_TRUE(teleport);
+        ASSERT_EQ(entrance->map, 571u);
+        ASSERT_EQ(teleport->target_mapId, 574u);
+        Unit::DealDamage(enemy, fallen, fallen->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, nullptr,
+                         false);
+        fallen->KillPlayer();
+        ai->ChangeEngine(BOT_STATE_DEAD);
+        fallen->BuildPlayerRepop();
+        ASSERT_TRUE(fallen->HasPlayerFlag(PLAYER_FLAGS_GHOST));
+        ASSERT_TRUE(fallen->GetCorpse());
+        auto exterior = std::make_unique<NativeSupportWorldMap>(571, 0, REGULAR_DIFFICULTY, nullptr);
+        auto const original = fallen->GetPosition();
+        struct RestoreMap
+        {
+            std::function<void()> Restore;
+            ~RestoreMap() { Restore(); }
+        } restore{[&, original]
+                  {
+                      GroupSupportMgr::Instance().DestroyMap(exterior.get());
+                      if (fallen->IsInWorld())
+                          fallen->RemoveFromWorld();
+                      if (fallen->IsInGrid())
+                          fallen->RemoveFromGrid();
+                      fallen->GetMapRef().unlink();
+                      fallen->ResetMap();
+                      fallen->SetMap(_map.get());
+                      fallen->Relocate(original.GetPositionX(), original.GetPositionY(), original.GetPositionZ(),
+                                       original.GetOrientation());
+                      _map->InsertFixtureObject<Player>(*fallen);
+                      fallen->AddToWorld();
+                      fallen->GetMapRef().link(_map.get(), fallen);
+                      fallen->SpawnCorpseBones(false);
+                  }};
+        fallen->RemoveFromWorld();
+        if (fallen->IsInGrid())
+            fallen->RemoveFromGrid();
+        fallen->GetMapRef().unlink();
+        fallen->ResetMap();
+        fallen->SetMap(exterior.get());
+        auto const floor = exterior->GetHeight(1, entrance->x, entrance->y, entrance->z + 10.0f, true, 30.0f);
+        ASSERT_GT(floor, INVALID_HEIGHT);
+        fallen->Relocate(entrance->x, entrance->y, floor, 0.0f);  // Supplied exterior scene, not worldport proof.
+        exterior->InsertFixtureObject<Player>(*fallen);
+        fallen->AddToWorld();
+        fallen->GetMapRef().link(exterior.get(), fallen);
+        ASSERT_FALSE(fallen->GetCorpse());
+        ASSERT_TRUE(fallen->HasCorpse());
+        ASSERT_EQ(fallen->GetCorpseLocation().GetMapId(), 574u);
+        ASSERT_TRUE(exterior->GetMapCollisionData().GetMMapData().GetNavMesh());
+        ASSERT_TRUE(exterior->GetMapCollisionData().GetStaticTreeSharedPtr());
+        auto const start = std::array{fallen->GetPositionX(), fallen->GetPositionY(), fallen->GetPositionZ()};
+        std::optional<PveGroundPathObservation> observed;
+        for (auto offset :
+             {std::array{4.0f, 0.0f}, std::array{-4.0f, 0.0f}, std::array{0.0f, 4.0f}, std::array{0.0f, -4.0f}})
+        {
+            auto const x = start[0] + offset[0], y = start[1] + offset[1];
+            auto const z = exterior->GetHeight(1, x, y, floor + 3.0f, true, 5.0f);
+            if (z > INVALID_HEIGHT)
+                if (auto path = ObservePveCorpseGroundPath(*fallen, {x, y, z}))
+                {
+                    observed = std::move(path);
+                    break;
+                }
+        }
+        ASSERT_TRUE(observed) << "native exterior ghost floor=" << floor;
+        EXPECT_FALSE(ObservePveGroundPath(*fallen, observed->Destination));  // Living admission stays separate.
+        SupportExecutionPolicy::Refresh(*ai);
+        auto& state = ai->GetSupportState();
+        auto authorization = std::make_shared<std::atomic<bool>>(true);
+        auto issue = [&]
+        {
+            auto task = std::make_shared<PveGroundMovementTask>();
+            auto& source = task->Source;
+            source.Actor = CapturePveActor(fallen, ai);
+            source.ControlEpoch = state.ControlEpoch();
+            source.SpatialEpoch = state.SpatialEpoch();
+            source.ControlAuthority = state.CaptureControlAuthority();
+            source.SpatialAuthority = state.CapturePveAuthority();
+            source.Authorization = authorization;
+            source.MapIncarnation = PveGroundMovementMapIncarnation(*exterior);
+            source.TaskId = NextPveGroundMovementTaskId(*exterior);
+            source.Map = 571;
+            source.Phase = fallen->GetPhaseMask();
+            source.Deadline = MonotonicNow() + 5000;
+            source.Purpose = PveGroundMovementPurpose::CorpseReturn;
+            source.DeathSequence = ai->GetDeathSequence();
+            source.GroupGuid = fallen->GetGroup()->GetGUID().GetRawValue();
+            source.CorpseMap = fallen->GetCorpseLocation().GetMapId();
+            source.CorpsePosition = {fallen->GetCorpseLocation().GetPositionX(),
+                                     fallen->GetCorpseLocation().GetPositionY(),
+                                     fallen->GetCorpseLocation().GetPositionZ()};
+            return task;
+        };
+        fallen->GetMotionMaster()->Initialize();
+        auto living = issue();
+        living->Source.Purpose = PveGroundMovementPurpose::LivingRun;
+        EXPECT_FALSE(StartPveGroundMovement(*ai, observed->Destination, living));
+        auto task = issue();  // Supplied authorization isolates the executor; no automatic recovery directive.
+        ASSERT_TRUE(StartPveGroundMovement(*ai, observed->Destination, task));
+        for (std::size_t tick = 0; tick < 200 && task->Status == PveGroundMovementStatus::Moving; ++tick)
+            fallen->Unit::Update(25);
+        ASSERT_EQ(task->Status, PveGroundMovementStatus::Arrived);
+        EXPECT_LE(fallen->GetExactDist(observed->Destination[0], observed->Destination[1], observed->Destination[2]),
+                  1.0f);
+        EXPECT_FALSE(fallen->IsAlive());
+        EXPECT_TRUE(fallen->HasPlayerFlag(PLAYER_FLAGS_GHOST));
+        EXPECT_EQ(fallen->GetCorpseLocation().GetMapId(), 574u);
+        auto replay = std::make_shared<PveGroundMovementTask>(*task);
+        replay->Status = PveGroundMovementStatus::Pending;
+        EXPECT_FALSE(StartPveGroundMovement(*ai, start, replay));
+        task = issue();
+        ++task->Source.DeathSequence;
+        EXPECT_FALSE(StartPveGroundMovement(*ai, start, task));
+        task = issue();
+        ++task->Source.CorpseMap;
+        EXPECT_FALSE(StartPveGroundMovement(*ai, start, task));
+        task = issue();
+        task->Source.CorpsePosition[0] += 1.0f;
+        EXPECT_FALSE(StartPveGroundMovement(*ai, start, task));
+        task = issue();
+        ++task->Source.GroupGuid;
+        EXPECT_FALSE(StartPveGroundMovement(*ai, start, task));
+        authorization->store(false);
+        task = issue();
+        EXPECT_FALSE(StartPveGroundMovement(*ai, start, task));
+    }
+
     void CheckUkNativeGoalsAndCombat(std::uint8_t difficulty, std::uint32_t physicalSpell = 0, bool rescueTomb = false,
                                      PartyRecoveryProbe recovery = PartyRecoveryProbe::None)
     {
@@ -1379,7 +1529,7 @@ protected:
                     Restore();
             }
         } physicalScene;
-        if (physicalSpell)
+        if (physicalSpell || recovery == PartyRecoveryProbe::GhostGround)
         {
             auto* assets = std::getenv("PLAYERBOTS_NATIVE_ENCOUNTER_TEST_DATA");
             ASSERT_TRUE(assets);
@@ -1708,6 +1858,8 @@ protected:
                 ASSERT_NO_FATAL_FAILURE(CheckNativePartyResurrectOffer(_player, prisoner, ingvar, ai));
             if (recovery == PartyRecoveryProbe::SpiritHealer)
                 ASSERT_NO_FATAL_FAILURE(CheckNativeSpiritHealerCost(_player, ingvar, ai));
+            if (recovery == PartyRecoveryProbe::GhostGround)
+                ASSERT_NO_FATAL_FAILURE(CheckNativeExteriorGhostGround(_player, ingvar, ai));
             return;
         }
         NotBehindIngvarTrigger behind(ai);
@@ -3895,6 +4047,12 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkSpiritHealerUsesOriginalNpc
 {
     ASSERT_NO_FATAL_FAILURE(
         CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true, PartyRecoveryProbe::SpiritHealer));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeExteriorGhostGroundStepUsesCurrentDeathCorpseAndOwnerAuthority)
+{
+    ASSERT_NO_FATAL_FAILURE(
+        CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, true, PartyRecoveryProbe::GhostGround));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkEntranceObservesOriginalPopulationAndAllianceReaction)

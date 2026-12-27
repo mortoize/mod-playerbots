@@ -8,6 +8,8 @@
 
 #include <cmath>
 
+#include "DBCStores.h"
+#include "DBCStructure.h"
 #include "DisableMgr.h"
 #include "Map.h"
 #include "PathGenerator.h"
@@ -15,14 +17,26 @@
 
 namespace PlayerbotPve
 {
-std::optional<PveGroundPathObservation> ObservePveGroundPath(Player& player, std::array<float, 3> const& destination)
+namespace
+{
+std::optional<PveGroundPathObservation> ObserveGroundPath(Player& player, std::array<float, 3> const& destination,
+                                                          bool corpseReturn)
 {
     auto* map = player.GetMap();
-    if (!map || !map->GetInstanceId() || !player.IsInWorld() || player.IsDuringRemoveFromWorld() ||
-        player.IsBeingTeleported() || !player.IsAlive() || player.GetTransport() || player.GetVehicle() ||
-        player.IsInFlight() || player.IsFlying() || player.isSwimming() || !player.GetPhaseMask() ||
-        !DisableMgr::IsPathfindingEnabled(map) ||
+    if (!map || !player.IsInWorld() || player.IsDuringRemoveFromWorld() || player.IsBeingTeleported() ||
+        player.GetTransport() || player.GetVehicle() || player.IsInFlight() || player.IsFlying() ||
+        player.isSwimming() || !player.GetPhaseMask() || !DisableMgr::IsPathfindingEnabled(map) ||
         !Acore::IsValidMapCoord(destination[0], destination[1], destination[2]))
+        return std::nullopt;
+    if (corpseReturn)
+    {
+        if (player.IsAlive() || !player.HasPlayerFlag(PLAYER_FLAGS_GHOST) || !player.HasCorpse() || !player.GetGroup())
+            return std::nullopt;
+        auto const* corpseMap = sMapStore.LookupEntry(player.GetCorpseLocation().GetMapId());
+        if (!corpseMap || (!corpseMap->IsDungeon() && !corpseMap->IsRaid()))
+            return std::nullopt;
+    }
+    else if (!map->GetInstanceId() || !player.IsAlive())
         return std::nullopt;
     constexpr float maximumLength = 80.0f;
     if (player.GetExactDist(destination[0], destination[1], destination[2]) > maximumLength)
@@ -80,5 +94,17 @@ std::optional<PveGroundPathObservation> ObservePveGroundPath(Player& player, std
         return std::nullopt;
     result.SampledAt = MonotonicNow();
     return result;
+}
+}  // namespace
+
+std::optional<PveGroundPathObservation> ObservePveGroundPath(Player& player, std::array<float, 3> const& destination)
+{
+    return ObserveGroundPath(player, destination, false);
+}
+
+std::optional<PveGroundPathObservation> ObservePveCorpseGroundPath(Player& player,
+                                                                   std::array<float, 3> const& destination)
+{
+    return ObserveGroundPath(player, destination, true);
 }
 }  // namespace PlayerbotPve

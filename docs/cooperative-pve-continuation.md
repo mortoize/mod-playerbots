@@ -13,6 +13,29 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 ## Current continuation
 
 
+The native ground executor now has a separate CorpseReturn purpose. A dead grouped ghost with a native
+instance corpse can use the same strict complete80m/32point terrain/vmap/mmap/LOS/climb geometry on an
+exterior world map. LivingRun remains the default and keeps its living/non-master/instance constraints.
+Corpse tasks additionally bind exact current death sequence, group and stored corpse map/XYZ, alongside
+session/AI/control/spatial/issuer authority. World boards retain all task limits/replay/own-spline guards.
+Native PointMovement can fall back to direct movement after path failure; this executor instead launches
+only its checked points and requires actual native spline/server-position arrival.
+
+This checkpoint passes550 foundation,7 native recovery and7 selected ASan/UBSan/LSan cases across3
+module/test units plus cleanup, and5 earlier living geometry/motion/muster/reaction cases. All4 source
+manifests match; core archives remain uninstrumented. An actual574 corpse remains while a supplied571
+scene at original portal4745 moves its ghost through a native4metre ground step; bad death/body/group,
+replay, revoked issuer and living-mode misuse are rejected. Exact evidence/RED/scope are under
+`native_exterior_ghost_ground_step`. Supplied exterior placement and issuer are not automatic recovery,
+actual worldport/portal entry, full physical route, wipe/run resume or performance acceptance.
+
+Next: native entrance recognition, bounded step planning, real portal admission/worldport observation
+and FindCorpse/recovery integration. Production proposals, functional capacities, all content/support
+and full gameplay/performance remain incomplete. All25 profiles stay Declared/off. One unfinished
+feature; no PR/base merge/release/deployment. The following evidence belongs to earlier checkpoints.
+
+
+
 SpiritHealerAction now uses the native NPC/session handler for an actually interactable same-phase
 spirit healer, preserving native ghost/faction/template/flag/range checks, sickness and configured
 durability loss. It no longer calls direct resurrection/bones itself. A nearby valid NPC does not depend

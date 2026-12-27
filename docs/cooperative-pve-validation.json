@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-27T11:32:09.378179+00:00",
+  "at": "2026-12-27T11:50:30.565027+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -5674,6 +5674,109 @@
     "remaining": [
       "Physical corpse/entrance routing and safe movement, including external ghost/no-local-corpse handling.",
       "Full wipe incarnation/budget, safe self-res/distributed resurrection and claimed-run recovery/resume/return directives.",
+      "Production proposals, functional readiness, all dungeon/raid mechanics/support and full gameplay/performance acceptance."
+    ],
+    "full_feature_complete": false,
+    "autonomous_organizer_enabled": false
+  },
+  "native_exterior_ghost_ground_step": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Separate LivingRun(default) and CorpseReturn purposes. Living admission still requires a living non-master actor in an instance; ghost geometry/execution does not relax that path.",
+      "Corpse geometry requires a dead grouped native ghost with an instance corpse; the complete normal80m/32point terrain/vmap/mmap/LOS/climb constraints remain. No PointMovement fallback, shortcut, teleport or forced position is used.",
+      "Corpse execution retains exact session/AI/control/spatial/issuer authority plus current death sequence, group GUID and native stored corpse map/XYZ. World instance0 boards use the same bounded64map/40actor/128last-ID/10second task/replay/own-spline cancellation rules. Authorized human master access is checked when present.",
+      "The native test creates an actual574 corpse and supplies an exterior571 scene at original UK portal4745. Observe a native floor/mesh path, launch its exact points and require actual Unit spline/server-position arrival while remaining ghost with the original instance corpse. Wrong death/body map/XYZ/group, stale task, revoked issuer and living-mode misuse are rejected.",
+      "Keep the five earlier actual living geometry/motion/foreign-command/cancellation/muster/anchor/heroic reaction cases. Their separate native regression passes against the same source/binary."
+    ],
+    "foundation": {
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T114557753290/source-manifest.json",
+      "binary_sha256": "9236c8844d39e1834e17015f1855218bfad59f7867575a44cccafc4226dcd050",
+      "tests": {
+        "tests": 550,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.258s"
+      },
+      "receipt": "source-engine-foundation-20261227T114557753290/validation/receipt.json",
+      "receipt_sha256": "a1ec934688bda030d7ad1305269d63f69de037d0a7809dae7d65826788c3bc25",
+      "full_cpp_headers_sql_match_at_checkpoint": true
+    },
+    "native_party_recovery": {
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T114735942867/source-manifest.json",
+      "binary_sha256": "9236c8844d39e1834e17015f1855218bfad59f7867575a44cccafc4226dcd050",
+      "tests": {
+        "tests": 7,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.387s"
+      },
+      "receipt": "source-native-encounter-debug-20261227T114735942867/validation/receipt.json",
+      "receipt_sha256": "31299ead3fe7c02709999fc10e98b55f816a84bd8d1d762075acc633fcb09779",
+      "full_cpp_headers_sql_match_at_checkpoint": true
+    },
+    "selected_sanitizers": {
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-corpse-return-sanitized-20261227T114808498258/source-manifest.json",
+      "binary_sha256": "d68c52a0d05e79007b2533aefe68ec53597f97bfcbd3b99c34405b415464d065",
+      "tests": {
+        "tests": 7,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.463s"
+      },
+      "receipt": "source-native-corpse-return-sanitized-20261227T114808498258/validation/receipt.json",
+      "receipt_sha256": "5a5e2634f3462532a710db4195f5ac58ba38927b62e82cc2d3ff7791a915c174",
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "sanitizers": "ASan/UBSan/LSan",
+      "full_core_sanitized": false
+    },
+    "living_geometry_muster_regression": {
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T114848876471/source-manifest.json",
+      "binary_sha256": "9236c8844d39e1834e17015f1855218bfad59f7867575a44cccafc4226dcd050",
+      "tests": {
+        "tests": 5,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "1.698s"
+      },
+      "receipt": "source-native-encounter-debug-20261227T114848876471/validation/receipt.json",
+      "receipt_sha256": "f732a6993639cc05479b6fc2bf41ea4d8efb5b60529275c50dad77a01679ffa4",
+      "full_cpp_headers_sql_match_at_checkpoint": true
+    },
+    "retained_red": {
+      "receipt": "source-native-encounter-debug-20261227T114428697488/validation/receipt.json",
+      "tests": 7,
+      "passed": 6,
+      "failures": 1,
+      "time": "4.52s",
+      "binary_sha256": "7c67f6226e0c89a468e1f75073ec4b370bd39c18f3407aef10f622954d64f716",
+      "cause": "Native exterior floor/collision data are present, but the original living-only path observer rejects the actual ghost."
+    },
+    "native_inputs": {
+      "source_portal": 4745,
+      "source_map": 571,
+      "native_corpse_map": 574,
+      "observed_portal_floor_z": 41.24820327758789,
+      "controlled_step_metres": 4,
+      "forced_arrival_position": false,
+      "native_worldport_supplied": false,
+      "automatic_recovery_directive": false,
+      "native_portal_dispatched": false
+    },
+    "scope": "550 foundation,7 controlled native recovery cases,7 selected sanitizer cases across3 module/test units plus cleanup and5 previous living geometry/muster cases. All4 manifests match. Core archives remain uninstrumented. Exterior placement/issuer are supplied test inputs; this establishes a bounded physical ghost step, not a complete corpse/entrance route, actual worldport/portal entry, autonomous directive, full wipe/run resume or performance acceptance.",
+    "remaining": [
+      "Native corpse entrance recognition, bounded physical step planning and actual area-trigger admission/worldport observations.",
+      "FindCorpse/claimed-run recovery integration, full wipe incarnation/budget and resume/return directives.",
       "Production proposals, functional readiness, all dungeon/raid mechanics/support and full gameplay/performance acceptance."
     ],
     "full_feature_complete": false,

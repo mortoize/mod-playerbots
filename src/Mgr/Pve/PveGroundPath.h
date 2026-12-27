@@ -29,6 +29,9 @@ struct PveGroundPathObservation
 // Owner-map geometry observation only. A complete ground path is not a profile volume, hazard,
 // hostile/CC clearance, route edge, safe muster, or movement/pull permission. Revalidate at execution.
 std::optional<PveGroundPathObservation> ObservePveGroundPath(Player& player, std::array<float, 3> const& destination);
+// Separate ghost geometry predicate; does not relax living-run admission or issue recovery permission.
+std::optional<PveGroundPathObservation> ObservePveCorpseGroundPath(Player& player,
+                                                                   std::array<float, 3> const& destination);
 }  // namespace PlayerbotPve
 
 #endif
