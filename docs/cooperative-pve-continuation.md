@@ -415,6 +415,10 @@ controller native-effect probes are supplied by tests. These results establish n
 boss clear, full class AI, full-server sanitizer coverage or measured gameplay
 performance. Failed test-first and earlier fixture runs are retained locally.
 
+## Native corpse entrance observation checkpoint
+
+Original ObjectMgr area-trigger/teleport metadata now identifies a bounded current-map entry to the stored instance corpse map. Native ground projection must remain inside the trigger volume; complete metadata and ground are rechecked. The controlled exterior case verifies UK4745/571/574 and rejects changed map, exit or ground. This observer issues no movement or portal permission. Foundation550, native recovery7 and selected ASan/UBSan/LSan7 pass; the four selected product/test units are instrumented, core archives are not. Exact receipts/hashes are in `native_corpse_entrance_observation`. Full automatic corpse return and the whole feature remain unfinished.
+
 ## Next implementation work
 
 1. Finish native source/control accounting: remaining registry-capacity stress,

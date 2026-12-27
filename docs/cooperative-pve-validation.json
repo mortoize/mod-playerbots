@@ -5781,5 +5781,73 @@
     ],
     "full_feature_complete": false,
     "autonomous_organizer_enabled": false
+  },
+  "native_corpse_entrance_observation": {
+    "status": "verified_checkpoint_whole_feature_incomplete",
+    "changes": [
+      "Observe original native area-trigger/teleport metadata from the public ObjectMgr API; bound source-map/corpse-map candidates and project the entry center onto actual native ground inside its sphere/box. No map-thread SQL or extra DBC store.",
+      "Freshness compares the complete native volume/target and freshly projected ground. Changed corpse map, target exit or ground is rejected. At-entry requires the native Player::IsInAreaTriggerRadius result.",
+      "Extend the existing controlled exterior ghost case with original UK trigger4745, world571 and corpse574. No movement or portal authorization is issued by this observer."
+    ],
+    "foundation": {
+      "receipt": "source-engine-foundation-20261227T115753737078/validation/receipt.json",
+      "receipt_sha256": "37b5d0d195aa33bf1ae1af9785ca0b2b2a143d3865752e9e1908b0b64122159a",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261227T115753737078/source-manifest.json",
+      "binary_sha256": "cb31c06b3a3c0a154711147ca81d606b590718aecbe731d4337deeb40180d74a",
+      "tests": {
+        "tests": 550,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.315s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1791
+    },
+    "native_party_recovery": {
+      "receipt": "source-native-encounter-debug-20261227T120132003039/validation/receipt.json",
+      "receipt_sha256": "084af9da7fbd14a0f0630b7481c2cb3ebc28b49fa68a9c4c0cd6ff673ba3e6f9",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261227T120132003039/source-manifest.json",
+      "binary_sha256": "cb31c06b3a3c0a154711147ca81d606b590718aecbe731d4337deeb40180d74a",
+      "tests": {
+        "tests": 7,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "6.177s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1791
+    },
+    "selected_sanitizers": {
+      "receipt": "source-native-corpse-return-sanitized-20261227T120147714025/validation/receipt.json",
+      "receipt_sha256": "c128403e0e87effa14788f810c8a4f9b019ba8362e20bef159dc0332a79007b9",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-corpse-return-sanitized-20261227T120147714025/source-manifest.json",
+      "binary_sha256": "7fd36556cb2459e599bb9a7097e9beda9bfbd3d155bb04443d602ff8eab27ac5",
+      "tests": {
+        "tests": 7,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.485s"
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "matched_files": 1791,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveCorpseEntrance.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "sanitizers": "ASan/UBSan/LSan",
+      "full_core_sanitized": false
+    },
+    "limits": [
+      "Exterior scene is supplied, not a native worldport/corpse-run/portal-entry result.",
+      "No automatic recovery directive, graveyard-to-entrance route, wipe planner or FindCorpse integration yet.",
+      "All25 profiles remain Declared/autonomy off; whole feature incomplete."
+    ]
   }
 }

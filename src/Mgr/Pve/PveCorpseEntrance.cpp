@@ -1,0 +1,110 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include "PveCorpseEntrance.h"
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+#include "DBCStores.h"
+#include "DBCStructure.h"
+#include "Map.h"
+#include "ObjectMgr.h"
+#include "Player.h"
+
+namespace PlayerbotPve
+{
+namespace
+{
+bool Eligible(Player const& player)
+{
+    if (player.IsAlive() || !player.IsInWorld() || player.IsBeingTeleported() ||
+        !player.HasPlayerFlag(PLAYER_FLAGS_GHOST) || !player.HasCorpse() || !player.GetGroup() || !player.FindMap() ||
+        player.GetCorpseLocation().GetMapId() == player.GetMapId())
+        return false;
+    auto const* corpseMap = sMapStore.LookupEntry(player.GetCorpseLocation().GetMapId());
+    return corpseMap && (corpseMap->IsDungeon() || corpseMap->IsRaid());
+}
+
+std::optional<PveCorpseEntrance> Capture(Player const& player, std::uint32_t id)
+{
+    auto const* area = sObjectMgr->GetAreaTrigger(id);
+    auto const* teleport = sObjectMgr->GetAreaTriggerTeleport(id);
+    if (!area || !teleport || area->map != player.GetMapId() ||
+        teleport->target_mapId != player.GetCorpseLocation().GetMapId())
+        return std::nullopt;
+    PveCorpseEntrance result;
+    result.Trigger = id;
+    result.Map = area->map;
+    result.CorpseMap = teleport->target_mapId;
+    result.Volume = {area->x,      area->y,     area->z,      area->radius,
+                     area->length, area->width, area->height, area->orientation};
+    result.Exit = {teleport->target_X, teleport->target_Y, teleport->target_Z, teleport->target_Orientation};
+    if (!id || !std::all_of(result.Volume.begin(), result.Volume.end(), [](float v) { return std::isfinite(v); }) ||
+        !std::all_of(result.Exit.begin(), result.Exit.end(), [](float v) { return std::isfinite(v); }) ||
+        (area->radius <= 0.0f && (area->length <= 0.0f || area->width <= 0.0f || area->height <= 0.0f)))
+        return std::nullopt;
+    return result;
+}
+
+bool ProjectGround(Player const& player, PveCorpseEntrance& entrance)
+{
+    auto const& v = entrance.Volume;
+    auto const floor = player.GetMap()->GetHeight(player.GetPhaseMask(), v[0], v[1], v[2] + 10.0f, true, 30.0f);
+    if (!std::isfinite(floor) || floor <= INVALID_HEIGHT)
+        return false;
+    Position const center(v[0], v[1], v[2], v[7]);
+    Position const ground(v[0], v[1], floor, v[7]);
+    if (v[3] > 0.0f ? std::abs(floor - v[2]) > v[3]
+                    : !ground.IsWithinBox(center, v[4] / 2.0f, v[5] / 2.0f, v[6] / 2.0f))
+        return false;
+    entrance.Ground = {v[0], v[1], floor};
+    return true;
+}
+}  // namespace
+
+std::optional<PveCorpseEntrance> ObservePveCorpseEntrance(Player& player)
+{
+    if (!Eligible(player))
+        return std::nullopt;
+    auto const& teleports = sObjectMgr->GetAllAreaTriggerTeleports();
+    if (teleports.size() > 4096)
+        return std::nullopt;
+    std::vector<std::pair<float, PveCorpseEntrance>> candidates;
+    for (auto const& [id, teleport] : teleports)
+        if (teleport.target_mapId == player.GetCorpseLocation().GetMapId())
+            if (auto entrance = Capture(player, id))
+            {
+                if (candidates.size() >= 16)
+                    return std::nullopt;
+                auto const& v = entrance->Volume;
+                candidates.emplace_back(player.GetExactDist(v[0], v[1], v[2]), *entrance);
+            }
+    std::sort(candidates.begin(), candidates.end(), [](auto const& a, auto const& b)
+              { return a.first == b.first ? a.second.Trigger < b.second.Trigger : a.first < b.first; });
+    for (auto& [distance, entrance] : candidates)
+    {
+        if (ProjectGround(player, entrance))
+            return entrance;
+    }
+    return std::nullopt;
+}
+
+bool IsPveCorpseEntranceCurrent(Player const& player, PveCorpseEntrance const& entrance)
+{
+    if (!Eligible(player))
+        return false;
+    auto current = Capture(player, entrance.Trigger);
+    return current && ProjectGround(player, *current) && *current == entrance;
+}
+
+bool IsAtPveCorpseEntrance(Player const& player, PveCorpseEntrance const& entrance)
+{
+    return IsPveCorpseEntranceCurrent(player, entrance) &&
+           player.IsInAreaTriggerRadius(sObjectMgr->GetAreaTrigger(entrance.Trigger));
+}
+}  // namespace PlayerbotPve

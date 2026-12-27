@@ -2935,6 +2935,31 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Native PointMovement can fall back to direct MoveTo after path failure, so retain exact validated native ground points and explicit spline launch. A separate corpse purpose binds current death/group/body facts without weakening living admission. Original4745 metadata anchors a controlled exterior ghost scene; actual native spline position proves the step, not an automatic route/worldport/portal grant."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Globals/ObjectMgr.h",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Handlers/MiscHandler.cpp",
+        "data/sql/base/db_world/areatrigger_teleport.sql"
+      ],
+      "symbols": [
+        "ObjectMgr::GetAllAreaTriggerTeleports",
+        "ObjectMgr::GetAreaTrigger",
+        "ObjectMgr::GetAreaTriggerTeleport",
+        "Player::IsInAreaTriggerRadius",
+        "WorldSession::HandleAreaTriggerOpcode"
+      ],
+      "kind": "native metadata and entry-volume reference; independent own-module observation implementation",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveCorpseEntrance.h",
+        "src/Mgr/Pve/PveCorpseEntrance.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Select original portals leading from the current ghost map to its stored instance corpse map. Require actual ground within native volume and compare native metadata afresh; never infer dispatch permission or completion from geometry."
     }
   ],
   "external_modules_added": [],

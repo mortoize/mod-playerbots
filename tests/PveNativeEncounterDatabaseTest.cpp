@@ -49,6 +49,7 @@
 #include "PlayerbotMgr.h"
 #include "PveActorClaims.h"
 #include "PveContent.h"
+#include "PveCorpseEntrance.h"
 #include "PveDungeonGoals.h"
 #include "PveEntranceMuster.h"
 #include "PveEntranceMusterAction.h"
@@ -1440,6 +1441,22 @@ protected:
         ASSERT_EQ(fallen->GetCorpseLocation().GetMapId(), 574u);
         ASSERT_TRUE(exterior->GetMapCollisionData().GetMMapData().GetNavMesh());
         ASSERT_TRUE(exterior->GetMapCollisionData().GetStaticTreeSharedPtr());
+        auto portal = ObservePveCorpseEntrance(*fallen);
+        ASSERT_TRUE(portal);
+        EXPECT_EQ(portal->Trigger, 4745u);
+        EXPECT_EQ(portal->Map, 571u);
+        EXPECT_EQ(portal->CorpseMap, 574u);
+        EXPECT_TRUE(IsPveCorpseEntranceCurrent(*fallen, *portal));
+        EXPECT_TRUE(IsAtPveCorpseEntrance(*fallen, *portal));
+        auto wrongPortal = *portal;
+        ++wrongPortal.CorpseMap;
+        EXPECT_FALSE(IsPveCorpseEntranceCurrent(*fallen, wrongPortal));
+        wrongPortal = *portal;
+        wrongPortal.Exit[0] += 1.0f;
+        EXPECT_FALSE(IsAtPveCorpseEntrance(*fallen, wrongPortal));
+        wrongPortal = *portal;
+        wrongPortal.Ground[0] += 1.0f;
+        EXPECT_FALSE(IsPveCorpseEntranceCurrent(*fallen, wrongPortal));
         auto const start = std::array{fallen->GetPositionX(), fallen->GetPositionY(), fallen->GetPositionZ()};
         std::optional<PveGroundPathObservation> observed;
         for (auto offset :
