@@ -4677,6 +4677,29 @@
       "kind": "Test-only controlled original native triggered heal HP-gain references; product unchanged",
       "license": "GPL-2.0-or-later",
       "behavior": "Test-only actual native triggered healing changes fixture target HP under supplied SP/crit/HP/model/registration conditions. Original spell/client/SQL values and product code unchanged. No normal mana/timing, production script finalization, AI selection, crit/HoT/overheal/rotation, sustained HPS/capacity or automatic start/clear claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Player/Player.h",
+        "src/server/game/Groups/Group.h",
+        "src/server/game/Maps/Map.h"
+      ],
+      "symbols": [
+        "Current native done/taken stages from existing module observers",
+        "Native player group/map/phase/health and learned-rank identity",
+        "Existing module PveActorIdentity and staged owner publication model"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp"
+      ],
+      "kind": "Native value-only target-bound healing-stage observation and owned-map source integration",
+      "license": "GPL-2.0-or-later",
+      "behavior": "No core patch, new module/addon, product cast/HP/mana/charge mutation or action grant. Current identity/domain/HP-bound done/taken stage inputs only; no final/effective/crit/absorb/geometry/rotation/HPS/capacity or clear claim."
     }
   ],
   "external_modules_added": [],

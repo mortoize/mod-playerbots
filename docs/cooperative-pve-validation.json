@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T22:58:34.632348+00:00",
+  "at": "2026-12-28T23:35:55.252157+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_simple_heal_physical_health_reference",
+  "latest_verified_checkpoint": "native_current_healer_target_stage_facts",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -17124,7 +17124,6 @@
   },
   "native_simple_heal_physical_health_reference": {
     "status": "verified_controlled_native_physical_simple_heal_hp_references",
-    "current_exact_source_proofs": 3,
     "scoped_prior_regressions": 3,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T225447837915/validation/receipt.json",
@@ -17138,7 +17137,7 @@
         "time": "26.667s"
       },
       "matched_files": 1852,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "model_sanitizer": {
       "receipt": "source-runtime-spellmod-eligibility-sanitized-20261228T223308675846/validation/receipt.json",
@@ -17181,7 +17180,7 @@
         "time": "0.364s"
       },
       "matched_files": 1852,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_simple_heal_low_high_rank_cases": 16,
       "native_stage_reference_samples_per_case": 16,
       "original_rank_rows": 222,
@@ -17207,7 +17206,7 @@
         "time": "0.541s"
       },
       "matched_files": 1852,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
         "src/Mgr/Support/SupportNativeHealingPower.cpp",
@@ -17335,6 +17334,171 @@
       "sha256": "bf55067838da4d85f32a02fcf0d3041a2266bfdd21a7cb066b0fb20bac688c0c",
       "stack_path": "source-native-simple-heal-physical-sanitized-20261228T224713530770/validation/addr2line-model-assert.log",
       "stack_sha256": "d832ddb2d3f247d0107f96346800e79ed0bc532b2b5560f5f9e6adfa2bc48201"
+    },
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_current_healer_target_stage_facts": {
+    "status": "verified_current_native_healer_to_tank_stage_facts",
+    "current_exact_source_proofs": 6,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T232031607860/validation/receipt.json",
+      "receipt_sha256": "bdfc1022cb90958ea73c4ec379335e7a4370020cfb890cd1eed9971a63f3a7a3",
+      "binary_sha256": "14759be315e1ca71e7e88fe64a96c831f3cbaae0fc6b2e95340d8c33d1549321",
+      "tests": {
+        "tests": 789,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.739s"
+      },
+      "matched_files": 1854,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-healing-target-facts-sanitized-20261228T232353856753/validation/receipt.json",
+      "receipt_sha256": "fbc1a68af3ddc2055bc75f9c66a7d006ed5f3f75440b4fedd2eacc1e6a0d1b55",
+      "binary_sha256": "e1c40d420a7191261cbd4bf8804db20f50d245c74e665ba9b969e79e4b450bb5",
+      "tests": {
+        "tests": 9,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.13s"
+      },
+      "matched_files": 1854,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveRunControllerTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "target_hp_threshold_reference": true,
+      "production_capacity_granted": false
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T232415896111/validation/receipt.json",
+      "receipt_sha256": "f46bed46874c3dd0a196edae6aa9e2a9b67625f20bd59ec3fd36bdcfc8040c08",
+      "binary_sha256": "14759be315e1ca71e7e88fe64a96c831f3cbaae0fc6b2e95340d8c33d1549321",
+      "tests": {
+        "tests": 11,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.85s"
+      },
+      "matched_files": 1854,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_simple_heal_low_high_rank_cases": 16,
+      "native_stage_reference_samples_per_case": 16,
+      "original_rank_rows": 222,
+      "native_raid_map_target_fact_cases": 4,
+      "ten_member_pair_facts_per_mode": 4,
+      "twentyfive_member_pair_facts_per_mode": 8,
+      "controlled_native_heal_cast_regressions": 64,
+      "production_capacity_granted": false
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-healing-target-facts-sanitized-20261228T232416558379/validation/receipt.json",
+      "receipt_sha256": "069f4b2f936f8e4e1cc103f07bc59eea8293c3ef029043fe13683a8fd5242504",
+      "binary_sha256": "2c96734a3c2e6d50b211ec9299c0662e06b64ead509bf3b9cb95d8c398202f5b",
+      "tests": {
+        "tests": 11,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "1.145s"
+      },
+      "matched_files": 1854,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "original_simple_heal_low_high_rank_cases": 16,
+      "native_stage_reference_samples_per_case": 16,
+      "original_rank_rows": 222,
+      "native_raid_map_target_fact_cases": 4,
+      "ten_member_pair_facts_per_mode": 4,
+      "twentyfive_member_pair_facts_per_mode": 8,
+      "controlled_native_heal_cast_regressions": 64,
+      "production_capacity_granted": false
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261228T232351600981/receipt.json",
+      "receipt_sha256": "dc0d7f489027f4be493067e0f9f1001e380dd13a19cf50ac8d7a46889d8ca519",
+      "binary_sha256": "14759be315e1ca71e7e88fe64a96c831f3cbaae0fc6b2e95340d8c33d1549321",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "288.181s"
+      },
+      "matched_files": 1854,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "controlled_original_keleseth_ai_clear": true,
+      "controlled_party_resurrection": true,
+      "keleseth_wall_milliseconds": 36443,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261228T233036658515/receipt.json",
+      "receipt_sha256": "9a83dad85c70406d32fcbc501d9847065291cd07169c14cbd5836c6064e36f1d",
+      "binary_sha256": "14759be315e1ca71e7e88fe64a96c831f3cbaae0fc6b2e95340d8c33d1549321",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "215.01s"
+      },
+      "matched_files": 1854,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "native_moved_spline_actors": 5,
+      "opening_actions_rejected": 5,
+      "new_pulls": 0,
+      "pull_ready": false,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "codestyle": {
+      "exit_code": 0,
+      "log": "native-healing-target-facts-codestyle-20261228.log",
+      "log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "whole_module_src": true
+    },
+    "behavior": "Owned-map readiness now collects bounded current native done/taken stage facts for actual assigned healer-to-tank pairs, limited to the eight original simple direct-heal roots. Each value carries exact caster/recipient identity and session/AI epochs, requested/learned/root/effect binding, current shared group/map/instance/difficulty/phase, both current HP/max and capture time. Self healing is not reused for another recipient. Native observers reject unsupported, changed or charged inputs without casting or mutation; no native pointer survives capture. Up to256 canonical-root-deduplicated pair facts are optional; missing/unsupported/overflow stays unavailable rather than a partial performance grant. Publication validates current owner/publication/roles/domain,500ms age, capture after parent publication and before report sample, and duplicate roots/ranks. Six native synthetic and three source/report contracts pass; original10/25 normal/heroic map cohorts each capture4/8 real assigned pair facts with supplied priest training/SP1111 and tank HP8k/9k, while readiness remains not Ready. This is target-bound stage input only: no cast geometry, script/crit/absorb/effective healing, rotation, sustained HPS, complete capacity, autonomous start or clear is proved. All25 profiles remain Declared.\n",
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "initial_test_compile_diagnostic": {
+      "receipt": "source-engine-foundation-20261228T231756153561/validation/receipt.json",
+      "receipt_sha256": "382c121e55c407a00da9cea2f05d9cc31a7e3de41cc12eac4b5055ddb2cd6a70",
+      "tests": null,
+      "scope": "Product sources compiled. New test lambda used ambiguous core chrono Milliseconds alias and attempted to write through immutable authority witness. Qualified PlayerbotPve::Milliseconds and retained the writable authority owner separately; no product behavior change. Cached earlier binary is not credited for the new source."
     }
   }
 }

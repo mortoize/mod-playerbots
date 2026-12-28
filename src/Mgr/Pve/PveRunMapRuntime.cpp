@@ -8,6 +8,9 @@
 
 #include <cmath>
 #include <limits>
+#include <set>
+#include <span>
+#include <tuple>
 #include <vector>
 
 #include "Group.h"
@@ -20,6 +23,7 @@
 #include "PveActorClaims.h"
 #include "PveCombatStrategyConstraints.h"
 #include "PveContentCatalog.h"
+#include "PveHealingTarget.h"
 #include "PveNativeLevelRequirements.h"
 #include "PveOpeningPackGoals.h"
 #include "PveOrderedPackGoals.h"
@@ -27,12 +31,62 @@
 #include "PveRestDelay.h"
 #include "PveRoleEquipmentConstraints.h"
 #include "PveWaterPreparation.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "Strategy.h"
 #include "SupportExecutionPolicy.h"
 #include "WorldSession.h"
 
 namespace PlayerbotPve
 {
+namespace
+{
+std::optional<std::vector<PveHealingTargetFact>> ObserveHealingTargets(PveStagedRunFrame const& frame,
+                                                                       std::span<Player* const> players,
+                                                                       std::span<PveReadinessSnapshot const> snapshots)
+{
+    std::vector<PveHealingTargetFact> result;
+    std::set<std::tuple<std::size_t, std::size_t, std::uint32_t, std::uint8_t>> seen;
+    for (std::size_t healer = 0; healer < players.size(); ++healer)
+    {
+        if (frame.Members[healer].Role != Role::Healer)
+            continue;
+        for (std::size_t tank = 0; tank < players.size(); ++tank)
+        {
+            if (frame.Members[tank].Role != Role::Tank)
+                continue;
+            for (auto const& spell : snapshots[healer].Spells)
+            {
+                if (spell.Knowledge != Readiness::Ready || !spell.LearnedSpell)
+                    continue;
+                auto const* info = sSpellMgr->GetSpellInfo(spell.LearnedSpell);
+                if (!info)
+                    return std::nullopt;
+                if (!IsPveSimpleDirectHealRoot(info->GetFirstRankSpell()->Id))
+                    continue;
+                for (std::uint8_t effect = 0; effect < MAX_SPELL_EFFECTS; ++effect)
+                {
+                    if (!info->Effects[effect].IsEffect(SPELL_EFFECT_HEAL) ||
+                        !seen.emplace(healer, tank, info->GetFirstRankSpell()->Id, effect).second)
+                        continue;
+                    if (result.size() >= PveHealingTargetFact::MaximumFacts)
+                        return std::nullopt;
+                    PveHealingTargetRequest request{snapshots[healer].Ticket.Actor, snapshots[tank].Ticket.Actor,
+                                                    spell.RequestedSpell, spell.LearnedSpell, effect};
+                    auto fact =
+                        ObservePveHealingTarget(*players[healer], sPlayerbotsMgr.GetLifecycleAI(players[healer]),
+                                                *players[tank], sPlayerbotsMgr.GetLifecycleAI(players[tank]), request);
+                    if (!fact)
+                        return std::nullopt;
+                    result.push_back(std::move(*fact));
+                }
+            }
+        }
+    }
+    return result.empty() ? std::nullopt : std::optional<std::vector<PveHealingTargetFact>>(std::move(result));
+}
+}  // namespace
+
 std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedRunFrame const& frame, Milliseconds now)
 {
     now = std::max(now, MonotonicNow());
@@ -117,6 +171,7 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
             if (result.OpeningPack.State != PveObjectiveState::Unknown)
                 result.OpeningPackSource = std::move(*opening);
         }
+    result.HealingTargets = ObserveHealingTargets(frame, players, snapshots);
     now = std::max(now, MonotonicNow());
     if (!frame.IsCurrent(now))
         return std::nullopt;

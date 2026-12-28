@@ -29,6 +29,7 @@
 #include "PlayerbotNativeSpellObserver.h"
 #include "PveContentCatalog.h"
 #include "PveDamageWorkload.h"
+#include "PveHealingTarget.h"
 #include "PveNativeWorldport.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunRepository.h"
@@ -3020,4 +3021,193 @@ TEST_F(PveReadinessRuntimeTest, DirectHealTakenStageCopiesSeparateSelfRangeWitho
     EXPECT_EQ(player->GetHealth(), 1000u);
     EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
     RecordProperty("native_direct_heal_taken_stage_production_capacity_granted", 0);
+}
+
+namespace
+{
+PveHealingTargetRequest HealingRequest(Player& caster, Player& recipient)
+{
+    return {CapturePveActor(&caster, nullptr), CapturePveActor(&recipient, nullptr), HealingPercentScene::SpellId,
+            HealingPercentScene::SpellId, 0};
+}
+void PrepareHealingRecipient(Player& caster, Player& recipient)
+{
+    caster.SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+    recipient.SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+    recipient.GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    recipient.SetMaxHealth(1000);
+    recipient.SetHealth(400);
+}
+}  // namespace
+
+TEST_F(PveReadinessRuntimeTest, HealingTargetFactsBindActualRecipientAndKeepSelfValuesDistinct)
+{
+    auto* caster = CreateTestPlayer();
+    auto* recipient = CreateTestPlayer(2);
+    HealingPercentScene scene(*caster);
+    PrepareHealingRecipient(*caster, *recipient);
+    std::array<Player*, 2> members{caster, recipient};
+    ActivityFixtureGroup group(members);
+    scene.Info->Effects[0].BasePoints = 100;
+    scene.Info->Effects[0].DieSides = 0;
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_OVERRIDE_CLASS_SCRIPTS, 25, 21));
+    auto request = HealingRequest(*caster, *recipient);
+    auto fact = ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, request);
+    ASSERT_TRUE(fact);
+    EXPECT_EQ(fact->Source, request);
+    EXPECT_EQ(fact->CanonicalRoot, scene.Info->Id);
+    EXPECT_EQ(fact->RecipientHealth, 400u);
+    EXPECT_EQ(fact->RecipientMaximumHealth, 1000u);
+    EXPECT_EQ(fact->Done.Minimum, 125u);
+    EXPECT_EQ(fact->Taken.Minimum, 125u);
+    auto self = ObserveSupportDirectHealStage(*caster, *caster, *scene.Info, 0);
+    ASSERT_TRUE(self);
+    EXPECT_EQ(self->Minimum, 100u);
+    recipient->SetHealth(800);
+    auto current = ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, request);
+    ASSERT_TRUE(current);
+    EXPECT_EQ(current->Taken.Minimum, 100u);
+    EXPECT_EQ(fact->Taken.Minimum, 125u);
+    EXPECT_EQ(fact->RecipientHealth, 400u);
+    EXPECT_EQ(caster->GetPower(POWER_MANA), 500u);
+    RecordProperty("native_healing_target_supplied_target_hp_threshold", 1);
+    RecordProperty("native_healing_target_capacity_granted", 0);
+}
+
+TEST_F(PveReadinessRuntimeTest, HealingTargetFactsRejectSubstitutedIdentitySessionAndAi)
+{
+    auto* caster = CreateTestPlayer();
+    auto* recipient = CreateTestPlayer(2);
+    auto* foreign = CreateTestPlayer(3);
+    HealingPercentScene scene(*caster);
+    PrepareHealingRecipient(*caster, *recipient);
+    std::array<Player*, 2> members{caster, recipient};
+    ActivityFixtureGroup group(members);
+    auto request = HealingRequest(*caster, *recipient);
+    ASSERT_TRUE(ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, request));
+    auto changed = request;
+    ++changed.Recipient.SessionEpoch;
+    EXPECT_FALSE(ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, changed));
+    changed = request;
+    ++changed.Caster.Guid;
+    EXPECT_FALSE(ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, changed));
+    changed = request;
+    changed.Recipient.AiEpoch = 1;
+    EXPECT_FALSE(ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, changed));
+    auto foreignAi = CreateAi(foreign);
+    EXPECT_FALSE(ObservePveHealingTarget(*caster, foreignAi.get(), *recipient, nullptr, request));
+    EXPECT_FALSE(ObservePveHealingTarget(*caster, nullptr, *recipient, foreignAi.get(), request));
+}
+
+TEST_F(PveReadinessRuntimeTest, HealingTargetFactsRejectUnrelatedRootUnlearnedRankAndUnsupportedEffect)
+{
+    auto* caster = CreateTestPlayer();
+    auto* recipient = CreateTestPlayer(2);
+    HealingPercentScene scene(*caster);
+    PrepareHealingRecipient(*caster, *recipient);
+    std::array<Player*, 2> members{caster, recipient};
+    ActivityFixtureGroup group(members);
+    auto request = HealingRequest(*caster, *recipient);
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(920799));
+    sSpellMgr->SetSpellInfoForTest(920799, SpellInfoBuilder().WithId(920799).Build());
+    struct Cleanup
+    {
+        ~Cleanup() { sSpellMgr->SetSpellInfoForTest(920799, nullptr); }
+    } cleanup;
+    auto changed = request;
+    changed.RequestedSpell = 920799;
+    EXPECT_FALSE(ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, changed));
+    changed = request;
+    changed.LearnedSpell = 920799;
+    EXPECT_FALSE(ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, changed));
+    changed = request;
+    changed.Effect = 3;
+    EXPECT_FALSE(ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, changed));
+    changed = request;
+    changed.Effect = 1;
+    EXPECT_FALSE(ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, changed));
+}
+
+TEST_F(PveReadinessRuntimeTest, HealingTargetFactsRequireCurrentSharedGroupLiveDomainAndPhase)
+{
+    auto* caster = CreateTestPlayer();
+    auto* recipient = CreateTestPlayer(2);
+    HealingPercentScene scene(*caster);
+    PrepareHealingRecipient(*caster, *recipient);
+    auto request = HealingRequest(*caster, *recipient);
+    EXPECT_FALSE(ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, request));
+    std::array<Player*, 2> members{caster, recipient};
+    ActivityFixtureGroup group(members);
+    ASSERT_TRUE(ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, request));
+    recipient->SetPhaseMask(2, false);
+    EXPECT_FALSE(ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, request));
+    recipient->SetPhaseMask(1, false);
+    recipient->SetHealth(0);
+    EXPECT_FALSE(ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, request));
+    recipient->SetHealth(400);
+    recipient->SetGroup(nullptr);
+    EXPECT_FALSE(ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, request));
+}
+
+TEST_F(PveReadinessRuntimeTest, HealingTargetFactsRetainExactRequestDomainRangesAndBoundedFreshness)
+{
+    auto* caster = CreateTestPlayer();
+    auto* recipient = CreateTestPlayer(2);
+    HealingPercentScene scene(*caster);
+    PrepareHealingRecipient(*caster, *recipient);
+    std::array<Player*, 2> members{caster, recipient};
+    ActivityFixtureGroup group(members);
+    auto request = HealingRequest(*caster, *recipient);
+    auto fact = ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, request);
+    ASSERT_TRUE(fact);
+    auto current = [&](PveHealingTargetFact const& f, PlayerbotPve::Milliseconds now)
+    {
+        return f.IsCurrent(request, group.GetGUID().GetRawValue(), caster->GetMapId(), caster->GetInstanceId(),
+                           caster->GetMap()->GetDifficulty(), 1, now);
+    };
+    EXPECT_TRUE(current(*fact, fact->SampledAt + 500));
+    EXPECT_FALSE(current(*fact, fact->SampledAt + 501));
+    EXPECT_FALSE(current(*fact, fact->SampledAt - 1));
+    using Mutation = std::function<void(PveHealingTargetFact&)>;
+    std::vector<Mutation> changes{[](auto& f) { ++f.Source.Recipient.Guid; },
+                                  [](auto& f) { ++f.Group; },
+                                  [](auto& f) { ++f.MapId; },
+                                  [](auto& f) { ++f.InstanceId; },
+                                  [](auto& f) { ++f.Difficulty; },
+                                  [](auto& f) { f.CasterPhaseMask = 2; },
+                                  [](auto& f) { f.RecipientPhaseMask = 2; },
+                                  [](auto& f) { f.RecipientHealth = 0; },
+                                  [](auto& f) { f.CasterHealth = f.CasterMaximumHealth + 1; },
+                                  [](auto& f) { f.CanonicalRoot = 0; },
+                                  [](auto& f) { f.Done.Minimum = f.Done.Maximum + 1; },
+                                  [](auto& f) { f.Taken.Maximum = 2147483648u; }};
+    for (auto const& change : changes)
+    {
+        auto changed = *fact;
+        change(changed);
+        EXPECT_FALSE(current(changed, fact->SampledAt));
+    }
+}
+
+TEST_F(PveReadinessRuntimeTest, HealingTargetFactsDoNotBorrowChargedCasterReservations)
+{
+    auto* caster = CreateTestPlayer();
+    auto* recipient = CreateTestPlayer(2);
+    HealingPercentScene scene(*caster);
+    PrepareHealingRecipient(*caster, *recipient);
+    std::array<Player*, 2> members{caster, recipient};
+    ActivityFixtureGroup group(members);
+    scene.Info->Effects[0].BonusMultiplier = 1.0f;
+    caster->ApplySpellPowerBonus(1000, true);
+    auto* aura = scene.AddAura(SPELL_AURA_ADD_PCT_MODIFIER, 50, SPELLMOD_BONUS_MULTIPLIER, false, 1);
+    ASSERT_TRUE(aura && aura->IsUsingCharges());
+    Spell current(caster, scene.Info, TRIGGERED_NONE);
+    scene.Taking = &current;
+    caster->SetSpellModTakingSpell(&current, true);
+    EXPECT_FALSE(ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, HealingRequest(*caster, *recipient)));
+    EXPECT_TRUE(current.m_appliedMods.empty());
+    EXPECT_EQ(aura->GetCharges(), 1u);
+    EXPECT_EQ(recipient->GetHealth(), 400u);
+    EXPECT_EQ(caster->GetPower(POWER_MANA), 500u);
+    scene.StopTaking();
 }

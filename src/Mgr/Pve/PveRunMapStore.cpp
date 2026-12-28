@@ -416,6 +416,8 @@ bool PveRunMapStore::PublishReadiness(PveRunMapReadiness report, Milliseconds no
     auto const& frame = found->second;
     if (!ValidOpeningPackReport(report, frame, now))
         return false;
+    if (report.HealingTargets && !IsPveHealingTargetsReportCurrent(report, frame, now))
+        return false;
     auto goals = FindPveDungeonEncounterGoals(frame.ProfileId, frame.ProfileVersion);
     auto goal =
         std::find_if(goals.begin(), goals.end(), [&](auto const& value) { return value.Id == report.Encounter.Goal; });

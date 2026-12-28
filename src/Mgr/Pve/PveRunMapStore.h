@@ -11,6 +11,7 @@
 #include <shared_mutex>
 
 #include "PveDungeonGoals.h"
+#include "PveHealingTarget.h"
 #include "PveNativeEntrance.h"
 #include "PveOpeningPackGoals.h"
 #include "PveOrderedPackGoals.h"
@@ -138,6 +139,9 @@ struct PveRunMapReadiness
     PveDungeonGoalDecision OpeningPack;
     // Retain the complete native source, including domain, freshness and actual engaged identities.
     std::optional<PveOpeningPackSnapshot> OpeningPackSource;
+    // Optional bounded, current simple-heal stage facts for actual assigned healer/tank pairs.
+    // Absent means unavailable/unsupported; these facts never establish full HPS or pull readiness.
+    std::optional<std::vector<PveHealingTargetFact>> HealingTargets;
 };
 
 // Factual validation only, shared by map publication and an opening-pull planner. No native action grant.

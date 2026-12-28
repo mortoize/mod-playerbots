@@ -2349,3 +2349,115 @@ TEST(PveRunControllerTest, RaidRecoveryCannotReuseFactsAcrossAnOwnerSubgroupChan
     EXPECT_FALSE(store.ReadRecovery(owner.Group, actor, 1001));
     EXPECT_FALSE(store.PublishRecovery(recovery, 1001));
 }
+
+namespace
+{
+PveRunMapReadiness HealingTargetReadiness(PveStagedRunFrame const& frame)
+{
+    auto report = OpeningReadiness(frame);
+    PveHealingTargetFact fact;
+    fact.Source = {frame.Members[1].Actor.Ticket.Actor, frame.Members[0].Actor.Ticket.Actor, 2060, 48063, 0};
+    fact.CanonicalRoot = 2060;
+    fact.Group = frame.Group;
+    fact.MapId = frame.ProfileId;
+    fact.InstanceId = frame.Instance;
+    fact.Difficulty = frame.Difficulty;
+    fact.CasterPhaseMask = fact.RecipientPhaseMask = 1;
+    fact.CasterHealth = fact.CasterMaximumHealth = 1000;
+    fact.RecipientHealth = 5000;
+    fact.RecipientMaximumHealth = 10000;
+    fact.SampledAt = report.SampledAt;
+    fact.Done = {100, 200};
+    fact.Taken = {50, 100};
+    report.HealingTargets = std::vector{fact};
+    return report;
+}
+}  // namespace
+
+TEST(PveRunControllerTest, HealingTargetReportsRequireExactFrameRolesIdentityAndDomain)
+{
+    auto frame = StagedMapFrame();
+    auto authority = std::make_shared<std::atomic<bool>>(true);
+    frame.RunAuthority = authority;
+    frame.Publication = 1;
+    auto original = HealingTargetReadiness(frame);
+    ASSERT_TRUE(IsPveHealingTargetsReportCurrent(original, frame, 1000));
+    using Mutation = std::function<void(PveRunMapReadiness&)>;
+    std::vector<Mutation> changes{
+        [](auto& r) { ++r.Publication; },
+        [](auto& r) { ++r.Control.AuthorityEpoch; },
+        [](auto& r) { ++r.HealingTargets->front().Source.Caster.SessionEpoch; },
+        [](auto& r) { ++r.HealingTargets->front().Source.Recipient.AiEpoch; },
+        [](auto& r) { r.HealingTargets->front().Source.Caster = r.HealingTargets->front().Source.Recipient; },
+        [](auto& r) { ++r.HealingTargets->front().Group; },
+        [](auto& r) { ++r.HealingTargets->front().MapId; },
+        [](auto& r) { ++r.HealingTargets->front().InstanceId; },
+        [](auto& r) { ++r.HealingTargets->front().Difficulty; },
+        [](auto& r) { r.HealingTargets->front().CanonicalRoot = 99999; },
+        [](auto& r) { r.HealingTargets->front().RecipientPhaseMask = 2; }};
+    for (auto const& change : changes)
+    {
+        auto changed = original;
+        change(changed);
+        EXPECT_FALSE(IsPveHealingTargetsReportCurrent(changed, frame, 1000));
+    }
+    EXPECT_TRUE(IsPveHealingTargetsReportCurrent(original, frame, 1500));
+    EXPECT_FALSE(IsPveHealingTargetsReportCurrent(original, frame, 1501));
+    authority->store(false);
+    EXPECT_FALSE(IsPveHealingTargetsReportCurrent(original, frame, 1000));
+}
+
+TEST(PveRunControllerTest, HealingTargetReportsRejectDuplicatesOversizeMissingAndFutureSamples)
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    auto original = HealingTargetReadiness(frame);
+    auto changed = original;
+    changed.HealingTargets.reset();
+    EXPECT_FALSE(IsPveHealingTargetsReportCurrent(changed, frame, 1000));
+    changed = original;
+    changed.HealingTargets->clear();
+    EXPECT_FALSE(IsPveHealingTargetsReportCurrent(changed, frame, 1000));
+    changed = original;
+    changed.HealingTargets->push_back(changed.HealingTargets->front());
+    EXPECT_FALSE(IsPveHealingTargetsReportCurrent(changed, frame, 1000));
+    changed = original;
+    changed.HealingTargets->back().Source.LearnedSpell = 48062;
+    changed.HealingTargets->push_back(original.HealingTargets->front());
+    EXPECT_FALSE(IsPveHealingTargetsReportCurrent(changed, frame, 1000));  // Same root cannot double count ranks.
+    changed = original;
+    changed.HealingTargets->resize(PveHealingTargetFact::MaximumFacts + 1, changed.HealingTargets->front());
+    EXPECT_FALSE(IsPveHealingTargetsReportCurrent(changed, frame, 1000));
+    changed = original;
+    changed.HealingTargets->front().SampledAt = 1001;
+    EXPECT_FALSE(IsPveHealingTargetsReportCurrent(changed, frame, 1001));
+    changed = original;
+    changed.HealingTargets->front().SampledAt = 999;
+    EXPECT_FALSE(IsPveHealingTargetsReportCurrent(changed, frame, 1000));
+    changed = original;
+    changed.HealingTargets->front().RecipientHealth = 10001;
+    EXPECT_FALSE(IsPveHealingTargetsReportCurrent(changed, frame, 1000));
+}
+
+TEST(PveRunControllerTest, HealingTargetReportsPublishOnlyAsCurrentFactsWithoutGrantingReadiness)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto published = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(published);
+    auto report = HealingTargetReadiness(*published);
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    auto read = store.ReadReadiness(frame.Control, 1000);
+    ASSERT_TRUE(read && read->HealingTargets);
+    EXPECT_EQ(read->State, Readiness::Unknown);
+    EXPECT_EQ(read->HealingTargets->size(), 1u);
+    auto wrong = report;
+    wrong.HealingTargets->front().Source.Recipient = published->Members.back().Actor.Ticket.Actor;
+    EXPECT_FALSE(store.PublishReadiness(wrong, 1000));
+    wrong = report;
+    wrong.HealingTargets->front().Group = 0;
+    EXPECT_FALSE(store.PublishReadiness(wrong, 1000));
+    report.HealingTargets.reset();  // Optional data remains unavailable for unsupported/no-heal parties.
+    EXPECT_TRUE(store.PublishReadiness(report, 1000));
+}

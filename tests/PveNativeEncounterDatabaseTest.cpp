@@ -71,6 +71,7 @@
 #include "PveEntranceMusterAction.h"
 #include "PveGroundMovement.h"
 #include "PveGroundPath.h"
+#include "PveHealingTarget.h"
 #include "PveManaWorkload.h"
 #include "PveMusterClearance.h"
 #include "PveNativeAdmission.h"
@@ -1161,7 +1162,8 @@ protected:
         }
     }
 
-    void CheckNativeRaidRunMapRoster(std::size_t count, std::uint8_t difficulty, bool defense = false)
+    void CheckNativeRaidRunMapRoster(std::size_t count, std::uint8_t difficulty, bool defense = false,
+                                     bool healing = false)
     {
         EnableSupport();
         auto mode = static_cast<Difficulty>(difficulty);
@@ -1184,6 +1186,19 @@ protected:
             player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
             player->SetMaxHealth(10000);
             player->SetFullHealth();
+            if (healing && index < 2)
+                player->SetHealth(index == 0 ? 8000 : 9000);
+            if (healing && index >= 2 && index < 2 + healers)
+            {
+                auto const* info = sSpellMgr->GetSpellInfo(2060);
+                ASSERT_TRUE(info && info->GetNextRankSpell());
+                while (info->GetNextRankSpell())
+                    info = info->GetNextRankSpell();
+                player->addSpell(2060, SPEC_MASK_ALL, true);
+                player->addSpell(info->Id, SPEC_MASK_ALL, true);
+                ASSERT_TRUE(player->HasActiveSpell(info->Id));
+                player->ApplySpellPowerBonus(1111, true);
+            }
             player->setPowerType(index < 2 ? POWER_RAGE : POWER_MANA);
             player->SetMaxPower(POWER_MANA, index < 2 ? 0 : 10000);
             player->SetPower(POWER_MANA, index < 2 ? 0 : 10000);
@@ -1268,6 +1283,34 @@ protected:
         auto observed = ObservePveRunMapReadiness(*_map, frame, MonotonicNow());
         ASSERT_TRUE(observed);
         EXPECT_EQ(observed->Members.size(), count);
+        if (healing)
+        {
+            ASSERT_TRUE(observed->HealingTargets);
+            EXPECT_EQ(observed->HealingTargets->size(), healers * 2u);
+            EXPECT_TRUE(IsPveHealingTargetsReportCurrent(*observed, frame, MonotonicNow()));
+            for (auto const& fact : *observed->HealingTargets)
+            {
+                EXPECT_EQ(fact.CanonicalRoot, 2060u);
+                auto caster = std::find_if(_supportPlayers.begin(), _supportPlayers.end(), [&](auto* p)
+                                           { return p->GetGUID().GetRawValue() == fact.Source.Caster.Guid; });
+                auto target = std::find_if(_supportPlayers.begin(), _supportPlayers.end(), [&](auto* p)
+                                           { return p->GetGUID().GetRawValue() == fact.Source.Recipient.Guid; });
+                ASSERT_NE(caster, _supportPlayers.end());
+                ASSERT_NE(target, _supportPlayers.end());
+                EXPECT_EQ(fact.RecipientHealth, (*target)->GetHealth());
+                EXPECT_EQ(fact.CasterHealth, (*caster)->GetHealth());
+                auto const* info = sSpellMgr->GetSpellInfo(fact.Source.LearnedSpell);
+                ASSERT_TRUE(info);
+                auto reference = ObserveSupportDirectHealStage(**caster, **target, *info, fact.Source.Effect);
+                ASSERT_TRUE(reference);
+                EXPECT_EQ(fact.Done.Minimum, reference->Minimum);
+                EXPECT_EQ(fact.Done.Maximum, reference->Maximum);
+            }
+            RecordProperty("native_healing_target_raid_members", static_cast<unsigned>(count));
+            RecordProperty("native_healing_target_raid_pair_facts", static_cast<unsigned>(healers * 2u));
+            RecordProperty("native_healing_target_raid_capacity_granted", 0);
+        }
+
         EXPECT_NE(observed->State, Readiness::Ready);  // Supplied health/roles do not make real gear/capacity Ready.
         ASSERT_TRUE(store.PublishReadiness(*observed, MonotonicNow()));
         EXPECT_TRUE(store.ReadReadiness(owner, MonotonicNow()));
@@ -8829,4 +8872,21 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeSimpleDirectHealStageBoundsActualNo
     RecordProperty("native_simple_heal_physical_triggered_timing_power_bypass", 1);
     RecordProperty("native_simple_heal_physical_world_ticks_between_casts", 0);
     RecordProperty("native_simple_heal_physical_production_capacity_granted", 0);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHealingTargetRunMapTenNormal)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckNativeRaidRunMapRoster(10, RAID_DIFFICULTY_10MAN_NORMAL, false, true));
+}
+TEST_F(PveNativeEncounterDatabaseTest, NativeHealingTargetRunMapTwentyFiveNormal)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckNativeRaidRunMapRoster(25, RAID_DIFFICULTY_25MAN_NORMAL, false, true));
+}
+TEST_F(PveNativeEncounterDatabaseTest, NativeHealingTargetRunMapTenHeroic)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckNativeRaidRunMapRoster(10, RAID_DIFFICULTY_10MAN_HEROIC, false, true));
+}
+TEST_F(PveNativeEncounterDatabaseTest, NativeHealingTargetRunMapTwentyFiveHeroic)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckNativeRaidRunMapRoster(25, RAID_DIFFICULTY_25MAN_HEROIC, false, true));
 }
