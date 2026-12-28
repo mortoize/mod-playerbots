@@ -1357,6 +1357,10 @@ protected:
         fallen->SendCorpseReclaimDelay(2000);
         ASSERT_TRUE(fallen->HasCorpseReclaimDelay());
         EXPECT_FALSE(AllowPveRunWaitingAction(*ai, accept));
+        WorldPacket currentOffer(SMSG_RESURRECT_REQUEST);
+        currentOffer << caster->GetGUID();
+        EXPECT_FALSE(accept.Execute(
+            Event("resurrect request", currentOffer)));  // Retain the real sender while native timer blocks.
         EXPECT_FALSE(accept.Execute(Event()));
         EXPECT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
         auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
@@ -1366,6 +1370,20 @@ protected:
             GameTime::UpdateGameTimers();
         }
         ASSERT_FALSE(fallen->HasCorpseReclaimDelay());
+        // Direct/retried actions must recheck the same fresh source as the engine gate.
+        // A cached native sender GUID and a valid packet cannot borrow a dirty roster or phase.
+        rosters.MarkDirty(groupGuid);
+        EXPECT_FALSE(accept.Execute(Event()));
+        ASSERT_FALSE(fallen->IsAlive());
+        ASSERT_FALSE(fallen->IsBeingTeleported());
+        ASSERT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        caster->SetPhaseMask(2, false);
+        EXPECT_FALSE(accept.Execute(Event("resurrect request", currentOffer)));
+        ASSERT_FALSE(fallen->IsAlive());
+        ASSERT_FALSE(fallen->IsBeingTeleported());
+        ASSERT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
+        caster->SetPhaseMask(1, false);
         ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
         if (_map->IsHeroic())
         {

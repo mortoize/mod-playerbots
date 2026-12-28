@@ -3,6 +3,32 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native resurrection response execution admission
+
+Native AcceptResurrectAction now repeats the existing SupportExecutionPolicy::AllowAction
+immediately before original CMSG_RESURRECT_RESPONSE dispatch, including execution-scope validation
+and the current automatic run/corpse admission gate. A packet or cached caster GUID cannot bypass
+the fresh immutable world roster/current sender phase checks. Denial retires only that action's
+cached GUID; the original landed native offer remains untouched. Authorized manual/emergency/
+cleanup scope semantics and ordinary nonowned behavior continue through the existing policy.
+
+The original normal human-party and heroic headless-party native cases first reproduce the
+cached-GUID bypass with a real landed2006offer and original corpse-reclaim wait. A dirty roster
+incorrectly dispatches acceptance on the old direct action path; the native result can be a
+pending teleport, so dispatch is not itself proof of observed resurrection. With the fix, direct cached and
+packet retries deny dirty roster/wrong sender phase while retaining the request; fresh world
+publication restores acceptance. The heroic case still accepts after the original sender dies.
+No native request, timer, resurrection resources, spell cast or handler is replaced.
+
+Foundation591, native22 and5selected units plus cleanup ASan/UBSan/LSan22 pass against one complete
+1812-file CPP/header/SQL checkpoint. Original core archives are uninstrumented; private services
+stop normally. The two-case RED is retained. The preceding food/refreshment full-world proofs
+remain historical proofs for that checkpoint; no new full-world or historical-offer/cross-map/
+restart provenance claim is made by this dispatch fix. Indefinite stale-offer reconciliation
+remains unfinished, alongside production proposals, complete class capacity/support/utilities,
+16dungeon/9raid mechanics/routes and performance. All25profiles Declared, autonomy default off.
+One unfinished feature; no PR/base merge/release/liveSQL/deployment.
+
 ## Native food and combined refreshment recovery
 
 Owned quiet native five-member runs now prepare and distribute actual conjured food as well

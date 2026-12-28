@@ -9,6 +9,7 @@
 #include "Event.h"
 #include "NativeResurrectRequest.h"
 #include "Playerbots.h"
+#include "SupportExecutionPolicy.h"
 
 bool AcceptResurrectAction::Execute(Event event)
 {
@@ -38,6 +39,14 @@ bool AcceptResurrectAction::Execute(Event event)
     // request; hold until the delay ends. The pending trigger re-runs this action.
     if (bot->HasResurrectRequestTimer() && !bot->InArena() && bot->HasCorpseReclaimDelay())
         return false;
+
+    // Event/cached sender identity is not current execution permission. Recheck the
+    // same scope and native run/corpse admission as the engine at final dispatch.
+    if (!PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *this))
+    {
+        _casterGuid = ObjectGuid::Empty;
+        return false;
+    }
 
     WorldPacket packet(CMSG_RESURRECT_RESPONSE, 8 + 1);
     packet << _casterGuid;

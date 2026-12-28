@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T01:13:28.642103+00:00",
+  "at": "2026-12-28T01:22:17.642587+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_owned_food_refreshment_and_item_recovery",
+  "latest_verified_checkpoint": "native_resurrection_dispatch_current_execution",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -10637,7 +10637,7 @@
       },
       "matched_files": 1812,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native_regressions": {
       "receipt": "source-native-encounter-debug-20261228T005953519543/validation/receipt.json",
@@ -10653,7 +10653,7 @@
       },
       "matched_files": 1812,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "world_water_trade_rest_and_cohort": {
       "receipt": "native-full-world-integration-20261228T005938824230/receipt.json",
@@ -10669,7 +10669,7 @@
       },
       "matched_files": 1812,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_native_sanitizers": {
       "receipt": "source-native-food-refreshment-regressions-sanitized-20261228T010039664384/validation/receipt.json",
@@ -10685,7 +10685,7 @@
       },
       "matched_files": 1812,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Ai/Base/Strategy/UseFoodStrategy.cpp",
         "src/Ai/Base/Actions/FoodActions.cpp",
@@ -10724,7 +10724,7 @@
       },
       "matched_files": 1812,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Ai/Base/Strategy/UseFoodStrategy.cpp",
         "src/Ai/Base/Actions/FoodActions.cpp",
@@ -10773,7 +10773,6 @@
       "core_archives_instrumented": false,
       "sanitizers": "address"
     },
-    "current_exact_source_proofs": 5,
     "behavior": "Owned quiet native five-member runs now prepare and distribute actual conjured food as well\nas water. The original587/5504 rank chains and42955 refreshment chain are scanned with16ranks\nper root; actual current-spec native knowledge, item usability, required-level quality, spell\nlevel and rank select the output. Numeric spell-ID ordering and localized names are not used.\nFresh source-checked owned health/mana recovery26.1/26.2 precedes provisioning and movement.\nThe original general nonowned recovery priorities stay unchanged.\nAn80mage can retain Strudel while preparing usable Glacier Water/Croissant for its68recipient.\nThe two-item own stock floor is separate from encounter capacity. Recipient-compatible stock\nis counted using that recipient's native usability; trading disabled skips recipient preparation.\n\nThe positive caster-only sitting recovery graph follows at most8native spell nodes. Original\nMana Pie61828 and Strudel58648 trigger separate native health/mana auras; unknown, cyclic,\noversized, nonself, nonpositive or unsupported/charm/vehicle graphs do not qualify. This is native\nspell/item observation, not an inserted aura or resource. Typed food preparation23.5 and\nfood delivery23 follow water25/24 and precede the verified quiet route22.\n\nThe existing world operation retains exact source, owner, lease, item GUID/count and supply-kind\nwitnesses, rechecks original native trade handlers/offer versions and uses original SplitItem.\nA combined item requires another usable reserve for both pools; otherwise one real native\ncombined unit is retained. All current human/master/admin/trading/source/native inventory\nguards remain. No direct inventory transfer/count reset, cast shortcut or pull grant is added.\n\nOwned automatic quiet Eat/Drink select an actual carried usable matching recovery item by\nnative required-level quality and combined-effect mask, then use the original item pipeline.\nThe native Spell callbacks pass the actual cast item to SupportExecutionPolicy. Only the exact\ncurrently owned carried on-use item/root can qualify for the narrow recovery gate; the existing\nscope, reservation, resource and emergency checks still follow. A raw compound root without\nthat item, another owner, another target or another item spell remains denied.\n\nThe original80-only movement/aggro regression scene is preserved. An independent native owned\n80/68utility scene uses explicit native knowledge/inventory and controlled70%HP/mana\ninputs. It proves actual Strudel2->1 plus original45548/57073 auras through typed DrinkAction,\nand native selection/negative permission/reserve cases. Those supplied items and resource\ninputs are not evidence of autonomous creation or calibrated class capacity.\nThe retained utility run000200653629 preserved another expected native fence: learning new\nspells revoked the earlier PveAuthority. The independent scene now explicitly proves old-source\ndenial and obtains a fresh native Request/Begin/Capture/Publish observation and frame before\ncontinuing. The native item/root/source guard remains unchanged.\nThe retained utility run000844236410 passed actual compound-item consumption and both native\nauras, but its sparse fixture's native bot trading flag was0, correctly denying recipient\npreparation. The scene now explicitly proves flag0 denial and flag1 usable lower-rank demand,\nwhile preserving the original flag value on cleanup.\nThe retained first native utility run235331504411 failed the original entry aggro assertion\nafter a68actor was introduced into its previously80-only scene; isolation preserves both checks.\nThe retained first food world235317897874 completed creation/delivery and all5movement, but the\npost-damage priest's rest was starved by priority22movement/buff cycles at the old4.2rest priority.\nThe exact30-second assertion is retained; only the already source-checked owned recovery priority\nchanges to26.2.\nThe retained world000830237634 handled8single-tank controlled damage episodes while maintaining\nthe priest at4104/5031mana (81.6%): proactive recovery prevented the old below65%test prerequisite.\nThe stronger recovery scene now damages all4nonhealers nonlethally by70%native maximum health\nper wave. It still requires all patients restored within45seconds, observed actual priest mana below65%,\nand a new priest rest completion within30seconds of that first observed deficit. The8wave/60-second movement bounds and native\nAI healing/item decisions are unchanged. No heal, mana change, spell or delay reset is supplied.\nThe separate full native68RDF world observes all3mage water and food creations, original created\nGUID delivery through native completion to1water/2food recipients, all5movement within the\nunchanged60seconds, and post-controlled-damage priest rest completion within30seconds.\nNo fixture food/water/preparation cast/handshake/transfer/heal/mana change is supplied there.\nComposition/content decisions, level68/59talents/starter inventory and four-patient environmental damage\nremain explicit controlled inputs. Pure food/water run automatically in that world; level80\ncombined refreshment selection/use is covered by the separate native controlled scene.\n\nThe retained world004945691158 healed all patients over8waves but tested mana only after each\nwave's patients had finished: the priest had already recovered to4101/5031mana. The observer\nnow samples actual native mana throughout healing and bookmarks the first below65%deficit.\nIt accepts only a later native rest completion within30seconds of that observed deficit,\nwhile retaining the45-second all-patient bound and8-wave input cap. No fixture mana, healing,\ncast, wait or native timing is supplied. The receipt also records minimum observed mana and\nelapsed deficit-to-rest time. This removes a late sampling race without lowering the threshold\nor extending the recovery deadline.\n\nThe retained42-unit address-sanitized world002232150394 exposed an incomplete started rest:\ntwo mages had no remaining native food aura and stopped eating above the general readiness\nminimum, leaving a few hundred health missing. The read-only saved-state diagnosis is\nnative-food-recovery-endstate-diagnosis-20261228T003515106751/receipt.json. The45-second\nall-patient assertion remains. A bounded value-only observation now records the actual native\nfood aura spell/item/apply-time and resource goals of an already started automatic owned rest.\nOnly original AURA_REMOVE_BY_EXPIRE for that exact observed aura and current source can request\nanother real item. The original45-second episode budget survives renewal; every attempt must\nobserve its own native effects. A replacement AI wait, stale frame/control/session, removed\nrather than expired aura, or nonautomatic intent cannot inherit this renewal. No native aura\nlifetime/resource or independent scheduling delay is changed in production.\nThe controlled compound-item scene shortens the two actual native aura lifetimes to1ms and\nruns the original2ms aura update. It verifies both renewals, then replaces the AI wait and\nproves the old rest cannot clear or inherit it. That explicit lifetime input is confined to\nthe test and is not evidence of full-world autonomous timing.\n\nFoundation591, native30, selected18-unit ASan/UBSan40, full-world1 and selected42-unit world\nASan/LSan3 pass against one complete1812-file CPP/header/SQL checkpoint. Original core archives\nare uninstrumented; private services are stopped. Native provisioning/consumption is proved;\ncomplete routes, combat capacity, durable restart delivery, mixed groups,10/25utility frames,\nvendor/reagent/repair acquisition and complete dungeon/raid mechanics remain unfinished.\nAll25 profiles Declared, default autonomy off. No new module/addon dependency, PR/base merge/\nrelease/liveSQL/deployment.\n",
     "retained_red_evidence": [
       "native-full-world-integration-20261228T004945691158",
@@ -10788,6 +10787,81 @@
       "source-native-encounter-debug-20261227T232345759938",
       "source-native-water-stock-regressions-sanitized-20261227T232406659921",
       "native-full-world-integration-20261227T232332725478"
-    ]
+    ],
+    "verified_checkpoint_exact_source_proofs": 5
+  },
+  "native_resurrection_dispatch_current_execution": {
+    "status": "verified_native_dispatch_admission_whole_feature_incomplete",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T011714922624/validation/receipt.json",
+      "receipt_sha256": "9c43483bc2d318362e853e5170d24a94460aa11aa46a964424bfe548f0e58d33",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T011714922624/source-manifest.json",
+      "binary_sha256": "a56cc43d033ce0e31a877c2451ed69d2cdab483e33623a2d78cb98027c563ecd",
+      "tests": {
+        "tests": 591,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "28.484s"
+      },
+      "matched_files": 1812,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native_recovery": {
+      "receipt": "source-native-encounter-debug-20261228T011919082164/validation/receipt.json",
+      "receipt_sha256": "042da716234aad4600548677d533606614def1fe8e7c46ca8eb6358eb08f4707",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T011919082164/source-manifest.json",
+      "binary_sha256": "a56cc43d033ce0e31a877c2451ed69d2cdab483e33623a2d78cb98027c563ecd",
+      "tests": {
+        "tests": 22,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.517s"
+      },
+      "matched_files": 1812,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_native_sanitizers": {
+      "receipt": "source-native-resurrect-roster-sanitized-20261228T012005396476/validation/receipt.json",
+      "receipt_sha256": "29ce987e41213d2bb9731fee8a3a4e0af647163feae4fc4b16aec966eff18bfa",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-resurrect-roster-sanitized-20261228T012005396476/source-manifest.json",
+      "binary_sha256": "b8f585e1ee4194d711874f6a13558a9d7c3aab978f3e0d58aaaabbb20e9f3b16",
+      "tests": {
+        "tests": 22,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.738s"
+      },
+      "matched_files": 1812,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/NativeResurrectRequest.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Ai/Base/Actions/AcceptResurrectAction.cpp",
+        "src/Mgr/Support/GroupRosterRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "current_exact_source_proofs": 3,
+    "behavior": "Native AcceptResurrectAction now repeats the existing SupportExecutionPolicy::AllowAction\nimmediately before original CMSG_RESURRECT_RESPONSE dispatch, including execution-scope validation\nand the current automatic run/corpse admission gate. A packet or cached caster GUID cannot bypass\nthe fresh immutable world roster/current sender phase checks. Denial retires only that action's\ncached GUID; the original landed native offer remains untouched. Authorized manual/emergency/\ncleanup scope semantics and ordinary nonowned behavior continue through the existing policy.\n\nThe original normal human-party and heroic headless-party native cases first reproduce the\ncached-GUID bypass with a real landed2006offer and original corpse-reclaim wait. A dirty roster\nincorrectly dispatches acceptance on the old direct action path; the native result can be a\npending teleport, so dispatch is not itself proof of observed resurrection. With the fix, direct cached and\npacket retries deny dirty roster/wrong sender phase while retaining the request; fresh world\npublication restores acceptance. The heroic case still accepts after the original sender dies.\nNo native request, timer, resurrection resources, spell cast or handler is replaced.\n\nFoundation591, native22 and5selected units plus cleanup ASan/UBSan/LSan22 pass against one complete\n1812-file CPP/header/SQL checkpoint. Original core archives are uninstrumented; private services\nstop normally. The two-case RED is retained. The preceding food/refreshment full-world proofs\nremain historical proofs for that checkpoint; no new full-world or historical-offer/cross-map/\nrestart provenance claim is made by this dispatch fix. Indefinite stale-offer reconciliation\nremains unfinished, alongside production proposals, complete class capacity/support/utilities,\n16dungeon/9raid mechanics/routes and performance. All25profiles Declared, autonomy default off.\nOne unfinished feature; no PR/base merge/release/liveSQL/deployment.\n",
+    "retained_red": {
+      "receipt": "source-native-encounter-debug-20261228T011624477583/validation/receipt.json",
+      "receipt_sha256": "b7c55ed8daaa2de2d70b19b6712ad3093fd79437ce1f948dd9cecc6074ae0e48",
+      "tests": {
+        "tests": 22,
+        "failures": 2,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.548s"
+      }
+    }
   }
 }
