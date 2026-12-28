@@ -12,6 +12,10 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Learned-rank spell facts now copy canonical native school/damage class, three client effect bonus multipliers, current native level penalty and an optional four-field DB spell/AP override. GetSpellBonusData receives the actual learned rank, preserving exact-rank precedence and native first-rank fallback; absent data remains distinct from an explicit zero field. Invalid identity/school/class/level or nonfinite metadata stays Unknown. Signed finite raw coefficients are preserved for later semantic validation. No RNG, CalcValue, ApplySpellMod, cast or resource mutation is used. Seven synthetic cases include72 native level comparisons; four original-DBC cases include four differing original low/high rank pairs and an original Retribution Aura fallback plus absent shield/Evocation overrides. The private fixture loads the complete unchanged core spell_bonus_data.sql and166 original rank rows for14 roots. The model sanitizer and RDF World retain their own source/binary checkpoints; only a later unexecuted native-test learning-precondition correction differs, while all product and executed test sources match. This is metadata, not final damage/heal, class/target modifier handling, rotation, sustained performance, full production capacity or automatic start/clear. All25 profiles remain Declared.
+
+### Preceding native level checkpoint
+
 Owned-map readiness no longer misuses the generic maximum-level policy default80 for every
 normal dungeon. A read-only adapter copies current native access levelMin/levelMax and ignore-level/GM
 behavior. The generic caller default stays80; the map owner explicitly delegates the level component

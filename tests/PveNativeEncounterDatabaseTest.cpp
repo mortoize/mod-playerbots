@@ -606,6 +606,15 @@ public:
             }
             catalogSpells.insert(areaSpells.begin(), areaSpells.end());
         }
+        if (std::getenv("PLAYERBOTS_NATIVE_SCALING_INPUT_TEST"))
+        {
+            auto ranks = WorldDatabase.Query("SELECT spell_id FROM spell_ranks WHERE first_spell_id=7294");
+            ASSERT_TRUE(ranks);
+            ASSERT_EQ(ranks->GetRowCount(), 7u);
+            do
+                catalogSpells.insert(ranks->Fetch()[0].Get<std::uint32_t>());
+            while (ranks->NextRow());
+        }
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
         {
@@ -628,6 +637,8 @@ public:
         ASSERT_TRUE(sGraveyard->GetGraveyard(1365));
         sSpellMgr->LoadSpellInfoCorrections();
         sSpellMgr->LoadSpellRanks();
+        if (std::getenv("PLAYERBOTS_NATIVE_SCALING_INPUT_TEST"))
+            sSpellMgr->LoadSpellBonuses();
         sSpellMgr->LoadSpellSpecificAndAuraState();
         sSpellMgr->LoadSpellInfoCustomAttributes();
         sSpellMgr->LoadSpellProcs();
@@ -8413,4 +8424,100 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkLevel80MeetsOnlyTheOriginal
 TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkLevel79HonorsOriginalInstanceIgnoreLevelConfiguration)
 {
     CheckUkCachedOpeningReadiness(DUNGEON_DIFFICULTY_HEROIC, 79, true, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeScalingInputsUseOriginalHighRankOverridesInsteadOfRootCoefficients)
+{
+    ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_SCALING_INPUT_TEST"));
+    struct Input
+    {
+        std::uint8_t Class;
+        std::uint32_t Root;
+        std::uint32_t Learned;
+        float RootCoefficient;
+        float LearnedCoefficient;
+    };
+    std::array<Input, 4> inputs{{{CLASS_MAGE, 116, 42842, 0.172f, 0.857f},
+                                 {CLASS_SHAMAN, 331, 49273, 0.231f, 1.611f},
+                                 {CLASS_PALADIN, 635, 48782, 0.481f, 1.66f},
+                                 {CLASS_WARLOCK, 686, 47809, 0.14f, 0.857f}}};
+    for (auto const& input : inputs)
+    {
+        SCOPED_TRACE(input.Learned);
+        auto const* info = sSpellMgr->GetSpellInfo(input.Learned);
+        ASSERT_TRUE(info);
+        ASSERT_EQ(info->GetFirstRankSpell()->Id, input.Root);
+        auto const* rootBonus = sSpellMgr->GetSpellBonusData(input.Root);
+        ASSERT_TRUE(rootBonus);
+        EXPECT_FLOAT_EQ(rootBonus->direct_damage, input.RootCoefficient);
+        auto* player = CreateTestPlayer(960920 + input.Class);
+        player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        player->SetByteValue(UNIT_FIELD_BYTES_0, 1, input.Class);
+        player->SetLevel(80);
+        player->setPowerType(POWER_MANA);
+        player->SetUInt32Value(UNIT_FIELD_BASE_MANA, 4000);
+        player->SetMaxPower(POWER_MANA, 10000);
+        player->SetPower(POWER_MANA, 7000);
+        player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+        ASSERT_TRUE(player->addSpell(input.Root, SPEC_MASK_ALL, true));
+        // Native addSpell can return false after learning and superseding an active lower rank.
+        player->addSpell(input.Learned, SPEC_MASK_ALL, true);
+        ASSERT_TRUE(player->HasSpell(input.Learned));
+        ASSERT_TRUE(player->HasActiveSpell(input.Learned));
+        PveReadinessTicket ticket{CapturePveActor(player, nullptr), {574, 1, {}, {}}, 1, 1, MonotonicNow()};
+        auto snapshot = CapturePveReadiness(*player, nullptr, ticket);
+        auto fact = std::find_if(snapshot.Spells.begin(), snapshot.Spells.end(),
+                                 [&](auto const& value) { return value.RequestedSpell == input.Root; });
+        ASSERT_NE(fact, snapshot.Spells.end());
+        ASSERT_EQ(fact->LearnedSpell, input.Learned);
+        ASSERT_TRUE(fact->Scaling);
+        EXPECT_EQ(fact->Scaling->Spell, input.Learned);
+        EXPECT_EQ(fact->Scaling->SchoolMask, info->SchoolMask);
+        EXPECT_EQ(fact->Scaling->DamageClass, info->DmgClass);
+        EXPECT_FLOAT_EQ(fact->Scaling->LevelPenalty, player->CalculateLevelPenalty(info));
+        for (std::size_t effect = 0; effect < MAX_SPELL_EFFECTS; ++effect)
+            EXPECT_FLOAT_EQ(fact->Scaling->EffectBonusMultipliers[effect], info->Effects[effect].BonusMultiplier);
+        ASSERT_TRUE(fact->Scaling->DatabaseOverride);
+        EXPECT_FLOAT_EQ(fact->Scaling->DatabaseOverride->DirectSpellPower, input.LearnedCoefficient);
+        EXPECT_NE(fact->Scaling->DatabaseOverride->DirectSpellPower, input.RootCoefficient);
+        EXPECT_FLOAT_EQ(fact->Scaling->DatabaseOverride->PeriodicSpellPower, 0.0f);
+        EXPECT_FLOAT_EQ(fact->Scaling->DatabaseOverride->DirectAttackPower, 0.0f);
+        EXPECT_FLOAT_EQ(fact->Scaling->DatabaseOverride->PeriodicAttackPower, 0.0f);
+        EXPECT_EQ(player->GetPower(POWER_MANA), 7000u);
+        EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
+    }
+    RecordProperty("native_scaling_original_rank_pairs", 4);
+    RecordProperty("native_scaling_production_capacity_granted", 0);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeScalingInputsKeepOriginalFirstRankFallbackAndMissingOverrideDistinct)
+{
+    ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_SCALING_INPUT_TEST"));
+    auto* player = CreateTestPlayer(960939);
+    player->SetLevel(80);
+    auto const* root = sSpellMgr->GetSpellInfo(7294);
+    auto const* learned = sSpellMgr->GetSpellInfo(54043);
+    ASSERT_TRUE(root);
+    ASSERT_TRUE(learned);
+    ASSERT_EQ(learned->GetFirstRankSpell(), root);
+    ASSERT_FALSE(WorldDatabase.Query("SELECT entry FROM spell_bonus_data WHERE entry=54043"));
+    auto input = ObserveSupportSpellScalingInput(*player, *learned);
+    ASSERT_TRUE(input);
+    ASSERT_TRUE(input->DatabaseOverride);
+    EXPECT_EQ(input->Spell, 54043u);
+    EXPECT_EQ(sSpellMgr->GetSpellBonusData(54043), sSpellMgr->GetSpellBonusData(7294));
+    EXPECT_FLOAT_EQ(input->DatabaseOverride->DirectSpellPower, 0.025f);
+    EXPECT_FLOAT_EQ(input->DatabaseOverride->PeriodicSpellPower, 0.0f);
+    for (auto id : {17u, 48066u, 12051u})
+    {
+        SCOPED_TRACE(id);
+        auto const* info = sSpellMgr->GetSpellInfo(id);
+        ASSERT_TRUE(info);
+        ASSERT_FALSE(sSpellMgr->GetSpellBonusData(id));
+        auto missing = ObserveSupportSpellScalingInput(*player, *info);
+        ASSERT_TRUE(missing);
+        EXPECT_FALSE(missing->DatabaseOverride);
+    }
+    RecordProperty("native_scaling_original_root_fallback", 1);
+    RecordProperty("native_scaling_original_absent_overrides", 3);
 }

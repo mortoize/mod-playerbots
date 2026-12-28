@@ -215,6 +215,7 @@ PveSpellFact CaptureSpell(Player const& player, AbilityFamily family, std::uint3
         fact.PowerWithoutDiscounts = ForecastSupportPowerWithoutDiscounts(player, *info);
         fact.Timing = ForecastSupportBudget(player, *info);
         fact.AuraPowerRate = ObserveSupportAuraPowerRate(player, *info);
+        fact.Scaling = ObserveSupportSpellScalingInput(player, *info);
         for (std::uint8_t index = 0; index < fact.Effects.size(); ++index)
             fact.Effects[index] = ObserveSupportEffectBaseRange(player, *info, index);
         auto form = ObserveSupportForm(player, *info);

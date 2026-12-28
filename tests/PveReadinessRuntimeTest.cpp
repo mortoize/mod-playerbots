@@ -2159,3 +2159,145 @@ TEST_F(PveReadinessRuntimeTest, IncomingDamageWorkloadMatchesNativeNpcArmorBasel
     RecordProperty("native_armor_baseline_dealt_damage", 0);
     RecordProperty("native_armor_baseline_production_capacity_granted", 0);
 }
+
+TEST_F(PveReadinessRuntimeTest, ScalingInputCopiesNativeMetadataWithoutSpendingOrModifyingResources)
+{
+    ReadinessPowerSpell spell;
+    auto* player = CreateTestPlayer();
+    SupplyReadinessMana(*player);
+    ReadinessCostModifiers modifiers{*player, -30, -20};
+    spell.Info->DmgClass = SPELL_DAMAGE_CLASS_MAGIC;
+    spell.Info->Effects[0].BonusMultiplier = 0.857f;
+    spell.Info->Effects[1].BonusMultiplier = 0.25f;
+    spell.Info->Effects[2].BonusMultiplier = -1.0f;
+    auto input = ObserveSupportSpellScalingInput(*player, *spell.Info);
+    ASSERT_TRUE(input);
+    EXPECT_EQ(input->Spell, ReadinessPowerSpell::Id);
+    EXPECT_EQ(input->CasterLevel, 80u);
+    EXPECT_EQ(input->SchoolMask, SPELL_SCHOOL_MASK_FIRE);
+    EXPECT_EQ(input->DamageClass, SPELL_DAMAGE_CLASS_MAGIC);
+    EXPECT_FLOAT_EQ(input->EffectBonusMultipliers[0], 0.857f);
+    EXPECT_FLOAT_EQ(input->EffectBonusMultipliers[1], 0.25f);
+    EXPECT_FLOAT_EQ(input->EffectBonusMultipliers[2], -1.0f);
+    EXPECT_FALSE(input->DatabaseOverride);
+    spell.Info->Effects[0].BonusMultiplier = 3.0f;
+    EXPECT_FLOAT_EQ(input->EffectBonusMultipliers[0], 0.857f);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 150u);
+    EXPECT_EQ(player->GetSpellModList(SPELLMOD_COST).size(), 2u);
+    EXPECT_EQ(modifiers.Modifiers[0]->value, -30);
+    EXPECT_EQ(modifiers.Modifiers[1]->value, -20);
+    EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
+}
+
+TEST_F(PveReadinessRuntimeTest, ScalingInputRejectsNoncanonicalAndZeroSpellIdentity)
+{
+    ReadinessPowerSpell spell;
+    auto* player = CreateTestPlayer();
+    SupplyReadinessMana(*player);
+    auto clone = std::unique_ptr<SpellInfo>(SpellInfoBuilder().WithId(ReadinessPowerSpell::Id).Build());
+    EXPECT_FALSE(ObserveSupportSpellScalingInput(*player, *clone));
+    spell.Info->Id = 0;
+    EXPECT_FALSE(ObserveSupportSpellScalingInput(*player, *spell.Info));
+    spell.Info->Id = ReadinessPowerSpell::Id;
+    EXPECT_TRUE(ObserveSupportSpellScalingInput(*player, *spell.Info));
+}
+
+TEST_F(PveReadinessRuntimeTest, ScalingInputRejectsUnknownSchoolBitsAndInvalidDamageClass)
+{
+    ReadinessPowerSpell spell;
+    auto* player = CreateTestPlayer();
+    SupplyReadinessMana(*player);
+    for (auto mask : {0u, 128u, 129u, std::numeric_limits<std::uint32_t>::max()})
+    {
+        spell.Info->SchoolMask = mask;
+        EXPECT_FALSE(ObserveSupportSpellScalingInput(*player, *spell.Info));
+    }
+    spell.Info->SchoolMask = SPELL_SCHOOL_MASK_ALL;
+    for (auto damageClass : {4u, std::numeric_limits<std::uint32_t>::max()})
+    {
+        spell.Info->DmgClass = damageClass;
+        EXPECT_FALSE(ObserveSupportSpellScalingInput(*player, *spell.Info));
+    }
+    spell.Info->DmgClass = SPELL_DAMAGE_CLASS_NONE;
+    auto input = ObserveSupportSpellScalingInput(*player, *spell.Info);
+    ASSERT_TRUE(input);
+    EXPECT_EQ(input->SchoolMask, SPELL_SCHOOL_MASK_ALL);
+}
+
+TEST_F(PveReadinessRuntimeTest, ScalingInputRejectsEveryNonfiniteClientEffectCoefficient)
+{
+    ReadinessPowerSpell spell;
+    auto* player = CreateTestPlayer();
+    SupplyReadinessMana(*player);
+    for (std::size_t effect = 0; effect < MAX_SPELL_EFFECTS; ++effect)
+        for (auto invalid : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+                             -std::numeric_limits<float>::infinity()})
+        {
+            spell.Info->Effects[effect].BonusMultiplier = invalid;
+            EXPECT_FALSE(ObserveSupportSpellScalingInput(*player, *spell.Info));
+            spell.Info->Effects[effect].BonusMultiplier = 0.0f;
+        }
+    EXPECT_TRUE(ObserveSupportSpellScalingInput(*player, *spell.Info));
+}
+
+TEST_F(PveReadinessRuntimeTest, ScalingInputUsesCurrentNativeDownrankPenaltyAndCopiesItsLevel)
+{
+    ReadinessPowerSpell spell;
+    auto* player = CreateTestPlayer();
+    SupplyReadinessMana(*player);
+    for (auto casterLevel : {1u, 19u, 20u, 65u, 80u, 255u})
+        for (auto spellLevel : {0u, 1u, 19u, 20u, 65u, 80u})
+            for (auto maximumLevel : {0u, 80u})
+            {
+                player->SetLevel(casterLevel);
+                spell.Info->SpellLevel = spellLevel;
+                spell.Info->MaxLevel = maximumLevel;
+                auto input = ObserveSupportSpellScalingInput(*player, *spell.Info);
+                ASSERT_TRUE(input);
+                EXPECT_EQ(input->CasterLevel, casterLevel);
+                EXPECT_FLOAT_EQ(input->LevelPenalty, player->CalculateLevelPenalty(spell.Info));
+                EXPECT_GE(input->LevelPenalty, 0.0f);
+                EXPECT_LE(input->LevelPenalty, 1.0f);
+            }
+    player->SetLevel(80);
+    spell.Info->SpellLevel = 10;
+    spell.Info->MaxLevel = 80;
+    auto input = ObserveSupportSpellScalingInput(*player, *spell.Info);
+    ASSERT_TRUE(input);
+    EXPECT_FLOAT_EQ(input->LevelPenalty, 0.125f);
+    player->SetLevel(20);
+    EXPECT_EQ(input->CasterLevel, 80u);
+    EXPECT_FLOAT_EQ(input->LevelPenalty, 0.125f);
+    RecordProperty("native_scaling_level_reference_combinations", 72);
+}
+
+TEST_F(PveReadinessRuntimeTest, ScalingInputRejectsAnUninitializedCasterLevel)
+{
+    ReadinessPowerSpell spell;
+    auto* player = CreateTestPlayer();
+    player->SetLevel(0);
+    EXPECT_FALSE(ObserveSupportSpellScalingInput(*player, *spell.Info));
+}
+
+TEST_F(PveReadinessRuntimeTest, ScalingInputIsCopiedIntoTheLearnedReadinessFactWithoutGrantingPerformance)
+{
+    ReadinessPowerSpell spell;
+    auto* player = CreateTestPlayer();
+    SupplyReadinessMana(*player);
+    auto ai = CreateAi(player);
+    spell.Info->Effects[0].BonusMultiplier = 0.857f;
+    ASSERT_TRUE(player->addSpell(ReadinessPowerSpell::Id, SPEC_MASK_ALL, true));
+    auto snapshot = CapturePveReadiness(*player, ai.get(), Ticket(player, ai.get()));
+    auto fact = std::find_if(snapshot.Spells.begin(), snapshot.Spells.end(),
+                             [](auto const& value) { return value.RequestedSpell == ReadinessPowerSpell::Id; });
+    ASSERT_NE(fact, snapshot.Spells.end());
+    ASSERT_TRUE(fact->Scaling);
+    EXPECT_EQ(fact->Scaling->Spell, fact->LearnedSpell);
+    EXPECT_FLOAT_EQ(fact->Scaling->EffectBonusMultipliers[0], 0.857f);
+    EXPECT_FALSE(fact->Scaling->DatabaseOverride);
+    spell.Info->Effects[0].BonusMultiplier = 2.0f;
+    EXPECT_FLOAT_EQ(fact->Scaling->EffectBonusMultipliers[0], 0.857f);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 150u);
+    EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
+    RecordProperty("native_scaling_production_capacity_granted", 0);
+}

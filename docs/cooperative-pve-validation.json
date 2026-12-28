@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T20:09:34.655833+00:00",
+  "at": "2026-12-28T20:40:25.966067+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_instance_level_requirements",
+  "latest_verified_checkpoint": "native_learned_rank_spell_scaling_inputs",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -15867,7 +15867,6 @@
   },
   "native_instance_level_requirements": {
     "status": "verified_native_instance_level_component_and_false_normal_rejection_fix",
-    "current_exact_source_proofs": 3,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T200539097772/validation/receipt.json",
       "receipt_sha256": "0dbfe37ebb6d2da33f862a4b58c9b5dac4eb07c01aa2f316d09913449a31bdee",
@@ -15880,7 +15879,7 @@
         "time": "27.162s"
       },
       "matched_files": 1836,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "synthetic_sanitizer": {
       "receipt": "source-runtime-native-level-requirements-sanitized-20261228T194849283976/validation/receipt.json",
@@ -15917,7 +15916,7 @@
         "time": "0.785s"
       },
       "matched_files": 1836,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_native_level_cases": 5,
       "original_guard_forge_cached_controls": 8,
       "live_sql": false,
@@ -15938,7 +15937,7 @@
         "time": "1.287s"
       },
       "matched_files": 1836,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_native_level_cases": 5,
       "original_guard_forge_cached_controls": 8,
       "live_sql": false,
@@ -16064,6 +16063,180 @@
     "behavior": "Owned-map readiness no longer misuses the generic maximum-level policy default80 for every\nnormal dungeon. A read-only adapter copies current native access levelMin/levelMax and ignore-level/GM\nbehavior. The generic caller default stays80; the map owner explicitly delegates the level component\nto native Admission. Absent row/zero bounds match native unrestricted levels; invalid uint8 values,\nuninitialized actors or active contradictory ranges remain Unknown. Player::Satisfy is never called\non the map thread: its unrelated leader/progression/message behavior is not borrowed.\nA true native13-case reproduction failed normal65,normal68 and ignore-level heroic79 before the fix;\nheroic79 rejection,heroic80 and8prior controls passed. All13 now pass with original private core access\nSQL and real LoadAccessRequirements, along with719foundation/10modelSAN/13nativeSAN and both World\nregressions. A uint8 level property initially rendered as a character; only its test diagnostic now\ncasts to unsigned. Current foundation/native/nativeSAN match1836sources; prior modelSAN and Worlds\nretain their own checkpoints, with1835current matches and only that nonexecuted native test body\ndiffering. Every product and executed model/World-test source matches; no unrelated World rerun. Only the level component is proved: original map access min65 differs from client UK-LFG entry202 min68 and randomLK-normal\ncategory261 min69; queue eligibility/progression/keys/itemlevel/lockout checks remain with native owners.\nNo config, GM flag, level, gear or spell is changed in production. No group leader is read or message\nsent by this adapter. Full performance remains Unknown in the level probes; all25profiles stay Declared,\nwith no complete production capacity, automatic start or dungeon/raid clear claim.\n",
     "full_feature_complete": false,
     "production_capacity_provider": false,
+    "native_automatic_start_acceptance": false,
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_learned_rank_spell_scaling_inputs": {
+    "status": "verified_read_only_native_rank_scaling_metadata",
+    "current_exact_source_proofs": 4,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T203126987868/validation/receipt.json",
+      "receipt_sha256": "1fea3409a6fa47b7822055b3c1aefa9a089fe93d814b0795fe89dc1c38ba0b9f",
+      "binary_sha256": "418c763229f7cb868596c53ddb2b60bdc76ffe9a7501462d6e9bfb2e4f78dcc8",
+      "tests": {
+        "tests": 726,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.66s"
+      },
+      "matched_files": 1838,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-spell-scaling-input-sanitized-20261228T202129760816/validation/receipt.json",
+      "receipt_sha256": "7cac44788b7235a6d0a8083401969bf7f4ade18c5f5f4d75ff7c1e7c4e6cf92e",
+      "binary_sha256": "fd97eaeb18593cd039d6a37af306469ea930bf2bffa34ba54c6cc30067cdc17f",
+      "tests": {
+        "tests": 7,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.117s"
+      },
+      "matched_files": 1837,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_and_executed_test_sources_match": true,
+      "only_mismatch_unused_native_test_learning_precondition": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "scope": "Own verified source/binary checkpoint; only later correction of the addSpell test precondition differs in an unexecuted native test body.",
+      "instrumented_files": [
+        "src/Mgr/Support/SupportSpellScalingInput.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "native_level_reference_combinations": 72
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T203320708464/validation/receipt.json",
+      "receipt_sha256": "83fc1017fb01ea28536de5aa669f3a3a5e341256576f4c48b4431288f34778d2",
+      "binary_sha256": "418c763229f7cb868596c53ddb2b60bdc76ffe9a7501462d6e9bfb2e4f78dcc8",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.396s"
+      },
+      "matched_files": 1838,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_learned_root_rank_pairs": 4
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-spell-scaling-input-sanitized-20261228T203321401972/validation/receipt.json",
+      "receipt_sha256": "7d09b73a9817cdc0b4fdda79f87d6f61a3b0aa6ee2a4d7c356a064277936d689",
+      "binary_sha256": "78d673f3846c7d33205b5e5543276d160cdd5126f1d3f3fe074229606c2fc8c2",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.569s"
+      },
+      "matched_files": 1838,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportSpellScalingInput.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "original_learned_root_rank_pairs": 4
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261228T203305948420/receipt.json",
+      "receipt_sha256": "b050f7145730950fec6bb76552f25bd30c766bcdd360c1228b6a10d0bedff30e",
+      "binary_sha256": "418c763229f7cb868596c53ddb2b60bdc76ffe9a7501462d6e9bfb2e4f78dcc8",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "308.836s"
+      },
+      "matched_files": 1838,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "controlled_original_keleseth_ai_clear": true,
+      "controlled_party_resurrection": true,
+      "keleseth_wall_milliseconds": 37741,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261228T202127073472/receipt.json",
+      "receipt_sha256": "8f2dc1213f20379c4c26bf18f185a078c00989856eaeb105da0726b0274fae36",
+      "binary_sha256": "3925fb999fe8dacf94c20999c6a96a49f247dca2242a670f9b0f8119aa4f33e6",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "426.325s"
+      },
+      "matched_files": 1837,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_and_executed_test_sources_match": true,
+      "only_mismatch_unused_native_test_learning_precondition": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "scope": "Own verified source/binary checkpoint; only later correction of the addSpell test precondition differs in an unexecuted native test body.",
+      "native_moved_spline_actors": 5,
+      "opening_actions_rejected": 5,
+      "new_pulls": 0,
+      "pull_ready": false,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "codestyle": {
+      "exit_code": 0,
+      "log": "native-spell-scaling-input-codestyle-20261228.log",
+      "log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "whole_module_src": true
+    },
+    "initial_runner_count_diagnostic": {
+      "receipt": "source-engine-foundation-20261228T201604962043/validation/receipt.json",
+      "receipt_sha256": "d4115e795283f16435a23505e768b965b0bcd692ff46723f1c70992c0603c79a",
+      "tests": {
+        "tests": 726,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.389s"
+      },
+      "exit_code": 1,
+      "reason": "CLI minimum728 incorrectly included two separately run database cases; actual foundation count726 all passed; repeated with correct count without source changes."
+    },
+    "initial_native_learning_precondition_diagnostics": [
+      {
+        "receipt": "source-native-encounter-debug-20261228T202153191891/validation/receipt.json",
+        "receipt_sha256": "f939adcb60352729691c496783b3ee170f0089783dd1ccbe10a64f99d72630ed",
+        "tests": {
+          "tests": 4,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.534s"
+        },
+        "reason": "Test asserted addSpell(high rank) return value; native Player.cpp3242 returns false after learning and superseding an active lower rank. Corrected only the fixture to assert actual learned and active rank; raw scaling product code unchanged."
+      },
+      {
+        "receipt": "source-native-spell-scaling-input-sanitized-20261228T202153885131/validation/receipt.json",
+        "receipt_sha256": "9371e84ef7a4efcbc47c155dbd4127ffa680a57a0467df6ac5ec9e5383140bb0",
+        "tests": {
+          "tests": 4,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.517s"
+        },
+        "reason": "Test asserted addSpell(high rank) return value; native Player.cpp3242 returns false after learning and superseding an active lower rank. Corrected only the fixture to assert actual learned and active rank; raw scaling product code unchanged."
+      }
+    ],
+    "behavior": "Learned-rank spell facts now copy canonical native school/damage class, three client effect bonus multipliers, current native level penalty and an optional four-field DB spell/AP override. GetSpellBonusData receives the actual learned rank, preserving exact-rank precedence and native first-rank fallback; absent data remains distinct from an explicit zero field. Invalid identity/school/class/level or nonfinite metadata stays Unknown. Signed finite raw coefficients are preserved for later semantic validation. No RNG, CalcValue, ApplySpellMod, cast or resource mutation is used. Seven synthetic cases include72 native level comparisons; four original-DBC cases include four differing original low/high rank pairs and an original Retribution Aura fallback plus absent shield/Evocation overrides. The private fixture loads the complete unchanged core spell_bonus_data.sql and166 original rank rows for14 roots. The model sanitizer and RDF World retain their own source/binary checkpoints; only a later unexecuted native-test learning-precondition correction differs, while all product and executed test sources match. This is metadata, not final damage/heal, class/target modifier handling, rotation, sustained performance, full production capacity or automatic start/clear. All25 profiles remain Declared.\n",
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
     "native_automatic_start_acceptance": false
   }
 }

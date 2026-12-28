@@ -4490,6 +4490,30 @@
       "kind": "Pinned native level rule/data reference; read-only owner-map component replaces false maximum-level default",
       "license": "GPL-2.0-or-later",
       "behavior": "No core patch, native Satisfy/group-leader call, production SQL/config/GM/level/gear modification, RDF level relaxation or full entry/performance proof."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/SpellMgr.cpp",
+        "src/server/game/Spells/SpellInfo.h",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "data/sql/base/db_world/spell_bonus_data.sql",
+        "data/sql/base/db_world/spell_ranks.sql"
+      ],
+      "symbols": [
+        "SpellMgr::GetSpellBonusData",
+        "SpellMgr::LoadSpellBonuses",
+        "Unit::CalculateLevelPenalty",
+        "SpellEffectInfo::BonusMultiplier"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportSpellScalingInput.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp"
+      ],
+      "kind": "Read-only actual learned-rank metadata using native exact-rank/fallback lookup and current level penalty",
+      "license": "GPL-2.0-or-later",
+      "behavior": "No core patch, copied live pointers, ApplySpellMod/RNG/resource mutation, final output estimate or complete capacity claim. Original SQL is loaded unchanged only into the private native fixture."
     }
   ],
   "external_modules_added": [],

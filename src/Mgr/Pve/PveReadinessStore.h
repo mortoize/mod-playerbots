@@ -21,6 +21,7 @@
 #include "PveReadiness.h"
 #include "SupportCapability.h"
 #include "SupportEffectBaseRange.h"
+#include "SupportSpellScalingInput.h"
 
 namespace PlayerbotPve
 {
@@ -110,6 +111,8 @@ struct PveSpellFact
     std::optional<SupportAuraPowerRate> AuraPowerRate;
     // Current native base ranges only; not final output, rotation, capacity or pull authority.
     std::array<std::optional<SupportEffectBaseRange>, 3> Effects{};
+    // Rank-correct raw coefficient metadata; no class/target modifier or final output claim.
+    std::optional<SupportSpellScalingInput> Scaling;
 };
 
 struct PveReadinessSnapshot
