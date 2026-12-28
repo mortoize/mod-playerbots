@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T19:31:45.358647+00:00",
+  "at": "2026-12-28T20:09:34.655833+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_current_map_opening_base_pressure",
+  "latest_verified_checkpoint": "native_instance_level_requirements",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -15721,7 +15721,6 @@
   },
   "native_current_map_opening_base_pressure": {
     "status": "verified_first_native_current_map_opening_base_pressure_component",
-    "current_exact_source_proofs": 6,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T191152064520/validation/receipt.json",
       "receipt_sha256": "475d04a3eec318b0b8a21c476f61e71b61f59b696a26272266bdeb08542881bf",
@@ -15734,7 +15733,7 @@
         "time": "27.629s"
       },
       "matched_files": 1834,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "synthetic_sanitizer": {
       "receipt": "source-opening-base-pressure-sanitized-20261228T191620351069/validation/receipt.json",
@@ -15748,7 +15747,7 @@
         "time": "0.003s"
       },
       "matched_files": 1834,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveOpeningPackGoals.cpp",
         "tests/PveOpeningPackGoalsTest.cpp"
@@ -15768,7 +15767,7 @@
         "time": "0.643s"
       },
       "matched_files": 1834,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_native_guard_sources": 2,
       "normal_heroic_policy_low_health_boundary_verified": true,
       "live_sql": false,
@@ -15788,7 +15787,7 @@
         "time": "0.777s"
       },
       "matched_files": 1834,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_native_guard_sources": 2,
       "normal_heroic_policy_low_health_boundary_verified": true,
       "live_sql": false,
@@ -15821,7 +15820,7 @@
         "time": "323.13s"
       },
       "matched_files": 1834,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "owned_services_stopped": true,
       "live_sql": false,
       "socket_only": true,
@@ -15841,7 +15840,7 @@
         "time": "277.973s"
       },
       "matched_files": 1834,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "owned_services_stopped": true,
       "live_sql": false,
       "socket_only": true,
@@ -15863,6 +15862,208 @@
     "production_capacity_provider": false,
     "pre_group_capacity_provider": false,
     "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "verified_checkpoint_exact_source_proofs": 6
+  },
+  "native_instance_level_requirements": {
+    "status": "verified_native_instance_level_component_and_false_normal_rejection_fix",
+    "current_exact_source_proofs": 3,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T200539097772/validation/receipt.json",
+      "receipt_sha256": "0dbfe37ebb6d2da33f862a4b58c9b5dac4eb07c01aa2f316d09913449a31bdee",
+      "binary_sha256": "71b0c2fcf44e4a3d71bda3c4e6e49edf2aa7a6886b4a8a87ef8cca034382292a",
+      "tests": {
+        "tests": 719,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.162s"
+      },
+      "matched_files": 1836,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "synthetic_sanitizer": {
+      "receipt": "source-runtime-native-level-requirements-sanitized-20261228T194849283976/validation/receipt.json",
+      "receipt_sha256": "c6b80e49aa9621d588bfaa7f8478c26b70c917d12e02363cb08841bed41ef171",
+      "binary_sha256": "b8503119c7aa19c8c09920e859304f7188ee3ef22b0c257bf04eb73e571af204",
+      "tests": {
+        "tests": 10,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.002s"
+      },
+      "matched_files": 1835,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "only_mismatch_unused_native_test_diagnostic": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "all_product_and_executed_test_sources_match": true,
+      "scope": "Own verified binary/source checkpoint; only later uint8-to-number test metadata formatting differs in a nonexecuted native test body.",
+      "instrumented_files": [
+        "src/Mgr/Pve/PveNativeLevelRequirements.cpp",
+        "tests/PvePullReadinessTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T200742296470/validation/receipt.json",
+      "receipt_sha256": "8915dfc116fedbcba4ad04bc65005427d3462516e6c420cce9fb9c9901cf13a1",
+      "binary_sha256": "71b0c2fcf44e4a3d71bda3c4e6e49edf2aa7a6886b4a8a87ef8cca034382292a",
+      "tests": {
+        "tests": 13,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.785s"
+      },
+      "matched_files": 1836,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_native_level_cases": 5,
+      "original_guard_forge_cached_controls": 8,
+      "live_sql": false,
+      "socket_only": true,
+      "network": "none",
+      "level_rule_only": true,
+      "full_progression_or_rdf_eligibility_proved": false
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-level-requirements-sanitized-20261228T200743056004/validation/receipt.json",
+      "receipt_sha256": "bb51fdcfad78af1d5c2a0ecc504721058b7cad131ce5cb6f56e69fe664a6955a",
+      "binary_sha256": "6ab3b64ed5114bbe38e81c2a060d6d791955d9bb22f042a589d3ba69a673c1e3",
+      "tests": {
+        "tests": 13,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "1.287s"
+      },
+      "matched_files": 1836,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_native_level_cases": 5,
+      "original_guard_forge_cached_controls": 8,
+      "live_sql": false,
+      "socket_only": true,
+      "network": "none",
+      "level_rule_only": true,
+      "full_progression_or_rdf_eligibility_proved": false,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveNativeLevelRequirements.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "route": {
+      "receipt": "native-full-world-integration-20261228T195023378942/receipt.json",
+      "receipt_sha256": "918747998caf8ccbdef7da5f28396c7725ea98886dc596f4b8cbecfb294a3e5e",
+      "binary_sha256": "cff5aa9de0f741e8536f5a04b3fb4e5dce1a70505f17e380c13e457cbb96bdb2",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "294.189s"
+      },
+      "matched_files": 1835,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "only_mismatch_unused_native_test_diagnostic": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "all_product_and_executed_test_sources_match": true,
+      "scope": "Own verified binary/source checkpoint; only later uint8-to-number test metadata formatting differs in a nonexecuted native test body.",
+      "native_moved_spline_actors": 5,
+      "opening_actions_rejected": 5,
+      "new_pulls": 0,
+      "pull_ready": false,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "normal": {
+      "receipt": "native-full-world-integration-20261228T195801726295/receipt.json",
+      "receipt_sha256": "39fa89b345e6af1fb01fd3b494d0b54245632b6ca55dbb5d362aca302fad9919",
+      "binary_sha256": "cff5aa9de0f741e8536f5a04b3fb4e5dce1a70505f17e380c13e457cbb96bdb2",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "234.331s"
+      },
+      "matched_files": 1835,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "only_mismatch_unused_native_test_diagnostic": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "all_product_and_executed_test_sources_match": true,
+      "scope": "Own verified binary/source checkpoint; only later uint8-to-number test metadata formatting differs in a nonexecuted native test body.",
+      "controlled_original_keleseth_ai_clear": true,
+      "controlled_party_resurrection": true,
+      "keleseth_wall_milliseconds": 32289,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "codestyle": {
+      "exit_code": 0,
+      "log": "native-level-requirements-codestyle-20261228.log",
+      "log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "whole_module_src": true
+    },
+    "reproducer": {
+      "receipt": "source-native-encounter-debug-20261228T194209474770/validation/receipt.json",
+      "receipt_sha256": "4d665c4e8cb9cab21fecb5514fd239d00eac86b8aff1ebf473ce3b49b7e392a1",
+      "tests": {
+        "tests": 13,
+        "failures": 3,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.861s"
+      },
+      "product_bug": true,
+      "scope": "Original min65 normal and ignore-level79 cases falsely rejected by the map policy default80; heroic79/80 and8prior controls passed. Separate original source/binary checkpoint."
+    },
+    "numeric_native_test_metadata_corrected": true,
+    "dbc_level_reference": {
+      "relative_path": ".native-runtime/data-v20.0/dbc/LFGDungeons.dbc",
+      "sha256": "99937ac9c700668bda26f5b01c8d611f3563f4dc07881a5cddbba7381d4fa3ae",
+      "rows": [
+        {
+          "id": 202,
+          "minimum": 68,
+          "maximum": 80,
+          "map": 574,
+          "difficulty": 0,
+          "type": 1
+        },
+        {
+          "id": 242,
+          "minimum": 80,
+          "maximum": 83,
+          "map": 574,
+          "difficulty": 1,
+          "type": 5
+        },
+        {
+          "id": 261,
+          "minimum": 69,
+          "maximum": 80,
+          "map": 0,
+          "difficulty": 0,
+          "type": 6
+        },
+        {
+          "id": 262,
+          "minimum": 80,
+          "maximum": 83,
+          "map": 0,
+          "difficulty": 1,
+          "type": 6
+        }
+      ],
+      "native_structure": "DBCStructure.h LFGDungeonEntry field indices18/19/23/24/26",
+      "queue_eligibility_code_changed": false
+    },
+    "behavior": "Owned-map readiness no longer misuses the generic maximum-level policy default80 for every\nnormal dungeon. A read-only adapter copies current native access levelMin/levelMax and ignore-level/GM\nbehavior. The generic caller default stays80; the map owner explicitly delegates the level component\nto native Admission. Absent row/zero bounds match native unrestricted levels; invalid uint8 values,\nuninitialized actors or active contradictory ranges remain Unknown. Player::Satisfy is never called\non the map thread: its unrelated leader/progression/message behavior is not borrowed.\nA true native13-case reproduction failed normal65,normal68 and ignore-level heroic79 before the fix;\nheroic79 rejection,heroic80 and8prior controls passed. All13 now pass with original private core access\nSQL and real LoadAccessRequirements, along with719foundation/10modelSAN/13nativeSAN and both World\nregressions. A uint8 level property initially rendered as a character; only its test diagnostic now\ncasts to unsigned. Current foundation/native/nativeSAN match1836sources; prior modelSAN and Worlds\nretain their own checkpoints, with1835current matches and only that nonexecuted native test body\ndiffering. Every product and executed model/World-test source matches; no unrelated World rerun. Only the level component is proved: original map access min65 differs from client UK-LFG entry202 min68 and randomLK-normal\ncategory261 min69; queue eligibility/progression/keys/itemlevel/lockout checks remain with native owners.\nNo config, GM flag, level, gear or spell is changed in production. No group leader is read or message\nsent by this adapter. Full performance remains Unknown in the level probes; all25profiles stay Declared,\nwith no complete production capacity, automatic start or dungeon/raid clear claim.\n",
+    "full_feature_complete": false,
+    "production_capacity_provider": false,
     "native_automatic_start_acceptance": false
   }
 }

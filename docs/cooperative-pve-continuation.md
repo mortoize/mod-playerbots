@@ -12,6 +12,26 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Owned-map readiness no longer misuses the generic maximum-level policy default80 for every
+normal dungeon. A read-only adapter copies current native access levelMin/levelMax and ignore-level/GM
+behavior. The generic caller default stays80; the map owner explicitly delegates the level component
+to native Admission. Absent row/zero bounds match native unrestricted levels; invalid uint8 values,
+uninitialized actors or active contradictory ranges remain Unknown. Player::Satisfy is never called
+on the map thread: its unrelated leader/progression/message behavior is not borrowed.
+A true native13-case reproduction failed normal65,normal68 and ignore-level heroic79 before the fix;
+heroic79 rejection,heroic80 and8prior controls passed. All13 now pass with original private core access
+SQL and real LoadAccessRequirements, along with719foundation/10modelSAN/13nativeSAN and both World
+regressions. A uint8 level property initially rendered as a character; only its test diagnostic now
+casts to unsigned. Current foundation/native/nativeSAN match1836sources; prior modelSAN and Worlds
+retain their own checkpoints, with1835current matches and only that nonexecuted native test body
+differing. Every product and executed model/World-test source matches; no unrelated World rerun. Only the level component is proved: original map access min65 differs from client UK-LFG entry202 min68 and randomLK-normal
+category261 min69; queue eligibility/progression/keys/itemlevel/lockout checks remain with native owners.
+No config, GM flag, level, gear or spell is changed in production. No group leader is read or message
+sent by this adapter. Full performance remains Unknown in the level probes; all25profiles stay Declared,
+with no complete production capacity, automatic start or dungeon/raid clear claim.
+
+### Preceding native entry guard base-pressure checkpoint
+
 The owned UKv1 map-side tank policy now receives a first real content-derived base-pressure
 component from the two original entry guards23961/spawns126047,126048. The existing native exact
 spawn/home/map/phase/living observation copies level/health/maxhealth/school/main-offhand maximum

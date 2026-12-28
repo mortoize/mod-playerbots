@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include "PveNativeLevelRequirements.h"
 #include "PvePullReadiness.h"
 
 using namespace PlayerbotPve;
@@ -667,4 +668,96 @@ TEST(PvePullReadinessTest, ExplicitDamageWorkloadMissingOrMalformedInputCannotPa
     policy.DamageWorkload->Hits[0].Mitigation = PveDamageMitigation::Armor;
     snapshot.Combat.CastTimeMultiplier = std::numeric_limits<float>::quiet_NaN();
     EXPECT_FALSE(EstimatePveDamageWorkloadCost(snapshot, policy.DamageWorkload->Hits));
+}
+
+TEST(PvePullReadinessTest, NativeLevelNormalMinimumIsInclusiveAndDoesNotImplyLevelEighty)
+{
+    PveLevelBounds bounds{65, 0};
+    EXPECT_EQ(EvaluatePveLevelRequirements(64, bounds), Readiness::NotReady);
+    EXPECT_EQ(EvaluatePveLevelRequirements(65, bounds), Readiness::Ready);
+    EXPECT_EQ(EvaluatePveLevelRequirements(68, bounds), Readiness::Ready);
+    EXPECT_EQ(EvaluatePveLevelRequirements(80, bounds), Readiness::Ready);
+}
+
+TEST(PvePullReadinessTest, NativeLevelHeroicMinimumStillRejectsAnUnderlevelActor)
+{
+    PveLevelBounds bounds{80, 0};
+    EXPECT_EQ(EvaluatePveLevelRequirements(79, bounds), Readiness::NotReady);
+    EXPECT_EQ(EvaluatePveLevelRequirements(80, bounds), Readiness::Ready);
+}
+
+TEST(PvePullReadinessTest, NativeLevelMaximumIsInclusiveAndNotDiscardedByAMinimumOnlyCheck)
+{
+    PveLevelBounds bounds{65, 70};
+    EXPECT_EQ(EvaluatePveLevelRequirements(64, bounds), Readiness::NotReady);
+    EXPECT_EQ(EvaluatePveLevelRequirements(65, bounds), Readiness::Ready);
+    EXPECT_EQ(EvaluatePveLevelRequirements(70, bounds), Readiness::Ready);
+    EXPECT_EQ(EvaluatePveLevelRequirements(71, bounds), Readiness::NotReady);
+}
+
+TEST(PvePullReadinessTest, NativeLevelAbsentRequirementAndZeroBoundsMatchNativeUnrestrictedAccess)
+{
+    for (auto level : {1u, 65u, 80u, 255u})
+    {
+        EXPECT_EQ(EvaluatePveLevelRequirements(level, std::nullopt), Readiness::Ready);
+        EXPECT_EQ(EvaluatePveLevelRequirements(level, PveLevelBounds{0, 0}), Readiness::Ready);
+    }
+}
+
+TEST(PvePullReadinessTest, NativeLevelIgnoreBehaviorBypassesBothRepresentableBounds)
+{
+    EXPECT_EQ(EvaluatePveLevelRequirements(79, PveLevelBounds{80, 0}, true), Readiness::Ready);
+    EXPECT_EQ(EvaluatePveLevelRequirements(80, PveLevelBounds{65, 70}, true), Readiness::Ready);
+    EXPECT_EQ(EvaluatePveLevelRequirements(1, PveLevelBounds{80, 80}, true), Readiness::Ready);
+}
+
+TEST(PvePullReadinessTest, NativeLevelUninitializedOrUnrepresentableActorsStayUnknownEvenWhenIgnored)
+{
+    for (auto level : {0u, 256u, std::numeric_limits<std::uint32_t>::max()})
+    {
+        EXPECT_EQ(EvaluatePveLevelRequirements(level, std::nullopt), Readiness::Unknown);
+        EXPECT_EQ(EvaluatePveLevelRequirements(level, PveLevelBounds{0, 0}, true), Readiness::Unknown);
+    }
+}
+
+TEST(PvePullReadinessTest, NativeLevelImpossibleMetadataIsNotSilentlyTruncated)
+{
+    EXPECT_EQ(EvaluatePveLevelRequirements(80, PveLevelBounds{256, 0}), Readiness::Unknown);
+    EXPECT_EQ(EvaluatePveLevelRequirements(80, PveLevelBounds{0, 256}), Readiness::Unknown);
+    EXPECT_EQ(EvaluatePveLevelRequirements(80, PveLevelBounds{256, 0}, true), Readiness::Unknown);
+}
+
+TEST(PvePullReadinessTest, NativeLevelContradictoryBoundsRemainUnknownUnlessTheNativeRuleIsBypassed)
+{
+    EXPECT_EQ(EvaluatePveLevelRequirements(75, PveLevelBounds{80, 65}), Readiness::Unknown);
+    EXPECT_EQ(EvaluatePveLevelRequirements(75, PveLevelBounds{80, 65}, true), Readiness::Ready);
+}
+
+TEST(PvePullReadinessTest, NativeLevelZeroMinimumDoesNotRemoveAnExplicitMaximum)
+{
+    EXPECT_EQ(EvaluatePveLevelRequirements(1, PveLevelBounds{0, 70}), Readiness::Ready);
+    EXPECT_EQ(EvaluatePveLevelRequirements(70, PveLevelBounds{0, 70}), Readiness::Ready);
+    EXPECT_EQ(EvaluatePveLevelRequirements(71, PveLevelBounds{0, 70}), Readiness::NotReady);
+}
+
+TEST(PvePullReadinessTest, NativeLevelPolicyPreservesExplicitCallerMinimumAndIndependentHardChecks)
+{
+    auto policy = Policy();
+    auto snapshot = Snapshot(policy);
+    snapshot.Level = 65;
+    auto native = NativeReady();
+    native.Admission = EvaluatePveLevelRequirements(snapshot.Level, PveLevelBounds{65, 0});
+    auto report = EvaluatePveMember(snapshot, policy, native, 100);
+    EXPECT_EQ(report.State, Readiness::NotReady);
+    EXPECT_TRUE(Has(report, PveReadinessReason::NativeAdmission));
+    policy.MinimumLevel = 1;  // A native map owner explicitly takes responsibility for the level rule.
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, native, 100).State, Readiness::Ready);
+    native.PerformanceBudget = Readiness::Unknown;
+    report = EvaluatePveMember(snapshot, policy, native, 100);
+    EXPECT_EQ(report.State, Readiness::Unknown);
+    EXPECT_TRUE(Has(report, PveReadinessReason::PerformanceBudget));
+    native.Admission = Readiness::Unknown;
+    report = EvaluatePveMember(snapshot, policy, native, 100);
+    EXPECT_EQ(report.State, Readiness::Unknown);
+    EXPECT_TRUE(Has(report, PveReadinessReason::NativeAdmission));
 }

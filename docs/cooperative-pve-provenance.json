@@ -4467,6 +4467,29 @@
       "kind": "Own original guard observation/source binding and optional damage workload integrated as a first current-map base-pressure component",
       "license": "GPL-2.0-or-later",
       "behavior": "No new module/addon/core patch/liveSQL. Noncritical base swings only; no complete pressure/capacity, pre-group provider or automatic opening/clear claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Player/PlayerStorage.cpp",
+        "src/server/game/Globals/ObjectMgr.h",
+        "src/server/game/Globals/ObjectMgr.cpp",
+        "data/sql/base/db_world/dungeon_access_template.sql",
+        "data/sql/base/db_world/dungeon_access_requirements.sql"
+      ],
+      "symbols": [
+        "Player::Satisfy level component",
+        "ObjectMgr::GetAccessRequirement",
+        "ObjectMgr::LoadAccessRequirements"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNativeLevelRequirements.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp"
+      ],
+      "kind": "Pinned native level rule/data reference; read-only owner-map component replaces false maximum-level default",
+      "license": "GPL-2.0-or-later",
+      "behavior": "No core patch, native Satisfy/group-leader call, production SQL/config/GM/level/gear modification, RDF level relaxation or full entry/performance proof."
     }
   ],
   "external_modules_added": [],

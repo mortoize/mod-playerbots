@@ -20,6 +20,7 @@
 #include "PveActorClaims.h"
 #include "PveCombatStrategyConstraints.h"
 #include "PveContentCatalog.h"
+#include "PveNativeLevelRequirements.h"
 #include "PveOpeningPackGoals.h"
 #include "PveOrderedPackGoals.h"
 #include "PveReadinessRuntime.h"
@@ -132,6 +133,7 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
         policy.Difficulty = frame.Difficulty;
         policy.PhaseMask = commonPhase ? commonPhase : frame.Members[index].Actor.PhaseMask;
         policy.AssignedRole = frame.Members[index].Role;
+        policy.MinimumLevel = 1;  // Current native instance bounds are observed by Admission below.
         policy.ManaDamage =
             policy.AssignedRole == Role::Damage &&
             (snapshot.Class == CLASS_PALADIN || snapshot.Class == CLASS_HUNTER || snapshot.Class == CLASS_PRIEST ||
@@ -154,9 +156,10 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
         auto equipment = EvaluatePveRoleEquipmentConstraints(snapshot, policy.AssignedRole);
         if (equipment != Readiness::Ready)
             checks.GearConfiguration = equipment;  // Structural compatibility alone never makes full gear Ready.
-        // Arrival in the exact currently owned instance is observed. Other hard checks retain
-        // Unknown until their profile/gear/performance/schedule owner establishes them.
-        checks.Admission = Readiness::Ready;
+        // Exact current owned arrival was proven above. Observe the native level component without
+        // re-running progression checks or reading any other group actor. Other profile/gear/
+        // performance/schedule checks stay Unknown until their respective owner establishes them.
+        checks.Admission = ObservePveNativeLevelRequirements(*players[index], map);
         auto actualRole =
             SelectPveCombatRole(snapshot.AiRoleMask & STRATEGY_TYPE_TANK, snapshot.AiRoleMask & STRATEGY_TYPE_HEAL,
                                 snapshot.AiRoleMask & STRATEGY_TYPE_DPS);

@@ -3414,7 +3414,9 @@ protected:
         EXPECT_EQ(SelectPveOpeningPackGoal(*absent, MonotonicNow()).State, PveObjectiveState::Satisfied);
     }
 
-    void CheckUkCachedOpeningReadiness(std::uint8_t difficulty)
+    void CheckUkCachedOpeningReadiness(std::uint8_t difficulty, std::uint8_t actorLevel = 80,
+                                       std::optional<bool> expectedLevelAdmission = std::nullopt,
+                                       bool ignoreNativeLevels = false)
     {
         EnableSupport();
         struct Restore
@@ -3425,6 +3427,16 @@ protected:
         sPlayerbotAIConfig.AutonomousPveEnabled = true;
         NativeUkPopulation scene;
         ASSERT_NO_FATAL_FAILURE(scene.LoadData());
+        if (expectedLevelAdmission)
+        {
+            sObjectMgr->LoadAccessRequirements();
+            auto const* nativeLevel = sObjectMgr->GetAccessRequirement(574, static_cast<Difficulty>(difficulty));
+            ASSERT_TRUE(nativeLevel);
+            ASSERT_EQ(nativeLevel->levelMin, difficulty == DUNGEON_DIFFICULTY_NORMAL ? 65 : 80);
+            ASSERT_EQ(nativeLevel->levelMax, 0u);
+            ON_CALL(*GetWorldMock(), getBoolConfig(CONFIG_INSTANCE_IGNORE_LEVEL))
+                .WillByDefault(::testing::Return(ignoreNativeLevels));
+        }
         _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
         _map = std::make_unique<NativeSupportInstanceMap>(574, 982574 + difficulty, difficulty, _base.get());
         _map->CreateInstanceScript(false, {}, 0);
@@ -3448,7 +3460,7 @@ protected:
                                  : index == 1 ? CLASS_PRIEST
                                               : CLASS_MAGE);
             player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
-            player->SetLevel(80);
+            player->SetLevel(actorLevel);
             player->SetMaxHealth(10000);
             player->SetFullHealth();
             player->setPowerType(index == 0 ? POWER_RAGE : POWER_MANA);
@@ -3532,6 +3544,23 @@ protected:
         ASSERT_TRUE(report);
         ASSERT_EQ(report->Cohesion, Readiness::Ready);
         ASSERT_NE(report->State, Readiness::Ready);
+        if (expectedLevelAdmission)
+        {
+            auto admission =
+                std::find_if(report->Members.front().Report.Issues.begin(), report->Members.front().Report.Issues.end(),
+                             [](auto const& issue) { return issue.Reason == PveReadinessReason::NativeAdmission; });
+            if (*expectedLevelAdmission)
+                EXPECT_EQ(admission, report->Members.front().Report.Issues.end());
+            else
+            {
+                ASSERT_NE(admission, report->Members.front().Report.Issues.end());
+                EXPECT_EQ(admission->State, Readiness::NotReady);
+            }
+            RecordProperty("native_level_requirement_actor_level", static_cast<unsigned>(actorLevel));
+            RecordProperty("native_level_requirement_expected_admitted", *expectedLevelAdmission ? 1 : 0);
+            RecordProperty("native_level_requirement_ignore_level", ignoreNativeLevels ? 1 : 0);
+            RecordProperty("native_level_requirement_full_performance_granted", 0);
+        }
         ASSERT_TRUE(report->OpeningPackSource);
         ASSERT_TRUE(BuildPveOpeningPackBaselineDamage(*report->OpeningPackSource, MonotonicNow()));
         auto* tank = _supportPlayers.front();
@@ -8359,4 +8388,29 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkOpeningPackUsesOriginalGuar
 TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkOpeningPackUsesOriginalGuardsAndActualDeathRespawn)
 {
     CheckUkOpeningPack(DUNGEON_DIFFICULTY_HEROIC);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkLevel65UsesOriginalNativeAdmissionThreshold)
+{
+    CheckUkCachedOpeningReadiness(DUNGEON_DIFFICULTY_NORMAL, 65, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkLevel68IsNotRejectedByAMaxLevelReadinessDefault)
+{
+    CheckUkCachedOpeningReadiness(DUNGEON_DIFFICULTY_NORMAL, 68, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkLevel79RetainsOriginalNativeAdmissionRejection)
+{
+    CheckUkCachedOpeningReadiness(DUNGEON_DIFFICULTY_HEROIC, 79, false);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkLevel80MeetsOnlyTheOriginalNativeLevelRequirement)
+{
+    CheckUkCachedOpeningReadiness(DUNGEON_DIFFICULTY_HEROIC, 80, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkLevel79HonorsOriginalInstanceIgnoreLevelConfiguration)
+{
+    CheckUkCachedOpeningReadiness(DUNGEON_DIFFICULTY_HEROIC, 79, true, true);
 }
