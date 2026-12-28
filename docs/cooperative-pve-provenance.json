@@ -4558,6 +4558,28 @@
       "kind": "Checked read-only current reset-duration observation and explicit bounded timed base workload; native reset reference only in tests",
       "license": "GPL-2.0-or-later",
       "behavior": "No core patch, native timer reset/attack in product, future haste/extra-attack/ability guarantee, supplied production kill horizon or full capacity claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp",
+        "src/server/game/Spells/SpellMgr.cpp"
+      ],
+      "symbols": [
+        "Unit::SpellPctHealingModsDone",
+        "Unit::GetTotalAuraMultiplier",
+        "AuraEffect::IsAffectedOnSpell",
+        "SpellMgr::AddSameEffectStackRuleSpellGroups signed absolute-value input"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp"
+      ],
+      "kind": "Bounded current-recipient native percent-only observation; explicitly self-bound readiness inputs",
+      "license": "GPL-2.0-or-later",
+      "behavior": "No core patch, full mutable healing bonus preview, ApplySpellMod/RNG/charge/HP/power mutation, other-recipient/future-state substitution or complete heal/HPS/capacity claim."
     }
   ],
   "external_modules_added": [],

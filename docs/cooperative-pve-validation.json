@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T21:19:17.737150+00:00",
+  "at": "2026-12-28T21:49:50.265890+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_attack_reset_and_timed_opening_base_workload",
+  "latest_verified_checkpoint": "native_current_recipient_healing_percent",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -16391,7 +16391,6 @@
   },
   "native_attack_reset_and_timed_opening_base_workload": {
     "status": "verified_native_reset_and_explicit_timed_base_workload",
-    "current_exact_source_proofs": 6,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T210247823258/validation/receipt.json",
       "receipt_sha256": "90f8a4987146129d722fdc5bd00cb5f92060c7917b503b6ca319ba2170bd559d",
@@ -16404,7 +16403,7 @@
         "time": "26.646s"
       },
       "matched_files": 1842,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "model_sanitizer": {
       "receipt": "source-runtime-attack-interval-sanitized-20261228T210536878202/validation/receipt.json",
@@ -16418,7 +16417,7 @@
         "time": "0.107s"
       },
       "matched_files": 1842,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportAttackInterval.cpp",
         "src/Mgr/Pve/PveOpeningPackGoals.cpp",
@@ -16442,7 +16441,7 @@
         "time": "0.84s"
       },
       "matched_files": 1842,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_guard_difficulties_with_reset_reference_and_supplied_5000ms_horizon": 2
     },
     "native_sanitizer": {
@@ -16457,7 +16456,7 @@
         "time": "1.351s"
       },
       "matched_files": 1842,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportAttackInterval.cpp",
         "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
@@ -16481,7 +16480,7 @@
         "time": "266.711s"
       },
       "matched_files": 1842,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "controlled_original_keleseth_ai_clear": true,
       "controlled_party_resurrection": true,
       "keleseth_wall_milliseconds": 33928,
@@ -16501,7 +16500,7 @@
         "time": "296.67s"
       },
       "matched_files": 1842,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "native_moved_spline_actors": 5,
       "opening_actions_rejected": 5,
       "new_pulls": 0,
@@ -16517,6 +16516,157 @@
       "whole_module_src": true
     },
     "behavior": "Current player and original guard facts now independently copy the native attack reset interval. The read-only helper validates finite field/speed and both native conversions: base uint32 truncation after field/speed, then signed int32 reset truncation after base*speed. It does not reset/advance an actual timer. Missing/zero/invalid reset data remains Unknown for projection without discarding independently valid raw statistics. An explicit inclusive0..120000ms opening base workload counts one immediate swing plus horizon/reset per living active weapon, retaining exact source/age/phase/health/armor checks. Existing production horizon remains0; the caller must establish the actual kill/time budget. Eight contracts include48 supplied native reset references; original normal/heroic guard tests compare actual resetAttackTimer only in tests and restore the old timer, then check a supplied5000ms baseline. No actual attack, special/crit/extra-attacks/parry-haste/future buff stability/heal/avoidance or complete tank/heal/DPS capacity, pre-group provider, automatic start or clear is proved. All25 profiles remain Declared.\n",
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "verified_checkpoint_exact_source_proofs": 6
+  },
+  "native_current_recipient_healing_percent": {
+    "status": "verified_current_native_recipient_percent_and_self_facts",
+    "current_exact_source_proofs": 6,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T213219601229/validation/receipt.json",
+      "receipt_sha256": "123f80ed2d23181a9811b0f62585a729529e33ba2cd5add85586efc4b716dbcd",
+      "binary_sha256": "0640fddf1099373ac531676ad99640a20f552f9f367840550c79849497483b3c",
+      "tests": {
+        "tests": 752,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.604s"
+      },
+      "matched_files": 1844,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-healing-percent-sanitized-20261228T213557132305/validation/receipt.json",
+      "receipt_sha256": "afc0bb4c53da9e0ace46ce7f2876c405dcac3fb2525cdf30bf5b6b7d3df443b7",
+      "binary_sha256": "37126309e60491ca828bd359592b83cf9dfe026681b1dd1c593e3dadc0279fb4",
+      "tests": {
+        "tests": 8,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.083s"
+      },
+      "matched_files": 1844,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "native_health_condition_samples": 4
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T213621223686/validation/receipt.json",
+      "receipt_sha256": "85db7839da69e8065d986d3e4a074bb51650e6871e322432a9d1f36d12095e15",
+      "binary_sha256": "0640fddf1099373ac531676ad99640a20f552f9f367840550c79849497483b3c",
+      "tests": {
+        "tests": 5,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.526s"
+      },
+      "matched_files": 1844,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_healer_families_with_current_recipient_reference": 4
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-healing-percent-sanitized-20261228T213621929794/validation/receipt.json",
+      "receipt_sha256": "040b072b6fc69b7f19642c3a10536c365918a80fe9a694876f6c9b85e2c28893",
+      "binary_sha256": "e3745861387941af94d1567745cd6f64fbdc5144c76dfe0544a4f0483b0a0a02",
+      "tests": {
+        "tests": 5,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.472s"
+      },
+      "matched_files": 1844,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "original_healer_families_with_current_recipient_reference": 4
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261228T214352079942/receipt.json",
+      "receipt_sha256": "5efd451c660abdf75013d26ab2b80474e9ce9312db4e7cf9a9c96e74019ac129",
+      "binary_sha256": "0640fddf1099373ac531676ad99640a20f552f9f367840550c79849497483b3c",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "230.891s"
+      },
+      "matched_files": 1844,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "controlled_original_keleseth_ai_clear": true,
+      "controlled_party_resurrection": true,
+      "keleseth_wall_milliseconds": 31707,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261228T213554966464/receipt.json",
+      "receipt_sha256": "adddae7d420051614aa41490700756780e408edb5255f573ca3fa1fddea33ccf",
+      "binary_sha256": "0640fddf1099373ac531676ad99640a20f552f9f367840550c79849497483b3c",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "358.354s"
+      },
+      "matched_files": 1844,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "native_moved_spline_actors": 5,
+      "opening_actions_rejected": 5,
+      "new_pulls": 0,
+      "pull_ready": false,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "codestyle": {
+      "exit_code": 0,
+      "log": "native-spell-scaling-input-codestyle-20261228.log",
+      "log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "whole_module_src": true
+    },
+    "initial_compile_diagnostics": [
+      {
+        "receipt": "source-engine-foundation-20261228T212648078781/validation/receipt.json",
+        "receipt_sha256": "6e8d4a01f9e810271dc145c0c87ef74339435458a1f708a102b08ada0136c661",
+        "build_log": "source-engine-foundation-20261228T212648078781/validation/build.log",
+        "build_log_sha256": "08d7f957f7fd58e4c94a200493f8338128e5ff79afa5967eb7da35a84f7c0969",
+        "exit_code": 1,
+        "tests": null,
+        "reason": "Incorrect new core API name; verified Unit.h709 and corrected to IsDuringRemoveFromWorld.",
+        "cached_previous_binary_is_not_new_source_evidence": true
+      },
+      {
+        "receipt": "source-engine-foundation-20261228T212909817547/validation/receipt.json",
+        "receipt_sha256": "7cc4061b90d8e40a006b621c03a1bbf8bcfcfc72eb34904f090071d098fc5484",
+        "build_log": "source-engine-foundation-20261228T212909817547/validation/build.log",
+        "build_log_sha256": "25406f0b888193a54e80ea065f5a8abcd8a670434fca3e15718d5c277e26a550",
+        "exit_code": 1,
+        "tests": null,
+        "reason": "Fixture constant Spell hid the native class; renamed SpellId. Before the final run also guarded native abs(INT32_MIN) input.",
+        "cached_previous_binary_is_not_new_source_evidence": true
+      }
+    ],
+    "behavior": "The native current recipient-dependent healing-percent stage is now observed read-only for actual active learned direct/periodic heal shapes in the four healer spell families. Canonical identity, live/current map and overlapping phase, alive/valid HP, friendliness, owner/charm/transport/vehicle absence and relevant aura lists<=256 are required. The pinned SpellPctHealingModsDone percent-only body reads current conditions; the mutating full SpellHealingBonusDone is not used as a preview. INT32_MIN aura amounts are rejected before the native same-effect absolute-value comparison. Finite signed percent values are preserved; no RNG, cast, HP/power/charge consumption or taking-Spell registration is performed. Readiness copies explicitly self-recipient direct/periodic optional facts; these cannot substitute for another recipient, a future state or final healing/HPS. Eight native fixture contracts include Test of Faith HP threshold, traversal/nonfinite bounds, charged-state purity and copied self facts; four original learned healer families also compare another current friendly recipient and reject a foreign phase. This is a percent-stage input, not final amount/crit/taken modifiers/script finalization/rotation/sustained capacity or automatic start/clear. All25 profiles remain Declared.\n",
     "production_capacity_provider": false,
     "full_feature_complete": false,
     "native_automatic_start_acceptance": false

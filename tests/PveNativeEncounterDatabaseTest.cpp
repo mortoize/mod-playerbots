@@ -107,6 +107,7 @@
 #include "SupportCapability.h"
 #include "SupportEffectObserver.h"
 #include "SupportExecutionPolicy.h"
+#include "SupportHealingPercent.h"
 #include "TargetValue.h"
 #include "TemporarySummon.h"
 #include "ThreatHelpers.h"
@@ -8537,4 +8538,69 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeScalingInputsKeepOriginalFirstRankF
     }
     RecordProperty("native_scaling_original_root_fallback", 1);
     RecordProperty("native_scaling_original_absent_overrides", 3);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeFourHealerFamiliesUseCurrentRecipientPercentWithoutHealing)
+{
+    struct Input
+    {
+        std::uint8_t Class;
+        std::uint32_t Root;
+        bool Periodic;
+    };
+    constexpr std::array<Input, 4> inputs{{{CLASS_PALADIN, 635, false},
+                                           {CLASS_PRIEST, 2060, false},
+                                           {CLASS_SHAMAN, 331, false},
+                                           {CLASS_DRUID, 774, true}}};
+    std::uint32_t nextActor = 961100;
+    for (auto const& input : inputs)
+    {
+        SCOPED_TRACE(input.Root);
+        auto const* info = sSpellMgr->GetSpellInfo(input.Root);
+        ASSERT_TRUE(info);
+        while (info->GetNextRankSpell())
+            info = info->GetNextRankSpell();
+        auto* caster = CreateTestPlayer(nextActor++);
+        auto* recipient = CreateTestPlayer(nextActor++);
+        for (auto* player : {caster, recipient})
+        {
+            player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+            player->SetByteValue(UNIT_FIELD_BYTES_0, 1, input.Class);
+            player->SetLevel(80);
+            player->SetFaction(35);  // Original friendly faction, from the original client DBC.
+            player->SetMaxHealth(1000);
+            player->SetHealth(1000);
+            player->setPowerType(POWER_MANA);
+            player->SetMaxPower(POWER_MANA, 1000);
+            player->SetPower(POWER_MANA, 500);
+            player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+        }
+        caster->addSpell(input.Root, SPEC_MASK_ALL, true);
+        caster->addSpell(info->Id, SPEC_MASK_ALL, true);
+        ASSERT_TRUE(caster->HasActiveSpell(info->Id));
+        ASSERT_TRUE(caster->IsFriendlyTo(recipient));
+        auto observed = ObserveSupportHealingPercentDone(*caster, *recipient, *info, input.Periodic);
+        ASSERT_TRUE(observed);
+        EXPECT_FLOAT_EQ(*observed, caster->SpellPctHealingModsDone(recipient, info, input.Periodic ? DOT : HEAL));
+        EXPECT_FLOAT_EQ(*observed, 1.0f);
+        PveReadinessTicket ticket{CapturePveActor(caster, nullptr), {574, 1, {}, {}}, 1, 1, MonotonicNow()};
+        auto snapshot = CapturePveReadiness(*caster, nullptr, ticket);
+        auto fact = std::find_if(snapshot.Spells.begin(), snapshot.Spells.end(),
+                                 [&](auto const& value) { return value.RequestedSpell == input.Root; });
+        ASSERT_NE(fact, snapshot.Spells.end());
+        ASSERT_EQ(fact->LearnedSpell, info->Id);
+        auto self = input.Periodic ? fact->SelfPeriodicHealingPercentDone : fact->SelfDirectHealingPercentDone;
+        ASSERT_TRUE(self);
+        EXPECT_FLOAT_EQ(*self, 1.0f);
+        recipient->SetPhaseMask(2, false);
+        caster->SetPhaseMask(1, false);
+        EXPECT_FALSE(ObserveSupportHealingPercentDone(*caster, *recipient, *info, input.Periodic));
+        EXPECT_EQ(caster->GetHealth(), 1000u);
+        EXPECT_EQ(recipient->GetHealth(), 1000u);
+        EXPECT_EQ(caster->GetPower(POWER_MANA), 500u);
+        EXPECT_TRUE(caster->GetSpellHistory()->GetSpellCooldowns().empty());
+    }
+    RecordProperty("native_healing_percent_original_healer_families", 4);
+    RecordProperty("native_healing_percent_actual_healing", 0);
+    RecordProperty("native_healing_percent_production_capacity_granted", 0);
 }

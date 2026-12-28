@@ -5,6 +5,7 @@
  */
 
 #include <chrono>
+#include <cmath>
 #include <limits>
 #include <memory>
 #include <sstream>
@@ -41,6 +42,7 @@
 #include "SupportAttackInterval.h"
 #include "SupportCapability.h"
 #include "SupportExecutionPolicy.h"
+#include "SupportHealingPercent.h"
 #include "TargetlessHealing.h"
 
 // The core fixture imports testing::Action and testing::Optional. Keep it after the module declarations.
@@ -2415,4 +2417,253 @@ TEST_F(PveReadinessRuntimeTest, AttackIntervalUnknownResetDoesNotInventThroughpu
         EXPECT_FALSE(weapon.NativeResetIntervalMs);
     }
     RecordProperty("native_attack_interval_production_capacity_granted", 0);
+}
+
+namespace
+{
+struct HealingPercentScene
+{
+    static constexpr std::uint32_t SpellId = 920700;
+    Player& Owner;
+    SpellInfo* Info = nullptr;
+    Spell* Taking = nullptr;
+    std::vector<std::pair<std::uint32_t, std::int32_t>> Auras;
+    std::uint32_t Next = SpellId + 1;
+    explicit HealingPercentScene(Player& owner, bool hybrid = false) : Owner(owner)
+    {
+        EXPECT_FALSE(sSpellMgr->GetSpellInfo(SpellId));
+        Owner.GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        Owner.SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+        Owner.SetLevel(80);
+        Owner.SetMaxHealth(1000);
+        Owner.SetHealth(1000);
+        Owner.setPowerType(POWER_MANA);
+        Owner.SetMaxPower(POWER_MANA, 1000);
+        Owner.SetPower(POWER_MANA, 500);
+        Owner.SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+        Info = SpellInfoBuilder()
+                   .WithId(SpellId)
+                   .WithSpellFamilyName(SPELLFAMILY_PRIEST)
+                   .WithSpellFamilyFlags(1)
+                   .WithSchoolMask(SPELL_SCHOOL_MASK_HOLY)
+                   .WithEffect(0, SPELL_EFFECT_HEAL)
+                   .Build();
+        if (hybrid)
+        {
+            Info->Effects[1].Effect = SPELL_EFFECT_APPLY_AURA;
+            Info->Effects[1].ApplyAuraName = SPELL_AURA_PERIODIC_HEAL;
+            Info->Effects[1].Amplitude = 3000;
+        }
+        Info->DmgClass = SPELL_DAMAGE_CLASS_MAGIC;
+        sSpellMgr->SetSpellInfoForTest(SpellId, Info);
+        EXPECT_TRUE(Owner.addSpell(SpellId, SPEC_MASK_ALL, true));
+    }
+    Aura* AddAura(AuraType type, std::int32_t amount, std::int32_t misc = 0, bool passive = false,
+                  std::uint8_t charges = 0)
+    {
+        auto id = Next++;
+        EXPECT_FALSE(sSpellMgr->GetSpellInfo(id));
+        auto* info = SpellInfoBuilder()
+                         .WithId(id)
+                         .WithSpellFamilyName(SPELLFAMILY_PRIEST)
+                         .WithProcCharges(charges)
+                         .WithEffect(0, SPELL_EFFECT_APPLY_AURA, type)
+                         .WithEffectBasePoints(0, amount)
+                         .WithEffectMiscValue(0, misc)
+                         .Build();
+        info->Effects[0].SpellClassMask = flag96(1, 0, 0);
+        if (passive)
+            info->Attributes |= SPELL_ATTR0_PASSIVE;
+        sSpellMgr->SetSpellInfoForTest(id, info);
+        auto* aura = Owner.AddAura(id, &Owner);
+        Auras.emplace_back(id, aura && aura->GetEffect(EFFECT_0) ? aura->GetEffect(EFFECT_0)->GetAmount() : 0);
+        return aura;
+    }
+    void StopTaking()
+    {
+        if (Taking)
+            Owner.SetSpellModTakingSpell(Taking, false);
+        Taking = nullptr;
+    }
+    ~HealingPercentScene()
+    {
+        StopTaking();
+        // Malformed-value tests change only stored amounts, after safe registration. Restore all
+        // original values before any native removal handler recalculates other aura-dependent data.
+        for (auto [id, amount] : Auras)
+            if (auto* aura = Owner.GetAura(id))
+                if (auto* effect = aura->GetEffect(EFFECT_0))
+                    effect->SetAmount(amount);
+        for (auto [id, amount] : Auras)
+        {
+            (void)amount;
+            Owner.RemoveAurasDueToSpell(id);
+        }
+        for (auto [id, amount] : Auras)
+        {
+            (void)amount;
+            sSpellMgr->SetSpellInfoForTest(id, nullptr);
+        }
+        sSpellMgr->SetSpellInfoForTest(SpellId, nullptr);
+    }
+};
+}  // namespace
+
+TEST_F(PveReadinessRuntimeTest, HealingPercentMatchesTheCurrentNativeDirectAndPeriodicPercentStage)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player, true);
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_HEALING_DONE_PERCENT, 25));
+    for (bool periodic : {false, true})
+    {
+        auto observed = ObserveSupportHealingPercentDone(*player, *player, *scene.Info, periodic);
+        ASSERT_TRUE(observed);
+        EXPECT_FLOAT_EQ(*observed, 1.25f);
+        EXPECT_FLOAT_EQ(*observed, player->SpellPctHealingModsDone(player, scene.Info, periodic ? DOT : HEAL));
+    }
+    EXPECT_EQ(player->GetHealth(), 1000u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+    EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
+}
+
+TEST_F(PveReadinessRuntimeTest, HealingPercentFollowsTheNativeRecipientHealthConditionWithoutHealing)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_OVERRIDE_CLASS_SCRIPTS, 15, 21));
+    for (std::uint32_t health : {1000u, 500u, 499u, 100u})
+    {
+        player->SetHealth(health);
+        auto observed = ObserveSupportHealingPercentDone(*player, *player, *scene.Info);
+        ASSERT_TRUE(observed);
+        EXPECT_FLOAT_EQ(*observed, health < 500 ? 1.15f : 1.0f);
+        EXPECT_FLOAT_EQ(*observed, player->SpellPctHealingModsDone(player, scene.Info, HEAL));
+        EXPECT_EQ(player->GetHealth(), health);
+    }
+    RecordProperty("native_healing_percent_hp_condition_samples", 4);
+    RecordProperty("native_healing_percent_actual_healing", 0);
+}
+
+TEST_F(PveReadinessRuntimeTest, HealingPercentRejectsNoncanonicalUnknownUnsupportedAndWrongEffectInputs)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    auto clone = SpellInfoBuilder().WithId(HealingPercentScene::SpellId).BuildUnique();
+    EXPECT_FALSE(ObserveSupportHealingPercentDone(*player, *player, *clone));
+    EXPECT_FALSE(ObserveSupportHealingPercentDone(*player, *player, *scene.Info, true));
+    scene.Info->SchoolMask = 128;
+    EXPECT_FALSE(ObserveSupportHealingPercentDone(*player, *player, *scene.Info));
+    scene.Info->SchoolMask = SPELL_SCHOOL_MASK_HOLY;
+    scene.Info->SpellFamilyName = SPELLFAMILY_GENERIC;
+    EXPECT_FALSE(ObserveSupportHealingPercentDone(*player, *player, *scene.Info));
+    scene.Info->SpellFamilyName = SPELLFAMILY_PRIEST;
+    scene.Info->Attributes |= SPELL_ATTR0_PASSIVE;
+    EXPECT_FALSE(ObserveSupportHealingPercentDone(*player, *player, *scene.Info));
+    scene.Info->Attributes &= ~SPELL_ATTR0_PASSIVE;
+    auto unknown = SpellInfoBuilder()
+                       .WithId(920699)
+                       .WithSpellFamilyName(SPELLFAMILY_PRIEST)
+                       .WithSchoolMask(SPELL_SCHOOL_MASK_HOLY)
+                       .WithEffect(0, SPELL_EFFECT_HEAL)
+                       .BuildUnique();
+    sSpellMgr->SetSpellInfoForTest(920699, unknown.release());
+    struct ReleaseUnknown
+    {
+        ~ReleaseUnknown() { sSpellMgr->SetSpellInfoForTest(920699, nullptr); }
+    } cleanup;
+    EXPECT_FALSE(ObserveSupportHealingPercentDone(*player, *player, *sSpellMgr->GetSpellInfo(920699)));
+}
+
+TEST_F(PveReadinessRuntimeTest, HealingPercentRejectsForeignPhaseAbsentAndControlledCurrentActors)
+{
+    auto* player = CreateTestPlayer();
+    auto* other = CreateTestPlayer(2);
+    HealingPercentScene scene(*player);
+    other->SetMaxHealth(1000);
+    other->SetHealth(1000);
+    player->SetPhaseMask(1, false);
+    other->SetPhaseMask(2, false);
+    EXPECT_FALSE(ObserveSupportHealingPercentDone(*player, *other, *scene.Info));
+    player->SetOwnerGUID(other->GetGUID());
+    EXPECT_FALSE(ObserveSupportHealingPercentDone(*player, *player, *scene.Info));
+    player->SetOwnerGUID(ObjectGuid::Empty);
+    player->SetHealth(0);
+    EXPECT_FALSE(ObserveSupportHealingPercentDone(*player, *player, *scene.Info));
+    player->SetHealth(1000);
+    player->RemoveFromWorld();
+    EXPECT_FALSE(ObserveSupportHealingPercentDone(*player, *player, *scene.Info));
+    player->AddToWorld();
+}
+
+TEST_F(PveReadinessRuntimeTest, HealingPercentBoundsRelevantNativeAuraTraversal)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    for (unsigned index = 0; index < 256; ++index)
+        ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_HEALING_DONE_PERCENT, 0, 0, true));
+    ASSERT_EQ(player->GetAuraEffectsByType(SPELL_AURA_MOD_HEALING_DONE_PERCENT).size(), 256u);
+    EXPECT_TRUE(ObserveSupportHealingPercentDone(*player, *player, *scene.Info));
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_HEALING_DONE_PERCENT, 0, 0, true));
+    ASSERT_EQ(player->GetAuraEffectsByType(SPELL_AURA_MOD_HEALING_DONE_PERCENT).size(), 257u);
+    EXPECT_FALSE(ObserveSupportHealingPercentDone(*player, *player, *scene.Info));
+}
+
+TEST_F(PveReadinessRuntimeTest, HealingPercentRejectsNonfiniteNativeMultiplierWithoutUnsafeRegistration)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    for (unsigned index = 0; index < 16; ++index)
+        ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_HEALING_DONE_PERCENT, 0, 0, true));
+    auto* first = player->GetAuraEffectsByType(SPELL_AURA_MOD_HEALING_DONE_PERCENT).front();
+    first->SetAmount(std::numeric_limits<std::int32_t>::min());
+    EXPECT_FALSE(ObserveSupportHealingPercentDone(*player, *player, *scene.Info));
+    first->SetAmount(0);
+    for (auto* effect : player->GetAuraEffectsByType(SPELL_AURA_MOD_HEALING_DONE_PERCENT))
+        effect->SetAmount(1000000);
+    EXPECT_FALSE(std::isfinite(player->SpellPctHealingModsDone(player, scene.Info, HEAL)));
+    EXPECT_FALSE(ObserveSupportHealingPercentDone(*player, *player, *scene.Info));
+    EXPECT_EQ(player->GetHealth(), 1000u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+}
+
+TEST_F(PveReadinessRuntimeTest, HealingPercentPreservesSignedNativeValuesAndDoesNotConsumeChargedState)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    auto* aura = scene.AddAura(SPELL_AURA_MOD_HEALING_DONE_PERCENT, -200, 0, false, 1);
+    ASSERT_TRUE(aura && aura->IsUsingCharges());
+    Spell current(player, scene.Info, TRIGGERED_NONE);
+    scene.Taking = &current;
+    player->SetSpellModTakingSpell(&current, true);
+    auto observed = ObserveSupportHealingPercentDone(*player, *player, *scene.Info);
+    ASSERT_TRUE(observed);
+    EXPECT_FLOAT_EQ(*observed, -1.0f);
+    EXPECT_TRUE(current.m_appliedMods.empty());
+    EXPECT_EQ(aura->GetCharges(), 1u);
+    EXPECT_EQ(player->GetHealth(), 1000u);
+    scene.StopTaking();
+}
+
+TEST_F(PveReadinessRuntimeTest, HealingPercentSelfFactsRemainBoundToTheirOwnCopiedSnapshot)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player, true);
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_HEALING_DONE_PERCENT, 25));
+    auto ticket = Ticket(player, nullptr);
+    ticket.Query.Spells = {HealingPercentScene::SpellId};
+    auto snapshot = CapturePveReadiness(*player, nullptr, ticket);
+    auto fact = std::find_if(snapshot.Spells.begin(), snapshot.Spells.end(),
+                             [](auto const& value) { return value.RequestedSpell == HealingPercentScene::SpellId; });
+    ASSERT_NE(fact, snapshot.Spells.end());
+    ASSERT_TRUE(fact->SelfDirectHealingPercentDone && fact->SelfPeriodicHealingPercentDone);
+    EXPECT_FLOAT_EQ(*fact->SelfDirectHealingPercentDone, 1.25f);
+    EXPECT_FLOAT_EQ(*fact->SelfPeriodicHealingPercentDone, 1.25f);
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_OVERRIDE_CLASS_SCRIPTS, 15, 21));
+    player->SetHealth(400);
+    auto current = ObserveSupportHealingPercentDone(*player, *player, *scene.Info);
+    ASSERT_TRUE(current);
+    EXPECT_FLOAT_EQ(*current, 1.4375f);
+    EXPECT_FLOAT_EQ(*fact->SelfDirectHealingPercentDone, 1.25f);
+    EXPECT_EQ(snapshot.Health, 1000u);
+    RecordProperty("native_healing_percent_production_capacity_granted", 0);
 }

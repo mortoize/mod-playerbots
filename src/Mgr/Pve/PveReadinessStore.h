@@ -113,6 +113,9 @@ struct PveSpellFact
     std::array<std::optional<SupportEffectBaseRange>, 3> Effects{};
     // Rank-correct raw coefficient metadata; no class/target modifier or final output claim.
     std::optional<SupportSpellScalingInput> Scaling;
+    // Current self recipient only; cannot replace another target or future/final healing/HPS.
+    std::optional<float> SelfDirectHealingPercentDone;
+    std::optional<float> SelfPeriodicHealingPercentDone;
 };
 
 struct PveReadinessSnapshot
