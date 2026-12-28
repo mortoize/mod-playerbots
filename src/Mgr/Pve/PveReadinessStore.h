@@ -119,6 +119,7 @@ struct PveSpellFact
     std::optional<float> SelfPeriodicHealingPercentDone;
     // Current self done-heal stage, not final/effective healing or another recipient/HPS.
     std::array<std::optional<SupportDirectHealStageRange>, 3> SelfDirectHealStage{};
+    std::array<std::optional<SupportDirectHealStageRange>, 3> SelfDirectHealTakenStage{};
 };
 
 struct PveReadinessSnapshot

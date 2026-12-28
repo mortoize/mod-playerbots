@@ -33,6 +33,7 @@
 #include "PveReadinessRuntime.h"
 #include "PveRunRepository.h"
 #include "PveRunRuntime.h"
+#include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
@@ -42,6 +43,7 @@
 #include "SupportAttackInterval.h"
 #include "SupportCapability.h"
 #include "SupportDirectHealStage.h"
+#include "SupportDirectHealTakenStage.h"
 #include "SupportExecutionPolicy.h"
 #include "SupportHealingPercent.h"
 #include "SupportNativeHealingPower.h"
@@ -2836,4 +2838,186 @@ TEST_F(PveReadinessRuntimeTest, DirectHealStageCopiesOnlyItsOwnSelfSnapshotWitho
     EXPECT_EQ(player->GetHealth(), 1000u);
     EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
     RecordProperty("native_direct_heal_stage_production_capacity_granted", 0);
+}
+
+TEST_F(PveReadinessRuntimeTest, DirectHealTakenStageMatchesNativeNegativeThenPositivePercentageWithoutHealing)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_HEALING_PCT, -50));
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_HEALING_PCT, -20));
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_HEALING_PCT, 30));
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_HEALING_PCT, 10));
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_HEALING_RECEIVED, 25));
+    auto observed = ObserveSupportDirectHealTakenStage(*player, *player, *scene.Info, {301, 307});
+    ASSERT_TRUE(observed);
+    for (std::uint32_t done = 301; done <= 307; ++done)
+    {
+        auto native = player->SpellHealingBonusTaken(player, scene.Info, done, HEAL);
+        EXPECT_GE(native, observed->Minimum);
+        EXPECT_LE(native, observed->Maximum);
+    }
+    EXPECT_EQ(observed->Minimum, player->SpellHealingBonusTaken(player, scene.Info, 301, HEAL));
+    EXPECT_EQ(observed->Maximum, player->SpellHealingBonusTaken(player, scene.Info, 307, HEAL));
+    EXPECT_EQ(player->GetHealth(), 1000u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+    RecordProperty("native_direct_heal_taken_stage_samples", 7);
+    RecordProperty("native_direct_heal_taken_stage_actual_healing", 0);
+}
+
+TEST_F(PveReadinessRuntimeTest, DirectHealTakenStageUsesRecipientDefaultCoefficientLevelAndReadOnlyBonusModifier)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    scene.Info->SpellLevel = 70;
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_HEALING, 1000, SPELL_SCHOOL_MASK_HOLY));
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_ADD_PCT_MODIFIER, 50, SPELLMOD_BONUS_MULTIPLIER));
+    for (auto level : {std::uint8_t(60), std::uint8_t(80)})
+    {
+        player->SetLevel(level);
+        auto observed = ObserveSupportDirectHealTakenStage(*player, *player, *scene.Info, {100, 107});
+        ASSERT_TRUE(observed);
+        EXPECT_EQ(observed->Minimum, player->SpellHealingBonusTaken(player, scene.Info, 100, HEAL));
+        EXPECT_EQ(observed->Maximum, player->SpellHealingBonusTaken(player, scene.Info, 107, HEAL));
+    }
+    EXPECT_EQ(player->GetHealth(), 1000u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+}
+
+TEST_F(PveReadinessRuntimeTest, DirectHealTakenStageKeepsNourishHotCasterOwnershipAndReceivedAuraFilter)
+{
+    auto* player = CreateTestPlayer();
+    auto* foreign = CreateTestPlayer(2);
+    HealingPercentScene scene(*player);
+    scene.Info->SpellFamilyName = SPELLFAMILY_DRUID;
+    scene.Info->SpellFamilyFlags = flag96(1, 0x2000000, 0);
+    auto* hot = scene.AddAura(SPELL_AURA_PERIODIC_HEAL, 10);
+    ASSERT_TRUE(hot);
+    auto* hotInfo = const_cast<SpellInfo*>(hot->GetSpellInfo());
+    hotInfo->SpellFamilyName = SPELLFAMILY_DRUID;
+    hotInfo->SpellFamilyFlags = flag96(0x10, 0, 0);
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_HEALING_RECEIVED, 25));
+    // The received aura's native priest family does not affect this druid heal.
+    auto observed = ObserveSupportDirectHealTakenStage(*player, *player, *scene.Info, {100, 107});
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, player->SpellHealingBonusTaken(player, scene.Info, 100, HEAL));
+    EXPECT_EQ(observed->Minimum, 120u);
+    auto id = hot->GetId();
+    player->RemoveAurasDueToSpell(id);
+    ASSERT_TRUE(foreign->AddAura(id, player));
+    observed = ObserveSupportDirectHealTakenStage(*player, *player, *scene.Info, {100, 107});
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, 100u);
+    EXPECT_EQ(observed->Minimum, player->SpellHealingBonusTaken(player, scene.Info, 100, HEAL));
+}
+
+TEST_F(PveReadinessRuntimeTest, DirectHealTakenStageKeepsNativePositiveSuppressionIncludingFixedBonus)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_HEALING, 1000, SPELL_SCHOOL_MASK_HOLY));
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_HEALING_PCT, 25));
+    scene.Info->AttributesEx6 |= SPELL_ATTR6_IGNORE_HEALTH_MODIFIERS;
+    auto observed = ObserveSupportDirectHealTakenStage(*player, *player, *scene.Info, {100, 107});
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, 100u);
+    EXPECT_EQ(observed->Maximum, 107u);
+    EXPECT_EQ(observed->Minimum, player->SpellHealingBonusTaken(player, scene.Info, 100, HEAL));
+}
+
+TEST_F(PveReadinessRuntimeTest, DirectHealTakenStageDoesNotBorrowChargedRecipientCoefficientReservation)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_HEALING, 1000, SPELL_SCHOOL_MASK_HOLY));
+    auto* aura = scene.AddAura(SPELL_AURA_ADD_PCT_MODIFIER, 50, SPELLMOD_BONUS_MULTIPLIER, false, 1);
+    ASSERT_TRUE(aura && aura->IsUsingCharges());
+    Spell current(player, scene.Info, TRIGGERED_NONE);
+    scene.Taking = &current;
+    player->SetSpellModTakingSpell(&current, true);
+    EXPECT_FALSE(ObserveSupportDirectHealTakenStage(*player, *player, *scene.Info, {100, 107}));
+    EXPECT_TRUE(current.m_appliedMods.empty());
+    EXPECT_EQ(aura->GetCharges(), 1u);
+    EXPECT_EQ(player->GetHealth(), 1000u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+    scene.StopTaking();
+}
+
+TEST_F(PveReadinessRuntimeTest, DirectHealTakenStageRejectsUnsafeRecipientSumsAndSignedInputWithoutNativeConversion)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    EXPECT_FALSE(ObserveSupportDirectHealTakenStage(*player, *player, *scene.Info, {107, 100}));
+    EXPECT_FALSE(ObserveSupportDirectHealTakenStage(*player, *player, *scene.Info, {0, 2147483648u}));
+    auto* first = scene.AddAura(SPELL_AURA_MOD_HEALING, 0, SPELL_SCHOOL_MASK_HOLY);
+    auto* second = scene.AddAura(SPELL_AURA_MOD_HEALING, 0, SPELL_SCHOOL_MASK_HOLY);
+    ASSERT_TRUE(first && second);
+    first->GetEffect(EFFECT_0)->SetAmount(std::numeric_limits<std::int32_t>::max());
+    second->GetEffect(EFFECT_0)->SetAmount(std::numeric_limits<std::int32_t>::max());
+    EXPECT_FALSE(ObserveSupportDirectHealTakenStage(*player, *player, *scene.Info, {100, 107}));
+    first->GetEffect(EFFECT_0)->SetAmount(0);
+    second->GetEffect(EFFECT_0)->SetAmount(std::numeric_limits<std::int32_t>::min());
+    EXPECT_FALSE(ObserveSupportDirectHealTakenStage(*player, *player, *scene.Info, {100, 107}));
+    // Scene restores every amount before native cleanup handlers. No unsafe full native reference.
+}
+
+TEST_F(PveReadinessRuntimeTest, DirectHealTakenStageRejectsUnknownHookWithoutCallingItAndRestoresRegistry)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    auto& hooks = ScriptRegistry<GlobalScript>::EnabledHooks;
+    struct Restore
+    {
+        ScriptRegistry<GlobalScript>::EnabledHooksVector& Target;
+        ScriptRegistry<GlobalScript>::EnabledHooksVector Original;
+        ~Restore() { Target = std::move(Original); }
+    } restore{hooks, hooks};
+    hooks.resize(GLOBALHOOK_END);
+    // Sentinels would crash on dispatch; the observer must only inspect registry presence.
+    for (auto hook :
+         {GLOBALHOOK_ON_SPELL_HEALING_BONUS_TAKEN_NEGATIVE_MODIFIERS, GLOBALHOOK_ON_IS_AFFECTED_BY_SPELL_MOD_CHECK})
+    {
+        hooks[hook].push_back(nullptr);
+        EXPECT_FALSE(ObserveSupportDirectHealTakenStage(*player, *player, *scene.Info, {100, 107}));
+        hooks[hook].pop_back();
+    }
+    EXPECT_EQ(player->GetHealth(), 1000u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+}
+
+TEST_F(PveReadinessRuntimeTest, DirectHealTakenStageRetainsCurrentRecipientDomainAndGuardsOutputConversion)
+{
+    auto* player = CreateTestPlayer();
+    auto* other = CreateTestPlayer(2);
+    HealingPercentScene scene(*player);
+    other->SetMaxHealth(1000);
+    other->SetHealth(1000);
+    player->SetPhaseMask(1, false);
+    other->SetPhaseMask(2, false);
+    EXPECT_FALSE(ObserveSupportDirectHealTakenStage(*player, *other, *scene.Info, {100, 107}));
+    auto* aura = scene.AddAura(SPELL_AURA_MOD_HEALING_PCT, 0);
+    ASSERT_TRUE(aura);
+    aura->GetEffect(EFFECT_0)->SetAmount(std::numeric_limits<std::int32_t>::max());
+    EXPECT_FALSE(ObserveSupportDirectHealTakenStage(*player, *player, *scene.Info, {2147483647u, 2147483647u}));
+}
+
+TEST_F(PveReadinessRuntimeTest, DirectHealTakenStageCopiesSeparateSelfRangeWithoutGrantingHps)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    scene.Info->Effects[0].BasePoints = 100;
+    scene.Info->Effects[0].DieSides = 0;
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_HEALING_PCT, -50));
+    auto ticket = Ticket(player, nullptr);
+    ticket.Query.Spells = {HealingPercentScene::SpellId};
+    auto snapshot = CapturePveReadiness(*player, nullptr, ticket);
+    auto fact = std::find_if(snapshot.Spells.begin(), snapshot.Spells.end(),
+                             [](auto const& value) { return value.RequestedSpell == HealingPercentScene::SpellId; });
+    ASSERT_NE(fact, snapshot.Spells.end());
+    ASSERT_TRUE(fact->SelfDirectHealStage[0] && fact->SelfDirectHealTakenStage[0]);
+    EXPECT_EQ(fact->SelfDirectHealStage[0]->Minimum, 100u);
+    EXPECT_EQ(fact->SelfDirectHealTakenStage[0]->Minimum, 50u);
+    EXPECT_EQ(player->GetHealth(), 1000u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+    RecordProperty("native_direct_heal_taken_stage_production_capacity_granted", 0);
 }

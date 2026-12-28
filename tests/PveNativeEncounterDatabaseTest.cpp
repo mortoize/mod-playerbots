@@ -106,6 +106,7 @@
 #include "SpellScriptLoader.h"
 #include "SupportCapability.h"
 #include "SupportDirectHealStage.h"
+#include "SupportDirectHealTakenStage.h"
 #include "SupportEffectObserver.h"
 #include "SupportExecutionPolicy.h"
 #include "SupportHealingPercent.h"
@@ -8676,6 +8677,9 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeSimpleDirectHealsMatchOriginalDoneH
             ASSERT_LT(effect, MAX_SPELL_EFFECTS);
             auto observed = ObserveSupportDirectHealStage(*caster, *recipient, *info, effect);
             ASSERT_TRUE(observed);
+            EXPECT_FALSE(recipient->HasSpell(info->Id));
+            auto taken = ObserveSupportDirectHealTakenStage(*caster, *recipient, *info, *observed);
+            ASSERT_TRUE(taken);
             for (unsigned sample = 0; sample < 16; ++sample)
             {
                 auto base = info->Effects[effect].CalcValue(caster);
@@ -8684,6 +8688,9 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeSimpleDirectHealsMatchOriginalDoneH
                 auto native = caster->SpellHealingBonusDone(recipient, info, base, HEAL, effect);
                 EXPECT_GE(native, observed->Minimum);
                 EXPECT_LE(native, observed->Maximum);
+                auto nativeTaken = recipient->SpellHealingBonusTaken(caster, info, native, HEAL);
+                EXPECT_GE(nativeTaken, taken->Minimum);
+                EXPECT_LE(nativeTaken, taken->Maximum);
             }
             PveReadinessTicket ticket{CapturePveActor(caster, nullptr), {574, 1, {}, {}}, 1, 1, MonotonicNow()};
             auto snapshot = CapturePveReadiness(*caster, nullptr, ticket);
@@ -8705,4 +8712,8 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeSimpleDirectHealsMatchOriginalDoneH
     RecordProperty("native_direct_heal_stage_native_samples_per_case", 16);
     RecordProperty("native_direct_heal_stage_actual_healing", 0);
     RecordProperty("native_direct_heal_stage_production_capacity_granted", 0);
+    RecordProperty("native_direct_heal_taken_stage_original_root_rank_cases", 16);
+    RecordProperty("native_direct_heal_taken_stage_native_samples_per_case", 16);
+    RecordProperty("native_direct_heal_taken_stage_actual_healing", 0);
+    RecordProperty("native_direct_heal_taken_stage_production_capacity_granted", 0);
 }
