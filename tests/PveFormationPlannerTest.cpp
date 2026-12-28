@@ -6,9 +6,12 @@
 
 #include <gtest/gtest.h>
 
+#include "ItemTemplate.h"
 #include "LFG.h"
+#include "Player.h"
 #include "PveCandidateDiscovery.h"
 #include "PveFormationPlanner.h"
+#include "SharedDefines.h"
 
 using namespace PlayerbotPve;
 
@@ -42,6 +45,22 @@ std::vector<PveFormationCandidate> Candidates(PveFormationRequest const& request
         auto& actor = candidate.Actor;
         actor.Ticket = {{role.Slot, 3, 5, false}, {request.ProfileId, 1, {}, {}}, 7, 9, 1000};
         actor.CandidateRole = role.AssignedRole;
+        actor.Class = role.AssignedRole == Role::Tank     ? CLASS_WARRIOR
+                      : role.AssignedRole == Role::Healer ? CLASS_PRIEST
+                                                          : CLASS_MAGE;
+        if (role.AssignedRole == Role::Tank)
+        {
+            // Supplied structural facts only; the native item fixture separately checks real equipment.
+            auto& shield = actor.Equipment[EQUIPMENT_SLOT_OFFHAND];
+            shield.Guid = 1000 + role.Slot;
+            shield.Entry = 1203;
+            shield.Class = ITEM_CLASS_ARMOR;
+            shield.Subclass = ITEM_SUBCLASS_ARMOR_SHIELD;
+            shield.InventoryType = INVTYPE_SHIELD;
+            shield.Durability = shield.MaximumDurability = 50;
+            shield.TemplateKnown = true;
+            shield.NativeUseError = EQUIP_ERR_OK;
+        }
         actor.ActiveSpec = role.Slot % 2;
         actor.AiControlEpoch = 11;
         actor.AiSpatialEpoch = 13;
@@ -349,4 +368,107 @@ TEST(PveFormationPlannerTest, DiscoveryKeepsOwnerQueriesAndRejectsBusyStaleOrRev
     ASSERT_TRUE(store.Publish(sample, 2501));
     control->store(false, std::memory_order_release);
     EXPECT_TRUE(DiscoverPveFormationCandidates(store, query, actors, 2502).Candidates.empty());
+}
+
+TEST(PveFormationPlannerTest, AClaimedCapacityCannotHideAMissingShieldForWarriorOrPaladinTanks)
+{
+    auto request = Request();
+    for (auto playerClass : {CLASS_WARRIOR, CLASS_PALADIN})
+    {
+        auto candidates = Candidates(request);
+        candidates.front().Actor.Class = playerClass;
+        candidates.front().Actor.Equipment[EQUIPMENT_SLOT_OFFHAND] = {};
+        EXPECT_FALSE(PlanPveFormation(request, candidates, 1000).Proposal) << unsigned(playerClass);
+    }
+}
+
+TEST(PveFormationPlannerTest, DiscoveryRejectsKnownShieldlessTankWithoutPromotingOtherCapacity)
+{
+    PveReadinessStore store;
+    auto supplied = Candidates(Request()).front().Actor;
+    supplied.Class = CLASS_WARRIOR;
+    supplied.Equipment[EQUIPMENT_SLOT_OFFHAND] = {};
+    supplied.FormationAvailability = Readiness::Ready;
+    auto actor = supplied.Ticket.Actor;
+    std::array actors{actor};
+    PveReadinessQuery query{574, 1, {}, {}};
+    ASSERT_NE(store.RequestDiscovery(actor, query, 1000), 0u);
+    auto ticket = store.Begin(actor, 1000);
+    ASSERT_TRUE(ticket);
+    supplied.Ticket = *ticket;
+    ASSERT_TRUE(store.Publish(supplied, 1000));
+    auto batch = DiscoverPveFormationCandidates(store, query, actors, 1001);
+    ASSERT_TRUE(batch.Valid);
+    EXPECT_TRUE(batch.Candidates.empty());
+    EXPECT_EQ(batch.Unavailable, 1u);
+}
+
+TEST(PveFormationPlannerTest, NativeEquipmentConstraintsRejectKnownBrokenUnusableAndWrongShieldKinds)
+{
+    auto base = Candidates(Request()).front().Actor;
+    ASSERT_EQ(EvaluatePveRoleEquipmentConstraints(base, Role::Tank), Readiness::Ready);
+    for (unsigned kind = 0; kind < 4; ++kind)
+    {
+        auto actor = base;
+        auto& shield = actor.Equipment[EQUIPMENT_SLOT_OFFHAND];
+        if (kind == 0)
+            shield.Durability = 0;
+        if (kind == 1)
+            shield.NativeUseError = EQUIP_ERR_NO_REQUIRED_PROFICIENCY;
+        if (kind == 2)
+            shield.InventoryType = INVTYPE_HOLDABLE;
+        if (kind == 3)
+            shield.Subclass = ITEM_SUBCLASS_ARMOR_CLOTH;
+        EXPECT_EQ(EvaluatePveRoleEquipmentConstraints(actor, Role::Tank), Readiness::NotReady) << kind;
+    }
+}
+
+TEST(PveFormationPlannerTest, UnknownEquipmentFactsCannotBecomeReadyFromAHighItemLevel)
+{
+    auto base = Candidates(Request()).front().Actor;
+    for (unsigned kind = 0; kind < 5; ++kind)
+    {
+        auto actor = base;
+        auto& shield = actor.Equipment[EQUIPMENT_SLOT_OFFHAND];
+        shield.ItemLevel = 999;
+        if (kind == 0)
+            shield.TemplateKnown = false;
+        if (kind == 1)
+            shield.NativeUseError.reset();
+        if (kind == 2)
+            shield.Guid = 0;
+        if (kind == 3)
+            shield.Durability = shield.MaximumDurability + 1;
+        if (kind == 4)
+            actor.Class = 0;
+        EXPECT_EQ(EvaluatePveRoleEquipmentConstraints(actor, Role::Tank), Readiness::Unknown) << kind;
+    }
+}
+
+TEST(PveFormationPlannerTest, ShieldRequirementDoesNotSpreadToOtherTankClassesOrNonTankLoadouts)
+{
+    for (auto playerClass : {CLASS_DEATH_KNIGHT, CLASS_DRUID, CLASS_PALADIN, CLASS_WARRIOR})
+    {
+        PveReadinessSnapshot actor;
+        actor.Class = playerClass;
+        auto role = playerClass == CLASS_DEATH_KNIGHT || playerClass == CLASS_DRUID ? Role::Tank : Role::Healer;
+        EXPECT_EQ(EvaluatePveRoleEquipmentConstraints(actor, role), Readiness::Ready);
+    }
+}
+
+TEST(PveFormationPlannerTest, ValidStructuralShieldDiscoveryStillLeavesPerformanceCapacityUnknown)
+{
+    PveReadinessStore store;
+    auto sample = Candidates(Request()).front().Actor;
+    sample.FormationAvailability = Readiness::Ready;
+    std::array actors{sample.Ticket.Actor};
+    PveReadinessQuery query{574, 1, {}, {}};
+    ASSERT_NE(store.RequestDiscovery(actors.front(), query, 1000), 0u);
+    auto ticket = store.Begin(actors.front(), 1000);
+    ASSERT_TRUE(ticket);
+    sample.Ticket = *ticket;
+    ASSERT_TRUE(store.Publish(sample, 1000));
+    auto batch = DiscoverPveFormationCandidates(store, query, actors, 1001);
+    ASSERT_EQ(batch.Candidates.size(), 1u);
+    EXPECT_EQ(batch.Candidates.front().Capacity, Readiness::Unknown);
 }

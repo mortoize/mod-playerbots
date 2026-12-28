@@ -20,6 +20,7 @@
 #include "PveOrderedPackGoals.h"
 #include "PveReadinessRuntime.h"
 #include "PveRestDelay.h"
+#include "PveRoleEquipmentConstraints.h"
 #include "PveWaterPreparation.h"
 #include "Strategy.h"
 #include "SupportExecutionPolicy.h"
@@ -121,7 +122,12 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
              snapshot.Class == CLASS_SHAMAN || snapshot.Class == CLASS_MAGE || snapshot.Class == CLASS_WARLOCK ||
              snapshot.Class == CLASS_DRUID);
         policy.RequiredEquipment = {0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+        if (policy.AssignedRole == Role::Tank && (snapshot.Class == CLASS_WARRIOR || snapshot.Class == CLASS_PALADIN))
+            policy.RequiredEquipment.push_back(EQUIPMENT_SLOT_OFFHAND);
         PveNativeReadinessChecks checks;
+        auto equipment = EvaluatePveRoleEquipmentConstraints(snapshot, policy.AssignedRole);
+        if (equipment != Readiness::Ready)
+            checks.GearConfiguration = equipment;  // Structural compatibility alone never makes full gear Ready.
         // Arrival in the exact currently owned instance is observed. Other hard checks retain
         // Unknown until their profile/gear/performance/schedule owner establishes them.
         checks.Admission = Readiness::Ready;

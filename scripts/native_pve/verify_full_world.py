@@ -265,7 +265,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         if args.controller_rdf_corpse_cycle:
             report['native_controller_rdf_actor_inputs'] = dict(
                 level=68, native_talent_points=59, equipment=('Explicit pre-scene original PlayerbotFactory level68 gear input; actual items logged'
-                           if args.controller_rdf_party_defense_native_gear else 'Native starter inventory; no gear grant'),
+                           if args.controller_rdf_party_defense_native_gear else 'Native starter inventory; original basic warrior sword25/shield2362 supplied when needed, no capacity claim'),
                 recovery_scheduling=('All five ordinary AIs active during the owned scenario; no supplied delays or support pauses'
                                      if args.controller_rdf_party_wipe or args.controller_rdf_route_approach else 'Other four ordinary AIs explicitly delayed; support remains unpaused'),
                 content_policy='Explicit ready composition/category coverage input; production profiles stay Declared/off',
@@ -519,6 +519,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                         return (test.get('native_owned_party_defense_independent_preparation') == '1' and
                                 test.get('native_preparation_supplied_environment_damage') == '0' and
                                 test.get('native_owned_party_defense_initial_resources_observed') == '1' and
+                                test.get('native_owned_party_defense_initial_full_health_target') == '1' and
                                 test.get('native_owned_party_defense_initial_supplied_heals') == '0' and
                                 test.get('native_owned_party_defense_initial_supplied_resource_changes') == '0')
                     return (test.get('native_owned_rest_wake_observed') == '1' and
@@ -566,8 +567,14 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                 case = cases[0]
                 assert case.get('native_owned_party_defense_observer_rejoined') == '1'
                 assert case.get('native_owned_party_defense_target_native_death') == '1'
-                assert case.get('native_owned_party_defense_supplied_initial_native_equipment') == str(
+                assert case.get('native_owned_party_defense_supplied_initial_native_equipment') == '1'
+                assert case.get('native_owned_party_defense_supplied_native_factory_equipment') == str(
                     int(args.controller_rdf_party_defense_native_gear))
+                assert case.get('native_owned_party_defense_supplied_basic_shield') == str(
+                    int(not args.controller_rdf_party_defense_native_gear))
+                assert case.get('native_owned_party_defense_supplied_basic_mainhand') in {'0', '1'}
+                if args.controller_rdf_party_defense_native_gear:
+                    assert case.get('native_owned_party_defense_supplied_basic_mainhand') == '0'
                 if args.controller_rdf_party_defense_native_gear:
                     assert case.get('native_preparation_original_fortitude_actors') == '5'
                     assert case.get('native_preparation_supplied_buff_casts') == '0'

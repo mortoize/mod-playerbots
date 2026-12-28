@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T05:23:42.107605+00:00",
+  "at": "2026-12-28T06:23:46.371840+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1722,
+  "cpp_files": 1724,
   "results": {
     "native": {
       "source_snapshot": "source-engine-foundation-20261226T205526981178",
@@ -4453,9 +4453,9 @@
     ]
   },
   "source_file_counts": {
-    "production_translation_units": 769,
+    "production_translation_units": 770,
     "test_translation_units": 45,
-    "headers": 908,
+    "headers": 909,
     "sql_files": 93
   },
   "cpp_files_includes_headers": true,
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_owned_original_engagement_aftermath",
+  "latest_verified_checkpoint": "native_structural_role_equipment",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -11417,7 +11417,7 @@
       },
       "matched_files": 1815,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native_regressions": {
       "receipt": "source-native-encounter-debug-20261228T052218583034/validation/receipt.json",
@@ -11433,7 +11433,7 @@
       },
       "matched_files": 1815,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "world_episode": {
       "receipt": "native-full-world-integration-20261228T051643127857/receipt.json",
@@ -11449,7 +11449,7 @@
       },
       "matched_files": 1815,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "owned_services_stopped": true,
       "original_sources": 2,
       "original_native_deaths": 2,
@@ -11477,7 +11477,132 @@
       "supplied_actor_combat_actions": false,
       "supplied_heals_or_resource_changes": false
     },
-    "current_exact_source_proofs": 3,
-    "behavior": "The current controlled owned normal-UK episode follows every actually engaged original native\ncreature, not just the initially selected target. Per-peer ThreatenedByMe observation is bounded32;\nthe episode retains at most16 GUID/spawn/entry records, no native pointers. Native canonical\nCreatureData and actual IsEngagedBy are checked. Unseen disappearance, identity change or overflow\nfails. A previously observed native corpse may despawn normally; an observed living return clears\nits death witness. Under the unchanged90s combat deadline all observed sources must die and all\nfive living actors must leave combat with empty native threat references.\n\nCurrent World051643127857 passed1/166.491s: original guards126047 and126048 both died, all5survived,\nobserver3 rejoined, all3mage AIs landed native damage (9/14/9 positive events to the initial target).\nThe party then reached the measured postcombat role-resource thresholds in6.031s:\ntank/healer health90%, damage health80%, healer mana70%, caster damage mana40%.\nTank health rose13271->13687/15164; healer mana8682->9118/10071 through native play.\nThese are resource thresholds only, not full-health/full-mana or pull/capacity authorization.\n\nThe separate --controller-rdf-party-defense-episode mode retains actual native level68 factory\nequipment, conjure/trade, original priest-ranked Fortitude on all5 and full health before combat.\nIt observes native initial resource thresholds and supplies no artificial precombat damage.\nOriginal enemy AttackStart and one observer CombatStop remain explicit controlled combat inputs;\nno actor attacks/casts/damage/heals/resource changes are supplied during the fight or aftermath.\nThe prior artificial70% damage/min65% healer-mana/rest30s probe is unchanged in its own mode.\nRetained World050556875721 failed PREcombat because all8damage episodes recovered while healer\nmana never fell below66%. It is a failed stress probe, not a product combat failure or a pack proof.\nEarlier17d World045437986935 passed that separate recovery probe and one-source defense.\n\nOne1815CPP/header/SQL checkpoint matches foundation600, native regressions30 and World1.\nThis change extends the maintained native fixture/driver; product AI is unchanged from17d4142.\nThe earlier selected8-unit ASan/UBSan/LSan food-topup proof remains a prior-source checkpoint;\nno full World or current whole-source sanitizer result is claimed here.\nAll private services stopped. This is controlled defense through a two-source engagement and\npostcombat thresholds, not autonomous initial pulling, full route, generic capacity, human/mixed\nor raid ownership, dungeon completion/reward/exit, or production automatic formation/queuing.\nAll25profiles remain Declared/autonomy off; whole feature incomplete, no production proposal\nsubmitter/calibrated capacity assessor, no PR/base merge/release/liveSQL/deployment.\n"
+    "behavior": "The current controlled owned normal-UK episode follows every actually engaged original native\ncreature, not just the initially selected target. Per-peer ThreatenedByMe observation is bounded32;\nthe episode retains at most16 GUID/spawn/entry records, no native pointers. Native canonical\nCreatureData and actual IsEngagedBy are checked. Unseen disappearance, identity change or overflow\nfails. A previously observed native corpse may despawn normally; an observed living return clears\nits death witness. Under the unchanged90s combat deadline all observed sources must die and all\nfive living actors must leave combat with empty native threat references.\n\nCurrent World051643127857 passed1/166.491s: original guards126047 and126048 both died, all5survived,\nobserver3 rejoined, all3mage AIs landed native damage (9/14/9 positive events to the initial target).\nThe party then reached the measured postcombat role-resource thresholds in6.031s:\ntank/healer health90%, damage health80%, healer mana70%, caster damage mana40%.\nTank health rose13271->13687/15164; healer mana8682->9118/10071 through native play.\nThese are resource thresholds only, not full-health/full-mana or pull/capacity authorization.\n\nThe separate --controller-rdf-party-defense-episode mode retains actual native level68 factory\nequipment, conjure/trade, original priest-ranked Fortitude on all5 and full health before combat.\nIt observes native initial resource thresholds and supplies no artificial precombat damage.\nOriginal enemy AttackStart and one observer CombatStop remain explicit controlled combat inputs;\nno actor attacks/casts/damage/heals/resource changes are supplied during the fight or aftermath.\nThe prior artificial70% damage/min65% healer-mana/rest30s probe is unchanged in its own mode.\nRetained World050556875721 failed PREcombat because all8damage episodes recovered while healer\nmana never fell below66%. It is a failed stress probe, not a product combat failure or a pack proof.\nEarlier17d World045437986935 passed that separate recovery probe and one-source defense.\n\nOne1815CPP/header/SQL checkpoint matches foundation600, native regressions30 and World1.\nThis change extends the maintained native fixture/driver; product AI is unchanged from17d4142.\nThe earlier selected8-unit ASan/UBSan/LSan food-topup proof remains a prior-source checkpoint;\nno full World or current whole-source sanitizer result is claimed here.\nAll private services stopped. This is controlled defense through a two-source engagement and\npostcombat thresholds, not autonomous initial pulling, full route, generic capacity, human/mixed\nor raid ownership, dungeon completion/reward/exit, or production automatic formation/queuing.\nAll25profiles remain Declared/autonomy off; whole feature incomplete, no production proposal\nsubmitter/calibrated capacity assessor, no PR/base merge/release/liveSQL/deployment.\n",
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_structural_role_equipment": {
+    "status": "verified_native_structural_equipment_constraints_capacity_still_unknown",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T061231154102/validation/receipt.json",
+      "receipt_sha256": "f68090c377bda08828892310bbe850252cfb6e7740ec035f1c61002b0e152051",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T061231154102/source-manifest.json",
+      "binary_sha256": "a816aa1b83f462b972f27e99865ef12720da012aa558a79c0374243ba93577e2",
+      "tests": {
+        "tests": 606,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "28.412s"
+      },
+      "matched_files": 1817,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native_physical_equipment": {
+      "receipt": "source-native-encounter-debug-20261228T061453603286/validation/receipt.json",
+      "receipt_sha256": "a963abdc7faed9afcba0277dac9362d637a856e89acc9196d91113129cc24444",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T061453603286/source-manifest.json",
+      "binary_sha256": "a816aa1b83f462b972f27e99865ef12720da012aa558a79c0374243ba93577e2",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.415s"
+      },
+      "matched_files": 1817,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_native_sanitizers": {
+      "receipt": "source-native-role-equipment-sanitized-20261228T061534552911/validation/receipt.json",
+      "receipt_sha256": "389c77be12fa916c3320314a8e39840664237d2964ade82a73027f68e412f872",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-role-equipment-sanitized-20261228T061534552911/source-manifest.json",
+      "binary_sha256": "8601625520c533bfdd05a0010d6f4eb478bc349b41c41a597252c3ca6d4aedd6",
+      "tests": {
+        "tests": 22,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.447s"
+      },
+      "matched_files": 1817,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveRoleEquipmentConstraints.cpp",
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveFormationPlannerTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "current_factory_world": {
+      "receipt": "native-full-world-integration-20261228T061440721506/receipt.json",
+      "receipt_sha256": "00c7d5935cfbff3f0bc1583b26698d62a84320c6f83ce72b452c78e1caddedaa",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T061231154102/source-manifest.json",
+      "binary_sha256": "a816aa1b83f462b972f27e99865ef12720da012aa558a79c0374243ba93577e2",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "199.974s"
+      },
+      "matched_files": 1817,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "original_sources": 2,
+      "original_native_deaths": 2,
+      "full_initial_health": true,
+      "initial_recovery_ms": 6360,
+      "postcombat_recovery_ms": 24192,
+      "supplied_native_factory_equipment": true,
+      "supplied_basic_shield": false,
+      "supplied_actor_combat_actions": false,
+      "supplied_heals_or_resources": false
+    },
+    "current_basic_shield_route_world": {
+      "receipt": "native-full-world-integration-20261228T061918655212/receipt.json",
+      "receipt_sha256": "8a1dc40f67914ef02084b7ab394a9506d23ce6611d709b857af736be51e498a0",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T061231154102/source-manifest.json",
+      "binary_sha256": "a816aa1b83f462b972f27e99865ef12720da012aa558a79c0374243ba93577e2",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "176.016s"
+      },
+      "matched_files": 1817,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "supplied_original_basic_shield": 2362,
+      "original_basic_shield_has_no_stamina_or_mana_stats": true,
+      "full_equipment_capacity_granted": false,
+      "unchanged_artificial_damage_mana_rest_probe": true,
+      "minimum_native_mana_percent": 63,
+      "native_rest_after_deficit_ms": 11015
+    },
+    "retained_product_red": {
+      "receipt": "source-engine-foundation-20261228T053019255448/validation/receipt.json",
+      "receipt_sha256": "a484c4ebd4a5f3291e4d8b92606573001b8ec1ded652cc8290671790e7f36c2c",
+      "tests": {
+        "tests": 602,
+        "failures": 2,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.766s"
+      },
+      "reason": "Known shieldless warrior/paladin tank accepted by supplied-capacity formation and retained by discovery."
+    },
+    "current_exact_source_proofs": 5,
+    "behavior": "Current native item facts now enforce structural role equipment constraints before formation\nand during owned map readiness. The predicate uses original core class/slot/item enums and at most\n19 equipped facts; it retains no native pointers. Known native use failures or broken equipment\ndeny. Partial/template/ownership/durability-integrity/class/role uncertainty stays Unknown.\nAssigned warrior/paladin tanks require an actual armor/shield offhand; held-in-offhand books and\nother subclasses do not qualify. Death knight/druid tanks and non-tank loadouts do not inherit\nthis shield requirement. Structural Ready is not complete loadout quality, DPS/HPS, capacity or\npull permission.\n\nFormation evaluates these constraints only after existing identity/freshness/control checks;\na supplied Capacity=Ready cannot hide a known shield failure or unknown native observations.\nDiscovery excludes known NotReady equipment while all retained candidates still have\nCapacity=Unknown. Map readiness adds required offhand16 for warrior/paladin tanks and publishes\nnegative/Unknown GearConfiguration only; compatible structural facts never make full gear Ready.\n\nRetained053019255448 is the actual product RED: exactly the two new existing-API cases failed\nout of602, while the previous600 passed. Pure fixtures now explicitly supply native class and\nstructural shield facts rather than relying on class0 defaults; negative inputs still explicitly\nremove the shield. Four further cases cover wrong/broken/unusable items, Unknown metadata despite\nhigh item level, non-shield roles and discovery retaining Unknown performance.\nThe physical native1203 shield case verifies actual proficiency, level, ownership and real\ndurability loss. The original core can accept a broken equipped shield for Shield Wall CheckItems;\nthat factual emergency/cast condition remains distinct from structural pull unsuitability.\n\nNoncombat level68 controller fixtures previously claimed supplied capacity while retaining starter\ngear without a shield. They explicitly equip original basic2362 if the warrior offhand is absent,\nand original one-handed25 if the existing main hand is incompatible/unusable. Retained\nWorld055614113839 failed during setup with native EQUIP_ERR_CANT_EQUIP_WITH_TWOHANDED=13; no game\npredicate was bypassed. Native original-mainhand and supplied-mainhand/shield/factory metadata\nrecords these inputs. Pinned item2362 is level1/armor5/durability20; item25 is the original required\nlevel1 Worn Shortsword. Both have all stat values0. No stamina/mana or measured capacity is granted,\nand no product test-only bypass exists.\n\nRetained World054209396305 failed PREcombat at the combined60s original-buff/full-health check,\nFire4865/4896 HP, all5 alive/quiet. Independent combat now uses the existing60s buff observation\nand existing90s initial resource window for FULL100% health and native70/40 mana. Overall60+90\nand full initial health are retained. The separate artificial damage probe keeps its original\ncombined60s buff/full-health,45s damage recovery,min65% healer mana and30s native-rest assertions.\nA per-actor buff TSV exposes actual original-aura/health state.\nRetained World060603301636 completed full initial preparation but failed PREcombat because the\noriginal guards were40.1627/40.5702m from the stationary native staging point, outside the40m\nfixture input envelope. Independent controlled engagement now includes one6m native living-route\nstep(46m envelope), still requiring actual LOS, original identity and a complete native enemy\nchase corridor<=60m. It records actual supplied engagement distance; no player movement/pull\npermission or combat/death/survival/postcombat outcome was relaxed.\n\nCurrent exact source matches foundation606, native physical1, selected6units plus cleanup\nASan/UBSan/LSan22 and two full World cases: native-factory controlled two-enemy episode plus\nbasic-shield RDF quiet approach/provisioning/original damage-rest probe. Services stop normally.\nThe whole feature remains incomplete: all25profiles Declared/autonomy off, no production proposal\nsubmitter, calibrated tank/heal/DPS capacity, autonomous initial pull/full route/completion,\nmixed/raid ownership or full-content acceptance. No PR/base merge/release/liveSQL/deployment.\n"
   }
 }

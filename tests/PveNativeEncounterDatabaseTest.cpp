@@ -68,6 +68,7 @@
 #include "PvePartyPreservation.h"
 #include "PveReadinessRuntime.h"
 #include "PveRestDelay.h"
+#include "PveRoleEquipmentConstraints.h"
 #include "PveRunActionGuard.h"
 #include "PveRunMapRuntime.h"
 #include "PveRunMapStore.h"
@@ -5690,6 +5691,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeEquippedShieldUseTracksProficiencyL
         return CapturePveReadiness(*player, nullptr, ticket);
     };
     auto equipped = capture();
+    EXPECT_EQ(EvaluatePveRoleEquipmentConstraints(equipped, Role::Tank), Readiness::Ready);
     auto const& fact = equipped.Equipment[EQUIPMENT_SLOT_OFFHAND];
     ASSERT_TRUE(fact.NativeUseError);
     EXPECT_EQ(*fact.NativeUseError, static_cast<std::uint32_t>(EQUIP_ERR_OK));
@@ -5700,15 +5702,18 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeEquippedShieldUseTracksProficiencyL
     ASSERT_TRUE(wall);
     EXPECT_EQ(ObserveSupportItems(*player, *wall).Equipment, true);
     player->SetSkill(SKILL_SHIELD, 0, 0, 0);
+    EXPECT_EQ(EvaluatePveRoleEquipmentConstraints(capture(), Role::Tank), Readiness::NotReady);
     EXPECT_EQ(capture().Equipment[EQUIPMENT_SLOT_OFFHAND].NativeUseError,
               static_cast<std::uint32_t>(EQUIP_ERR_NO_REQUIRED_PROFICIENCY));
     player->SetSkill(SKILL_SHIELD, 0, 400, 400);
     player->SetLevel(1);
+    EXPECT_EQ(EvaluatePveRoleEquipmentConstraints(capture(), Role::Tank), Readiness::NotReady);
     EXPECT_EQ(capture().Equipment[EQUIPMENT_SLOT_OFFHAND].NativeUseError,
               static_cast<std::uint32_t>(EQUIP_ERR_CANT_EQUIP_LEVEL_I));
     player->SetLevel(80);
     player->DurabilityPointsLoss(shield, static_cast<std::int32_t>(original->MaxDurability));
     ASSERT_TRUE(shield->IsBroken());
+    EXPECT_EQ(EvaluatePveRoleEquipmentConstraints(capture(), Role::Tank), Readiness::NotReady);
     EXPECT_EQ(capture().Equipment[EQUIPMENT_SLOT_OFFHAND].Durability, 0u);
     // Native CheckItems accepts a broken-but-still-equipped shield for this aura. Keep that
     // factual cast predicate distinct from the independent BrokenEquipment pull failure.
@@ -5717,9 +5722,11 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeEquippedShieldUseTracksProficiencyL
     EXPECT_EQ(ObserveSupportItems(*player, *wall).Equipment, true);
     EXPECT_EQ(fact.Durability, original->MaxDurability);  // Older published facts stay immutable.
     shield->SetOwnerGUID(ObjectGuid::Create<HighGuid::Player>(960813));
+    EXPECT_EQ(EvaluatePveRoleEquipmentConstraints(capture(), Role::Tank), Readiness::Unknown);
     EXPECT_FALSE(capture().Equipment[EQUIPMENT_SLOT_OFFHAND].NativeUseError);
     shield->SetOwnerGUID(player->GetGUID());
     player->DestroyItem(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_OFFHAND, true);
+    EXPECT_EQ(EvaluatePveRoleEquipmentConstraints(capture(), Role::Tank), Readiness::NotReady);
     EXPECT_EQ(capture().Equipment[EQUIPMENT_SLOT_OFFHAND].Entry, 0u);
     EXPECT_EQ(ObserveSupportItems(*player, *wall).Equipment, false);
     Spell withoutShield(player, wall, TRIGGERED_NONE);

@@ -8,6 +8,8 @@
 
 #include <set>
 
+#include "PveRoleEquipmentConstraints.h"
+
 namespace PlayerbotPve
 {
 namespace
@@ -26,7 +28,7 @@ Readiness Observation(PveReadinessSnapshot const& actor, PveFormationRequest con
         ticket.Query.ProfileVersion != request.ProfileVersion || !ticket.Generation || !ticket.Sequence ||
         !ticket.SampledAt || now < ticket.SampledAt || now - ticket.SampledAt > PveReadinessStore::MaximumAge)
         return Readiness::Unknown;
-    return Readiness::Ready;
+    return EvaluatePveRoleEquipmentConstraints(actor, actor.CandidateRole);
 }
 }  // namespace
 

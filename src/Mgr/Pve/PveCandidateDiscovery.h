@@ -10,6 +10,7 @@
 #include <set>
 
 #include "PveFormationPlanner.h"
+#include "PveRoleEquipmentConstraints.h"
 
 namespace PlayerbotPve
 {
@@ -51,7 +52,8 @@ inline PveDiscoveryBatch DiscoverPveFormationCandidates(PveReadinessStore& store
             continue;
         }
         if (observed->FormationAvailability != Readiness::Ready || !observed->Authority ||
-            !observed->ControlAuthority || !observed->ControlAuthority->load(std::memory_order_acquire))
+            !observed->ControlAuthority || !observed->ControlAuthority->load(std::memory_order_acquire) ||
+            EvaluatePveRoleEquipmentConstraints(*observed, observed->CandidateRole) == Readiness::NotReady)
         {
             ++result.Unavailable;
             continue;

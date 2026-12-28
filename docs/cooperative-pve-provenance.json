@@ -3735,6 +3735,26 @@
       "kind": "Original native threat/engagement/death and postcombat resource observation",
       "license": "GPL-2.0-or-later",
       "behavior": "Independent bounded pointer-free original NPC identity/death episode observer and actual postcombat role-resource thresholds. Native factory gear and controlled initial NPC engagement/observer combat-stop are explicit inputs; no artificial precombat damage in the independent episode mode. Earlier mana-drain stress retained unchanged. No donor code/module dependency/AI replacement/capacity or autonomous pull claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Item/ItemTemplate.h",
+        "src/server/game/Entities/Player/Player.h",
+        "data/sql/base/db_world/item_template.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRoleEquipmentConstraints.cpp",
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "src/Mgr/Pve/PveCandidateDiscovery.h",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "kind": "Original native equipment constraints, actual shield usability and explicit controlled basic-shield input",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Independent bounded structural native item-use/durability and warrior/paladin tank shield constraints, not a gear score or capacity model. Original1203 physical item/proficiency/level/durability/ownership proof; explicit2362 basic shield for noncombat fixture only. SourceEnums not copied donor module, no additional module/addon or Core/productionSQL mutation."
     }
   ],
   "external_modules_added": [],

@@ -696,12 +696,52 @@ protected:
                     ASSERT_EQ(shield->GetTemplate()->InventoryType, INVTYPE_SHIELD);
                 }
             }
+            if (!nativeGear && player->getClass() == CLASS_WARRIOR)
+            {
+                // Explicit noncombat fixture inputs. Native two-handed starter gear cannot
+                // coexist with a shield; use the original basic one-hander if necessary.
+                auto* main = player->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_MAINHAND);
+                auto const* mainInfo = main ? main->GetTemplate() : nullptr;
+                RecordProperty("native_controller_rdf_original_mainhand", main ? main->GetEntry() : 0);
+                bool oneHanded =
+                    mainInfo && mainInfo->Class == ITEM_CLASS_WEAPON &&
+                    (mainInfo->InventoryType == INVTYPE_WEAPON || mainInfo->InventoryType == INVTYPE_WEAPONMAINHAND) &&
+                    player->CanUseItem(main) == EQUIP_ERR_OK;
+                if (!oneHanded)
+                {
+                    if (main)
+                        player->DestroyItem(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_MAINHAND, true);
+                    uint16 destination = 0;
+                    ASSERT_EQ(player->CanEquipNewItem(EQUIPMENT_SLOT_MAINHAND, destination, 25, false), EQUIP_ERR_OK);
+                    auto* sword = player->EquipNewItem(destination, 25, true);
+                    ASSERT_TRUE(sword);
+                    ASSERT_EQ(player->CanUseItem(sword), EQUIP_ERR_OK);
+                    _basicMainHandSupplied = true;
+                }
+                if (!player->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_OFFHAND))
+                {
+                    uint16 destination = 0;
+                    ASSERT_EQ(player->CanEquipNewItem(EQUIPMENT_SLOT_OFFHAND, destination, 2362, false), EQUIP_ERR_OK);
+                    auto* shield = player->EquipNewItem(destination, 2362, true);
+                    ASSERT_TRUE(shield && shield->GetTemplate());
+                    ASSERT_EQ(shield->GetTemplate()->InventoryType, INVTYPE_SHIELD);
+                    ASSERT_EQ(player->CanUseItem(shield), EQUIP_ERR_OK);
+                    _basicShieldSupplied = true;
+                }
+            }
+            if (player->getClass() == CLASS_WARRIOR)
+            {
+                RecordProperty("native_controller_rdf_basic_mainhand_supplied", _basicMainHandSupplied ? 1 : 0);
+                RecordProperty("native_controller_rdf_basic_shield_supplied", _basicShieldSupplied ? 1 : 0);
+            }
             ASSERT_TRUE(player->UpdateAllStats());
             RecordProperty("native_controller_rdf_actor_level", 68);
             RecordProperty("native_controller_rdf_actor_talent_points", talentPoints);
-            RecordProperty("native_controller_rdf_actor_equipment",
-                           nativeGear ? "explicit pre-scene native level68 factory equipment"
-                                      : "native starter inventory; no gear grant");
+            RecordProperty(
+                "native_controller_rdf_actor_equipment",
+                nativeGear
+                    ? "explicit pre-scene native level68 factory equipment"
+                    : "native starter inventory; original basic warrior sword25/shield2362 supplied when needed");
         }
         // Explicit initial private-scene resources, never a refill during a fight.
         player->SetFullHealth();
@@ -1411,19 +1451,40 @@ protected:
             auto* priest = ObjectAccessor::FindConnectedPlayer(ObjectGuid(*nativeReceivers.begin()));
             ASSERT_TRUE(priest);
             auto caster = priest->GetGUID();
+            bool independentPreparation = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_DEFENSE_EPISODE");
+            std::ofstream buffs("/pve-runtime/owned-party-defense-buffs.tsv");
+            ASSERT_TRUE(buffs);
+            buffs << "milliseconds\tactor\thealth\tmaximum_health\toriginal_fortitude\tcombat\n";
+            auto buffsStarted = std::chrono::steady_clock::now();
+            std::uint64_t nextBuffSample = 0;
             ASSERT_TRUE(WaitUntil(
                 [&]
                 {
                     if (!updateOwner())
                         return false;
-                    return std::all_of(_characters.begin(), _characters.end(),
-                                       [&](auto guid)
-                                       {
-                                           auto* player = ObjectAccessor::FindConnectedPlayer(guid);
-                                           return player && player->IsAlive() && !player->IsInCombat() &&
-                                                  player->GetAuraOfRankedSpell(1243, caster) &&
-                                                  player->GetHealth() == player->GetMaxHealth();
-                                       });
+                    auto elapsed = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                                                  std::chrono::steady_clock::now() - buffsStarted)
+                                                                  .count());
+                    bool sample = elapsed >= nextBuffSample;
+                    if (sample)
+                        nextBuffSample = elapsed + 1000;
+                    bool ready = true;
+                    for (auto guid : _characters)
+                    {
+                        auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+                        if (!player || !player->IsAlive() || player->IsInCombat())
+                            return false;
+                        bool fortitude = player->GetAuraOfRankedSpell(1243, caster);
+                        if (sample)
+                            buffs << elapsed << '\t' << guid.GetRawValue() << '\t' << player->GetHealth() << '\t'
+                                  << player->GetMaxHealth() << '\t' << fortitude << '\t' << player->IsInCombat()
+                                  << '\n';
+                        // Independent combat uses the existing separate90s initial resource window
+                        // for full health. The original artificial-damage probe keeps full health here.
+                        ready = ready && fortitude &&
+                                (independentPreparation || player->GetHealth() == player->GetMaxHealth());
+                    }
+                    return ready;
                 },
                 std::chrono::seconds(60)))
                 << DescribeNativeParty();
@@ -1605,10 +1666,11 @@ protected:
                 bool sampleSelection = elapsed >= nextSelectionSample;
                 if (sampleSelection)
                     nextSelectionSample = elapsed + 1000;
-                // The normal quiet-route clearance stops this cohort about38m before the first
-                // original guards. The supplied enemy-engagement scene may use that reachable source;
-                // it does not ask the ordinary route to cross its native hostile-clearance boundary.
-                float nearest = 40.0f;
+                // Native quiet staging varies within one6m living-route step. This supplied
+                // enemy-engagement scene uses the40m nearby envelope plus that step; the exact
+                // original enemy still needs LOS and a complete native chase corridor <=60m.
+                // No player movement or initial-pull authority is supplied.
+                float nearest = 46.0f;
                 std::size_t visited = 0;
                 Source candidate;
                 for (auto const& [spawn, creature] : map->GetCreatureBySpawnIdStore())
@@ -1684,6 +1746,9 @@ protected:
         ASSERT_EQ(enemy->GetSpawnId(), source.Spawn);
         ASSERT_EQ(enemy->GetEntry(), source.Entry);
         ASSERT_TRUE(enemy->IsAlive() && tank->IsAlive() && observer->IsAlive());
+        RecordProperty("native_owned_party_defense_selection_radius", 46);
+        RecordProperty("native_owned_party_defense_supplied_engagement_distance",
+                       std::to_string(tank->GetExactDist(enemy)));
         auto startingHealth = enemy->GetHealth();
         auto started = std::chrono::steady_clock::now();
         ASSERT_TRUE(_combatCapture);
@@ -1837,8 +1902,12 @@ protected:
                            std::to_string(_characters[index].GetRawValue()));
         RecordProperty("native_owned_party_defense_observer_rejoined", rejoined ? 1 : 0);
         RecordProperty("native_owned_party_defense_target_native_death", dead ? 1 : 0);
+        bool factoryEquipment = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_PARTY_DEFENSE_NATIVE_GEAR");
         RecordProperty("native_owned_party_defense_supplied_initial_native_equipment",
-                       std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_PARTY_DEFENSE_NATIVE_GEAR") ? 1 : 0);
+                       factoryEquipment || _basicShieldSupplied || _basicMainHandSupplied ? 1 : 0);
+        RecordProperty("native_owned_party_defense_supplied_native_factory_equipment", factoryEquipment ? 1 : 0);
+        RecordProperty("native_owned_party_defense_supplied_basic_shield", _basicShieldSupplied ? 1 : 0);
+        RecordProperty("native_owned_party_defense_supplied_basic_mainhand", _basicMainHandSupplied ? 1 : 0);
         RecordProperty("native_owned_party_defense_supplied_enemy_engagement", 1);
         RecordProperty("native_owned_party_defense_supplied_observer_combat_stop", 1);
         RecordProperty("native_owned_party_defense_supplied_observer_attacks", 0);
@@ -1885,7 +1954,8 @@ protected:
                     auto healthMaximum = std::uint64_t(player->GetMaxHealth());
                     auto mana = std::uint64_t(player->GetPower(POWER_MANA)) * 100;
                     auto manaMaximum = std::uint64_t(player->GetMaxPower(POWER_MANA));
-                    ready = ready && healthMaximum && health >= healthMaximum * (index < 2 ? 90u : 80u) &&
+                    auto healthTarget = afterCombat ? (index < 2 ? 90u : 80u) : 100u;
+                    ready = ready && healthMaximum && health >= healthMaximum * healthTarget &&
                             (!index || (manaMaximum && mana >= manaMaximum * (index == 1 ? 70u : 40u)));
                     if (elapsed >= nextSample)
                         samples << elapsed << '\t' << player->GetGUID().GetRawValue() << '\t' << player->GetHealth()
@@ -1900,6 +1970,7 @@ protected:
             << DescribeNativeParty();
         ASSERT_FALSE(invalid) << DescribeNativeParty();
         RecordProperty(prefix + "resources_observed", 1);
+        RecordProperty(prefix + "full_health_target", afterCombat ? 0 : 1);
         RecordProperty(prefix + "milliseconds", static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
                                                                      std::chrono::steady_clock::now() - started)
                                                                      .count()));
@@ -2842,6 +2913,8 @@ protected:
     std::shared_ptr<NativeCombatPacketCapture> _combatCapture;
     std::shared_ptr<NativeCorpseWorldportDelay> _corpseWorldportDelay;
     std::shared_ptr<NativeWaterCreations> _waterCreations;
+    bool _basicMainHandSupplied = false;
+    bool _basicShieldSupplied = false;
     bool _scripts = false;
     bool _mysql = false;
     bool _databases = false;

@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-28 05:24 UTC
+# Playerbots fejlesztési állapot — 2026-12-28 06:30 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A fejlesztés folytatódik.**
 
@@ -14,6 +14,7 @@ Minden változtatás a Playerbots modulban készül, egyetlen összetartozó fej
 | Közös AI-vezérlés | Kiosztott feladatok, erőforrás- és cooldown-foglalások, kézi/vészhelyzeti végrehajtás, elavult feladatok visszavonása | Ellenőrzött alap; az összes vállalt képesség és játékszituáció még nincs lefedve. |
 | Support | Tankra célzott MD/Tricks; natív Infest által indított Divine Guardian; healerigényhez kötött Mana Tide és Innervate | Több eredeti cast-, aura-, proc- és totemfolyamat igazolt. A teljes supportkör, rotáció és raidbeosztás hátravan. |
 | Csapatösszeállítás | 5/10/25 fős szerep- és képességalapú tervező, alcsoportok, aktív build megfigyelése | Megadott, alkalmasnak minősített jelöltekből működik. A teljes natív futásvezérlés jelenleg öt főre épül; a 10/25 fő még nem kész. |
+| Szerepkörhöz szükséges felszerelés | Natív használhatóság/tartósság; warrior/paladin tank tényleges pajzsa a tervezésben, gyűjtésben és map-readinessben | 606 alapteszt, 1 fizikai natív pajzspróba, 22 célzott sanitizeres eset és 2 világpróba. Teljes felszerelési/performance-kapacitást nem ad. |
 | Jelöltfelmérés | Korlátos világoldali gyűjtés; mapoldali foglaltság/readiness; élő futás lekérésének védelme | Komponenstesztekkel és célzott sanitizerrel ellenőrzött. Csak Ready profilhoz indulhat; ilyen kész profil még nincs. A hiányzó harci kapacitás Unknown marad. |
 | Szervezés és RDF | Aszinkron tartós futás/foglalás, natív group/LFG, proposal, átadás, érkezés, instance-tulajdon és visszavonható vezérlés | Elkülönített natív tesztekben működő részfolyamatok. Még nincs teljes automatikus termékkódos futásindítás. |
 | Evés, ivás, ellátás | Eredeti conjure, étel/víz/refreshment, készletmegőrzés, item-split, trade és natív használat/pihenés | Kontrollált ötfős világpróbában tényleges ellátás, heal és erőforrás-helyreállítás; nincs mesterséges HP-/mana-visszatöltés. A sérülési bemenet a tesztben megadott. |
@@ -25,6 +26,22 @@ Minden változtatás a Playerbots modulban készül, egyetlen összetartozó fej
 | Saját csapat védelme | Várakozó saját bot célzottan segíthet a valóban megtámadott csapatnak akkor is, ha ő még nincs harcban | Két normal/heroic natív esetben az Engine tényleges melee-t indított; visszavont jogosultság, csendes célpont és területi nyitás tiltott. Egy teljes kontrollált, két eredeti ellenféllel vívott harci epizód és utána a szerep szerinti HP-/manaállapot is sikeres; autonóm kezdeti pull és teljes dungeon-clear még nincs. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**A szerepkörhöz szükséges felszerelés natív ellenőrzése elkészült.** A warrior/paladin tankhoz tényleges pajzs szükséges; a hibás, törött vagy natívan nem használható tárgy kizáró ok. A hiányzó/bizonytalan tárgyadat Unknown marad. A DK/druid tankokra és más szerepekre nem terjed át a pajzsfeltétel. Ezt a csapattervező, a jelöltgyűjtés és a saját mapbeli readiness is figyelembe veszi.
+
+Ez szerkezeti felszerelés-ellenőrzés: nem bizonyít teljes gearminőséget, tank/heal/DPS-kapacitást vagy pull-alkalmasságot. A megmaradó jelöltek harci kapacitása továbbra is Unknown. A két új hibareprodukáló teszt a javítás előtt elbukott, az előző 600 alapteszt átment; a javítás után 606/606 sikeres.
+
+Azonos, 1817 C++/header/SQL-fájlt tartalmazó forrásállapoton sikerült a natív pajzs/proficiency/level/ownership/durability-próba, a 22 célzott sanitizeres ellenőrzés és két teljes világpróba is. A natív felszereléses, két eredeti ellenféllel vívott kontrollált epizód 199,974 másodperc alatt zárult: két halott ellenfél, öt túlélő bot, megszűnt combat és natív utóregenerálás. A harc utáni szerepküszöböket 24,192 másodperc alatt érték el.
+
+A másik világpróba 176,016 másodperc alatt ellenőrizte az ötfős csendes megközelítést, a valódi készletátadást és a változatlan mesterséges sérülési/manaesési bemenet utáni helyreállítást. A priest manája 63%-ig csökkent, a natív pihenés 11,015 másodpercig tartott. Öt bot mozgott; nem indult új pull, a pull-readiness hamis maradt.
+
+A nem harci tesztcsapat korábbi kétkezes kezdőfegyvere mellé a core joggal nem engedett pajzsot. A teszt ezt eredeti alap egykezes karddal (25) és pajzzsal (2362), normál natív felszereléssel oldja fel; mindkettő statértékei nullák. A harci próba továbbra is a modul eredeti factory-felszerelését kapja. Ezek naplózott tesztbemenetek, nem alkalmassági bizonyítékok.
+
+A hibás előkészítési kontrollok megmaradtak. A külön harci próbában az eredeti buff megfigyelése és a már meglévő teljes HP-felkészülési ablak külön szakasz; az összes időkeret és az induló 100% HP-feltétel változatlan. Az eredeti őrök kontrollált bevonási tartománya egy natív, hatméteres megközelítési lépésnyi távolsággal bővült; továbbra is tényleges LOS és teljes, legfeljebb 60 méteres natív ellenfélút szükséges. A kezdeti ellenséges támadást a teszt adja meg: autonóm pullt nem állítunk.
+
+**A következő folyamatban lévő lépés a közös gyógyító/manasegítő célpontválasztás javítása a ténylegesen jelen lévő, azonos mapon és fázisban lévő dungeon-/raidtagokra, 5/10/25 fős vegyes próbákkal.**
+
+### Előző lezárt harci ellenőrzési pont
 
 **A saját RDF-csapat teljes kontrollált ellenfélcsoportot zárt le, és utána elérte a vizsgált erőforrásküszöböket.** A 68-as, 1 tank/1 healer/3 DPS csapat natív buffolást, conjure/trade-ellátást és HP-/manafelkészülést végzett. A harcban ténylegesen részt vevő két eredeti UK-őr (spawn 126047 és 126048) egyaránt meghalt; mind az öt bot túlélte a harcot és kilépett belőle. A fenyegetést elvesztett mágus visszakapcsolódott, mindhárom mágus valóban sebzett.
 
@@ -58,9 +75,11 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 ## Ellenőrzött állapot és Git
 
-A legfrissebb azonos forrásállapoton 600 alapteszt, 30 natív regresszió és 1 teljes világpróba sikeres. A lentebbi célzott sanitizereredmények a saját korábbi ellenőrzési pontjaikra vonatkoznak; teljes világra kiterjedő sanitizereredményt nem állítunk.
+A legfrissebb azonos forrásállapoton 606 alapteszt, 1 fizikai natív felszerelési regresszió, 22 célzott sanitizeres eset és 2 teljes világpróba sikeres. A lentebbi célzott sanitizereredmények a saját korábbi ellenőrzési pontjaikra vonatkoznak; teljes világra kiterjedő sanitizereredményt nem állítunk.
 
-- Legutóbbi lezárt alapellenőrzés: **600/600 teszt, 0 hiba, 28,191 másodperc** (source-engine-foundation-20261228T051423448252). Ez nem 600 teljes dungeon-/raidfutás.
+- Legutóbbi lezárt alapellenőrzés: **606/606 teszt, 0 hiba, 28,412 másodperc** (source-engine-foundation-20261228T061231154102). Ez nem 606 teljes dungeon-/raidfutás.
+- Aktuális szerepkörös felszerelés: **1/1 natív**, és **22/22 célzott ASan/UBSan/LSan**, hat fordítási egység és takarítás instrumentált; az eredeti core archívumai nem (061453603286,061534552911).
+- Aktuális két világpróba: **1/1 kontrollált harc, 199,974 s** (061440721506), **1/1 útvonal/ellátás/regenerálás, 176,016 s** (061918655212); azonos natív bináris és 1817 C++/header/SQL-fájl.
 - Buff utáni új étkezési igény: **1/1 natív**, és **1/1 célzott ASan/UBSan/LSan**, nyolc fordítási egység és takarítás instrumentált; az eredeti core archívumai nem (045126911304,045212380533).
 - Saját csapat védelme: **2/2 natív normal/heroic teszt**; célzott ASan/UBSan/LSan **2/2**, négy fordítási egység és takarítás instrumentált, az eredeti core archívumai nem (034527038043,034603595887).
 - Jelöltfelmérés: célzott ASan/UBSan/LSan **85/85**, hét fordítási egység és takarítás instrumentált (033026532396).

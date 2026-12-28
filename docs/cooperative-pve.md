@@ -3,6 +3,61 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native structural role equipment constraints
+
+Current native item facts now enforce structural role equipment constraints before formation
+and during owned map readiness. The predicate uses original core class/slot/item enums and at most
+19 equipped facts; it retains no native pointers. Known native use failures or broken equipment
+deny. Partial/template/ownership/durability-integrity/class/role uncertainty stays Unknown.
+Assigned warrior/paladin tanks require an actual armor/shield offhand; held-in-offhand books and
+other subclasses do not qualify. Death knight/druid tanks and non-tank loadouts do not inherit
+this shield requirement. Structural Ready is not complete loadout quality, DPS/HPS, capacity or
+pull permission.
+
+Formation evaluates these constraints only after existing identity/freshness/control checks;
+a supplied Capacity=Ready cannot hide a known shield failure or unknown native observations.
+Discovery excludes known NotReady equipment while all retained candidates still have
+Capacity=Unknown. Map readiness adds required offhand16 for warrior/paladin tanks and publishes
+negative/Unknown GearConfiguration only; compatible structural facts never make full gear Ready.
+
+Retained053019255448 is the actual product RED: exactly the two new existing-API cases failed
+out of602, while the previous600 passed. Pure fixtures now explicitly supply native class and
+structural shield facts rather than relying on class0 defaults; negative inputs still explicitly
+remove the shield. Four further cases cover wrong/broken/unusable items, Unknown metadata despite
+high item level, non-shield roles and discovery retaining Unknown performance.
+The physical native1203 shield case verifies actual proficiency, level, ownership and real
+durability loss. The original core can accept a broken equipped shield for Shield Wall CheckItems;
+that factual emergency/cast condition remains distinct from structural pull unsuitability.
+
+Noncombat level68 controller fixtures previously claimed supplied capacity while retaining starter
+gear without a shield. They explicitly equip original basic2362 if the warrior offhand is absent,
+and original one-handed25 if the existing main hand is incompatible/unusable. Retained
+World055614113839 failed during setup with native EQUIP_ERR_CANT_EQUIP_WITH_TWOHANDED=13; no game
+predicate was bypassed. Native original-mainhand and supplied-mainhand/shield/factory metadata
+records these inputs. Pinned item2362 is level1/armor5/durability20; item25 is the original required
+level1 Worn Shortsword. Both have all stat values0. No stamina/mana or measured capacity is granted,
+and no product test-only bypass exists.
+
+Retained World054209396305 failed PREcombat at the combined60s original-buff/full-health check,
+Fire4865/4896 HP, all5 alive/quiet. Independent combat now uses the existing60s buff observation
+and existing90s initial resource window for FULL100% health and native70/40 mana. Overall60+90
+and full initial health are retained. The separate artificial damage probe keeps its original
+combined60s buff/full-health,45s damage recovery,min65% healer mana and30s native-rest assertions.
+A per-actor buff TSV exposes actual original-aura/health state.
+Retained World060603301636 completed full initial preparation but failed PREcombat because the
+original guards were40.1627/40.5702m from the stationary native staging point, outside the40m
+fixture input envelope. Independent controlled engagement now includes one6m native living-route
+step(46m envelope), still requiring actual LOS, original identity and a complete native enemy
+chase corridor<=60m. It records actual supplied engagement distance; no player movement/pull
+permission or combat/death/survival/postcombat outcome was relaxed.
+
+Current exact source matches foundation606, native physical1, selected6units plus cleanup
+ASan/UBSan/LSan22 and two full World cases: native-factory controlled two-enemy episode plus
+basic-shield RDF quiet approach/provisioning/original damage-rest probe. Services stop normally.
+The whole feature remains incomplete: all25profiles Declared/autonomy off, no production proposal
+submitter, calibrated tank/heal/DPS capacity, autonomous initial pull/full route/completion,
+mixed/raid ownership or full-content acceptance. No PR/base merge/release/liveSQL/deployment.
+
 ## Native owned original engagement and aftermath
 
 The current controlled owned normal-UK episode follows every actually engaged original native
