@@ -5,13 +5,47 @@
  */
 
 #include "PartyMemberToHeal.h"
+
+#include <algorithm>
+
 #include "BattlegroundEY.h"
 #include "BattlegroundWS.h"
+#include "Map.h"
+#include "NativeMapParty.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
 
 namespace
 {
+// Instance healing observes the current owner map, including human-controlled members.
+// A missing/overflowed local observation is Unknown; never fall back to world group references.
+std::optional<std::vector<Player*>> HealingParty(Player* observer)
+{
+    auto* group = observer ? observer->GetGroup() : nullptr;
+    if (!group)
+        return std::nullopt;
+    auto* map = observer->FindMap();
+    if (map && map->IsDungeon())
+        return EncounterHelpers::ObserveCurrentMapParty(observer, 40);
+    // Preserve outdoor/BG group traversal without scanning an unbounded busy world map.
+    std::vector<Player*> party;
+    std::size_t visited = 0;
+    for (auto* reference = group->GetFirstMember(); reference; reference = reference->next())
+    {
+        if (++visited > 40)
+            return std::nullopt;
+        party.push_back(reference->GetSource());
+    }
+    return party;
+}
+
+bool PresentHealingMember(Player* observer, Player* member)
+{
+    return member && member->IsInMap(observer) && member->InSamePhase(observer) &&
+           member->GetGroup() == observer->GetGroup() && !member->IsDuringRemoveFromWorld() &&
+           !member->IsBeingTeleported();
+}
+
 bool CannotBeHealed(Unit* unit)
 {
     return unit && unit->GetMaxNegativeAuraModifier(SPELL_AURA_MOD_HEALING_PCT) <= -100;
@@ -48,6 +82,10 @@ Unit* PartyMemberToHeal::Calculate()
     if (!group)
         return bot;
 
+    auto party = HealingParty(bot);
+    if (!party)
+        return nullptr;
+
     bool isRaid = group->isRaidGroup();
     MinValueCalculator calc(100);
     // When there is no qualified target to heal, then heal the unhealable target anyway. This allows application of
@@ -72,10 +110,15 @@ Unit* PartyMemberToHeal::Calculate()
         std::list<ObjectGuid> const focusHealTargets =
             AI_VALUE(std::list<ObjectGuid>, "focus heal targets");
 
+        std::size_t visited = 0;
         for (ObjectGuid const& focusHealTarget : focusHealTargets)
         {
-            Player* player = ObjectAccessor::FindPlayer(focusHealTarget);
-            if (!player || !player->IsInWorld() || !player->IsAlive() || !player->IsInSameGroupWith(bot))
+            if (++visited > 40)
+                return nullptr;
+            auto found = std::find_if(party->begin(), party->end(),
+                                      [&](Player* member) { return member && member->GetGUID() == focusHealTarget; });
+            auto* player = found == party->end() ? nullptr : *found;
+            if (!PresentHealingMember(bot, player) || !player->IsAlive() || player->IsGameMaster())
                 continue;
 
             float health = player->GetHealthPct();
@@ -95,10 +138,9 @@ Unit* PartyMemberToHeal::Calculate()
         return static_cast<Unit*>(calc.param ? calc.param : lastResort.param);
     }
 
-    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
+    for (auto* player : *party)
     {
-        Player* player = gref->GetSource();
-        if (!player || player->IsGameMaster())
+        if (!PresentHealingMember(bot, player) || player->IsGameMaster())
             continue;
         if (player && player->IsAlive())
         {
@@ -125,7 +167,7 @@ Unit* PartyMemberToHeal::Calculate()
         }
 
         Pet* pet = player->GetPet();
-        if (pet && pet->IsAlive())
+        if (pet && pet->IsInMap(bot) && pet->InSamePhase(bot) && !pet->IsDuringRemoveFromWorld() && pet->IsAlive())
         {
             float health = ((Unit*)pet)->GetHealthPct();
             float probeValue = 100.0f;
@@ -144,8 +186,9 @@ bool PartyMemberToHeal::Check(Unit* player)
     // return player && player != bot && player->GetMapId() == bot->GetMapId() && player->IsInWorld() &&
     //     ServerFacade::instance().GetDistance2d(bot, player) < (player->IsPlayer() && PlayerbotAI::IsTank((Player*)player) ? 50.0f
     //     : 40.0f);
-    return player->GetMapId() == bot->GetMapId() && !player->IsCharmed() &&
-           bot->GetDistance2d(player) < sPlayerbotAIConfig.HealDistance * 2 && bot->IsWithinLOSInMap(player);
+    return player && player->IsInMap(bot) && player->InSamePhase(bot) && !player->IsDuringRemoveFromWorld() &&
+           !player->IsCharmed() && bot->GetDistance2d(player) < sPlayerbotAIConfig.HealDistance * 2 &&
+           bot->IsWithinLOSInMap(player);
 }
 
 bool PartyMemberToShield::Check(Unit* player)
@@ -162,12 +205,14 @@ Unit* HealerLowMana::Calculate()
     if (!group)
         return nullptr;
 
+    auto party = HealingParty(bot);
+    if (!party)
+        return nullptr;
     MinValueCalculator calc(100);
 
-    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
+    for (auto* player : *party)
     {
-        Player* player = gref->GetSource();
-        if (!player || player == bot)
+        if (!PresentHealingMember(bot, player) || player == bot)
             continue;
         if (player->IsGameMaster() || !player->IsAlive())
             continue;
@@ -188,13 +233,15 @@ Unit* PartyMemberToProtect::Calculate()
     if (!group)
         return nullptr;
 
+    auto party = HealingParty(bot);
+    if (!party)
+        return nullptr;
     constexpr float protectHealthPct = 30.0f;
     MinValueCalculator calc(protectHealthPct);
 
-    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
+    for (auto* player : *party)
     {
-        Player* player = gref->GetSource();
-        if (!player || player == bot)
+        if (!PresentHealingMember(bot, player) || player == bot)
             continue;
         if (player->IsGameMaster() || !player->IsAlive())
             continue;

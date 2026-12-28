@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-28 06:30 UTC
+# Playerbots fejlesztési állapot — 2026-12-28 06:49 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A fejlesztés folytatódik.**
 
@@ -22,10 +22,25 @@ Minden változtatás a Playerbots modulban készül, egyetlen összetartozó fej
 | Feltámasztás | Aktuális csapat-/fázisellenőrzés és közvetlenül a natív elfogadás előtti újraellenőrzés | Natív human/headless esetek igazoltak. Régi és másik mapről származó ajánlatok teljes rendezése hátravan. |
 | Utgarde Keep | Kezdeti közös gyalogos megközelítés, forge-sorrend és natív állapot, Frost Tomb-kiszabadítás, Smash/Dark Smash kitérés | Normal/heroic részmechanikák igazoltak. Korábbi forráson az összes boss teljes harca is sikerült, a teszt által megadott kezdőpozíciókkal és pullokkal. Teljes önálló útvonal/clear még nincs. |
 | Pit of Saron | Eredeti Ick/Tyrannus instance-/spawn-/fázisazonosítás; Overlord’s Brand veszélyes támadásainak/castjainak leállítása és tiltása | Eredeti normal/heroic scripten igazolt Brand-proc, reakciómotor, aura-lejárat és célzott sanitizer. A teljes dungeon/eventlánc és minden periodikus/proc-kölcsönhatás még nincs igazolva. |
+| Közös gyógyítás/manasegítség | Heal, shield, healer-mana és védelem; helyi map/fázis/jelenlét, focus-heal és párhuzamos heal-cast felismerése | 5/10/25 fős vegyes natív kiválasztás, célzott sanitizer és két ötfős világpróba igazolt. Nem teljes raid-HPS/taktika/admission vagy az összes régi AI-célpontválasztó átírása. |
 | Helyi csapatmegfigyelés | UK/Gundrak/PoS/ToC5 közös, aktuális mapon/fázisban végzett korlátos megfigyelése | Ellenőrzött közös alap, nem a négy dungeon kész mechanikakészlete. |
 | Saját csapat védelme | Várakozó saját bot célzottan segíthet a valóban megtámadott csapatnak akkor is, ha ő még nincs harcban | Két normal/heroic natív esetben az Engine tényleges melee-t indított; visszavont jogosultság, csendes célpont és területi nyitás tiltott. Egy teljes kontrollált, két eredeti ellenféllel vívott harci epizód és utána a szerep szerinti HP-/manaállapot is sikeres; autonóm kezdeti pull és teljes dungeon-clear még nincs. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**A közös gyógyító/manasegítő célpontválasztás javítása elkészült és ellenőrzött.** Dungeonban és raidben a heal-, shield-, alacsony manájú healer- és védelmi célpontválasztás az aktuális mapon/fázisban ténylegesen jelen lévő csapattagokat figyeli, az ember által irányított tagokat is beleértve. Ismeretlen vagy hiányos helyi megfigyeléskor nincs visszaesés a világoldali csoportreferenciákra. A focus-heal lista megmarad; kieső focus helyett nem választ másik beteget.
+
+A másik healer által előkészített/fenntartott gyógyítás felismerése is helyi megfigyelést használ. Ezt az eredeti Flash Heal (2061) tényleges natív előkészítési állapotával vizsgáltuk. A castot a teszt adja meg megfigyelési bemenetként; ez nem autonóm heal-cast vagy HPS-bizonyíték.
+
+Az 5/10/25 fős, ténylegesen regisztrált, ember–headless bot vegyes map-/csoportpróbák sikeresek. A core eredeti normal5/raid10/raid25 mapnehézségeinek létszámhatárát is ellenőrzik. Megadott HP-/mana-, pozíció-, támadó-, fázis- és jelenléti bemenetekből vizsgálják a kiválasztást; teljes raidbeléptetést, taktikát vagy gyógyítási kapacitást nem igazolnak. A korábbi kódon mindhárom teszt elbukott, az érvényes helyi pozitív kontrollok átmentek.
+
+Azonos 1817 C++/header/SQL-fájlon: **606/606 alapteszt**, **3/3 natív**, **3/3 célzott ASan/UBSan/LSan** és **két sikeres világpróba**. A kontrollált két eredeti UK-ellenféllel vívott harc 247,653 másodperces próbában zárult: két halott ellenfél, öt túlélő bot, megszűnt combat és 63,331 másodpercen belüli natív utóregenerálás. A kezdeti ellenséges támadás/felszerelés megadott bemenet; a harcban és utána nincs helyettük adott támadás/cast/heal/erőforrás.
+
+Az útvonal/ellátás/sérülési regenerálás külön próbája 144,175 másodperc alatt sikerült. Öt bot mozgott, nem indult új pull, a pull-readiness hamis maradt. A priest manája 60%-ig csökkent, a natív pihenés 13.038 másodpercig tartott. A privát szolgáltatások mindkét esetben rendben leálltak.
+
+A felszerelés-ellenőrzés és a célpontválasztási javítás kész részeredmény. **A következő nagy megvalósítási hiány a valós harci alkalmasság, az autonóm kezdeti pull és a teljes útvonal/futás összekötése. A teljes vállalás továbbra sem kész.**
+
+### Előző lezárt felszerelési ellenőrzési pont
 
 **A szerepkörhöz szükséges felszerelés natív ellenőrzése elkészült.** A warrior/paladin tankhoz tényleges pajzs szükséges; a hibás, törött vagy natívan nem használható tárgy kizáró ok. A hiányzó/bizonytalan tárgyadat Unknown marad. A DK/druid tankokra és más szerepekre nem terjed át a pajzsfeltétel. Ezt a csapattervező, a jelöltgyűjtés és a saját mapbeli readiness is figyelembe veszi.
 
@@ -39,7 +54,6 @@ A nem harci tesztcsapat korábbi kétkezes kezdőfegyvere mellé a core joggal n
 
 A hibás előkészítési kontrollok megmaradtak. A külön harci próbában az eredeti buff megfigyelése és a már meglévő teljes HP-felkészülési ablak külön szakasz; az összes időkeret és az induló 100% HP-feltétel változatlan. Az eredeti őrök kontrollált bevonási tartománya egy natív, hatméteres megközelítési lépésnyi távolsággal bővült; továbbra is tényleges LOS és teljes, legfeljebb 60 méteres natív ellenfélút szükséges. A kezdeti ellenséges támadást a teszt adja meg: autonóm pullt nem állítunk.
 
-**A következő folyamatban lévő lépés a közös gyógyító/manasegítő célpontválasztás javítása a ténylegesen jelen lévő, azonos mapon és fázisban lévő dungeon-/raidtagokra, 5/10/25 fős vegyes próbákkal.**
 
 ### Előző lezárt harci ellenőrzési pont
 
@@ -75,11 +89,12 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 ## Ellenőrzött állapot és Git
 
-A legfrissebb azonos forrásállapoton 606 alapteszt, 1 fizikai natív felszerelési regresszió, 22 célzott sanitizeres eset és 2 teljes világpróba sikeres. A lentebbi célzott sanitizereredmények a saját korábbi ellenőrzési pontjaikra vonatkoznak; teljes világra kiterjedő sanitizereredményt nem állítunk.
+A legfrissebb azonos forrásállapoton 606 alapteszt, 3 natív vegyes csapatos célpontválasztási regresszió, 3 célzott sanitizeres eset és 2 teljes világpróba sikeres. A lentebbi célzott sanitizereredmények a saját korábbi ellenőrzési pontjaikra vonatkoznak; teljes világra kiterjedő sanitizereredményt nem állítunk.
 
-- Legutóbbi lezárt alapellenőrzés: **606/606 teszt, 0 hiba, 28,412 másodperc** (source-engine-foundation-20261228T061231154102). Ez nem 606 teljes dungeon-/raidfutás.
-- Aktuális szerepkörös felszerelés: **1/1 natív**, és **22/22 célzott ASan/UBSan/LSan**, hat fordítási egység és takarítás instrumentált; az eredeti core archívumai nem (061453603286,061534552911).
-- Aktuális két világpróba: **1/1 kontrollált harc, 199,974 s** (061440721506), **1/1 útvonal/ellátás/regenerálás, 176,016 s** (061918655212); azonos natív bináris és 1817 C++/header/SQL-fájl.
+- Legutóbbi lezárt alapellenőrzés: **606/606 teszt, 0 hiba, 28,754 másodperc** (source-engine-foundation-20261228T063621505660). Ez nem 606 teljes dungeon-/raidfutás.
+- Előző felszerelési ellenőrzési pont: **1/1 natív**, és **22/22 célzott ASan/UBSan/LSan**, hat fordítási egység és takarítás instrumentált; az eredeti core archívumai nem (061453603286,061534552911).
+- Aktuális célpontválasztás: **3/3 natív**, **3/3 célzott ASan/UBSan/LSan**, négy fordítási egység és takarítás instrumentált; a core archívumai nem (063832348398,063916554596).
+- Aktuális két világpróba: **1/1 kontrollált harc, 247,653 s** (063834722135), **1/1 útvonal/ellátás/regenerálás, 144,175 s** (064441151205); azonos natív bináris és 1817 C++/header/SQL-fájl.
 - Buff utáni új étkezési igény: **1/1 natív**, és **1/1 célzott ASan/UBSan/LSan**, nyolc fordítási egység és takarítás instrumentált; az eredeti core archívumai nem (045126911304,045212380533).
 - Saját csapat védelme: **2/2 natív normal/heroic teszt**; célzott ASan/UBSan/LSan **2/2**, négy fordítási egység és takarítás instrumentált, az eredeti core archívumai nem (034527038043,034603595887).
 - Jelöltfelmérés: célzott ASan/UBSan/LSan **85/85**, hét fordítási egység és takarítás instrumentált (033026532396).

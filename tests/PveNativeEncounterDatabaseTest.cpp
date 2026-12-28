@@ -45,6 +45,7 @@
 #include "NativeMapParty.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
+#include "PartyMemberToHeal.h"
 #include "PassiveAI.h"
 #include "PathGenerator.h"
 #include "PlayerbotAI.h"
@@ -508,6 +509,7 @@ public:
                     10140, 27090, 37420, 42955, 42956, 433,   434,   435,   1127,  1129,  1131,  29073, 33725, 431,
                     432,   1133,  1135,  1137,  22734, 27089, 34291, 61828, 61829, 61830, 58648, 45548, 57073});
         std::set<std::uint32_t> catalogSpells(ids.begin(), ids.end());
+        catalogSpells.insert(2061);  // Original Flash Heal preparing-cast observation input.
         for (auto const& definition : SupportAbilityDefinitions)
         {
             for (auto spells : {definition.SpellIds, definition.AuraIds, definition.LearnSpellIds,
@@ -810,6 +812,191 @@ protected:
             sPlayerbotAIConfig.HighMana = _highMana;
         }
         PlayerbotOwnedFixture::TearDown();
+    }
+
+    void CheckNativeHealingPartySelection(std::uint8_t size)
+    {
+        EnableSupport();
+        struct RestoreConfig
+        {
+            float Heal = sPlayerbotAIConfig.HealDistance;
+            float Spell = sPlayerbotAIConfig.SpellDistance;
+            float MediumHealth = sPlayerbotAIConfig.MediumHealth;
+            ~RestoreConfig()
+            {
+                sPlayerbotAIConfig.HealDistance = Heal;
+                sPlayerbotAIConfig.SpellDistance = Spell;
+                sPlayerbotAIConfig.MediumHealth = MediumHealth;
+            }
+        } restore;
+        sPlayerbotAIConfig.HealDistance = 38.5f;
+        sPlayerbotAIConfig.SpellDistance = 28.5f;
+        ASSERT_TRUE(sCreatureDisplayInfoStore.LookupEntry(49));
+        sPlayerbotAIConfig.MediumHealth = 80.0f;
+        auto mapId = size == 5 ? 574u : 631u;
+        _base = std::make_unique<Map>(mapId, 0, REGULAR_DIFFICULTY, nullptr);
+        auto difficulty = size == 25 ? RAID_DIFFICULTY_25MAN_NORMAL : REGULAR_DIFFICULTY;
+        _map = std::make_unique<NativeSupportInstanceMap>(mapId, 963000 + size, difficulty, _base.get());
+        ASSERT_EQ(_map->GetMaxPlayers(), size);  // Actual normal5/raid10/raid25 map difficulty data.
+        for (std::uint32_t index = 0; index < size; ++index)
+        {
+            auto* player = CreateTestPlayer(963100 + index);
+            player->RemoveFromWorld();
+            player->ResetMap();
+            player->SetMap(_map.get());
+            player->SetByteValue(UNIT_FIELD_BYTES_0, 1, index < 3 ? CLASS_PRIEST : CLASS_MAGE);
+            player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            player->SetLevel(80);
+            // Supplied native patient resources and positions test target selection, not class capacity.
+            player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+            player->SetMaxHealth(1000);
+            player->SetHealth(1000);
+            player->setPowerType(POWER_MANA);
+            player->SetMaxPower(POWER_MANA, 1000);
+            player->SetPower(POWER_MANA, 1000);
+            player->Relocate(150.0f + index * 0.1f, 150.0f, 45.0f);
+            player->GetSession()->SetSessionOrigin(index % 2 ? SessionOrigin::HumanClient : SessionOrigin::Headless);
+            _map->InsertFixtureObject<Player>(*player);
+            player->AddToWorld();
+            player->GetMapRef().link(_map.get(), player);
+            ObjectAccessor::AddObject<Player>(player);
+            _supportPlayers.push_back(player);
+        }
+        _player = static_cast<TestPlayer*>(_supportPlayers.front());
+        _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
+        _supportGroup->SetFixtureRaid(size != 5);
+        for (auto* player : _supportPlayers)
+            player->SetGroup(_supportGroup.get(), 0);
+        for (std::size_t index : {0u, 2u})
+        {
+            auto* player = _supportPlayers[index];
+            sPlayerbotsMgr.AddPlayerbotData(player, true);
+            _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(player));
+            ASSERT_TRUE(_supportAis.back());
+            _supportAis.back()->ClearStrategies(BOT_STATE_COMBAT);
+            _supportAis.back()->ChangeStrategy("+disc", BOT_STATE_COMBAT);
+        }
+        auto* ai = _supportAis.front().get();
+        auto* human = _supportPlayers[1];
+        auto* headless = _supportPlayers[2];
+        ASSERT_TRUE(PlayerbotAI::IsHeal(human));
+        ASSERT_TRUE(PlayerbotAI::IsHeal(headless));
+        ASSERT_FALSE(sPlayerbotsMgr.GetLifecycleAI(human));
+        ASSERT_TRUE(sPlayerbotsMgr.GetLifecycleAI(headless));
+        human->SetHealth(250);
+        headless->SetHealth(50);
+        human->SetPower(POWER_MANA, 350);
+        headless->SetPower(POWER_MANA, 50);
+        class HealProbe : public PartyMemberToHeal
+        {
+        public:
+            using PartyMemberToHeal::Calculate;
+            using PartyMemberToHeal::PartyMemberToHeal;
+        } heal(ai);
+        class ShieldProbe : public PartyMemberToShield
+        {
+        public:
+            using PartyMemberToShield::Calculate;
+            using PartyMemberToShield::PartyMemberToShield;
+        } shield(ai);
+        class ManaProbe : public HealerLowMana
+        {
+        public:
+            using HealerLowMana::Calculate;
+            using HealerLowMana::HealerLowMana;
+        } mana(ai);
+        class ProtectProbe : public PartyMemberToProtect
+        {
+        public:
+            using PartyMemberToProtect::Calculate;
+            using PartyMemberToProtect::PartyMemberToProtect;
+        } protect(ai);
+        _source = CreateTestCreature(963500, 36597, TEST_FACTION_HOSTILE_TO_ALL);
+        _clone = CreateTestCreature(963501, 36597, TEST_FACTION_HOSTILE_TO_ALL);
+        for (auto const& [enemy, patient] : {std::pair{_source, human}, std::pair{_clone, headless}})
+        {
+            enemy->SetInWorld(false);
+            enemy->ResetMap();
+            enemy->SetTestMap(_map.get());
+            enemy->Relocate(patient->GetPosition());
+            enemy->SetInWorld(true);
+            _map->GetObjectsStore().Insert<Creature>(enemy->GetGUID(), enemy);
+            ASSERT_TRUE(enemy->Attack(patient, true));  // Supplied attacker input, not a native pull proof.
+        }
+        EXPECT_EQ(protect.Calculate(), headless);
+        EXPECT_EQ(heal.Calculate(), headless);
+        EXPECT_EQ(shield.Calculate(), headless);
+        EXPECT_EQ(mana.Calculate(), headless);
+        headless->SetPhaseMask(2, false);
+        EXPECT_EQ(heal.Calculate(), human);
+        EXPECT_EQ(shield.Calculate(), human);
+        EXPECT_EQ(mana.Calculate(), human);
+        EXPECT_EQ(protect.Calculate(), human);
+        headless->SetPhaseMask(1, false);
+        // Missing native map membership is supplied explicitly; this is not a teleport/reconnect claim.
+        headless->GetMapRef().unlink();
+        EXPECT_EQ(heal.Calculate(), human);
+        EXPECT_EQ(shield.Calculate(), human);
+        EXPECT_EQ(mana.Calculate(), human);
+        EXPECT_EQ(protect.Calculate(), human);
+        headless->GetMapRef().link(_map.get(), headless);
+        EXPECT_EQ(heal.Calculate(), headless);
+        EXPECT_EQ(mana.Calculate(), headless);
+        ai->ChangeStrategy("+focus heal targets", BOT_STATE_COMBAT);
+        auto* focus = ai->GetAiObjectContext()->GetValue<std::list<ObjectGuid>>("focus heal targets");
+        ASSERT_TRUE(focus);
+        focus->Set({headless->GetGUID(), human->GetGUID()});
+        headless->SetPhaseMask(2, false);
+        EXPECT_EQ(heal.Calculate(), human);
+        focus->Set({headless->GetGUID()});
+        EXPECT_FALSE(heal.Calculate());  // Explicit focus never falls back to another patient.
+        focus->Set(std::list<ObjectGuid>(41, human->GetGUID()));
+        EXPECT_FALSE(heal.Calculate());  // An over-budget focus list is Unknown, never partially selected.
+        ai->ChangeStrategy("-focus heal targets", BOT_STATE_COMBAT);
+        headless->SetPhaseMask(1, false);
+        _player->GetMapRef().unlink();
+        EXPECT_FALSE(heal.Calculate());
+        EXPECT_FALSE(mana.Calculate());
+        EXPECT_FALSE(protect.Calculate());
+        _player->GetMapRef().link(_map.get(), _player);
+        EXPECT_EQ(heal.Calculate(), headless);
+        class HealingSpellPredicate : public SpellEntryPredicate
+        {
+        public:
+            bool Check(SpellInfo const* info) override
+            {
+                return std::any_of(std::begin(info->Effects), std::end(info->Effects),
+                                   [](SpellEffectInfo const& effect) { return effect.Effect == SPELL_EFFECT_HEAL; });
+            }
+        } healingSpell;
+        ASSERT_TRUE(sSpellMgr->GetSpellInfo(2061));
+        if (!headless->HasSpell(2061))
+            ASSERT_TRUE(headless->addSpell(2061, SPEC_MASK_ALL, true));
+        headless->SetPower(POWER_MANA, 1000);     // Explicit caster input, not AI mana restoration.
+        headless->CastSpell(human, 2061, false);  // Original native preparing heal, supplied as observation input.
+        ASSERT_TRUE(headless->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+        EXPECT_TRUE(heal.IsTargetOfSpellCast(human, healingSpell));
+        headless->SetPhaseMask(2, false);
+        ASSERT_TRUE(headless->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+        EXPECT_FALSE(heal.IsTargetOfSpellCast(human, healingSpell));
+        headless->SetPhaseMask(1, false);
+        headless->GetMapRef().unlink();
+        EXPECT_FALSE(heal.IsTargetOfSpellCast(human, healingSpell));
+        headless->GetMapRef().link(_map.get(), headless);
+        EXPECT_TRUE(heal.IsTargetOfSpellCast(human, healingSpell));
+        _player->GetMapRef().unlink();
+        EXPECT_FALSE(heal.IsTargetOfSpellCast(human, healingSpell));
+        _player->GetMapRef().link(_map.get(), _player);
+        headless->InterruptNonMeleeSpells(true);
+        RecordProperty("native_healing_selection_supplied_original_preparing_heal", 2061);
+        RecordProperty("native_healing_selection_group_size", size);
+        RecordProperty("native_healing_selection_map_maximum_players", _map->GetMaxPlayers());
+        RecordProperty("native_healing_selection_mixed_human_and_headless", 1);
+        RecordProperty("native_healing_selection_supplied_patient_resources", 1);
+        RecordProperty("native_healing_selection_supplied_phase_and_membership", 1);
+        RecordProperty("native_healing_selection_casts_or_capacity_proven", 0);
     }
 
     void CheckUkNativeGroundGeometry(bool executeMovement)
@@ -5664,6 +5851,21 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkEntranceObservesOriginalPop
 TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkEntranceObservesOriginalPopulationAndHordeReaction)
 {
     ASSERT_NO_FATAL_FAILURE(CheckUkNativeEntrancePopulation(DUNGEON_DIFFICULTY_HEROIC, true));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeMixed5HealingManaAndProtectionSelectionRequireCurrentMapPhaseMembership)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckNativeHealingPartySelection(5));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeMixed10HealingManaAndProtectionSelectionRequireCurrentMapPhaseMembership)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckNativeHealingPartySelection(10));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeMixed25HealingManaAndProtectionSelectionRequireCurrentMapPhaseMembership)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckNativeHealingPartySelection(25));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeEquippedShieldUseTracksProficiencyLevelOwnershipAndRealDurabilityLoss)

@@ -3755,6 +3755,23 @@
       "kind": "Original native equipment constraints, actual shield usability and explicit controlled basic-shield input",
       "license": "GPL-2.0-or-later",
       "behavior": "Independent bounded structural native item-use/durability and warrior/paladin tank shield constraints, not a gear score or capacity model. Original1203 physical item/proficiency/level/durability/ownership proof; explicit2362 basic shield for noncombat fixture only. SourceEnums not copied donor module, no additional module/addon or Core/productionSQL mutation."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Maps/Map.h",
+        "src/server/game/Groups/Group.h",
+        "src/server/game/Entities/Object/Object.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Base/Value/PartyMemberToHeal.cpp",
+        "src/Ai/Base/Value/PartyMemberValue.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Native map/group/phase/presence and original preparing-heal observation",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Independent module integration of existing bounded NativeMapParty observation for mixed instance healing/mana/protection/focus and concurrent casts. Original2061 supplied as native observation input, not copied donor module or AI throughput/capacity proof; no additional module/addon/Core mutation."
     }
   ],
   "external_modules_added": [],

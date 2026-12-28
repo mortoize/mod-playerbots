@@ -12,6 +12,45 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Common healing/shield/mana-assistance/protection selection now observes the actual current
+owner map for dungeon/raid groups, including human-controlled peers. It uses existing bounded
+ObserveCurrentMapParty(max40, at most128 registered players), with no world GroupReference
+fallback on Unknown/absent observer/overflow. Native pointers remain within this map-owned call.
+Current map/phase/group/presence precedes health/mana/pet/role/attacker reads. Focus healing
+resolves only the observed local roster, retains explicit focus semantics and rejects >40 names;
+no eligible focus never falls back to another patient. Outdoor/BG group traversal remains bounded
+at40 and applies current map/phase/presence filters before state. A missing group retains the
+previous self-heal/empty-assistance behavior.
+
+PartyMemberValue::IsTargetOfSpellCast also observes the current instance-map roster before
+reading actual preparing/channel state, so absent/foreign-phase healers cannot hide a local
+patient's need. It checks target map/phase before corpse lookup. This is native cast observation,
+not an action/capacity grant or a complete rewrite of all legacy group selectors.
+
+The retained actual product RED063207658505 failed all3 cases with valid local positive controls
+passing. Earlier062910727230 aborted during new fixture initialization(display0/SpellDistance0),
+not product RED; original display49/configured28.5 range were then supplied and restored.
+The current native5/10/25 fixtures use actual normal5/raid10/raid25 map difficulty maxima,
+registered native group/map/grid objects, actual human/headless identities and bot AIs. Supplied
+patient resources/coordinates, phase/membership changes and attacker inputs test selection.
+An original2061 native preparing Flash Heal is supplied only as cast-observation input; exclusion
+of its caster after phase/membership change and absent observer is checked without fake spell state.
+These are not actual automatic raid admission, raid healing throughput, boss/route or capacity proof.
+
+Current exact1817CPP/h/SQL match foundation606, native3, selected4units+cleanup ASan/UBSan/LSan3
+(core archives uninstrumented), and two full World regressions: controlled original two-enemy
+RDF defense plus basic-gear quiet movement/provisioning/artificial damage/native mana-rest.
+All five survive the controlled native fight; original two enemies die, combat ends and native
+postcombat resources reach their role thresholds. Initial enemy engagement and factory gear are
+supplied. No actor combat actions/heals/resource grants occur during the observed fight/aftermath.
+Private services stop. This does not grant autonomous initial pull or full dungeon/raid clear.
+
+All25profiles remain Declared/autonomy off; production proposal submission, calibrated capacity,
+full routes/lifecycle/raid ownership/content acceptance remain unfinished. No new module/addon,
+Core patch, productionSQL, PR/base merge/release/live deployment.
+
+### Preceding structural equipment checkpoint
+
 Current native item facts now enforce structural role equipment constraints before formation
 and during owned map readiness. The predicate uses original core class/slot/item enums and at most
 19 equipped facts; it retains no native pointers. Known native use failures or broken equipment

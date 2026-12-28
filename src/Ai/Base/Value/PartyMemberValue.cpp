@@ -5,8 +5,11 @@
  */
 
 #include "PartyMemberValue.h"
+
 #include "Corpse.h"
 #include "Group.h"
+#include "Map.h"
+#include "NativeMapParty.h"
 #include "Pet.h"
 #include "PlayerbotAI.h"
 #include "ServerFacade.h"
@@ -115,6 +118,8 @@ bool PartyMemberValue::Check(Unit* player)
 
 bool PartyMemberValue::IsTargetOfSpellCast(Player* target, SpellEntryPredicate& predicate)
 {
+    if (target && (!target->IsInMap(bot) || !target->InSamePhase(bot)))
+        return false;
     // GuidVector nearestPlayers = AI_VALUE(GuidVector, "nearest friendly players");
     ObjectGuid targetGuid = target ? target->GetGUID() : bot->GetGUID();
     ObjectGuid corpseGuid = target && target->GetCorpse() ? target->GetCorpse()->GetGUID() : ObjectGuid::Empty;
@@ -124,10 +129,28 @@ bool PartyMemberValue::IsTargetOfSpellCast(Player* target, SpellEntryPredicate& 
     {
         return false;
     }
-    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
+    std::vector<Player*> party;
+    if (auto* map = bot->FindMap(); map && map->IsDungeon())
     {
-        Player* player = gref->GetSource();
-        if (!player || player == bot)
+        auto observed = EncounterHelpers::ObserveCurrentMapParty(bot, 40);
+        if (!observed)
+            return false;
+        party = std::move(*observed);
+    }
+    else
+    {
+        std::size_t visited = 0;
+        for (auto* reference = group->GetFirstMember(); reference; reference = reference->next())
+        {
+            if (++visited > 40)
+                return false;
+            party.push_back(reference->GetSource());
+        }
+    }
+    for (auto* player : party)
+    {
+        if (!player || player == bot || !player->IsInMap(bot) || !player->InSamePhase(bot) ||
+            player->GetGroup() != group || player->IsDuringRemoveFromWorld() || player->IsBeingTeleported())
             continue;
 
         if (player->IsNonMeleeSpellCast(true))
