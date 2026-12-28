@@ -4235,6 +4235,31 @@
       "kind": "Own tank-bound opening candidate and conditional typed native melee executor through existing module action/authority policy",
       "license": "GPL-2.0-or-later",
       "behavior": "Own existing native attack path and complete opening report sources; no imported third-party code, module, addon, core patch or live SQL change. Positive native pull and production capacity remain unverified/unimplemented respectively."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "8aeb8f4210b0b10e4a80c170d57d070bf98e392c",
+      "paths": [
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Ai/Base/Actions/AttackAction.cpp",
+        "src/Mgr/Pve/PveEntranceMusterAction.h",
+        "src/Mgr/Pve/PveRunActionGuard.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveOpeningPull.h",
+        "src/Mgr/Pve/PveOpeningPull.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Support/GroupSupportAi.h",
+        "src/Mgr/Support/GroupSupportAi.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "kind": "Own immutable-source-stable readiness publication and actual native cached/fresh execution-boundary regression",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Own existing native attack path and complete opening report sources; no imported third-party code, module, addon, core patch or live SQL change. Positive native pull and production capacity remain unverified/unimplemented respectively."
     }
   ],
   "external_modules_added": [],

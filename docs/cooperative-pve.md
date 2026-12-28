@@ -88,6 +88,33 @@ All25 profiles remain Declared; workload/capacity providers, complete routes/mec
 Two final proofs (foundation and radius sanitizer) match all1822current CPP/header/SQL sources.
 Native29, nativeSAN29 and World use the preceding paired binary. All product/NativeEncounter files match current; only the unused synthetic radius test differs (1821of1822). They were not repeated solely for that hash.
 
+## Native opening publication and fresh execution boundary
+
+A source-stable world publication now rebinds only the copied readiness receipt's publication number.
+The store already retains reports only while every immutable actor/role/control/spatial/group/profile source
+is unchanged; any change erases that report. Original report and individual native fact times are retained.
+The opening candidate accepts this proven still-current source across different map/world update cadences;
+its existing500ms receipt/fact limit and revocable witnesses remain. No timestamp or Ready state is refreshed.
+The new supplied value-only regression first exposed the bug:681cases,1failure,680controls passed.
+It now proves the current publication is usable while all old native times remain old, expiry still applies,
+and changed spatial authority invalidates the report immediately. Native active trades also block opening dispatch.
+Two original UK normal/heroic native cases use the actual163-source population/templates and headless actors.
+Stationary melee placement, initial health/mana, group/owner boundary and a cached Ready assessment are explicit
+fixture inputs. No actual readiness owner/provider is replaced or made Ready.
+With that cached input, actual guard selection/usefulness/possibility are positive; immediately before dispatch,
+the executor re-observes the real native cohort, remains not Ready and refuses the attack. No new victim,
+combat or guard attack is observed. This isolates cached-Ready versus fresh-native-not-Ready execution semantics,
+not real capacity adequacy or positive native opening melee/AI combat.
+All681foundation cases,21model/report/candidate sanitizer cases,2original native cases,2native sanitizer cases
+and the owned RDF quiet-route World pass on the same1827CPP/header/SQLsources. Foundation/native/World share
+their paired binary. Six pure or eight native relevant TUs and fixture cleanup are instrumented; core archives are not.
+The World again checks all five real AI action contexts reject the current unready/moving opening attempts,
+while five native splines retain the original guard goal/same instance and no new pull. Its supplied initial
+formation/content/capacity decisions/training/gear and negative execution limits remain documented.
+The conditional native executor is implemented; positive actual opening execution/AI combat is still unverified.
+Production capacity/workload providers, guarded contact approach, coordinated opening support, full routes,
+mechanics, recovery/lifecycle and automatic discovery/start acceptance remain unfinished. All25profiles stay Declared.
+
 ## Conditional native UK tank opening executor
 
 The module now registers a typed original-UK opening-pull action/trigger in the existing shared AI contexts.

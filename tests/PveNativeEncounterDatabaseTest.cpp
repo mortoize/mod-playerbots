@@ -72,6 +72,7 @@
 #include "PveNativeBindings.h"
 #include "PveNativeLfgState.h"
 #include "PveOpeningPackGoals.h"
+#include "PveOpeningPull.h"
 #include "PveOrderedPackGoals.h"
 #include "PvePartyPreservation.h"
 #include "PveReadinessRuntime.h"
@@ -2940,6 +2941,149 @@ protected:
         ASSERT_TRUE(absent);
         EXPECT_EQ(absent->Respawns.size(), 1u);
         EXPECT_EQ(SelectPveOpeningPackGoal(*absent, MonotonicNow()).State, PveObjectiveState::Satisfied);
+    }
+
+    void CheckUkCachedOpeningReadiness(std::uint8_t difficulty)
+    {
+        EnableSupport();
+        struct Restore
+        {
+            bool Enabled = sPlayerbotAIConfig.AutonomousPveEnabled;
+            ~Restore() { sPlayerbotAIConfig.AutonomousPveEnabled = Enabled; }
+        } restore;
+        sPlayerbotAIConfig.AutonomousPveEnabled = true;
+        NativeUkPopulation scene;
+        ASSERT_NO_FATAL_FAILURE(scene.LoadData());
+        _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(574, 982574 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        ASSERT_NO_FATAL_FAILURE(scene.Spawn(*_map));
+        auto opening = ObservePveOpeningPackGoals(*_map, 1, 1);
+        ASSERT_TRUE(opening && opening->Anchors.size() == 2);
+        auto* guard = _map->GetCreature(ObjectGuid(opening->Anchors.front().Guid));
+        ASSERT_TRUE(guard && guard->GetSpawnId() == 126047);
+        for (std::size_t index = 0; index < 5; ++index)
+        {
+            auto* player = CreateTestPlayer(982100 + difficulty * 10 + index);
+            player->RemoveFromWorld();
+            player->ResetMap();
+            player->SetMap(_map.get());
+            player->SetByteValue(UNIT_FIELD_BYTES_0, 1,
+                                 index == 0   ? CLASS_WARRIOR
+                                 : index == 1 ? CLASS_PRIEST
+                                              : CLASS_MAGE);
+            player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            player->SetLevel(80);
+            player->SetMaxHealth(10000);
+            player->SetFullHealth();
+            player->setPowerType(index == 0 ? POWER_RAGE : POWER_MANA);
+            player->SetMaxPower(POWER_MANA, index == 0 ? 0 : 10000);
+            player->SetPower(POWER_MANA, index == 0 ? 0 : 10000);
+            player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            player->SetObjectScale(1.0f);
+            player->SetStandState(UNIT_STAND_STATE_STAND);
+            player->Relocate(guard->GetPositionX() + 1.0f, guard->GetPositionY() + index * 0.1f, guard->GetPositionZ());
+            player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+            _map->InsertFixtureObject<Player>(*player);
+            player->AddToWorld();
+            player->GetMapRef().link(_map.get(), player);
+            ObjectAccessor::AddObject<Player>(player);
+            player->GetMotionMaster()->Initialize();
+            _supportPlayers.push_back(player);
+        }
+        _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers, 982200 + difficulty);
+        for (std::size_t index = 0; index < _supportPlayers.size(); ++index)
+        {
+            auto* player = _supportPlayers[index];
+            player->SetGroup(_supportGroup.get(), 0);
+            sPlayerbotsMgr.AddPlayerbotData(player, true);
+            _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(player));
+            auto* ai = _supportAis.back().get();
+            ASSERT_TRUE(ai);
+            ai->ClearStrategies(BOT_STATE_COMBAT);
+            ai->ChangeStrategy(index == 0 ? "+tank assist" : index == 1 ? "+disc" : "+fire", BOT_STATE_COMBAT);
+            SupportExecutionPolicy::Refresh(*ai);
+        }
+        PveControlFence owner;
+        owner.Realm = 42;
+        owner.Run.Bytes.back() = static_cast<std::uint8_t>(91 + difficulty);
+        owner.Boot.Bytes.back() = 99;
+        owner.ParticipantRevision = owner.AuthorityEpoch = 1;
+        struct Release
+        {
+            PveControlFence Owner;
+            ~Release()
+            {
+                PveRunMapStore::Instance().Remove(Owner);
+                SharedPveActorClaims()->Release(Owner);
+                PveReadinessStore::Instance().Clear();
+            }
+        } release{owner};
+        PveStagedRunFrame frame;
+        frame.Control = owner;
+        frame.DatabaseRevision = 45;  // Supplied owner boundary; no durable native commit/admission claim.
+        frame.Group = _supportGroup->GetGUID().GetRawValue();
+        frame.ProfileId = 574;
+        frame.ProfileVersion = 1;
+        frame.Instance = _map->GetInstanceId();
+        frame.Difficulty = difficulty;
+        frame.RunAuthority = frame.Policy = frame.GroupAuthority = std::make_shared<std::atomic<bool>>(true);
+        std::vector<std::uint64_t> guids;
+        std::vector<PveClaimedControl> controls;
+        for (std::size_t index = 0; index < 5; ++index)
+        {
+            auto& ai = *_supportAis[index];
+            auto* player = _supportPlayers[index];
+            auto actor = CapturePveActor(player, &ai);
+            auto& state = ai.GetSupportState();
+            guids.push_back(actor.Guid);
+            controls.push_back(
+                {actor.Guid, actor.SessionEpoch, actor.AiEpoch, state.ControlEpoch(), state.CaptureControlAuthority()});
+            PveReadinessTicket ticket{actor, {574, 1, {}, {}}, 1, 1, MonotonicNow()};
+            frame.Members.push_back({index == 0   ? Role::Tank
+                                     : index == 1 ? Role::Healer
+                                                  : Role::Damage,
+                                     CapturePveReadiness(*player, &ai, ticket)});
+        }
+        ASSERT_TRUE(SharedPveActorClaims()->Acquire(owner, guids, controls));
+        frame.PublishedAt = MonotonicNow();
+        frame.LeaseDeadline = frame.PublishedAt + 35000;
+        auto& store = PveRunMapStore::Instance();
+        ASSERT_TRUE(store.Publish(frame, frame.PublishedAt));
+        auto published = store.Read(frame.Group, frame.ProfileId, frame.Instance, MonotonicNow());
+        ASSERT_TRUE(published);
+        auto report = ObservePveRunMapReadiness(*_map, *published, MonotonicNow());
+        ASSERT_TRUE(report);
+        ASSERT_EQ(report->Cohesion, Readiness::Ready);
+        ASSERT_NE(report->State, Readiness::Ready);
+        ASSERT_TRUE(store.PublishReadiness(*report, MonotonicNow()));
+        auto& tankAi = *_supportAis.front();
+        PveOpeningPullAction action(&tankAi);
+        EXPECT_FALSE(action.isUseful());
+        EXPECT_FALSE(action.Execute(Event()));
+        // Explicit cached assessment input only. The actual native observer/providers stay untouched.
+        for (auto& member : report->Members)
+            member.Report = {Readiness::Ready, {}};
+        report->State = Readiness::Ready;
+        ASSERT_TRUE(store.PublishReadiness(*report, MonotonicNow()));
+        ASSERT_TRUE(HasPveOpeningPullTask(tankAi));
+        EXPECT_TRUE(action.isUseful());
+        EXPECT_TRUE(action.isPossible());
+        EXPECT_EQ(action.GetTarget(), guard);
+        EXPECT_FALSE(action.Execute(Event()));  // Fresh native readiness is still genuinely not Ready.
+        EXPECT_FALSE(_supportPlayers.front()->GetVictim());
+        EXPECT_FALSE(_supportPlayers.front()->IsInCombat());
+        EXPECT_TRUE(guard->IsAlive());
+        EXPECT_FALSE(guard->IsInCombat());
+        auto actual = ObservePveRunMapReadiness(*_map, *published, MonotonicNow());
+        ASSERT_TRUE(actual);
+        EXPECT_NE(actual->State, Readiness::Ready);
+        RecordProperty("native_opening_pull_supplied_cached_ready", 1);
+        RecordProperty("native_opening_pull_current_native_ready", 0);
+        RecordProperty("native_opening_pull_new_attacks", 0);
     }
 
     void CheckUkOrderedForges(std::uint8_t difficulty, bool reset)
@@ -7583,6 +7727,16 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeMindSearOriginalPulseExcludesThePri
               NativeEncounterCastHook::MindSearTargets.end());
     RecordProperty("native_mind_sear_pulse", _mindSearPulse);
     RecordProperty("supplied_native_aura_owner_update_ms", 1000);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkCachedReadyCannotBypassActualOpeningPullReadiness)
+{
+    CheckUkCachedOpeningReadiness(DUNGEON_DIFFICULTY_NORMAL);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkCachedReadyCannotBypassActualOpeningPullReadiness)
+{
+    CheckUkCachedOpeningReadiness(DUNGEON_DIFFICULTY_HEROIC);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkOpeningPackUsesOriginalGuardsAndActualDeathRespawn)

@@ -31,8 +31,8 @@ std::optional<PveOpeningPullCandidate> SelectPveOpeningPullCandidate(PveStagedRu
 {
     if (!frame.IsCurrent(now) || frame.ProfileId != 574 || frame.ProfileVersion != 1 || frame.Members.size() != 5 ||
         !frame.Publication || report.Control != frame.Control || report.Publication != frame.Publication ||
-        !report.SampledAt || report.SampledAt < frame.PublishedAt || now < report.SampledAt ||
-        now - report.SampledAt > 500 || report.State != Readiness::Ready || report.Cohesion != Readiness::Ready ||
+        !report.SampledAt || now < report.SampledAt || now - report.SampledAt > 500 ||
+        report.State != Readiness::Ready || report.Cohesion != Readiness::Ready ||
         report.Members.size() != frame.Members.size() || !IsPveOpeningPackReportCurrent(report, frame, now) ||
         report.OpeningPack.State != PveObjectiveState::Pending || report.OpeningPack.Goal != PveUkEntryGuardGoal ||
         report.OpeningPack.InProgress || !report.OpeningPackSource)
@@ -85,7 +85,7 @@ Creature* CurrentTarget(PlayerbotAI& ai, bool fresh)
         !player->IsAlive() || player->IsInCombat() || player->GetVictim() || !player->IsStopped() ||
         !player->IsStandState() || player->IsInFlight() || player->IsFlying() || player->isSwimming() ||
         player->GetTransport() || player->GetVehicle() || player->GetCharmerGUID() || player->IsCrowdControlled() ||
-        player->IsNonMeleeSpellCast(false) || ai.GetMaster())
+        player->IsNonMeleeSpellCast(false) || player->GetTradeData() || ai.GetMaster())
         return nullptr;
     SupportExecutionPolicy::Refresh(ai);
     if (!IsPveRunWaiting(ai))
@@ -117,7 +117,7 @@ Creature* CurrentTarget(PlayerbotAI& ai, bool fresh)
                     [](auto* member)
                     {
                         return !member->IsAlive() || member->IsInCombat() || !member->IsStopped() ||
-                               !member->IsStandState() || member->IsNonMeleeSpellCast(false);
+                               !member->IsStandState() || member->IsNonMeleeSpellCast(false) || member->GetTradeData();
                     }))
         return nullptr;
     auto* target = map->GetCreature(ObjectGuid(candidate->Target));

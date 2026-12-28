@@ -528,7 +528,12 @@ std::optional<PveRunMapReadiness> PveRunMapStore::ReadReadiness(PveControlFence 
         report == _readiness.end() || now < report->second.SampledAt || now - report->second.SampledAt > 500 ||
         !ValidOpeningPackReport(report->second, frame->second, now))
         return std::nullopt;
-    return report->second;
+    // Publish retains this report only for exactly unchanged immutable observation sources.
+    // Bind the copied receipt to that current publication, retaining every original sample time.
+    // The old publisher still cannot write to this new frame, and source changes erase the report.
+    auto result = report->second;
+    result.Publication = frame->second.Publication;
+    return result;
 }
 
 bool PveRunMapStore::Remove(PveControlFence const& owner)

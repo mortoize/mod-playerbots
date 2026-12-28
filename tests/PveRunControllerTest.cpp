@@ -1753,6 +1753,41 @@ TEST(PveRunControllerTest, OpeningPullCandidateUsesTheSameGateForNormalAndHeroic
     }
 }
 
+TEST(PveRunControllerTest, OpeningPullCandidateSurvivesOnlySourceStablePublicationRefreshWithoutRefreshingNativeFacts)
+{
+    PveRunMapStore store;
+    auto frame = ReadyOpeningFrame();
+    frame.Publication = 0;
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto report = ReadyOpeningReadiness(*current);  // Supplied value-only full readiness, no capacity inference.
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    auto actor = frame.Members.front().Actor.Ticket.Actor;
+    ASSERT_TRUE(SelectPveOpeningPullCandidate(*current, report, actor, 1000));
+    frame.PublishedAt = 1001;
+    for (auto& member : frame.Members)
+    {
+        ++member.Actor.Ticket.Sequence;
+        member.Actor.Ticket.SampledAt = 1001;
+    }
+    ASSERT_TRUE(store.Publish(frame, 1001));
+    current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1001);
+    auto retained = store.ReadReadiness(frame.Control, 1001);
+    ASSERT_TRUE(current && retained);
+    EXPECT_EQ(retained->Publication, current->Publication);
+    EXPECT_EQ(retained->SampledAt, 1000u);
+    ASSERT_TRUE(retained->OpeningPackSource);
+    EXPECT_EQ(retained->OpeningPackSource->SampledAt, 1000u);
+    EXPECT_EQ(retained->OpeningPackSource->Anchors.front().SampledAt, 1000u);
+    EXPECT_TRUE(SelectPveOpeningPullCandidate(*current, *retained, actor, 1001));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1501));
+    frame.PublishedAt = 1002;
+    ++frame.Members[0].Actor.AiSpatialEpoch;
+    ASSERT_TRUE(store.Publish(frame, 1002));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1002));
+}
+
 TEST(PveRunControllerTest, StagedEntranceMetadataRequiresExactNativeDestinationAndFiniteNonemptyCoordinates)
 {
     auto frame = StagedMapFrame();
