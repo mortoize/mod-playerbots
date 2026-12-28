@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T01:22:17.642587+00:00",
+  "at": "2026-12-28T01:27:40.244375+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_resurrection_dispatch_current_execution",
+  "latest_verified_checkpoint": "native_uk_frost_tomb_current_map_party",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -10806,7 +10806,7 @@
       },
       "matched_files": 1812,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native_recovery": {
       "receipt": "source-native-encounter-debug-20261228T011919082164/validation/receipt.json",
@@ -10822,7 +10822,7 @@
       },
       "matched_files": 1812,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_native_sanitizers": {
       "receipt": "source-native-resurrect-roster-sanitized-20261228T012005396476/validation/receipt.json",
@@ -10838,7 +10838,7 @@
       },
       "matched_files": 1812,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/NativeResurrectRequest.cpp",
         "src/Mgr/Pve/PveRunActionGuard.cpp",
@@ -10850,7 +10850,6 @@
       "additional_fixture_cleanup_instrumented": true,
       "core_archives_instrumented": false
     },
-    "current_exact_source_proofs": 3,
     "behavior": "Native AcceptResurrectAction now repeats the existing SupportExecutionPolicy::AllowAction\nimmediately before original CMSG_RESURRECT_RESPONSE dispatch, including execution-scope validation\nand the current automatic run/corpse admission gate. A packet or cached caster GUID cannot bypass\nthe fresh immutable world roster/current sender phase checks. Denial retires only that action's\ncached GUID; the original landed native offer remains untouched. Authorized manual/emergency/\ncleanup scope semantics and ordinary nonowned behavior continue through the existing policy.\n\nThe original normal human-party and heroic headless-party native cases first reproduce the\ncached-GUID bypass with a real landed2006offer and original corpse-reclaim wait. A dirty roster\nincorrectly dispatches acceptance on the old direct action path; the native result can be a\npending teleport, so dispatch is not itself proof of observed resurrection. With the fix, direct cached and\npacket retries deny dirty roster/wrong sender phase while retaining the request; fresh world\npublication restores acceptance. The heroic case still accepts after the original sender dies.\nNo native request, timer, resurrection resources, spell cast or handler is replaced.\n\nFoundation591, native22 and5selected units plus cleanup ASan/UBSan/LSan22 pass against one complete\n1812-file CPP/header/SQL checkpoint. Original core archives are uninstrumented; private services\nstop normally. The two-case RED is retained. The preceding food/refreshment full-world proofs\nremain historical proofs for that checkpoint; no new full-world or historical-offer/cross-map/\nrestart provenance claim is made by this dispatch fix. Indefinite stale-offer reconciliation\nremains unfinished, alongside production proposals, complete class capacity/support/utilities,\n16dungeon/9raid mechanics/routes and performance. All25profiles Declared, autonomy default off.\nOne unfinished feature; no PR/base merge/release/liveSQL/deployment.\n",
     "retained_red": {
       "receipt": "source-native-encounter-debug-20261228T011624477583/validation/receipt.json",
@@ -10862,6 +10861,68 @@
         "errors": 0,
         "time": "2.548s"
       }
-    }
+    },
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_uk_frost_tomb_current_map_party": {
+    "status": "verified_native_local_party_observation_whole_feature_incomplete",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T012330499768/validation/receipt.json",
+      "receipt_sha256": "0286ba877c73751a935ad609ac80531cfa12aa445064fa77e966ef9a17408d6d",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T012330499768/source-manifest.json",
+      "binary_sha256": "e19255ca80e76f0d6184201098779b32c886c5dd1af1a745a7677e7d875ce537",
+      "tests": {
+        "tests": 591,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.368s"
+      },
+      "matched_files": 1812,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native_uk": {
+      "receipt": "source-native-encounter-debug-20261228T012522572419/validation/receipt.json",
+      "receipt_sha256": "bf6f42082716ac1358eacaa6a948291f8cf2b5c0cfd49e5ea8364271c168821a",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T012522572419/source-manifest.json",
+      "binary_sha256": "e19255ca80e76f0d6184201098779b32c886c5dd1af1a745a7677e7d875ce537",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.485s"
+      },
+      "matched_files": 1812,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_native_sanitizers": {
+      "receipt": "source-native-uk-local-party-sanitized-20261228T012607934477/validation/receipt.json",
+      "receipt_sha256": "326402a0750d3293ffa8b067b655b4b0479c4324586acbf974536e637f7c2dac",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-uk-local-party-sanitized-20261228T012607934477/source-manifest.json",
+      "binary_sha256": "06797a71c3511840347a19ae5052fc2f7ca9977ea5cef0c01af1e4aeddc68f5c",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.678s"
+      },
+      "matched_files": 1812,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Ai/Dungeon/UK/UKTriggers.cpp",
+        "src/Ai/Dungeon/UK/UKActions.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "current_exact_source_proofs": 3,
+    "behavior": "Utgarde Keep frost-tomb observation no longer reads the world-owned Group member container\nor its size from a map-owned AI tick. It scans at most128actors from the current native map,\ncollects at most5current local players with the same actual group, and requires the observing\nbot itself in that local set before examining engagement or prisoner auras. Native pointers\nremain local to that one call and are never retained across ticks. An oversized/unknown local\nscan denies selection. This is local target observation, not a claim that the whole world-owned\ngroup has at most5members or a new group/encounter/pull permission.\n\nBoth engaged-party fallback and prisoner selection use the same local set. Existing native\ninstance/spawn/threat, phase, actual player-owned summoned tomb/aura, role priority and current\ntarget checks remain. No human confirmation, roster addon or support-toggle dependency is added.\nThe existing normal and heroic native cases still rescue the actual human prisoner through\nregistered AI, preserve the tank/healer role restrictions, reject foreign group/phase targets,\nand release the original aura after actual tomb death. Two original native anchor/roar cases\nalso pass. These controlled scenes supply placement, learned spells and lethal damage for native\nscript transitions; they are not complete dungeon combat/capacity or concurrent stress trials.\n\nFoundation591, native4 and3selected units plus cleanup ASan/UBSan/LSan4 pass against one complete\n1812-file CPP/header/SQL checkpoint. Original core archives are uninstrumented; private services\nstop normally. The ownership rule is also checked in source: UK no longer calls GetFirstMember\nor GetMembersCount. Complete routes, autonomous proposals, class capacity/support/utilities,\n16dungeon/9raid mechanics, restart/mixed reconciliation and performance remain unfinished.\nAll25profiles Declared, autonomy default off. No PR/base merge/release/liveSQL/deployment.\n"
   }
 }

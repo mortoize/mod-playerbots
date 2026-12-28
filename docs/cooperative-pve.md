@@ -3,6 +3,32 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native UK local party targeting
+
+Utgarde Keep frost-tomb observation no longer reads the world-owned Group member container
+or its size from a map-owned AI tick. It scans at most128actors from the current native map,
+collects at most5current local players with the same actual group, and requires the observing
+bot itself in that local set before examining engagement or prisoner auras. Native pointers
+remain local to that one call and are never retained across ticks. An oversized/unknown local
+scan denies selection. This is local target observation, not a claim that the whole world-owned
+group has at most5members or a new group/encounter/pull permission.
+
+Both engaged-party fallback and prisoner selection use the same local set. Existing native
+instance/spawn/threat, phase, actual player-owned summoned tomb/aura, role priority and current
+target checks remain. No human confirmation, roster addon or support-toggle dependency is added.
+The existing normal and heroic native cases still rescue the actual human prisoner through
+registered AI, preserve the tank/healer role restrictions, reject foreign group/phase targets,
+and release the original aura after actual tomb death. Two original native anchor/roar cases
+also pass. These controlled scenes supply placement, learned spells and lethal damage for native
+script transitions; they are not complete dungeon combat/capacity or concurrent stress trials.
+
+Foundation591, native4 and3selected units plus cleanup ASan/UBSan/LSan4 pass against one complete
+1812-file CPP/header/SQL checkpoint. Original core archives are uninstrumented; private services
+stop normally. The ownership rule is also checked in source: UK no longer calls GetFirstMember
+or GetMembersCount. Complete routes, autonomous proposals, class capacity/support/utilities,
+16dungeon/9raid mechanics, restart/mixed reconciliation and performance remain unfinished.
+All25profiles Declared, autonomy default off. No PR/base merge/release/liveSQL/deployment.
+
 ## Native resurrection response execution admission
 
 Native AcceptResurrectAction now repeats the existing SupportExecutionPolicy::AllowAction

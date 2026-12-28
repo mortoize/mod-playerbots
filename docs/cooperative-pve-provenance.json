@@ -3561,6 +3561,20 @@
       "kind": "Reuse current native execution and roster admission at final resurrection response dispatch",
       "license": "GPL-2.0-or-later",
       "behavior": "Repeat existing complete scope/action admission before the original pinned core resurrection handler. Cached or packet sender identity is not current permission; preserve landed offers and original native timer/partial-resurrection behavior, including sender death. No third-party code or dependency."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Maps/Map.h",
+        "src/server/game/Entities/Player/Player.h"
+      ],
+      "destinations": [
+        "src/Ai/Dungeon/UK/UKTriggers.cpp"
+      ],
+      "kind": "Use native owner-map player references for bounded local party targeting",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Enumerate current native map players instead of the world-owned Group member container. Compare current local group/map and preserve all original native tomb/phase/threat/role checks. Own module already uses this local-map pattern for corpse-release observation. No donor code or runtime dependency."
     }
   ],
   "external_modules_added": [],

@@ -6,6 +6,9 @@
 
 #include "UKTriggers.h"
 
+#include <optional>
+#include <vector>
+
 #include "Group.h"
 #include "InstanceScript.h"
 #include "Playerbots.h"
@@ -14,6 +17,36 @@
 #include "SpellAuras.h"
 #include "TemporarySummon.h"
 #include "ThreatHelpers.h"
+
+namespace
+{
+std::optional<std::vector<Player*>> CurrentUtgardeKeepParty(Player* bot)
+{
+    auto* map = bot ? bot->FindMap() : nullptr;
+    auto* group = bot ? bot->GetGroup() : nullptr;
+    if (!map || !group || map->GetId() != 574 || !map->GetInstanceId() || !bot->IsInWorld() || !bot->IsAlive() ||
+        bot->IsBeingTeleported())
+        return std::nullopt;
+    // These pointers are used only during this owner-map observation. Never follow the
+    // world-owned group's member references into another map or retain a native actor.
+    std::vector<Player*> party;
+    std::size_t visited = 0;
+    for (auto const& reference : map->GetPlayers())
+    {
+        if (++visited > 128)
+            return std::nullopt;
+        auto* member = reference.GetSource();
+        if (!member || member->FindMap() != map || member->GetGroup() != group)
+            continue;
+        if (party.size() == 5)
+            return std::nullopt;
+        party.push_back(member);
+    }
+    if (std::find(party.begin(), party.end(), bot) == party.end())
+        return std::nullopt;
+    return party;
+}
+}  // namespace
 
 Unit* FindUtgardeKeepThreatTarget(Player* bot, uint32 entry)
 {
@@ -49,8 +82,8 @@ Unit* FindUtgardeKeepFrostTomb(Player* bot)
     auto* boss = FindUtgardeKeepThreatTarget(bot, 23953);
     auto* group = bot ? bot->GetGroup() : nullptr;
     auto* map = bot ? bot->FindMap() : nullptr;
-    if (!group || group->GetMembersCount() > 5 || !map || map->GetId() != 574 || !map->GetInstanceId() ||
-        !bot->IsInWorld() || !bot->IsAlive() || bot->IsBeingTeleported())
+    auto party = CurrentUtgardeKeepParty(bot);
+    if (!party)
         return nullptr;
     if (!boss)
     {
@@ -70,10 +103,8 @@ Unit* FindUtgardeKeepFrostTomb(Player* bot)
         auto const state = content->Values[std::distance(profile->Selectors.begin(), selector)];
         if (state == IN_PROGRESS)
         {
-            std::size_t visited = 0;
-            for (auto* reference = group->GetFirstMember(); reference && visited++ < 5; reference = reference->next())
+            for (auto* member : *party)
             {
-                auto* member = reference->GetSource();
                 if (!member || member == bot || member->GetGroup() != group || !member->IsInWorld() ||
                     !member->IsAlive() || !member->IsInCombat() || member->FindMap() != map ||
                     !member->InSamePhase(bot) || member->IsBeingTeleported())
@@ -99,12 +130,11 @@ Unit* FindUtgardeKeepFrostTomb(Player* bot)
     }
     Unit* selected = nullptr;
     unsigned selectedPriority = 0;
-    std::size_t visited = 0;
-    for (auto* reference = group->GetFirstMember(); reference && visited++ < 5; reference = reference->next())
+    for (auto* member : *party)
     {
-        auto* member = reference->GetSource();
-        if (!member || !member->IsInWorld() || !member->IsAlive() || member->FindMap() != bot->FindMap() ||
-            !member->InSamePhase(bot) || member->IsBeingTeleported() || member->GetExactDist(boss) > 100.0f)
+        if (!member || member->GetGroup() != group || !member->IsInWorld() || !member->IsAlive() ||
+            member->FindMap() != map || !member->InSamePhase(bot) || member->IsBeingTeleported() ||
+            member->GetExactDist(boss) > 100.0f)
             continue;
         auto* aura = member->GetAura(SPELL_FROST_TOMB);
         auto* tomb = aura ? bot->GetMap()->GetCreature(aura->GetCasterGUID()) : nullptr;
