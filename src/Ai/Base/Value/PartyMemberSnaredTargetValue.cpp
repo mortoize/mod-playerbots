@@ -5,9 +5,13 @@
  */
 
 #include "PartyMemberSnaredTargetValue.h"
+
+#include <limits>
+
+#include "Map.h"
+#include "NativeMapParty.h"
 #include "PlayerbotAIAware.h"
 #include "Playerbots.h"
-#include <limits>
 
 class PartyMemberSnaredTargetPredicate : public FindPlayerPredicate, public PlayerbotAIAware
 {
@@ -22,10 +26,14 @@ public:
         if (!unit || !unit->IsAlive() || !unit->IsInWorld() || unit == botAI->GetBot())
             return false;
 
-        if (unit->GetMapId() != botAI->GetBot()->GetMapId())
+        auto* observer = botAI->GetBot();
+        if (!observer || !observer->IsInWorld() || !observer->FindMap() || observer->IsDuringRemoveFromWorld() ||
+            observer->IsBeingTeleported() || unit->FindMap() != observer->FindMap() || !unit->InSamePhase(observer))
             return false;
-
-        if (!botAI->GetBot()->IsWithinLOSInMap(unit))
+        if (auto* player = unit->ToPlayer();
+            player && (player->IsDuringRemoveFromWorld() || player->IsBeingTeleported()))
+            return false;
+        if (!observer->IsWithinLOSInMap(unit))
             return false;
 
         return botAI->IsMovementImpaired(unit) && !botAI->HasAnyAuraOf(unit, "stealth", "prowl", nullptr);
@@ -42,12 +50,27 @@ Unit* PartyMemberSnaredTargetValue::Calculate()
     Player* bestTarget = nullptr;
     float closestDistanceSq = std::numeric_limits<float>::max();
 
-    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
+    std::vector<Player*> party;
+    if (auto* map = bot->FindMap(); map && map->IsDungeon())
     {
-        Player* member = gref->GetSource();
-        if (!member)
-            continue;
-
+        auto observed = EncounterHelpers::ObserveCurrentMapParty(bot, 40);
+        if (!observed)
+            return nullptr;
+        party = std::move(*observed);
+    }
+    else
+    {
+        std::size_t visited = 0;
+        for (auto* reference = group->GetFirstMember(); reference; reference = reference->next())
+        {
+            if (++visited > 40)
+                return nullptr;
+            if (auto* member = reference->GetSource())
+                party.push_back(member);
+        }
+    }
+    for (auto* member : party)
+    {
         if (!predicate.Check(member))
             continue;
 

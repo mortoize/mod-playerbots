@@ -88,6 +88,26 @@ All25 profiles remain Declared; workload/capacity providers, complete routes/mec
 Two final proofs (foundation and radius sanitizer) match all1822current CPP/header/SQL sources.
 Native29, nativeSAN29 and World use the preceding paired binary. All product/NativeEncounter files match current; only the unused synthetic radius test differs (1821of1822). They were not repeated solely for that hash.
 
+## Native snared party value sources
+
+PartyMemberSnaredTargetValue has its own selector, independently of generic PartyMemberValue.
+Its instance path now observes bounded current native map/phase player membership and never falls back
+to the world's group-reference list. Actual map identity/phase/in-world/removal/teleport checks precede
+movement-impairment/stealth checks. The nearest eligible peer is retained; self, dead/unrooted/stealthed
+exclusions and native LOS are preserved. The non-instance legacy group walk is bounded40.
+Three new mixed5/10/25native cases reproduce the old wrong choice for a foreign-phase or map-reference-absent
+nearest member, despite another eligible peer. Valid closest-peer and self-exclusion controls already pass.
+The fixture supplies initial positions/resources and actual native root state through SetControlled;
+it does not execute a root spell, Hand of Freedom, dispel cast or a full class rotation.
+After correction all681foundation cases and9native/9targeted native sanitizer cases pass on the same1827sources.
+The nine cases include3snared,3generic/resurrection-source and3existing healing/mana/protection controls.
+Five relevant TUs and fixture cleanup are instrumented; original core archives are not.
+No unrelated fullWorld is rerun solely to attach a new source hash to this isolated selector check;
+previous controlled boss/RDF World proofs retain their own prior documented source checkpoint.
+Independent main-/off-tank helpers and remaining outdoor/other group-reference paths still need their own
+authority/map audits. Production capacity, coordinated utilities, full routes/mechanics/lifecycle and positive
+autonomous dungeon/raid/start acceptance remain unfinished; all25profiles stay Declared.
+
 ## Native generic party value sources
 
 Generic PartyMemberValue instance selection now uses bounded current-map/phase player membership,

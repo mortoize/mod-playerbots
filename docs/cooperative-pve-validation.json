@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T16:02:07.440226+00:00",
+  "at": "2026-12-28T16:11:03.449524+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_generic_party_value_sources",
+  "latest_verified_checkpoint": "native_snared_party_value_sources",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -14385,7 +14385,6 @@
   },
   "native_generic_party_value_sources": {
     "status": "verified_current_map_generic_party_and_resurrection_selection",
-    "current_exact_source_proofs": 2,
     "total_successful_checkpoint_proofs": 5,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T155945270324/validation/receipt.json",
@@ -14402,7 +14401,7 @@
       "matched_files": 1827,
       "current_source_differences": [],
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native": {
       "receipt": "source-native-encounter-debug-20261228T160135026521/validation/receipt.json",
@@ -14419,7 +14418,7 @@
       "matched_files": 1827,
       "current_source_differences": [],
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "supplied_initial_actor_positions_and_resources": true,
       "supplied_corpse_state": true,
       "actual_resurrection_cast_or_acceptance": false,
@@ -14547,6 +14546,103 @@
           "time": "0.429s"
         },
         "reason": "Three native5/10/25cases expose foreign-phase/missing-map membership and resurrection-target errors; current local controls pass. Corrected shared selector/domain ordering, without relaxing tests."
+      }
+    ],
+    "verified_checkpoint_exact_source_proofs": 2
+  },
+  "native_snared_party_value_sources": {
+    "status": "verified_current_map_snared_party_selection",
+    "current_exact_source_proofs": 3,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T160613442128/validation/receipt.json",
+      "receipt_sha256": "fbfd64911d28cddb4aff79cf35b0dfbc0a3a8f8f5d8a421959d6d53997140028",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T160613442128/source-manifest.json",
+      "binary_sha256": "cd5080a6a922934cf149305387174aa9d5b414adc3c938b6051e008a16604324",
+      "tests": {
+        "tests": 681,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.58s"
+      },
+      "matched_files": 1827,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T160814046253/validation/receipt.json",
+      "receipt_sha256": "3144ebf16dc91a73c544159f1ca9a981a3c04e541ac9dd1653a41a5556826b20",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T160814046253/source-manifest.json",
+      "binary_sha256": "cd5080a6a922934cf149305387174aa9d5b414adc3c938b6051e008a16604324",
+      "tests": {
+        "tests": 9,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.391s"
+      },
+      "matched_files": 1827,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "supplied_initial_actor_positions_and_resources": true,
+      "supplied_native_root_state": true,
+      "native_root_or_freedom_spell_cast": false,
+      "mixed_native_sizes": [
+        5,
+        10,
+        25
+      ]
+    },
+    "sanitizer": {
+      "receipt": "source-native-snared-party-source-regressions-sanitized-20261228T160904165347/validation/receipt.json",
+      "receipt_sha256": "66d90a59ad9159b90425fb91ea139816ee1623e62c20a19b94a01fb458cb8599",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-snared-party-source-regressions-sanitized-20261228T160904165347/source-manifest.json",
+      "binary_sha256": "726720967aa05d2b6b4981666fcd19ec1fbf534596d54b030015888abf520f30",
+      "tests": {
+        "tests": 9,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.594s"
+      },
+      "matched_files": 1827,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "supplied_initial_actor_positions_and_resources": true,
+      "supplied_native_root_state": true,
+      "native_root_or_freedom_spell_cast": false,
+      "mixed_native_sizes": [
+        5,
+        10,
+        25
+      ],
+      "instrumented_files": [
+        "src/Ai/Base/Value/PartyMemberSnaredTargetValue.cpp",
+        "src/Ai/Base/Value/PartyMemberValue.cpp",
+        "src/Ai/Base/Value/PartyMemberToResurrect.cpp",
+        "src/Util/NativeMapParty.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "behavior": "PartyMemberSnaredTargetValue has its own selector, independently of generic PartyMemberValue.\nIts instance path now observes bounded current native map/phase player membership and never falls back\nto the world's group-reference list. Actual map identity/phase/in-world/removal/teleport checks precede\nmovement-impairment/stealth checks. The nearest eligible peer is retained; self, dead/unrooted/stealthed\nexclusions and native LOS are preserved. The non-instance legacy group walk is bounded40.\nThree new mixed5/10/25native cases reproduce the old wrong choice for a foreign-phase or map-reference-absent\nnearest member, despite another eligible peer. Valid closest-peer and self-exclusion controls already pass.\nThe fixture supplies initial positions/resources and actual native root state through SetControlled;\nit does not execute a root spell, Hand of Freedom, dispel cast or a full class rotation.\nAfter correction all681foundation cases and9native/9targeted native sanitizer cases pass on the same1827sources.\nThe nine cases include3snared,3generic/resurrection-source and3existing healing/mana/protection controls.\nFive relevant TUs and fixture cleanup are instrumented; original core archives are not.\nNo unrelated fullWorld is rerun solely to attach a new source hash to this isolated selector check;\nprevious controlled boss/RDF World proofs retain their own prior documented source checkpoint.\nIndependent main-/off-tank helpers and remaining outdoor/other group-reference paths still need their own\nauthority/map audits. Production capacity, coordinated utilities, full routes/mechanics/lifecycle and positive\nautonomous dungeon/raid/start acceptance remain unfinished; all25profiles stay Declared.\n",
+    "full_feature_complete": false,
+    "production_capacity_ready": false,
+    "native_automatic_start_acceptance": false,
+    "retained_findings": [
+      {
+        "receipt": "source-native-encounter-debug-20261228T160526098966/validation/receipt.json",
+        "receipt_sha256": "bc51a5a4b9f6c0ea59f3401f8e9a529152f2e82e29ba1b8c5dd72f777203fcb4",
+        "tests": {
+          "tests": 3,
+          "failures": 3,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.368s"
+        },
+        "reason": "Three native5/10/25cases expose foreign-phase/map-reference-absent nearest snared peer choice; valid closest-peer/self-exclusion controls pass. Correct source/domain checks, no test/outcome relaxation."
       }
     ]
   }

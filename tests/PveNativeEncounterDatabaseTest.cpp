@@ -49,6 +49,7 @@
 #include "NativeMapParty.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
+#include "PartyMemberSnaredTargetValue.h"
 #include "PartyMemberToHeal.h"
 #include "PartyMemberToResurrect.h"
 #include "PartyMemberValue.h"
@@ -1267,7 +1268,7 @@ protected:
         RecordProperty("native_raid_run_map_readiness_granted", 0);
     }
 
-    void CheckNativeGenericPartyValues(std::uint8_t size)
+    void CheckNativeGenericPartyValues(std::uint8_t size, bool snared = false)
     {
         EnableSupport();
         struct Restore
@@ -1311,6 +1312,40 @@ protected:
         _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(_player));
         auto* ai = _supportAis.front().get();
         ASSERT_TRUE(ai);
+        if (snared)
+        {
+            class SnaredProbe : public PartyMemberSnaredTargetValue
+            {
+            public:
+                using PartyMemberSnaredTargetValue::Calculate;
+                using PartyMemberSnaredTargetValue::PartyMemberSnaredTargetValue;
+            } value(ai);
+            auto* near = _supportPlayers[1];
+            auto* other = _supportPlayers[2];
+            // Supplied native root state tests selection; no root spell or freedom/dispel cast is implied.
+            _player->SetControlled(true, UNIT_STATE_ROOT);
+            near->SetControlled(true, UNIT_STATE_ROOT);
+            other->SetControlled(true, UNIT_STATE_ROOT);
+            ASSERT_TRUE(_player->IsRooted() && near->IsRooted() && other->IsRooted());
+            ASSERT_EQ(value.Calculate(), near);  // Closest eligible peer, excluding the observer itself.
+            near->SetPhaseMask(2, false);
+            EXPECT_EQ(value.Calculate(), other);
+            near->SetPhaseMask(1, false);
+            ASSERT_EQ(value.Calculate(), near);
+            near->GetMapRef().unlink();
+            EXPECT_EQ(value.Calculate(), other);
+            near->GetMapRef().link(_map.get(), near);
+            ASSERT_EQ(value.Calculate(), near);
+            near->SetControlled(false, UNIT_STATE_ROOT);
+            EXPECT_EQ(value.Calculate(), other);
+            other->SetControlled(false, UNIT_STATE_ROOT);
+            EXPECT_FALSE(value.Calculate());  // The still-rooted observer is never its own party target.
+            _player->SetControlled(false, UNIT_STATE_ROOT);
+            RecordProperty("native_snared_party_source_members", static_cast<int>(size));
+            RecordProperty("native_snared_party_source_mixed", 1);
+            RecordProperty("native_snared_party_supplied_root_state", 1);
+            return;
+        }
         class Probe : public PartyMemberValue
         {
         public:
@@ -7830,6 +7865,21 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeMindSearOriginalPulseExcludesThePri
               NativeEncounterCastHook::MindSearTargets.end());
     RecordProperty("native_mind_sear_pulse", _mindSearPulse);
     RecordProperty("supplied_native_aura_owner_update_ms", 1000);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeFivePlayerSnaredPartyTargetUsesCurrentMapSources)
+{
+    CheckNativeGenericPartyValues(5, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeTenPlayerSnaredPartyTargetUsesCurrentMapSources)
+{
+    CheckNativeGenericPartyValues(10, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeTwentyFivePlayerSnaredPartyTargetUsesCurrentMapSources)
+{
+    CheckNativeGenericPartyValues(25, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeFivePlayerGenericPartyAndResurrectionUseCurrentMapSources)

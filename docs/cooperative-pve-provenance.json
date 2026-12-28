@@ -4276,6 +4276,22 @@
       "kind": "Own bounded native instance party source reuse and predicate/domain ordering fix",
       "license": "GPL-2.0-or-later",
       "behavior": "Existing own native map helper and shared party selector; no imported third-party code, module, addon, core patch or live SQL change. Provided corpse state is a target-selection fixture, not resurrection gameplay."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "041a09262289fc0dd18c430098ddf6c96f853acb",
+      "paths": [
+        "src/Util/NativeMapParty.cpp",
+        "src/Ai/Base/Value/PartyMemberValue.cpp",
+        "src/Ai/Base/Value/PartyMemberSnaredTargetValue.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Base/Value/PartyMemberSnaredTargetValue.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Own bounded native map party source reuse for independent snared selector",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Existing own native helper/source ordering; no imported third-party module, addon, core patch or live SQL. Provided root state is selection input, not root/freedom gameplay acceptance."
     }
   ],
   "external_modules_added": [],
