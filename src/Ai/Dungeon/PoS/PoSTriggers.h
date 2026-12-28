@@ -33,6 +33,9 @@ enum PitOfSaronIDs
     RIMEFANG_SPELL_HOARFROST_HC2        = 69645,
 };
 
+// Pinned native PoS source identity; returns only an actually threatened current native boss.
+Unit* FindPitOfSaronThreatTarget(Player* bot, uint32 entry);
+
 class IckAndKrickTrigger : public Trigger
 {
 public:

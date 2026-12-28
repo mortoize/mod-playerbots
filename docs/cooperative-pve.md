@@ -3,6 +3,42 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native source-bound PoS threat targets
+
+PoS Ick/Tyrannus triggers, actions and Ick multiplier now resolve an actual native source
+instead of comparing English creature names. Ick uses original map658/entry36476/spawn202042;
+Tyrannus uses entry36658 and original instance_pit_of_saron GetGuidData selector15. The native
+Tyrannus event is a separate36794spawn201851 and cannot substitute for the real summoned boss.
+These facts come from the pinned core enum, instance source and original creature SQL; the
+read-only reconnaissance is native-pos-source-recon-20261228T014222978381/receipt.json.
+
+The shared resolver in ThreatHelpers accepts an explicit Spawn or InstanceGuid source. It
+requires the pinned native content core/profile/script, current normal/heroic instance, living
+registered grouped observer, actual alive/targetable/same-phase creature and that exact
+creature's current native threat reference to this observer. Spawn resolution validates
+original native CreatureData, difficulty/phase and pointer identity and scans at most8matching
+loaded entries; ambiguous/missing/wrong-source observations deny. Instance-GUID resolution
+rechecks the original script's current GUID after native threat validation. No nearest-entry,
+English-name or event-NPC substitution is accepted. The old name helper remains for unchanged
+callers. This is target observation, not action/pull/encounter-clear or raid capability authority.
+
+The existing native normal/heroic UK cases exercise this shared resolver using exact static
+Ingvar and actual InstanceScript-registered Dalronn GUID selector5. They reject wrong map,
+script, entry, spawn, another boss's native GUID, foreign phase, missing/lost own threat and
+invalid source-kind values. Renaming the actual creatures preserves valid resolution. Native
+threat addition/removal, positions and spells are explicit controlled inputs, not an actual
+PoS fight or demonstrated tank/DPS capacity. Existing native anchor/roar and human-prisoner
+rescue cases still pass.
+
+Foundation591, native4 and7selected units plus cleanup ASan/UBSan/LSan4 pass against one complete
+1814-file CPP/header/SQL checkpoint. Original core archives are uninstrumented; private services
+stop normally. The shared source semantics are verified on actual UK scripts. PoS callers and
+pinned source bindings are compiled/instrumented and source-audited, but actual PoS event spawn,
+full mechanics and full gameplay remain to be verified in their own native scene. Complete
+routes, autonomous proposals, class capacity/support/utilities,16dungeon/9raid mechanics,
+restart/mixed reconciliation, concurrency stress and performance remain unfinished.
+All25profiles Declared, autonomy default off. No PR/base merge/release/liveSQL/deployment.
+
 ## Shared native local party observation for Wrath dungeon AI
 
 The module now shares an owner-map local party observer in Util/NativeMapParty. It scans at

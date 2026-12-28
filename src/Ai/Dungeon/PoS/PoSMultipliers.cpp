@@ -14,7 +14,7 @@
 
 float IckAndKrickMultiplier::GetValue(Action* action)
 {
-    Unit* boss = FindThreatTarget(bot, "ick");
+    Unit* boss = FindPitOfSaronThreatTarget(bot, NPC_ICK);
     if (!boss)
         return 1.0f;
 

@@ -5,8 +5,14 @@
  */
 
 #include "ThreatHelpers.h"
+
 #include "Creature.h"
+#include "InstanceScript.h"
+#include "Map.h"
+#include "ObjectMgr.h"
 #include "Player.h"
+#include "PveContent.h"
+#include "PveContentCatalog.h"
 #include "ThreatManager.h"
 
 namespace
@@ -43,4 +49,58 @@ Unit* FindThreatTarget(Player* bot, std::string_view name)
     }
 
     return nullptr;
+}
+
+Unit* FindNativeThreatTarget(Player* bot, NativeEncounterThreatSource const& source)
+{
+    auto* map = bot ? bot->FindMap() : nullptr;
+    auto* native = map ? map->ToInstanceMap() : nullptr;
+    auto* instance = native ? native->GetInstanceScript() : nullptr;
+    auto const* profile = PlayerbotPve::FindPveContentProfile(source.Map);
+    if (!bot || !map || !instance || !profile || !source.Entry || source.InstanceScript.empty() ||
+        profile->NativeScript != source.InstanceScript || !PlayerbotPve::IsPveContentCoreCurrent() ||
+        !map->GetInstanceId() || map->GetId() != source.Map || map->GetDifficulty() > 1 || !native->GetScriptId() ||
+        sObjectMgr->GetScriptName(native->GetScriptId()) != source.InstanceScript || !bot->GetGroup() ||
+        !bot->IsInWorld() || !bot->IsAlive() || bot->IsDuringRemoveFromWorld() || bot->IsBeingTeleported())
+        return nullptr;
+    Creature* selected = nullptr;
+    ObjectGuid nativeGuid;
+    if (source.Kind == NativeThreatSourceKind::Spawn)
+    {
+        auto const* data = source.Selector ? sObjectMgr->GetCreatureData(source.Selector) : nullptr;
+        if (!data || !data->dbData || data->mapid != source.Map || data->id != source.Entry ||
+            !(data->spawnMask & (1u << map->GetDifficulty())) || !(data->phaseMask & bot->GetPhaseMask()))
+            return nullptr;
+        auto range = map->GetCreatureBySpawnIdStore().equal_range(source.Selector);
+        std::size_t visited = 0;
+        for (auto it = range.first; it != range.second; ++it)
+        {
+            if (++visited > 8)
+                return nullptr;
+            auto* candidate = it->second;
+            if (!candidate || candidate->FindMap() != map || !candidate->IsInWorld() || !candidate->InSamePhase(bot))
+                continue;
+            if (selected || candidate->GetSpawnId() != source.Selector || candidate->GetCreatureData() != data ||
+                candidate->GetEntry() != source.Entry)
+                return nullptr;
+            selected = candidate;
+        }
+    }
+    else if (source.Kind == NativeThreatSourceKind::InstanceGuid)
+    {
+        nativeGuid = instance->GetGuidData(source.Selector);  // Zero can be a valid original selector.
+        selected = nativeGuid ? map->GetCreature(nativeGuid) : nullptr;
+    }
+    else
+        return nullptr;
+    if (!selected || selected->FindMap() != map || !selected->IsInWorld() || !selected->IsAlive() ||
+        selected->GetEntry() != source.Entry || !selected->InSamePhase(bot) || !selected->isTargetableForAttack() ||
+        !bot->IsValidAttackTarget(selected))
+        return nullptr;
+    auto const& threatened = bot->GetThreatMgr().GetThreatenedByMeList();
+    auto found = threatened.find(selected->GetGUID());
+    if (found == threatened.end() || !found->second || found->second->GetOwner() != selected ||
+        (source.Kind == NativeThreatSourceKind::InstanceGuid && instance->GetGuidData(source.Selector) != nativeGuid))
+        return nullptr;
+    return selected;
 }

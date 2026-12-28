@@ -14,7 +14,7 @@
 
 bool IckAndKrickAction::Execute(Event /*event*/)
 {
-    Unit* boss = FindThreatTarget(bot, "ick");
+    Unit* boss = FindPitOfSaronThreatTarget(bot, NPC_ICK);
     if (!boss)
         return false;
 
@@ -273,7 +273,7 @@ bool IckAndKrickAction::ExplosiveBarrage(Unit* boss)
 
 bool TyrannusAction::Execute(Event /*event*/)
 {
-    Unit* boss = FindThreatTarget(bot, "scourgelord tyrannus");
+    Unit* boss = FindPitOfSaronThreatTarget(bot, NPC_TYRANNUS);
     if (!boss)
         return false;
 

@@ -7,12 +7,19 @@
 #include "PoSTriggers.h"
 #include "ThreatHelpers.h"
 
-bool IckAndKrickTrigger::IsActive()
+Unit* FindPitOfSaronThreatTarget(Player* bot, uint32 entry)
 {
-    return FindThreatTarget(bot, "ick");
+    // Original creature202042 and pit_of_saron.h DATA_TYRANNUS_GUID=15. Tyrannus is
+    // summoned by the original event, so a nearest-entry/static-spawn substitute is invalid.
+    if (entry == NPC_ICK)
+        return FindNativeThreatTarget(bot,
+                                      {658, NPC_ICK, "instance_pit_of_saron", NativeThreatSourceKind::Spawn, 202042});
+    if (entry == NPC_TYRANNUS)
+        return FindNativeThreatTarget(
+            bot, {658, NPC_TYRANNUS, "instance_pit_of_saron", NativeThreatSourceKind::InstanceGuid, 15});
+    return nullptr;
 }
 
-bool TyrannusTrigger::IsActive()
-{
-    return FindThreatTarget(bot, "scourgelord tyrannus");
-}
+bool IckAndKrickTrigger::IsActive() { return FindPitOfSaronThreatTarget(bot, NPC_ICK); }
+
+bool TyrannusTrigger::IsActive() { return FindPitOfSaronThreatTarget(bot, NPC_TYRANNUS); }

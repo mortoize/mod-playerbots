@@ -91,6 +91,7 @@
 #include "SupportEffectObserver.h"
 #include "SupportExecutionPolicy.h"
 #include "TemporarySummon.h"
+#include "ThreatHelpers.h"
 #include "Totem.h"
 #include "TotemAI.h"
 #include "UKActions.h"
@@ -2598,7 +2599,44 @@ protected:
         EXPECT_FALSE(behind.IsActive());  // An unengaged native spawn is not acquired as a new pull.
         ingvar->GetThreatMgr().AddThreat(_player, 100.0f);
         ASSERT_EQ(FindUtgardeKeepThreatTarget(_player, 23954), ingvar);
+        NativeEncounterThreatSource nativeSpawn{574, 23954, "instance_utgarde_keep", NativeThreatSourceKind::Spawn,
+                                                126026};
+        ASSERT_EQ(FindNativeThreatTarget(_player, nativeSpawn), ingvar);
+        auto wrongSource = nativeSpawn;
+        wrongSource.Map = 658;
+        EXPECT_FALSE(FindNativeThreatTarget(_player, wrongSource));
+        wrongSource = nativeSpawn;
+        wrongSource.InstanceScript = "instance_pit_of_saron";
+        EXPECT_FALSE(FindNativeThreatTarget(_player, wrongSource));
+        wrongSource = nativeSpawn;
+        wrongSource.Entry = 23953;
+        EXPECT_FALSE(FindNativeThreatTarget(_player, wrongSource));
+        wrongSource = nativeSpawn;
+        wrongSource.Selector = 126025;
+        EXPECT_FALSE(FindNativeThreatTarget(_player, wrongSource));
+        auto dalronnGuid = _instance->GetGuidData(5);  // Original DATA_DALRONN, registered by Creature::AddToWorld.
+        auto* dalronn = _map->GetCreature(dalronnGuid);
+        ASSERT_TRUE(dalronn);
+        NativeEncounterThreatSource nativeInstance{574, 24201, "instance_utgarde_keep",
+                                                   NativeThreatSourceKind::InstanceGuid, 5};
+        EXPECT_FALSE(FindNativeThreatTarget(_player, nativeInstance));
+        dalronn->GetThreatMgr().AddThreat(_player, 100.0f);  // Explicit native threat input, not a boss fight.
+        ASSERT_EQ(FindNativeThreatTarget(_player, nativeInstance), dalronn);
+        dalronn->SetName("Localized Dalronn");
+        EXPECT_EQ(FindNativeThreatTarget(_player, nativeInstance), dalronn);
+        dalronn->SetPhaseMask(2, false);
+        EXPECT_FALSE(FindNativeThreatTarget(_player, nativeInstance));
+        dalronn->SetPhaseMask(1, false);
+        wrongSource = nativeInstance;
+        wrongSource.Selector = 6;  // Original Skarvald GUID cannot supply Dalronn's identity.
+        EXPECT_FALSE(FindNativeThreatTarget(_player, wrongSource));
+        wrongSource = nativeInstance;
+        wrongSource.Kind = static_cast<NativeThreatSourceKind>(255);
+        EXPECT_FALSE(FindNativeThreatTarget(_player, wrongSource));
+        dalronn->GetThreatMgr().ClearThreat(_player);
+        EXPECT_FALSE(FindNativeThreatTarget(_player, nativeInstance));
         ingvar->SetName("Localized Ingvar");
+        EXPECT_EQ(FindNativeThreatTarget(_player, nativeSpawn), ingvar);
         EXPECT_TRUE(behind.IsActive());  // Front of actual current native boss; no English name dependency.
         _player->Relocate(ingvar->GetPositionX() - 1.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
         EXPECT_FALSE(behind.IsActive());  // Already behind: no repeated set-behind request.

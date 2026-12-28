@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T01:42:56.535893+00:00",
+  "at": "2026-12-28T01:55:24.248345+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_wrath_shared_current_map_party",
+  "latest_verified_checkpoint": "native_pos_source_bound_threat_resolution",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -10941,7 +10941,7 @@
       },
       "matched_files": 1814,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native_uk": {
       "receipt": "source-native-encounter-debug-20261228T013930499378/validation/receipt.json",
@@ -10957,7 +10957,7 @@
       },
       "matched_files": 1814,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_native_sanitizers": {
       "receipt": "source-native-wrath-local-party-sanitized-20261228T014031475102/validation/receipt.json",
@@ -10973,7 +10973,7 @@
       },
       "matched_files": 1814,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Util/NativeMapParty.cpp",
         "src/Ai/Dungeon/GD/GDTriggers.cpp",
@@ -10987,7 +10987,72 @@
       "additional_fixture_cleanup_instrumented": true,
       "core_archives_instrumented": false
     },
+    "behavior": "The module now shares an owner-map local party observer in Util/NativeMapParty. It scans at\nmost128current map player references, bounds current local group membership to an explicit\n1..40limit, requires the observing actor's actual map registration, and filters current phase,\nin-world/removal/teleport state. Dead members remain available for caller-specific handling.\nIt returns unknown for invalid/oversized/incomplete observations. Native player pointers remain\nlocal to the current map-owned call and cannot be retained across ticks; this is neither a\nworld roster, group ownership, action permission nor a10/25raid utility implementation.\n\nUK frost-tomb targeting, Gundrak snake-wrap rescuer selection, PoS exploding-orb peer positions,\nand Trial of the Champion mounted rider assignment now use the shared observer with limit5.\nTheir map-owned paths no longer traverse Group::GetFirstMember. The mounted action rejects an\nunknown local party before its existing solo-rider fallbacks; PoS/Gundrak also deny unknown\nselection. Human actors remain in the local party. Native action, spell, vehicle, item and\nmovement handlers stay unchanged. No new module or addon dependency is introduced.\n\nThe native normal/heroic human-prisoner rescue cases explicitly test actual local registration,\nphase exclusion, invalid0/41member limits, an insufficient1member limit and null observer.\nThe controlled missing-registration input unlinks only the prisoner's native map reference\nwhile retaining the world group reference; it is not a native teleport/cross-map trial. The\nobserver excludes that prisoner, then the original link is restored and rescue still proceeds.\nExisting native tomb aura/summoner/phase/group/tank/healer/target-switch/death checks and two\nnative anchor/roar cases pass. Placements, learned spells, registration inputs and lethal\nnative damage remain explicit fixture inputs; no full dungeon combat/capacity is claimed.\n\nFoundation591, native4 and7selected units plus cleanup ASan/UBSan/LSan4 pass against one complete\n1814-file CPP/header/SQL checkpoint. Original core archives are uninstrumented; private services\nstop normally. GD/PoS/TOC are compiled/instrumented and use the tested observer, but their full\nmechanics and gameplay have not been verified by this UK fixture and remain acceptance work.\nComplete routes, autonomous proposals, class capacity/support/utilities,16dungeon/9raid mechanics,\nrestart/mixed reconciliation, concurrency stress and performance remain unfinished.\nAll25profiles Declared, autonomy default off. No PR/base merge/release/liveSQL/deployment.\n",
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_pos_source_bound_threat_resolution": {
+    "status": "verified_native_static_and_instance_guid_source_resolution_whole_feature_incomplete",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T014812637851/validation/receipt.json",
+      "receipt_sha256": "ad43081a4d092218f9dee9a5f16a4be2bdbcb6226664c51a4b83580d21d7f40d",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T014812637851/source-manifest.json",
+      "binary_sha256": "06fce02146eedd49a7abc241cc3283f4b518fe916dcf891e8dfce2a88cbdbf0c",
+      "tests": {
+        "tests": 591,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.53s"
+      },
+      "matched_files": 1814,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native_uk": {
+      "receipt": "source-native-encounter-debug-20261228T015224618252/validation/receipt.json",
+      "receipt_sha256": "fdd45cee5ff805c5e77abaf26e0bbe7305fe95e471c591c1c1a30c8035f1c0f5",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T015224618252/source-manifest.json",
+      "binary_sha256": "06fce02146eedd49a7abc241cc3283f4b518fe916dcf891e8dfce2a88cbdbf0c",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.384s"
+      },
+      "matched_files": 1814,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_native_sanitizers": {
+      "receipt": "source-native-source-threat-sanitized-20261228T015308582411/validation/receipt.json",
+      "receipt_sha256": "88008589d4d1ad55ffc6316481fb4f86f6f9eb6b9cc5fed80091af49a695973e",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-source-threat-sanitized-20261228T015308582411/source-manifest.json",
+      "binary_sha256": "27f5a88b92b180073488c96d69f76c39e0f6d1f693feddc74d9db61afc5babfa",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.563s"
+      },
+      "matched_files": 1814,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Util/ThreatHelpers.cpp",
+        "src/Ai/Dungeon/PoS/PoSTriggers.cpp",
+        "src/Ai/Dungeon/PoS/PoSActions.cpp",
+        "src/Ai/Dungeon/PoS/PoSMultipliers.cpp",
+        "src/Ai/Dungeon/UK/UKTriggers.cpp",
+        "src/Ai/Dungeon/UK/UKActions.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
     "current_exact_source_proofs": 3,
-    "behavior": "The module now shares an owner-map local party observer in Util/NativeMapParty. It scans at\nmost128current map player references, bounds current local group membership to an explicit\n1..40limit, requires the observing actor's actual map registration, and filters current phase,\nin-world/removal/teleport state. Dead members remain available for caller-specific handling.\nIt returns unknown for invalid/oversized/incomplete observations. Native player pointers remain\nlocal to the current map-owned call and cannot be retained across ticks; this is neither a\nworld roster, group ownership, action permission nor a10/25raid utility implementation.\n\nUK frost-tomb targeting, Gundrak snake-wrap rescuer selection, PoS exploding-orb peer positions,\nand Trial of the Champion mounted rider assignment now use the shared observer with limit5.\nTheir map-owned paths no longer traverse Group::GetFirstMember. The mounted action rejects an\nunknown local party before its existing solo-rider fallbacks; PoS/Gundrak also deny unknown\nselection. Human actors remain in the local party. Native action, spell, vehicle, item and\nmovement handlers stay unchanged. No new module or addon dependency is introduced.\n\nThe native normal/heroic human-prisoner rescue cases explicitly test actual local registration,\nphase exclusion, invalid0/41member limits, an insufficient1member limit and null observer.\nThe controlled missing-registration input unlinks only the prisoner's native map reference\nwhile retaining the world group reference; it is not a native teleport/cross-map trial. The\nobserver excludes that prisoner, then the original link is restored and rescue still proceeds.\nExisting native tomb aura/summoner/phase/group/tank/healer/target-switch/death checks and two\nnative anchor/roar cases pass. Placements, learned spells, registration inputs and lethal\nnative damage remain explicit fixture inputs; no full dungeon combat/capacity is claimed.\n\nFoundation591, native4 and7selected units plus cleanup ASan/UBSan/LSan4 pass against one complete\n1814-file CPP/header/SQL checkpoint. Original core archives are uninstrumented; private services\nstop normally. GD/PoS/TOC are compiled/instrumented and use the tested observer, but their full\nmechanics and gameplay have not been verified by this UK fixture and remain acceptance work.\nComplete routes, autonomous proposals, class capacity/support/utilities,16dungeon/9raid mechanics,\nrestart/mixed reconciliation, concurrency stress and performance remain unfinished.\nAll25profiles Declared, autonomy default off. No PR/base merge/release/liveSQL/deployment.\n"
+    "behavior": "PoS Ick/Tyrannus triggers, actions and Ick multiplier now resolve an actual native source\ninstead of comparing English creature names. Ick uses original map658/entry36476/spawn202042;\nTyrannus uses entry36658 and original instance_pit_of_saron GetGuidData selector15. The native\nTyrannus event is a separate36794spawn201851 and cannot substitute for the real summoned boss.\nThese facts come from the pinned core enum, instance source and original creature SQL; the\nread-only reconnaissance is native-pos-source-recon-20261228T014222978381/receipt.json.\n\nThe shared resolver in ThreatHelpers accepts an explicit Spawn or InstanceGuid source. It\nrequires the pinned native content core/profile/script, current normal/heroic instance, living\nregistered grouped observer, actual alive/targetable/same-phase creature and that exact\ncreature's current native threat reference to this observer. Spawn resolution validates\noriginal native CreatureData, difficulty/phase and pointer identity and scans at most8matching\nloaded entries; ambiguous/missing/wrong-source observations deny. Instance-GUID resolution\nrechecks the original script's current GUID after native threat validation. No nearest-entry,\nEnglish-name or event-NPC substitution is accepted. The old name helper remains for unchanged\ncallers. This is target observation, not action/pull/encounter-clear or raid capability authority.\n\nThe existing native normal/heroic UK cases exercise this shared resolver using exact static\nIngvar and actual InstanceScript-registered Dalronn GUID selector5. They reject wrong map,\nscript, entry, spawn, another boss's native GUID, foreign phase, missing/lost own threat and\ninvalid source-kind values. Renaming the actual creatures preserves valid resolution. Native\nthreat addition/removal, positions and spells are explicit controlled inputs, not an actual\nPoS fight or demonstrated tank/DPS capacity. Existing native anchor/roar and human-prisoner\nrescue cases still pass.\n\nFoundation591, native4 and7selected units plus cleanup ASan/UBSan/LSan4 pass against one complete\n1814-file CPP/header/SQL checkpoint. Original core archives are uninstrumented; private services\nstop normally. The shared source semantics are verified on actual UK scripts. PoS callers and\npinned source bindings are compiled/instrumented and source-audited, but actual PoS event spawn,\nfull mechanics and full gameplay remain to be verified in their own native scene. Complete\nroutes, autonomous proposals, class capacity/support/utilities,16dungeon/9raid mechanics,\nrestart/mixed reconciliation, concurrency stress and performance remain unfinished.\nAll25profiles Declared, autonomy default off. No PR/base merge/release/liveSQL/deployment.\n"
   }
 }
