@@ -5,16 +5,19 @@
  */
 
 #include "GDTriggers.h"
-#include "AiObjectContext.h"
-#include "AttackersValue.h"
-#include "Creature.h"
-#include "EncounterHelpers.h"
-#include "Playerbots.h"
-#include "ThreatHelpers.h"
+
 #include <algorithm>
 #include <list>
 #include <utility>
 #include <vector>
+
+#include "AiObjectContext.h"
+#include "AttackersValue.h"
+#include "Creature.h"
+#include "EncounterHelpers.h"
+#include "NativeMapParty.h"
+#include "Playerbots.h"
+#include "ThreatHelpers.h"
 
 using namespace EncounterHelpers;
 
@@ -23,10 +26,11 @@ namespace GundrakSladran
 
 static bool IsClosestSnakeWrapFreer(Player* bot, Unit* snakeWrap, float distance)
 {
-    Group* group = bot->GetGroup();
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    auto party = ObserveCurrentMapParty(bot, 5);
+    if (!party)
+        return false;
+    for (auto* member : *party)
     {
-        Player* member = ref->GetSource();
         if (!member || member == bot || !member->IsAlive() || !member->IsInCombat() ||
             !GET_PLAYERBOT_AI(member) || member->GetMap() != bot->GetMap() ||
             !PlayerbotAI::IsDps(member) || member->HasAura(SPELL_SNAKE_WRAP))

@@ -5,7 +5,9 @@
  */
 
 #include "PoSActions.h"
+
 #include "EncounterHelpers.h"
+#include "NativeMapParty.h"
 #include "Playerbots.h"
 #include "PoSTriggers.h"
 #include "ThreatHelpers.h"
@@ -166,9 +168,12 @@ bool IckAndKrickAction::ExplosiveBarrage(Unit* boss)
         Group* group = bot->GetGroup();
         if (group)
         {
-            for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+            auto party = EncounterHelpers::ObserveCurrentMapParty(bot, 5);
+            if (!party)
+                return false;
+            for (auto* member : *party)
             {
-                if (Player* member = ref->GetSource())
+                if (member)
                 {
                     if (member != bot && member->IsAlive() && bot->GetMap() == member->GetMap() &&
                         bot->GetExactDist2d(member) < 20.0f)

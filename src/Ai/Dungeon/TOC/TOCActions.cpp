@@ -5,12 +5,17 @@
  */
 
 #include "TOCActions.h"
+
+#include <algorithm>
+#include <cmath>
+
 #include "AttackersValue.h"
 #include "CellImpl.h"
 #include "EquipAction.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
 #include "Group.h"
+#include "NativeMapParty.h"
 #include "Playerbots.h"
 #include "Position.h"
 #include "SpellMgr.h"
@@ -18,8 +23,6 @@
 #include "ThreatHelpers.h"
 #include "Timer.h"
 #include "Vehicle.h"
-#include <algorithm>
-#include <cmath>
 
 namespace
 {
@@ -235,11 +238,13 @@ std::vector<ObjectGuid> ToCMountedAction::MountedRiders(bool tramplersOnly)
 {
     std::vector<ObjectGuid> riders;
     uint32 mountEntry = FactionMountEntry(bot);
-    if (Group* group = bot->GetGroup())
+    if (bot->GetGroup())
     {
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        auto party = EncounterHelpers::ObserveCurrentMapParty(bot, 5);
+        if (!party)
+            return {};
+        for (auto* member : *party)
         {
-            Player* member = ref->GetSource();
             if (!member || !member->IsAlive() || member->GetMapId() != bot->GetMapId())
                 continue;
 
@@ -589,6 +594,10 @@ bool ToCMountedAction::ChargeCycle(Unit* vehicleBase, Unit* target, std::vector<
 
 bool ToCMountedAction::Execute(Event /*event*/)
 {
+    // An unknown local party must not become the ordinary solo-rider fallback.
+    if (bot->GetGroup() && !EncounterHelpers::ObserveCurrentMapParty(bot, 5))
+        return false;
+
     Unit* vehicleBase = bot->GetVehicleBase();
     Vehicle* vehicle = bot->GetVehicle();
     if (!vehicleBase || !vehicle)

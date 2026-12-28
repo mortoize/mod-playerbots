@@ -3,6 +3,40 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Shared native local party observation for Wrath dungeon AI
+
+The module now shares an owner-map local party observer in Util/NativeMapParty. It scans at
+most128current map player references, bounds current local group membership to an explicit
+1..40limit, requires the observing actor's actual map registration, and filters current phase,
+in-world/removal/teleport state. Dead members remain available for caller-specific handling.
+It returns unknown for invalid/oversized/incomplete observations. Native player pointers remain
+local to the current map-owned call and cannot be retained across ticks; this is neither a
+world roster, group ownership, action permission nor a10/25raid utility implementation.
+
+UK frost-tomb targeting, Gundrak snake-wrap rescuer selection, PoS exploding-orb peer positions,
+and Trial of the Champion mounted rider assignment now use the shared observer with limit5.
+Their map-owned paths no longer traverse Group::GetFirstMember. The mounted action rejects an
+unknown local party before its existing solo-rider fallbacks; PoS/Gundrak also deny unknown
+selection. Human actors remain in the local party. Native action, spell, vehicle, item and
+movement handlers stay unchanged. No new module or addon dependency is introduced.
+
+The native normal/heroic human-prisoner rescue cases explicitly test actual local registration,
+phase exclusion, invalid0/41member limits, an insufficient1member limit and null observer.
+The controlled missing-registration input unlinks only the prisoner's native map reference
+while retaining the world group reference; it is not a native teleport/cross-map trial. The
+observer excludes that prisoner, then the original link is restored and rescue still proceeds.
+Existing native tomb aura/summoner/phase/group/tank/healer/target-switch/death checks and two
+native anchor/roar cases pass. Placements, learned spells, registration inputs and lethal
+native damage remain explicit fixture inputs; no full dungeon combat/capacity is claimed.
+
+Foundation591, native4 and7selected units plus cleanup ASan/UBSan/LSan4 pass against one complete
+1814-file CPP/header/SQL checkpoint. Original core archives are uninstrumented; private services
+stop normally. GD/PoS/TOC are compiled/instrumented and use the tested observer, but their full
+mechanics and gameplay have not been verified by this UK fixture and remain acceptance work.
+Complete routes, autonomous proposals, class capacity/support/utilities,16dungeon/9raid mechanics,
+restart/mixed reconciliation, concurrency stress and performance remain unfinished.
+All25profiles Declared, autonomy default off. No PR/base merge/release/liveSQL/deployment.
+
 ## Native UK local party targeting
 
 Utgarde Keep frost-tomb observation no longer reads the world-owned Group member container

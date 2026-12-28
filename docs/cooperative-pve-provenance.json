@@ -3575,6 +3575,25 @@
       "kind": "Use native owner-map player references for bounded local party targeting",
       "license": "GPL-2.0-or-later",
       "behavior": "Enumerate current native map players instead of the world-owned Group member container. Compare current local group/map and preserve all original native tomb/phase/threat/role checks. Own module already uses this local-map pattern for corpse-release observation. No donor code or runtime dependency."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Maps/Map.h",
+        "src/server/game/Entities/Player/Player.h"
+      ],
+      "destinations": [
+        "src/Util/NativeMapParty.cpp",
+        "src/Util/NativeMapParty.h",
+        "src/Ai/Dungeon/UK/UKTriggers.cpp",
+        "src/Ai/Dungeon/GD/GDTriggers.cpp",
+        "src/Ai/Dungeon/PoS/PoSActions.cpp",
+        "src/Ai/Dungeon/TOC/TOCActions.cpp"
+      ],
+      "kind": "Share bounded native owner-map group and phase observation in Wrath dungeon AI",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Enumerate current native map players instead of the world-owned Group member container. Compare current local group/map and preserve all original native tomb/phase/threat/role checks. Generalize own UK current-map party observation from f21fc9e9bde7987584bf972a6893acaf97c95457; preserve missing native map registration as unknown/exclusion instead of reading world group references. No donor code or runtime dependency."
     }
   ],
   "external_modules_added": [],

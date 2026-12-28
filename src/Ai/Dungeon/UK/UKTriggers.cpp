@@ -6,47 +6,15 @@
 
 #include "UKTriggers.h"
 
-#include <optional>
-#include <vector>
-
 #include "Group.h"
 #include "InstanceScript.h"
+#include "NativeMapParty.h"
 #include "Playerbots.h"
 #include "PveDungeonGoals.h"
 #include "Spell.h"
 #include "SpellAuras.h"
 #include "TemporarySummon.h"
 #include "ThreatHelpers.h"
-
-namespace
-{
-std::optional<std::vector<Player*>> CurrentUtgardeKeepParty(Player* bot)
-{
-    auto* map = bot ? bot->FindMap() : nullptr;
-    auto* group = bot ? bot->GetGroup() : nullptr;
-    if (!map || !group || map->GetId() != 574 || !map->GetInstanceId() || !bot->IsInWorld() || !bot->IsAlive() ||
-        bot->IsBeingTeleported())
-        return std::nullopt;
-    // These pointers are used only during this owner-map observation. Never follow the
-    // world-owned group's member references into another map or retain a native actor.
-    std::vector<Player*> party;
-    std::size_t visited = 0;
-    for (auto const& reference : map->GetPlayers())
-    {
-        if (++visited > 128)
-            return std::nullopt;
-        auto* member = reference.GetSource();
-        if (!member || member->FindMap() != map || member->GetGroup() != group)
-            continue;
-        if (party.size() == 5)
-            return std::nullopt;
-        party.push_back(member);
-    }
-    if (std::find(party.begin(), party.end(), bot) == party.end())
-        return std::nullopt;
-    return party;
-}
-}  // namespace
 
 Unit* FindUtgardeKeepThreatTarget(Player* bot, uint32 entry)
 {
@@ -82,8 +50,8 @@ Unit* FindUtgardeKeepFrostTomb(Player* bot)
     auto* boss = FindUtgardeKeepThreatTarget(bot, 23953);
     auto* group = bot ? bot->GetGroup() : nullptr;
     auto* map = bot ? bot->FindMap() : nullptr;
-    auto party = CurrentUtgardeKeepParty(bot);
-    if (!party)
+    auto party = EncounterHelpers::ObserveCurrentMapParty(bot, 5);
+    if (!party || !bot->IsAlive() || !map || map->GetId() != 574 || !map->GetInstanceId())
         return nullptr;
     if (!boss)
     {

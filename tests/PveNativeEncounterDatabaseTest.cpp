@@ -42,6 +42,7 @@
 #include "MoveSpline.h"
 #include "MovementGenerator.h"
 #include "MySQLThreading.h"
+#include "NativeMapParty.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
 #include "PassiveAI.h"
@@ -2483,7 +2484,26 @@ protected:
             EXPECT_FALSE(FindUtgardeKeepThreatTarget(_player, 23953));
             EXPECT_EQ(FindUtgardeKeepFrostTomb(_player), tomb);
             EXPECT_TRUE(tombTrigger.IsActive());
+            auto localParty = EncounterHelpers::ObserveCurrentMapParty(_player, 5);
+            ASSERT_TRUE(localParty);
+            EXPECT_EQ(localParty->size(), _supportPlayers.size());
+            EXPECT_FALSE(EncounterHelpers::ObserveCurrentMapParty(_player, 1));
+            EXPECT_FALSE(EncounterHelpers::ObserveCurrentMapParty(_player, 0));
+            EXPECT_FALSE(EncounterHelpers::ObserveCurrentMapParty(_player, 41));
+            EXPECT_FALSE(EncounterHelpers::ObserveCurrentMapParty(nullptr, 5));
+            // Supplied missing owner-map membership input, not a native teleport claim.
+            // The world group reference still exists; it must not supply a local prisoner.
+            prisoner->GetMapRef().unlink();
+            EXPECT_FALSE(FindUtgardeKeepFrostTomb(_player));
+            localParty = EncounterHelpers::ObserveCurrentMapParty(_player, 5);
+            ASSERT_TRUE(localParty);
+            EXPECT_EQ(localParty->size(), _supportPlayers.size() - 1);
+            prisoner->GetMapRef().link(_map.get(), prisoner);
+            ASSERT_EQ(FindUtgardeKeepFrostTomb(_player), tomb);
             prisoner->SetPhaseMask(2, false);
+            localParty = EncounterHelpers::ObserveCurrentMapParty(_player, 5);
+            ASSERT_TRUE(localParty);
+            EXPECT_EQ(localParty->size(), _supportPlayers.size() - 1);
             EXPECT_FALSE(FindUtgardeKeepFrostTomb(_player));
             prisoner->SetPhaseMask(1, false);
             prisoner->SetGroup(nullptr);
