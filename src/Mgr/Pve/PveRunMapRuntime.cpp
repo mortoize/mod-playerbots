@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <limits>
+#include <vector>
 
 #include "Group.h"
 #include "Map.h"
@@ -18,6 +19,7 @@
 #include "PlayerbotMgr.h"
 #include "PveActorClaims.h"
 #include "PveCombatStrategyConstraints.h"
+#include "PveContentCatalog.h"
 #include "PveOrderedPackGoals.h"
 #include "PveReadinessRuntime.h"
 #include "PveRestDelay.h"
@@ -32,12 +34,17 @@ namespace PlayerbotPve
 std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedRunFrame const& frame, Milliseconds now)
 {
     now = std::max(now, MonotonicNow());
-    if (!frame.Publication || !frame.IsCurrent(now) || map.GetId() != frame.ProfileId ||
-        map.GetInstanceId() != frame.Instance || map.GetDifficulty() != frame.Difficulty)
+    auto const* profile = FindPveContentProfile(frame.ProfileId);
+    if (!profile || !frame.Publication || !frame.IsCurrent(now) || map.IsRaid() != profile->Raid ||
+        map.GetId() != frame.ProfileId || map.GetInstanceId() != frame.Instance ||
+        map.GetDifficulty() != frame.Difficulty)
         return std::nullopt;
-    std::array<Player*, 5> players{};
+    std::vector<Player*> players(frame.Members.size(), nullptr);
+    std::size_t scanned = 0;
     for (auto const& reference : map.GetPlayers())
     {
+        if (++scanned > 128)
+            return std::nullopt;
         auto* player = reference.GetSource();
         if (!player)
             continue;
@@ -61,7 +68,7 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
             player->IsDuringRemoveFromWorld() || player->IsBeingTeleported() || session->IsLoggingOut() ||
             session->GetSessionOrigin() != SessionOrigin::Headless || ai->GetMaster() ||
             CapturePveActor(player, ai) != expected.Ticket.Actor || !player->GetGroup() ||
-            player->GetGroup()->GetGUID().GetRawValue() != frame.Group ||
+            player->GetGroup()->GetGUID().GetRawValue() != frame.Group || player->GetSubGroup() != expected.Subgroup ||
             !SharedPveActorClaims()->Owns(frame.Control, expected.Ticket.Actor.Guid) ||
             PlayerbotAdmin::IsBlocked(player->GetGUID()) || PlayerbotAdmin::IsHeld(player->GetGUID()) ||
             PlayerbotAdmin::IsSaving(player->GetGUID()) || !PlayerbotAccess::CanUse(player))

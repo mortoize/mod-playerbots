@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T09:31:14.495217+00:00",
+  "at": "2026-12-28T10:09:11.323438+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -143,7 +143,7 @@
   "additional_cleanup_unit": true,
   "full_core_sanitized": false,
   "sanitizer_suppressions": false,
-  "current_native_boss_clears": 3,
+  "current_native_boss_clears": 0,
   "all_content_profiles": "Declared",
   "autonomous_organizer_enabled": false,
   "full_feature_complete": false,
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_quiet_instance_health_rest",
+  "latest_verified_checkpoint": "native_raid_roster_frames",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -12100,7 +12100,7 @@
       },
       "matched_files": 1819,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native": {
       "receipt": "source-native-encounter-debug-20261228T091552870459/validation/receipt.json",
@@ -12116,7 +12116,7 @@
       },
       "matched_files": 1819,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "sanitizer": {
       "receipt": "source-native-quiet-health-rest-sanitized-20261228T091553327204/validation/receipt.json",
@@ -12132,7 +12132,7 @@
       },
       "matched_files": 1819,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Ai/Base/Strategy/UseFoodStrategy.cpp",
         "src/Ai/Base/Actions/FoodActions.cpp",
@@ -12160,7 +12160,7 @@
       },
       "matched_files": 1819,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "owned_services_stopped": true,
       "current_native_boss_encounters": 3,
       "supplied_gear_training_placement_and_initial_pulls": true,
@@ -12182,7 +12182,7 @@
       },
       "matched_files": 1819,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "owned_services_stopped": true,
       "new_pulls": 0,
       "pull_ready": false
@@ -12231,7 +12231,125 @@
       },
       "reason": "Keleseth passed; pre-Skarvald120second health recovery failed while frost mageHP<80%, healer mana full. No Skarvald/Ingvar fights."
     },
-    "current_exact_source_proofs": 5,
-    "behavior": "Quiet local uncontrolled headless instance teams can request ordinary native food below the existing preparation health floors:\n90percent for current tanks/healers,80percent for others. These constants are shared unchanged with pull-readiness.\nThe current party/map/phase/lifecycle observation and no-master/pause/held-run/combat/movement/vehicle/transport/trade exclusions\nare shared with the existing healer-water demand. Actual carried usable food is required; original eat checks/cost/aura remain native.\nStable strategy-owned food trigger priority4.4 does not override existing owned-run26.1/26.2 recovery or grant movement/pull/readiness.\nNative17 cases include three automatic-food positives, seven health boundaries/scope negatives and the original seven healer-water regressions.\nPreceding-product RED and native direct-item positive controls independently demonstrate the missing decision.\nThe original failed pre-Skarvald World and fixture/compiler failures remain preserved; no timeout, resource threshold or expected result was relaxed.\nCurrent controlled heroic UK and owned RDF regressions are supplied-input scenes, not autonomous clears or full capacity acceptance.\n"
+    "behavior": "Quiet local uncontrolled headless instance teams can request ordinary native food below the existing preparation health floors:\n90percent for current tanks/healers,80percent for others. These constants are shared unchanged with pull-readiness.\nThe current party/map/phase/lifecycle observation and no-master/pause/held-run/combat/movement/vehicle/transport/trade exclusions\nare shared with the existing healer-water demand. Actual carried usable food is required; original eat checks/cost/aura remain native.\nStable strategy-owned food trigger priority4.4 does not override existing owned-run26.1/26.2 recovery or grant movement/pull/readiness.\nNative17 cases include three automatic-food positives, seven health boundaries/scope negatives and the original seven healer-water regressions.\nPreceding-product RED and native direct-item positive controls independently demonstrate the missing decision.\nThe original failed pre-Skarvald World and fixture/compiler failures remain preserved; no timeout, resource threshold or expected result was relaxed.\nCurrent controlled heroic UK and owned RDF regressions are supplied-input scenes, not autonomous clears or full capacity acceptance.\n",
+    "verified_checkpoint_exact_source_proofs": 5
+  },
+  "native_raid_roster_frames": {
+    "status": "verified_native_raid_roster_observation_whole_feature_incomplete",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T095920219353/validation/receipt.json",
+      "receipt_sha256": "d38a9428400bb13b6a62cc495cd4e24d9a3b5a62e9ada160a7be782a01c9e8ae",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T095920219353/source-manifest.json",
+      "binary_sha256": "bdefb3218dcf51816cee55f8dcbf3fa65e99fc3e718e90696a7e967154614161",
+      "tests": {
+        "tests": 617,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.953s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T100116856802/validation/receipt.json",
+      "receipt_sha256": "455c506220eb26bba8f0444b37659d65918a6fbfa5e74d66740f340847aa1522",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T100116856802/source-manifest.json",
+      "binary_sha256": "bdefb3218dcf51816cee55f8dcbf3fa65e99fc3e718e90696a7e967154614161",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.873s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "sanitizer": {
+      "receipt": "source-native-raid-roster-frame-sanitized-20261228T100117522013/validation/receipt.json",
+      "receipt_sha256": "e65a35b1b1fac99a665adc97eec50acdc6aa2f640eb89ac3c97503d254ce90ef",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-raid-roster-frame-sanitized-20261228T100117522013/source-manifest.json",
+      "binary_sha256": "2ff3f3471bf28e17f3002ccc48d1bd48e33a0a745917cdd6f25be9e1cc8b699f",
+      "tests": {
+        "tests": 33,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "1.039s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveFormationPlannerTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "route": {
+      "receipt": "native-full-world-integration-20261228T100143221154/receipt.json",
+      "receipt_sha256": "89de42518e41f31ab3b85790b8ee3e607ef5df7780487b30a549d23c62a2c2a0",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T095920219353/source-manifest.json",
+      "binary_sha256": "bdefb3218dcf51816cee55f8dcbf3fa65e99fc3e718e90696a7e967154614161",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "314.896s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "new_pulls": 0,
+      "pull_ready": false
+    },
+    "retained_product_red": {
+      "receipt": "source-engine-foundation-20261228T095017589970/validation/receipt.json",
+      "receipt_sha256": "8c4537c6ff7bc8f18d0dc92ed401c82a7801f66f52932dd0802dcaec127148d2",
+      "tests": {
+        "tests": 615,
+        "failures": 4,
+        "disabled": 0,
+        "errors": 0,
+        "time": "28.203s"
+      },
+      "reason": "Exactly four new ten/twenty-five roster tests failed on preceding five-member-only implementation; other611 passed.",
+      "product_red": true
+    },
+    "retained_compile_failure": {
+      "receipt": "source-engine-foundation-20261228T094828080090/validation/receipt.json",
+      "receipt_sha256": "911885a096115af34a3e0446cf9be4494098666b626eaa68240b76987bb6f350",
+      "tests": null,
+      "reason": "Fixture Milliseconds ambiguous with core chrono alias; qualified PlayerbotPve::Milliseconds. No tests ran.",
+      "product_red": false
+    },
+    "retained_fixture_expectation_failure": {
+      "receipt": "source-engine-foundation-20261228T095612375675/validation/receipt.json",
+      "receipt_sha256": "6492128f02d08d1f3d3e0c7198b8f07d7cf8ce5f2e9d105b8f798d7670e095ad",
+      "tests": {
+        "tests": 617,
+        "failures": 1,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.032s"
+      },
+      "reason": "New test incorrectly expected owner subgroup overwrite under same fence. Kept immutable product ownership; corrected test to reject overwrite and verify authority revocation.",
+      "product_red": false
+    },
+    "current_exact_source_proofs": 4,
+    "behavior": "Owned, staged, recovery and readiness frames now accept native five-member dungeon and ten/twenty-five-member raid shapes,\nusing pinned profile version, native difficulty/mask, shared existing baseline roles and at most five actors per subgroup.\nSubgroup is part of immutable owned/source identity and recovery. Source changes or revoked witnesses cannot preserve old readiness.\nThe map-owned observer scans at most128 native map actors, verifies every current local actor/subgroup and preserves unknown capacity.\nIt never traverses mutable world-owned Group member lists on a map thread.\nFour native cases use original ICC map631, actual Player/AI/group references and supplied committed ownership:\n10/25 normal and heroic. Missing actor, local subgroup change and wrong mode are rejected; readiness remains not Ready.\nThese are roster/observation checks, not native raid admission, DB commit, travel, tactical execution or autonomous clear.\nRDF stays exactly five; UK-specific route/corpse/muster and current five-member provisioning are not promoted to raids.\nAll25 content profiles remain Declared; automatic production submission and profile-specific capacity are still missing.\n",
+    "prior_health_heroic_bosses_verified_at_previous_source_checkpoint": 3
   }
 }

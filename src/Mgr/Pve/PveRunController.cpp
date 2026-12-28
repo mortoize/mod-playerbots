@@ -10,6 +10,7 @@
 #include <set>
 
 #include "DBCEnums.h"
+#include "PveRosterConstraints.h"
 #include "PveRunCleanupContext.h"
 #include "PveRunMapStore.h"
 
@@ -252,7 +253,7 @@ bool PveRunController::Valid(PveRunProposal const& proposal)
         if (++subgroups[member.Subgroup] > 5)
             return false;
     }
-    if (proposal.Raid ? tanks < 2 || healers < (count == 10 ? 2u : 4u) : tanks != 1 || healers != 1)
+    if (!ValidPveBaseRoleCounts(proposal.Raid, count, tanks, healers))
         return false;
     if (!members.contains(proposal.LeaderGuid))
         return false;

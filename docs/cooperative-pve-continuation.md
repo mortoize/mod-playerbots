@@ -12,6 +12,19 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Owned, staged, recovery and readiness frames now accept native five-member dungeon and ten/twenty-five-member raid shapes,
+using pinned profile version, native difficulty/mask, shared existing baseline roles and at most five actors per subgroup.
+Subgroup is part of immutable owned/source identity and recovery. Source changes or revoked witnesses cannot preserve old readiness.
+The map-owned observer scans at most128 native map actors, verifies every current local actor/subgroup and preserves unknown capacity.
+It never traverses mutable world-owned Group member lists on a map thread.
+Four native cases use original ICC map631, actual Player/AI/group references and supplied committed ownership:
+10/25 normal and heroic. Missing actor, local subgroup change and wrong mode are rejected; readiness remains not Ready.
+These are roster/observation checks, not native raid admission, DB commit, travel, tactical execution or autonomous clear.
+RDF stays exactly five; UK-specific route/corpse/muster and current five-member provisioning are not promoted to raids.
+All25 content profiles remain Declared; automatic production submission and profile-specific capacity are still missing.
+
+### Preceding quiet health checkpoint
+
 Quiet local uncontrolled headless instance teams can request ordinary native food below the existing preparation health floors:
 90percent for current tanks/healers,80percent for others. These constants are shared unchanged with pull-readiness.
 The current party/map/phase/lifecycle observation and no-master/pause/held-run/combat/movement/vehicle/transport/trade exclusions

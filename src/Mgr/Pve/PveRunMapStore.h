@@ -26,6 +26,7 @@ struct PveOwnedRunMember
     Role AssignedRole = Role::Unknown;
     std::uint64_t ControlEpoch = 0;
     PveAuthorityWitness ControlAuthority;
+    std::uint8_t Subgroup = 0;
     bool operator==(PveOwnedRunMember const&) const = default;
 };
 

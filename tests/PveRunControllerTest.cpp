@@ -85,6 +85,60 @@ PveRunRecoveryFrame RecoveryFrame(PlayerbotPve::Milliseconds now = 1000)
     return frame;
 }
 
+// Supplied value-only raid cohorts; native map/group observation is checked separately.
+PveStagedRunFrame RaidMapFrame(std::size_t members, std::uint8_t difficulty, PlayerbotPve::Milliseconds now = 1000)
+{
+    auto frame = StagedMapFrame(now);
+    auto source = frame.Members.back().Actor;
+    frame.ProfileId = 631;
+    frame.Difficulty = difficulty;
+    frame.Members.clear();
+    auto healers = members == 10 ? 2u : 4u;
+    for (std::size_t index = 0; index < members; ++index)
+    {
+        auto actor = source;
+        actor.Ticket.Actor.Guid = 1001 + index;
+        actor.Ticket.Query.ProfileId = frame.ProfileId;
+        actor.MapId = frame.ProfileId;
+        actor.Difficulty = difficulty;
+        actor.Subgroup = static_cast<std::uint8_t>(index / 5);
+        actor.Alive = true;
+        actor.Ghost = actor.InCombat = false;
+        actor.Authority = std::make_shared<std::atomic<bool>>(true);
+        actor.ControlAuthority = std::make_shared<std::atomic<bool>>(true);
+        auto role = index < 2 ? Role::Tank : index < 2 + healers ? Role::Healer : Role::Damage;
+        frame.Members.push_back({role, std::move(actor)});
+    }
+    return frame;
+}
+
+PveOwnedRunFrame OwnerForMapFrame(PveStagedRunFrame const& staged)
+{
+    auto frame = OwnedRunFrame(staged.PublishedAt);
+    frame.ProfileId = staged.ProfileId;
+    frame.ProfileVersion = staged.ProfileVersion;
+    frame.Difficulty = staged.Difficulty;
+    frame.Members.clear();
+    for (auto const& member : staged.Members)
+        frame.Members.push_back({member.Actor.Ticket.Actor, member.Role, member.Actor.AiControlEpoch,
+                                 member.Actor.ControlAuthority, member.Actor.Subgroup});
+    return frame;
+}
+
+PveRunRecoveryFrame RecoveryForMapFrame(PveStagedRunFrame const& staged)
+{
+    PveRunRecoveryFrame frame;
+    frame.Owner = OwnerForMapFrame(staged);
+    for (auto const& member : staged.Members)
+    {
+        auto actor = member.Actor;
+        actor.Alive = true;
+        actor.Ghost = actor.InCombat = false;
+        frame.Members.push_back(std::move(actor));
+    }
+    return frame;
+}
+
 PveContentObservation ObjectiveObservation(std::uint32_t id)
 {
     auto* profile = FindPveContentProfile(id);
@@ -1744,4 +1798,160 @@ TEST(PveRunControllerTest, RemovingOrPruningOwnershipAlsoRetiresAllRecoveryObser
     store.Prune(2501);
     EXPECT_EQ(store.Size(), 0u);
     EXPECT_FALSE(store.ReadRecovery(frame.Owner.Group, frame.Owner.Members.front().Actor, 2501));
+}
+
+TEST(PveRunControllerTest, NativeRaidRosterFramesAcceptTheMatchingTenAndTwentyFiveMemberModes)
+{
+    for (auto mode : {RAID_DIFFICULTY_10MAN_NORMAL, RAID_DIFFICULTY_25MAN_NORMAL, RAID_DIFFICULTY_10MAN_HEROIC,
+                      RAID_DIFFICULTY_25MAN_HEROIC})
+    {
+        SCOPED_TRACE(static_cast<unsigned>(mode));
+        auto members = mode == RAID_DIFFICULTY_10MAN_NORMAL || mode == RAID_DIFFICULTY_10MAN_HEROIC ? 10u : 25u;
+        auto staged = RaidMapFrame(members, mode);
+        EXPECT_TRUE(staged.IsCurrent(1000));
+        EXPECT_TRUE(OwnerForMapFrame(staged).IsCurrent(1000));
+        EXPECT_TRUE(RecoveryForMapFrame(staged).IsCurrent(1000));
+        auto reordered = staged;
+        std::reverse(reordered.Members.begin(), reordered.Members.end());
+        EXPECT_TRUE(HasSamePveStagedRunSource(staged, reordered));
+    }
+}
+
+TEST(PveRunControllerTest, RosterFramesCannotTreatADeclaredRaidAsAnOrdinaryFiveMemberDungeonOrUnknownProfile)
+{
+    ASSERT_TRUE(StagedMapFrame().IsCurrent(1000));
+    for (auto profile : {631u, 999999u})
+    {
+        auto staged = StagedMapFrame();
+        staged.ProfileId = profile;
+        for (auto& member : staged.Members)
+        {
+            member.Actor.MapId = profile;
+            member.Actor.Ticket.Query.ProfileId = profile;
+        }
+        EXPECT_FALSE(staged.IsCurrent(1000)) << profile;
+        EXPECT_FALSE(OwnerForMapFrame(staged).IsCurrent(1000)) << profile;
+    }
+    auto staleVersion = StagedMapFrame();
+    staleVersion.ProfileVersion = 99;
+    for (auto& member : staleVersion.Members)
+        member.Actor.Ticket.Query.ProfileVersion = 99;
+    EXPECT_FALSE(staleVersion.IsCurrent(1000));
+    EXPECT_FALSE(OwnerForMapFrame(staleVersion).IsCurrent(1000));
+    auto unsupported = RaidMapFrame(10, RAID_DIFFICULTY_10MAN_HEROIC);
+    unsupported.ProfileId = 533;  // Native Naxxramas has no heroic mode.
+    for (auto& member : unsupported.Members)
+    {
+        member.Actor.MapId = unsupported.ProfileId;
+        member.Actor.Ticket.Query.ProfileId = unsupported.ProfileId;
+    }
+    EXPECT_FALSE(unsupported.IsCurrent(1000));
+    EXPECT_FALSE(OwnerForMapFrame(unsupported).IsCurrent(1000));
+}
+
+TEST(PveRunControllerTest, RaidMapReadinessRequiresEveryOriginalActorAndRetainsUnknownCapacity)
+{
+    for (auto members : {10u, 25u})
+    {
+        auto frame = RaidMapFrame(members, members == 10 ? RAID_DIFFICULTY_10MAN_NORMAL : RAID_DIFFICULTY_25MAN_NORMAL);
+        PveRunMapStore store;
+        ASSERT_TRUE(store.Publish(frame, 1000));
+        auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+        ASSERT_TRUE(current);
+        PveRunMapReadiness report;
+        report.Control = current->Control;
+        report.Publication = current->Publication;
+        report.SampledAt = 1000;
+        report.State = Readiness::Unknown;
+        report.Cohesion = Readiness::Ready;
+        for (auto const& member : current->Members)
+            report.Members.push_back({member.Actor.Ticket.Actor, member.Role, {Readiness::Unknown, {}}});
+        ASSERT_TRUE(store.PublishReadiness(report, 1000));
+        auto observed = store.ReadReadiness(frame.Control, 1000);
+        ASSERT_TRUE(observed);
+        EXPECT_EQ(observed->Members.size(), members);
+        EXPECT_EQ(observed->State, Readiness::Unknown);
+        auto missing = report;
+        missing.Members.pop_back();
+        EXPECT_FALSE(store.PublishReadiness(missing, 1000));
+        report.Members.back() = report.Members.front();
+        EXPECT_FALSE(store.PublishReadiness(report, 1000));
+    }
+}
+
+TEST(PveRunControllerTest, RaidRecoverySurvivesOnlySourceStableOwnerRefreshAndNeverRevivedAuthority)
+{
+    for (auto members : {10u, 25u})
+    {
+        auto staged =
+            RaidMapFrame(members, members == 10 ? RAID_DIFFICULTY_10MAN_NORMAL : RAID_DIFFICULTY_25MAN_NORMAL);
+        auto recovery = RecoveryForMapFrame(staged);
+        PveRunOwnershipStore store;
+        ASSERT_TRUE(store.Publish(recovery.Owner, 1000));
+        ASSERT_TRUE(store.PublishRecovery(recovery, 1000));
+        auto actor = recovery.Owner.Members.back().Actor;
+        ASSERT_TRUE(store.ReadRecovery(recovery.Owner.Group, actor, 1000));
+        auto refreshed = recovery.Owner;
+        ++refreshed.DatabaseRevision;
+        refreshed.PublishedAt = 1001;
+        ASSERT_TRUE(store.Publish(refreshed, 1001));
+        EXPECT_TRUE(store.ReadRecovery(refreshed.Group, actor, 1001));
+        auto control = std::const_pointer_cast<std::atomic<bool>>(refreshed.Members.back().ControlAuthority);
+        control->store(false);
+        EXPECT_FALSE(store.ReadRecovery(refreshed.Group, actor, 1001));
+    }
+}
+
+TEST(PveRunControllerTest, RaidSubgroupsAndMinimumRolesRemainBoundedWithoutInventingCapacity)
+{
+    auto original = RaidMapFrame(25, RAID_DIFFICULTY_25MAN_NORMAL);
+    ASSERT_TRUE(original.IsCurrent(1000));
+    ASSERT_TRUE(OwnerForMapFrame(original).IsCurrent(1000));
+    for (unsigned kind = 0; kind < 5; ++kind)
+    {
+        auto invalid = original;
+        if (kind == 0)
+            invalid.Members.front().Actor.Subgroup = 5;
+        if (kind == 1)
+            invalid.Members[5].Actor.Subgroup = 0;  // A sixth actor in subgroup0.
+        if (kind == 2)
+            invalid.Members.front().Role = Role::Damage;  // Only one remaining tank.
+        if (kind == 3)
+            invalid.Members[2].Role = Role::Damage;  // Only three remaining healers.
+        if (kind == 4)
+            invalid.Members.pop_back();
+        EXPECT_FALSE(invalid.IsCurrent(1000)) << kind;
+        EXPECT_FALSE(OwnerForMapFrame(invalid).IsCurrent(1000)) << kind;
+    }
+    auto changed = original;
+    std::swap(changed.Members[0].Actor.Subgroup, changed.Members[5].Actor.Subgroup);
+    ASSERT_TRUE(changed.IsCurrent(1000));
+    EXPECT_FALSE(HasSamePveStagedRunSource(original, changed));
+}
+
+TEST(PveRunControllerTest, RaidRecoveryCannotReuseFactsAcrossAnOwnerSubgroupChange)
+{
+    auto staged = RaidMapFrame(25, RAID_DIFFICULTY_25MAN_NORMAL);
+    auto recovery = RecoveryForMapFrame(staged);
+    ASSERT_TRUE(recovery.IsCurrent(1000));
+    auto invalid = recovery;
+    invalid.Members.front().Subgroup = 1;
+    EXPECT_FALSE(invalid.IsCurrent(1000));
+    PveRunOwnershipStore store;
+    ASSERT_TRUE(store.Publish(recovery.Owner, 1000));
+    ASSERT_TRUE(store.PublishRecovery(recovery, 1000));
+    auto actor = recovery.Owner.Members.front().Actor;
+    ASSERT_TRUE(store.ReadRecovery(recovery.Owner.Group, actor, 1000));
+    auto owner = recovery.Owner;
+    std::swap(owner.Members[0].Subgroup, owner.Members[5].Subgroup);
+    ++owner.DatabaseRevision;
+    owner.PublishedAt = 1001;
+    ASSERT_TRUE(owner.IsCurrent(1001));
+    // Ownership is immutable within its fence. A real group change revokes its source;
+    // the changed subgroup must not overwrite the old owner under the same fence.
+    EXPECT_FALSE(store.Publish(owner, 1001));
+    auto group = std::const_pointer_cast<std::atomic<bool>>(recovery.Owner.GroupAuthority);
+    group->store(false);
+    EXPECT_FALSE(store.ReadRecovery(owner.Group, actor, 1001));
+    EXPECT_FALSE(store.PublishRecovery(recovery, 1001));
 }

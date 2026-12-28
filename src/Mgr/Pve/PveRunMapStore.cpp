@@ -6,11 +6,15 @@
 
 #include "PveRunMapStore.h"
 
+#include <array>
 #include <cmath>
 #include <limits>
 #include <set>
 
+#include "PveContentCatalog.h"
 #include "PveOrderedPackGoals.h"
+#include "PveRosterConstraints.h"
+#include "PveRunController.h"
 
 namespace PlayerbotPve
 {
@@ -18,41 +22,56 @@ namespace
 {
 bool Alive(PveAuthorityWitness const& witness) { return witness && witness->load(std::memory_order_acquire); }
 
+PveContentProfile const* RosterProfile(std::uint32_t id, std::uint32_t version, std::size_t members,
+                                       std::uint8_t difficulty)
+{
+    auto const* profile = FindPveContentProfile(id);
+    return profile && profile->Version == version && difficulty < 8 &&
+                   ValidPveRunDifficulty(profile->Raid, members, difficulty) &&
+                   (profile->DifficultyMask & (1u << difficulty))
+               ? profile
+               : nullptr;
+}
+
 bool SameOwnedSource(PveOwnedRunFrame const& first, PveOwnedRunFrame const& second)
 {
     return first.Control == second.Control && first.Group == second.Group && first.ProfileId == second.ProfileId &&
            first.ProfileVersion == second.ProfileVersion && first.Instance == second.Instance &&
            first.Difficulty == second.Difficulty && first.RunAuthority == second.RunAuthority &&
            first.Policy == second.Policy && first.GroupAuthority == second.GroupAuthority &&
-           first.Members.size() == 5 && second.Members.size() == 5 &&
+           first.Members.size() == second.Members.size() &&
+           RosterProfile(first.ProfileId, first.ProfileVersion, first.Members.size(), first.Difficulty) &&
            std::is_permutation(first.Members.begin(), first.Members.end(), second.Members.begin());
 }
 }  // namespace
 
 bool PveOwnedRunFrame::IsCurrent(Milliseconds now) const
 {
-    if (!Control.IsValid() || !DatabaseRevision || !Group || !ProfileId || !ProfileVersion || !Instance ||
-        Difficulty > 1 || !PublishedAt || now < PublishedAt || now - PublishedAt > PveRunOwnershipStore::MaximumAge ||
-        LeaseDeadline <= now || !Alive(RunAuthority) || !Alive(Policy) || !Alive(GroupAuthority) || Members.size() != 5)
+    auto const* profile = RosterProfile(ProfileId, ProfileVersion, Members.size(), Difficulty);
+    if (!profile || !Control.IsValid() || !DatabaseRevision || !Group || !ProfileId || !ProfileVersion || !Instance ||
+        !PublishedAt || now < PublishedAt || now - PublishedAt > PveRunOwnershipStore::MaximumAge ||
+        LeaseDeadline <= now || !Alive(RunAuthority) || !Alive(Policy) || !Alive(GroupAuthority))
         return false;
     std::set<std::uint64_t> actors;
     std::size_t tanks = 0, healers = 0;
+    std::array<std::size_t, 5> subgroups{};
     for (auto const& member : Members)
     {
         if (!member.Actor.IsValid() || member.Actor.Human || !actors.insert(member.Actor.Guid).second ||
-            !member.ControlEpoch || !Alive(member.ControlAuthority) ||
+            !member.ControlEpoch || !Alive(member.ControlAuthority) || member.Subgroup >= (profile->Raid ? 5 : 1) ||
+            ++subgroups[member.Subgroup] > 5 ||
             (member.AssignedRole != Role::Tank && member.AssignedRole != Role::Healer &&
              member.AssignedRole != Role::Damage))
             return false;
         tanks += member.AssignedRole == Role::Tank;
         healers += member.AssignedRole == Role::Healer;
     }
-    return tanks == 1 && healers == 1;
+    return ValidPveBaseRoleCounts(profile->Raid, Members.size(), tanks, healers);
 }
 
 bool PveRunRecoveryFrame::IsCurrent(Milliseconds now) const
 {
-    if (!Owner.IsCurrent(now) || Members.size() != 5)
+    if (!Owner.IsCurrent(now) || Members.size() != Owner.Members.size())
         return false;
     std::set<std::uint64_t> actors;
     for (auto const& snapshot : Members)
@@ -66,9 +85,10 @@ bool PveRunRecoveryFrame::IsCurrent(Milliseconds now) const
             ticket.Query.ProfileVersion != Owner.ProfileVersion ||
             snapshot.Spells.size() > SupportAbilityDefinitions.size() + 64 || snapshot.Items.size() > 32 ||
             snapshot.Talents.size() > 256 || snapshot.GroupGuid != Owner.Group || snapshot.ControllerGuid ||
-            snapshot.Paused || (snapshot.Alive && snapshot.Ghost) || !snapshot.PhaseMask || !snapshot.MapId ||
-            snapshot.AiControlEpoch != member->ControlEpoch || snapshot.ControlAuthority != member->ControlAuthority ||
-            !snapshot.AiSpatialEpoch || !Alive(snapshot.Authority) || !Alive(snapshot.ControlAuthority))
+            snapshot.Subgroup != member->Subgroup || snapshot.Paused || (snapshot.Alive && snapshot.Ghost) ||
+            !snapshot.PhaseMask || !snapshot.MapId || snapshot.AiControlEpoch != member->ControlEpoch ||
+            snapshot.ControlAuthority != member->ControlAuthority || !snapshot.AiSpatialEpoch ||
+            !Alive(snapshot.Authority) || !Alive(snapshot.ControlAuthority))
             return false;
         bool const inside = snapshot.MapId == Owner.ProfileId && snapshot.InstanceId == Owner.Instance &&
                             snapshot.Difficulty == Owner.Difficulty;
@@ -219,21 +239,24 @@ std::size_t PveRunOwnershipStore::Size() const
 
 bool PveStagedRunFrame::IsCurrent(Milliseconds now) const
 {
-    if (!Control.IsValid() || !DatabaseRevision || !Group || !ProfileId || !ProfileVersion || !Instance ||
-        Difficulty > 1 || !PublishedAt || now < PublishedAt || now - PublishedAt > PveRunMapStore::MaximumAge ||
+    auto const* profile = RosterProfile(ProfileId, ProfileVersion, Members.size(), Difficulty);
+    if (!profile || !Control.IsValid() || !DatabaseRevision || !Group || !ProfileId || !ProfileVersion || !Instance ||
+        !PublishedAt || now < PublishedAt || now - PublishedAt > PveRunMapStore::MaximumAge ||
         (Entrance && !Entrance->IsValidFor(ProfileId, Difficulty)) || LeaseDeadline <= now || !Alive(RunAuthority) ||
-        !Alive(Policy) || !Alive(GroupAuthority) || Members.size() != 5)
+        !Alive(Policy) || !Alive(GroupAuthority))
         return false;
     std::set<std::uint64_t> actors;
     std::size_t tanks = 0, healers = 0;
+    std::array<std::size_t, 5> subgroups{};
     for (auto const& member : Members)
     {
         auto const& actor = member.Actor;
         auto const& ticket = actor.Ticket;
         if (!ticket.Actor.IsValid() || ticket.Actor.Human || !actors.insert(ticket.Actor.Guid).second ||
-            !ticket.Query.IsValid() || actor.Spells.size() > SupportAbilityDefinitions.size() + 64 ||
-            actor.Items.size() > 32 || actor.Talents.size() > 256 || !ticket.Generation || !ticket.Sequence ||
-            !ticket.SampledAt || now < ticket.SampledAt || now - ticket.SampledAt > PveReadinessStore::MaximumAge ||
+            actor.Subgroup >= (profile->Raid ? 5 : 1) || ++subgroups[actor.Subgroup] > 5 || !ticket.Query.IsValid() ||
+            actor.Spells.size() > SupportAbilityDefinitions.size() + 64 || actor.Items.size() > 32 ||
+            actor.Talents.size() > 256 || !ticket.Generation || !ticket.Sequence || !ticket.SampledAt ||
+            now < ticket.SampledAt || now - ticket.SampledAt > PveReadinessStore::MaximumAge ||
             ticket.Query.ProfileId != ProfileId || ticket.Query.ProfileVersion != ProfileVersion ||
             actor.ControllerGuid || actor.GroupGuid != Group || actor.MapId != ProfileId ||
             actor.InstanceId != Instance || actor.Difficulty != Difficulty || !actor.AiControlEpoch ||
@@ -243,7 +266,7 @@ bool PveStagedRunFrame::IsCurrent(Milliseconds now) const
         tanks += member.Role == Role::Tank;
         healers += member.Role == Role::Healer;
     }
-    return tanks == 1 && healers == 1;
+    return ValidPveBaseRoleCounts(profile->Raid, Members.size(), tanks, healers);
 }
 
 bool HasSamePveStagedRunSource(PveStagedRunFrame const& original, PveStagedRunFrame const& current)
@@ -253,7 +276,8 @@ bool HasSamePveStagedRunSource(PveStagedRunFrame const& original, PveStagedRunFr
         original.Instance != current.Instance || original.Difficulty != current.Difficulty ||
         original.Entrance != current.Entrance || original.RunAuthority != current.RunAuthority ||
         original.Policy != current.Policy || original.GroupAuthority != current.GroupAuthority ||
-        original.Members.size() != 5 || current.Members.size() != 5)
+        original.Members.size() != current.Members.size() ||
+        !RosterProfile(original.ProfileId, original.ProfileVersion, original.Members.size(), original.Difficulty))
         return false;
     for (auto const& expected : original.Members)
     {
@@ -264,7 +288,8 @@ bool HasSamePveStagedRunSource(PveStagedRunFrame const& original, PveStagedRunFr
             expected.Actor.Ticket.Query != found->Actor.Ticket.Query ||
             expected.Actor.AiControlEpoch != found->Actor.AiControlEpoch ||
             expected.Actor.AiSpatialEpoch != found->Actor.AiSpatialEpoch ||
-            expected.Actor.PhaseMask != found->Actor.PhaseMask || expected.Actor.Authority != found->Actor.Authority ||
+            expected.Actor.Subgroup != found->Actor.Subgroup || expected.Actor.PhaseMask != found->Actor.PhaseMask ||
+            expected.Actor.Authority != found->Actor.Authority ||
             expected.Actor.ControlAuthority != found->Actor.ControlAuthority)
             return false;
     }
@@ -350,13 +375,13 @@ std::vector<PveStagedRunFrame> PveRunMapStore::ReadMap(std::uint32_t map, std::u
 bool PveRunMapStore::PublishReadiness(PveRunMapReadiness report, Milliseconds now)
 {
     if (!report.Control.IsValid() || !report.Publication || !report.SampledAt || report.SampledAt > now ||
-        now - report.SampledAt > 500 || report.Members.size() != 5)
+        now - report.SampledAt > 500 || report.Members.empty() || report.Members.size() > 25)
         return false;
     std::unique_lock lock(_mutex);
     auto found = _frames.find(report.Control.Run);
     if (found == _frames.end() || found->second.Control != report.Control ||
         found->second.Publication != report.Publication || !found->second.IsCurrent(now) ||
-        report.SampledAt < found->second.PublishedAt)
+        found->second.Members.size() != report.Members.size() || report.SampledAt < found->second.PublishedAt)
         return false;
     auto const& frame = found->second;
     auto goals = FindPveDungeonEncounterGoals(frame.ProfileId, frame.ProfileVersion);

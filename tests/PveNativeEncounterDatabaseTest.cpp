@@ -288,6 +288,12 @@ public:
         }
     }
     void SetFixtureRaid(bool raid) { m_groupType = raid ? GROUPTYPE_RAID : GROUPTYPE_NORMAL; }
+    void SetFixtureRaidSubgroups()
+    {
+        std::size_t index = 0;
+        for (auto& member : m_memberSlots)
+            member.group = static_cast<std::uint8_t>(index++ / 5);
+    }
 };
 
 class NativeAdmissionHook : public PlayerScript
@@ -945,6 +951,133 @@ protected:
             RecordProperty("native_quiet_healer_rest_automatic_consumed", consumed);
             RecordProperty("native_quiet_healer_rest_manual_positive_control", manualPositiveControl ? 1 : 0);
         }
+    }
+
+    void CheckNativeRaidRunMapRoster(std::size_t count, std::uint8_t difficulty)
+    {
+        EnableSupport();
+        auto mode = static_cast<Difficulty>(difficulty);
+        _base = std::make_unique<Map>(631, 0, mode, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(631, 965000 + difficulty, mode, _base.get());
+        auto healers = count == 10 ? 2u : 4u;
+        for (std::size_t index = 0; index < count; ++index)
+        {
+            auto* player = CreateTestPlayer(965100 + index);
+            player->RemoveFromWorld();
+            player->ResetMap();
+            player->SetMap(_map.get());
+            player->SetByteValue(UNIT_FIELD_BYTES_0, 1,
+                                 index < 2             ? CLASS_WARRIOR
+                                 : index < 2 + healers ? CLASS_PRIEST
+                                                       : CLASS_MAGE);
+            player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            player->SetLevel(80);
+            player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            player->SetMaxHealth(10000);
+            player->SetFullHealth();
+            player->setPowerType(index < 2 ? POWER_RAGE : POWER_MANA);
+            player->SetMaxPower(POWER_MANA, index < 2 ? 0 : 10000);
+            player->SetPower(POWER_MANA, index < 2 ? 0 : 10000);
+            player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+            player->Relocate(100.0f + index % 5, 100.0f + index / 5, 45.0f);
+            player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+            _map->InsertFixtureObject<Player>(*player);
+            player->AddToWorld();
+            player->GetMapRef().link(_map.get(), player);
+            ObjectAccessor::AddObject<Player>(player);
+            player->GetMotionMaster()->Initialize();
+            _supportPlayers.push_back(player);
+        }
+        _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
+        _supportGroup->SetFixtureRaid(true);
+        _supportGroup->SetFixtureRaidSubgroups();
+        for (std::size_t index = 0; index < count; ++index)
+        {
+            auto* player = _supportPlayers[index];
+            player->SetGroup(_supportGroup.get(), static_cast<std::uint8_t>(index / 5));
+            sPlayerbotsMgr.AddPlayerbotData(player, true);
+            _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(player));
+            auto* ai = _supportAis.back().get();
+            ASSERT_TRUE(ai);
+            ai->ClearStrategies(BOT_STATE_COMBAT);
+            ai->ChangeStrategy(index < 2             ? "+tank assist"
+                               : index < 2 + healers ? "+disc"
+                                                     : "+arcane",
+                               BOT_STATE_COMBAT);
+            SupportExecutionPolicy::Refresh(*ai);
+        }
+        PveControlFence owner;
+        owner.Realm = 42;
+        owner.Run.Bytes.back() = static_cast<std::uint8_t>(81 + difficulty);
+        owner.Boot.Bytes.back() = 99;
+        owner.ParticipantRevision = owner.AuthorityEpoch = 1;
+        struct Release
+        {
+            PveControlFence Owner;
+            ~Release()
+            {
+                PveRunMapStore::Instance().Remove(Owner);
+                SharedPveActorClaims()->Release(Owner);
+                PveReadinessStore::Instance().Clear();
+            }
+        } release{owner};
+        PveStagedRunFrame frame;
+        frame.Control = owner;
+        frame.DatabaseRevision = 45;  // Supplied frame boundary, not a native raid-admission/DB commit claim.
+        frame.Group = _supportGroup->GetGUID().GetRawValue();
+        frame.ProfileId = 631;
+        frame.ProfileVersion = 1;
+        frame.Instance = _map->GetInstanceId();
+        frame.Difficulty = difficulty;
+        frame.RunAuthority = frame.Policy = frame.GroupAuthority = std::make_shared<std::atomic<bool>>(true);
+        std::vector<std::uint64_t> guids;
+        std::vector<PveClaimedControl> controls;
+        for (std::size_t index = 0; index < count; ++index)
+        {
+            auto& ai = *_supportAis[index];
+            auto* player = ai.GetBot();
+            auto actor = CapturePveActor(player, &ai);
+            auto& state = ai.GetSupportState();
+            guids.push_back(actor.Guid);
+            controls.push_back(
+                {actor.Guid, actor.SessionEpoch, actor.AiEpoch, state.ControlEpoch(), state.CaptureControlAuthority()});
+            PveReadinessTicket ticket{actor, {631, 1, {}, {}}, 1, 1, MonotonicNow()};
+            auto snapshot = CapturePveReadiness(*player, &ai, ticket);
+            frame.Members.push_back({index < 2             ? Role::Tank
+                                     : index < 2 + healers ? Role::Healer
+                                                           : Role::Damage,
+                                     std::move(snapshot)});
+        }
+        ASSERT_TRUE(SharedPveActorClaims()->Acquire(owner, guids, controls));
+        frame.PublishedAt = MonotonicNow();
+        frame.LeaseDeadline = frame.PublishedAt + 35000;
+        auto& store = PveRunMapStore::Instance();
+        ASSERT_TRUE(store.Publish(frame, frame.PublishedAt));
+        auto published = store.Read(frame.Group, frame.ProfileId, frame.Instance, MonotonicNow());
+        ASSERT_TRUE(published);
+        frame = *published;
+        auto observed = ObservePveRunMapReadiness(*_map, frame, MonotonicNow());
+        ASSERT_TRUE(observed);
+        EXPECT_EQ(observed->Members.size(), count);
+        EXPECT_NE(observed->State, Readiness::Ready);  // Supplied health/roles do not make real gear/capacity Ready.
+        ASSERT_TRUE(store.PublishReadiness(*observed, MonotonicNow()));
+        EXPECT_TRUE(store.ReadReadiness(owner, MonotonicNow()));
+        // Native local subgroup change, before a fresh source publication, must invalidate observation.
+        _supportPlayers.front()->GetGroupRef().setSubGroup(1);
+        EXPECT_FALSE(ObservePveRunMapReadiness(*_map, frame, MonotonicNow()));
+        _supportPlayers.front()->GetGroupRef().setSubGroup(0);
+        auto missing = _supportPlayers.back();
+        missing->GetMapRef().unlink();
+        EXPECT_FALSE(ObservePveRunMapReadiness(*_map, frame, MonotonicNow()));
+        missing->GetMapRef().link(_map.get(), missing);
+        auto foreign = frame;
+        foreign.Difficulty =
+            difficulty == RAID_DIFFICULTY_10MAN_NORMAL ? RAID_DIFFICULTY_10MAN_HEROIC : RAID_DIFFICULTY_10MAN_NORMAL;
+        EXPECT_FALSE(ObservePveRunMapReadiness(*_map, foreign, MonotonicNow()));
+        RecordProperty("native_raid_run_map_observed_members", count);
+        RecordProperty("native_raid_run_map_difficulty", difficulty);
+        RecordProperty("native_raid_run_map_readiness_granted", 0);
     }
 
     void CheckNativeHealingPartySelection(std::uint8_t size)
@@ -6450,4 +6583,24 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodHealerBelowNinety)
 TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodHealerAtNinety)
 {
     CheckNativeAutomaticQuietRest(9, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeRaidRunMapRosterTenNormal)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckNativeRaidRunMapRoster(10, RAID_DIFFICULTY_10MAN_NORMAL));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeRaidRunMapRosterTwentyFiveNormal)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckNativeRaidRunMapRoster(25, RAID_DIFFICULTY_25MAN_NORMAL));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeRaidRunMapRosterTenHeroic)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckNativeRaidRunMapRoster(10, RAID_DIFFICULTY_10MAN_HEROIC));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeRaidRunMapRosterTwentyFiveHeroic)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckNativeRaidRunMapRoster(25, RAID_DIFFICULTY_25MAN_HEROIC));
 }

@@ -10,6 +10,7 @@
 
 #include "PveCombatStrategyConstraints.h"
 #include "PveRoleEquipmentConstraints.h"
+#include "PveRosterConstraints.h"
 
 namespace PlayerbotPve
 {
@@ -68,7 +69,7 @@ PveFormationDecision PlanPveFormation(PveFormationRequest const& request,
             (role.Subgroup && (*role.Subgroup >= (request.Raid ? 5 : 1) || ++subgroups[*role.Subgroup] > 5)))
             return deny(Readiness::NotReady, SupportReason::NoCapacity);
     }
-    if (request.Raid ? tanks < 2 || healers < (count == 10 ? 2u : 4u) : tanks != 1 || healers != 1)
+    if (!ValidPveBaseRoleCounts(request.Raid, count, tanks, healers))
         return deny(Readiness::NotReady, SupportReason::NoCapacity);
     std::vector<RosterCandidate> roster;
     std::set<std::uint64_t> identities;

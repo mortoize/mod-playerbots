@@ -3882,6 +3882,26 @@
       "kind": "Share existing90/80 preparation health floors and quiet native healer-rest scope",
       "license": "GPL-2.0-or-later",
       "behavior": "Independent ordinary food demand; native actor/item tests with supplied health inputs, original1113 food/5350 water and native item use. No donor/addon/module/core or productionSQL mutation."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "63e4603f5dbeaca9905806b8e54c764490d8f17b",
+      "paths": [
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRosterConstraints.h",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Share existing5/10/25 baseline roles and extend immutable roster frames to native raid modes",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Own implementation using pinned AzerothCore0f6350f native map/difficulty/local group-reference contracts. Supplied ownership in native tests; no new module/addon/donor import, raid admission or productionSQL mutation."
     }
   ],
   "external_modules_added": [],

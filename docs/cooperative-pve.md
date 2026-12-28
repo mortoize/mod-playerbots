@@ -3,6 +3,19 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native raid roster frames
+
+Owned, staged, recovery and readiness frames now accept native five-member dungeon and ten/twenty-five-member raid shapes,
+using pinned profile version, native difficulty/mask, shared existing baseline roles and at most five actors per subgroup.
+Subgroup is part of immutable owned/source identity and recovery. Source changes or revoked witnesses cannot preserve old readiness.
+The map-owned observer scans at most128 native map actors, verifies every current local actor/subgroup and preserves unknown capacity.
+It never traverses mutable world-owned Group member lists on a map thread.
+Four native cases use original ICC map631, actual Player/AI/group references and supplied committed ownership:
+10/25 normal and heroic. Missing actor, local subgroup change and wrong mode are rejected; readiness remains not Ready.
+These are roster/observation checks, not native raid admission, DB commit, travel, tactical execution or autonomous clear.
+RDF stays exactly five; UK-specific route/corpse/muster and current five-member provisioning are not promoted to raids.
+All25 content profiles remain Declared; automatic production submission and profile-specific capacity are still missing.
+
 ## Native quiet instance health recovery
 
 Quiet local uncontrolled headless instance teams can request ordinary native food below the existing preparation health floors:

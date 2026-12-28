@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-28 09:32 UTC
+# Playerbots fejlesztési állapot — 2026-12-28 10:09 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -11,7 +11,7 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 | Periodikus statisztika | Dungeon-/raid- és aktivitásadatok a meglévő botnaplózásban; frissesség és szereplőazonosság | Az alap megvan; a teljes üzemi és teljesítményelfogadás hátravan. |
 | Közös AI-vezérlés | Kiosztott feladatok, erőforrás-/cooldown-foglalások, kézi/vészhelyzeti végrehajtás, elavult feladatok visszavonása | Ellenőrzött alap; az összes vállalt képesség és helyzet még nincs lefedve. |
 | Support | Tankra célzott MD/Tricks; natív Infest által indított Divine Guardian; healerigényhez kötött Mana Tide és Innervate | Több eredeti cast/aura/proc/totemfolyamat igazolt. A teljes supportkör, rotáció és raidbeosztás hátravan. |
-| Csapatösszeállítás | 5/10/25 fős szerep-/képességalapú tervező, alcsoportok, aktív build megfigyelése | Megadott alkalmas jelöltekből működik. A natív futásvezérlés jelenleg öt főre épül; a 10/25 fős végrehajtás még nincs kész. |
+| Csapatösszeállítás | 5/10/25 fős szerep-/képességalapú tervező, alcsoportok, aktív build megfigyelése | Megadott alkalmas jelöltekből működik. A tulajdon-/staging-/recovery-/readiness-keretek már 10/25 főt is kezelnek; négy natív raidmegfigyelési eset igazolt. A teljes raidindítás és végrehajtás még nincs kész. |
 | Jelöltfelmérés | Korlátos világoldali gyűjtés; mapoldali foglaltság/readiness; élő futás lekérésének védelme | Komponenstesztekkel és célzott sanitizerrel ellenőrzött. A hiányzó harci kapacitás Unknown; kész Ready profil még nincs. |
 | Szerepkörös felszerelés | Natív használhatóság/tartósság; warrior/paladin tank tényleges pajzsa a tervezésben, gyűjtésben és map-readinessben | Tényleges pajzs/proficiency/level/ownership/durability-próbák és célzott sanitizer igazolt. Nem teljes gearminőség vagy teljesítménymodell. |
 | Aktív harci működés | Passzív/üres motor kizárása; hiányzó/hibás stratégiaadat Unknown; passzív harci változáskor azonnali jogosultság-visszavonás | Három előzetes hibareprodukció és 27 célzott sanitizer igazolt; nem kész teljesítmény-/kapacitásmodell. |
@@ -28,6 +28,16 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 | Saját csapat védelme | Várakozó saját bot célzottan segíthet a valóban megtámadott csapatnak akkor is, ha ő még nincs harcban | Natív normal/heroic Engine-eset és kontrollált két eredeti ellenfeles teljes harci epizód igazolt. Autonóm kezdeti pull és teljes dungeon-clear még nincs. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**A saját futás csapatkeretei és mapoldali megfigyelése már az eredeti 10 és 25 fős raidmódokat is kezelik.** Profil/verzió, létszám/nehezség, minimum szerepkörök, egyedi tagok, legfeljebb ötfős alcsoportok és változatlan tulajdonazonosság szükséges. Az alcsoport a visszatérési adatok része is; az elavult vagy visszavont jogosultság nem éled újra.
+
+**Négy natív ICC-mappróba sikeres:** 10 normal, 25 normal, 10 heroic és 25 heroic. Tényleges Player-/AI-/group-reference szereplőkkel az összes tag megfigyelhető; taghiány, helyi alcsoportváltozás és hibás nehézség elutasítást ad. A tulajdonhatár megadott tesztbemenet: ez nem raidbelépési vagy tartós DB-foglalási bizonyíték. A hiányzó harci kapacitás miatt a csapat egyik esetben sem lett Ready.
+
+A korábbi ötfős korlát négy új teszten reprodukálhatóan hibázott. A javítás után 617 alapteszt, 4 natív raidpróba és 33 célzott sanitizeres eset sikeres. Az ötfős RDF-regresszió is sikeres; az RDF továbbra is pontosan öt fő, az UK-specifikus útvonal/visszatérés és az eddigi ötfős ellátás nem vált automatikusan raidképes végrehajtássá.
+
+**Önálló raidindítás, utazás/belépés és teljes taktikai raid-clear továbbra sincs.** A teljes fejlesztés, a harci kapacitásértékelő és a 25 Ready tartalomprofil még hátravan.
+
+### Előző ellenőrzési pont: natív evési döntés és kontrollált heroic harcok
 
 **Az önálló egészség-helyreállítás döntése javult a nyugodt, helyi, irányító nélküli headless instance-csapatokban.** A bot a meglévő 90%-os tank/healer- vagy 80%-os DPS-küszöb alatt rendes evést kérhet. A pull-readiness és az evési igény ugyanazokat a változatlan konstansokat használja; a profil szigoríthatja a pull-feltételt. Használható saját étel kell hozzá. Az emberi helyi tag/irányító, a harc, mozgás, pause, jármű/transport/trade és saját futásfoglalás meglévő kizárásai megmaradtak. A saját futás 100%-os pihenési célját és jogosultságát ez nem helyettesíti.
 
@@ -63,13 +73,14 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 ## Ellenőrzött állapot és Git
 
-Azonos **1819 C++/header/SQL-fájlon öt sikeres ellenőrzés** áll rendelkezésre:
+Azonos **1820 C++/header/SQL-fájlon négy sikeres ellenőrzés** áll rendelkezésre:
 
-- **611/611 alapteszt**, 0 hiba, 26,732s (source-engine-foundation-20261228T091309025462).
-- **17/17 natív evési/ivási eset**, 0,652s (source-native-encounter-debug-20261228T091552870459).
-- **17/17 célzott ASan/UBSan/LSan**, 0 hiba és 0 kihagyott eset, 1,286s (source-native-quiet-health-rest-sanitized-20261228T091553327204); hét fordítási egység és takarítás instrumentált, a core archívumai nem.
-- **1/1 kontrollált heroic UK-bosssorozat**, 468,42s (native-full-world-integration-20261228T091539191029), három eredeti encounter.
-- **1/1 saját RDF útvonal/ellátás/regenerálás**, 146,226s (native-full-world-integration-20261228T092624512929).
+- **617/617 alapteszt**, 0 hiba, 26.953s (source-engine-foundation-20261228T095920219353).
+- **4/4 natív raidcsapat-megfigyelés**, 0 hiba, 0.873s (source-native-encounter-debug-20261228T100116856802).
+- **33/33 célzott ASan/UBSan/LSan**, 0 hiba, 1.039s (source-native-raid-roster-frame-sanitized-20261228T100117522013).
+- **1/1 saját ötfős RDF útvonal/ellátás/regenerálás**, 0 hiba, 314.896s (native-full-world-integration-20261228T100143221154).
+
+A sanitizerben hét fordítási egység és a takarítás instrumentált; a core archívumai nem. Az előző 1819 fájlos állapoton a 17 natív/17 sanitizeres evési-ivási eset és a 468,42 s-os, három eredeti heroic encounter külön igazolt ellenőrzési pont. Ezeket történeti bizonyítékként őrizzük, nem az új forrás teljes bossregressziójaként.
 
 Korábbi külön ellenőrzési pontok: passzív harci működés 3 előzetes hibareprodukció/27 célzott sanitizer; mana-/stratégiaadatok 608 alapteszt, 1 natív próba az eredeti tíz kaszttal, 1+2 célzott sanitizer; vegyes 5/10/25 fős célpontválasztás 3 natív/3 sanitizer; szerepkörös felszerelés 1 natív/22 sanitizer; jelöltgyűjtés 85 célzott sanitizer. Mindegyik a saját dokumentált forrásállapotára vonatkozik. Teljes core-/világ-sanitizert nem állítunk.
 
