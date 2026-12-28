@@ -49,6 +49,8 @@ std::optional<SupportPowerBudget> ForecastSupportPower(Player const& player, Spe
 // Same current native pools and positive modifiers, with all cost reductions ignored.
 // This is per-cast input, not future increases, channel drain or a sustained-capacity guarantee.
 std::optional<SupportPowerBudget> ForecastSupportPowerWithoutDiscounts(Player const& player, SpellInfo const& info);
+// Generic Aura::Update cost only; special target-dependent costs and malformed native sums stay unknown.
+std::optional<SupportAuraPowerRate> ObserveSupportAuraPowerRate(Player const& player, SpellInfo const& info);
 // Current native strict form/stealth requirement, including affected ignore-form auras.
 // Unknown native form/spell metadata stays unknown. No shapeshift or aura is changed.
 std::optional<bool> ObserveSupportForm(Player const& player, SpellInfo const& info);

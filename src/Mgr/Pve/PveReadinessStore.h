@@ -19,7 +19,7 @@
 #include "PveCombatStatistics.h"
 #include "PveContent.h"
 #include "PveReadiness.h"
-#include "SupportPowerBudget.h"
+#include "SupportCapability.h"
 
 namespace PlayerbotPve
 {
@@ -103,6 +103,10 @@ struct PveSpellFact
     Readiness Form = Readiness::Unknown;
     // Per-cast current cost with reductions ignored; no future stack/channel/regen guarantee.
     std::optional<SupportPowerBudget> PowerWithoutDiscounts;
+    // Copied conservative occupancy/GCD/channel timing and generic native periodic drain.
+    // These are independent inputs, not a sustained performance or complete channel budget.
+    std::optional<SupportSpellBudget> Timing;
+    std::optional<SupportAuraPowerRate> AuraPowerRate;
 };
 
 struct PveReadinessSnapshot

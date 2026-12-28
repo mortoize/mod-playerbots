@@ -241,4 +241,16 @@ std::optional<SupportPowerBudget> ForecastSupportPowerWithoutDiscounts(Player co
 {
     return ForecastSupportPowerImpl(player, info, false);
 }
+std::optional<SupportAuraPowerRate> ObserveSupportAuraPowerRate(Player const& player, SpellInfo const& info)
+{
+    if (!info.Id || sSpellMgr->GetSpellInfo(info.Id) != &info || !player.GetLevel() ||
+        (info.PowerType != POWER_HEALTH && (info.PowerType < 0 || info.PowerType >= MAX_POWERS)))
+        return std::nullopt;
+    auto rate = static_cast<std::uint64_t>(info.ManaPerSecond) +
+                static_cast<std::uint64_t>(info.ManaPerSecondPerLevel) * player.GetLevel();
+    if (rate > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) ||
+        (rate && info.HasAttribute(SPELL_ATTR2_NO_TARGET_PER_SECOND_COST)))
+        return std::nullopt;
+    return SupportAuraPowerRate{info.PowerType, static_cast<std::uint32_t>(rate)};
+}
 }  // namespace PlayerbotPve

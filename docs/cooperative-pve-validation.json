@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T11:45:19.347122+00:00",
+  "at": "2026-12-28T12:02:13.846752+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "power_without_discounts",
+  "latest_verified_checkpoint": "native_temporal_power_inputs",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -12814,7 +12814,6 @@
   },
   "power_without_discounts": {
     "status": "verified_read_only_per_cast_observation_sustained_capacity_incomplete",
-    "current_exact_source_proofs": 4,
     "behavior": "Readiness spell facts now copy a second native per-cast power observation with current cost reductions ignored.\nThe original conservative next-cast observer retains its behavior. Both share bounded read-only native formulas.\nNegative flat/percent spell-cost modifiers are skipped. School fields are aggregate sums: bounded aura traversal removes\neach matching negative school-cost contribution before clamping a remaining negative remainder; positive surcharges remain.\nNative pool, health strict affordability, all-mana consumption, rune checks, malformed/overflow unknowns and nonmutation remain.\nThis ignores current discounts including permanent ones; it does not forecast future cost increases, channel drain,\nregeneration, uptime, spell rotation performance or sustained capacity. No readiness/formation permission is granted.\nFive new synthetic contracts exercise negative/positive modifiers, copied distinct affordability, invalid metadata,\nand simultaneous native aura surcharge/discount aggregation. Existing mixed, strict-health and all-mana cases were extended.\nTwo original-DBC native cases cover ten classes/four periodic roots. An explicit supplied original Power Infusion aura\nchecks that the current cost drops while the discount-free observation stays stable; it is not a priest cast or buff-planner test.\nTraining/base stats remain explicit fixture inputs. The observer changes no health/mana/cooldown or modifier tracking.\nSynthetic and original-DBC sanitizer processes are separate; three relevant TUs and fixture cleanup are instrumented in each.\nCore archives remain uninstrumented. All25 profiles remain Declared; actual capacity/automatic start/full content execution are unfinished.\n",
     "foundation": {
       "receipt": "source-engine-foundation-20261228T113841113664/validation/receipt.json",
@@ -12830,7 +12829,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native": {
       "receipt": "source-native-encounter-debug-20261228T114257928629/validation/receipt.json",
@@ -12846,7 +12845,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "native_classes": 10,
       "periodic_absorb_mana_roots": 4,
       "supplied_original_power_infusion_aura": true,
@@ -12867,7 +12866,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveReadinessRuntime.cpp",
         "src/Mgr/Support/SupportPower.cpp",
@@ -12891,7 +12890,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveReadinessRuntime.cpp",
         "src/Mgr/Support/SupportPower.cpp",
@@ -12919,6 +12918,169 @@
       "module_codestyle_log": "/mnt/d/WotLK/Analysis/Playerbots-Cooperative-PvE-Implementation-2026-12-22/codestyle-power-without-discounts-20261228.log",
       "module_codestyle_log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
       "touched_clang_format_files": 6,
+      "clang_format_check_exit": 0,
+      "generator_check_exit": 0,
+      "diff_check_exit": 0
+    },
+    "verified_checkpoint_exact_source_proofs": 4
+  },
+  "native_temporal_power_inputs": {
+    "status": "verified_bounded_temporal_and_generic_periodic_inputs_capacity_incomplete",
+    "current_exact_source_proofs": 4,
+    "behavior": "Readiness spell facts now also copy conservative native GCD, cast occupancy, channel/summon duration and generic aura power rate.\nCurrent cast-time preview remains distinct from conservative next-task occupancy; charged reductions are not a future promise.\nTiming modifiers and native haste products are bounded before signed conversion; unsigned GCD/ranged additions and flat sums\ncannot wrap into short or zero timings. Mod traversal is bounded at256 and malformed data remains unknown.\nThe generic Aura::Update rate is native ManaPerSecond plus ManaPerSecondPerLevel times current caster level, checked for overflow.\nInitial school/spell discounts do not alter this separate native formula. Nonzero NO_TARGET_PER_SECOND_COST is unknown:\noriginal Health Funnel uses special target/effective-heal-dependent self-damage, not a free cast.\nThis is generic periodic metadata, not recipient count, exact pulse count, aura uptime, channel duration, regen or sustained capacity.\nFour new readiness/rate cases and three timing boundary cases retain independent unknowns and nonmutation.\nSeven original-DBC native cases cover ten classes/four periodic roots, supplied Power Infusion, explicit original Gargoyle aura\nand1000ms native Aura::Update tick(600to570runic), plus actual DG, four-pulse Mana Tide, MD and Tricks regressions.\nThe original aura and starting pool/update tick are supplied fixture inputs; no AI Gargoyle summon or whole encounter is claimed.\nNative Evocation retains its8000ms channel observation. Synthetic and original-DBC sanitizer processes are separate.\nFive synthetic or four native relevant TUs plus fixture cleanup are instrumented; core archives remain uninstrumented.\nAll25 profiles remain Declared. Sustained performance, actual cohort/content capacity and positive automatic start remain incomplete.\n",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T115808278768/validation/receipt.json",
+      "receipt_sha256": "6191b931926973cb199ffb4efc0ae3fc3d18786fe03be3df8eede9896c1402f9",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T115808278768/source-manifest.json",
+      "binary_sha256": "930f00779de39cb4b51ab0d74857836e31302143203fd74cfa815801646e487b",
+      "tests": {
+        "tests": 649,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.321s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T115955338478/validation/receipt.json",
+      "receipt_sha256": "122030041e267a34a6c45070946f52ed492b4963d99608d16603f8a7364ec226",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T115955338478/source-manifest.json",
+      "binary_sha256": "930f00779de39cb4b51ab0d74857836e31302143203fd74cfa815801646e487b",
+      "tests": {
+        "tests": 7,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "15.317s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "native_classes": 10,
+      "periodic_absorb_mana_roots": 4,
+      "supplied_original_power_infusion_aura": true,
+      "actual_priest_cast": false,
+      "supplied_original_gargoyle_aura": true,
+      "supplied_native_aura_update_tick_ms": 1000,
+      "original_runic_rate": 30,
+      "initial_runic_power": 600,
+      "observed_runic_power_after_tick": 570,
+      "actual_ai_gargoyle_summon": false,
+      "original_support_regressions": [
+        "DivineGuardian",
+        "ManaTideFourPulses",
+        "Misdirection",
+        "Tricks"
+      ],
+      "capacity_granted": false
+    },
+    "runtime_sanitizer": {
+      "receipt": "source-runtime-temporal-inputs-sanitized-20261228T115945623290/validation/receipt.json",
+      "receipt_sha256": "fe802274849322f80aae59ab137f55dbe98f677cdecd3030a34e120af0ad9d32",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-runtime-temporal-inputs-sanitized-20261228T115945623290/source-manifest.json",
+      "binary_sha256": "3ebf998f3b5930697906abc5b48ff4eba00fbcc2e923c3c55e2b70deea3bcbcf",
+      "tests": {
+        "tests": 82,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "6.545s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-temporal-inputs-sanitized-20261228T120011609218/validation/receipt.json",
+      "receipt_sha256": "0affe532451678b2132c063d7601a91990eec7fe341b197190706e1b22739c54",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-temporal-inputs-sanitized-20261228T120011609218/source-manifest.json",
+      "binary_sha256": "6e6dfa273b51dbd14c5133ea33a93c0854e14792d85ba0c7c1eca87130bd41c1",
+      "tests": {
+        "tests": 7,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "15.711s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "native_classes": 10,
+      "periodic_absorb_mana_roots": 4,
+      "supplied_original_power_infusion_aura": true,
+      "actual_priest_cast": false,
+      "supplied_original_gargoyle_aura": true,
+      "supplied_native_aura_update_tick_ms": 1000,
+      "original_runic_rate": 30,
+      "initial_runic_power": 600,
+      "observed_runic_power_after_tick": 570,
+      "actual_ai_gargoyle_summon": false,
+      "original_support_regressions": [
+        "DivineGuardian",
+        "ManaTideFourPulses",
+        "Misdirection",
+        "Tricks"
+      ],
+      "capacity_granted": false
+    },
+    "production_capacity_ready": false,
+    "native_automatic_start_acceptance": false,
+    "native_channel_observation_ms": 8000,
+    "retained_fixture_failures": [
+      {
+        "receipt": "source-native-encounter-debug-20261228T115518257705/validation/receipt.json",
+        "receipt_sha256": "188fc931d29e6ab70917acebce531e892daf2fb03c20094ccb40d59f8fc788c8",
+        "tests": null,
+        "reason": "Process139 during native fixture teardown: DK actor lacked rune storage; native Player::SetGracePeriod was reached by combat cleanup. Initialized runes as normal native DK setup; no product gate changed."
+      },
+      {
+        "receipt": "source-native-temporal-inputs-sanitized-20261228T115533912420/validation/receipt.json",
+        "receipt_sha256": "3f9349713885d1106e1893339a5905f2031b92a025b65bd2d9c9d4db81e1112e",
+        "tests": null,
+        "reason": "Fatal native fixture teardown confirmed by ASan/addr2line at Player::SetGracePeriod. No completed XML result; not a seven-case pass."
+      },
+      {
+        "receipt": "source-runtime-temporal-inputs-sanitized-20261228T115507841896/validation/receipt.json",
+        "receipt_sha256": "8e46bc80644e638c8586ead6f8291622e78d784caf44b04b8db52269d8f72384",
+        "tests": {
+          "tests": 82,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "6.542s"
+        },
+        "reason": "82 assertions passed but process failed LSan:447059bytes/367allocations rooted at IntegrationTestFixture::CreateTestPlayer. Timing suite now uses existing PlayerbotOwnedFixture ownership/cleanup; no leak suppression."
+      }
+    ],
+    "fixture_failure_diagnosis": "/mnt/d/WotLK/Analysis/Playerbots-Cooperative-PvE-Implementation-2026-12-22/temporal-input-failure-diagnosis-20261228.json",
+    "fixture_failure_diagnosis_sha256": "b37fbfb7e3fb6e7376accd18db8a1cd31c73daf2ea2f78b7e933eb2e22d7bae0",
+    "static_validation": {
+      "module_codestyle_exit": 0,
+      "module_codestyle_log": "/mnt/d/WotLK/Analysis/Playerbots-Cooperative-PvE-Implementation-2026-12-22/codestyle-temporal-inputs-20261228.log",
+      "module_codestyle_log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "touched_clang_format_files": 9,
       "clang_format_check_exit": 0,
       "generator_check_exit": 0,
       "diff_check_exit": 0

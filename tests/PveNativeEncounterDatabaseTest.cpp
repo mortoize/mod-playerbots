@@ -542,6 +542,9 @@ public:
             while (ranks->NextRow());
             catalogSpells.insert(12051);  // Original Evocation has no rank-chain rows.
         }
+        if (std::getenv("PLAYERBOTS_NATIVE_TEMPORAL_INPUT_TEST"))
+            for (auto id : {755u, 50514u})
+                catalogSpells.insert(id);
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
         {
@@ -6797,6 +6800,8 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeTenClassCombatRootsUseActualLearned
         EXPECT_EQ(fact->Knowledge, Readiness::Ready);
         EXPECT_EQ(fact->LearnedSpell, highest->Id);
         EXPECT_TRUE(fact->CastTime.has_value());
+        EXPECT_TRUE(fact->Timing.has_value());
+        EXPECT_TRUE(fact->AuraPowerRate.has_value());
         if (input.Power == POWER_MANA)
         {
             ASSERT_TRUE(fact->Power);
@@ -6866,9 +6871,50 @@ TEST_F(PveNativeEncounterDatabaseTest, NativePeriodicHealingDamageAbsorbAndManaR
                                  [&](auto const& value) { return value.LearnedSpell == input.Root; });
         ASSERT_NE(fact, snapshot.Spells.end());
         EXPECT_EQ(fact->Knowledge, Readiness::Ready);
+        ASSERT_TRUE(fact->Timing);
+        ASSERT_TRUE(fact->AuraPowerRate);
+        EXPECT_EQ(fact->AuraPowerRate->PerSecond, 0u);
+        if (input.Root == 12051)
+        {
+            EXPECT_EQ(fact->Timing->ChannelDuration, 8000u);
+            EXPECT_GE(fact->Timing->CastOccupancy, 8000u);
+        }
         EXPECT_EQ(player->GetPower(POWER_MANA), 7000);
         EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
     }
     RecordProperty("native_periodic_absorb_mana_root_inputs", 4);
     RecordProperty("native_combat_spell_input_capacity_granted", 0);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeGargoyleAuraDrainsItsOriginalRunicRateAndFunnelRemainsEffectSpecific)
+{
+    auto const* info = sSpellMgr->GetSpellInfo(50514);
+    auto const* funnel = sSpellMgr->GetSpellInfo(755);
+    ASSERT_TRUE(info);
+    ASSERT_TRUE(funnel);
+    auto* player = CreateTestPlayer(960899);
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_DEATH_KNIGHT);
+    player->InitRunes();
+    player->SetLevel(80);
+    player->setPowerType(POWER_RUNIC_POWER);
+    player->SetMaxPower(POWER_RUNIC_POWER, 1000);
+    player->SetPower(POWER_RUNIC_POWER, 600);
+    auto rate = ObserveSupportAuraPowerRate(*player, *info);
+    ASSERT_TRUE(rate);
+    EXPECT_EQ(rate->Type, POWER_RUNIC_POWER);
+    EXPECT_EQ(rate->PerSecond, 30u);
+    EXPECT_FALSE(ObserveSupportAuraPowerRate(*player, *funnel));
+    EXPECT_EQ(player->GetPower(POWER_RUNIC_POWER), 600u);
+    // Original aura plus an explicit update tick: native drain, not an AI Gargoyle summon.
+    auto* aura = player->AddAura(info->Id, player);
+    ASSERT_TRUE(aura);
+    ASSERT_GT(aura->GetDuration(), 1000);
+    aura->Update(1000, player);
+    EXPECT_EQ(player->GetPower(POWER_RUNIC_POWER), 570u);
+    EXPECT_EQ(ObserveSupportAuraPowerRate(*player, *info)->PerSecond, 30u);
+    player->RemoveAurasDueToSpell(info->Id);
+    RecordProperty("native_generic_aura_cost_rate", 30);
+    RecordProperty("supplied_native_aura_update_tick_ms", 1000);
+    RecordProperty("native_ai_gargoyle_cast", 0);
 }

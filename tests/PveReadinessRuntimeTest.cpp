@@ -2008,3 +2008,93 @@ TEST_F(PveReadinessRuntimeTest, PowerWithoutDiscountsSeparatesSimultaneousNative
     EXPECT_EQ(player->GetAuraEffectsByType(SPELL_AURA_MOD_POWER_COST_SCHOOL_PCT).size(), 2u);
     EXPECT_EQ(player->GetPower(POWER_MANA), 150u);
 }
+
+TEST_F(PveReadinessRuntimeTest, ReadinessCopiesGcdOccupancyAndChannelDurationWithoutStartingACast)
+{
+    ReadinessPowerSpell spell;
+    SpellCastTimesEntry casting{};
+    casting.CastTime = 2000;
+    SpellDurationEntry duration{};
+    duration.Duration[0] = duration.Duration[2] = 8000;
+    spell.Info->CastTimeEntry = &casting;
+    spell.Info->DurationEntry = &duration;
+    spell.Info->DmgClass = SPELL_DAMAGE_CLASS_MAGIC;
+    spell.Info->AttributesEx |= SPELL_ATTR1_IS_CHANNELED;
+    spell.Info->AttributesEx5 |= SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC;
+    spell.Info->StartRecoveryTime = 1500;
+    spell.Info->StartRecoveryCategory = 133;
+    auto* player = CreateTestPlayer();
+    SupplyReadinessMana(*player);
+    player->SetFloatValue(UNIT_MOD_CAST_SPEED, 0.5f);
+    auto ai = CreateAi(player);
+    ASSERT_TRUE(player->addSpell(ReadinessPowerSpell::Id, SPEC_MASK_ALL, true));
+    auto snapshot = CapturePveReadiness(*player, ai.get(), Ticket(player, ai.get()));
+    auto fact = std::find_if(snapshot.Spells.begin(), snapshot.Spells.end(),
+                             [](auto const& value) { return value.RequestedSpell == ReadinessPowerSpell::Id; });
+    ASSERT_NE(fact, snapshot.Spells.end());
+    ASSERT_TRUE(fact->Timing);
+    EXPECT_EQ(fact->Timing->GlobalCooldown, 1000u);
+    EXPECT_EQ(fact->Timing->ChannelDuration, 4000u);
+    EXPECT_EQ(fact->Timing->CastOccupancy, 5000u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 150u);
+    EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
+}
+
+TEST_F(PveReadinessRuntimeTest, GenericAuraPowerRateUsesCurrentLevelAndIgnoresStartingCostDiscounts)
+{
+    ReadinessPowerSpell spell;
+    auto* player = CreateTestPlayer();
+    SupplyReadinessMana(*player);
+    spell.Info->ManaPerSecond = 10;
+    spell.Info->ManaPerSecondPerLevel = 2;
+    player->SetFloatValue(static_cast<uint16>(UNIT_FIELD_POWER_COST_MULTIPLIER) + SPELL_SCHOOL_FIRE, -0.5f);
+    auto rate = ObserveSupportAuraPowerRate(*player, *spell.Info);
+    ASSERT_TRUE(rate);
+    EXPECT_EQ(rate->Type, POWER_MANA);
+    EXPECT_EQ(rate->PerSecond, 170u);
+    player->SetLevel(70);
+    EXPECT_EQ(ObserveSupportAuraPowerRate(*player, *spell.Info)->PerSecond, 150u);
+    spell.Info->PowerType = POWER_HEALTH;
+    EXPECT_EQ(ObserveSupportAuraPowerRate(*player, *spell.Info)->Type, POWER_HEALTH);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 150u);
+}
+
+TEST_F(PveReadinessRuntimeTest, GenericAuraPowerRateDoesNotCallSpecialEffectCostsFreeOrAcceptNativeOverflow)
+{
+    ReadinessPowerSpell spell;
+    auto* player = CreateTestPlayer();
+    SupplyReadinessMana(*player);
+    spell.Info->ManaPerSecond = 5;
+    spell.Info->AttributesEx2 |= SPELL_ATTR2_NO_TARGET_PER_SECOND_COST;
+    EXPECT_FALSE(ObserveSupportAuraPowerRate(*player, *spell.Info));
+    spell.Info->AttributesEx2 &= ~SPELL_ATTR2_NO_TARGET_PER_SECOND_COST;
+    spell.Info->ManaPerSecondPerLevel = std::numeric_limits<std::uint32_t>::max();
+    EXPECT_FALSE(ObserveSupportAuraPowerRate(*player, *spell.Info));
+    spell.Info->ManaPerSecondPerLevel = 0;
+    spell.Info->ManaPerSecond = 0;
+    auto zero = ObserveSupportAuraPowerRate(*player, *spell.Info);
+    ASSERT_TRUE(zero);
+    EXPECT_EQ(zero->PerSecond, 0u);
+    spell.Info->PowerType = MAX_POWERS;
+    EXPECT_FALSE(ObserveSupportAuraPowerRate(*player, *spell.Info));
+}
+
+TEST_F(PveReadinessRuntimeTest, ReadinessKeepsUnknownTimingAndSpecialPeriodicCostsIndependentFromKnownInitialPower)
+{
+    ReadinessPowerSpell spell;
+    auto* player = CreateTestPlayer();
+    SupplyReadinessMana(*player);
+    auto ai = CreateAi(player);
+    ASSERT_TRUE(player->addSpell(ReadinessPowerSpell::Id, SPEC_MASK_ALL, true));
+    spell.Info->StartRecoveryTime = std::numeric_limits<std::uint32_t>::max();
+    spell.Info->ManaPerSecond = 5;
+    spell.Info->AttributesEx2 |= SPELL_ATTR2_NO_TARGET_PER_SECOND_COST;
+    auto snapshot = CapturePveReadiness(*player, ai.get(), Ticket(player, ai.get()));
+    auto fact = std::find_if(snapshot.Spells.begin(), snapshot.Spells.end(),
+                             [](auto const& value) { return value.RequestedSpell == ReadinessPowerSpell::Id; });
+    ASSERT_NE(fact, snapshot.Spells.end());
+    ASSERT_TRUE(fact->PowerWithoutDiscounts);
+    EXPECT_FALSE(fact->Timing);
+    EXPECT_FALSE(fact->AuraPowerRate);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 150u);
+}

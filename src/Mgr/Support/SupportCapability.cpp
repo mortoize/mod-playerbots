@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "DBCStores.h"
 #include "GameTime.h"
@@ -56,9 +57,12 @@ std::optional<std::int32_t> TimingModifier(Player const& player, SpellInfo const
                                            std::int32_t base, bool current = false)
 {
     float multiplier = 1.0f;
-    std::int32_t flat = 0;
+    std::int64_t flat = 0;
+    std::size_t visited = 0;
     for (auto const* mod : player.GetSpellModList(operation))
     {
+        if (++visited > 256 || !mod || mod->op != operation)
+            return std::nullopt;
         if (!info.IsAffectedBySpellMod(mod))
             continue;
         // A charged reduction may be spent by another spell before the task. Its
@@ -74,7 +78,13 @@ std::optional<std::int32_t> TimingModifier(Player const& player, SpellInfo const
         if (operation == SPELLMOD_CASTING_TIME && static_cast<float>(base + flat) * multiplier <= 0.0f)
             continue;
         if (mod->type == SPELLMOD_FLAT)
+        {
             flat += mod->value;
+            if (flat < std::numeric_limits<std::int32_t>::min() || flat > std::numeric_limits<std::int32_t>::max() ||
+                base + flat < std::numeric_limits<std::int32_t>::min() ||
+                base + flat > std::numeric_limits<std::int32_t>::max())
+                return std::nullopt;
+        }
         else if (mod->type == SPELLMOD_PCT)
         {
             if (!base || multiplier == 0.0f ||
@@ -82,12 +92,22 @@ std::optional<std::int32_t> TimingModifier(Player const& player, SpellInfo const
                 continue;
             multiplier += static_cast<float>(mod->value) / 100.0f;
         }
+        else
+            return std::nullopt;
     }
-    float value =
-        operation == SPELLMOD_GLOBAL_COOLDOWN ? base * multiplier + flat : std::max(0, base + flat) * multiplier;
+    float value = operation == SPELLMOD_GLOBAL_COOLDOWN
+                      ? static_cast<float>(base) * multiplier + static_cast<float>(flat)
+                      : static_cast<float>(std::max<std::int64_t>(0, base + flat)) * multiplier;
     if (!std::isfinite(value) || value > 3600000.0f)
         return std::nullopt;
     return static_cast<std::int32_t>(std::max(0.0f, value));
+}
+std::optional<std::int32_t> ScaleTiming(std::int32_t value, float scale)
+{
+    float scaled = static_cast<float>(value) * scale;
+    if (!std::isfinite(scale) || scale <= 0 || !std::isfinite(scaled) || scaled > 3600000.0f)
+        return std::nullopt;
+    return static_cast<std::int32_t>(std::max(0.0f, scaled));
 }
 }  // namespace
 
@@ -250,8 +270,14 @@ std::optional<SupportSpellBudget> ForecastSupportBudget(Player const& player, Sp
     if (!std::isfinite(haste) || haste <= 0.0f)
         return std::nullopt;
     std::int32_t castTime = info->CastTimeEntry ? info->CastTimeEntry->CastTime : 0;
+    if (castTime > 3600000 || info->StartRecoveryTime > 3600000 || info->GetDuration() > 3600000)
+        return std::nullopt;
     if (info->CastTimeEntry && info->HasAttribute(SPELL_ATTR0_USES_RANGED_SLOT) && !info->IsAutoRepeatRangedSpell())
+    {
+        if (castTime > 3600000 - 500)
+            return std::nullopt;
         castTime += 500;
+    }
     bool const mountedChannel = info->IsChanneled() && info->HasAura(SPELL_AURA_MOUNTED);
     if (info->CastTimeEntry && castTime >= 0 && !mountedChannel)
     {
@@ -259,27 +285,31 @@ std::optional<SupportSpellBudget> ForecastSupportBudget(Player const& player, Sp
         if (!modified)
             return std::nullopt;
         castTime = *modified;
+        std::optional<std::int32_t> scaled = castTime;
         switch (info->DmgClass)
         {
             case SPELL_DAMAGE_CLASS_NONE:
                 if (info->HasAttribute(SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC))
-                    castTime = static_cast<std::int32_t>(castTime * haste);
+                    scaled = ScaleTiming(castTime, haste);
                 else if (info->SpellVisual[0] == 3881 && player.HasAura(67556))
-                    castTime = 500;
+                    scaled = 500;
                 break;
             case SPELL_DAMAGE_CLASS_MAGIC:
                 // Instant-cast aura charges are not a future capacity guarantee.
-                castTime = static_cast<std::int32_t>(castTime * haste);
+                scaled = ScaleTiming(castTime, haste);
                 break;
             case SPELL_DAMAGE_CLASS_RANGED:
                 if (!std::isfinite(player.m_modAttackSpeedPct[RANGED_ATTACK]) ||
                     player.m_modAttackSpeedPct[RANGED_ATTACK] <= 0)
                     return std::nullopt;
-                castTime = static_cast<std::int32_t>(castTime * player.m_modAttackSpeedPct[RANGED_ATTACK]);
+                scaled = ScaleTiming(castTime, player.m_modAttackSpeedPct[RANGED_ATTACK]);
                 break;
             default:
                 break;
         }
+        if (!scaled)
+            return std::nullopt;
+        castTime = *scaled;
     }
     std::int32_t duration = info->GetDuration();
     if (duration > 0)
@@ -296,7 +326,12 @@ std::optional<SupportSpellBudget> ForecastSupportBudget(Player const& player, Sp
             return std::nullopt;
         if (player.HasAuraTypeWithAffectMask(SPELL_AURA_PERIODIC_HASTE, info) ||
             info->HasAttribute(SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC))
-            duration = static_cast<std::int32_t>(duration * haste);
+        {
+            auto scaled = ScaleTiming(duration, haste);
+            if (!scaled)
+                return std::nullopt;
+            duration = *scaled;
+        }
         result.ChannelDuration = static_cast<std::uint32_t>(std::max(0, duration));
     }
     std::int32_t gcd = static_cast<std::int32_t>(info->StartRecoveryTime);
@@ -309,7 +344,12 @@ std::optional<SupportSpellBudget> ForecastSupportBudget(Player const& player, Sp
         if (info->StartRecoveryCategory == 133 && info->StartRecoveryTime == 1500 &&
             info->DmgClass != SPELL_DAMAGE_CLASS_MELEE && info->DmgClass != SPELL_DAMAGE_CLASS_RANGED &&
             !info->HasAttribute(SPELL_ATTR0_USES_RANGED_SLOT) && !info->HasAttribute(SPELL_ATTR0_IS_ABILITY))
-            gcd = static_cast<std::int32_t>(gcd * haste);
+        {
+            auto scaled = ScaleTiming(gcd, haste);
+            if (!scaled)
+                return std::nullopt;
+            gcd = *scaled;
+        }
         gcd = std::clamp(gcd, 1000, 1500);
     }
     // Even an off-GCD spell occupies the normal cast slot unless native flags permit
@@ -343,8 +383,14 @@ std::optional<std::uint32_t> PreviewSupportCastTime(Player const& player, SpellI
     if (!info.CastTimeEntry)
         return 0;
     std::int32_t castTime = info.CastTimeEntry->CastTime;
+    if (castTime > 3600000)
+        return std::nullopt;
     if (info.HasAttribute(SPELL_ATTR0_USES_RANGED_SLOT) && !info.IsAutoRepeatRangedSpell())
+    {
+        if (castTime > 3600000 - 500)
+            return std::nullopt;
         castTime += 500;
+    }
     if (castTime < 0 || (info.IsChanneled() && info.HasAura(SPELL_AURA_MOUNTED)))
         return static_cast<std::uint32_t>(std::max(0, castTime));
     auto modified = TimingModifier(player, info, SPELLMOD_CASTING_TIME, castTime, true);

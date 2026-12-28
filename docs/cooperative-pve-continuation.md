@@ -12,6 +12,24 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Readiness spell facts now also copy conservative native GCD, cast occupancy, channel/summon duration and generic aura power rate.
+Current cast-time preview remains distinct from conservative next-task occupancy; charged reductions are not a future promise.
+Timing modifiers and native haste products are bounded before signed conversion; unsigned GCD/ranged additions and flat sums
+cannot wrap into short or zero timings. Mod traversal is bounded at256 and malformed data remains unknown.
+The generic Aura::Update rate is native ManaPerSecond plus ManaPerSecondPerLevel times current caster level, checked for overflow.
+Initial school/spell discounts do not alter this separate native formula. Nonzero NO_TARGET_PER_SECOND_COST is unknown:
+original Health Funnel uses special target/effective-heal-dependent self-damage, not a free cast.
+This is generic periodic metadata, not recipient count, exact pulse count, aura uptime, channel duration, regen or sustained capacity.
+Four new readiness/rate cases and three timing boundary cases retain independent unknowns and nonmutation.
+Seven original-DBC native cases cover ten classes/four periodic roots, supplied Power Infusion, explicit original Gargoyle aura
+and1000ms native Aura::Update tick(600to570runic), plus actual DG, four-pulse Mana Tide, MD and Tricks regressions.
+The original aura and starting pool/update tick are supplied fixture inputs; no AI Gargoyle summon or whole encounter is claimed.
+Native Evocation retains its8000ms channel observation. Synthetic and original-DBC sanitizer processes are separate.
+Five synthetic or four native relevant TUs plus fixture cleanup are instrumented; core archives remain uninstrumented.
+All25 profiles remain Declared. Sustained performance, actual cohort/content capacity and positive automatic start remain incomplete.
+
+### Preceding cost-without-discounts checkpoint
+
 Readiness spell facts now copy a second native per-cast power observation with current cost reductions ignored.
 The original conservative next-cast observer retains its behavior. Both share bounded read-only native formulas.
 Negative flat/percent spell-cost modifiers are skipped. School fields are aggregate sums: bounded aura traversal removes

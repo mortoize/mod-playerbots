@@ -213,6 +213,8 @@ PveSpellFact CaptureSpell(Player const& player, AbilityFamily family, std::uint3
         fact.Tools = items.Totems && items.TotemCategories ? Readiness::Ready : Readiness::NotReady;
         fact.Power = ForecastSupportPower(player, *info);
         fact.PowerWithoutDiscounts = ForecastSupportPowerWithoutDiscounts(player, *info);
+        fact.Timing = ForecastSupportBudget(player, *info);
+        fact.AuraPowerRate = ObserveSupportAuraPowerRate(player, *info);
         auto form = ObserveSupportForm(player, *info);
         fact.Form = !form ? Readiness::Unknown : *form ? Readiness::Ready : Readiness::NotReady;
     }

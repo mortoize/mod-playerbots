@@ -4008,6 +4008,28 @@
       "kind": "Own read-only cost-without-current-discounts observation based on pinned native cost/aura semantics",
       "license": "GPL-2.0-or-later",
       "behavior": "Native formulas and school aura sum behavior studied; own bounded observer, no core/donor/addon/newmodule/liveSQL changes. Original Power Infusion aura supplied only as native fixture input; no sustained capacity claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Spells/Auras/SpellAuras.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveReadinessStore.h",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp",
+        "src/Mgr/Support/SupportPowerBudget.h"
+      ],
+      "kind": "Own bounded read-only native timing and generic aura drain observation",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Native Aura::Update generic rate and Health Funnel special effect semantics studied. Own bounded timing arithmetic, no core/donor/addon/newmodule/liveSQL changes. Original Gargoyle aura plus explicit tick are fixture inputs; no AI summon or sustained capacity claim."
     }
   ],
   "external_modules_added": [],

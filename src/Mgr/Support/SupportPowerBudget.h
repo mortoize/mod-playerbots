@@ -15,6 +15,14 @@
 
 namespace PlayerbotPve
 {
+// Generic native Aura::Update drain at the current caster level. Special per-effect costs
+// need their own adapter; this observation does not predict duration, recipients or affordability.
+struct SupportAuraPowerRate
+{
+    std::int32_t Type = -1;
+    std::uint32_t PerSecond = 0;
+};
+
 // Copied current native pools and conservative cost, not a future regeneration/cast guarantee.
 struct SupportPowerBudget
 {
