@@ -19,7 +19,7 @@ namespace PlayerbotPve
 {
 bool PublishWorldGroupRoster(Group* group, std::uint64_t now)
 {
-    if (!group || !now || !sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled)
+    if (!group || !now || !sPlayerbotAIConfig.Enabled)
         return false;
     auto& store = GroupRosterStore::Instance();
     auto guid = group->GetGUID().GetRawValue();
@@ -68,7 +68,7 @@ void UpdateWorldGroupRosters()
         return;
     nextUpdate = now + 250;
     auto& store = GroupRosterStore::Instance();
-    if (!sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled)
+    if (!sPlayerbotAIConfig.Enabled)
     {
         store.Clear();
         return;

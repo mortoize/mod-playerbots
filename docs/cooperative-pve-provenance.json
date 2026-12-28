@@ -4292,6 +4292,24 @@
       "kind": "Own bounded native map party source reuse for independent snared selector",
       "license": "GPL-2.0-or-later",
       "behavior": "Existing own native helper/source ordering; no imported third-party module, addon, core patch or live SQL. Provided root state is selection input, not root/freedom gameplay acceptance."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "e2675b5604c13bb52041441327990dde40270c4f",
+      "paths": [
+        "src/Util/NativeMapParty.cpp",
+        "src/Mgr/Support/GroupRosterStore.h",
+        "src/Mgr/Support/GroupRosterRuntime.cpp",
+        "src/Util/EncounterHelpers.cpp"
+      ],
+      "destinations": [
+        "src/Util/EncounterHelpers.cpp",
+        "src/Mgr/Support/GroupRosterRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Own native instance encounter tank source join using immutable world role roster",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Existing own native map helper/world roster; no imported third-party module, addon, core patch or live SQL. This does not fix every static tank helper or accept a full raid-role lifecycle."
     }
   ],
   "external_modules_added": [],

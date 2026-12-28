@@ -5,6 +5,14 @@
  */
 
 #include "EncounterHelpers.h"
+
+#include <algorithm>
+#include <cmath>
+#include <list>
+#include <map>
+#include <string>
+#include <tuple>
+
 #include "AiFactory.h"
 #include "AttackAction.h"
 #include "AttackersValue.h"
@@ -21,10 +29,13 @@
 #include "GenericSpellActions.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
+#include "GroupRosterStore.h"
 #include "HunterActions.h"
 #include "InstanceScript.h"
 #include "MageActions.h"
+#include "Map.h"
 #include "MotionMaster.h"
+#include "NativeMapParty.h"
 #include "ObjectAccessor.h"
 #include "PaladinActions.h"
 #include "PathGenerator.h"
@@ -40,12 +51,7 @@
 #include "SpellMgr.h"
 #include "WarlockActions.h"
 #include "WarriorActions.h"
-#include <algorithm>
-#include <cmath>
-#include <list>
-#include <map>
-#include <string>
-#include <tuple>
+#include "WorldSession.h"
 
 namespace EncounterHelpers
 {
@@ -767,10 +773,83 @@ bool IsInSpellReach(Unit* caster, Unit* target, uint32 spellId)
     return IsInSpellReach(caster, target, GetSpellReach(caster, spellId));
 }
 
+namespace
+{
+struct NativeTankSource
+{
+    struct Member
+    {
+        Player* Actor = nullptr;
+        std::uint8_t Flags = 0;
+    };
+    std::vector<Member> Members;
+    ObjectGuid Main;
+};
+
+// Current map pointers live only within this getter. Group nominations/assistant flags come from
+// the existing world-published value snapshot, never native group slots/references on this map.
+std::optional<NativeTankSource> CurrentNativeTankSource(Player* observer)
+{
+    auto* group = observer ? observer->GetGroup() : nullptr;
+    if (!group)
+        return std::nullopt;
+    auto party = ObserveCurrentMapParty(observer, 40);
+    auto roster = PlayerbotPve::GroupRosterStore::Instance().Snapshot(group->GetGUID().GetRawValue(),
+                                                                      PlayerbotPve::MonotonicNow());
+    if (!party || !roster || !roster->Authority || !roster->Authority->load(std::memory_order_acquire))
+        return std::nullopt;
+    for (auto* player : *party)
+    {
+        auto* session = player->GetSession();
+        auto record = std::find_if(roster->Members.begin(), roster->Members.end(),
+                                   [&](auto const& value) { return value.Guid == player->GetGUID().GetRawValue(); });
+        if (!session || record == roster->Members.end() || !record->SessionEpoch ||
+            record->SessionEpoch != session->GetSessionEpoch())
+            return std::nullopt;
+    }
+    NativeTankSource result;
+    for (auto const& record : roster->Members)
+    {
+        if (record.Flags & MEMBER_FLAG_MAINTANK)
+        {
+            if (!result.Main.IsEmpty())
+                return std::nullopt;  // Ambiguous nomination is not an implicit tank assignment.
+            result.Main = ObjectGuid(record.Guid);
+        }
+        auto player = std::find_if(party->begin(), party->end(),
+                                   [&](auto* value) { return value->GetGUID().GetRawValue() == record.Guid; });
+        if (player != party->end())
+            result.Members.push_back({*player, record.Flags});
+    }
+    // Snapshot members are GUID-ordered, making an unmarked local fallback stable across
+    // native reference insertion order. An explicit but absent/dead nomination is not replaced.
+    if (result.Main.IsEmpty())
+        for (auto const& member : result.Members)
+            if (member.Actor->IsAlive() && PlayerbotAI::IsTank(member.Actor))
+            {
+                result.Main = member.Actor->GetGUID();
+                break;
+            }
+    return result;
+}
+}  // namespace
+
 // Player Getters
 
 Player* GetGroupMainTank(Player* bot)
 {
+    if (!bot)
+        return nullptr;
+    if (auto* map = bot->FindMap(); map && map->IsDungeon())
+    {
+        auto source = CurrentNativeTankSource(bot);
+        if (!source || source->Main.IsEmpty())
+            return nullptr;
+        for (auto const& member : source->Members)
+            if (member.Actor->GetGUID() == source->Main && member.Actor->IsAlive())
+                return member.Actor;
+        return nullptr;
+    }
     Group* group = bot->GetGroup();
     if (!group)
         return nullptr;
@@ -791,6 +870,26 @@ Player* GetGroupMainTank(Player* bot)
 
 Player* GetGroupAssistTank(Player* bot, uint8 index)
 {
+    if (!bot)
+        return nullptr;
+    if (auto* map = bot->FindMap(); map && map->IsDungeon())
+    {
+        auto source = CurrentNativeTankSource(bot);
+        if (!source || source->Main.IsEmpty())
+            return nullptr;
+        std::vector<Player*> assistants, others;
+        for (auto const& member : source->Members)
+        {
+            auto* player = member.Actor;
+            if (!player->IsAlive() || player->GetGUID() == source->Main || !PlayerbotAI::IsTank(player))
+                continue;
+            ((member.Flags & MEMBER_FLAG_ASSISTANT) ? assistants : others).push_back(player);
+        }
+        if (index < assistants.size())
+            return assistants[index];
+        auto remaining = static_cast<std::size_t>(index) - assistants.size();
+        return remaining < others.size() ? others[remaining] : nullptr;
+    }
     Group* group = bot->GetGroup();
     if (!group)
         return nullptr;

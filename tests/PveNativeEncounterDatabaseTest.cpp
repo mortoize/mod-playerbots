@@ -24,6 +24,7 @@
 #include "DruidTriggers.h"
 #include "DynamicObject.h"
 #include "EncounterCastObserver.h"
+#include "EncounterHelpers.h"
 #include "Engine.h"
 #include "FoodActions.h"
 #include "GameGraveyard.h"
@@ -300,6 +301,16 @@ public:
             member.roles = player == players.front() ? lfg::PLAYER_ROLE_TANK : lfg::PLAYER_ROLE_DAMAGE;
             m_memberSlots.push_back(member);
         }
+    }
+    bool SetFixtureMemberFlags(ObjectGuid guid, std::uint8_t flags)
+    {
+        for (auto& member : m_memberSlots)
+            if (member.guid == guid)
+            {
+                member.flags = flags;
+                return true;
+            }
+        return false;
     }
     void SetFixtureRaid(bool raid) { m_groupType = raid ? GROUPTYPE_RAID : GROUPTYPE_NORMAL; }
     void SetFixtureRaidSubgroups()
@@ -1268,7 +1279,7 @@ protected:
         RecordProperty("native_raid_run_map_readiness_granted", 0);
     }
 
-    void CheckNativeGenericPartyValues(std::uint8_t size, bool snared = false)
+    void CheckNativeGenericPartyValues(std::uint8_t size, bool snared = false, bool tanks = false)
     {
         EnableSupport();
         struct Restore
@@ -1288,7 +1299,7 @@ protected:
             player->RemoveFromWorld();
             player->ResetMap();
             player->SetMap(_map.get());
-            player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+            player->SetByteValue(UNIT_FIELD_BYTES_0, 1, tanks && index >= 1 && index <= 3 ? CLASS_WARRIOR : CLASS_MAGE);
             player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
             player->SetLevel(80);
             player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
@@ -1312,6 +1323,78 @@ protected:
         _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(_player));
         auto* ai = _supportAis.front().get();
         ASSERT_TRUE(ai);
+        if (tanks)
+        {
+            struct RestoreSupport
+            {
+                bool Enabled = sPlayerbotAIConfig.GroupSupportEnabled;
+                ~RestoreSupport() { sPlayerbotAIConfig.GroupSupportEnabled = Enabled; }
+            } restoreSupport;
+            auto* primary = _supportPlayers[1];  // Human nomination, independent of automatic spec heuristics.
+            auto* assistant = _supportPlayers[2];
+            auto* secondary = _supportPlayers[3];
+            for (auto* tank : {assistant, secondary})
+            {
+                sPlayerbotsMgr.AddPlayerbotData(tank, true);
+                _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(tank));
+                ASSERT_TRUE(_supportAis.back());
+                _supportAis.back()->ClearStrategies(BOT_STATE_COMBAT);
+                _supportAis.back()->ChangeStrategy("+tank assist", BOT_STATE_COMBAT);
+                ASSERT_TRUE(PlayerbotAI::IsTank(tank));
+            }
+            ASSERT_TRUE(_supportGroup->SetFixtureMemberFlags(primary->GetGUID(), MEMBER_FLAG_MAINTANK));
+            ASSERT_TRUE(_supportGroup->SetFixtureMemberFlags(assistant->GetGUID(), MEMBER_FLAG_ASSISTANT));
+            auto publish = [&] { return PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()); };
+            auto& rosters = GroupRosterStore::Instance();
+            struct ClearRoster
+            {
+                ~ClearRoster() { GroupRosterStore::Instance().Clear(); }
+            } clear;
+            ASSERT_TRUE(publish());  // Explicit world publication boundary; no map-side native slot traversal.
+            ASSERT_EQ(EncounterHelpers::GetGroupMainTank(_player), primary);
+            ASSERT_EQ(EncounterHelpers::GetGroupAssistTank(_player, 0), assistant);
+            ASSERT_EQ(EncounterHelpers::GetGroupAssistTank(_player, 1), secondary);
+            primary->SetPhaseMask(2, false);
+            EXPECT_FALSE(EncounterHelpers::GetGroupMainTank(_player));
+            primary->SetPhaseMask(1, false);
+            primary->GetMapRef().unlink();
+            EXPECT_FALSE(EncounterHelpers::GetGroupMainTank(_player));
+            primary->GetMapRef().link(_map.get(), primary);
+            ASSERT_EQ(EncounterHelpers::GetGroupMainTank(_player), primary);
+            assistant->SetPhaseMask(2, false);
+            EXPECT_EQ(EncounterHelpers::GetGroupAssistTank(_player, 0), secondary);
+            assistant->SetPhaseMask(1, false);
+            assistant->GetMapRef().unlink();
+            EXPECT_EQ(EncounterHelpers::GetGroupAssistTank(_player, 0), secondary);
+            assistant->GetMapRef().link(_map.get(), assistant);
+            ASSERT_EQ(EncounterHelpers::GetGroupAssistTank(_player, 0), assistant);
+            rosters.MarkDirty(_supportGroup->GetGUID().GetRawValue());
+            EXPECT_FALSE(EncounterHelpers::GetGroupMainTank(_player));
+            EXPECT_FALSE(EncounterHelpers::GetGroupAssistTank(_player, 0));
+            ASSERT_TRUE(publish());
+            auto snapshot = rosters.Snapshot(_supportGroup->GetGUID().GetRawValue(), MonotonicNow());
+            ASSERT_TRUE(snapshot);
+            auto member = std::find_if(snapshot->Members.begin(), snapshot->Members.end(), [&](auto const& value)
+                                       { return value.Guid == primary->GetGUID().GetRawValue(); });
+            ASSERT_NE(member, snapshot->Members.end());
+            ++member->SessionEpoch;  // Supplied stale world identity; the real native session does not change.
+            auto revision = snapshot->Revision;
+            ASSERT_TRUE(rosters.Publish(*snapshot, revision, MonotonicNow()));
+            EXPECT_FALSE(EncounterHelpers::GetGroupMainTank(_player));
+            ASSERT_TRUE(publish());
+            sPlayerbotAIConfig.GroupSupportEnabled = false;
+            EXPECT_TRUE(publish());  // Factual role observation must also serve ordinary AI with support casting off.
+            sPlayerbotAIConfig.GroupSupportEnabled = true;
+            ASSERT_TRUE(publish());
+            ASSERT_TRUE(_supportGroup->SetFixtureMemberFlags(primary->GetGUID(), 0));
+            ASSERT_TRUE(publish());
+            ASSERT_FALSE(PlayerbotAI::IsTank(primary));
+            EXPECT_EQ(EncounterHelpers::GetGroupMainTank(_player), assistant);  // Stable GUID-order local fallback.
+            RecordProperty("native_tank_helper_source_members", static_cast<int>(size));
+            RecordProperty("native_tank_helper_source_mixed", 1);
+            RecordProperty("native_tank_helper_supplied_role_flags", 1);
+            return;
+        }
         if (snared)
         {
             class SnaredProbe : public PartyMemberSnaredTargetValue
@@ -7865,6 +7948,21 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeMindSearOriginalPulseExcludesThePri
               NativeEncounterCastHook::MindSearTargets.end());
     RecordProperty("native_mind_sear_pulse", _mindSearPulse);
     RecordProperty("supplied_native_aura_owner_update_ms", 1000);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeFivePlayerTankHelpersUseCurrentMapAndRosterSources)
+{
+    CheckNativeGenericPartyValues(5, false, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeTenPlayerTankHelpersUseCurrentMapAndRosterSources)
+{
+    CheckNativeGenericPartyValues(10, false, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeTwentyFivePlayerTankHelpersUseCurrentMapAndRosterSources)
+{
+    CheckNativeGenericPartyValues(25, false, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeFivePlayerSnaredPartyTargetUsesCurrentMapSources)

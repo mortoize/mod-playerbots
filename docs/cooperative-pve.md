@@ -88,6 +88,34 @@ All25 profiles remain Declared; workload/capacity providers, complete routes/mec
 Two final proofs (foundation and radius sanitizer) match all1822current CPP/header/SQL sources.
 Native29, nativeSAN29 and World use the preceding paired binary. All product/NativeEncounter files match current; only the unused synthetic radius test differs (1821of1822). They were not repeated solely for that hash.
 
+## Native encounter tank getter sources
+
+EncounterHelpers::GetGroupMainTank/GetGroupAssistTank now have a separate current-instance path.
+It uses bounded native current-map/phase membership plus the existing world-published value roster,
+checks its1500ms freshness/revocable authority and every local member's exact current session epoch,
+and never traverses native world-owned group references/member slots on that instance path.
+An explicit main-tank nomination is honored; an absent/dead/foreign-phase nominated tank is not silently replaced.
+Without a nomination, the local living native tank fallback is stable in roster GUID order.
+Living assist-tank selection excludes the known main GUID and keeps assistant-flag priority, then other tanks.
+World role-roster observation now depends on Playerbots Enabled, independently of optional GroupSupportEnabled;
+turning support casting off still leaves factual role data for ordinary AI, without enabling support tasks/casts.
+Publication remains250ms and source age1500ms. This is bounded observation, not an immediate core role-flag hook;
+core GroupScript does not expose a member-flag-change callback in this pinned revision.
+Three new mixed5/10/25native cases reproduce old foreign-phase/map-reference-absent main/assist selection,
+ignore dirty/session-mismatched sources, support-off publication absence and unstable insertion-order fallback.
+Existing current nomination/assistant ordering controls pass. After correction all681foundation and12native/
+12targeted native sanitizer cases pass. The12include3tank,3snared,3generic/res-source and3heal/mana/protection controls.
+Initial actors/resources/positions and group role flags/world publication are explicit test inputs; this is
+getter/source validation, not a proper full dungeon/raid formation, capacity, boss-role swap or raid gameplay proof.
+Seven relevant TUs and cleanup are instrumented; original core archives are not.
+Controlled original normal Keleseth/aftermath and owned RDF quiet-route World regressions also pass on the same
+1827CPP/header/SQLsources and paired native binary. Their supplied preparation/placement/pull or formation policy
+and limited encounter/negative-opening scopes remain; actual Frost Tomb/recovery counters are recorded as observed.
+Other PlayerbotAI static main-/assist-tank/index helpers and caller-specific world group walks remain unchanged
+and require separate audits. No claim all tank-role handling or assignment is complete.
+All25profiles remain Declared; production capacity/workload, full routes/mechanics/lifecycle and positive
+autonomous normal/heroic/raid/start acceptance remain unfinished.
+
 ## Native snared party value sources
 
 PartyMemberSnaredTargetValue has its own selector, independently of generic PartyMemberValue.
