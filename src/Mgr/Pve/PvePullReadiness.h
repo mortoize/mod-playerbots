@@ -8,6 +8,7 @@
 #define PLAYERBOTS_PVE_PULL_READINESS_H
 
 #include "PveReadinessStore.h"
+#include "PveResourceTargets.h"
 
 namespace PlayerbotPve
 {
@@ -181,7 +182,9 @@ inline PveMemberReadinessReport EvaluatePveMember(std::optional<PveReadinessSnap
              static_cast<std::uint64_t>(snapshot.Health) * 100 <
                  static_cast<std::uint64_t>(snapshot.MaximumHealth) * healthMinimum)
         add(PveReadinessReason::LowHealth, Readiness::NotReady, healthMinimum);
-    auto manaMinimum = policy.AssignedRole == Role::Healer ? 70u : policy.ManaDamage ? 40u : 0u;
+    auto manaMinimum = policy.AssignedRole == Role::Healer ? unsigned(DefaultHealerManaPercent)
+                       : policy.ManaDamage                 ? unsigned(DefaultManaDamagePercent)
+                                                           : 0u;
     manaMinimum = std::max(manaMinimum, static_cast<unsigned>(policy.MinimumManaPercent));
     if (manaMinimum)
     {

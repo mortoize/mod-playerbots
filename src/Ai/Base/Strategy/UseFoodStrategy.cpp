@@ -6,12 +6,55 @@
 
 #include "UseFoodStrategy.h"
 
+#include "Map.h"
+#include "NativeMapParty.h"
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
+#include "PveResourceTargets.h"
+#include "PveRunActionGuard.h"
 #include "PveRunMapRuntime.h"
+#include "PveWaterPreparation.h"
+#include "SupportExecutionPolicy.h"
+#include "WorldSession.h"
 
 namespace
 {
+// Extra ordinary self-rest demand for a quiet local headless team. This is not group
+// ownership, a movement/pull grant, or a fallback for an owned run with missing readiness.
+bool QuietInstanceHealerNeedsWater(PlayerbotAI& ai)
+{
+    auto* player = ai.GetBot();
+    auto* map = player ? player->FindMap() : nullptr;
+    if (!player || !map || !map->IsDungeon() || !player->GetGroup() || !player->GetSession() ||
+        player->GetSession()->GetSessionOrigin() != SessionOrigin::Headless || ai.GetMaster() ||
+        ai.GetSupportState().IsPaused() || PlayerbotPve::HasPveAutomaticRunHold(ai) || !PlayerbotAI::IsHeal(player) ||
+        player->getPowerType() != POWER_MANA || !player->GetMaxPower(POWER_MANA) ||
+        std::uint64_t(player->GetPower(POWER_MANA)) * 100 >=
+            std::uint64_t(player->GetMaxPower(POWER_MANA)) * PlayerbotPve::DefaultHealerManaPercent)
+        return false;
+    auto party = EncounterHelpers::ObserveCurrentMapParty(player, 40);
+    if (!party || party->size() < 2)
+        return false;
+    for (auto* member : *party)
+    {
+        auto* session = member->GetSession();
+        auto* peer = sPlayerbotsMgr.GetLifecycleAI(member);
+        if (!session || session->GetSessionOrigin() != SessionOrigin::Headless || !peer || peer->GetMaster() ||
+            peer->GetSupportState().IsPaused() || PlayerbotPve::HasPveAutomaticRunHold(*peer) || !member->IsAlive() ||
+            member->IsInCombat() || member->IsInFlight() || member->isMoving() || member->IsMounted() ||
+            member->GetVehicle() || member->GetTransport() || member->GetCharmerGUID() || member->GetTradeData())
+            return false;
+    }
+    return PlayerbotPve::ObservePveRecoveryItem(*player, PlayerbotPve::PveRecoverySupplyKind::Water).has_value();
+}
+
+class QuietInstanceHealerRestTrigger final : public Trigger
+{
+public:
+    explicit QuietInstanceHealerRestTrigger(PlayerbotAI* ai) : Trigger(ai, "instance healer mana") {}
+    bool IsActive() override { return QuietInstanceHealerNeedsWater(*botAI); }
+};
+
 class PveRunRestTrigger final : public Trigger
 {
 public:
@@ -34,6 +77,8 @@ void UseFoodStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         _pveFood = std::make_unique<PveRunRestTrigger>(botAI, PlayerbotPve::PveRestResource::Health);
     if (!_pveDrink)
         _pveDrink = std::make_unique<PveRunRestTrigger>(botAI, PlayerbotPve::PveRestResource::Mana);
+    if (!_instanceDrink)
+        _instanceDrink = std::make_unique<QuietInstanceHealerRestTrigger>(botAI);
     // Fresh owned-run recovery precedes provisioning, quiet movement and optional buffs.
     auto* food = new TriggerNode("pve run food", {NextAction("eat", 26.1f)});
     food->setTrigger(_pveFood.get());
@@ -41,6 +86,10 @@ void UseFoodStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     auto* drink = new TriggerNode("pve run drink", {NextAction("drink", 26.2f)});
     drink->setTrigger(_pveDrink.get());
     triggers.push_back(drink);
+    // Existing native drink action supplies its normal item checks, costs, aura and duration.
+    auto* instanceDrink = new TriggerNode("instance healer mana", {NextAction("drink", 4.3f)});
+    instanceDrink->setTrigger(_instanceDrink.get());
+    triggers.push_back(instanceDrink);
     if (botAI->HasCheat(BotCheatMask::food))
     {
         triggers.push_back(new TriggerNode("medium health", { NextAction("eat", 4.1f) }));

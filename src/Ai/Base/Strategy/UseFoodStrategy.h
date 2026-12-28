@@ -22,9 +22,10 @@ public:
     std::string const getName() override { return "food"; }
 
 private:
-    // TriggerNode borrows triggers; this strategy owns these two stable instances across Engine resets.
+    // TriggerNode borrows triggers; this strategy owns these stable instances across Engine resets.
     std::unique_ptr<Trigger> _pveFood;
     std::unique_ptr<Trigger> _pveDrink;
+    std::unique_ptr<Trigger> _instanceDrink;
 };
 
 #endif

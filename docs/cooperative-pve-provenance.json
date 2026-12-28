@@ -3772,6 +3772,40 @@
       "kind": "Native map/group/phase/presence and original preparing-heal observation",
       "license": "GPL-2.0-or-later",
       "behavior": "Independent module integration of existing bounded NativeMapParty observation for mixed instance healing/mana/protection/focus and concurrent casts. Original2061 supplied as native observation input, not copied donor module or AI throughput/capacity proof; no additional module/addon/Core mutation."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/test/mocks/TestPlayer.h",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Entities/Item/Item.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Base/Strategy/UseFoodStrategy.cpp",
+        "tests/PlayerbotOwnedFixture.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "kind": "Original native item use and Player/TestPlayer inventory world-membership lifecycle",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Independent module self-rest demand using existing NativeMapParty and original item action; explicit native test actor inputs and inventory detachment mirror Player lifecycle skipped by core TestPlayer. No donor/addon/module/Core or productionSQL mutation."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "8b8619fd2d008323e24d0ca27a11e7181cc8e688",
+      "paths": [
+        "src/Mgr/Pve/PvePullReadiness.h",
+        "src/Ai/Base/Strategy/UseFoodStrategy.cpp",
+        "src/Util/NativeMapParty.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveResourceTargets.h",
+        "src/Ai/Base/Strategy/UseFoodStrategy.cpp"
+      ],
+      "kind": "Share existing70/40 resource floors and preserve owned-run recovery",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Existing fork policy constants shared unchanged; narrow ordinary healer rest request outside held runs, no capacity or action-authority grant."
     }
   ],
   "external_modules_added": [],

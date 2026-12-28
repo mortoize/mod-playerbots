@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <map>
@@ -575,6 +576,113 @@ protected:
         ASSERT_EQ(sCharacterCache->GetCharacterAccountIdByGuid(_characters.back()), account);
     }
 
+    void WriteNativeCapacityInputs(Player& player, PlayerbotAI& ai, uint32 build,
+                                   PlayerbotPve::PveReadinessSnapshot const& facts)
+    {
+        // Read-only configured actor inputs, before controlled combat; never capacity/pull authority.
+        std::string const path = "/pve-runtime/native-capacity-inputs.tsv";
+        bool const header = !std::filesystem::exists(path);
+        std::ofstream output(path, std::ios::app);
+        ASSERT_TRUE(output);
+        if (header)
+            output << "actor\tclass\tbuild\tcontext\tcategory\tindex\tkey\tvalue\n";
+        auto write = [&](std::string_view category, std::size_t index, std::string_view key, auto value)
+        {
+            output << player.GetGUID().GetRawValue() << '\t' << unsigned(player.getClass()) << '\t' << build << '\t'
+                   << (player.GetGroup() ? "configured_group" : "configured_solo") << '\t' << category << '\t' << index
+                   << '\t' << key << '\t' << value << '\n';
+        };
+        write("actor", 0, "level", facts.Level);
+        write("actor", 0, "race", unsigned(facts.Race));
+        write("actor", 0, "active_spec", unsigned(facts.ActiveSpec));
+        write("actor", 0, "candidate_role", unsigned(facts.CandidateRole));
+        write("actor", 0, "ai_role_mask", facts.AiRoleMask);
+        write("actor", 0, "maximum_health", facts.MaximumHealth);
+        write("actor", 0, "maximum_mana", facts.MaximumMana);
+        write("actor", 0, "armor", facts.Armor);
+        write("actor", 0, "defense_skill", facts.DefenseSkill);
+        write("actor", 0, "active_talent_points", facts.ActiveTalentPoints);
+        write("actor", 0, "free_talent_points", facts.FreeTalentPoints);
+        write("combat", 0, "data", unsigned(facts.Combat.Data));
+        write("combat", 0, "cast_time_multiplier", facts.Combat.CastTimeMultiplier);
+        write("combat", 0, "spell_hit_chance", facts.Combat.SpellHitChance);
+        write("combat", 0, "dodge_chance", facts.Combat.DodgeChance);
+        write("combat", 0, "parry_chance", facts.Combat.ParryChance);
+        write("combat", 0, "block_chance", facts.Combat.BlockChance);
+        write("combat", 0, "shield_block_value", facts.Combat.ShieldBlockValue);
+        for (std::size_t index = 0; index < facts.Combat.Weapons.size(); ++index)
+        {
+            auto const& weapon = facts.Combat.Weapons[index];
+            write("weapon", index, "attack_power", weapon.AttackPower);
+            write("weapon", index, "minimum_damage", weapon.MinimumDamage);
+            write("weapon", index, "maximum_damage", weapon.MaximumDamage);
+            write("weapon", index, "effective_interval_ms", weapon.EffectiveIntervalMs);
+            write("weapon", index, "base_interval_ms", weapon.BaseIntervalMs);
+            write("weapon", index, "speed_multiplier", weapon.SpeedMultiplier);
+            write("weapon", index, "critical_chance", weapon.CriticalChance);
+            write("weapon", index, "hit_chance", weapon.HitChance);
+            write("weapon", index, "expertise_reduction", weapon.ExpertiseReduction);
+        }
+        for (std::size_t school = 0; school < facts.Combat.SpellDamageBonus.size(); ++school)
+        {
+            write("school", school, "damage_bonus", facts.Combat.SpellDamageBonus[school]);
+            write("school", school, "healing_bonus", facts.Combat.SpellHealingBonus[school]);
+            write("school", school, "critical_chance", facts.Combat.SpellCriticalChance[school]);
+            write("school", school, "resistance", facts.Combat.Resistances[school]);
+        }
+        for (std::size_t slot = 0; slot < facts.Equipment.size(); ++slot)
+        {
+            auto const& item = facts.Equipment[slot];
+            write("equipment", slot, "guid", item.Guid);
+            write("equipment", slot, "entry", item.Entry);
+            write("equipment", slot, "template_known", item.TemplateKnown);
+            write("equipment", slot, "durability", item.Durability);
+            write("equipment", slot, "maximum_durability", item.MaximumDurability);
+            write("equipment", slot, "native_use_known", item.NativeUseError.has_value());
+            if (item.NativeUseError)
+                write("equipment", slot, "native_use_error", *item.NativeUseError);
+            if (auto* native = player.GetItemByPos(INVENTORY_SLOT_BAG_0, static_cast<uint8>(slot)))
+            {
+                write("equipment", slot, "random_property", native->GetItemRandomPropertyId());
+                write("equipment", slot, "suffix_factor", native->GetItemSuffixFactor());
+            }
+            for (std::size_t enchantment = 0; enchantment < item.Enchantments.size(); ++enchantment)
+                write("equipment", slot, "enchantment_" + std::to_string(enchantment), item.Enchantments[enchantment]);
+        }
+        ASSERT_LE(facts.Talents.size(), 128u);
+        for (std::size_t index = 0; index < facts.Talents.size(); ++index)
+        {
+            auto const& talent = facts.Talents[index];
+            write("talent", index, "id", talent.Talent);
+            write("talent", index, "spell", talent.Spell);
+            write("talent", index, "tab", talent.Tab);
+            write("talent", index, "points", unsigned(talent.Points));
+        }
+        for (std::size_t slot = 0; slot < facts.Glyphs.size(); ++slot)
+            write("glyph", slot, "id", facts.Glyphs[slot]);
+        ASSERT_LE(player.GetSpellMap().size(), 4096u);
+        for (auto const& spell : player.GetSpellMap())
+            if (player.HasSpell(spell.first))
+                write("known_spell", spell.first, "known", 1);
+        for (auto state : {BOT_STATE_NON_COMBAT, BOT_STATE_COMBAT})
+        {
+            auto strategies = ai.GetStrategies(state);
+            ASSERT_LE(strategies.size(), 64u);
+            std::sort(strategies.begin(), strategies.end());
+            for (std::size_t index = 0; index < strategies.size(); ++index)
+            {
+                ASSERT_EQ(strategies[index].find_first_of("\t\r\n"), std::string::npos);
+                write("strategy", index, std::to_string(unsigned(state)), strategies[index]);
+            }
+        }
+        write("config", 0, "global_cooldown", sPlayerbotAIConfig.GlobalCoolDown);
+        write("config", 0, "react_delay", sPlayerbotAIConfig.ReactDelay);
+        write("config", 0, "spell_distance", sPlayerbotAIConfig.SpellDistance);
+        write("config", 0, "heal_distance", sPlayerbotAIConfig.HealDistance);
+        write("config", 0, "save_mana_threshold", sPlayerbotAIConfig.SaveManaThreshold);
+        ASSERT_TRUE(output);
+    }
+
     void ConfigureNativeBot(Player* player, uint32 spec, uint8 level = 80)
     {
         ASSERT_TRUE(player);
@@ -779,6 +887,8 @@ protected:
         RecordProperty(prefix + "maximum_health", std::to_string(facts.MaximumHealth));
         RecordProperty(prefix + "maximum_mana", std::to_string(facts.MaximumMana));
         RecordProperty(prefix + "armor", std::to_string(facts.Armor));
+        if (level == 80)
+            ASSERT_NO_FATAL_FAILURE(WriteNativeCapacityInputs(*player, *ai, spec, facts));
     }
 
     void CheckNativeControllerGroup()
@@ -2573,23 +2683,64 @@ protected:
             // Accepted initial resource policy, observed through actual native updates. No refill,
             // supplied heal/drink or readiness/pull authority is created by this probe.
             auto recovery = std::chrono::steady_clock::now();
+            std::ofstream preparation("/pve-runtime/" + std::string(objective.Name) + "-preparation.tsv");
+            ASSERT_TRUE(preparation);
+            preparation
+                << "milliseconds\tactor\tclass\thealth\tmaximum_health\tmana\tmaximum_mana\tcombat\tmap\tinstance"
+                   "\talive\tteleporting\tai_state\thealer\tfood_entry\tfood_count\tfood_level"
+                   "\twater_entry\twater_count\twater_level\tfood_aura\twater_aura\n";
+            std::uint64_t nextPreparationSample = 0;
             ASSERT_TRUE(WaitUntil(
                 [&]
                 {
+                    auto elapsed = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                                                  std::chrono::steady_clock::now() - recovery)
+                                                                  .count());
+                    bool const sample = elapsed >= nextPreparationSample;
+                    if (sample)
+                        nextPreparationSample = elapsed + 1000;
+                    bool ready = true;
                     for (std::size_t index = 0; index < _characters.size(); ++index)
                     {
                         auto* player = ObjectAccessor::FindConnectedPlayer(_characters[index]);
-                        if (!player || !player->IsAlive() || player->IsInCombat() || player->IsBeingTeleported() ||
-                            player->GetMapId() != 574 || player->GetInstanceId() != _ukProbeInstance ||
-                            player->GetHealthPct() < (index <= 1 ? 90.0f : 80.0f) ||
-                            (player->getPowerType() == POWER_MANA &&
-                             player->GetPowerPct(POWER_MANA) < (index == 1 ? 70.0f : 40.0f)))
-                            return false;
+                        if (!player)
+                        {
+                            ready = false;
+                            continue;
+                        }
+                        if (sample)
+                        {
+                            auto food = PlayerbotPve::ObservePveRecoveryItem(*player,
+                                                                             PlayerbotPve::PveRecoverySupplyKind::Food);
+                            auto water = PlayerbotPve::ObservePveRecoveryItem(
+                                *player, PlayerbotPve::PveRecoverySupplyKind::Water);
+                            auto* ai = sPlayerbotsMgr.GetPlayerbotAI(player);
+                            preparation << elapsed << '\t' << player->GetGUID().GetRawValue() << '\t'
+                                        << unsigned(player->getClass()) << '\t' << player->GetHealth() << '\t'
+                                        << player->GetMaxHealth() << '\t' << player->GetPower(POWER_MANA) << '\t'
+                                        << player->GetMaxPower(POWER_MANA) << '\t' << player->IsInCombat() << '\t'
+                                        << player->GetMapId() << '\t' << player->GetInstanceId() << '\t'
+                                        << player->IsAlive() << '\t' << player->IsBeingTeleported() << '\t'
+                                        << (ai ? unsigned(ai->GetState()) : 255u) << '\t' << PlayerbotAI::IsHeal(player)
+                                        << '\t' << (food ? food->Entry : 0) << '\t' << (food ? food->Count : 0) << '\t'
+                                        << (food ? food->RequiredLevel : 0) << '\t' << (water ? water->Entry : 0)
+                                        << '\t' << (water ? water->Count : 0) << '\t'
+                                        << (water ? water->RequiredLevel : 0) << '\t'
+                                        << player->HasAuraType(SPELL_AURA_OBS_MOD_HEALTH) << '\t'
+                                        << player->HasAuraType(SPELL_AURA_OBS_MOD_POWER) << '\n';
+                        }
+                        ready = ready && player->IsAlive() && !player->IsInCombat() && !player->IsBeingTeleported() &&
+                                player->GetMapId() == 574 && player->GetInstanceId() == _ukProbeInstance &&
+                                player->GetHealthPct() >= (index <= 1 ? 90.0f : 80.0f) &&
+                                (player->getPowerType() != POWER_MANA ||
+                                 player->GetPowerPct(POWER_MANA) >= (index == 1 ? 70.0f : 40.0f));
                     }
-                    return true;
+                    if (sample)
+                        preparation.flush();
+                    return ready;
                 },
                 std::chrono::seconds(120)))
-                << "Native party must recover between original encounters";
+                << "Native party must recover between original encounters " << DescribeNativeParty();
             RecordProperty(prefix + "preparation_milliseconds",
                            std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
                                               std::chrono::steady_clock::now() - recovery)

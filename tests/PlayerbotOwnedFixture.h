@@ -10,6 +10,7 @@
 #include <memory>
 #include <vector>
 
+#include "Item.h"
 #include "ObjectAccessor.h"
 
 // Parse native/module declarations before the core fixture imports testing::Action and testing::Optional.
@@ -38,6 +39,11 @@ protected:
             player->InterruptNonMeleeSpells(true);
             player->m_Events.KillAllEvents(true);
             player->CleanupsBeforeDelete();
+            // TestPlayer's lightweight RemoveFromWorld skips Player's inventory traversal.
+            // Detach native owned items (bags recurse) before the fixture deletes the actor.
+            for (std::uint16_t slot = PLAYER_SLOT_START; slot < PLAYER_SLOT_END; ++slot)
+                if (auto* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, static_cast<std::uint8_t>(slot)))
+                    item->RemoveFromWorld();
             if (player->IsInWorld())
                 player->RemoveFromWorld();
             player->GetMapRef().unlink();

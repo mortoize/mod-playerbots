@@ -12,6 +12,48 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Ordinary food strategy now has a narrow additional healer-water demand for a quiet local
+unclaimed headless dungeon/raid team: actual healer MANA below existing70 floor, no personal master,
+pause or automatic PvE hold; bounded current NativeMapParty(max40/scan128), at least2localmembers,
+all local members headless with AI/no master/pause/hold, alive, not fighting/moving/flying/mounted,
+in a vehicle/transport, charmed or trading. Actual usable carried water is required. Priority4.3
+requests the unchanged native drink action/checks/cost/aura/duration. It grants no item/resource,
+ready status, move/pull, group ownership or world-roster permission. Existing owned-run26.x rest
+retains precedence and there is no fallback for missing owned readiness. Human local peers,
+controllers, outdoors, DPS thresholds and absent supply/active combat keep their prior behavior.
+PveResourceTargets shares existing70healer/40mana-DPS floors with PvePullReadiness; numbers unchanged.
+
+Actual product RED073556883284:6native/.475s, exactly1failure; automatic rest absent while native
+manual item-use positive control worked, five scope negatives passed. GREEN adds exact70boundary:
+7native pass with automatic native5350 consumption and no manual positive-control fallback in
+that successful case. Retained earlier073111 abort was fixture initialization/cleanup, not product
+RED. Native Engine needs original10 iterations, supplied/restored. Core TestPlayer's lightweight
+RemoveFromWorld skips Player inventory traversal; owned fixture now detaches all native items
+(bags recurse) before actor deletion, without a core patch or gameplay outcome suppression.
+
+Controlled heroic065805 failed before Ingvar at original120s between-encounter HP/mana readiness.
+Diagnostic071213 passed450.396s without a product correction; that rerun alone did not resolve
+an intermittent failure or establish its unique cause. The targeted automatic decision gap is
+independently demonstrated and corrected. Current full heroic rechecks all3original encounters,
+native aftermath and unchanged120s role resource requirements. Placement/pulls/training/gear
+remain supplied. Current owned RDF route still moves5/no new pull/pullReadyfalse and native
+artificial-damage/mana-rest behavior. Private services stop.
+
+A read-only native configured-input TSV records actual untargeted statistics, weapon/school data,
+19equipment facts/enchantments/random property/suffix, talents/glyphs/active known spells and
+selected config/strategy names. It is explicitly configured_solo, before group behavior; not a
+live group-combat policy, measured DPS/HPS, readiness or complete calibration model. Preparation
+CSV records actual resources/supplies/AI role/state without granting effects; its OBS_MOD_POWER
+flag is not every possible drinking aura. Existing outcome thresholds/deadlines are unchanged.
+
+Current exact1818CPP/h/SQL match foundation606, native7, selected7units+cleanup ASan/UBSan/LSan7
+(core archives uninstrumented), full original heroic3boss sequence and owned RDF route.
+All25profiles remain Declared/autonomy off; production proposal/capacity/full routes/lifecycle/
+raid ownership/full-content acceptance remain unfinished. No new module/addon/core patch/liveSQL,
+PR/base merge/release/deployment.
+
+### Preceding instance healing checkpoint
+
 Common healing/shield/mana-assistance/protection selection now observes the actual current
 owner map for dungeon/raid groups, including human-controlled peers. It uses existing bounded
 ObserveCurrentMapParty(max40, at most128 registered players), with no world GroupReference
