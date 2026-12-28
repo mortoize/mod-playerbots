@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T03:32:07.633110+00:00",
+  "at": "2026-12-28T03:48:09.089336+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "bounded_native_candidate_discovery",
+  "latest_verified_checkpoint": "native_current_owned_party_defense",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -11200,7 +11200,7 @@
       },
       "matched_files": 1815,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_native_sanitizers": {
       "receipt": "source-pve-candidate-discovery-sanitized-20261228T033026532396/validation/receipt.json",
@@ -11216,7 +11216,7 @@
       },
       "matched_files": 1815,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveFormationPlanner.cpp",
         "src/Mgr/Pve/PveReadinessRuntime.cpp",
@@ -11230,7 +11230,69 @@
       "additional_fixture_cleanup_instrumented": true,
       "core_archives_instrumented": false
     },
-    "current_exact_source_proofs": 2,
-    "behavior": "The world-owned autonomous runtime now contains bounded candidate discovery, conditional\non a genuinely Ready content profile and recovered active controller. It visits at most32\nrandom bot map entries per1000ms without copying the entire player map, retaining an ordered\nGUID cursor and at most128pointer-free actor identities for a10second profile observation\nwindow. Existing world pool membership, formal headless session, group/invite, LFG state,\nadmin/save/hold and shared actor claims are checked again for every retained identity before\nreading observations. Session/AI replacement cannot inherit an old pending candidate. No\nPlayer, native Group or Map pointer is retained across ticks in discovery state.\n\nActual local activity is sampled by the existing owner-map readiness publication. The new\nFormationAvailability field excludes missing/foreign/human AI, logout, death/ghost/combat,\ntaxi/transport/vehicle/charm, group/invite, trade, PvP queue, resurrect offer, master/pause/admin\ncontrol and dungeon/raid/battleground/arena contexts. Missing map metadata remains Unknown.\nThis observation is not complete auction/legacy-activity arbitration, gear suitability,\nmeasured tank/heal/DPS capacity, actor reservation, pull authority or native admission.\n\nRequestDiscovery atomically shares an identical current request but cannot replace or extend\na conflicting live profile/version/query or actor-incarnation request. Ordinary owner Request\nretains priority and may replace discovery. Dirty/inflight generations retain the existing\npublication checks. Candidate collection validates all identities and the128limit before any\nrequest side effect, rejects busy/revoked observations, and leaves stale/missing observations\nPending. Every collected candidate keeps Capacity=Unknown until a real calibrated profile\nassessment exists; idle state and known talents do not silently become combat readiness.\n\nNine new tests cover request ownership/conflicts/expiry/dirty generations, bounded batch\nidentity validation and native idle-state exclusions using original native Player/Map/session\nAPIs on the existing light core integration fixture. Native real group invites, PvP queue,\nbattleground instance attachment even while on a common map, and resurrection-offer state are\nset/cleared through their original APIs. Formation remains Unknown\nwithout measured capacity. Source syntax initially exposed a test mutation through a const\nwitness and private test-map access; the fixture now retains its own mutable revocation source\nand obtains its actual TestMap through public player.FindMap. No product guard was weakened.\n\nFoundation600 and7selected units plus cleanup ASan/UBSan/LSan85 pass against one1815CPP/header/\nSQL checkpoint. Original core archives are uninstrumented. The world-tick discovery branch is\ncompiled; all25profiles still Declared, so real Ready-profile production discovery/selection is\nnot claimed as gameplay-verified. There is still no production automatic proposal submission\nor capacity assessor. Random/raid scheduling, human fillers, full routes/mechanics, complete\nsupport/utilities, recovery and whole-feature performance/gameplay acceptance remain unfinished.\nAutonomy remains off; no PR/base merge/release/liveSQL/deployment.\n"
+    "behavior": "The world-owned autonomous runtime now contains bounded candidate discovery, conditional\non a genuinely Ready content profile and recovered active controller. It visits at most32\nrandom bot map entries per1000ms without copying the entire player map, retaining an ordered\nGUID cursor and at most128pointer-free actor identities for a10second profile observation\nwindow. Existing world pool membership, formal headless session, group/invite, LFG state,\nadmin/save/hold and shared actor claims are checked again for every retained identity before\nreading observations. Session/AI replacement cannot inherit an old pending candidate. No\nPlayer, native Group or Map pointer is retained across ticks in discovery state.\n\nActual local activity is sampled by the existing owner-map readiness publication. The new\nFormationAvailability field excludes missing/foreign/human AI, logout, death/ghost/combat,\ntaxi/transport/vehicle/charm, group/invite, trade, PvP queue, resurrect offer, master/pause/admin\ncontrol and dungeon/raid/battleground/arena contexts. Missing map metadata remains Unknown.\nThis observation is not complete auction/legacy-activity arbitration, gear suitability,\nmeasured tank/heal/DPS capacity, actor reservation, pull authority or native admission.\n\nRequestDiscovery atomically shares an identical current request but cannot replace or extend\na conflicting live profile/version/query or actor-incarnation request. Ordinary owner Request\nretains priority and may replace discovery. Dirty/inflight generations retain the existing\npublication checks. Candidate collection validates all identities and the128limit before any\nrequest side effect, rejects busy/revoked observations, and leaves stale/missing observations\nPending. Every collected candidate keeps Capacity=Unknown until a real calibrated profile\nassessment exists; idle state and known talents do not silently become combat readiness.\n\nNine new tests cover request ownership/conflicts/expiry/dirty generations, bounded batch\nidentity validation and native idle-state exclusions using original native Player/Map/session\nAPIs on the existing light core integration fixture. Native real group invites, PvP queue,\nbattleground instance attachment even while on a common map, and resurrection-offer state are\nset/cleared through their original APIs. Formation remains Unknown\nwithout measured capacity. Source syntax initially exposed a test mutation through a const\nwitness and private test-map access; the fixture now retains its own mutable revocation source\nand obtains its actual TestMap through public player.FindMap. No product guard was weakened.\n\nFoundation600 and7selected units plus cleanup ASan/UBSan/LSan85 pass against one1815CPP/header/\nSQL checkpoint. Original core archives are uninstrumented. The world-tick discovery branch is\ncompiled; all25profiles still Declared, so real Ready-profile production discovery/selection is\nnot claimed as gameplay-verified. There is still no production automatic proposal submission\nor capacity assessor. Random/raid scheduling, human fillers, full routes/mechanics, complete\nsupport/utilities, recovery and whole-feature performance/gameplay acceptance remain unfinished.\nAutonomy remains off; no PR/base merge/release/liveSQL/deployment.\n",
+    "verified_checkpoint_exact_source_proofs": 2
+  },
+  "native_current_owned_party_defense": {
+    "status": "verified_native_targeted_defensive_waiting_exception_whole_feature_incomplete",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T034300685145/validation/receipt.json",
+      "receipt_sha256": "cd670eb37abe43d3d6f313e07caa2d17a3a1d848ab397b49d8527253f95de318",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T034300685145/source-manifest.json",
+      "binary_sha256": "c3c5285efb841193a0fb9e676cdc80d8c03e31dd56149fa0c4d169fff3fd59b5",
+      "tests": {
+        "tests": 600,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.766s"
+      },
+      "matched_files": 1815,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native_party_defense": {
+      "receipt": "source-native-encounter-debug-20261228T034527038043/validation/receipt.json",
+      "receipt_sha256": "7cf924bd64dadf2eda13cab9e96c8e7bdc31ea8e85c1c4027862f2ce3413c5e4",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T034527038043/source-manifest.json",
+      "binary_sha256": "c3c5285efb841193a0fb9e676cdc80d8c03e31dd56149fa0c4d169fff3fd59b5",
+      "tests": {
+        "tests": 2,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.391s"
+      },
+      "matched_files": 1815,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_native_sanitizers": {
+      "receipt": "source-native-owned-party-defense-sanitized-20261228T034603595887/validation/receipt.json",
+      "receipt_sha256": "6512d1ebe697a122c167a1442784e27291cdbcc391573dfec67a355f6e4ac7c8",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-owned-party-defense-sanitized-20261228T034603595887/source-manifest.json",
+      "binary_sha256": "16228ede60e66f193643ffe5bfefb21f3a4f61b46f32c29f002e3af5052a7724",
+      "tests": {
+        "tests": 2,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.54s"
+      },
+      "matched_files": 1815,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Util/NativeMapParty.cpp",
+        "src/Ai/Base/Actions/AttackAction.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "current_exact_source_proofs": 3,
+    "behavior": "A held automatic bot that is not individually in native combat can now defend a currently\nowned five-member party against its exact already-engaged native enemy. The waiting guard\nadmits only typed melee/DPS-assist/tank-assist actions and explicit single-target nonarea,\nnonchain spells. Friendly preparation/manual/emergency scope validation remains unchanged.\nThis observation does not authorize an initial pull, arbitrary new enemy, area opening,\nroute movement, organizing, measured capacity or encounter completion.\n\nThe predicate reads a fresh current PveRunOwnershipStore owner for the exact observer identity,\ngroup, profile/map, original instance and difficulty. It requires a complete current local\nowner-map cohort, matches every session/AI/control witness and shared owner claim, and rejects\nhuman-master/paused/replaced members. Native pointers remain local to the call. At least one\nliving member must be in actual native combat and have both IsEngagedBy and the exact native\nThreatenedByMe reference to that target. A selected target, encounter state, same-entry actor\nor nearby hostile alone cannot grant permission. Phase/cohort loss or revoked owner policy\ndenies before actual action execution.\n\nRetained native034134382835 is the real product RED: both original normal/heroic UK cases\npassed native setup/owner publication/quiet-source denial/party-engagement assertions, but\nAllowAction denied the engaged melee and Engine::ExecuteAction returned IMPOSSIBLE. The old\nwaiting guard required the observer itself already in combat before any attack action could\nstart. No product gate was relaxed for unengaged sources or uncertain ownership.\n\nThe private native scene uses original UK instance and Ingvar source, five light headless\nplayers with explicitly supplied level80/100000HP/placement/role/owner inputs. Ingvar's native\nEngageWithTarget(tank) is the supplied engagement; observer CombatStop supplies own threat loss.\nThis is not a five-class capacity or full combat/clear benchmark. The regular Engine executes\nactual melee, sets the native victim and MELEE_ATTACKING state without a supplied observer\nattack or damage. Quiet enemy, wrong-phase tank and irreversible policy revocation deny.\nNative5143 single-target spell admission is permitted, native2812 area admission denied; no\nactual spell cast or healing/damage effect is claimed for those permission assertions.\n\nThe existing native-combat waiting path is unchanged. This checkpoint does not prove complete\nnew-target/AoE arbitration after combat starts, autonomous pull planning, long-distance route\nsafety, all dungeon/raid mechanics, human/mixed ownership or10/25-member owner frames.\nFoundation600, native2 and4selected units plus cleanup ASan/UBSan/LSan2 match one1815CPP/header/\nSQL checkpoint. Original core archives are uninstrumented; private services stop normally.\nAll25profiles remain Declared/autonomy off; whole feature incomplete, no production proposal\nsubmitter or calibrated capacity assessor. No PR/base merge/release/liveSQL/deployment.\n"
   }
 }

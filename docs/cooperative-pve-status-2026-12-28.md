@@ -1,5 +1,11 @@
 # Playerbots fejlesztési állapotjelentés
 
+### Újabb ellenőrzött AI-javítás — 2026-12-28 03:48 UTC
+
+A saját futásban várakozó bot most már akkor is megkezdheti a célzott védekezést, ha ő maga még nincs natív harcban, de a jelenlegi saját csapat tagja ténylegesen harcol az adott ellenféllel. Az ellenfél kiválasztása önmagában nem elég; aktuális csapat-/vezérlési jogosultság és natív combat/threat bizonyíték kell. A csendes célpont, eltérő fázis, visszavont jogosultság és területre ható nyitóvarázslat továbbra is tiltott.
+
+Eredmény: 600 alapteszt sikeres; két normal/heroic natív próba sikeres a normál Engine által indított tényleges melee-támadással; négy fordítási egység és takarítás ASan/UBSan/LSan ellenőrzése is sikeres. A natív próba kontrollált öt szereplőt és tulajdonosi bemeneteket használ, és nem teljes csapatharc-/kapacitás-/clear-bizonyíték. A teljes fejlesztés továbbra is folyamatban van.
+
 ## Legfrissebb fejlesztési frissítés — 2026-12-28 03:32 UTC
 
 A korlátos automatikus jelöltfelmérés első világoldali bekötése elkészült és ellenőrzött. Meglévő futás adatlekérését nem írja felül, külön figyeli a natív foglaltságot, és a hiányzó harci alkalmasság továbbra is Unknown. A gyűjtő kizárólag Ready profilnál indulhat; mind a25 profil továbbra is Declared. Teljes automatikus futásindítás, kapacitásértékelés és önálló dungeon/raid-clear még nincs.

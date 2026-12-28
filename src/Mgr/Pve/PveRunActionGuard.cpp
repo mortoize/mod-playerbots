@@ -11,14 +11,22 @@
 
 #include "AcceptResurrectAction.h"
 #include "Action.h"
+#include "ChooseTargetActions.h"
+#include "Creature.h"
 #include "FoodActions.h"
+#include "Group.h"
+#include "Map.h"
 #include "MovementActions.h"
+#include "NativeMapParty.h"
 #include "NativeResurrectRequest.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
+#include "PlayerbotMgr.h"
 #include "PveActorClaims.h"
 #include "PveCorpseReturn.h"
 #include "PveEntranceMusterAction.h"
+#include "PveReadinessRuntime.h"
+#include "PveRunMapStore.h"
 #include "PveWaterPreparation.h"
 #include "PveWaterTrade.h"
 #include "ReleaseSpiritAction.h"
@@ -26,6 +34,7 @@
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "SupportCapability.h"
+#include "ThreatManager.h"
 #include "WorldSession.h"
 
 namespace PlayerbotPve
@@ -38,6 +47,49 @@ bool HasDirectControl(PlayerbotAI& ai)
     // SupportExecutionPolicy must validate these exact scopes before consulting this restriction.
     return intent && (intent->Origin == ExecutionOrigin::AuthorizedManual ||
                       intent->Origin == ExecutionOrigin::Emergency || intent->Origin == ExecutionOrigin::OwnedCleanup);
+}
+
+bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit* target)
+{
+    auto* player = ai.GetBot();
+    auto* map = player ? player->FindMap() : nullptr;
+    if (!player || !target || !target->IsCreature() || target->IsControlledByPlayer() || !map ||
+        !map->GetInstanceId() || !player->GetGroup() || !player->IsAlive() || !IsPveRunWaiting(ai) ||
+        !target->IsAlive() || !target->IsInWorld() || target->FindMap() != map || !target->InSamePhase(player) ||
+        !target->isTargetableForAttack() || !player->IsValidAttackTarget(target))
+        return false;
+    auto now = MonotonicNow();
+    auto owner = PveRunOwnershipStore::Instance().Read(player->GetGroup()->GetGUID().GetRawValue(),
+                                                       CapturePveActor(player, &ai), now);
+    if (!owner || owner->ProfileId != map->GetId() || owner->Instance != map->GetInstanceId() ||
+        owner->Difficulty != map->GetDifficulty())
+        return false;
+    auto party = EncounterHelpers::ObserveCurrentMapParty(player, 5);
+    if (!party || party->size() != owner->Members.size())
+        return false;
+    bool engaged = false;
+    for (auto const& expected : owner->Members)
+    {
+        auto found = std::find_if(party->begin(), party->end(),
+                                  [&](auto* member) { return member->GetGUID().GetRawValue() == expected.Actor.Guid; });
+        auto* member = found != party->end() ? *found : nullptr;
+        auto* memberAi = member ? sPlayerbotsMgr.GetLifecycleAI(member) : nullptr;
+        if (!memberAi || memberAi->GetMaster() || CapturePveActor(member, memberAi) != expected.Actor ||
+            memberAi->GetSupportState().IsPaused() ||
+            memberAi->GetSupportState().ControlEpoch() != expected.ControlEpoch ||
+            memberAi->GetSupportState().CaptureControlAuthority() != expected.ControlAuthority ||
+            !SharedPveActorClaims()->Owns(owner->Control, expected.Actor.Guid))
+            return false;
+        // Both actual combat and this exact native threat source are required. Merely sharing a
+        // current target, nearby hostile, encounter state or same entry cannot authorize a pull.
+        if (!member->IsAlive() || !member->IsInCombat() || !target->IsEngagedBy(member))
+            continue;
+        auto const& threatened = member->GetThreatMgr().GetThreatenedByMeList();
+        auto source = threatened.find(target->GetGUID());
+        if (source != threatened.end() && source->second && source->second->GetOwner() == target)
+            engaged = true;
+    }
+    return engaged;
 }
 
 bool PreparationEffect(SpellEffectInfo const& effect, bool supportTotem)
@@ -102,6 +154,11 @@ bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
     if (player->IsAlive() && player->IsInCombat())
         return true;  // Existing combat/survival policy still applies; this restriction prevents new pulls.
     auto const* info = sSpellMgr->GetSpellInfo(spell);
+    if (info && target && (info->GetExplicitTargetMask() & TARGET_FLAG_UNIT_MASK) && !info->IsTargetingArea() &&
+        std::all_of(std::begin(info->Effects), std::end(info->Effects),
+                    [](auto const& effect) { return !effect.Effect || effect.ChainTarget <= 1; }) &&
+        IsOwnedPartyCombatTarget(ai, target))
+        return true;
     // The native item handler can legitimately have no explicit unit target for a caster-only
     // spell. Resolve that exact native shape; never infer self for an ally/area/destination target.
     if (!target && info && !info->GetExplicitTargetMask() &&
@@ -150,6 +207,10 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
         // unrelated movement remain held; native release retains its own wait/handler checks.
         return dynamic_cast<FindCorpseAction*>(&action) && IsPveOwnedCorpseReturnCandidate(ai);
     }
+    if ((dynamic_cast<MeleeAction*>(&action) || dynamic_cast<DpsAssistAction*>(&action) ||
+         dynamic_cast<TankAssistAction*>(&action)) &&
+        IsOwnedPartyCombatTarget(ai, action.GetTarget()))
+        return true;
     if (dynamic_cast<PveEntranceMusterAction*>(&action))
         return HasPveEntranceMusterTask(ai);
     if (dynamic_cast<PveFoodTradeAction*>(&action))

@@ -3683,6 +3683,24 @@
       "kind": "Bounded world discovery with owner-map native activity observations",
       "license": "GPL-2.0-or-later",
       "behavior": "Original native session/group/trade/PvP/transport/map/offer state feeds independent availability observations; existing Playerbots world lifecycle/readiness/claims enforce identity and non-clobbering ownership. No donor code, new module or SQL. Capacity remains Unknown; no autonomous queue or whole-content readiness claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Combat/ThreatManager.h",
+        "src/server/game/Combat/CombatManager.h",
+        "src/server/game/Spells/SpellInfo.h",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_ingvar_the_plunderer.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Current owner-bound native party defense while the observer remains outside native combat",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Independently implemented bounded owner/current-local-cohort/exact-native-combat-and-threat predicate permits typed targeted defensive actions. Original native engagement and actual Engine melee prove behavior with supplied fixture ownership/roles/position. No source/admission/pull spoof, donor code, module dependency or product SQL. Full combat/capacity/AoE/route and mixed/raid owner semantics remain unfinished."
     }
   ],
   "external_modules_added": [],

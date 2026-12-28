@@ -3,6 +3,47 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native current-owned party defense
+
+A held automatic bot that is not individually in native combat can now defend a currently
+owned five-member party against its exact already-engaged native enemy. The waiting guard
+admits only typed melee/DPS-assist/tank-assist actions and explicit single-target nonarea,
+nonchain spells. Friendly preparation/manual/emergency scope validation remains unchanged.
+This observation does not authorize an initial pull, arbitrary new enemy, area opening,
+route movement, organizing, measured capacity or encounter completion.
+
+The predicate reads a fresh current PveRunOwnershipStore owner for the exact observer identity,
+group, profile/map, original instance and difficulty. It requires a complete current local
+owner-map cohort, matches every session/AI/control witness and shared owner claim, and rejects
+human-master/paused/replaced members. Native pointers remain local to the call. At least one
+living member must be in actual native combat and have both IsEngagedBy and the exact native
+ThreatenedByMe reference to that target. A selected target, encounter state, same-entry actor
+or nearby hostile alone cannot grant permission. Phase/cohort loss or revoked owner policy
+denies before actual action execution.
+
+Retained native034134382835 is the real product RED: both original normal/heroic UK cases
+passed native setup/owner publication/quiet-source denial/party-engagement assertions, but
+AllowAction denied the engaged melee and Engine::ExecuteAction returned IMPOSSIBLE. The old
+waiting guard required the observer itself already in combat before any attack action could
+start. No product gate was relaxed for unengaged sources or uncertain ownership.
+
+The private native scene uses original UK instance and Ingvar source, five light headless
+players with explicitly supplied level80/100000HP/placement/role/owner inputs. Ingvar's native
+EngageWithTarget(tank) is the supplied engagement; observer CombatStop supplies own threat loss.
+This is not a five-class capacity or full combat/clear benchmark. The regular Engine executes
+actual melee, sets the native victim and MELEE_ATTACKING state without a supplied observer
+attack or damage. Quiet enemy, wrong-phase tank and irreversible policy revocation deny.
+Native5143 single-target spell admission is permitted, native2812 area admission denied; no
+actual spell cast or healing/damage effect is claimed for those permission assertions.
+
+The existing native-combat waiting path is unchanged. This checkpoint does not prove complete
+new-target/AoE arbitration after combat starts, autonomous pull planning, long-distance route
+safety, all dungeon/raid mechanics, human/mixed ownership or10/25-member owner frames.
+Foundation600, native2 and4selected units plus cleanup ASan/UBSan/LSan2 match one1815CPP/header/
+SQL checkpoint. Original core archives are uninstrumented; private services stop normally.
+All25profiles remain Declared/autonomy off; whole feature incomplete, no production proposal
+submitter or calibrated capacity assessor. No PR/base merge/release/liveSQL/deployment.
+
 ## Bounded native candidate discovery
 
 The world-owned autonomous runtime now contains bounded candidate discovery, conditional

@@ -1273,7 +1273,8 @@ protected:
         SpiritHealer,
         GhostGround,
         OwnedGhostGround,
-        OwnedRelease
+        OwnedRelease,
+        OwnedDefense
     };
 
     void CheckNativePartyResurrectOffer(Player* fallen, Player* caster, Creature* enemy, PlayerbotAI* ai)
@@ -1530,6 +1531,97 @@ protected:
         EXPECT_EQ(fallen->GetMoney(), money);
         EXPECT_FALSE(action.isUseful());
         EXPECT_FALSE(action.Execute(Event()));
+    }
+
+    void CheckNativeOwnedPartyDefense(Player* responder, Player* tank, Creature* enemy, PlayerbotAI* ai)
+    {
+        ASSERT_TRUE(responder && tank && enemy && ai);
+        ASSERT_EQ(_supportPlayers.size(), 5u);
+        responder->SetUnitFlag(UNIT_FLAG_PLAYER_CONTROLLED);
+        tank->SetUnitFlag(UNIT_FLAG_PLAYER_CONTROLLED);
+        tank->Relocate(enemy->GetPositionX() + 2.0f, enemy->GetPositionY(), enemy->GetPositionZ());
+        responder->GetMotionMaster()->Initialize();
+        ASSERT_TRUE(PublishWorldGroupRoster(responder->GetGroup(), MonotonicNow()));
+        auto roster =
+            GroupRosterStore::Instance().Snapshot(responder->GetGroup()->GetGUID().GetRawValue(), MonotonicNow());
+        ASSERT_TRUE(roster);
+        PveControlFence control{42, GeneratePveId(), GeneratePveId(), 1, 1};
+        PveOwnedRunFrame owner;
+        owner.Control = control;
+        owner.DatabaseRevision = 45;  // Supplied owner; production controller has separate real RDF coverage.
+        owner.Group = responder->GetGroup()->GetGUID().GetRawValue();
+        owner.ProfileId = 574;
+        owner.ProfileVersion = 1;
+        owner.Instance = _map->GetInstanceId();
+        owner.Difficulty = static_cast<std::uint8_t>(_map->GetDifficulty());
+        owner.PublishedAt = MonotonicNow();
+        owner.LeaseDeadline = owner.PublishedAt + 35000;
+        owner.RunAuthority = std::make_shared<std::atomic<bool>>(true);
+        auto policy = std::make_shared<std::atomic<bool>>(true);
+        owner.Policy = policy;
+        owner.GroupAuthority = roster->Authority;
+        std::vector<std::uint64_t> guids;
+        std::vector<PveClaimedControl> controls;
+        for (std::size_t index = 0; index < _supportPlayers.size(); ++index)
+        {
+            auto* member = _supportPlayers[index];
+            auto* memberAi = sPlayerbotsMgr.GetLifecycleAI(member);
+            ASSERT_TRUE(memberAi);
+            SupportExecutionPolicy::Refresh(*memberAi);
+            auto actor = CapturePveActor(member, memberAi);
+            auto& state = memberAi->GetSupportState();
+            owner.Members.push_back({actor,
+                                     index == 1   ? Role::Tank
+                                     : index == 2 ? Role::Healer
+                                                  : Role::Damage,
+                                     state.ControlEpoch(), state.CaptureControlAuthority()});
+            guids.push_back(actor.Guid);
+            controls.push_back(
+                {actor.Guid, actor.SessionEpoch, actor.AiEpoch, state.ControlEpoch(), state.CaptureControlAuthority()});
+        }
+        ASSERT_TRUE(SharedPveActorClaims()->Acquire(control, guids, controls));
+        struct CleanupDefense
+        {
+            PveControlFence Owner;
+            ~CleanupDefense()
+            {
+                PveRunOwnershipStore::Instance().Remove(Owner);
+                SharedPveActorClaims()->Release(Owner);
+            }
+        } cleanup{control};
+        owner.PublishedAt = MonotonicNow();
+        ASSERT_TRUE(PveRunOwnershipStore::Instance().Publish(owner, owner.PublishedAt));
+        ASSERT_TRUE(IsPveRunWaiting(*ai));
+        MeleeAction melee(ai);
+        EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, melee));  // An unengaged source cannot be pulled.
+        enemy->EngageWithTarget(tank);  // Explicit native party engagement input, not autonomous pull success.
+        responder->CombatStop();        // Actual own threat-loss/noncombat state while the party remains attacked.
+        ASSERT_TRUE(tank->IsInCombat());
+        ASSERT_TRUE(enemy->IsEngagedBy(tank));
+        ASSERT_FALSE(enemy->IsEngagedBy(responder));
+        ASSERT_FALSE(responder->IsInCombat());
+        ASSERT_EQ(ai->GetAiObjectContext()->GetValue<Unit*>("current target")->Get(), enemy);
+        EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*ai, melee));
+        ASSERT_TRUE(sSpellMgr->GetSpellInfo(5143));
+        ASSERT_TRUE(sSpellMgr->GetSpellInfo(2812));
+        EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*ai, 5143, enemy));
+        EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*ai, 2812, enemy));  // Area damage gains no opening grant.
+        tank->SetPhaseMask(2, false);
+        EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, melee));
+        tank->SetPhaseMask(1, false);
+        EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*ai, melee));
+        ASSERT_EQ(ai->GetCurrentEngine()->ExecuteAction("melee"), ACTION_RESULT_OK);
+        EXPECT_EQ(responder->GetVictim(), enemy);
+        EXPECT_TRUE(responder->HasUnitState(UNIT_STATE_MELEE_ATTACKING));
+        responder->CombatStop();
+        ASSERT_FALSE(responder->IsInCombat());
+        policy->store(false, std::memory_order_release);
+        EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, melee));
+        EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*ai, 5143, enemy));
+        RecordProperty("native_owned_defensive_party_engagement", 1);
+        RecordProperty("native_owned_defensive_observer_started_in_combat", 0);
+        RecordProperty("native_owned_defensive_supplied_observer_attacks", 0);
+        RecordProperty("native_owned_defensive_supplied_damage", 0);
     }
 
     void CheckNativeOwnedCorpseRelease(Player* fallen, Creature* enemy, Creature* boss, PlayerbotAI* ai)
@@ -2725,7 +2817,8 @@ protected:
             ObjectAccessor::AddObject<Player>(prisoner);
             _supportPlayers.push_back(prisoner);
         }
-        if (recovery == PartyRecoveryProbe::OwnedGhostGround || recovery == PartyRecoveryProbe::OwnedRelease)
+        if (recovery == PartyRecoveryProbe::OwnedGhostGround || recovery == PartyRecoveryProbe::OwnedRelease ||
+            recovery == PartyRecoveryProbe::OwnedDefense)
         {
             ASSERT_TRUE(prisoner);
             prisoner->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
@@ -2754,7 +2847,8 @@ protected:
         _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
         for (auto* player : _supportPlayers)
             player->SetGroup(_supportGroup.get(), 0);
-        if (recovery == PartyRecoveryProbe::OwnedGhostGround || recovery == PartyRecoveryProbe::OwnedRelease)
+        if (recovery == PartyRecoveryProbe::OwnedGhostGround || recovery == PartyRecoveryProbe::OwnedRelease ||
+            recovery == PartyRecoveryProbe::OwnedDefense)
             for (auto* member : _supportPlayers)
                 if (member != _player)
                 {
@@ -2772,6 +2866,11 @@ protected:
         auto* current = ai->GetAiObjectContext()->GetValue<Unit*>("current target");
         ASSERT_TRUE(current);
         current->Set(ingvar);
+        if (recovery == PartyRecoveryProbe::OwnedDefense)
+        {
+            ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedPartyDefense(_player, prisoner, ingvar, ai));
+            return;
+        }
         if (recovery == PartyRecoveryProbe::OwnedRelease)
         {
             // Isolate release policy before the tomb-rescue scenario's intentional combat/evade transitions.
@@ -5885,4 +5984,14 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkForgeWrongOrderAndEvadeCann
 TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkForgeWrongOrderAndEvadeCannotAdvanceTheRoute)
 {
     CheckUkOrderedForges(1, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalOwnedBotDefendsItsActuallyEngagedPartyWithoutPullingAQuietBoss)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(0, 0, true, PartyRecoveryProbe::OwnedDefense));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicOwnedBotDefendsItsActuallyEngagedPartyWithoutPullingAQuietBoss)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(1, 0, true, PartyRecoveryProbe::OwnedDefense));
 }
