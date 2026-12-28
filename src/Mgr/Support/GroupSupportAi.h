@@ -61,6 +61,8 @@ public:
         creators["pve route approach"] = &Approach;
         creators["pve prepare water"] = &Water;
         creators["pve supply water"] = &SupplyWater;
+        creators["pve prepare food"] = &Food;
+        creators["pve supply food"] = &SupplyFood;
     }
 
 private:
@@ -70,6 +72,8 @@ private:
     static Action* Approach(PlayerbotAI* ai) { return new PveRouteApproachAction(ai); }
     static Action* Water(PlayerbotAI* ai) { return new PveWaterPreparationAction(ai); }
     static Action* SupplyWater(PlayerbotAI* ai) { return new PveWaterTradeAction(ai); }
+    static Action* Food(PlayerbotAI* ai) { return new PveFoodPreparationAction(ai); }
+    static Action* SupplyFood(PlayerbotAI* ai) { return new PveFoodTradeAction(ai); }
 };
 
 class GroupSupportTriggerContext : public NamedObjectContext<Trigger>
@@ -82,6 +86,8 @@ public:
         creators["pve route approach"] = &Approach;
         creators["pve prepare water"] = &Water;
         creators["pve supply water"] = &SupplyWater;
+        creators["pve prepare food"] = &Food;
+        creators["pve supply food"] = &SupplyFood;
     }
 
 private:
@@ -90,6 +96,8 @@ private:
     static Trigger* Approach(PlayerbotAI* ai) { return new PveRouteApproachTrigger(ai); }
     static Trigger* Water(PlayerbotAI* ai) { return new PveWaterPreparationTrigger(ai); }
     static Trigger* SupplyWater(PlayerbotAI* ai) { return new PveWaterTradeTrigger(ai); }
+    static Trigger* Food(PlayerbotAI* ai) { return new PveFoodPreparationTrigger(ai); }
+    static Trigger* SupplyFood(PlayerbotAI* ai) { return new PveFoodTradeTrigger(ai); }
 };
 
 class GroupSupportStrategyContext : public NamedObjectContext<Strategy>

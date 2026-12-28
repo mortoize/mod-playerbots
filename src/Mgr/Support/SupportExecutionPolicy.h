@@ -15,6 +15,7 @@
 class Action;
 class Event;
 class Player;
+class Item;
 class PlayerbotAI;
 class Unit;
 
@@ -43,7 +44,7 @@ public:
     static SharedExecutionIntent QueuedEmergency(PlayerbotAI& ai, Action& action, SharedExecutionIntent const& source);
     static bool CanPreemptChannel(PlayerbotAI& ai, std::uint32_t spell, Unit* target);
     static bool AllowAction(PlayerbotAI& ai, Action& action);
-    static bool AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target);
+    static bool AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target, Item const* castItem = nullptr);
     static bool AllowLocationSpell(PlayerbotAI& ai, std::uint32_t spell);
 
 private:

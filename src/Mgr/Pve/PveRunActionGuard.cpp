@@ -118,7 +118,7 @@ bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
     if (!player->IsAlive() || !info || !info->IsPositive() || !target || target->GetMap() != player->GetMap() ||
         !player->InSamePhase(target) || !player->IsFriendlyTo(target))
         return false;
-    if (IsPveWaterPreparationSpellAllowed(ai, spell, target))
+    if (IsPveWaterPreparationSpellAllowed(ai, spell, target) || IsPveFoodPreparationSpellAllowed(ai, spell, target))
         return true;
     auto resource = SupportResourceForSpell(spell);
     bool supportTotem =
@@ -152,6 +152,10 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
     }
     if (dynamic_cast<PveEntranceMusterAction*>(&action))
         return HasPveEntranceMusterTask(ai);
+    if (dynamic_cast<PveFoodTradeAction*>(&action))
+        return HasPveFoodTradeDemand(ai);
+    if (dynamic_cast<PveFoodPreparationAction*>(&action))
+        return FindPveFoodPreparationSpell(ai) != 0;
     if (dynamic_cast<PveWaterTradeAction*>(&action))
         return HasPveWaterTradeDemand(ai);
     if (dynamic_cast<PveWaterPreparationAction*>(&action))

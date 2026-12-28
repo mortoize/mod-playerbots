@@ -21,6 +21,7 @@
 #include "PlayerbotSecurity.h"
 #include "PveReadinessStore.h"
 #include "PveRunActionGuard.h"
+#include "PveWaterPreparation.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "SupportCapability.h"
@@ -457,9 +458,9 @@ bool SupportExecutionPolicy::AllowResources(PlayerbotAI& ai, std::uint32_t spell
     return !budget->ExclusivePet || check(ResourceKind::Pet, 1, 1);
 }
 
-bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
+bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target, Item const* castItem)
 {
-    if (!AllowPveRunWaitingSpell(ai, spell, target))
+    if (!AllowPveRunWaitingSpell(ai, spell, target) && !IsPveRecoveryItemUseAllowed(ai, spell, target, castItem))
         return false;
     if (!ai.GetSupportState().Intent() && !ai.GetSupportState().HasReservations())
         return true;

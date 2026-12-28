@@ -3,6 +3,103 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native food and combined refreshment recovery
+
+Owned quiet native five-member runs now prepare and distribute actual conjured food as well
+as water. The original587/5504 rank chains and42955 refreshment chain are scanned with16ranks
+per root; actual current-spec native knowledge, item usability, required-level quality, spell
+level and rank select the output. Numeric spell-ID ordering and localized names are not used.
+Fresh source-checked owned health/mana recovery26.1/26.2 precedes provisioning and movement.
+The original general nonowned recovery priorities stay unchanged.
+An80mage can retain Strudel while preparing usable Glacier Water/Croissant for its68recipient.
+The two-item own stock floor is separate from encounter capacity. Recipient-compatible stock
+is counted using that recipient's native usability; trading disabled skips recipient preparation.
+
+The positive caster-only sitting recovery graph follows at most8native spell nodes. Original
+Mana Pie61828 and Strudel58648 trigger separate native health/mana auras; unknown, cyclic,
+oversized, nonself, nonpositive or unsupported/charm/vehicle graphs do not qualify. This is native
+spell/item observation, not an inserted aura or resource. Typed food preparation23.5 and
+food delivery23 follow water25/24 and precede the verified quiet route22.
+
+The existing world operation retains exact source, owner, lease, item GUID/count and supply-kind
+witnesses, rechecks original native trade handlers/offer versions and uses original SplitItem.
+A combined item requires another usable reserve for both pools; otherwise one real native
+combined unit is retained. All current human/master/admin/trading/source/native inventory
+guards remain. No direct inventory transfer/count reset, cast shortcut or pull grant is added.
+
+Owned automatic quiet Eat/Drink select an actual carried usable matching recovery item by
+native required-level quality and combined-effect mask, then use the original item pipeline.
+The native Spell callbacks pass the actual cast item to SupportExecutionPolicy. Only the exact
+currently owned carried on-use item/root can qualify for the narrow recovery gate; the existing
+scope, reservation, resource and emergency checks still follow. A raw compound root without
+that item, another owner, another target or another item spell remains denied.
+
+The original80-only movement/aggro regression scene is preserved. An independent native owned
+80/68utility scene uses explicit native knowledge/inventory and controlled70%HP/mana
+inputs. It proves actual Strudel2->1 plus original45548/57073 auras through typed DrinkAction,
+and native selection/negative permission/reserve cases. Those supplied items and resource
+inputs are not evidence of autonomous creation or calibrated class capacity.
+The retained utility run000200653629 preserved another expected native fence: learning new
+spells revoked the earlier PveAuthority. The independent scene now explicitly proves old-source
+denial and obtains a fresh native Request/Begin/Capture/Publish observation and frame before
+continuing. The native item/root/source guard remains unchanged.
+The retained utility run000844236410 passed actual compound-item consumption and both native
+auras, but its sparse fixture's native bot trading flag was0, correctly denying recipient
+preparation. The scene now explicitly proves flag0 denial and flag1 usable lower-rank demand,
+while preserving the original flag value on cleanup.
+The retained first native utility run235331504411 failed the original entry aggro assertion
+after a68actor was introduced into its previously80-only scene; isolation preserves both checks.
+The retained first food world235317897874 completed creation/delivery and all5movement, but the
+post-damage priest's rest was starved by priority22movement/buff cycles at the old4.2rest priority.
+The exact30-second assertion is retained; only the already source-checked owned recovery priority
+changes to26.2.
+The retained world000830237634 handled8single-tank controlled damage episodes while maintaining
+the priest at4104/5031mana (81.6%): proactive recovery prevented the old below65%test prerequisite.
+The stronger recovery scene now damages all4nonhealers nonlethally by70%native maximum health
+per wave. It still requires all patients restored within45seconds, observed actual priest mana below65%,
+and a new priest rest completion within30seconds of that first observed deficit. The8wave/60-second movement bounds and native
+AI healing/item decisions are unchanged. No heal, mana change, spell or delay reset is supplied.
+The separate full native68RDF world observes all3mage water and food creations, original created
+GUID delivery through native completion to1water/2food recipients, all5movement within the
+unchanged60seconds, and post-controlled-damage priest rest completion within30seconds.
+No fixture food/water/preparation cast/handshake/transfer/heal/mana change is supplied there.
+Composition/content decisions, level68/59talents/starter inventory and four-patient environmental damage
+remain explicit controlled inputs. Pure food/water run automatically in that world; level80
+combined refreshment selection/use is covered by the separate native controlled scene.
+
+The retained world004945691158 healed all patients over8waves but tested mana only after each
+wave's patients had finished: the priest had already recovered to4101/5031mana. The observer
+now samples actual native mana throughout healing and bookmarks the first below65%deficit.
+It accepts only a later native rest completion within30seconds of that observed deficit,
+while retaining the45-second all-patient bound and8-wave input cap. No fixture mana, healing,
+cast, wait or native timing is supplied. The receipt also records minimum observed mana and
+elapsed deficit-to-rest time. This removes a late sampling race without lowering the threshold
+or extending the recovery deadline.
+
+The retained42-unit address-sanitized world002232150394 exposed an incomplete started rest:
+two mages had no remaining native food aura and stopped eating above the general readiness
+minimum, leaving a few hundred health missing. The read-only saved-state diagnosis is
+native-food-recovery-endstate-diagnosis-20261228T003515106751/receipt.json. The45-second
+all-patient assertion remains. A bounded value-only observation now records the actual native
+food aura spell/item/apply-time and resource goals of an already started automatic owned rest.
+Only original AURA_REMOVE_BY_EXPIRE for that exact observed aura and current source can request
+another real item. The original45-second episode budget survives renewal; every attempt must
+observe its own native effects. A replacement AI wait, stale frame/control/session, removed
+rather than expired aura, or nonautomatic intent cannot inherit this renewal. No native aura
+lifetime/resource or independent scheduling delay is changed in production.
+The controlled compound-item scene shortens the two actual native aura lifetimes to1ms and
+runs the original2ms aura update. It verifies both renewals, then replaces the AI wait and
+proves the old rest cannot clear or inherit it. That explicit lifetime input is confined to
+the test and is not evidence of full-world autonomous timing.
+
+Foundation591, native30, selected18-unit ASan/UBSan40, full-world1 and selected42-unit world
+ASan/LSan3 pass against one complete1812-file CPP/header/SQL checkpoint. Original core archives
+are uninstrumented; private services are stopped. Native provisioning/consumption is proved;
+complete routes, combat capacity, durable restart delivery, mixed groups,10/25utility frames,
+vendor/reagent/repair acquisition and complete dungeon/raid mechanics remain unfinished.
+All25 profiles Declared, default autonomy off. No new module/addon dependency, PR/base merge/
+release/liveSQL/deployment.
+
 ## Native water stock and replenishment
 
 The owned native mage water action now measures the actual usable carried stock and replenishes

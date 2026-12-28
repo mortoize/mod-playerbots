@@ -1257,7 +1257,7 @@ protected:
         using namespace PlayerbotPve;
         ASSERT_TRUE(_waterCreations);
         std::set<std::uint64_t> supplied;
-        std::set<std::uint64_t> nativeReceivers;
+        std::set<std::uint64_t> nativeReceivers, suppliedFood, nativeFoodReceivers;
         auto complete = WaitUntil(
             [&]
             {
@@ -1279,7 +1279,7 @@ protected:
                         !player->GetGroup() || player->GetGroup()->GetGUID() != _group ||
                         !IsPveActorClaimed(guid.GetRawValue()))
                         return false;
-                    if (player->getClass() == CLASS_PRIEST)
+                    if (player->getClass() != CLASS_MAGE)
                         for (auto const& created : observed)
                             if (created.Map == 574 && created.Instance == player->GetInstanceId() &&
                                 nativeCompletions.contains({created.Actor, created.SessionEpoch}) &&
@@ -1287,8 +1287,14 @@ protected:
                                     {guid.GetRawValue(), player->GetSession()->GetSessionEpoch()}))
                                 if (auto* item = player->GetItemByGuid(ObjectGuid(created.ItemGuid));
                                     item && item->GetEntry() == created.Item && item->GetCount() &&
-                                    item->GetOwnerGUID() == player->GetGUID() && HasPveUsableDrink(*player))
-                                    nativeReceivers.insert(guid.GetRawValue());
+                                    item->GetOwnerGUID() == player->GetGUID())
+                                {
+                                    auto mask = GetPveRecoveryItemMask(*player, item->GetTemplate());
+                                    if (player->getClass() == CLASS_PRIEST && (mask & 2))
+                                        nativeReceivers.insert(guid.GetRawValue());
+                                    if (mask & 1)
+                                        nativeFoodReceivers.insert(guid.GetRawValue());
+                                }
                     if (player->getClass() != CLASS_MAGE)
                         continue;
                     auto const* first = sSpellMgr->GetSpellInfo(5504);
@@ -1304,6 +1310,30 @@ protected:
                                 if (effect.Effect == SPELL_EFFECT_CREATE_ITEM && effect.ItemType)
                                     nativeWaterItems.insert(effect.ItemType);
                     }
+                    std::set<std::uint32_t> nativeFoodItems;
+                    auto const* foodFirst = sSpellMgr->GetSpellInfo(587);
+                    visited = 0;
+                    for (auto const* spell = foodFirst ? foodFirst->GetFirstRankSpell() : nullptr; spell;
+                         spell = spell->GetNextRankSpell())
+                    {
+                        if (++visited > 16)
+                            return false;
+                        if (player->HasSpell(spell->Id))
+                            for (auto const& effect : spell->Effects)
+                                if (effect.Effect == SPELL_EFFECT_CREATE_ITEM && effect.ItemType)
+                                    nativeFoodItems.insert(effect.ItemType);
+                    }
+                    if (HasPveUsableSupply(*player, PveRecoverySupplyKind::Food) &&
+                        std::any_of(observed.begin(), observed.end(),
+                                    [&](auto const& item)
+                                    {
+                                        return item.Actor == guid.GetRawValue() &&
+                                               item.SessionEpoch == player->GetSession()->GetSessionEpoch() &&
+                                               item.Map == 574 && item.Instance == player->GetInstanceId() &&
+                                               item.Count > 0 && nativeFoodItems.contains(item.Item) &&
+                                               player->GetItemCount(item.Item, false) > 0;
+                                    }))
+                        suppliedFood.insert(guid.GetRawValue());
                     if (HasPveUsableDrink(*player) &&
                         std::any_of(observed.begin(), observed.end(),
                                     [&](auto const& item)
@@ -1316,11 +1346,18 @@ protected:
                                     }))
                         supplied.insert(guid.GetRawValue());
                 }
-                return supplied.size() == 3 && nativeReceivers.size() == 1;
+                return supplied.size() == 3 && nativeReceivers.size() == 1 && suppliedFood.size() == 3 &&
+                       nativeFoodReceivers.size() == 2;
             },
             std::chrono::seconds(30));
         RecordProperty("native_automatic_water_created_mages", static_cast<int>(supplied.size()));
         RecordProperty("native_automatic_water_trade_receivers", static_cast<int>(nativeReceivers.size()));
+        RecordProperty("native_automatic_food_created_mages", static_cast<int>(suppliedFood.size()));
+        RecordProperty("native_automatic_food_trade_receivers", static_cast<int>(nativeFoodReceivers.size()));
+        RecordProperty("native_food_preparation_supplied_items", 0);
+        RecordProperty("native_food_preparation_supplied_casts", 0);
+        RecordProperty("native_food_trade_supplied_handshake", 0);
+        RecordProperty("native_food_trade_supplied_inventory_transfer", 0);
         RecordProperty("native_water_trade_supplied_handshake", 0);
         RecordProperty("native_water_trade_supplied_inventory_transfer", 0);
         RecordProperty("native_water_preparation_supplied_items", 0);
@@ -1329,41 +1366,86 @@ protected:
         ASSERT_TRUE(complete) << DescribeNativeParty();
         ASSERT_EQ(supplied.size(), 3u);
         ASSERT_EQ(nativeReceivers.size(), 1u);
+        ASSERT_EQ(suppliedFood.size(), 3u);
+        ASSERT_EQ(nativeFoodReceivers.size(), 2u);
         auto nativeTrace = []()
         {
             std::ifstream log("/pve-runtime/logs/Playerbots.log");
             return std::string((std::istreambuf_iterator<char>(log)), std::istreambuf_iterator<char>());
         };
-        auto beforeRest = nativeTrace().size();
         auto restReceipt = "PvE owned rest completed actor=" + std::to_string(*nativeReceivers.begin()) + " resources=";
+        std::optional<std::chrono::steady_clock::time_point> nativeDeficitAt, nativeRestCompletedAt;
+        std::size_t beforeRest = 0;
+        std::uint32_t minimumNativeManaPercent = 100;
+        auto observeNativeRecovery = [&]
+        {
+            auto* current = ObjectAccessor::FindConnectedPlayer(ObjectGuid(*nativeReceivers.begin()));
+            if (!current || !current->IsAlive() || current->IsInCombat() || !current->GetMaxPower(POWER_MANA))
+                return false;
+            auto mana = std::uint64_t(current->GetPower(POWER_MANA)) * 100;
+            auto maximum = std::uint64_t(current->GetMaxPower(POWER_MANA));
+            minimumNativeManaPercent = std::min(minimumNativeManaPercent, static_cast<std::uint32_t>(mana / maximum));
+            if (!nativeDeficitAt && mana < maximum * 65)
+            {
+                nativeDeficitAt = std::chrono::steady_clock::now();
+                beforeRest = nativeTrace().size();  // A prior completed rest cannot satisfy this new deficit.
+            }
+            if (nativeDeficitAt && !nativeRestCompletedAt)
+            {
+                auto trace = nativeTrace();
+                if (trace.size() >= beforeRest && trace.find(restReceipt, beforeRest) != std::string::npos)
+                    nativeRestCompletedAt = std::chrono::steady_clock::now();
+            }
+            return true;
+        };
         auto* healer = ObjectAccessor::FindConnectedPlayer(ObjectGuid(*nativeReceivers.begin()));
         auto* tank = ObjectAccessor::FindConnectedPlayer(_characters.front());
         ASSERT_TRUE(healer && tank && healer->GetMaxPower(POWER_MANA) && tank->GetMaxHealth() > 2);
         unsigned damageEpisodes = 0;
-        // Controlled environment input only. Healing, mana expenditure and item use remain native AI decisions.
+        std::vector<ObjectGuid> patients;
+        for (auto guid : _characters)
+            if (guid.GetRawValue() != *nativeReceivers.begin())
+                patients.push_back(guid);
+        ASSERT_EQ(patients.size(), 4u);
+        // Controlled nonlethal party-wide environment input only. Healing, mana expenditure
+        // and item use remain native AI decisions; no spell or resource change is supplied.
         while (damageEpisodes < 8)
         {
             healer = ObjectAccessor::FindConnectedPlayer(ObjectGuid(*nativeReceivers.begin()));
             tank = ObjectAccessor::FindConnectedPlayer(_characters.front());
             ASSERT_TRUE(healer && tank && healer->GetMaxPower(POWER_MANA));
-            if (damageEpisodes &&
-                std::uint64_t(healer->GetPower(POWER_MANA)) * 100 < std::uint64_t(healer->GetMaxPower(POWER_MANA)) * 65)
+            ASSERT_TRUE(observeNativeRecovery());
+            if (damageEpisodes && nativeDeficitAt)
                 break;
             ASSERT_TRUE(updateOwner());
             ASSERT_TRUE(tank->IsAlive() && healer->IsAlive() && !tank->IsInCombat() && !healer->IsInCombat());
-            auto damage = std::min(tank->GetHealth() - 1, tank->GetMaxHealth() / 2);
-            ASSERT_GT(damage, 0u);
-            tank->EnvironmentalDamage(DAMAGE_FALL, damage);
+            for (auto patientGuid : patients)
+            {
+                auto* patient = ObjectAccessor::FindConnectedPlayer(patientGuid);
+                ASSERT_TRUE(patient && patient->IsAlive() && !patient->IsInCombat() && patient->GetHealth() > 1);
+                auto damage = std::min(patient->GetHealth() - 1,
+                                       static_cast<std::uint32_t>(std::uint64_t(patient->GetMaxHealth()) * 7 / 10));
+                ASSERT_GT(damage, 0u);
+                patient->EnvironmentalDamage(DAMAGE_FALL, damage);
+            }
             ++damageEpisodes;
             ASSERT_TRUE(WaitUntil(
                 [&]
                 {
                     if (!updateOwner())
                         return false;
+                    if (!observeNativeRecovery())
+                        return false;
                     auto* currentTank = ObjectAccessor::FindConnectedPlayer(_characters.front());
                     auto* currentHealer = ObjectAccessor::FindConnectedPlayer(ObjectGuid(*nativeReceivers.begin()));
                     return currentTank && currentHealer && currentTank->IsAlive() && currentHealer->IsAlive() &&
-                           currentTank->GetHealth() == currentTank->GetMaxHealth();
+                           std::all_of(patients.begin(), patients.end(),
+                                       [&](auto patientGuid)
+                                       {
+                                           auto* patient = ObjectAccessor::FindConnectedPlayer(patientGuid);
+                                           return patient && patient->IsAlive() &&
+                                                  patient->GetHealth() == patient->GetMaxHealth();
+                                       });
                 },
                 std::chrono::seconds(45)))
                 << "The real healer AI must restore actual controlled party damage";
@@ -1371,26 +1453,27 @@ protected:
         healer = ObjectAccessor::FindConnectedPlayer(ObjectGuid(*nativeReceivers.begin()));
         ASSERT_TRUE(healer);
         RecordProperty("native_recovery_controlled_damage_episodes", damageEpisodes);
+        RecordProperty("native_recovery_controlled_damage_patients", static_cast<int>(patients.size()));
         RecordProperty("native_recovery_supplied_heals", 0);
         RecordProperty("native_recovery_supplied_mana_changes", 0);
         ASSERT_GT(damageEpisodes, 0u);
-        ASSERT_LT(std::uint64_t(healer->GetPower(POWER_MANA)) * 100,
-                  std::uint64_t(healer->GetMaxPower(POWER_MANA)) * 65);
-        // Only a completion AFTER this new real mana deficit satisfies this recovery episode.
-        beforeRest = nativeTrace().size();
-        ASSERT_TRUE(WaitUntil(
-            [&]
-            {
-                if (!updateOwner())
-                    return false;
-                auto* currentHealer = ObjectAccessor::FindConnectedPlayer(ObjectGuid(*nativeReceivers.begin()));
-                if (!currentHealer || !currentHealer->IsAlive() || currentHealer->IsInCombat())
-                    return false;
-                auto trace = nativeTrace();
-                return trace.size() >= beforeRest && trace.find(restReceipt, beforeRest) != std::string::npos;
-            },
-            std::chrono::seconds(30)))
-            << "The actual priest must finish its own native rest before continuing, without a supplied delay reset";
+        ASSERT_TRUE(nativeDeficitAt)
+            << "Native healing must actually spend mana below65%, even if it recovers before patients finish";
+        RecordProperty("native_recovery_minimum_observed_mana_percent", minimumNativeManaPercent);
+        auto recoveryDeadline = *nativeDeficitAt + std::chrono::seconds(30);
+        while (!nativeRestCompletedAt && std::chrono::steady_clock::now() < recoveryDeadline)
+        {
+            ASSERT_TRUE(updateOwner());
+            Tick();
+            ASSERT_TRUE(observeNativeRecovery());
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        ASSERT_TRUE(nativeRestCompletedAt) << "The actual priest must finish its own native rest after the observed "
+                                              "deficit, without a supplied delay reset";
+        ASSERT_LE(*nativeRestCompletedAt - *nativeDeficitAt, std::chrono::seconds(30));
+        RecordProperty(
+            "native_recovery_rest_milliseconds_after_deficit",
+            std::chrono::duration_cast<std::chrono::milliseconds>(*nativeRestCompletedAt - *nativeDeficitAt).count());
         RecordProperty("native_owned_rest_wake_observed", 1);
     }
 

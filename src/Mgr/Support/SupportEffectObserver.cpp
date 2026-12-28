@@ -678,7 +678,8 @@ bool SupportEffectObserver::CheckCast(Player* caster, Spell* spell, bool strict)
     if (!resource)
     {
         if (strict)
-            return SupportExecutionPolicy::AllowSpell(*ai, spell->GetSpellInfo()->Id, ExplicitTarget(*spell));
+            return SupportExecutionPolicy::AllowSpell(*ai, spell->GetSpellInfo()->Id, ExplicitTarget(*spell),
+                                                      spell->m_CastItem);
         auto found = _impl->Prepared.find({caster->GetGUID().GetRawValue(), spell->GetSpellInfo()->Id});
         if (found == _impl->Prepared.end())
             return true;
@@ -715,7 +716,8 @@ bool SupportEffectObserver::CheckCast(Player* caster, Spell* spell, bool strict)
                                                           spell->GetSpellInfo()->Id, ExplicitTarget(*spell));
     }
     SupportExecutionScope scope(ai->GetSupportState(), std::move(captured));
-    return SupportExecutionPolicy::AllowSpell(*ai, spell->GetSpellInfo()->Id, ExplicitTarget(*spell));
+    return SupportExecutionPolicy::AllowSpell(*ai, spell->GetSpellInfo()->Id, ExplicitTarget(*spell),
+                                              spell->m_CastItem);
 }
 
 void SupportEffectObserver::PulsePreparing(Unit* caster, Spell* spell, AuraEffect const* source)

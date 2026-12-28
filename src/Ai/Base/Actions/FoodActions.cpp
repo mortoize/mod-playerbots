@@ -11,6 +11,7 @@
 #include "Event.h"
 #include "Playerbots.h"
 #include "PveRunActionGuard.h"
+#include "PveWaterPreparation.h"
 #include "SupportExecutionPolicy.h"
 
 namespace
@@ -34,6 +35,13 @@ bool FoodCheatAllowed(PlayerbotAI& ai)
     auto const& intent = ai.GetSupportState().Intent();
     return intent && intent->Origin == PlayerbotPve::ExecutionOrigin::AuthorizedManual &&
            PlayerbotPve::SupportExecutionPolicy::CheckScope(ai).Allowed;
+}
+
+bool OwnRecoverySelection(PlayerbotAI& ai)
+{
+    auto const& intent = ai.GetSupportState().Intent();
+    return (!intent || intent->Origin == PlayerbotPve::ExecutionOrigin::Automatic) &&
+           PlayerbotPve::IsPveQuietProvisioningCohort(ai);
 }
 
 bool IsFullMana(Player* bot)
@@ -107,6 +115,12 @@ bool DrinkAction::Execute(Event event)
         return true;
     }
 
+    if (OwnRecoverySelection(*botAI))
+    {
+        auto stock = PlayerbotPve::ObservePveRecoveryItem(*bot, PlayerbotPve::PveRecoverySupplyKind::Water);
+        auto* item = stock ? bot->GetItemByGuid(ObjectGuid(stock->Guid)) : nullptr;
+        return item && UseItemAuto(item);
+    }
     return UseItemAction::Execute(event);
 }
 
@@ -129,6 +143,8 @@ bool DrinkAction::isPossible()
         return false;
     }
 
+    if (OwnRecoverySelection(*botAI))
+        return PlayerbotPve::ObservePveRecoveryItem(*bot, PlayerbotPve::PveRecoverySupplyKind::Water).has_value();
     return FoodCheatAllowed(*botAI) || UseItemAction::isPossible();
 }
 
@@ -143,6 +159,12 @@ bool EatAction::Execute(Event event)
         return true;
     }
 
+    if (OwnRecoverySelection(*botAI))
+    {
+        auto stock = PlayerbotPve::ObservePveRecoveryItem(*bot, PlayerbotPve::PveRecoverySupplyKind::Food);
+        auto* item = stock ? bot->GetItemByGuid(ObjectGuid(stock->Guid)) : nullptr;
+        return item && UseItemAuto(item);
+    }
     return UseItemAction::Execute(event);
 }
 
@@ -159,5 +181,7 @@ bool EatAction::isPossible()
         return false;
     }
 
+    if (OwnRecoverySelection(*botAI))
+        return PlayerbotPve::ObservePveRecoveryItem(*bot, PlayerbotPve::PveRecoverySupplyKind::Food).has_value();
     return FoodCheatAllowed(*botAI) || UseItemAction::isPossible();
 }

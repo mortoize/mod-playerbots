@@ -505,8 +505,17 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            test.get('native_route_approach_pull_ready') == '0' and
                            test.get('native_automatic_water_created_mages') == '3' and
                            test.get('native_automatic_water_trade_receivers') == '1' and
+                   test.get('native_automatic_food_created_mages') == '3' and
+                   test.get('native_automatic_food_trade_receivers') == '2' and
+                   test.get('native_food_preparation_supplied_items') == '0' and
+                   test.get('native_food_preparation_supplied_casts') == '0' and
+                   test.get('native_food_trade_supplied_handshake') == '0' and
+                   test.get('native_food_trade_supplied_inventory_transfer') == '0' and
                            test.get('native_owned_rest_wake_observed') == '1' and
                            int(test.get('native_recovery_controlled_damage_episodes', '0')) > 0 and
+                   test.get('native_recovery_controlled_damage_patients') == '4' and
+                   int(test.get('native_recovery_minimum_observed_mana_percent', '100')) < 65 and
+                   0 <= int(test.get('native_recovery_rest_milliseconds_after_deficit', '-1')) <= 30000 and
                            test.get('native_recovery_supplied_heals') == '0' and
                            test.get('native_recovery_supplied_mana_changes') == '0' and
                            test.get('native_water_trade_supplied_handshake') == '0' and

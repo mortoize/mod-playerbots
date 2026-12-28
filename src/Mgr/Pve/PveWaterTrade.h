@@ -14,6 +14,8 @@ namespace PlayerbotPve
 {
 bool HasPveWaterTradeDemand(PlayerbotAI& ai);
 bool QueuePveWaterTrade(PlayerbotAI& ai);
+bool HasPveFoodTradeDemand(PlayerbotAI& ai);
+bool QueuePveFoodTrade(PlayerbotAI& ai);
 
 class PveWaterTradeAction final : public Action
 {
@@ -35,6 +37,26 @@ class PveWaterTradeTrigger final : public Trigger
 public:
     explicit PveWaterTradeTrigger(PlayerbotAI* ai) : Trigger(ai, "pve supply water", 1) {}
     bool IsActive() override { return HasPveWaterTradeDemand(*botAI); }
+};
+class PveFoodTradeAction final : public Action
+{
+public:
+    explicit PveFoodTradeAction(PlayerbotAI* ai) : Action(ai, "pve supply food") {}
+    bool isUseful() override { return HasPveFoodTradeDemand(*botAI); }
+    bool isPossible() override { return HasPveFoodTradeDemand(*botAI); }
+    bool Execute(Event) override
+    {
+        if (!QueuePveFoodTrade(*botAI))
+            return false;
+        SetDuration(1000);
+        return true;
+    }
+};
+class PveFoodTradeTrigger final : public Trigger
+{
+public:
+    explicit PveFoodTradeTrigger(PlayerbotAI* ai) : Trigger(ai, "pve supply food", 1) {}
+    bool IsActive() override { return HasPveFoodTradeDemand(*botAI); }
 };
 }  // namespace PlayerbotPve
 #endif

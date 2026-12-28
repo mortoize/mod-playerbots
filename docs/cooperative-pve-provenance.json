@@ -3514,6 +3514,37 @@
       "kind": "Original native carried inventory usability and quantity observations",
       "license": "GPL-2.0-or-later",
       "behavior": "Reuse native ownership, usability, item count, trade state and carried slot bounds. Extend the module own-water observer with an unknown-capable stock count and a two-item preparation floor. No donor code, new module or native inventory/resource write."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Entities/Player/PlayerStorage.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Spells/Auras/SpellAuras.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp",
+        "src/server/game/Handlers/SpellHandler.cpp",
+        "src/server/shared/DataStores/DBCStructure.h",
+        "data/sql/base/db_world/item_template.sql",
+        "data/sql/base/db_world/spell_ranks.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRestDelay.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveWaterPreparation.cpp",
+        "src/Mgr/Pve/PveWaterTrade.cpp",
+        "src/Ai/Base/Actions/FoodActions.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Mgr/Support/SupportEffectObserver.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "kind": "Original native food/water/refreshment rank, trigger, item-use, usability and trade semantics",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Use current-spec HasSpell knowledge and native item usability; bound original caster-only sitting recovery trigger graphs. Pass actual Spell.m_CastItem through existing support policy and retain scope/resource reservations. Reuse original native item use and world-thread trade/split, retaining both pools for combined supplies. Original DBC/SQL reconnaissance is evidence/native-consumable-inputs-20261227T233600/receipt.json. Observe exact native aura expiry to renew a started rest using another actual item within the original episode budget; preserve replacement waits. No donor code, new module, aura/resource grant or direct inventory transfer."
     }
   ],
   "external_modules_added": [],

@@ -16,6 +16,7 @@
 #include "PveDeathOrigin.h"
 #include "PveGroundMovement.h"
 #include "PveReadinessRuntime.h"
+#include "PveRestDelay.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
@@ -336,7 +337,8 @@ public:
         }
         else if (strict)
             if (auto* ai = sPlayerbotsMgr.GetLifecycleAI(caster))
-                if (!SupportExecutionPolicy::AllowSpell(*ai, info->Id, spell->m_targets.GetUnitTarget()))
+                if (!SupportExecutionPolicy::AllowSpell(*ai, info->Id, spell->m_targets.GetUnitTarget(),
+                                                        spell->m_CastItem))
                     result = SPELL_FAILED_NOT_READY;
     }
 
@@ -495,8 +497,13 @@ public:
                 observer->AuraApplied(recipient, aura);
     }
 
-    void OnAuraRemove(Unit* recipient, AuraApplication* application, AuraRemoveMode) override
+    void OnAuraRemove(Unit* recipient, AuraApplication* application, AuraRemoveMode mode) override
     {
+        if (mode == AURA_REMOVE_BY_EXPIRE)
+            if (auto* player = recipient ? recipient->ToPlayer() : nullptr)
+                if (auto* ai = sPlayerbotsMgr.GetLifecycleAI(player))
+                    if (auto const* aura = application ? application->GetBase() : nullptr)
+                        ObservePveRestAuraExpiry(*ai, *aura);
         Aura* aura = application ? application->GetBase() : nullptr;
         if (recipient && recipient->IsInWorld() && aura &&
             (SupportResourceForAura(aura->GetId()) || aura->GetId() == 16191))

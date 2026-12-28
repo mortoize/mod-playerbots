@@ -19,6 +19,7 @@
 #include "PveActorClaims.h"
 #include "PveOrderedPackGoals.h"
 #include "PveReadinessRuntime.h"
+#include "PveRestDelay.h"
 #include "Strategy.h"
 #include "SupportExecutionPolicy.h"
 #include "WorldSession.h"
@@ -173,6 +174,8 @@ bool NeedsPveRunRest(PlayerbotAI& ai, PveRestResource resource)
                                [&](auto const& value) { return value.Actor == actor; });
     if (member == report->Members.end())
         return false;
+    if (NeedsPveOwnedRestRenewal(ai, resource == PveRestResource::Health ? 1 : 2))
+        return true;
     auto reason = resource == PveRestResource::Health ? PveReadinessReason::LowHealth : PveReadinessReason::LowMana;
     for (auto const& issue : member->Report.Issues)
         if (issue.Reason == reason && issue.State == Readiness::NotReady && issue.Detail && issue.Detail <= 100)

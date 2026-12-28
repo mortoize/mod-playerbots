@@ -34,10 +34,11 @@ void UseFoodStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         _pveFood = std::make_unique<PveRunRestTrigger>(botAI, PlayerbotPve::PveRestResource::Health);
     if (!_pveDrink)
         _pveDrink = std::make_unique<PveRunRestTrigger>(botAI, PlayerbotPve::PveRestResource::Mana);
-    auto* food = new TriggerNode("pve run food", {NextAction("eat", 4.1f)});
+    // Fresh owned-run recovery precedes provisioning, quiet movement and optional buffs.
+    auto* food = new TriggerNode("pve run food", {NextAction("eat", 26.1f)});
     food->setTrigger(_pveFood.get());
     triggers.push_back(food);
-    auto* drink = new TriggerNode("pve run drink", {NextAction("drink", 4.2f)});
+    auto* drink = new TriggerNode("pve run drink", {NextAction("drink", 26.2f)});
     drink->setTrigger(_pveDrink.get());
     triggers.push_back(drink);
     if (botAI->HasCheat(BotCheatMask::food))

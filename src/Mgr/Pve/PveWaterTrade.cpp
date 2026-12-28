@@ -62,6 +62,7 @@ struct WaterRequest
     PveActorIdentity Receiver;
     PveConjuredWaterStack Item;
     Milliseconds Deadline = 0;
+    PveRecoverySupplyKind Kind = PveRecoverySupplyKind::Water;
 };
 
 Player* Resolve(PveActorIdentity const& identity)
@@ -87,16 +88,20 @@ bool SameOwner(WaterRequest const& request)
     auto* receiver = Resolve(request.Receiver);
     auto* ai = giver ? sPlayerbotsMgr.GetLifecycleAI(giver) : nullptr;
     return current && HasSamePveStagedRunSource(request.Source, *current) && giver && receiver && ai &&
+           giver->getClass() == CLASS_MAGE && receiver->getClass() != CLASS_MAGE &&
+           (request.Kind == PveRecoverySupplyKind::Food ||
+            (request.Kind == PveRecoverySupplyKind::Water && receiver->GetMaxPower(POWER_MANA))) &&
            giver->FindMap() == receiver->FindMap() && giver->InSamePhase(receiver) &&
            giver->IsWithinDistInMap(receiver, TRADE_DISTANCE, false) && IsPveQuietProvisioningCohort(*ai) &&
            request.Source.IsCurrent(MonotonicNow());
 }
 
-std::optional<WaterRequest> Demand(PlayerbotAI& ai)
+std::optional<WaterRequest> Demand(PlayerbotAI& ai, PveRecoverySupplyKind kind)
 {
     auto* player = ai.GetBot();
-    if (!player || player->getClass() != CLASS_MAGE || !player->GetGroup() ||
-        !sPlayerbotAIConfig.EnableRandomBotTrading || !IsPveQuietProvisioningCohort(ai) || player->GetTradeData())
+    if ((kind != PveRecoverySupplyKind::Food && kind != PveRecoverySupplyKind::Water) || !player ||
+        player->getClass() != CLASS_MAGE || !player->GetGroup() || !sPlayerbotAIConfig.EnableRandomBotTrading ||
+        !IsPveQuietProvisioningCohort(ai) || player->GetTradeData())
         return std::nullopt;
     auto frame = PveRunMapStore::Instance().Read(player->GetGroup()->GetGUID().GetRawValue(), player->GetMapId(),
                                                  player->GetInstanceId(), MonotonicNow());
@@ -112,14 +117,19 @@ std::optional<WaterRequest> Demand(PlayerbotAI& ai)
             if (member.Role != role || member.Actor.Ticket.Actor == giver->Actor.Ticket.Actor)
                 continue;
             auto* receiver = ObjectAccessor::GetPlayer(*player, ObjectGuid(member.Actor.Ticket.Actor.Guid));
-            if (!receiver || receiver->getClass() == CLASS_MAGE || !receiver->GetMaxPower(POWER_MANA) ||
+            if (!receiver || receiver->getClass() == CLASS_MAGE ||
+                (kind == PveRecoverySupplyKind::Water && !receiver->GetMaxPower(POWER_MANA)) ||
                 receiver->GetTradeData() || !player->IsWithinDistInMap(receiver, TRADE_DISTANCE, false))
                 continue;
-            auto item = ObservePveConjuredWaterStack(*player, *receiver);
+            auto item = ObservePveConjuredSupplyStack(*player, *receiver, kind);
             if (!item)
                 continue;
-            WaterRequest request{*frame, giver->Actor.Ticket.Actor, member.Actor.Ticket.Actor, *item,
-                                 std::min(frame->LeaseDeadline, MonotonicNow() + 1000)};
+            WaterRequest request{*frame,
+                                 giver->Actor.Ticket.Actor,
+                                 member.Actor.Ticket.Actor,
+                                 *item,
+                                 std::min(frame->LeaseDeadline, MonotonicNow() + 1000),
+                                 kind};
             if (SameOwner(request))
                 return request;
         }
@@ -134,7 +144,11 @@ public:
     explicit WaterTradeOperation(WaterRequest request) : _request(std::move(request)) {}
     bool HandlesOwnAccess() const override { return true; }
     ObjectGuid GetBotGuid() const override { return ObjectGuid(_request.Giver.Guid); }
-    std::string GetName() const override { return "Owned native water provision"; }
+    std::string GetName() const override
+    {
+        return _request.Kind == PveRecoverySupplyKind::Food ? "Owned native food provision"
+                                                            : "Owned native water provision";
+    }
     bool IsValid() const override { return SameOwner(_request); }
 
     bool Execute() override
@@ -145,13 +159,13 @@ public:
         auto* receiver = Resolve(_request.Receiver);
         if (!giver || !receiver || giver->GetTradeData() || receiver->GetTradeData())
             return false;
-        auto observed = ObservePveConjuredWaterStack(*giver, *receiver);
+        auto observed = ObservePveConjuredSupplyStack(*giver, *receiver, _request.Kind);
         auto* item = giver->GetItemByGuid(ObjectGuid(_request.Item.Guid));
         if (!observed || *observed != _request.Item || !item || item->GetEntry() != _request.Item.Entry ||
             item->GetCount() != _request.Item.Count || item->GetOwnerGUID() != giver->GetGUID())
             return false;
         auto gift = _request.Item;
-        if (!HasPveUsableDrink(*giver, gift.RequiredLevel, gift.Guid))
+        if (!HasPveRecoverySupplyReserve(*giver, gift))
         {
             auto slot = ReserveSlot(*giver, item);
             if (gift.Count <= 1 || !slot || !SameOwner(_request))
@@ -171,7 +185,7 @@ public:
                 reserve->GetGUID().GetRawValue() == gift.Guid || reserve->GetEntry() != gift.Entry ||
                 reserve->GetCount() != 1 || reserve->GetOwnerGUID() != giver->GetGUID() ||
                 item->GetEntry() != gift.Entry || item->GetCount() != gift.Count - 1 ||
-                !HasPveUsableDrink(*giver, gift.RequiredLevel, gift.Guid))
+                !HasPveRecoverySupplyReserve(*giver, gift))
                 return false;
             --gift.Count;  // Observe the exact original native stack split; never write a count here.
         }
@@ -247,8 +261,8 @@ public:
             giver->GetItemByGuid(ObjectGuid(gift.Guid)) ||
             receiver->GetItemCount(gift.Entry, false) < before + gift.Count)
             return cancelOwned();
-        LOG_DEBUG("playerbots", "PvE native water supplied actor={} recipient={} entry={} count={}",
-                  _request.Giver.Guid, _request.Receiver.Guid, gift.Entry, gift.Count);
+        LOG_DEBUG("playerbots", "PvE native recovery supply actor={} recipient={} entry={} count={} kind={}",
+                  _request.Giver.Guid, _request.Receiver.Guid, gift.Entry, gift.Count, unsigned(_request.Kind));
         return true;
     }
 
@@ -257,11 +271,18 @@ private:
 };
 }  // namespace
 
-bool HasPveWaterTradeDemand(PlayerbotAI& ai) { return Demand(ai).has_value(); }
+bool HasPveWaterTradeDemand(PlayerbotAI& ai) { return Demand(ai, PveRecoverySupplyKind::Water).has_value(); }
+bool HasPveFoodTradeDemand(PlayerbotAI& ai) { return Demand(ai, PveRecoverySupplyKind::Food).has_value(); }
 
 bool QueuePveWaterTrade(PlayerbotAI& ai)
 {
-    auto request = Demand(ai);
+    auto request = Demand(ai, PveRecoverySupplyKind::Water);
+    return request && PlayerbotWorldThreadProcessor::instance().QueueOperation(
+                          std::make_unique<WaterTradeOperation>(std::move(*request)));
+}
+bool QueuePveFoodTrade(PlayerbotAI& ai)
+{
+    auto request = Demand(ai, PveRecoverySupplyKind::Food);
     return request && PlayerbotWorldThreadProcessor::instance().QueueOperation(
                           std::make_unique<WaterTradeOperation>(std::move(*request)));
 }

@@ -64,6 +64,7 @@
 #include "PveOrderedPackGoals.h"
 #include "PvePartyPreservation.h"
 #include "PveReadinessRuntime.h"
+#include "PveRestDelay.h"
 #include "PveRunActionGuard.h"
 #include "PveRunMapRuntime.h"
 #include "PveRunMapStore.h"
@@ -488,6 +489,11 @@ public:
         ids.insert(ids.end(), {42672, 42714, 48400, 42669, 59706, 42723, 59709, 5143,  7268,  116,   11366, 42708,
                                59708, 42729, 59734, 5504,  430,   53527, 53530, 64205, 70940, 16190, 16191, 39610,
                                39609, 55441, 29166, 12975, 12976, 63058, 25771, 2006,  72351, 8326,  21169, 15007});
+        // Original provisioning rank chains and their actual on-use/triggered recovery spells.
+        ids.insert(ids.end(),
+                   {587,   597,   990,   6129,  10144, 10145, 28612, 33717, 5504,  5505,  5506,  6127,  10138, 10139,
+                    10140, 27090, 37420, 42955, 42956, 433,   434,   435,   1127,  1129,  1131,  29073, 33725, 431,
+                    432,   1133,  1135,  1137,  22734, 27089, 34291, 61828, 61829, 61830, 58648, 45548, 57073});
         std::set<std::uint32_t> catalogSpells(ids.begin(), ids.end());
         for (auto const& definition : SupportAbilityDefinitions)
         {
@@ -4417,6 +4423,277 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkGroundPathRequiresActualGeometryW
 TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedGroundMotionRequiresRealArrivalAndPreservesForeignCommands)
 {
     ASSERT_NO_FATAL_FAILURE(CheckUkNativeGroundGeometry(true));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedFoodRefreshmentUsesActualItemsAndYoungerRecipientUsability)
+{
+    EnableSupport();
+    _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
+    _map = std::make_unique<NativeSupportInstanceMap>(574, 960660, DUNGEON_DIFFICULTY_NORMAL, _base.get());
+    _map->CreateInstanceScript(false, {}, 0);
+    _instance = _map->GetInstanceScript();
+    ASSERT_TRUE(_instance);
+    std::uint32_t dungeon = 0;
+    for (auto const* row : sLFGDungeonStore)
+        if (auto const* native = sLFGMgr->GetLFGDungeon(row->ID))
+            if (native->map == 574 && native->difficulty == DUNGEON_DIFFICULTY_NORMAL &&
+                native->type == lfg::LFG_TYPE_DUNGEON)
+            {
+                ASSERT_EQ(dungeon, 0u);
+                dungeon = native->id;
+            }
+    ASSERT_NE(dungeon, 0u);
+    auto entrance = CapturePveNativeEntrance({dungeon, 574, DUNGEON_DIFFICULTY_NORMAL});
+    ASSERT_TRUE(entrance);
+    for (std::size_t index = 0; index < 5; ++index)
+    {
+        auto* player = CreateTestPlayer(960660 + index);
+        if (!index)
+            _player = player;
+        player->RemoveFromWorld();
+        player->ResetMap();
+        player->SetMap(_map.get());
+        player->SetRaceForTest(RACE_HUMAN);
+        player->SetByteValue(UNIT_FIELD_BYTES_0, 0, RACE_HUMAN);
+        player->SetFactionForRace(RACE_HUMAN);
+        player->SetByteValue(UNIT_FIELD_BYTES_0, 1,
+                             index == 0   ? CLASS_WARRIOR
+                             : index == 1 ? CLASS_PRIEST
+                                          : CLASS_MAGE);
+        player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        player->SetObjectScale(1.0f);
+        player->SetLevel(index == 1 ? 68 : 80);
+        player->GetReputationMgr().LoadFromDB({});
+        player->SetMaxHealth(100000);
+        player->SetHealth(100000);
+        player->setPowerType(index ? POWER_MANA : POWER_RAGE);
+        player->SetMaxPower(POWER_MANA, index ? 100000 : 0);
+        player->SetPower(POWER_MANA, index ? 100000 : 0);
+        player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        player->Relocate(entrance->Position[0], entrance->Position[1], entrance->Position[2], entrance->Position[3]);
+        player->AddToWorld();
+        player->GetMapRef().link(_map.get(), player);
+        ObjectAccessor::AddObject<Player>(player);
+        _map->InsertFixtureObject<Player>(*player);
+        player->GetMotionMaster()->Initialize();
+        _supportPlayers.push_back(player);
+        sPlayerbotsMgr.AddPlayerbotData(player, true);
+        _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(player));
+        auto* ai = _supportAis.back().get();
+        ASSERT_TRUE(ai);
+        ai->ClearStrategies(BOT_STATE_COMBAT);
+        ai->ChangeStrategy(index == 0 ? "+tank assist" : index == 1 ? "+heal" : "+frost", BOT_STATE_COMBAT);
+        ai->ClearStrategies(BOT_STATE_NON_COMBAT);
+        ai->ChangeStrategy("+group support", BOT_STATE_NON_COMBAT);
+        if (player->getClass() == CLASS_MAGE)
+            player->learnSpell(5504, false);
+    }
+    _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
+    _supportGroup->SetLfgRoles(_supportPlayers[1]->GetGUID(), lfg::PLAYER_ROLE_HEALER);
+    for (auto* player : _supportPlayers)
+        player->SetGroup(_supportGroup.get(), 0);
+    ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    PveControlFence owner;
+    owner.Realm = 42;
+    owner.Run.Bytes.back() = 74;
+    owner.Boot.Bytes.back() = 99;
+    owner.ParticipantRevision = owner.AuthorityEpoch = 1;
+    struct Release
+    {
+        PveControlFence Owner;
+        ~Release()
+        {
+            PveRunMapStore::Instance().Remove(Owner);
+            SharedPveActorClaims()->Release(Owner);
+        }
+    } release{owner};
+    PveStagedRunFrame frame;
+    frame.Control = owner;
+    frame.DatabaseRevision = 45;  // Explicit fixture boundary; no claim of an actual DB ownership transition here.
+    frame.Group = _supportGroup->GetGUID().GetRawValue();
+    frame.ProfileId = 574;
+    frame.ProfileVersion = 1;
+    frame.Instance = _map->GetInstanceId();
+    frame.Entrance = *entrance;
+    frame.RunAuthority = frame.Policy = frame.GroupAuthority = std::make_shared<std::atomic<bool>>(true);
+    std::vector<std::uint64_t> guids;
+    std::vector<PveClaimedControl> controls;
+    for (std::size_t index = 0; index < 5; ++index)
+    {
+        auto& ai = *_supportAis[index];
+        auto* player = ai.GetBot();
+        SupportExecutionPolicy::Refresh(ai);
+        auto& state = ai.GetSupportState();
+        auto actor = CapturePveActor(player, &ai);
+        guids.push_back(actor.Guid);
+        controls.push_back(
+            {actor.Guid, actor.SessionEpoch, actor.AiEpoch, state.ControlEpoch(), state.CaptureControlAuthority()});
+        auto now = MonotonicNow();
+        auto& snapshots = PveReadinessStore::Instance();
+        ASSERT_NE(snapshots.Request(actor, {574, 1, {}, {}}, now), 0u);
+        auto ticket = snapshots.Begin(actor, now);
+        ASSERT_TRUE(ticket);
+        auto sampled = CapturePveReadiness(*player, &ai, *ticket);
+        ASSERT_TRUE(snapshots.Publish(sampled, MonotonicNow()));
+        frame.Members.push_back({index == 0   ? Role::Tank
+                                 : index == 1 ? Role::Healer
+                                              : Role::Damage,
+                                 std::move(sampled)});
+    }
+    ASSERT_TRUE(SharedPveActorClaims()->Acquire(owner, guids, controls));
+    frame.PublishedAt = MonotonicNow();
+    frame.LeaseDeadline = frame.PublishedAt + 35000;
+    auto& store = PveRunMapStore::Instance();
+    ASSERT_TRUE(store.Publish(frame, frame.PublishedAt));
+    auto published = store.Read(frame.Group, frame.ProfileId, frame.Instance, MonotonicNow());
+    ASSERT_TRUE(published);
+    frame = *published;
+    {
+        struct AutonomyScope
+        {
+            bool Previous = sPlayerbotAIConfig.AutonomousPveEnabled;
+            int32 PreviousTrading = sPlayerbotAIConfig.EnableRandomBotTrading;
+            ~AutonomyScope()
+            {
+                sPlayerbotAIConfig.AutonomousPveEnabled = Previous;
+                sPlayerbotAIConfig.EnableRandomBotTrading = PreviousTrading;
+            }
+        } autonomyScope;
+        sPlayerbotAIConfig.AutonomousPveEnabled = true;
+        auto& mageAi = *_supportAis[2];
+        auto* mage = mageAi.GetBot();
+        ASSERT_TRUE(IsPveQuietProvisioningCohort(mageAi));
+        ASSERT_TRUE(sSpellMgr->GetSpellInfo(5504));
+        ASSERT_TRUE(sObjectMgr->GetItemTemplate(5350));
+        ASSERT_TRUE(mage->HasActiveSpell(5504));
+        auto spell = FindPveWaterPreparationSpell(mageAi);
+        ASSERT_EQ(spell, 5504u);
+        auto const* nativeSpell = sSpellMgr->GetSpellInfo(spell);
+        ASSERT_TRUE(nativeSpell);
+        std::uint32_t waterEntry = 0;
+        for (auto const& effect : nativeSpell->Effects)
+            if (effect.Effect == SPELL_EFFECT_CREATE_ITEM)
+                waterEntry = effect.ItemType;
+        ASSERT_NE(waterEntry, 0u);
+        ASSERT_TRUE(mage->StoreNewItemInBestSlots(waterEntry, 1));
+        EXPECT_EQ(ObservePveUsableDrinkCount(*mage), std::optional<std::uint32_t>{1});
+        EXPECT_EQ(FindPveWaterPreparationSpell(mageAi), spell);
+        ASSERT_TRUE(mage->StoreNewItemInBestSlots(waterEntry, 1));
+        EXPECT_EQ(ObservePveUsableDrinkCount(*mage), std::optional<std::uint32_t>{2});
+        EXPECT_EQ(FindPveWaterPreparationSpell(mageAi), 0u);
+        mage->DestroyItemCount(waterEntry, 2, true);
+        EXPECT_EQ(FindPveWaterPreparationSpell(mageAi), spell);
+        // Supplied native inventory/knowledge verifies selection and permission; these items
+        // are not evidence of automatic creation. The separate full world observes that path.
+        mage->learnSpell(33717, false);
+        mage->learnSpell(37420, false);
+        mage->learnSpell(27090, false);
+        mage->learnSpell(42956, false);
+        ASSERT_TRUE(mage->HasSpell(37420));
+        // Original OnPlayerLearnSpell revokes the old readiness witness. Never reuse that
+        // earlier authorization after a real knowledge change, even inside a fixture.
+        EXPECT_FALSE(IsPveQuietProvisioningCohort(mageAi));
+        EXPECT_EQ(FindPveWaterPreparationSpell(mageAi), 0u);
+        EXPECT_EQ(FindPveFoodPreparationSpell(mageAi), 0u);
+        auto currentActor = CapturePveActor(mage, &mageAi);
+        auto& currentSnapshots = PveReadinessStore::Instance();
+        auto sampleAt = MonotonicNow();
+        ASSERT_NE(currentSnapshots.Request(currentActor, {574, 1, {}, {}}, sampleAt), 0u);
+        auto currentTicket = currentSnapshots.Begin(currentActor, sampleAt);
+        ASSERT_TRUE(currentTicket);
+        auto currentSample = CapturePveReadiness(*mage, &mageAi, *currentTicket);
+        ASSERT_TRUE(currentSnapshots.Publish(currentSample, MonotonicNow()));
+        frame.Members[2].Actor = std::move(currentSample);
+        frame.Publication = 0;
+        frame.PublishedAt = MonotonicNow();
+        ASSERT_TRUE(store.Publish(frame, frame.PublishedAt));
+        published = store.Read(frame.Group, frame.ProfileId, frame.Instance, MonotonicNow());
+        ASSERT_TRUE(published);
+        frame = *published;
+        ASSERT_TRUE(IsPveQuietProvisioningCohort(mageAi));
+        EXPECT_EQ(FindPveWaterPreparationSpell(mageAi), 42956u);
+        EXPECT_EQ(FindPveFoodPreparationSpell(mageAi), 42956u);
+        ASSERT_TRUE(mage->StoreNewItemInBestSlots(43523, 2));
+        auto* refreshment = mage->GetItemByEntry(43523);
+        ASSERT_TRUE(refreshment);
+        EXPECT_EQ(GetPveRecoveryItemMask(*mage, refreshment->GetTemplate()), 3u);
+        EXPECT_EQ(ObservePveUsableFoodCount(*mage), std::optional<std::uint32_t>{2});
+        EXPECT_EQ(ObservePveUsableDrinkCount(*mage), std::optional<std::uint32_t>{2});
+        auto* younger = _supportPlayers[1];
+        ASSERT_EQ(younger->GetLevel(), 68u);
+        EXPECT_EQ(GetPveRecoveryItemMask(*younger, refreshment->GetTemplate()), 0u);
+        sPlayerbotAIConfig.EnableRandomBotTrading = 0;
+        EXPECT_EQ(FindPveWaterPreparationSpell(mageAi), 0u);
+        EXPECT_EQ(FindPveFoodPreparationSpell(mageAi), 0u);
+        sPlayerbotAIConfig.EnableRandomBotTrading = 1;
+        EXPECT_EQ(FindPveWaterPreparationSpell(mageAi), 27090u);
+        EXPECT_EQ(FindPveFoodPreparationSpell(mageAi), 33717u);
+        EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(mageAi, 58648, mage));
+        EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(mageAi, 58648, mage, refreshment));
+        EXPECT_FALSE(IsPveRecoveryItemUseAllowed(mageAi, 58648, younger, refreshment));
+        EXPECT_FALSE(IsPveRecoveryItemUseAllowed(mageAi, 5504, mage, refreshment));
+        EXPECT_FALSE(IsPveRecoveryItemUseAllowed(*_supportAis[1], 58648, younger, refreshment));
+        ASSERT_TRUE(mage->StoreNewItemInBestSlots(22018, 2));
+        ASSERT_TRUE(mage->StoreNewItemInBestSlots(22019, 2));
+        auto lowerWater = ObservePveConjuredSupplyStack(*mage, *younger, PveRecoverySupplyKind::Water);
+        auto lowerFood = ObservePveConjuredSupplyStack(*mage, *younger, PveRecoverySupplyKind::Food);
+        ASSERT_TRUE(lowerWater && lowerFood);
+        EXPECT_EQ(lowerWater->Entry, 22018u);
+        EXPECT_EQ(lowerFood->Entry, 22019u);
+        EXPECT_EQ(lowerWater->RecoveryMask, 2u);
+        EXPECT_EQ(lowerFood->RecoveryMask, 1u);
+        PveConjuredWaterStack both{refreshment->GetGUID().GetRawValue(), 43523, 2, 80, 3};
+        EXPECT_FALSE(HasPveRecoverySupplyReserve(*mage, both));
+        auto selectedDrink = ObservePveRecoveryItem(*mage, PveRecoverySupplyKind::Water);
+        auto selectedFood = ObservePveRecoveryItem(*mage, PveRecoverySupplyKind::Food);
+        ASSERT_TRUE(selectedDrink && selectedFood);
+        EXPECT_EQ(selectedDrink->Entry, 43523u);
+        EXPECT_EQ(selectedFood->Entry, 43523u);
+        auto healthBefore = mage->GetHealth(), manaBefore = mage->GetPower(POWER_MANA);
+        mage->SetHealth(mage->GetMaxHealth() * 7 / 10);  // Explicit controlled item-use inputs.
+        mage->SetPower(POWER_MANA, mage->GetMaxPower(POWER_MANA) * 7 / 10);
+        DrinkAction nativeRefreshment(&mageAi);
+        ASSERT_TRUE(nativeRefreshment.isPossible());
+        ASSERT_TRUE(nativeRefreshment.Execute(Event()));
+        mage->m_Events.Update(1);
+        NativeSupportSpellTick::Update(*mage, 1);
+        EXPECT_EQ(mage->GetItemCount(43523, false), 1u);
+        ASSERT_TRUE(mage->HasAura(45548));
+        ASSERT_TRUE(mage->HasAura(57073));
+        mageAi.SetActionDuration(&nativeRefreshment);
+        WakeCompletedPveRest(mageAi);  // Observe the actual native health/mana aura identities.
+        EXPECT_FALSE(NeedsPveOwnedRestRenewal(mageAi, 1));
+        EXPECT_FALSE(NeedsPveOwnedRestRenewal(mageAi, 2));
+        // Explicit short native lifetime input; the original Aura update emits EXPIRE.
+        // Never invoke the expiry observer directly or insert a completion/resource change.
+        mage->GetAura(45548)->SetDuration(1);
+        mage->GetAura(57073)->SetDuration(1);
+        mage->m_Events.Update(2);
+        NativeSupportSpellTick::Update(*mage, 2);
+        ASSERT_FALSE(mage->HasAura(45548));
+        ASSERT_FALSE(mage->HasAura(57073));
+        WakeCompletedPveRest(mageAi);
+        EXPECT_TRUE(NeedsPveOwnedRestRenewal(mageAi, 1));
+        EXPECT_TRUE(NeedsPveOwnedRestRenewal(mageAi, 2));
+        EXPECT_FALSE(mageAi.IsActionDurationActive());
+        mageAi.SetNextCheckDelay(900);  // An independent replacement wait is never the old rest.
+        WakeCompletedPveRest(mageAi);
+        EXPECT_FALSE(NeedsPveOwnedRestRenewal(mageAi, 1));
+        EXPECT_FALSE(NeedsPveOwnedRestRenewal(mageAi, 2));
+        EXPECT_TRUE(mageAi.IsActionDurationActive());
+        mage->RemoveAurasDueToSpell(45548);
+        mage->RemoveAurasDueToSpell(57073);
+        mage->SetHealth(healthBefore);
+        mage->SetPower(POWER_MANA, manaBefore);
+        mage->DestroyItemCount(43523, mage->GetItemCount(43523, false), true);
+        mage->DestroyItemCount(22018, 2, true);
+        mage->DestroyItemCount(22019, 2, true);
+        sPlayerbotAIConfig.AutonomousPveEnabled = false;
+        EXPECT_EQ(FindPveWaterPreparationSpell(mageAi), 0u);
+        EXPECT_EQ(FindPveFoodPreparationSpell(mageAi), 0u);
+    }
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedEntryMusterUsesActualEntranceAndRegisteredAiWithoutPullReadiness)
