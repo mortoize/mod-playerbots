@@ -1,5 +1,13 @@
 # Playerbots fejlesztési állapotjelentés
 
+## Legfrissebb fejlesztési frissítés — 2026-12-28 03:32 UTC
+
+A korlátos automatikus jelöltfelmérés első világoldali bekötése elkészült és ellenőrzött. Meglévő futás adatlekérését nem írja felül, külön figyeli a natív foglaltságot, és a hiányzó harci alkalmasság továbbra is Unknown. A gyűjtő kizárólag Ready profilnál indulhat; mind a25 profil továbbra is Declared. Teljes automatikus futásindítás, kapacitásértékelés és önálló dungeon/raid-clear még nincs.
+
+Legfrissebb teljes ellenőrzés: **600/600 alapteszt, 0 hiba, 26,907 másodperc**. Célzott ASan/UBSan/LSan: **85/85 teszt, 0 hiba, 6,374 másodperc**, hét fordítási egység és a teszttakarítás instrumentálva; az eredeti core archívumai nem. A Ready-profilos világoldali ág fordított, a komponensei teszteltek; teljes készprofillal futó automatikus szervezést ez még nem igazol.
+
+A Brand-védelem felkerült a feature ágra: 9c51f41b5a31c5fcc5dbaf801ee12185621ef692. A lentebbi részletes állapotfelvétel és történeti kiegészítések a hozzájuk írt időpontra vonatkoznak.
+
 Állapotfelvétel: 2026-12-28, 02:59 UTC. A fejlesztés folytatódik.
 
 ## Hol tartunk?
@@ -71,3 +79,7 @@ Bizonyítékok az aktuális ellenőrzéshez: `source-engine-foundation-20261228T
 ### Frissítés: Brand memóriabiztonsági ellenőrzés
 
 A célzott ASan/UBSan/LSan futás is sikeres: 2/2 natív teszt, 0 hiba, 6,560 másodperc. Nyolc módosított/érintett fordítási egység és a teszttakarítás instrumentált; az eredeti core archívumai nem. A teljes fejlesztés továbbra is befejezetlen.
+
+### Kiegészítés: korábbi teljes UK-bossharcok
+
+A korábbi forrásállapoton ugyanaz az ötfős, 80-as szintű, a tesztben felszerelt és képzett natív botcsapat az összes UK-encountert legyőzte normalon és heroicon is: Keleseth; Skarvald/Dalronn; Ingvar. A kezdőpozíciókat és a pullokat a teszt adta, az ezt követő harcot és boss-scriptet a normál World/Player/AI-frissítések hajtották. Ez történetileg sikeres teljes bossharc-bizonyíték, és nem teljes önálló útvonal/clear vagy általános kapacitásigazolás. A két sikeres futás: native-full-world-integration-20261227T010644329218 és native-full-world-integration-20261227T010644575575; forrásuk: source-engine-foundation-20261227T010340472231. Az aktuális forrásállapothoz ezeket külön újra kell ellenőrizni.

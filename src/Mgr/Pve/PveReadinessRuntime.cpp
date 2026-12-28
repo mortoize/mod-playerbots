@@ -160,6 +160,25 @@ Role CapturePveCandidateRole(Player& player)
     return active ? NativeCandidateRole(player) : Role::Unknown;
 }
 
+Readiness CapturePveFormationAvailability(Player& player, PlayerbotAI* ai)
+{
+    auto actor = CapturePveActor(&player, ai);
+    if (!actor.IsValid() || actor.Human || !ai || ai->GetBot() != &player || !player.IsInWorld() ||
+        player.IsDuringRemoveFromWorld() || player.IsBeingTeleported() || player.GetSession()->IsLoggingOut() ||
+        !player.IsAlive() || player.HasPlayerFlag(PLAYER_FLAGS_GHOST) || player.IsInCombat() || player.IsInFlight() ||
+        player.GetTransport() || player.GetVehicleBase() || player.GetCharmerGUID() || player.GetCharmGUID() ||
+        player.GetGroup() || player.GetGroupInvite() || player.GetTradeData() || player.InBattleground() ||
+        player.InBattlegroundQueue() || player.isResurrectRequested() || ai->GetMaster() ||
+        ai->GetSupportState().IsPaused() || PlayerbotAdmin::IsBlocked(player.GetGUID()) ||
+        PlayerbotAdmin::IsHeld(player.GetGUID()) || PlayerbotAdmin::IsSaving(player.GetGUID()))
+        return Readiness::NotReady;
+    auto* map = player.FindMap();
+    if (!map || !map->GetEntry())
+        return Readiness::Unknown;
+    return map->IsDungeon() || map->IsBattlegroundOrArena() || map->GetInstanceId() ? Readiness::NotReady
+                                                                                    : Readiness::Ready;
+}
+
 PveReadinessSnapshot CapturePveReadiness(Player& player, PlayerbotAI* ai, PveReadinessTicket ticket)
 {
     PveReadinessSnapshot snapshot;
@@ -187,6 +206,7 @@ PveReadinessSnapshot CapturePveReadiness(Player& player, PlayerbotAI* ai, PveRea
     snapshot.Ghost = player.HasPlayerFlag(PLAYER_FLAGS_GHOST);
     snapshot.InCombat = player.IsInCombat();
     snapshot.OnTaxi = player.IsInFlight();
+    snapshot.FormationAvailability = CapturePveFormationAvailability(player, ai);
     snapshot.NativeBlocked = PlayerbotAdmin::IsBlocked(player.GetGUID()) || PlayerbotAdmin::IsSaving(player.GetGUID());
     snapshot.Health = player.GetHealth();
     snapshot.MaximumHealth = player.GetMaxHealth();

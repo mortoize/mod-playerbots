@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include "LFG.h"
+#include "PveCandidateDiscovery.h"
 #include "PveFormationPlanner.h"
 
 using namespace PlayerbotPve;
@@ -266,4 +267,86 @@ TEST(PveFormationPlannerTest, InvalidCountsSubgroupOverflowAndUnboundedCandidate
     EXPECT_FALSE(PlanPveFormation(request, candidates, 1000).Proposal);
     request.Roles.pop_back();
     EXPECT_FALSE(PlanPveFormation(request, {}, 1000).Proposal);
+}
+
+TEST(PveFormationPlannerTest, DiscoveryWaitsForOwnerPublicationAndDoesNotInventCapacity)
+{
+    PveReadinessStore store;
+    auto request = Request();
+    auto supplied = Candidates(request);
+    std::vector<PveActorIdentity> actors;
+    for (auto const& candidate : supplied)
+        actors.push_back(candidate.Actor.Ticket.Actor);
+    PveReadinessQuery query{request.ProfileId, request.ProfileVersion, {}, {}};
+    auto waiting = DiscoverPveFormationCandidates(store, query, actors, 1000);
+    ASSERT_TRUE(waiting.Valid);
+    EXPECT_EQ(waiting.Pending, 5u);
+    EXPECT_TRUE(waiting.Candidates.empty());
+    for (auto& candidate : supplied)
+    {
+        auto ticket = store.Begin(candidate.Actor.Ticket.Actor, 1000);
+        ASSERT_TRUE(ticket);
+        candidate.Actor.Ticket = *ticket;
+        candidate.Actor.FormationAvailability = Readiness::Ready;
+        ASSERT_TRUE(store.Publish(candidate.Actor, 1000));
+    }
+    auto observed = DiscoverPveFormationCandidates(store, query, actors, 1001);
+    ASSERT_TRUE(observed.Valid);
+    ASSERT_EQ(observed.Candidates.size(), 5u);
+    EXPECT_EQ(observed.Pending, 0u);
+    auto plan = PlanPveFormation(request, observed.Candidates, 1001);
+    EXPECT_FALSE(plan.Proposal);
+    EXPECT_EQ(plan.Composition.State, Readiness::Unknown);
+}
+
+TEST(PveFormationPlannerTest, DiscoveryValidatesAllIdentitiesBeforeIssuingAnyRequest)
+{
+    PveReadinessStore store;
+    PveReadinessQuery query{574, 1, {}, {}};
+    std::vector<PveActorIdentity> actors{{1, 2, 3, false}, {1, 2, 4, false}};
+    EXPECT_FALSE(DiscoverPveFormationCandidates(store, query, actors, 1000).Valid);
+    EXPECT_FALSE(store.HasRequests());
+    actors[1] = {2, 3, 0, true};
+    EXPECT_FALSE(DiscoverPveFormationCandidates(store, query, actors, 1000).Valid);
+    EXPECT_FALSE(store.HasRequests());
+    actors.clear();
+    for (std::size_t index = 1; index <= 129; ++index)
+        actors.push_back({index, 2, 3, false});
+    EXPECT_FALSE(DiscoverPveFormationCandidates(store, query, actors, 1000).Valid);
+    EXPECT_FALSE(store.HasRequests());
+}
+
+TEST(PveFormationPlannerTest, DiscoveryKeepsOwnerQueriesAndRejectsBusyStaleOrRevokedObservations)
+{
+    PveReadinessStore store;
+    PveReadinessQuery query{574, 1, {}, {}};
+    auto supplied = Candidates(Request());
+    auto actor = supplied.front().Actor.Ticket.Actor;
+    std::array actors{actor};
+    auto ownerQuery = query;
+    ownerQuery.Items = {17030};
+    auto owner = store.Request(actor, ownerQuery, 1000);
+    auto blocked = DiscoverPveFormationCandidates(store, query, actors, 1000);
+    EXPECT_EQ(blocked.Unavailable, 1u);
+    EXPECT_EQ(store.Request(actor, ownerQuery, 1000), owner);
+    store.Clear();
+    ASSERT_NE(store.RequestDiscovery(actor, query, 1000), 0u);
+    auto ticket = store.Begin(actor, 1000);
+    ASSERT_TRUE(ticket);
+    auto sample = supplied.front().Actor;
+    sample.Ticket = *ticket;
+    sample.FormationAvailability = Readiness::NotReady;
+    ASSERT_TRUE(store.Publish(sample, 1000));
+    EXPECT_TRUE(DiscoverPveFormationCandidates(store, query, actors, 1001).Candidates.empty());
+    EXPECT_EQ(DiscoverPveFormationCandidates(store, query, actors, 1001).Unavailable, 1u);
+    EXPECT_EQ(DiscoverPveFormationCandidates(store, query, actors, 2501).Pending, 1u);
+    auto next = store.Begin(actor, 2501);
+    ASSERT_TRUE(next);
+    sample.Ticket = *next;
+    sample.FormationAvailability = Readiness::Ready;
+    auto control = std::make_shared<std::atomic<bool>>(true);
+    sample.ControlAuthority = control;
+    ASSERT_TRUE(store.Publish(sample, 2501));
+    control->store(false, std::memory_order_release);
+    EXPECT_TRUE(DiscoverPveFormationCandidates(store, query, actors, 2502).Candidates.empty());
 }

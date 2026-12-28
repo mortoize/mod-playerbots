@@ -146,6 +146,9 @@ struct PveReadinessSnapshot
     bool Ghost = false;
     bool InCombat = false;
     bool OnTaxi = false;
+    // Current owner-map idle-state observation only. Random-pool membership and world LFG/claims
+    // must be checked separately; Ready never establishes gear/capacity or organizing authority.
+    Readiness FormationAvailability = Readiness::Unknown;
     bool NativeBlocked = false;
     bool Paused = false;
     PveAuthorityWitness Authority;
@@ -199,11 +202,26 @@ public:
 
     std::uint64_t Request(PveActorIdentity actor, PveReadinessQuery query, Milliseconds now)
     {
+        return RequestInternal(actor, std::move(query), now, true);
+    }
+
+    // Background discovery may share an identical request, but cannot replace live owner work.
+    std::uint64_t RequestDiscovery(PveActorIdentity actor, PveReadinessQuery query, Milliseconds now)
+    {
+        return RequestInternal(actor, std::move(query), now, false);
+    }
+
+private:
+    std::uint64_t RequestInternal(PveActorIdentity actor, PveReadinessQuery query, Milliseconds now, bool replace)
+    {
         if (!actor.IsValid() || !query.IsValid() || !now ||
             now > std::numeric_limits<Milliseconds>::max() - RequestLifetime)
             return 0;
         std::unique_lock lock(_mutex);
         auto found = _entries.find(actor.Guid);
+        if (!replace && found != _entries.end() && now < found->second.ExpiresAt &&
+            (found->second.Actor != actor || found->second.Query != query))
+            return 0;
         if (found != _entries.end() && found->second.Actor == actor && found->second.Query == query &&
             now < found->second.ExpiresAt)
         {
@@ -229,6 +247,7 @@ public:
         return generation;
     }
 
+public:
     std::optional<PveReadinessTicket> Begin(PveActorIdentity actor, Milliseconds now)
     {
         if (!HasRequests() || !actor.IsValid() || !now ||

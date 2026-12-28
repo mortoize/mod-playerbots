@@ -12,6 +12,49 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+The world-owned autonomous runtime now contains bounded candidate discovery, conditional
+on a genuinely Ready content profile and recovered active controller. It visits at most32
+random bot map entries per1000ms without copying the entire player map, retaining an ordered
+GUID cursor and at most128pointer-free actor identities for a10second profile observation
+window. Existing world pool membership, formal headless session, group/invite, LFG state,
+admin/save/hold and shared actor claims are checked again for every retained identity before
+reading observations. Session/AI replacement cannot inherit an old pending candidate. No
+Player, native Group or Map pointer is retained across ticks in discovery state.
+
+Actual local activity is sampled by the existing owner-map readiness publication. The new
+FormationAvailability field excludes missing/foreign/human AI, logout, death/ghost/combat,
+taxi/transport/vehicle/charm, group/invite, trade, PvP queue, resurrect offer, master/pause/admin
+control and dungeon/raid/battleground/arena contexts. Missing map metadata remains Unknown.
+This observation is not complete auction/legacy-activity arbitration, gear suitability,
+measured tank/heal/DPS capacity, actor reservation, pull authority or native admission.
+
+RequestDiscovery atomically shares an identical current request but cannot replace or extend
+a conflicting live profile/version/query or actor-incarnation request. Ordinary owner Request
+retains priority and may replace discovery. Dirty/inflight generations retain the existing
+publication checks. Candidate collection validates all identities and the128limit before any
+request side effect, rejects busy/revoked observations, and leaves stale/missing observations
+Pending. Every collected candidate keeps Capacity=Unknown until a real calibrated profile
+assessment exists; idle state and known talents do not silently become combat readiness.
+
+Nine new tests cover request ownership/conflicts/expiry/dirty generations, bounded batch
+identity validation and native idle-state exclusions using original native Player/Map/session
+APIs on the existing light core integration fixture. Native real group invites, PvP queue,
+battleground instance attachment even while on a common map, and resurrection-offer state are
+set/cleared through their original APIs. Formation remains Unknown
+without measured capacity. Source syntax initially exposed a test mutation through a const
+witness and private test-map access; the fixture now retains its own mutable revocation source
+and obtains its actual TestMap through public player.FindMap. No product guard was weakened.
+
+Foundation600 and7selected units plus cleanup ASan/UBSan/LSan85 pass against one1815CPP/header/
+SQL checkpoint. Original core archives are uninstrumented. The world-tick discovery branch is
+compiled; all25profiles still Declared, so real Ready-profile production discovery/selection is
+not claimed as gameplay-verified. There is still no production automatic proposal submission
+or capacity assessor. Random/raid scheduling, human fillers, full routes/mechanics, complete
+support/utilities, recovery and whole-feature performance/gameplay acceptance remain unfinished.
+Autonomy remains off; no PR/base merge/release/liveSQL/deployment.
+
+### Preceding native Brand checkpoint
+
 Automatic Tyrannus Overlord's Brand handling now observes the original current instance658
 Tyrannus GUID15 and exact69172/69173 aura caster. The shared native identity resolver has a
 separate source-only observation for landed effects; existing threat-target callers still

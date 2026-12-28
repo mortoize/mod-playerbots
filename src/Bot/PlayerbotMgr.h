@@ -51,6 +51,8 @@ public:
     Player* GetPlayerBot(ObjectGuid::LowType lowGuid) const;
     PlayerBotMap::const_iterator GetPlayerBotsBegin() const { return playerBots.begin(); }
     PlayerBotMap::const_iterator GetPlayerBotsEnd() const { return playerBots.end(); }
+    // World owner only; bounded discovery resumes without copying/scanning the whole bot pool.
+    PlayerBotMap::const_iterator GetPlayerBotsAfter(ObjectGuid guid) const { return playerBots.upper_bound(guid); }
 
     void UpdateAIInternal([[maybe_unused]] uint32 elapsed, [[maybe_unused]] bool minimal = false) override{};
     void UpdateSessions();

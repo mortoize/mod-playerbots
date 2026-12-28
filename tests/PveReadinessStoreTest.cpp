@@ -175,3 +175,51 @@ TEST(PveReadinessStoreTest, ActorLimitIsBoundedAndExpiredWorkCanBeReplaced)
     EXPECT_FALSE(store.MaySample(1, 30100));
     EXPECT_TRUE(store.MaySample(extra.Guid, 30100));
 }
+
+TEST(PveReadinessStoreTest, DiscoveryCannotReplaceOrInvalidateAnotherLiveProfileRequest)
+{
+    PveReadinessStore store;
+    auto owner = store.Request(Bot, Query, 100);
+    auto ticket = store.Begin(Bot, 100);
+    ASSERT_TRUE(ticket);
+    auto other = Query;
+    other.ProfileId = 575;
+    EXPECT_EQ(store.RequestDiscovery(Bot, other, 101), 0u);
+    ASSERT_TRUE(store.Publish(Sample(*ticket), 101));
+    EXPECT_TRUE(store.Read(Bot, owner, 101));
+    EXPECT_EQ(store.RequestDiscovery(Bot, Query, 102), owner);
+    EXPECT_TRUE(store.Read(Bot, owner, 102));
+}
+
+TEST(PveReadinessStoreTest, DiscoveryCannotExtendAConflictingRequestOrReplaceItsActorIncarnation)
+{
+    PveReadinessStore store;
+    ASSERT_NE(store.Request(Bot, Query, 100), 0u);
+    auto replacement = Bot;
+    ++replacement.SessionEpoch;
+    EXPECT_EQ(store.RequestDiscovery(replacement, Query, 200), 0u);
+    auto other = Query;
+    other.ProfileVersion = 2;
+    EXPECT_EQ(store.RequestDiscovery(Bot, other, 30099), 0u);
+    EXPECT_NE(store.RequestDiscovery(replacement, other, 30100), 0u);
+    EXPECT_FALSE(store.Begin(Bot, 30100));
+    EXPECT_TRUE(store.Begin(replacement, 30100));
+}
+
+TEST(PveReadinessStoreTest, OwnerRequestsCanReplaceDiscoveryAndDirtyPublicationCannotBeReused)
+{
+    PveReadinessStore store;
+    auto discovery = store.RequestDiscovery(Bot, Query, 100);
+    ASSERT_NE(discovery, 0u);
+    auto ticket = store.Begin(Bot, 100);
+    ASSERT_TRUE(ticket);
+    store.MarkDirty(Bot.Guid);
+    EXPECT_FALSE(store.Publish(Sample(*ticket), 101));
+    EXPECT_NE(store.RequestDiscovery(Bot, Query, 101), discovery);
+    auto ownerQuery = Query;
+    ownerQuery.Items.clear();
+    auto owner = store.Request(Bot, ownerQuery, 102);
+    EXPECT_NE(owner, discovery);
+    EXPECT_NE(owner, 0u);
+    EXPECT_EQ(store.RequestDiscovery(Bot, Query, 103), 0u);
+}

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T03:01:25.386681+00:00",
+  "at": "2026-12-28T03:32:07.633110+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_pos_brand_automatic_reaction",
+  "latest_verified_checkpoint": "bounded_native_candidate_discovery",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -11134,7 +11134,7 @@
       },
       "matched_files": 1814,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native_pos_brand": {
       "receipt": "source-native-encounter-debug-20261228T025816168581/validation/receipt.json",
@@ -11150,7 +11150,7 @@
       },
       "matched_files": 1814,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_native_sanitizers": {
       "receipt": "source-native-pos-brand-sanitized-20261228T025903961304/validation/receipt.json",
@@ -11166,7 +11166,7 @@
       },
       "matched_files": 1814,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Util/ThreatHelpers.cpp",
         "src/Ai/Dungeon/PoS/PoSTriggers.cpp",
@@ -11181,7 +11181,56 @@
       "additional_fixture_cleanup_instrumented": true,
       "core_archives_instrumented": false
     },
-    "current_exact_source_proofs": 3,
-    "behavior": "Automatic Tyrannus Overlord's Brand handling now observes the original current instance658\nTyrannus GUID15 and exact69172/69173 aura caster. The shared native identity resolver has a\nseparate source-only observation for landed effects; existing threat-target callers still\nrequire their actual own threat reference. Losing the actor's threat does not erase the\nlanded native aura. Wrong phase denies source observation. No nearest-entry/name fallback,\nnew core/module dependency, aura removal, supplied damage/healing or cooldown reset is used.\n\nThe native effect classifier bounds traversal to8SpellInfos, checks actual direct/periodic\nheal/damage/weapon/leech/power-burn effects and triggered children, and denies missing,\ncyclic/repeated or overflowing graphs and uncertain dummy/script effects. A spell's raw DBC\nidentity alone is not granted permission. This does not claim exhaustive arbitrary glyph,\naura-proc, scripted or already-landed periodic interactions. Native Barkskin's original50411\ntrigger child is included in the private fixture and its mitigation remains admissible.\n\nThe normal react strategy has a typed source-bound stop reaction. It uses native AttackStop\nand interrupts only risky generic/channel/autorepeat spells. Movement and safe casts remain\npossible. Action and native spell admission reject new unsafe automatic/assigned/emergency\ncasts. A current authorized manual intent retains the existing validated exception; a forged\nmanual intent still denies. AttackAction rechecks the policy at actual attack dispatch.\nSource pointers are owner-map local only. Existing native aura/proc children retain their\noriginal semantics. General mid-cast final-admission reconciliation remains a separate gap;\nthis checkpoint proves reaction-based cancellation, not exhaustive final native cast races.\n\nOriginal native generic spell scripts, spell_linked_spell69172->69173 and server-only\nspell_dbc69173 are loaded from the pinned core into a private reference fixture. Human\ncontrol casters without AI cast original Smite585 and FlashHeal2061 against the actual boss\nand his actual native tank victim: boss/tank damage and boss/tank healing both occur through\nthe original proc callbacks. No supplied proc, damage or heal callback is invoked. Linked\nperiodic aura presence is asserted; periodic damage/healing execution is not yet proved.\n\nAfter native aura expiry, the same controlled caster receives headless AI. The actual react\nengine stops an in-flight normal Smite and native autoattack after the original Brand lands.\nNew spell/location/melee admission denies without mana consumption, native Barkskin and the\nTyrannus movement action remain allowed, and original aura expiry restores normal admission.\nAn invalid manual scope cannot bypass safe or unsafe spell/action checks. This is a controlled\nsingle-caster/tank native scene, not autonomous event start, full-party strategy or boss kill.\n\nRetained native025500236996 failed because the fixture requested nonexistent strategy\n'reaction' instead of registered 'react' and omitted original Barkskin child50411. Both\nfixture inputs were corrected; product missing-data and source guards were preserved.\nEarlier Brand control diagnostic failures remain in local evidence; native024109875616\nfirst proved the real original direct damage/heal redirect before AI implementation.\n\nFoundation591, native normal/heroic2 and8selected units plus cleanup ASan/UBSan/LSan2 pass\nagainst one1814CPP/header/SQL checkpoint. Original core archives are uninstrumented. Private\nservices stop normally. All25profiles remain Declared/autonomy default off. Automatic proposal\nproduction, calibrated capacity, all16dungeon/9raid full routes,63boss/events, complete53support/\n13utility coverage, mixed/restart recovery and full gameplay/performance acceptance remain\nunfinished. No PR/base merge/release/liveSQL/deployment.\n"
+    "behavior": "Automatic Tyrannus Overlord's Brand handling now observes the original current instance658\nTyrannus GUID15 and exact69172/69173 aura caster. The shared native identity resolver has a\nseparate source-only observation for landed effects; existing threat-target callers still\nrequire their actual own threat reference. Losing the actor's threat does not erase the\nlanded native aura. Wrong phase denies source observation. No nearest-entry/name fallback,\nnew core/module dependency, aura removal, supplied damage/healing or cooldown reset is used.\n\nThe native effect classifier bounds traversal to8SpellInfos, checks actual direct/periodic\nheal/damage/weapon/leech/power-burn effects and triggered children, and denies missing,\ncyclic/repeated or overflowing graphs and uncertain dummy/script effects. A spell's raw DBC\nidentity alone is not granted permission. This does not claim exhaustive arbitrary glyph,\naura-proc, scripted or already-landed periodic interactions. Native Barkskin's original50411\ntrigger child is included in the private fixture and its mitigation remains admissible.\n\nThe normal react strategy has a typed source-bound stop reaction. It uses native AttackStop\nand interrupts only risky generic/channel/autorepeat spells. Movement and safe casts remain\npossible. Action and native spell admission reject new unsafe automatic/assigned/emergency\ncasts. A current authorized manual intent retains the existing validated exception; a forged\nmanual intent still denies. AttackAction rechecks the policy at actual attack dispatch.\nSource pointers are owner-map local only. Existing native aura/proc children retain their\noriginal semantics. General mid-cast final-admission reconciliation remains a separate gap;\nthis checkpoint proves reaction-based cancellation, not exhaustive final native cast races.\n\nOriginal native generic spell scripts, spell_linked_spell69172->69173 and server-only\nspell_dbc69173 are loaded from the pinned core into a private reference fixture. Human\ncontrol casters without AI cast original Smite585 and FlashHeal2061 against the actual boss\nand his actual native tank victim: boss/tank damage and boss/tank healing both occur through\nthe original proc callbacks. No supplied proc, damage or heal callback is invoked. Linked\nperiodic aura presence is asserted; periodic damage/healing execution is not yet proved.\n\nAfter native aura expiry, the same controlled caster receives headless AI. The actual react\nengine stops an in-flight normal Smite and native autoattack after the original Brand lands.\nNew spell/location/melee admission denies without mana consumption, native Barkskin and the\nTyrannus movement action remain allowed, and original aura expiry restores normal admission.\nAn invalid manual scope cannot bypass safe or unsafe spell/action checks. This is a controlled\nsingle-caster/tank native scene, not autonomous event start, full-party strategy or boss kill.\n\nRetained native025500236996 failed because the fixture requested nonexistent strategy\n'reaction' instead of registered 'react' and omitted original Barkskin child50411. Both\nfixture inputs were corrected; product missing-data and source guards were preserved.\nEarlier Brand control diagnostic failures remain in local evidence; native024109875616\nfirst proved the real original direct damage/heal redirect before AI implementation.\n\nFoundation591, native normal/heroic2 and8selected units plus cleanup ASan/UBSan/LSan2 pass\nagainst one1814CPP/header/SQL checkpoint. Original core archives are uninstrumented. Private\nservices stop normally. All25profiles remain Declared/autonomy default off. Automatic proposal\nproduction, calibrated capacity, all16dungeon/9raid full routes,63boss/events, complete53support/\n13utility coverage, mixed/restart recovery and full gameplay/performance acceptance remain\nunfinished. No PR/base merge/release/liveSQL/deployment.\n",
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "bounded_native_candidate_discovery": {
+    "status": "verified_discovery_components_world_hook_compiled_no_proposal_production",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T032844452760/validation/receipt.json",
+      "receipt_sha256": "55655d14c5ea591c0019a7e6aef74e0bdf8bed8948e64aa508f80e02160d1123",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T032844452760/source-manifest.json",
+      "binary_sha256": "997194adc6a5563c0a4eef5d2f45d5f0ffc0e6a05597dd3a643907e0b7ec7b8b",
+      "tests": {
+        "tests": 600,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.907s"
+      },
+      "matched_files": 1815,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_native_sanitizers": {
+      "receipt": "source-pve-candidate-discovery-sanitized-20261228T033026532396/validation/receipt.json",
+      "receipt_sha256": "b6201f86d5b039f3a063e1b49c80d07a8c2fdcdbcad8b5efb397aa9e13374486",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-pve-candidate-discovery-sanitized-20261228T033026532396/source-manifest.json",
+      "binary_sha256": "e3dc7915e2a599c3e0d4256528186a1d9e8669bbfdd5382269af49fb7df3a813",
+      "tests": {
+        "tests": 85,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "6.374s"
+      },
+      "matched_files": 1815,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "tests/PveFormationPlannerTest.cpp",
+        "tests/PveRosterCapacityTest.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveReadinessStoreTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "current_exact_source_proofs": 2,
+    "behavior": "The world-owned autonomous runtime now contains bounded candidate discovery, conditional\non a genuinely Ready content profile and recovered active controller. It visits at most32\nrandom bot map entries per1000ms without copying the entire player map, retaining an ordered\nGUID cursor and at most128pointer-free actor identities for a10second profile observation\nwindow. Existing world pool membership, formal headless session, group/invite, LFG state,\nadmin/save/hold and shared actor claims are checked again for every retained identity before\nreading observations. Session/AI replacement cannot inherit an old pending candidate. No\nPlayer, native Group or Map pointer is retained across ticks in discovery state.\n\nActual local activity is sampled by the existing owner-map readiness publication. The new\nFormationAvailability field excludes missing/foreign/human AI, logout, death/ghost/combat,\ntaxi/transport/vehicle/charm, group/invite, trade, PvP queue, resurrect offer, master/pause/admin\ncontrol and dungeon/raid/battleground/arena contexts. Missing map metadata remains Unknown.\nThis observation is not complete auction/legacy-activity arbitration, gear suitability,\nmeasured tank/heal/DPS capacity, actor reservation, pull authority or native admission.\n\nRequestDiscovery atomically shares an identical current request but cannot replace or extend\na conflicting live profile/version/query or actor-incarnation request. Ordinary owner Request\nretains priority and may replace discovery. Dirty/inflight generations retain the existing\npublication checks. Candidate collection validates all identities and the128limit before any\nrequest side effect, rejects busy/revoked observations, and leaves stale/missing observations\nPending. Every collected candidate keeps Capacity=Unknown until a real calibrated profile\nassessment exists; idle state and known talents do not silently become combat readiness.\n\nNine new tests cover request ownership/conflicts/expiry/dirty generations, bounded batch\nidentity validation and native idle-state exclusions using original native Player/Map/session\nAPIs on the existing light core integration fixture. Native real group invites, PvP queue,\nbattleground instance attachment even while on a common map, and resurrection-offer state are\nset/cleared through their original APIs. Formation remains Unknown\nwithout measured capacity. Source syntax initially exposed a test mutation through a const\nwitness and private test-map access; the fixture now retains its own mutable revocation source\nand obtains its actual TestMap through public player.FindMap. No product guard was weakened.\n\nFoundation600 and7selected units plus cleanup ASan/UBSan/LSan85 pass against one1815CPP/header/\nSQL checkpoint. Original core archives are uninstrumented. The world-tick discovery branch is\ncompiled; all25profiles still Declared, so real Ready-profile production discovery/selection is\nnot claimed as gameplay-verified. There is still no production automatic proposal submission\nor capacity assessor. Random/raid scheduling, human fillers, full routes/mechanics, complete\nsupport/utilities, recovery and whole-feature performance/gameplay acceptance remain unfinished.\nAutonomy remains off; no PR/base merge/release/liveSQL/deployment.\n"
   }
 }

@@ -15,10 +15,13 @@
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
+#include "PveCandidateDiscovery.h"
+#include "PveContentCatalog.h"
 #include "PveCurrentRunRecovery.h"
 #include "PveNativeBindings.h"
 #include "PveNativeRecovery.h"
 #include "PveNativeRunBridge.h"
+#include "PveReadinessRuntime.h"
 #include "RandomPlayerbotMgr.h"
 #include "Realm.h"
 #include "WorldSession.h"
@@ -39,6 +42,13 @@ struct Runtime
     PveId Boot;
     PveRunLimits Limits;
     bool Active = false;
+    std::optional<PveReadinessQuery> DiscoveryQuery;
+    std::vector<PveActorIdentity> DiscoveryActors;
+    PveDiscoveryBatch Discovery;
+    Milliseconds NextDiscoveryScan = 0;
+    Milliseconds NextDiscoveryProfile = 0;
+    std::size_t DiscoveryProfile = 0;
+    ObjectGuid DiscoveryCursor;
 };
 
 std::unique_ptr<Runtime> State;
@@ -153,6 +163,64 @@ std::size_t EligiblePool()
     }
     return count;
 }
+PveActorIdentity DiscoverableActor(Player* player)
+{
+    if (!player || !player->GetSession() || player->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
+        player->GetSession()->IsLoggingOut() || !sRandomPlayerbotMgr.IsRandomBot(player) || player->GetGroup() ||
+        player->GetGroupInvite() || PlayerbotAdmin::IsBlocked(player->GetGUID()) ||
+        PlayerbotAdmin::IsHeld(player->GetGUID()) || PlayerbotAdmin::IsSaving(player->GetGUID()) ||
+        SharedPveActorClaims()->Contains(player->GetGUID().GetRawValue()) ||
+        sLFGMgr->GetState(player->GetGUID()) != lfg::LFG_STATE_NONE)
+        return {};
+    return CapturePveActor(player, sPlayerbotsMgr.GetLifecycleAI(player));
+}
+
+void DiscoverCandidates(Milliseconds now)
+{
+    if (!State || !State->Active || now < State->NextDiscoveryScan || !IsPveContentCoreCurrent())
+        return;
+    State->NextDiscoveryScan = now + 1000;
+    if (now >= State->NextDiscoveryProfile)
+    {
+        State->NextDiscoveryProfile = now + 10000;
+        State->DiscoveryQuery.reset();
+        State->DiscoveryActors.clear();
+        State->Discovery = {};
+        for (std::size_t count = 0; count < PveContentProfiles.size(); ++count)
+        {
+            auto const& profile = PveContentProfiles[State->DiscoveryProfile];
+            State->DiscoveryProfile = (State->DiscoveryProfile + 1) % PveContentProfiles.size();
+            if (profile.Status == PveContentStatus::Ready)
+            {
+                State->DiscoveryQuery = PveReadinessQuery{profile.Id, profile.Version, {}, {}};
+                break;
+            }
+        }
+    }
+    if (!State->DiscoveryQuery)
+        return;  // Declared profiles do not start native sampling or organize groups.
+    auto& bots = sRandomPlayerbotMgr;
+    auto end = bots.GetPlayerBotsEnd();
+    auto next = bots.GetPlayerBotsAfter(State->DiscoveryCursor);
+    if (next == end)
+        next = bots.GetPlayerBotsBegin();
+    std::size_t visited = 0;
+    for (; next != end && visited < 32 && State->DiscoveryActors.size() < 128; ++next, ++visited)
+    {
+        auto const& [guid, player] = *next;
+        State->DiscoveryCursor = guid;
+        auto actor = DiscoverableActor(player);
+        if (!actor.IsValid() || actor.Human ||
+            std::any_of(State->DiscoveryActors.begin(), State->DiscoveryActors.end(),
+                        [&](auto const& current) { return current.Guid == actor.Guid; }))
+            continue;
+        State->DiscoveryActors.push_back(actor);
+    }
+    std::erase_if(State->DiscoveryActors, [&](auto const& actor)
+                  { return DiscoverableActor(bots.GetPlayerBot(ObjectGuid(actor.Guid))) != actor; });
+    State->Discovery = DiscoverPveFormationCandidates(PveReadinessStore::Instance(), *State->DiscoveryQuery,
+                                                      State->DiscoveryActors, now);
+}
 }  // namespace
 
 PveId GeneratePveId()
@@ -254,8 +322,8 @@ void UpdateAutonomousPveRuns()
         State->Controller->Stop();
         State->Active = false;
     }
-    if (Enabled())
-        Ensure(now);
+    if (Enabled() && Ensure(now))
+        DiscoverCandidates(now);
     if (State && State->Controller)
         State->Controller->Update(now);
     if (Available() && State && State->Controller)

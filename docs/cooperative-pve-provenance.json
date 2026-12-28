@@ -3665,6 +3665,24 @@
       "kind": "Source-bound Brand observation and native effect-driven automatic reaction",
       "license": "GPL-2.0-or-later",
       "behavior": "Original69172/69173 proc scripts and linked/server spell data establish native harm control; independently implemented bounded effect risk, native reaction/cast/action admission and expiry recovery. No donor code or product SQL. Periodic proc execution and exhaustive arbitrary glyph/proc/final-cast race semantics remain unverified."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Player/Player.h",
+        "src/server/game/Maps/Map.h",
+        "src/server/game/Server/WorldSession.h"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveCandidateDiscovery.h",
+        "src/Mgr/Pve/PveReadinessStore.h",
+        "src/Mgr/Pve/PveRunRuntime.cpp"
+      ],
+      "kind": "Bounded world discovery with owner-map native activity observations",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Original native session/group/trade/PvP/transport/map/offer state feeds independent availability observations; existing Playerbots world lifecycle/readiness/claims enforce identity and non-clobbering ownership. No donor code, new module or SQL. Capacity remains Unknown; no autonomous queue or whole-content readiness claim."
     }
   ],
   "external_modules_added": [],

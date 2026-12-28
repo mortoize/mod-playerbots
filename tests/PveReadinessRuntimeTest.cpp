@@ -1436,3 +1436,62 @@ TEST_F(PveReadinessRuntimeTest, TargetlessHealingRandomTriggersRejectUnsafeScali
     sPlayerbotAIConfig.RandomChangeMultiplier = std::numeric_limits<float>::max();
     EXPECT_TRUE(certain.IsActive());
 }
+
+TEST_F(PveReadinessRuntimeTest, FormationAvailabilityObservesCurrentNativeIdleStateWithoutGrantingCapacity)
+{
+    auto* player = CreateTestPlayer();
+    auto ai = CreateAi(player);
+    ASSERT_EQ(CapturePveFormationAvailability(*player, ai.get()), Readiness::Ready);
+    auto sample = CapturePveReadiness(*player, ai.get(), Ticket(player, ai.get()));
+    EXPECT_EQ(sample.FormationAvailability, Readiness::Ready);
+    EXPECT_EQ(sample.Ticket.Query.ProfileId, 574u);
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    EXPECT_EQ(CapturePveFormationAvailability(*player, ai.get()), Readiness::NotReady);
+    player->GetSession()->SetSessionOrigin(SessionOrigin::Unknown);
+    EXPECT_EQ(CapturePveFormationAvailability(*player, ai.get()), Readiness::NotReady);
+    player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+    EXPECT_EQ(CapturePveFormationAvailability(*player, nullptr), Readiness::NotReady);
+    player->RemoveFromWorld();
+    EXPECT_EQ(CapturePveFormationAvailability(*player, ai.get()), Readiness::NotReady);
+    player->AddToWorld();
+    EXPECT_EQ(CapturePveFormationAvailability(*player, ai.get()), Readiness::Ready);
+}
+
+TEST_F(PveReadinessRuntimeTest, FormationAvailabilityRejectsActualNativeGroupInviteQueueAndResurrectionOffer)
+{
+    auto* player = CreateTestPlayer();
+    auto ai = CreateAi(player);
+    ASSERT_EQ(CapturePveFormationAvailability(*player, ai.get()), Readiness::Ready);
+    Group invite;
+    player->SetGroupInvite(&invite);
+    EXPECT_EQ(CapturePveFormationAvailability(*player, ai.get()), Readiness::NotReady);
+    player->SetGroupInvite(nullptr);
+    player->AddBattlegroundQueueId(BATTLEGROUND_QUEUE_WS);
+    EXPECT_EQ(CapturePveFormationAvailability(*player, ai.get()), Readiness::NotReady);
+    player->RemoveBattlegroundQueueId(BATTLEGROUND_QUEUE_WS);
+    player->SetBattlegroundId(17, BATTLEGROUND_WS, 0, false, false, TEAM_ALLIANCE);
+    ASSERT_TRUE(player->InBattleground());
+    EXPECT_EQ(CapturePveFormationAvailability(*player, ai.get()), Readiness::NotReady);
+    player->SetBattlegroundId(0, BATTLEGROUND_TYPE_NONE, 0, false, false, TEAM_ALLIANCE);
+    EXPECT_FALSE(player->InBattleground());
+    player->setResurrectRequestData(ObjectGuid::Create<HighGuid::Player>(17), 0, 0, 0, 0, 10, 10, false);
+    EXPECT_EQ(CapturePveFormationAvailability(*player, ai.get()), Readiness::NotReady);
+    player->clearResurrectRequestData();
+    EXPECT_EQ(CapturePveFormationAvailability(*player, ai.get()), Readiness::Ready);
+}
+
+TEST_F(PveReadinessRuntimeTest, FormationAvailabilityRejectsNativeDungeonRaidAndBattlegroundMaps)
+{
+    auto* player = CreateTestPlayer();
+    auto ai = CreateAi(player);
+    ASSERT_EQ(CapturePveFormationAvailability(*player, ai.get()), Readiness::Ready);
+    auto* map = static_cast<TestMap*>(player->FindMap());
+    ASSERT_TRUE(map);
+    for (auto type : {MAP_INSTANCE, MAP_RAID, MAP_BATTLEGROUND, MAP_ARENA})
+    {
+        map->SetMapType(type);
+        EXPECT_EQ(CapturePveFormationAvailability(*player, ai.get()), Readiness::NotReady);
+    }
+    map->SetMapType(MAP_COMMON);
+    EXPECT_EQ(CapturePveFormationAvailability(*player, ai.get()), Readiness::Ready);
+}
