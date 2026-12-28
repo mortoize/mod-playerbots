@@ -3718,6 +3718,23 @@
       "kind": "Original maximum-health buff behavior and current owned quiet native food top-up",
       "license": "GPL-2.0-or-later",
       "behavior": "Independent current-cohort/native-food demand. Actual Fortitude effect observed in retained failed World scene; focused max-health growth input isolates decision. Original native buff/equipment inputs explicitly separated from recovery/combat outcomes. No donor code, module dependency, source spoof, artificial regeneration or pull/capacity authority. Full feature unfinished."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Combat/ThreatManager.h",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "destinations": [
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/verify_full_world.py"
+      ],
+      "kind": "Original native threat/engagement/death and postcombat resource observation",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Independent bounded pointer-free original NPC identity/death episode observer and actual postcombat role-resource thresholds. Native factory gear and controlled initial NPC engagement/observer combat-stop are explicit inputs; no artificial precombat damage in the independent episode mode. Earlier mana-drain stress retained unchanged. No donor code/module dependency/AI replacement/capacity or autonomous pull claim."
     }
   ],
   "external_modules_added": [],

@@ -3,6 +3,43 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native owned original engagement and aftermath
+
+The current controlled owned normal-UK episode follows every actually engaged original native
+creature, not just the initially selected target. Per-peer ThreatenedByMe observation is bounded32;
+the episode retains at most16 GUID/spawn/entry records, no native pointers. Native canonical
+CreatureData and actual IsEngagedBy are checked. Unseen disappearance, identity change or overflow
+fails. A previously observed native corpse may despawn normally; an observed living return clears
+its death witness. Under the unchanged90s combat deadline all observed sources must die and all
+five living actors must leave combat with empty native threat references.
+
+Current World051643127857 passed1/166.491s: original guards126047 and126048 both died, all5survived,
+observer3 rejoined, all3mage AIs landed native damage (9/14/9 positive events to the initial target).
+The party then reached the measured postcombat role-resource thresholds in6.031s:
+tank/healer health90%, damage health80%, healer mana70%, caster damage mana40%.
+Tank health rose13271->13687/15164; healer mana8682->9118/10071 through native play.
+These are resource thresholds only, not full-health/full-mana or pull/capacity authorization.
+
+The separate --controller-rdf-party-defense-episode mode retains actual native level68 factory
+equipment, conjure/trade, original priest-ranked Fortitude on all5 and full health before combat.
+It observes native initial resource thresholds and supplies no artificial precombat damage.
+Original enemy AttackStart and one observer CombatStop remain explicit controlled combat inputs;
+no actor attacks/casts/damage/heals/resource changes are supplied during the fight or aftermath.
+The prior artificial70% damage/min65% healer-mana/rest30s probe is unchanged in its own mode.
+Retained World050556875721 failed PREcombat because all8damage episodes recovered while healer
+mana never fell below66%. It is a failed stress probe, not a product combat failure or a pack proof.
+Earlier17d World045437986935 passed that separate recovery probe and one-source defense.
+
+One1815CPP/header/SQL checkpoint matches foundation600, native regressions30 and World1.
+This change extends the maintained native fixture/driver; product AI is unchanged from17d4142.
+The earlier selected8-unit ASan/UBSan/LSan food-topup proof remains a prior-source checkpoint;
+no full World or current whole-source sanitizer result is claimed here.
+All private services stopped. This is controlled defense through a two-source engagement and
+postcombat thresholds, not autonomous initial pulling, full route, generic capacity, human/mixed
+or raid ownership, dungeon completion/reward/exit, or production automatic formation/queuing.
+All25profiles remain Declared/autonomy off; whole feature incomplete, no production proposal
+submitter/calibrated capacity assessor, no PR/base merge/release/liveSQL/deployment.
+
 ## Native owned post-buff food top-up
 
 A completed meal does not permanently satisfy quiet owned preparation: an original stamina/health

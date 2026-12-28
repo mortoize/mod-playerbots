@@ -98,6 +98,7 @@
 #include "SpellMgr.h"
 #include "Strategy.h"
 #include "SupportExecutionPolicy.h"
+#include "ThreatManager.h"
 #include "Timer.h"
 #include "TradeData.h"
 #include "World.h"
@@ -1428,6 +1429,16 @@ protected:
                 << DescribeNativeParty();
             RecordProperty("native_preparation_original_fortitude_actors", 5);
             RecordProperty("native_preparation_supplied_buff_casts", 0);
+            if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_DEFENSE_EPISODE"))
+            {
+                auto* currentPriest = ObjectAccessor::FindConnectedPlayer(ObjectGuid(*nativeReceivers.begin()));
+                ASSERT_TRUE(currentPriest);
+                RecordProperty("native_owned_party_defense_independent_preparation", 1);
+                RecordProperty("native_preparation_supplied_environment_damage", 0);
+                ASSERT_NO_FATAL_FAILURE(
+                    CheckNativeOwnedPartyResources(updateOwner, currentPriest->GetInstanceId(), false));
+                return;  // The separate original damage/mana-drain probe remains unchanged in its own mode.
+            }
         }
         auto nativeTrace = []()
         {
@@ -1683,6 +1694,13 @@ protected:
         observer->CombatStop();  // Explicit threat-loss input; normal AI must recover its own combat participation.
         ASSERT_FALSE(observer->IsInCombat());
         bool damaged = false, dead = false, failed = false, rejoined = false;
+        bool wholeEpisode = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_PARTY_DEFENSE_NATIVE_GEAR");
+        std::map<ObjectGuid, Source> engagedSources{{source.Guid, source}};
+        std::set<ObjectGuid> nativeDeaths;
+        bool episodeQuiet = false;
+        std::ofstream sourceSamples("/pve-runtime/owned-party-defense-sources.tsv");
+        ASSERT_TRUE(sourceSamples);
+        sourceSamples << "milliseconds\tguid\tspawn\tentry\thealth\talive\tdeath_observed\n";
         std::ofstream samples("/pve-runtime/owned-party-defense-combat.tsv");
         ASSERT_TRUE(samples);
         samples << "milliseconds\tenemy_health\tactor\thealth\tmana\tcombat\tvictim\tselected\n";
@@ -1707,6 +1725,7 @@ protected:
                 auto elapsed = static_cast<std::uint64_t>(
                     std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started)
                         .count());
+                episodeQuiet = true;
                 for (auto guid : _characters)
                 {
                     auto* player = ObjectAccessor::FindConnectedPlayer(guid);
@@ -1715,6 +1734,40 @@ protected:
                     {
                         failed = true;
                         return true;
+                    }
+                    auto const& threatened = player->GetThreatMgr().GetThreatenedByMeList();
+                    episodeQuiet = episodeQuiet && !player->IsInCombat() && threatened.empty();
+                    if (wholeEpisode)
+                    {
+                        if (threatened.size() > 32)
+                        {
+                            failed = true;
+                            return true;
+                        }
+                        for (auto const& [enemyGuid, reference] : threatened)
+                        {
+                            auto* unit = reference ? reference->GetOwner() : nullptr;
+                            auto* creature = unit ? unit->ToCreature() : nullptr;
+                            auto const* data = creature ? creature->GetCreatureData() : nullptr;
+                            if (!creature || creature->IsControlledByPlayer() || !data || !data->dbData ||
+                                data->mapid != 574 || creature->FindMap() != currentMap ||
+                                !creature->IsEngagedBy(player))
+                                continue;
+                            if (creature->GetGUID() != enemyGuid || !creature->GetSpawnId() ||
+                                sObjectMgr->GetCreatureData(creature->GetSpawnId()) != data)
+                            {
+                                failed = true;
+                                return true;
+                            }
+                            auto [found, inserted] = engagedSources.emplace(
+                                enemyGuid, Source{enemyGuid, creature->GetSpawnId(), creature->GetEntry()});
+                            if (engagedSources.size() > 16 || found->second.Spawn != creature->GetSpawnId() ||
+                                found->second.Entry != creature->GetEntry())
+                            {
+                                failed = true;
+                                return true;
+                            }
+                        }
                     }
                     if (guid == _characters[2] && player->IsInCombat() &&
                         (player->GetVictim() == current || player->GetTarget() == source.Guid))
@@ -1726,15 +1779,52 @@ protected:
                                 << (player->GetVictim() ? player->GetVictim()->GetGUID().GetRawValue() : 0) << '\t'
                                 << player->GetTarget().GetRawValue() << '\n';
                 }
+                if (wholeEpisode)
+                    for (auto const& [guid, observed] : engagedSources)
+                    {
+                        auto* creature = currentMap->GetCreature(guid);
+                        if (!creature)
+                        {
+                            if (!nativeDeaths.contains(guid))
+                            {
+                                failed = true;
+                                return true;
+                            }
+                            continue;  // A previously observed native corpse may despawn normally.
+                        }
+                        if (creature->GetSpawnId() != observed.Spawn || creature->GetEntry() != observed.Entry)
+                        {
+                            failed = true;
+                            return true;
+                        }
+                        if (creature->IsAlive())
+                            nativeDeaths.erase(guid);
+                        else
+                            nativeDeaths.insert(guid);
+                        if (elapsed >= nextSample)
+                            sourceSamples << elapsed << '\t' << guid.GetRawValue() << '\t' << observed.Spawn << '\t'
+                                          << observed.Entry << '\t' << creature->GetHealth() << '\t'
+                                          << creature->IsAlive() << '\t' << nativeDeaths.contains(guid) << '\n';
+                    }
                 if (elapsed >= nextSample)
                     nextSample = elapsed + 200;
-                return dead;
+                return dead && (!wholeEpisode || (episodeQuiet && nativeDeaths.size() == engagedSources.size()));
             },
             std::chrono::seconds(90)))
             << DescribeNativeParty();
-        _combatCapture->End();
         ASSERT_FALSE(failed) << DescribeNativeParty();
         ASSERT_TRUE(dead && damaged && rejoined) << DescribeNativeParty();
+        if (wholeEpisode)
+        {
+            ASSERT_GE(engagedSources.size(), 2u);
+            ASSERT_EQ(nativeDeaths.size(), engagedSources.size());
+            ASSERT_TRUE(episodeQuiet);
+            RecordProperty("native_owned_party_defense_original_sources", static_cast<int>(engagedSources.size()));
+            RecordProperty("native_owned_party_defense_original_native_deaths", static_cast<int>(nativeDeaths.size()));
+            RecordProperty("native_owned_party_defense_all_combat_ended", 1);
+            ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedPartyResources(updateOwner, instance, true));
+        }
+        _combatCapture->End();
         RecordProperty("native_owned_party_defense_completed", 1);
         RecordProperty("native_owned_party_defense_target_guid", std::to_string(source.Guid.GetRawValue()));
         RecordProperty("native_owned_party_defense_target_spawn", source.Spawn);
@@ -1756,6 +1846,66 @@ protected:
         RecordProperty("native_owned_party_defense_supplied_damage", 0);
         RecordProperty("native_owned_party_defense_supplied_heals", 0);
         RecordProperty("native_owned_party_defense_supplied_resource_changes", 0);
+    }
+
+    void CheckNativeOwnedPartyResources(std::function<bool()> const& updateOwner, std::uint32_t instance,
+                                        bool afterCombat)
+    {
+        std::string prefix =
+            afterCombat ? "native_owned_party_defense_postcombat_" : "native_owned_party_defense_initial_";
+        std::ofstream samples(afterCombat ? "/pve-runtime/owned-party-defense-aftermath.tsv"
+                                          : "/pve-runtime/owned-party-defense-initial-resources.tsv");
+        ASSERT_TRUE(samples);
+        samples << "milliseconds\tactor\thealth\tmaximum_health\tmana\tmaximum_mana\tcombat\n";
+        auto started = std::chrono::steady_clock::now();
+        std::uint64_t nextSample = 0;
+        bool invalid = false;
+        ASSERT_TRUE(WaitUntil(
+            [&]
+            {
+                if (!updateOwner())
+                {
+                    invalid = true;
+                    return true;
+                }
+                bool ready = true;
+                auto elapsed = static_cast<std::uint64_t>(
+                    std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started)
+                        .count());
+                for (std::size_t index = 0; index < _characters.size(); ++index)
+                {
+                    auto* player = ObjectAccessor::FindConnectedPlayer(_characters[index]);
+                    if (!player || !player->IsAlive() || player->GetMapId() != 574 ||
+                        player->GetInstanceId() != instance || player->IsBeingTeleported() || player->IsInCombat())
+                    {
+                        invalid = true;
+                        return true;
+                    }
+                    auto health = std::uint64_t(player->GetHealth()) * 100;
+                    auto healthMaximum = std::uint64_t(player->GetMaxHealth());
+                    auto mana = std::uint64_t(player->GetPower(POWER_MANA)) * 100;
+                    auto manaMaximum = std::uint64_t(player->GetMaxPower(POWER_MANA));
+                    ready = ready && healthMaximum && health >= healthMaximum * (index < 2 ? 90u : 80u) &&
+                            (!index || (manaMaximum && mana >= manaMaximum * (index == 1 ? 70u : 40u)));
+                    if (elapsed >= nextSample)
+                        samples << elapsed << '\t' << player->GetGUID().GetRawValue() << '\t' << player->GetHealth()
+                                << '\t' << player->GetMaxHealth() << '\t' << player->GetPower(POWER_MANA) << '\t'
+                                << player->GetMaxPower(POWER_MANA) << '\t' << player->IsInCombat() << '\n';
+                }
+                if (elapsed >= nextSample)
+                    nextSample = elapsed + 200;
+                return ready;
+            },
+            std::chrono::seconds(90)))
+            << DescribeNativeParty();
+        ASSERT_FALSE(invalid) << DescribeNativeParty();
+        RecordProperty(prefix + "resources_observed", 1);
+        RecordProperty(prefix + "milliseconds", static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                                                     std::chrono::steady_clock::now() - started)
+                                                                     .count()));
+        RecordProperty(prefix + "supplied_heals", 0);
+        RecordProperty(prefix + "supplied_resource_changes", 0);
+        // Resource thresholds only; profile capacity and pull authorization remain unestablished.
     }
 
     void CheckNativeRouteApproach(std::function<bool()> const& updateOwner)

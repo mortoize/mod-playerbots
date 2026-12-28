@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-28 05:01 UTC
+# Playerbots fejlesztési állapot — 2026-12-28 05:24 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A fejlesztés folytatódik.**
 
@@ -22,21 +22,21 @@ Minden változtatás a Playerbots modulban készül, egyetlen összetartozó fej
 | Utgarde Keep | Kezdeti közös gyalogos megközelítés, forge-sorrend és natív állapot, Frost Tomb-kiszabadítás, Smash/Dark Smash kitérés | Normal/heroic részmechanikák igazoltak. Korábbi forráson az összes boss teljes harca is sikerült, a teszt által megadott kezdőpozíciókkal és pullokkal. Teljes önálló útvonal/clear még nincs. |
 | Pit of Saron | Eredeti Ick/Tyrannus instance-/spawn-/fázisazonosítás; Overlord’s Brand veszélyes támadásainak/castjainak leállítása és tiltása | Eredeti normal/heroic scripten igazolt Brand-proc, reakciómotor, aura-lejárat és célzott sanitizer. A teljes dungeon/eventlánc és minden periodikus/proc-kölcsönhatás még nincs igazolva. |
 | Helyi csapatmegfigyelés | UK/Gundrak/PoS/ToC5 közös, aktuális mapon/fázisban végzett korlátos megfigyelése | Ellenőrzött közös alap, nem a négy dungeon kész mechanikakészlete. |
-| Saját csapat védelme | Várakozó saját bot célzottan segíthet a valóban megtámadott csapatnak akkor is, ha ő még nincs harcban | Két normal/heroic natív esetben az Engine tényleges melee-t indított; visszavont jogosultság, csendes célpont és területi nyitás tiltott. Egy teljes kontrollált, eredeti ellenféllel vívott ötfős védekező harc is sikeres; ez még nem autonóm kezdeti pull vagy teljes pack/clear. |
+| Saját csapat védelme | Várakozó saját bot célzottan segíthet a valóban megtámadott csapatnak akkor is, ha ő még nincs harcban | Két normal/heroic natív esetben az Engine tényleges melee-t indított; visszavont jogosultság, csendes célpont és területi nyitás tiltott. Egy teljes kontrollált, két eredeti ellenféllel vívott harci epizód és utána a szerep szerinti HP-/manaállapot is sikeres; autonóm kezdeti pull és teljes dungeon-clear még nincs. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
 
-**Sikerült egy teljes, kontrollált védekező harc a jelenlegi saját RDF-csapattal.** Az eredeti 68-as, 1 tank/1 healer/3 DPS csapat natív buffolást, conjure/trade-ellátást és valódi helyreállítást végzett. A külön megadott sérülési terhelésben négy tag három 70%-os sérülési körből épült fel; a priest manája 70%-ról 60%-ig jutott, majd 20,655 másodperc alatt befejezte saját natív pihenését.
+**A saját RDF-csapat teljes kontrollált ellenfélcsoportot zárt le, és utána elérte a vizsgált erőforrásküszöböket.** A 68-as, 1 tank/1 healer/3 DPS csapat natív buffolást, conjure/trade-ellátást és HP-/manafelkészülést végzett. A harcban ténylegesen részt vevő két eredeti UK-őr (spawn 126047 és 126048) egyaránt meghalt; mind az öt bot túlélte a harcot és kilépett belőle. A fenyegetést elvesztett mágus visszakapcsolódott, mindhárom mágus valóban sebzett.
 
-Ezután az eredeti UK-ellenfél (spawn 126048, 35928 HP) kb. 33 másodperces harcban meghalt. Mind az öt tag életben maradt. A fenyegetést elvesztett mágus visszakapcsolódott; mindhárom mágus ténylegesen sebzett. A teljes világpróba 250,736 másodperc alatt sikerült, a privát szolgáltatások rendben leálltak.
+A harc után 6,031 másodperc alatt teljesültek a megfigyelt szerepküszöbök: tank/healer HP 90%, DPS HP 80%, healer mana 70%, caster DPS mana 40%. Ez nem teljes HP-/mana-visszatöltés vagy pull-engedély. A tank HP-ja 13271-ről 13687/15164-re, a priest manája 8682-ről 9118/10071-re nőtt natív játékmenetben.
 
-A próba kezdeti felszerelését a modul eredeti 68-as PlayerbotFactory-ja adta, a konkrét tárgyak naplózottak. Az ellenfél kezdeti támadása és az egyik mágus combat-stop bemenete kifejezetten megadott kontroll. A harc során a teszt nem adott támadást/castot/sebzést/gyógyítást/erőforrást a botok helyett.
+A teljes világpróba 166,491 másodperc alatt sikerült; a privát szolgáltatások rendben leálltak. A kezdőfelszerelés a modul eredeti 68-as PlayerbotFactory-jának megadott bemenete, naplózott tárgyakkal. Az ellenfél kezdő támadása és az egyik mágus combat-stopja kontrollált bemenet. A harc és az utána mért szakasz során a teszt nem adott támadást/castot/sebzést/gyógyítást/erőforrást a botok helyett.
 
-Ez egy saját csapatos védekező harc és helyreállítás bizonyítéka. Nem autonóm kezdeti pull, teljes linked pack, postcombat-helyreállítás, általános kapacitás, teljes dungeon-clear vagy automatikus termékkódos szervezés.
+Ez a különálló harci próba nem ad mesterséges sérülést a felkészüléshez. A korábbi sérülési/manaesési stresszteszt változatlanul megmaradt: egy korábbi állapoton sikerült, a későbbi felszereléses kontrollban nyolc kör helyreállítása mellett a priest manája 66% fölött maradt, így ott a 65%-os tesztfeltétel nem teljesült. A sikertelen kontrollt megőriztük; nem minősítettük harci AI-hibának.
 
-Közben javítottunk egy valódi előkészítési hiányt is: a már befejezett evés után felkerülő Fortitude új HP-hiányát most újra kezeli a saját csendes csapat. A célzott natív és nyolc fordítási egység/takarítás ASan/UBSan/LSan ellenőrzés is sikeres. A korábbi sikertelen, kezdőfelszereléses és késői buffolásba futó kontrollokat megőriztük.
+A Fortitude után keletkező új HP-hiány termékkódos kezelése már a 17d4142 commitban felkerült a feature ágra. A mostani teljes harci epizódot és harc utáni állapotot vizsgáló bővítés ellenőrzése is sikeres.
 
-A fejlesztés folytatódik a teljes önálló útvonal/pull, valós alkalmasság és futás-életciklus összekötésével.
+A következő hiány továbbra is az autonóm kezdeti pull és annak tényleges alkalmassági feltételei, majd a teljes útvonal/futás-életciklus. Teljes önálló dungeon/raid-clear még nincs.
 
 ## Mi van hátra a teljes vállalásból?
 
@@ -58,15 +58,17 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 ## Ellenőrzött állapot és Git
 
-- Legutóbbi lezárt alapellenőrzés: **600/600 teszt, 0 hiba, 27,703 másodperc** (source-engine-foundation-20261228T044926946407). Ez nem 600 teljes dungeon-/raidfutás.
+A legfrissebb azonos forrásállapoton 600 alapteszt, 30 natív regresszió és 1 teljes világpróba sikeres. A lentebbi célzott sanitizereredmények a saját korábbi ellenőrzési pontjaikra vonatkoznak; teljes világra kiterjedő sanitizereredményt nem állítunk.
+
+- Legutóbbi lezárt alapellenőrzés: **600/600 teszt, 0 hiba, 28,191 másodperc** (source-engine-foundation-20261228T051423448252). Ez nem 600 teljes dungeon-/raidfutás.
 - Buff utáni új étkezési igény: **1/1 natív**, és **1/1 célzott ASan/UBSan/LSan**, nyolc fordítási egység és takarítás instrumentált; az eredeti core archívumai nem (045126911304,045212380533).
 - Saját csapat védelme: **2/2 natív normal/heroic teszt**; célzott ASan/UBSan/LSan **2/2**, négy fordítási egység és takarítás instrumentált, az eredeti core archívumai nem (034527038043,034603595887).
 - Jelöltfelmérés: célzott ASan/UBSan/LSan **85/85**, hét fordítási egység és takarítás instrumentált (033026532396).
 - Tyrannus Brand: **2/2 natív**, és **2/2 célzott sanitizer**, nyolc fordítási egység és takarítás instrumentált (025816168581,025903961304).
-- Saját RDF-csapat kontrollált védekező harca: **1/1 teljes világpróba, 0 hiba, 250,736 másodperc** (native-full-world-integration-20261228T045437986935), azonos natív binárissal és 1815 C++/header/SQL-fájllal.
+- Saját RDF-csapat kontrollált védekező harca: **1/1 teljes világpróba, 0 hiba, 166,491 másodperc** (native-full-world-integration-20261228T051643127857), azonos natív binárissal és 1815 C++/header/SQL-fájllal.
 - A natív játékmeneti ellenőrzések privát adatbázison/in-process környezetben futnak. A teljes játékbeli elfogadást még nem helyettesítik.
-- Saját GitHub-ág: **feature/playerbots-cooperative-pve**. Legutóbbi felküldött megvalósítási commit: **9d3214d6aef25fc4454e2107555aab29ddc80b7e**.
-- A jelenlegi HP-helyreállítási javítás és kontrollált világpróba ellenőrzése sikeres; a feature ágra történő felküldés következik.
+- Saját GitHub-ág: **feature/playerbots-cooperative-pve**. A kód és a commitelőzmény a [feature ágon](https://github.com/mortoize/mod-playerbots/tree/feature/playerbots-cooperative-pve) követhető.
+- A HP-helyreállítási javítás a 17d4142 commitban felkerült a feature ágra. A teljes kontrollált harci epizód és postcombat-ellenőrzés is sikeres; dokumentált bővítése a feature ágon követhető.
 - Nincs PR, alapági merge, Release vagy éles telepítés. A fejlesztés egy csomag.
 - A WSL és a T:-n lévő munkaterület használatban van; nincs infrastruktúra miatti leállás.
 

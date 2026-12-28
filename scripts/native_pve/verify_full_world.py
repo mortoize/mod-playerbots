@@ -38,6 +38,7 @@ parser.add_argument('--ai-debug-log', action='store_true', help='Include existin
 parser.add_argument('--controller-group', action='store_true', help='Use the durable native controller for group formation with ordinary World/AI updates; no combat or production profile activation')
 parser.add_argument('--controller-rdf-corpse-cycle', action='store_true', help='Actual level68 RDF/DB controller through native UK death, party wait, automatic release and corpse return; content/composition and other-party scheduling inputs supplied')
 parser.add_argument('--controller-rdf-party-defense', action='store_true', help='Actual level68 controller-owned native party combat after quiet approach/provisioning; original nearby enemy engagement and one observer threat-loss input supplied, no observer attack/cast/damage or resource grant')
+parser.add_argument('--controller-rdf-party-defense-episode', action='store_true', help='Complete the original nearby engagement after native level68 gear/buffs/provisioning and observe postcombat resources; independent of the artificial precombat damage/mana-drain probe')
 parser.add_argument('--controller-rdf-party-defense-native-gear', action='store_true', help='Explicit comparison input: equip the five level68 actors using the original PlayerbotFactory before the owned defense scene; log native item identities, no in-combat grants')
 parser.add_argument('--controller-rdf-route-approach', action='store_true', help='Actual current level68 RDF controller and ordinary AI must move all5 beyond the original UK entry on native safe noncombat steps; no supplied movement or post-arrival placement')
 parser.add_argument('--controller-rdf-party-wipe', action='store_true', help='Actual current RDF controller with five simultaneous native deaths, automatic release and ground return; no wipe-phase AI delays or support pauses')
@@ -60,6 +61,8 @@ combat.add_argument('--keleseth-heroic', action='store_true', help='Controlled n
 combat.add_argument('--uk-bosses-normal', action='store_true', help='Same native party/instance through all original UK encounters with native resource recovery; placement/pulls supplied')
 combat.add_argument('--uk-bosses-heroic', action='store_true', help='Same native party/instance through all original heroic UK encounters; not autonomous route acceptance')
 args = parser.parse_args()
+if args.controller_rdf_party_defense_episode:
+    args.controller_rdf_party_defense_native_gear = True
 if args.controller_rdf_party_defense_native_gear:
     args.controller_rdf_party_defense = True
 if args.controller_rdf_party_defense:
@@ -255,6 +258,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_controller_rdf_route_approach_requested'] = args.controller_rdf_route_approach
         report['native_controller_rdf_party_defense_requested'] = args.controller_rdf_party_defense
         report['native_controller_rdf_party_defense_native_gear_requested'] = args.controller_rdf_party_defense_native_gear
+        report['native_controller_rdf_party_defense_episode_requested'] = args.controller_rdf_party_defense_episode
         report['native_controller_rdf_party_wipe_requested'] = args.controller_rdf_party_wipe
         report['native_controller_rdf_corpse_transfer_stall_requested'] = args.controller_rdf_corpse_transfer_stall
         report['native_corpse_transfer_stall_requested'] = args.corpse_transfer_stall
@@ -319,6 +323,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_PARTY_DEFENSE=1']
         if args.controller_rdf_party_defense_native_gear:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_PARTY_DEFENSE_NATIVE_GEAR=1']
+        if args.controller_rdf_party_defense_episode:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_DEFENSE_EPISODE=1']
         if args.controller_rdf_party_wipe:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_PARTY_WIPE=1']
         if args.controller_rdf_corpse_transfer_stall:
@@ -508,6 +514,20 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Actual current RDF controller did not retain the owned native level68 corpse cycle'
             if args.controller_rdf_route_approach:
+                def recovery_observed(test):
+                    if args.controller_rdf_party_defense_episode:
+                        return (test.get('native_owned_party_defense_independent_preparation') == '1' and
+                                test.get('native_preparation_supplied_environment_damage') == '0' and
+                                test.get('native_owned_party_defense_initial_resources_observed') == '1' and
+                                test.get('native_owned_party_defense_initial_supplied_heals') == '0' and
+                                test.get('native_owned_party_defense_initial_supplied_resource_changes') == '0')
+                    return (test.get('native_owned_rest_wake_observed') == '1' and
+                            int(test.get('native_recovery_controlled_damage_episodes', '0')) > 0 and
+                            test.get('native_recovery_controlled_damage_patients') == '4' and
+                            int(test.get('native_recovery_minimum_observed_mana_percent', '100')) < 65 and
+                            0 <= int(test.get('native_recovery_rest_milliseconds_after_deficit', '-1')) <= 30000 and
+                            test.get('native_recovery_supplied_heals') == '0' and
+                            test.get('native_recovery_supplied_mana_changes') == '0')
                 assert any(test.get('native_controller_rdf_route_approach') == '1' and
                            test.get('native_route_approach_moved_actors') == '5' and
                            float(test.get('native_route_approach_max_advance_while_waiting', 'inf')) <= 13 and
@@ -526,13 +546,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                    test.get('native_food_preparation_supplied_casts') == '0' and
                    test.get('native_food_trade_supplied_handshake') == '0' and
                    test.get('native_food_trade_supplied_inventory_transfer') == '0' and
-                           test.get('native_owned_rest_wake_observed') == '1' and
-                           int(test.get('native_recovery_controlled_damage_episodes', '0')) > 0 and
-                   test.get('native_recovery_controlled_damage_patients') == '4' and
-                   int(test.get('native_recovery_minimum_observed_mana_percent', '100')) < 65 and
-                   0 <= int(test.get('native_recovery_rest_milliseconds_after_deficit', '-1')) <= 30000 and
-                           test.get('native_recovery_supplied_heals') == '0' and
-                           test.get('native_recovery_supplied_mana_changes') == '0' and
+                           recovery_observed(test) and
                            test.get('native_water_trade_supplied_handshake') == '0' and
                            test.get('native_water_trade_supplied_inventory_transfer') == '0' and
                            test.get('native_water_preparation_supplied_items') == '0' and
@@ -557,6 +571,15 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                 if args.controller_rdf_party_defense_native_gear:
                     assert case.get('native_preparation_original_fortitude_actors') == '5'
                     assert case.get('native_preparation_supplied_buff_casts') == '0'
+                    assert int(case.get('native_owned_party_defense_original_sources', '0')) >= 2
+                    assert case.get('native_owned_party_defense_original_sources') == case.get(
+                        'native_owned_party_defense_original_native_deaths')
+                    assert case.get('native_owned_party_defense_all_combat_ended') == '1'
+                    assert case.get('native_owned_party_defense_postcombat_resources_observed') == '1'
+                    assert case.get('native_owned_party_defense_postcombat_supplied_heals') == '0'
+                    assert case.get('native_owned_party_defense_postcombat_supplied_resource_changes') == '0'
+                    assert (run / 'owned-party-defense-sources.tsv').is_file()
+                    assert (run / 'owned-party-defense-aftermath.tsv').is_file()
                     equipment = run / 'owned-party-defense-equipment.tsv'
                     assert equipment.is_file()
                     rows = [list(map(int, row.split('\t'))) for row in equipment.read_text().splitlines()]
