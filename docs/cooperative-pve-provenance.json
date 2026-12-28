@@ -4374,6 +4374,28 @@
       "kind": "Pinned native API/data semantics reference; no core code changes",
       "license": "GPL-2.0-or-later",
       "behavior": "BeforeHit precedes original native resurrection effects, AfterHit observes their saved request; original35 rank rows define five family bindings. Native decline status0 clears the saved request without checking GUID; decline implementation remains separate unfinished work. No copied core implementation or imported module."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "76c217047141e51864dfa8a73062989833aaf0f2",
+      "paths": [
+        "src/Mgr/Support/NativeResurrectRequest.cpp",
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Script/PlayerbotPveObserver.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Base/Actions/DeclineStaleResurrectAction.h",
+        "src/Ai/Base/Actions/DeclineStaleResurrectAction.cpp",
+        "src/Ai/Base/WorldPacketActionContext.h",
+        "src/Ai/Base/Strategy/DeadStrategy.cpp",
+        "src/Mgr/Support/NativeResurrectRequest.h",
+        "src/Mgr/Support/NativeResurrectRequest.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Own typed stale native offer decline using original session/death provenance",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Existing own native map helper/world roster; no imported third-party module, addon, core patch or live SQL. Missing/historical/crossmap/restart/general manual/mixed lifecycle remains unfinished; decline is only for conclusively proven stale original caster session."
     }
   ],
   "external_modules_added": [],

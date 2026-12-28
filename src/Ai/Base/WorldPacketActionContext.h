@@ -17,6 +17,7 @@
 #include "BattleGroundJoinAction.h"
 #include "BattleGroundTactics.h"
 #include "CheckMountStateAction.h"
+#include "DeclineStaleResurrectAction.h"
 #include "EquipAction.h"
 #include "GuildAcceptAction.h"
 #include "GuildCreateActions.h"
@@ -64,6 +65,7 @@ public:
         creators["find corpse"] = &WorldPacketActionContext::find_corpse;
         creators["auto release"] = &WorldPacketActionContext::auto_release;
         creators["accept resurrect"] = &WorldPacketActionContext::accept_resurrect;
+        creators["decline stale resurrect"] = &WorldPacketActionContext::decline_stale_resurrect;
         creators["use meeting stone"] = &WorldPacketActionContext::use_meeting_stone;
         creators["area trigger"] = &WorldPacketActionContext::area_trigger;
         creators["reach area trigger"] = &WorldPacketActionContext::reach_area_trigger;
@@ -138,6 +140,7 @@ private:
     static Action* reach_area_trigger(PlayerbotAI* botAI) { return new ReachAreaTriggerAction(botAI); }
     static Action* use_meeting_stone(PlayerbotAI* botAI) { return new UseMeetingStoneAction(botAI); }
     static Action* accept_resurrect(PlayerbotAI* botAI) { return new AcceptResurrectAction(botAI); }
+    static Action* decline_stale_resurrect(PlayerbotAI* botAI) { return new DeclineStaleResurrectAction(botAI); }
     static Action* find_corpse(PlayerbotAI* botAI) { return new FindCorpseAction(botAI); }
     static Action* auto_release(PlayerbotAI* botAI) { return new AutoReleaseSpiritAction(botAI); }
     static Action* revive_from_corpse(PlayerbotAI* botAI) { return new ReviveFromCorpseAction(botAI); }

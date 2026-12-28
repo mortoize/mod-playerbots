@@ -31,6 +31,9 @@ std::optional<NativePartyResurrectOffer> BeginNativePartyResurrectOffer(Player& 
 bool CommitNativePartyResurrectOffer(Player& target, Player& caster, NativePartyResurrectOffer const& source);
 void RemoveNativePartyResurrectOffer(std::uint64_t guid, std::uint64_t aiEpoch);
 ObjectGuid FindNativePartyResurrectCaster(Player& target);
+// A retained exact original offer plus current local/world facts must prove a replaced caster
+// session. Missing, dirty, nonlocal or historical sources never authorize native decline.
+ObjectGuid FindStaleNativePartyResurrectCaster(PlayerbotAI& ai);
 }  // namespace PlayerbotPve
 
 #endif

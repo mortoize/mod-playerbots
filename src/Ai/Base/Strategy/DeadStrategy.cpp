@@ -24,7 +24,9 @@ void DeadStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         "corpse near", { NextAction("revive from corpse", relevance - 1.0f) }));
     triggers.push_back(new TriggerNode("resurrect request",
                                        { NextAction("accept resurrect", relevance) }));
-    triggers.push_back(new TriggerNode("resurrect request pending", {NextAction("accept resurrect", relevance)}));
+    triggers.push_back(new TriggerNode(
+        "resurrect request pending",
+        {NextAction("decline stale resurrect", relevance + 0.1f), NextAction("accept resurrect", relevance)}));
     triggers.push_back(
         new TriggerNode("falling far", { NextAction("repop", relevance + 1.f) }));
     triggers.push_back(

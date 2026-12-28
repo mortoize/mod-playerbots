@@ -2204,6 +2204,7 @@ protected:
         ResurrectOfferChangedParty,
         ResurrectOfferMissingDeathOrigin,
         ResurrectOfferCasterSessionChanged,
+        ResurrectOfferCasterSessionChangedAndDecline,
         SpiritHealer,
         GhostGround,
         OwnedGhostGround,
@@ -2288,7 +2289,8 @@ protected:
         auto& rosters = GroupRosterStore::Instance();
         ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
         ASSERT_TRUE(AllowPveRunWaitingAction(*ai, accept));
-        if (probe == PartyRecoveryProbe::ResurrectOfferCasterSessionChanged)
+        if (probe == PartyRecoveryProbe::ResurrectOfferCasterSessionChanged ||
+            probe == PartyRecoveryProbe::ResurrectOfferCasterSessionChangedAndDecline)
         {
             auto* previous = caster->GetSession();
             auto replacement = std::make_unique<WorldSession>(
@@ -2349,6 +2351,63 @@ protected:
             EXPECT_FALSE(AllowPveRunWaitingAction(*ai, accept));
             EXPECT_FALSE(accept.Execute(Event("resurrect request", currentOffer)));
             EXPECT_FALSE(fallen->IsBeingTeleported());
+            if (probe == PartyRecoveryProbe::ResurrectOfferCasterSessionChangedAndDecline)
+            {
+                auto* decline = ai->GetAiObjectContext()->GetAction("decline stale resurrect");
+                ASSERT_TRUE(decline);
+                ASSERT_TRUE(decline->isUseful());
+                rosters.MarkDirty(groupGuid);
+                EXPECT_FALSE(decline->isUseful());
+                EXPECT_FALSE(decline->Execute(Event()));
+                EXPECT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
+                ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+                caster->SetPhaseMask(2, false);
+                EXPECT_FALSE(decline->Execute(Event()));
+                EXPECT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
+                caster->SetPhaseMask(1, false);
+                caster->GetMapRef().unlink();
+                EXPECT_FALSE(decline->Execute(Event()));
+                EXPECT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
+                caster->GetMapRef().link(_map.get(), caster);
+                ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+                ASSERT_TRUE(ai->DoSpecificAction("decline stale resurrect", Event(), true));
+                EXPECT_FALSE(fallen->isResurrectRequested());
+                EXPECT_FALSE(fallen->IsAlive());
+                EXPECT_FALSE(fallen->IsBeingTeleported());
+                EXPECT_FALSE(decline->Execute(Event()));
+                // Only a genuinely new ordinary native cast may supply the replacement-session offer.
+                auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+                while (caster->GetSpellHistory()->HasGlobalCooldown(resurrectInfo) &&
+                       std::chrono::steady_clock::now() < deadline)
+                {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                    GameTime::UpdateGameTimers();
+                }
+                ASSERT_FALSE(caster->GetSpellHistory()->HasGlobalCooldown(resurrectInfo));
+                ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+                ASSERT_EQ(static_cast<unsigned>(caster->CastSpell(fallen, 2006, TRIGGERED_NONE)),
+                          static_cast<unsigned>(SPELL_CAST_OK));
+                for (std::size_t tick = 0; tick < 1000 && !fallen->isResurrectRequested(); ++tick)
+                {
+                    caster->m_Events.Update(25);
+                    NativeSupportSpellTick::Update(*caster, 25);
+                    fallen->m_Events.Update(25);
+                    NativeSupportSpellTick::Update(*fallen, 25);
+                }
+                ASSERT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
+                ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+                EXPECT_EQ(FindNativePartyResurrectCaster(*fallen), caster->GetGUID());
+                EXPECT_FALSE(decline->isUseful());
+                ASSERT_TRUE(ai->DoSpecificAction("accept resurrect", Event(), true));
+                if (fallen->IsBeingTeleportedNear())
+                    ai->HandleTeleportAck();
+                ASSERT_TRUE(fallen->IsAlive());
+                EXPECT_FALSE(fallen->HasPlayerFlag(PLAYER_FLAGS_GHOST));
+                EXPECT_EQ(fallen->FindMap(), _map.get());
+                EXPECT_EQ(fallen->GetGroup(), _supportGroup.get());
+                RecordProperty("native_stale_offer_declined", 1);
+                RecordProperty("native_replacement_caster_fresh_offer_accepted", 1);
+            }
             RecordProperty("native_resurrect_offer_pending_recast_does_not_refresh", 1);
             RecordProperty("native_resurrect_offer_caster_session_replaced", 1);
             RecordProperty("native_resurrect_offer_network_reconnect_acceptance", 0);
@@ -4298,7 +4357,8 @@ protected:
             if (recovery == PartyRecoveryProbe::ResurrectOffer ||
                 recovery == PartyRecoveryProbe::ResurrectOfferChangedParty ||
                 recovery == PartyRecoveryProbe::ResurrectOfferMissingDeathOrigin ||
-                recovery == PartyRecoveryProbe::ResurrectOfferCasterSessionChanged)
+                recovery == PartyRecoveryProbe::ResurrectOfferCasterSessionChanged ||
+                recovery == PartyRecoveryProbe::ResurrectOfferCasterSessionChangedAndDecline)
                 ASSERT_NO_FATAL_FAILURE(CheckNativePartyResurrectOffer(_player, prisoner, ingvar, ai, recovery));
             if (recovery == PartyRecoveryProbe::SpiritHealer)
                 ASSERT_NO_FATAL_FAILURE(CheckNativeSpiritHealerCost(_player, ingvar, ai));
@@ -6874,6 +6934,18 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkOwnedDeadBotAcceptsItsCurre
 {
     ASSERT_NO_FATAL_FAILURE(
         CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true, PartyRecoveryProbe::ResurrectOffer));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkDeclinesStaleOfferAndAcceptsFreshReplacementSessionOffer)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(
+        DUNGEON_DIFFICULTY_NORMAL, 0, true, PartyRecoveryProbe::ResurrectOfferCasterSessionChangedAndDecline));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkDeclinesStaleOfferAndAcceptsFreshReplacementSessionOffer)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(
+        DUNGEON_DIFFICULTY_HEROIC, 0, true, PartyRecoveryProbe::ResurrectOfferCasterSessionChangedAndDecline));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkOwnedResurrectRejectsReplacementCasterSession)

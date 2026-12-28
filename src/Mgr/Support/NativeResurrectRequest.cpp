@@ -12,6 +12,7 @@
 
 #include "Group.h"
 #include "GroupRosterStore.h"
+#include "Map.h"
 #include "NativeMapParty.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
@@ -138,5 +139,52 @@ ObjectGuid FindNativePartyResurrectCaster(Player& target)
         return {};
     }
     return {};
+}
+ObjectGuid FindStaleNativePartyResurrectCaster(PlayerbotAI& ai)
+{
+    auto* player = ai.GetBot();
+    auto* session = player ? player->GetSession() : nullptr;
+    auto* map = player ? player->FindMap() : nullptr;
+    auto* group = player ? player->GetGroup() : nullptr;
+    if (!player || !session || session->IsLoggingOut() || !map || !group || !IsPveRunWaiting(ai) || player->IsAlive() ||
+        player->HasPreventResurectionAura() || !player->isResurrectRequested())
+        return {};
+    auto origin = ReadPveDeathOrigin(ai);
+    if (!origin || map->GetId() != origin->Map || map->GetInstanceId() != origin->Instance ||
+        map->GetDifficulty() != origin->Difficulty)
+        return {};
+    std::optional<NativePartyResurrectOffer> source;
+    {
+        auto& store = OfferStore();
+        std::lock_guard lock(store.Mutex);
+        auto found = store.Actors.find({origin->Actor.Guid, origin->Actor.AiEpoch});
+        if (found != store.Actors.end())
+            source = found->second;
+    }
+    if (!source || source->Origin != *origin || !source->CasterGuid ||
+        source->CasterGuid == player->GetGUID().GetRawValue() ||
+        !player->isResurrectRequestedBy(ObjectGuid(source->CasterGuid)))
+        return {};
+    auto party = EncounterHelpers::ObserveCurrentMapParty(player, 40);
+    auto& rosters = GroupRosterStore::Instance();
+    auto roster = rosters.Snapshot(group->GetGUID().GetRawValue(), MonotonicNow());
+    if (!party || !roster || !roster->Authority || !roster->Authority->load(std::memory_order_acquire))
+        return {};
+    auto target = std::find_if(roster->Members.begin(), roster->Members.end(),
+                               [&](auto const& member) { return member.Guid == player->GetGUID().GetRawValue(); });
+    auto record = std::find_if(roster->Members.begin(), roster->Members.end(),
+                               [&](auto const& member) { return member.Guid == source->CasterGuid; });
+    auto caster = std::find_if(party->begin(), party->end(),
+                               [&](auto* member) { return member->GetGUID().GetRawValue() == source->CasterGuid; });
+    if (target == roster->Members.end() || target->SessionEpoch != session->GetSessionEpoch() ||
+        record == roster->Members.end() || !record->SessionEpoch || caster == party->end())
+        return {};
+    auto* currentSession = (*caster)->GetSession();
+    if (!currentSession || currentSession->IsLoggingOut() ||
+        currentSession->GetSessionEpoch() != record->SessionEpoch ||
+        currentSession->GetSessionEpoch() == source->CasterSessionEpoch ||
+        !rosters.IsCurrent(origin->Group, roster->Revision, MonotonicNow(), roster->Authority))
+        return {};
+    return ObjectGuid(source->CasterGuid);
 }
 }  // namespace PlayerbotPve

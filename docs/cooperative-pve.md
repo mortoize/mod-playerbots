@@ -88,6 +88,35 @@ All25 profiles remain Declared; workload/capacity providers, complete routes/mec
 Two final proofs (foundation and radius sanitizer) match all1822current CPP/header/SQL sources.
 Native29, nativeSAN29 and World use the preceding paired binary. All product/NativeEncounter files match current; only the unused synthetic radius test differs (1821of1822). They were not repeated solely for that hash.
 
+## Native stale resurrection decline and genuine new offers
+
+Owned automatic waiting bots now have a separate typed DeclineStaleResurrectAction.
+The existing constant-time pending-request trigger offers decline before normal acceptance; no new
+scanning trigger or native request setter/reset is added. A world/current-map/session/original-death
+source must prove that the exact retained original caster session was replaced. Dirty/missing world
+roster, foreign phase, missing native map-reference, wrong origin/control or unknown historical
+provenance never authorize decline. Current run-wait/control and original map/mode checks remain.
+Execute rechecks shared SupportExecutionPolicy and the exact stillpending source immediately before
+native CMSG_RESURRECT_RESPONSE(status0); the pinned core clears any request without checking GUID.
+The action only clears that proven stale offer through the original handler, retains original death
+context, does not accept/resurrect/teleport/release and is idempotent. Exact offer receipt is retired.
+Two original normal/heroic native lifecycle cases first stop at the missing typed action. After
+implementation they reject dirty/foreign/unlinked sources, decline a genuine old-session request,
+remain dead without teleport, then accept an ordinary genuinely new Priest2006offer from the actual
+replacement WorldSession and complete native ACK/alive in the original group/instance.
+All681foundation/12native/12selectedSAN cases pass;8old death/offer controls and2previous original-session
+probes remain. Actual GCD expiry is waited without reset. Actors/positions/resources and original
+controlled death/session replacement are supplied; full network reconnect is not proven.
+Eight relevant TUs and fixture cleanup are instrumented; original core archives are not.
+These are real native typed/direct/DoSpecificAction lifecycle proofs. Pending-trigger integration
+is implemented; autonomous stale-offer queue scheduling has not been separately replayed or injected
+into the full World test. Controlled normal Keleseth/actual party recovery and owned RDF approach
+are regressions with supplied preparation/pull or formation policy, not autonomous start/clear.
+SQL is unchanged; the existing fresh native updater fixture remains the verified SQL context,
+and fullWorld SQL equality checks remain intact. Missing/historical/crossmap/restart, broader manual/
+mixed resurrection lifecycle, production capacity, full routes/raids/support remain unfinished.
+All25profiles remain Declared; no new module/addon/core patch/release/deployment.
+
 ## Native resurrection original caster-session sources
 
 Native party resurrection offers now retain original value provenance from their actual spell hit.

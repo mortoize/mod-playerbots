@@ -13,6 +13,7 @@
 #include "Action.h"
 #include "ChooseTargetActions.h"
 #include "Creature.h"
+#include "DeclineStaleResurrectAction.h"
 #include "FoodActions.h"
 #include "Group.h"
 #include "Map.h"
@@ -211,6 +212,8 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
         return true;
     if (!player->IsAlive())
     {
+        if (dynamic_cast<DeclineStaleResurrectAction*>(&action))
+            return !FindStaleNativePartyResurrectCaster(ai).IsEmpty();
         if (dynamic_cast<AcceptResurrectAction*>(&action) && HasOriginalInstancePartyResurrectOffer(ai))
             return true;
         if (dynamic_cast<AutoReleaseSpiritAction*>(&action))
