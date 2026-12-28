@@ -5,6 +5,9 @@
  */
 
 #include "MageTriggers.h"
+
+#include <cmath>
+
 #include "DynamicObject.h"
 #include "MageActions.h"
 #include "Player.h"
@@ -166,25 +169,18 @@ bool ImprovedScorchTrigger::IsActive()
     return DebuffTrigger::IsActive();
 }
 
-const std::unordered_set<uint32> BlizzardChannelCheckTrigger::BLIZZARD_SPELL_IDS = {
-    10,     // Blizzard Rank 1
-    6141,   // Blizzard Rank 2
-    8427,   // Blizzard Rank 3
-    10185,  // Blizzard Rank 4
-    10186,  // Blizzard Rank 5
-    10187,  // Blizzard Rank 6
-    27085,  // Blizzard Rank 7
-    42938,  // Blizzard Rank 8
-    42939   // Blizzard Rank 9
-};
-
 bool BlizzardChannelCheckTrigger::IsActive()
 {
-    if (Spell* spell = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
-        spell && BLIZZARD_SPELL_IDS.count(spell->m_spellInfo->Id))
-    {
-        return !HasEnoughAoeTargets(botAI, bot->GetPosition(), sPlayerbotAIConfig.SightDistance, minEnemies);
-    }
+    auto* spell = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    auto const* info = spell ? spell->GetSpellInfo() : nullptr;
+    auto const* firstRank = info ? info->GetFirstRankSpell() : nullptr;
+    if (!firstRank || firstRank->Id != 10)
+        return false;
 
-    return false;
+    auto* area = bot->GetDynObject(info->Id);
+    if (!area || !area->IsInWorld() || area->FindMap() != bot->FindMap() || area->GetCasterGUID() != bot->GetGUID() ||
+        !(area->GetPhaseMask() & bot->GetPhaseMask()) || !std::isfinite(area->GetRadius()) || area->GetRadius() <= 0.0f)
+        return false;
+
+    return !HasEnoughAoeTargets(botAI, area->GetPosition(), area->GetRadius(), minEnemies);
 }

@@ -21,7 +21,28 @@ Native Evocation retains its8000ms channel observation. Synthetic and original-D
 Five synthetic or four native relevant TUs plus fixture cleanup are instrumented; core archives remain uninstrumented.
 All25 profiles remain Declared. Sustained performance, actual cohort/content capacity and positive automatic start remain incomplete.
 
-## Native temporal and generic periodic power inputs
+## Native Blizzard rank and ground footprint
+
+Blizzard cancellation now identifies the original native first-rank10 chain, including highest42940.
+The former manual list incorrectly included damage helper42938 and omitted channel rank42940.
+It counts cached eligible attackers in the current own live native DynamicObject position/radius,
+rather than the caster SightDistance circle. Map/caster/phase/finite-positive-radius checks guard the observation.
+Missing or unrelated channel/area metadata does not request cancellation. Other class channel logic is unchanged.
+Four original-DBC/native cases prove highest-rank insufficient area, caster-side outside-area rejection,
+occupied area retention and Evocation-trigger separation. Actual casts/initial pools/positions/cached target are fixture inputs.
+True product RED failed exactly2new cases with both controls passing. The initial sight fixture failure is retained.
+Selected sanitizer covers two relevant TUs and fixture cleanup; core archives are uninstrumented.
+A later test-only normal dynamic-object cleanup/sweep fixes4035bytes/21allocations; no native core patch/suppression.
+The controlled ordinary-AI heroic UK World run completed all3original encounters and aftermath.
+One frost mage died during Keleseth; all five naturally recovered before the next scene. It is not a death-free proof.
+Training/gear/placement/pulls remain supplied, not autonomous routing/queue acceptance.
+World product sources match current sources. Its earlier NativeEncounter unit-test cleanup file differs;
+1820of1821current CPP/header/SQL match, so this is not a new-binary/full1821-current World claim.
+Historical Evocation sample21.868s in World074259 belongs toFrostGUID4, notFire. Damage/movement correlate;
+the old four-opcode damage/heal/periodic-power capture cannot establish interruption cause.
+All25profiles remain Declared; workload providers/sustained capacity/automatic start/full feature acceptance remain unfinished.
+
+## Explicit fixed-cost mana workload
 
 An optional explicit mana-workload policy is now evaluated by member pull readiness.
 It sums supplied cast counts at copied discount-free current costs, plus generic per-second aura costs.

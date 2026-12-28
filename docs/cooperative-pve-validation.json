@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T12:14:25.179200+00:00",
+  "at": "2026-12-28T12:57:22.152770+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -143,7 +143,7 @@
   "additional_cleanup_unit": true,
   "full_core_sanitized": false,
   "sanitizer_suppressions": false,
-  "current_native_boss_clears": 0,
+  "current_native_boss_clears": 3,
   "all_content_profiles": "Declared",
   "autonomous_organizer_enabled": false,
   "full_feature_complete": false,
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "explicit_mana_workload",
+  "latest_verified_checkpoint": "native_blizzard_ground_channel",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -13088,7 +13088,6 @@
   },
   "explicit_mana_workload": {
     "status": "verified_explicit_fixed_cost_mana_policy_production_workload_provider_incomplete",
-    "current_exact_source_proofs": 4,
     "behavior": "An optional explicit mana-workload policy is now evaluated by member pull readiness.\nIt sums supplied cast counts at copied discount-free current costs, plus generic per-second aura costs.\nCost-bearing aura instance counts and per-instance uptime bounds must be explicit; seconds round up per instance.\nThe remaining-mana reserve rounds up. All sums/products use checked64-bit mana units, without regen credit.\nMissing/special/all-mana/non-mana costs, ambiguous facts, inconsistent pools and duplicate learned-spell aliases stay unknown.\nNumeric affordability cannot waive existing actor freshness/revocation, native admission, performance or cooldown-schedule checks.\nThis assumes fixed copied costs for an explicit workload. It does not derive a rotation, future cost growth, recipient count,\nactual aura uptime, regen, throughput or sustained capacity. Profiles/providers must supply justified workload bounds.\nSeven new contracts cover repeated healer casts, aura multiplicity, reserve and copied-pool integrity, unknown inputs,\noverflow, authority/age fences and support-family alias handling. Old policies remain unchanged without this optional input.\nOriginal-DBC native cases additionally check three supplied casts against native learned mana-rank costs for seven mana classes.\nThe workload is a fixture input, not an observed AI rotation. Existing original DG/four-pulse Tide/MD/Tricks regressions pass.\nSynthetic and original-DBC sanitizer processes remain separate. One synthetic or four native relevant TUs and cleanup\nare instrumented; core archives remain uninstrumented. The arithmetic header is compiled through its tested callers.\nNo production workload provider or profile was enabled. All25 profiles remain Declared; CapacityUnknown, actual sustained\nperformance, exact-cohort content coverage and positive automatic start/full autonomous execution remain unfinished.\n",
     "foundation": {
       "receipt": "source-engine-foundation-20261228T120938863830/validation/receipt.json",
@@ -13104,7 +13103,7 @@
       },
       "matched_files": 1821,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native": {
       "receipt": "source-native-encounter-debug-20261228T121204994245/validation/receipt.json",
@@ -13120,7 +13119,7 @@
       },
       "matched_files": 1821,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "native_classes": 10,
       "periodic_absorb_mana_roots": 4,
       "supplied_original_power_infusion_aura": true,
@@ -13153,7 +13152,7 @@
       },
       "matched_files": 1821,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "tests/PvePullReadinessTest.cpp"
       ],
@@ -13175,7 +13174,7 @@
       },
       "matched_files": 1821,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportCapability.cpp",
         "src/Mgr/Pve/PveReadinessRuntime.cpp",
@@ -13212,6 +13211,165 @@
       "module_codestyle_log": "/mnt/d/WotLK/Analysis/Playerbots-Cooperative-PvE-Implementation-2026-12-22/codestyle-mana-workload-20261228.log",
       "module_codestyle_log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
       "touched_clang_format_files": 4,
+      "clang_format_check_exit": 0,
+      "generator_check_exit": 0,
+      "diff_check_exit": 0
+    },
+    "verified_checkpoint_exact_source_proofs": 4
+  },
+  "native_blizzard_ground_channel": {
+    "status": "verified_native_blizzard_rank_and_ground_footprint_with_controlled_heroic_regression",
+    "current_exact_source_proofs": 3,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T125231275492/validation/receipt.json",
+      "receipt_sha256": "2c0854802c38918eb7d1d2e9ad8b8f0ea478aa41611d26bd876f3ea8486957f4",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T125231275492/source-manifest.json",
+      "binary_sha256": "a2e11460119ce2fbea64e1dc06b7f163a29d69bfcc58073026d9c4b8e9ad2b1a",
+      "tests": {
+        "tests": 656,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.879s"
+      },
+      "matched_files": 1821,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T125426957940/validation/receipt.json",
+      "receipt_sha256": "197f00fef63496519513310b8593c1f1b3a5689c319597f17edb01dcda1ca654",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T125426957940/source-manifest.json",
+      "binary_sha256": "a2e11460119ce2fbea64e1dc06b7f163a29d69bfcc58073026d9c4b8e9ad2b1a",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.367s"
+      },
+      "matched_files": 1821,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "sanitizer": {
+      "receipt": "source-native-blizzard-channel-sanitized-20261228T125427605723/validation/receipt.json",
+      "receipt_sha256": "bf571cbc63213ee481af2149e5c6e375722f0a0aa410dadf032077f843a5537c",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-blizzard-channel-sanitized-20261228T125427605723/source-manifest.json",
+      "binary_sha256": "1e0e6107d966efaabcb9ac16fbcb9c9e4bc18872f795ed448475e316ab24dc81",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.492s"
+      },
+      "matched_files": 1821,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Ai/Class/Mage/MageTriggers.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "world_heroic": {
+      "receipt": "native-full-world-integration-20261228T123914537762/receipt.json",
+      "receipt_sha256": "93b7a8efd3ae0250c7b84c1059143e4cac23c0565db530bd061334a349566980",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T123622445672/source-manifest.json",
+      "binary_sha256": "727659ffbacf7791f81c73a5e809e3faee458afcce3c7c0a5caa6f96dfc8b133",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "633.745s"
+      },
+      "bosses": {
+        "keleseth": {
+          "wall_ms": 132702,
+          "preparation_ms": 0,
+          "native_original_ai_clear": true,
+          "native_aftermath": true
+        },
+        "skarvald_dalronn": {
+          "wall_ms": 69603,
+          "preparation_ms": 94203,
+          "native_original_ai_clear": true,
+          "native_aftermath": true
+        },
+        "ingvar": {
+          "wall_ms": 106197,
+          "preparation_ms": 25781,
+          "native_original_ai_clear": true,
+          "native_aftermath": true
+        }
+      },
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "current_match_files": 1820,
+      "total_files": 1821,
+      "current_differences": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "all_current_product_sources_match": true,
+      "source_difference_scope": "Only separate NativeEncounter unit fixture cleanup after World completed; no product or World-gameplay fixture change.",
+      "supplied_training_gear_positions_and_pulls": true,
+      "autonomous_route_or_pull": false,
+      "capacity_analysis": "native-full-world-integration-20261228T123914537762/capacity-native-inputs-and-fights.json",
+      "capacity_analysis_sha256": "d7228002b3f8d21bc12dc8ebce54b89dae035443a23c710dfaeb78bd11bbdcf8",
+      "one_frost_actor_dead_during_keleseth": true,
+      "all_five_natively_recovered_before_next_scene": true,
+      "owned_services_stopped": true
+    },
+    "behavior": "Blizzard cancellation now identifies the original native first-rank10 chain, including highest42940.\nThe former manual list incorrectly included damage helper42938 and omitted channel rank42940.\nIt counts cached eligible attackers in the current own live native DynamicObject position/radius,\nrather than the caster SightDistance circle. Map/caster/phase/finite-positive-radius checks guard the observation.\nMissing or unrelated channel/area metadata does not request cancellation. Other class channel logic is unchanged.\nFour original-DBC/native cases prove highest-rank insufficient area, caster-side outside-area rejection,\noccupied area retention and Evocation-trigger separation. Actual casts/initial pools/positions/cached target are fixture inputs.\nTrue product RED failed exactly2new cases with both controls passing. The initial sight fixture failure is retained.\nSelected sanitizer covers two relevant TUs and fixture cleanup; core archives are uninstrumented.\nA later test-only normal dynamic-object cleanup/sweep fixes4035bytes/21allocations; no native core patch/suppression.\nThe controlled ordinary-AI heroic UK World run completed all3original encounters and aftermath.\nOne frost mage died during Keleseth; all five naturally recovered before the next scene. It is not a death-free proof.\nTraining/gear/placement/pulls remain supplied, not autonomous routing/queue acceptance.\nWorld product sources match current sources. Its earlier NativeEncounter unit-test cleanup file differs;\n1820of1821current CPP/header/SQL match, so this is not a new-binary/full1821-current World claim.\nHistorical Evocation sample21.868s in World074259 belongs toFrostGUID4, notFire. Damage/movement correlate;\nthe old four-opcode damage/heal/periodic-power capture cannot establish interruption cause.\nAll25profiles remain Declared; workload providers/sustained capacity/automatic start/full feature acceptance remain unfinished.\n",
+    "retained_findings": [
+      {
+        "receipt": "source-native-encounter-debug-20261228T123020546937/validation/receipt.json",
+        "receipt_sha256": "cb37f6e854c704c60ac3b892b78308b1744813e647e8a8d9d49cde16b0ce4bab",
+        "tests": {
+          "tests": 4,
+          "failures": 4,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.473s"
+        },
+        "reason": "Four fixture preconditions failed before channel checks: missing configured sight bound. Supplied/restored60yards and separate native cache/unit assertions. Not product RED."
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261228T123418528594/validation/receipt.json",
+        "receipt_sha256": "fcea5d42c03efeebaa298d2fa023543b848c012a5a86d83b23ab3d9a29a457e5",
+        "tests": {
+          "tests": 4,
+          "failures": 2,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.387s"
+        },
+        "reason": "True product RED: exactly highest native Blizzard rank42940 and caster-side outside-area cases failed; occupied-ground and Evocation controls passed."
+      },
+      {
+        "receipt": "source-native-blizzard-channel-sanitized-20261228T123928265494/validation/receipt.json",
+        "receipt_sha256": "bd47289fa276bde008d3d64087c3909ac73c8e7a9d107a07570e569327e84ea8",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.463s"
+        },
+        "reason": "Four functional assertions passed but process failed LSan4035bytes/21allocations rooted at native EffectPersistentAA. Fixture now removes native dynamic objects and sweeps the original map queue before actor map reset; no suppression/core patch."
+      }
+    ],
+    "production_capacity_ready": false,
+    "native_automatic_start_acceptance": false,
+    "static_validation": {
+      "module_codestyle_exit": 0,
+      "module_codestyle_log": "/mnt/d/WotLK/Analysis/Playerbots-Cooperative-PvE-Implementation-2026-12-22/codestyle-native-blizzard-channel-20261228.log",
+      "module_codestyle_log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "touched_clang_format_files": 3,
       "clang_format_check_exit": 0,
       "generator_check_exit": 0,
       "diff_check_exit": 0

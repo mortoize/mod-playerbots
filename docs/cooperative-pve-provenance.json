@@ -4049,6 +4049,23 @@
       "kind": "Own explicit fixed-current-cost mana workload arithmetic and optional readiness constraint",
       "license": "GPL-2.0-or-later",
       "behavior": "Own checked arithmetic over existing copied native inputs; no imported donor logic/data, new module, addon, core or live SQL changes. Explicit workloads/auras/ticks are test inputs, not production capacity or automatic-start acceptance."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "bec7cb4ebbc0597ba3c5db5742bc1919a1d49cd0",
+      "paths": [
+        "src/Ai/Class/Mage/MageTriggers.cpp",
+        "src/Ai/Class/Druid/DruidTriggers.cpp",
+        "src/Ai/Base/Value/TargetValue.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Class/Mage/MageTriggers.cpp",
+        "src/Ai/Class/Mage/MageTriggers.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Own Blizzard native-rank and actual owned ground-footprint fix, learning from existing own Hurricane logic",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Pinned core0f6350f original spell_ranks/DBC and native DynamicObject/phase/caster APIs verified. Nine original rank rows and triggered metadata are private fixture inputs only. No donor/new module/addon/core/live SQL change. No proven Evocation interruption causality."
     }
   ],
   "external_modules_added": [],

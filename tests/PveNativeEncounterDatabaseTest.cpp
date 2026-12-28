@@ -21,6 +21,7 @@
 #include "CreatureScript.h"
 #include "DBCfmt.h"
 #include "DatabaseEnv.h"
+#include "DynamicObject.h"
 #include "EncounterCastObserver.h"
 #include "Engine.h"
 #include "FoodActions.h"
@@ -37,6 +38,7 @@
 #include "Item.h"
 #include "LFG.h"
 #include "LFGMgr.h"
+#include "MageTriggers.h"
 #include "MapGrid.h"
 #include "MotionMaster.h"
 #include "MoveSpline.h"
@@ -95,6 +97,7 @@
 #include "SupportCapability.h"
 #include "SupportEffectObserver.h"
 #include "SupportExecutionPolicy.h"
+#include "TargetValue.h"
 #include "TemporarySummon.h"
 #include "ThreatHelpers.h"
 #include "Totem.h"
@@ -546,6 +549,27 @@ public:
         if (std::getenv("PLAYERBOTS_NATIVE_TEMPORAL_INPUT_TEST"))
             for (auto id : {755u, 50514u})
                 catalogSpells.insert(id);
+        if (std::getenv("PLAYERBOTS_NATIVE_BLIZZARD_CHANNEL_TEST"))
+        {
+            auto ranks = WorldDatabase.Query("SELECT spell_id FROM spell_ranks WHERE first_spell_id=10");
+            ASSERT_TRUE(ranks);
+            ASSERT_EQ(ranks->GetRowCount(), 9u);
+            std::set<std::uint32_t> areaSpells{12051};
+            do
+                areaSpells.insert(ranks->Fetch()[0].Get<std::uint32_t>());
+            while (ranks->NextRow());
+            std::vector<std::uint32_t> pending(areaSpells.begin(), areaSpells.end());
+            for (std::size_t index = 0; index < pending.size(); ++index)
+            {
+                ASSERT_LE(pending.size(), 128u);
+                auto const* row = sSpellStore.LookupEntry(pending[index]);
+                ASSERT_TRUE(row);
+                for (auto trigger : row->EffectTriggerSpell)
+                    if (trigger && areaSpells.insert(trigger).second)
+                        pending.push_back(trigger);
+            }
+            catalogSpells.insert(areaSpells.begin(), areaSpells.end());
+        }
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
         {
@@ -742,8 +766,45 @@ protected:
         NativeEncounterCastHook::Incarnation = _incarnation;
     }
 
+    std::optional<float> _blizzardPreviousSight;
+
+    void PrepareNativeBlizzardActor()
+    {
+        ASSERT_NO_FATAL_FAILURE(CreateEncounter());
+        _blizzardPreviousSight = sPlayerbotAIConfig.SightDistance;
+        sPlayerbotAIConfig.SightDistance = 60.0f;
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+        _player->setPowerType(POWER_MANA);
+        _player->SetCreateMana(3268);
+        _player->SetMaxPower(POWER_MANA, 20000);
+        _player->SetPower(POWER_MANA, 20000);
+        _player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+        _player->Relocate(0.0f, 0.0f, 0.0f);
+        _source->Relocate(2.0f, 0.0f, 0.0f);
+        _source->SetMaxHealth(100000);
+        _source->SetHealth(100000);
+        AiObjectContext::BuildAllSharedContexts();
+        _supportPlayers.push_back(_player);
+        _supportAis.push_back(std::make_unique<PlayerbotAI>(_player));
+        auto* attackers = _supportAis.front()->GetAiObjectContext()->GetValue<GuidVector>("attackers");
+        attackers->Get();
+        // Explicit cached attacker input, with an actual native hostile on this map.
+        attackers->Set({_source->GetGUID()});
+        ASSERT_EQ(attackers->Get().size(), 1u);
+        ASSERT_EQ(_supportAis.front()->GetUnit(_source->GetGUID()), _source);
+        ASSERT_TRUE(_source->IsAlive());
+        ASSERT_LE(_source->GetDistance(_player->GetPosition()), sPlayerbotAIConfig.SightDistance);
+        ASSERT_TRUE(HasEnoughAoeTargets(_supportAis.front().get(), _player->GetPosition(),
+                                        sPlayerbotAIConfig.SightDistance, 1));
+    }
+
     void ClearEncounter()
     {
+        if (_blizzardPreviousSight)
+        {
+            sPlayerbotAIConfig.SightDistance = *_blizzardPreviousSight;
+            _blizzardPreviousSight.reset();
+        }
         if (!_map)
             return;
         for (auto const& [guid, map, difficulty] : _boundMembers)
@@ -808,6 +869,10 @@ protected:
             player->m_Events.KillAllEvents(true);
             player->RemoveAllAuras();
             player->GetCombatManager().EndAllCombat();
+            // These map-owned ground objects are normally swept by the World update loop.
+            // Drain their native removal queue while the fixture's original map still exists.
+            player->RemoveAllDynObjects();
+            _map->RemoveAllObjectsInRemoveList();
             if (player->IsInGrid())
                 player->RemoveFromGrid();
             player->RemoveFromWorld();
@@ -6923,4 +6988,63 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeGargoyleAuraDrainsItsOriginalRunicR
     RecordProperty("native_generic_aura_cost_rate", 30);
     RecordProperty("supplied_native_aura_update_tick_ms", 1000);
     RecordProperty("native_ai_gargoyle_cast", 0);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHighestRankBlizzardRecognizesAnInsufficientGroundArea)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    auto const* info = sSpellMgr->GetSpellInfo(42940);
+    ASSERT_TRUE(info);
+    ASSERT_EQ(info->GetFirstRankSpell()->Id, 10u);
+    ASSERT_EQ(_player->CastSpell(20.0f, 0.0f, 0.0f, info->Id, false), SPELL_CAST_OK);
+    _player->m_Events.Update(1);
+    auto* channel = _player->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    ASSERT_TRUE(channel);
+    ASSERT_EQ(channel->GetSpellInfo()->Id, info->Id);
+    auto* area = _player->GetDynObject(info->Id);
+    ASSERT_TRUE(area);
+    ASSERT_FALSE(HasEnoughAoeTargets(_supportAis.front().get(), area->GetPosition(), area->GetRadius(), 1));
+    BlizzardChannelCheckTrigger trigger(_supportAis.front().get(), 2);
+    EXPECT_TRUE(trigger.IsActive());
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeBlizzardDoesNotCountACasterSideEnemyOutsideItsGroundArea)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_EQ(_player->CastSpell(20.0f, 0.0f, 0.0f, 10, false), SPELL_CAST_OK);
+    _player->m_Events.Update(1);
+    ASSERT_TRUE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
+    auto* area = _player->GetDynObject(10);
+    ASSERT_TRUE(area);
+    ASSERT_TRUE(
+        HasEnoughAoeTargets(_supportAis.front().get(), _player->GetPosition(), sPlayerbotAIConfig.SightDistance, 1));
+    ASSERT_FALSE(HasEnoughAoeTargets(_supportAis.front().get(), area->GetPosition(), area->GetRadius(), 1));
+    BlizzardChannelCheckTrigger trigger(_supportAis.front().get(), 1);
+    EXPECT_TRUE(trigger.IsActive());
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeBlizzardRetainsAnActuallyOccupiedGroundArea)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    _source->Relocate(20.0f, 0.0f, 0.0f);
+    ASSERT_EQ(_player->CastSpell(20.0f, 0.0f, 0.0f, 10, false), SPELL_CAST_OK);
+    _player->m_Events.Update(1);
+    auto* area = _player->GetDynObject(10);
+    ASSERT_TRUE(area);
+    ASSERT_TRUE(HasEnoughAoeTargets(_supportAis.front().get(), area->GetPosition(), area->GetRadius(), 1));
+    BlizzardChannelCheckTrigger trigger(_supportAis.front().get(), 1);
+    EXPECT_FALSE(trigger.IsActive());
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeBlizzardCancellationCheckLeavesEvocationAlone)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_EQ(_player->CastSpell(_player, 12051, false), SPELL_CAST_OK);
+    _player->m_Events.Update(1);
+    auto* channel = _player->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    ASSERT_TRUE(channel);
+    ASSERT_EQ(channel->GetSpellInfo()->Id, 12051u);
+    BlizzardChannelCheckTrigger trigger(_supportAis.front().get(), 2);
+    EXPECT_FALSE(trigger.IsActive());
+    EXPECT_EQ(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL), channel);
 }
