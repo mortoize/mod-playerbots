@@ -36,4 +36,8 @@ struct NativeEncounterThreatSource
 // threat reference. No name/nearest-entry lookup, movement, pull or encounter-clear authority.
 Unit* FindNativeThreatTarget(Player* bot, NativeEncounterThreatSource const& source);
 
+// Same exact native identity/context checks, without requiring this observer's threat reference.
+// For landed source-bound effects only; this does not authorize attacking or pulling the source.
+Unit* FindNativeEncounterSource(Player* bot, NativeEncounterThreatSource const& source);
+
 #endif

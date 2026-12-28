@@ -16,9 +16,11 @@ public:
     WotlkDungeonPoSActionContext()
     {
         creators["ick and krick"] = &WotlkDungeonPoSActionContext::ick_and_krick;
+        creators["tyrannus brand stop"] = &WotlkDungeonPoSActionContext::brand_stop;
         creators["tyrannus"] = &WotlkDungeonPoSActionContext::tyrannus;
     }
 private:
+    static Action* brand_stop(PlayerbotAI* botAI) { return new TyrannusBrandStopAction(botAI); }
     static Action* ick_and_krick(PlayerbotAI* botAI) { return new IckAndKrickAction(botAI); }
     static Action* tyrannus(PlayerbotAI* botAI) { return new TyrannusAction(botAI); }
 };

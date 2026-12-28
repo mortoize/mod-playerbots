@@ -14,6 +14,9 @@
 
 void ReactionStrategy::InitReactionTriggers(std::vector<TriggerNode*>& triggers)
 {
+    triggers.push_back(
+        new TriggerNode("tyrannus brand stop", {NextAction("tyrannus brand stop", ACTION_EMERGENCY + 5)}));
+
     // Upstream cmangos switches engines from here (combat start/end, death, resurrect). This
     // port keeps every engine switch on the existing paths (AttackAction, DropTargetAction,
     // PlayerbotAI::DoNextAction) because entering the combat engine without a current target

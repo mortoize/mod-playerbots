@@ -10,6 +10,8 @@
 #include "NativeMapParty.h"
 #include "Playerbots.h"
 #include "PoSTriggers.h"
+#include "Spell.h"
+#include "SupportExecutionPolicy.h"
 #include "ThreatHelpers.h"
 
 bool IckAndKrickAction::Execute(Event /*event*/)
@@ -313,4 +315,21 @@ bool TyrannusAction::RangedSpread(bool rangedSpread)
     }
 
     return false;
+}
+
+bool TyrannusBrandStopAction::isUseful() { return NeedsNativeTyrannusBrandStop(bot); }
+
+bool TyrannusBrandStopAction::Execute(Event /*event*/)
+{
+    if (!PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *this) || !isUseful())
+        return false;
+    bool stopped = bot->AttackStop();
+    for (auto slot : {CURRENT_GENERIC_SPELL, CURRENT_CHANNELED_SPELL, CURRENT_AUTOREPEAT_SPELL})
+        if (auto* current = bot->GetCurrentSpell(slot);
+            current && IsNativeTyrannusBrandRisk(current->GetSpellInfo()->Id))
+        {
+            bot->InterruptSpell(slot, false);
+            stopped = true;
+        }
+    return stopped;
 }

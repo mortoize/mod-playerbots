@@ -51,7 +51,7 @@ Unit* FindThreatTarget(Player* bot, std::string_view name)
     return nullptr;
 }
 
-Unit* FindNativeThreatTarget(Player* bot, NativeEncounterThreatSource const& source)
+Unit* FindNativeEncounterSource(Player* bot, NativeEncounterThreatSource const& source)
 {
     auto* map = bot ? bot->FindMap() : nullptr;
     auto* native = map ? map->ToInstanceMap() : nullptr;
@@ -97,10 +97,19 @@ Unit* FindNativeThreatTarget(Player* bot, NativeEncounterThreatSource const& sou
         selected->GetEntry() != source.Entry || !selected->InSamePhase(bot) || !selected->isTargetableForAttack() ||
         !bot->IsValidAttackTarget(selected))
         return nullptr;
+    if (source.Kind == NativeThreatSourceKind::InstanceGuid && instance->GetGuidData(source.Selector) != nativeGuid)
+        return nullptr;
+    return selected;
+}
+
+Unit* FindNativeThreatTarget(Player* bot, NativeEncounterThreatSource const& source)
+{
+    auto* selected = FindNativeEncounterSource(bot, source);
+    if (!selected)
+        return nullptr;
     auto const& threatened = bot->GetThreatMgr().GetThreatenedByMeList();
     auto found = threatened.find(selected->GetGUID());
-    if (found == threatened.end() || !found->second || found->second->GetOwner() != selected ||
-        (source.Kind == NativeThreatSourceKind::InstanceGuid && instance->GetGuidData(source.Selector) != nativeGuid))
+    if (found == threatened.end() || !found->second || found->second->GetOwner() != selected)
         return nullptr;
     return selected;
 }

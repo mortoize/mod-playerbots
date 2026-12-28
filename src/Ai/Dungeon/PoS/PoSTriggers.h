@@ -36,6 +36,18 @@ enum PitOfSaronIDs
 // Pinned native PoS source identity; returns only an actually threatened current native boss.
 Unit* FindPitOfSaronThreatTarget(Player* bot, uint32 entry);
 
+// Current owner-map observations; no stored native pointers or encounter-start authority.
+bool HasNativeTyrannusBrand(Player* bot);
+bool IsNativeTyrannusBrandRisk(uint32 spell);
+bool NeedsNativeTyrannusBrandStop(Player* bot);
+
+class TyrannusBrandTrigger : public Trigger
+{
+public:
+    TyrannusBrandTrigger(PlayerbotAI* botAI) : Trigger(botAI, "tyrannus brand stop", 0) {}
+    bool IsActive() override { return NeedsNativeTyrannusBrandStop(bot); }
+};
+
 class IckAndKrickTrigger : public Trigger
 {
 public:

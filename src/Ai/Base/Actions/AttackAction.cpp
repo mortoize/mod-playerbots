@@ -5,6 +5,7 @@
  */
 
 #include "AttackAction.h"
+
 #include "CreatureAI.h"
 #include "Event.h"
 #include "LastMovementValue.h"
@@ -14,6 +15,7 @@
 #include "Playerbots.h"
 #include "PvpValues.h"
 #include "ServerFacade.h"
+#include "SupportExecutionPolicy.h"
 #include "Unit.h"
 #include "WaitForAttackStrategy.h"
 
@@ -55,6 +57,8 @@ bool AttackMyTargetAction::Execute(Event /*event*/)
 
 bool AttackAction::Attack(Unit* target, bool /*with_pet*/ /*true*/)
 {
+    if (!PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *this))
+        return false;
     if (!target)
     {
         if (verbose)

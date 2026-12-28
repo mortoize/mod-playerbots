@@ -16,10 +16,12 @@ public:
     WotlkDungeonPoSTriggerContext()
     {
         creators["ick and krick"] = &WotlkDungeonPoSTriggerContext::ick_and_krick;
+        creators["tyrannus brand stop"] = &WotlkDungeonPoSTriggerContext::brand_stop;
         creators["tyrannus"] = &WotlkDungeonPoSTriggerContext::tyrannus;
     }
 
 private:
+    static Trigger* brand_stop(PlayerbotAI* botAI) { return new TyrannusBrandTrigger(botAI); }
     static Trigger* ick_and_krick(PlayerbotAI* botAI) { return new IckAndKrickTrigger(botAI); }
     static Trigger* tyrannus(PlayerbotAI* botAI) { return new TyrannusTrigger(botAI); }
 };

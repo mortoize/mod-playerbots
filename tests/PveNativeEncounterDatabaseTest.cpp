@@ -49,6 +49,7 @@
 #include "PathGenerator.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
+#include "PoSActions.h"
 #include "PoSTriggers.h"
 #include "PveActorClaims.h"
 #include "PveContent.h"
@@ -108,6 +109,7 @@ void AddSC_instance_utgarde_keep();
 void AddSC_instance_pit_of_saron();
 void AddSC_boss_ick();
 void AddSC_boss_tyrannus();
+void AddSC_generic_spell_scripts();
 void AddSC_utgarde_keep();
 void AddSC_boss_keleseth();
 void AddSC_boss_ingvar_the_plunderer();
@@ -445,6 +447,8 @@ public:
         ASSERT_TRUE(load(sMapStore, "Map.dbc"));
         ASSERT_TRUE(load(sLFGDungeonStore, "LFGDungeons.dbc"));
         ASSERT_TRUE(load(sSpellStore, "Spell.dbc"));
+        if (std::getenv("PLAYERBOTS_NATIVE_POS_BRAND_TEST"))
+            sSpellStore.LoadFromDB("spell_dbc", sSpellStore.GetFormat());  // Original server-only69173 row.
         ASSERT_TRUE(load(sSpellRuneCostStore, "SpellRuneCost.dbc"));
         ASSERT_TRUE(load(sSpellShapeshiftFormStore, "SpellShapeshiftForm.dbc"));
         ASSERT_TRUE(load(sSpellCastTimesStore, "SpellCastTimes.dbc"));
@@ -513,12 +517,15 @@ public:
         }
         if (std::getenv("PLAYERBOTS_NATIVE_POS_SOURCE_TEST"))
             catalogSpells.insert(43979);  // Original Tyrannus start-fight full heal, not a fixture heal.
+        if (std::getenv("PLAYERBOTS_NATIVE_POS_BRAND_TEST"))
+            for (auto id : {69172u, 69173u, 69189u, 69190u, 585u, 2061u, 589u, 139u, 50411u})
+                catalogSpells.insert(id);
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
         {
             ASSERT_FALSE(sSpellMgr->GetSpellInfo(id));
             auto const* row = sSpellStore.LookupEntry(id);
-            ASSERT_TRUE(row);
+            ASSERT_TRUE(row) << "Missing original native SpellEntry id=" << id;
             auto info = std::make_unique<SpellInfo>(row);
             sSpellMgr->SetSpellInfoForTest(id, info.release());
             _spells.push_back(id);
@@ -575,6 +582,11 @@ public:
         names.push_back("spell_dru_barkskin");
         names.push_back("spell_dru_innervate");
         names.push_back("spell_frost_tomb_aura");
+        if (std::getenv("PLAYERBOTS_NATIVE_POS_BRAND_TEST"))
+        {
+            names.push_back("spell_gen_overlords_brand");
+            names.push_back("spell_gen_overlords_brand_dot");
+        }
         names.push_back("spell_hun_misdirection");
         names.push_back("spell_hun_misdirection_proc");
         names.push_back("spell_pal_hand_of_protection");
@@ -596,6 +608,11 @@ public:
         AddSC_hunter_spell_scripts();
         AddSC_rogue_spell_scripts();
         AddSC_warrior_spell_scripts();
+        if (std::getenv("PLAYERBOTS_NATIVE_POS_BRAND_TEST"))
+        {
+            sSpellMgr->LoadSpellLinked();
+            AddSC_generic_spell_scripts();
+        }
         AddPlayerbotsPveHealObserverScript();
         ScriptRegistry<SpellScriptLoader>::AddALScripts();
         sObjectMgr->ValidateSpellScripts();
@@ -2205,7 +2222,208 @@ protected:
         EXPECT_FALSE(ObservePveOrderedPackGoals(*_map, 1, 2));
     }
 
-    void CheckNativePosSources(std::uint8_t difficulty)
+    void CheckNativePosBrandProc(Creature& tyrannus)
+    {
+        ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_POS_BRAND_TEST"));
+        auto createHuman = [&](std::uint32_t guid, std::uint8_t playerClass, float offset)
+        {
+            auto* player = CreateTestPlayer(guid);
+            player->RemoveFromWorld();
+            player->ResetMap();
+            player->SetMap(_map.get());
+            player->SetByteValue(UNIT_FIELD_BYTES_0, 1, playerClass);
+            player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            player->SetUnitFlag(UNIT_FLAG_PLAYER_CONTROLLED);
+            player->SetLevel(80);
+            player->SetMaxHealth(100000);
+            player->SetHealth(100000);
+            player->setPowerType(POWER_MANA);
+            player->SetCreateMana(100000);
+            player->SetMaxPower(POWER_MANA, 100000);
+            player->SetPower(POWER_MANA, 100000);
+            player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+            player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+            player->Relocate(tyrannus.GetPositionX() + offset, tyrannus.GetPositionY(), tyrannus.GetPositionZ());
+            _map->InsertFixtureObject<Player>(*player);
+            player->AddToWorld();
+            player->GetMapRef().link(_map.get(), player);
+            ObjectAccessor::AddObject<Player>(player);
+            player->GetMotionMaster()->Initialize();  // ForceInitValues skipped the original movement initialization.
+            _supportPlayers.push_back(player);
+            return player;
+        };
+        auto* caster = createHuman(961680 + _map->GetSpawnMode(), CLASS_PRIEST, 5.0f);
+        auto* tank = createHuman(961690 + _map->GetSpawnMode(), CLASS_WARRIOR, 3.0f);
+        for (auto* player : _supportPlayers)
+            player->SetGroup(nullptr);
+        _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
+        for (auto* player : _supportPlayers)
+            player->SetGroup(_supportGroup.get(), 0);
+        ASSERT_TRUE(tyrannus.Attack(tank, true));  // Explicit native victim input, not an autonomous pull.
+        ASSERT_EQ(tyrannus.GetVictim(), tank);
+        ASSERT_TRUE(caster->addSpell(585, SPEC_MASK_ALL, true));
+        ASSERT_TRUE(caster->addSpell(2061, SPEC_MASK_ALL, true));
+        SpellCastResult brandCast = SPELL_CAST_OK;
+        auto applyBrand = [&]
+        {
+            for (std::size_t attempt = 0; attempt < 64 && !caster->HasAura(69172); ++attempt)
+            {
+                brandCast = tyrannus.CastSpell(caster, 69172, true);  // Actual hostile aura and linked69173.
+                tyrannus.m_Events.Update(25);
+                NativeSupportSpellTick::Update(tyrannus, 25);
+                caster->m_Events.Update(25);
+                NativeSupportSpellTick::Update(*caster, 25);
+            }
+            return caster->GetAura(69172, tyrannus.GetGUID()) && caster->GetAura(69173, tyrannus.GetGUID());
+        };
+        SpellCastResult lastControlCast = SPELL_CAST_OK;
+        auto cast = [&](Player& owner, Unit& target, std::uint32_t spell)
+        {
+            owner.SetFacingToObject(&target);  // Ordinary native casting preparation, not a bypass.
+            for (std::size_t tick = 0; tick < 20 && !owner.HasInArc(static_cast<float>(M_PI), &target); ++tick)
+                owner.Unit::Update(25);  // Public native unit pipeline applies the queued facing spline.
+            auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+            do
+            {
+                GameTime::UpdateGameTimers();
+                auto result = owner.CastSpell(&target, spell, TRIGGERED_NONE);
+                lastControlCast = result;
+                if (result == SPELL_CAST_OK)
+                    return true;
+                if (result != SPELL_FAILED_NOT_READY && result != SPELL_FAILED_SPELL_IN_PROGRESS)
+                    return false;
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            } while (std::chrono::steady_clock::now() < deadline);
+            return false;
+        };
+        auto finish = [&](Player& owner)
+        {
+            // Original spell/event updates only. No AI autoattacks, fixture heal, proc call or resource reset.
+            for (std::size_t tick = 0; tick < 160; ++tick)
+            {
+                owner.m_Events.Update(25);
+                NativeSupportSpellTick::Update(owner, 25);
+                tank->m_Events.Update(25);
+                NativeSupportSpellTick::Update(*tank, 25);
+                if (tick && !owner.IsNonMeleeSpellCast(false))
+                    break;
+            }
+        };
+        ASSERT_TRUE(applyBrand()) << "native_cast=" << static_cast<unsigned>(brandCast)
+                                  << ";root=" << caster->HasAura(69172) << ";linked=" << caster->HasAura(69173)
+                                  << ";root_source=" << bool(caster->GetAura(69172, tyrannus.GetGUID()))
+                                  << ";linked_source=" << bool(caster->GetAura(69173, tyrannus.GetGUID()))
+                                  << ";native_target=" << tyrannus.IsValidAttackTarget(caster);
+        std::uint32_t bossBeforeDamage = tyrannus.GetHealth(), tankBeforeDamage = tank->GetHealth();
+        for (std::size_t attempt = 0; attempt < 16 && tank->GetHealth() == tankBeforeDamage; ++attempt)
+        {
+            ASSERT_TRUE(applyBrand());
+            ASSERT_TRUE(cast(*caster, tyrannus, 585))
+                << "native_cast=" << static_cast<unsigned>(lastControlCast) << ";known=" << caster->HasSpell(585)
+                << ";native_target=" << caster->IsValidAttackTarget(&tyrannus)
+                << ";mana=" << caster->GetPower(POWER_MANA) << ";distance=" << caster->GetExactDist(&tyrannus)
+                << ";moving=" << caster->isMoving() << ";can_see=" << caster->CanSeeOrDetect(&tyrannus);
+            finish(*caster);
+        }
+        ASSERT_LT(tyrannus.GetHealth(), bossBeforeDamage);
+        ASSERT_LT(tank->GetHealth(), tankBeforeDamage);
+        auto bossBeforeHeal = tyrannus.GetHealth(), tankBeforeHeal = tank->GetHealth();
+        ASSERT_TRUE(applyBrand());
+        ASSERT_TRUE(cast(*caster, *tank, 2061)) << "native_cast=" << static_cast<unsigned>(lastControlCast);
+        finish(*caster);
+        ASSERT_GT(tank->GetHealth(), tankBeforeHeal);
+        ASSERT_GT(tyrannus.GetHealth(), bossBeforeHeal);
+        auto expireBrand = [&]
+        {
+            for (std::size_t tick = 0; tick < 1600 && (caster->HasAura(69172) || caster->HasAura(69173)); ++tick)
+            {
+                caster->m_Events.Update(25);
+                NativeSupportSpellTick::Update(*caster, 25);
+            }
+            return !caster->HasAura(69172) && !caster->HasAura(69173);
+        };
+        auto redirectedHeal = tyrannus.GetHealth() - bossBeforeHeal;
+        ASSERT_TRUE(expireBrand());  // Original aura timers; no fixture removal or duration shortening.
+        caster->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        sPlayerbotsMgr.AddPlayerbotData(caster, true);
+        _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(caster));
+        auto* ai = _supportAis.back().get();
+        ASSERT_TRUE(ai);
+        ai->ClearStrategies(BOT_STATE_REACTION);
+        ai->ChangeStrategy("+react", BOT_STATE_REACTION);
+        ASSERT_EQ(ai->GetStrategies(BOT_STATE_REACTION), std::vector<std::string>{"react"});
+        SupportExecutionPolicy::Refresh(*ai);
+        ASSERT_FALSE(HasNativeTyrannusBrand(caster));
+        EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*ai, 585, &tyrannus));
+        ASSERT_TRUE(cast(*caster, tyrannus, 585));
+        ASSERT_TRUE(caster->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+        ASSERT_TRUE(caster->Attack(&tyrannus, true));
+        ASSERT_TRUE(applyBrand());
+        ASSERT_TRUE(HasNativeTyrannusBrand(caster));
+        tyrannus.GetThreatMgr().ClearThreat(caster);  // Landed aura remains source-bound without own threat.
+        EXPECT_TRUE(HasNativeTyrannusBrand(caster));
+        EXPECT_EQ(FindPitOfSaronThreatTarget(caster, NPC_TYRANNUS), nullptr);
+        tyrannus.SetPhaseMask(2, false);
+        EXPECT_FALSE(HasNativeTyrannusBrand(caster));
+        tyrannus.SetPhaseMask(1, false);
+        ASSERT_TRUE(HasNativeTyrannusBrand(caster));
+        EXPECT_TRUE(IsNativeTyrannusBrandRisk(585));
+        EXPECT_TRUE(IsNativeTyrannusBrandRisk(2061));
+        EXPECT_TRUE(IsNativeTyrannusBrandRisk(589));  // Original Shadow Word: Pain periodic damage.
+        EXPECT_TRUE(IsNativeTyrannusBrandRisk(139));  // Original Renew periodic heal.
+        EXPECT_TRUE(IsNativeTyrannusBrandRisk(0));
+        EXPECT_FALSE(IsNativeTyrannusBrandRisk(22812));  // Native Barkskin is mitigation, not healing.
+        auto manaBeforeBlocked = caster->GetPower(POWER_MANA);
+        EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*ai, 585, &tyrannus));
+        EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*ai, 2061, tank));
+        EXPECT_FALSE(SupportExecutionPolicy::AllowLocationSpell(*ai, 585));
+        EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*ai, 22812, caster));
+        MeleeAction melee(ai);
+        EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, melee));
+        EXPECT_FALSE(melee.Execute(Event()));
+        TyrannusAction spread(ai);
+        EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*ai, spread));
+        auto* stop = ai->GetAiObjectContext()->GetAction("tyrannus brand stop");
+        ASSERT_TRUE(dynamic_cast<TyrannusBrandStopAction*>(stop));
+        ASSERT_TRUE(stop->isUseful());
+        for (std::size_t tick = 0; tick < 12 && NeedsNativeTyrannusBrandStop(caster); ++tick)
+            ai->UpdateAIReaction(100, false, true);  // Actual reaction engine, not a direct stop-action call.
+        EXPECT_FALSE(caster->GetVictim());
+        EXPECT_FALSE(caster->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+        EXPECT_FALSE(NeedsNativeTyrannusBrandStop(caster));
+        EXPECT_FALSE(stop->Execute(Event()));
+        ai->GetAiObjectContext()->GetValue<Unit*>("current target")->Set(&tyrannus);
+        EXPECT_FALSE(melee.Execute(Event()));
+        EXPECT_FALSE(caster->GetVictim());
+        {
+            auto invalidManual = std::make_shared<ExecutionIntent>();
+            invalidManual->Origin = ExecutionOrigin::AuthorizedManual;
+            SupportExecutionScope scope(ai->GetSupportState(), invalidManual);
+            EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*ai, 585, &tyrannus));
+            EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*ai, 22812, caster));
+            EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, melee));
+        }
+        EXPECT_EQ(caster->GetPower(POWER_MANA), manaBeforeBlocked);
+        EXPECT_FALSE(ai->CastSpell(585, &tyrannus));
+        EXPECT_FALSE(ai->CastSpell(2061, tank));
+        EXPECT_EQ(caster->GetPower(POWER_MANA), manaBeforeBlocked);
+        ASSERT_TRUE(expireBrand());
+        EXPECT_FALSE(HasNativeTyrannusBrand(caster));
+        EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*ai, 585, &tyrannus));
+        EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*ai, 2061, tank));
+        EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*ai, melee));
+        RecordProperty("native_pos_brand_ai_reaction_and_expiry", 1);
+        RecordProperty("native_pos_brand_direct_damage_redirect", tankBeforeDamage - tankBeforeHeal);
+        RecordProperty("native_pos_brand_direct_heal_redirect", redirectedHeal);
+        RecordProperty("native_pos_brand_supplied_procs", 0);
+        RecordProperty("native_pos_brand_supplied_heals", 0);
+        RecordProperty("native_pos_brand_linked_dot_aura",
+                       1);  // Presence only; periodic effect execution is not proved here.
+    }
+
+    void CheckNativePosSources(std::uint8_t difficulty, bool brand = false)
     {
         ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_POS_SOURCE_TEST"));
         EnableSupport();
@@ -2309,6 +2527,8 @@ protected:
         tyrannus->SetPhaseMask(1, false);
         tyrannus->GetThreatMgr().ClearThreat(_player);
         EXPECT_FALSE(tyrannusTrigger.IsActive());
+        if (brand)
+            ASSERT_NO_FATAL_FAILURE(CheckNativePosBrandProc(*tyrannus));
         RecordProperty("native_pos_original_instance_sources", 1);
         RecordProperty("native_pos_supplied_start_action", 1);
         RecordProperty("native_pos_supplied_lethal_damage", 0);
@@ -4606,6 +4826,16 @@ TEST_F(PveNativeEncounterDatabaseTest, AnOwnedRunUsesItsActualDrinkItemRatherTha
     player->RemoveAurasDueToSpell(430);
     player->DestroyItemCount(159, player->GetItemCount(159, false), true);
     EXPECT_EQ(ObservePveUsableDrinkCount(*player), std::optional<std::uint32_t>{0});
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalPosBrandRedirectsOriginalDamageAndHealing)
+{
+    CheckNativePosSources(DUNGEON_DIFFICULTY_NORMAL, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicPosBrandRedirectsOriginalDamageAndHealing)
+{
+    CheckNativePosSources(DUNGEON_DIFFICULTY_HEROIC, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeNormalPosBossSourcesUseOriginalScriptSpawnAndStartAction)

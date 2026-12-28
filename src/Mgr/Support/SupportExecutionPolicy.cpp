@@ -19,6 +19,8 @@
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotSecurity.h"
+#include "PoSActions.h"
+#include "PoSTriggers.h"
 #include "PveReadinessStore.h"
 #include "PveRunActionGuard.h"
 #include "PveWaterPreparation.h"
@@ -33,6 +35,13 @@ namespace PlayerbotPve
 {
 namespace
 {
+bool AllowBrandedSpell(PlayerbotAI& ai, std::uint32_t spell)
+{
+    auto const& intent = ai.GetSupportState().Intent();
+    return (intent && intent->Origin == ExecutionOrigin::AuthorizedManual) || !HasNativeTyrannusBrand(ai.GetBot()) ||
+           !IsNativeTyrannusBrandRisk(spell);
+}
+
 SupportReason EmergencyReason(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
 {
     Player* bot = ai.GetBot();
@@ -115,7 +124,8 @@ SharedExecutionIntent SupportExecutionPolicy::QueuedEmergency(PlayerbotAI& ai, A
         auto const* definition = task ? FindSupportAbility(task->Family) : nullptr;
         auto spell = action.GetSupportSpellId();
         // An urgent assigned defense keeps its task identity and resource limits.
-        return definition && SupportResourceForSpell(spell) == definition->CanonicalSpell &&
+        return definition && (!HasNativeTyrannusBrand(ai.GetBot()) || !IsNativeTyrannusBrandRisk(spell)) &&
+                       SupportResourceForSpell(spell) == definition->CanonicalSpell &&
                        EmergencyReason(ai, spell, action.GetTarget()) != SupportReason::None
                    ? source
                    : SharedExecutionIntent{};
@@ -334,7 +344,7 @@ bool SupportExecutionPolicy::AllowPreparedEmergency(PlayerbotAI& ai, SharedExecu
     auto const& authorization = *intent->Emergency;
     SupportExecutionScope scope(state, intent);
     // The observer proved native admission. Revalidate identities, not the expired start window or cast budget.
-    return state.CheckScope(MonotonicNow()).Allowed && authorization._spell == spell &&
+    return state.CheckScope(MonotonicNow()).Allowed && AllowBrandedSpell(ai, spell) && authorization._spell == spell &&
            authorization._spatialEpoch == state.SpatialEpoch() &&
            authorization._targetGuid == target->GetGUID().GetRawValue() &&
            authorization._targetSessionEpoch == target->ToPlayer()->GetSession()->GetSessionEpoch() &&
@@ -371,6 +381,17 @@ bool SupportExecutionPolicy::AllowAction(PlayerbotAI& ai, Action& action)
     if (!CheckScope(ai).Allowed || !AllowPveRunWaitingAction(ai, action))
         return false;
     auto& state = ai.GetSupportState();
+    auto const& intent = state.Intent();
+    if ((!intent || intent->Origin != ExecutionOrigin::AuthorizedManual) && HasNativeTyrannusBrand(ai.GetBot()))
+    {
+        // PoS movement actions inherit AttackAction but do not start an attack.
+        if (dynamic_cast<AttackAction*>(&action) && !dynamic_cast<TyrannusAction*>(&action) &&
+            !dynamic_cast<IckAndKrickAction*>(&action))
+            return false;
+        auto spell = action.GetSupportSpellId();
+        if (spell && IsNativeTyrannusBrandRisk(spell))
+            return false;
+    }
     if (!state.HasReservations())
         return true;
     auto spell = action.GetSupportSpellId();
@@ -460,6 +481,8 @@ bool SupportExecutionPolicy::AllowResources(PlayerbotAI& ai, std::uint32_t spell
 
 bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target, Item const* castItem)
 {
+    if (!CheckScope(ai).Allowed || !AllowBrandedSpell(ai, spell))
+        return false;
     if (!AllowPveRunWaitingSpell(ai, spell, target) && !IsPveRecoveryItemUseAllowed(ai, spell, target, castItem))
         return false;
     if (!ai.GetSupportState().Intent() && !ai.GetSupportState().HasReservations())
@@ -481,6 +504,8 @@ bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Un
 
 bool SupportExecutionPolicy::AllowLocationSpell(PlayerbotAI& ai, std::uint32_t spell)
 {
+    if (!CheckScope(ai).Allowed || !AllowBrandedSpell(ai, spell))
+        return false;
     if (!ai.GetSupportState().Intent() && !ai.GetSupportState().HasReservations())
         return true;
     return CheckScope(ai).Allowed && AllowResources(ai, spell, 0, true);

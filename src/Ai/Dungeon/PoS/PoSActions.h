@@ -24,6 +24,14 @@ public:
     bool ExplosiveBarrage(Unit* boss);
 };
 
+class TyrannusBrandStopAction : public Action
+{
+public:
+    TyrannusBrandStopAction(PlayerbotAI* botAI) : Action(botAI, "tyrannus brand stop") {}
+    bool isUseful() override;
+    bool Execute(Event event) override;
+};
+
 class TyrannusAction : public AttackAction
 {
 public:

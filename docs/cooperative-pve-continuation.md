@@ -12,6 +12,58 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Automatic Tyrannus Overlord's Brand handling now observes the original current instance658
+Tyrannus GUID15 and exact69172/69173 aura caster. The shared native identity resolver has a
+separate source-only observation for landed effects; existing threat-target callers still
+require their actual own threat reference. Losing the actor's threat does not erase the
+landed native aura. Wrong phase denies source observation. No nearest-entry/name fallback,
+new core/module dependency, aura removal, supplied damage/healing or cooldown reset is used.
+
+The native effect classifier bounds traversal to8SpellInfos, checks actual direct/periodic
+heal/damage/weapon/leech/power-burn effects and triggered children, and denies missing,
+cyclic/repeated or overflowing graphs and uncertain dummy/script effects. A spell's raw DBC
+identity alone is not granted permission. This does not claim exhaustive arbitrary glyph,
+aura-proc, scripted or already-landed periodic interactions. Native Barkskin's original50411
+trigger child is included in the private fixture and its mitigation remains admissible.
+
+The normal react strategy has a typed source-bound stop reaction. It uses native AttackStop
+and interrupts only risky generic/channel/autorepeat spells. Movement and safe casts remain
+possible. Action and native spell admission reject new unsafe automatic/assigned/emergency
+casts. A current authorized manual intent retains the existing validated exception; a forged
+manual intent still denies. AttackAction rechecks the policy at actual attack dispatch.
+Source pointers are owner-map local only. Existing native aura/proc children retain their
+original semantics. General mid-cast final-admission reconciliation remains a separate gap;
+this checkpoint proves reaction-based cancellation, not exhaustive final native cast races.
+
+Original native generic spell scripts, spell_linked_spell69172->69173 and server-only
+spell_dbc69173 are loaded from the pinned core into a private reference fixture. Human
+control casters without AI cast original Smite585 and FlashHeal2061 against the actual boss
+and his actual native tank victim: boss/tank damage and boss/tank healing both occur through
+the original proc callbacks. No supplied proc, damage or heal callback is invoked. Linked
+periodic aura presence is asserted; periodic damage/healing execution is not yet proved.
+
+After native aura expiry, the same controlled caster receives headless AI. The actual react
+engine stops an in-flight normal Smite and native autoattack after the original Brand lands.
+New spell/location/melee admission denies without mana consumption, native Barkskin and the
+Tyrannus movement action remain allowed, and original aura expiry restores normal admission.
+An invalid manual scope cannot bypass safe or unsafe spell/action checks. This is a controlled
+single-caster/tank native scene, not autonomous event start, full-party strategy or boss kill.
+
+Retained native025500236996 failed because the fixture requested nonexistent strategy
+'reaction' instead of registered 'react' and omitted original Barkskin child50411. Both
+fixture inputs were corrected; product missing-data and source guards were preserved.
+Earlier Brand control diagnostic failures remain in local evidence; native024109875616
+first proved the real original direct damage/heal redirect before AI implementation.
+
+Foundation591, native normal/heroic2 and8selected units plus cleanup ASan/UBSan/LSan2 pass
+against one1814CPP/header/SQL checkpoint. Original core archives are uninstrumented. Private
+services stop normally. All25profiles remain Declared/autonomy default off. Automatic proposal
+production, calibrated capacity, all16dungeon/9raid full routes,63boss/events, complete53support/
+13utility coverage, mixed/restart recovery and full gameplay/performance acceptance remain
+unfinished. No PR/base merge/release/liveSQL/deployment.
+
+### Preceding original native PoS source checkpoint
+
 The PoS native source resolver now has separate normal/heroic tests on the original
 instance_pit_of_saron, boss_ick and boss_tyrannus scripts. The private fixture extends the
 original reference data with six PoS template families/difficulty variants, their original

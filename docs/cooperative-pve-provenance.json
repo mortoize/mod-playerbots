@@ -3640,6 +3640,31 @@
       "kind": "Verify source binding against original PoS scripts and native player/vehicle initialization",
       "license": "GPL-2.0-or-later",
       "behavior": "Original PoS instance/Ick/Tyrannus scripts and original SQL/Vehicle522DBC verify source selection, passive start denial, supplied native start action, name independence and phase/threat denial. Preserve native NPC immunity and supply original login PLAYER_CONTROLLED observer flag. No product SQL/guard change, donor code or new dependency. Full RP/vehicle chain and gameplay remain unverified."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/scripts/Spells/spell_generic.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/pit_of_saron.h",
+        "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/boss_scourgelord_tyrannus.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/SpellMgr.cpp",
+        "data/sql/base/db_world/spell_dbc.sql",
+        "data/sql/base/db_world/spell_linked_spell.sql",
+        "data/sql/base/db_world/spell_script_names.sql"
+      ],
+      "destinations": [
+        "src/Ai/Dungeon/PoS/PoSTriggers.cpp",
+        "src/Ai/Dungeon/PoS/PoSActions.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Ai/Base/Strategy/ReactionStrategy.cpp",
+        "src/Util/ThreatHelpers.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Source-bound Brand observation and native effect-driven automatic reaction",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Original69172/69173 proc scripts and linked/server spell data establish native harm control; independently implemented bounded effect risk, native reaction/cast/action admission and expiry recovery. No donor code or product SQL. Periodic proc execution and exhaustive arbitrary glyph/proc/final-cast race semantics remain unverified."
     }
   ],
   "external_modules_added": [],
