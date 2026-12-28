@@ -1,10 +1,20 @@
-# Playerbots fejlesztési állapot — 2026-12-28 06:49 UTC
+# Playerbots fejlesztési állapot — 2026-12-28 07:12 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A fejlesztés folytatódik.**
 
 Működő és ellenőrzött közös alapok, valamint több valódi natív harci/mechanikai rész már elkészült. Még nincs teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear. A mostani munka a meglévő komponensek összekötése és a tényleges játékmeneti hiányok feltárása.
 
 Minden változtatás a Playerbots modulban készül, egyetlen összetartozó fejlesztésként. Nincs új kötelező modul vagy addon. A RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
+
+## Folyamatban: teljes UK-bosssorozat és a feltárt regenerálási hiány
+
+Az aktuális AI-val a **normal UK mindhárom encountere sikerült**, ugyanazzal a 80-as, eredeti talentekkel/spellekkel/felszereléssel ellátott 1 tank/1 healer/3 DPS csapattal. A teljes próba 208,011 s (065218483091); a csaták 40,368 / 28,813 / 66,573 s alatt zárultak. A kezdőpozíció és pull megadott bemenet, ezért ez nem önálló útvonal/clear.
+
+A **heroic próba jelenleg hibát talált** (065805071913): Keleseth 144,294 s, Skarvald/Dalronn 71,446 s alatt meghalt, de a csapat a következő encounter előtt 120 s alatt nem érte el a megkövetelt HP-/manaállapotot. Ingvar harca ebben a futásban nem indult el. A privát szolgáltatások rendben leálltak; a sikertelen eredményt megőriztük.
+
+Most botonkénti regenerálási naplóval ismételjük meg a próbát: tényleges HP/maxHP, mana/maxMana, készletben lévő használható étel/víz, regeneráló aura és AI-állapot. A 120 s és a szerepenkénti HP-/manafeltételek változatlanok. A konkrét elakadó állapot alapján következik az AI-javítás.
+
+Az eredeti natív mentésből rögzíthető volt az öt szereplő talent-/spell-/felszerelési állapota; a character_stats tábla üres maradt. A meglévő jegyzőkönyv tartalmaz buffolás előtti natív HP-/mana-/armoradatokat, és most teljesebb, közvetlen natív stat-/képesség-/stratégiamérést is hozzáadunk. **Ezek még nem kész harci kapacitásbecslés vagy Ready profil.**
 
 ## Mi van készen, és meddig bizonyított?
 
