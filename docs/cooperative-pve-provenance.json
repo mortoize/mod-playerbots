@@ -4131,6 +4131,35 @@
       "kind": "Own shared native ground-channel footprint observer, extending the existing own Blizzard/Hurricane logic",
       "license": "GPL-2.0-or-later",
       "behavior": "Pinned core0f6350f original27 rank rows and triggered DBC metadata used privately. Exact current native owned DynamicObject and original normal casts verified. No donor/module/addon/core/live SQL change. Mind Sear target-centered logic not generalized."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "9211addb2fd2c5822d6a59b3bd721bb21a2a77aa",
+      "paths": [
+        "src/Ai/Base/Value/TargetValue.cpp",
+        "src/Ai/Class/Priest/PriestTriggers.cpp",
+        "src/Mgr/Support/SupportCapability.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Base/Value/TargetValue.cpp",
+        "src/Ai/Base/Value/TargetValue.h",
+        "src/Ai/Class/Priest/PriestTriggers.cpp",
+        "src/Ai/Class/Priest/PriestTriggers.h",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportCapability.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp"
+      ],
+      "kind": "Own native Mind Sear channel-target/primary exclusion adapter and read-only radius observation",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Original pinned core priest filter and native radius/modifier formulas analyzed; own bounded read-only implementation.31rank rows/original priest script private fixture only. No donor/module/addon/core/live SQL change. Charged radius context unknown rather than mutation.",
+      "core_commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "core_repository": "paired local AzerothCore checkout",
+      "core_source_paths": [
+        "src/server/scripts/Spells/spell_priest.cpp",
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Entities/Player/Player.cpp"
+      ]
     }
   ],
   "external_modules_added": [],

@@ -56,6 +56,7 @@
 #include "PlayerbotMgr.h"
 #include "PoSActions.h"
 #include "PoSTriggers.h"
+#include "PriestTriggers.h"
 #include "PveActorClaims.h"
 #include "PveContent.h"
 #include "PveCorpseEntrance.h"
@@ -125,6 +126,7 @@ void AddSC_boss_ingvar_the_plunderer();
 void AddSC_shaman_spell_scripts();
 void AddSC_druid_spell_scripts();
 void AddSC_paladin_spell_scripts();
+void AddSC_priest_spell_scripts();
 void AddSC_hunter_spell_scripts();
 void AddSC_rogue_spell_scripts();
 void AddSC_warrior_spell_scripts();
@@ -374,6 +376,7 @@ public:
     static inline std::vector<std::string> TideCasts;
     static inline std::vector<std::pair<ObjectGuid, std::uint8_t>> SmashTargets;
     static inline std::vector<std::pair<ObjectGuid, SpellMissInfo>> SmashMisses;
+    static inline std::vector<ObjectGuid> MindSearTargets;
 
     bool CanPrepare(Spell* spell, SpellCastTargets const*, AuraEffect const* source) override
     {
@@ -389,6 +392,11 @@ public:
     {
         CaptureTide(spell, nullptr, "execute");
         auto id = spell->GetSpellInfo()->Id;
+        auto const* firstRank = spell->GetSpellInfo()->GetFirstRankSpell();
+        if (firstRank && firstRank->Id == 49821)
+            for (auto const& target : *spell->GetUniqueTargetInfo())
+                if (MindSearTargets.size() < 32 && (target.effectMask & 1u))
+                    MindSearTargets.push_back(target.targetGUID);
         if (id == 42669 || id == 59706 || id == 42723 || id == 59709)
             for (auto const& target : *spell->GetUniqueTargetInfo())
                 if (SmashTargets.size() < 32)
@@ -556,11 +564,13 @@ public:
             std::getenv("PLAYERBOTS_NATIVE_GROUND_CHANNEL_TEST"))
         {
             bool const allGround = std::getenv("PLAYERBOTS_NATIVE_GROUND_CHANNEL_TEST");
+            bool const mindSear = std::getenv("PLAYERBOTS_NATIVE_MIND_SEAR_TEST");
             auto ranks = WorldDatabase.Query(
-                allGround ? "SELECT spell_id FROM spell_ranks WHERE first_spell_id IN (10,5740,1510,16914)"
-                          : "SELECT spell_id FROM spell_ranks WHERE first_spell_id=10");
+                mindSear ? "SELECT spell_id FROM spell_ranks WHERE first_spell_id IN (10,5740,1510,16914,48045,49821)"
+                : allGround ? "SELECT spell_id FROM spell_ranks WHERE first_spell_id IN (10,5740,1510,16914)"
+                            : "SELECT spell_id FROM spell_ranks WHERE first_spell_id=10");
             ASSERT_TRUE(ranks);
-            ASSERT_EQ(ranks->GetRowCount(), allGround ? 27u : 9u);
+            ASSERT_EQ(ranks->GetRowCount(), mindSear ? 31u : allGround ? 27u : 9u);
             std::set<std::uint32_t> areaSpells{12051};
             do
                 areaSpells.insert(ranks->Fetch()[0].Get<std::uint32_t>());
@@ -647,6 +657,8 @@ public:
         names.push_back("spell_hun_misdirection");
         names.push_back("spell_hun_misdirection_proc");
         names.push_back("spell_pal_hand_of_protection");
+        if (std::getenv("PLAYERBOTS_NATIVE_MIND_SEAR_TEST"))
+            names.push_back("spell_pri_mind_sear");
         names.push_back("spell_rog_tricks_of_the_trade");
         names.push_back("spell_rog_tricks_of_the_trade_proc");
         names.push_back("spell_sha_mana_tide");
@@ -662,6 +674,8 @@ public:
         AddSC_shaman_spell_scripts();
         AddSC_druid_spell_scripts();
         AddSC_paladin_spell_scripts();
+        if (std::getenv("PLAYERBOTS_NATIVE_MIND_SEAR_TEST"))
+            AddSC_priest_spell_scripts();
         AddSC_hunter_spell_scripts();
         AddSC_rogue_spell_scripts();
         AddSC_warrior_spell_scripts();
@@ -705,6 +719,7 @@ protected:
         NativeEncounterCastHook::TideCasts.clear();
         NativeEncounterCastHook::SmashTargets.clear();
         NativeEncounterCastHook::SmashMisses.clear();
+        NativeEncounterCastHook::MindSearTargets.clear();
         NativeAdmissionHook::Allowed = true;
         NativeAdmissionHook::Calls = 0;
         NativeAdmissionHook::OnEnter = {};
@@ -728,6 +743,7 @@ protected:
         NativeEncounterCastHook::TideCasts.clear();
         NativeEncounterCastHook::SmashTargets.clear();
         NativeEncounterCastHook::SmashMisses.clear();
+        NativeEncounterCastHook::MindSearTargets.clear();
         _base = std::make_unique<Map>(631, 0, REGULAR_DIFFICULTY, nullptr);
         _map = std::make_unique<NativeSupportInstanceMap>(631, 960080 + difficulty, difficulty, _base.get());
         _map->CreateInstanceScript(false, {}, 0);
@@ -803,6 +819,64 @@ protected:
         ASSERT_LE(_source->GetDistance(_player->GetPosition()), sPlayerbotAIConfig.SightDistance);
         ASSERT_TRUE(HasEnoughAoeTargets(_supportAis.front().get(), _player->GetPosition(),
                                         sPlayerbotAIConfig.SightDistance, 1));
+    }
+
+    float _mindSearRadius = 0.0f;
+    std::uint32_t _mindSearPulse = 0;
+
+    void StartNativeMindSear(std::uint32_t spell, bool secondary = false, float secondaryX = 21.0f)
+    {
+        ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor(CLASS_PRIEST));
+        _player->SetObjectScale(1.0f);
+        _source->SetObjectScale(1.0f);
+        _source->SetFloatValue(UNIT_FIELD_BOUNDINGRADIUS, DEFAULT_WORLD_OBJECT_SIZE);
+        ASSERT_GT(_source->GetCollisionWidth(), 0.0f);
+        _source->Relocate(20.0f, 0.0f, 0.0f);
+        if (secondary)
+        {
+            _clone = CreateTestCreature(960091, 36597, TEST_FACTION_HOSTILE_TO_ALL);
+            _clone->SetEntry(36597);
+            _clone->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+            _clone->SetInWorld(false);
+            _clone->ResetMap();
+            _clone->SetTestMap(_map.get());
+            _clone->Relocate(secondaryX, 0.0f, 0.0f);
+            _clone->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            _clone->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            _clone->SetObjectScale(1.0f);
+            _clone->SetFloatValue(UNIT_FIELD_BOUNDINGRADIUS, DEFAULT_WORLD_OBJECT_SIZE);
+            _clone->SetMaxHealth(100000);
+            _clone->SetHealth(100000);
+            _clone->SetInWorld(true);
+            ASSERT_GT(_clone->GetCollisionWidth(), 0.0f);
+            _map->GetObjectsStore().Insert<Creature>(_clone->GetGUID(), _clone);
+            _supportAis.front()
+                ->GetAiObjectContext()
+                ->GetValue<GuidVector>("attackers")
+                ->Set({_source->GetGUID(), _clone->GetGUID()});
+        }
+        auto const* info = sSpellMgr->GetSpellInfo(spell);
+        ASSERT_TRUE(info);
+        ASSERT_EQ(info->GetFirstRankSpell()->Id, 48045u);
+        ASSERT_EQ(info->Effects[EFFECT_0].ApplyAuraName, SPELL_AURA_PERIODIC_TRIGGER_SPELL);
+        _mindSearPulse = info->Effects[EFFECT_0].TriggerSpell;
+        auto const* pulse = sSpellMgr->GetSpellInfo(_mindSearPulse);
+        ASSERT_TRUE(pulse);
+        ASSERT_EQ(pulse->GetFirstRankSpell()->Id, 49821u);
+        ASSERT_EQ(pulse->Effects[EFFECT_0].Effect, SPELL_EFFECT_SCHOOL_DAMAGE);
+        ASSERT_TRUE(pulse->Effects[EFFECT_0].TargetA.GetTarget() == TARGET_UNIT_DEST_AREA_ENEMY ||
+                    pulse->Effects[EFFECT_0].TargetB.GetTarget() == TARGET_UNIT_DEST_AREA_ENEMY);
+        _mindSearRadius = pulse->Effects[EFFECT_0].CalcRadius(_player);
+        ASSERT_GT(_mindSearRadius, 0.0f);
+        ASSERT_EQ(_player->CastSpell(_source, spell, false), SPELL_CAST_OK);
+        _player->m_Events.Update(1);
+        auto* channel = _player->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+        ASSERT_TRUE(channel);
+        ASSERT_EQ(channel->GetSpellInfo()->Id, spell);
+        ASSERT_TRUE(_source->GetAura(spell, _player->GetGUID()));
+        ASSERT_EQ(channel->m_targets.GetUnitTargetGUID(), _source->GetGUID());
+        ASSERT_EQ(_player->GetGuidValue(UNIT_FIELD_CHANNEL_OBJECT), _source->GetGUID());
+        ASSERT_FALSE(_player->GetDynObject(spell));
     }
 
     void ClearEncounter()
@@ -3951,6 +4025,7 @@ protected:
                     frontalHealth = frontal->GetHealth();
                     NativeEncounterCastHook::SmashTargets.clear();
                     NativeEncounterCastHook::SmashMisses.clear();
+                    NativeEncounterCastHook::MindSearTargets.clear();
                     ingvar->CastSpell(static_cast<Unit*>(nullptr), spell, false);
                     ASSERT_TRUE(ingvar->GetCurrentSpell(CURRENT_GENERIC_SPELL));
                     for (std::size_t tick = 0; tick < 200 && ingvar->GetCurrentSpell(CURRENT_GENERIC_SPELL); ++tick)
@@ -7363,4 +7438,75 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHurricaneRequiresTheCurrentGroundAr
     EXPECT_FALSE(action->isUseful());
     EXPECT_FALSE(action->Execute(Event("native ground area cancellation")));
     EXPECT_EQ(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL), channel);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeMindSearDoesNotCountItsPrimaryChannelTarget)
+{
+    ASSERT_NO_FATAL_FAILURE(StartNativeMindSear(48045));
+    MindSearChannelCheckTrigger trigger(_supportAis.front().get(), 1);
+    EXPECT_TRUE(trigger.IsActive());
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeMindSearIgnoresACasterSideEnemyOutsideThePrimaryArea)
+{
+    ASSERT_NO_FATAL_FAILURE(StartNativeMindSear(53023, true, 2.0f));
+    ASSERT_GT(_clone->GetDistance(_source), _mindSearRadius);
+    MindSearChannelCheckTrigger trigger(_supportAis.front().get(), 1);
+    EXPECT_TRUE(trigger.IsActive());
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeMindSearRetainsAnActualSecondaryTarget)
+{
+    ASSERT_NO_FATAL_FAILURE(StartNativeMindSear(53023, true));
+    ASSERT_LE(_clone->GetDistance(_source), _mindSearRadius);
+    MindSearChannelCheckTrigger trigger(_supportAis.front().get(), 1);
+    EXPECT_FALSE(trigger.IsActive());
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeMindSearKeepsItsNativeCenterAfterAnAiTargetChange)
+{
+    ASSERT_NO_FATAL_FAILURE(StartNativeMindSear(53023, true));
+    auto* ai = _supportAis.front().get();
+    auto* currentTarget = ai->GetAiObjectContext()->GetValue<Unit*>("current target");
+    currentTarget->Get();
+    currentTarget->Set(_player);
+    ASSERT_EQ(currentTarget->Get(), _player);
+    ASSERT_EQ(_player->GetGuidValue(UNIT_FIELD_CHANNEL_OBJECT), _source->GetGUID());
+    MindSearChannelCheckTrigger trigger(ai, 1);
+    EXPECT_FALSE(trigger.IsActive());
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeMindSearRefusesAnInconsistentPrimaryPhase)
+{
+    ASSERT_NO_FATAL_FAILURE(StartNativeMindSear(48045));
+    _source->SetPhaseMask(2, false);
+    auto* channel = _player->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    ASSERT_TRUE(channel);
+    MindSearChannelCheckTrigger trigger(_supportAis.front().get(), 1);
+    EXPECT_FALSE(trigger.IsActive());
+    auto* action = _supportAis.front()->GetAiObjectContext()->GetAction("cancel mind sear");
+    ASSERT_TRUE(action);
+    EXPECT_FALSE(action->isUseful());
+    EXPECT_FALSE(action->Execute(Event("native Mind Sear target phase")));
+    EXPECT_EQ(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL), channel);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeMindSearOriginalPulseExcludesThePrimaryAndSelectsASecondary)
+{
+    ASSERT_NO_FATAL_FAILURE(StartNativeMindSear(53023, true));
+    _map->InsertFixtureObject<Creature>(*_source);
+    _map->InsertFixtureObject<Creature>(*_clone);
+    auto* aura = _source->GetAura(53023, _player->GetGUID());
+    ASSERT_TRUE(aura);
+    NativeEncounterCastHook::MindSearTargets.clear();
+    // Explicit native periodic update; the original spell script selects real grid-registered actors.
+    aura->UpdateOwner(1000, _source);
+    EXPECT_NE(std::find(NativeEncounterCastHook::MindSearTargets.begin(),
+                        NativeEncounterCastHook::MindSearTargets.end(), _clone->GetGUID()),
+              NativeEncounterCastHook::MindSearTargets.end());
+    EXPECT_EQ(std::find(NativeEncounterCastHook::MindSearTargets.begin(),
+                        NativeEncounterCastHook::MindSearTargets.end(), _source->GetGUID()),
+              NativeEncounterCastHook::MindSearTargets.end());
+    RecordProperty("native_mind_sear_pulse", _mindSearPulse);
+    RecordProperty("supplied_native_aura_owner_update_ms", 1000);
 }

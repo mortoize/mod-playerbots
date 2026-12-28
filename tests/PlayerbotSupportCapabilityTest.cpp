@@ -9,6 +9,7 @@
 #include "GameTime.h"
 #include "MovementGenerator.h"
 #include "Spell.h"
+#include "SpellAuras.h"
 #include "SpellHistory.h"
 #include "SpellInfoTestHelper.h"
 #include "SpellMgr.h"
@@ -322,4 +323,187 @@ TEST_F(PlayerbotSupportCapabilityTest, TimingDoesNotWrapAnUnaffordableFlatModifi
     EXPECT_EQ(player->GetSpellModList(SPELLMOD_CASTING_TIME).size(), 1u);
     EXPECT_EQ(native->value, std::numeric_limits<std::int32_t>::max());
 }
+
+struct NativeRadiusScene
+{
+    Player& Owner;
+    SpellInfo* Info = nullptr;
+    SpellRadiusEntry Radius{};
+    std::vector<std::uint32_t> Spells;
+    std::vector<SpellModifier*> Manual;
+    Spell* Taking = nullptr;
+
+    NativeRadiusScene(Player& owner, std::uint32_t id) : Owner(owner)
+    {
+        Owner.SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+        Owner.SetLevel(80);
+        if (sSpellMgr->GetSpellInfo(id))
+            return;
+        Info = SpellInfoBuilder()
+                   .WithId(id)
+                   .WithSpellFamilyName(SPELLFAMILY_MAGE)
+                   .WithSpellFamilyFlags(1)
+                   .WithEffect(0, SPELL_EFFECT_SCHOOL_DAMAGE)
+                   .Build();
+        Radius.RadiusMin = Radius.RadiusMax = 10.0f;
+        Info->Effects[0].RadiusEntry = &Radius;
+        sSpellMgr->SetSpellInfoForTest(id, Info);
+        Spells.push_back(id);
+    }
+    Aura* AddModifierAura(std::uint32_t id, AuraType type, std::int32_t value, std::uint8_t charges = 0)
+    {
+        if (sSpellMgr->GetSpellInfo(id))
+            return nullptr;
+        auto* info = SpellInfoBuilder()
+                         .WithId(id)
+                         .WithSpellFamilyName(SPELLFAMILY_MAGE)
+                         .WithProcCharges(charges)
+                         .WithEffect(0, SPELL_EFFECT_APPLY_AURA, type)
+                         .WithEffectMiscValue(0, SPELLMOD_RADIUS)
+                         .WithEffectBasePoints(0, value)
+                         .Build();
+        info->Effects[0].SpellClassMask = flag96(1, 0, 0);
+        sSpellMgr->SetSpellInfoForTest(id, info);
+        Spells.push_back(id);
+        return Owner.AddAura(id, &Owner);
+    }
+    void AddManual()
+    {
+        auto mod = std::make_unique<SpellModifier>();
+        mod->op = SPELLMOD_RADIUS;
+        mod->type = SPELLMOD_FLAT;
+        mod->mask = flag96(1, 0, 0);
+        mod->spellId = Info->Id;
+        mod->value = 0;
+        Manual.push_back(mod.get());
+        Owner.AddSpellMod(mod.release(), true);
+    }
+    void ClearManual()
+    {
+        for (auto* mod : Manual)
+        {
+            mod->op = SPELLMOD_RADIUS;
+            mod->type = SPELLMOD_FLAT;
+            mod->value = 0;
+        }
+        for (auto* mod : Manual)
+            Owner.AddSpellMod(mod, false);
+        Manual.clear();
+    }
+    void StopTaking()
+    {
+        if (Taking)
+            Owner.SetSpellModTakingSpell(Taking, false);
+        Taking = nullptr;
+    }
+    ~NativeRadiusScene()
+    {
+        StopTaking();
+        ClearManual();
+        for (auto id : Spells)
+            Owner.RemoveAurasDueToSpell(id);
+        for (auto id : Spells)
+            sSpellMgr->SetSpellInfoForTest(id, nullptr);
+    }
+};
+
+TEST_F(PlayerbotSupportCapabilityTest, RadiusObservationMatchesNativeLevelScalingAndClamp)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920150);
+    ASSERT_TRUE(scene.Info);
+    player->SetLevel(20);
+    scene.Radius.RadiusMin = 5.0f;
+    scene.Radius.RadiusPerLevel = 0.5f;
+    scene.Radius.RadiusMax = 12.0f;
+    auto observed = ObserveSupportSpellRadius(*player, *scene.Info, 0);
+    ASSERT_TRUE(observed);
+    EXPECT_FLOAT_EQ(*observed, 12.0f);
+    EXPECT_FLOAT_EQ(*observed, scene.Info->Effects[0].CalcRadius(player));
+    player->SetLevel(1);
+    observed = ObserveSupportSpellRadius(*player, *scene.Info, 0);
+    ASSERT_TRUE(observed);
+    EXPECT_FLOAT_EQ(*observed, 5.5f);
+    player->SetLevel(0);
+    EXPECT_FALSE(ObserveSupportSpellRadius(*player, *scene.Info, 0));
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, RadiusObservationKeepsNativeModifierOrderWithoutRegisteringOnTakingSpell)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920151);
+    ASSERT_TRUE(scene.Info);
+    scene.Radius.RadiusMin = scene.Radius.RadiusMax = 12.0f;
+    ASSERT_TRUE(scene.AddModifierAura(920152, SPELL_AURA_ADD_PCT_MODIFIER, 50));
+    ASSERT_TRUE(scene.AddModifierAura(920153, SPELL_AURA_ADD_FLAT_MODIFIER, 3));
+    ASSERT_EQ(player->GetSpellModList(SPELLMOD_RADIUS).size(), 2u);
+    // Native reference is evaluated without an executing spell or taking-spell context.
+    float expected = scene.Info->Effects[0].CalcRadius(player);
+    EXPECT_FLOAT_EQ(expected, 21.0f);
+    Spell current(player, scene.Info, TRIGGERED_NONE);
+    scene.Taking = &current;
+    player->SetSpellModTakingSpell(&current, true);
+    auto observed = ObserveSupportSpellRadius(*player, *scene.Info, 0);
+    EXPECT_TRUE(observed);
+    if (observed)
+        EXPECT_FLOAT_EQ(*observed, expected);
+    EXPECT_TRUE(current.m_appliedMods.empty());
+    EXPECT_EQ(player->GetSpellModList(SPELLMOD_RADIUS).size(), 2u);
+    scene.StopTaking();
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, RadiusObservationLeavesChargedNativeModifierAndCurrentCastUntouched)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920154);
+    ASSERT_TRUE(scene.Info);
+    auto* aura = scene.AddModifierAura(920155, SPELL_AURA_ADD_FLAT_MODIFIER, 5, 1);
+    ASSERT_TRUE(aura);
+    ASSERT_TRUE(aura->IsUsingCharges());
+    ASSERT_EQ(aura->GetCharges(), 1u);
+    Spell current(player, scene.Info, TRIGGERED_NONE);
+    scene.Taking = &current;
+    player->SetSpellModTakingSpell(&current, true);
+    EXPECT_FALSE(ObserveSupportSpellRadius(*player, *scene.Info, 0));
+    EXPECT_TRUE(current.m_appliedMods.empty());
+    EXPECT_EQ(aura->GetCharges(), 1u);
+    EXPECT_EQ(player->GetSpellModList(SPELLMOD_RADIUS).size(), 1u);
+    scene.StopTaking();
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, RadiusObservationBoundsMalformedMetadataModifiersAndTraversal)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920156);
+    ASSERT_TRUE(scene.Info);
+    EXPECT_FALSE(ObserveSupportSpellRadius(*player, *scene.Info, MAX_SPELL_EFFECTS));
+    scene.Info->Effects[0].RadiusEntry = nullptr;
+    EXPECT_FALSE(ObserveSupportSpellRadius(*player, *scene.Info, 0));
+    scene.Info->Effects[0].RadiusEntry = &scene.Radius;
+    scene.Radius.RadiusMin = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_FALSE(ObserveSupportSpellRadius(*player, *scene.Info, 0));
+    scene.Radius.RadiusMin = 10.0f;
+    scene.Radius.RadiusMax = std::numeric_limits<float>::infinity();
+    EXPECT_FALSE(ObserveSupportSpellRadius(*player, *scene.Info, 0));
+    scene.Radius.RadiusMax = 10.0f;
+    scene.AddManual();
+    scene.AddManual();
+    for (auto* mod : scene.Manual)
+        mod->value = std::numeric_limits<std::int32_t>::max();
+    EXPECT_FALSE(ObserveSupportSpellRadius(*player, *scene.Info, 0));
+    scene.ClearManual();
+    scene.AddManual();
+    scene.Manual.front()->op = SPELLMOD_COST;
+    EXPECT_FALSE(ObserveSupportSpellRadius(*player, *scene.Info, 0));
+    scene.ClearManual();
+    for (unsigned i = 0; i < 256; ++i)
+        scene.AddManual();
+    auto boundary = ObserveSupportSpellRadius(*player, *scene.Info, 0);
+    ASSERT_TRUE(boundary);
+    EXPECT_FLOAT_EQ(*boundary, 10.0f);
+    scene.AddManual();
+    EXPECT_EQ(player->GetSpellModList(SPELLMOD_RADIUS).size(), 257u);
+    EXPECT_FALSE(ObserveSupportSpellRadius(*player, *scene.Info, 0));
+}
+
 }  // namespace

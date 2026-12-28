@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T13:42:07.205194+00:00",
+  "at": "2026-12-28T14:14:08.775106+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_ground_channel_families",
+  "latest_verified_checkpoint": "native_mind_sear_and_readonly_radius",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -13576,7 +13576,6 @@
   },
   "native_ground_channel_families": {
     "status": "verified_shared_native_ground_channel_families_with_controlled_world_regression",
-    "current_exact_source_proofs": 4,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T133548970312/validation/receipt.json",
       "receipt_sha256": "98712d339e3f56cd0c44d9cf67af755f53eccd9b7fe87ec3d1a33e1966ac2514",
@@ -13591,7 +13590,7 @@
       },
       "matched_files": 1822,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native": {
       "receipt": "source-native-encounter-debug-20261228T133741056741/validation/receipt.json",
@@ -13607,7 +13606,7 @@
       },
       "matched_files": 1822,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "sanitizer": {
       "receipt": "source-native-ground-channel-families-sanitized-20261228T133823551862/validation/receipt.json",
@@ -13623,7 +13622,7 @@
       },
       "matched_files": 1822,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Ai/Class/Hunter/HunterTriggers.cpp",
         "src/Ai/Class/Warlock/WarlockTriggers.cpp",
@@ -13651,7 +13650,7 @@
       },
       "matched_files": 1822,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_ai_clear": true,
       "native_aftermath_resolved": true,
       "owned_services_stopped": true,
@@ -13672,6 +13671,196 @@
           "time": "0.414s"
         },
         "reason": "True product RED: Rain/Volley caster-side false counts and Rain/Volley/Hurricane invalid area phases failed; eighteen controls passed with all native cast/area preconditions valid."
+      }
+    ],
+    "production_capacity_ready": false,
+    "native_automatic_start_acceptance": false,
+    "verified_checkpoint_exact_source_proofs": 4
+  },
+  "native_mind_sear_and_readonly_radius": {
+    "status": "verified_native_mind_sear_target_and_readonly_radius_with_controlled_world_regression",
+    "current_exact_source_proofs": 2,
+    "verified_checkpoint_source_proofs": 5,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T141022823692/validation/receipt.json",
+      "receipt_sha256": "f6a8223091f6a48017442672d296b13d08e73577ab004474ab626e34b5adb10f",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T141022823692/source-manifest.json",
+      "binary_sha256": "333cabf0a9a5edffd476c389d6de6bf98943e4610abc3b20cc9d5c9c39885759",
+      "tests": {
+        "tests": 660,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.759s"
+      },
+      "matched_files": 1822,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T140526982293/validation/receipt.json",
+      "receipt_sha256": "dd980fc9d9eb646f9df9d1723e7326c0d1bbb2c06b81a88ab3f63f574f13d449",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T140526982293/source-manifest.json",
+      "binary_sha256": "643137fcf14bc3cb81ca0480ac95847653f4071e25e88f6dcbc31274db1ff276",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.469s"
+      },
+      "matched_files": 1822,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "current_match_files": 1821,
+      "total_files": 1822,
+      "current_differences": [
+        "tests/PlayerbotSupportCapabilityTest.cpp"
+      ],
+      "all_current_product_sources_match": true,
+      "all_current_native_fixture_sources_match": true,
+      "source_difference_scope": "Only unused synthetic radius-test malformed enum fixture changed after native/World readers completed; all product and NativeEncounter sources match. Historical paired binary; not a new-binary/full1822-current proof."
+    },
+    "sanitizer": {
+      "receipt": "source-native-mind-sear-sanitized-20261228T140623767666/validation/receipt.json",
+      "receipt_sha256": "a01160fb9580d931df104e520baae7fa62a45d272e39b6a1013b5b9b555be674",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-mind-sear-sanitized-20261228T140623767666/source-manifest.json",
+      "binary_sha256": "699bb4329b2c09077628a1ebda20450c37a51646d73f1b0fd1e1ec9bee248726",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.787s"
+      },
+      "matched_files": 1822,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "current_match_files": 1821,
+      "total_files": 1822,
+      "current_differences": [
+        "tests/PlayerbotSupportCapabilityTest.cpp"
+      ],
+      "all_current_product_sources_match": true,
+      "all_current_native_fixture_sources_match": true,
+      "source_difference_scope": "Only unused synthetic radius-test malformed enum fixture changed after native/World readers completed; all product and NativeEncounter sources match. Historical paired binary; not a new-binary/full1822-current proof.",
+      "instrumented_files": [
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Ai/Class/Priest/PriestTriggers.cpp",
+        "src/Ai/Class/Hunter/HunterTriggers.cpp",
+        "src/Ai/Class/Warlock/WarlockTriggers.cpp",
+        "src/Ai/Class/Druid/DruidTriggers.cpp",
+        "src/Ai/Base/Value/TargetValue.cpp",
+        "src/Ai/Base/Actions/CancelChannelAction.cpp",
+        "src/Ai/Class/Mage/MageTriggers.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "world": {
+      "receipt": "native-full-world-integration-20261228T140608717665/receipt.json",
+      "receipt_sha256": "148d9d692e2f13846cbf902836be45b98622f079d5afb745df4daf45d6156081",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T140028283542/source-manifest.json",
+      "binary_sha256": "643137fcf14bc3cb81ca0480ac95847653f4071e25e88f6dcbc31274db1ff276",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "119.692s"
+      },
+      "matched_files": 1822,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "current_match_files": 1821,
+      "total_files": 1822,
+      "current_differences": [
+        "tests/PlayerbotSupportCapabilityTest.cpp"
+      ],
+      "all_current_product_sources_match": true,
+      "all_current_native_fixture_sources_match": true,
+      "source_difference_scope": "Only unused synthetic radius-test malformed enum fixture changed after native/World readers completed; all product and NativeEncounter sources match. Historical paired binary; not a new-binary/full1822-current proof.",
+      "original_ai_clear": true,
+      "native_aftermath_resolved": true,
+      "owned_services_stopped": true,
+      "wall_milliseconds": 45961,
+      "supplied_training_gear_positions_and_pull": true,
+      "autonomous_route_or_pull": false
+    },
+    "radius": {
+      "receipt": "source-runtime-radius-observation-sanitized-20261228T141228411682/validation/receipt.json",
+      "receipt_sha256": "cf9bf7eddcb4785606223dbd580b9d95d02ff09286a3cac85b942f77f8a376ed",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-runtime-radius-observation-sanitized-20261228T141228411682/source-manifest.json",
+      "binary_sha256": "525d8959673ec0db45452c4a6dccd68c46ebd2954a6a9cd1bf7277b846081143",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.029s"
+      },
+      "matched_files": 1822,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportCapability.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "behavior": "Mind Sear now observes the actual current native channel target instead of the caster or AI current-target value.\nThe native channel-object GUID must agree with the channel Spell's explicit target; the primary must be alive, in world,\non the same map/phase, have finite position and carry this caster's actual current parent aura.\nThe original parent48045 chain resolves its matching child49821 damage rank and destination-area shape.\nSecondary attackers are counted around that native primary using the child's observed radius, excluding the exact primary GUID.\nThe old common AoE function wraps an explicit-exclusion variant with an empty GUID, preserving previous callers.\nMissing/inconsistent target, aura or spell shape remains noncancel/unknown. The two manual Priest rank IDs were removed.\nRadius observation separately copies native level scaling/clamp and permanent modifiers without calling ApplySpellMod.\nNative radius ordering is base*percent+flat. Traversal is bounded256, flat sums cannot wrap, invalid/nonfinite/nonpositive inputs\nand charged-mod ownership stay unknown. Neither a current taking Spell nor aura charges/applied-mod sets are changed.\nFour synthetic contracts check native scaling/clamp, real permanent modifier auras and native ordering, taking-Spell nonmutation,\ncharged-aura nonmutation and malformed/overflow/256-positive-versus257-refusal boundaries.\nSix additional original-DBC/native cases prove primary exclusion, caster-side outside-area rejection, valid secondary retention,\nnative center despite an AI target change, inconsistent-phase refusal including the actual typed cancel action,\nand the original priest pulse script selecting a secondary while excluding the primary.\nThe31 original rank rows and original(-49821,spell_pri_mind_sear) script binding are private fixture inputs.\nNormal native parent casts, actual target auras and an explicit1000ms native Aura::UpdateOwner pulse are used.\nInitial mana/health, geometry, positions, cache, target/phase changes, native empty grid and pulse update are supplied.\nTrue clean product RED was exactly3of29 failures with26controls passing, including the original native script pulse.\nEarlier periodic-fixture failures are retained: Update alone did not tick effects, a missing display aborted collision lookup,\nthen zero actor dimensions failed explicit preconditions. Native display/model, scale/bounds and owner update fixed the fixture.\nNo core patch, suppression, triggered-cast substitution or relaxed outcome/timeout was used.\nSelected native sanitizers cover nine TUs; separate synthetic sanitizers cover two, plus fixture cleanup. Core is uninstrumented.\nThe ordinary-AI controlled Keleseth normal regression clears and resolves aftermath with supplied training/gear/placement/pull.\nThis is not full automatic Shadow rotation, autonomous routing, queue acceptance or complete spell-specific targeting.\nThe attacker discovery cache is still the bounded input; current eligibility and geometry do not prove complete refreshed discovery.\nAll25 profiles remain Declared; workload/capacity providers, complete routes/mechanics and automatic start remain unfinished.\nTwo final proofs (foundation and radius sanitizer) match all1822current CPP/header/SQL sources.\nNative29, nativeSAN29 and World use the preceding paired binary. All product/NativeEncounter files match current; only the unused synthetic radius test differs (1821of1822). They were not repeated solely for that hash.\n",
+    "retained_findings": [
+      {
+        "receipt": "source-native-encounter-debug-20261228T135616894858/validation/receipt.json",
+        "receipt_sha256": "4f7b7844a3da74bed763b435e6cb9274dc44460d93e9bd867e20bca87464276c",
+        "tests": {
+          "tests": 29,
+          "failures": 3,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.46s"
+        },
+        "reason": "Clean product RED: primary and caster-side false counts and inconsistent primary phase failed;26controls passed including the original native pulse selection."
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261228T134643039911/validation/receipt.json",
+        "receipt_sha256": "e1d6afbf9b2df23bfcec839689fe813e31bae4700ffbe7d2307908c91b2c0eba",
+        "tests": {
+          "tests": 29,
+          "failures": 4,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.484s"
+        },
+        "reason": "Three AI failures plus one periodic fixture failure: Aura.Update only changes duration/power, not periodic effects."
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261228T134949180828/validation/receipt.json",
+        "receipt_sha256": "e9d94373506ea26a00a4071bcc41d04f115d5cea2f3e16e9006f8e4c4cca06a0",
+        "tests": null,
+        "reason": "Original owner update reached native area selection, then aborted on a missing fixture display/model collision lookup. tests=null; not a completed clean RED."
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261228T135317666521/validation/receipt.json",
+        "receipt_sha256": "41dc1bbaece9f15912d0185934ca601a57cdda617778c52a9b8e1e1c4de665c7",
+        "tests": {
+          "tests": 29,
+          "failures": 6,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.449s"
+        },
+        "reason": "Explicit collision guard rejected zero fixture scale/bounds in four cases; two other AI failures still appeared. Native dimensions supplied; no outcome guard relaxed."
+      },
+      {
+        "receipt": "source-runtime-radius-observation-sanitized-20261228T140516296340/validation/receipt.json",
+        "receipt_sha256": "0d087cb46241d7ccdb516930212d05fabe5ecd83d14451cabde2d6a8a00fddb9",
+        "tests": null,
+        "reason": "First3synthetic contracts passed, fourth used enum255 outside its C++ domain, UBSan terminated; tests=null, no completed sanitizer/leak pass. Only fixture changed to named valid COST operation incorrectly stored in RADIUS list; no product/suppression/guard relaxation."
       }
     ],
     "production_capacity_ready": false,

@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-28 13:42 UTC
+# Playerbots fejlesztési állapot — 2026-12-28 14:14 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -16,7 +16,8 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 | Szerepkörös felszerelés | Natív használhatóság/tartósság; warrior/paladin tank tényleges pajzsa a tervezésben, gyűjtésben és map-readinessben | Tényleges pajzs/proficiency/level/ownership/durability-próbák és célzott sanitizer igazolt. Nem teljes gearminőség vagy teljesítménymodell. |
 | Aktív harci működés | Passzív/üres motor kizárása; hiányzó/hibás stratégiaadat Unknown; passzív harci változáskor azonnali jogosultság-visszavonás | Három előzetes hibareprodukció és 27 célzott sanitizer igazolt; nem kész teljesítmény-/kapacitásmodell. |
 | Területi célpontszámlálás | Gyorsítótárazott támadók friss map/fázis/jelenlét/támadhatóság/baráti viszony szerinti ellenőrzése és egyedi GUID-számolása; a stratégiai kizárások megmaradnak | Öt natív hibareprodukció, kilenc kontroll, majd 14/14 natív és célzott sanitizeres eset. Alapvető friss alkalmasság; nem teljes spellfüggő láthatóság/immunitás/PvP/geometria vagy friss támadókeresés. |
-| Csatornázott földi AoE | Blizzard, Rain of Fire, Volley és Hurricane közös natív rang-/saját aktuális földi effektuskezelése; map/caster/phase és érvényes geometria; kötött megszakítás | 23 natív/23 célzott sanitizeres eset és kontrollált Keleseth normal. A másik három kasztnál az eredeti cast és a típusos megszakítás igazolt, teljes automatikus harci rotáció nincs. A Mind Sear eltérő célpontközpontú logikája hátravan. |
+| Mind Sear és sugármegfigyelés | Natív csatornacélpont és saját aura, ranghelyes sebzési segédspell sugara, elsődleges célpont kihagyása; állapotot nem módosító sugárszámítás | Három tiszta hibareprodukció, majd 29 natív kontroll/négy sugárteszt, külön sanitizer és kontrollált Keleseth. Töltetes sugármódosító vagy hiányzó adat Unknown; nem teljes Shadow-rotáció vagy friss támadófelderítés. |
+| Csatornázott földi AoE | Blizzard, Rain of Fire, Volley és Hurricane közös natív rang-/saját aktuális földi effektuskezelése; map/caster/phase és érvényes geometria; kötött megszakítás | 23 natív/23 célzott sanitizeres eset és kontrollált Keleseth normal. A másik három kasztnál az eredeti cast és a típusos megszakítás igazolt, teljes automatikus harci rotáció nincs. A Mind Sear külön célpontközpontú adaptert használ; teljes rotáció/felderítés/kapacitás még nincs. |
 | Tervezett manaigény | Opcionális, explicit cast-/aurapéldány-/fenntartásiidő-terv összköltsége és maradékmanája a pull-readinessben | Túlcsordulás, hiányzó/speciális adat és spellelnevezési kettőzés védett; a natív teljesítmény-/cooldown-kapuk megmaradnak. Termékkódbeli workload-provider és tartós DPS/HPS-/mana-modell még nincs. |
 | Spellidő és periódusköltség | GCD, castfoglaltság, csatorna-/idézési idő és általános másodpercenkénti auraköltség a readiness-adatban; túlcsordulás helyett Unknown | Natív Evocation-csatorna és Gargoyle-runicdrain, plusz DG/Tide/MD/Tricks regresszió. Health Funnel külön költségadaptere és a teljes tartós kapacitás még hiányzik. |
 | Spell-erőforrásigény | Külön pillanatnyi és aktuális kedvezmények nélküli natív castköltség a readiness-adatban; a felárak megmaradnak | Öt új szintetikus szerződés, 10 kaszt és az eredeti Power Infusion aurájának megfigyelése ellenőrzött. Ez nem tartós DPS/HPS-, regeneráció- vagy mana-kapacitásmodell. |
@@ -34,6 +35,19 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**A Mind Sear célpontkezelése és a módosítás nélküli sugármegfigyelés elkészült.** Az AI a csatornázás natív célpontja körül számol, az eredeti sebzési segédspell sugarával, és kihagyja az elsődleges célpontot. A csatorna két natív célpontazonosítójának egyeznie kell; saját aura, aktuális map/fázis/jelenlét és érvényes geometria szükséges. Az AI célpontváltása nem változtatja meg a középpontot.
+
+A tiszta javítás előtti próbában pontosan három AI-eset hibázott, 26 kontroll sikeres volt. Az eredeti priest sebzési script tényleges periodikus célpontkiválasztása is átment. A javítás után **660/660 alapteszt, 29/29 natív eset, négy sugárteszt külön sanitizerben és 29/29 natív sanitizeres eset sikeres**.
+
+A sugár megfigyelése a natív szintfüggést/maximumot és a tartós százalékos/fix módosítókat követi, közben nem regisztrál módosítót az aktuális caston és nem fogyaszt auratöltetet. A natív sorrend alap×százalék+fix. Töltetes módosító, hibás/túlcsorduló adat vagy 256-nál több módosító Unknown; a 256-os pozitív határt is teszteltük. Az alapvető támadhatósági és stratégiai kizárások a közös számlálóban megmaradnak.
+
+A rendes bot-AI-ciklusú Keleseth normal próba és a harc utáni rendeződés sikeres; a natív harcidő 45,961 s. Az alapteszt és a sugár-sanitizer a végleges 1822 fájlra vonatkozik. A három natív/világpróbában a termékkód és a NativeEncounter teszt megegyezik; csak a külön sugárteszt utólagos enum-bemenete tér el (1821/1822 fájl). Ezek a korábbi párosított bináris bizonyítékai. A natív sanitizer kilenc, a külön sugárteszt kettő releváns fordítási egységet és takarítást instrumentál; a core archívumait nem.
+
+Az eredeti 31 rangsoradat és priest script a privát tesztkörnyezet része. Kezdőállapot, elhelyezés, célpontlista, fázis-/AI-célpontváltás, natív üres grid és az explicit 1000 ms-os Aura::UpdateOwner tesztbemenet. A korábbi periodikus fixture-hibák, a modell/méret hiányából származó leletek és a sugárteszt hibás enum-bemenetének UBSan-lelete megmaradtak; a javítás nem core-patch, elnyomás vagy lazított eredmény. Teljes automatikus Shadow-rotáció és teljes/friss célpontfelderítés még nincs igazolva. Mind a 25 profil Declared; a teljes önálló dungeon/raid végrehajtás hátravan.
+
+### Megelőző közös földi effektus-ellenőrzési pont
+
 
 **A Blizzard, Rain of Fire, Volley és Hurricane földi effektuskezelése közös natív megfigyelőt használ.** A bot a jelenlegi saját effektus tényleges helyét és sugarát nézi. A natív rangcsaládnak, casternek, mapnak és fázisnak egyeznie kell; érvénytelen geometria vagy hiányzó adat nem kér megszakítást. Három kézi ranglista kikerült.
 
@@ -106,14 +120,15 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 ## Ellenőrzött állapot és Git
 
-Azonos **1822 C++/header/SQL-fájlon négy sikeres ellenőrzés** áll rendelkezésre:
+**Öt sikeres ellenőrzés: két teljesen aktuális forrásállapot, három egyező termékkódú natív/világpróba.**
 
-- **656/656 alapteszt**, 0 hiba, 26.471s (source-engine-foundation-20261228T133548970312).
-- **23/23 natív terület-/célpont-/csatornapróba**, 0 hiba, 0.425s (source-native-encounter-debug-20261228T133741056741).
-- **23/23 célzott ASan/UBSan/LSan próba**, 0 hiba, 0.725s (source-native-ground-channel-families-sanitized-20261228T133823551862).
-- **1/1 kontrollált Keleseth normal-világpróba**, 0 hiba, 110.867s (native-full-world-integration-20261228T133809070371).
+- **660/660 alapteszt**, 0 hiba, 26.759s (source-engine-foundation-20261228T141022823692).
+- **29/29 natív terület-/célpont-/csatornapróba**, 0 hiba, 0.469s (source-native-encounter-debug-20261228T140526982293).
+- **4/4 célzott ASan/UBSan/LSan sugárteszt**, 0 hiba, 0.029s (source-runtime-radius-observation-sanitized-20261228T141228411682).
+- **29/29 natív ASan/UBSan/LSan próba**, 0 hiba, 0.787s (source-native-mind-sear-sanitized-20261228T140623767666).
+- **1/1 kontrollált Keleseth normal-világpróba**, 0 hiba, 119.692s (native-full-world-integration-20261228T140608717665).
 
-Az alap-, natív és világpróba azonos binárisra hivatkozik. A célzott sanitizer hét releváns fordítási egységet, az inline megfigyelőt a hívóiban és a takarítást instrumentálja; a core archívumai nem instrumentáltak. Minden korábbi ellenőrzés a saját dokumentált forrásállapotára vonatkozik.
+A végleges alapteszt és a sugárteszt új forrásállapotot ellenőriz. A natív és világpróba a korábbi párosított binárishoz tartozik; az egyetlen eltérés az ezekben nem futtatott sugárteszt fixture-bemenete. Nem ismételtünk harci próbát csak emiatt, és nem állítunk új binárison végzett világpróbát. A célzott sanitizer kilenc natív, illetve két külön sugártesztes fordítási egységet és takarítást instrumentál; a core archívumai nem instrumentáltak. Minden korábbi ellenőrzés a saját dokumentált forrásállapotára vonatkozik.
 
 Korábbi külön ellenőrzési pontok: passzív harci működés 3 előzetes hibareprodukció/27 célzott sanitizer; mana-/stratégiaadatok 608 alapteszt, 1 natív próba az eredeti tíz kaszttal, 1+2 célzott sanitizer; vegyes 5/10/25 fős célpontválasztás 3 natív/3 sanitizer; szerepkörös felszerelés 1 natív/22 sanitizer; jelöltgyűjtés 85 célzott sanitizer. Mindegyik a saját dokumentált forrásállapotára vonatkozik. Teljes core-/világ-sanitizert nem állítunk.
 

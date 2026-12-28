@@ -34,12 +34,18 @@ GuidSet GatherStrategyTargetExclusions(PlayerbotAI* botAI, TargetValueExclusionT
 
 bool HasEnoughAoeTargets(PlayerbotAI* botAI, Position const& center, float range, uint32 minCount)
 {
+    return HasEnoughAoeTargetsExcluding(botAI, center, range, minCount, ObjectGuid::Empty);
+}
+
+bool HasEnoughAoeTargetsExcluding(PlayerbotAI* botAI, Position const& center, float range, uint32 minCount,
+                                  ObjectGuid excluded)
+{
     auto* bot = botAI->GetBot();
     GuidVector attackers = botAI->GetAiObjectContext()->GetValue<GuidVector>("attackers")->Get();
     GuidSet eligible;
     for (ObjectGuid const guid : attackers)
     {
-        if (eligible.contains(guid))
+        if (guid == excluded || eligible.contains(guid))
             continue;
         auto* unit = botAI->GetUnit(guid);
         // Cached attackers can change phase, faction or native attackability before this decision.

@@ -51,6 +51,9 @@ std::optional<SupportPowerBudget> ForecastSupportPower(Player const& player, Spe
 std::optional<SupportPowerBudget> ForecastSupportPowerWithoutDiscounts(Player const& player, SpellInfo const& info);
 // Generic Aura::Update cost only; special target-dependent costs and malformed native sums stay unknown.
 std::optional<SupportAuraPowerRate> ObserveSupportAuraPowerRate(Player const& player, SpellInfo const& info);
+// Native level/radius and permanent flat/percent modifiers, without ApplySpellMod mutation.
+// Charged or malformed modifier context stays unknown; no current cast or aura is changed.
+std::optional<float> ObserveSupportSpellRadius(Player const& player, SpellInfo const& info, std::uint8_t effect);
 // Current native strict form/stealth requirement, including affected ignore-form auras.
 // Unknown native form/spell metadata stays unknown. No shapeshift or aura is changed.
 std::optional<bool> ObserveSupportForm(Player const& player, SpellInfo const& info);

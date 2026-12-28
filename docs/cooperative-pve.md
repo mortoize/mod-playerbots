@@ -56,6 +56,38 @@ Mind Sear remains separate because its target-centered geometry and excluded pri
 Basic fresh cached-target eligibility remains distinct from full spell-specific visibility/immunity/PvP validation and target rediscovery.
 All25 profiles remain Declared; workload/capacity providers, complete routes/mechanics and automatic start remain unfinished.
 
+## Native Mind Sear and read-only radius
+
+Mind Sear now observes the actual current native channel target instead of the caster or AI current-target value.
+The native channel-object GUID must agree with the channel Spell's explicit target; the primary must be alive, in world,
+on the same map/phase, have finite position and carry this caster's actual current parent aura.
+The original parent48045 chain resolves its matching child49821 damage rank and destination-area shape.
+Secondary attackers are counted around that native primary using the child's observed radius, excluding the exact primary GUID.
+The old common AoE function wraps an explicit-exclusion variant with an empty GUID, preserving previous callers.
+Missing/inconsistent target, aura or spell shape remains noncancel/unknown. The two manual Priest rank IDs were removed.
+Radius observation separately copies native level scaling/clamp and permanent modifiers without calling ApplySpellMod.
+Native radius ordering is base*percent+flat. Traversal is bounded256, flat sums cannot wrap, invalid/nonfinite/nonpositive inputs
+and charged-mod ownership stay unknown. Neither a current taking Spell nor aura charges/applied-mod sets are changed.
+Four synthetic contracts check native scaling/clamp, real permanent modifier auras and native ordering, taking-Spell nonmutation,
+charged-aura nonmutation and malformed/overflow/256-positive-versus257-refusal boundaries.
+Six additional original-DBC/native cases prove primary exclusion, caster-side outside-area rejection, valid secondary retention,
+native center despite an AI target change, inconsistent-phase refusal including the actual typed cancel action,
+and the original priest pulse script selecting a secondary while excluding the primary.
+The31 original rank rows and original(-49821,spell_pri_mind_sear) script binding are private fixture inputs.
+Normal native parent casts, actual target auras and an explicit1000ms native Aura::UpdateOwner pulse are used.
+Initial mana/health, geometry, positions, cache, target/phase changes, native empty grid and pulse update are supplied.
+True clean product RED was exactly3of29 failures with26controls passing, including the original native script pulse.
+Earlier periodic-fixture failures are retained: Update alone did not tick effects, a missing display aborted collision lookup,
+then zero actor dimensions failed explicit preconditions. Native display/model, scale/bounds and owner update fixed the fixture.
+No core patch, suppression, triggered-cast substitution or relaxed outcome/timeout was used.
+Selected native sanitizers cover nine TUs; separate synthetic sanitizers cover two, plus fixture cleanup. Core is uninstrumented.
+The ordinary-AI controlled Keleseth normal regression clears and resolves aftermath with supplied training/gear/placement/pull.
+This is not full automatic Shadow rotation, autonomous routing, queue acceptance or complete spell-specific targeting.
+The attacker discovery cache is still the bounded input; current eligibility and geometry do not prove complete refreshed discovery.
+All25 profiles remain Declared; workload/capacity providers, complete routes/mechanics and automatic start remain unfinished.
+Two final proofs (foundation and radius sanitizer) match all1822current CPP/header/SQL sources.
+Native29, nativeSAN29 and World use the preceding paired binary. All product/NativeEncounter files match current; only the unused synthetic radius test differs (1821of1822). They were not repeated solely for that hash.
+
 ## Native temporal and generic periodic power inputs
 
 Readiness spell facts now also copy conservative native GCD, cast occupancy, channel/summon duration and generic aura power rate.

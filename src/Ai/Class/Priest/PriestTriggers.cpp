@@ -5,10 +5,16 @@
  */
 
 #include "PriestTriggers.h"
+
+#include <cmath>
+
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
+#include "Spell.h"
+#include "SpellMgr.h"
+#include "SupportCapability.h"
 #include "TargetValue.h"
 
 bool ShadowProtectionTrigger::IsActive()
@@ -58,23 +64,41 @@ bool BindingHealTrigger::IsActive()
            AI_VALUE2(uint8, "health", "self target") < sPlayerbotAIConfig.MediumHealth;
 }
 
-const std::set<uint32> MindSearChannelCheckTrigger::MIND_SEAR_SPELL_IDS = {
-    48045,  // Mind Sear Rank 1
-    53023   // Mind Sear Rank 2
-};
 
 bool MindSearChannelCheckTrigger::IsActive()
 {
-    Player* bot = botAI->GetBot();
+    auto* channel = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    auto const* info = channel ? channel->GetSpellInfo() : nullptr;
+    auto const* firstRank = info ? info->GetFirstRankSpell() : nullptr;
+    if (!firstRank || firstRank->Id != 48045)
+        return false;
 
-    // Check if the bot is channeling a spell
-    if (Spell* spell = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
-    {
-        // Only trigger if the spell being channeled is Mind Sear
-        if (MIND_SEAR_SPELL_IDS.count(spell->m_spellInfo->Id))
-            return !HasEnoughAoeTargets(botAI, bot->GetPosition(), sPlayerbotAIConfig.SightDistance, minEnemies);
-    }
+    auto primaryGuid = bot->GetGuidValue(UNIT_FIELD_CHANNEL_OBJECT);
+    if (!primaryGuid || primaryGuid != channel->m_targets.GetUnitTargetGUID())
+        return false;
+    auto* primary = botAI->GetUnit(primaryGuid);
+    if (!primary || !primary->IsAlive() || !primary->IsInWorld() || primary->FindMap() != bot->FindMap() ||
+        !primary->InSamePhase(bot) || !std::isfinite(primary->GetPositionX()) ||
+        !std::isfinite(primary->GetPositionY()) || !std::isfinite(primary->GetPositionZ()) ||
+        !primary->HasAura(info->Id, bot->GetGUID()))
+        return false;
 
-    // Not channeling Mind Sear
-    return false;
+    auto const& periodic = info->Effects[EFFECT_0];
+    if (periodic.Effect != SPELL_EFFECT_APPLY_AURA || periodic.ApplyAuraName != SPELL_AURA_PERIODIC_TRIGGER_SPELL ||
+        !periodic.TriggerSpell)
+        return false;
+    auto const* pulse = sSpellMgr->GetSpellInfo(periodic.TriggerSpell);
+    auto const* pulseRoot = pulse ? pulse->GetFirstRankSpell() : nullptr;
+    if (!pulseRoot || pulseRoot->Id != 49821 || pulse->GetRank() != info->GetRank())
+        return false;
+    auto const& damage = pulse->Effects[EFFECT_0];
+    if (damage.Effect != SPELL_EFFECT_SCHOOL_DAMAGE || (damage.TargetA.GetTarget() != TARGET_UNIT_DEST_AREA_ENEMY &&
+                                                        damage.TargetB.GetTarget() != TARGET_UNIT_DEST_AREA_ENEMY))
+        return false;
+    auto radius = PlayerbotPve::ObserveSupportSpellRadius(*bot, *pulse, EFFECT_0);
+    if (!radius)
+        return false;
+
+    // The original native pulse script excludes this exact channel-object GUID.
+    return !HasEnoughAoeTargetsExcluding(botAI, primary->GetPosition(), *radius, minEnemies, primaryGuid);
 }

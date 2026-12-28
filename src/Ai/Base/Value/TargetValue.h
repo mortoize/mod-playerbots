@@ -8,6 +8,7 @@
 #define PLAYERBOTS_TARGETVALUE_H
 
 #include "NamedObjectContext.h"
+#include "ObjectGuid.h"
 #include "TravelMgr.h"
 #include "Value.h"
 
@@ -19,6 +20,9 @@ enum class TargetValueExclusionType : uint8;
 
 GuidSet GatherStrategyTargetExclusions(PlayerbotAI* botAI, TargetValueExclusionType type);
 bool HasEnoughAoeTargets(PlayerbotAI* botAI, Position const& center, float range, uint32 minCount);
+// Same fresh eligibility and strategy exclusions, additionally omitting one explicit native target GUID.
+bool HasEnoughAoeTargetsExcluding(PlayerbotAI* botAI, Position const& center, float range, uint32 minCount,
+                                  ObjectGuid excluded);
 
 class FindTargetStrategy
 {

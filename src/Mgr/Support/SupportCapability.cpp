@@ -23,6 +23,54 @@
 
 namespace PlayerbotPve
 {
+std::optional<float> ObserveSupportSpellRadius(Player const& player, SpellInfo const& info, std::uint8_t effect)
+{
+    if (!player.GetLevel() || effect >= MAX_SPELL_EFFECTS)
+        return std::nullopt;
+    auto const* entry = info.Effects[effect].RadiusEntry;
+    if (!entry || !std::isfinite(entry->RadiusMin) || !std::isfinite(entry->RadiusPerLevel) ||
+        !std::isfinite(entry->RadiusMax) || entry->RadiusMin < 0.0f || entry->RadiusMax <= 0.0f)
+        return std::nullopt;
+    float base = entry->RadiusMin + entry->RadiusPerLevel * player.GetLevel();
+    if (!std::isfinite(base))
+        return std::nullopt;
+    base = std::min(base, entry->RadiusMax);
+    if (base <= 0.0f)
+        return std::nullopt;
+    float multiplier = 1.0f;
+    std::int64_t flat = 0;
+    std::size_t visited = 0;
+    for (auto const* mod : player.GetSpellModList(SPELLMOD_RADIUS))
+    {
+        if (++visited > 256 || !mod || mod->op != SPELLMOD_RADIUS)
+            return std::nullopt;
+        if (!info.IsAffectedBySpellMod(mod))
+            continue;
+        // Exact charged-mod ownership depends on the native executing Spell. Observing a radius
+        // must never register applied modifiers or change a charge reservation.
+        if (mod->ownerAura && mod->ownerAura->IsUsingCharges())
+            return std::nullopt;
+        if (mod->type == SPELLMOD_FLAT)
+        {
+            flat += mod->value;
+            if (flat < std::numeric_limits<std::int32_t>::min() || flat > std::numeric_limits<std::int32_t>::max())
+                return std::nullopt;
+        }
+        else if (mod->type == SPELLMOD_PCT)
+        {
+            if (multiplier != 0.0f)
+                multiplier += static_cast<float>(mod->value) / 100.0f;
+        }
+        else
+            return std::nullopt;
+        if (!std::isfinite(multiplier))
+            return std::nullopt;
+    }
+    // Native radius modifiers use base * multiplier + flat, unlike cast-time/cost ordering.
+    float radius = base * multiplier + static_cast<float>(flat);
+    return std::isfinite(radius) && radius > 0.0f ? std::optional<float>(radius) : std::nullopt;
+}
+
 bool IsManaRecipientEligible(Spell const& spell, Unit& recipient, std::uint32_t effectMask)
 {
     auto const* info = spell.GetSpellInfo();
