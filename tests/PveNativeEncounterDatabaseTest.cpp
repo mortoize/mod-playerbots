@@ -274,9 +274,9 @@ struct NativeUkPopulation
 class NativeSupportFixtureGroup : public Group
 {
 public:
-    explicit NativeSupportFixtureGroup(std::span<Player* const> players)
+    explicit NativeSupportFixtureGroup(std::span<Player* const> players, std::uint32_t groupId = 960100)
     {
-        m_guid = ObjectGuid::Create<HighGuid::Group>(960100);
+        m_guid = ObjectGuid::Create<HighGuid::Group>(groupId);
         m_leaderGuid = players.front()->GetGUID();
         for (auto* player : players)
         {
@@ -1724,6 +1724,8 @@ protected:
         None,
         CorpseRetention,
         ResurrectOffer,
+        ResurrectOfferChangedParty,
+        ResurrectOfferMissingDeathOrigin,
         SpiritHealer,
         GhostGround,
         OwnedGhostGround,
@@ -1731,7 +1733,8 @@ protected:
         OwnedDefense
     };
 
-    void CheckNativePartyResurrectOffer(Player* fallen, Player* caster, Creature* enemy, PlayerbotAI* ai)
+    void CheckNativePartyResurrectOffer(Player* fallen, Player* caster, Creature* enemy, PlayerbotAI* ai,
+                                        PartyRecoveryProbe probe = PartyRecoveryProbe::ResurrectOffer)
     {
         fallen->GetCombatManager().EndAllCombat();
         caster->GetCombatManager().EndAllCombat();
@@ -1807,6 +1810,35 @@ protected:
         auto& rosters = GroupRosterStore::Instance();
         ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
         ASSERT_TRUE(AllowPveRunWaitingAction(*ai, accept));
+        if (probe == PartyRecoveryProbe::ResurrectOfferChangedParty ||
+            probe == PartyRecoveryProbe::ResurrectOfferMissingDeathOrigin)
+        {
+            if (probe == PartyRecoveryProbe::ResurrectOfferChangedParty)
+            {
+                auto replacement = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers, 960101);
+                for (auto* member : _supportPlayers)
+                {
+                    member->SetGroup(nullptr);
+                    member->SetGroup(replacement.get(), 0);
+                }
+                rosters.MarkDirty(groupGuid);
+                _supportGroup = std::move(replacement);
+                ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+                SupportExecutionPolicy::Refresh(*ai);
+                EXPECT_FALSE(ReadPveDeathOrigin(*ai));
+            }
+            else
+                RemovePveDeathOrigin(fallen->GetGUID().GetRawValue(), ai->GetInstanceEpoch());
+            // The old native request remains. A current party alone cannot establish its original death context.
+            ASSERT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
+            EXPECT_FALSE(AllowPveRunWaitingAction(*ai, accept));
+            WorldPacket currentOffer(SMSG_RESURRECT_REQUEST);
+            currentOffer << caster->GetGUID();
+            EXPECT_FALSE(accept.Execute(Event("resurrect request", currentOffer)));
+            EXPECT_FALSE(fallen->IsAlive());
+            EXPECT_FALSE(fallen->IsBeingTeleported());
+            return;
+        }
         // Explicit stale-value inputs, with the original native offer and sessions unchanged.
         for (auto guid : {fallen->GetGUID(), caster->GetGUID()})
         {
@@ -3486,8 +3518,10 @@ protected:
             EXPECT_FALSE(rescue->isUseful());
             if (recovery == PartyRecoveryProbe::CorpseRetention)
                 ASSERT_NO_FATAL_FAILURE(CheckNativePartyCorpseWait(_player, prisoner, ingvar, ai));
-            if (recovery == PartyRecoveryProbe::ResurrectOffer)
-                ASSERT_NO_FATAL_FAILURE(CheckNativePartyResurrectOffer(_player, prisoner, ingvar, ai));
+            if (recovery == PartyRecoveryProbe::ResurrectOffer ||
+                recovery == PartyRecoveryProbe::ResurrectOfferChangedParty ||
+                recovery == PartyRecoveryProbe::ResurrectOfferMissingDeathOrigin)
+                ASSERT_NO_FATAL_FAILURE(CheckNativePartyResurrectOffer(_player, prisoner, ingvar, ai, recovery));
             if (recovery == PartyRecoveryProbe::SpiritHealer)
                 ASSERT_NO_FATAL_FAILURE(CheckNativeSpiritHealerCost(_player, ingvar, ai));
             if (recovery == PartyRecoveryProbe::GhostGround || recovery == PartyRecoveryProbe::OwnedGhostGround)
@@ -6061,6 +6095,30 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkOwnedDeadBotAcceptsItsCurre
 {
     ASSERT_NO_FATAL_FAILURE(
         CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true, PartyRecoveryProbe::ResurrectOffer));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkOwnedResurrectRejectsChangedParty)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, true,
+                                                        PartyRecoveryProbe::ResurrectOfferChangedParty));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkOwnedResurrectRejectsMissingDeathOrigin)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, true,
+                                                        PartyRecoveryProbe::ResurrectOfferMissingDeathOrigin));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkOwnedResurrectRejectsChangedParty)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true,
+                                                        PartyRecoveryProbe::ResurrectOfferChangedParty));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkOwnedResurrectRejectsMissingDeathOrigin)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true,
+                                                        PartyRecoveryProbe::ResurrectOfferMissingDeathOrigin));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkSpiritHealerUsesOriginalNpcSicknessAndDurabilityCost)

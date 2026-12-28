@@ -3902,6 +3902,22 @@
       "kind": "Share existing5/10/25 baseline roles and extend immutable roster frames to native raid modes",
       "license": "GPL-2.0-or-later",
       "behavior": "Own implementation using pinned AzerothCore0f6350f native map/difficulty/local group-reference contracts. Supplied ownership in native tests; no new module/addon/donor import, raid admission or productionSQL mutation."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "80f88f16465781d806e37ea76e160437cf7a5a9a",
+      "paths": [
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Support/NativeResurrectRequest.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Reuse original native death witness at final automatic resurrection dispatch",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Own narrow guard using existing death/group/session/map observations. Core0f6350f request handler remains unchanged; no donor/module/addon/core/SQL mutation. Full offer provenance/reconciliation not claimed."
     }
   ],
   "external_modules_added": [],

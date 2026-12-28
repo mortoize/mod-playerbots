@@ -12,6 +12,20 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Automatic owned-run and self-corpse party resurrection now requires a current original native death observation,
+the same original instance/map/difficulty, and the existing fresh current-party/session/phase checks.
+A new party or missing original death context cannot authorize the old saved native request or start its teleport.
+The direct action retains final SupportExecutionPolicy validation. Authorized manual/emergency/cleanup paths keep their existing policy.
+Eight native cases preserve current human/headless offers and party waiting while blocking four stale-context replays.
+Missing death record is an explicit observation-loss input, not a native AI-replacement/restart acceptance claim.
+Full cast-time offer/caster-session provenance, stale-offer rejection/reconciliation, cross-map acceptance and restart recovery remain unfinished.
+The native request remains pending on a denied accept; this change does not claim lifecycle completion.
+A full-world original Keleseth normal scene followed by supplied postcombat death must independently prove ordinary AI party resurrection.
+Gear/training/placement/pull/death are scene inputs; no resurrection cast, acceptance packet or resource grant is supplied.
+All25 profiles remain Declared; whole autonomous dungeon/raid development remains incomplete.
+
+### Preceding raid-roster checkpoint
+
 Owned, staged, recovery and readiness frames now accept native five-member dungeon and ten/twenty-five-member raid shapes,
 using pinned profile version, native difficulty/mask, shared existing baseline roles and at most five actors per subgroup.
 Subgroup is part of immutable owned/source identity and recovery. Source changes or revoked witnesses cannot preserve old readiness.

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T10:09:11.323438+00:00",
+  "at": "2026-12-28T10:21:24.469477+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -143,7 +143,7 @@
   "additional_cleanup_unit": true,
   "full_core_sanitized": false,
   "sanitizer_suppressions": false,
-  "current_native_boss_clears": 0,
+  "current_native_boss_clears": 1,
   "all_content_profiles": "Declared",
   "autonomous_organizer_enabled": false,
   "full_feature_complete": false,
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_raid_roster_frames",
+  "latest_verified_checkpoint": "native_resurrect_original_death_context",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -12250,7 +12250,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native": {
       "receipt": "source-native-encounter-debug-20261228T100116856802/validation/receipt.json",
@@ -12266,7 +12266,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "sanitizer": {
       "receipt": "source-native-raid-roster-frame-sanitized-20261228T100117522013/validation/receipt.json",
@@ -12282,7 +12282,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveRunMapStore.cpp",
         "src/Mgr/Pve/PveRunMapRuntime.cpp",
@@ -12310,7 +12310,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "owned_services_stopped": true,
       "new_pulls": 0,
       "pull_ready": false
@@ -12348,8 +12348,107 @@
       "reason": "New test incorrectly expected owner subgroup overwrite under same fence. Kept immutable product ownership; corrected test to reject overwrite and verify authority revocation.",
       "product_red": false
     },
-    "current_exact_source_proofs": 4,
     "behavior": "Owned, staged, recovery and readiness frames now accept native five-member dungeon and ten/twenty-five-member raid shapes,\nusing pinned profile version, native difficulty/mask, shared existing baseline roles and at most five actors per subgroup.\nSubgroup is part of immutable owned/source identity and recovery. Source changes or revoked witnesses cannot preserve old readiness.\nThe map-owned observer scans at most128 native map actors, verifies every current local actor/subgroup and preserves unknown capacity.\nIt never traverses mutable world-owned Group member lists on a map thread.\nFour native cases use original ICC map631, actual Player/AI/group references and supplied committed ownership:\n10/25 normal and heroic. Missing actor, local subgroup change and wrong mode are rejected; readiness remains not Ready.\nThese are roster/observation checks, not native raid admission, DB commit, travel, tactical execution or autonomous clear.\nRDF stays exactly five; UK-specific route/corpse/muster and current five-member provisioning are not promoted to raids.\nAll25 content profiles remain Declared; automatic production submission and profile-specific capacity are still missing.\n",
-    "prior_health_heroic_bosses_verified_at_previous_source_checkpoint": 3
+    "prior_health_heroic_bosses_verified_at_previous_source_checkpoint": 3,
+    "verified_checkpoint_exact_source_proofs": 4
+  },
+  "native_resurrect_original_death_context": {
+    "status": "verified_narrow_original_death_resurrection_guard_whole_feature_incomplete",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T101432245704/validation/receipt.json",
+      "receipt_sha256": "3892616d22f62b16542c759c3458d4e189ec46bfd04edacc8e04893a3b2ffd74",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T101432245704/source-manifest.json",
+      "binary_sha256": "d1c31d2188c4b54f62480c27f87fd07f8fdcf53fc0df6aace22ba62f86e9b44d",
+      "tests": {
+        "tests": 617,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.851s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T101630676953/validation/receipt.json",
+      "receipt_sha256": "525605758bb1afcafcc09526873c1e3cd397aae869ec707417bdef659f14308d",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T101630676953/source-manifest.json",
+      "binary_sha256": "d1c31d2188c4b54f62480c27f87fd07f8fdcf53fc0df6aace22ba62f86e9b44d",
+      "tests": {
+        "tests": 8,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.386s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "sanitizer": {
+      "receipt": "source-native-resurrect-death-origin-sanitized-20261228T101631397216/validation/receipt.json",
+      "receipt_sha256": "00fa3c0cd6d1736b81f70fac9a3cea217691f5d9a813accb2148f5d15167f6be",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-resurrect-death-origin-sanitized-20261228T101631397216/source-manifest.json",
+      "binary_sha256": "4f791823656350fea669f20ab5be2dd396452b93ebad6085a1c1eff9e1e0b995",
+      "tests": {
+        "tests": 8,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.53s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Ai/Base/Actions/AcceptResurrectAction.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Mgr/Support/NativeResurrectRequest.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "world": {
+      "receipt": "native-full-world-integration-20261228T101648390190/receipt.json",
+      "receipt_sha256": "524d21eb7172574adb14bbf90170aaba9dff6741e85f055c3a9eed3fc2824f83",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T101432245704/source-manifest.json",
+      "binary_sha256": "d1c31d2188c4b54f62480c27f87fd07f8fdcf53fc0df6aace22ba62f86e9b44d",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "145.189s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "current_native_boss_encounters": 1,
+      "supplied_gear_training_placement_initial_pull_and_postcombat_death": true,
+      "automatic_native_party_resurrection": true,
+      "supplied_resurrection_cast_or_accept": false,
+      "autonomous_clear": false
+    },
+    "retained_product_red": {
+      "receipt": "source-native-encounter-debug-20261228T101352717833/validation/receipt.json",
+      "receipt_sha256": "d89fadacd9eab9e90af474d8afbc5943b90c9c023cb3792bde84782e7e67418b",
+      "tests": {
+        "tests": 8,
+        "failures": 4,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.357s"
+      },
+      "product_red": true,
+      "reason": "Four normal/heroic changed-party/missing-original-death cases accepted old native offer and started native teleport; original four positive/wait cases passed."
+    },
+    "current_exact_source_proofs": 4,
+    "behavior": "Automatic owned-run and self-corpse party resurrection now requires a current original native death observation,\nthe same original instance/map/difficulty, and the existing fresh current-party/session/phase checks.\nA new party or missing original death context cannot authorize the old saved native request or start its teleport.\nThe direct action retains final SupportExecutionPolicy validation. Authorized manual/emergency/cleanup paths keep their existing policy.\nEight native cases preserve current human/headless offers and party waiting while blocking four stale-context replays.\nMissing death record is an explicit observation-loss input, not a native AI-replacement/restart acceptance claim.\nFull cast-time offer/caster-session provenance, stale-offer rejection/reconciliation, cross-map acceptance and restart recovery remain unfinished.\nThe native request remains pending on a denied accept; this change does not claim lifecycle completion.\nA full-world original Keleseth normal scene followed by supplied postcombat death must independently prove ordinary AI party resurrection.\nGear/training/placement/pull/death are scene inputs; no resurrection cast, acceptance packet or resource grant is supplied.\nAll25 profiles remain Declared; whole autonomous dungeon/raid development remains incomplete.\n"
   }
 }

@@ -24,6 +24,7 @@
 #include "PlayerbotMgr.h"
 #include "PveActorClaims.h"
 #include "PveCorpseReturn.h"
+#include "PveDeathOrigin.h"
 #include "PveEntranceMusterAction.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunMapStore.h"
@@ -47,6 +48,16 @@ bool HasDirectControl(PlayerbotAI& ai)
     // SupportExecutionPolicy must validate these exact scopes before consulting this restriction.
     return intent && (intent->Origin == ExecutionOrigin::AuthorizedManual ||
                       intent->Origin == ExecutionOrigin::Emergency || intent->Origin == ExecutionOrigin::OwnedCleanup);
+}
+
+bool HasOriginalInstancePartyResurrectOffer(PlayerbotAI& ai)
+{
+    auto* player = ai.GetBot();
+    auto* map = player ? player->FindMap() : nullptr;
+    auto origin = ReadPveDeathOrigin(ai);
+    // A current party cannot restore a lost or different original death context.
+    return origin && map && map->GetId() == origin->Map && map->GetInstanceId() == origin->Instance &&
+           map->GetDifficulty() == origin->Difficulty && FindNativePartyResurrectCaster(*player);
 }
 
 bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit* target)
@@ -191,7 +202,7 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
     if (!HasDirectControl(ai) && IsPveSelfCorpseReturnCandidate(ai) &&
         !IsPveActorClaimed(ai.GetBot()->GetGUID().GetRawValue()))
         return dynamic_cast<FindCorpseAction*>(&action) ||
-               (dynamic_cast<AcceptResurrectAction*>(&action) && FindNativePartyResurrectCaster(*ai.GetBot()));
+               (dynamic_cast<AcceptResurrectAction*>(&action) && HasOriginalInstancePartyResurrectOffer(ai));
     if (!HasPveAutomaticRunHold(ai) || HasDirectControl(ai))
         return true;
     auto* player = ai.GetBot();
@@ -199,7 +210,7 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
         return true;
     if (!player->IsAlive())
     {
-        if (dynamic_cast<AcceptResurrectAction*>(&action) && FindNativePartyResurrectCaster(*player))
+        if (dynamic_cast<AcceptResurrectAction*>(&action) && HasOriginalInstancePartyResurrectOffer(ai))
             return true;
         if (dynamic_cast<AutoReleaseSpiritAction*>(&action))
             return CanPveOwnedCorpseRelease(ai);
