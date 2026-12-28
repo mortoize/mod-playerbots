@@ -7657,6 +7657,26 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeTenClassCombatRootsUseActualLearned
         EXPECT_TRUE(fact->CastTime.has_value());
         EXPECT_TRUE(fact->Timing.has_value());
         EXPECT_TRUE(fact->AuraPowerRate.has_value());
+        for (std::uint8_t effect = 0; effect < MAX_SPELL_EFFECTS; ++effect)
+        {
+            SCOPED_TRACE(static_cast<unsigned>(effect));
+            if (!highest->Effects[effect].IsEffect())
+            {
+                EXPECT_FALSE(fact->Effects[effect]);
+                continue;
+            }
+            ASSERT_TRUE(fact->Effects[effect]);
+            auto const& range = *fact->Effects[effect];
+            EXPECT_EQ(range.Effect, highest->Effects[effect].Effect);
+            EXPECT_EQ(range.Aura, highest->Effects[effect].ApplyAuraName);
+            EXPECT_EQ(range.BasePeriod, highest->Effects[effect].Amplitude);
+            for (unsigned sample = 0; sample < 16; ++sample)
+            {
+                auto native = highest->Effects[effect].CalcValue(player);
+                EXPECT_GE(native, range.Minimum);
+                EXPECT_LE(native, range.Maximum);
+            }
+        }
         if (input.Power == POWER_MANA)
         {
             ASSERT_TRUE(fact->Power);
@@ -7699,6 +7719,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeTenClassCombatRootsUseActualLearned
             1);
     }
     RecordProperty("native_combat_spell_input_classes", 10);
+    RecordProperty("native_combat_base_range_reference_samples_per_effect", 16);
     RecordProperty("native_combat_spell_input_capacity_granted", 0);
 }
 

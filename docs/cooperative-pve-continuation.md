@@ -12,6 +12,20 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Current learned spells now copy three optional native effect base ranges into readiness.
+The read-only observer matches pinned CalcValue level/base/die/combo and sequential ALL_EFFECTS then
+EFFECT1/2/3 modifier ordering, including signed truncation and reversed bounds. It does not roll RNG,
+call CalcValue/ApplySpellMod, reserve proc charges, cast, spend power or grant readiness. Charged,
+excessive or malformed contexts remain unknown. BasePeriod is metadata amplitude, not hasted aura timing.
+Nine synthetic contracts and ten-class original-rank native comparisons pass, including native reference
+samples. First failure was an unbound combo-target fixture; Clang then rejected an impossible uint8
+level comparison, now a compile-time native type bound. Both diagnostics remain preserved.
+This is base input before coefficients, scripts, target mitigation, crit/hit, effective healing or AI
+rotation. Production gear/tank/heal/DPS/sustain capacity, workload/cohort coverage providers, complete
+routes/raids/support and automatic native start/clear remain unfinished; all25profiles stay Declared.
+
+### Preceding pending resurrection decline checkpoint
+
 Two native normal/heroic probes now run actual dead Engine::DoNextAction(nullptr) with the existing
 pending-request trigger, actual saved stale offer/current source and real clock. They do not invoke
 decline directly, insert queue entries/strategies, use testMode or reset action delays.

@@ -4412,6 +4412,26 @@
       "kind": "Own native pending-trigger queue acceptance and original production config input",
       "license": "GPL-2.0-or-later",
       "behavior": "No product change, new module/addon/core patch/live SQL; actual native default10 iterations, existing strategies/queue/handler. Later new-offer accept remains direct; no full network or World queue injection."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Player/Player.cpp"
+      ],
+      "symbols": [
+        "SpellEffectInfo::CalcValue",
+        "Unit::ApplyEffectModifiers",
+        "Player::ApplySpellMod"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportEffectBaseRange.cpp"
+      ],
+      "kind": "Pinned native base-effect formula and modifier ordering reference, implemented as bounded read-only interval observation",
+      "license": "GPL-2.0-or-later",
+      "behavior": "No core patch or donor code/data import; no RNG, native ApplySpellMod, charged-mod reservation or performance/readiness claim."
     }
   ],
   "external_modules_added": [],

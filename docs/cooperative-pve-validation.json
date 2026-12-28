@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T18:17:25.617957+00:00",
+  "at": "2026-12-28T18:52:08.916500+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_pending_resurrect_decline_queue",
+  "latest_verified_checkpoint": "native_effect_base_ranges",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -15366,7 +15366,6 @@
   },
   "native_pending_resurrect_decline_queue": {
     "status": "verified_native_dead_engine_pending_trigger_decline_queue",
-    "current_exact_source_proofs": 3,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T181134300376/validation/receipt.json",
       "receipt_sha256": "ec0185e79af95ec054361ea9fd9f0f1d2c3bded54ff2ffb5431b652c4fd6333d",
@@ -15380,7 +15379,7 @@
         "time": "27.712s"
       },
       "matched_files": 1830,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native": {
       "receipt": "source-native-encounter-debug-20261228T181341495892/validation/receipt.json",
@@ -15395,7 +15394,7 @@
         "time": "12.421s"
       },
       "matched_files": 1830,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "actual_pending_trigger_queue": true,
       "direct_decline_invocation": false,
       "supplied_original_production_iterations": 10,
@@ -15415,7 +15414,7 @@
         "time": "12.545s"
       },
       "matched_files": 1830,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "actual_pending_trigger_queue": true,
       "direct_decline_invocation": false,
       "supplied_original_production_iterations": 10,
@@ -15503,6 +15502,164 @@
     ],
     "behavior": "Two native normal/heroic probes now run actual dead Engine::DoNextAction(nullptr) with the existing\npending-request trigger, actual saved stale offer/current source and real clock. They do not invoke\ndecline directly, insert queue entries/strategies, use testMode or reset action delays.\nThe first fixture failed because its uninitialized IterationsPerTick was0, while original dead\nstrategies, usefulness, shared policy and current owned control were all valid. The fixture now\nsupplies original production default10 from PlayerbotAIConfig.cpp/conf and restores the prior value.\nNo product code changed. Native queue processing executes typed decline and original status0 handling;\na genuinely new ordinary Priest2006offer can then be accepted through the existing direct native path.\nThis is pending-queue decline proof, not automatic queued acceptance of the later new offer, full\nPlayerbotAI manager scheduling, network reconnect, fullWorld stale-session injection or full lifecycle.\nAll681foundation/14native/14selectedSAN cases pass; the12previous lifecycle/source controls remain.\nNine relevant TUs, including actual Engine.cpp, and cleanup are instrumented; core archives are not.\nThree current exact1830CPP/header/SQLsource proofs match. The preceding two World regressions retain\ntheir own paired binary/source checkpoint:1829files match current, and only the unused native encounter\ntest changed. Every product/SQL/executed World-test source matches; no unrelated World rerun just for hash.\nMissing/historical/crossmap/restart, broader manual/mixed handling, capacity/full routes/raids/support\nand production autonomous start/clear remain unfinished; all25profiles remain Declared.\n",
     "product_code_changed": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_effect_base_ranges": {
+    "status": "verified_read_only_native_effect_base_ranges",
+    "current_exact_source_proofs": 5,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T184321001957/validation/receipt.json",
+      "receipt_sha256": "f8f7163ebf3fb95d5e23df8f434ad1d9b5bbc6a81797db86b09627adad94fd38",
+      "binary_sha256": "700e5ed1fadc91acb813d08d1913be37c4b5c6c6b626589ca5f86b9e4bd4f0b7",
+      "tests": {
+        "tests": 690,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.561s"
+      },
+      "matched_current_files": 1832,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "synthetic_sanitizer": {
+      "receipt": "source-runtime-effect-base-range-sanitized-20261228T184528456184/validation/receipt.json",
+      "receipt_sha256": "97c7481fae2a5761650eba421ee44eb40c12c89ae23973cd826173686781275f",
+      "binary_sha256": "035b111c1e3a79effad2268eacac56751bfbe03956e0ab9365ecae5da617cbeb",
+      "tests": {
+        "tests": 9,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.132s"
+      },
+      "matched_current_files": 1832,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportEffectBaseRange.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T184541127384/validation/receipt.json",
+      "receipt_sha256": "a62c261d26d4c2da132b47f2799b717479090a008058f583bfb3594fc60d0e8d",
+      "binary_sha256": "700e5ed1fadc91acb813d08d1913be37c4b5c6c6b626589ca5f86b9e4bd4f0b7",
+      "tests": {
+        "tests": 2,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.442s"
+      },
+      "matched_current_files": 1832,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_native_classes": 10,
+      "native_reference_samples_per_present_effect": 16,
+      "live_sql": false,
+      "socket_only": true,
+      "network": "none",
+      "capacity_granted": false
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-combat-base-range-sanitized-20261228T184541503151/validation/receipt.json",
+      "receipt_sha256": "08a0b0c740ba8784021f49a4534de94c3dbbec712b6d83e06f5cdb705ae8dfb4",
+      "binary_sha256": "f550f18cd30ad07f7ad439cd04bb13f61cd55c8ab37732e07e000f3c5b4682e3",
+      "tests": {
+        "tests": 2,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.585s"
+      },
+      "matched_current_files": 1832,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_native_classes": 10,
+      "native_reference_samples_per_present_effect": 16,
+      "live_sql": false,
+      "socket_only": true,
+      "network": "none",
+      "capacity_granted": false,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportEffectBaseRange.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "route": {
+      "receipt": "native-full-world-integration-20261228T184525450462/receipt.json",
+      "receipt_sha256": "d78c8f79669ad69967f6b26c6fff0ddf5248faf755ff697b7d2c8f5f7754d831",
+      "binary_sha256": "700e5ed1fadc91acb813d08d1913be37c4b5c6c6b626589ca5f86b9e4bd4f0b7",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "283.85s"
+      },
+      "matched_current_files": 1832,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "normal": {
+      "receipt": "native-full-world-integration-20261228T183450065915/receipt.json",
+      "receipt_sha256": "795c722e6b3fa3be07891933a3ed827544377098ccfbd033bcbf9e939a3a96f0",
+      "binary_sha256": "6f06a4e5a1c91d35f9e3cc1c7d72fcc311a6827572616bfb5759acd5f4f0e413",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "342.248s"
+      },
+      "matched_current_files": 1831,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true,
+      "source_difference": [
+        "src/Mgr/Support/SupportEffectBaseRange.cpp"
+      ],
+      "scope": "Own verified source/binary checkpoint; subsequent change only replaces statically impossible uint8 level comparison with compile-time type bound. Not a current exact-source World proof."
+    },
+    "codestyle": {
+      "exit_code": 0,
+      "log": "effect-base-range-codestyle-20261228.log",
+      "log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "whole_module_src": true
+    },
+    "retained_diagnostics": [
+      {
+        "kind": "native_combo_target_fixture_missing",
+        "receipt": "source-engine-foundation-20261228T182546366498/validation/receipt.json",
+        "receipt_sha256": "92741c9b51e46867c490c21e37bde7dc7f6d2d0e05cc489685840d3fbb2de2fc",
+        "tests": {
+          "tests": 690,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.916s"
+        },
+        "current_source": false
+      },
+      {
+        "kind": "clang_rejected_impossible_uint8_runtime_bound",
+        "receipt": "source-runtime-effect-base-range-sanitized-20261228T183452884646/validation/receipt.json",
+        "receipt_sha256": "81e84bdd37ea507bf544726db521154dcd1904809f7a986b8022030d776a4229",
+        "tests": null,
+        "current_source": false
+      }
+    ],
+    "behavior": "Current learned spells now copy three optional native effect base ranges into readiness.\nThe read-only observer matches pinned CalcValue level/base/die/combo and sequential ALL_EFFECTS then\nEFFECT1/2/3 modifier ordering, including signed truncation and reversed bounds. It does not roll RNG,\ncall CalcValue/ApplySpellMod, reserve proc charges, cast, spend power or grant readiness. Charged,\nexcessive or malformed contexts remain unknown. BasePeriod is metadata amplitude, not hasted aura timing.\nNine synthetic contracts and ten-class original-rank native comparisons pass, including native reference\nsamples. First failure was an unbound combo-target fixture; Clang then rejected an impossible uint8\nlevel comparison, now a compile-time native type bound. Both diagnostics remain preserved.\nThis is base input before coefficients, scripts, target mitigation, crit/hit, effective healing or AI\nrotation. Production gear/tank/heal/DPS/sustain capacity, workload/cohort coverage providers, complete\nroutes/raids/support and automatic native start/clear remain unfinished; all25profiles stay Declared.\n",
+    "production_capacity_provider": false,
     "full_feature_complete": false,
     "native_automatic_start_acceptance": false
   }

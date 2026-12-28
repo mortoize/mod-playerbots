@@ -2098,3 +2098,27 @@ TEST_F(PveReadinessRuntimeTest, ReadinessKeepsUnknownTimingAndSpecialPeriodicCos
     EXPECT_FALSE(fact->AuraPowerRate);
     EXPECT_EQ(player->GetPower(POWER_MANA), 150u);
 }
+
+TEST_F(PveReadinessRuntimeTest, EffectBaseObservationIsCopiedFromTheActualLearnedSpellWithoutGrantingCapacity)
+{
+    ReadinessPowerSpell spell;
+    auto* player = CreateTestPlayer();
+    SupplyReadinessMana(*player);
+    auto ai = CreateAi(player);
+    spell.Info->Effects[0].BasePoints = 100;
+    spell.Info->Effects[0].DieSides = 7;
+    ASSERT_TRUE(player->addSpell(ReadinessPowerSpell::Id, SPEC_MASK_ALL, true));
+    auto snapshot = CapturePveReadiness(*player, ai.get(), Ticket(player, ai.get()));
+    auto fact = std::find_if(snapshot.Spells.begin(), snapshot.Spells.end(),
+                             [](auto const& value) { return value.RequestedSpell == ReadinessPowerSpell::Id; });
+    ASSERT_NE(fact, snapshot.Spells.end());
+    ASSERT_TRUE(fact->Effects[0]);
+    EXPECT_EQ(fact->Effects[0]->Minimum, 101);
+    EXPECT_EQ(fact->Effects[0]->Maximum, 107);
+    EXPECT_FALSE(fact->Effects[1]);
+    EXPECT_FALSE(fact->Effects[2]);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 150u);
+    spell.Info->Effects[0].BasePoints = 200;
+    EXPECT_EQ(fact->Effects[0]->Minimum, 101);
+    EXPECT_EQ(fact->Effects[0]->Maximum, 107);
+}

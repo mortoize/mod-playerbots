@@ -20,6 +20,7 @@
 #include "PveContent.h"
 #include "PveReadiness.h"
 #include "SupportCapability.h"
+#include "SupportEffectBaseRange.h"
 
 namespace PlayerbotPve
 {
@@ -107,6 +108,8 @@ struct PveSpellFact
     // These are independent inputs, not a sustained performance or complete channel budget.
     std::optional<SupportSpellBudget> Timing;
     std::optional<SupportAuraPowerRate> AuraPowerRate;
+    // Current native base ranges only; not final output, rotation, capacity or pull authority.
+    std::array<std::optional<SupportEffectBaseRange>, 3> Effects{};
 };
 
 struct PveReadinessSnapshot

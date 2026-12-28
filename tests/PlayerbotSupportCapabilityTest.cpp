@@ -14,6 +14,7 @@
 #include "SpellInfoTestHelper.h"
 #include "SpellMgr.h"
 #include "SupportCapability.h"
+#include "SupportEffectBaseRange.h"
 
 // The core fixture imports testing::Optional; parse native headers first.
 #include "PlayerbotOwnedFixture.h"
@@ -350,7 +351,8 @@ struct NativeRadiusScene
         sSpellMgr->SetSpellInfoForTest(id, Info);
         Spells.push_back(id);
     }
-    Aura* AddModifierAura(std::uint32_t id, AuraType type, std::int32_t value, std::uint8_t charges = 0)
+    Aura* AddModifierAura(std::uint32_t id, AuraType type, std::int32_t value, std::uint8_t charges = 0,
+                          SpellModOp operation = SPELLMOD_RADIUS)
     {
         if (sSpellMgr->GetSpellInfo(id))
             return nullptr;
@@ -359,7 +361,7 @@ struct NativeRadiusScene
                          .WithSpellFamilyName(SPELLFAMILY_MAGE)
                          .WithProcCharges(charges)
                          .WithEffect(0, SPELL_EFFECT_APPLY_AURA, type)
-                         .WithEffectMiscValue(0, SPELLMOD_RADIUS)
+                         .WithEffectMiscValue(0, operation)
                          .WithEffectBasePoints(0, value)
                          .Build();
         info->Effects[0].SpellClassMask = flag96(1, 0, 0);
@@ -507,3 +509,221 @@ TEST_F(PlayerbotSupportCapabilityTest, RadiusObservationBoundsMalformedMetadataM
 }
 
 }  // namespace
+
+TEST_F(PlayerbotSupportCapabilityTest, EffectBaseObservationMatchesAllNativeDiceConventionsWithoutRolling)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920160);
+    ASSERT_TRUE(scene.Info);
+    auto& effect = scene.Info->Effects[0];
+    effect.BasePoints = 100;
+    for (std::int32_t dice : {0, 1, 7, -4})
+    {
+        SCOPED_TRACE(dice);
+        effect.DieSides = dice;
+        auto observed = ObserveSupportEffectBaseRange(*player, *scene.Info, 0);
+        ASSERT_TRUE(observed);
+        EXPECT_EQ(observed->Minimum, 100 + (dice ? std::min(1, dice) : 0));
+        EXPECT_EQ(observed->Maximum, 100 + (dice ? std::max(1, dice) : 0));
+        EXPECT_EQ(observed->Effect, SPELL_EFFECT_SCHOOL_DAMAGE);
+        for (unsigned sample = 0; sample < 32; ++sample)
+        {
+            auto native = effect.CalcValue(player);
+            EXPECT_GE(native, observed->Minimum);
+            EXPECT_LE(native, observed->Maximum);
+        }
+    }
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, EffectBaseObservationPreservesNativeLevelCapsAndSignedTruncation)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920161);
+    ASSERT_TRUE(scene.Info);
+    auto& effect = scene.Info->Effects[0];
+    effect.BasePoints = 100;
+    effect.DieSides = 1;
+    effect.RealPointsPerLevel = 2.5f;
+    scene.Info->BaseLevel = 20;
+    scene.Info->SpellLevel = 60;
+    scene.Info->MaxLevel = 70;
+    for (auto level : {80u, 10u, 61u})
+    {
+        player->SetLevel(level);
+        auto observed = ObserveSupportEffectBaseRange(*player, *scene.Info, 0);
+        ASSERT_TRUE(observed);
+        EXPECT_EQ(observed->Minimum, effect.CalcValue(player));
+        EXPECT_EQ(observed->Minimum, observed->Maximum);
+    }
+    // Native uses else-if: the maximum branch is not subsequently clamped to BaseLevel.
+    scene.Info->MaxLevel = 10;
+    player->SetLevel(80);
+    auto observed = ObserveSupportEffectBaseRange(*player, *scene.Info, 0);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, -24);
+    EXPECT_EQ(observed->Minimum, effect.CalcValue(player));
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, EffectBaseObservationKeepsSequentialAllAndSpecificModifierOrder)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920162);
+    ASSERT_TRUE(scene.Info);
+    scene.Info->Effects[0].BasePoints = 100;
+    scene.Info->Effects[0].DieSides = 0;
+    ASSERT_TRUE(scene.AddModifierAura(920163, SPELL_AURA_ADD_FLAT_MODIFIER, 3, 0, SPELLMOD_ALL_EFFECTS));
+    ASSERT_TRUE(scene.AddModifierAura(920164, SPELL_AURA_ADD_PCT_MODIFIER, 50, 0, SPELLMOD_ALL_EFFECTS));
+    ASSERT_TRUE(scene.AddModifierAura(920165, SPELL_AURA_ADD_FLAT_MODIFIER, 5, 0, SPELLMOD_EFFECT1));
+    ASSERT_TRUE(scene.AddModifierAura(920166, SPELL_AURA_ADD_PCT_MODIFIER, -50, 0, SPELLMOD_EFFECT1));
+    auto native = scene.Info->Effects[0].CalcValue(player);
+    EXPECT_EQ(native, 81);
+    Spell current(player, scene.Info, TRIGGERED_NONE);
+    scene.Taking = &current;
+    player->SetSpellModTakingSpell(&current, true);
+    auto observed = ObserveSupportEffectBaseRange(*player, *scene.Info, 0);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, native);
+    EXPECT_EQ(observed->Maximum, native);
+    EXPECT_TRUE(current.m_appliedMods.empty());
+    EXPECT_EQ(player->GetSpellModList(SPELLMOD_ALL_EFFECTS).size(), 2u);
+    EXPECT_EQ(player->GetSpellModList(SPELLMOD_EFFECT1).size(), 2u);
+    scene.StopTaking();
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, EffectBaseObservationReordersNegativeMultiplierBounds)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920167);
+    ASSERT_TRUE(scene.Info);
+    scene.Info->Effects[0].BasePoints = 100;
+    scene.Info->Effects[0].DieSides = 7;
+    ASSERT_TRUE(scene.AddModifierAura(920168, SPELL_AURA_ADD_PCT_MODIFIER, -200, 0, SPELLMOD_ALL_EFFECTS));
+    auto observed = ObserveSupportEffectBaseRange(*player, *scene.Info, 0);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, -107);
+    EXPECT_EQ(observed->Maximum, -101);
+    for (unsigned sample = 0; sample < 32; ++sample)
+    {
+        auto native = scene.Info->Effects[0].CalcValue(player);
+        EXPECT_GE(native, observed->Minimum);
+        EXPECT_LE(native, observed->Maximum);
+    }
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, EffectBaseObservationDoesNotBorrowChargedModifierReservations)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920169);
+    ASSERT_TRUE(scene.Info);
+    auto* aura = scene.AddModifierAura(920170, SPELL_AURA_ADD_FLAT_MODIFIER, 5, 1, SPELLMOD_EFFECT1);
+    ASSERT_TRUE(aura);
+    ASSERT_TRUE(aura->IsUsingCharges());
+    ASSERT_EQ(aura->GetCharges(), 1u);
+    Spell current(player, scene.Info, TRIGGERED_NONE);
+    scene.Taking = &current;
+    player->SetSpellModTakingSpell(&current, true);
+    EXPECT_FALSE(ObserveSupportEffectBaseRange(*player, *scene.Info, 0));
+    EXPECT_TRUE(current.m_appliedMods.empty());
+    EXPECT_EQ(aura->GetCharges(), 1u);
+    EXPECT_EQ(player->GetSpellModList(SPELLMOD_EFFECT1).size(), 1u);
+    scene.StopTaking();
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, EffectBaseObservationRejectsAbsentMalformedAndOverflowingNativeInputs)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920171);
+    ASSERT_TRUE(scene.Info);
+    EXPECT_FALSE(ObserveSupportEffectBaseRange(*player, *scene.Info, 3));
+    EXPECT_FALSE(ObserveSupportEffectBaseRange(*player, *scene.Info, 1));
+    auto& effect = scene.Info->Effects[0];
+    effect.RealPointsPerLevel = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_FALSE(ObserveSupportEffectBaseRange(*player, *scene.Info, 0));
+    effect.RealPointsPerLevel = 0;
+    effect.PointsPerComboPoint = std::numeric_limits<float>::infinity();
+    EXPECT_FALSE(ObserveSupportEffectBaseRange(*player, *scene.Info, 0));
+    effect.PointsPerComboPoint = 0;
+    effect.BasePoints = std::numeric_limits<std::int32_t>::max();
+    effect.DieSides = 1;
+    EXPECT_FALSE(ObserveSupportEffectBaseRange(*player, *scene.Info, 0));
+    effect.BasePoints = std::numeric_limits<std::int32_t>::min();
+    effect.DieSides = -1;
+    EXPECT_FALSE(ObserveSupportEffectBaseRange(*player, *scene.Info, 0));
+    effect.BasePoints = 1;
+    effect.DieSides = 0;
+    scene.Info->SpellLevel = std::numeric_limits<std::uint32_t>::max();
+    EXPECT_FALSE(ObserveSupportEffectBaseRange(*player, *scene.Info, 0));
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, EffectBaseObservationCopiesCurrentComboPointsAndEffectMetadata)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920172);
+    ASSERT_TRUE(scene.Info);
+    auto& effect = scene.Info->Effects[0];
+    effect.BasePoints = 20;
+    effect.DieSides = 0;
+    effect.PointsPerComboPoint = 2.5f;
+    effect.Amplitude = 3000;
+    effect.TriggerSpell = 116;
+    effect.MiscValue = -2;
+    auto* target = CreateTestPlayer(2, "ComboTarget");
+    player->AddComboPoints(target, 3);
+    ASSERT_EQ(player->GetComboPoints(), 3u);
+    auto observed = ObserveSupportEffectBaseRange(*player, *scene.Info, 0);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, 27);
+    EXPECT_EQ(observed->Maximum, 27);
+    EXPECT_EQ(observed->Minimum, effect.CalcValue(player));
+    EXPECT_EQ(observed->ComboPoints, 3u);
+    EXPECT_EQ(observed->BasePeriod, 3000u);
+    EXPECT_EQ(observed->TriggerSpell, 116u);
+    EXPECT_EQ(observed->MiscValue, -2);
+    player->ClearComboPoints();
+    EXPECT_EQ(observed->ComboPoints, 3u);
+    EXPECT_EQ(observed->Minimum, 27);
+    auto current = ObserveSupportEffectBaseRange(*player, *scene.Info, 0);
+    ASSERT_TRUE(current);
+    EXPECT_EQ(current->Minimum, 20);
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, EffectBaseObservationBoundsModifierTraversalAndFlatAccumulation)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920173);
+    ASSERT_TRUE(scene.Info);
+    struct Modifiers
+    {
+        Player& Owner;
+        std::vector<SpellModifier*> Values;
+        ~Modifiers()
+        {
+            for (auto* modifier : Values)
+                modifier->value = 0;
+            for (auto* modifier : Values)
+                Owner.AddSpellMod(modifier, false);
+        }
+        void Add(std::uint32_t spell)
+        {
+            auto modifier = std::make_unique<SpellModifier>();
+            modifier->op = SPELLMOD_ALL_EFFECTS;
+            modifier->type = SPELLMOD_FLAT;
+            modifier->mask = flag96(1, 0, 0);
+            modifier->spellId = spell;
+            modifier->value = 0;
+            Values.push_back(modifier.get());
+            Owner.AddSpellMod(modifier.release(), true);
+        }
+    } modifiers{*player, {}};
+    for (unsigned index = 0; index < 256; ++index)
+        modifiers.Add(scene.Info->Id);
+    ASSERT_EQ(player->GetSpellModList(SPELLMOD_ALL_EFFECTS).size(), 256u);
+    EXPECT_TRUE(ObserveSupportEffectBaseRange(*player, *scene.Info, 0));
+    modifiers.Values[0]->value = std::numeric_limits<std::int32_t>::max();
+    modifiers.Values[1]->value = std::numeric_limits<std::int32_t>::max();
+    EXPECT_FALSE(ObserveSupportEffectBaseRange(*player, *scene.Info, 0));
+    modifiers.Values[0]->value = modifiers.Values[1]->value = 0;
+    modifiers.Add(scene.Info->Id);
+    ASSERT_EQ(player->GetSpellModList(SPELLMOD_ALL_EFFECTS).size(), 257u);
+    EXPECT_FALSE(ObserveSupportEffectBaseRange(*player, *scene.Info, 0));
+}
