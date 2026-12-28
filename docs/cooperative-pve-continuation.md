@@ -12,6 +12,36 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Generic PartyMemberValue instance selection now uses bounded current-map/phase player membership,
+never a fallback to world-owned group references. Local master/healer/tank/other priority is retained.
+Current native map/phase/in-world/removal/teleport/GM eligibility precedes role/spell/aura predicates,
+including the inherited resurrection/buff/dispel path and native pets. Range and native LOS remain required.
+Missing/unknown instance membership does not invent a solo target. The legacy non-instance group walk is bounded40.
+Three original native mixed5/10/25fixtures exposed the old bug: each selected a foreign-phase actor and a
+player absent from map membership, invoked its predicate, and selected a foreign-phase corpse.
+All three local/current controls passed before correction. After correction six native cases pass:
+the three new generic/resurrection source tests plus three existing healing/mana/protection selection controls.
+Initial actor resources/positions and corpse state are supplied fixture facts. This tests selection only,
+not real death, a resurrection/Rebirth cast, offer/acceptance, combat-res coordination or complete spell behavior.
+All681foundation cases,6native cases and6targeted native sanitizer cases pass. Four relevant TUs and cleanup
+are instrumented; original core archives are not. Controlled original normal Keleseth/aftermath and owned RDF
+quiet-route World regressions also pass. Foundation/native match all1827currentCPP/header/SQLsources and
+share their current paired binary. The other three proofs match all1826other current sources, including all
+product code and tested assertions. Their only later change is the test's member-count property output:
+uint8was serialized as a character; current native6now confirms integer5/10/25output instead. Historical
+byte values are decoded explicitly, not treated as missing outcomes. Those three proofs retain their own
+prior paired binary/source checkpoint; no world rerun is claimed solely for the metric type fix.
+The controlled boss scene supplies initial positions/pull and actor preparation. In this control run Frost Tomb
+was not observed (reported0) and aftermath resolved without a required recovery delay; no new Frost Tomb or
+positive resurrection/recovery gameplay acceptance is claimed from those counters. The RDF scene supplies
+initial formation/content/capacity decisions; no post-arrival movement/placement/support pause/AI delay is supplied.
+These are scoped encounter/selection regressions, not autonomous dungeon/raid or automatic discovery/start acceptance.
+Independent legacy main-tank helper fallback, snared-target selection and remaining outdoor/other selectors still
+need their own map/authority audits; this is not a claim that every target selector or group-reference access is fixed.
+All25profiles remain Declared; production capacity/workload providers and full routes/mechanics/lifecycle are unfinished.
+
+### Preceding opening publication/execution boundary
+
 A source-stable world publication now rebinds only the copied readiness receipt's publication number.
 The store already retains reports only while every immutable actor/role/control/spatial/group/profile source
 is unchanged; any change erases that report. Original report and individual native fact times are retained.

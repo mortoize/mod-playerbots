@@ -50,6 +50,8 @@
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
 #include "PartyMemberToHeal.h"
+#include "PartyMemberToResurrect.h"
+#include "PartyMemberValue.h"
 #include "PassiveAI.h"
 #include "PathGenerator.h"
 #include "PlayerbotAI.h"
@@ -1263,6 +1265,107 @@ protected:
         RecordProperty("native_raid_run_map_observed_members", count);
         RecordProperty("native_raid_run_map_difficulty", difficulty);
         RecordProperty("native_raid_run_map_readiness_granted", 0);
+    }
+
+    void CheckNativeGenericPartyValues(std::uint8_t size)
+    {
+        EnableSupport();
+        struct Restore
+        {
+            float Spell = sPlayerbotAIConfig.SpellDistance;
+            ~Restore() { sPlayerbotAIConfig.SpellDistance = Spell; }
+        } restore;
+        sPlayerbotAIConfig.SpellDistance = 30.0f;
+        auto mapId = size == 5 ? 574u : 631u;
+        auto difficulty = size == 25 ? RAID_DIFFICULTY_25MAN_NORMAL : REGULAR_DIFFICULTY;
+        _base = std::make_unique<Map>(mapId, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(mapId, 983000 + size, difficulty, _base.get());
+        ASSERT_EQ(_map->GetMaxPlayers(), size);
+        for (std::uint32_t index = 0; index < size; ++index)
+        {
+            auto* player = CreateTestPlayer(983100 + index);
+            player->RemoveFromWorld();
+            player->ResetMap();
+            player->SetMap(_map.get());
+            player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+            player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            player->SetLevel(80);
+            player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            player->SetMaxHealth(1000);
+            player->SetHealth(1000);
+            player->Relocate(150.0f + index * 0.1f, 150.0f, 45.0f);
+            player->GetSession()->SetSessionOrigin(index % 2 ? SessionOrigin::HumanClient : SessionOrigin::Headless);
+            _map->InsertFixtureObject<Player>(*player);
+            player->AddToWorld();
+            player->GetMapRef().link(_map.get(), player);
+            ObjectAccessor::AddObject<Player>(player);
+            _supportPlayers.push_back(player);
+        }
+        _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers, 983200 + size);
+        _supportGroup->SetFixtureRaid(size != 5);
+        for (auto* player : _supportPlayers)
+            player->SetGroup(_supportGroup.get(), 0);
+        _player = static_cast<TestPlayer*>(_supportPlayers.front());
+        sPlayerbotsMgr.AddPlayerbotData(_player, true);
+        _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(_player));
+        auto* ai = _supportAis.front().get();
+        ASSERT_TRUE(ai);
+        class Probe : public PartyMemberValue
+        {
+        public:
+            using PartyMemberValue::FindPartyMember;
+            using PartyMemberValue::PartyMemberValue;
+            Unit* Calculate() override { return nullptr; }
+        } probe(ai);
+        class Match : public FindPlayerPredicate
+        {
+        public:
+            Unit* Wanted = nullptr;
+            std::uint32_t MatchedCalls = 0;
+            bool Check(Unit* unit) override
+            {
+                if (unit != Wanted)
+                    return false;
+                ++MatchedCalls;
+                return true;
+            }
+        } match;
+        auto* patient = _supportPlayers[1];  // Current local human party member; the caster is headless.
+        match.Wanted = patient;
+        ASSERT_EQ(probe.FindPartyMember(match), patient);
+        match.MatchedCalls = 0;
+        patient->SetPhaseMask(2, false);
+        EXPECT_FALSE(probe.FindPartyMember(match));
+        EXPECT_EQ(match.MatchedCalls, 0u);  // A foreign-phase actor must not reach a role/action predicate.
+        patient->SetPhaseMask(1, false);
+        ASSERT_EQ(probe.FindPartyMember(match), patient);
+        match.MatchedCalls = 0;
+        patient->GetMapRef().unlink();
+        EXPECT_FALSE(probe.FindPartyMember(match));
+        EXPECT_EQ(match.MatchedCalls, 0u);  // Cached group/native object membership is not a map-presence receipt.
+        patient->GetMapRef().link(_map.get(), patient);
+        ASSERT_EQ(probe.FindPartyMember(match), patient);
+        class ResurrectionProbe : public PartyMemberToResurrect
+        {
+        public:
+            using PartyMemberToResurrect::Calculate;
+            using PartyMemberToResurrect::PartyMemberToResurrect;
+        } resurrect(ai);
+        // Supplied corpse state tests target selection, not damage/death, a resurrection cast or acceptance.
+        patient->SetHealth(0);
+        patient->setDeathState(DeathState::Corpse);
+        ASSERT_EQ(patient->getDeathState(), DeathState::Corpse);
+        ASSERT_EQ(resurrect.Calculate(), patient);
+        patient->SetPhaseMask(2, false);
+        EXPECT_FALSE(resurrect.Calculate());
+        patient->SetPhaseMask(1, false);
+        EXPECT_EQ(resurrect.Calculate(), patient);
+        patient->setDeathState(DeathState::Alive);
+        patient->SetHealth(1000);
+        RecordProperty("native_generic_party_source_members", static_cast<int>(size));
+        RecordProperty("native_generic_party_source_mixed", 1);
+        RecordProperty("native_generic_party_supplied_corpse_state", 1);
     }
 
     void CheckNativeHealingPartySelection(std::uint8_t size)
@@ -7727,6 +7830,21 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeMindSearOriginalPulseExcludesThePri
               NativeEncounterCastHook::MindSearTargets.end());
     RecordProperty("native_mind_sear_pulse", _mindSearPulse);
     RecordProperty("supplied_native_aura_owner_update_ms", 1000);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeFivePlayerGenericPartyAndResurrectionUseCurrentMapSources)
+{
+    CheckNativeGenericPartyValues(5);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeTenPlayerGenericPartyAndResurrectionUseCurrentMapSources)
+{
+    CheckNativeGenericPartyValues(10);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeTwentyFivePlayerGenericPartyAndResurrectionUseCurrentMapSources)
+{
+    CheckNativeGenericPartyValues(25);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkCachedReadyCannotBypassActualOpeningPullReadiness)

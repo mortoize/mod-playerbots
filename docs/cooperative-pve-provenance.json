@@ -4260,6 +4260,22 @@
       "kind": "Own immutable-source-stable readiness publication and actual native cached/fresh execution-boundary regression",
       "license": "GPL-2.0-or-later",
       "behavior": "Own existing native attack path and complete opening report sources; no imported third-party code, module, addon, core patch or live SQL change. Positive native pull and production capacity remain unverified/unimplemented respectively."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "97994ae88edbdcaa78e4fc96d0541974c6b24e86",
+      "paths": [
+        "src/Util/NativeMapParty.cpp",
+        "src/Ai/Base/Value/PartyMemberValue.cpp",
+        "src/Ai/Base/Value/PartyMemberToHeal.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Base/Value/PartyMemberValue.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Own bounded native instance party source reuse and predicate/domain ordering fix",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Existing own native map helper and shared party selector; no imported third-party code, module, addon, core patch or live SQL change. Provided corpse state is a target-selection fixture, not resurrection gameplay."
     }
   ],
   "external_modules_added": [],

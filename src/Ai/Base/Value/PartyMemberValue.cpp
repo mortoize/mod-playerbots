@@ -6,6 +6,8 @@
 
 #include "PartyMemberValue.h"
 
+#include <algorithm>
+
 #include "Corpse.h"
 #include "Group.h"
 #include "Map.h"
@@ -15,105 +17,102 @@
 #include "ServerFacade.h"
 #include "Spell.h"
 
+namespace
+{
+bool CurrentPartyUnit(Player* observer, Unit* unit)
+{
+    if (!observer || !unit || !observer->IsInWorld() || !observer->FindMap() || !unit->IsInWorld() ||
+        unit->FindMap() != observer->FindMap() || !unit->InSamePhase(observer))
+        return false;
+    auto* player = unit->ToPlayer();
+    return !player || (!player->IsGameMaster() && !player->IsDuringRemoveFromWorld() && !player->IsBeingTeleported());
+}
+}  // namespace
+
 Unit* PartyMemberValue::FindPartyMember(std::vector<Player*>* party, FindPlayerPredicate& predicate)
 {
-    for (Player* player : *party)
+    if (!party || party->size() > 40)
+        return nullptr;
+    for (auto* player : *party)
     {
-        if (predicate.Check(player) && Check(player))
+        // Domain/presence precedes all role/spell/aura predicates, including corpse selection.
+        if (!CurrentPartyUnit(bot, player))
+            continue;
+        if (Check(player) && predicate.Check(player))
             return player;
-
-        if (Pet* pet = player->GetPet())
-            if (predicate.Check(pet) && Check(pet))
-                return pet;
+        if (auto* pet = player->GetPet(); CurrentPartyUnit(bot, pet) && Check(pet) && predicate.Check(pet))
+            return pet;
     }
-
     return nullptr;
 }
 
 Unit* PartyMemberValue::FindPartyMember(FindPlayerPredicate& predicate, bool /*ignoreOutOfGroup*/)
 {
-    Player* master = GetMaster();
-    // GuidVector nearestPlayers;
-    // if (botAI->AllowActivity(OUT_OF_PARTY_ACTIVITY))
-    //     nearestPlayers = AI_VALUE(GuidVector, "nearest friendly players");
-
-    GuidList nearestGroupPlayers;
-    if (Group* group = bot->GetGroup())
+    auto* group = bot->GetGroup();
+    if (!group)
     {
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-        {
-            if (ref->getSubGroup() != bot->GetSubGroup())
-            {
-                nearestGroupPlayers.push_back(ref->GetSource()->GetGUID());
-            }
-            else
-            {
-                nearestGroupPlayers.push_front(ref->GetSource()->GetGUID());
-            }
-        }
+        std::vector<Player*> solo{bot};
+        return FindPartyMember(&solo, predicate);
+    }
+    auto* map = bot->FindMap();
+    bool localInstance = map && map->IsDungeon();
+    std::vector<Player*> current;
+    if (localInstance)
+    {
+        auto observed = EncounterHelpers::ObserveCurrentMapParty(bot, 40);
+        if (!observed)
+            return nullptr;  // Unknown native membership never falls back to world group references.
+        current = std::move(*observed);
+        std::stable_partition(current.begin(), current.end(),
+                              [&](auto* player) { return player->GetSubGroup() == bot->GetSubGroup(); });
     }
     else
     {
-        std::vector<Player*> vec;
-        vec.push_back(bot);
-        Unit* target = FindPartyMember(&vec, predicate);
-        if (target)
-            return target;
-        return NULL;
+        GuidList nearest;
+        std::size_t visited = 0;
+        for (auto* reference = group->GetFirstMember(); reference; reference = reference->next())
+        {
+            if (++visited > 40)
+                return nullptr;
+            auto* player = reference->GetSource();
+            if (!player)
+                continue;
+            if (reference->getSubGroup() == bot->GetSubGroup())
+                nearest.push_front(player->GetGUID());
+            else
+                nearest.push_back(player->GetGUID());
+        }
+        for (auto guid : nearest)
+            if (auto* player = botAI->GetPlayer(guid))
+                current.push_back(player);
     }
-
-    // if (!ignoreOutOfGroup && !nearestPlayers.empty() && nearestPlayers.size() < 100)
-    //     nearestGroupPlayers.insert(nearestGroupPlayers.end(), nearestPlayers.begin(), nearestPlayers.end());
-
-    // nearestPlayers.insert(nearestP   layers.end(), nearestGroupPlayers.begin(), nearestGroupPlayers.end());
-
-    std::vector<Player*> healers;
-    std::vector<Player*> tanks;
-    std::vector<Player*> others;
-    std::vector<Player*> masters;
-    if (master)
+    auto* master = GetMaster();
+    if (localInstance && std::find(current.begin(), current.end(), master) == current.end())
+        master = nullptr;
+    std::vector<Player*> masters, healers, tanks, others;
+    if (master && CurrentPartyUnit(bot, master))
         masters.push_back(master);
-
-    for (ObjectGuid const guid : nearestGroupPlayers)
+    for (auto* player : current)
     {
-        Player* player = botAI->GetPlayer(guid);
-        if (!player)
+        if (!CurrentPartyUnit(bot, player) || player == master)
             continue;
-
         if (PlayerbotAI::IsHeal(player))
             healers.push_back(player);
         else if (PlayerbotAI::IsTank(player))
             tanks.push_back(player);
-        else if (player != master)
+        else
             others.push_back(player);
     }
-
-    std::vector<std::vector<Player*>*> lists;
-    lists.push_back(&masters);
-    lists.push_back(&healers);
-    lists.push_back(&tanks);
-    lists.push_back(&others);
-
-    for (std::vector<std::vector<Player*>*>::iterator i = lists.begin(); i != lists.end(); ++i)
-    {
-        std::vector<Player*>* party = *i;
-
-        Unit* target = FindPartyMember(party, predicate);
-        if (target)
+    for (auto* candidates : {&masters, &healers, &tanks, &others})
+        if (auto* target = FindPartyMember(candidates, predicate))
             return target;
-    }
-
     return nullptr;
 }
 
 bool PartyMemberValue::Check(Unit* player)
 {
-    // return player && player != bot && player->GetMapId() == bot->GetMapId() && bot->IsWithinDistInMap(player,
-    // sPlayerbotAIConfig.SightDistance, false);
-    bool isGM = player->ToPlayer() && player->ToPlayer()->IsGameMaster();
-    return player && player->GetMapId() == bot->GetMapId() && !isGM &&
-           bot->GetDistance(player) < sPlayerbotAIConfig.SpellDistance * 2 &&
-           bot->IsWithinLOS(player->GetPositionX(), player->GetPositionY(), player->GetPositionZ());
+    return CurrentPartyUnit(bot, player) && bot->GetDistance(player) < sPlayerbotAIConfig.SpellDistance * 2 &&
+           bot->IsWithinLOSInMap(player);
 }
 
 bool PartyMemberValue::IsTargetOfSpellCast(Player* target, SpellEntryPredicate& predicate)

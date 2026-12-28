@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T15:33:37.210490+00:00",
+  "at": "2026-12-28T16:02:07.440226+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_opening_pull_refresh_boundary",
+  "latest_verified_checkpoint": "native_generic_party_value_sources",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -14228,7 +14228,6 @@
   },
   "native_opening_pull_refresh_boundary": {
     "status": "verified_source_stable_publication_and_fresh_native_opening_boundary",
-    "current_exact_source_proofs": 5,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T152525463664/validation/receipt.json",
       "receipt_sha256": "b37097589cf19b76883c39dd51541ea6ffcfe5ff8e189f0b83812fb4f264003c",
@@ -14243,7 +14242,7 @@
       },
       "matched_files": 1827,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native": {
       "receipt": "source-native-encounter-debug-20261228T152744193624/validation/receipt.json",
@@ -14259,7 +14258,7 @@
       },
       "matched_files": 1827,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "supplied_initial_actor_placement_and_pools": true,
       "supplied_owner_boundary_and_cached_ready": true,
       "actual_native_current_readiness_ready": false,
@@ -14280,7 +14279,7 @@
       },
       "matched_files": 1827,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveOpeningPull.cpp",
         "src/Mgr/Pve/PveRunMapStore.cpp",
@@ -14314,7 +14313,7 @@
       },
       "matched_files": 1827,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveOpeningPull.cpp",
         "src/Mgr/Pve/PveRunMapStore.cpp",
@@ -14341,7 +14340,7 @@
       },
       "matched_files": 1827,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "measurements": {
         "native_route_approach_moved_actors": "5",
         "native_route_approach_native_spline_actors": "5",
@@ -14380,6 +14379,174 @@
           "time": "26.883s"
         },
         "reason": "Source-stable world refresh retained a still-fresh report with old publication; the new candidate rejected it. One new681st test exposed the cadence mismatch while680controls passed. Rebind only copied publication and retain all original times/source invalidation."
+      }
+    ],
+    "verified_checkpoint_exact_source_proofs": 5
+  },
+  "native_generic_party_value_sources": {
+    "status": "verified_current_map_generic_party_and_resurrection_selection",
+    "current_exact_source_proofs": 2,
+    "total_successful_checkpoint_proofs": 5,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T155945270324/validation/receipt.json",
+      "receipt_sha256": "05a06479f2deb63c2d1f9fa78fd9c7938a8f9b37ea77b79c99bc8f32312afc21",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T155945270324/source-manifest.json",
+      "binary_sha256": "cfa0d977529e6f7f32d7b29246b0d0599cc4bc32acbeb72f71307e91f1b8ec6a",
+      "tests": {
+        "tests": 681,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.646s"
+      },
+      "matched_files": 1827,
+      "current_source_differences": [],
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T160135026521/validation/receipt.json",
+      "receipt_sha256": "43d543b2a19753d4d415d9134a16112b0bd94a63847e85bab2ddcf94073ea8d7",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T160135026521/source-manifest.json",
+      "binary_sha256": "cfa0d977529e6f7f32d7b29246b0d0599cc4bc32acbeb72f71307e91f1b8ec6a",
+      "tests": {
+        "tests": 6,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.375s"
+      },
+      "matched_files": 1827,
+      "current_source_differences": [],
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "supplied_initial_actor_positions_and_resources": true,
+      "supplied_corpse_state": true,
+      "actual_resurrection_cast_or_acceptance": false,
+      "mixed_native_sizes": [
+        5,
+        10,
+        25
+      ]
+    },
+    "sanitizer": {
+      "receipt": "source-native-generic-party-source-regressions-sanitized-20261228T154859190044/validation/receipt.json",
+      "receipt_sha256": "ebb346f3d4bb68c8063a9768675a8da0a2c508b3c2d1c0266baaad217bb979bc",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-generic-party-source-regressions-sanitized-20261228T154859190044/source-manifest.json",
+      "binary_sha256": "4bd85f6506909e402ae005519dbca1ac2fcb32efbe450d25dadde80ac0d72af0",
+      "tests": {
+        "tests": 6,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.567s"
+      },
+      "matched_files": 1826,
+      "current_source_differences": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "supplied_initial_actor_positions_and_resources": true,
+      "supplied_corpse_state": true,
+      "actual_resurrection_cast_or_acceptance": false,
+      "mixed_native_sizes": [
+        5,
+        10,
+        25
+      ],
+      "instrumented_files": [
+        "src/Ai/Base/Value/PartyMemberValue.cpp",
+        "src/Ai/Base/Value/PartyMemberToResurrect.cpp",
+        "src/Util/NativeMapParty.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "normal": {
+      "receipt": "native-full-world-integration-20261228T154846326542/receipt.json",
+      "receipt_sha256": "de8e076e5ab8386dd25c571440496390d0b5f1ac1eb0c094595c8a678379da1e",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T154517392490/source-manifest.json",
+      "binary_sha256": "7d236335b4afb3fd1da98e9da687fb2a33285b6e2e2f87a1c305bc392e1db83a",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "238.378s"
+      },
+      "matched_files": 1826,
+      "current_source_differences": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "measurements": {
+        "native_keleseth_normal_native_aftermath_resolved": "1",
+        "native_keleseth_normal_original_ai_clear": "1",
+        "native_keleseth_normal_wall_milliseconds": "35793",
+        "native_keleseth_normal_aftermath_milliseconds": "0",
+        "native_keleseth_normal_frost_tomb_observed": "0"
+      },
+      "supplied_initial_placement_and_pull": true,
+      "native_automatic_start_acceptance": false,
+      "owned_services_stopped": true
+    },
+    "route": {
+      "receipt": "native-full-world-integration-20261228T155517546844/receipt.json",
+      "receipt_sha256": "82d7199155415aae33c5b8cbfc6349893d4fb727b0f99d3610126a9a39c4f8cb",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T154517392490/source-manifest.json",
+      "binary_sha256": "7d236335b4afb3fd1da98e9da687fb2a33285b6e2e2f87a1c305bc392e1db83a",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "130.4s"
+      },
+      "matched_files": 1826,
+      "current_source_differences": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "measurements": {
+        "native_route_approach_moved_actors": "5",
+        "native_route_approach_native_spline_actors": "5",
+        "native_route_approach_opening_goal": "7",
+        "native_route_approach_opening_guards": "2",
+        "native_route_approach_pull_ready": "0",
+        "native_route_approach_new_pulls": "0",
+        "native_route_approach_opening_actions_rejected": "5",
+        "native_route_approach_supplied_movement": "0",
+        "native_route_approach_supplied_post_arrival_placement": "0",
+        "native_route_approach_supplied_support_pause": "0",
+        "native_route_approach_supplied_ai_delay": "0"
+      },
+      "supplied_initial_formation_or_submission_policy": true,
+      "supplied_post_arrival_movement": false,
+      "opening_pull": false,
+      "automatic_discovery_or_start_acceptance": false,
+      "owned_services_stopped": true
+    },
+    "behavior": "Generic PartyMemberValue instance selection now uses bounded current-map/phase player membership,\nnever a fallback to world-owned group references. Local master/healer/tank/other priority is retained.\nCurrent native map/phase/in-world/removal/teleport/GM eligibility precedes role/spell/aura predicates,\nincluding the inherited resurrection/buff/dispel path and native pets. Range and native LOS remain required.\nMissing/unknown instance membership does not invent a solo target. The legacy non-instance group walk is bounded40.\nThree original native mixed5/10/25fixtures exposed the old bug: each selected a foreign-phase actor and a\nplayer absent from map membership, invoked its predicate, and selected a foreign-phase corpse.\nAll three local/current controls passed before correction. After correction six native cases pass:\nthe three new generic/resurrection source tests plus three existing healing/mana/protection selection controls.\nInitial actor resources/positions and corpse state are supplied fixture facts. This tests selection only,\nnot real death, a resurrection/Rebirth cast, offer/acceptance, combat-res coordination or complete spell behavior.\nAll681foundation cases,6native cases and6targeted native sanitizer cases pass. Four relevant TUs and cleanup\nare instrumented; original core archives are not. Controlled original normal Keleseth/aftermath and owned RDF\nquiet-route World regressions also pass. Foundation/native match all1827currentCPP/header/SQLsources and\nshare their current paired binary. The other three proofs match all1826other current sources, including all\nproduct code and tested assertions. Their only later change is the test's member-count property output:\nuint8was serialized as a character; current native6now confirms integer5/10/25output instead. Historical\nbyte values are decoded explicitly, not treated as missing outcomes. Those three proofs retain their own\nprior paired binary/source checkpoint; no world rerun is claimed solely for the metric type fix.\nThe controlled boss scene supplies initial positions/pull and actor preparation. In this control run Frost Tomb\nwas not observed (reported0) and aftermath resolved without a required recovery delay; no new Frost Tomb or\npositive resurrection/recovery gameplay acceptance is claimed from those counters. The RDF scene supplies\ninitial formation/content/capacity decisions; no post-arrival movement/placement/support pause/AI delay is supplied.\nThese are scoped encounter/selection regressions, not autonomous dungeon/raid or automatic discovery/start acceptance.\nIndependent legacy main-tank helper fallback, snared-target selection and remaining outdoor/other selectors still\nneed their own map/authority audits; this is not a claim that every target selector or group-reference access is fixed.\nAll25profiles remain Declared; production capacity/workload providers and full routes/mechanics/lifecycle are unfinished.\n",
+    "full_feature_complete": false,
+    "production_capacity_ready": false,
+    "native_automatic_start_acceptance": false,
+    "retained_findings": [
+      {
+        "receipt": "source-native-encounter-debug-20261228T154439023594/validation/receipt.json",
+        "receipt_sha256": "676c1a986a265a7d8e1c35ec7c0f5ebb2bfd514f102abd58829d7ff9b0f63362",
+        "tests": {
+          "tests": 3,
+          "failures": 3,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.429s"
+        },
+        "reason": "Three native5/10/25cases expose foreign-phase/missing-map membership and resurrection-target errors; current local controls pass. Corrected shared selector/domain ordering, without relaxing tests."
       }
     ]
   }
