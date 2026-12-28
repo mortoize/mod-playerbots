@@ -1279,7 +1279,8 @@ protected:
         RecordProperty("native_raid_run_map_readiness_granted", 0);
     }
 
-    void CheckNativeGenericPartyValues(std::uint8_t size, bool snared = false, bool tanks = false)
+    void CheckNativeGenericPartyValues(std::uint8_t size, bool snared = false, bool tanks = false,
+                                       bool tankRoles = false)
     {
         EnableSupport();
         struct Restore
@@ -1351,6 +1352,71 @@ protected:
                 ~ClearRoster() { GroupRosterStore::Instance().Clear(); }
             } clear;
             ASSERT_TRUE(publish());  // Explicit world publication boundary; no map-side native slot traversal.
+            if (tankRoles)
+            {
+                secondary->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+                ASSERT_TRUE(publish());
+                ASSERT_TRUE(PlayerbotAI::IsMainTank(primary));
+                ASSERT_TRUE(PlayerbotAI::IsExplicitMainTank(primary));
+                ASSERT_FALSE(PlayerbotAI::IsMainTank(assistant));
+                ASSERT_TRUE(PlayerbotAI::IsAssistTank(assistant));
+                ASSERT_TRUE(PlayerbotAI::IsAssistTankOfIndex(assistant, 0));
+                ASSERT_TRUE(PlayerbotAI::IsAssistTankOfIndex(secondary, 1));
+                EXPECT_EQ(PlayerbotAI::GetAssistTankIndex(assistant), 0);
+                EXPECT_EQ(PlayerbotAI::GetAssistTankIndex(secondary), 1);
+                EXPECT_EQ(PlayerbotAI::GetAssistTankIndex(_player), -1);
+                EXPECT_EQ(PlayerbotAI::GetGroupTankNum(_player), 2u);
+                EXPECT_TRUE(PlayerbotAI::IsBotMainTank(assistant));
+                EXPECT_FALSE(PlayerbotAI::IsBotMainTank(secondary));
+                EXPECT_FALSE(PlayerbotAI::IsBotMainTank(primary));
+                // Supplied death state: stable default indices and explicitly compressed living-only indices.
+                assistant->SetHealth(0);
+                assistant->setDeathState(DeathState::Corpse);
+                EXPECT_TRUE(PlayerbotAI::IsAssistTankOfIndex(assistant, 0));
+                EXPECT_TRUE(PlayerbotAI::IsAssistTankOfIndex(secondary, 1));
+                EXPECT_FALSE(PlayerbotAI::IsAssistTankOfIndex(assistant, 0, true));
+                EXPECT_TRUE(PlayerbotAI::IsAssistTankOfIndex(secondary, 0, true));
+                EXPECT_EQ(PlayerbotAI::GetGroupTankNum(_player), 1u);
+                EXPECT_TRUE(PlayerbotAI::IsBotMainTank(secondary));
+                assistant->setDeathState(DeathState::Alive);
+                assistant->SetHealth(1000);
+                assistant->SetPhaseMask(2, false);
+                EXPECT_EQ(PlayerbotAI::GetGroupTankNum(_player), 1u);
+                EXPECT_TRUE(PlayerbotAI::IsAssistTankOfIndex(secondary, 0));
+                assistant->SetPhaseMask(1, false);
+                assistant->GetMapRef().unlink();
+                EXPECT_EQ(PlayerbotAI::GetGroupTankNum(_player), 1u);
+                EXPECT_FALSE(PlayerbotAI::IsAssistTank(assistant));
+                EXPECT_FALSE(PlayerbotAI::IsMainTank(assistant));
+                EXPECT_TRUE(PlayerbotAI::IsAssistTankOfIndex(secondary, 0));
+                assistant->GetMapRef().link(_map.get(), assistant);
+                ASSERT_TRUE(PlayerbotAI::IsAssistTankOfIndex(secondary, 1));
+                rosters.MarkDirty(_supportGroup->GetGUID().GetRawValue());
+                EXPECT_FALSE(PlayerbotAI::IsMainTank(primary));
+                EXPECT_FALSE(PlayerbotAI::IsExplicitMainTank(primary));
+                EXPECT_FALSE(PlayerbotAI::IsAssistTank(assistant));
+                EXPECT_FALSE(PlayerbotAI::IsAssistTankOfIndex(secondary, 1));
+                EXPECT_EQ(PlayerbotAI::GetAssistTankIndex(assistant), -1);
+                EXPECT_EQ(PlayerbotAI::GetGroupTankNum(_player), 0u);
+                EXPECT_FALSE(PlayerbotAI::IsBotMainTank(assistant));
+                ASSERT_TRUE(publish());
+                auto source = rosters.Snapshot(_supportGroup->GetGUID().GetRawValue(), MonotonicNow());
+                ASSERT_TRUE(source);
+                auto stale = std::find_if(source->Members.begin(), source->Members.end(), [&](auto const& value)
+                                          { return value.Guid == secondary->GetGUID().GetRawValue(); });
+                ASSERT_NE(stale, source->Members.end());
+                ++stale->SessionEpoch;
+                ASSERT_TRUE(rosters.Publish(*source, source->Revision, MonotonicNow()));
+                EXPECT_FALSE(PlayerbotAI::IsMainTank(primary));
+                EXPECT_FALSE(PlayerbotAI::IsAssistTankOfIndex(secondary, 1));
+                EXPECT_EQ(PlayerbotAI::GetGroupTankNum(_player), 0u);
+                ASSERT_TRUE(publish());
+                EXPECT_TRUE(PlayerbotAI::IsAssistTankOfIndex(secondary, 1));
+                RecordProperty("native_tank_role_predicate_members", static_cast<int>(size));
+                RecordProperty("native_tank_role_predicate_mixed", 1);
+                RecordProperty("native_tank_role_predicate_supplied_death_state", 1);
+                return;
+            }
             ASSERT_EQ(EncounterHelpers::GetGroupMainTank(_player), primary);
             ASSERT_EQ(EncounterHelpers::GetGroupAssistTank(_player, 0), assistant);
             ASSERT_EQ(EncounterHelpers::GetGroupAssistTank(_player, 1), secondary);
@@ -7948,6 +8014,21 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeMindSearOriginalPulseExcludesThePri
               NativeEncounterCastHook::MindSearTargets.end());
     RecordProperty("native_mind_sear_pulse", _mindSearPulse);
     RecordProperty("supplied_native_aura_owner_update_ms", 1000);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeFivePlayerTankRolePredicatesKeepCurrentSourcesAndDeathIndices)
+{
+    CheckNativeGenericPartyValues(5, false, true, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeTenPlayerTankRolePredicatesKeepCurrentSourcesAndDeathIndices)
+{
+    CheckNativeGenericPartyValues(10, false, true, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeTwentyFivePlayerTankRolePredicatesKeepCurrentSourcesAndDeathIndices)
+{
+    CheckNativeGenericPartyValues(25, false, true, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeFivePlayerTankHelpersUseCurrentMapAndRosterSources)

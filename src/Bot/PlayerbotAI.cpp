@@ -44,6 +44,7 @@
 #include "MapMgr.h"
 #include "MotionMaster.h"
 #include "MoveSplineInit.h"
+#include "NativeMapParty.h"
 #include "NewRpgStrategy.h"
 #include "ObjectGuid.h"
 #include "ObjectMgr.h"
@@ -2607,6 +2608,13 @@ bool PlayerbotAI::IsMovementImpaired(Unit* unit)
 
 int32 PlayerbotAI::GetAssistTankIndex(Player* player)
 {
+    if (!player)
+        return -1;
+    if (auto* map = player->FindMap(); map && map->IsDungeon())
+    {
+        auto source = EncounterHelpers::CurrentNativeTankSource(player);
+        return source ? source->AssistIndex(player) : -1;
+    }
     Group* group = player->GetGroup();
     if (!group)
     {
@@ -2926,8 +2934,15 @@ bool PlayerbotAI::IsDps(Player* player, bool bySpec)
     return false;
 }
 
-ObjectGuid PlayerbotAI::GetMainTankGuid(Group* group)
+ObjectGuid PlayerbotAI::GetMainTankGuid(Group* group, Player* observer)
 {
+    if (!observer || observer->GetGroup() != group)
+        return ObjectGuid::Empty;
+    if (auto* map = observer->FindMap(); map && map->IsDungeon())
+    {
+        auto source = EncounterHelpers::CurrentNativeTankSource(observer);
+        return source ? source->Main : ObjectGuid::Empty;
+    }
     if (!group)
         return ObjectGuid::Empty;
 
@@ -2950,16 +2965,30 @@ ObjectGuid PlayerbotAI::GetMainTankGuid(Group* group)
 
 bool PlayerbotAI::IsMainTank(Player* player)
 {
+    if (!player)
+        return false;
+    if (auto* map = player->FindMap(); map && map->IsDungeon())
+    {
+        auto source = EncounterHelpers::CurrentNativeTankSource(player);
+        return source && !source->Main.IsEmpty() && source->Main == player->GetGUID();
+    }
     Group* group = player->GetGroup();
     if (!group)
         return IsTank(player);
 
-    ObjectGuid const mainTankGuid = GetMainTankGuid(group);
+    ObjectGuid const mainTankGuid = GetMainTankGuid(group, player);
     return !mainTankGuid.IsEmpty() && player->GetGUID() == mainTankGuid;
 }
 
 bool PlayerbotAI::IsExplicitMainTank(Player* player)
 {
+    if (!player)
+        return false;
+    if (auto* map = player->FindMap(); map && map->IsDungeon())
+    {
+        auto source = EncounterHelpers::CurrentNativeTankSource(player);
+        return source && source->ExplicitMain && source->Main == player->GetGUID();
+    }
     Group* group = player->GetGroup();
     if (!group)
         return false;
@@ -2984,6 +3013,26 @@ bool PlayerbotAI::IsBotMainTank(Player* player)
     if (!IsTank(player))
         return false;
 
+    if (auto* map = player->FindMap(); map && map->IsDungeon())
+    {
+        auto source = EncounterHelpers::CurrentNativeTankSource(player);
+        if (!source || !player->IsAlive())
+            return false;
+        auto eligible = [](Player* actor)
+        {
+            auto* session = actor->GetSession();
+            return actor->IsAlive() && IsTank(actor) && session && session->IsHeadless();
+        };
+        for (auto const& member : source->Members)
+            if (member.Actor->GetGUID() == source->Main && eligible(member.Actor))
+                return member.Actor == player;
+        for (bool assistant : {true, false})
+            for (auto const& member : source->Members)
+                if (member.Actor->GetGUID() != source->Main &&
+                    static_cast<bool>(member.Flags & MEMBER_FLAG_ASSISTANT) == assistant && eligible(member.Actor))
+                    return member.Actor == player;
+        return false;
+    }
     if (IsMainTank(player))
         return true;
 
@@ -3017,6 +3066,16 @@ bool PlayerbotAI::IsBotMainTank(Player* player)
 
 uint32 PlayerbotAI::GetGroupTankNum(Player* player)
 {
+    if (!player)
+        return 0;
+    if (auto* map = player->FindMap(); map && map->IsDungeon())
+    {
+        auto source = EncounterHelpers::CurrentNativeTankSource(player);
+        if (!source)
+            return 0;
+        return static_cast<uint32>(std::count_if(source->Members.begin(), source->Members.end(), [](auto const& member)
+                                                 { return member.Actor->IsAlive() && IsTank(member.Actor); }));
+    }
     Group* group = player->GetGroup();
     if (!group)
         return 0;
@@ -3038,6 +3097,13 @@ uint32 PlayerbotAI::GetGroupTankNum(Player* player)
 
 bool PlayerbotAI::IsAssistTank(Player* player)
 {
+    if (!player)
+        return false;
+    if (auto* map = player->FindMap(); map && map->IsDungeon())
+    {
+        auto source = EncounterHelpers::CurrentNativeTankSource(player);
+        return source && source->AssistIndex(player) >= 0;
+    }
     if (!IsTank(player))
         return false;
 
@@ -3045,7 +3111,7 @@ bool PlayerbotAI::IsAssistTank(Player* player)
     if (!group)
         return false;
 
-    return player->GetGUID() != GetMainTankGuid(group);
+    return player->GetGUID() != GetMainTankGuid(group, player);
 }
 
 // If true, indexLivingOnly excludes dead group members from the index, meaning living members shift
@@ -3053,6 +3119,13 @@ bool PlayerbotAI::IsAssistTank(Player* player)
 // By default, it is false, meaning roles remain stable across deaths.
 bool PlayerbotAI::IsAssistTankOfIndex(Player* player, uint8 index, bool indexLivingOnly)
 {
+    if (!player)
+        return false;
+    if (auto* map = player->FindMap(); map && map->IsDungeon())
+    {
+        auto source = EncounterHelpers::CurrentNativeTankSource(player);
+        return source && source->AssistIndex(player, indexLivingOnly) == index;
+    }
     if (!IsTank(player))
         return false;
 
@@ -3060,7 +3133,7 @@ bool PlayerbotAI::IsAssistTankOfIndex(Player* player, uint8 index, bool indexLiv
     if (!group)
         return false;
 
-    ObjectGuid const mainTankGuid = GetMainTankGuid(group);
+    ObjectGuid const mainTankGuid = GetMainTankGuid(group, player);
 
     if (player->GetGUID() == mainTankGuid)
         return false;

@@ -8,8 +8,12 @@
 
 #include <algorithm>
 
+#include "Group.h"
+#include "GroupRosterStore.h"
 #include "Map.h"
 #include "Player.h"
+#include "PlayerbotAI.h"
+#include "WorldSession.h"
 
 namespace EncounterHelpers
 {
@@ -39,4 +43,71 @@ std::optional<std::vector<Player*>> ObserveCurrentMapParty(Player* observer, std
         return std::nullopt;
     return party;
 }
+
+std::optional<NativeTankSource> CurrentNativeTankSource(Player* observer)
+{
+    auto* group = observer ? observer->GetGroup() : nullptr;
+    if (!group)
+        return std::nullopt;
+    auto party = ObserveCurrentMapParty(observer, 40);
+    auto roster = PlayerbotPve::GroupRosterStore::Instance().Snapshot(group->GetGUID().GetRawValue(),
+                                                                      PlayerbotPve::MonotonicNow());
+    if (!party || !roster || !roster->Authority || !roster->Authority->load(std::memory_order_acquire))
+        return std::nullopt;
+    for (auto* player : *party)
+    {
+        auto* session = player->GetSession();
+        auto record = std::find_if(roster->Members.begin(), roster->Members.end(),
+                                   [&](auto const& value) { return value.Guid == player->GetGUID().GetRawValue(); });
+        if (!session || record == roster->Members.end() || !record->SessionEpoch ||
+            record->SessionEpoch != session->GetSessionEpoch())
+            return std::nullopt;
+    }
+    NativeTankSource result;
+    for (auto const& record : roster->Members)
+    {
+        if (record.Flags & MEMBER_FLAG_MAINTANK)
+        {
+            if (!result.Main.IsEmpty())
+                return std::nullopt;  // Ambiguous nomination is not an implicit tank assignment.
+            result.Main = ObjectGuid(record.Guid);
+            result.ExplicitMain = true;
+        }
+        auto player = std::find_if(party->begin(), party->end(),
+                                   [&](auto* value) { return value->GetGUID().GetRawValue() == record.Guid; });
+        if (player != party->end())
+            result.Members.push_back({*player, record.Flags});
+    }
+    // Snapshot members are GUID-ordered, making an unmarked local fallback stable across
+    // native reference insertion order. An explicit but absent/dead nomination is not replaced.
+    if (result.Main.IsEmpty())
+        for (auto const& member : result.Members)
+            if (member.Actor->IsAlive() && PlayerbotAI::IsTank(member.Actor))
+            {
+                result.Main = member.Actor->GetGUID();
+                break;
+            }
+    return result;
+}
+
+std::int32_t NativeTankSource::AssistIndex(Player const* player, bool livingOnly) const
+{
+    if (!player || Main.IsEmpty())
+        return -1;
+    std::int32_t index = 0;
+    // Keep assistant flags first and GUID order within each partition.
+    for (bool assistant : {true, false})
+        for (auto const& member : Members)
+        {
+            auto* actor = member.Actor;
+            if (actor->GetGUID() == Main || !PlayerbotAI::IsTank(actor) || (livingOnly && !actor->IsAlive()) ||
+                static_cast<bool>(member.Flags & MEMBER_FLAG_ASSISTANT) != assistant)
+                continue;
+            if (actor == player)
+                return index;
+            ++index;
+        }
+    return -1;
+}
+
 }  // namespace EncounterHelpers

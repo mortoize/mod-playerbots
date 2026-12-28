@@ -11,6 +11,8 @@
 #include <optional>
 #include <vector>
 
+#include "ObjectGuid.h"
+
 class Player;
 
 namespace EncounterHelpers
@@ -19,6 +21,23 @@ namespace EncounterHelpers
 // world roster/ownership or action permission. Nullopt means unknown, never a solo fallback.
 // Returned native pointers live only within the caller's current map-owned action; do not retain.
 std::optional<std::vector<Player*>> ObserveCurrentMapParty(Player* observer, std::uint8_t maximumMembers);
+// Current instance observation, using immutable world role flags plus exact local sessions.
+// Native pointers are action-local; the main GUID preserves an explicit absent/dead nomination.
+struct NativeTankSource
+{
+    struct Member
+    {
+        Player* Actor = nullptr;
+        std::uint8_t Flags = 0;
+    };
+    std::vector<Member> Members;
+    ObjectGuid Main;
+    bool ExplicitMain = false;
+
+    // Stable across deaths by default; living-only explicitly compresses those indices.
+    std::int32_t AssistIndex(Player const* player, bool livingOnly = false) const;
+};
+std::optional<NativeTankSource> CurrentNativeTankSource(Player* observer);
 }  // namespace EncounterHelpers
 
 #endif

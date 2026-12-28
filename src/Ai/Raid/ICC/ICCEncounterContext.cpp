@@ -59,7 +59,7 @@ std::shared_ptr<IccBpcGroupState const> GetGroupState(Player* bot, Group* group)
     state->Keleseth = keleseth->GetGUID();
     state->Taldaram = taldaram->GetGUID();
     state->Valanar = valanar->GetGUID();
-    state->MainTank = PlayerbotAI::GetMainTankGuid(group);
+    state->MainTank = PlayerbotAI::GetMainTankGuid(group, bot);
     state->EmpoweredVortex = valanar->HasUnitState(UNIT_STATE_CASTING) &&
                              (valanar->FindCurrentSpellBySpellId(SPELL_EMPOWERED_SHOCK_VORTEX1) ||
                               valanar->FindCurrentSpellBySpellId(SPELL_EMPOWERED_SHOCK_VORTEX2) ||
@@ -530,7 +530,7 @@ IccLichKingBotState IccCalculateLichKingState(PlayerbotAI* botAI)
         auto byGuid = [](Player* left, Player* right) { return left->GetGUID() < right->GetGUID(); };
         std::sort(tanks.begin(), tanks.end(), byGuid);
         std::sort(members.begin(), members.end(), byGuid);
-        ObjectGuid const nominated = PlayerbotAI::GetMainTankGuid(group);
+        ObjectGuid const nominated = PlayerbotAI::GetMainTankGuid(group, bot);
         state->NominatedTank = nominated;
         auto present = [&](ObjectGuid guid)
         {

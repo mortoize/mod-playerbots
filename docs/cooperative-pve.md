@@ -88,6 +88,36 @@ All25 profiles remain Declared; workload/capacity providers, complete routes/mec
 Two final proofs (foundation and radius sanitizer) match all1822current CPP/header/SQL sources.
 Native29, nativeSAN29 and World use the preceding paired binary. All product/NativeEncounter files match current; only the unused synthetic radius test differs (1821of1822). They were not repeated solely for that hash.
 
+## Native tank role predicates and indices
+
+PlayerbotAI's instance tank-role predicates, living tank count and assist indices now use the same
+bounded current-map/phase/native-presence/session/world-roster source as the encounter tank getters.
+The source join has moved into NativeMapParty; explicit nomination is distinct from unmarked fallback.
+GetMainTankGuid requires the observing player, and all known callers supply it, including ICC/BWL/Kalecgos.
+The role GUID preserves an explicit absent/dead nomination; resolving a living main tank remains separate.
+Assistant flags retain priority, then GUID order. With a known main role, default off-tank indices include dead local tanks;
+the explicit living-only variant excludes deaths and compresses the index. Foreign-phase/unlinked
+actors and invalid/revoked/session-mismatched sources do not participate. Non-off-tanks receive index-1.
+IsBotMainTank selects at most one living headless tank: the actual nominated/fallback main when eligible,
+otherwise the first eligible bot off-tank in that order. Human tanks are never assigned bot identity.
+Native solo/missing-group observations do not regain an implicit instance main-tank role.
+Three mixed5/10/25native cases reproduce old incorrect indices, duplicate bot-main predicates,
+phase/map-reference inclusion and ignored dirty/stale sources. Existing nomination, assistant priority,
+stable-death and living-compression controls pass on the old implementation.
+After correction681foundation and15native/15selected native sanitizer cases pass. The15include the
+three new predicate cases, three encounter getters, three snared, three generic/resurrection source
+and three healing/mana/protection controls. Initial positions/resources, world role publication and
+corpse state are supplied test inputs, not actual death/cast/full encounter or role-swap acceptance.
+Eight relevant TUs and fixture cleanup are instrumented; original core archives are not.
+Controlled original normal Keleseth/aftermath and owned RDF quiet-route World regressions pass with
+the same1827CPP/header/SQLsources and paired native binary. Initial placement/pull or formation policy
+is supplied; actual mechanics/recovery counters are recorded. No automatic discovery/start/opening attack.
+The existing250ms world role publication and1500ms age remain; no immediate role-flag callback exists.
+Caller-specific legacy native group walks, other role/index categories, complete encounter assignments,
+capacity, rotations and raid/dungeon lifecycle remain separate unfinished work. Unmarked fallback still requires a living local main candidate and can change when that fallback dies;
+this does not create persistent tank assignments. Outdoor paths retain
+their existing behavior. All25profiles remain Declared; no release/deployment/core patch/new module/addon.
+
 ## Native encounter tank getter sources
 
 EncounterHelpers::GetGroupMainTank/GetGroupAssistTank now have a separate current-instance path.

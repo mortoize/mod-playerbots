@@ -64,7 +64,6 @@ bool BindingHealTrigger::IsActive()
            AI_VALUE2(uint8, "health", "self target") < sPlayerbotAIConfig.MediumHealth;
 }
 
-
 bool MindSearChannelCheckTrigger::IsActive()
 {
     auto* channel = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);

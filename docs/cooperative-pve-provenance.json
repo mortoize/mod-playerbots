@@ -4310,6 +4310,30 @@
       "kind": "Own native instance encounter tank source join using immutable world role roster",
       "license": "GPL-2.0-or-later",
       "behavior": "Existing own native map helper/world roster; no imported third-party module, addon, core patch or live SQL. This does not fix every static tank helper or accept a full raid-role lifecycle."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "212ad2207987b5467cc536e22b89385f1c96d79a",
+      "paths": [
+        "src/Util/NativeMapParty.cpp",
+        "src/Mgr/Support/GroupRosterStore.h",
+        "src/Mgr/Support/GroupRosterRuntime.cpp",
+        "src/Util/EncounterHelpers.cpp"
+      ],
+      "destinations": [
+        "src/Util/NativeMapParty.h",
+        "src/Util/NativeMapParty.cpp",
+        "src/Util/EncounterHelpers.cpp",
+        "src/Bot/PlayerbotAI.h",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Ai/Raid/ICC/ICCEncounterContext.cpp",
+        "src/Ai/Raid/BWL/BWLStrategy.cpp",
+        "src/Ai/Raid/SWP/Util/SWPEncounter_Kalec.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Own shared current-instance tank-role source and observer-scoped predicates/indices",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Existing own native map helper/world roster; no imported third-party module, addon, core patch or live SQL. Caller-specific group walks and full raid-role lifecycle remain unfinished."
     }
   ],
   "external_modules_added": [],
