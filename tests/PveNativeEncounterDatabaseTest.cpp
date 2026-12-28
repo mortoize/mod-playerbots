@@ -953,7 +953,7 @@ protected:
         }
     }
 
-    void CheckNativeRaidRunMapRoster(std::size_t count, std::uint8_t difficulty)
+    void CheckNativeRaidRunMapRoster(std::size_t count, std::uint8_t difficulty, bool defense = false)
     {
         EnableSupport();
         auto mode = static_cast<Difficulty>(difficulty);
@@ -1063,6 +1063,26 @@ protected:
         EXPECT_NE(observed->State, Readiness::Ready);  // Supplied health/roles do not make real gear/capacity Ready.
         ASSERT_TRUE(store.PublishReadiness(*observed, MonotonicNow()));
         EXPECT_TRUE(store.ReadReadiness(owner, MonotonicNow()));
+        if (defense)
+        {
+            ASSERT_TRUE(store.Remove(owner));
+            ASSERT_TRUE(SharedPveActorClaims()->Release(owner));
+            _source = CreateTestCreature(965090 + difficulty, 36597, TEST_FACTION_HOSTILE_TO_ALL);
+            _source->SetEntry(36597);  // Supplied threat-test creature, not an original ICC encounter.
+            _source->SetInWorld(false);
+            _source->ResetMap();
+            _source->SetTestMap(_map.get());
+            _source->SetInWorld(true);
+            _source->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            _source->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            auto* responder = _supportPlayers.back();
+            _source->Relocate(responder->GetPositionX() + 2.0f, responder->GetPositionY(), responder->GetPositionZ());
+            _map->GetObjectsStore().Insert<Creature>(_source->GetGUID(), _source);
+            auto* ai = _supportAis.back().get();
+            ai->GetAiObjectContext()->GetValue<Unit*>("current target")->Set(_source);
+            ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedPartyDefense(responder, _supportPlayers.front(), _source, ai));
+            return;
+        }
         // Native local subgroup change, before a fresh source publication, must invalidate observation.
         _supportPlayers.front()->GetGroupRef().setSubGroup(1);
         EXPECT_FALSE(ObservePveRunMapReadiness(*_map, frame, MonotonicNow()));
@@ -2022,7 +2042,8 @@ protected:
     void CheckNativeOwnedPartyDefense(Player* responder, Player* tank, Creature* enemy, PlayerbotAI* ai)
     {
         ASSERT_TRUE(responder && tank && enemy && ai);
-        ASSERT_EQ(_supportPlayers.size(), 5u);
+        auto raid = _map->IsRaid();
+        ASSERT_TRUE(raid ? _supportPlayers.size() == 10 || _supportPlayers.size() == 25 : _supportPlayers.size() == 5);
         responder->SetUnitFlag(UNIT_FLAG_PLAYER_CONTROLLED);
         tank->SetUnitFlag(UNIT_FLAG_PLAYER_CONTROLLED);
         tank->Relocate(enemy->GetPositionX() + 2.0f, enemy->GetPositionY(), enemy->GetPositionZ());
@@ -2036,7 +2057,7 @@ protected:
         owner.Control = control;
         owner.DatabaseRevision = 45;  // Supplied owner; production controller has separate real RDF coverage.
         owner.Group = responder->GetGroup()->GetGUID().GetRawValue();
-        owner.ProfileId = 574;
+        owner.ProfileId = _map->GetId();
         owner.ProfileVersion = 1;
         owner.Instance = _map->GetInstanceId();
         owner.Difficulty = static_cast<std::uint8_t>(_map->GetDifficulty());
@@ -2056,11 +2077,15 @@ protected:
             SupportExecutionPolicy::Refresh(*memberAi);
             auto actor = CapturePveActor(member, memberAi);
             auto& state = memberAi->GetSupportState();
-            owner.Members.push_back({actor,
-                                     index == 1   ? Role::Tank
-                                     : index == 2 ? Role::Healer
-                                                  : Role::Damage,
-                                     state.ControlEpoch(), state.CaptureControlAuthority()});
+            auto healers = _supportPlayers.size() == 10 ? 2u : 4u;
+            auto role = raid ? (index < 2             ? Role::Tank
+                                : index < 2 + healers ? Role::Healer
+                                                      : Role::Damage)
+                             : (index == 1   ? Role::Tank
+                                : index == 2 ? Role::Healer
+                                             : Role::Damage);
+            owner.Members.push_back(
+                {actor, role, state.ControlEpoch(), state.CaptureControlAuthority(), member->GetSubGroup()});
             guids.push_back(actor.Guid);
             controls.push_back(
                 {actor.Guid, actor.SessionEpoch, actor.AiEpoch, state.ControlEpoch(), state.CaptureControlAuthority()});
@@ -2096,6 +2121,18 @@ protected:
         EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, melee));
         tank->SetPhaseMask(1, false);
         EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*ai, melee));
+        if (raid)
+        {
+            auto subgroup = tank->GetSubGroup();
+            tank->GetGroupRef().setSubGroup(static_cast<std::uint8_t>((subgroup + 1) % 5));
+            EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, melee));
+            tank->GetGroupRef().setSubGroup(subgroup);
+            EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*ai, melee));
+            tank->GetMapRef().unlink();
+            EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, melee));
+            tank->GetMapRef().link(_map.get(), tank);
+            EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*ai, melee));
+        }
         ASSERT_EQ(ai->GetCurrentEngine()->ExecuteAction("melee"), ACTION_RESULT_OK);
         EXPECT_EQ(responder->GetVictim(), enemy);
         EXPECT_TRUE(responder->HasUnitState(UNIT_STATE_MELEE_ATTACKING));
@@ -6661,4 +6698,24 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeRaidRunMapRosterTenHeroic)
 TEST_F(PveNativeEncounterDatabaseTest, NativeRaidRunMapRosterTwentyFiveHeroic)
 {
     ASSERT_NO_FATAL_FAILURE(CheckNativeRaidRunMapRoster(25, RAID_DIFFICULTY_25MAN_HEROIC));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeRaidOwnedPartyDefenseTenNormal)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckNativeRaidRunMapRoster(10, RAID_DIFFICULTY_10MAN_NORMAL, true));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeRaidOwnedPartyDefenseTwentyFiveNormal)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckNativeRaidRunMapRoster(25, RAID_DIFFICULTY_25MAN_NORMAL, true));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeRaidOwnedPartyDefenseTenHeroic)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckNativeRaidRunMapRoster(10, RAID_DIFFICULTY_10MAN_HEROIC, true));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeRaidOwnedPartyDefenseTwentyFiveHeroic)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckNativeRaidRunMapRoster(25, RAID_DIFFICULTY_25MAN_HEROIC, true));
 }

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T10:21:24.469477+00:00",
+  "at": "2026-12-28T10:29:45.390765+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -143,7 +143,7 @@
   "additional_cleanup_unit": true,
   "full_core_sanitized": false,
   "sanitizer_suppressions": false,
-  "current_native_boss_clears": 1,
+  "current_native_boss_clears": 0,
   "all_content_profiles": "Declared",
   "autonomous_organizer_enabled": false,
   "full_feature_complete": false,
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_resurrect_original_death_context",
+  "latest_verified_checkpoint": "native_raid_defensive_assistance",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -12368,7 +12368,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native": {
       "receipt": "source-native-encounter-debug-20261228T101630676953/validation/receipt.json",
@@ -12384,7 +12384,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "sanitizer": {
       "receipt": "source-native-resurrect-death-origin-sanitized-20261228T101631397216/validation/receipt.json",
@@ -12400,7 +12400,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Ai/Base/Actions/AcceptResurrectAction.cpp",
         "src/Mgr/Pve/PveRunActionGuard.cpp",
@@ -12427,7 +12427,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "owned_services_stopped": true,
       "current_native_boss_encounters": 1,
       "supplied_gear_training_placement_initial_pull_and_postcombat_death": true,
@@ -12448,7 +12448,84 @@
       "product_red": true,
       "reason": "Four normal/heroic changed-party/missing-original-death cases accepted old native offer and started native teleport; original four positive/wait cases passed."
     },
-    "current_exact_source_proofs": 4,
-    "behavior": "Automatic owned-run and self-corpse party resurrection now requires a current original native death observation,\nthe same original instance/map/difficulty, and the existing fresh current-party/session/phase checks.\nA new party or missing original death context cannot authorize the old saved native request or start its teleport.\nThe direct action retains final SupportExecutionPolicy validation. Authorized manual/emergency/cleanup paths keep their existing policy.\nEight native cases preserve current human/headless offers and party waiting while blocking four stale-context replays.\nMissing death record is an explicit observation-loss input, not a native AI-replacement/restart acceptance claim.\nFull cast-time offer/caster-session provenance, stale-offer rejection/reconciliation, cross-map acceptance and restart recovery remain unfinished.\nThe native request remains pending on a denied accept; this change does not claim lifecycle completion.\nA full-world original Keleseth normal scene followed by supplied postcombat death must independently prove ordinary AI party resurrection.\nGear/training/placement/pull/death are scene inputs; no resurrection cast, acceptance packet or resource grant is supplied.\nAll25 profiles remain Declared; whole autonomous dungeon/raid development remains incomplete.\n"
+    "behavior": "Automatic owned-run and self-corpse party resurrection now requires a current original native death observation,\nthe same original instance/map/difficulty, and the existing fresh current-party/session/phase checks.\nA new party or missing original death context cannot authorize the old saved native request or start its teleport.\nThe direct action retains final SupportExecutionPolicy validation. Authorized manual/emergency/cleanup paths keep their existing policy.\nEight native cases preserve current human/headless offers and party waiting while blocking four stale-context replays.\nMissing death record is an explicit observation-loss input, not a native AI-replacement/restart acceptance claim.\nFull cast-time offer/caster-session provenance, stale-offer rejection/reconciliation, cross-map acceptance and restart recovery remain unfinished.\nThe native request remains pending on a denied accept; this change does not claim lifecycle completion.\nA full-world original Keleseth normal scene followed by supplied postcombat death must independently prove ordinary AI party resurrection.\nGear/training/placement/pull/death are scene inputs; no resurrection cast, acceptance packet or resource grant is supplied.\nAll25 profiles remain Declared; whole autonomous dungeon/raid development remains incomplete.\n",
+    "verified_checkpoint_exact_source_proofs": 4
+  },
+  "native_raid_defensive_assistance": {
+    "status": "verified_native_five_ten_twenty_five_defensive_assistance_whole_feature_incomplete",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T102539161890/validation/receipt.json",
+      "receipt_sha256": "305b8916820ec4512b0d681d45fced63f4b77105905597621642f23b7ed9a3fb",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T102539161890/source-manifest.json",
+      "binary_sha256": "6cecb5e6310f1d6c664827bec4312f5a7dc598cd9c7e63ede1f12783af738035",
+      "tests": {
+        "tests": 617,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.733s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T102741377306/validation/receipt.json",
+      "receipt_sha256": "c604b03d555429aa047f8bfc9edd1fddd34e165d356e6e455ce43660ea16613c",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T102741377306/source-manifest.json",
+      "binary_sha256": "6cecb5e6310f1d6c664827bec4312f5a7dc598cd9c7e63ede1f12783af738035",
+      "tests": {
+        "tests": 18,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.925s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "sanitizer": {
+      "receipt": "source-native-raid-defense-sanitized-20261228T102742134104/validation/receipt.json",
+      "receipt_sha256": "e40ee6303b40a2922023907b187a751445165a4104789df774606a2d7cf7cc84",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-raid-defense-sanitized-20261228T102742134104/source-manifest.json",
+      "binary_sha256": "3d5deafa3ae4ad19ba86ac7422ed77525d94b5dc0c4c9b286b49ee1bac1783cf",
+      "tests": {
+        "tests": 18,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "3.793s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Util/NativeMapParty.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "retained_product_red": {
+      "receipt": "source-native-encounter-debug-20261228T102445767891/validation/receipt.json",
+      "receipt_sha256": "2dd67f96d1176ce1de1d11f2395c3e607bd9bd304fc2dbcc45d312065fa0d403",
+      "tests": {
+        "tests": 18,
+        "failures": 4,
+        "disabled": 0,
+        "errors": 0,
+        "time": "2.865s"
+      },
+      "product_red": true,
+      "reason": "Exactly four new10/25 normal/heroic defensive assistance cases denied actual engaged own-party support and native Engine action; previous14 cases passed."
+    },
+    "current_exact_source_proofs": 3,
+    "behavior": "Owned-run defensive assistance now uses the current validated five/ten/twenty-five-member roster size instead of a fixed five-member bound.\nEvery local member must retain the immutable owner identity, subgroup, AI/control witness and actor claim.\nThe actual hostile threat source must already engage a current living own party member; the responder can still be out of combat.\nQuiet targets and opening area spells remain denied; subgroup mismatch, missing map membership and revoked policy deny assistance.\nFour new native raid cases exercise actual Player/AI/group references, native threat and Engine melee in original ICC map modes.\nThe threat-test Creature and ownership/frame boundaries are supplied; these are not original ICC encounter clears, admission or autonomous pulls.\nThe eighteen-case native/sanitizer set retains four raid observations, two original UK defensive cases and eight resurrection/wait cases.\nThe preceding full-world party-resurrection checkpoint remains historical; no new full-world or performance acceptance is claimed here.\nAll25 profiles remain Declared; automatic production submission, real capacity and whole dungeon/raid execution remain unfinished.\n"
   }
 }

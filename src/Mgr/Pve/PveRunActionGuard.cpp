@@ -75,7 +75,7 @@ bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit* target)
     if (!owner || owner->ProfileId != map->GetId() || owner->Instance != map->GetInstanceId() ||
         owner->Difficulty != map->GetDifficulty())
         return false;
-    auto party = EncounterHelpers::ObserveCurrentMapParty(player, 5);
+    auto party = EncounterHelpers::ObserveCurrentMapParty(player, static_cast<std::uint8_t>(owner->Members.size()));
     if (!party || party->size() != owner->Members.size())
         return false;
     bool engaged = false;
@@ -86,7 +86,7 @@ bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit* target)
         auto* member = found != party->end() ? *found : nullptr;
         auto* memberAi = member ? sPlayerbotsMgr.GetLifecycleAI(member) : nullptr;
         if (!memberAi || memberAi->GetMaster() || CapturePveActor(member, memberAi) != expected.Actor ||
-            memberAi->GetSupportState().IsPaused() ||
+            member->GetSubGroup() != expected.Subgroup || memberAi->GetSupportState().IsPaused() ||
             memberAi->GetSupportState().ControlEpoch() != expected.ControlEpoch ||
             memberAi->GetSupportState().CaptureControlAuthority() != expected.ControlAuthority ||
             !SharedPveActorClaims()->Owns(owner->Control, expected.Actor.Guid))

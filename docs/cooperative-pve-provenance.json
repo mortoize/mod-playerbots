@@ -3918,6 +3918,22 @@
       "kind": "Reuse original native death witness at final automatic resurrection dispatch",
       "license": "GPL-2.0-or-later",
       "behavior": "Own narrow guard using existing death/group/session/map observations. Core0f6350f request handler remains unchanged; no donor/module/addon/core/SQL mutation. Full offer provenance/reconciliation not claimed."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "bb63197fdaf8b78f9ab699e4e54eff85ea1bc478",
+      "paths": [
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "src/Util/NativeMapParty.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Extend existing actual engaged own-party assistance to native raid roster shapes",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Own bounded roster/subgroup correction. Original paired core0f6350f native threat and Engine used with supplied threat-test Creature. No donor/module/addon/core/SQL mutation; no autonomous raid or performance acceptance."
     }
   ],
   "external_modules_added": [],

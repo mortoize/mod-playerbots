@@ -3,6 +3,18 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native raid defensive assistance
+
+Owned-run defensive assistance now uses the current validated five/ten/twenty-five-member roster size instead of a fixed five-member bound.
+Every local member must retain the immutable owner identity, subgroup, AI/control witness and actor claim.
+The actual hostile threat source must already engage a current living own party member; the responder can still be out of combat.
+Quiet targets and opening area spells remain denied; subgroup mismatch, missing map membership and revoked policy deny assistance.
+Four new native raid cases exercise actual Player/AI/group references, native threat and Engine melee in original ICC map modes.
+The threat-test Creature and ownership/frame boundaries are supplied; these are not original ICC encounter clears, admission or autonomous pulls.
+The eighteen-case native/sanitizer set retains four raid observations, two original UK defensive cases and eight resurrection/wait cases.
+The preceding full-world party-resurrection checkpoint remains historical; no new full-world or performance acceptance is claimed here.
+All25 profiles remain Declared; automatic production submission, real capacity and whole dungeon/raid execution remain unfinished.
+
 ## Original death context for native party resurrection
 
 Automatic owned-run and self-corpse party resurrection now requires a current original native death observation,
