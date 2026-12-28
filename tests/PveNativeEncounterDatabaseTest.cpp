@@ -49,6 +49,7 @@
 #include "PathGenerator.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
+#include "PoSTriggers.h"
 #include "PveActorClaims.h"
 #include "PveContent.h"
 #include "PveCorpseEntrance.h"
@@ -104,6 +105,9 @@
 
 void AddSC_instance_icecrown_citadel();
 void AddSC_instance_utgarde_keep();
+void AddSC_instance_pit_of_saron();
+void AddSC_boss_ick();
+void AddSC_boss_tyrannus();
 void AddSC_utgarde_keep();
 void AddSC_boss_keleseth();
 void AddSC_boss_ingvar_the_plunderer();
@@ -472,6 +476,8 @@ public:
         ASSERT_TRUE(load(sTotemCategoryStore, "TotemCategory.dbc"));
         ASSERT_TRUE(load(sFactionStore, "Faction.dbc"));
         ASSERT_TRUE(load(sVehicleSeatStore, "VehicleSeat.dbc"));
+        if (std::getenv("PLAYERBOTS_NATIVE_POS_SOURCE_TEST"))
+            ASSERT_TRUE(load(sVehicleStore, "Vehicle.dbc"));
         ASSERT_TRUE(load(sAchievementStore, "Achievement.dbc"));
         ASSERT_TRUE(load(sLockStore, "Lock.dbc"));
         ASSERT_TRUE(load(sAreaTableStore, "AreaTable.dbc"));
@@ -505,6 +511,8 @@ public:
             if (definition.RequiredTalent)
                 catalogSpells.insert(definition.RequiredTalent);
         }
+        if (std::getenv("PLAYERBOTS_NATIVE_POS_SOURCE_TEST"))
+            catalogSpells.insert(43979);  // Original Tyrannus start-fight full heal, not a fixture heal.
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
         {
@@ -541,6 +549,10 @@ public:
                  "npc_enslaved_proto_drake",
                  "npc_frost_tomb",
                  "npc_vrykul_skeleton"};
+        if (std::getenv("PLAYERBOTS_NATIVE_POS_SOURCE_TEST"))
+            for (auto name : {"instance_pit_of_saron", "boss_ick", "boss_krick", "boss_tyrannus"})
+                names.push_back(name);
+        std::sort(names.begin(), names.end());  // Native GetScriptId uses sorted names, before any registration.
         sObjectMgr->LoadInstanceTemplate();
         ASSERT_TRUE(sObjectMgr->GetInstanceTemplate(631));
         AddSC_instance_icecrown_citadel();
@@ -548,6 +560,12 @@ public:
         AddSC_utgarde_keep();
         AddSC_boss_keleseth();
         AddSC_boss_ingvar_the_plunderer();
+        if (std::getenv("PLAYERBOTS_NATIVE_POS_SOURCE_TEST"))
+        {
+            AddSC_instance_pit_of_saron();
+            AddSC_boss_ick();
+            AddSC_boss_tyrannus();
+        }
         ScriptRegistry<CreatureScript>::AddALScripts();
         ScriptRegistry<InstanceMapScript>::AddALScripts();
         ASSERT_TRUE(ScriptRegistry<InstanceMapScript>::GetScriptById(sObjectMgr->GetScriptId("instance_utgarde_keep")));
@@ -2185,6 +2203,115 @@ protected:
         EXPECT_EQ(observe().State, PveObjectiveState::Satisfied);
         EXPECT_FALSE(ObservePveOrderedPackGoals(*_map, 2, 1));
         EXPECT_FALSE(ObservePveOrderedPackGoals(*_map, 1, 2));
+    }
+
+    void CheckNativePosSources(std::uint8_t difficulty)
+    {
+        ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_POS_SOURCE_TEST"));
+        EnableSupport();
+        if (!sCreatureAIRegistry->HasItem("AggressorAI"))
+            std::make_unique<CreatureAIFactory<AggressorAI>>("AggressorAI").release()->RegisterSelf();
+        if (!sCreatureAIRegistry->HasItem("NullCreatureAI"))
+            std::make_unique<CreatureAIFactory<NullCreatureAI>>("NullCreatureAI").release()->RegisterSelf();
+        sObjectMgr->LoadCreatureModelInfo();
+        sObjectMgr->LoadCreatureClassLevelStats();
+        sObjectMgr->LoadCreatureTemplates();
+        sObjectMgr->LoadEquipmentTemplates();
+        ASSERT_TRUE(sObjectMgr->GetAllCreatureData().empty());
+        sObjectMgr->LoadCreatures();
+        NativeUkPopulation scene;  // Existing native creature/map cleanup, not a UK population claim.
+        for (auto const& [spawn, data] : sObjectMgr->GetAllCreatureData())
+            scene.Spawns.push_back(spawn);
+        auto const* nativeIck = sObjectMgr->GetCreatureData(202042);
+        ASSERT_TRUE(nativeIck);
+        ASSERT_EQ(nativeIck->id, 36476u);
+        ASSERT_EQ(nativeIck->mapid, 658u);
+        _base = std::make_unique<Map>(658, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(658, 960658 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        ASSERT_EQ(_map->GetScriptName(), "instance_pit_of_saron");
+        _player = CreateTestPlayer(960658 + difficulty);
+        _player->RemoveFromWorld();
+        _player->ResetMap();
+        _player->SetMap(_map.get());
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+        _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        _player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        // Original Player::LoadFromDB requires this flag. ForceInitValues does not perform native login.
+        _player->SetUnitFlag(UNIT_FLAG_PLAYER_CONTROLLED);
+        _player->SetLevel(80);
+        _player->SetMaxHealth(100000);  // Explicit controlled observer capacity; no full-fight claim.
+        _player->SetHealth(100000);
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        _player->Relocate(nativeIck->posX + 3.0f, nativeIck->posY, nativeIck->posZ, 0.0f);
+        _map->InsertFixtureObject<Player>(*_player);
+        _player->AddToWorld();
+        _player->GetMapRef().link(_map.get(), _player);
+        ObjectAccessor::AddObject<Player>(_player);
+        _supportPlayers.push_back(_player);
+        _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
+        _player->SetGroup(_supportGroup.get(), 0);
+        sPlayerbotsMgr.AddPlayerbotData(_player, true);
+        _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(_player));
+        auto* ai = _supportAis.back().get();
+        ASSERT_TRUE(ai);
+        IckAndKrickTrigger ickTrigger(ai);
+        TyrannusTrigger tyrannusTrigger(ai);
+        EXPECT_FALSE(ickTrigger.IsActive());
+        EXPECT_FALSE(tyrannusTrigger.IsActive());
+        auto ickOwner = std::make_unique<Creature>();
+        ASSERT_TRUE(ickOwner->LoadCreatureFromDB(202042, _map.get(), false, true));
+        auto* ick = ickOwner.get();
+        scene.Creatures.push_back(std::move(ickOwner));
+        _map->InsertFixtureObject<Creature>(*ick);
+        ick->AddToWorld();
+        ASSERT_EQ(ick->GetScriptName(), "boss_ick");
+        ASSERT_TRUE(ick->GetVehicleKit());  // Actual native Vehicle522 and its original DBC seats.
+        EXPECT_FALSE(ickTrigger.IsActive());
+        ick->GetThreatMgr().AddThreat(_player, 100.0f);  // Explicit native threat input, not autonomous engagement.
+        ASSERT_EQ(FindPitOfSaronThreatTarget(_player, NPC_ICK), ick);
+        EXPECT_TRUE(ickTrigger.IsActive());
+        ick->SetName("Localized Ick");
+        EXPECT_TRUE(ickTrigger.IsActive());
+        ick->SetPhaseMask(2, false);
+        EXPECT_FALSE(ickTrigger.IsActive());
+        ick->SetPhaseMask(1, false);
+        ick->GetThreatMgr().ClearThreat(_player);
+        EXPECT_FALSE(ickTrigger.IsActive());
+        auto tyrannusOwner = std::make_unique<Creature>();
+        // Controlled placement at the original start-fight exit. The RP/vehicle event chain is not supplied as success.
+        ASSERT_TRUE(tyrannusOwner->Create(_map->GenerateLowGuid<HighGuid::Unit>(), _map.get(), 1, NPC_TYRANNUS, 0,
+                                          1023.46f, 159.12f, 628.2f, 5.23f));
+        auto* tyrannus = tyrannusOwner.get();
+        scene.Creatures.push_back(std::move(tyrannusOwner));
+        _map->InsertFixtureObject<Creature>(*tyrannus);
+        tyrannus->AddToWorld();  // Original OnCreatureCreate registers the actual instance GUID15.
+        ASSERT_EQ(tyrannus->GetScriptName(), "boss_tyrannus");
+        ASSERT_EQ(_instance->GetGuidData(15), tyrannus->GetGUID());
+        ASSERT_TRUE(tyrannus->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE));
+        tyrannus->GetThreatMgr().AddThreat(_player, 100.0f);
+        EXPECT_FALSE(tyrannusTrigger.IsActive());
+        _player->Relocate(1020.46f, 159.12f, 628.2f, 0.0f);  // Controlled source-only scene placement.
+        tyrannus->AI()->DoAction(1);  // Original ACTION_START_TYRANNUS_FIGHT, no direct flag removal or supplied heal.
+        ASSERT_FALSE(tyrannus->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE));
+        ASSERT_TRUE(tyrannus->IsImmuneToNPC());  // Preserve the original boss immunity, test a real player source.
+        ASSERT_TRUE(_player->IsValidAttackTarget(tyrannus));
+        tyrannus->GetThreatMgr().AddThreat(_player, 100.0f);
+        ASSERT_EQ(FindPitOfSaronThreatTarget(_player, NPC_TYRANNUS), tyrannus);
+        EXPECT_TRUE(tyrannusTrigger.IsActive());
+        tyrannus->SetName("Localized Tyrannus");
+        EXPECT_TRUE(tyrannusTrigger.IsActive());
+        tyrannus->SetPhaseMask(2, false);
+        EXPECT_FALSE(tyrannusTrigger.IsActive());
+        tyrannus->SetPhaseMask(1, false);
+        tyrannus->GetThreatMgr().ClearThreat(_player);
+        EXPECT_FALSE(tyrannusTrigger.IsActive());
+        RecordProperty("native_pos_original_instance_sources", 1);
+        RecordProperty("native_pos_supplied_start_action", 1);
+        RecordProperty("native_pos_supplied_lethal_damage", 0);
     }
 
     void CheckUkNativeGoalsAndCombat(std::uint8_t difficulty, std::uint32_t physicalSpell = 0, bool rescueTomb = false,
@@ -4479,6 +4606,16 @@ TEST_F(PveNativeEncounterDatabaseTest, AnOwnedRunUsesItsActualDrinkItemRatherTha
     player->RemoveAurasDueToSpell(430);
     player->DestroyItemCount(159, player->GetItemCount(159, false), true);
     EXPECT_EQ(ObservePveUsableDrinkCount(*player), std::optional<std::uint32_t>{0});
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalPosBossSourcesUseOriginalScriptSpawnAndStartAction)
+{
+    CheckNativePosSources(DUNGEON_DIFFICULTY_NORMAL);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicPosBossSourcesUseOriginalScriptSpawnAndStartAction)
+{
+    CheckNativePosSources(DUNGEON_DIFFICULTY_HEROIC);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkGoalAnchorsUseExactLoadedSpawnsAndRejectMissingOrAmbiguousActors)

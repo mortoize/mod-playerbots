@@ -12,6 +12,48 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+The PoS native source resolver now has separate normal/heroic tests on the original
+instance_pit_of_saron, boss_ick and boss_tyrannus scripts. The private fixture extends the
+original reference data with six PoS template families/difficulty variants, their original
+model/equipment/spell rows, three explicit original static spawns and instance658. Vehicle.dbc
+and its original seats create Ick's actual Vehicle522. These are isolated reference inputs,
+not product SQL or deployment. The observer remains an explicitly supplied single level80
+headless test player with100000health, placements and native threat; this is not party capacity.
+
+The native instance and Ick202042spawn register through the original creation pipeline. No own
+threat denies Ick, actual native threat permits it, renaming preserves recognition, and phase
+or native ClearThreat denies it again. Tyrannus is created from its original template at the
+original start-fight exit as an explicit controlled scene input; it is not proof of the real
+Rimefang rider/summon/RP chain. Creature::AddToWorld invokes the original instance callback and
+registers actual GUID15. Original boss AI Reset keeps him nonattackable and the trigger denies.
+The supplied original ACTION_START_TYRANNUS_FIGHT=1 drives the original flag/PC-immunity change,
+movement initialization and native43979full heal. No fixture flag removal or boss heal is
+inserted. Native NPC immunity stays present. The same positive/name/phase/lost-threat cases
+then pass for Tyrannus. No movement completion, autonomous event start, pull or boss kill is
+claimed; no lethal damage is supplied.
+
+Retained native020752798194 first exposed that the light ForceInitValues test player lacks the
+UNIT_FLAG_PLAYER_CONTROLLED required by original Player::LoadFromDB. Native Unit attack checks
+correctly treated it as an NPC against Tyrannus's NPC immunity. The scene now supplies that
+original player-initialization flag, preserves/asserts the boss's NPC immunity, and asserts
+native player attack validity. Product target/immunity guards remain unchanged.
+Retained suite020456542261 stopped before either case because appended PoS script names were
+not sorted. Names are now sorted before the first native template lookup or script-ID registry,
+never after registration. Earlier private data-preparation runs020225006788/020320265366 also
+remain as evidence of header parsing and an overly broad template-to-spawn selection. Model
+queries omit column headers; spawn inputs explicitly name the original three intended IDs.
+Rimefang's fourth static spawn202135 is not silently claimed as tested.
+
+Foundation591, native PoS2 and5selected units plus cleanup ASan/UBSan/LSan2 pass against one
+complete1814-file CPP/header/SQL checkpoint. Original core archives are uninstrumented; private
+services stop normally. Source bindings are now verified on both actual PoS difficulty scripts,
+with the supplied inputs above. Full vehicle/passenger/RP progression, boss/trash tactics,
+autonomous proposals, class capacity/support/utilities,16dungeon/9raid complete routes/mechanics,
+restart/mixed reconciliation, concurrency stress and performance remain unfinished.
+All25profiles Declared, autonomy default off. No PR/base merge/release/liveSQL/deployment.
+
+### Preceding verified generic source-bound target checkpoint
+
 PoS Ick/Tyrannus triggers, actions and Ick multiplier now resolve an actual native source
 instead of comparing English creature names. Ick uses original map658/entry36476/spawn202042;
 Tyrannus uses entry36658 and original instance_pit_of_saron GetGuidData selector15. The native

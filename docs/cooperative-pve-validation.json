@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T01:55:24.248345+00:00",
+  "at": "2026-12-28T02:14:07.998633+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_pos_source_bound_threat_resolution",
+  "latest_verified_checkpoint": "native_pos_original_instance_source_observation",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -11006,7 +11006,7 @@
       },
       "matched_files": 1814,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native_uk": {
       "receipt": "source-native-encounter-debug-20261228T015224618252/validation/receipt.json",
@@ -11022,7 +11022,7 @@
       },
       "matched_files": 1814,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_native_sanitizers": {
       "receipt": "source-native-source-threat-sanitized-20261228T015308582411/validation/receipt.json",
@@ -11038,7 +11038,7 @@
       },
       "matched_files": 1814,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Util/ThreatHelpers.cpp",
         "src/Ai/Dungeon/PoS/PoSTriggers.cpp",
@@ -11052,7 +11052,70 @@
       "additional_fixture_cleanup_instrumented": true,
       "core_archives_instrumented": false
     },
+    "behavior": "PoS Ick/Tyrannus triggers, actions and Ick multiplier now resolve an actual native source\ninstead of comparing English creature names. Ick uses original map658/entry36476/spawn202042;\nTyrannus uses entry36658 and original instance_pit_of_saron GetGuidData selector15. The native\nTyrannus event is a separate36794spawn201851 and cannot substitute for the real summoned boss.\nThese facts come from the pinned core enum, instance source and original creature SQL; the\nread-only reconnaissance is native-pos-source-recon-20261228T014222978381/receipt.json.\n\nThe shared resolver in ThreatHelpers accepts an explicit Spawn or InstanceGuid source. It\nrequires the pinned native content core/profile/script, current normal/heroic instance, living\nregistered grouped observer, actual alive/targetable/same-phase creature and that exact\ncreature's current native threat reference to this observer. Spawn resolution validates\noriginal native CreatureData, difficulty/phase and pointer identity and scans at most8matching\nloaded entries; ambiguous/missing/wrong-source observations deny. Instance-GUID resolution\nrechecks the original script's current GUID after native threat validation. No nearest-entry,\nEnglish-name or event-NPC substitution is accepted. The old name helper remains for unchanged\ncallers. This is target observation, not action/pull/encounter-clear or raid capability authority.\n\nThe existing native normal/heroic UK cases exercise this shared resolver using exact static\nIngvar and actual InstanceScript-registered Dalronn GUID selector5. They reject wrong map,\nscript, entry, spawn, another boss's native GUID, foreign phase, missing/lost own threat and\ninvalid source-kind values. Renaming the actual creatures preserves valid resolution. Native\nthreat addition/removal, positions and spells are explicit controlled inputs, not an actual\nPoS fight or demonstrated tank/DPS capacity. Existing native anchor/roar and human-prisoner\nrescue cases still pass.\n\nFoundation591, native4 and7selected units plus cleanup ASan/UBSan/LSan4 pass against one complete\n1814-file CPP/header/SQL checkpoint. Original core archives are uninstrumented; private services\nstop normally. The shared source semantics are verified on actual UK scripts. PoS callers and\npinned source bindings are compiled/instrumented and source-audited, but actual PoS event spawn,\nfull mechanics and full gameplay remain to be verified in their own native scene. Complete\nroutes, autonomous proposals, class capacity/support/utilities,16dungeon/9raid mechanics,\nrestart/mixed reconciliation, concurrency stress and performance remain unfinished.\nAll25profiles Declared, autonomy default off. No PR/base merge/release/liveSQL/deployment.\n",
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_pos_original_instance_source_observation": {
+    "status": "verified_native_pos_source_observation_with_controlled_start_whole_feature_incomplete",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T020930364126/validation/receipt.json",
+      "receipt_sha256": "8655efd8b032830953671fafc69a0c8d98e983c07982f532f5065233cb425099",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T020930364126/source-manifest.json",
+      "binary_sha256": "77438b4257abcaeba1f51b620b226016ba3bd0c9964b91f7c16e5510064cc901",
+      "tests": {
+        "tests": 591,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.232s"
+      },
+      "matched_files": 1814,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native_pos": {
+      "receipt": "source-native-encounter-debug-20261228T021124293000/validation/receipt.json",
+      "receipt_sha256": "3d141f1c3e533d88cb403b6dcc25c0268aae2b797b1cfcd119eb94b4fdc7322c",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T021124293000/source-manifest.json",
+      "binary_sha256": "77438b4257abcaeba1f51b620b226016ba3bd0c9964b91f7c16e5510064cc901",
+      "tests": {
+        "tests": 2,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.42s"
+      },
+      "matched_files": 1814,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_native_sanitizers": {
+      "receipt": "source-native-pos-source-sanitized-20261228T021211922603/validation/receipt.json",
+      "receipt_sha256": "f6824021b773534d40668aad63b235ea6b0eb8a16109c501714f97966f37aa45",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-pos-source-sanitized-20261228T021211922603/source-manifest.json",
+      "binary_sha256": "3d2088b1751d0264c47906f64a4e5d1847e54042cd38d1552bc903439c7b576c",
+      "tests": {
+        "tests": 2,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.494s"
+      },
+      "matched_files": 1814,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Util/ThreatHelpers.cpp",
+        "src/Ai/Dungeon/PoS/PoSTriggers.cpp",
+        "src/Ai/Dungeon/PoS/PoSActions.cpp",
+        "src/Ai/Dungeon/PoS/PoSMultipliers.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
     "current_exact_source_proofs": 3,
-    "behavior": "PoS Ick/Tyrannus triggers, actions and Ick multiplier now resolve an actual native source\ninstead of comparing English creature names. Ick uses original map658/entry36476/spawn202042;\nTyrannus uses entry36658 and original instance_pit_of_saron GetGuidData selector15. The native\nTyrannus event is a separate36794spawn201851 and cannot substitute for the real summoned boss.\nThese facts come from the pinned core enum, instance source and original creature SQL; the\nread-only reconnaissance is native-pos-source-recon-20261228T014222978381/receipt.json.\n\nThe shared resolver in ThreatHelpers accepts an explicit Spawn or InstanceGuid source. It\nrequires the pinned native content core/profile/script, current normal/heroic instance, living\nregistered grouped observer, actual alive/targetable/same-phase creature and that exact\ncreature's current native threat reference to this observer. Spawn resolution validates\noriginal native CreatureData, difficulty/phase and pointer identity and scans at most8matching\nloaded entries; ambiguous/missing/wrong-source observations deny. Instance-GUID resolution\nrechecks the original script's current GUID after native threat validation. No nearest-entry,\nEnglish-name or event-NPC substitution is accepted. The old name helper remains for unchanged\ncallers. This is target observation, not action/pull/encounter-clear or raid capability authority.\n\nThe existing native normal/heroic UK cases exercise this shared resolver using exact static\nIngvar and actual InstanceScript-registered Dalronn GUID selector5. They reject wrong map,\nscript, entry, spawn, another boss's native GUID, foreign phase, missing/lost own threat and\ninvalid source-kind values. Renaming the actual creatures preserves valid resolution. Native\nthreat addition/removal, positions and spells are explicit controlled inputs, not an actual\nPoS fight or demonstrated tank/DPS capacity. Existing native anchor/roar and human-prisoner\nrescue cases still pass.\n\nFoundation591, native4 and7selected units plus cleanup ASan/UBSan/LSan4 pass against one complete\n1814-file CPP/header/SQL checkpoint. Original core archives are uninstrumented; private services\nstop normally. The shared source semantics are verified on actual UK scripts. PoS callers and\npinned source bindings are compiled/instrumented and source-audited, but actual PoS event spawn,\nfull mechanics and full gameplay remain to be verified in their own native scene. Complete\nroutes, autonomous proposals, class capacity/support/utilities,16dungeon/9raid mechanics,\nrestart/mixed reconciliation, concurrency stress and performance remain unfinished.\nAll25profiles Declared, autonomy default off. No PR/base merge/release/liveSQL/deployment.\n"
+    "behavior": "The PoS native source resolver now has separate normal/heroic tests on the original\ninstance_pit_of_saron, boss_ick and boss_tyrannus scripts. The private fixture extends the\noriginal reference data with six PoS template families/difficulty variants, their original\nmodel/equipment/spell rows, three explicit original static spawns and instance658. Vehicle.dbc\nand its original seats create Ick's actual Vehicle522. These are isolated reference inputs,\nnot product SQL or deployment. The observer remains an explicitly supplied single level80\nheadless test player with100000health, placements and native threat; this is not party capacity.\n\nThe native instance and Ick202042spawn register through the original creation pipeline. No own\nthreat denies Ick, actual native threat permits it, renaming preserves recognition, and phase\nor native ClearThreat denies it again. Tyrannus is created from its original template at the\noriginal start-fight exit as an explicit controlled scene input; it is not proof of the real\nRimefang rider/summon/RP chain. Creature::AddToWorld invokes the original instance callback and\nregisters actual GUID15. Original boss AI Reset keeps him nonattackable and the trigger denies.\nThe supplied original ACTION_START_TYRANNUS_FIGHT=1 drives the original flag/PC-immunity change,\nmovement initialization and native43979full heal. No fixture flag removal or boss heal is\ninserted. Native NPC immunity stays present. The same positive/name/phase/lost-threat cases\nthen pass for Tyrannus. No movement completion, autonomous event start, pull or boss kill is\nclaimed; no lethal damage is supplied.\n\nRetained native020752798194 first exposed that the light ForceInitValues test player lacks the\nUNIT_FLAG_PLAYER_CONTROLLED required by original Player::LoadFromDB. Native Unit attack checks\ncorrectly treated it as an NPC against Tyrannus's NPC immunity. The scene now supplies that\noriginal player-initialization flag, preserves/asserts the boss's NPC immunity, and asserts\nnative player attack validity. Product target/immunity guards remain unchanged.\nRetained suite020456542261 stopped before either case because appended PoS script names were\nnot sorted. Names are now sorted before the first native template lookup or script-ID registry,\nnever after registration. Earlier private data-preparation runs020225006788/020320265366 also\nremain as evidence of header parsing and an overly broad template-to-spawn selection. Model\nqueries omit column headers; spawn inputs explicitly name the original three intended IDs.\nRimefang's fourth static spawn202135 is not silently claimed as tested.\n\nFoundation591, native PoS2 and5selected units plus cleanup ASan/UBSan/LSan2 pass against one\ncomplete1814-file CPP/header/SQL checkpoint. Original core archives are uninstrumented; private\nservices stop normally. Source bindings are now verified on both actual PoS difficulty scripts,\nwith the supplied inputs above. Full vehicle/passenger/RP progression, boss/trash tactics,\nautonomous proposals, class capacity/support/utilities,16dungeon/9raid complete routes/mechanics,\nrestart/mixed reconciliation, concurrency stress and performance remain unfinished.\nAll25profiles Declared, autonomy default off. No PR/base merge/release/liveSQL/deployment.\n"
   }
 }

@@ -3618,6 +3618,28 @@
       "kind": "Resolve native static-spawn and original instance-GUID threat sources without English names",
       "license": "GPL-2.0-or-later",
       "behavior": "Bind PoS Ick to original202042spawn and Tyrannus to original instance GUID15, using current exact native threat owner and native map/profile/script/phase. Reuse own source-bound UK observation semantics, verified with original native UK static Ingvar and instance-registered Dalronn5. No donor code or runtime dependency; PoS full gameplay remains unverified."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Maps/Map.h",
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Combat/ThreatManager.h",
+        "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/pit_of_saron.h",
+        "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/instance_pit_of_saron.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/boss_krickandick.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/boss_scourgelord_tyrannus.cpp",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Verify source binding against original PoS scripts and native player/vehicle initialization",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Original PoS instance/Ick/Tyrannus scripts and original SQL/Vehicle522DBC verify source selection, passive start denial, supplied native start action, name independence and phase/threat denial. Preserve native NPC immunity and supply original login PLAYER_CONTROLLED observer flag. No product SQL/guard change, donor code or new dependency. Full RP/vehicle chain and gameplay remain unverified."
     }
   ],
   "external_modules_added": [],
