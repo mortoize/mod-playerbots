@@ -17,6 +17,7 @@
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
 #include "PveActorClaims.h"
+#include "PveCombatStrategyConstraints.h"
 #include "PveOrderedPackGoals.h"
 #include "PveReadinessRuntime.h"
 #include "PveRestDelay.h"
@@ -134,7 +135,8 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
         auto actualRole =
             SelectPveCombatRole(snapshot.AiRoleMask & STRATEGY_TYPE_TANK, snapshot.AiRoleMask & STRATEGY_TYPE_HEAL,
                                 snapshot.AiRoleMask & STRATEGY_TYPE_DPS);
-        checks.RoleConfiguration = actualRole == policy.AssignedRole ? Readiness::Ready : Readiness::NotReady;
+        checks.RoleConfiguration =
+            actualRole == policy.AssignedRole ? EvaluatePveCombatStrategyConstraints(snapshot) : Readiness::NotReady;
         if (result.Cohesion == Readiness::NotReady)
             checks.SafeMuster = Readiness::NotReady;
         auto report = EvaluatePveMember(snapshot, policy, checks, now);

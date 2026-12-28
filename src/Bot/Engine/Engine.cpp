@@ -120,6 +120,8 @@ void Engine::Reset()
 void Engine::Init()
 {
     auto previousTypes = strategyTypeMask;
+    auto previousPassive = hasPassiveStrategy;
+    hasPassiveStrategy = HasStrategy("passive");
     Reset();
 
     hasTargetExclusions = false;
@@ -137,7 +139,7 @@ void Engine::Init()
     }
 
     if (botAI)
-        botAI->OnStrategyTypesChanged(this, previousTypes, strategyTypeMask);
+        botAI->OnStrategyTypesChanged(this, previousTypes, strategyTypeMask, previousPassive != hasPassiveStrategy);
 
     if (testMode)
     {

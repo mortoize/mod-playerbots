@@ -445,7 +445,7 @@ public:
     void EvaluateHealerDpsStrategy();
     bool ContainsStrategy(StrategyType type);
     bool ContainsStrategy(StrategyType type, BotState state) const;
-    void OnStrategyTypesChanged(Engine const* engine, uint32 previous, uint32 current);
+    void OnStrategyTypesChanged(Engine const* engine, uint32 previous, uint32 current, bool passiveChanged);
     bool HasStrategy(std::string const name, BotState type);
     BotState GetState() { return currentState; };
     uint64 GetInstanceEpoch() const { return _instanceEpoch; }

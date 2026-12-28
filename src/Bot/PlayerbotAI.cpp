@@ -2378,16 +2378,16 @@ bool PlayerbotAI::ContainsStrategy(StrategyType type, BotState state) const
     return static_cast<unsigned>(state) < BOT_STATE_MAX && engines[state] && engines[state]->HasStrategyType(type);
 }
 
-void PlayerbotAI::OnStrategyTypesChanged(Engine const* engine, uint32 previous, uint32 current)
+void PlayerbotAI::OnStrategyTypesChanged(Engine const* engine, uint32 previous, uint32 current, bool passiveChanged)
 {
-    if (engine != engines[BOT_STATE_COMBAT] || previous == current)
+    if (engine != engines[BOT_STATE_COMBAT] || (!passiveChanged && previous == current))
         return;
     auto role = [](uint32 mask)
     {
         return PlayerbotPve::SelectPveCombatRole(mask & STRATEGY_TYPE_TANK, mask & STRATEGY_TYPE_HEAL,
                                                  mask & STRATEGY_TYPE_DPS);
     };
-    if (role(previous) == role(current))
+    if (!passiveChanged && role(previous) == role(current))
         return;
     if (ActiveGroupStrategyRefresh == this)
         _supportState.InvalidateContext(PlayerbotPve::SupportReason::StaleContext);

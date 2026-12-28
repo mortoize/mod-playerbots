@@ -16,6 +16,7 @@
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
+#include "PveCombatStrategyConstraints.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Strategy.h"
@@ -245,18 +246,10 @@ PveReadinessSnapshot CapturePveReadiness(Player& player, PlayerbotAI* ai, PveRea
         snapshot.ControllerSessionEpoch = state.ControllerSessionEpoch();
         snapshot.Paused = state.IsPaused();
         auto strategies = ai->GetStrategies(BOT_STATE_COMBAT);
-        bool const valid = strategies.size() <= 64 &&
-                           std::all_of(strategies.begin(), strategies.end(),
-                                       [](auto const& name)
-                                       {
-                                           return !name.empty() && name.size() <= 128 &&
-                                                  std::none_of(name.begin(), name.end(),
-                                                               [](unsigned char ch) { return ch < 32 || ch == 127; });
-                                       });
-        if (valid)
+        if (ValidPveCombatStrategyNameData(strategies))
         {
             std::sort(strategies.begin(), strategies.end());
-            if (std::adjacent_find(strategies.begin(), strategies.end()) == strategies.end())
+            if (ValidPveCombatStrategyNames(strategies))
             {
                 snapshot.CombatStrategies = std::move(strategies);
                 snapshot.CombatStrategyData = Readiness::Ready;

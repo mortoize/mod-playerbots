@@ -3840,6 +3840,28 @@
       "kind": "Actual engine strategy names and priest heal-to-disc alias",
       "license": "GPL-2.0-or-later",
       "behavior": "Copy the existing native engine names without substituting role labels or command aliases. Passive behavior remains distinct from the role mask."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "0e6d622747932046d033d81d810cedbe36a52489",
+      "paths": [
+        "src/Bot/Engine/Engine.cpp",
+        "src/Bot/Engine/PassiveMultiplier.cpp",
+        "src/Bot/PlayerbotAI.cpp"
+      ],
+      "destinations": [
+        "src/Bot/Engine/Engine.cpp",
+        "src/Bot/Engine/Engine.h",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Bot/PlayerbotAI.h",
+        "src/Mgr/Pve/PveCombatStrategyConstraints.h",
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "src/Mgr/Pve/PveCandidateDiscovery.h",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp"
+      ],
+      "kind": "Native passive action multiplier and existing combat-role authority invalidation",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Independent extension to invalidate stale control for passive-mode changes and conservatively reject unsuitable/unknown strategy DTOs; retain native group-refresh and noncombat semantics. No donor/module/addon/core mutation or capacity grant."
     }
   ],
   "external_modules_added": [],

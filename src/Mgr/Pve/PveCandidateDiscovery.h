@@ -9,6 +9,7 @@
 
 #include <set>
 
+#include "PveCombatStrategyConstraints.h"
 #include "PveFormationPlanner.h"
 #include "PveRoleEquipmentConstraints.h"
 
@@ -54,6 +55,17 @@ inline PveDiscoveryBatch DiscoverPveFormationCandidates(PveReadinessStore& store
         if (observed->FormationAvailability != Readiness::Ready || !observed->Authority ||
             !observed->ControlAuthority || !observed->ControlAuthority->load(std::memory_order_acquire) ||
             EvaluatePveRoleEquipmentConstraints(*observed, observed->CandidateRole) == Readiness::NotReady)
+        {
+            ++result.Unavailable;
+            continue;
+        }
+        auto behavior = EvaluatePveCombatStrategyConstraints(*observed);
+        if (behavior == Readiness::Unknown)
+        {
+            ++result.Pending;
+            continue;
+        }
+        if (behavior != Readiness::Ready)
         {
             ++result.Unavailable;
             continue;

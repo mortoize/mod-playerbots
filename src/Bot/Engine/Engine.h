@@ -120,6 +120,7 @@ protected:
     std::string lastAction;
     uint32 strategyTypeMask;
     bool hasTargetExclusions = false;
+    bool hasPassiveStrategy = false;
     NamedObjectFactoryList<ActionNode> actionNodeFactories;
 };
 

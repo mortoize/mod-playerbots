@@ -12,6 +12,20 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Combat passive-mode changes invalidate the old context/control authority and readiness request immediately,
+even when native tank/healer/DPS flags are unchanged. Noncombat passive changes and auxiliary DPS preserve existing semantics.
+A shared bounded sorted-name/data-quality constraint rejects known passive and empty engines, keeps absent/malformed data Unknown,
+and is applied in formation, discovery and current map role-readiness. Native pre-group build classification remains independent.
+Compatible strategy names do not establish profile capacity, human intent, readiness, native admission or pull permission.
+Three preceding-product RED cases, all611 foundation cases and27 selected sanitizer cases verify the bounded change.
+The current heroic World run failed at the original120second pre-Skarvald recovery gate after Keleseth passed.
+Frost mage health remained below80% while healer mana recovered fully; no Skarvald/Dalronn or Ingvar fight occurred.
+The failure is retained, no threshold relaxation or rerun is substituted for a fix. Quiet legacy health recovery is the next task.
+The owned RDF approach/supply/rest World scene is a supplied-input positive regression, not an autonomous clear.
+Current configured-solo sustain/attribute/strategy inputs are exported for calibration; no production capacity evaluator or submitter is added.
+
+### Preceding sustain observation checkpoint
+
 Native sustain and active combat-strategy observations are verified as data only.
 Current primary attributes, both native mana/second fields, recent-mana-use state, prevention,
 and the actual server multiplier (including low-level boost) are copied on the actor map.

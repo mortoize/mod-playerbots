@@ -61,6 +61,11 @@ std::vector<PveFormationCandidate> Candidates(PveFormationRequest const& request
             shield.TemplateKnown = true;
             shield.NativeUseError = EQUIP_ERR_OK;
         }
+        // Supplied current engine observations; role classification remains independent before grouping.
+        actor.CombatStrategyData = Readiness::Ready;
+        actor.CombatStrategies = {role.AssignedRole == Role::Tank     ? "tank assist"
+                                  : role.AssignedRole == Role::Healer ? "disc"
+                                                                      : "fire"};
         actor.ActiveSpec = role.Slot % 2;
         actor.AiControlEpoch = 11;
         actor.AiSpatialEpoch = 13;
@@ -471,4 +476,63 @@ TEST(PveFormationPlannerTest, ValidStructuralShieldDiscoveryStillLeavesPerforman
     auto batch = DiscoverPveFormationCandidates(store, query, actors, 1001);
     ASSERT_EQ(batch.Candidates.size(), 1u);
     EXPECT_EQ(batch.Candidates.front().Capacity, Readiness::Unknown);
+}
+
+TEST(PveFormationPlannerTest, SuppliedCapacityCannotHidePassiveAbsentOrMalformedCombatBehavior)
+{
+    auto request = Request();
+    ASSERT_TRUE(PlanPveFormation(request, Candidates(request), 1000).Proposal);
+    for (unsigned kind = 0; kind < 8; ++kind)
+    {
+        auto candidates = Candidates(request);
+        auto& actor = candidates[1].Actor;
+        if (kind == 0)
+            actor.CombatStrategies = {"disc", "passive"};
+        if (kind == 1)
+            actor.CombatStrategyData = Readiness::Unknown;
+        if (kind == 2)
+            actor.CombatStrategies.clear();
+        if (kind == 3)
+            for (unsigned index = 0; index < 65; ++index)
+                actor.CombatStrategies.push_back("extra" + std::to_string(index));
+        if (kind == 4)
+            actor.CombatStrategies = {std::string(129, 'x')};
+        if (kind == 5)
+            actor.CombatStrategies = {"disc\npassive"};
+        if (kind == 6)
+            actor.CombatStrategies = {"disc", "disc"};
+        if (kind == 7)
+            actor.CombatStrategies = {"passive", "disc"};
+        EXPECT_FALSE(PlanPveFormation(request, candidates, 1000).Proposal) << kind;
+    }
+}
+
+TEST(PveFormationPlannerTest, DiscoveryDoesNotOfferPassiveEmptyOrUnobservedCombatEngines)
+{
+    for (unsigned kind = 0; kind < 3; ++kind)
+    {
+        PveReadinessStore store;
+        auto sample = Candidates(Request()).front().Actor;
+        sample.FormationAvailability = Readiness::Ready;
+        if (kind == 0)
+            sample.CombatStrategies = {"passive", "tank assist"};
+        if (kind == 1)
+            sample.CombatStrategies.clear();
+        if (kind == 2)
+            sample.CombatStrategyData = Readiness::Unknown;
+        std::array actors{sample.Ticket.Actor};
+        PveReadinessQuery query{574, 1, {}, {}};
+        ASSERT_NE(store.RequestDiscovery(actors.front(), query, 1000), 0u);
+        auto ticket = store.Begin(actors.front(), 1000);
+        ASSERT_TRUE(ticket);
+        sample.Ticket = *ticket;
+        ASSERT_TRUE(store.Publish(sample, 1000));
+        auto batch = DiscoverPveFormationCandidates(store, query, actors, 1001);
+        ASSERT_TRUE(batch.Valid);
+        EXPECT_TRUE(batch.Candidates.empty()) << kind;
+        if (kind == 2)
+            EXPECT_EQ(batch.Pending, 1u);
+        else
+            EXPECT_EQ(batch.Unavailable, 1u);
+    }
 }

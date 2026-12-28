@@ -505,6 +505,45 @@ TEST_F(PveReadinessRuntimeTest, ACombatRoleChangeRevokesPublishedAuthorityBefore
     EXPECT_FALSE(permit->IsValid());
 }
 
+TEST_F(PveReadinessRuntimeTest, CombatPassiveChangesRevokeAuthorityImmediatelyWithoutChangingTheHealerRole)
+{
+    ReadinessRuntimeConfig config;
+    auto* player = CreateTestPlayer();
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+    auto ai = CreateAi(player);
+    ai->ClearStrategies(BOT_STATE_COMBAT);
+    ai->ChangeStrategy("+heal,+dps assist", BOT_STATE_COMBAT);
+    SupportExecutionPolicy::Refresh(*ai);
+    auto actor = CapturePveActor(player, ai.get());
+    auto now = MonotonicNow();
+    auto& store = PveReadinessStore::Instance();
+    auto generation = store.Request(actor, {574, 1, {}, {}}, now);
+    auto ticket = store.Begin(actor, now);
+    ASSERT_TRUE(ticket);
+    auto first = CapturePveReadiness(*player, ai.get(), *ticket);
+    ASSERT_TRUE(store.Publish(first, now));
+    auto permit = PveWritePermit::ForWitnesses({first.Authority});
+    ASSERT_TRUE(permit);
+    ai->ChangeStrategy("+passive", BOT_STATE_NON_COMBAT);
+    EXPECT_TRUE(permit->IsValid());
+    ai->ChangeStrategy("+passive", BOT_STATE_COMBAT);
+    ASSERT_FALSE(permit->IsValid());
+    EXPECT_FALSE(first.ControlAuthority->load());
+    EXPECT_FALSE(store.Read(actor, generation, now));
+    auto replacement = store.Request(actor, {574, 1, {}, {}}, now + 1);
+    EXPECT_NE(replacement, generation);
+    ticket = store.Begin(actor, now + 1);
+    ASSERT_TRUE(ticket);
+    auto passive = CapturePveReadiness(*player, ai.get(), *ticket);
+    EXPECT_EQ(passive.AiRoleMask, first.AiRoleMask);
+    EXPECT_GT(passive.AiControlEpoch, first.AiControlEpoch);
+    auto nextPermit = PveWritePermit::ForWitnesses({passive.Authority});
+    ASSERT_TRUE(nextPermit);
+    ai->ChangeStrategy("-passive", BOT_STATE_COMBAT);
+    EXPECT_FALSE(nextPermit->IsValid());
+    EXPECT_FALSE(permit->IsValid());
+}
+
 TEST_F(PveReadinessRuntimeTest, AuxiliaryDpsAndNonCombatAssistsPreserveTheCurrentHealerAuthority)
 {
     auto* player = CreateTestPlayer();
