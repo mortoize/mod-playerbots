@@ -88,6 +88,25 @@ All25 profiles remain Declared; workload/capacity providers, complete routes/mec
 Two final proofs (foundation and radius sanitizer) match all1822current CPP/header/SQL sources.
 Native29, nativeSAN29 and World use the preceding paired binary. All product/NativeEncounter files match current; only the unused synthetic radius test differs (1821of1822). They were not repeated solely for that hash.
 
+## Native current-map entry guard base pressure
+
+The owned UKv1 map-side tank policy now receives a first real content-derived base-pressure
+component from the two original entry guards23961/spawns126047,126048. The existing native exact
+spawn/home/map/phase/living observation copies level/health/maxhealth/school/main-offhand maximum
+base damage and native offhand presence. GUID/sample-time binding,500ms age, bounded rows and finite
+values prevent borrowing missing/old/corpse/foreign facts. Missing/unsupported input becomes an explicit
+Unknown workload. One noncritical base swing per living guard/active weapon is counted; this excludes
+target-dependent damage modifiers, crits, extra swings and abilities and is not full incoming pressure.
+Physical armor baseline requires no current attacker target-resistance/ability-ignore aura; otherwise
+no mitigation is credited. No native object pointer survives observation, RNG/attacks/resource use occur.
+Eight new source-model contracts pass. Original normal/heroic native guards match copied native fields;
+two map-policy probes supply neutral native login cast-speed1, lower tankHP to1 then restore it, and
+observe DamageWorkload NotReady while independent full PerformanceBudget remains Unknown. Four native
+forge controls remain. All709foundation/8modelSAN/8native/8nativeSAN and both World regressions pass.
+The first native current-map base-pressure provider exists; complete encounter/rotation/damage/heal/
+sustain capacity, pre-group formation providers, all content profiles and automatic start/clear remain
+unfinished. All25profiles stay Declared. This component grants no full performance or pull readiness.
+
 ## Explicit current-stat incoming damage workload
 
 Optional explicit incoming-damage workload now independently checks current health and reserve.

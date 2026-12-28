@@ -3340,6 +3340,27 @@ protected:
         auto initial = ObservePveOpeningPackGoals(*_map, 1, 1);
         ASSERT_TRUE(initial);
         ASSERT_EQ(initial->Anchors.size(), 2u);
+        ASSERT_EQ(initial->Combat.size(), 2u);
+        auto baseline = BuildPveOpeningPackBaselineDamage(*initial, MonotonicNow());
+        ASSERT_TRUE(baseline);
+        std::size_t nativeWeapons = 0;
+        for (auto const& fact : initial->Combat)
+        {
+            auto* guard = _map->GetCreature(ObjectGuid(fact.Guid));
+            ASSERT_TRUE(guard);
+            EXPECT_EQ(fact.Level, guard->GetLevel());
+            EXPECT_EQ(fact.Health, guard->GetHealth());
+            EXPECT_EQ(fact.MaximumHealth, guard->GetMaxHealth());
+            EXPECT_EQ(fact.SchoolMask, guard->GetMeleeDamageSchoolMask());
+            EXPECT_FLOAT_EQ(fact.MaximumDamage[0], guard->GetFloatValue(UNIT_FIELD_MAXDAMAGE));
+            EXPECT_FLOAT_EQ(fact.MaximumDamage[1], guard->GetFloatValue(UNIT_FIELD_MAXOFFHANDDAMAGE));
+            EXPECT_EQ(fact.Offhand, guard->haveOffhandWeapon());
+            nativeWeapons += fact.Offhand ? 2 : 1;
+        }
+        EXPECT_EQ(baseline->Hits.size(), nativeWeapons);
+        RecordProperty("native_original_guard_base_pressure_sources", 2);
+        RecordProperty("native_original_guard_base_pressure_actual_attacks", 0);
+        RecordProperty("native_original_guard_complete_performance_granted", 0);
         EXPECT_EQ(observe().Goal, PveUkEntryGuardGoal);
         EXPECT_FALSE(observe().InProgress);
         EXPECT_FALSE(ObservePveOpeningPackGoals(*_map, 2, 1));
@@ -3417,6 +3438,8 @@ protected:
         for (std::size_t index = 0; index < 5; ++index)
         {
             auto* player = CreateTestPlayer(982100 + difficulty * 10 + index);
+            // ForceInitValues bypasses normal login stat initialization; supply its neutral cast-speed field.
+            player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
             player->RemoveFromWorld();
             player->ResetMap();
             player->SetMap(_map.get());
@@ -3509,6 +3532,25 @@ protected:
         ASSERT_TRUE(report);
         ASSERT_EQ(report->Cohesion, Readiness::Ready);
         ASSERT_NE(report->State, Readiness::Ready);
+        ASSERT_TRUE(report->OpeningPackSource);
+        ASSERT_TRUE(BuildPveOpeningPackBaselineDamage(*report->OpeningPackSource, MonotonicNow()));
+        auto* tank = _supportPlayers.front();
+        tank->SetHealth(1);  // Supplied low-health input; no NPC attack or completed performance model.
+        auto lowHealth = ObservePveRunMapReadiness(*_map, *published, MonotonicNow());
+        tank->SetFullHealth();
+        ASSERT_TRUE(lowHealth);
+        ASSERT_EQ(lowHealth->Members.front().AssignedRole, Role::Tank);
+        auto issue = std::find_if(lowHealth->Members.front().Report.Issues.begin(),
+                                  lowHealth->Members.front().Report.Issues.end(),
+                                  [](auto const& value) { return value.Reason == PveReadinessReason::DamageWorkload; });
+        ASSERT_NE(issue, lowHealth->Members.front().Report.Issues.end());
+        EXPECT_EQ(issue->State, Readiness::NotReady);
+        EXPECT_TRUE(std::any_of(
+            lowHealth->Members.front().Report.Issues.begin(), lowHealth->Members.front().Report.Issues.end(),
+            [](auto const& value)
+            { return value.Reason == PveReadinessReason::PerformanceBudget && value.State == Readiness::Unknown; }));
+        RecordProperty("native_original_guard_damage_budget_rejected_low_health", 1);
+        RecordProperty("native_original_guard_damage_budget_full_performance_granted", 0);
         ASSERT_TRUE(store.PublishReadiness(*report, MonotonicNow()));
         auto& tankAi = *_supportAis.front();
         PveOpeningPullAction action(&tankAi);

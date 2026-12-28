@@ -12,6 +12,25 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+The owned UKv1 map-side tank policy now receives a first real content-derived base-pressure
+component from the two original entry guards23961/spawns126047,126048. The existing native exact
+spawn/home/map/phase/living observation copies level/health/maxhealth/school/main-offhand maximum
+base damage and native offhand presence. GUID/sample-time binding,500ms age, bounded rows and finite
+values prevent borrowing missing/old/corpse/foreign facts. Missing/unsupported input becomes an explicit
+Unknown workload. One noncritical base swing per living guard/active weapon is counted; this excludes
+target-dependent damage modifiers, crits, extra swings and abilities and is not full incoming pressure.
+Physical armor baseline requires no current attacker target-resistance/ability-ignore aura; otherwise
+no mitigation is credited. No native object pointer survives observation, RNG/attacks/resource use occur.
+Eight new source-model contracts pass. Original normal/heroic native guards match copied native fields;
+two map-policy probes supply neutral native login cast-speed1, lower tankHP to1 then restore it, and
+observe DamageWorkload NotReady while independent full PerformanceBudget remains Unknown. Four native
+forge controls remain. All709foundation/8modelSAN/8native/8nativeSAN and both World regressions pass.
+The first native current-map base-pressure provider exists; complete encounter/rotation/damage/heal/
+sustain capacity, pre-group formation providers, all content profiles and automatic start/clear remain
+unfinished. All25profiles stay Declared. This component grants no full performance or pull readiness.
+
+### Preceding explicit damage-workload checkpoint
+
 Optional explicit incoming-damage workload now independently checks current health and reserve.
 Caller-supplied hit damage/count and explicit ordinary NPC armor eligibility use the pinned native
 float/75percent-cap/per-hit-ceil order. Unmitigated rows receive no armor/resist/absorb/immunity credit.

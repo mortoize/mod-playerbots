@@ -4448,6 +4448,25 @@
       "kind": "Pinned NPC armor baseline formula; bounded explicit current-stat workload implementation and native reference tests",
       "license": "GPL-2.0-or-later",
       "behavior": "No core patch, native damage, RNG, heal/avoidance/absorb credit, future stat stability or production content/capacity provider."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "0fd87cb3016c148142e34c5a095a177d31e28a81",
+      "paths": [
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp",
+        "src/Mgr/Pve/PveDamageWorkload.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveOpeningPackGoals.h",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp"
+      ],
+      "kind": "Own original guard observation/source binding and optional damage workload integrated as a first current-map base-pressure component",
+      "license": "GPL-2.0-or-later",
+      "behavior": "No new module/addon/core patch/liveSQL. Noncritical base swings only; no complete pressure/capacity, pre-group provider or automatic opening/clear claim."
     }
   ],
   "external_modules_added": [],

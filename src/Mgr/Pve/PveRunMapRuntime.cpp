@@ -140,6 +140,16 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
         policy.RequiredEquipment = {0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
         if (policy.AssignedRole == Role::Tank && (snapshot.Class == CLASS_WARRIOR || snapshot.Class == CLASS_PALADIN))
             policy.RequiredEquipment.push_back(EQUIPMENT_SLOT_OFFHAND);
+        if (policy.AssignedRole == Role::Tank && frame.ProfileId == 574 && frame.ProfileVersion == 1 &&
+            result.OpeningPack.State != PveObjectiveState::Satisfied)
+        {
+            // Missing/unsupported base inputs stay explicitly Unknown. This is only an initial
+            // noncritical base-swing component; full encounter performance is still independently Unknown.
+            policy.DamageWorkload = PveDamageWorkloadPolicy{};
+            if (result.OpeningPackSource)
+                if (auto work = BuildPveOpeningPackBaselineDamage(*result.OpeningPackSource, now))
+                    policy.DamageWorkload = std::move(*work);
+        }
         PveNativeReadinessChecks checks;
         auto equipment = EvaluatePveRoleEquipmentConstraints(snapshot, policy.AssignedRole);
         if (equipment != Readiness::Ready)

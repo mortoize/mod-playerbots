@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <set>
 
 namespace PlayerbotPve
@@ -76,4 +77,45 @@ PveDungeonGoalDecision SelectPveOpeningPackGoal(PveOpeningPackSnapshot const& sn
     return pending ? PveDungeonGoalDecision{PveObjectiveState::Pending, PveUkEntryGuardGoal, !engaged.empty()}
                    : PveDungeonGoalDecision{PveObjectiveState::Satisfied, 0, false};
 }
+
+std::optional<PveDamageWorkloadPolicy> BuildPveOpeningPackBaselineDamage(PveOpeningPackSnapshot const& snapshot,
+                                                                         Milliseconds now)
+{
+    auto goal = SelectPveOpeningPackGoal(snapshot, now);
+    if (goal.Goal != PveUkEntryGuardGoal || goal.State != PveObjectiveState::Pending || snapshot.Combat.size() > 2 ||
+        !snapshot.SampledAt || now < snapshot.SampledAt || now - snapshot.SampledAt > 500)
+        return std::nullopt;
+    PveDamageWorkloadPolicy result;
+    std::set<std::uint64_t> used;
+    for (auto const& anchor : snapshot.Anchors)
+    {
+        if (!anchor.Alive)
+            continue;
+        auto fact = std::find_if(snapshot.Combat.begin(), snapshot.Combat.end(),
+                                 [&](auto const& value) { return value.Guid == anchor.Guid; });
+        if (fact == snapshot.Combat.end() || !used.insert(fact->Guid).second || !fact->SampledAt ||
+            fact->SampledAt != anchor.SampledAt || now < fact->SampledAt || now - fact->SampledAt > 500 ||
+            !fact->Level || fact->Level > 255 || !fact->Health || !fact->MaximumHealth ||
+            fact->Health > fact->MaximumHealth || !fact->SchoolMask || (fact->SchoolMask & ~127u))
+            return std::nullopt;
+        if (!std::all_of(fact->MaximumDamage.begin(), fact->MaximumDamage.end(),
+                         [](float value) { return std::isfinite(value) && value >= 0.0f; }))
+            return std::nullopt;
+        for (std::size_t weapon = 0; weapon < (fact->Offhand ? 2u : 1u); ++weapon)
+        {
+            float damage = fact->MaximumDamage[weapon];
+            if (!std::isfinite(damage) || damage <= 0 ||
+                static_cast<double>(std::ceil(damage)) > std::numeric_limits<std::int32_t>::max())
+                return std::nullopt;
+            auto mitigation = fact->SchoolMask == 1 && fact->ArmorBaseline ? PveDamageMitigation::Armor
+                                                                           : PveDamageMitigation::Unmitigated;
+            result.Hits.push_back({static_cast<std::uint32_t>(std::ceil(damage)), 1, fact->Level, mitigation});
+        }
+    }
+    // Reject duplicate/unbound or corpse facts, rather than borrowing a different guard's data.
+    if (result.Hits.empty() || used.size() != snapshot.Combat.size())
+        return std::nullopt;
+    return result;
+}
+
 }  // namespace PlayerbotPve

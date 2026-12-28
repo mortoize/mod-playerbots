@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T19:01:08.287529+00:00",
+  "at": "2026-12-28T19:31:45.358647+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "explicit_current_stat_damage_workload",
+  "latest_verified_checkpoint": "native_current_map_opening_base_pressure",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -15665,7 +15665,6 @@
   },
   "explicit_current_stat_damage_workload": {
     "status": "verified_optional_current_stat_incoming_damage_workload",
-    "current_exact_source_proofs": 2,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T185645392902/validation/receipt.json",
       "receipt_sha256": "083965e7f6032d5355ada6bdaa98327153324ee129aedd7a7f7abfe904bde88b",
@@ -15678,7 +15677,7 @@
         "time": "27.375s"
       },
       "matched_files": 1834,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "native_reference_combinations": 120,
       "actual_damage_dealt": false,
       "production_capacity_granted": false
@@ -15695,7 +15694,7 @@
         "time": "0.006s"
       },
       "matched_files": 1834,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "native_reference_combinations": 120,
       "actual_damage_dealt": false,
       "production_capacity_granted": false,
@@ -15716,6 +15715,153 @@
     "behavior": "Optional explicit incoming-damage workload now independently checks current health and reserve.\nCaller-supplied hit damage/count and explicit ordinary NPC armor eligibility use the pinned native\nfloat/75percent-cap/per-hit-ceil order. Unmitigated rows receive no armor/resist/absorb/immunity credit.\nUnknown eligibility, missing/malformed armor statistics, invalid bounds or uint64 overflow stay Unknown.\nEven zero requested reserve must leave the actor alive. Existing performance/cooldown/content and\nnative authority/freshness/admission gates remain mandatory; no production workload provider is added.\nTen numeric/readiness contracts and120 supplied armor/level/damage native-reference combinations pass,\nalong with all701foundation and11selectedSAN cases. Three TUs and fixture cleanup are instrumented;\nthe native core armor reference remains uninstrumented. No native attack, boss pressure model,\ncrit/swing prediction, healing/avoidance/cooldown credit, future stat/buff stability, complete tank or\nDPS/HPS capacity, automatic start or clear is proved. Prior original-DBC/World regressions remain on\ntheir own verified source/binary checkpoints; no unrelated World rerun solely for hashes.\n",
     "production_capacity_provider": false,
     "production_workload_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "verified_checkpoint_exact_source_proofs": 2
+  },
+  "native_current_map_opening_base_pressure": {
+    "status": "verified_first_native_current_map_opening_base_pressure_component",
+    "current_exact_source_proofs": 6,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T191152064520/validation/receipt.json",
+      "receipt_sha256": "475d04a3eec318b0b8a21c476f61e71b61f59b696a26272266bdeb08542881bf",
+      "binary_sha256": "e5136298ae1bab78a87310156ad30fef71a9e5616d3661c02f3c5e984cb88c46",
+      "tests": {
+        "tests": 709,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.629s"
+      },
+      "matched_files": 1834,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "synthetic_sanitizer": {
+      "receipt": "source-opening-base-pressure-sanitized-20261228T191620351069/validation/receipt.json",
+      "receipt_sha256": "232a8e1c271368dac086f6b67b398dc085845844f9b1387f8c242cf7e518802b",
+      "binary_sha256": "2fd8b66b8dc3c403845b684b895c05d2c532a838165b00e5a3e2fb095475f7bb",
+      "tests": {
+        "tests": 8,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.003s"
+      },
+      "matched_files": 1834,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp",
+        "tests/PveOpeningPackGoalsTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T191641583395/validation/receipt.json",
+      "receipt_sha256": "2b0ea3f4e94f21f40d1b33a27ac6a393b97253627b4754d9fbc5c929536a45c5",
+      "binary_sha256": "e5136298ae1bab78a87310156ad30fef71a9e5616d3661c02f3c5e984cb88c46",
+      "tests": {
+        "tests": 8,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.643s"
+      },
+      "matched_files": 1834,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_native_guard_sources": 2,
+      "normal_heroic_policy_low_health_boundary_verified": true,
+      "live_sql": false,
+      "socket_only": true,
+      "network": "none",
+      "complete_performance_granted": false
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-opening-base-pressure-sanitized-20261228T191756158927/validation/receipt.json",
+      "receipt_sha256": "493a9111e604e271d746deb7d37c9937c87cd0b619bf0e6a3165680c3b0ceebe",
+      "binary_sha256": "b28591380ab8d949995510bb9de0fa75f41b41ed2def3fff9825c7fe6b01add8",
+      "tests": {
+        "tests": 8,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.777s"
+      },
+      "matched_files": 1834,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_native_guard_sources": 2,
+      "normal_heroic_policy_low_health_boundary_verified": true,
+      "live_sql": false,
+      "socket_only": true,
+      "network": "none",
+      "complete_performance_granted": false,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveOpeningPull.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp",
+        "src/Mgr/Pve/PveOrderedPackGoals.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Pve/PveDamageWorkload.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "normal": {
+      "receipt": "native-full-world-integration-20261228T191739344645/receipt.json",
+      "receipt_sha256": "488fdaf83611cf81ae44e6aef5c72fc0e15fa9c60c14154c9d96309f81fa8af8",
+      "binary_sha256": "e5136298ae1bab78a87310156ad30fef71a9e5616d3661c02f3c5e984cb88c46",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "323.13s"
+      },
+      "matched_files": 1834,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true,
+      "controlled_original_keleseth_ai_clear": true,
+      "controlled_party_resurrection": true,
+      "keleseth_wall_milliseconds": 35467
+    },
+    "route": {
+      "receipt": "native-full-world-integration-20261228T192510700519/receipt.json",
+      "receipt_sha256": "b371822e618fdca30d9b68951e866ff11b4d43e14c55ebef9312e2e30dba64dd",
+      "binary_sha256": "e5136298ae1bab78a87310156ad30fef71a9e5616d3661c02f3c5e984cb88c46",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "277.973s"
+      },
+      "matched_files": 1834,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true,
+      "native_moved_spline_actors": 5,
+      "original_guard_goal": 7,
+      "original_guards": 2,
+      "opening_actions_rejected": 5,
+      "new_pulls": 0,
+      "pull_ready": false
+    },
+    "codestyle": {
+      "exit_code": 0,
+      "log": "opening-base-pressure-codestyle-20261228.log",
+      "log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "whole_module_src": true
+    },
+    "behavior": "The owned UKv1 map-side tank policy now receives a first real content-derived base-pressure\ncomponent from the two original entry guards23961/spawns126047,126048. The existing native exact\nspawn/home/map/phase/living observation copies level/health/maxhealth/school/main-offhand maximum\nbase damage and native offhand presence. GUID/sample-time binding,500ms age, bounded rows and finite\nvalues prevent borrowing missing/old/corpse/foreign facts. Missing/unsupported input becomes an explicit\nUnknown workload. One noncritical base swing per living guard/active weapon is counted; this excludes\ntarget-dependent damage modifiers, crits, extra swings and abilities and is not full incoming pressure.\nPhysical armor baseline requires no current attacker target-resistance/ability-ignore aura; otherwise\nno mitigation is credited. No native object pointer survives observation, RNG/attacks/resource use occur.\nEight new source-model contracts pass. Original normal/heroic native guards match copied native fields;\ntwo map-policy probes supply neutral native login cast-speed1, lower tankHP to1 then restore it, and\nobserve DamageWorkload NotReady while independent full PerformanceBudget remains Unknown. Four native\nforge controls remain. All709foundation/8modelSAN/8native/8nativeSAN and both World regressions pass.\nThe first native current-map base-pressure provider exists; complete encounter/rotation/damage/heal/\nsustain capacity, pre-group formation providers, all content profiles and automatic start/clear remain\nunfinished. All25profiles stay Declared. This component grants no full performance or pull readiness.\n",
+    "native_current_map_opening_base_pressure_provider": true,
+    "production_capacity_provider": false,
+    "pre_group_capacity_provider": false,
     "full_feature_complete": false,
     "native_automatic_start_acceptance": false
   }

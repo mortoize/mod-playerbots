@@ -14,6 +14,7 @@
 #include "PveDungeonGoals.h"
 #include "PveOpeningPackGoals.h"
 #include "PveOrderedPackGoals.h"
+#include "SpellAuraEffects.h"
 
 namespace PlayerbotPve
 {
@@ -166,6 +167,22 @@ std::optional<PveOpeningPackSnapshot> ObservePveOpeningPackGoals(Map& map, std::
                            home.GetPositionZ() - member.Home[2]) > 0.1f)
                 return std::nullopt;
             result.Anchors.push_back(observed->front());
+            if (actor->IsAlive())
+            {
+                PveOpeningNpcCombatFact fact;
+                fact.Guid = observed->front().Guid;
+                fact.SampledAt = observed->front().SampledAt;
+                fact.Level = actor->GetLevel();
+                fact.Health = actor->GetHealth();
+                fact.MaximumHealth = actor->GetMaxHealth();
+                fact.SchoolMask = actor->GetMeleeDamageSchoolMask();
+                fact.MaximumDamage = {actor->GetFloatValue(UNIT_FIELD_MAXDAMAGE),
+                                      actor->GetFloatValue(UNIT_FIELD_MAXOFFHANDDAMAGE)};
+                fact.Offhand = actor->haveOffhandWeapon();
+                fact.ArmorBaseline = actor->GetAuraEffectsByType(SPELL_AURA_MOD_TARGET_RESISTANCE).empty() &&
+                                     actor->GetAuraEffectsByType(SPELL_AURA_MOD_ABILITY_IGNORE_TARGET_RESIST).empty();
+                result.Combat.push_back(fact);
+            }
             if (actor->IsInCombat())
                 result.Engaged.push_back(observed->front().Guid);
             continue;

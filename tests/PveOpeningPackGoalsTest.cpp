@@ -137,3 +137,148 @@ TEST(PveOpeningPackGoalsTest, MalformedPositionsLifeFactsAndContentShapeStayUnkn
     source.Content.Values.clear();
     EXPECT_EQ(SelectPveOpeningPackGoal(source, 1000).State, PveObjectiveState::Unknown);
 }
+
+namespace
+{
+PveOpeningPackSnapshot OpeningCombat()
+{
+    auto result = Opening();
+    for (auto const& anchor : result.Anchors)
+        result.Combat.push_back({anchor.Guid, anchor.SampledAt, 70, 4000, 5000, 1, {120.25f, 0.0f}, false, true});
+    return result;
+}
+}  // namespace
+
+TEST(PveOpeningPackGoalsTest, BaselineOpeningDamageUsesOnlyTheTwoCurrentOriginalLivingSources)
+{
+    auto source = OpeningCombat();
+    auto work = BuildPveOpeningPackBaselineDamage(source, 1000);
+    ASSERT_TRUE(work);
+    ASSERT_EQ(work->Hits.size(), 2u);
+    for (auto const& hit : work->Hits)
+    {
+        EXPECT_EQ(hit.DamagePerHit, 121u);
+        EXPECT_EQ(hit.Hits, 1u);
+        EXPECT_EQ(hit.AttackerLevel, 70u);
+        EXPECT_EQ(hit.Mitigation, PveDamageMitigation::Armor);
+    }
+    EXPECT_EQ(work->RemainingHealthPercent, 0u);
+    EXPECT_EQ(source.Combat[0].Health, 4000u);
+}
+
+TEST(PveOpeningPackGoalsTest, BaselineOpeningDamageCountsActiveOffhandAndDoesNotCreditUnprovenArmor)
+{
+    auto source = OpeningCombat();
+    source.Combat[0].Offhand = true;
+    source.Combat[0].MaximumDamage[1] = 49.5f;
+    source.Combat[0].SchoolMask = 4;
+    source.Combat[1].ArmorBaseline = false;
+    auto work = BuildPveOpeningPackBaselineDamage(source, 1000);
+    ASSERT_TRUE(work);
+    ASSERT_EQ(work->Hits.size(), 3u);
+    EXPECT_EQ(work->Hits[1].DamagePerHit, 50u);
+    for (auto const& hit : work->Hits)
+        EXPECT_EQ(hit.Mitigation, PveDamageMitigation::Unmitigated);
+}
+
+TEST(PveOpeningPackGoalsTest, BaselineOpeningDamageDoesNotReuseCorpseStatisticsOrInventMoreCombat)
+{
+    auto source = OpeningCombat();
+    source.Anchors[0].Alive = source.Anchors[0].Targetable = false;
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000));
+    source.Combat.erase(source.Combat.begin());
+    auto work = BuildPveOpeningPackBaselineDamage(source, 1000);
+    ASSERT_TRUE(work);
+    EXPECT_EQ(work->Hits.size(), 1u);
+    source.Anchors[1].Alive = source.Anchors[1].Targetable = false;
+    source.Combat.clear();
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000));
+}
+
+TEST(PveOpeningPackGoalsTest, BaselineOpeningDamageRejectsDuplicateUnboundAndForeignNativeFacts)
+{
+    auto source = OpeningCombat();
+    source.Combat[1] = source.Combat[0];
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000));
+    source = OpeningCombat();
+    source.Combat[0].Guid += 1000;
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000));
+    source = OpeningCombat();
+    source.Anchors[0].Source.Spawn += 1;
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000));
+    source = OpeningCombat();
+    source.Content.ProfileVersion = 2;
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000));
+}
+
+TEST(PveOpeningPackGoalsTest, BaselineOpeningDamageDoesNotRefreshOldFactsByRepublishingTheContainer)
+{
+    auto source = OpeningCombat();
+    EXPECT_TRUE(BuildPveOpeningPackBaselineDamage(source, 1500));
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1501));
+    source.SampledAt = 1400;
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1501));
+    source = OpeningCombat();
+    source.Combat[0].SampledAt = 1001;
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1001));
+    source = OpeningCombat();
+    source.Combat[0].SampledAt = source.Anchors[0].SampledAt = 400;
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000));
+}
+
+TEST(PveOpeningPackGoalsTest, BaselineOpeningDamageLeavesMissingExcessiveOrMalformedStatsUnknown)
+{
+    auto source = OpeningCombat();
+    source.Combat.clear();
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000));
+    source = OpeningCombat();
+    source.Combat.push_back(source.Combat.front());
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000));
+    source = OpeningCombat();
+    for (auto invalid :
+         {0.0f, std::numeric_limits<float>::quiet_NaN(), static_cast<float>(std::numeric_limits<std::int32_t>::max())})
+    {
+        source.Combat[0].MaximumDamage[0] = invalid;
+        EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000));
+    }
+    source = OpeningCombat();
+    source.Combat[0].Offhand = true;
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000));
+    source = OpeningCombat();
+    source.Combat[0].MaximumDamage[1] = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000));
+}
+
+TEST(PveOpeningPackGoalsTest, BaselineOpeningDamageValidatesHealthLevelAndSchoolWithoutClaimingFinalOutput)
+{
+    auto source = OpeningCombat();
+    source.Combat[0].Health = 0;
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000));
+    source.Combat[0].Health = 5001;
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000));
+    source = OpeningCombat();
+    for (auto level : {0u, 256u})
+    {
+        source.Combat[0].Level = level;
+        EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000));
+    }
+    source = OpeningCombat();
+    for (auto school : {0u, 128u})
+    {
+        source.Combat[0].SchoolMask = school;
+        EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000));
+    }
+}
+
+TEST(PveOpeningPackGoalsTest, BaselineOpeningDamageAcceptsOnlyTheLivingGuardWhenTheOtherHasNativeRespawnProof)
+{
+    auto source = OpeningCombat();
+    auto missing = source.Anchors.back();
+    source.Anchors.pop_back();
+    source.Combat.pop_back();
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000));
+    source.Respawns.push_back({missing.Source, 1, 1000, 100, 110});
+    auto work = BuildPveOpeningPackBaselineDamage(source, 1000);
+    ASSERT_TRUE(work);
+    EXPECT_EQ(work->Hits.size(), 1u);
+}
