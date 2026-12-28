@@ -11,6 +11,8 @@
 namespace PlayerbotPve
 {
 // Existing dungeon preparation floors; neither resource level establishes pull readiness.
+inline constexpr std::uint8_t DefaultTankHealerHealthPercent = 90;
+inline constexpr std::uint8_t DefaultDamageHealthPercent = 80;
 inline constexpr std::uint8_t DefaultHealerManaPercent = 70;
 inline constexpr std::uint8_t DefaultManaDamagePercent = 40;
 }  // namespace PlayerbotPve

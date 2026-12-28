@@ -21,16 +21,13 @@ namespace
 {
 // Extra ordinary self-rest demand for a quiet local headless team. This is not group
 // ownership, a movement/pull grant, or a fallback for an owned run with missing readiness.
-bool QuietInstanceHealerNeedsWater(PlayerbotAI& ai)
+bool QuietInstancePartyCanRest(PlayerbotAI& ai)
 {
     auto* player = ai.GetBot();
     auto* map = player ? player->FindMap() : nullptr;
     if (!player || !map || !map->IsDungeon() || !player->GetGroup() || !player->GetSession() ||
         player->GetSession()->GetSessionOrigin() != SessionOrigin::Headless || ai.GetMaster() ||
-        ai.GetSupportState().IsPaused() || PlayerbotPve::HasPveAutomaticRunHold(ai) || !PlayerbotAI::IsHeal(player) ||
-        player->getPowerType() != POWER_MANA || !player->GetMaxPower(POWER_MANA) ||
-        std::uint64_t(player->GetPower(POWER_MANA)) * 100 >=
-            std::uint64_t(player->GetMaxPower(POWER_MANA)) * PlayerbotPve::DefaultHealerManaPercent)
+        ai.GetSupportState().IsPaused() || PlayerbotPve::HasPveAutomaticRunHold(ai))
         return false;
     auto party = EncounterHelpers::ObserveCurrentMapParty(player, 40);
     if (!party || party->size() < 2)
@@ -45,8 +42,41 @@ bool QuietInstanceHealerNeedsWater(PlayerbotAI& ai)
             member->GetVehicle() || member->GetTransport() || member->GetCharmerGUID() || member->GetTradeData())
             return false;
     }
-    return PlayerbotPve::ObservePveRecoveryItem(*player, PlayerbotPve::PveRecoverySupplyKind::Water).has_value();
+    return true;
 }
+
+bool QuietInstanceHealerNeedsWater(PlayerbotAI& ai)
+{
+    auto* player = ai.GetBot();
+    if (!player || !PlayerbotAI::IsHeal(player) || player->getPowerType() != POWER_MANA ||
+        !player->GetMaxPower(POWER_MANA) ||
+        std::uint64_t(player->GetPower(POWER_MANA)) * 100 >=
+            std::uint64_t(player->GetMaxPower(POWER_MANA)) * PlayerbotPve::DefaultHealerManaPercent)
+        return false;
+    return QuietInstancePartyCanRest(ai) &&
+           PlayerbotPve::ObservePveRecoveryItem(*player, PlayerbotPve::PveRecoverySupplyKind::Water).has_value();
+}
+
+bool QuietInstanceNeedsFood(PlayerbotAI& ai)
+{
+    auto* player = ai.GetBot();
+    if (!player || !player->GetMaxHealth())
+        return false;
+    auto target = PlayerbotAI::IsTank(player) || PlayerbotAI::IsHeal(player)
+                      ? PlayerbotPve::DefaultTankHealerHealthPercent
+                      : PlayerbotPve::DefaultDamageHealthPercent;
+    if (std::uint64_t(player->GetHealth()) * 100 >= std::uint64_t(player->GetMaxHealth()) * target)
+        return false;
+    return QuietInstancePartyCanRest(ai) &&
+           PlayerbotPve::ObservePveRecoveryItem(*player, PlayerbotPve::PveRecoverySupplyKind::Food).has_value();
+}
+
+class QuietInstanceFoodRestTrigger final : public Trigger
+{
+public:
+    explicit QuietInstanceFoodRestTrigger(PlayerbotAI* ai) : Trigger(ai, "instance party health") {}
+    bool IsActive() override { return QuietInstanceNeedsFood(*botAI); }
+};
 
 class QuietInstanceHealerRestTrigger final : public Trigger
 {
@@ -79,6 +109,8 @@ void UseFoodStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         _pveDrink = std::make_unique<PveRunRestTrigger>(botAI, PlayerbotPve::PveRestResource::Mana);
     if (!_instanceDrink)
         _instanceDrink = std::make_unique<QuietInstanceHealerRestTrigger>(botAI);
+    if (!_instanceFood)
+        _instanceFood = std::make_unique<QuietInstanceFoodRestTrigger>(botAI);
     // Fresh owned-run recovery precedes provisioning, quiet movement and optional buffs.
     auto* food = new TriggerNode("pve run food", {NextAction("eat", 26.1f)});
     food->setTrigger(_pveFood.get());
@@ -90,6 +122,9 @@ void UseFoodStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     auto* instanceDrink = new TriggerNode("instance healer mana", {NextAction("drink", 4.3f)});
     instanceDrink->setTrigger(_instanceDrink.get());
     triggers.push_back(instanceDrink);
+    auto* instanceFood = new TriggerNode("instance party health", {NextAction("eat", 4.4f)});
+    instanceFood->setTrigger(_instanceFood.get());
+    triggers.push_back(instanceFood);
     if (botAI->HasCheat(BotCheatMask::food))
     {
         triggers.push_back(new TriggerNode("medium health", { NextAction("eat", 4.1f) }));

@@ -3,6 +3,18 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native quiet instance health recovery
+
+Quiet local uncontrolled headless instance teams can request ordinary native food below the existing preparation health floors:
+90percent for current tanks/healers,80percent for others. These constants are shared unchanged with pull-readiness.
+The current party/map/phase/lifecycle observation and no-master/pause/held-run/combat/movement/vehicle/transport/trade exclusions
+are shared with the existing healer-water demand. Actual carried usable food is required; original eat checks/cost/aura remain native.
+Stable strategy-owned food trigger priority4.4 does not override existing owned-run26.1/26.2 recovery or grant movement/pull/readiness.
+Native17 cases include three automatic-food positives, seven health boundaries/scope negatives and the original seven healer-water regressions.
+Preceding-product RED and native direct-item positive controls independently demonstrate the missing decision.
+The original failed pre-Skarvald World and fixture/compiler failures remain preserved; no timeout, resource threshold or expected result was relaxed.
+Current controlled heroic UK and owned RDF regressions are supplied-input scenes, not autonomous clears or full capacity acceptance.
+
 ## Native passive combat constraints
 
 Combat passive-mode changes invalidate the old context/control authority and readiness request immediately,

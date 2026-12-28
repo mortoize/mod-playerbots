@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-28 09:01 UTC
+# Playerbots fejlesztési állapot — 2026-12-28 09:32 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -18,6 +18,7 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 | Szervezés és RDF | Aszinkron tartós futás/foglalás, natív group/LFG, proposal, érkezés, instance-tulajdon és visszavonható vezérlés | Natív tesztekben működő részfolyamatok. Még nincs teljes automatikus termékkódos futásindítás. |
 | Evés, ivás, ellátás | Eredeti conjure, étel/víz/refreshment, készletmegőrzés, item-split, trade és natív használat/pihenés | Kontrollált ötfős világpróbában tényleges ellátás, heal és erőforrás-helyreállítás; a sérülési tesztbemenet külön megadott. |
 | Healer pihenése saját futáson kívül | Nyugodt helyi, irányító nélküli headless dungeon-/raidcsapatban a healer a meglévő 70%-os mana-felkészülési küszöb alatt ivást kérhet | 7 natív és 7 célzott sanitizeres eset; teljes heroic UK-bosssorozat és saját RDF-regresszió. Emberi tag/irányító, harc, saját futásfoglalás, hiányzó víz és DPS/kültéri esetek védettek. |
+| Egészség felkészülése saját futáson kívül | Nyugodt helyi, irányító nélküli headless instance-csapatban rendes evési igény a változatlan 90/80%-os küszöb alatt | 17 natív/17 célzott sanitizer és kontrollált heroic/RDF-regresszió igazolt. Nem teljes emberes csapat-/gear-/kapacitáskezelés vagy autonóm clear. |
 | Közös gyógyítás/manasegítség | Heal, shield, healer-mana és védelem helyi map/fázis/jelenlét alapján; focus-heal és párhuzamos heal-cast felismerése | 5/10/25 fős vegyes natív kiválasztás, célzott sanitizer és ötfős világpróbák igazoltak. Nem teljes raid-HPS/taktika/admission vagy az összes régi célpontválasztó átírása. |
 | Halál és visszatérés | Natív halál/release, UK temetőtől gyalogos visszatérés, eredeti instance-belépés/ACK és saját futáshoz kötött jogosultság | Több kontrollált wipe-/visszatérési eset működik. Minden instance, restart, AI-csere és vegyes csapat még nincs lefedve. |
 | Feltámasztás | Aktuális csapat-/fázisellenőrzés és a natív elfogadás előtti újraellenőrzés | Natív human/headless esetek igazoltak. Régi és másik mapről származó ajánlatok teljes rendezése hátravan. |
@@ -28,17 +29,19 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 
 ## Legutóbbi elkészült és ellenőrzött lépés
 
-**A passzív harci motor kezelése javult.** Három célzott hibareprodukció igazolta: a korábbi kód passzív/üres/hiányosan megfigyelt motorral is felkínálhatott jelöltet, és változatlan healer-szerepcímke mellett érvényben hagyta a régi jogosultságot. A többi 608 eset átment. A javítás után mind a 611 eset sikeres.
+**Az önálló egészség-helyreállítás döntése javult a nyugodt, helyi, irányító nélküli headless instance-csapatokban.** A bot a meglévő 90%-os tank/healer- vagy 80%-os DPS-küszöb alatt rendes evést kérhet. A pull-readiness és az evési igény ugyanazokat a változatlan konstansokat használja; a profil szigoríthatja a pull-feltételt. Használható saját étel kell hozzá. Az emberi helyi tag/irányító, a harc, mozgás, pause, jármű/transport/trade és saját futásfoglalás meglévő kizárásai megmaradtak. A saját futás 100%-os pihenési célját és jogosultságát ez nem helyettesíti.
 
-A harci passzív mód megváltozása most azonnal visszavonja a korábbi context/control jogosultságot és readiness-lekérést. A jelöltfelmérés, csapattervezés és helyi szerep-readiness közös, korlátos stratégiaellenőrzést használ. A passzív/üres motor nem alkalmas, a hiányzó/hibás adat Unknown. A méret- és névhosszkorlát a rendezés előtt érvényesül. A nem harci passzív mód és a kiegészítő DPS-segítség korábbi viselkedése külön védett; a csapatba rendezés előtti buildalapú szerepbesorolás megmarad. Ez nem teljes gear-/DPS-/HPS-értékelő és nem új futásindítás.
+A célzott hibareprodukcióban DPS 79%, tank 89% és healer 89% állapotban a régi Engine nem indított evést, miközben ugyanazzal az eredeti étellel a natív közvetlen használat sikerült. A másik 14 eset átment. A javítás után **mind a 17 natív és 17 célzott sanitizeres eset sikeres**, beleértve a pontos 80/90%-os határokat, a védelmi eseteket és a korábbi hét ivási regressziót.
 
-A saját RDF-regresszió **131,412 s** alatt sikerült: öt bot mozgott, nem indult új pull, a pull-readiness hamis maradt. A healer megfigyelt manája **61%**-ig csökkent, a natív pihenés **14,908 s** volt. A privát szolgáltatások leálltak.
+Az aktuális kontrollált heroic UK-próba **468,42s** alatt sikerült: Keleseth **129,453 s**, Skarvald/Dalronn **62,463 s**, Ingvar **116,190 s**. Mindhárom eredeti encounter és natív aftermath rendeződött. A két következő harc előtti felkészülés **35,654 / 34,734 s**, az eredeti 120 s-os ablakban. A World-naplóban **16 új egészségtrigger és 3 sikeres natív evési akció** látszik; a frost mage és a healer készletfogyása is megfigyelhető.
 
-**A mostani heroic UK-próba sikertelen, és feltárt egy további felkészülési hiányt.** Keleseth eredeti harca **127,804 s** alatt sikerült. Skarvald/Dalronn előtt viszont az eredeti 120 s alatt a frost mage HP-ja 80% alatt maradt, miközben a healer manája teljesen helyreállt. Skarvald/Dalronn- és Ingvar-harc ebben a futásban nem történt. A teljes sikertelen próba **430,037 s**; szolgáltatásai leálltak, az eredmény megmaradt. **A saját futáson kívüli egészség-helyreállítás a következő aktív javítás.** Nem növeltük az időablakot és nem lazítottuk a 80%-os feltételt.
+A saját RDF-regresszió **146,226s** alatt sikerült: öt bot mozgott, nem indult új pull, a pull-readiness hamis maradt. A healer megfigyelt manája **60%**-ig csökkent, a natív pihenés **12,358 s** volt. A privát szolgáltatások mindkét World-futás után leálltak.
 
-A kapacitásbecslés bemeneteihez az aktuális natív alapértékek, a teljes és az öt másodperces manahasználati szabály szerinti mana/másodperc, a szerver regenerációs szorzója és a tényleges stratégiák megfigyelése is elkészült. A World-export **configured_solo**, csapatba rendezés előtti adat, nem élő csoportharci policy. **Production kapacitásértékelő vagy CapacityReady továbbra sincs.**
+Az előző heroic futás **430,037 s alatt sikertelenül zárult**: Keleseth sikerült, a következő harc előtti 120 s alatt a frost mage HP-ja 80% alatt maradt, miközben a healer manája helyreállt. Skarvald/Dalronn és Ingvar ott nem indult el. A kudarc és a külön natív hibareprodukció megmaradt; az időablakot, küszöböket és elvárt eredményeket nem lazítottuk. A hibás kezdeti fixture-étel és a konstanskiemelés típusegyezési hibája is külön szerepel; ezek nem termékkódos hibareprodukciók.
 
-A korábbi ellenőrzött heroic UK-bosssorozatban mindhárom encounter sikerült 426,886 s alatt; ez az előző, dokumentált forrásállapot bizonyítéka. A felszerelés/talent/training és a harcok kezdőpozíciója/pullja tesztbemenet. A harc, a regenerálás és az ellenőrzött itemhasználat a rendes szervermotoron és AI-n fut. Ezek **nem önálló dungeon/raid-clearek**.
+A kapacitásbecsléshez az új regenerációs/alapérték-/stratégiaadatokat tartalmazó **öt szereplő/három encounter** elemzése elkészült. A stat-/felszerelési export configured_solo, csapatba rendezés előtti adat, nem élő csoportharci policy. A harci napló egy címzett látókörének megfigyelése. **Termékkódos kapacitásértékelő vagy CapacityReady továbbra sincs.**
+
+A felszerelés/talent/training és a harcok kezdőpozíciója/pullja tesztbemenet. A harc, regenerálás és ellenőrzött itemhasználat a rendes szervermotoron és AI-n fut. Ezek **nem önálló dungeon/raid-clearek**.
 
 ## Mi van hátra a teljes vállalásból?
 
@@ -60,16 +63,17 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 ## Ellenőrzött állapot és Git
 
-Azonos **1819 C++/header/SQL-fájlon három sikeres ellenőrzés és egy megőrzött World-kudarc** áll rendelkezésre:
+Azonos **1819 C++/header/SQL-fájlon öt sikeres ellenőrzés** áll rendelkezésre:
 
-- **611/611 alapteszt**, 0 hiba, 27,13 s (source-engine-foundation-20261228T084641535868).
-- **27/27 célzott ASan/UBSan/LSan**, 0 hiba és 0 kihagyott eset, 0,164 s (source-native-passive-combat-constraints-sanitized-20261228T084843581370); hét fordítási egység és takarítás instrumentált, a core archívumai nem.
-- **1/1 saját RDF útvonal/ellátás/regenerálás**, 131,412 s (native-full-world-integration-20261228T085751165933).
-- **Heroic UK: 1 sikertelen próba**, 430,037 s (native-full-world-integration-20261228T084841048543); Keleseth sikerült, a következő harc előtti HP-helyreállítás hiányzott. Ez nem sikeres bosssorozat.
+- **611/611 alapteszt**, 0 hiba, 26,732s (source-engine-foundation-20261228T091309025462).
+- **17/17 natív evési/ivási eset**, 0,652s (source-native-encounter-debug-20261228T091552870459).
+- **17/17 célzott ASan/UBSan/LSan**, 0 hiba és 0 kihagyott eset, 1,286s (source-native-quiet-health-rest-sanitized-20261228T091553327204); hét fordítási egység és takarítás instrumentált, a core archívumai nem.
+- **1/1 kontrollált heroic UK-bosssorozat**, 468,42s (native-full-world-integration-20261228T091539191029), három eredeti encounter.
+- **1/1 saját RDF útvonal/ellátás/regenerálás**, 146,226s (native-full-world-integration-20261228T092624512929).
 
-Korábbi külön ellenőrzési pontok: mana-/stratégiaadatok 608 alapteszt, 1 natív próba az eredeti tíz kaszttal, 1+2 célzott sanitizer; automatikus healer-pihenés 7 natív/7 sanitizer; vegyes 5/10/25 fős célpontválasztás 3 natív/3 sanitizer; szerepkörös felszerelés 1 natív/22 sanitizer; jelöltgyűjtés 85 célzott sanitizer. Mindegyik a saját dokumentált forrásállapotára vonatkozik. Teljes core-/világ-sanitizert nem állítunk.
+Korábbi külön ellenőrzési pontok: passzív harci működés 3 előzetes hibareprodukció/27 célzott sanitizer; mana-/stratégiaadatok 608 alapteszt, 1 natív próba az eredeti tíz kaszttal, 1+2 célzott sanitizer; vegyes 5/10/25 fős célpontválasztás 3 natív/3 sanitizer; szerepkörös felszerelés 1 natív/22 sanitizer; jelöltgyűjtés 85 célzott sanitizer. Mindegyik a saját dokumentált forrásállapotára vonatkozik. Teljes core-/világ-sanitizert nem állítunk.
 
-A korábbi normal UK-bosssorozat 208,011 s, a healer-pihenési javítás utáni heroic 426,886 s alatt sikerült. Ezekben is megadott kezdőpozíciók/pullok voltak. A korábbi 120 s-os erőforrás-felkészülési kudarc és a későbbi javítás nélküli sikeres diagnosztikai ismétlés is megmaradt; az egyedi automatikus ivási hiányt külön natív hibareprodukció igazolta. A mostani HP-hiány ettől külön vizsgált feladat.
+A korábbi normal UK-bosssorozat 208,011 s, a healer-pihenési javítás utáni heroic 426,886 s alatt sikerült. Ezekben is megadott kezdőpozíciók/pullok voltak. Az erőforrás-felkészülés korábbi kudarcai és a javítás nélküli diagnosztikai ismétlés is megmaradtak; a konkrét ivási és evési döntési hiányt külön natív hibareprodukciók igazolták.
 
 Saját GitHub-ág: [feature/playerbots-cooperative-pve](https://github.com/mortoize/mod-playerbots/tree/feature/playerbots-cooperative-pve). **Nincs PR, alapági merge, Release vagy éles telepítés.** A kiadás továbbra is az egész elfogadott fejlesztéshez tartozik.
 

@@ -814,7 +814,7 @@ protected:
         PlayerbotOwnedFixture::TearDown();
     }
 
-    void CheckNativeAutomaticHealerRest(unsigned probe)
+    void CheckNativeAutomaticQuietRest(unsigned probe, bool health = false)
     {
         EnableSupport();
         struct RestoreRanges
@@ -834,7 +834,9 @@ protected:
         sPlayerbotAIConfig.SpellDistance = 28.5f;
         sPlayerbotAIConfig.HealDistance = 38.5f;
         sObjectMgr->LoadItemTemplates();
-        ASSERT_TRUE(sObjectMgr->GetItemTemplate(5350));
+        auto const itemEntry = health ? 1113u : 5350u;
+        auto const supply = health ? PveRecoverySupplyKind::Food : PveRecoverySupplyKind::Water;
+        ASSERT_TRUE(sObjectMgr->GetItemTemplate(itemEntry));
         _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
         _map = std::make_unique<NativeSupportInstanceMap>(574, 964000 + probe, REGULAR_DIFFICULTY, _base.get());
         Map* location = probe == 4 ? static_cast<Map*>(GetTestMap()) : _map.get();
@@ -876,22 +878,30 @@ protected:
             _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(player));
             ASSERT_TRUE(_supportAis.back());
         }
-        auto index = probe == 5 ? 2u : 1u;
+        auto index = health ? (probe == 6 || probe == 7 ? 0u : probe >= 8 ? 1u : 2u) : probe == 5 ? 2u : 1u;
         _player = static_cast<TestPlayer*>(_supportPlayers[index]);
         auto* ai = _supportAis[index].get();
         ai->ClearStrategies(BOT_STATE_COMBAT);
-        ai->ChangeStrategy(probe == 5 ? "+arcane" : "+disc", BOT_STATE_COMBAT);
+        ai->ChangeStrategy(health ? (index == 0   ? "+tank assist"
+                                     : index == 1 ? "+disc"
+                                                  : "+arcane")
+                                  : (probe == 5 ? "+arcane" : "+disc"),
+                           BOT_STATE_COMBAT);
         ai->ClearStrategies(BOT_STATE_NON_COMBAT);
         ai->ChangeStrategy("+food", BOT_STATE_NON_COMBAT);
         ai->ChangeEngine(BOT_STATE_NON_COMBAT);
-        ASSERT_EQ(PlayerbotAI::IsHeal(_player), probe != 5);
+        ASSERT_EQ(PlayerbotAI::IsHeal(_player), health ? index == 1 : probe != 5);
         ASSERT_FALSE(ai->HasCheat(BotCheatMask::food));
         ASSERT_FALSE(HasPveAutomaticRunHold(*ai));
-        _player->SetPower(POWER_MANA, probe == 6 ? 7000 : 6000);  // Supplied resource-floor inputs.
+        auto const healthPercent = probe == 5 ? 80u : probe == 6 || probe == 8 ? 89u : probe >= 7 ? 90u : 79u;
+        if (health)
+            _player->SetHealth(_player->GetMaxHealth() * healthPercent / 100);  // Supplied resource input.
+        else
+            _player->SetPower(POWER_MANA, probe == 6 ? 7000 : 6000);  // Supplied resource-floor inputs.
         if (probe != 3)
         {
-            ASSERT_TRUE(_player->AddItem(5350, 20));  // Original native usable water, not an item-use bypass.
-            ASSERT_TRUE(ObservePveRecoveryItem(*_player, PveRecoverySupplyKind::Water));
+            ASSERT_TRUE(_player->AddItem(itemEntry, 20));  // Original native food/water, not an item-use bypass.
+            ASSERT_TRUE(ObservePveRecoveryItem(*_player, supply));
         }
         if (probe == 1)
             _supportPlayers.back()->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
@@ -906,25 +916,35 @@ protected:
             ASSERT_TRUE(_source->GetCombatManager().SetInCombatWith(_supportPlayers.back()));
             ASSERT_TRUE(_supportPlayers.back()->IsInCombat());
         }
-        auto const before = _player->GetItemCount(5350, false);
+        bool const expected = health ? probe == 0 || probe == 6 || probe == 8 : probe == 0;
+        auto const before = _player->GetItemCount(itemEntry, false);
         bool const acted = ai->GetCurrentEngine()->DoNextAction(nullptr);
         _player->Unit::Update(100);
-        auto const consumed = before - _player->GetItemCount(5350, false);
-        EXPECT_EQ(acted, probe == 0);
-        EXPECT_EQ(consumed, probe == 0 ? 1u : 0u);
+        auto const consumed = before - _player->GetItemCount(itemEntry, false);
+        EXPECT_EQ(acted, expected);
+        EXPECT_EQ(consumed, expected ? 1u : 0u);
         bool manualPositiveControl = false;
-        if (probe == 0 && !consumed)
+        if (expected && !consumed)
         {
-            // Retained RED diagnosis: the original native action can consume the water even
-            // when automatic selection did not request it. This cannot make the failed EXPECT pass.
+            // Original native item action remains a positive control when automatic selection
+            // does not request it. This cannot make the failed automatic EXPECT pass.
             manualPositiveControl = true;
-            EXPECT_EQ(ai->GetCurrentEngine()->ExecuteAction("drink"), ACTION_RESULT_OK);
+            EXPECT_EQ(ai->GetCurrentEngine()->ExecuteAction(health ? "eat" : "drink"), ACTION_RESULT_OK);
             _player->Unit::Update(100);
-            EXPECT_LT(_player->GetItemCount(5350, false), before);
+            EXPECT_LT(_player->GetItemCount(itemEntry, false), before);
         }
-        RecordProperty("native_quiet_healer_rest_supplied_mana_percent", probe == 6 ? 70 : 60);
-        RecordProperty("native_quiet_healer_rest_automatic_consumed", consumed);
-        RecordProperty("native_quiet_healer_rest_manual_positive_control", manualPositiveControl ? 1 : 0);
+        if (health)
+        {
+            RecordProperty("native_quiet_health_rest_supplied_health_percent", healthPercent);
+            RecordProperty("native_quiet_health_rest_automatic_consumed", consumed);
+            RecordProperty("native_quiet_health_rest_manual_positive_control", manualPositiveControl ? 1 : 0);
+        }
+        else
+        {
+            RecordProperty("native_quiet_healer_rest_supplied_mana_percent", probe == 6 ? 70 : 60);
+            RecordProperty("native_quiet_healer_rest_automatic_consumed", consumed);
+            RecordProperty("native_quiet_healer_rest_manual_positive_control", manualPositiveControl ? 1 : 0);
+        }
     }
 
     void CheckNativeHealingPartySelection(std::uint8_t size)
@@ -5968,37 +5988,37 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkEntranceObservesOriginalPop
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUnclaimedDungeonHealerRestStartsAboveGenericMediumMana)
 {
-    ASSERT_NO_FATAL_FAILURE(CheckNativeAutomaticHealerRest(0));
+    ASSERT_NO_FATAL_FAILURE(CheckNativeAutomaticQuietRest(0));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUnclaimedDungeonHealerRestPreservesHumanPeerControl)
 {
-    ASSERT_NO_FATAL_FAILURE(CheckNativeAutomaticHealerRest(1));
+    ASSERT_NO_FATAL_FAILURE(CheckNativeAutomaticQuietRest(1));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUnclaimedDungeonHealerRestWaitsForEngagedPeers)
 {
-    ASSERT_NO_FATAL_FAILURE(CheckNativeAutomaticHealerRest(2));
+    ASSERT_NO_FATAL_FAILURE(CheckNativeAutomaticQuietRest(2));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUnclaimedDungeonHealerRestNeedsActualUsableWater)
 {
-    ASSERT_NO_FATAL_FAILURE(CheckNativeAutomaticHealerRest(3));
+    ASSERT_NO_FATAL_FAILURE(CheckNativeAutomaticQuietRest(3));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUnclaimedDungeonHealerRestDoesNotChangeOutdoorPolicy)
 {
-    ASSERT_NO_FATAL_FAILURE(CheckNativeAutomaticHealerRest(4));
+    ASSERT_NO_FATAL_FAILURE(CheckNativeAutomaticQuietRest(4));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUnclaimedDungeonHealerRestDoesNotRaiseDpsDrinkThreshold)
 {
-    ASSERT_NO_FATAL_FAILURE(CheckNativeAutomaticHealerRest(5));
+    ASSERT_NO_FATAL_FAILURE(CheckNativeAutomaticQuietRest(5));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUnclaimedDungeonHealerRestDoesNotConsumeAtExistingHealerFloor)
 {
-    ASSERT_NO_FATAL_FAILURE(CheckNativeAutomaticHealerRest(6));
+    ASSERT_NO_FATAL_FAILURE(CheckNativeAutomaticQuietRest(6));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeMixed5HealingManaAndProtectionSelectionRequireCurrentMapPhaseMembership)
@@ -6383,4 +6403,51 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeNormalOwnedBotDefendsItsActuallyEng
 TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicOwnedBotDefendsItsActuallyEngagedPartyWithoutPullingAQuietBoss)
 {
     ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(1, 0, true, PartyRecoveryProbe::OwnedDefense));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodDamageBelowEighty)
+{
+    CheckNativeAutomaticQuietRest(0, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodHumanPeerBlocksDemand)
+{
+    CheckNativeAutomaticQuietRest(1, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodEngagedPeerBlocksDemand)
+{
+    CheckNativeAutomaticQuietRest(2, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodMissingFoodBlocksDemand)
+{
+    CheckNativeAutomaticQuietRest(3, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodOutdoorKeepsLegacyPolicy)
+{
+    CheckNativeAutomaticQuietRest(4, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodDamageAtEighty)
+{
+    CheckNativeAutomaticQuietRest(5, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodTankBelowNinety)
+{
+    CheckNativeAutomaticQuietRest(6, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodTankAtNinety) { CheckNativeAutomaticQuietRest(7, true); }
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodHealerBelowNinety)
+{
+    CheckNativeAutomaticQuietRest(8, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodHealerAtNinety)
+{
+    CheckNativeAutomaticQuietRest(9, true);
 }

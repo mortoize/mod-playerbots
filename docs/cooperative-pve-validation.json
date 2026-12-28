@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T09:01:41.270100+00:00",
+  "at": "2026-12-28T09:31:14.495217+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -143,7 +143,7 @@
   "additional_cleanup_unit": true,
   "full_core_sanitized": false,
   "sanitizer_suppressions": false,
-  "current_native_boss_clears": 1,
+  "current_native_boss_clears": 3,
   "all_content_profiles": "Declared",
   "autonomous_organizer_enabled": false,
   "full_feature_complete": false,
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_passive_combat_constraints",
+  "latest_verified_checkpoint": "native_quiet_instance_health_rest",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -11993,7 +11993,7 @@
       },
       "matched_files": 1819,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_sanitizers": {
       "receipt": "source-native-passive-combat-constraints-sanitized-20261228T084843581370/validation/receipt.json",
@@ -12009,7 +12009,7 @@
       },
       "matched_files": 1819,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Bot/Engine/Engine.cpp",
         "src/Bot/PlayerbotAI.cpp",
@@ -12037,7 +12037,7 @@
       },
       "matched_files": 1819,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "status": "failed",
       "failure": "pre-Skarvald 120second resource recovery: frost mage health below80%; healer mana full",
       "current_native_boss_encounters": 1,
@@ -12062,7 +12062,7 @@
       },
       "matched_files": 1819,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "owned_services_stopped": true,
       "new_pulls": 0,
       "pull_ready": false
@@ -12080,8 +12080,158 @@
       "scope": "Three new authority/planner/discovery cases fail against preceding product; other608 pass. Supplied malformed DTO variants remain labeled test inputs.",
       "product_red": true
     },
-    "current_exact_source_proofs": 3,
-    "current_exact_source_failures": 1,
-    "behavior": "Combat passive-mode changes invalidate the old context/control authority and readiness request immediately,\neven when native tank/healer/DPS flags are unchanged. Noncombat passive changes and auxiliary DPS preserve existing semantics.\nA shared bounded sorted-name/data-quality constraint rejects known passive and empty engines, keeps absent/malformed data Unknown,\nand is applied in formation, discovery and current map role-readiness. Native pre-group build classification remains independent.\nCompatible strategy names do not establish profile capacity, human intent, readiness, native admission or pull permission.\nThree preceding-product RED cases, all611 foundation cases and27 selected sanitizer cases verify the bounded change.\nThe current heroic World run failed at the original120second pre-Skarvald recovery gate after Keleseth passed.\nFrost mage health remained below80% while healer mana recovered fully; no Skarvald/Dalronn or Ingvar fight occurred.\nThe failure is retained, no threshold relaxation or rerun is substituted for a fix. Quiet legacy health recovery is the next task.\nThe owned RDF approach/supply/rest World scene is a supplied-input positive regression, not an autonomous clear.\nCurrent configured-solo sustain/attribute/strategy inputs are exported for calibration; no production capacity evaluator or submitter is added.\n"
+    "behavior": "Combat passive-mode changes invalidate the old context/control authority and readiness request immediately,\neven when native tank/healer/DPS flags are unchanged. Noncombat passive changes and auxiliary DPS preserve existing semantics.\nA shared bounded sorted-name/data-quality constraint rejects known passive and empty engines, keeps absent/malformed data Unknown,\nand is applied in formation, discovery and current map role-readiness. Native pre-group build classification remains independent.\nCompatible strategy names do not establish profile capacity, human intent, readiness, native admission or pull permission.\nThree preceding-product RED cases, all611 foundation cases and27 selected sanitizer cases verify the bounded change.\nThe current heroic World run failed at the original120second pre-Skarvald recovery gate after Keleseth passed.\nFrost mage health remained below80% while healer mana recovered fully; no Skarvald/Dalronn or Ingvar fight occurred.\nThe failure is retained, no threshold relaxation or rerun is substituted for a fix. Quiet legacy health recovery is the next task.\nThe owned RDF approach/supply/rest World scene is a supplied-input positive regression, not an autonomous clear.\nCurrent configured-solo sustain/attribute/strategy inputs are exported for calibration; no production capacity evaluator or submitter is added.\n",
+    "verified_checkpoint_exact_source_proofs": 3,
+    "verified_checkpoint_exact_source_failures": 1
+  },
+  "native_quiet_instance_health_rest": {
+    "status": "verified_narrow_quiet_instance_health_recovery_whole_feature_incomplete",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T091309025462/validation/receipt.json",
+      "receipt_sha256": "b5718e8cbd4e9d19158cd5dd08ddf38cecbde4360e5924a26c4dc3ed4787fbbd",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T091309025462/source-manifest.json",
+      "binary_sha256": "60adbb9f50001e4ede3d770509b1ac9555a85dc62c2caa1e52d347650d104dc3",
+      "tests": {
+        "tests": 611,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.732s"
+      },
+      "matched_files": 1819,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T091552870459/validation/receipt.json",
+      "receipt_sha256": "c4144090eab942f5eef4e699ee81cbd8252bf186ebfed06b2768d9e1445b6038",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T091552870459/source-manifest.json",
+      "binary_sha256": "60adbb9f50001e4ede3d770509b1ac9555a85dc62c2caa1e52d347650d104dc3",
+      "tests": {
+        "tests": 17,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.652s"
+      },
+      "matched_files": 1819,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "sanitizer": {
+      "receipt": "source-native-quiet-health-rest-sanitized-20261228T091553327204/validation/receipt.json",
+      "receipt_sha256": "086f4cc5da44cda0477a83daa1957988e452377ee45202f9c989a32d0c20c722",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-quiet-health-rest-sanitized-20261228T091553327204/source-manifest.json",
+      "binary_sha256": "6ffdd573ead1f07fb5b4dd2826fa18709e5cbb14aeb965700883c8e6a7c46603",
+      "tests": {
+        "tests": 17,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "1.286s"
+      },
+      "matched_files": 1819,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Ai/Base/Strategy/UseFoodStrategy.cpp",
+        "src/Ai/Base/Actions/FoodActions.cpp",
+        "src/Ai/Base/Actions/UseItemAction.cpp",
+        "src/Util/NativeMapParty.cpp",
+        "src/Mgr/Pve/PveWaterPreparation.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "heroic": {
+      "receipt": "native-full-world-integration-20261228T091539191029/receipt.json",
+      "receipt_sha256": "63696ed4fbfca7ce6650b42bf90fbf966f9c41b5344e83aa8833934eebc42e65",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T091309025462/source-manifest.json",
+      "binary_sha256": "60adbb9f50001e4ede3d770509b1ac9555a85dc62c2caa1e52d347650d104dc3",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "468.42s"
+      },
+      "matched_files": 1819,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "current_native_boss_encounters": 3,
+      "supplied_gear_training_placement_and_initial_pulls": true,
+      "instance_food_trigger_observations": 16,
+      "native_eat_action_ok_observations": 3,
+      "playerbots_log_sha256": "2352edc275dd40ab941371904007dbfb98605f37949472154068e30f115362c0"
+    },
+    "route": {
+      "receipt": "native-full-world-integration-20261228T092624512929/receipt.json",
+      "receipt_sha256": "b2e7e5b064790ddd3787efb275d4526aea789d17954ba072a6195f8b389effb4",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T091309025462/source-manifest.json",
+      "binary_sha256": "60adbb9f50001e4ede3d770509b1ac9555a85dc62c2caa1e52d347650d104dc3",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "146.226s"
+      },
+      "matched_files": 1819,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "new_pulls": 0,
+      "pull_ready": false
+    },
+    "retained_product_red": {
+      "receipt": "source-native-encounter-debug-20261228T090939411105/validation/receipt.json",
+      "receipt_sha256": "f75bb1eb28d608b3f48b1bc9f778c519a7cdc0fc7ba36d6130c418bb3d9fe477",
+      "tests": {
+        "tests": 17,
+        "failures": 3,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.623s"
+      },
+      "product_red": true,
+      "reason": "DPS79/tank89/healer89 automatic item consumption0, direct native eat positive controls1; other14cases pass"
+    },
+    "retained_fixture_failure": {
+      "receipt": "source-native-encounter-debug-20261228T090632499167/validation/receipt.json",
+      "receipt_sha256": "ffa63f7082b7415dcdfa1e7255eebd9b784cd312c36ff1ba47784552ac7f1f15",
+      "tests": {
+        "tests": 17,
+        "failures": 10,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.489s"
+      },
+      "product_red": false,
+      "reason": "Chosen4540 absent from bounded fixtureSQL. Corrected to original1113 already included; no fixtureSQL mutation."
+    },
+    "retained_compile_failure": {
+      "receipt": "source-engine-foundation-20261228T091057516854/validation/receipt.json",
+      "receipt_sha256": "abe020fb12b0523088ddca5a1d103cd7f2b3b76c8bf97088e25252e895bc4aea",
+      "product_red": false,
+      "reason": "Shared uint8 health constants changed auto deduction; preserve original uint32 healthMinimum for std::max policy tightening. No tests ran."
+    },
+    "retained_pre_skarvald_world_failure": {
+      "receipt": "native-full-world-integration-20261228T084841048543/receipt.json",
+      "receipt_sha256": "35cde2828707c340732b7fd2d9463458212eaa74243ad16d0d7af6b1d9fdbb74",
+      "tests": {
+        "tests": 1,
+        "failures": 1,
+        "disabled": 0,
+        "errors": 0,
+        "time": "430.037s"
+      },
+      "reason": "Keleseth passed; pre-Skarvald120second health recovery failed while frost mageHP<80%, healer mana full. No Skarvald/Ingvar fights."
+    },
+    "current_exact_source_proofs": 5,
+    "behavior": "Quiet local uncontrolled headless instance teams can request ordinary native food below the existing preparation health floors:\n90percent for current tanks/healers,80percent for others. These constants are shared unchanged with pull-readiness.\nThe current party/map/phase/lifecycle observation and no-master/pause/held-run/combat/movement/vehicle/transport/trade exclusions\nare shared with the existing healer-water demand. Actual carried usable food is required; original eat checks/cost/aura remain native.\nStable strategy-owned food trigger priority4.4 does not override existing owned-run26.1/26.2 recovery or grant movement/pull/readiness.\nNative17 cases include three automatic-food positives, seven health boundaries/scope negatives and the original seven healer-water regressions.\nPreceding-product RED and native direct-item positive controls independently demonstrate the missing decision.\nThe original failed pre-Skarvald World and fixture/compiler failures remain preserved; no timeout, resource threshold or expected result was relaxed.\nCurrent controlled heroic UK and owned RDF regressions are supplied-input scenes, not autonomous clears or full capacity acceptance.\n"
   }
 }

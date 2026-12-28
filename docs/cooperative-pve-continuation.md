@@ -12,6 +12,18 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Quiet local uncontrolled headless instance teams can request ordinary native food below the existing preparation health floors:
+90percent for current tanks/healers,80percent for others. These constants are shared unchanged with pull-readiness.
+The current party/map/phase/lifecycle observation and no-master/pause/held-run/combat/movement/vehicle/transport/trade exclusions
+are shared with the existing healer-water demand. Actual carried usable food is required; original eat checks/cost/aura remain native.
+Stable strategy-owned food trigger priority4.4 does not override existing owned-run26.1/26.2 recovery or grant movement/pull/readiness.
+Native17 cases include three automatic-food positives, seven health boundaries/scope negatives and the original seven healer-water regressions.
+Preceding-product RED and native direct-item positive controls independently demonstrate the missing decision.
+The original failed pre-Skarvald World and fixture/compiler failures remain preserved; no timeout, resource threshold or expected result was relaxed.
+Current controlled heroic UK and owned RDF regressions are supplied-input scenes, not autonomous clears or full capacity acceptance.
+
+### Preceding passive-control checkpoint
+
 Combat passive-mode changes invalidate the old context/control authority and readiness request immediately,
 even when native tank/healer/DPS flags are unchanged. Noncombat passive changes and auxiliary DPS preserve existing semantics.
 A shared bounded sorted-name/data-quality constraint rejects known passive and empty engines, keeps absent/malformed data Unknown,

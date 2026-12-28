@@ -26,6 +26,7 @@ private:
     std::unique_ptr<Trigger> _pveFood;
     std::unique_ptr<Trigger> _pveDrink;
     std::unique_ptr<Trigger> _instanceDrink;
+    std::unique_ptr<Trigger> _instanceFood;
 };
 
 #endif

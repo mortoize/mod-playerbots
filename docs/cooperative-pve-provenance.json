@@ -3862,6 +3862,26 @@
       "kind": "Native passive action multiplier and existing combat-role authority invalidation",
       "license": "GPL-2.0-or-later",
       "behavior": "Independent extension to invalidate stale control for passive-mode changes and conservatively reject unsuitable/unknown strategy DTOs; retain native group-refresh and noncombat semantics. No donor/module/addon/core mutation or capacity grant."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "949df3398ec48521bf6b5037201a09139614a803",
+      "paths": [
+        "src/Ai/Base/Strategy/UseFoodStrategy.cpp",
+        "src/Ai/Base/Strategy/UseFoodStrategy.h",
+        "src/Mgr/Pve/PvePullReadiness.h",
+        "src/Mgr/Pve/PveResourceTargets.h"
+      ],
+      "destinations": [
+        "src/Ai/Base/Strategy/UseFoodStrategy.cpp",
+        "src/Ai/Base/Strategy/UseFoodStrategy.h",
+        "src/Mgr/Pve/PvePullReadiness.h",
+        "src/Mgr/Pve/PveResourceTargets.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Share existing90/80 preparation health floors and quiet native healer-rest scope",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Independent ordinary food demand; native actor/item tests with supplied health inputs, original1113 food/5350 water and native item use. No donor/addon/module/core or productionSQL mutation."
     }
   ],
   "external_modules_added": [],

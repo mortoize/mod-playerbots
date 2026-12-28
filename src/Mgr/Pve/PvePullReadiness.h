@@ -174,7 +174,9 @@ inline PveMemberReadinessReport EvaluatePveMember(std::optional<PveReadinessSnap
     add(PveReadinessReason::TalentData, snapshot.TalentData);
     if (snapshot.ActiveTalentPoints < policy.MinimumTalentPoints)
         add(PveReadinessReason::MissingTalents, Readiness::NotReady);
-    auto healthMinimum = policy.AssignedRole == Role::Tank || policy.AssignedRole == Role::Healer ? 90u : 80u;
+    std::uint32_t healthMinimum = policy.AssignedRole == Role::Tank || policy.AssignedRole == Role::Healer
+                                      ? DefaultTankHealerHealthPercent
+                                      : DefaultDamageHealthPercent;
     healthMinimum = std::max(healthMinimum, static_cast<unsigned>(policy.MinimumHealthPercent));
     if (!snapshot.MaximumHealth)
         add(PveReadinessReason::LowHealth, Readiness::Unknown, healthMinimum);
