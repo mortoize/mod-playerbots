@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T10:41:12.633887+00:00",
+  "at": "2026-12-28T10:51:11.586930+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "guarded_random_formation_connection",
+  "latest_verified_checkpoint": "random_formation_exact_cohort_source",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -12544,7 +12544,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "sanitizer": {
       "receipt": "source-pve-random-formation-sanitized-20261228T103910291405/validation/receipt.json",
@@ -12560,6 +12560,56 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "src/Mgr/Pve/PveRandomCoverage.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "tests/PveFormationPlannerTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "behavior": "A bounded request builder accepts only original Wrath normal/heroic random categories, preserves the complete native sorted slot superset,\nand assigns the native1tank/1healer/3damage party template. Activity version1 is separate from destination profile versions.\nMissing exact-cohort map coverage is explicitly Unknown; native content, individual capacity and actor freshness remain separate gates.\nMalformed category/mode/map/version/coverage inputs are rejected without narrowing the category.\nWorld discovery retains existing Ready-profile targets and adds both native random activities. It samples only content-covered categories,\nrecaptures the exact native category before planning, calls the existing role planner, and submits only an actual complete proposal\nthrough ProposeAutonomousPveRun with its native/durable checks. Successful submission clears that discovery batch.\nThe current production discovery still supplies CapacityUnknown and no exact-cohort evaluator. All25 profiles remain Declared.\nTherefore this connection does not produce a real automatic run yet. Positive automatic native submission is not verified.\nSix new value-contract tests cover both modes, missing/partial/wrong coverage, malformed native shapes, blocked content and stale/revoked actors.\nReady category/individual/cohort values in positive tests are explicitly supplied inputs, not production capacity or content evidence.\nThe selected sanitizer exercises planner/request/discovery contracts; compiling Runtime does not prove its positive native submission branch.\nNo new full-world, autonomous clear, gear/capacity model, complete raid producer or performance acceptance is claimed.\n",
+    "native_automatic_start_acceptance": false,
+    "production_capacity_ready": false,
+    "exact_cohort_coverage_evaluator": false,
+    "raid_formation_policy": false,
+    "verified_checkpoint_exact_source_proofs": 2
+  },
+  "random_formation_exact_cohort_source": {
+    "status": "verified_pre_group_exact_cohort_source_native_positive_unverified",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T104712129020/validation/receipt.json",
+      "receipt_sha256": "88d2058498fdfd301e31c30c0fe137c6da278ded317e9bfe51419be3895e45ae",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T104712129020/source-manifest.json",
+      "binary_sha256": "2c4b482087392d86e188d70b8e17ec33e3370433192f70a54ccd962ed46dd46a",
+      "tests": {
+        "tests": 631,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.389s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "sanitizer": {
+      "receipt": "source-pve-random-cohort-source-sanitized-20261228T104929722740/validation/receipt.json",
+      "receipt_sha256": "9b515e31da951cd5a53fda68004a910f87ba994d3431682aa7fba07114b4ee56",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-pve-random-cohort-source-sanitized-20261228T104929722740/source-manifest.json",
+      "binary_sha256": "4128c01a076e813c2aba6900116228d748367c1ceb77dafa370948367c0389d5",
+      "tests": {
+        "tests": 37,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.032s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
       "full_cpp_headers_sql_match_at_current_checkpoint": true,
       "instrumented_files": [
         "src/Mgr/Pve/PveFormationPlanner.cpp",
@@ -12572,7 +12622,21 @@
       "core_archives_instrumented": false
     },
     "current_exact_source_proofs": 2,
-    "behavior": "A bounded request builder accepts only original Wrath normal/heroic random categories, preserves the complete native sorted slot superset,\nand assigns the native1tank/1healer/3damage party template. Activity version1 is separate from destination profile versions.\nMissing exact-cohort map coverage is explicitly Unknown; native content, individual capacity and actor freshness remain separate gates.\nMalformed category/mode/map/version/coverage inputs are rejected without narrowing the category.\nWorld discovery retains existing Ready-profile targets and adds both native random activities. It samples only content-covered categories,\nrecaptures the exact native category before planning, calls the existing role planner, and submits only an actual complete proposal\nthrough ProposeAutonomousPveRun with its native/durable checks. Successful submission clears that discovery batch.\nThe current production discovery still supplies CapacityUnknown and no exact-cohort evaluator. All25 profiles remain Declared.\nTherefore this connection does not produce a real automatic run yet. Positive automatic native submission is not verified.\nSix new value-contract tests cover both modes, missing/partial/wrong coverage, malformed native shapes, blocked content and stale/revoked actors.\nReady category/individual/cohort values in positive tests are explicitly supplied inputs, not production capacity or content evidence.\nThe selected sanitizer exercises planner/request/discovery contracts; compiling Runtime does not prove its positive native submission branch.\nNo new full-world, autonomous clear, gear/capacity model, complete raid producer or performance acceptance is claimed.\n",
+    "behavior": "A random map-coverage Ready result now needs the exact five assessed actor/session/AI identities, assigned roles,\ncontrol/spatial epochs, active specs, snapshot generation/sequence/time/query and the original live readiness/control witnesses.\nThe role planner checks its actually selected proposal actors and reservation participants against that source.\nThe public production proposal API checks the same initial source before initial reservation/organization.\nDifferent/replaced actors, sessions, AI, controls, specs, samples, role assignments, subgroups or activity versions cannot borrow coverage.\nMap-level flags alone remain Unknown. Four native-category map facts or supplied individual capacity cannot identify an assessed cohort.\nThis is PRE-GROUP source binding only. Group/strategy adoption can retire the original spatial witness.\nDo not require that old pre-group witness for later native group operations. Continuous post-group capacity reassessment remains unfinished.\nThe one-test product RED accepted an unbound Ready map result; other623 tests passed. Seven additional source/replacement contracts are covered.\nReady capacity/cohort values and new reassessment in positive tests are supplied test inputs, not an actual production capacity model.\nCurrent production candidate capacity and cohort coverage still stay Unknown; all25 profiles remain Declared.\nPositive automatic native submission, full native/World acceptance, raid producer and whole autonomous execution are not claimed.\n",
+    "retained_product_red": {
+      "receipt": "source-engine-foundation-20261228T104328279629/validation/receipt.json",
+      "receipt_sha256": "0d14363c4f721465114857f27d8ca21bd8d79b06e238687754cb0fbcc546d20c",
+      "tests": {
+        "tests": 624,
+        "failures": 1,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.15s"
+      },
+      "product_red": true,
+      "reason": "Ready map flags with no exact selected cohort source produced a proposal; other623 cases passed."
+    },
+    "pre_group_only": true,
     "native_automatic_start_acceptance": false,
     "production_capacity_ready": false,
     "exact_cohort_coverage_evaluator": false,

@@ -19,6 +19,7 @@
 #include "PveCandidateDiscovery.h"
 #include "PveContentCatalog.h"
 #include "PveCurrentRunRecovery.h"
+#include "PveFormationPlanner.h"
 #include "PveNativeBindings.h"
 #include "PveNativeRecovery.h"
 #include "PveNativeRunBridge.h"
@@ -279,7 +280,9 @@ std::optional<PveId> ProposeAutonomousPveRun(PveRunProposal proposal)
     {
         auto category = CapturePveRandomCategory(proposal.Random->Category.CategoryId);
         if (!category || *category != proposal.Random->Category || proposal.Raid || proposal.Reservation.Run.Map ||
-            EvaluatePveRandomCoverage(*category, proposal.Random->Coverage) != Readiness::Ready)
+            EvaluatePveRandomCoverage(*category, proposal.Random->Coverage) != Readiness::Ready ||
+            EvaluatePveRandomCohortSource(*proposal.Random, proposal.Actors, proposal.Reservation.Participants,
+                                          proposal.Reservation.Run.ProfileVersion, MonotonicNow()) != Readiness::Ready)
             return std::nullopt;
     }
     else if (!IsPveProfileReady(proposal.ProfileId, proposal.Reservation.Run.ProfileVersion, proposal.Raid,

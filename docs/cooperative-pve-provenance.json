@@ -3953,6 +3953,25 @@
       "kind": "Connect native random-category request construction to existing discovery, planner and durable submission gates",
       "license": "GPL-2.0-or-later",
       "behavior": "Own implementation reuses paired-core native Wrath LFG constants and existing conservative category capture. No donor/module/addon/core/SQL mutation; no positive native automatic-start acceptance."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "54aeae28e36e7ec71fb0552fd0e609d3c0e1ed4a",
+      "paths": [
+        "src/Mgr/Pve/PveRunController.h",
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRunController.h",
+        "src/Mgr/Pve/PveFormationPlanner.h",
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "tests/PveFormationPlannerTest.cpp"
+      ],
+      "kind": "Bind initial random formation coverage to the exact selected actor and readiness sources",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Own implementation reuses paired-core native Wrath LFG constants and existing conservative category capture. No donor/module/addon/core/SQL mutation; no positive native automatic-start acceptance."
     }
   ],
   "external_modules_added": [],

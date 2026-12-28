@@ -12,6 +12,21 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+A random map-coverage Ready result now needs the exact five assessed actor/session/AI identities, assigned roles,
+control/spatial epochs, active specs, snapshot generation/sequence/time/query and the original live readiness/control witnesses.
+The role planner checks its actually selected proposal actors and reservation participants against that source.
+The public production proposal API checks the same initial source before initial reservation/organization.
+Different/replaced actors, sessions, AI, controls, specs, samples, role assignments, subgroups or activity versions cannot borrow coverage.
+Map-level flags alone remain Unknown. Four native-category map facts or supplied individual capacity cannot identify an assessed cohort.
+This is PRE-GROUP source binding only. Group/strategy adoption can retire the original spatial witness.
+Do not require that old pre-group witness for later native group operations. Continuous post-group capacity reassessment remains unfinished.
+The one-test product RED accepted an unbound Ready map result; other623 tests passed. Seven additional source/replacement contracts are covered.
+Ready capacity/cohort values and new reassessment in positive tests are supplied test inputs, not an actual production capacity model.
+Current production candidate capacity and cohort coverage still stay Unknown; all25 profiles remain Declared.
+Positive automatic native submission, full native/World acceptance, raid producer and whole autonomous execution are not claimed.
+
+### Preceding guarded random connection checkpoint
+
 A bounded request builder accepts only original Wrath normal/heroic random categories, preserves the complete native sorted slot superset,
 and assigns the native1tank/1healer/3damage party template. Activity version1 is separate from destination profile versions.
 Missing exact-cohort map coverage is explicitly Unknown; native content, individual capacity and actor freshness remain separate gates.

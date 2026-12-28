@@ -38,10 +38,24 @@ struct PveGroupOperation
     std::uint64_t Actor = 0;
 };
 
+// Exact source of a pre-group cohort assessment. This is not a capacity evaluator
+// or a substitute for fresh native checks after group/strategy changes.
+struct PveRdfCohortMember
+{
+    PveReadinessTicket Ticket;
+    Role AssignedRole = Role::Unknown;
+    std::uint64_t ControlEpoch = 0;
+    std::uint64_t SpatialEpoch = 0;
+    std::uint8_t ActiveSpec = 0;
+    PveAuthorityWitness Authority;
+    PveAuthorityWitness ControlAuthority;
+};
+
 struct PveRdfPlan
 {
     PveRandomCategory Category;
     std::vector<PveRandomMapReadiness> Coverage;
+    std::vector<PveRdfCohortMember> Cohort = {};
 };
 
 enum class PveRdfOperationKind : std::uint8_t

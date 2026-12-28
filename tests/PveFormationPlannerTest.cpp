@@ -17,6 +17,19 @@ using namespace PlayerbotPve;
 
 namespace
 {
+void SupplyRandomCohortSource(PveFormationRequest& request, std::span<PveFormationCandidate const> candidates)
+{
+    ASSERT_TRUE(request.Random);
+    request.Random->Cohort.clear();
+    for (auto const& candidate : candidates)
+    {
+        auto const& actor = candidate.Actor;
+        // Explicit test assessment source. This helper does not measure native capacity.
+        request.Random->Cohort.push_back({actor.Ticket, actor.CandidateRole, actor.AiControlEpoch, actor.AiSpatialEpoch,
+                                          actor.ActiveSpec, actor.Authority, actor.ControlAuthority});
+    }
+}
+
 PveFormationRequest Request(std::size_t count = 5)
 {
     PveFormationRequest request;
@@ -270,6 +283,7 @@ TEST(PveFormationPlannerTest, IncompleteRandomCoverageCannotBeNarrowedIntoAnAcce
         {lfg::RANDOM_DUNGEON_NORMAL_WOTLK, 0, {{136, 574, 1, 0, Readiness::Ready}, {137, 576, 1, 0, Readiness::Ready}}},
         {{574, 1, 0, Readiness::Ready}}};
     auto candidates = Candidates(request);
+    SupplyRandomCohortSource(request, candidates);
     EXPECT_FALSE(PlanPveFormation(request, candidates, 1000).Proposal);
     request.Random->Coverage.push_back({576, 1, 0, Readiness::Ready});
     auto plan = PlanPveFormation(request, candidates, 1000);
@@ -579,7 +593,9 @@ TEST(PveFormationPlannerTest, CompleteSuppliedRandomInputsBuildOnlyAnUnownedOneO
         auto category = RandomFormationCategory(heroic);
         auto request = BuildPveRandomFormationRequest(category, SuppliedRandomCohort(category));
         ASSERT_TRUE(request);
-        auto plan = PlanPveFormation(*request, Candidates(*request), 1000);
+        auto candidates = Candidates(*request);
+        SupplyRandomCohortSource(*request, candidates);
+        auto plan = PlanPveFormation(*request, candidates, 1000);
         ASSERT_TRUE(plan.Proposal);
         EXPECT_EQ(plan.Proposal->ProfileId, category.CategoryId);
         EXPECT_EQ(plan.Proposal->Reservation.Run.Difficulty, category.Difficulty);
@@ -687,6 +703,7 @@ TEST(PveFormationPlannerTest, RandomTemplatesRetainCapacityAndFreshnessGatesAfte
     auto request = BuildPveRandomFormationRequest(category, SuppliedRandomCohort(category));
     ASSERT_TRUE(request);
     auto candidates = Candidates(*request);
+    SupplyRandomCohortSource(*request, candidates);
     candidates.front().Capacity = Readiness::Unknown;
     EXPECT_FALSE(PlanPveFormation(*request, candidates, 1000).Proposal);
     candidates.front().Capacity = Readiness::Ready;
@@ -697,4 +714,196 @@ TEST(PveFormationPlannerTest, RandomTemplatesRetainCapacityAndFreshnessGatesAfte
     candidates.front().Actor.Authority = authority;
     authority->store(false);
     EXPECT_FALSE(PlanPveFormation(*request, candidates, 1000).Proposal);
+}
+
+TEST(PveFormationPlannerTest, RandomMapReadyFlagsAloneCannotEstablishTheSelectedCohortSource)
+{
+    auto category = RandomFormationCategory();
+    auto request = BuildPveRandomFormationRequest(category, SuppliedRandomCohort(category));
+    ASSERT_TRUE(request);
+    auto candidates = Candidates(*request);
+    // Map-level flags do not identify the five actors or snapshots that the assessment used.
+    auto plan = PlanPveFormation(*request, candidates, 1000);
+    EXPECT_FALSE(plan.Proposal);
+    EXPECT_NE(plan.Composition.State, Readiness::Ready);
+}
+
+TEST(PveFormationPlannerTest, RandomCohortSourcesMatchByActorRatherThanVectorOrder)
+{
+    auto category = RandomFormationCategory();
+    auto request = BuildPveRandomFormationRequest(category, SuppliedRandomCohort(category));
+    ASSERT_TRUE(request);
+    auto candidates = Candidates(*request);
+    SupplyRandomCohortSource(*request, candidates);
+    std::reverse(request->Random->Cohort.begin(), request->Random->Cohort.end());
+    std::reverse(candidates.begin(), candidates.end());
+    auto plan = PlanPveFormation(*request, candidates, 1000);
+    ASSERT_TRUE(plan.Proposal);
+    EXPECT_EQ(EvaluatePveRandomCohortSource(*plan.Proposal->Random, plan.Proposal->Actors,
+                                            plan.Proposal->Reservation.Participants, 1, 1000),
+              Readiness::Ready);
+}
+
+TEST(PveFormationPlannerTest, RandomCohortSourcesCannotBorrowNewLifetimesControlsBuildsOrSnapshots)
+{
+    for (int kind = 0; kind < 10; ++kind)
+    {
+        auto category = RandomFormationCategory();
+        auto request = BuildPveRandomFormationRequest(category, SuppliedRandomCohort(category));
+        ASSERT_TRUE(request);
+        auto candidates = Candidates(*request);
+        SupplyRandomCohortSource(*request, candidates);
+        auto& actor = candidates.front().Actor;
+        switch (kind)
+        {
+            case 0:
+                ++actor.Ticket.Actor.SessionEpoch;
+                break;
+            case 1:
+                ++actor.Ticket.Actor.AiEpoch;
+                break;
+            case 2:
+                ++actor.AiControlEpoch;
+                break;
+            case 3:
+                ++actor.AiSpatialEpoch;
+                break;
+            case 4:
+                actor.ActiveSpec = 1 - actor.ActiveSpec;
+                break;
+            case 5:
+                ++actor.Ticket.Generation;
+                break;
+            case 6:
+                ++actor.Ticket.Sequence;
+                break;
+            case 7:
+                ++actor.Ticket.SampledAt;
+                break;
+            case 8:
+                actor.Ticket.Query.Spells = {605};
+                break;
+            case 9:
+                actor.Authority = std::make_shared<std::atomic<bool>>(true);
+                break;
+        }
+        EXPECT_FALSE(PlanPveFormation(*request, candidates, 1001).Proposal) << kind;
+    }
+}
+
+TEST(PveFormationPlannerTest, RandomCohortSourcesRejectMissingDuplicateOrUnboundedAssessedMembers)
+{
+    for (int kind = 0; kind < 3; ++kind)
+    {
+        auto category = RandomFormationCategory();
+        auto request = BuildPveRandomFormationRequest(category, SuppliedRandomCohort(category));
+        ASSERT_TRUE(request);
+        auto candidates = Candidates(*request);
+        SupplyRandomCohortSource(*request, candidates);
+        if (kind == 0)
+            request->Random->Cohort.pop_back();
+        else if (kind == 1)
+            request->Random->Cohort.back() = request->Random->Cohort.front();
+        else
+            request->Random->Cohort.resize(6);
+        EXPECT_FALSE(PlanPveFormation(*request, candidates, 1000).Proposal) << kind;
+    }
+}
+
+TEST(PveFormationPlannerTest, RandomCohortSourcesCannotReassignAnAssessedRoleOrReserveAnotherSubgroup)
+{
+    auto category = RandomFormationCategory();
+    auto request = BuildPveRandomFormationRequest(category, SuppliedRandomCohort(category));
+    ASSERT_TRUE(request);
+    auto candidates = Candidates(*request);
+    SupplyRandomCohortSource(*request, candidates);
+    auto baseline = PlanPveFormation(*request, candidates, 1000);
+    ASSERT_TRUE(baseline.Proposal);
+    auto proposal = *baseline.Proposal;
+    proposal.Reservation.Participants.front().Role = PveMemberRole::Damage;
+    EXPECT_EQ(
+        EvaluatePveRandomCohortSource(*proposal.Random, proposal.Actors, proposal.Reservation.Participants, 1, 1000),
+        Readiness::NotReady);
+    proposal = *baseline.Proposal;
+    proposal.Reservation.Participants.front().Subgroup = 1;
+    EXPECT_EQ(
+        EvaluatePveRandomCohortSource(*proposal.Random, proposal.Actors, proposal.Reservation.Participants, 1, 1000),
+        Readiness::NotReady);
+    request->Random->Cohort.front().AssignedRole = Role::Healer;
+    EXPECT_FALSE(PlanPveFormation(*request, candidates, 1000).Proposal);
+}
+
+TEST(PveFormationPlannerTest, RandomCohortSourcesRetainUnknownOrRevokedWitnessesAndTheirNativeMode)
+{
+    for (int kind = 0; kind < 5; ++kind)
+    {
+        auto category = RandomFormationCategory();
+        auto request = BuildPveRandomFormationRequest(category, SuppliedRandomCohort(category));
+        ASSERT_TRUE(request);
+        auto candidates = Candidates(*request);
+        SupplyRandomCohortSource(*request, candidates);
+        auto& source = request->Random->Cohort.front();
+        if (kind == 0)
+            source.Authority.reset();
+        else if (kind == 1)
+            source.ControlAuthority.reset();
+        else if (kind == 2)
+        {
+            auto revoked = std::make_shared<std::atomic<bool>>(false);
+            source.ControlAuthority = revoked;
+        }
+        else if (kind == 3)
+            source.Ticket.Query.ProfileId = lfg::RANDOM_DUNGEON_HEROIC_WOTLK;
+        else
+            ++source.Ticket.Query.ProfileVersion;
+        EXPECT_FALSE(PlanPveFormation(*request, candidates, 1000).Proposal) << kind;
+    }
+}
+
+TEST(PveFormationPlannerTest, AReplacementTankNeedsANewExactRandomCohortAssessment)
+{
+    auto category = RandomFormationCategory();
+    auto request = BuildPveRandomFormationRequest(category, SuppliedRandomCohort(category));
+    ASSERT_TRUE(request);
+    auto candidates = Candidates(*request);
+    auto replacement = candidates.front();
+    replacement.Actor.Ticket.Actor.Guid = 9;
+    SupplyRandomCohortSource(*request, candidates);
+    candidates.front().Actor.Authority = std::make_shared<std::atomic<bool>>(false);
+    candidates.push_back(replacement);
+    EXPECT_FALSE(PlanPveFormation(*request, candidates, 1000).Proposal);
+    auto reassessed = candidates;
+    reassessed.erase(reassessed.begin());
+    SupplyRandomCohortSource(*request, reassessed);  // Explicit new test assessment for these five actors.
+    auto plan = PlanPveFormation(*request, candidates, 1000);
+    ASSERT_TRUE(plan.Proposal);
+    EXPECT_EQ(plan.Proposal->LeaderGuid, 9u);
+}
+
+TEST(PveFormationPlannerTest, RandomReservationSourcesRejectAChangedParticipantOrActivityVersion)
+{
+    auto category = RandomFormationCategory(true);
+    auto request = BuildPveRandomFormationRequest(category, SuppliedRandomCohort(category));
+    ASSERT_TRUE(request);
+    auto candidates = Candidates(*request);
+    SupplyRandomCohortSource(*request, candidates);
+    auto baseline = PlanPveFormation(*request, candidates, 1000);
+    ASSERT_TRUE(baseline.Proposal);
+    for (int kind = 0; kind < 3; ++kind)
+    {
+        auto proposal = *baseline.Proposal;
+        auto& member = proposal.Reservation.Participants.front();
+        if (kind == 0)
+            ++member.SessionEpoch;
+        else if (kind == 1)
+            ++member.AiEpoch;
+        else
+            ++member.ControlEpoch;
+        EXPECT_EQ(EvaluatePveRandomCohortSource(*proposal.Random, proposal.Actors, proposal.Reservation.Participants, 1,
+                                                1000),
+                  Readiness::NotReady);
+    }
+    EXPECT_NE(EvaluatePveRandomCohortSource(*baseline.Proposal->Random, baseline.Proposal->Actors,
+                                            baseline.Proposal->Reservation.Participants, 2, 1000),
+              Readiness::Ready);
 }

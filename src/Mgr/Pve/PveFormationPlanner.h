@@ -42,6 +42,11 @@ struct PveFormationDecision
 std::optional<PveFormationRequest> BuildPveRandomFormationRequest(PveRandomCategory category,
                                                                   std::vector<PveRandomMapReadiness> coverage = {});
 
+// Initial formation/reservation only. Map-level Ready flags do not identify their assessed cohort.
+Readiness EvaluatePveRandomCohortSource(PveRdfPlan const& plan, std::span<PveReadinessSnapshot const> actors,
+                                        std::span<PveLeaseParticipant const> participants, std::uint32_t profileVersion,
+                                        Milliseconds now);
+
 // Value-only, bounded selection for an ungrouped headless cohort. This does not reserve actors,
 // assign ownership/operation IDs, validate native admission or grant movement/pull permission.
 // The world-side runtime must submit the result through ProposeAutonomousPveRun.

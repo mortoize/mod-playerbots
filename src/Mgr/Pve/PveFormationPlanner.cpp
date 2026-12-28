@@ -89,6 +89,61 @@ std::optional<PveFormationRequest> BuildPveRandomFormationRequest(PveRandomCateg
     return request;
 }
 
+Readiness EvaluatePveRandomCohortSource(PveRdfPlan const& plan, std::span<PveReadinessSnapshot const> actors,
+                                        std::span<PveLeaseParticipant const> participants, std::uint32_t profileVersion,
+                                        Milliseconds now)
+{
+    if (!now || !profileVersion || actors.size() != 5 || participants.size() != 5 || plan.Cohort.size() != 5)
+        return Readiness::Unknown;
+    auto coverage = EvaluatePveRandomCoverage(plan.Category, plan.Coverage);
+    if (coverage != Readiness::Ready)
+        return coverage;
+    std::set<std::uint64_t> sources, members;
+    std::size_t tanks = 0, healers = 0;
+    for (auto const& source : plan.Cohort)
+    {
+        auto const& ticket = source.Ticket;
+        if (!ticket.Actor.IsValid() || ticket.Actor.Human || !ticket.Query.IsValid() ||
+            ticket.Query.ProfileId != plan.Category.CategoryId || ticket.Query.ProfileVersion != profileVersion ||
+            !ticket.Generation || !ticket.Sequence || !ticket.SampledAt || now < ticket.SampledAt ||
+            now - ticket.SampledAt > PveReadinessStore::MaximumAge || !source.ControlEpoch || !source.SpatialEpoch ||
+            !source.Authority || !source.ControlAuthority || !sources.insert(ticket.Actor.Guid).second)
+            return Readiness::Unknown;
+        if (!source.Authority->load(std::memory_order_acquire) ||
+            !source.ControlAuthority->load(std::memory_order_acquire))
+            return Readiness::NotReady;
+    }
+    for (auto const& member : participants)
+    {
+        if (!members.insert(member.Guid).second || member.Subgroup)
+            return Readiness::NotReady;
+        auto source = std::find_if(plan.Cohort.begin(), plan.Cohort.end(),
+                                   [&](auto const& value) { return value.Ticket.Actor.Guid == member.Guid; });
+        auto actor = std::find_if(actors.begin(), actors.end(),
+                                  [&](auto const& value) { return value.Ticket.Actor.Guid == member.Guid; });
+        if (source == plan.Cohort.end() || actor == actors.end())
+            return Readiness::NotReady;
+        auto role = member.Role == PveMemberRole::Tank     ? Role::Tank
+                    : member.Role == PveMemberRole::Healer ? Role::Healer
+                    : member.Role == PveMemberRole::Damage ? Role::Damage
+                                                           : Role::Unknown;
+        tanks += role == Role::Tank;
+        healers += role == Role::Healer;
+        auto const& ticket = actor->Ticket;
+        auto const& expected = source->Ticket;
+        if (role == Role::Unknown || role != source->AssignedRole || role != actor->CandidateRole ||
+            ticket.Actor != expected.Actor || ticket.Query != expected.Query ||
+            ticket.Generation != expected.Generation || ticket.Sequence != expected.Sequence ||
+            ticket.SampledAt != expected.SampledAt || actor->AiControlEpoch != source->ControlEpoch ||
+            actor->AiSpatialEpoch != source->SpatialEpoch || actor->ActiveSpec != source->ActiveSpec ||
+            actor->Authority != source->Authority || actor->ControlAuthority != source->ControlAuthority ||
+            member.SessionEpoch != ticket.Actor.SessionEpoch || member.AiEpoch != ticket.Actor.AiEpoch ||
+            member.ControlEpoch != source->ControlEpoch)
+            return Readiness::NotReady;
+    }
+    return ValidPveBaseRoleCounts(false, participants.size(), tanks, healers) ? Readiness::Ready : Readiness::NotReady;
+}
+
 PveFormationDecision PlanPveFormation(PveFormationRequest const& request,
                                       std::span<PveFormationCandidate const> candidates, Milliseconds now)
 {
@@ -200,6 +255,13 @@ PveFormationDecision PlanPveFormation(PveFormationRequest const& request,
         proposal.Actors.push_back(actor);
         if (assignment.AssignedRole == Role::Tank && (!proposal.LeaderGuid || member.Guid < proposal.LeaderGuid))
             proposal.LeaderGuid = member.Guid;
+    }
+    if (proposal.Random)
+    {
+        auto source = EvaluatePveRandomCohortSource(*proposal.Random, proposal.Actors,
+                                                    proposal.Reservation.Participants, request.ProfileVersion, now);
+        if (source != Readiness::Ready)
+            return deny(source, SupportReason::UnknownState);
     }
     return {std::move(composition), std::move(proposal)};
 }
