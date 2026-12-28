@@ -3,6 +3,55 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native owned post-buff food top-up
+
+A completed meal does not permanently satisfy quiet owned preparation: an original stamina/health
+buff can subsequently raise the native maximum health. The regular food trigger now recognizes
+a current health deficit above the ordinary pull-health minimum when the exact fresh owned
+five-member cohort is quiet and a genuinely usable carried native food item exists.
+Current owner/control/session/spatial witnesses, coherent map-readiness, living headless members,
+no active encounter/combat/master/pause and native item usability remain required.
+This is recovery demand only; no pull, movement, readiness/capacity or spell permission is granted.
+
+Retained World043750932716 measured the actual original Fortitude effect after completed meals:
+three mages gained700 maximum HP and did not restart eating; final health4901/5326,4761/5386,
+4191/4866. The supplied repeated70% environmental damage probe failed its existing45s deadline
+before the defense fight. Its samples and failed outcome are retained, not relabeled a clear.
+
+The focused native regression uses explicitly supplied max-health+700 to isolate the decision.
+It does not claim a native aura/cast in that setup; the prior full World supplies that separate
+original-aura evidence. Native044831908176 is the actual product RED at the exact demand assert.
+The preceding044540001875 failure was an unrelated standalone-fixture item initialization issue;
+the native food case now loads its original item templates without test-order dependence.
+The corrected product passes the same assertion, full-health and autonomy-off top-up negatives,
+and the existing actual food/refreshment/item-use/expiry checks.
+
+The geared full-World comparison now observes original priest-ranked Fortitude on all five
+actors and full native health before supplying its separate artificial damage episodes.
+It supplies no buff casts, native heals, mana changes or observer combat actions.
+The original damage/recovery deadlines and actual combat outcomes remain unchanged.
+The level68 PlayerbotFactory equipment is an explicit pre-scene input with logged item identities.
+The earlier starter-inventory defense run ended in native tank death and is retained.
+Current World045437986935 passed1/250.736s on the same frozen source and native binary:
+actual level68 controller-owned1/1/3 party, original Fortitude on all5, actual conjure/trade/
+food/healing recovery, three explicit70% environment-damage episodes for4patients.
+Healer mana began70%, reached60% through native play; native rest completed20.655s after
+the observed deficit. The original source spawn126048 (35928HP) died after about33s;
+all5actors remained alive, the threatened observer rejoined, and all3mage AIs landed native
+damage (7/23/5 observed positive damage events to this source). Services stopped normally.
+
+The original PlayerbotFactory's actual level68 gear is an explicit pre-scene input; original
+nearby enemy AttackStart and one observer CombatStop are supplied controlled combat inputs.
+No observer attacks/casts/damage/heals/resource changes are supplied during the fight.
+This proves one current owned defensive fight and recovery scene, not autonomous initial
+pulling, all linked enemies cleared, postcombat recovery, general capacity, a full dungeon,
+mixed ownership, raid or production automatic formation/queue selection.
+
+One1815CPP/header/SQL checkpoint matches foundation600, native1 and8selected units plus cleanup
+ASan/UBSan/LSan1; original core archives are uninstrumented. The autonomous organizer still has
+no production proposal submitter or calibrated capacity assessor; all25profiles remain Declared.
+Whole feature incomplete; no PR/base merge/release/liveSQL/deployment.
+
 ## Native current-owned party defense
 
 A held automatic bot that is not individually in native combat can now defend a currently

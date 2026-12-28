@@ -3701,6 +3701,23 @@
       "kind": "Current owner-bound native party defense while the observer remains outside native combat",
       "license": "GPL-2.0-or-later",
       "behavior": "Independently implemented bounded owner/current-local-cohort/exact-native-combat-and-threat predicate permits typed targeted defensive actions. Original native engagement and actual Engine melee prove behavior with supplied fixture ownership/roles/position. No source/admission/pull spoof, donor code, module dependency or product SQL. Full combat/capacity/AoE/route and mixed/raid owner semantics remain unfinished."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "data/sql/base/db_world/spell_ranks.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "kind": "Original maximum-health buff behavior and current owned quiet native food top-up",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Independent current-cohort/native-food demand. Actual Fortitude effect observed in retained failed World scene; focused max-health growth input isolates decision. Original native buff/equipment inputs explicitly separated from recovery/combat outcomes. No donor code, module dependency, source spoof, artificial regeneration or pull/capacity authority. Full feature unfinished."
     }
   ],
   "external_modules_added": [],

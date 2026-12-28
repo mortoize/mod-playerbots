@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T03:48:09.089336+00:00",
+  "at": "2026-12-28T05:00:41.287168+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1704,
+  "cpp_files": 1722,
   "results": {
     "native": {
       "source_snapshot": "source-engine-foundation-20261226T205526981178",
@@ -4453,9 +4453,9 @@
     ]
   },
   "source_file_counts": {
-    "production_translation_units": 762,
-    "test_translation_units": 42,
-    "headers": 900,
+    "production_translation_units": 769,
+    "test_translation_units": 45,
+    "headers": 908,
     "sql_files": 93
   },
   "cpp_files_includes_headers": true,
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_current_owned_party_defense",
+  "latest_verified_checkpoint": "native_owned_post_buff_food_topup",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -11249,7 +11249,7 @@
       },
       "matched_files": 1815,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native_party_defense": {
       "receipt": "source-native-encounter-debug-20261228T034527038043/validation/receipt.json",
@@ -11265,7 +11265,7 @@
       },
       "matched_files": 1815,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_native_sanitizers": {
       "receipt": "source-native-owned-party-defense-sanitized-20261228T034603595887/validation/receipt.json",
@@ -11281,7 +11281,7 @@
       },
       "matched_files": 1815,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveRunActionGuard.cpp",
         "src/Util/NativeMapParty.cpp",
@@ -11292,7 +11292,113 @@
       "additional_fixture_cleanup_instrumented": true,
       "core_archives_instrumented": false
     },
-    "current_exact_source_proofs": 3,
-    "behavior": "A held automatic bot that is not individually in native combat can now defend a currently\nowned five-member party against its exact already-engaged native enemy. The waiting guard\nadmits only typed melee/DPS-assist/tank-assist actions and explicit single-target nonarea,\nnonchain spells. Friendly preparation/manual/emergency scope validation remains unchanged.\nThis observation does not authorize an initial pull, arbitrary new enemy, area opening,\nroute movement, organizing, measured capacity or encounter completion.\n\nThe predicate reads a fresh current PveRunOwnershipStore owner for the exact observer identity,\ngroup, profile/map, original instance and difficulty. It requires a complete current local\nowner-map cohort, matches every session/AI/control witness and shared owner claim, and rejects\nhuman-master/paused/replaced members. Native pointers remain local to the call. At least one\nliving member must be in actual native combat and have both IsEngagedBy and the exact native\nThreatenedByMe reference to that target. A selected target, encounter state, same-entry actor\nor nearby hostile alone cannot grant permission. Phase/cohort loss or revoked owner policy\ndenies before actual action execution.\n\nRetained native034134382835 is the real product RED: both original normal/heroic UK cases\npassed native setup/owner publication/quiet-source denial/party-engagement assertions, but\nAllowAction denied the engaged melee and Engine::ExecuteAction returned IMPOSSIBLE. The old\nwaiting guard required the observer itself already in combat before any attack action could\nstart. No product gate was relaxed for unengaged sources or uncertain ownership.\n\nThe private native scene uses original UK instance and Ingvar source, five light headless\nplayers with explicitly supplied level80/100000HP/placement/role/owner inputs. Ingvar's native\nEngageWithTarget(tank) is the supplied engagement; observer CombatStop supplies own threat loss.\nThis is not a five-class capacity or full combat/clear benchmark. The regular Engine executes\nactual melee, sets the native victim and MELEE_ATTACKING state without a supplied observer\nattack or damage. Quiet enemy, wrong-phase tank and irreversible policy revocation deny.\nNative5143 single-target spell admission is permitted, native2812 area admission denied; no\nactual spell cast or healing/damage effect is claimed for those permission assertions.\n\nThe existing native-combat waiting path is unchanged. This checkpoint does not prove complete\nnew-target/AoE arbitration after combat starts, autonomous pull planning, long-distance route\nsafety, all dungeon/raid mechanics, human/mixed ownership or10/25-member owner frames.\nFoundation600, native2 and4selected units plus cleanup ASan/UBSan/LSan2 match one1815CPP/header/\nSQL checkpoint. Original core archives are uninstrumented; private services stop normally.\nAll25profiles remain Declared/autonomy off; whole feature incomplete, no production proposal\nsubmitter or calibrated capacity assessor. No PR/base merge/release/liveSQL/deployment.\n"
+    "behavior": "A held automatic bot that is not individually in native combat can now defend a currently\nowned five-member party against its exact already-engaged native enemy. The waiting guard\nadmits only typed melee/DPS-assist/tank-assist actions and explicit single-target nonarea,\nnonchain spells. Friendly preparation/manual/emergency scope validation remains unchanged.\nThis observation does not authorize an initial pull, arbitrary new enemy, area opening,\nroute movement, organizing, measured capacity or encounter completion.\n\nThe predicate reads a fresh current PveRunOwnershipStore owner for the exact observer identity,\ngroup, profile/map, original instance and difficulty. It requires a complete current local\nowner-map cohort, matches every session/AI/control witness and shared owner claim, and rejects\nhuman-master/paused/replaced members. Native pointers remain local to the call. At least one\nliving member must be in actual native combat and have both IsEngagedBy and the exact native\nThreatenedByMe reference to that target. A selected target, encounter state, same-entry actor\nor nearby hostile alone cannot grant permission. Phase/cohort loss or revoked owner policy\ndenies before actual action execution.\n\nRetained native034134382835 is the real product RED: both original normal/heroic UK cases\npassed native setup/owner publication/quiet-source denial/party-engagement assertions, but\nAllowAction denied the engaged melee and Engine::ExecuteAction returned IMPOSSIBLE. The old\nwaiting guard required the observer itself already in combat before any attack action could\nstart. No product gate was relaxed for unengaged sources or uncertain ownership.\n\nThe private native scene uses original UK instance and Ingvar source, five light headless\nplayers with explicitly supplied level80/100000HP/placement/role/owner inputs. Ingvar's native\nEngageWithTarget(tank) is the supplied engagement; observer CombatStop supplies own threat loss.\nThis is not a five-class capacity or full combat/clear benchmark. The regular Engine executes\nactual melee, sets the native victim and MELEE_ATTACKING state without a supplied observer\nattack or damage. Quiet enemy, wrong-phase tank and irreversible policy revocation deny.\nNative5143 single-target spell admission is permitted, native2812 area admission denied; no\nactual spell cast or healing/damage effect is claimed for those permission assertions.\n\nThe existing native-combat waiting path is unchanged. This checkpoint does not prove complete\nnew-target/AoE arbitration after combat starts, autonomous pull planning, long-distance route\nsafety, all dungeon/raid mechanics, human/mixed ownership or10/25-member owner frames.\nFoundation600, native2 and4selected units plus cleanup ASan/UBSan/LSan2 match one1815CPP/header/\nSQL checkpoint. Original core archives are uninstrumented; private services stop normally.\nAll25profiles remain Declared/autonomy off; whole feature incomplete, no production proposal\nsubmitter or calibrated capacity assessor. No PR/base merge/release/liveSQL/deployment.\n",
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_owned_post_buff_food_topup": {
+    "status": "verified_native_food_topup_and_controlled_owned_defense_whole_feature_incomplete",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T044926946407/validation/receipt.json",
+      "receipt_sha256": "04ae592921fb85b8e9e580b8e1dd06ae292e5bf1ac3be02354618f17fc0e12b5",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T044926946407/source-manifest.json",
+      "binary_sha256": "cc688859b21472096b864cb43058d418937d559adcfa6eb076da06553a7f5b74",
+      "tests": {
+        "tests": 600,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.703s"
+      },
+      "matched_files": 1815,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native_food_topup": {
+      "receipt": "source-native-encounter-debug-20261228T045126911304/validation/receipt.json",
+      "receipt_sha256": "6c2e2934ec160e91ae5bcd0ace2d90de61a210edbef728350188a9389b87b402",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T045126911304/source-manifest.json",
+      "binary_sha256": "cc688859b21472096b864cb43058d418937d559adcfa6eb076da06553a7f5b74",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.384s"
+      },
+      "matched_files": 1815,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_native_sanitizers": {
+      "receipt": "source-native-owned-food-topup-sanitized-20261228T045212380533/validation/receipt.json",
+      "receipt_sha256": "425282ab040da7ef5e2a3d7a6ae2aaab8cb6887282011878616e8de29ff13527",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-owned-food-topup-sanitized-20261228T045212380533/source-manifest.json",
+      "binary_sha256": "07293ef9a28d494d35f72792a293bec2b0f63da0ea76bd287b3da49492a0836e",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.547s"
+      },
+      "matched_files": 1815,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRestDelay.cpp",
+        "src/Mgr/Pve/PveWaterPreparation.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Ai/Base/Actions/FoodActions.cpp",
+        "src/Ai/Base/Strategy/UseFoodStrategy.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "current_exact_source_proofs": 4,
+    "retained_product_red": {
+      "receipt": "source-native-encounter-debug-20261228T044831908176/validation/receipt.json",
+      "receipt_sha256": "9bf8ab45e5a84c2ec6bcd81247e28df65c1ae0cf25a0cface7bf35427af677aa",
+      "tests": {
+        "tests": 1,
+        "failures": 1,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.414s"
+      },
+      "reason": "Only post-growth NeedsPveRunRest health demand was false; remaining native food checks passed."
+    },
+    "behavior": "A completed meal does not permanently satisfy quiet owned preparation: an original stamina/health\nbuff can subsequently raise the native maximum health. The regular food trigger now recognizes\na current health deficit above the ordinary pull-health minimum when the exact fresh owned\nfive-member cohort is quiet and a genuinely usable carried native food item exists.\nCurrent owner/control/session/spatial witnesses, coherent map-readiness, living headless members,\nno active encounter/combat/master/pause and native item usability remain required.\nThis is recovery demand only; no pull, movement, readiness/capacity or spell permission is granted.\n\nRetained World043750932716 measured the actual original Fortitude effect after completed meals:\nthree mages gained700 maximum HP and did not restart eating; final health4901/5326,4761/5386,\n4191/4866. The supplied repeated70% environmental damage probe failed its existing45s deadline\nbefore the defense fight. Its samples and failed outcome are retained, not relabeled a clear.\n\nThe focused native regression uses explicitly supplied max-health+700 to isolate the decision.\nIt does not claim a native aura/cast in that setup; the prior full World supplies that separate\noriginal-aura evidence. Native044831908176 is the actual product RED at the exact demand assert.\nThe preceding044540001875 failure was an unrelated standalone-fixture item initialization issue;\nthe native food case now loads its original item templates without test-order dependence.\nThe corrected product passes the same assertion, full-health and autonomy-off top-up negatives,\nand the existing actual food/refreshment/item-use/expiry checks.\n\nThe geared full-World comparison now observes original priest-ranked Fortitude on all five\nactors and full native health before supplying its separate artificial damage episodes.\nIt supplies no buff casts, native heals, mana changes or observer combat actions.\nThe original damage/recovery deadlines and actual combat outcomes remain unchanged.\nThe level68 PlayerbotFactory equipment is an explicit pre-scene input with logged item identities.\nThe earlier starter-inventory defense run ended in native tank death and is retained.\nCurrent World045437986935 passed1/250.736s on the same frozen source and native binary:\nactual level68 controller-owned1/1/3 party, original Fortitude on all5, actual conjure/trade/\nfood/healing recovery, three explicit70% environment-damage episodes for4patients.\nHealer mana began70%, reached60% through native play; native rest completed20.655s after\nthe observed deficit. The original source spawn126048 (35928HP) died after about33s;\nall5actors remained alive, the threatened observer rejoined, and all3mage AIs landed native\ndamage (7/23/5 observed positive damage events to this source). Services stopped normally.\n\nThe original PlayerbotFactory's actual level68 gear is an explicit pre-scene input; original\nnearby enemy AttackStart and one observer CombatStop are supplied controlled combat inputs.\nNo observer attacks/casts/damage/heals/resource changes are supplied during the fight.\nThis proves one current owned defensive fight and recovery scene, not autonomous initial\npulling, all linked enemies cleared, postcombat recovery, general capacity, a full dungeon,\nmixed ownership, raid or production automatic formation/queue selection.\n\nOne1815CPP/header/SQL checkpoint matches foundation600, native1 and8selected units plus cleanup\nASan/UBSan/LSan1; original core archives are uninstrumented. The autonomous organizer still has\nno production proposal submitter or calibrated capacity assessor; all25profiles remain Declared.\nWhole feature incomplete; no PR/base merge/release/liveSQL/deployment.\n",
+    "native_owned_defense_world": {
+      "receipt": "native-full-world-integration-20261228T045437986935/receipt.json",
+      "receipt_sha256": "45e7ba2b4e014c904b87a2232599b6ce34d1ea6f5330133e056a38b7e2ac4889",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T044926946407/source-manifest.json",
+      "binary_sha256": "cc688859b21472096b864cb43058d418937d559adcfa6eb076da06553a7f5b74",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "250.736s"
+      },
+      "matched_files": 1815,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "native_damage_events": {
+        "3": 7,
+        "4": 23,
+        "5": 5
+      },
+      "supplied_initial_native_equipment": true,
+      "supplied_enemy_engagement": true,
+      "supplied_observer_combat_stop": true,
+      "target_spawn": 126048,
+      "observed_fight_seconds_approximate": 33,
+      "limits": "Current World045437986935 passed1/250.736s on the same frozen source and native binary:\nactual level68 controller-owned1/1/3 party, original Fortitude on all5, actual conjure/trade/\nfood/healing recovery, three explicit70% environment-damage episodes for4patients.\nHealer mana began70%, reached60% through native play; native rest completed20.655s after\nthe observed deficit. The original source spawn126048 (35928HP) died after about33s;\nall5actors remained alive, the threatened observer rejoined, and all3mage AIs landed native\ndamage (7/23/5 observed positive damage events to this source). Services stopped normally.\n\nThe original PlayerbotFactory's actual level68 gear is an explicit pre-scene input; original\nnearby enemy AttackStart and one observer CombatStop are supplied controlled combat inputs.\nNo observer attacks/casts/damage/heals/resource changes are supplied during the fight.\nThis proves one current owned defensive fight and recovery scene, not autonomous initial\npulling, all linked enemies cleared, postcombat recovery, general capacity, a full dungeon,\nmixed ownership, raid or production automatic formation/queue selection.\n"
+    }
   }
 }

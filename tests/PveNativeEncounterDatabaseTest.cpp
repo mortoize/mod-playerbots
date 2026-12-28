@@ -4969,6 +4969,8 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedGroundMotionRequiresRealArriva
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedFoodRefreshmentUsesActualItemsAndYoungerRecipientUsability)
 {
+    // This case also runs alone; load its original item rows without relying on an earlier case.
+    sObjectMgr->LoadItemTemplates();
     EnableSupport();
     _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
     _map = std::make_unique<NativeSupportInstanceMap>(574, 960660, DUNGEON_DIFFICULTY_NORMAL, _base.get());
@@ -5194,6 +5196,21 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedFoodRefreshmentUsesActualItems
         EXPECT_EQ(selectedDrink->Entry, 43523u);
         EXPECT_EQ(selectedFood->Entry, 43523u);
         auto healthBefore = mage->GetHealth(), manaBefore = mage->GetPower(POWER_MANA);
+        // Controlled maximum-health growth after a completed meal. The full world separately
+        // observes original Fortitude causing this state; no aura/cast is claimed by this setup.
+        mage->SetMaxHealth(healthBefore + 700);
+        auto topUp = ObservePveRunMapReadiness(*_map, frame, MonotonicNow());
+        ASSERT_TRUE(topUp);
+        ASSERT_EQ(topUp->Cohesion, Readiness::Ready);
+        ASSERT_TRUE(store.PublishReadiness(*topUp, MonotonicNow()));
+        EXPECT_TRUE(NeedsPveRunRest(mageAi, PveRestResource::Health));
+        sPlayerbotAIConfig.AutonomousPveEnabled = false;
+        EXPECT_FALSE(NeedsPveRunRest(mageAi, PveRestResource::Health));
+        sPlayerbotAIConfig.AutonomousPveEnabled = true;
+        mage->SetHealth(mage->GetMaxHealth());
+        EXPECT_FALSE(NeedsPveRunRest(mageAi, PveRestResource::Health));
+        mage->SetMaxHealth(healthBefore);
+        mage->SetHealth(healthBefore);
         mage->SetHealth(mage->GetMaxHealth() * 7 / 10);  // Explicit controlled item-use inputs.
         mage->SetPower(POWER_MANA, mage->GetMaxPower(POWER_MANA) * 7 / 10);
         DrinkAction nativeRefreshment(&mageAi);

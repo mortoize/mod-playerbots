@@ -20,6 +20,7 @@
 #include "PveOrderedPackGoals.h"
 #include "PveReadinessRuntime.h"
 #include "PveRestDelay.h"
+#include "PveWaterPreparation.h"
 #include "Strategy.h"
 #include "SupportExecutionPolicy.h"
 #include "WorldSession.h"
@@ -175,6 +176,12 @@ bool NeedsPveRunRest(PlayerbotAI& ai, PveRestResource resource)
     if (member == report->Members.end())
         return false;
     if (NeedsPveOwnedRestRenewal(ai, resource == PveRestResource::Health ? 1 : 2))
+        return true;
+    // A native stamina/health buff may create a new deficit after a completed meal,
+    // above the ordinary pull-health minimum. Finish quiet owned preparation with
+    // an actual usable food item; this never changes pull readiness or grants movement.
+    if (resource == PveRestResource::Health && player->GetMaxHealth() && player->GetHealth() < player->GetMaxHealth() &&
+        IsPveQuietProvisioningCohort(ai) && HasPveUsableSupply(*player, PveRecoverySupplyKind::Food))
         return true;
     auto reason = resource == PveRestResource::Health ? PveReadinessReason::LowHealth : PveReadinessReason::LowMana;
     for (auto const& issue : member->Report.Issues)

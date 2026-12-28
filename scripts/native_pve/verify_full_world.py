@@ -37,6 +37,8 @@ parser.add_argument('--fresh-actor-databases', action='store_true', help='New co
 parser.add_argument('--ai-debug-log', action='store_true', help='Include existing native per-action debug logs for bot-only groups; no AI behavior override')
 parser.add_argument('--controller-group', action='store_true', help='Use the durable native controller for group formation with ordinary World/AI updates; no combat or production profile activation')
 parser.add_argument('--controller-rdf-corpse-cycle', action='store_true', help='Actual level68 RDF/DB controller through native UK death, party wait, automatic release and corpse return; content/composition and other-party scheduling inputs supplied')
+parser.add_argument('--controller-rdf-party-defense', action='store_true', help='Actual level68 controller-owned native party combat after quiet approach/provisioning; original nearby enemy engagement and one observer threat-loss input supplied, no observer attack/cast/damage or resource grant')
+parser.add_argument('--controller-rdf-party-defense-native-gear', action='store_true', help='Explicit comparison input: equip the five level68 actors using the original PlayerbotFactory before the owned defense scene; log native item identities, no in-combat grants')
 parser.add_argument('--controller-rdf-route-approach', action='store_true', help='Actual current level68 RDF controller and ordinary AI must move all5 beyond the original UK entry on native safe noncombat steps; no supplied movement or post-arrival placement')
 parser.add_argument('--controller-rdf-party-wipe', action='store_true', help='Actual current RDF controller with five simultaneous native deaths, automatic release and ground return; no wipe-phase AI delays or support pauses')
 parser.add_argument('--controller-rdf-corpse-transfer-stall', action='store_true', help='Actual current RDF corpse cycle or full-party wipe with a real11s stall on one original return-worldport packet; require fresh native continuation to original instance')
@@ -58,6 +60,10 @@ combat.add_argument('--keleseth-heroic', action='store_true', help='Controlled n
 combat.add_argument('--uk-bosses-normal', action='store_true', help='Same native party/instance through all original UK encounters with native resource recovery; placement/pulls supplied')
 combat.add_argument('--uk-bosses-heroic', action='store_true', help='Same native party/instance through all original heroic UK encounters; not autonomous route acceptance')
 args = parser.parse_args()
+if args.controller_rdf_party_defense_native_gear:
+    args.controller_rdf_party_defense = True
+if args.controller_rdf_party_defense:
+    args.controller_rdf_route_approach = True
 if args.corpse_transfer_stall and not any([args.corpse_auto_return, args.corpse_auto_cycle, args.controller_rdf_corpse_cycle, args.controller_rdf_party_wipe, args.controller_rdf_corpse_transfer_stall]):
     parser.error('--corpse-transfer-stall requires an automatic corpse-return or current RDF recovery mode')
 if args.fresh_actor_databases and any([args.controller_recovery_receipt, args.controller_initial_recovery_receipt, args.controller_preserve_initial_reservation]):
@@ -247,14 +253,17 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_controller_group_requested'] = args.controller_group
         report['native_controller_rdf_corpse_cycle_requested'] = args.controller_rdf_corpse_cycle
         report['native_controller_rdf_route_approach_requested'] = args.controller_rdf_route_approach
+        report['native_controller_rdf_party_defense_requested'] = args.controller_rdf_party_defense
+        report['native_controller_rdf_party_defense_native_gear_requested'] = args.controller_rdf_party_defense_native_gear
         report['native_controller_rdf_party_wipe_requested'] = args.controller_rdf_party_wipe
         report['native_controller_rdf_corpse_transfer_stall_requested'] = args.controller_rdf_corpse_transfer_stall
         report['native_corpse_transfer_stall_requested'] = args.corpse_transfer_stall
         if args.controller_rdf_corpse_cycle:
             report['native_controller_rdf_actor_inputs'] = dict(
-                level=68, native_talent_points=59, equipment='Native starter inventory; no gear grant',
-                recovery_scheduling=('All five ordinary AIs active during the wipe; no supplied delays or support pauses'
-                                     if args.controller_rdf_party_wipe else 'Other four ordinary AIs explicitly delayed; support remains unpaused'),
+                level=68, native_talent_points=59, equipment=('Explicit pre-scene original PlayerbotFactory level68 gear input; actual items logged'
+                           if args.controller_rdf_party_defense_native_gear else 'Native starter inventory; no gear grant'),
+                recovery_scheduling=('All five ordinary AIs active during the owned scenario; no supplied delays or support pauses'
+                                     if args.controller_rdf_party_wipe or args.controller_rdf_route_approach else 'Other four ordinary AIs explicitly delayed; support remains unpaused'),
                 content_policy='Explicit ready composition/category coverage input; production profiles stay Declared/off',
                 native_eligibility='Original full Wrath normal category/native level locks; no RNG or lock override',
                 owned_authority='Actual module DB controller ACKs/renewal and production ownership publisher; no supplied recovery issuer')
@@ -306,6 +315,10 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE=1']
         if args.controller_rdf_route_approach:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_ROUTE_APPROACH=1']
+        if args.controller_rdf_party_defense:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_PARTY_DEFENSE=1']
+        if args.controller_rdf_party_defense_native_gear:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_PARTY_DEFENSE_NATIVE_GEAR=1']
         if args.controller_rdf_party_wipe:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_PARTY_WIPE=1']
         if args.controller_rdf_corpse_transfer_stall:
@@ -443,6 +456,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             report['failures'] = [dict(suite=suite['name'], test=test['name'], failures=test['failures'])
                                   for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])
                                   if test.get('failures')]
+            assert result['tests'] > 0 and result['failures'] == 0 and result['errors'] == 0 and not report['skipped'], (
+                'Native test failed before outcome assertions: ' + json.dumps(report['failures'])[:2400])
             report['native_recovery_known_group_absence'] = any(
                 test.get('native_recovery_known_group_absence') == '1'
                 for suite in result.get('testsuites', []) for test in suite.get('testsuite', []))
@@ -530,6 +545,41 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                 assert any(int(test.get('native_corpse_return_transfer_stall_ms', '0')) >= 11000
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested real native corpse return-worldport scheduling stall was not observed'
+            if args.controller_rdf_party_defense:
+                cases = [test for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])
+                         if test.get('native_owned_party_defense_completed') == '1']
+                assert len(cases) == 1, 'Actual owned native party combat did not complete'
+                case = cases[0]
+                assert case.get('native_owned_party_defense_observer_rejoined') == '1'
+                assert case.get('native_owned_party_defense_target_native_death') == '1'
+                assert case.get('native_owned_party_defense_supplied_initial_native_equipment') == str(
+                    int(args.controller_rdf_party_defense_native_gear))
+                if args.controller_rdf_party_defense_native_gear:
+                    assert case.get('native_preparation_original_fortitude_actors') == '5'
+                    assert case.get('native_preparation_supplied_buff_casts') == '0'
+                    equipment = run / 'owned-party-defense-equipment.tsv'
+                    assert equipment.is_file()
+                    rows = [list(map(int, row.split('\t'))) for row in equipment.read_text().splitlines()]
+                    assert {row[0] for row in rows} == {
+                        int(case['native_owned_party_defense_actor_guid_' + str(index)]) for index in range(5)}
+                    assert all(len(row) == 8 and row[6] <= 68 for row in rows)
+                    report['native_owned_party_defense_equipment_sha256'] = sha(equipment)
+                assert all(case.get('native_owned_party_defense_supplied_' + key) == '0'
+                           for key in ['observer_attacks', 'casts', 'damage', 'heals', 'resource_changes'])
+                target = int(case['native_owned_party_defense_target_guid'])
+                providers = {int(case['native_owned_party_defense_dps_guid_' + str(index)]) for index in range(3)}
+                capture = run / 'owned-party-defense-packets.json'
+                assert capture.is_file(), 'Missing native combat packet capture'
+                landed = [event for event in json.loads(capture.read_text())['events']
+                          if event['target'] == target and event['source'] in providers and
+                          event['kind'] in {'melee_damage', 'spell_damage', 'periodic_damage'} and event['amount'] > 0]
+                assert {event['source'] for event in landed} == providers, 'All three actual mage AIs must deal native damage'
+                report['native_owned_party_defense_damage_events'] = {
+                    str(provider): sum(event['source'] == provider for event in landed) for provider in providers}
+                report['native_owned_party_defense_limits'] = (
+                    'Controlled nearby original NPC engagement and one actual observer CombatStop input. '
+                    'No observer attack/cast/damage/heal/resource grant. Logged landed damage and actual NPC death '
+                    'do not establish general class/profile capacity or autonomous initial pull/route completion.')
             if args.controller_rdf_party_wipe:
                 assert any(test.get('native_controller_rdf_party_wipe') == '1' and
                            test.get('native_party_wipe_automatic') == '1' and
