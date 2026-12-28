@@ -351,3 +351,165 @@ TEST(PvePullReadinessTest, RequiredSpellFormNeedsKnownMetadataAndCurrentEligibil
     snapshot.Spells[0].Form = Readiness::Ready;
     EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
 }
+
+namespace
+{
+void SupplyManaWorkFact(PveReadinessSnapshot& snapshot, std::uint32_t spell, std::uint32_t cost, std::uint32_t rate = 0)
+{
+    PveSpellFact fact;
+    fact.RequestedSpell = fact.LearnedSpell = spell;
+    fact.Knowledge = Readiness::Ready;
+    fact.PowerWithoutDiscounts = SupportPowerBudget{0, cost, snapshot.Mana, snapshot.MaximumMana};
+    fact.Power = SupportPowerBudget{0, 1, snapshot.Mana, snapshot.MaximumMana};
+    fact.AuraPowerRate = SupportAuraPowerRate{0, rate};
+    snapshot.Spells.push_back(fact);
+}
+}  // namespace
+
+TEST(PvePullReadinessTest, ExplicitWorkloadCanBlockAHealthyHealerWhoseNextSingleCastIsAffordable)
+{
+    auto policy = Policy(Role::Healer);
+    auto snapshot = Snapshot(policy);
+    SupplyManaWorkFact(snapshot, 900500, 30);
+    policy.ManaWorkload = PveManaWorkloadPolicy{{{AbilityFamily::Unknown, 900500, 3, 0}}, 20};
+    auto report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(report.State, Readiness::NotReady);
+    EXPECT_TRUE(Has(report, PveReadinessReason::ManaWorkload));
+    EXPECT_TRUE(snapshot.Spells.front().Power->IsAffordable());
+    policy.ManaWorkload->Spells.front().Casts = 2;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+    auto native = NativeReady();
+    native.PerformanceBudget = Readiness::Unknown;
+    report = EvaluatePveMember(snapshot, policy, native, 100);
+    EXPECT_EQ(report.State, Readiness::Unknown);
+    EXPECT_TRUE(Has(report, PveReadinessReason::PerformanceBudget));
+}
+
+TEST(PvePullReadinessTest, WorkloadCountsEachMaintainedAuraAndRoundsItsUptimeUpToWholeNativeSeconds)
+{
+    auto policy = Policy();
+    auto snapshot = Snapshot(policy);
+    SupplyManaWorkFact(snapshot, 900500, 10, 7);
+    std::array<PveManaSpellWork, 1> demands{{{AbilityFamily::Unknown, 900500, 2, 1500, 3}}};
+    auto cost = EstimatePveManaWorkloadCost(snapshot, demands);
+    ASSERT_TRUE(cost);
+    EXPECT_EQ(cost->CastMana, 20u);
+    EXPECT_EQ(cost->AuraMana, 84u);
+    EXPECT_EQ(cost->TotalMana, 104u);
+    demands.front().AuraInstancesPerCast = 0;
+    EXPECT_FALSE(EstimatePveManaWorkloadCost(snapshot, demands));
+    demands.front().AuraInstancesPerCast = 3;
+    demands.front().AuraUptimePerCastMs = 0;
+    EXPECT_FALSE(EstimatePveManaWorkloadCost(snapshot, demands));
+    EXPECT_EQ(snapshot.Mana, 100u);
+}
+
+TEST(PvePullReadinessTest, WorkloadPreservesTheRequestedManaReserveAndRejectsAnInconsistentCopiedPool)
+{
+    auto policy = Policy();
+    auto snapshot = Snapshot(policy);
+    SupplyManaWorkFact(snapshot, 900500, 30);
+    policy.ManaWorkload = PveManaWorkloadPolicy{{{AbilityFamily::Unknown, 900500, 3, 0}}, 10};
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+    snapshot.Mana = 99;
+    auto staleCost = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(staleCost.State, Readiness::Unknown);
+    EXPECT_TRUE(Has(staleCost, PveReadinessReason::ManaWorkload));
+    snapshot.Spells.front().PowerWithoutDiscounts->Current = 99;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::NotReady);
+    policy.ManaWorkload->RemainingManaPercent = 101;
+    auto invalid = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(invalid.State, Readiness::Unknown);
+    EXPECT_TRUE(Has(invalid, PveReadinessReason::InvalidPolicy));
+}
+
+TEST(PvePullReadinessTest, MissingSpecialAllManaNonManaAndAmbiguousWorkloadInputsRemainUnknown)
+{
+    auto policy = Policy();
+    auto original = Snapshot(policy);
+    SupplyManaWorkFact(original, 900500, 30);
+    std::array<PveManaSpellWork, 1> demands{{{AbilityFamily::Unknown, 900500, 2, 0}}};
+    for (unsigned mutation = 0; mutation < 6; ++mutation)
+    {
+        SCOPED_TRACE(mutation);
+        auto snapshot = original;
+        auto& fact = snapshot.Spells.front();
+        switch (mutation)
+        {
+            case 0:
+                fact.AuraPowerRate.reset();
+                break;
+            case 1:
+                fact.PowerWithoutDiscounts->ConsumesAll = true;
+                break;
+            case 2:
+                fact.PowerWithoutDiscounts->Type = -2;
+                break;
+            case 3:
+                fact.LearnedSpell = 0;
+                break;
+            case 4:
+                snapshot.Spells.push_back(fact);
+                break;
+            case 5:
+                fact.PowerWithoutDiscounts.reset();
+                break;
+        }
+        EXPECT_FALSE(EstimatePveManaWorkloadCost(snapshot, demands));
+    }
+    std::array<PveManaSpellWork, 2> duplicate{demands.front(), demands.front()};
+    EXPECT_FALSE(EstimatePveManaWorkloadCost(original, duplicate));
+}
+
+TEST(PvePullReadinessTest, VeryLargeExplicitWorkloadsCannotWrapTheirAggregateManaCost)
+{
+    auto policy = Policy();
+    auto snapshot = Snapshot(policy);
+    snapshot.Mana = snapshot.MaximumMana = std::numeric_limits<std::int32_t>::max();
+    std::vector<PveManaSpellWork> demands;
+    for (std::uint32_t id = 900500; id < 900503; ++id)
+    {
+        SupplyManaWorkFact(snapshot, id, snapshot.Mana);
+        demands.push_back({AbilityFamily::Unknown, id, std::numeric_limits<std::uint32_t>::max(), 0});
+    }
+    EXPECT_FALSE(EstimatePveManaWorkloadCost(snapshot, demands));
+    demands.resize(1);
+    auto large = EstimatePveManaWorkloadCost(snapshot, demands);
+    ASSERT_TRUE(large);
+    EXPECT_GT(large->TotalMana, std::numeric_limits<std::uint32_t>::max());
+    demands.front().AuraUptimePerCastMs = 3600001;
+    EXPECT_FALSE(EstimatePveManaWorkloadCost(snapshot, demands));
+}
+
+TEST(PvePullReadinessTest, AffordableWorkloadCannotOverrideActorRevocationOrObservationAge)
+{
+    auto policy = Policy();
+    auto snapshot = Snapshot(policy);
+    SupplyManaWorkFact(snapshot, 900500, 10);
+    policy.ManaWorkload = PveManaWorkloadPolicy{{{AbilityFamily::Unknown, 900500, 2, 0}}, 10};
+    PveAuthoritySource source;
+    snapshot.Authority = source.Capture();
+    ASSERT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 1601).State, Readiness::Unknown);
+    source.Revoke();
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::NotReady);
+}
+
+TEST(PvePullReadinessTest, SupportFamilyWorkloadsResolveTheirActualRankAndDoNotCountAGenericAliasTwice)
+{
+    auto policy = Policy();
+    auto snapshot = Snapshot(policy);
+    auto const& ability = SupportAbilityDefinitions.front();
+    SupplyManaWorkFact(snapshot, ability.CanonicalSpell, 30);
+    snapshot.Spells.front().Family = ability.Family;
+    std::vector<PveManaSpellWork> demands{{ability.Family, 0, 2, 0}};
+    auto cost = EstimatePveManaWorkloadCost(snapshot, demands);
+    ASSERT_TRUE(cost);
+    EXPECT_EQ(cost->TotalMana, 60u);
+    auto alias = snapshot.Spells.front();
+    alias.Family = AbilityFamily::Unknown;
+    alias.RequestedSpell = 900501;
+    snapshot.Spells.push_back(alias);
+    demands.push_back({AbilityFamily::Unknown, 900501, 1, 0});
+    EXPECT_FALSE(EstimatePveManaWorkloadCost(snapshot, demands));
+}

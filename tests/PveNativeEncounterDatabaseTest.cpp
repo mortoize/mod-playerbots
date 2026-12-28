@@ -61,6 +61,7 @@
 #include "PveEntranceMusterAction.h"
 #include "PveGroundMovement.h"
 #include "PveGroundPath.h"
+#include "PveManaWorkload.h"
 #include "PveMusterClearance.h"
 #include "PveNativeAdmission.h"
 #include "PveNativeBindings.h"
@@ -6807,6 +6808,11 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeTenClassCombatRootsUseActualLearned
             ASSERT_TRUE(fact->Power);
             ASSERT_TRUE(fact->PowerWithoutDiscounts);
             EXPECT_GE(fact->PowerWithoutDiscounts->CostUpperBound, fact->Power->CostUpperBound);
+            std::array<PveManaSpellWork, 1> work{{{AbilityFamily::Unknown, input.Root, 3, 0}}};
+            auto estimate = EstimatePveManaWorkloadCost(snapshot, work);
+            ASSERT_TRUE(estimate);
+            EXPECT_EQ(estimate->TotalMana, static_cast<std::uint64_t>(fact->PowerWithoutDiscounts->CostUpperBound) * 3);
+            // Supplied workload arithmetic only, not an observed AI rotation or sustained capacity.
         }
         if (input.Class == CLASS_MAGE)
         {

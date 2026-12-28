@@ -4030,6 +4030,25 @@
       "kind": "Own bounded read-only native timing and generic aura drain observation",
       "license": "GPL-2.0-or-later",
       "behavior": "Native Aura::Update generic rate and Health Funnel special effect semantics studied. Own bounded timing arithmetic, no core/donor/addon/newmodule/liveSQL changes. Original Gargoyle aura plus explicit tick are fixture inputs; no AI summon or sustained capacity claim."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "4f8b3381f8952b865e142a9441e047f1c0166d14",
+      "paths": [
+        "src/Mgr/Pve/PveReadinessStore.h",
+        "src/Mgr/Support/SupportPower.cpp",
+        "src/Mgr/Support/SupportPowerBudget.h",
+        "src/Mgr/Pve/PvePullReadiness.h"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveManaWorkload.h",
+        "src/Mgr/Pve/PvePullReadiness.h",
+        "tests/PvePullReadinessTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Own explicit fixed-current-cost mana workload arithmetic and optional readiness constraint",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Own checked arithmetic over existing copied native inputs; no imported donor logic/data, new module, addon, core or live SQL changes. Explicit workloads/auras/ticks are test inputs, not production capacity or automatic-start acceptance."
     }
   ],
   "external_modules_added": [],

@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_PVE_PULL_READINESS_H
 #define PLAYERBOTS_PVE_PULL_READINESS_H
 
+#include "PveManaWorkload.h"
 #include "PveReadinessStore.h"
 #include "PveResourceTargets.h"
 
@@ -47,7 +48,8 @@ enum class PveReadinessReason : std::uint8_t
     GearConfiguration,
     PerformanceBudget,
     CooldownSchedule,
-    HumanReady
+    HumanReady,
+    ManaWorkload
 };
 
 struct PveReadinessIssue
@@ -86,6 +88,8 @@ struct PveMemberPullPolicy
     std::vector<std::uint8_t> RequiredEquipment;
     std::vector<PvePullSpellRequirement> RequiredSpells;
     std::vector<std::pair<std::uint32_t, std::uint32_t>> RequiredItems;
+    // Optional explicit fixed-cost workload. Independent performance/schedule checks remain mandatory.
+    std::optional<PveManaWorkloadPolicy> ManaWorkload;
 };
 
 // These checks have separate native owners. This report does not grant pull authority.
@@ -125,6 +129,7 @@ inline PveMemberReadinessReport EvaluatePveMember(std::optional<PveReadinessSnap
                  policy.MinimumHealthPercent <= 100 && policy.MinimumManaPercent <= 100 &&
                  policy.RequiredEquipment.size() <= 19 && policy.RequiredSpells.size() <= 64 &&
                  policy.RequiredItems.size() <= 32 &&
+                 (!policy.ManaWorkload || policy.ManaWorkload->RemainingManaPercent <= 100) &&
                  std::all_of(policy.RequiredEquipment.begin(), policy.RequiredEquipment.end(),
                              [](auto slot) { return slot < 19; });
     for (auto const& requirement : policy.RequiredSpells)
@@ -269,6 +274,16 @@ inline PveMemberReadinessReport EvaluatePveMember(std::optional<PveReadinessSnap
             : found->second < required    ? Readiness::NotReady
                                           : Readiness::Ready,
             item);
+    }
+    if (policy.ManaWorkload)
+    {
+        auto cost = EstimatePveManaWorkloadCost(snapshot, policy.ManaWorkload->Spells);
+        std::uint64_t reserve =
+            (static_cast<std::uint64_t>(snapshot.MaximumMana) * policy.ManaWorkload->RemainingManaPercent + 99) / 100;
+        add(PveReadinessReason::ManaWorkload,
+            !cost                                                                          ? Readiness::Unknown
+            : cost->TotalMana > snapshot.Mana || reserve > snapshot.Mana - cost->TotalMana ? Readiness::NotReady
+                                                                                           : Readiness::Ready);
     }
     for (auto const& [reason, state] : {std::pair{PveReadinessReason::NativeAdmission, native.Admission},
                                         {PveReadinessReason::EncounterGate, native.EncounterGate},

@@ -21,6 +21,25 @@ Native Evocation retains its8000ms channel observation. Synthetic and original-D
 Five synthetic or four native relevant TUs plus fixture cleanup are instrumented; core archives remain uninstrumented.
 All25 profiles remain Declared. Sustained performance, actual cohort/content capacity and positive automatic start remain incomplete.
 
+## Native temporal and generic periodic power inputs
+
+An optional explicit mana-workload policy is now evaluated by member pull readiness.
+It sums supplied cast counts at copied discount-free current costs, plus generic per-second aura costs.
+Cost-bearing aura instance counts and per-instance uptime bounds must be explicit; seconds round up per instance.
+The remaining-mana reserve rounds up. All sums/products use checked64-bit mana units, without regen credit.
+Missing/special/all-mana/non-mana costs, ambiguous facts, inconsistent pools and duplicate learned-spell aliases stay unknown.
+Numeric affordability cannot waive existing actor freshness/revocation, native admission, performance or cooldown-schedule checks.
+This assumes fixed copied costs for an explicit workload. It does not derive a rotation, future cost growth, recipient count,
+actual aura uptime, regen, throughput or sustained capacity. Profiles/providers must supply justified workload bounds.
+Seven new contracts cover repeated healer casts, aura multiplicity, reserve and copied-pool integrity, unknown inputs,
+overflow, authority/age fences and support-family alias handling. Old policies remain unchanged without this optional input.
+Original-DBC native cases additionally check three supplied casts against native learned mana-rank costs for seven mana classes.
+The workload is a fixture input, not an observed AI rotation. Existing original DG/four-pulse Tide/MD/Tricks regressions pass.
+Synthetic and original-DBC sanitizer processes remain separate. One synthetic or four native relevant TUs and cleanup
+are instrumented; core archives remain uninstrumented. The arithmetic header is compiled through its tested callers.
+No production workload provider or profile was enabled. All25 profiles remain Declared; CapacityUnknown, actual sustained
+performance, exact-cohort content coverage and positive automatic start/full autonomous execution remain unfinished.
+
 ## Native per-cast power without discounts
 
 Readiness spell facts now copy a second native per-cast power observation with current cost reductions ignored.
