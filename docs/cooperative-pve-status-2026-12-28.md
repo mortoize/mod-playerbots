@@ -1,91 +1,69 @@
-# Playerbots fejlesztési állapotjelentés
+# Playerbots fejlesztési állapot — 2026-12-28 04:40 UTC
 
-### Újabb ellenőrzött AI-javítás — 2026-12-28 03:48 UTC
+**A teljes vállalt fejlesztés még nincs kész. A fejlesztés folytatódik.**
 
-A saját futásban várakozó bot most már akkor is megkezdheti a célzott védekezést, ha ő maga még nincs natív harcban, de a jelenlegi saját csapat tagja ténylegesen harcol az adott ellenféllel. Az ellenfél kiválasztása önmagában nem elég; aktuális csapat-/vezérlési jogosultság és natív combat/threat bizonyíték kell. A csendes célpont, eltérő fázis, visszavont jogosultság és területre ható nyitóvarázslat továbbra is tiltott.
+Működő és ellenőrzött közös alapok, valamint több valódi natív harci/mechanikai rész már elkészült. Még nincs teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear. A mostani munka a meglévő komponensek összekötése és a tényleges játékmeneti hiányok feltárása.
 
-Eredmény: 600 alapteszt sikeres; két normal/heroic natív próba sikeres a normál Engine által indított tényleges melee-támadással; négy fordítási egység és takarítás ASan/UBSan/LSan ellenőrzése is sikeres. A natív próba kontrollált öt szereplőt és tulajdonosi bemeneteket használ, és nem teljes csapatharc-/kapacitás-/clear-bizonyíték. A teljes fejlesztés továbbra is folyamatban van.
+Minden változtatás a Playerbots modulban készül, egyetlen összetartozó fejlesztésként. Nincs új kötelező modul vagy addon. A RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
-## Legfrissebb fejlesztési frissítés — 2026-12-28 03:32 UTC
+## Mi van készen, és meddig bizonyított?
 
-A korlátos automatikus jelöltfelmérés első világoldali bekötése elkészült és ellenőrzött. Meglévő futás adatlekérését nem írja felül, külön figyeli a natív foglaltságot, és a hiányzó harci alkalmasság továbbra is Unknown. A gyűjtő kizárólag Ready profilnál indulhat; mind a25 profil továbbra is Declared. Teljes automatikus futásindítás, kapacitásértékelés és önálló dungeon/raid-clear még nincs.
-
-Legfrissebb teljes ellenőrzés: **600/600 alapteszt, 0 hiba, 26,907 másodperc**. Célzott ASan/UBSan/LSan: **85/85 teszt, 0 hiba, 6,374 másodperc**, hét fordítási egység és a teszttakarítás instrumentálva; az eredeti core archívumai nem. A Ready-profilos világoldali ág fordított, a komponensei teszteltek; teljes készprofillal futó automatikus szervezést ez még nem igazol.
-
-A Brand-védelem felkerült a feature ágra: 9c51f41b5a31c5fcc5dbaf801ee12185621ef692. A lentebbi részletes állapotfelvétel és történeti kiegészítések a hozzájuk írt időpontra vonatkoznak.
-
-Állapotfelvétel: 2026-12-28, 02:59 UTC. A fejlesztés folytatódik.
-
-## Hol tartunk?
-
-**A teljes vállalt fejlesztés még nincs kész.** Sok közös alap és több ténylegesen működő, natív játékmenettel ellenőrzött rész már elkészült. Jelenleg azonban még nincs olyan kész rendszer, amely önállóan összeállít egy csapatot, bejelentkezik random normal/heroic dungeonre, majd azt elejétől végéig végigviszi; a teljesen önálló 10/25 fős raid sem működik még.
-
-A legfontosabb hiány: a meglévő szervezési, RDF-, szerepkiosztási és AI-komponensek még nem alkotnak teljes, automatikusan induló és sikeresen végződő játékmeneti folyamatot. A következő nagy feladat ezek összekötése, a tényleges harci alkalmasság vizsgálata és a teljes útvonalak/mechanikák megvalósítása.
-
-Minden módosítás a Playerbots modulban készül, egyetlen összetartozó fejlesztésként. Nincs új kötelező modul vagy addon. A RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
-
-## Mi készült el, és meddig bizonyított?
-
-| Terület | Elkészült rész | Ellenőrzési határ |
+| Terület | Elkészült rész | Bizonyítás és határ |
 |---|---|---|
-| Periodikus statisztika | Dungeon/raid- és aktivitásadatok bekötése a meglévő botnaplózásba, frissesség és szereplőazonosság kezelése | Az alap és az ellenőrzések megvannak; a teljes üzemeltetési/performance-elfogadás még hátravan. |
-| Közös AI-vezérlés | Kiosztott feladatok, erőforrás- és cooldown-foglalások, kézi/vészhelyzeti végrehajtás, elavult feladatok visszavonása | Működő és tesztelt alap; minden képesség minden helyzetére még nincs bizonyíték. |
-| Support | Tankra célzott MD/Tricks nyitások; natív Infest által indított Divine Guardian; healerigényhez kötött Mana Tide és Innervate | Több eredeti cast-, aura-, proc- és totemfolyamat ellenőrzött. Az összes vállalt képesség és raidbeosztás még nincs végigellenőrizve. |
-| Csapatösszeállítás | 5/10/25 fős szerep- és képességalapú összeállítási tervező, alcsoportkiosztás, tényleges aktív build megfigyelése | Megadott, alkalmasnak minősített jelöltekből működik. Az automatikus jelöltgyűjtő és a valós harci alkalmasság teljes értékelése még hiányzik. |
-| Szervezés és RDF | Aszinkron tartós futás/foglalás, natív group- és LFG-műveletek, proposal/átadás/érkezés és instance-tulajdon ellenőrzése | Elkülönített natív tesztekben működő részfolyamatok. Éles termékkódból még nincs teljes automatikus futásindítás. |
-| Evés, ivás és ellátás | Valódi conjure, étel/víz/refreshment, készletmegőrzés, eredeti item-split és trade, tényleges itemhasználat és pihenés | Ötfős kontrollált natív AI-jelenetben igazolt ellátás, heal és erőforrás-helyreállítás; nincs hozzá mesterséges mana/HP-visszatöltés. A teljes általános és vegyes csapatos kezelés még nem kész. |
-| Halál és visszatérés | Natív halál/release, UK temetőtől gyalogos visszajutás, eredeti instance-belépés/ACK, saját futáshoz kötött jogosultság | Több kontrollált teljes csapatos wipe/visszatérési eset működik. Minden instance, újraindítás, AI-csere és vegyes csapat még nincs lefedve. |
-| Feltámasztás | Aktuális csapat- és fázisellenőrzés, a tényleges elfogadó dispatch előtti újraellenőrzés | Natív human/headless esetek ellenőrzöttek. Régi ajánlatok eredetének, másik mapről érkező és tartósan beragadt ajánlatoknak a teljes kezelése hátravan. |
-| Utgarde Keep | Kezdeti közös gyalogos megközelítés, forge-sorrend és natív állapotmegfigyelés, Frost Tomb kiszabadítás, Smash/Dark Smash kitérés és visszaállás | Normal/heroic mechanikai résztesztek működnek; teljes önálló UK-clear még nincs. |
-| Pit of Saron | Eredeti Ick/Tyrannus-azonosítás; névfüggetlen, instance/spawn/fázis/threat alapú ellenőrzések | Eredeti normal/heroic boss- és instance-scripteken ellenőrzött; teljes RP/vehicle/event lánc és bossfight még nincs. |
-| Közeli csapattagok megfigyelése | UK/Gundrak/PoS/ToC5 közös, aktuális mapon és fázisban végzett, korlátos megfigyelés | A közös megoldás fordított és ellenőrzött; ez önmagában nem jelenti e dungeonök teljes mechanikáinak készségét. |
+| Periodikus statisztika | Dungeon-/raid- és aktivitásadatok a meglévő botnaplózásban; frissesség és szereplőazonosság | Az alap és ellenőrzései megvannak; a teljes üzemi/performance-elfogadás hátravan. |
+| Közös AI-vezérlés | Kiosztott feladatok, erőforrás- és cooldown-foglalások, kézi/vészhelyzeti végrehajtás, elavult feladatok visszavonása | Ellenőrzött alap; az összes vállalt képesség és játékszituáció még nincs lefedve. |
+| Support | Tankra célzott MD/Tricks; natív Infest által indított Divine Guardian; healerigényhez kötött Mana Tide és Innervate | Több eredeti cast-, aura-, proc- és totemfolyamat igazolt. A teljes supportkör, rotáció és raidbeosztás hátravan. |
+| Csapatösszeállítás | 5/10/25 fős szerep- és képességalapú tervező, alcsoportok, aktív build megfigyelése | Megadott, alkalmasnak minősített jelöltekből működik. A teljes natív futásvezérlés jelenleg öt főre épül; a 10/25 fő még nem kész. |
+| Jelöltfelmérés | Korlátos világoldali gyűjtés; mapoldali foglaltság/readiness; élő futás lekérésének védelme | Komponenstesztekkel és célzott sanitizerrel ellenőrzött. Csak Ready profilhoz indulhat; ilyen kész profil még nincs. A hiányzó harci kapacitás Unknown marad. |
+| Szervezés és RDF | Aszinkron tartós futás/foglalás, natív group/LFG, proposal, átadás, érkezés, instance-tulajdon és visszavonható vezérlés | Elkülönített natív tesztekben működő részfolyamatok. Még nincs teljes automatikus termékkódos futásindítás. |
+| Evés, ivás, ellátás | Eredeti conjure, étel/víz/refreshment, készletmegőrzés, item-split, trade és natív használat/pihenés | Kontrollált ötfős világpróbában tényleges ellátás, heal és erőforrás-helyreállítás; nincs mesterséges HP-/mana-visszatöltés. A sérülési bemenet a tesztben megadott. |
+| Halál és visszatérés | Natív halál/release, UK temetőtől gyalogos visszatérés, eredeti instance-belépés/ACK, saját futáshoz kötött jogosultság | Több kontrollált wipe-/visszatérési eset működik. Minden instance, restart, AI-csere és vegyes csapat még nincs lefedve. |
+| Feltámasztás | Aktuális csapat-/fázisellenőrzés és közvetlenül a natív elfogadás előtti újraellenőrzés | Natív human/headless esetek igazoltak. Régi és másik mapről származó ajánlatok teljes rendezése hátravan. |
+| Utgarde Keep | Kezdeti közös gyalogos megközelítés, forge-sorrend és natív állapot, Frost Tomb-kiszabadítás, Smash/Dark Smash kitérés | Normal/heroic részmechanikák igazoltak. Korábbi forráson az összes boss teljes harca is sikerült, a teszt által megadott kezdőpozíciókkal és pullokkal. Teljes önálló útvonal/clear még nincs. |
+| Pit of Saron | Eredeti Ick/Tyrannus instance-/spawn-/fázisazonosítás; Overlord’s Brand veszélyes támadásainak/castjainak leállítása és tiltása | Eredeti normal/heroic scripten igazolt Brand-proc, reakciómotor, aura-lejárat és célzott sanitizer. A teljes dungeon/eventlánc és minden periodikus/proc-kölcsönhatás még nincs igazolva. |
+| Helyi csapatmegfigyelés | UK/Gundrak/PoS/ToC5 közös, aktuális mapon/fázisban végzett korlátos megfigyelése | Ellenőrzött közös alap, nem a négy dungeon kész mechanikakészlete. |
+| Saját csapat védelme | Várakozó saját bot célzottan segíthet a valóban megtámadott csapatnak akkor is, ha ő még nincs harcban | Két normal/heroic natív esetben az Engine tényleges melee-t indított; visszavont jogosultság, csendes célpont és területi nyitás tiltott. A teljes ötfős harc most van vizsgálat alatt. |
 
-## Mi van éppen ellenőrzés alatt?
+## Mi folyik most?
 
-A Tyrannus-féle **Overlord’s Brand** AI-kezelése:
+A saját RDF-csapat kontrollált, eredeti UK-ellenféllel vívott védekező harcának ellenőrzése. A cél: a fenyegetést elvesztett bot önállóan visszatérjen a harcba, mindhárom DPS tényleges sebzése megjelenjen, és az eredeti ellenfél meghaljon úgy, hogy a teszt nem ad támadást/castot/sebzést/gyógyítást/erőforrást a botok helyett.
 
-- Az eredeti Smite ténylegesen sebzi a tankot is, az eredeti Flash Heal ténylegesen gyógyítja Tyrannust az eredeti procokon keresztül. Ez a kontroll megmutatja a kezelendő játékszabályt.
-- Az új AI-védelem a tényleges, aktuális Tyrannustól származó aurát követi; a saját threat megszűnése nem kapcsolja ki.
-- A reakciómotor megszakítja a veszélyes folyó castot és az automatikus támadást.
-- Brand alatt tiltja az új automatikus sebző/gyógyító műveleteket, miközben a vizsgált mitigáció és mozgás engedélyezett marad.
-- Az eredeti auraidő lejárta után visszatér a normál engedélyezés. Egy érvénytelen kézi engedély nem kerüli meg az ellenőrzést.
+Ez még nem autonóm pull vagy teljes pack-/dungeon-clear. Az ellenfél kezdeti támadása és az egyik bot combat-stop bemenete kifejezetten a teszt része.
 
-**Mindkét natív normal/heroic teszt sikerült.** A célzott memóriabiztonsági ellenőrzés most fut. A periodikus Brand-hatások tényleges végrehajtása és az összes glyph/proc-kölcsönhatás még nem bizonyított. Ez a módosítás az állapotfelvételkor még nincs commitolva/pusholva.
+A natív ellenfél-útvonallal a próba eljutott a valódi harcig, de a kezdőfelszereléses tank kb. 26 másodperc után meghalt. Mindhárom mágus valódi sebzése megjelent; a kiválasztott őr 35928 HP-ról kb. 17955 HP-ra jutott. Az eredeti őrök Enrage-je ténylegesen gyógyított, a tank Shield Block/Shield Slam művelete felszerelési feltételen is elbukott. Ez sikertelen, megőrzött kontroll, nem kész harci képesség. A teszt adta az ellenfél támadását; a rendszer által engedélyezett autonóm pullt nem bizonyít és nem minősít. Külön összehasonlítás készül a modul eredeti, 68-as szintű felszerelés-generálásával; a konkrét tárgyakat naplózzuk. Az éles AI mozgási szabályai változatlanok.
+
+A felszerelt összehasonlítás még a harc előtt, a kontrollált sérüléssorozat egyik 45 másodperces helyreállítási határidején bukott el (native-full-world-integration-20261228T042914613909). Natív heal és evés is történt, de a régi mérés nem rögzítette az elmaradó tag pontos HP-ját. Most tagonkénti HP-/mana-/cast-/étel- és pozíciómegfigyelést adunk hozzá, változatlan kimeneti feltételekkel és határidőkkel. Ezt még nem minősítjük harci eredménynek vagy bizonyított AI-hibának.
 
 ## Mi van hátra a teljes vállalásból?
 
-1. **Automatikus indulás:** termékkódból működő jelöltgyűjtés és ütemezés; alkalmas tartalom választása; csapatalakítás és futásindítás. Az eddigi komponensek összekötése teljes folyamattá.
-2. **Tényleges alkalmasság:** felszerelés, talent/build, tank/heal/DPS-teljesítmény, szükséges képességek és mechanikai munkakörök vizsgálata az adott dungeon/raid nehézségéhez. A szerepcímke vagy egy nyers statisztika önmagában nem elég.
-3. **Random normal és heroic teljes életciklus:** sor/proposal/utazás után harc, wipe-kezelés, pótlás, folytatás, befejezés, jutalom, kilépés és következő futás. A legitim heroic lockout és új instance-bind kezelése is része.
-4. **Mind a 16 dungeon:** teljes útvonal, trash, pull, veszélyek, bossok, eventek, elakadások és sikeres befejezés. A jelenlegi UK/PoS-részek nem jelentenek kész dungeon-clear képességet.
-5. **Mind a 9 raid, 10/25 fő:** teljes csapat- és alcsoportkezelés, encounterenkénti szerepek, mozgások, stratégiák, váltások, eventek és teljesítési feltételek. A 63 boss/event adapter teljes kivitelezése és ellenőrzése hátravan.
-6. **A teljes support és utility kör:** a terv 53 képességcsaládjának és 13 utility területének tényleges végrehajtása, kiosztása, rotációja, konfliktuskezelése és ellenőrzése. A DSac/DG/Tide/MD/Tricks/Innervate eddigi bizonyítékait is ki kell terjeszteni a vállalt környezetekre.
-7. **Bot-only és emberrel közös játék:** emberi döntések tiszteletben tartása, vezető/vezérlés változása, újracsatlakozás, AI-csere, újraindítás, régi feltámasztási ajánlatok és félbeszakadt műveletek rendezése.
-8. **Teljes elfogadási ellenőrzés:** sikeres teljes dungeon- és raidfutások, hibás és megszakított helyzetek, párhuzamos csapatok, idő- és erőforráskeretek, naplózás és teljesítmény.
-9. **Véglegesítés:** dokumentáció és forráshivatkozások, kész fejlesztés felhasználói elfogadása, majd az érvényes repository-szabályok szerinti integráció és verziózott kiadás.
+1. **Teljes automatikus indulás:** tartalomválasztás, valós alkalmasság, kész jelöltkészlet, csapatalakítás és futásindítás összekötése termékkódban.
+2. **Tényleges harci kapacitás:** felszerelés, aktív talent/build, tank/heal/DPS-teljesítmény, szükséges képességek és mechanikai munkakörök tartalomhoz/nehezséghez kötött értékelése. A szerepcímke vagy nyers stat önmagában nem elég.
+3. **Random normal/heroic teljes életciklus:** sor/proposal/utazás, harc, wipe, pótlás, folytatás, befejezés, jutalom, kilépés és következő futás; legitim heroic lockout és bind kezelése.
+4. **Mind a 16 dungeon:** teljes útvonal, trash/pull, veszélyek, bossok, eventek, elakadások és sikeres befejezés.
+5. **Mind a 9 raid, 10/25 fő:** teljes futás- és alcsoportvezérlés; encounterenkénti szerepek, mozgások, stratégiák, váltások, eventek és befejezés. A terv 63 boss/event adapterének teljes kivitelezése és ellenőrzése hátravan.
+6. **Teljes support és utility:** a terv 53 képességcsaládja és 13 utility területe; kiosztás, rotáció, konfliktuskezelés és tényleges végrehajtás. A már igazolt képességeket is ki kell terjeszteni a vállalt környezetekre.
+7. **Bot-only és emberrel közös játék:** emberi döntések tiszteletben tartása, vezető/vezérlés változása, újracsatlakozás, AI-csere/restart, régi feltámasztások és félbeszakadt műveletek rendezése.
+8. **Teljes elfogadási ellenőrzés:** sikeres teljes dungeon-/raidfutások, hibák/megszakítások, párhuzamos csapatok, erőforráskeretek és teljesítmény.
+9. **Véglegesítés:** dokumentáció/forráshivatkozások, kész fejlesztés felhasználói elfogadása, majd a közös repository-szabályok szerinti integráció és verziózott kiadás.
 
 ## A tartalomkatalógus tényleges állapota
 
-A gépi katalógusban **25 profil van: 16 dungeon és 9 raid; mind a 25 `Declared`.** Jelenleg egyikben sincs kitöltött végrehajtható route/mechanika-lista, readiness policy vagy completion definíció. Vannak már külön C++-ban működő megfigyelők és részmechanikák, de ezek még nincsenek teljes, kész profilokká integrálva. Az autonóm funkció alapértelmezésben ki van kapcsolva.
+**25 profil: 16 dungeon és 9 raid; mind a 25 Declared.** Egyikben sincs kitöltött végrehajtható route/mechanika-lista, readiness policy vagy completion definíció. Vannak külön C++-ban működő megfigyelők és részmechanikák, de teljes Ready profillá még nincsenek integrálva. Az autonóm funkció alapértelmezésben ki van kapcsolva.
 
-Ezért félrevezető lenne készültségi százalékot mondani: a katalógusok, tesztesetek és alapkomponensek száma nem méri a ténylegesen végigjátszható tartalmat.
+Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem méri a ténylegesen végigjátszható tartalmat.
 
-## Ellenőrzési és Git-állapot
+## Ellenőrzött állapot és Git
 
-- Legfrissebb teljes párosított build: sikeres; **591 alapteszt, 0 hiba**, 27,419 másodperc. Ezek nem 591 teljes dungeon/raid-futást jelentenek.
-- Legfrissebb natív Brand-ellenőrzés: **2/2 sikeres**, 6,427 másodperc; normal és heroic, kontrollált szereplőkkel és bemenetekkel.
-- A natív játékmeneti ellenőrzések privát adatbázison/in-process környezetben futnak. A teljes játékbeli, több encounteres elfogadást még nem helyettesítik.
-- Saját GitHub-ág: `feature/playerbots-cooperative-pve`. Legutóbbi felküldött commit az állapotfelvételkor: `f7ef990df6ae24c865b9baa79bc2fb5c2ef1fd0e`.
-- A Brand-módosítás még munkapéldányban van; sikeres végellenőrzés után felkerül erre az ágra.
-- Nincs PR, alapági merge, Release vagy éles telepítés. A fejlesztés továbbra is egy csomag.
-- A WSL-környezet és a T:-n lévő munkaterület használatban van; jelenleg nincs infrastruktúra miatti leállás.
+- Legutóbbi lezárt alapellenőrzés: **600/600 teszt, 0 hiba, 29,155 másodperc** (source-engine-foundation-20261228T043616685373). Ez nem 600 teljes dungeon-/raidfutás.
+- Saját csapat védelme: **2/2 natív normal/heroic teszt**; célzott ASan/UBSan/LSan **2/2**, négy fordítási egység és takarítás instrumentált, az eredeti core archívumai nem (034527038043,034603595887).
+- Jelöltfelmérés: célzott ASan/UBSan/LSan **85/85**, hét fordítási egység és takarítás instrumentált (033026532396).
+- Tyrannus Brand: **2/2 natív**, és **2/2 célzott sanitizer**, nyolc fordítási egység és takarítás instrumentált (025816168581,025903961304).
+- A natív játékmeneti ellenőrzések privát adatbázison/in-process környezetben futnak. A teljes játékbeli elfogadást még nem helyettesítik.
+- Saját GitHub-ág: **feature/playerbots-cooperative-pve**. Legutóbbi felküldött megvalósítási commit: **9d3214d6aef25fc4454e2107555aab29ddc80b7e**.
+- A világpróba két fájlos bővítése most munkapéldányban van; sikert még nem állítunk róla.
+- Nincs PR, alapági merge, Release vagy éles telepítés. A fejlesztés egy csomag.
+- A WSL és a T:-n lévő munkaterület használatban van; nincs infrastruktúra miatti leállás.
 
-Bizonyítékok az aktuális ellenőrzéshez: `source-engine-foundation-20261228T025616818025/validation/receipt.json` és `source-native-encounter-debug-20261228T025816168581/validation/receipt.json` a munkaterület `evidence` könyvtárában. A korábbi ellenőrzések és határaik a modul `docs/cooperative-pve-validation.json` és `docs/cooperative-pve-continuation.md` fájljaiban szerepelnek.
+Korábbi teljes UK-bossharcok: native-full-world-integration-20261227T010644329218 (normal) és native-full-world-integration-20261227T010644575575 (heroic), forrás: source-engine-foundation-20261227T010340472231. Ugyanaz a tesztben felszerelt/képzett 80-as 1/1/3 csapat győzte le az összes encountert; a kezdőpozíciókat és pullokat a teszt adta. Az aktuális forráson külön újraellenőrzés kell.
 
-### Frissítés: Brand memóriabiztonsági ellenőrzés
-
-A célzott ASan/UBSan/LSan futás is sikeres: 2/2 natív teszt, 0 hiba, 6,560 másodperc. Nyolc módosított/érintett fordítási egység és a teszttakarítás instrumentált; az eredeti core archívumai nem. A teljes fejlesztés továbbra is befejezetlen.
-
-### Kiegészítés: korábbi teljes UK-bossharcok
-
-A korábbi forrásállapoton ugyanaz az ötfős, 80-as szintű, a tesztben felszerelt és képzett natív botcsapat az összes UK-encountert legyőzte normalon és heroicon is: Keleseth; Skarvald/Dalronn; Ingvar. A kezdőpozíciókat és a pullokat a teszt adta, az ezt követő harcot és boss-scriptet a normál World/Player/AI-frissítések hajtották. Ez történetileg sikeres teljes bossharc-bizonyíték, és nem teljes önálló útvonal/clear vagy általános kapacitásigazolás. A két sikeres futás: native-full-world-integration-20261227T010644329218 és native-full-world-integration-20261227T010644575575; forrásuk: source-engine-foundation-20261227T010340472231. Az aktuális forrásállapothoz ezeket külön újra kell ellenőrizni.
+A részletes bizonyítékok a munkaterület evidence könyvtárában, a modul docs/cooperative-pve-validation.json és docs/cooperative-pve-continuation.md fájljaiban találhatók.
