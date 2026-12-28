@@ -350,6 +350,65 @@ TEST_F(PveReadinessRuntimeTest, HealerDpsIsCompatibleButConflictingTankAndHealer
     EXPECT_FALSE(role.Execute(Event()));
 }
 
+TEST_F(PveReadinessRuntimeTest, ActiveCombatStrategiesExposePassiveBehaviorWithoutChangingTheHealerRole)
+{
+    auto* player = CreateTestPlayer();
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+    auto ai = CreateAi(player);
+    ai->ClearStrategies(BOT_STATE_COMBAT);
+    ai->ChangeStrategy("+heal,+dps assist", BOT_STATE_COMBAT);
+    auto first = CapturePveReadiness(*player, ai.get(), Ticket(player, ai.get()));
+    ASSERT_EQ(first.CombatStrategyData, Readiness::Ready);
+    ASSERT_NE(first.AiRoleMask & STRATEGY_TYPE_HEAL, 0u);
+    // Native priest factory resolves the heal alias to the disc strategy.
+    EXPECT_TRUE(std::binary_search(first.CombatStrategies.begin(), first.CombatStrategies.end(), "disc"));
+    EXPECT_FALSE(std::binary_search(first.CombatStrategies.begin(), first.CombatStrategies.end(), "passive"));
+    ai->ChangeStrategy("+passive", BOT_STATE_COMBAT);
+    auto passive = CapturePveReadiness(*player, ai.get(), Ticket(player, ai.get()));
+    ASSERT_EQ(passive.CombatStrategyData, Readiness::Ready);
+    EXPECT_EQ(passive.AiRoleMask, first.AiRoleMask);
+    EXPECT_TRUE(std::binary_search(passive.CombatStrategies.begin(), passive.CombatStrategies.end(), "passive"));
+    EXPECT_FALSE(std::binary_search(first.CombatStrategies.begin(), first.CombatStrategies.end(), "passive"));
+    ai->ClearStrategies(BOT_STATE_COMBAT);
+    auto empty = CapturePveReadiness(*player, ai.get(), Ticket(player, ai.get()));
+    EXPECT_EQ(empty.CombatStrategyData, Readiness::Ready);
+    EXPECT_TRUE(empty.CombatStrategies.empty());
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    auto human = CapturePveReadiness(*player, ai.get(), Ticket(player, ai.get()));
+    EXPECT_EQ(human.CombatStrategyData, Readiness::Unknown);
+    EXPECT_TRUE(human.CombatStrategies.empty());
+}
+
+TEST_F(PveReadinessRuntimeTest, ManaObservationKeepsRecentUseRatesAndWorldScalingSeparate)
+{
+    auto* player = CreateTestPlayer();
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+    player->SetLevel(80);
+    player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+    // Supplied native field/configuration boundary; no spell or performance result is asserted.
+    player->SetFloatValue(UNIT_FIELD_POWER_REGEN_FLAT_MODIFIER, 80.0f);
+    player->SetFloatValue(UNIT_FIELD_POWER_REGEN_INTERRUPTED_FLAT_MODIFIER, 25.0f);
+    ON_CALL(*GetWorldMock(), getRate(RATE_POWER_MANA)).WillByDefault(::testing::Return(2.0f));
+    ON_CALL(*GetWorldMock(), getBoolConfig(CONFIG_LOW_LEVEL_REGEN_BOOST)).WillByDefault(::testing::Return(true));
+    auto original = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+    ASSERT_EQ(original.Combat.Data, Readiness::Ready);
+    EXPECT_FLOAT_EQ(original.Combat.ManaRegenPerSecond, 80.0f);
+    EXPECT_FLOAT_EQ(original.Combat.ManaRegenInterruptedPerSecond, 25.0f);
+    EXPECT_FLOAT_EQ(original.Combat.ManaRegenWorldMultiplier, 2.0f);
+    EXPECT_EQ(original.Combat.RecentManaUse, player->IsUnderLastManaUseEffect());
+    player->SetLevel(10);
+    auto low = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+    EXPECT_FLOAT_EQ(low.Combat.ManaRegenWorldMultiplier, 2.812f);
+    ON_CALL(*GetWorldMock(), getRate(RATE_POWER_MANA)).WillByDefault(::testing::Return(0.0f));
+    auto disabled = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+    EXPECT_EQ(disabled.Combat.Data, Readiness::Ready);
+    EXPECT_FLOAT_EQ(disabled.Combat.ManaRegenWorldMultiplier, 0.0f);
+    player->SetFloatValue(UNIT_FIELD_POWER_REGEN_INTERRUPTED_FLAT_MODIFIER, std::numeric_limits<float>::quiet_NaN());
+    EXPECT_EQ(CapturePveReadiness(*player, nullptr, Ticket(player, nullptr)).Combat.Data, Readiness::Unknown);
+    EXPECT_FLOAT_EQ(original.Combat.ManaRegenInterruptedPerSecond, 25.0f);
+}
+
 TEST_F(PveReadinessRuntimeTest, AClientSessionDoesNotReceiveAnAutomaticLfgRoleOrJoin)
 {
     auto* player = CreateTestPlayer();

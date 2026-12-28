@@ -12,6 +12,7 @@
 #include <limits>
 #include <mutex>
 #include <shared_mutex>
+#include <string>
 #include <unordered_map>
 
 #include "PveAuthority.h"
@@ -129,9 +130,13 @@ struct PveReadinessSnapshot
     PveCombatStatistics Combat;
     std::uint32_t FreeTalentPoints = 0;
     std::uint32_t ActiveTalentPoints = 0;
-    // Native build classification for formation only; actual strategy readiness remains AiRoleMask.
+    // Native build classification for formation only; active behavior requires separate observation.
     Role CandidateRole = Role::Unknown;
     std::uint32_t AiRoleMask = 0;
+    // Current native combat engine names, copied on the actor map. Role flags alone do not
+    // establish behavior; this observation does not grant capacity or organizing authority.
+    std::vector<std::string> CombatStrategies;
+    Readiness CombatStrategyData = Readiness::Unknown;
     std::uint64_t AiControlEpoch = 0;
     std::uint64_t AiSpatialEpoch = 0;
     std::uint64_t ControllerGuid = 0;

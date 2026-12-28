@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-28 07:57 UTC
+# Playerbots fejlesztési állapot — 2026-12-28 08:23 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -27,9 +27,15 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 
 ## Legutóbbi elkészült és ellenőrzött lépés
 
+**A kapacitásbecslés bemeneti megfigyelése bővült és ellenőrzött.** A bot aktuális alapértékei, a két natív mana/másodperc adat, a közelmúltbeli manahasználat, a regeneráció tiltása és a tényleges szerveroldali szorzó külön adat. A csökkentett regeneráció az öt másodperces manahasználati szabályhoz tartozik, nem pusztán a harci állapothoz. A nulla szorzó érvényes beállítás, a nem véges adat Unknown.
+
+A valóban aktív harci stratégiák korlátos, rendezett listája is megfigyelhető. A natív teszt szerint a healer szerep változatlan maradhat passzív mód mellett; a priest „heal” bekapcsolási név a motorban „disc”. Az eredeti 80-as kaszt-/fajadatok és a spirit növelésének/visszavételének natív regenerációs hatása ellenőrzött. **Ez adatgyűjtés, nem kész DPS/HPS-/gearértékelő vagy CapacityReady.** A passzív mód jelöltválasztási és azonnali jogosultsági kezelése a következő aktív feladat.
+
+### Előző elkészült lépés: healer pihenése
+
 **A healer automatikus pihenési döntése javult.** A célzott hibareprodukcióban 60%-os manánál, használható vízzel a natív Engine nem indított ivást, miközben ugyanazzal a vízzel a natív kézi item-use sikerült. Öt védelmi eset átment. A javítás után az automatikus fogyasztás, az öt védelmi eset és a pontos 70%-os határ is sikeres. Ez rendes itemhasználatot kér; nem ad pull-/readinessjogot.
 
-Az aktuális AI-val **mindhárom eredeti heroic UK-encounter sikerült**, ugyanazzal a 80-as, 1 tank/1 healer/3 DPS csapattal. A teljes próba **426,886 s** (074259604031); Keleseth **107,610 s**, Skarvald/Dalronn **75,460 s**, Ingvar **109,748 s**. A csapat natív harc utáni állapota rendeződött; a két következő harc előtti erőforrás-felkészülés **31,546 s / 36,402 s** volt, a meglévő 120 s-os ablakban. Az új healer-pihenési trigger a valódi World-naplóban is megjelent.
+Az előző ellenőrzési ponton **mindhárom eredeti heroic UK-encounter sikerült**, ugyanazzal a 80-as, 1 tank/1 healer/3 DPS csapattal. A teljes próba **426,886 s** (074259604031); Keleseth **107,610 s**, Skarvald/Dalronn **75,460 s**, Ingvar **109,748 s**. A csapat natív harc utáni állapota rendeződött; a két következő harc előtti erőforrás-felkészülés **31,546 s / 36,402 s** volt, a meglévő 120 s-os ablakban. Az új healer-pihenési trigger a valódi World-naplóban is megjelent.
 
 A külön saját RDF-próba **136,562 s** alatt sikerült (075158097706): öt bot mozgott, nem indult új pull, a pull-readiness hamis maradt. A priest manája 61%-ig csökkent, a natív pihenés 12.204 s volt. Mindkét privát futás szolgáltatásai rendben leálltak.
 
@@ -37,7 +43,7 @@ A felszerelés/talent/training és a harcok kezdőpozíciója/pullja tesztbemene
 
 A korábbi heroic futásban (065805071913) a csapat a következő encounter előtt 120 s alatt nem készült fel; az azt követő diagnosztikai ismétlés (071213865776,450,396 s) termékkódos javítás nélkül átment. Ebből önmagában nem következett javulás. A konkrét automatikus pihenési hiányt külön natív hibareprodukció igazolta; a régi sikertelen eredmény megmaradt. Nem állítjuk, hogy a korábbi elakadás minden lehetséges oka rendezett vagy a teljes elfogadás kész.
 
-A közvetlen natív bemeneti mérés most statokat, fegyver-/iskolaadatokat, talenteket/glypheket, ismert spelleket, tárgyakat/random property/suffix/enchant adatokat és stratégiákat is rögzít. A felvétel kifejezetten **configured_solo**, a csapatba rendezés előtt készül; nem élő csoportharci policy vagy kész DPS/HPS-modell.
+A közvetlen natív bemeneti mérés statokat, fegyver-/iskolaadatokat, talenteket/glypheket, ismert spelleket, tárgyakat/random property/suffix/enchant adatokat és stratégiákat is rögzít. A felvétel kifejezetten **configured_solo**, a csapatba rendezés előtt készül; nem élő csoportharci policy vagy kész DPS/HPS-modell. Az exportkód az új regenerációs/alapérték-/stratégiaadatokat is tartalmazza; emiatt a megfigyelési módosítás miatt a teljes World-próbát nem ismételtük meg.
 
 ## Mi van hátra a teljes vállalásból?
 
@@ -59,7 +65,16 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 ## Ellenőrzött állapot és Git
 
-Azonos **1818 C++/header/SQL-fájlon** öt aktuális ellenőrzési eredmény áll rendelkezésre:
+Azonos **1818 C++/header/SQL-fájlon** négy aktuális ellenőrzési eredmény áll rendelkezésre:
+
+- **608/608 alapteszt, 0 hiba, 27,234 s** (081548237309).
+- **1/1 natív eredeti 80-as kaszt-/statpróba**, 0,594 s (081740888434); a teszt mind a tíz kasztot ellenőrzi.
+- **1/1 natív célzott ASan/UBSan/LSan**, 0,517 s (082056207218).
+- **2/2 általános célzott ASan/UBSan/LSan**, 0,129 s (082045900826). A natív és az általános fixture külön folyamatban fut; folyamatonként két fordítási egység és takarítás instrumentált, a core archívumai nem.
+
+A hibás kezdeti priest-alias tesztfeltevés és az összevont synthetic-map/native-DBC fixture ütközésének sikertelen eredménye megmaradt. Egyik sem termékkódos hibareprodukció; a végső ellenőrzések nem hagytak ki esetet és nem alkalmaztak sanitizer-kivételt.
+
+Az előző, healer-pihenést javító forrásállapot öt eredménye:
 
 - **606/606 alapteszt, 0 hiba, 28,742 s** (source-engine-foundation-20261228T073921517959). Ezek nem teljes dungeon-/raidfutások.
 - **7/7 natív automatikus pihenési eset**, 0,594 s (074211136318).

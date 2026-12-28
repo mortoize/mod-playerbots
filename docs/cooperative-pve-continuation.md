@@ -12,6 +12,21 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Native sustain and active combat-strategy observations are verified as data only.
+Current primary attributes, both native mana/second fields, recent-mana-use state, prevention,
+and the actual server multiplier (including low-level boost) are copied on the actor map.
+Interrupted regeneration is the five-second recent-use rule, not a combat-state alias.
+Zero server regeneration remains a valid observation; nonfinite data remains Unknown.
+Bounded sorted combat-engine names expose passive behavior even while the healer role mask stays unchanged.
+Human sessions have no promised automatic combat behavior. Empty observed engines remain distinguishable from unavailable data.
+Original level80 class/race creation, supplied native spirit modifier/recalculation/removal, and native strategy mutation are tested.
+The configured-solo World exporter now includes these fields, but has not been rerun for this observation-only change.
+No CapacityReady, content-profile readiness, autonomous submission, movement or pull authority is granted.
+The preceding controlled three-encounter heroic UK and owned-route proofs remain historical checkpoints;
+no full World or complete dungeon/raid acceptance is claimed for the new source checkpoint.
+
+### Preceding quiet-healer checkpoint
+
 Ordinary food strategy now has a narrow additional healer-water demand for a quiet local
 unclaimed headless dungeon/raid team: actual healer MANA below existing70 floor, no personal master,
 pause or automatic PvE hold; bounded current NativeMapParty(max40/scan128), at least2localmembers,

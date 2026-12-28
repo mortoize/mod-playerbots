@@ -3806,6 +3806,40 @@
       "kind": "Share existing70/40 resource floors and preserve owned-run recovery",
       "license": "GPL-2.0-or-later",
       "behavior": "Existing fork policy constants shared unchanged; narrow ordinary healer rest request outside held runs, no capacity or action-authority grant."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Entities/Unit/StatSystem.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Unit/Unit.h"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveCombatStatistics.h",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "kind": "Native primary-stat and mana-regeneration semantics",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Independent value-only observation matching original mana fields, recent-use rule and configured multiplier. No imported donor/addon code or core mutation."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "1cfdb70f45a329cc38390fa7a718b2c540c4a987",
+      "paths": [
+        "src/Bot/Engine/Engine.cpp",
+        "src/Ai/Class/Priest/PriestAiObjectContext.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "kind": "Actual engine strategy names and priest heal-to-disc alias",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Copy the existing native engine names without substituting role labels or command aliases. Passive behavior remains distinct from the role mask."
     }
   ],
   "external_modules_added": [],

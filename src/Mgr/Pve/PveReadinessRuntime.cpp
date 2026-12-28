@@ -21,6 +21,7 @@
 #include "Strategy.h"
 #include "SupportCapability.h"
 #include "SupportExecutionPolicy.h"
+#include "World.h"
 #include "WorldSession.h"
 
 namespace PlayerbotPve
@@ -75,6 +76,18 @@ PveCombatStatistics CaptureCombatStatistics(Player& player)
             return {};
         weapon.BaseIntervalMs = player.GetAttackTime(attack);
     }
+    static_assert(MAX_STATS == std::tuple_size_v<decltype(stats.Attributes)>);
+    for (std::size_t stat = 0; stat < stats.Attributes.size(); ++stat)
+        stats.Attributes[stat] = player.GetStat(static_cast<Stats>(stat));
+    stats.ManaRegenPerSecond =
+        player.GetFloatValue(UNIT_FIELD_POWER_REGEN_FLAT_MODIFIER + AsUnderlyingType(POWER_MANA));
+    stats.ManaRegenInterruptedPerSecond =
+        player.GetFloatValue(UNIT_FIELD_POWER_REGEN_INTERRUPTED_FLAT_MODIFIER + AsUnderlyingType(POWER_MANA));
+    stats.ManaRegenWorldMultiplier = sWorld->getRate(RATE_POWER_MANA);
+    if (sWorld->getBoolConfig(CONFIG_LOW_LEVEL_REGEN_BOOST) && player.GetLevel() < 15)
+        stats.ManaRegenWorldMultiplier *= 2.066f - player.GetLevel() * 0.066f;
+    stats.RecentManaUse = player.IsUnderLastManaUseEffect();
+    stats.ManaRegenPrevented = player.HasAuraTypeWithMiscvalue(SPELL_AURA_PREVENT_REGENERATE_POWER, POWER_MANA + 1);
     stats.SpellHitChance = player.m_modSpellHitChance;
     stats.CastTimeMultiplier = player.GetFloatValue(UNIT_MOD_CAST_SPEED);
     stats.DodgeChance = player.GetFloatValue(PLAYER_DODGE_PERCENTAGE);
@@ -231,6 +244,24 @@ PveReadinessSnapshot CapturePveReadiness(Player& player, PlayerbotAI* ai, PveRea
         snapshot.ControllerGuid = state.ControllerGuid();
         snapshot.ControllerSessionEpoch = state.ControllerSessionEpoch();
         snapshot.Paused = state.IsPaused();
+        auto strategies = ai->GetStrategies(BOT_STATE_COMBAT);
+        bool const valid = strategies.size() <= 64 &&
+                           std::all_of(strategies.begin(), strategies.end(),
+                                       [](auto const& name)
+                                       {
+                                           return !name.empty() && name.size() <= 128 &&
+                                                  std::none_of(name.begin(), name.end(),
+                                                               [](unsigned char ch) { return ch < 32 || ch == 127; });
+                                       });
+        if (valid)
+        {
+            std::sort(strategies.begin(), strategies.end());
+            if (std::adjacent_find(strategies.begin(), strategies.end()) == strategies.end())
+            {
+                snapshot.CombatStrategies = std::move(strategies);
+                snapshot.CombatStrategyData = Readiness::Ready;
+            }
+        }
         for (auto mask :
              {STRATEGY_TYPE_TANK, STRATEGY_TYPE_HEAL, STRATEGY_TYPE_DPS, STRATEGY_TYPE_RANGED, STRATEGY_TYPE_MELEE})
             if (ai->ContainsStrategy(mask, BOT_STATE_COMBAT))

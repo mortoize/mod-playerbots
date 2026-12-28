@@ -6139,6 +6139,9 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeOriginalLevel80ClassStatisticsUseAc
         EXPECT_EQ(observed.Class, original.Class);
         EXPECT_EQ(observed.Race, original.Race);
         EXPECT_EQ(observed.Combat.Data, Readiness::Ready);
+        for (std::size_t stat = 0; stat < MAX_STATS; ++stat)
+            EXPECT_FLOAT_EQ(observed.Combat.Attributes[stat], original.Stats[stat]);
+        EXPECT_EQ(observed.CombatStrategyData, Readiness::Unknown);
         EXPECT_EQ(observed.Armor, original.Stats[STAT_AGILITY] * 2);
         EXPECT_GT(observed.MaximumHealth, original.BaseHealth);
         EXPECT_GT(observed.Combat.Weapons[BASE_ATTACK].AttackPower, 0.0f);
@@ -6152,6 +6155,18 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeOriginalLevel80ClassStatisticsUseAc
         {
             EXPECT_GT(observed.MaximumMana, original.BaseMana);
             EXPECT_GT(observed.Combat.SpellCriticalChance[SPELL_SCHOOL_HOLY], 0.0f);
+            EXPECT_GT(observed.Combat.ManaRegenPerSecond, 0.0f);
+            EXPECT_FLOAT_EQ(observed.Combat.ManaRegenInterruptedPerSecond, 0.0f);
+            // Supplied stat modifier, native recalculation and removal: no invented aura/spell result.
+            player->HandleStatFlatModifier(UNIT_MOD_STAT_SPIRIT, TOTAL_VALUE, 100.0f, true);
+            auto spirit = CapturePveReadiness(*player, nullptr, ticket);
+            ASSERT_EQ(spirit.Combat.Data, Readiness::Ready);
+            EXPECT_FLOAT_EQ(spirit.Combat.Attributes[STAT_SPIRIT], original.Stats[STAT_SPIRIT] + 100.0f);
+            EXPECT_GT(spirit.Combat.ManaRegenPerSecond, observed.Combat.ManaRegenPerSecond);
+            EXPECT_FLOAT_EQ(spirit.Combat.ManaRegenInterruptedPerSecond, observed.Combat.ManaRegenInterruptedPerSecond);
+            player->HandleStatFlatModifier(UNIT_MOD_STAT_SPIRIT, TOTAL_VALUE, 100.0f, false);
+            auto removed = CapturePveReadiness(*player, nullptr, ticket);
+            EXPECT_FLOAT_EQ(removed.Combat.ManaRegenPerSecond, observed.Combat.ManaRegenPerSecond);
         }
         EXPECT_EQ(observed.ActiveTalentPoints, 0u);
         EXPECT_TRUE(std::all_of(observed.Equipment.begin(), observed.Equipment.end(),

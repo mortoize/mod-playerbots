@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T07:56:14.342889+00:00",
+  "at": "2026-12-28T08:22:45.262447+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -143,7 +143,7 @@
   "additional_cleanup_unit": true,
   "full_core_sanitized": false,
   "sanitizer_suppressions": false,
-  "current_native_boss_clears": 3,
+  "current_native_boss_clears": 0,
   "all_content_profiles": "Declared",
   "autonomous_organizer_enabled": false,
   "full_feature_complete": false,
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_quiet_unclaimed_healer_rest",
+  "latest_verified_checkpoint": "native_capacity_sustain_strategy_observations",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -11740,7 +11740,7 @@
       },
       "matched_files": 1818,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native_automatic_rest": {
       "receipt": "source-native-encounter-debug-20261228T074211136318/validation/receipt.json",
@@ -11756,7 +11756,7 @@
       },
       "matched_files": 1818,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "selected_native_sanitizers": {
       "receipt": "source-native-quiet-healer-rest-sanitized-20261228T074316231700/validation/receipt.json",
@@ -11772,7 +11772,7 @@
       },
       "matched_files": 1818,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Ai/Base/Strategy/UseFoodStrategy.cpp",
         "src/Ai/Base/Actions/FoodActions.cpp",
@@ -11800,7 +11800,7 @@
       },
       "matched_files": 1818,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "owned_services_stopped": true,
       "current_native_boss_encounters": 3,
       "original_heroic_encounters": [
@@ -11843,7 +11843,7 @@
       },
       "matched_files": 1818,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "owned_services_stopped": true,
       "new_pulls": 0,
       "pull_ready": false,
@@ -11862,7 +11862,119 @@
       },
       "reason": "Quiet unclaimed healer60% mana did not autonomously consume native usable water; same native manual item action worked; five scope negatives passed."
     },
-    "current_exact_source_proofs": 5,
-    "behavior": "Ordinary food strategy now has a narrow additional healer-water demand for a quiet local\nunclaimed headless dungeon/raid team: actual healer MANA below existing70 floor, no personal master,\npause or automatic PvE hold; bounded current NativeMapParty(max40/scan128), at least2localmembers,\nall local members headless with AI/no master/pause/hold, alive, not fighting/moving/flying/mounted,\nin a vehicle/transport, charmed or trading. Actual usable carried water is required. Priority4.3\nrequests the unchanged native drink action/checks/cost/aura/duration. It grants no item/resource,\nready status, move/pull, group ownership or world-roster permission. Existing owned-run26.x rest\nretains precedence and there is no fallback for missing owned readiness. Human local peers,\ncontrollers, outdoors, DPS thresholds and absent supply/active combat keep their prior behavior.\nPveResourceTargets shares existing70healer/40mana-DPS floors with PvePullReadiness; numbers unchanged.\n\nActual product RED073556883284:6native/.475s, exactly1failure; automatic rest absent while native\nmanual item-use positive control worked, five scope negatives passed. GREEN adds exact70boundary:\n7native pass with automatic native5350 consumption and no manual positive-control fallback in\nthat successful case. Retained earlier073111 abort was fixture initialization/cleanup, not product\nRED. Native Engine needs original10 iterations, supplied/restored. Core TestPlayer's lightweight\nRemoveFromWorld skips Player inventory traversal; owned fixture now detaches all native items\n(bags recurse) before actor deletion, without a core patch or gameplay outcome suppression.\n\nControlled heroic065805 failed before Ingvar at original120s between-encounter HP/mana readiness.\nDiagnostic071213 passed450.396s without a product correction; that rerun alone did not resolve\nan intermittent failure or establish its unique cause. The targeted automatic decision gap is\nindependently demonstrated and corrected. Current full heroic rechecks all3original encounters,\nnative aftermath and unchanged120s role resource requirements. Placement/pulls/training/gear\nremain supplied. Current owned RDF route still moves5/no new pull/pullReadyfalse and native\nartificial-damage/mana-rest behavior. Private services stop.\n\nA read-only native configured-input TSV records actual untargeted statistics, weapon/school data,\n19equipment facts/enchantments/random property/suffix, talents/glyphs/active known spells and\nselected config/strategy names. It is explicitly configured_solo, before group behavior; not a\nlive group-combat policy, measured DPS/HPS, readiness or complete calibration model. Preparation\nCSV records actual resources/supplies/AI role/state without granting effects; its OBS_MOD_POWER\nflag is not every possible drinking aura. Existing outcome thresholds/deadlines are unchanged.\n\nCurrent exact1818CPP/h/SQL match foundation606, native7, selected7units+cleanup ASan/UBSan/LSan7\n(core archives uninstrumented), full original heroic3boss sequence and owned RDF route.\nAll25profiles remain Declared/autonomy off; production proposal/capacity/full routes/lifecycle/\nraid ownership/full-content acceptance remain unfinished. No new module/addon/core patch/liveSQL,\nPR/base merge/release/deployment.\n"
+    "behavior": "Ordinary food strategy now has a narrow additional healer-water demand for a quiet local\nunclaimed headless dungeon/raid team: actual healer MANA below existing70 floor, no personal master,\npause or automatic PvE hold; bounded current NativeMapParty(max40/scan128), at least2localmembers,\nall local members headless with AI/no master/pause/hold, alive, not fighting/moving/flying/mounted,\nin a vehicle/transport, charmed or trading. Actual usable carried water is required. Priority4.3\nrequests the unchanged native drink action/checks/cost/aura/duration. It grants no item/resource,\nready status, move/pull, group ownership or world-roster permission. Existing owned-run26.x rest\nretains precedence and there is no fallback for missing owned readiness. Human local peers,\ncontrollers, outdoors, DPS thresholds and absent supply/active combat keep their prior behavior.\nPveResourceTargets shares existing70healer/40mana-DPS floors with PvePullReadiness; numbers unchanged.\n\nActual product RED073556883284:6native/.475s, exactly1failure; automatic rest absent while native\nmanual item-use positive control worked, five scope negatives passed. GREEN adds exact70boundary:\n7native pass with automatic native5350 consumption and no manual positive-control fallback in\nthat successful case. Retained earlier073111 abort was fixture initialization/cleanup, not product\nRED. Native Engine needs original10 iterations, supplied/restored. Core TestPlayer's lightweight\nRemoveFromWorld skips Player inventory traversal; owned fixture now detaches all native items\n(bags recurse) before actor deletion, without a core patch or gameplay outcome suppression.\n\nControlled heroic065805 failed before Ingvar at original120s between-encounter HP/mana readiness.\nDiagnostic071213 passed450.396s without a product correction; that rerun alone did not resolve\nan intermittent failure or establish its unique cause. The targeted automatic decision gap is\nindependently demonstrated and corrected. Current full heroic rechecks all3original encounters,\nnative aftermath and unchanged120s role resource requirements. Placement/pulls/training/gear\nremain supplied. Current owned RDF route still moves5/no new pull/pullReadyfalse and native\nartificial-damage/mana-rest behavior. Private services stop.\n\nA read-only native configured-input TSV records actual untargeted statistics, weapon/school data,\n19equipment facts/enchantments/random property/suffix, talents/glyphs/active known spells and\nselected config/strategy names. It is explicitly configured_solo, before group behavior; not a\nlive group-combat policy, measured DPS/HPS, readiness or complete calibration model. Preparation\nCSV records actual resources/supplies/AI role/state without granting effects; its OBS_MOD_POWER\nflag is not every possible drinking aura. Existing outcome thresholds/deadlines are unchanged.\n\nCurrent exact1818CPP/h/SQL match foundation606, native7, selected7units+cleanup ASan/UBSan/LSan7\n(core archives uninstrumented), full original heroic3boss sequence and owned RDF route.\nAll25profiles remain Declared/autonomy off; production proposal/capacity/full routes/lifecycle/\nraid ownership/full-content acceptance remain unfinished. No new module/addon/core patch/liveSQL,\nPR/base merge/release/deployment.\n",
+    "verified_checkpoint_exact_source_proofs": 5
+  },
+  "native_capacity_sustain_strategy_observations": {
+    "status": "verified_observations_not_capacity_evaluator",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T081548237309/validation/receipt.json",
+      "receipt_sha256": "6c76e6895d18d1669b71d08b8260fe10804ab384af681d1105d1a1ab71d747fe",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T081548237309/source-manifest.json",
+      "binary_sha256": "42681f6f2eac6b59574bdb5a0011788fc045636ab769742908a6e685fd96a5bc",
+      "tests": {
+        "tests": 608,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.234s"
+      },
+      "matched_files": 1818,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native_class_statistics": {
+      "receipt": "source-native-encounter-debug-20261228T081740888434/validation/receipt.json",
+      "receipt_sha256": "77ea68947d3a4c8071d68a14dfe31316879aab12a4d07233831976f8e38fd3d8",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T081740888434/source-manifest.json",
+      "binary_sha256": "42681f6f2eac6b59574bdb5a0011788fc045636ab769742908a6e685fd96a5bc",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.594s"
+      },
+      "matched_files": 1818,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "selected_native_sanitizers": {
+      "receipt": "source-native-capacity-observation-sanitized-20261228T082056207218/validation/receipt.json",
+      "receipt_sha256": "6afa679444bf3142e4a11ca56c2a556482ceb68fd8ebcfbee09ba06720e531ee",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-capacity-observation-sanitized-20261228T082056207218/source-manifest.json",
+      "binary_sha256": "15a81f81e45db9670c8f2238bd1667ad7333c4756f684a9ff026a687d1c34418",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.517s"
+      },
+      "matched_files": 1818,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "selected_runtime_sanitizers": {
+      "receipt": "source-native-capacity-runtime-observations-sanitized-20261228T082045900826/validation/receipt.json",
+      "receipt_sha256": "94dffa7d59d513903a6ff6aca7ead6aaf3e2ddf6546d7a19939a91f151b48090",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-capacity-runtime-observations-sanitized-20261228T082045900826/source-manifest.json",
+      "binary_sha256": "ca6579c2f156e7df8f2d9a84168faddad262bdba11029d9ff410c3766bdaff51",
+      "tests": {
+        "tests": 2,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.129s"
+      },
+      "matched_files": 1818,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "current_exact_source_proofs": 4,
+    "capacity_ready_granted": false,
+    "full_world_repeated": false,
+    "retained_alias_fixture_failure": {
+      "receipt": "source-engine-foundation-20261228T081130565019/validation/receipt.json",
+      "receipt_sha256": "b3e97118a09e76c95b2f9e1a1850f89d09c4a59d63258d46c442d3dc3c12f59a",
+      "tests": {
+        "tests": 608,
+        "failures": 1,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.218s"
+      },
+      "reason": "Test incorrectly expected heal alias as native priest engine key; native factory stores disc. Product unchanged after failed run.",
+      "product_red": false
+    },
+    "retained_combined_fixture_failure": {
+      "receipt": "source-native-capacity-observation-sanitized-20261228T081741542426/validation/receipt.json",
+      "receipt_sha256": "0bf2ada614dbf7cb1c7b9c27f091fec30316ba3e8ff5c4aec772435dc8822173",
+      "tests": {
+        "tests": 3,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.179s"
+      },
+      "skipped_cases": 1,
+      "reason": "Synthetic-map runtime cases preceded original DBC suite initialization; Map.dbc loading rejected existing synthetic rows. Native case skipped and synthetic row cleanup conflicted with native-DBC flag. Separate processes preserve both fixture contracts; no suppression or product change.",
+      "product_red": false
+    },
+    "behavior": "Native sustain and active combat-strategy observations are verified as data only.\nCurrent primary attributes, both native mana/second fields, recent-mana-use state, prevention,\nand the actual server multiplier (including low-level boost) are copied on the actor map.\nInterrupted regeneration is the five-second recent-use rule, not a combat-state alias.\nZero server regeneration remains a valid observation; nonfinite data remains Unknown.\nBounded sorted combat-engine names expose passive behavior even while the healer role mask stays unchanged.\nHuman sessions have no promised automatic combat behavior. Empty observed engines remain distinguishable from unavailable data.\nOriginal level80 class/race creation, supplied native spirit modifier/recalculation/removal, and native strategy mutation are tested.\nThe configured-solo World exporter now includes these fields, but has not been rerun for this observation-only change.\nNo CapacityReady, content-profile readiness, autonomous submission, movement or pull authority is granted.\nThe preceding controlled three-encounter heroic UK and owned-route proofs remain historical checkpoints;\nno full World or complete dungeon/raid acceptance is claimed for the new source checkpoint.\n"
   }
 }

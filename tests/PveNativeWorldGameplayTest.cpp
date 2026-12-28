@@ -604,6 +604,16 @@ protected:
         write("actor", 0, "active_talent_points", facts.ActiveTalentPoints);
         write("actor", 0, "free_talent_points", facts.FreeTalentPoints);
         write("combat", 0, "data", unsigned(facts.Combat.Data));
+        write("combat", 0, "mana_regen_per_second", facts.Combat.ManaRegenPerSecond);
+        write("combat", 0, "mana_regen_interrupted_per_second", facts.Combat.ManaRegenInterruptedPerSecond);
+        write("combat", 0, "mana_regen_world_multiplier", facts.Combat.ManaRegenWorldMultiplier);
+        write("combat", 0, "recent_mana_use", facts.Combat.RecentManaUse);
+        write("combat", 0, "mana_regen_prevented", facts.Combat.ManaRegenPrevented);
+        for (std::size_t stat = 0; stat < facts.Combat.Attributes.size(); ++stat)
+            write("attribute", stat, "current", facts.Combat.Attributes[stat]);
+        write("actor", 0, "combat_strategy_data", unsigned(facts.CombatStrategyData));
+        for (std::size_t strategy = 0; strategy < facts.CombatStrategies.size(); ++strategy)
+            write("observed_combat_strategy", strategy, "name", facts.CombatStrategies[strategy]);
         write("combat", 0, "cast_time_multiplier", facts.Combat.CastTimeMultiplier);
         write("combat", 0, "spell_hit_chance", facts.Combat.SpellHitChance);
         write("combat", 0, "dodge_chance", facts.Combat.DodgeChance);

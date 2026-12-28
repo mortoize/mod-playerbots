@@ -42,6 +42,15 @@ struct PveWeaponStatistics
 // establish equipment suitability, role performance, predicted DPS/HPS, readiness or pull authority.
 struct PveCombatStatistics
 {
+    // Native strength, agility, stamina, intellect, spirit ordering.
+    std::array<float, 5> Attributes{};
+    // Native mana/second before the world multiplier. Interrupted means recent mana use,
+    // not combat status. Zero and signed native modifiers remain observations, not capacity.
+    float ManaRegenPerSecond = 0;
+    float ManaRegenInterruptedPerSecond = 0;
+    float ManaRegenWorldMultiplier = 0;
+    bool RecentManaUse = false;
+    bool ManaRegenPrevented = false;
     std::array<PveWeaponStatistics, 3> Weapons{};  // Native main hand, off hand, ranged ordering.
     std::array<std::int32_t, 7> SpellDamageBonus{};
     std::array<std::int32_t, 7> SpellHealingBonus{};
@@ -57,9 +66,18 @@ struct PveCombatStatistics
 
     bool IsFinite() const
     {
-        std::array values{SpellHitChance, CastTimeMultiplier, DodgeChance, ParryChance, BlockChance};
+        std::array values{SpellHitChance,
+                          CastTimeMultiplier,
+                          DodgeChance,
+                          ParryChance,
+                          BlockChance,
+                          ManaRegenPerSecond,
+                          ManaRegenInterruptedPerSecond,
+                          ManaRegenWorldMultiplier};
         return std::all_of(values.begin(), values.end(), [](auto value) { return std::isfinite(value); }) &&
-               CastTimeMultiplier > 0 &&
+               CastTimeMultiplier > 0 && ManaRegenWorldMultiplier >= 0 &&
+               std::all_of(Attributes.begin(), Attributes.end(),
+                           [](auto value) { return std::isfinite(value) && value >= 0; }) &&
                std::all_of(Weapons.begin(), Weapons.end(), [](auto const& weapon) { return weapon.IsFinite(); }) &&
                std::all_of(SpellCriticalChance.begin(), SpellCriticalChance.end(),
                            [](auto value) { return std::isfinite(value); });
