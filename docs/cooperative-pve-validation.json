@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T20:40:25.966067+00:00",
+  "at": "2026-12-28T21:00:56.060959+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_learned_rank_spell_scaling_inputs",
+  "latest_verified_checkpoint": "native_read_only_output_spell_modifiers",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -16068,7 +16068,6 @@
   },
   "native_learned_rank_spell_scaling_inputs": {
     "status": "verified_read_only_native_rank_scaling_metadata",
-    "current_exact_source_proofs": 4,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T203126987868/validation/receipt.json",
       "receipt_sha256": "1fea3409a6fa47b7822055b3c1aefa9a089fe93d814b0795fe89dc1c38ba0b9f",
@@ -16081,7 +16080,7 @@
         "time": "27.66s"
       },
       "matched_files": 1838,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "model_sanitizer": {
       "receipt": "source-runtime-spell-scaling-input-sanitized-20261228T202129760816/validation/receipt.json",
@@ -16120,7 +16119,7 @@
         "time": "0.396s"
       },
       "matched_files": 1838,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_learned_root_rank_pairs": 4
     },
     "native_sanitizer": {
@@ -16135,7 +16134,7 @@
         "time": "0.569s"
       },
       "matched_files": 1838,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportSpellScalingInput.cpp",
         "src/Mgr/Pve/PveReadinessRuntime.cpp",
@@ -16157,7 +16156,7 @@
         "time": "308.836s"
       },
       "matched_files": 1838,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "controlled_original_keleseth_ai_clear": true,
       "controlled_party_resurrection": true,
       "keleseth_wall_milliseconds": 37741,
@@ -16235,6 +16234,157 @@
       }
     ],
     "behavior": "Learned-rank spell facts now copy canonical native school/damage class, three client effect bonus multipliers, current native level penalty and an optional four-field DB spell/AP override. GetSpellBonusData receives the actual learned rank, preserving exact-rank precedence and native first-rank fallback; absent data remains distinct from an explicit zero field. Invalid identity/school/class/level or nonfinite metadata stays Unknown. Signed finite raw coefficients are preserved for later semantic validation. No RNG, CalcValue, ApplySpellMod, cast or resource mutation is used. Seven synthetic cases include72 native level comparisons; four original-DBC cases include four differing original low/high rank pairs and an original Retribution Aura fallback plus absent shield/Evocation overrides. The private fixture loads the complete unchanged core spell_bonus_data.sql and166 original rank rows for14 roots. The model sanitizer and RDF World retain their own source/binary checkpoints; only a later unexecuted native-test learning-precondition correction differs, while all product and executed test sources match. This is metadata, not final damage/heal, class/target modifier handling, rotation, sustained performance, full production capacity or automatic start/clear. All25 profiles remain Declared.\n",
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "verified_checkpoint_exact_source_proofs": 4
+  },
+  "native_read_only_output_spell_modifiers": {
+    "status": "verified_read_only_native_output_spell_modifier_transforms",
+    "current_exact_source_proofs": 6,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T204527570377/validation/receipt.json",
+      "receipt_sha256": "a47dad58c87ad1ba13c34bf67e570d144e8f8e30ca5e8957d6a5849dae1c1b67",
+      "binary_sha256": "82bf9758abc702afecb3d7cad7f032dfb5b2d265408c47d396a13dda35fec835",
+      "tests": {
+        "tests": 736,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.543s"
+      },
+      "matched_files": 1840,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-output-spell-modifiers-sanitized-20261228T204716321624/validation/receipt.json",
+      "receipt_sha256": "3a8ef1770b54d49a41db30680965f989d835fc9a39a3c931865ddc8ff3890287",
+      "binary_sha256": "c567078dedee927f481716e51338ab803e2d0229fd9abfdba4ab192d2b280426",
+      "tests": {
+        "tests": 10,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.153s"
+      },
+      "matched_files": 1840,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportSpellScalingInput.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "native_modifier_contracts": 10
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T204727714485/validation/receipt.json",
+      "receipt_sha256": "3483bfe3712dd35117f774c5ca49b8e1ed9f37bef90db9d2b4c58b8b0a0e1ec4",
+      "binary_sha256": "82bf9758abc702afecb3d7cad7f032dfb5b2d265408c47d396a13dda35fec835",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.503s"
+      },
+      "matched_files": 1840,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_learned_root_rank_pairs": 4
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-output-spell-modifier-sanitized-20261228T204728505812/validation/receipt.json",
+      "receipt_sha256": "640dd44835651da27b1d1cf119ef45410bf21ab2bb96ceab70b5ee63a032a2be",
+      "binary_sha256": "fd7bbceb4338ce85ec1bafa32ab0009312a49af472574ca43d15b6fe8ce27d7c",
+      "tests": {
+        "tests": 4,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.609s"
+      },
+      "matched_files": 1840,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportSpellScalingInput.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "original_learned_root_rank_pairs": 4
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261228T205413190872/receipt.json",
+      "receipt_sha256": "53085d1cef14332cb9139c09152861983062501baa98188ed095ad8e6eda9d61",
+      "binary_sha256": "82bf9758abc702afecb3d7cad7f032dfb5b2d265408c47d396a13dda35fec835",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "297.198s"
+      },
+      "matched_files": 1840,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "controlled_original_keleseth_ai_clear": true,
+      "controlled_party_resurrection": true,
+      "keleseth_wall_milliseconds": 53636,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true,
+      "runtime_asset_note": {
+        "log": "native-full-world-integration-20261228T205413190872/console.log",
+        "log_sha256": "7be18e9599ae9182752ca5f7873434ace3b41dd1b5066be6e5e79267bf3a67d7",
+        "message": "MMAP:loadMap: Could not load 5712733.mmtile into navmesh",
+        "scope": "The controlled scenario passed; this checkpoint does not establish global outdoor navmesh completeness. No asset rebuild, weakened assertion or timeout change was used."
+      }
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261228T204713152398/receipt.json",
+      "receipt_sha256": "abc248684a0fea3259200e07cd50f1ff58a61fd603ff33586b58f5f596361c34",
+      "binary_sha256": "82bf9758abc702afecb3d7cad7f032dfb5b2d265408c47d396a13dda35fec835",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "300.341s"
+      },
+      "matched_files": 1840,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "native_moved_spline_actors": 5,
+      "opening_actions_rejected": 5,
+      "new_pulls": 0,
+      "pull_ready": false,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "codestyle": {
+      "exit_code": 0,
+      "log": "native-spell-scaling-input-codestyle-20261228.log",
+      "log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "whole_module_src": true
+    },
+    "initial_actor_fixture_diagnostic": {
+      "receipt": "source-engine-foundation-20261228T204141649644/validation/receipt.json",
+      "receipt_sha256": "555c0bb9ed89951c00428c3132ea59d34066c84a260d374e26b54f6a10762d04",
+      "tests": {
+        "tests": 736,
+        "failures": 1,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.254s"
+      },
+      "exit_code": 1,
+      "reason": "New integration test supplied an Unknown-session/null-AI actor; the existing readiness admission correctly returned no snapshot. Corrected only the fixture with CreateAi and matching AI ticket. Nine native arithmetic/charge contracts passed unchanged; product unchanged."
+    },
+    "behavior": "The learned-rank scaling fact now independently copies bounded read-only transforms for native BONUS_MULTIPLIER, DAMAGE and DOT spell modifiers. Bonus percentages add, direct/periodic percentages multiply, zero-multiplier skips and native unordered-container iteration order are preserved, with flat applied last. Invalid identity/op/type, more than256 entries, int32 flat overflow or nonfinite multiplier/preview stay Unknown. Matching charged modifiers stay Unknown without borrowing current taking-Spell reservations; raw rank metadata remains available independently. Ten native fixture contracts compare permanent modifiers to original ApplySpellMod only in tests, check coefficient-times100 native float order, zero crossing, negative unclamped intermediate results, original learned-rank binding and snapshot copying. No product ApplySpellMod/RNG/resource/cast mutation is used. This is only three native spell-mod operations, not complete caster/target/class-script output, crit/hit, rotation, sustained mana, tank/heal/DPS capacity or automatic start/clear. All25 profiles remain Declared.\n",
     "production_capacity_provider": false,
     "full_feature_complete": false,
     "native_automatic_start_acceptance": false

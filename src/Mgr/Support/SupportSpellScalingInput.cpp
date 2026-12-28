@@ -43,6 +43,7 @@ std::optional<SupportSpellScalingInput> ObserveSupportSpellScalingInput(Player c
             return std::nullopt;
         result.DatabaseOverride = SupportSpellBonusInput{values[0], values[1], values[2], values[3]};
     }
+    result.OutputSpellModifiers = ObserveSupportOutputSpellModifiers(player, info);
     return result;
 }
 }  // namespace PlayerbotPve

@@ -8472,6 +8472,10 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeScalingInputsUseOriginalHighRankOve
         ASSERT_EQ(fact->LearnedSpell, input.Learned);
         ASSERT_TRUE(fact->Scaling);
         EXPECT_EQ(fact->Scaling->Spell, input.Learned);
+        ASSERT_TRUE(fact->Scaling->OutputSpellModifiers);
+        EXPECT_EQ(fact->Scaling->OutputSpellModifiers->Spell, input.Learned);
+        EXPECT_FLOAT_EQ(fact->Scaling->OutputSpellModifiers->Direct.Multiplier, 1.0f);
+        EXPECT_EQ(fact->Scaling->OutputSpellModifiers->Direct.Flat, 0);
         EXPECT_EQ(fact->Scaling->SchoolMask, info->SchoolMask);
         EXPECT_EQ(fact->Scaling->DamageClass, info->DmgClass);
         EXPECT_FLOAT_EQ(fact->Scaling->LevelPenalty, player->CalculateLevelPenalty(info));

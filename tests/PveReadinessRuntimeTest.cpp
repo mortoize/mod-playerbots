@@ -2301,3 +2301,22 @@ TEST_F(PveReadinessRuntimeTest, ScalingInputIsCopiedIntoTheLearnedReadinessFactW
     EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
     RecordProperty("native_scaling_production_capacity_granted", 0);
 }
+
+TEST_F(PveReadinessRuntimeTest, OutputSpellModifiersAreCopiedIntoLearnedFactsWithoutGrantingPerformance)
+{
+    ReadinessPowerSpell spell;
+    auto* player = CreateTestPlayer();
+    SupplyReadinessMana(*player);
+    auto ai = CreateAi(player);
+    ASSERT_TRUE(player->addSpell(ReadinessPowerSpell::Id, SPEC_MASK_ALL, true));
+    auto snapshot = CapturePveReadiness(*player, ai.get(), Ticket(player, ai.get()));
+    auto fact = std::find_if(snapshot.Spells.begin(), snapshot.Spells.end(),
+                             [](auto const& value) { return value.RequestedSpell == ReadinessPowerSpell::Id; });
+    ASSERT_NE(fact, snapshot.Spells.end());
+    ASSERT_TRUE(fact->Scaling && fact->Scaling->OutputSpellModifiers);
+    EXPECT_EQ(fact->Scaling->OutputSpellModifiers->Spell, fact->LearnedSpell);
+    EXPECT_FLOAT_EQ(fact->Scaling->OutputSpellModifiers->Direct.Multiplier, 1.0f);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 150u);
+    EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
+    RecordProperty("native_output_spell_modifiers_production_capacity_granted", 0);
+}

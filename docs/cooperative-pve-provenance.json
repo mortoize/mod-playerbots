@@ -4514,6 +4514,29 @@
       "kind": "Read-only actual learned-rank metadata using native exact-rank/fallback lookup and current level penalty",
       "license": "GPL-2.0-or-later",
       "behavior": "No core patch, copied live pointers, ApplySpellMod/RNG/resource mutation, final output estimate or complete capacity claim. Original SQL is loaded unchanged only into the private native fixture."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Entities/Player/Player.h",
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "symbols": [
+        "Player::ApplySpellMod BONUS_MULTIPLIER/DAMAGE/DOT branches",
+        "SpellModContainer native unordered iteration",
+        "SpellInfo::IsAffectedBySpellMod",
+        "Unit coefficient times100 bonus-modifier order"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportSpellScalingInput.cpp"
+      ],
+      "kind": "Bounded read-only value transforms follow native per-operation float/flat order; actual native reference is used only in tests",
+      "license": "GPL-2.0-or-later",
+      "behavior": "No core patch, native ApplySpellMod in product, charged reservation consumption, class/target modifier completeness, final output estimate or production capacity claim."
     }
   ],
   "external_modules_added": [],

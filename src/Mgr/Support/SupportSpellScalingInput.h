@@ -11,6 +11,8 @@
 #include <cstdint>
 #include <optional>
 
+#include "SupportOutputSpellModifiers.h"
+
 class Player;
 class SpellInfo;
 
@@ -36,6 +38,8 @@ struct SupportSpellScalingInput
     float LevelPenalty = 0;
     // Absent means the native lookup found no DB override, not an explicit zero override.
     std::optional<SupportSpellBonusInput> DatabaseOverride;
+    // Independent optional forecast; raw metadata survives an unsupported charged context.
+    std::optional<SupportOutputSpellModifiers> OutputSpellModifiers;
 };
 
 // Owner-map read only: native exact-rank/first-rank lookup and pure level penalty, copied by value.

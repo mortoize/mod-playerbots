@@ -15,6 +15,7 @@
 #include "SpellMgr.h"
 #include "SupportCapability.h"
 #include "SupportEffectBaseRange.h"
+#include "SupportSpellScalingInput.h"
 
 // The core fixture imports testing::Optional; parse native headers first.
 #include "PlayerbotOwnedFixture.h"
@@ -726,4 +727,257 @@ TEST_F(PlayerbotSupportCapabilityTest, EffectBaseObservationBoundsModifierTraver
     modifiers.Add(scene.Info->Id);
     ASSERT_EQ(player->GetSpellModList(SPELLMOD_ALL_EFFECTS).size(), 257u);
     EXPECT_FALSE(ObserveSupportEffectBaseRange(*player, *scene.Info, 0));
+}
+
+namespace
+{
+struct NativeOutputModifierList
+{
+    Player& Owner;
+    std::vector<std::pair<SpellModOp, SpellModifier*>> Values;
+    SpellModifier* Add(std::uint32_t spell, SpellModOp operation, std::int32_t value, bool percent = false)
+    {
+        auto mod = std::make_unique<SpellModifier>();
+        mod->op = operation;
+        mod->type = percent ? SPELLMOD_PCT : SPELLMOD_FLAT;
+        mod->mask = flag96(1, 0, 0);
+        mod->spellId = spell;
+        mod->value = value;
+        auto* native = mod.get();
+        Values.emplace_back(operation, native);
+        Owner.AddSpellMod(mod.release(), true);
+        return native;
+    }
+    ~NativeOutputModifierList()
+    {
+        for (auto [operation, mod] : Values)
+        {
+            // Restore malformed test fields before native removal from the original operation set.
+            mod->op = operation;
+            mod->type = SPELLMOD_FLAT;
+            mod->value = 0;
+        }
+        for (auto [operation, mod] : Values)
+        {
+            (void)operation;
+            Owner.AddSpellMod(mod, false);
+        }
+    }
+};
+}  // namespace
+
+TEST_F(PlayerbotSupportCapabilityTest, OutputSpellModifiersKeepNativeAdditiveAndMultiplicativePercentRules)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920201);
+    ASSERT_TRUE(scene.Info);
+    NativeOutputModifierList modifiers{*player, {}};
+    for (auto operation : {SPELLMOD_BONUS_MULTIPLIER, SPELLMOD_DAMAGE, SPELLMOD_DOT})
+    {
+        modifiers.Add(scene.Info->Id, operation, 50, true);
+        modifiers.Add(scene.Info->Id, operation, 20, true);
+        modifiers.Add(scene.Info->Id, operation, 13);
+    }
+    auto observed = ObserveSupportOutputSpellModifiers(*player, *scene.Info);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Spell, scene.Info->Id);
+    EXPECT_FLOAT_EQ(observed->BonusCoefficient.Multiplier, 1.7f);
+    EXPECT_FLOAT_EQ(observed->Direct.Multiplier, 1.8f);
+    EXPECT_FLOAT_EQ(observed->Periodic.Multiplier, 1.8f);
+    for (auto [operation, transform] :
+         {std::pair{SPELLMOD_BONUS_MULTIPLIER, observed->BonusCoefficient},
+          std::pair{SPELLMOD_DAMAGE, observed->Direct}, std::pair{SPELLMOD_DOT, observed->Periodic}})
+        for (float base : {0.0f, 0.857f, 86.5f, 1000.0f, -7.0f})
+        {
+            auto preview = transform.Preview(base);
+            ASSERT_TRUE(preview);
+            float native = base;
+            player->ApplySpellMod(scene.Info->Id, operation, native);
+            EXPECT_FLOAT_EQ(*preview, native);
+        }
+    EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, OutputSpellModifiersApplyFlatAfterNativePercentAndPreserveNegativeResults)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920202);
+    ASSERT_TRUE(scene.Info);
+    NativeOutputModifierList modifiers{*player, {}};
+    modifiers.Add(scene.Info->Id, SPELLMOD_DAMAGE, -50, true);
+    modifiers.Add(scene.Info->Id, SPELLMOD_DAMAGE, 10);
+    auto observed = ObserveSupportOutputSpellModifiers(*player, *scene.Info);
+    ASSERT_TRUE(observed);
+    auto preview = observed->Direct.Preview(100.0f);
+    ASSERT_TRUE(preview);
+    EXPECT_FLOAT_EQ(*preview, 60.0f);
+    float native = 100.0f;
+    player->ApplySpellMod(scene.Info->Id, SPELLMOD_DAMAGE, native);
+    EXPECT_FLOAT_EQ(*preview, native);
+    auto* percentage = modifiers.Values.front().second;
+    percentage->value = -200;
+    observed = ObserveSupportOutputSpellModifiers(*player, *scene.Info);
+    ASSERT_TRUE(observed);
+    preview = observed->Direct.Preview(100.0f);
+    ASSERT_TRUE(preview);
+    EXPECT_FLOAT_EQ(*preview, -90.0f);  // Unit output clamps later; the modifier itself does not.
+    native = 100.0f;
+    player->ApplySpellMod(scene.Info->Id, SPELLMOD_DAMAGE, native);
+    EXPECT_FLOAT_EQ(*preview, native);
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, OutputSpellModifiersHonorZeroMultiplierInActualNativeContainerOrder)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920203);
+    ASSERT_TRUE(scene.Info);
+    NativeOutputModifierList modifiers{*player, {}};
+    for (auto operation : {SPELLMOD_BONUS_MULTIPLIER, SPELLMOD_DAMAGE, SPELLMOD_DOT})
+    {
+        modifiers.Add(scene.Info->Id, operation, 0, true);
+        modifiers.Add(scene.Info->Id, operation, 0, true);
+        modifiers.Add(scene.Info->Id, operation, 7);
+        bool first = true;
+        for (auto* mod : player->GetSpellModList(operation))
+            if (mod->type == SPELLMOD_PCT)
+            {
+                mod->value = first ? -100 : 50;
+                first = false;
+            }
+    }
+    auto observed = ObserveSupportOutputSpellModifiers(*player, *scene.Info);
+    ASSERT_TRUE(observed);
+    for (auto [operation, transform] :
+         {std::pair{SPELLMOD_BONUS_MULTIPLIER, observed->BonusCoefficient},
+          std::pair{SPELLMOD_DAMAGE, observed->Direct}, std::pair{SPELLMOD_DOT, observed->Periodic}})
+    {
+        EXPECT_FLOAT_EQ(transform.Multiplier, 0.0f);
+        float native = 100.0f;
+        player->ApplySpellMod(scene.Info->Id, operation, native);
+        auto preview = transform.Preview(100.0f);
+        ASSERT_TRUE(preview);
+        EXPECT_FLOAT_EQ(*preview, native);
+        EXPECT_FLOAT_EQ(*preview, 7.0f);
+    }
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, OutputSpellModifiersPreserveNativeCoefficientTimesHundredFloatOrder)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920204);
+    ASSERT_TRUE(scene.Info);
+    NativeOutputModifierList modifiers{*player, {}};
+    modifiers.Add(scene.Info->Id, SPELLMOD_BONUS_MULTIPLIER, 50, true);
+    modifiers.Add(scene.Info->Id, SPELLMOD_BONUS_MULTIPLIER, 3);
+    auto observed = ObserveSupportOutputSpellModifiers(*player, *scene.Info);
+    ASSERT_TRUE(observed);
+    for (float coefficient : {0.172f, 0.857f, 1.611f, 1.66f})
+    {
+        float native = coefficient * 100.0f;
+        player->ApplySpellMod(scene.Info->Id, SPELLMOD_BONUS_MULTIPLIER, native);
+        native /= 100.0f;
+        auto preview = observed->BonusCoefficient.Preview(coefficient * 100.0f);
+        ASSERT_TRUE(preview);
+        EXPECT_FLOAT_EQ(*preview / 100.0f, native);
+    }
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, OutputSpellModifiersDoNotBorrowChargedReservationsAndKeepRawScaling)
+{
+    std::uint32_t id = 920205;
+    for (auto operation : {SPELLMOD_BONUS_MULTIPLIER, SPELLMOD_DAMAGE, SPELLMOD_DOT})
+    {
+        auto* player = CreateTestPlayer();
+        player->SetLevel(80);
+        NativeRadiusScene scene(*player, id++);
+        ASSERT_TRUE(scene.Info);
+        scene.Info->SchoolMask = SPELL_SCHOOL_MASK_FIRE;
+        auto* aura = scene.AddModifierAura(id++, SPELL_AURA_ADD_PCT_MODIFIER, 50, 1, operation);
+        ASSERT_TRUE(aura && aura->IsUsingCharges());
+        ASSERT_EQ(aura->GetCharges(), 1u);
+        Spell current(player, scene.Info, TRIGGERED_NONE);
+        scene.Taking = &current;
+        player->SetSpellModTakingSpell(&current, true);
+        EXPECT_FALSE(ObserveSupportOutputSpellModifiers(*player, *scene.Info));
+        auto raw = ObserveSupportSpellScalingInput(*player, *scene.Info);
+        ASSERT_TRUE(raw);
+        EXPECT_FALSE(raw->OutputSpellModifiers);
+        EXPECT_TRUE(current.m_appliedMods.empty());
+        EXPECT_EQ(aura->GetCharges(), 1u);
+        scene.StopTaking();
+    }
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, OutputSpellModifiersIgnoreUnrelatedAndNativeIgnoredCasterModifiers)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920211);
+    ASSERT_TRUE(scene.Info);
+    ASSERT_TRUE(scene.AddModifierAura(920212, SPELL_AURA_ADD_PCT_MODIFIER, 50, 1, SPELLMOD_DAMAGE));
+    scene.Info->SpellFamilyFlags = flag96(2, 0, 0);
+    auto observed = ObserveSupportOutputSpellModifiers(*player, *scene.Info);
+    ASSERT_TRUE(observed);
+    EXPECT_FLOAT_EQ(observed->Direct.Multiplier, 1.0f);
+    scene.Info->SpellFamilyFlags = flag96(1, 0, 0);
+    scene.Info->AttributesEx3 |= SPELL_ATTR3_IGNORE_CASTER_MODIFIERS;
+    observed = ObserveSupportOutputSpellModifiers(*player, *scene.Info);
+    ASSERT_TRUE(observed);
+    EXPECT_FLOAT_EQ(observed->Direct.Multiplier, 1.0f);
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, OutputSpellModifiersRejectNoncanonicalIdentityAndNonfinitePreviews)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920213);
+    ASSERT_TRUE(scene.Info);
+    auto clone = SpellInfoBuilder().WithId(scene.Info->Id).BuildUnique();
+    EXPECT_FALSE(ObserveSupportOutputSpellModifiers(*player, *clone));
+    scene.Info->Id = 0;
+    EXPECT_FALSE(ObserveSupportOutputSpellModifiers(*player, *scene.Info));
+    scene.Info->Id = 920213;
+    SupportOutputModifier transform{2.0f, 10};
+    EXPECT_FALSE(transform.Preview(std::numeric_limits<float>::max()));
+    EXPECT_FALSE(transform.Preview(std::numeric_limits<float>::quiet_NaN()));
+    EXPECT_FALSE(transform.Preview(std::numeric_limits<float>::infinity()));
+    transform.Multiplier = std::numeric_limits<float>::infinity();
+    EXPECT_FALSE(transform.Preview(0));
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, OutputSpellModifiersBoundNativeListsAndRejectFlatOverflowOrWrongOperation)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920214);
+    ASSERT_TRUE(scene.Info);
+    NativeOutputModifierList modifiers{*player, {}};
+    for (unsigned index = 0; index < 256; ++index)
+        modifiers.Add(scene.Info->Id, SPELLMOD_DAMAGE, 0);
+    EXPECT_TRUE(ObserveSupportOutputSpellModifiers(*player, *scene.Info));
+    modifiers.Values[0].second->value = std::numeric_limits<std::int32_t>::max();
+    modifiers.Values[1].second->value = std::numeric_limits<std::int32_t>::max();
+    EXPECT_FALSE(ObserveSupportOutputSpellModifiers(*player, *scene.Info));
+    modifiers.Values[0].second->value = modifiers.Values[1].second->value = 0;
+    modifiers.Values[0].second->op = SPELLMOD_DOT;
+    EXPECT_FALSE(ObserveSupportOutputSpellModifiers(*player, *scene.Info));
+    modifiers.Values[0].second->op = SPELLMOD_DAMAGE;
+    modifiers.Values[0].second->type = static_cast<decltype(modifiers.Values[0].second->type)>(0);
+    EXPECT_FALSE(ObserveSupportOutputSpellModifiers(*player, *scene.Info));
+    modifiers.Values[0].second->type = SPELLMOD_FLAT;
+    modifiers.Add(scene.Info->Id, SPELLMOD_DAMAGE, 0);
+    EXPECT_FALSE(ObserveSupportOutputSpellModifiers(*player, *scene.Info));
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, OutputSpellModifiersRejectNonfiniteNativeMultiplierAccumulation)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920215);
+    ASSERT_TRUE(scene.Info);
+    NativeOutputModifierList modifiers{*player, {}};
+    for (unsigned index = 0; index < 32; ++index)
+        modifiers.Add(scene.Info->Id, SPELLMOD_DOT, 0, true);
+    for (auto [operation, mod] : modifiers.Values)
+    {
+        (void)operation;
+        mod->value = std::numeric_limits<std::int32_t>::max();
+    }
+    EXPECT_FALSE(ObserveSupportOutputSpellModifiers(*player, *scene.Info));
 }
