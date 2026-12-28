@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T18:03:46.769456+00:00",
+  "at": "2026-12-28T18:17:25.617957+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_stale_resurrect_decline_and_fresh_offer",
+  "latest_verified_checkpoint": "native_pending_resurrect_decline_queue",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -15192,7 +15192,6 @@
   },
   "native_stale_resurrect_decline_and_fresh_offer": {
     "status": "verified_native_stale_decline_and_genuine_new_offer_lifecycle",
-    "current_exact_source_proofs": 5,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T174954020832/validation/receipt.json",
       "receipt_sha256": "f58343997c16ffbc42f9a1869d67da62e170c8d4bdace318e92b4443f8ee478b",
@@ -15207,7 +15206,7 @@
       },
       "matched_files": 1830,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native": {
       "receipt": "source-native-encounter-debug-20261228T175218199932/validation/receipt.json",
@@ -15223,7 +15222,7 @@
       },
       "matched_files": 1830,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "supplied_initial_actor_positions_and_resources": true,
       "actual_native_world_session_replacement": true,
       "original_native_priest_resurrection_spell": 2006,
@@ -15246,7 +15245,7 @@
       },
       "matched_files": 1830,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "supplied_initial_actor_positions_and_resources": true,
       "actual_native_world_session_replacement": true,
       "original_native_priest_resurrection_spell": 2006,
@@ -15282,7 +15281,7 @@
       },
       "matched_files": 1830,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "measurements": {
         "native_keleseth_normal_original_ai_clear": "1",
         "native_keleseth_normal_native_aftermath_resolved": "1",
@@ -15313,7 +15312,7 @@
       },
       "matched_files": 1830,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "measurements": {
         "native_route_approach_moved_actors": "5",
         "native_route_approach_native_spline_actors": "5",
@@ -15362,6 +15361,149 @@
         },
         "reason": "Two original normal/heroic lifecycle cases reach the missing typed decline action; this is preimplementation feature RED, not a new incorrect-acceptance claim. Existing original-session rejection/real GCD/pending-recast controls run first. No test or product gate relaxation."
       }
-    ]
+    ],
+    "verified_checkpoint_exact_source_proofs": 5
+  },
+  "native_pending_resurrect_decline_queue": {
+    "status": "verified_native_dead_engine_pending_trigger_decline_queue",
+    "current_exact_source_proofs": 3,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T181134300376/validation/receipt.json",
+      "receipt_sha256": "ec0185e79af95ec054361ea9fd9f0f1d2c3bded54ff2ffb5431b652c4fd6333d",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T181134300376/source-manifest.json",
+      "binary_sha256": "ea5aff2706310ac549d8e172a44f8a3b7d04191d536f61b38b576eebd1b7cfa4",
+      "tests": {
+        "tests": 681,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.712s"
+      },
+      "matched_files": 1830,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T181341495892/validation/receipt.json",
+      "receipt_sha256": "b0873acfd7b9b49d821a3b313814660053988b26af93687be8047fe988bc28d0",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T181341495892/source-manifest.json",
+      "binary_sha256": "ea5aff2706310ac549d8e172a44f8a3b7d04191d536f61b38b576eebd1b7cfa4",
+      "tests": {
+        "tests": 14,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "12.421s"
+      },
+      "matched_files": 1830,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "actual_pending_trigger_queue": true,
+      "direct_decline_invocation": false,
+      "supplied_original_production_iterations": 10,
+      "actual_native_session_replacement": true,
+      "full_network_reconnect_acceptance": false
+    },
+    "sanitizer": {
+      "receipt": "source-native-resurrect-pending-decline-queue-regressions-sanitized-20261228T181432011164/validation/receipt.json",
+      "receipt_sha256": "52cf36a2c744e76b075cbe35bb4393118a8b5122d1581e1db71bf750b3245b14",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-resurrect-pending-decline-queue-regressions-sanitized-20261228T181432011164/source-manifest.json",
+      "binary_sha256": "3066e085348665563c8085b43ec4db1f14c7ede819d5bbdf65e122959ea54a79",
+      "tests": {
+        "tests": 14,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "12.545s"
+      },
+      "matched_files": 1830,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "actual_pending_trigger_queue": true,
+      "direct_decline_invocation": false,
+      "supplied_original_production_iterations": 10,
+      "actual_native_session_replacement": true,
+      "full_network_reconnect_acceptance": false,
+      "instrumented_files": [
+        "src/Bot/Engine/Engine.cpp",
+        "src/Ai/Base/Actions/DeclineStaleResurrectAction.cpp",
+        "src/Ai/Base/Strategy/DeadStrategy.cpp",
+        "src/Ai/Base/Actions/AcceptResurrectAction.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Mgr/Support/NativeResurrectRequest.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "codestyle": {
+      "exit_code": 0,
+      "log": "pending-decline-queue-codestyle-20261228.log",
+      "log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "whole_module_src": true
+    },
+    "scoped_previous_world_regressions": {
+      "normal": {
+        "receipt": "native-full-world-integration-20261228T175255068206/receipt.json",
+        "receipt_sha256": "ea1a0411fdd535013f765c72812ce6faf42292a8958c5402afdfd404a58ddaf8",
+        "binary_sha256": "af0afe4890c74e11c3225899247c13b3a3c1feae1dbb61d9c7d0c2ad1a163096",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "224.265s"
+        },
+        "matched_current_files": 1829,
+        "only_mismatch_unused_native_encounter_test": "tests/PveNativeEncounterDatabaseTest.cpp",
+        "all_product_and_executed_world_test_sources_match": true,
+        "full_cpp_headers_sql_match_at_current_checkpoint": false
+      },
+      "route": {
+        "receipt": "native-full-world-integration-20261228T175803971312/receipt.json",
+        "receipt_sha256": "ab270ac2053cc6e8d6ca12f29e085b4ead8854b30f2d4c6c37320e334318a712",
+        "binary_sha256": "af0afe4890c74e11c3225899247c13b3a3c1feae1dbb61d9c7d0c2ad1a163096",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "256.256s"
+        },
+        "matched_current_files": 1829,
+        "only_mismatch_unused_native_encounter_test": "tests/PveNativeEncounterDatabaseTest.cpp",
+        "all_product_and_executed_world_test_sources_match": true,
+        "full_cpp_headers_sql_match_at_current_checkpoint": false
+      }
+    },
+    "retained_fixture_diagnostics": [
+      {
+        "receipt": "source-native-encounter-debug-20261228T180757160874/validation/receipt.json",
+        "receipt_sha256": "ec127780d37956e92c9d0418503858dcb86a3cf6694214a91c8ae2021688babb",
+        "tests": {
+          "tests": 2,
+          "failures": 2,
+          "disabled": 0,
+          "errors": 0,
+          "time": "8.334s"
+        },
+        "reason": "Queue probe fixture had iterations0. Diagnostic confirms chat/dead/default/follow strategies and useful/allowed/waiting/hold alltrue. Production config default10 is supplied/restored; no product defect or weakened gate/timeout is claimed."
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261228T181049913693/validation/receipt.json",
+        "receipt_sha256": "9fe2343430385c1041ea545a0205170448d20fdf4aa1c411d7a7e323f8c31c1e",
+        "tests": {
+          "tests": 2,
+          "failures": 2,
+          "disabled": 0,
+          "errors": 0,
+          "time": "8.326s"
+        },
+        "reason": "Queue probe fixture had iterations0. Diagnostic confirms chat/dead/default/follow strategies and useful/allowed/waiting/hold alltrue. Production config default10 is supplied/restored; no product defect or weakened gate/timeout is claimed."
+      }
+    ],
+    "behavior": "Two native normal/heroic probes now run actual dead Engine::DoNextAction(nullptr) with the existing\npending-request trigger, actual saved stale offer/current source and real clock. They do not invoke\ndecline directly, insert queue entries/strategies, use testMode or reset action delays.\nThe first fixture failed because its uninitialized IterationsPerTick was0, while original dead\nstrategies, usefulness, shared policy and current owned control were all valid. The fixture now\nsupplies original production default10 from PlayerbotAIConfig.cpp/conf and restores the prior value.\nNo product code changed. Native queue processing executes typed decline and original status0 handling;\na genuinely new ordinary Priest2006offer can then be accepted through the existing direct native path.\nThis is pending-queue decline proof, not automatic queued acceptance of the later new offer, full\nPlayerbotAI manager scheduling, network reconnect, fullWorld stale-session injection or full lifecycle.\nAll681foundation/14native/14selectedSAN cases pass; the12previous lifecycle/source controls remain.\nNine relevant TUs, including actual Engine.cpp, and cleanup are instrumented; core archives are not.\nThree current exact1830CPP/header/SQLsource proofs match. The preceding two World regressions retain\ntheir own paired binary/source checkpoint:1829files match current, and only the unused native encounter\ntest changed. Every product/SQL/executed World-test source matches; no unrelated World rerun just for hash.\nMissing/historical/crossmap/restart, broader manual/mixed handling, capacity/full routes/raids/support\nand production autonomous start/clear remain unfinished; all25profiles remain Declared.\n",
+    "product_code_changed": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false
   }
 }

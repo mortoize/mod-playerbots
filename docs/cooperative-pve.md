@@ -88,6 +88,26 @@ All25 profiles remain Declared; workload/capacity providers, complete routes/mec
 Two final proofs (foundation and radius sanitizer) match all1822current CPP/header/SQL sources.
 Native29, nativeSAN29 and World use the preceding paired binary. All product/NativeEncounter files match current; only the unused synthetic radius test differs (1821of1822). They were not repeated solely for that hash.
 
+## Native pending resurrection decline queue
+
+Two native normal/heroic probes now run actual dead Engine::DoNextAction(nullptr) with the existing
+pending-request trigger, actual saved stale offer/current source and real clock. They do not invoke
+decline directly, insert queue entries/strategies, use testMode or reset action delays.
+The first fixture failed because its uninitialized IterationsPerTick was0, while original dead
+strategies, usefulness, shared policy and current owned control were all valid. The fixture now
+supplies original production default10 from PlayerbotAIConfig.cpp/conf and restores the prior value.
+No product code changed. Native queue processing executes typed decline and original status0 handling;
+a genuinely new ordinary Priest2006offer can then be accepted through the existing direct native path.
+This is pending-queue decline proof, not automatic queued acceptance of the later new offer, full
+PlayerbotAI manager scheduling, network reconnect, fullWorld stale-session injection or full lifecycle.
+All681foundation/14native/14selectedSAN cases pass; the12previous lifecycle/source controls remain.
+Nine relevant TUs, including actual Engine.cpp, and cleanup are instrumented; core archives are not.
+Three current exact1830CPP/header/SQLsource proofs match. The preceding two World regressions retain
+their own paired binary/source checkpoint:1829files match current, and only the unused native encounter
+test changed. Every product/SQL/executed World-test source matches; no unrelated World rerun just for hash.
+Missing/historical/crossmap/restart, broader manual/mixed handling, capacity/full routes/raids/support
+and production autonomous start/clear remain unfinished; all25profiles remain Declared.
+
 ## Native stale resurrection decline and genuine new offers
 
 Owned automatic waiting bots now have a separate typed DeclineStaleResurrectAction.

@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-28 18:04 UTC
+# Playerbots fejlesztési állapot — 2026-12-28 18:17 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -31,7 +31,7 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 | Általános party-/res-célpontválasztás | Instance-ban helyi, aktuális map-/fázis-/jelenlétalapú közös kiválasztás; a spell-/aura-/corpse-predikátum előtt ellenőrzött szereplők; master/healer/tank/egyéb sorrend és natív range/LOS | Három natív 5/10/25 hibareprodukció, majd 6 natív/6 sanitizeres eset, kontrollált Keleseth és saját RDF-mozgási kontroll. Megadott holttestállapoton célpontválasztás igazolt; battle-res cast/koordináció/elfogadás hátravan. A külön tank-/snare-forrásjavítások a saját soraikban szerepelnek. |
 | Mozgásakadályozott társ kiválasztása | A külön snared-target érték is helyi, aktuális instance/map/fázis/jelenlét alapján választ; a legközelebbi alkalmas társ, az önmaga kizárása és a natív LOS megmarad | Három natív 5/10/25 hibareprodukció, majd 9 natív/9 sanitizeres kiválasztási eset. A root állapot tesztbemenet; root-/Hand of Freedom-/dispel-cast vagy teljes kasztrotáció nincs ebből igazolva. |
 | Halál és visszatérés | Natív halál/release, UK temetőtől gyalogos visszatérés, eredeti instance-belépés/ACK és saját futáshoz kötött jogosultság | Több kontrollált wipe-/visszatérési eset működik. Minden instance, restart, AI-csere és vegyes csapat még nincs lefedve. |
-| Feltámasztás | Eredeti halál/instance és session/fázis; saját automatafutásban a natív spellből rögzített eredeti ajánlat és bizonyított sessioncsere esetén külön natív elutasító művelet; új valódi ajánlat újra elfogadható | 2 új normal/heroic életciklus-próba, majd 12 natív/12 célzott sanitizer. Hibás roster/más fázis/hiányzó mapreferencia nem töröl; natív handler, ismételt hívás hatástalan; új eredeti2006 cast/ACK/alive igazolt. Meglévő pending-trigger bekötve, önálló stale-trigger queue-replay nincs külön bizonyítva. Hiányzó/historikus/cross-map/restart és teljes manuális/vegyes életciklus hátravan. |
+| Feltámasztás | Eredeti halál/instance és session/fázis; saját futásban eredeti ajánlatból bizonyított régi caster-session natív elutasítása, majd új jogos ajánlat fogadása | 14 natív/14 célzott sanitizer; két új normal/heroic esetben a tényleges dead Engine és meglévő pending-trigger várólistája választja ki az elutasítást, közvetlen decline-hívás nélkül. Eredeti 10 iterációs konfiguráció tesztbemenet. Az új ajánlat elfogadása továbbra is közvetlen natív próba; hiányzó/historikus/cross-map/restart és teljes manuális/vegyes életciklus hátravan. |
 | Utgarde Keep | Eredeti őrpár és teljes forrásellenőrzés; őrökhöz igazított gyalogos cél; tankhoz kötött, friss teljes readinesshez és natív melee-kontaktushoz kötött feltételes nyitó művelet; változatlan forrású publikációfrissítés; forge-/boss-részmechanikák | 681 alapteszt, 21 célzott modell/jelentés-sanitizer, 2 natív/2 natív sanitizer és saját RDF-mozgási világpróba. A megadott cached Ready mellett a natív célkiválasztás működik; a friss tényleges nem Ready állapot a támadást megállítja. Pozitív natív opening, kontaktusig vezető pull-mozgás, kapacitás, teljes útvonal és clear hátravan. |
 | Pit of Saron | Eredeti Ick/Tyrannus instance-/spawn-/fázisazonosítás; Overlord’s Brand veszélyes támadásainak/castjainak leállítása és tiltása | Natív normal/heroic Brand-proc, reakciómotor, aura-lejárat és célzott sanitizer igazolt. Teljes dungeon/eventlánc és minden periodikus/proc-kölcsönhatás még nincs igazolva. |
 | Helyi csapatmegfigyelés | UK/Gundrak/PoS/ToC5 közös, aktuális mapon/fázisban végzett korlátos megfigyelése | Ellenőrzött közös alap, nem a négy dungeon kész mechanikakészlete. |
@@ -39,15 +39,13 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 
 ## Legutóbbi elkészült és ellenőrzött lépés
 
-**A saját automatafutás botja külön natív művelettel elutasítja a bizonyítottan elavult ajánlatot, és utána új ajánlatot fogadhat.** A korábban elkészült eredetkövetésre épül: az eredeti célpont/session/AI/halálhelyzet és a friss világoldali roster/helyi map/session tények bizonyítják a caster sessioncseréjét. Hiányzó adat, dirty roster, más fázis vagy hiányzó natív mapreferencia nem enged törlést. A natív handler előtt az aktuális vezérlés és a pontos függő caster-GUID újra ellenőrződik.
+**A meglévő függő-ajánlat triggerből történő natív elutasítás várólistás kiválasztása is igazolt.** Két új normal/heroic eset valódi dead Engine::DoNextAction(nullptr) feldolgozást használ a natív régi ajánlaton, friss szerepforrással és valódi órával. Nincs közvetlen decline-hívás, trigger/stratégia/waitlista-beillesztés, testMode vagy action-delay törlés. A motor a meglévő triggerből választja ki a külön natív elutasító műveletet.
 
-A meglévő, állandó idejű függő-ajánlat trigger a külön elutasító műveletet a normál elfogadás előtt kínálja fel. A végrehajtó kizárólag eredeti CMSG_RESURRECT_RESPONSE(status0) útján töröl; nincs közvetlen request-adatállítás, feltámasztás, teleport vagy ghost release. Az eredeti haláladat megmarad az új valódi ajánlathoz. Ismételt elutasítás nem végez új műveletet.
+Az első próbákban a minimális tesztkörnyezet IterationsPerTick értéke nulla volt; a tényleges stratégiák és a useful/allowed/waiting/hold feltételek közben helyesek maradtak. A próba az eredeti termékkonfiguráció 10-es alapértékét kapja meg és visszaállítja a korábbi értéket. **Ebben az ellenőrzési pontban termékkód nem változott; a kezdeti sikertelenség tesztkonfigurációs hiány volt.**
 
-**681/681 alapteszt, 12/12 natív és 12/12 célzott ASan/UBSan/LSan eset sikeres.** A két új normal/heroic eset előzetesen a hiányzó typed actionnél állt meg; utána dirty/fázis/mapreferencia-védelem, natív elutasítás, holtan maradás/teleport hiánya, tényleges GCD-lejárat, új eredeti Priest2006 cast és elfogadás/ACK/alive egyaránt igazolt. A tíz korábbi halál-/ajánlat-/session-kontroll sikeres maradt.
+**681/681 alapteszt, 14/14 natív és 14/14 célzott ASan/UBSan/LSan eset sikeres.** A két új eset a motor várólistájából végzett elutasítás után valóban új eredeti Priest2006 ajánlatot fogad el natív ACK/alive eredménnyel. Ez az utóbbi elfogadás még közvetlen művelethívás; automatikus várólistás új-ajánlat-elfogadást, teljes PlayerbotAI-manager ütemezést, hálózati reconnectet vagy World-szintű stale-session injektálást nem állítunk ebből. A tizenkét korábbi életciklus-/forráskontroll sikeres maradt.
 
-Ezek natív typed/direct/DoSpecificAction próbák. A pending-trigger bekötése megvan, de a stale-offer automatikus queue-sorrendjét külön nem játszottuk vissza és nem injektáltuk a teljes World-próbába. A sessioncsere natív tesztbemenet, teljes hálózati reconnect nincs igazolva. Az elutasítás csak aktuális, saját irányító nélküli futásban, biztosan bizonyított régi caster-sessionre érvényes; a hiányzó/historikus/cross-map/restart és teljes általános manuális/vegyes életciklus még hátravan.
-
-SQL nem változott, a korábbi eredeti updaterrel előkészített friss adatbázis SQL-egyezése megmaradt. A kontrollált Keleseth/party-helyreállítás és a saját RDF-megközelítés világpróbái is sikeresek. Ezek megadott kezdőpozíciót/pullt vagy szervezési policyt használnak. A teljes kapacitásbecslés, support, önálló dungeon/raid-futás nincs kész. Mind a 25 profil Declared.
+A korábbi Keleseth/party-helyreállítás és RDF-megközelítés világpróbái a saját párosított forrás/bináris ellenőrzési pontjukon maradnak. Minden termékkód/SQL és a végrehajtott World-teszt egyezik a mostanival; kizárólag az ott nem használt natív encounter-tesztfájl változott. A hiányzó/historikus/cross-map/restart forrás, a teljes általános manuális/vegyes életciklus, a kapacitás, support és önálló dungeon/raid-futás továbbra sincs kész. Mind a 25 profil Declared.
 
 A korábbi részletes ellenőrzési pontok és hibareprodukciók a [validációs nyilvántartásban](https://github.com/mortoize/mod-playerbots/blob/feature/playerbots-cooperative-pve/docs/cooperative-pve-validation.json) és a [technikai folytatási leírásban](https://github.com/mortoize/mod-playerbots/blob/feature/playerbots-cooperative-pve/docs/cooperative-pve-continuation.md) maradnak meg.
 
@@ -71,15 +69,18 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 ## Ellenőrzött állapot és Git
 
-Azonos **1830 C++/header/SQL-fájlon öt sikeres ellenőrzés** áll rendelkezésre:
+Azonos **1830 C++/header/SQL-fájlon három aktuális sikeres ellenőrzés** áll rendelkezésre:
 
-- **681/681 alapteszt**, 0 hiba, 27.475s (source-engine-foundation-20261228T174954020832).
-- **12/12 natív ajánlat-/elutasítási életciklus-próba**, 0 hiba, 8.448s (source-native-encounter-debug-20261228T175218199932).
-- **12/12 natív ASan/UBSan/LSan próba**, 0 hiba, 8.544s (source-native-resurrect-stale-decline-regressions-sanitized-20261228T175218980947).
-- **1/1 kontrollált normal Keleseth/party-recovery**, 0 hiba, 224.265s (native-full-world-integration-20261228T175255068206).
-- **1/1 saját RDF/őrcél-mozgási világpróba**, 0 hiba, 256.256s (native-full-world-integration-20261228T175803971312).
+- **681/681 alapteszt**, 0 hiba, 27.712s (source-engine-foundation-20261228T181134300376).
+- **14/14 natív pending-queue/életciklus-próba**, 0 hiba, 12.421s (source-native-encounter-debug-20261228T181341495892).
+- **14/14 natív ASan/UBSan/LSan próba**, 0 hiba, 12.545s (source-native-resurrect-pending-decline-queue-regressions-sanitized-20261228T181432011164).
 
-Az alap-, natív és két világpróba azonos párosított unit-test binárisra hivatkozik. A célzott sanitizer nyolc natív fordítási egységet és takarítást instrumentál; a core archívumai nem instrumentáltak. A korábbi friss teljes adatbázis eredeti updater-/Worldserver-nyugtája a saját korábbi 1828 fájlos állapotához tartozik; a jelenlegi változás SQL-t nem érint, az eredeti SQL-egyezési kapu érvényesült. Minden korábbi ellenőrzés a saját dokumentált forrásállapotára vonatkozik.
+Két korábbi World-regresszió külön megőrzött forrásállapoton:
+
+- **1/1 normal Keleseth és tényleges party-feltámasztás**, 0 hiba, 224.265s (native-full-world-integration-20261228T175255068206).
+- **1/1 saját RDF-megközelítés**, 0 hiba, 256.256s (native-full-world-integration-20261228T175803971312).
+
+Ezeknél 1829 fájl, minden termékkód/SQL és a végrehajtott World-teszt forrása most is egyezik; csak a nem futtatott tests/PveNativeEncounterDatabaseTest.cpp változott. Saját korábbi binárisuk tartozik hozzájuk. Az aktuális alap-/natív próba azonos új binárist használ. A célzott sanitizer kilenc natív fordítási egységet, köztük Engine.cpp-t és takarítást instrumentál; a core archívumai nem instrumentáltak. Minden korábbi ellenőrzés a saját dokumentált forrásállapotára vonatkozik.
 
 Korábbi külön ellenőrzési pontok: passzív harci működés 3 előzetes hibareprodukció/27 célzott sanitizer; mana-/stratégiaadatok 608 alapteszt, 1 natív próba az eredeti tíz kaszttal, 1+2 célzott sanitizer; vegyes 5/10/25 fős célpontválasztás 3 natív/3 sanitizer; szerepkörös felszerelés 1 natív/22 sanitizer; jelöltgyűjtés 85 célzott sanitizer. Mindegyik a saját dokumentált forrásállapotára vonatkozik. Teljes core-/világ-sanitizert nem állítunk.
 

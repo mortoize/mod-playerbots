@@ -2205,6 +2205,7 @@ protected:
         ResurrectOfferMissingDeathOrigin,
         ResurrectOfferCasterSessionChanged,
         ResurrectOfferCasterSessionChangedAndDecline,
+        ResurrectOfferCasterSessionChangedAndQueuedDecline,
         SpiritHealer,
         GhostGround,
         OwnedGhostGround,
@@ -2290,7 +2291,8 @@ protected:
         ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
         ASSERT_TRUE(AllowPveRunWaitingAction(*ai, accept));
         if (probe == PartyRecoveryProbe::ResurrectOfferCasterSessionChanged ||
-            probe == PartyRecoveryProbe::ResurrectOfferCasterSessionChangedAndDecline)
+            probe == PartyRecoveryProbe::ResurrectOfferCasterSessionChangedAndDecline ||
+            probe == PartyRecoveryProbe::ResurrectOfferCasterSessionChangedAndQueuedDecline)
         {
             auto* previous = caster->GetSession();
             auto replacement = std::make_unique<WorldSession>(
@@ -2351,7 +2353,8 @@ protected:
             EXPECT_FALSE(AllowPveRunWaitingAction(*ai, accept));
             EXPECT_FALSE(accept.Execute(Event("resurrect request", currentOffer)));
             EXPECT_FALSE(fallen->IsBeingTeleported());
-            if (probe == PartyRecoveryProbe::ResurrectOfferCasterSessionChangedAndDecline)
+            if (probe == PartyRecoveryProbe::ResurrectOfferCasterSessionChangedAndDecline ||
+                probe == PartyRecoveryProbe::ResurrectOfferCasterSessionChangedAndQueuedDecline)
             {
                 auto* decline = ai->GetAiObjectContext()->GetAction("decline stale resurrect");
                 ASSERT_TRUE(decline);
@@ -2370,7 +2373,36 @@ protected:
                 EXPECT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
                 caster->GetMapRef().link(_map.get(), caster);
                 ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
-                ASSERT_TRUE(ai->DoSpecificAction("decline stale resurrect", Event(), true));
+                if (probe == PartyRecoveryProbe::ResurrectOfferCasterSessionChangedAndQueuedDecline)
+                {
+                    ASSERT_EQ(ai->GetState(), BOT_STATE_DEAD);
+                    struct RestoreIterations
+                    {
+                        std::uint32_t Value = sPlayerbotAIConfig.IterationsPerTick;
+                        ~RestoreIterations() { sPlayerbotAIConfig.IterationsPerTick = Value; }
+                    } restoreIterations;
+                    // Original Playerbots.IterationsPerTick default from config loading is10.
+                    // This minimal native fixture does not load the full production config.
+                    sPlayerbotAIConfig.IterationsPerTick = 10;
+                    RecordProperty("native_stale_offer_queue_supplied_iterations_per_tick", 10);
+                    auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+                    while (fallen->isResurrectRequested() && std::chrono::steady_clock::now() < deadline)
+                    {
+                        GameTime::UpdateGameTimers();
+                        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+                        ai->GetCurrentEngine()->DoNextAction(nullptr);
+                        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                    }
+                    ASSERT_FALSE(fallen->isResurrectRequested())
+                        << ai->GetCurrentEngine()->ListStrategies()
+                        << ";iterations=" << sPlayerbotAIConfig.IterationsPerTick << ";useful=" << decline->isUseful()
+                        << ";allowed=" << SupportExecutionPolicy::AllowAction(*ai, *decline)
+                        << ";waiting=" << IsPveRunWaiting(*ai) << ";hold=" << HasPveAutomaticRunHold(*ai);
+                    RecordProperty("native_stale_offer_pending_trigger_queue", 1);
+                    RecordProperty("native_stale_offer_decline_action_directly_invoked", 0);
+                }
+                else
+                    ASSERT_TRUE(ai->DoSpecificAction("decline stale resurrect", Event(), true));
                 EXPECT_FALSE(fallen->isResurrectRequested());
                 EXPECT_FALSE(fallen->IsAlive());
                 EXPECT_FALSE(fallen->IsBeingTeleported());
@@ -4358,7 +4390,8 @@ protected:
                 recovery == PartyRecoveryProbe::ResurrectOfferChangedParty ||
                 recovery == PartyRecoveryProbe::ResurrectOfferMissingDeathOrigin ||
                 recovery == PartyRecoveryProbe::ResurrectOfferCasterSessionChanged ||
-                recovery == PartyRecoveryProbe::ResurrectOfferCasterSessionChangedAndDecline)
+                recovery == PartyRecoveryProbe::ResurrectOfferCasterSessionChangedAndDecline ||
+                recovery == PartyRecoveryProbe::ResurrectOfferCasterSessionChangedAndQueuedDecline)
                 ASSERT_NO_FATAL_FAILURE(CheckNativePartyResurrectOffer(_player, prisoner, ingvar, ai, recovery));
             if (recovery == PartyRecoveryProbe::SpiritHealer)
                 ASSERT_NO_FATAL_FAILURE(CheckNativeSpiritHealerCost(_player, ingvar, ai));
@@ -6934,6 +6967,18 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkOwnedDeadBotAcceptsItsCurre
 {
     ASSERT_NO_FATAL_FAILURE(
         CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true, PartyRecoveryProbe::ResurrectOffer));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkPendingQueueDeclinesStaleOfferBeforeFreshReplacementSessionOffer)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(
+        DUNGEON_DIFFICULTY_NORMAL, 0, true, PartyRecoveryProbe::ResurrectOfferCasterSessionChangedAndQueuedDecline));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkPendingQueueDeclinesStaleOfferBeforeFreshReplacementSessionOffer)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(
+        DUNGEON_DIFFICULTY_HEROIC, 0, true, PartyRecoveryProbe::ResurrectOfferCasterSessionChangedAndQueuedDecline));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkDeclinesStaleOfferAndAcceptsFreshReplacementSessionOffer)
