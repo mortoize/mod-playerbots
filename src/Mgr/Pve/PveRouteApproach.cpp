@@ -21,6 +21,7 @@
 #include "Player.h"
 #include "PlayerbotAIConfig.h"
 #include "PveMusterClearance.h"
+#include "PveOpeningPackGoals.h"
 #include "PveOrderedPackGoals.h"
 #include "PveRunMapRuntime.h"
 
@@ -225,19 +226,40 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     auto* native = map.ToInstanceMap();
     auto* instance = native ? native->GetInstanceScript() : nullptr;
     auto readiness = ObservePveRunMapReadiness(map, frame, now);
-    if (!instance || instance->IsEncounterInProgress() || !readiness || readiness->Cohesion != Readiness::Ready ||
-        readiness->OrderedPacks.State != PveObjectiveState::Pending || readiness->OrderedPacks.InProgress)
+    if (!instance || instance->IsEncounterInProgress() || !readiness || readiness->Cohesion != Readiness::Ready)
         return fail("cohort-or-native-goal");
-    auto goals = FindPveOrderedPackGoals(frame.ProfileId, frame.ProfileVersion);
-    auto goal = std::find_if(goals.begin(), goals.end(),
-                             [&](auto const& value) { return value.Id == readiness->OrderedPacks.Goal; });
-    if (goal == goals.end())
-        return fail("goal-adapter");
-    auto target =
-        std::find_if(readiness->OrderedPackAnchors.begin(), readiness->OrderedPackAnchors.end(), [&](auto const& value)
-                     { return value.Source.Spawn == goal->Anchor.Spawn && value.Source.Entry == goal->Anchor.Entry; });
-    if (target == readiness->OrderedPackAnchors.end() || !target->Alive || !target->Targetable)
-        return fail("target-not-current");
+    std::uint16_t routeGoal = 0;
+    std::optional<std::array<float, 3>> targetPosition;
+    if (readiness->OpeningPack.State == PveObjectiveState::Pending)
+    {
+        if (readiness->OpeningPack.InProgress)
+            return fail("opening-pack-engaged");
+        auto target = std::find_if(readiness->OpeningPackAnchors.begin(), readiness->OpeningPackAnchors.end(),
+                                   [](auto const& value) { return value.Alive && value.Targetable; });
+        if (target == readiness->OpeningPackAnchors.end())
+            return fail("opening-pack-no-target");
+        routeGoal = readiness->OpeningPack.Goal;
+        targetPosition = target->Position;
+    }
+    else if (readiness->OpeningPack.State == PveObjectiveState::Satisfied)
+    {
+        if (readiness->OrderedPacks.State != PveObjectiveState::Pending || readiness->OrderedPacks.InProgress)
+            return fail("forge-goal-not-quiet");
+        auto goals = FindPveOrderedPackGoals(frame.ProfileId, frame.ProfileVersion);
+        auto goal = std::find_if(goals.begin(), goals.end(),
+                                 [&](auto const& value) { return value.Id == readiness->OrderedPacks.Goal; });
+        if (goal == goals.end())
+            return fail("goal-adapter");
+        auto target = std::find_if(
+            readiness->OrderedPackAnchors.begin(), readiness->OrderedPackAnchors.end(), [&](auto const& value)
+            { return value.Source.Spawn == goal->Anchor.Spawn && value.Source.Entry == goal->Anchor.Entry; });
+        if (target == readiness->OrderedPackAnchors.end() || !target->Alive || !target->Targetable)
+            return fail("target-not-current");
+        routeGoal = goal->Id;
+        targetPosition = target->Position;
+    }
+    else
+        return fail("opening-pack-unknown");
     std::array<Player*, 5> players{};
     Player* tank = nullptr;
     for (auto const& reference : map.GetPlayers())
@@ -254,7 +276,7 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     std::array<float, 3> center{};
     if (fixedDestination)
         center = *fixedDestination;
-    else if (auto step = ObservePveLivingRouteStep(*tank, target->Position))
+    else if (auto step = ObservePveLivingRouteStep(*tank, *targetPosition))
         center = step->Destination;
     else
         return fail("long-corridor-or-ground-step");
@@ -266,7 +288,7 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
         return fail("first-floor-volume");
     PveEntranceMusterObservation result;
     result.Source = frame;
-    result.RouteGoal = goal->Id;
+    result.RouteGoal = routeGoal;
     for (std::size_t index = 0; index < players.size(); ++index)
     {
         auto* player = players[index];

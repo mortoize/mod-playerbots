@@ -77,6 +77,7 @@
 #include "PveNativeBindings.h"
 #include "PveNativeRecovery.h"
 #include "PveNativeRunBridge.h"
+#include "PveOpeningPackGoals.h"
 #include "PveReadinessRuntime.h"
 #include "PveRouteApproach.h"
 #include "PveRunActionGuard.h"
@@ -1137,6 +1138,20 @@ protected:
             ASSERT_TRUE(bindings);
             proposal.FormationBindings.push_back(*bindings);
         }
+        if (proposal.Random)
+        {
+            // Bind the supplied fixture capacity/content assessment to these exact native facts.
+            // This does not measure capacity or enable a production profile.
+            for (auto const& candidate : formationCandidates)
+            {
+                auto const& actor = candidate.Actor;
+                proposal.Random->Cohort.push_back({actor.Ticket, actor.CandidateRole, actor.AiControlEpoch,
+                                                   actor.AiSpatialEpoch, actor.ActiveSpec, actor.Authority,
+                                                   actor.ControlAuthority});
+            }
+            RecordProperty("native_controller_fixture_cohort_sources",
+                           static_cast<int>(proposal.Random->Cohort.size()));
+        }
         PveFormationRequest formation;
         formation.ProfileId = proposal.ProfileId;
         formation.ProfileVersion = proposal.Reservation.Run.ProfileVersion;
@@ -1145,8 +1160,13 @@ protected:
         formation.Content = Readiness::Ready;  // Fixture decision; production profiles remain Declared.
         formation.Roles = proposal.Roles;
         formation.Random = proposal.Random;
-        auto selected = PlanPveFormation(formation, formationCandidates, MonotonicNow());
-        ASSERT_TRUE(selected.Proposal);
+        auto planNow = MonotonicNow();
+        auto selected = PlanPveFormation(formation, formationCandidates, planNow);
+        RecordProperty("native_controller_fixture_formation_age_ms", std::to_string(planNow - now));
+        ASSERT_TRUE(selected.Proposal) << "state=" << int(selected.Composition.State)
+                                       << ";reason=" << int(selected.Composition.Reason)
+                                       << ";cohort=" << (proposal.Random ? proposal.Random->Cohort.size() : 0)
+                                       << ";snapshot_age_ms=" << (planNow - now);
         ASSERT_EQ(selected.Proposal->LeaderGuid, proposal.LeaderGuid);
         proposal.Reservation.Participants = std::move(selected.Proposal->Reservation.Participants);
         proposal.Actors = std::move(selected.Proposal->Actors);
@@ -2177,6 +2197,13 @@ protected:
                 {
                     RecordProperty("native_route_approach_pull_ready", report->State == Readiness::Ready ? 1 : 0);
                     EXPECT_NE(report->State, Readiness::Ready);  // Movement never supplies missing pull capacity.
+                    EXPECT_EQ(report->OpeningPack.State, PveObjectiveState::Pending);
+                    EXPECT_EQ(report->OpeningPack.Goal, PveUkEntryGuardGoal);
+                    EXPECT_FALSE(report->OpeningPack.InProgress);
+                    EXPECT_EQ(report->OpeningPackAnchors.size(), 2u);
+                    RecordProperty("native_route_approach_opening_goal", report->OpeningPack.Goal);
+                    RecordProperty("native_route_approach_opening_guards",
+                                   static_cast<int>(report->OpeningPackAnchors.size()));
                     diagnostics << ";cohesion=" << int(report->Cohesion) << ";packs=" << int(report->OrderedPacks.State)
                                 << ":" << report->OrderedPacks.Goal << ";anchors=" << report->OrderedPackAnchors.size()
                                 << ";respawns=" << report->OrderedPackRespawns.size();

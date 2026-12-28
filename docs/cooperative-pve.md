@@ -88,6 +88,37 @@ All25 profiles remain Declared; workload/capacity providers, complete routes/mec
 Two final proofs (foundation and radius sanitizer) match all1822current CPP/header/SQL sources.
 Native29, nativeSAN29 and World use the preceding paired binary. All product/NativeEncounter files match current; only the unused synthetic radius test differs (1821of1822). They were not repeated solely for that hash.
 
+## Native UK opening pack and quiet route goal
+
+The original two UK entrance guards (entry23961, spawns126047/126048) now have a separate current opening-pack goal7.
+Their original homes and DB identity/map/mode/phase are checked; current native positions/life/targetability/engagement are copied.
+Unique coverage, freshness, phase and finite data are required. A loaded invalid or ambiguous actor cannot hide behind respawn data.
+Absence alone is unknown. A current corpse or explicit unexpired native map respawn record is required for a satisfied pack.
+This is current pack state only, not boss/forge DONE, kill credit, encounter reward, safe pulling or complete route acceptance.
+Eight pure contracts cover exact identities, partial corpses, missing/respawn, duplicates, combat, domain/mode/phase, time and malformed facts.
+Original normal/heroic native cases use the actual163-source UK population, original templates and native instance.
+Combat and lethal damage are explicit fixture inputs; actual native corpses/respawn records and unchanged first-boss goal are observed.
+Four existing normal/heroic forge-order/evade cases remain successful. This is not AI opening-pull or guard combat acceptance.
+Map readiness publishes the opening-pack facts separately from overall member readiness.
+Quiet first-floor route selection approaches a current guard while this opening pack is pending; only after it is satisfied
+does it select the existing forge goal. Unknown or engaged opening packs do not authorize a quiet route step.
+Existing aggro/hazard/path/grid/health/cohesion/authority/step-expiry checks remain; no hostile clearance exception was added.
+The ordinary-AI owned RDF route regression moves all five through native splines, observes goal7/two guards and the same native instance.
+It supplies no post-arrival movement, placement, support pause or AI delay. Overall pull readiness remains unknown and no new pull occurs.
+Initial formation/submission policy, training and gear are fixture inputs, not positive automatic discovery/queue acceptance.
+New pure tests were initially omitted from explicit CMake and maintained suite registration:660passed but minimum668 rejected the run.
+Both registrations were corrected and the failed receipt retained; the minimum and outcomes were not relaxed.
+Five checks are successful: foundation/world share all1825currentCPP/header/SQLsources and their paired binary.
+Native6/pure8/nativeSAN6 share all1824other current sources, including all product and actual tested case code.
+Only the unused World fixture differs: its explicit formation source now carries the exact five cohort identities required
+by existing planner validation. These three proofs retain their own prior paired binary/source checkpoint.
+The prior World route attempt stopped before entry at the planner's correct rejection of that empty fixture cohort;
+its failed receipt is retained. The fixture now supplies its original exact candidates, with age/reason diagnostics.
+No capacity is measured/granted and no planner freshness/cohort requirement is weakened.
+Four native or three pure relevant TUs and cleanup are instrumented; core is not.
+All25 profiles remain Declared. Executable tank opening-pull authorization/action, actual capacity/providers, full routes/mechanics
+and complete autonomous normal/heroic/raid runs remain unfinished. No new module/addon, core patch or live SQL change is introduced.
+
 ## Native temporal and generic periodic power inputs
 
 Readiness spell facts now also copy conservative native GCD, cast occupancy, channel/summon duration and generic aura power rate.

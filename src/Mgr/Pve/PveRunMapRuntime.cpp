@@ -20,6 +20,7 @@
 #include "PveActorClaims.h"
 #include "PveCombatStrategyConstraints.h"
 #include "PveContentCatalog.h"
+#include "PveOpeningPackGoals.h"
 #include "PveOrderedPackGoals.h"
 #include "PveReadinessRuntime.h"
 #include "PveRestDelay.h"
@@ -106,6 +107,16 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
             {
                 result.OrderedPackAnchors = std::move(packs->Anchors);
                 result.OrderedPackRespawns = std::move(packs->Respawns);
+            }
+        }
+    if (commonPhase)
+        if (auto opening = ObservePveOpeningPackGoals(map, frame.ProfileVersion, commonPhase))
+        {
+            result.OpeningPack = SelectPveOpeningPackGoal(*opening, MonotonicNow());
+            if (result.OpeningPack.State != PveObjectiveState::Unknown)
+            {
+                result.OpeningPackAnchors = std::move(opening->Anchors);
+                result.OpeningPackRespawns = std::move(opening->Respawns);
             }
         }
     now = std::max(now, MonotonicNow());

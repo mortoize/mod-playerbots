@@ -12,6 +12,7 @@
 #include "Map.h"
 #include "ObjectMgr.h"
 #include "PveDungeonGoals.h"
+#include "PveOpeningPackGoals.h"
 #include "PveOrderedPackGoals.h"
 
 namespace PlayerbotPve
@@ -126,4 +127,68 @@ std::optional<PveOrderedPackSnapshot> ObservePveOrderedPackGoals(Map& map, std::
     result.SampledAt = MonotonicNow();
     return result;
 }
+
+std::optional<PveOpeningPackSnapshot> ObservePveOpeningPackGoals(Map& map, std::uint32_t version, std::uint32_t phase)
+{
+    auto* native = map.ToInstanceMap();
+    auto* instance = native ? native->GetInstanceScript() : nullptr;
+    auto content = instance ? CapturePveContent(*instance) : std::nullopt;
+    auto members = FindPveOpeningPackMembers(map.GetId(), version);
+    if (!content || content->ProfileVersion != version || members.empty() || !map.GetInstanceId() || !phase ||
+        map.GetDifficulty() > 1)
+        return std::nullopt;
+    PveOpeningPackSnapshot result;
+    result.Content = std::move(*content);
+    result.Map = map.GetId();
+    result.Instance = map.GetInstanceId();
+    result.Phase = phase;
+    result.Difficulty = map.GetDifficulty();
+    for (auto const& member : members)
+    {
+        auto const& source = member.Source;
+        auto const* data = sObjectMgr->GetCreatureData(source.Spawn);
+        if (!data || !data->dbData || data->mapid != map.GetId() || data->id != source.Entry ||
+            !(data->spawnMask & (1u << map.GetDifficulty())) || !(data->phaseMask & phase) ||
+            !std::isfinite(data->posX) || !std::isfinite(data->posY) || !std::isfinite(data->posZ) ||
+            std::hypot(data->posX - member.Home[0], data->posY - member.Home[1], data->posZ - member.Home[2]) > 0.1f)
+            return std::nullopt;
+        auto observed = ObserveAnchors(map, std::span(&source, 1), phase);
+        if (observed)
+        {
+            auto* actor = map.GetCreature(ObjectGuid(observed->front().Guid));
+            if (!actor || actor->IsControlledByPlayer() || actor->GetOwnerGUID() || actor->GetCharmerGUID() ||
+                actor->GetTransport() || actor->GetVehicle())
+                return std::nullopt;
+            auto const& home = actor->GetHomePosition();
+            if (!std::isfinite(home.GetPositionX()) || !std::isfinite(home.GetPositionY()) ||
+                !std::isfinite(home.GetPositionZ()) ||
+                std::hypot(home.GetPositionX() - member.Home[0], home.GetPositionY() - member.Home[1],
+                           home.GetPositionZ() - member.Home[2]) > 0.1f)
+                return std::nullopt;
+            result.Anchors.push_back(observed->front());
+            if (actor->IsInCombat())
+                result.Engaged.push_back(observed->front().Guid);
+            continue;
+        }
+        // A loaded-but-invalid or ambiguous actor cannot be hidden behind its respawn time.
+        auto range = map.GetCreatureBySpawnIdStore().equal_range(source.Spawn);
+        if (range.first != range.second)
+            return std::nullopt;
+        auto nativeNow = GameTime::GetGameTime().count();
+        auto respawnAt = map.GetCreatureRespawnTime(source.Spawn);
+        if (nativeNow <= 0 || respawnAt <= 0)
+            return std::nullopt;
+        PveNativeRespawnObservation respawn{source, data->phaseMask, MonotonicNow(),
+                                            static_cast<std::uint64_t>(nativeNow),
+                                            static_cast<std::uint64_t>(respawnAt)};
+        if (!IsPveNativeRespawnPending(respawn, MonotonicNow()))
+            return std::nullopt;
+        result.Respawns.push_back(respawn);
+    }
+    result.SampledAt = MonotonicNow();
+    return SelectPveOpeningPackGoal(result, result.SampledAt).State != PveObjectiveState::Unknown
+               ? std::optional{std::move(result)}
+               : std::nullopt;
+}
+
 }  // namespace PlayerbotPve

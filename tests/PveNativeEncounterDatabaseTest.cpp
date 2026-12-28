@@ -71,6 +71,7 @@
 #include "PveNativeAdmission.h"
 #include "PveNativeBindings.h"
 #include "PveNativeLfgState.h"
+#include "PveOpeningPackGoals.h"
 #include "PveOrderedPackGoals.h"
 #include "PvePartyPreservation.h"
 #include "PveReadinessRuntime.h"
@@ -2866,6 +2867,79 @@ protected:
         task = issue();
         EXPECT_FALSE(StartPveGroundMovement(*ai, start, task));
         EXPECT_FALSE(DispatchPveCorpseEntrance(*ai, *portal, task->Source));
+    }
+
+    void CheckUkOpeningPack(std::uint8_t difficulty)
+    {
+        EnableSupport();
+        NativeUkPopulation scene;
+        ASSERT_NO_FATAL_FAILURE(scene.LoadData());
+        _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(574, 981574 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        ASSERT_NO_FATAL_FAILURE(scene.Spawn(*_map));
+        auto observe = [&]
+        {
+            auto snapshot = ObservePveOpeningPackGoals(*_map, 1, 1);
+            EXPECT_TRUE(snapshot);
+            return snapshot ? SelectPveOpeningPackGoal(*snapshot, MonotonicNow()) : PveDungeonGoalDecision{};
+        };
+        auto initial = ObservePveOpeningPackGoals(*_map, 1, 1);
+        ASSERT_TRUE(initial);
+        ASSERT_EQ(initial->Anchors.size(), 2u);
+        EXPECT_EQ(observe().Goal, PveUkEntryGuardGoal);
+        EXPECT_FALSE(observe().InProgress);
+        EXPECT_FALSE(ObservePveOpeningPackGoals(*_map, 2, 1));
+        EXPECT_FALSE(ObservePveOpeningPackGoals(*_map, 1, 2));
+        auto& changed = sObjectMgr->NewOrExistCreatureData(126047);
+        auto originalX = changed.posX;
+        changed.posX += 1.0f;
+        EXPECT_FALSE(ObservePveOpeningPackGoals(*_map, 1, 1));
+        changed.posX = originalX;
+        ASSERT_EQ(observe().Goal, PveUkEntryGuardGoal);
+        _player = CreateTestPlayer(981570 + difficulty);
+        _player->RemoveFromWorld();
+        _player->ResetMap();
+        _player->SetMap(_map.get());
+        _player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        _player->SetLevel(80);
+        _player->SetMaxHealth(100000);
+        _player->SetHealth(100000);
+        _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        _player->SetObjectScale(1.0f);
+        _player->AddToWorld();
+        _player->GetMapRef().link(_map.get(), _player);
+        ObjectAccessor::AddObject<Player>(_player);
+        for (auto const& expected : initial->Anchors)
+        {
+            auto* guard = _map->GetCreature(ObjectGuid(expected.Guid));
+            ASSERT_TRUE(guard);
+            ASSERT_EQ(guard->GetEntry(), 23961u);
+            _player->Relocate(guard->GetPositionX() + 1.0f, guard->GetPositionY(), guard->GetPositionZ(), 0.0f);
+            ASSERT_TRUE(guard->GetCombatManager().SetInCombatWith(_player));
+            ASSERT_TRUE(guard->Attack(_player, true));
+            EXPECT_TRUE(observe().InProgress);
+            // Supplied native damage, not an AI pull/clear. Observe the actual native corpse state.
+            Unit::DealDamage(_player, guard, guard->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL,
+                             nullptr, false);
+            ASSERT_FALSE(guard->IsAlive());
+        }
+        EXPECT_EQ(observe().State, PveObjectiveState::Satisfied);
+        auto content = CapturePveContent(*_instance);
+        ASSERT_TRUE(content);
+        EXPECT_EQ(SelectPveDungeonEncounterGoal(*content, difficulty).Goal, 1u);
+        auto* removed = _map->GetCreature(ObjectGuid(initial->Anchors.back().Guid));
+        ASSERT_TRUE(removed);
+        auto respawnAt = _map->GetCreatureRespawnTime(removed->GetSpawnId());
+        ASSERT_GT(respawnAt, GameTime::GetGameTime().count() + 2);
+        removed->RemoveFromWorld();
+        auto absent = ObservePveOpeningPackGoals(*_map, 1, 1);
+        ASSERT_TRUE(absent);
+        EXPECT_EQ(absent->Respawns.size(), 1u);
+        EXPECT_EQ(SelectPveOpeningPackGoal(*absent, MonotonicNow()).State, PveObjectiveState::Satisfied);
     }
 
     void CheckUkOrderedForges(std::uint8_t difficulty, bool reset)
@@ -7509,4 +7583,14 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeMindSearOriginalPulseExcludesThePri
               NativeEncounterCastHook::MindSearTargets.end());
     RecordProperty("native_mind_sear_pulse", _mindSearPulse);
     RecordProperty("supplied_native_aura_owner_update_ms", 1000);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkOpeningPackUsesOriginalGuardsAndActualDeathRespawn)
+{
+    CheckUkOpeningPack(DUNGEON_DIFFICULTY_NORMAL);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkOpeningPackUsesOriginalGuardsAndActualDeathRespawn)
+{
+    CheckUkOpeningPack(DUNGEON_DIFFICULTY_HEROIC);
 }

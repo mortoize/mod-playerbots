@@ -134,6 +134,9 @@ struct PveRunMapReadiness
     std::vector<PveNativeRespawnObservation> OrderedPackRespawns;
     std::vector<PveNativeAnchorObservation> Anchors;
     std::vector<PveRunMemberReadiness> Members;
+    PveDungeonGoalDecision OpeningPack;
+    std::vector<PveNativeAnchorObservation> OpeningPackAnchors;
+    std::vector<PveNativeRespawnObservation> OpeningPackRespawns;
 };
 
 // World publishes committed-stage values after native reconciliation; map readers copy only values

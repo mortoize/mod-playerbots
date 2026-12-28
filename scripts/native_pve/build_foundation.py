@@ -29,7 +29,7 @@ SUITES = (
     'AutomaticInnervateSupportTest PlayerbotSupportEngineTest PlayerbotEmergencyCastTest '
     'PlayerbotCastPreviewTest PlayerbotSupportQueueTest PlayerbotSupportCapabilityTest '
     'BotActivityStatsTest GroupSupportReservationsTest GroupRosterStoreTest PveCommandTest '
-    'SupportExecutionScopeTest PveActionDelayTest PveRosterCapacityTest PveFormationPlannerTest PveOrderedPackGoalsTest PveRunModelTest PveReadinessStoreTest PveGroundTaskWindowTest '
+    'SupportExecutionScopeTest PveActionDelayTest PveRosterCapacityTest PveFormationPlannerTest PveOrderedPackGoalsTest PveOpeningPackGoalsTest PveRunModelTest PveReadinessStoreTest PveGroundTaskWindowTest '
     'PveReadinessRuntimeTest PvePullReadinessTest PveDungeonGoalsTest PlayerbotSupportHealEffectTest '
     'PlayerbotSupportManaEffectTest PlayerbotControlledCastTest PlayerbotVehicleCostTest '
     'PlayerbotSupportChannelEffectTest PlayerbotSupportManaChannelTest PlayerbotSupportTidePulseTest '

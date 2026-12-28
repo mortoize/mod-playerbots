@@ -4160,6 +4160,37 @@
         "src/server/game/Spells/SpellInfo.cpp",
         "src/server/game/Entities/Player/Player.cpp"
       ]
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "758f8008de472181328636371adc6d84855a494f",
+      "paths": [
+        "src/Mgr/Pve/PveOrderedPackGoals.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveOpeningPackGoals.h",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "tests/PveOpeningPackGoalsTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "mod-playerbots.cmake",
+        "scripts/native_pve/build_foundation.py"
+      ],
+      "core_commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "core_source_paths": [
+        "data/sql/base/db_world/creature.sql",
+        "src/server/game/Maps/Map.h",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/instance_utgarde_keep.cpp"
+      ],
+      "kind": "Own opening-pack state model/native observer and guard-first quiet-route integration using existing own anchor/respawn/clearance logic",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Exact original entry guard data; no nearest-entry or boss/forge ordinal substitution. Corpse/respawn observations do not grant pulls or run clear. No donor/module/addon/core/live SQL change."
     }
   ],
   "external_modules_added": [],
