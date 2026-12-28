@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-28 13:18 UTC
+# Playerbots fejlesztési állapot — 2026-12-28 13:27 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -15,6 +15,7 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 | Jelöltfelmérés | Korlátos világoldali gyűjtés; mapoldali foglaltság/readiness; élő futás lekérésének védelme | Komponenstesztekkel és célzott sanitizerrel ellenőrzött. A hiányzó harci kapacitás Unknown; kész Ready profil még nincs. |
 | Szerepkörös felszerelés | Natív használhatóság/tartósság; warrior/paladin tank tényleges pajzsa a tervezésben, gyűjtésben és map-readinessben | Tényleges pajzs/proficiency/level/ownership/durability-próbák és célzott sanitizer igazolt. Nem teljes gearminőség vagy teljesítménymodell. |
 | Aktív harci működés | Passzív/üres motor kizárása; hiányzó/hibás stratégiaadat Unknown; passzív harci változáskor azonnali jogosultság-visszavonás | Három előzetes hibareprodukció és 27 célzott sanitizer igazolt; nem kész teljesítmény-/kapacitásmodell. |
+| Területi célpontszámlálás | Gyorsítótárazott támadók friss map/fázis/jelenlét/támadhatóság/baráti viszony szerinti ellenőrzése és egyedi GUID-számolása; a stratégiai kizárások megmaradnak | Öt natív hibareprodukció, kilenc kontroll, majd 14/14 natív és célzott sanitizeres eset. Alapvető friss alkalmasság; nem teljes spellfüggő láthatóság/immunitás/PvP/geometria vagy friss támadókeresés. |
 | Mage Blizzard | Natív ranglánc és saját, élő földi effektus területe alapján dönt a megszakító trigger; a legmagasabb rang is felismert | Négy natív eset és három heroic UK-harc ellenőrzött. Az automatikus megszakítás öt kasztspellen már az aktuális natív családot és feltételt is újra ellenőrzi. Más kasztok célterület-kezelése még hátravan; a régi Evocation-megszakadás oka nem igazolt. |
 | Tervezett manaigény | Opcionális, explicit cast-/aurapéldány-/fenntartásiidő-terv összköltsége és maradékmanája a pull-readinessben | Túlcsordulás, hiányzó/speciális adat és spellelnevezési kettőzés védett; a natív teljesítmény-/cooldown-kapuk megmaradnak. Termékkódbeli workload-provider és tartós DPS/HPS-/mana-modell még nincs. |
 | Spellidő és periódusköltség | GCD, castfoglaltság, csatorna-/idézési idő és általános másodpercenkénti auraköltség a readiness-adatban; túlcsordulás helyett Unknown | Natív Evocation-csatorna és Gargoyle-runicdrain, plusz DG/Tide/MD/Tricks regresszió. Health Funnel külön költségadaptere és a teljes tartós kapacitás még hiányzik. |
@@ -33,6 +34,17 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**A területi támadások célpontlistájának frissességi és kettőzési hibája javítva.** A közös számláló már csak az aktuálisan világban lévő, azonos mapon és fázisban található, natívan támadható és nem baráti egységeket számolja, GUID-onként egyszer. A meglévő távolságszabály és stratégiai kizárások megmaradtak.
+
+A javítás előtti natív próbában pontosan öt eset hibázott: duplikált GUID, másik fázis, már eltávolított, időközben baráti, illetve támadhatatlan célpont. Kilenc kontroll akkor is átment. **656/656 alapteszt, 14/14 natív és 14/14 célzott ASan/UBSan/LSan eset sikeres** a javított kódon. Ez magában foglalja a korábbi Blizzard- és kötött megszakítási kontrollokat.
+
+A rendes bot-AI-ciklusú, kontrollált Keleseth normal próba és a harc utáni rendeződés is sikeres; a natív harcidő 32,720 s. Az alap-, natív és világpróba azonos 1821 C++/header/SQL-forrásállapothoz és binárishoz tartozik. A sanitizer négy releváns fordítási egységet és takarítást instrumentál, a core archívumait nem. Felszerelés/training/elhelyezés/pull tesztbemenet.
+
+A javítás alapvető friss alkalmasságot ellenőriz, nem teljes spellfüggő láthatóságot, immunitást, PvP-szabályt vagy új célpontfelderítést. A többi kaszt földi effektusainak és a Mind Sear célpont körüli területének kezelése külön feladat maradt. Mind a 25 profil Declared; a teljes önálló dungeon/raid végrehajtás nincs kész.
+
+### Megelőző kötött csatornamegszakítási ellenőrzési pont
+
 
 **A várakozó automatikus csatornamegszakítás védelme elkészült.** A Blizzard, Rain of Fire, Volley, Hurricane és Mind Sear külön megszakító műveletet kapott a meglévő modulban. Végrehajtás előtt az aktuális natív rangcsaládnak és az adott spell frissen újraértékelt megszakítási feltételének is egyeznie kell. A kézi, általános megszakítás megtartotta a korábbi működését.
 
@@ -85,12 +97,12 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 Azonos **1821 C++/header/SQL-fájlon négy sikeres ellenőrzés** áll rendelkezésre:
 
-- **656/656 alapteszt**, 0 hiba, 26.442s (source-engine-foundation-20261228T130730854345).
-- **8/8 natív csatornamegszakítási próba**, 0 hiba, 0.632s (source-native-encounter-debug-20261228T131131563941).
-- **8/8 célzott ASan/UBSan/LSan próba**, 0 hiba, 0.583s (source-native-bound-channel-cancel-sanitized-20261228T131158874638).
-- **1/1 kontrollált Keleseth normal-világpróba**, 0 hiba, 241.809s (native-full-world-integration-20261228T131145410776).
+- **656/656 alapteszt**, 0 hiba, 26.485s (source-engine-foundation-20261228T132147132457).
+- **14/14 natív célpont-/csatornapróba**, 0 hiba, 0.392s (source-native-encounter-debug-20261228T132406862244).
+- **14/14 célzott ASan/UBSan/LSan próba**, 0 hiba, 0.643s (source-native-aoe-cache-freshness-sanitized-20261228T132451633062).
+- **1/1 kontrollált Keleseth normal-világpróba**, 0 hiba, 110.456s (native-full-world-integration-20261228T132437252392).
 
-Az alap-, natív és világpróba azonos binárisra hivatkozik. A célzott sanitizer három releváns fordítási egységet és takarítást instrumentál; a core archívumai nem instrumentáltak. A korábbi heroic UK-világpróba és minden korábbi ellenőrzés a saját dokumentált forrásállapotára vonatkozik.
+Az alap-, natív és világpróba azonos binárisra hivatkozik. A célzott sanitizer négy releváns fordítási egységet és takarítást instrumentál; a core archívumai nem instrumentáltak. Minden korábbi ellenőrzés a saját dokumentált forrásállapotára vonatkozik.
 
 Korábbi külön ellenőrzési pontok: passzív harci működés 3 előzetes hibareprodukció/27 célzott sanitizer; mana-/stratégiaadatok 608 alapteszt, 1 natív próba az eredeti tíz kaszttal, 1+2 célzott sanitizer; vegyes 5/10/25 fős célpontválasztás 3 natív/3 sanitizer; szerepkörös felszerelés 1 natív/22 sanitizer; jelöltgyűjtés 85 célzott sanitizer. Mindegyik a saját dokumentált forrásállapotára vonatkozik. Teljes core-/világ-sanitizert nem állítunk.
 

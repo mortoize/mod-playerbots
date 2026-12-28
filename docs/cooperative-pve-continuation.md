@@ -12,6 +12,21 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Cached AoE attackers are now counted only once per GUID after fresh local eligibility checks.
+The native unit must still be in world, on the same map and phase, targetable for attack and nonfriendly.
+The existing distance rule and strategy-provided AoE exclusions remain. Unique-set erasure cannot double-subtract duplicates.
+Five native true-RED cases reproduced duplicate, other-phase, removed, now-friendly and now-unattackable counts.
+Nine controls passed, including a valid current hostile and the eight existing bound-channel/Blizzard cases.
+All14 pass after the change, including selected instrumentation of four relevant TUs and fixture cleanup.
+Core archives remain uninstrumented. The ordinary-AI controlled Keleseth normal regression clears and resolves aftermath.
+Training, gear, positions and pull remain supplied; this is not autonomous routing or queue acceptance.
+The checks preserve nonfriendly neutral candidates and avoid replacing AoE visibility with ordinary single-target detection.
+They are basic fresh eligibility, not full spell-specific visibility/immunity/PvP/geometry validation or a refreshed attacker discovery.
+Other classes' ground footprints and Mind Sear target-centered geometry still require their own adapters and native cases.
+All25 profiles remain Declared; workload/capacity providers, complete routes/mechanics and automatic start remain unfinished.
+
+### Preceding bound channel cancellation checkpoint
+
 Automatic channel cancellation is now registered separately for Blizzard, Rain of Fire, Volley, Hurricane and Mind Sear.
 Each descriptor carries its expected native first-rank spell and its existing cancellation predicate.
 Both usefulness and execution require the current channel family to match, then re-evaluate that predicate.

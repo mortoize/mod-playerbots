@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T13:18:25.989399+00:00",
+  "at": "2026-12-28T13:27:47.669401+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "bound_automatic_channel_cancellation",
+  "latest_verified_checkpoint": "native_aoe_cached_target_freshness",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -13377,7 +13377,6 @@
   },
   "bound_automatic_channel_cancellation": {
     "status": "verified_bound_native_channel_and_current_predicate_with_controlled_world_regression",
-    "current_exact_source_proofs": 4,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T130730854345/validation/receipt.json",
       "receipt_sha256": "be3db7ae74fdd058fe23f2663a1f0199e7a4f29e0d6eed1cfdb82840d8128d0e",
@@ -13392,7 +13391,7 @@
       },
       "matched_files": 1821,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native": {
       "receipt": "source-native-encounter-debug-20261228T131131563941/validation/receipt.json",
@@ -13408,7 +13407,7 @@
       },
       "matched_files": 1821,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "sanitizer": {
       "receipt": "source-native-bound-channel-cancel-sanitized-20261228T131158874638/validation/receipt.json",
@@ -13424,7 +13423,7 @@
       },
       "matched_files": 1821,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Ai/Base/Actions/CancelChannelAction.cpp",
         "src/Ai/Class/Mage/MageTriggers.cpp",
@@ -13448,7 +13447,7 @@
       },
       "matched_files": 1821,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_ai_clear": true,
       "native_aftermath_resolved": true,
       "owned_services_stopped": true,
@@ -13469,6 +13468,107 @@
           "time": "0.477s"
         },
         "reason": "True product RED: supplied stale Blizzard cancel interrupted native Evocation and new occupied Blizzard; six controls passed."
+      }
+    ],
+    "production_capacity_ready": false,
+    "native_automatic_start_acceptance": false,
+    "verified_checkpoint_exact_source_proofs": 4
+  },
+  "native_aoe_cached_target_freshness": {
+    "status": "verified_fresh_unique_native_cached_aoe_targets_with_controlled_world_regression",
+    "current_exact_source_proofs": 4,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T132147132457/validation/receipt.json",
+      "receipt_sha256": "c9f1d6f1947c7ceb8f450816678ec1d31e3cde2388910976b520e9f07d7455f7",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T132147132457/source-manifest.json",
+      "binary_sha256": "55e26e7048fb6c4acb343021fc7c48a7f7d8269fae4a0bafbee535dfd89cec77",
+      "tests": {
+        "tests": 656,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.485s"
+      },
+      "matched_files": 1821,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T132406862244/validation/receipt.json",
+      "receipt_sha256": "4d71acf5fe8b0a0688c43fdcf331b84097aa092d0c18e7b9a14e8a7dde1fe553",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T132406862244/source-manifest.json",
+      "binary_sha256": "55e26e7048fb6c4acb343021fc7c48a7f7d8269fae4a0bafbee535dfd89cec77",
+      "tests": {
+        "tests": 14,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.392s"
+      },
+      "matched_files": 1821,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "sanitizer": {
+      "receipt": "source-native-aoe-cache-freshness-sanitized-20261228T132451633062/validation/receipt.json",
+      "receipt_sha256": "c92720a0b56da0507e342ca366dbf8c79b213bb9fb5378dd51a8c0c2d9b4c6a8",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-aoe-cache-freshness-sanitized-20261228T132451633062/source-manifest.json",
+      "binary_sha256": "ca4528feb4cb123f6b4848e25cbc7b14b78e88414a1eb79112df825560e2ede4",
+      "tests": {
+        "tests": 14,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.643s"
+      },
+      "matched_files": 1821,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Ai/Base/Value/TargetValue.cpp",
+        "src/Ai/Base/Actions/CancelChannelAction.cpp",
+        "src/Ai/Class/Mage/MageTriggers.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "world": {
+      "receipt": "native-full-world-integration-20261228T132437252392/receipt.json",
+      "receipt_sha256": "5cae841fd641eda447aa9d0ad3737db276d91cc50aa2510907ddc65c50dbd719",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T132147132457/source-manifest.json",
+      "binary_sha256": "55e26e7048fb6c4acb343021fc7c48a7f7d8269fae4a0bafbee535dfd89cec77",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "110.456s"
+      },
+      "matched_files": 1821,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_ai_clear": true,
+      "native_aftermath_resolved": true,
+      "owned_services_stopped": true,
+      "wall_milliseconds": 32720,
+      "supplied_training_gear_positions_and_pull": true,
+      "autonomous_route_or_pull": false
+    },
+    "behavior": "Cached AoE attackers are now counted only once per GUID after fresh local eligibility checks.\nThe native unit must still be in world, on the same map and phase, targetable for attack and nonfriendly.\nThe existing distance rule and strategy-provided AoE exclusions remain. Unique-set erasure cannot double-subtract duplicates.\nFive native true-RED cases reproduced duplicate, other-phase, removed, now-friendly and now-unattackable counts.\nNine controls passed, including a valid current hostile and the eight existing bound-channel/Blizzard cases.\nAll14 pass after the change, including selected instrumentation of four relevant TUs and fixture cleanup.\nCore archives remain uninstrumented. The ordinary-AI controlled Keleseth normal regression clears and resolves aftermath.\nTraining, gear, positions and pull remain supplied; this is not autonomous routing or queue acceptance.\nThe checks preserve nonfriendly neutral candidates and avoid replacing AoE visibility with ordinary single-target detection.\nThey are basic fresh eligibility, not full spell-specific visibility/immunity/PvP/geometry validation or a refreshed attacker discovery.\nOther classes' ground footprints and Mind Sear target-centered geometry still require their own adapters and native cases.\nAll25 profiles remain Declared; workload/capacity providers, complete routes/mechanics and automatic start remain unfinished.\n",
+    "retained_findings": [
+      {
+        "receipt": "source-native-encounter-debug-20261228T132101553013/validation/receipt.json",
+        "receipt_sha256": "4e4a02249b0f53ca01f0cabe5ebde33e83064b79ec41dc22396896db2c11b69a",
+        "tests": {
+          "tests": 14,
+          "failures": 5,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.384s"
+        },
+        "reason": "True product RED: five stale/duplicate cached-target counts failed while nine controls passed. Native fixture preconditions all passed."
       }
     ],
     "production_capacity_ready": false,

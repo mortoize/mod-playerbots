@@ -4090,6 +4090,22 @@
       "kind": "Own bound channel cancellation using existing module action/trigger interfaces and pinned native first-rank metadata",
       "license": "GPL-2.0-or-later",
       "behavior": "No donor code, module/addon dependency, core or live SQL change. Native stale-action boundary supplied; no full Engine queue replay, cast identity or historical cause claimed."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "93381ea4d3928407113d66e5bef45d3baaa164a7",
+      "paths": [
+        "src/Ai/Base/Value/TargetValue.cpp",
+        "src/Ai/Class/Mage/MageTriggers.cpp",
+        "src/Bot/PlayerbotAI.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Base/Value/TargetValue.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Own native cached AoE target freshness and unique-GUID counting using existing target exclusions",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Pinned core0f6350f Unit::isTargetableForAttack and WorldObject map/phase/in-world APIs. Supplied stale cache with actual native actors; no donor/module/addon/core/live SQL change. Basic eligibility only, not full spell-specific targeting."
     }
   ],
   "external_modules_added": [],

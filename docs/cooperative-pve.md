@@ -21,6 +21,21 @@ Training, gear, positions and pull are supplied, not autonomous routing/queue ac
 No historical Evocation interruption cause is established by these tests.
 All25 profiles remain Declared; capacity/workload providers, complete routes/mechanics and automatic start remain unfinished.
 
+## Native cached AoE target freshness
+
+Cached AoE attackers are now counted only once per GUID after fresh local eligibility checks.
+The native unit must still be in world, on the same map and phase, targetable for attack and nonfriendly.
+The existing distance rule and strategy-provided AoE exclusions remain. Unique-set erasure cannot double-subtract duplicates.
+Five native true-RED cases reproduced duplicate, other-phase, removed, now-friendly and now-unattackable counts.
+Nine controls passed, including a valid current hostile and the eight existing bound-channel/Blizzard cases.
+All14 pass after the change, including selected instrumentation of four relevant TUs and fixture cleanup.
+Core archives remain uninstrumented. The ordinary-AI controlled Keleseth normal regression clears and resolves aftermath.
+Training, gear, positions and pull remain supplied; this is not autonomous routing or queue acceptance.
+The checks preserve nonfriendly neutral candidates and avoid replacing AoE visibility with ordinary single-target detection.
+They are basic fresh eligibility, not full spell-specific visibility/immunity/PvP/geometry validation or a refreshed attacker discovery.
+Other classes' ground footprints and Mind Sear target-centered geometry still require their own adapters and native cases.
+All25 profiles remain Declared; workload/capacity providers, complete routes/mechanics and automatic start remain unfinished.
+
 ## Native temporal and generic periodic power inputs
 
 Readiness spell facts now also copy conservative native GCD, cast occupancy, channel/summon duration and generic aura power rate.

@@ -34,28 +34,29 @@ GuidSet GatherStrategyTargetExclusions(PlayerbotAI* botAI, TargetValueExclusionT
 
 bool HasEnoughAoeTargets(PlayerbotAI* botAI, Position const& center, float range, uint32 minCount)
 {
+    auto* bot = botAI->GetBot();
     GuidVector attackers = botAI->GetAiObjectContext()->GetValue<GuidVector>("attackers")->Get();
-    auto const isInRange = [&center, range](Unit* unit)
-    { return unit && unit->IsAlive() && unit->GetDistance(center) <= range; };
-
-    uint32 count = 0;
+    GuidSet eligible;
     for (ObjectGuid const guid : attackers)
     {
-        if (isInRange(botAI->GetUnit(guid)))
-            ++count;
+        if (eligible.contains(guid))
+            continue;
+        auto* unit = botAI->GetUnit(guid);
+        // Cached attackers can change phase, faction or native attackability before this decision.
+        if (unit && unit != bot && unit->IsInWorld() && unit->FindMap() == bot->FindMap() &&
+            (unit->GetPhaseMask() & bot->GetPhaseMask()) && unit->isTargetableForAttack(true, bot) &&
+            !bot->IsFriendlyTo(unit) && unit->GetDistance(center) <= range)
+            eligible.insert(guid);
     }
 
-    if (count < minCount || !botAI->HasTargetExclusions())
-        return count >= minCount;
+    if (eligible.size() < minCount || !botAI->HasTargetExclusions())
+        return eligible.size() >= minCount;
 
     GuidSet const exclusions = GatherStrategyTargetExclusions(botAI, TargetValueExclusionType::Aoe);
-    for (ObjectGuid const guid : attackers)
-    {
-        if (exclusions.find(guid) != exclusions.end() && isInRange(botAI->GetUnit(guid)))
-            --count;
-    }
+    for (ObjectGuid const guid : exclusions)
+        eligible.erase(guid);
 
-    return count >= minCount;
+    return eligible.size() >= minCount;
 }
 
 Unit* FindTargetStrategy::GetResult() { return result; }

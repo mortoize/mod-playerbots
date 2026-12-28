@@ -7133,3 +7133,59 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeExplicitGenericCancellationKeepsIts
     EXPECT_TRUE(action->Execute(Event("explicit manual cancellation")));
     EXPECT_FALSE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
 }
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAoeTargetCountDoesNotCountACachedGuidTwice)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    auto* ai = _supportAis.front().get();
+    auto* attackers = ai->GetAiObjectContext()->GetValue<GuidVector>("attackers");
+    attackers->Set({_source->GetGUID(), _source->GetGUID()});
+    ASSERT_EQ(attackers->Get().size(), 2u);
+    EXPECT_TRUE(HasEnoughAoeTargets(ai, _player->GetPosition(), 10.0f, 1));
+    EXPECT_FALSE(HasEnoughAoeTargets(ai, _player->GetPosition(), 10.0f, 2));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAoeTargetCountRejectsACachedOtherPhaseUnit)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    auto* ai = _supportAis.front().get();
+    _source->SetPhaseMask(2, false);
+    ASSERT_EQ(ai->GetUnit(_source->GetGUID()), _source);
+    ASSERT_FALSE(_source->GetPhaseMask() & _player->GetPhaseMask());
+    EXPECT_FALSE(HasEnoughAoeTargets(ai, _player->GetPosition(), 10.0f, 1));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAoeTargetCountRejectsACachedRemovedUnit)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    auto* ai = _supportAis.front().get();
+    _source->SetInWorld(false);
+    ASSERT_EQ(ai->GetUnit(_source->GetGUID()), _source);
+    ASSERT_FALSE(_source->IsInWorld());
+    EXPECT_FALSE(HasEnoughAoeTargets(ai, _player->GetPosition(), 10.0f, 1));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAoeTargetCountRejectsACachedNowFriendlyUnit)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    _source->SetFaction(_player->GetFaction());
+    ASSERT_TRUE(_player->IsFriendlyTo(_source));
+    EXPECT_FALSE(HasEnoughAoeTargets(_supportAis.front().get(), _player->GetPosition(), 10.0f, 1));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAoeTargetCountRejectsACachedNowUnattackableUnit)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    _source->SetUnitFlag(UNIT_FLAG_NON_ATTACKABLE);
+    ASSERT_FALSE(_source->isTargetableForAttack(true, _player));
+    EXPECT_FALSE(HasEnoughAoeTargets(_supportAis.front().get(), _player->GetPosition(), 10.0f, 1));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAoeTargetCountRetainsOneCurrentHostile)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_TRUE(_source->isTargetableForAttack(true, _player));
+    ASSERT_FALSE(_player->IsFriendlyTo(_source));
+    EXPECT_TRUE(HasEnoughAoeTargets(_supportAis.front().get(), _player->GetPosition(), 10.0f, 1));
+    EXPECT_FALSE(HasEnoughAoeTargets(_supportAis.front().get(), _player->GetPosition(), 10.0f, 2));
+}
