@@ -20,6 +20,7 @@
 #include "PveContent.h"
 #include "PveReadiness.h"
 #include "SupportCapability.h"
+#include "SupportDirectHealStage.h"
 #include "SupportEffectBaseRange.h"
 #include "SupportSpellScalingInput.h"
 
@@ -116,6 +117,8 @@ struct PveSpellFact
     // Current self recipient only; cannot replace another target or future/final healing/HPS.
     std::optional<float> SelfDirectHealingPercentDone;
     std::optional<float> SelfPeriodicHealingPercentDone;
+    // Current self done-heal stage, not final/effective healing or another recipient/HPS.
+    std::array<std::optional<SupportDirectHealStageRange>, 3> SelfDirectHealStage{};
 };
 
 struct PveReadinessSnapshot

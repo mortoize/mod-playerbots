@@ -41,8 +41,10 @@
 #include "SpellMgr.h"
 #include "SupportAttackInterval.h"
 #include "SupportCapability.h"
+#include "SupportDirectHealStage.h"
 #include "SupportExecutionPolicy.h"
 #include "SupportHealingPercent.h"
+#include "SupportNativeHealingPower.h"
 #include "TargetlessHealing.h"
 
 // The core fixture imports testing::Action and testing::Optional. Keep it after the module declarations.
@@ -2666,4 +2668,172 @@ TEST_F(PveReadinessRuntimeTest, HealingPercentSelfFactsRemainBoundToTheirOwnCopi
     EXPECT_FLOAT_EQ(*fact->SelfDirectHealingPercentDone, 1.25f);
     EXPECT_EQ(snapshot.Health, 1000u);
     RecordProperty("native_healing_percent_production_capacity_granted", 0);
+}
+
+TEST_F(PveReadinessRuntimeTest, DirectHealStageMatchesNativeSamplesWithoutActualHealingOrResourceChanges)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    scene.Info->Effects[0].BasePoints = 100;
+    scene.Info->Effects[0].DieSides = 7;
+    scene.Info->Effects[0].BonusMultiplier = 0.5f;
+    player->ApplySpellPowerBonus(1111, true);
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_HEALING_DONE_PERCENT, 25));
+    auto observed = ObserveSupportDirectHealStage(*player, *player, *scene.Info, 0);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, 820u);
+    EXPECT_EQ(observed->Maximum, 827u);
+    for (std::uint32_t base = 101; base <= 107; ++base)
+    {
+        auto native = player->SpellHealingBonusDone(player, scene.Info, base, HEAL, 0);
+        EXPECT_GE(native, observed->Minimum);
+        EXPECT_LE(native, observed->Maximum);
+    }
+    EXPECT_EQ(player->GetHealth(), 1000u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+    EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
+    RecordProperty("native_direct_heal_stage_base_samples", 7);
+    RecordProperty("native_direct_heal_stage_actual_healing", 0);
+}
+
+TEST_F(PveReadinessRuntimeTest, DirectHealStageAggregatesAdvertisedPowerBeforeItsSingleNativeTruncation)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    scene.Info->Effects[0].BasePoints = 100;
+    scene.Info->Effects[0].DieSides = 0;
+    scene.Info->Effects[0].BonusMultiplier = 0.5f;
+    player->ApplySpellPowerBonus(1, true);
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_OVERRIDE_CLASS_SCRIPTS, 1, 4415));
+    auto observed = ObserveSupportDirectHealStage(*player, *player, *scene.Info, 0);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, 101u);  // trunc((base SP1 + override SP1)*0.5), not two truncations.
+    EXPECT_EQ(observed->Maximum, 101u);
+    EXPECT_EQ(observed->Minimum, player->SpellHealingBonusDone(player, scene.Info, 100, HEAL, 0));
+}
+
+TEST_F(PveReadinessRuntimeTest, DirectHealStageKeepsPercentBeforeTheNativeFlatOutputModifier)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    scene.Info->Effects[0].BasePoints = 100;
+    scene.Info->Effects[0].DieSides = 0;
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_HEALING_DONE_PERCENT, 25));
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_ADD_FLAT_MODIFIER, 10, SPELLMOD_DAMAGE));
+    auto observed = ObserveSupportDirectHealStage(*player, *player, *scene.Info, 0);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, 135u);  // (100*1.25)+10, not (100+10)*1.25.
+    EXPECT_EQ(observed->Minimum, player->SpellHealingBonusDone(player, scene.Info, 100, HEAL, 0));
+}
+
+TEST_F(PveReadinessRuntimeTest, DirectHealStageReordersBoundsAfterANativeNegativeOutputMultiplier)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    scene.Info->Effects[0].BasePoints = 100;
+    scene.Info->Effects[0].DieSides = 7;
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_ADD_PCT_MODIFIER, -200, SPELLMOD_DAMAGE));
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_ADD_FLAT_MODIFIER, 2000, SPELLMOD_DAMAGE));
+    auto observed = ObserveSupportDirectHealStage(*player, *player, *scene.Info, 0);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, 1893u);
+    EXPECT_EQ(observed->Maximum, 1899u);
+    for (std::uint32_t base = 101; base <= 107; ++base)
+    {
+        auto native = player->SpellHealingBonusDone(player, scene.Info, base, HEAL, 0);
+        EXPECT_GE(native, observed->Minimum);
+        EXPECT_LE(native, observed->Maximum);
+    }
+}
+
+TEST_F(PveReadinessRuntimeTest, DirectHealStageDoesNotBorrowAChargedBonusReservation)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    scene.Info->Effects[0].BasePoints = 100;
+    scene.Info->Effects[0].BonusMultiplier = 0.5f;
+    player->ApplySpellPowerBonus(1000, true);
+    auto* aura = scene.AddAura(SPELL_AURA_ADD_PCT_MODIFIER, 50, SPELLMOD_BONUS_MULTIPLIER, false, 1);
+    ASSERT_TRUE(aura && aura->IsUsingCharges());
+    Spell current(player, scene.Info, TRIGGERED_NONE);
+    scene.Taking = &current;
+    player->SetSpellModTakingSpell(&current, true);
+    EXPECT_FALSE(ObserveSupportDirectHealStage(*player, *player, *scene.Info, 0));
+    EXPECT_TRUE(current.m_appliedMods.empty());
+    EXPECT_EQ(aura->GetCharges(), 1u);
+    EXPECT_EQ(player->GetHealth(), 1000u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+    scene.StopTaking();
+}
+
+TEST_F(PveReadinessRuntimeTest, DirectHealStageRejectsUnsafeNativePowerSumsBeforeTheGetter)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    scene.Info->Effects[0].BasePoints = 100;
+    scene.Info->Effects[0].BonusMultiplier = 1.0f;
+    player->ApplySpellPowerBonus(std::numeric_limits<std::int32_t>::max(), true);
+    player->ApplySpellHealingBonus(std::numeric_limits<std::int32_t>::max(), true);
+    EXPECT_FALSE(ObserveSupportNativeHealingPower(*player, *scene.Info));
+    EXPECT_FALSE(ObserveSupportDirectHealStage(*player, *player, *scene.Info, 0));
+    // No unsafe full native bonus reference is called with these malformed values.
+}
+
+TEST_F(PveReadinessRuntimeTest, DirectHealStageRejectsSignedBasePlusBonusOverflowBeforeNativeConversion)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    scene.Info->Effects[0].BasePoints = std::numeric_limits<std::int32_t>::max();
+    scene.Info->Effects[0].DieSides = 0;
+    scene.Info->Effects[0].BonusMultiplier = 1.0f;
+    player->ApplySpellPowerBonus(100, true);
+    EXPECT_FALSE(ObserveSupportDirectHealStage(*player, *player, *scene.Info, 0));
+}
+
+TEST_F(PveReadinessRuntimeTest, DirectHealStageRetainsEffectModeAndCurrentRecipientDomainChecks)
+{
+    auto* player = CreateTestPlayer();
+    auto* other = CreateTestPlayer(2);
+    HealingPercentScene scene(*player);
+    scene.Info->Effects[0].BasePoints = 100;
+    EXPECT_FALSE(ObserveSupportDirectHealStage(*player, *player, *scene.Info, 1));
+    EXPECT_FALSE(ObserveSupportDirectHealStage(*player, *player, *scene.Info, 255));
+    scene.Info->DmgClass = SPELL_DAMAGE_CLASS_MELEE;
+    EXPECT_FALSE(ObserveSupportDirectHealStage(*player, *player, *scene.Info, 0));
+    scene.Info->DmgClass = SPELL_DAMAGE_CLASS_MAGIC;
+    scene.Info->Effects[0].BasePoints = -10;
+    EXPECT_FALSE(ObserveSupportDirectHealStage(*player, *player, *scene.Info, 0));
+    scene.Info->Effects[0].BasePoints = 100;
+    other->SetMaxHealth(1000);
+    other->SetHealth(1000);
+    player->SetPhaseMask(1, false);
+    other->SetPhaseMask(2, false);
+    EXPECT_FALSE(ObserveSupportDirectHealStage(*player, *other, *scene.Info, 0));
+}
+
+TEST_F(PveReadinessRuntimeTest, DirectHealStageCopiesOnlyItsOwnSelfSnapshotWithoutGrantingHps)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    scene.Info->Effects[0].BasePoints = 100;
+    scene.Info->Effects[0].DieSides = 0;
+    scene.Info->Effects[0].BonusMultiplier = 1.0f;
+    player->ApplySpellPowerBonus(100, true);
+    auto ticket = Ticket(player, nullptr);
+    ticket.Query.Spells = {HealingPercentScene::SpellId};
+    auto snapshot = CapturePveReadiness(*player, nullptr, ticket);
+    auto fact = std::find_if(snapshot.Spells.begin(), snapshot.Spells.end(),
+                             [](auto const& value) { return value.RequestedSpell == HealingPercentScene::SpellId; });
+    ASSERT_NE(fact, snapshot.Spells.end());
+    ASSERT_TRUE(fact->SelfDirectHealStage[0]);
+    EXPECT_EQ(fact->SelfDirectHealStage[0]->Minimum, 200u);
+    EXPECT_EQ(fact->SelfDirectHealStage[0]->Maximum, 200u);
+    player->ApplySpellPowerBonus(100, true);
+    auto current = ObserveSupportDirectHealStage(*player, *player, *scene.Info, 0);
+    ASSERT_TRUE(current);
+    EXPECT_EQ(current->Minimum, 300u);
+    EXPECT_EQ(fact->SelfDirectHealStage[0]->Minimum, 200u);
+    EXPECT_EQ(player->GetHealth(), 1000u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+    RecordProperty("native_direct_heal_stage_production_capacity_granted", 0);
 }

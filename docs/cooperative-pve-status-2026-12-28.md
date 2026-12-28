@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-28 21:49 UTC
+# Playerbots fejlesztési állapot — 2026-12-28 22:10 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -28,6 +28,7 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Tervezett manaigény | Opcionális, explicit cast-/aurapéldány-/fenntartásiidő-terv összköltsége és maradékmanája a pull-readinessben | Túlcsordulás, hiányzó/speciális adat és spellelnevezési kettőzés védett; a natív teljesítmény-/cooldown-kapuk megmaradnak. Termékkódbeli workload-provider és tartós DPS/HPS-/mana-modell még nincs. |
 | Spellidő és periódusköltség | GCD, castfoglaltság, csatorna-/idézési idő és általános másodpercenkénti auraköltség a readiness-adatban; túlcsordulás helyett Unknown | Natív Evocation-csatorna és Gargoyle-runicdrain, plusz DG/Tide/MD/Tricks regresszió. Health Funnel külön költségadaptere és a teljes tartós kapacitás még hiányzik. |
 | Spell-erőforrásigény | Külön pillanatnyi és aktuális kedvezmények nélküli natív castköltség a readiness-adatban; a felárak megmaradnak | Öt új szintetikus szerződés, 10 kaszt és az eredeti Power Infusion aurájának megfigyelése ellenőrzött. Ez nem tartós DPS/HPS-, regeneráció- vagy mana-kapacitásmodell. |
+| Aktuális direct heal natív done-stádium | Tanult rang alapértéktartományából, ellenőrzött healing powerből, class-advertised tagból, ranghelyes SP/AP-szorzóból, szintlevonásból és a natív százalékos/fix műveletsorrendből számolt tartomány; a readiness-ben öncélponti adat | 9 natív modell-szerződés/sanitizer, 16 eredeti alacsony/magas rang és esetenként 16 referencia, 6 natív/6 sanitizeres kontroll, két World-regresszió. Még crit/taken/script/overheal/rotáció és teljes HPS-kapacitás előtti stádium. |
 | Aktuális célpontfüggő heal-százalék | A négy healer spellcsalád tanult direct/periodikus healjének natív százalékos stádiuma; helyi map/fázis/élet és korlátos aurabejárás; a readiness-ben külön öncélponti adat | 8 natív modell-szerződés/sanitizer, Test of Faith HP-küszöb, töltetváltozatlanság; 4 eredeti healer család másik aktuális címzettel és 5 natív/5 sanitizeres kontroll, két World-regresszió. Nem végső heal/crit/taken/script/rotáció/HPS vagy másik célpontra átemelhető/későbbi állapotra biztosnak tekinthető adat. |
 | Spellmódosítók olvasó számítása | A tanult rang bónusz-/közvetlen-/periodikus spellmódosítóinak natív összeadási, szorzási és fix tag-sorrendje; valódi konténerbejárás, korlátos értékmásolat | 10 natív modell-szerződés és célzott sanitizer, 4 eredeti spelladatos/4 natív sanitizeres eset, két World-regresszió. Töltetes/hibás adatnál Unknown előrejelzés, a nyers rangadat megmarad. Nem teljes kaszt-/célpont-/scriptmódosítás vagy végső sebzés/heal/kapacitás. |
 | Ranghelyes spellszorzók | A tanult rang natív iskolája, sebzésosztálya, három kliensszorzója, aktuális szintlevonása és opcionális négy DB-szorzója; saját rang előbb, alaprangsor csak natív fallback esetén | 7 szintetikus/72 natív szintreferencia; 4 eredeti spelladatos eset, köztük 4 eltérő alacsony/magas rangpár, Retribution Aura-fallback és hiányzó override. Külön sanitizeres ellenőrzés és két World-regresszió. Ez még bemenet, nem végső sebzés/heal vagy teljes DPS/HPS-kapacitás. |
@@ -49,11 +50,11 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 ## Legutóbbi elkészült és ellenőrzött lépés
 
-**A healbecsléshez elkészült az aktuális célpontfüggő natív százalékos stádium megfigyelése.** A négy healer spellcsalád ténylegesen tanult direct/periodikus healjeinél a caster és címzett aktuális map/fázis/élet-, tulajdon-/irányítás- és aurafeltételeit ellenőrzi. A readiness külön öncélponti adatot másol; ebből nem lehet másik tankra vagy későbbi állapotra következtetni. A megfigyelés nem hívja a módosítókat felhasználó teljes SpellHealingBonusDone-ot, és nem gyógyít, nem fogyaszt manát/töltetet vagy castfoglalást.
+**A tanult direct heal natív done-stádiumára már mennyiségtartomány számolható.** A rang alapértékét, ellenőrzött aktuális healing powert és class-advertised tagot, ranghelyes SP/AP-szorzót, szintlevonást és az aktuális címzett százalékos módosítóját a core egész/float műveleti sorrendjében kapcsolja össze. A fix spellmódosító a százalék után kerül rá; a közös advertised tag csak egyszer kerekedik. Az öncélponti másolat külön adat, nem használható másik címzett helyett. A termékkód nem hívja a módosítókat felhasználó teljes SpellHealingBonusDone-ot.
 
-**752 alapteszt, 8 célzott modell-sanitizeres eset, 5 natív/5 natív sanitizeres eset és két kontrollált World-regresszió sikeres.** A modell a core aktuális százalékszámításával vet össze, ellenőrzi a Test of Faith HP-küszöbét, a korlátos/nem véges adatkezelést, a töltetes állapot változatlanságát és a másolatot. Négy eredeti healer spellcsalád tanult rangja másik aktuális baráti címzettel is ellenőrzött; az idegen fázis elutasított. A célzott körök három fordítási egységet és külön a fixture-takarítást instrumentálják; a teljes core nincs sanitizerrel újrafordítva.
+**761 alapteszt, 9 célzott modell-sanitizeres eset, 6 natív/6 natív sanitizeres eset és két kontrollált World-regresszió sikeres.** Nyolc egyszerű healgyökér alacsony és legmagasabb rangja összesen 16 esetben, esetenként 16 natív mintával ellenőrzött; a fixture 222 eredeti rangsort használ. A modell ellenőrzi a sorrendet, a közös kerekítést, a csökkenő tartományt, a töltetes állapot változatlanságát, a túlcsordulás elutasítását és a másolatot. Tényleges heal/cast/HP-/manafogyasztás nem történik; a célzott körök öt fordítási egységet és külön a fixture-takarítást instrumentálják, a teljes core nincs sanitizerrel újrafordítva.
 
-**A teljes vállalás még nincs kész.** Ez százalékos bemenet, nem végső gyógyítás/crit/taken-/scriptlogika, helyes rotáció vagy tartós HPS-/mana-/tank/DPS-kapacitás. A valódi harci időablak, a csoportalakítás előtti provider, a teljes dungeon/raid-életciklus és a pozitív önálló indulás/clear továbbra is hátravan. Mind a 25 profil Declared.
+**A teljes vállalás még nincs kész.** Ez a crit, healing-taken módosítók, scriptvéglegesítés és tényleges/overheal-eredmény előtti done-stádium. Rotáció, időablakos/tartós HPS-/mana-/tank/DPS-kapacitás, csoportalakítás előtti provider, teljes dungeon/raid-életciklus és pozitív önálló indulás/clear még szükséges. Mind a 25 profil Declared.
 
 ## Mi van hátra a teljes vállalásból?
 
@@ -75,18 +76,16 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 ## Ellenőrzött állapot és Git
 
-Azonos **1830 C++/header/SQL-fájlon három aktuális sikeres ellenőrzés** áll rendelkezésre:
+A legfrissebb ellenőrzési pont azonos **1848 C++/header/SQL-fájlján hat sikeres ellenőrzés** áll rendelkezésre:
 
-- **681/681 alapteszt**, 0 hiba, 27.712s (source-engine-foundation-20261228T181134300376).
-- **14/14 natív pending-queue/életciklus-próba**, 0 hiba, 12.421s (source-native-encounter-debug-20261228T181341495892).
-- **14/14 natív ASan/UBSan/LSan próba**, 0 hiba, 12.545s (source-native-resurrect-pending-decline-queue-regressions-sanitized-20261228T181432011164).
+- **761/761 alapteszt**, 0 hiba, 26.865s (source-engine-foundation-20261228T215312962835).
+- **9/9 direct-heal modell ASan/UBSan**, 0 hiba, 0.027s (source-runtime-direct-heal-stage-sanitized-20261228T215713217438).
+- **6/6 eredeti spelladatos natív próba**, 0 hiba, 0.682s (source-native-encounter-debug-20261228T215735997581).
+- **6/6 eredeti spelladatos natív ASan/UBSan**, 0 hiba, 0.488s (source-native-direct-heal-stage-sanitized-20261228T215736745541).
+- **1/1 kontrollált Keleseth normal és party-feltámasztás**, 0 hiba, 237.01s (native-full-world-integration-20261228T220517851972).
+- **1/1 saját RDF-megközelítés**, 0 hiba, 379.891s (native-full-world-integration-20261228T215710958439).
 
-Két korábbi World-regresszió külön megőrzött forrásállapoton:
-
-- **1/1 normal Keleseth és tényleges party-feltámasztás**, 0 hiba, 224.265s (native-full-world-integration-20261228T175255068206).
-- **1/1 saját RDF-megközelítés**, 0 hiba, 256.256s (native-full-world-integration-20261228T175803971312).
-
-Ezeknél 1829 fájl, minden termékkód/SQL és a végrehajtott World-teszt forrása most is egyezik; csak a nem futtatott tests/PveNativeEncounterDatabaseTest.cpp változott. Saját korábbi binárisuk tartozik hozzájuk. Az aktuális alap-/natív próba azonos új binárist használ. A célzott sanitizer kilenc natív fordítási egységet, köztük Engine.cpp-t és takarítást instrumentál; a core archívumai nem instrumentáltak. Minden korábbi ellenőrzés a saját dokumentált forrásállapotára vonatkozik.
+A két célzott sanitizeres kör öt saját fordítási egységet és külön a fixture-takarítást instrumentálja; a core archívumai nem instrumentáltak. A világpróbák kontrollált, privát adatbázisos tesztek, nem éles telepítések és nem teljes autonóm futások. Mindkét World-próba saját szolgáltatásai leálltak. A korábbi ellenőrzések a saját dokumentált forrásállapotukra vonatkoznak.
 
 Korábbi külön ellenőrzési pontok: passzív harci működés 3 előzetes hibareprodukció/27 célzott sanitizer; mana-/stratégiaadatok 608 alapteszt, 1 natív próba az eredeti tíz kaszttal, 1+2 célzott sanitizer; vegyes 5/10/25 fős célpontválasztás 3 natív/3 sanitizer; szerepkörös felszerelés 1 natív/22 sanitizer; jelöltgyűjtés 85 célzott sanitizer. Mindegyik a saját dokumentált forrásállapotára vonatkozik. Teljes core-/világ-sanitizert nem állítunk.
 

@@ -4580,6 +4580,29 @@
       "kind": "Bounded current-recipient native percent-only observation; explicitly self-bound readiness inputs",
       "license": "GPL-2.0-or-later",
       "behavior": "No core patch, full mutable healing bonus preview, ApplySpellMod/RNG/charge/HP/power mutation, other-recipient/future-state substitution or complete heal/HPS/capacity claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Unit/StatSystem.cpp",
+        "data/sql/base/db_world/spell_bonus_data.sql",
+        "data/sql/base/db_world/spell_ranks.sql"
+      ],
+      "symbols": [
+        "Unit::SpellHealingBonusDone native done-stage order",
+        "Unit::SpellBaseHealingBonusDone",
+        "Player::ApplySpellPowerBonus"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp"
+      ],
+      "kind": "Checked read-only current done-heal stage from native inputs/formula; full mutable reference only in controlled tests",
+      "license": "GPL-2.0-or-later",
+      "behavior": "No core patch, product full mutable bonus call, ApplySpellMod/RNG/charge/HP/power mutation, final/effective heal/crit/taken/script/rotation or complete HPS/capacity claim."
     }
   ],
   "external_modules_added": [],

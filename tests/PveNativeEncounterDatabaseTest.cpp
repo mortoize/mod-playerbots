@@ -105,6 +105,7 @@
 #include "SpellMgr.h"
 #include "SpellScriptLoader.h"
 #include "SupportCapability.h"
+#include "SupportDirectHealStage.h"
 #include "SupportEffectObserver.h"
 #include "SupportExecutionPolicy.h"
 #include "SupportHealingPercent.h"
@@ -612,6 +613,16 @@ public:
             auto ranks = WorldDatabase.Query("SELECT spell_id FROM spell_ranks WHERE first_spell_id=7294");
             ASSERT_TRUE(ranks);
             ASSERT_EQ(ranks->GetRowCount(), 7u);
+            do
+                catalogSpells.insert(ranks->Fetch()[0].Get<std::uint32_t>());
+            while (ranks->NextRow());
+        }
+        if (std::getenv("PLAYERBOTS_NATIVE_DIRECT_HEAL_STAGE_TEST"))
+        {
+            auto ranks = WorldDatabase.Query(
+                "SELECT spell_id FROM spell_ranks WHERE first_spell_id IN (2061,19750,8004,5185,8936)");
+            ASSERT_TRUE(ranks);
+            ASSERT_EQ(ranks->GetRowCount(), 56u);
             do
                 catalogSpells.insert(ranks->Fetch()[0].Get<std::uint32_t>());
             while (ranks->NextRow());
@@ -8603,4 +8614,95 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeFourHealerFamiliesUseCurrentRecipie
     RecordProperty("native_healing_percent_original_healer_families", 4);
     RecordProperty("native_healing_percent_actual_healing", 0);
     RecordProperty("native_healing_percent_production_capacity_granted", 0);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeSimpleDirectHealsMatchOriginalDoneHealingStageAcrossLearnedRanks)
+{
+    ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_DIRECT_HEAL_STAGE_TEST"));
+    struct Input
+    {
+        std::uint8_t Class;
+        std::uint32_t Root;
+    };
+    constexpr std::array<Input, 8> inputs{{{CLASS_PALADIN, 635},
+                                           {CLASS_PALADIN, 19750},
+                                           {CLASS_PRIEST, 2060},
+                                           {CLASS_PRIEST, 2061},
+                                           {CLASS_SHAMAN, 331},
+                                           {CLASS_SHAMAN, 8004},
+                                           {CLASS_DRUID, 5185},
+                                           {CLASS_DRUID, 8936}}};
+    std::uint32_t nextActor = 961200;
+    std::uint32_t tested = 0;
+    for (auto const& input : inputs)
+        for (bool highest : {false, true})
+        {
+            auto const* info = sSpellMgr->GetSpellInfo(input.Root);
+            ASSERT_TRUE(info);
+            if (highest)
+            {
+                ASSERT_TRUE(info->GetNextRankSpell());
+                while (info->GetNextRankSpell())
+                    info = info->GetNextRankSpell();
+            }
+            SCOPED_TRACE(info->Id);
+            SCOPED_TRACE(info->DmgClass);
+            auto* caster = CreateTestPlayer(nextActor++);
+            auto* recipient = CreateTestPlayer(nextActor++);
+            for (auto* player : {caster, recipient})
+            {
+                player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+                player->SetByteValue(UNIT_FIELD_BYTES_0, 1, input.Class);
+                player->SetLevel(80);
+                player->SetFaction(35);
+                player->SetMaxHealth(1000);
+                player->SetHealth(1000);
+                player->setPowerType(POWER_MANA);
+                player->SetMaxPower(POWER_MANA, 1000);
+                player->SetPower(POWER_MANA, 500);
+                player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+            }
+            caster->ApplySpellPowerBonus(1111, true);  // Actual native stat API; supplied test input only.
+            caster->addSpell(input.Root, SPEC_MASK_ALL, true);
+            caster->addSpell(info->Id, SPEC_MASK_ALL, true);
+            ASSERT_TRUE(caster->HasActiveSpell(info->Id));
+            std::uint8_t effect = MAX_SPELL_EFFECTS;
+            for (std::uint8_t index = 0; index < MAX_SPELL_EFFECTS; ++index)
+                if (info->Effects[index].IsEffect(SPELL_EFFECT_HEAL))
+                {
+                    effect = index;
+                    break;
+                }
+            ASSERT_LT(effect, MAX_SPELL_EFFECTS);
+            auto observed = ObserveSupportDirectHealStage(*caster, *recipient, *info, effect);
+            ASSERT_TRUE(observed);
+            for (unsigned sample = 0; sample < 16; ++sample)
+            {
+                auto base = info->Effects[effect].CalcValue(caster);
+                ASSERT_GE(base, 0);
+                // Mutable full native calculation only as this controlled uncharged reference.
+                auto native = caster->SpellHealingBonusDone(recipient, info, base, HEAL, effect);
+                EXPECT_GE(native, observed->Minimum);
+                EXPECT_LE(native, observed->Maximum);
+            }
+            PveReadinessTicket ticket{CapturePveActor(caster, nullptr), {574, 1, {}, {}}, 1, 1, MonotonicNow()};
+            auto snapshot = CapturePveReadiness(*caster, nullptr, ticket);
+            auto fact = std::find_if(snapshot.Spells.begin(), snapshot.Spells.end(),
+                                     [&](auto const& value) { return value.RequestedSpell == input.Root; });
+            ASSERT_NE(fact, snapshot.Spells.end());
+            ASSERT_EQ(fact->LearnedSpell, info->Id);
+            ASSERT_TRUE(fact->SelfDirectHealStage[effect]);
+            EXPECT_EQ(fact->SelfDirectHealStage[effect]->Minimum, observed->Minimum);
+            EXPECT_EQ(fact->SelfDirectHealStage[effect]->Maximum, observed->Maximum);
+            EXPECT_EQ(caster->GetHealth(), 1000u);
+            EXPECT_EQ(recipient->GetHealth(), 1000u);
+            EXPECT_EQ(caster->GetPower(POWER_MANA), 500u);
+            EXPECT_TRUE(caster->GetSpellHistory()->GetSpellCooldowns().empty());
+            ++tested;
+        }
+    EXPECT_EQ(tested, 16u);
+    RecordProperty("native_direct_heal_stage_original_root_rank_cases", 16);
+    RecordProperty("native_direct_heal_stage_native_samples_per_case", 16);
+    RecordProperty("native_direct_heal_stage_actual_healing", 0);
+    RecordProperty("native_direct_heal_stage_production_capacity_granted", 0);
 }

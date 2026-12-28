@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T21:49:50.265890+00:00",
+  "at": "2026-12-28T22:10:50.330556+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_current_recipient_healing_percent",
+  "latest_verified_checkpoint": "native_current_direct_done_heal_stage_range",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -16523,7 +16523,6 @@
   },
   "native_current_recipient_healing_percent": {
     "status": "verified_current_native_recipient_percent_and_self_facts",
-    "current_exact_source_proofs": 6,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T213219601229/validation/receipt.json",
       "receipt_sha256": "123f80ed2d23181a9811b0f62585a729529e33ba2cd5add85586efc4b716dbcd",
@@ -16536,7 +16535,7 @@
         "time": "26.604s"
       },
       "matched_files": 1844,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "model_sanitizer": {
       "receipt": "source-runtime-healing-percent-sanitized-20261228T213557132305/validation/receipt.json",
@@ -16550,7 +16549,7 @@
         "time": "0.083s"
       },
       "matched_files": 1844,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportHealingPercent.cpp",
         "src/Mgr/Pve/PveReadinessRuntime.cpp",
@@ -16572,7 +16571,7 @@
         "time": "0.526s"
       },
       "matched_files": 1844,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_healer_families_with_current_recipient_reference": 4
     },
     "native_sanitizer": {
@@ -16587,7 +16586,7 @@
         "time": "0.472s"
       },
       "matched_files": 1844,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportHealingPercent.cpp",
         "src/Mgr/Pve/PveReadinessRuntime.cpp",
@@ -16609,7 +16608,7 @@
         "time": "230.891s"
       },
       "matched_files": 1844,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "controlled_original_keleseth_ai_clear": true,
       "controlled_party_resurrection": true,
       "keleseth_wall_milliseconds": 31707,
@@ -16629,7 +16628,7 @@
         "time": "358.354s"
       },
       "matched_files": 1844,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "native_moved_spline_actors": 5,
       "opening_actions_rejected": 5,
       "new_pulls": 0,
@@ -16667,6 +16666,143 @@
       }
     ],
     "behavior": "The native current recipient-dependent healing-percent stage is now observed read-only for actual active learned direct/periodic heal shapes in the four healer spell families. Canonical identity, live/current map and overlapping phase, alive/valid HP, friendliness, owner/charm/transport/vehicle absence and relevant aura lists<=256 are required. The pinned SpellPctHealingModsDone percent-only body reads current conditions; the mutating full SpellHealingBonusDone is not used as a preview. INT32_MIN aura amounts are rejected before the native same-effect absolute-value comparison. Finite signed percent values are preserved; no RNG, cast, HP/power/charge consumption or taking-Spell registration is performed. Readiness copies explicitly self-recipient direct/periodic optional facts; these cannot substitute for another recipient, a future state or final healing/HPS. Eight native fixture contracts include Test of Faith HP threshold, traversal/nonfinite bounds, charged-state purity and copied self facts; four original learned healer families also compare another current friendly recipient and reject a foreign phase. This is a percent-stage input, not final amount/crit/taken modifiers/script finalization/rotation/sustained capacity or automatic start/clear. All25 profiles remain Declared.\n",
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "verified_checkpoint_exact_source_proofs": 6
+  },
+  "native_current_direct_done_heal_stage_range": {
+    "status": "verified_current_native_direct_done_heal_stage_range",
+    "current_exact_source_proofs": 6,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T215312962835/validation/receipt.json",
+      "receipt_sha256": "20919a55871218796ff4f30f9b3a53f1d4dd8de6160b78f1bddd58449cc8d916",
+      "binary_sha256": "7ab35a212ea07f23904644879d8eea88b7e06101fae93286bce7a019f04878f1",
+      "tests": {
+        "tests": 761,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.865s"
+      },
+      "matched_files": 1848,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-direct-heal-stage-sanitized-20261228T215713217438/validation/receipt.json",
+      "receipt_sha256": "ab37d7126bad546b51dacc147d2ca9554044cdaa223ca6c230fb4bdc0405b39f",
+      "binary_sha256": "7526c7cc83c65a2def42ed959a07207241f7057c32de74013c100070e88bcb06",
+      "tests": {
+        "tests": 9,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.027s"
+      },
+      "matched_files": 1848,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "native_stage_base_reference_samples": 7
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T215735997581/validation/receipt.json",
+      "receipt_sha256": "1f3bf5a59fb42b6f40b454710608fe74c216925169fa982a398ad89ede49bd09",
+      "binary_sha256": "7ab35a212ea07f23904644879d8eea88b7e06101fae93286bce7a019f04878f1",
+      "tests": {
+        "tests": 6,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.682s"
+      },
+      "matched_files": 1848,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_simple_heal_low_high_rank_cases": 16,
+      "native_stage_reference_samples_per_case": 16,
+      "original_rank_rows": 222
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-direct-heal-stage-sanitized-20261228T215736745541/validation/receipt.json",
+      "receipt_sha256": "04dda53dad0d7510161c8b88034c2344045b6b1a32743e59a6fe2325008a9f4a",
+      "binary_sha256": "197f96364a84a5db85a04a45f0b7f6c905453ea77e234d75c70165b139810516",
+      "tests": {
+        "tests": 6,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.488s"
+      },
+      "matched_files": 1848,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "original_simple_heal_low_high_rank_cases": 16,
+      "native_stage_reference_samples_per_case": 16,
+      "original_rank_rows": 222
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261228T220517851972/receipt.json",
+      "receipt_sha256": "ed8bbdf560cca513459aba6cb7e7285dcd13dc63a31ff62c446edb4dc0879f51",
+      "binary_sha256": "7ab35a212ea07f23904644879d8eea88b7e06101fae93286bce7a019f04878f1",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "237.01s"
+      },
+      "matched_files": 1848,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "controlled_original_keleseth_ai_clear": true,
+      "controlled_party_resurrection": true,
+      "keleseth_wall_milliseconds": 41283,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261228T215710958439/receipt.json",
+      "receipt_sha256": "ae6577267b4939f45e3364947cea2326a23dee807395a7e905d3c3f7097fcb17",
+      "binary_sha256": "7ab35a212ea07f23904644879d8eea88b7e06101fae93286bce7a019f04878f1",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "379.891s"
+      },
+      "matched_files": 1848,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "native_moved_spline_actors": 5,
+      "opening_actions_rejected": 5,
+      "new_pulls": 0,
+      "pull_ready": false,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "codestyle": {
+      "exit_code": 0,
+      "log": "native-direct-heal-stage-codestyle-20261228.log",
+      "log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "whole_module_src": true
+    },
+    "behavior": "Current simple direct learned healing effects now have a read-only native done-healing-stage range for the four healer families (MAGIC, or classNONE with an explicit DB override). This composes native no-RNG base effect ranges, checked current school healing power, class override advertised benefit, actual learned-rank SP/AP coefficient, native level penalty, BONUS_MULTIPLIER times100 order, current recipient healing percent and final DAMAGE spell-mod transform in native float/int order. Advertised benefit is added before its single truncation; signed base+bonus and uint32 output conversions are guarded. A conservative absolute budget checks native base-healing-power fixed/stat/AP sums and conversions before calling its getter, rejecting overflow/cancellation/invalid stat data. Charged/unsupported/context-invalid inputs stay Unknown; no HP/power/charge/cast mutation is used. Readiness copies self-only stage ranges. Nine supplied native-reference contracts and16 original low/high learned-rank cases with16 native base samples each pass, using222 unchanged original rank rows for19 roots and original bonus SQL. The mutable full native SpellHealingBonusDone is used ONLY in uncharged controlled tests. This is before crit, healing-taken modifiers, script finalization, effective/overheal outcome, rotation and sustained HPS/capacity; no automatic start or clear is proved. All25 profiles remain Declared.\n",
     "production_capacity_provider": false,
     "full_feature_complete": false,
     "native_automatic_start_acceptance": false
