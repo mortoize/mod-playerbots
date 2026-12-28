@@ -360,7 +360,6 @@ public:
 
 protected:
     uint32 minEnemies;
-    static const std::set<uint32> RAIN_OF_FIRE_SPELL_IDS;
 };
 
 #endif

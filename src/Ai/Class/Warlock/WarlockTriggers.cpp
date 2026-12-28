@@ -5,7 +5,9 @@
  */
 
 #include "WarlockTriggers.h"
+
 #include "GenericTriggers.h"
+#include "GroundChannelCheck.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
@@ -230,28 +232,4 @@ bool WrongPetTrigger::IsActive()
     return false;
 }
 
-const std::set<uint32> RainOfFireChannelCheckTrigger::RAIN_OF_FIRE_SPELL_IDS = {
-    5740,   // Rain of Fire Rank 1
-    6219,   // Rain of Fire Rank 2
-    11677,  // Rain of Fire Rank 3
-    11678,  // Rain of Fire Rank 4
-    27212,  // Rain of Fire Rank 5
-    47819,  // Rain of Fire Rank 6
-    47820   // Rain of Fire Rank 7
-};
-
-bool RainOfFireChannelCheckTrigger::IsActive()
-{
-    Player* bot = botAI->GetBot();
-
-    // Check if the bot is channeling a spell
-    if (Spell* spell = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
-    {
-        // Only trigger if the spell being channeled is Rain of Fire
-        if (RAIN_OF_FIRE_SPELL_IDS.count(spell->m_spellInfo->Id))
-            return !HasEnoughAoeTargets(botAI, bot->GetPosition(), sPlayerbotAIConfig.SightDistance, minEnemies);
-    }
-
-    // Not channeling Rain of Fire
-    return false;
-}
+bool RainOfFireChannelCheckTrigger::IsActive() { return ShouldCancelGroundChannel(botAI, 5740, minEnemies); }

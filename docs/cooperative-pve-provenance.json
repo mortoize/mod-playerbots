@@ -4106,6 +4106,31 @@
       "kind": "Own native cached AoE target freshness and unique-GUID counting using existing target exclusions",
       "license": "GPL-2.0-or-later",
       "behavior": "Pinned core0f6350f Unit::isTargetableForAttack and WorldObject map/phase/in-world APIs. Supplied stale cache with actual native actors; no donor/module/addon/core/live SQL change. Basic eligibility only, not full spell-specific targeting."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "6224f3653196305ce59f63895762f1e5aa0cd90e",
+      "paths": [
+        "src/Ai/Class/Mage/MageTriggers.cpp",
+        "src/Ai/Class/Druid/DruidTriggers.cpp",
+        "src/Ai/Class/Hunter/HunterTriggers.cpp",
+        "src/Ai/Class/Warlock/WarlockTriggers.cpp",
+        "src/Ai/Base/Value/TargetValue.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Base/Trigger/GroundChannelCheck.h",
+        "src/Ai/Class/Mage/MageTriggers.cpp",
+        "src/Ai/Class/Druid/DruidTriggers.cpp",
+        "src/Ai/Class/Druid/DruidTriggers.h",
+        "src/Ai/Class/Hunter/HunterTriggers.cpp",
+        "src/Ai/Class/Hunter/HunterTriggers.h",
+        "src/Ai/Class/Warlock/WarlockTriggers.cpp",
+        "src/Ai/Class/Warlock/WarlockTriggers.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Own shared native ground-channel footprint observer, extending the existing own Blizzard/Hurricane logic",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Pinned core0f6350f original27 rank rows and triggered DBC metadata used privately. Exact current native owned DynamicObject and original normal casts verified. No donor/module/addon/core/live SQL change. Mind Sear target-centered logic not generalized."
     }
   ],
   "external_modules_added": [],

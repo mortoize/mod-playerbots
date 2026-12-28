@@ -5,8 +5,10 @@
  */
 
 #include "HunterTriggers.h"
+
 #include "GenericSpellActions.h"
 #include "GenericTriggers.h"
+#include "GroundChannelCheck.h"
 #include "HunterActions.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
@@ -150,23 +152,4 @@ bool SerpentStingOnAttackerTrigger::IsActive()
            !botAI->HasAura("viper sting", target, false, true);
 }
 
-const std::set<uint32> VolleyChannelCheckTrigger::VOLLEY_SPELL_IDS =
-{
-    1510,   // Volley Rank 1
-    14294,  // Volley Rank 2
-    14295,  // Volley Rank 3
-    27022,  // Volley Rank 4
-    58431,  // Volley Rank 5
-    58434   // Volley Rank 6
-};
-
-bool VolleyChannelCheckTrigger::IsActive()
-{
-    if (Spell* spell = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
-        spell && VOLLEY_SPELL_IDS.count(spell->m_spellInfo->Id))
-    {
-        return !HasEnoughAoeTargets(botAI, bot->GetPosition(), sPlayerbotAIConfig.SightDistance, minEnemies);
-    }
-
-    return false;
-}
+bool VolleyChannelCheckTrigger::IsActive() { return ShouldCancelGroundChannel(botAI, 1510, minEnemies); }

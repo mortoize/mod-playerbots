@@ -236,7 +236,6 @@ public:
 
 protected:
     uint32 minEnemies;
-    static const std::set<uint32> VOLLEY_SPELL_IDS;
 };
 
 #endif

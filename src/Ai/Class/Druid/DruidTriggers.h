@@ -431,7 +431,6 @@ public:
 
 protected:
     uint32 minEnemies;
-    static const std::set<uint32> HURRICANE_SPELL_IDS;
 };
 
 class NoHealerDpsStrategyTrigger : public Trigger

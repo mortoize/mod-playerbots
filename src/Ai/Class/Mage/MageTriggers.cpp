@@ -9,6 +9,7 @@
 #include <cmath>
 
 #include "DynamicObject.h"
+#include "GroundChannelCheck.h"
 #include "MageActions.h"
 #include "Player.h"
 #include "PlayerbotAIConfig.h"
@@ -169,18 +170,4 @@ bool ImprovedScorchTrigger::IsActive()
     return DebuffTrigger::IsActive();
 }
 
-bool BlizzardChannelCheckTrigger::IsActive()
-{
-    auto* spell = bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
-    auto const* info = spell ? spell->GetSpellInfo() : nullptr;
-    auto const* firstRank = info ? info->GetFirstRankSpell() : nullptr;
-    if (!firstRank || firstRank->Id != 10)
-        return false;
-
-    auto* area = bot->GetDynObject(info->Id);
-    if (!area || !area->IsInWorld() || area->FindMap() != bot->FindMap() || area->GetCasterGUID() != bot->GetGUID() ||
-        !(area->GetPhaseMask() & bot->GetPhaseMask()) || !std::isfinite(area->GetRadius()) || area->GetRadius() <= 0.0f)
-        return false;
-
-    return !HasEnoughAoeTargets(botAI, area->GetPosition(), area->GetRadius(), minEnemies);
-}
+bool BlizzardChannelCheckTrigger::IsActive() { return ShouldCancelGroundChannel(botAI, 10, minEnemies); }

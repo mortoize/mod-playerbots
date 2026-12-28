@@ -21,6 +21,7 @@
 #include "CreatureScript.h"
 #include "DBCfmt.h"
 #include "DatabaseEnv.h"
+#include "DruidTriggers.h"
 #include "DynamicObject.h"
 #include "EncounterCastObserver.h"
 #include "Engine.h"
@@ -33,6 +34,7 @@
 #include "GroupRosterStore.h"
 #include "GroupSupportAi.h"
 #include "GroupSupportMgr.h"
+#include "HunterTriggers.h"
 #include "InstanceSaveMgr.h"
 #include "InstanceScript.h"
 #include "Item.h"
@@ -105,6 +107,7 @@
 #include "UKActions.h"
 #include "UKMultipliers.h"
 #include "UKTriggers.h"
+#include "WarlockTriggers.h"
 #include "WaypointMovementGenerator.h"
 
 // The core fixture imports testing::Action and testing::Optional. Keep it after the module declarations.
@@ -549,11 +552,15 @@ public:
         if (std::getenv("PLAYERBOTS_NATIVE_TEMPORAL_INPUT_TEST"))
             for (auto id : {755u, 50514u})
                 catalogSpells.insert(id);
-        if (std::getenv("PLAYERBOTS_NATIVE_BLIZZARD_CHANNEL_TEST"))
+        if (std::getenv("PLAYERBOTS_NATIVE_BLIZZARD_CHANNEL_TEST") ||
+            std::getenv("PLAYERBOTS_NATIVE_GROUND_CHANNEL_TEST"))
         {
-            auto ranks = WorldDatabase.Query("SELECT spell_id FROM spell_ranks WHERE first_spell_id=10");
+            bool const allGround = std::getenv("PLAYERBOTS_NATIVE_GROUND_CHANNEL_TEST");
+            auto ranks = WorldDatabase.Query(
+                allGround ? "SELECT spell_id FROM spell_ranks WHERE first_spell_id IN (10,5740,1510,16914)"
+                          : "SELECT spell_id FROM spell_ranks WHERE first_spell_id=10");
             ASSERT_TRUE(ranks);
-            ASSERT_EQ(ranks->GetRowCount(), 9u);
+            ASSERT_EQ(ranks->GetRowCount(), allGround ? 27u : 9u);
             std::set<std::uint32_t> areaSpells{12051};
             do
                 areaSpells.insert(ranks->Fetch()[0].Get<std::uint32_t>());
@@ -768,12 +775,12 @@ protected:
 
     std::optional<float> _blizzardPreviousSight;
 
-    void PrepareNativeBlizzardActor()
+    void PrepareNativeAreaChannelActor(std::uint8_t actorClass = CLASS_MAGE)
     {
         ASSERT_NO_FATAL_FAILURE(CreateEncounter());
         _blizzardPreviousSight = sPlayerbotAIConfig.SightDistance;
         sPlayerbotAIConfig.SightDistance = 60.0f;
-        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, actorClass);
         _player->setPowerType(POWER_MANA);
         _player->SetCreateMana(3268);
         _player->SetMaxPower(POWER_MANA, 20000);
@@ -6992,7 +6999,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeGargoyleAuraDrainsItsOriginalRunicR
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeHighestRankBlizzardRecognizesAnInsufficientGroundArea)
 {
-    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor());
     auto const* info = sSpellMgr->GetSpellInfo(42940);
     ASSERT_TRUE(info);
     ASSERT_EQ(info->GetFirstRankSpell()->Id, 10u);
@@ -7010,7 +7017,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHighestRankBlizzardRecognizesAnInsu
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeBlizzardDoesNotCountACasterSideEnemyOutsideItsGroundArea)
 {
-    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor());
     ASSERT_EQ(_player->CastSpell(20.0f, 0.0f, 0.0f, 10, false), SPELL_CAST_OK);
     _player->m_Events.Update(1);
     ASSERT_TRUE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
@@ -7025,7 +7032,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeBlizzardDoesNotCountACasterSideEnem
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeBlizzardRetainsAnActuallyOccupiedGroundArea)
 {
-    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor());
     _source->Relocate(20.0f, 0.0f, 0.0f);
     ASSERT_EQ(_player->CastSpell(20.0f, 0.0f, 0.0f, 10, false), SPELL_CAST_OK);
     _player->m_Events.Update(1);
@@ -7038,7 +7045,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeBlizzardRetainsAnActuallyOccupiedGr
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeBlizzardCancellationCheckLeavesEvocationAlone)
 {
-    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor());
     ASSERT_EQ(_player->CastSpell(_player, 12051, false), SPELL_CAST_OK);
     _player->m_Events.Update(1);
     auto* channel = _player->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
@@ -7051,7 +7058,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeBlizzardCancellationCheckLeavesEvoc
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeQueuedBlizzardCancellationCannotStopANewEvocation)
 {
-    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor());
     auto* ai = _supportAis.front().get();
     for (auto const* name :
          {"cancel blizzard", "cancel rain of fire", "cancel volley", "cancel hurricane", "cancel mind sear"})
@@ -7078,7 +7085,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeQueuedBlizzardCancellationCannotSto
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeBoundBlizzardCancellationStillStopsItsEmptyHighestRank)
 {
-    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor());
     ASSERT_EQ(_player->CastSpell(20.0f, 0.0f, 0.0f, 42940, false), SPELL_CAST_OK);
     _player->m_Events.Update(1);
     ASSERT_TRUE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
@@ -7091,7 +7098,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeBoundBlizzardCancellationStillStops
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeQueuedCancellationRechecksANewOccupiedBlizzardArea)
 {
-    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor());
     _source->Relocate(20.0f, 0.0f, 0.0f);
     _clone = CreateTestCreature(960091, 36597, TEST_FACTION_HOSTILE_TO_ALL);
     _clone->SetEntry(36597);
@@ -7124,7 +7131,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeQueuedCancellationRechecksANewOccup
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeExplicitGenericCancellationKeepsItsManualEvocationBehavior)
 {
-    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor());
     ASSERT_EQ(_player->CastSpell(_player, 12051, false), SPELL_CAST_OK);
     _player->m_Events.Update(1);
     ASSERT_TRUE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
@@ -7136,7 +7143,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeExplicitGenericCancellationKeepsIts
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeAoeTargetCountDoesNotCountACachedGuidTwice)
 {
-    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor());
     auto* ai = _supportAis.front().get();
     auto* attackers = ai->GetAiObjectContext()->GetValue<GuidVector>("attackers");
     attackers->Set({_source->GetGUID(), _source->GetGUID()});
@@ -7147,7 +7154,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeAoeTargetCountDoesNotCountACachedGu
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeAoeTargetCountRejectsACachedOtherPhaseUnit)
 {
-    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor());
     auto* ai = _supportAis.front().get();
     _source->SetPhaseMask(2, false);
     ASSERT_EQ(ai->GetUnit(_source->GetGUID()), _source);
@@ -7157,7 +7164,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeAoeTargetCountRejectsACachedOtherPh
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeAoeTargetCountRejectsACachedRemovedUnit)
 {
-    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor());
     auto* ai = _supportAis.front().get();
     _source->SetInWorld(false);
     ASSERT_EQ(ai->GetUnit(_source->GetGUID()), _source);
@@ -7167,7 +7174,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeAoeTargetCountRejectsACachedRemoved
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeAoeTargetCountRejectsACachedNowFriendlyUnit)
 {
-    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor());
     _source->SetFaction(_player->GetFaction());
     ASSERT_TRUE(_player->IsFriendlyTo(_source));
     EXPECT_FALSE(HasEnoughAoeTargets(_supportAis.front().get(), _player->GetPosition(), 10.0f, 1));
@@ -7175,7 +7182,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeAoeTargetCountRejectsACachedNowFrie
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeAoeTargetCountRejectsACachedNowUnattackableUnit)
 {
-    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor());
     _source->SetUnitFlag(UNIT_FLAG_NON_ATTACKABLE);
     ASSERT_FALSE(_source->isTargetableForAttack(true, _player));
     EXPECT_FALSE(HasEnoughAoeTargets(_supportAis.front().get(), _player->GetPosition(), 10.0f, 1));
@@ -7183,9 +7190,177 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeAoeTargetCountRejectsACachedNowUnat
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeAoeTargetCountRetainsOneCurrentHostile)
 {
-    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor());
     ASSERT_TRUE(_source->isTargetableForAttack(true, _player));
     ASSERT_FALSE(_player->IsFriendlyTo(_source));
     EXPECT_TRUE(HasEnoughAoeTargets(_supportAis.front().get(), _player->GetPosition(), 10.0f, 1));
     EXPECT_FALSE(HasEnoughAoeTargets(_supportAis.front().get(), _player->GetPosition(), 10.0f, 2));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeRainOfFireIgnoresACasterSideEnemyOutsideItsGroundArea)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor(CLASS_WARLOCK));
+    ASSERT_EQ(_player->CastSpell(20.0f, 0.0f, 0.0f, 5740, false), SPELL_CAST_OK);
+    _player->m_Events.Update(1);
+    auto* area = _player->GetDynObject(5740);
+    ASSERT_TRUE(area);
+    ASSERT_TRUE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
+    ASSERT_TRUE(HasEnoughAoeTargets(_supportAis.front().get(), _player->GetPosition(), 60.0f, 1));
+    ASSERT_FALSE(HasEnoughAoeTargets(_supportAis.front().get(), area->GetPosition(), area->GetRadius(), 1));
+    RainOfFireChannelCheckTrigger trigger(_supportAis.front().get(), 1);
+    EXPECT_TRUE(trigger.IsActive());
+    auto* action = _supportAis.front()->GetAiObjectContext()->GetAction("cancel rain of fire");
+    ASSERT_TRUE(action);
+    EXPECT_TRUE(action->isUseful());
+    EXPECT_TRUE(action->Execute(Event("native ground area cancellation")));
+    EXPECT_FALSE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeRainOfFireRetainsItsOccupiedHighestRankArea)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor(CLASS_WARLOCK));
+    _source->Relocate(20.0f, 0.0f, 0.0f);
+    auto const* info = sSpellMgr->GetSpellInfo(47820);
+    ASSERT_TRUE(info);
+    ASSERT_EQ(info->GetFirstRankSpell()->Id, 5740u);
+    ASSERT_EQ(_player->CastSpell(20.0f, 0.0f, 0.0f, 47820, false), SPELL_CAST_OK);
+    _player->m_Events.Update(1);
+    auto* area = _player->GetDynObject(47820);
+    ASSERT_TRUE(area);
+    ASSERT_TRUE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
+    ASSERT_TRUE(HasEnoughAoeTargets(_supportAis.front().get(), area->GetPosition(), area->GetRadius(), 1));
+    RainOfFireChannelCheckTrigger trigger(_supportAis.front().get(), 1);
+    EXPECT_FALSE(trigger.IsActive());
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeRainOfFireRequiresTheCurrentGroundAreaPhase)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor(CLASS_WARLOCK));
+    ASSERT_EQ(_player->CastSpell(20.0f, 0.0f, 0.0f, 47820, false), SPELL_CAST_OK);
+    _player->m_Events.Update(1);
+    auto* area = _player->GetDynObject(47820);
+    ASSERT_TRUE(area);
+    area->SetPhaseMask(2, false);
+    auto* channel = _player->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    ASSERT_TRUE(channel);
+    ASSERT_FALSE(area->GetPhaseMask() & _player->GetPhaseMask());
+    RainOfFireChannelCheckTrigger trigger(_supportAis.front().get(), 2);
+    EXPECT_FALSE(trigger.IsActive());
+    auto* action = _supportAis.front()->GetAiObjectContext()->GetAction("cancel rain of fire");
+    ASSERT_TRUE(action);
+    EXPECT_FALSE(action->isUseful());
+    EXPECT_FALSE(action->Execute(Event("native ground area cancellation")));
+    EXPECT_EQ(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL), channel);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeVolleyIgnoresACasterSideEnemyOutsideItsGroundArea)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor(CLASS_HUNTER));
+    ASSERT_EQ(_player->CastSpell(20.0f, 0.0f, 0.0f, 1510, false), SPELL_CAST_OK);
+    _player->m_Events.Update(1);
+    auto* area = _player->GetDynObject(1510);
+    ASSERT_TRUE(area);
+    ASSERT_TRUE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
+    ASSERT_TRUE(HasEnoughAoeTargets(_supportAis.front().get(), _player->GetPosition(), 60.0f, 1));
+    ASSERT_FALSE(HasEnoughAoeTargets(_supportAis.front().get(), area->GetPosition(), area->GetRadius(), 1));
+    VolleyChannelCheckTrigger trigger(_supportAis.front().get(), 1);
+    EXPECT_TRUE(trigger.IsActive());
+    auto* action = _supportAis.front()->GetAiObjectContext()->GetAction("cancel volley");
+    ASSERT_TRUE(action);
+    EXPECT_TRUE(action->isUseful());
+    EXPECT_TRUE(action->Execute(Event("native ground area cancellation")));
+    EXPECT_FALSE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeVolleyRetainsItsOccupiedHighestRankArea)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor(CLASS_HUNTER));
+    _source->Relocate(20.0f, 0.0f, 0.0f);
+    auto const* info = sSpellMgr->GetSpellInfo(58434);
+    ASSERT_TRUE(info);
+    ASSERT_EQ(info->GetFirstRankSpell()->Id, 1510u);
+    ASSERT_EQ(_player->CastSpell(20.0f, 0.0f, 0.0f, 58434, false), SPELL_CAST_OK);
+    _player->m_Events.Update(1);
+    auto* area = _player->GetDynObject(58434);
+    ASSERT_TRUE(area);
+    ASSERT_TRUE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
+    ASSERT_TRUE(HasEnoughAoeTargets(_supportAis.front().get(), area->GetPosition(), area->GetRadius(), 1));
+    VolleyChannelCheckTrigger trigger(_supportAis.front().get(), 1);
+    EXPECT_FALSE(trigger.IsActive());
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeVolleyRequiresTheCurrentGroundAreaPhase)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor(CLASS_HUNTER));
+    ASSERT_EQ(_player->CastSpell(20.0f, 0.0f, 0.0f, 58434, false), SPELL_CAST_OK);
+    _player->m_Events.Update(1);
+    auto* area = _player->GetDynObject(58434);
+    ASSERT_TRUE(area);
+    area->SetPhaseMask(2, false);
+    auto* channel = _player->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    ASSERT_TRUE(channel);
+    ASSERT_FALSE(area->GetPhaseMask() & _player->GetPhaseMask());
+    VolleyChannelCheckTrigger trigger(_supportAis.front().get(), 2);
+    EXPECT_FALSE(trigger.IsActive());
+    auto* action = _supportAis.front()->GetAiObjectContext()->GetAction("cancel volley");
+    ASSERT_TRUE(action);
+    EXPECT_FALSE(action->isUseful());
+    EXPECT_FALSE(action->Execute(Event("native ground area cancellation")));
+    EXPECT_EQ(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL), channel);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHurricaneIgnoresACasterSideEnemyOutsideItsGroundArea)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor(CLASS_DRUID));
+    ASSERT_EQ(_player->CastSpell(20.0f, 0.0f, 0.0f, 16914, false), SPELL_CAST_OK);
+    _player->m_Events.Update(1);
+    auto* area = _player->GetDynObject(16914);
+    ASSERT_TRUE(area);
+    ASSERT_TRUE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
+    ASSERT_TRUE(HasEnoughAoeTargets(_supportAis.front().get(), _player->GetPosition(), 60.0f, 1));
+    ASSERT_FALSE(HasEnoughAoeTargets(_supportAis.front().get(), area->GetPosition(), area->GetRadius(), 1));
+    HurricaneChannelCheckTrigger trigger(_supportAis.front().get(), 1);
+    EXPECT_TRUE(trigger.IsActive());
+    auto* action = _supportAis.front()->GetAiObjectContext()->GetAction("cancel hurricane");
+    ASSERT_TRUE(action);
+    EXPECT_TRUE(action->isUseful());
+    EXPECT_TRUE(action->Execute(Event("native ground area cancellation")));
+    EXPECT_FALSE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHurricaneRetainsItsOccupiedHighestRankArea)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor(CLASS_DRUID));
+    _source->Relocate(20.0f, 0.0f, 0.0f);
+    auto const* info = sSpellMgr->GetSpellInfo(48467);
+    ASSERT_TRUE(info);
+    ASSERT_EQ(info->GetFirstRankSpell()->Id, 16914u);
+    ASSERT_EQ(_player->CastSpell(20.0f, 0.0f, 0.0f, 48467, false), SPELL_CAST_OK);
+    _player->m_Events.Update(1);
+    auto* area = _player->GetDynObject(48467);
+    ASSERT_TRUE(area);
+    ASSERT_TRUE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
+    ASSERT_TRUE(HasEnoughAoeTargets(_supportAis.front().get(), area->GetPosition(), area->GetRadius(), 1));
+    HurricaneChannelCheckTrigger trigger(_supportAis.front().get(), 1);
+    EXPECT_FALSE(trigger.IsActive());
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHurricaneRequiresTheCurrentGroundAreaPhase)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeAreaChannelActor(CLASS_DRUID));
+    ASSERT_EQ(_player->CastSpell(20.0f, 0.0f, 0.0f, 48467, false), SPELL_CAST_OK);
+    _player->m_Events.Update(1);
+    auto* area = _player->GetDynObject(48467);
+    ASSERT_TRUE(area);
+    area->SetPhaseMask(2, false);
+    auto* channel = _player->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    ASSERT_TRUE(channel);
+    ASSERT_FALSE(area->GetPhaseMask() & _player->GetPhaseMask());
+    HurricaneChannelCheckTrigger trigger(_supportAis.front().get(), 2);
+    EXPECT_FALSE(trigger.IsActive());
+    auto* action = _supportAis.front()->GetAiObjectContext()->GetAction("cancel hurricane");
+    ASSERT_TRUE(action);
+    EXPECT_FALSE(action->isUseful());
+    EXPECT_FALSE(action->Execute(Event("native ground area cancellation")));
+    EXPECT_EQ(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL), channel);
 }

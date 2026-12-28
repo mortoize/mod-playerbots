@@ -36,6 +36,26 @@ They are basic fresh eligibility, not full spell-specific visibility/immunity/Pv
 Other classes' ground footprints and Mind Sear target-centered geometry still require their own adapters and native cases.
 All25 profiles remain Declared; workload/capacity providers, complete routes/mechanics and automatic start remain unfinished.
 
+## Native ground channel families
+
+Blizzard, Rain of Fire, Volley and Hurricane now share one native ground-channel observation.
+It identifies the current channel's original first-rank family and reads only that current spell's owned live DynamicObject.
+Caster/map/phase identity, finite position and finite positive radius are required before the actual ground area is counted.
+Missing or unrelated metadata never requests cancellation. Three manual class rank lists were removed.
+This extends the earlier Blizzard footprint fix to Rain of Fire and Volley and strengthens Hurricane's current-area validation.
+Nine additional original-DBC/native cases use the actual Warlock, Hunter and Druid class on the actor:
+caster-side enemy outside the area, occupied highest native rank and an inconsistent area phase.
+The original27 rank rows (Blizzard9/Rain7/Volley6/Hurricane5) and a bounded triggered-spell graph are private fixture inputs.
+Typed class actions actually interrupt insufficient current areas and refuse phase-inconsistent areas.
+Normal native casts create the actual owned areas; initial mana/health, positions, cache and area-phase change are supplied.
+True product RED was five failures out of23; all18controls passed. All23 pass after the change.
+Selected sanitizers instrument seven relevant TUs, the inline helper in its callers and fixture cleanup; core archives are not instrumented.
+The ordinary-AI controlled Keleseth normal regression clears and resolves aftermath, with supplied training/gear/placement/pull.
+This is not automatic rotation or full encounter proof for the other three classes, autonomous routing, or queue acceptance.
+Mind Sear remains separate because its target-centered geometry and excluded primary differ from persistent ground channels.
+Basic fresh cached-target eligibility remains distinct from full spell-specific visibility/immunity/PvP validation and target rediscovery.
+All25 profiles remain Declared; workload/capacity providers, complete routes/mechanics and automatic start remain unfinished.
+
 ## Native temporal and generic periodic power inputs
 
 Readiness spell facts now also copy conservative native GCD, cast occupancy, channel/summon duration and generic aura power rate.
