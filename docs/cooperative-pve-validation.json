@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T21:00:56.060959+00:00",
+  "at": "2026-12-28T21:19:17.737150+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_read_only_output_spell_modifiers",
+  "latest_verified_checkpoint": "native_attack_reset_and_timed_opening_base_workload",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -16241,7 +16241,6 @@
   },
   "native_read_only_output_spell_modifiers": {
     "status": "verified_read_only_native_output_spell_modifier_transforms",
-    "current_exact_source_proofs": 6,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T204527570377/validation/receipt.json",
       "receipt_sha256": "a47dad58c87ad1ba13c34bf67e570d144e8f8e30ca5e8957d6a5849dae1c1b67",
@@ -16254,7 +16253,7 @@
         "time": "27.543s"
       },
       "matched_files": 1840,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "model_sanitizer": {
       "receipt": "source-runtime-output-spell-modifiers-sanitized-20261228T204716321624/validation/receipt.json",
@@ -16268,7 +16267,7 @@
         "time": "0.153s"
       },
       "matched_files": 1840,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
         "src/Mgr/Support/SupportSpellScalingInput.cpp",
@@ -16292,7 +16291,7 @@
         "time": "0.503s"
       },
       "matched_files": 1840,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_learned_root_rank_pairs": 4
     },
     "native_sanitizer": {
@@ -16307,7 +16306,7 @@
         "time": "0.609s"
       },
       "matched_files": 1840,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
         "src/Mgr/Support/SupportSpellScalingInput.cpp",
@@ -16330,7 +16329,7 @@
         "time": "297.198s"
       },
       "matched_files": 1840,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "controlled_original_keleseth_ai_clear": true,
       "controlled_party_resurrection": true,
       "keleseth_wall_milliseconds": 53636,
@@ -16356,7 +16355,7 @@
         "time": "300.341s"
       },
       "matched_files": 1840,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "native_moved_spline_actors": 5,
       "opening_actions_rejected": 5,
       "new_pulls": 0,
@@ -16385,6 +16384,139 @@
       "reason": "New integration test supplied an Unknown-session/null-AI actor; the existing readiness admission correctly returned no snapshot. Corrected only the fixture with CreateAi and matching AI ticket. Nine native arithmetic/charge contracts passed unchanged; product unchanged."
     },
     "behavior": "The learned-rank scaling fact now independently copies bounded read-only transforms for native BONUS_MULTIPLIER, DAMAGE and DOT spell modifiers. Bonus percentages add, direct/periodic percentages multiply, zero-multiplier skips and native unordered-container iteration order are preserved, with flat applied last. Invalid identity/op/type, more than256 entries, int32 flat overflow or nonfinite multiplier/preview stay Unknown. Matching charged modifiers stay Unknown without borrowing current taking-Spell reservations; raw rank metadata remains available independently. Ten native fixture contracts compare permanent modifiers to original ApplySpellMod only in tests, check coefficient-times100 native float order, zero crossing, negative unclamped intermediate results, original learned-rank binding and snapshot copying. No product ApplySpellMod/RNG/resource/cast mutation is used. This is only three native spell-mod operations, not complete caster/target/class-script output, crit/hit, rotation, sustained mana, tank/heal/DPS capacity or automatic start/clear. All25 profiles remain Declared.\n",
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "verified_checkpoint_exact_source_proofs": 6
+  },
+  "native_attack_reset_and_timed_opening_base_workload": {
+    "status": "verified_native_reset_and_explicit_timed_base_workload",
+    "current_exact_source_proofs": 6,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T210247823258/validation/receipt.json",
+      "receipt_sha256": "90f8a4987146129d722fdc5bd00cb5f92060c7917b503b6ca319ba2170bd559d",
+      "binary_sha256": "30ee436ac5b845654a9a68fa7f18644f4d658e91b40ae8d5b1c806761a5f0b3e",
+      "tests": {
+        "tests": 744,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.646s"
+      },
+      "matched_files": 1842,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-attack-interval-sanitized-20261228T210536878202/validation/receipt.json",
+      "receipt_sha256": "a06a499b9fdb6666dc4f9d1950a7615bef01166d5c4ef83064b062cfa49a4739",
+      "binary_sha256": "e50822db06e1ecf35aae0cc9371c6459aabdbef577c82594b56a64207a7e87d9",
+      "tests": {
+        "tests": 8,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.107s"
+      },
+      "matched_files": 1842,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportAttackInterval.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveOpeningPackGoalsTest.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "native_reset_reference_combinations": 48
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T210548091519/validation/receipt.json",
+      "receipt_sha256": "9b9acc8c8158d5ba3dbdbc9401565373c698be72cff3aa2b934898615585f96e",
+      "binary_sha256": "30ee436ac5b845654a9a68fa7f18644f4d658e91b40ae8d5b1c806761a5f0b3e",
+      "tests": {
+        "tests": 13,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.84s"
+      },
+      "matched_files": 1842,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_guard_difficulties_with_reset_reference_and_supplied_5000ms_horizon": 2
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-attack-interval-sanitized-20261228T210548925103/validation/receipt.json",
+      "receipt_sha256": "812841e4eac4f9067433a24eb23b98ddd0be2f7c632eb6febdf2c8d067e5a8e1",
+      "binary_sha256": "f9d628f5df636246944536c7ecf52bc2fa19b6bb096fd2c40bcc00115b0abb58",
+      "tests": {
+        "tests": 13,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "1.351s"
+      },
+      "matched_files": 1842,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportAttackInterval.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "original_guard_difficulties_with_reset_reference_and_supplied_5000ms_horizon": 2
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261228T211238332956/receipt.json",
+      "receipt_sha256": "45827aa19ac1559ab65e61d7e8e624db6acd441443823aa1ab28115fac4945c3",
+      "binary_sha256": "30ee436ac5b845654a9a68fa7f18644f4d658e91b40ae8d5b1c806761a5f0b3e",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "266.711s"
+      },
+      "matched_files": 1842,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "controlled_original_keleseth_ai_clear": true,
+      "controlled_party_resurrection": true,
+      "keleseth_wall_milliseconds": 33928,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261228T210534107770/receipt.json",
+      "receipt_sha256": "3723a4dbcfc707c3e73428d05a251f7c98d7016a93eae8c1e2523f19bb7e4c46",
+      "binary_sha256": "30ee436ac5b845654a9a68fa7f18644f4d658e91b40ae8d5b1c806761a5f0b3e",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "296.67s"
+      },
+      "matched_files": 1842,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "native_moved_spline_actors": 5,
+      "opening_actions_rejected": 5,
+      "new_pulls": 0,
+      "pull_ready": false,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "codestyle": {
+      "exit_code": 0,
+      "log": "native-spell-scaling-input-codestyle-20261228.log",
+      "log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "whole_module_src": true
+    },
+    "behavior": "Current player and original guard facts now independently copy the native attack reset interval. The read-only helper validates finite field/speed and both native conversions: base uint32 truncation after field/speed, then signed int32 reset truncation after base*speed. It does not reset/advance an actual timer. Missing/zero/invalid reset data remains Unknown for projection without discarding independently valid raw statistics. An explicit inclusive0..120000ms opening base workload counts one immediate swing plus horizon/reset per living active weapon, retaining exact source/age/phase/health/armor checks. Existing production horizon remains0; the caller must establish the actual kill/time budget. Eight contracts include48 supplied native reset references; original normal/heroic guard tests compare actual resetAttackTimer only in tests and restore the old timer, then check a supplied5000ms baseline. No actual attack, special/crit/extra-attacks/parry-haste/future buff stability/heal/avoidance or complete tank/heal/DPS capacity, pre-group provider, automatic start or clear is proved. All25 profiles remain Declared.\n",
     "production_capacity_provider": false,
     "full_feature_complete": false,
     "native_automatic_start_acceptance": false

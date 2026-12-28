@@ -22,6 +22,7 @@
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Strategy.h"
+#include "SupportAttackInterval.h"
 #include "SupportCapability.h"
 #include "SupportExecutionPolicy.h"
 #include "World.h"
@@ -78,6 +79,8 @@ PveCombatStatistics CaptureCombatStatistics(Player& player)
         if (!std::isfinite(base) || base < 0 || static_cast<double>(base) > std::numeric_limits<std::uint32_t>::max())
             return {};
         weapon.BaseIntervalMs = player.GetAttackTime(attack);
+        if (auto interval = ObserveSupportAttackInterval(player, static_cast<std::uint8_t>(index)))
+            weapon.NativeResetIntervalMs = interval->ResetIntervalMs;
     }
     static_assert(MAX_STATS == std::tuple_size_v<decltype(stats.Attributes)>);
     for (std::size_t stat = 0; stat < stats.Attributes.size(); ++stat)

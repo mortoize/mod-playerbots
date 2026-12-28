@@ -79,11 +79,11 @@ PveDungeonGoalDecision SelectPveOpeningPackGoal(PveOpeningPackSnapshot const& sn
 }
 
 std::optional<PveDamageWorkloadPolicy> BuildPveOpeningPackBaselineDamage(PveOpeningPackSnapshot const& snapshot,
-                                                                         Milliseconds now)
+                                                                         Milliseconds now, std::uint32_t horizonMs)
 {
     auto goal = SelectPveOpeningPackGoal(snapshot, now);
-    if (goal.Goal != PveUkEntryGuardGoal || goal.State != PveObjectiveState::Pending || snapshot.Combat.size() > 2 ||
-        !snapshot.SampledAt || now < snapshot.SampledAt || now - snapshot.SampledAt > 500)
+    if (horizonMs > 120000 || goal.Goal != PveUkEntryGuardGoal || goal.State != PveObjectiveState::Pending ||
+        snapshot.Combat.size() > 2 || !snapshot.SampledAt || now < snapshot.SampledAt || now - snapshot.SampledAt > 500)
         return std::nullopt;
     PveDamageWorkloadPolicy result;
     std::set<std::uint64_t> used;
@@ -109,7 +109,15 @@ std::optional<PveDamageWorkloadPolicy> BuildPveOpeningPackBaselineDamage(PveOpen
                 return std::nullopt;
             auto mitigation = fact->SchoolMask == 1 && fact->ArmorBaseline ? PveDamageMitigation::Armor
                                                                            : PveDamageMitigation::Unmitigated;
-            result.Hits.push_back({static_cast<std::uint32_t>(std::ceil(damage)), 1, fact->Level, mitigation});
+            std::uint32_t hits = 1;
+            if (horizonMs)
+            {
+                auto reset = fact->NativeResetIntervalMs[weapon];
+                if (!reset || !*reset || *reset > std::numeric_limits<std::int32_t>::max())
+                    return std::nullopt;
+                hits += horizonMs / *reset;
+            }
+            result.Hits.push_back({static_cast<std::uint32_t>(std::ceil(damage)), hits, fact->Level, mitigation});
         }
     }
     // Reject duplicate/unbound or corpse facts, rather than borrowing a different guard's data.

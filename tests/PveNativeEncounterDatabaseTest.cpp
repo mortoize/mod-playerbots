@@ -3366,9 +3366,22 @@ protected:
             EXPECT_FLOAT_EQ(fact.MaximumDamage[0], guard->GetFloatValue(UNIT_FIELD_MAXDAMAGE));
             EXPECT_FLOAT_EQ(fact.MaximumDamage[1], guard->GetFloatValue(UNIT_FIELD_MAXOFFHANDDAMAGE));
             EXPECT_EQ(fact.Offhand, guard->haveOffhandWeapon());
+            for (std::uint8_t weapon = 0; weapon < (fact.Offhand ? 2u : 1u); ++weapon)
+            {
+                ASSERT_TRUE(fact.NativeResetIntervalMs[weapon]);
+                auto attack = static_cast<WeaponAttackType>(weapon);
+                auto previousTimer = guard->getAttackTimer(attack);
+                guard->resetAttackTimer(attack);  // Explicit original-creature reference only in the test.
+                EXPECT_EQ(*fact.NativeResetIntervalMs[weapon],
+                          static_cast<std::uint32_t>(guard->getAttackTimer(attack)));
+                guard->setAttackTimer(attack, previousTimer);
+            }
             nativeWeapons += fact.Offhand ? 2 : 1;
         }
         EXPECT_EQ(baseline->Hits.size(), nativeWeapons);
+        auto timedBaseline = BuildPveOpeningPackBaselineDamage(*initial, MonotonicNow(), 5000);
+        ASSERT_TRUE(timedBaseline);
+        EXPECT_EQ(timedBaseline->Hits.size(), nativeWeapons);
         RecordProperty("native_original_guard_base_pressure_sources", 2);
         RecordProperty("native_original_guard_base_pressure_actual_attacks", 0);
         RecordProperty("native_original_guard_complete_performance_granted", 0);

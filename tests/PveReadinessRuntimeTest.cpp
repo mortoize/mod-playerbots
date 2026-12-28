@@ -38,6 +38,7 @@
 #include "SpellHistory.h"
 #include "SpellInfoTestHelper.h"
 #include "SpellMgr.h"
+#include "SupportAttackInterval.h"
 #include "SupportCapability.h"
 #include "SupportExecutionPolicy.h"
 #include "TargetlessHealing.h"
@@ -2319,4 +2320,99 @@ TEST_F(PveReadinessRuntimeTest, OutputSpellModifiersAreCopiedIntoLearnedFactsWit
     EXPECT_EQ(player->GetPower(POWER_MANA), 150u);
     EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
     RecordProperty("native_output_spell_modifiers_production_capacity_granted", 0);
+}
+
+TEST_F(PveReadinessRuntimeTest, AttackIntervalMatchesNativeResetWithoutMutatingTheObservedTimer)
+{
+    auto* player = CreateTestPlayer();
+    for (std::uint8_t weapon = 0; weapon < MAX_ATTACK; ++weapon)
+        for (float field : {1500.0f, 1500.8f, 2000.4f, 3000.9f})
+            for (float speed : {0.33f, 0.5f, 1.0f, 1.2f})
+            {
+                auto attack = static_cast<WeaponAttackType>(weapon);
+                player->SetFloatValue(static_cast<uint16>(UNIT_FIELD_BASEATTACKTIME) + weapon, field);
+                player->m_modAttackSpeedPct[weapon] = speed;
+                player->setAttackTimer(attack, 777);
+                auto observed = ObserveSupportAttackInterval(*player, weapon);
+                ASSERT_TRUE(observed);
+                EXPECT_EQ(player->getAttackTimer(attack), 777);
+                EXPECT_EQ(observed->BaseIntervalMs, player->GetAttackTime(attack));
+                EXPECT_FLOAT_EQ(observed->NativeIntervalFieldMs, field);
+                EXPECT_FLOAT_EQ(observed->SpeedMultiplier, speed);
+                // Explicit native reference only in this test, never in the observation helper.
+                player->resetAttackTimer(attack);
+                EXPECT_EQ(observed->ResetIntervalMs, static_cast<std::uint32_t>(player->getAttackTimer(attack)));
+            }
+    RecordProperty("native_attack_interval_reset_reference_combinations", 48);
+    RecordProperty("native_attack_interval_actual_attacks", 0);
+}
+
+TEST_F(PveReadinessRuntimeTest, AttackIntervalRejectsInvalidNativeConversionsWithoutChangingTimer)
+{
+    auto* player = CreateTestPlayer();
+    player->setAttackTimer(BASE_ATTACK, 777);
+    player->m_modAttackSpeedPct[BASE_ATTACK] = 1.0f;
+    for (float field : {0.0f, -1.0f, 0.5f, 2147483648.0f, 4294967296.0f, std::numeric_limits<float>::max(),
+                        std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()})
+    {
+        player->SetFloatValue(UNIT_FIELD_BASEATTACKTIME, field);
+        EXPECT_FALSE(ObserveSupportAttackInterval(*player, BASE_ATTACK));
+        EXPECT_EQ(player->getAttackTimer(BASE_ATTACK), 777);
+    }
+    player->SetFloatValue(UNIT_FIELD_BASEATTACKTIME, 1000.0f);
+    for (float speed : {0.0f, -1.0f, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+                        std::numeric_limits<float>::denorm_min()})
+    {
+        player->m_modAttackSpeedPct[BASE_ATTACK] = speed;
+        EXPECT_FALSE(ObserveSupportAttackInterval(*player, BASE_ATTACK));
+    }
+    player->SetFloatValue(UNIT_FIELD_BASEATTACKTIME, 1.0f);
+    player->m_modAttackSpeedPct[BASE_ATTACK] = 0.33f;  // Native base3, reset<1, unsafe for a timed workload.
+    EXPECT_FALSE(ObserveSupportAttackInterval(*player, BASE_ATTACK));
+    EXPECT_FALSE(ObserveSupportAttackInterval(*player, 3));
+    EXPECT_FALSE(ObserveSupportAttackInterval(*player, 255));
+    EXPECT_EQ(player->getAttackTimer(BASE_ATTACK), 777);
+}
+
+TEST_F(PveReadinessRuntimeTest, AttackIntervalIsCopiedSeparatelyFromNativeBaseAndHastedStatistics)
+{
+    auto* player = CreateTestPlayer();
+    SupplyReadinessMana(*player);
+    auto ai = CreateAi(player);
+    for (std::uint8_t weapon = 0; weapon < MAX_ATTACK; ++weapon)
+    {
+        player->SetFloatValue(static_cast<uint16>(UNIT_FIELD_BASEATTACKTIME) + weapon, 1500.9f);
+        player->m_modAttackSpeedPct[weapon] = 0.75f;
+    }
+    auto snapshot = CapturePveReadiness(*player, ai.get(), Ticket(player, ai.get()));
+    ASSERT_EQ(snapshot.Combat.Data, Readiness::Ready);
+    for (auto const& weapon : snapshot.Combat.Weapons)
+    {
+        EXPECT_FLOAT_EQ(weapon.EffectiveIntervalMs, 1500.9f);
+        EXPECT_EQ(weapon.BaseIntervalMs, 2001u);
+        ASSERT_TRUE(weapon.NativeResetIntervalMs);
+        EXPECT_EQ(*weapon.NativeResetIntervalMs, 1500u);
+    }
+    player->SetFloatValue(UNIT_FIELD_BASEATTACKTIME, 2000.0f);
+    EXPECT_EQ(*snapshot.Combat.Weapons[0].NativeResetIntervalMs, 1500u);
+}
+
+TEST_F(PveReadinessRuntimeTest, AttackIntervalUnknownResetDoesNotInventThroughputOrDiscardFiniteRawStatistics)
+{
+    auto* player = CreateTestPlayer();
+    SupplyReadinessMana(*player);
+    auto ai = CreateAi(player);
+    for (std::uint8_t weapon = 0; weapon < MAX_ATTACK; ++weapon)
+    {
+        player->SetFloatValue(static_cast<uint16>(UNIT_FIELD_BASEATTACKTIME) + weapon, 1.0f);
+        player->m_modAttackSpeedPct[weapon] = 0.33f;
+    }
+    auto snapshot = CapturePveReadiness(*player, ai.get(), Ticket(player, ai.get()));
+    ASSERT_EQ(snapshot.Combat.Data, Readiness::Ready);
+    for (auto const& weapon : snapshot.Combat.Weapons)
+    {
+        EXPECT_EQ(weapon.BaseIntervalMs, 3u);
+        EXPECT_FALSE(weapon.NativeResetIntervalMs);
+    }
+    RecordProperty("native_attack_interval_production_capacity_granted", 0);
 }

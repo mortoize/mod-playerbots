@@ -33,6 +33,7 @@ struct PveOpeningNpcCombatFact
     std::array<float, 2> MaximumDamage{};
     bool Offhand = false;
     bool ArmorBaseline = false;
+    std::array<std::optional<std::uint32_t>, 2> NativeResetIntervalMs{};
 };
 
 struct PveOpeningPackSnapshot
@@ -54,10 +55,12 @@ struct PveOpeningPackSnapshot
 // no target choice, pull/movement grant, encounter DONE, kill credit or run-clear authority.
 std::span<PveOpeningPackMember const> FindPveOpeningPackMembers(std::uint32_t profile, std::uint32_t version);
 PveDungeonGoalDecision SelectPveOpeningPackGoal(PveOpeningPackSnapshot const& snapshot, Milliseconds now);
-// One current noncritical base swing per living guard/active weapon. No swing-count/crit/ability,
-// target-damage-modifier or future-stat promise; the independent full performance gate remains required.
+// Current noncritical base swings. Horizon0 preserves one immediate swing per living active weapon.
+// An explicit inclusive horizon <=120000ms counts one immediate swing plus horizon/native-reset.
+// No special/crit/extra-attacks/future haste/heal or complete performance promise; positive horizons
+// require known native reset inputs. The caller must establish the actual encounter time budget.
 std::optional<PveDamageWorkloadPolicy> BuildPveOpeningPackBaselineDamage(PveOpeningPackSnapshot const& snapshot,
-                                                                         Milliseconds now);
+                                                                         Milliseconds now, std::uint32_t horizonMs = 0);
 std::optional<PveOpeningPackSnapshot> ObservePveOpeningPackGoals(Map& map, std::uint32_t version, std::uint32_t phase);
 }  // namespace PlayerbotPve
 

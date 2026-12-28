@@ -282,3 +282,74 @@ TEST(PveOpeningPackGoalsTest, BaselineOpeningDamageAcceptsOnlyTheLivingGuardWhen
     ASSERT_TRUE(work);
     EXPECT_EQ(work->Hits.size(), 1u);
 }
+
+TEST(PveOpeningPackGoalsTest, TimedOpeningDamageUsesAnImmediateSwingAndTheExplicitInclusiveHorizon)
+{
+    auto source = OpeningCombat();
+    source.Combat[0].NativeResetIntervalMs[0] = 2000;
+    source.Combat[1].NativeResetIntervalMs[0] = 3000;
+    for (auto horizon : {0u, 1u, 1999u, 2000u, 2001u, 5000u, 120000u})
+    {
+        auto work = BuildPveOpeningPackBaselineDamage(source, 1000, horizon);
+        ASSERT_TRUE(work);
+        ASSERT_EQ(work->Hits.size(), 2u);
+        EXPECT_EQ(work->Hits[0].Hits, 1u + horizon / 2000u);
+        EXPECT_EQ(work->Hits[1].Hits, 1u + horizon / 3000u);
+        EXPECT_EQ(work->Hits[0].DamagePerHit, 121u);
+        EXPECT_EQ(work->Hits[1].DamagePerHit, 121u);
+    }
+}
+
+TEST(PveOpeningPackGoalsTest, TimedOpeningDamageSeparatesActiveOffhandCadenceAndDoesNotCreditInactiveWeapons)
+{
+    auto source = OpeningCombat();
+    source.Combat[0].Offhand = true;
+    source.Combat[0].MaximumDamage[1] = 49.5f;
+    source.Combat[0].NativeResetIntervalMs = {2000, 1000};
+    source.Combat[1].NativeResetIntervalMs[0] = 3000;
+    auto work = BuildPveOpeningPackBaselineDamage(source, 1000, 5000);
+    ASSERT_TRUE(work);
+    ASSERT_EQ(work->Hits.size(), 3u);
+    EXPECT_EQ(work->Hits[0].Hits, 3u);
+    EXPECT_EQ(work->Hits[1].Hits, 6u);
+    EXPECT_EQ(work->Hits[2].Hits, 2u);
+    EXPECT_EQ(work->Hits[1].DamagePerHit, 50u);
+    EXPECT_FALSE(source.Combat[1].NativeResetIntervalMs[1]);
+}
+
+TEST(PveOpeningPackGoalsTest, TimedOpeningDamageRequiresKnownValidCadenceOnlyForPositiveHorizons)
+{
+    auto source = OpeningCombat();
+    EXPECT_TRUE(BuildPveOpeningPackBaselineDamage(source, 1000));
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000, 1));
+    for (auto& fact : source.Combat)
+        fact.NativeResetIntervalMs[0] = 1;
+    auto work = BuildPveOpeningPackBaselineDamage(source, 1000, 120000);
+    ASSERT_TRUE(work);
+    EXPECT_EQ(work->Hits[0].Hits, 120001u);
+    EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000, 120001));
+    for (auto reset : {0u, 2147483648u, std::numeric_limits<std::uint32_t>::max()})
+    {
+        source.Combat[0].NativeResetIntervalMs[0] = reset;
+        EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000, 5000));
+        EXPECT_TRUE(BuildPveOpeningPackBaselineDamage(source, 1000, 0));
+    }
+}
+
+TEST(PveOpeningPackGoalsTest, TimedOpeningDamageCannotReuseStaleUnboundOrCorpseCadence)
+{
+    for (auto horizon : {0u, 5000u})
+    {
+        auto source = OpeningCombat();
+        for (auto& fact : source.Combat)
+            fact.NativeResetIntervalMs[0] = 2000;
+        EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1501, horizon));
+        source.Combat[0].Guid = 999999;
+        EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000, horizon));
+        source = OpeningCombat();
+        for (auto& fact : source.Combat)
+            fact.NativeResetIntervalMs[0] = 2000;
+        source.Anchors[0].Alive = source.Anchors[0].Targetable = false;
+        EXPECT_FALSE(BuildPveOpeningPackBaselineDamage(source, 1000, horizon));
+    }
+}

@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 
 #include "PveReadiness.h"
 
@@ -27,6 +28,8 @@ struct PveWeaponStatistics
     float CriticalChance = 0;
     float HitChance = 0;
     float ExpertiseReduction = 0;
+    // Exact current native signed reset duration, separate from base/hasted float intervals.
+    std::optional<std::uint32_t> NativeResetIntervalMs;
 
     bool IsFinite() const
     {
