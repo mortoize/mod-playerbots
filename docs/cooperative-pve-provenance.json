@@ -3972,6 +3972,23 @@
       "kind": "Bind initial random formation coverage to the exact selected actor and readiness sources",
       "license": "GPL-2.0-or-later",
       "behavior": "Own implementation reuses paired-core native Wrath LFG constants and existing conservative category capture. No donor/module/addon/core/SQL mutation; no positive native automatic-start acceptance."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "9d158b52fe6d4b8d13e1cdcf8e9bc993e9eceab4",
+      "paths": [
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportPower.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Observe bounded actual active native combat/resource spell roots through existing rank and read-only cast/power observers",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Own implementation using paired core0f6350f PlayerSpellMap/HasActiveSpell/SpellInfo first-rank data, original spell_ranks/DBC and native addSpell rank-replacement semantics. No donor/module/addon/core/productionSQL mutation; fixture SQL is private only. No sustained capacity/automatic-start acceptance."
     }
   ],
   "external_modules_added": [],

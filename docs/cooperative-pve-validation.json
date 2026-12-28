@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T10:51:11.586930+00:00",
+  "at": "2026-12-28T11:24:19.515166+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "random_formation_exact_cohort_source",
+  "latest_verified_checkpoint": "native_combat_spell_inputs",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -12594,7 +12594,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "sanitizer": {
       "receipt": "source-pve-random-cohort-source-sanitized-20261228T104929722740/validation/receipt.json",
@@ -12610,7 +12610,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveFormationPlanner.cpp",
         "src/Mgr/Pve/PveRandomCoverage.cpp",
@@ -12621,7 +12621,6 @@
       "additional_fixture_cleanup_instrumented": true,
       "core_archives_instrumented": false
     },
-    "current_exact_source_proofs": 2,
     "behavior": "A random map-coverage Ready result now needs the exact five assessed actor/session/AI identities, assigned roles,\ncontrol/spatial epochs, active specs, snapshot generation/sequence/time/query and the original live readiness/control witnesses.\nThe role planner checks its actually selected proposal actors and reservation participants against that source.\nThe public production proposal API checks the same initial source before initial reservation/organization.\nDifferent/replaced actors, sessions, AI, controls, specs, samples, role assignments, subgroups or activity versions cannot borrow coverage.\nMap-level flags alone remain Unknown. Four native-category map facts or supplied individual capacity cannot identify an assessed cohort.\nThis is PRE-GROUP source binding only. Group/strategy adoption can retire the original spatial witness.\nDo not require that old pre-group witness for later native group operations. Continuous post-group capacity reassessment remains unfinished.\nThe one-test product RED accepted an unbound Ready map result; other623 tests passed. Seven additional source/replacement contracts are covered.\nReady capacity/cohort values and new reassessment in positive tests are supplied test inputs, not an actual production capacity model.\nCurrent production candidate capacity and cohort coverage still stay Unknown; all25 profiles remain Declared.\nPositive automatic native submission, full native/World acceptance, raid producer and whole autonomous execution are not claimed.\n",
     "retained_product_red": {
       "receipt": "source-engine-foundation-20261228T104328279629/validation/receipt.json",
@@ -12640,6 +12639,177 @@
     "native_automatic_start_acceptance": false,
     "production_capacity_ready": false,
     "exact_cohort_coverage_evaluator": false,
-    "raid_formation_policy": false
+    "raid_formation_policy": false,
+    "verified_checkpoint_exact_source_proofs": 2
+  },
+  "native_combat_spell_inputs": {
+    "status": "verified_bounded_native_spell_inputs_capacity_model_incomplete",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T111857293462/validation/receipt.json",
+      "receipt_sha256": "e60d56451c2cd6b756117bc04905d6074767d5562871ce394537f5f29846ca7b",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T111857293462/source-manifest.json",
+      "binary_sha256": "826513244b47b595bbcfb4412c8ec4c58643e75f3e770e0e640ce1422a20c9d9",
+      "tests": {
+        "tests": 637,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.284s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T112105042506/validation/receipt.json",
+      "receipt_sha256": "17709cd9e6bb24912c2f43a9b537f3757a9ec8a9adbd24642952958f04ae99ee",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T112105042506/source-manifest.json",
+      "binary_sha256": "826513244b47b595bbcfb4412c8ec4c58643e75f3e770e0e640ce1422a20c9d9",
+      "tests": {
+        "tests": 2,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.382s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_combat_rank_rows": 159,
+      "original_combat_rank_roots": 13,
+      "supplied_training_and_base_stats": true,
+      "native_combat_classes": 10,
+      "native_periodic_absorb_power_roots": 4,
+      "capacity_granted": false
+    },
+    "runtime_sanitizer": {
+      "receipt": "source-runtime-combat-spell-input-sanitized-20261228T112055090197/validation/receipt.json",
+      "receipt_sha256": "edb7e310ffd525e1c27148f8d8c16c57d869344215e60a70aa73da8d43c4000e",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-runtime-combat-spell-input-sanitized-20261228T112055090197/source-manifest.json",
+      "binary_sha256": "b75f9cc09b43ac4df0a458f069666d36f82a17b337c010464fe8cbecb7875262",
+      "tests": {
+        "tests": 58,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "6.492s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-combat-spell-input-sanitized-20261228T112154442374/validation/receipt.json",
+      "receipt_sha256": "3ea4f8ecd49428ae799d424cc57794a5e7c1427ba5081b479f373c162df7d96b",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-combat-spell-input-sanitized-20261228T112154442374/source-manifest.json",
+      "binary_sha256": "45e72b029b1e4bd48efa101809114a2fe23e35d852814b76ad3e9e4f1e9f54cc",
+      "tests": {
+        "tests": 2,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.584s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "original_combat_rank_rows": 159,
+      "original_combat_rank_roots": 13,
+      "supplied_training_and_base_stats": true,
+      "native_combat_classes": 10,
+      "native_periodic_absorb_power_roots": 4,
+      "capacity_granted": false
+    },
+    "current_exact_source_proofs": 4,
+    "behavior": "Readiness now observes a bounded subset of actual active nonpassive native damage/heal/weapon/resource spell roots,\nincluding periodic damage/heal/leech/energize, absorb, native observed health/power auras. Original Evocation12051 uses aura21/20.\nExplicit generic queries retain priority within64facts. A spellbook larger than4096 skips automatic supplementation.\nNative first-rank roots are sorted/deduplicated and bounded; actual highest learned active rank, cast/cooldown/power/item/form facts reuse existing native observers.\nThe53 support-family observations and the117total spell-fact bound stay intact. This is not a complete repertoire or role performance model.\nSix new synthetic contracts cover missing default observations, query priority/dedup, passive/inactive/utility filtering, oversized books and deterministic64-selection.\nTwo original-DBC/native cases cover ten class/race actors with actual highest ranks plus four periodic/absorb/mana roots.\nTraining/base stats are fixture inputs. Observation does not cast spells, spend health/mana or change cooldowns.\nThe fixture adds original159rank rows for13roots and corresponding original SpellInfo; its earlier preparation/crash/skip/assertion failures remain preserved.\nSynthetic and original-DBC sanitizer processes remain separate. Only two relevant TUs and fixture cleanup per sanitizer are instrumented; core archives are not.\nActual sustained DPS/HPS, mana feasibility, exact-cohort content evaluation, positive native automatic start and full autonomous execution remain unfinished.\nAll25 profiles remain Declared; no capacity or execution permission is inferred from learned spells or native stat observations.\n",
+    "retained_product_red": {
+      "receipt": "source-engine-foundation-20261228T105605334695/validation/receipt.json",
+      "receipt_sha256": "a114b9cd0de5827f98748a5aad4debae43233e652b50eca20a6aa4d2db56bec0",
+      "tests": {
+        "tests": 632,
+        "failures": 1,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.255s"
+      },
+      "process_return_code": null,
+      "skipped_cases": 0,
+      "reason": "Empty generic query omitted actual learned native attack/heal facts; exactly1newcase failed while old631 passed.",
+      "product_red": true
+    },
+    "retained_native_fixture_findings": [
+      {
+        "receipt": "source-native-encounter-debug-20261228T110430216614/validation/receipt.json",
+        "receipt_sha256": "834cbc90f713887f535e10bf4313b5b3ce409a4a6f51b0e1066f7a4c83fffe5c",
+        "tests": null,
+        "process_return_code": 139,
+        "skipped_cases": 0,
+        "reason": "Fixture omitted normal/DK start levels before native LoadPlayerInfo[start-1]; process139, no completed tests. Corrected to1/55."
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261228T110812809968/validation/receipt.json",
+        "receipt_sha256": "98c87c5b4c528e3f075a10e13f8de02b8cd5fa1ccfa55ba500681f6a12eed2df",
+        "tests": {
+          "tests": 2,
+          "failures": 2,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.392s"
+        },
+        "process_return_code": 1,
+        "skipped_cases": 0,
+        "reason": "Original DBC loaded but fixture constructed only its older SpellInfo subset; combat roots/ranks unavailable."
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261228T111229022757/validation/receipt.json",
+        "receipt_sha256": "6539c214afda37404765ef77c7e18ca86516c267fea623a90782606cd2b4d839",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.311s"
+        },
+        "process_return_code": 1,
+        "skipped_cases": 2,
+        "reason": "Setup assumed all ranks178; existing fixture had3other rows. Two cases skipped; not a pass. Scoped query to the13combat roots/159rows."
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261228T111555033119/validation/receipt.json",
+        "receipt_sha256": "48a347a39a77bc5c4b08609445b3868f2ef7c5a3f18ee5884cc38748327138e4",
+        "tests": {
+          "tests": 2,
+          "failures": 2,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.364s"
+        },
+        "process_return_code": 1,
+        "skipped_cases": 0,
+        "reason": "Mixed finding: addSpell false can follow successful rank replacement(corePlayer.cpp3242); assert actual HasSpell/HasActiveSpell instead. Periodic root missing; original12051 uses OBS_MOD_POWER21/OBS_MOD_HEALTH20, added to classifier and synthetic cases."
+      }
+    ],
+    "retained_preparation_failure": {
+      "input": "native-combat-spell-input-service-debug-20261228T110300719192/native-prepare-input.json",
+      "input_sha256": "ed46bd5ab737ce1357213cd5e9b87af657d943c5b9b7460260e0be226f3de180",
+      "native_tests_ran": false,
+      "reason": "Manual rank-row sum169 was incorrect; original159rows/13roots. Fixed fixture count without changing original data."
+    },
+    "production_capacity_ready": false,
+    "native_automatic_start_acceptance": false
   }
 }

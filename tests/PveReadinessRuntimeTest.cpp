@@ -1593,3 +1593,208 @@ TEST_F(PveReadinessRuntimeTest, FormationAvailabilityRejectsNativeDungeonRaidAnd
     map->SetMapType(MAP_COMMON);
     EXPECT_EQ(CapturePveFormationAvailability(*player, ai.get()), Readiness::Ready);
 }
+
+TEST_F(PveReadinessRuntimeTest, ActiveAttackAndHealingSpellsAreObservedWithoutAnExplicitQuery)
+{
+    struct SpellRows
+    {
+        std::vector<std::uint32_t> Ids;
+        ~SpellRows()
+        {
+            for (auto id : Ids)
+                sSpellMgr->SetSpellInfoForTest(id, nullptr);
+        }
+    } rows;
+    constexpr std::array<std::uint32_t, 2> ids{900095, 900096};
+    for (std::size_t index = 0; index < ids.size(); ++index)
+    {
+        ASSERT_FALSE(sSpellMgr->GetSpellInfo(ids[index]));
+        auto* info = SpellInfoBuilder()
+                         .WithId(ids[index])
+                         .WithEffect(0, index ? SPELL_EFFECT_HEAL : SPELL_EFFECT_SCHOOL_DAMAGE)
+                         .Build();
+        sSpellMgr->SetSpellInfoForTest(ids[index], info);
+        rows.Ids.push_back(ids[index]);
+    }
+    auto* player = CreateTestPlayer();
+    auto ai = CreateAi(player);
+    for (auto id : ids)
+        ASSERT_TRUE(player->addSpell(id, SPEC_MASK_ALL, true));
+    auto ticket = Ticket(player, ai.get());
+    ASSERT_TRUE(ticket.Query.Spells.empty());
+    auto snapshot = CapturePveReadiness(*player, ai.get(), ticket);
+    for (auto id : ids)
+    {
+        auto fact = std::find_if(snapshot.Spells.begin(), snapshot.Spells.end(), [id](auto const& value)
+                                 { return value.Family == AbilityFamily::Unknown && value.RequestedSpell == id; });
+        ASSERT_NE(fact, snapshot.Spells.end());
+        EXPECT_EQ(fact->LearnedSpell, id);
+        EXPECT_EQ(fact->Knowledge, Readiness::Ready);
+    }
+    EXPECT_LE(snapshot.Spells.size(), SupportAbilityDefinitions.size() + 64);
+}
+
+namespace
+{
+struct CombatSpellRows
+{
+    std::vector<std::uint32_t> Ids;
+    ~CombatSpellRows()
+    {
+        for (auto id : Ids)
+            sSpellMgr->SetSpellInfoForTest(id, nullptr);
+    }
+    void Add(std::uint32_t id, std::uint32_t effect, std::uint32_t aura = 0, bool passive = false)
+    {
+        ASSERT_FALSE(sSpellMgr->GetSpellInfo(id));
+        SpellInfoBuilder builder;
+        builder.WithId(id).WithEffect(0, effect, aura);
+        if (passive)
+            builder.WithAttributes(SPELL_ATTR0_PASSIVE);
+        sSpellMgr->SetSpellInfoForTest(id, builder.Build());
+        Ids.push_back(id);
+    }
+};
+
+struct SuppliedSpellbookRows
+{
+    Player& Actor;
+    std::vector<std::uint32_t> Ids;
+    ~SuppliedSpellbookRows()
+    {
+        for (auto id : Ids)
+        {
+            auto found = Actor.GetSpellMap().find(id);
+            if (found != Actor.GetSpellMap().end())
+            {
+                delete found->second;
+                Actor.GetSpellMap().erase(found);
+            }
+        }
+    }
+    void Add(std::uint32_t id, bool active = true)
+    {
+        auto record = std::make_unique<PlayerSpell>();
+        record->State = PLAYERSPELL_UNCHANGED;
+        record->Active = active;
+        record->specMask = SPEC_MASK_ALL;
+        bool inserted = Actor.GetSpellMap().emplace(id, record.get()).second;
+        EXPECT_TRUE(inserted);
+        if (inserted)
+        {
+            record.release();
+            Ids.push_back(id);
+        }
+    }
+};
+
+std::vector<std::uint32_t> ObservedGenericSpellIds(PveReadinessSnapshot const& snapshot)
+{
+    std::vector<std::uint32_t> ids;
+    for (auto const& fact : snapshot.Spells)
+        if (fact.Family == AbilityFamily::Unknown)
+            ids.push_back(fact.RequestedSpell);
+    return ids;
+}
+}  // namespace
+
+TEST_F(PveReadinessRuntimeTest, CombatSpellObservationKeepsExplicitRequestsBeforeTheAutomaticBudget)
+{
+    CombatSpellRows rows;
+    rows.Add(900110, SPELL_EFFECT_SCHOOL_DAMAGE);
+    auto* player = CreateTestPlayer();
+    auto ai = CreateAi(player);
+    ASSERT_TRUE(player->addSpell(900110, SPEC_MASK_ALL, true));
+    auto ticket = Ticket(player, ai.get());
+    for (std::uint32_t id = 900200; id < 900264; ++id)
+        ticket.Query.Spells.push_back(id);
+    auto mana = player->GetPower(POWER_MANA);
+    auto cooldowns = player->GetSpellHistory()->GetSpellCooldowns().size();
+    auto snapshot = CapturePveReadiness(*player, ai.get(), ticket);
+    EXPECT_EQ(ObservedGenericSpellIds(snapshot), ticket.Query.Spells);
+    EXPECT_EQ(snapshot.Spells.size(), SupportAbilityDefinitions.size() + 64);
+    EXPECT_EQ(player->GetPower(POWER_MANA), mana);
+    EXPECT_EQ(player->GetSpellHistory()->GetSpellCooldowns().size(), cooldowns);
+}
+
+TEST_F(PveReadinessRuntimeTest, ExplicitCombatSpellQueriesDoNotDuplicateAnAutomaticRoot)
+{
+    CombatSpellRows rows;
+    rows.Add(900110, SPELL_EFFECT_SCHOOL_DAMAGE);
+    rows.Add(900111, SPELL_EFFECT_RESURRECT);
+    auto* player = CreateTestPlayer();
+    auto ai = CreateAi(player);
+    ASSERT_TRUE(player->addSpell(900110, SPEC_MASK_ALL, true));
+    ASSERT_TRUE(player->addSpell(900111, SPEC_MASK_ALL, true));
+    auto ticket = Ticket(player, ai.get());
+    ticket.Query.Spells = {900110, 900111};
+    auto snapshot = CapturePveReadiness(*player, ai.get(), ticket);
+    EXPECT_EQ(ObservedGenericSpellIds(snapshot), ticket.Query.Spells);
+}
+
+TEST_F(PveReadinessRuntimeTest, CombatSpellObservationSeparatesResourceEffectsFromPassiveInactiveAndUtilitySpells)
+{
+    CombatSpellRows rows;
+    rows.Add(900110, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_PERIODIC_DAMAGE);
+    rows.Add(900111, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_PERIODIC_HEAL);
+    rows.Add(900112, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_SCHOOL_ABSORB);
+    rows.Add(900113, SPELL_EFFECT_ENERGIZE);
+    rows.Add(900114, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_PERIODIC_MANA_LEECH);
+    rows.Add(900115, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_PERIODIC_DAMAGE, true);
+    rows.Add(900116, SPELL_EFFECT_SCHOOL_DAMAGE);
+    rows.Add(900117, SPELL_EFFECT_RESURRECT);
+    rows.Add(900118, SPELL_EFFECT_CREATE_ITEM);
+    rows.Add(900119, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_OBS_MOD_POWER);
+    rows.Add(900120, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_OBS_MOD_HEALTH);
+    auto* player = CreateTestPlayer();
+    auto ai = CreateAi(player);
+    SuppliedSpellbookRows spells{*player, {}};
+    for (std::uint32_t id = 900110; id <= 900120; ++id)
+        spells.Add(id, id != 900116);
+    auto snapshot = CapturePveReadiness(*player, ai.get(), Ticket(player, ai.get()));
+    EXPECT_EQ(ObservedGenericSpellIds(snapshot),
+              (std::vector<std::uint32_t>{900110, 900111, 900112, 900113, 900114, 900119, 900120}));
+}
+
+TEST_F(PveReadinessRuntimeTest, OversizedSpellbooksDoNotHideExplicitQueriesOrClaimAutomaticCompleteness)
+{
+    CombatSpellRows rows;
+    rows.Add(900110, SPELL_EFFECT_SCHOOL_DAMAGE);
+    auto* player = CreateTestPlayer();
+    auto ai = CreateAi(player);
+    ASSERT_TRUE(player->addSpell(900110, SPEC_MASK_ALL, true));
+    SuppliedSpellbookRows spells{*player, {}};
+    for (std::uint32_t id = 910000; id < 914097; ++id)
+        spells.Add(id, false);
+    auto ticket = Ticket(player, ai.get());
+    auto snapshot = CapturePveReadiness(*player, ai.get(), ticket);
+    EXPECT_TRUE(ObservedGenericSpellIds(snapshot).empty());
+    ticket.Query.Spells = {900110};
+    snapshot = CapturePveReadiness(*player, ai.get(), ticket);
+    EXPECT_EQ(ObservedGenericSpellIds(snapshot), ticket.Query.Spells);
+    EXPECT_EQ(snapshot.Spells.back().Knowledge, Readiness::Ready);
+}
+
+TEST_F(PveReadinessRuntimeTest, AutomaticCombatSpellSelectionIsBoundedAndIndependentOfSpellbookHashOrder)
+{
+    CombatSpellRows rows;
+    auto* player = CreateTestPlayer();
+    auto ai = CreateAi(player);
+    SuppliedSpellbookRows spells{*player, {}};
+    for (std::uint32_t id = 900300; id < 900370; ++id)
+    {
+        rows.Add(id, SPELL_EFFECT_SCHOOL_DAMAGE);
+        spells.Add(id);
+    }
+    auto ticket = Ticket(player, ai.get());
+    ticket.Query.Spells = {900369};
+    auto before = CapturePveReadiness(*player, ai.get(), ticket);
+    auto ids = ObservedGenericSpellIds(before);
+    ASSERT_EQ(ids.size(), 64u);
+    EXPECT_EQ(ids.front(), 900369u);
+    EXPECT_EQ(ids[1], 900300u);
+    EXPECT_EQ(ids.back(), 900362u);
+    player->GetSpellMap().rehash(8192);
+    auto after = CapturePveReadiness(*player, ai.get(), ticket);
+    EXPECT_EQ(ObservedGenericSpellIds(after), ids);
+}

@@ -529,6 +529,19 @@ public:
         if (std::getenv("PLAYERBOTS_NATIVE_POS_BRAND_TEST"))
             for (auto id : {69172u, 69173u, 69189u, 69190u, 585u, 2061u, 589u, 139u, 50411u})
                 catalogSpells.insert(id);
+        if (std::getenv("PLAYERBOTS_NATIVE_COMBAT_SPELL_INPUT_TEST"))
+        {
+            // Read only the original 159 records that this fixture adds for the thirteen combat roots.
+            auto ranks = WorldDatabase.Query(
+                "SELECT spell_id FROM spell_ranks WHERE first_spell_id IN "
+                "(17,78,116,139,172,331,635,686,774,1752,2060,3044,45477)");
+            ASSERT_TRUE(ranks);
+            ASSERT_EQ(ranks->GetRowCount(), 159u);
+            do
+                catalogSpells.insert(ranks->Fetch()[0].Get<std::uint32_t>());
+            while (ranks->NextRow());
+            catalogSpells.insert(12051);  // Original Evocation has no rank-chain rows.
+        }
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
         {
@@ -6718,4 +6731,121 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeRaidOwnedPartyDefenseTenHeroic)
 TEST_F(PveNativeEncounterDatabaseTest, NativeRaidOwnedPartyDefenseTwentyFiveHeroic)
 {
     ASSERT_NO_FATAL_FAILURE(CheckNativeRaidRunMapRoster(25, RAID_DIFFICULTY_25MAN_HEROIC, true));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeTenClassCombatRootsUseActualLearnedRanksAndDoNotSpendResources)
+{
+    ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_EXPANSION)).WillByDefault(::testing::Return(2));
+    ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_START_PLAYER_LEVEL)).WillByDefault(::testing::Return(1));
+    ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_START_HEROIC_PLAYER_LEVEL)).WillByDefault(::testing::Return(55));
+    sRaceMgr->LoadRaces();
+    sObjectMgr->LoadPlayerInfo();
+    struct ClassSpell
+    {
+        std::uint8_t Class;
+        std::uint8_t Race;
+        Powers Power;
+        std::uint32_t Root;
+    };
+    std::array<ClassSpell, 10> inputs{{
+        {CLASS_WARRIOR, RACE_HUMAN, POWER_RAGE, 78},
+        {CLASS_PALADIN, RACE_HUMAN, POWER_MANA, 635},
+        {CLASS_HUNTER, RACE_DWARF, POWER_MANA, 3044},
+        {CLASS_ROGUE, RACE_HUMAN, POWER_ENERGY, 1752},
+        {CLASS_PRIEST, RACE_HUMAN, POWER_MANA, 2060},
+        {CLASS_DEATH_KNIGHT, RACE_HUMAN, POWER_RUNIC_POWER, 45477},
+        {CLASS_SHAMAN, RACE_ORC, POWER_MANA, 331},
+        {CLASS_MAGE, RACE_HUMAN, POWER_MANA, 116},
+        {CLASS_WARLOCK, RACE_HUMAN, POWER_MANA, 686},
+        {CLASS_DRUID, RACE_NIGHTELF, POWER_MANA, 774},
+    }};
+    for (auto const& input : inputs)
+    {
+        SCOPED_TRACE(static_cast<unsigned>(input.Class));
+        auto const* highest = sSpellMgr->GetSpellInfo(input.Root);
+        ASSERT_TRUE(highest);
+        ASSERT_TRUE(highest->GetNextRankSpell());
+        while (highest->GetNextRankSpell())
+            highest = highest->GetNextRankSpell();
+        auto* player = CreateTestPlayer(960860 + input.Class);
+        player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        player->SetRaceForTest(input.Race);
+        player->SetFactionForRace(input.Race);
+        player->SetByteValue(UNIT_FIELD_BYTES_0, 1, input.Class);
+        player->InitRunes();
+        player->SetLevel(80);
+        player->setPowerType(input.Power);
+        player->InitStatsForLevel();
+        player->SetCanModifyStats(true);
+        ASSERT_TRUE(player->UpdateAllStats());
+        player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+        // Supplied training with original native rank data; no spell cast or resource grant.
+        player->addSpell(input.Root, SPEC_MASK_ALL, true);
+        ASSERT_TRUE(player->HasSpell(input.Root));
+        player->addSpell(highest->Id, SPEC_MASK_ALL, true);
+        ASSERT_TRUE(player->HasSpell(highest->Id));
+        ASSERT_TRUE(player->HasActiveSpell(highest->Id));
+        auto mana = player->GetPower(POWER_MANA);
+        auto health = player->GetHealth();
+        auto cooldowns = player->GetSpellHistory()->GetSpellCooldowns().size();
+        PveReadinessTicket ticket{CapturePveActor(player, nullptr), {574, 1, {}, {}}, 1, 1, MonotonicNow()};
+        auto snapshot = CapturePveReadiness(*player, nullptr, ticket);
+        auto fact =
+            std::find_if(snapshot.Spells.begin(), snapshot.Spells.end(), [&](auto const& value)
+                         { return value.Family == AbilityFamily::Unknown && value.RequestedSpell == input.Root; });
+        ASSERT_NE(fact, snapshot.Spells.end());
+        EXPECT_EQ(fact->Knowledge, Readiness::Ready);
+        EXPECT_EQ(fact->LearnedSpell, highest->Id);
+        EXPECT_TRUE(fact->CastTime.has_value());
+        if (input.Power == POWER_MANA)
+            EXPECT_TRUE(fact->Power.has_value());
+        EXPECT_EQ(player->GetPower(POWER_MANA), mana);
+        EXPECT_EQ(player->GetHealth(), health);
+        EXPECT_EQ(player->GetSpellHistory()->GetSpellCooldowns().size(), cooldowns);
+        EXPECT_LE(snapshot.Spells.size(), SupportAbilityDefinitions.size() + 64);
+        ticket.Query.Spells = {input.Root};
+        auto explicitRequest = CapturePveReadiness(*player, nullptr, ticket);
+        EXPECT_EQ(
+            std::count_if(explicitRequest.Spells.begin(), explicitRequest.Spells.end(), [&](auto const& value)
+                          { return value.Family == AbilityFamily::Unknown && value.RequestedSpell == input.Root; }),
+            1);
+    }
+    RecordProperty("native_combat_spell_input_classes", 10);
+    RecordProperty("native_combat_spell_input_capacity_granted", 0);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativePeriodicHealingDamageAbsorbAndManaRootsRemainObservations)
+{
+    struct SpellInput
+    {
+        std::uint8_t Class;
+        std::uint32_t Root;
+    };
+    constexpr std::array<SpellInput, 4> inputs{
+        {{CLASS_PRIEST, 139}, {CLASS_WARLOCK, 172}, {CLASS_PRIEST, 17}, {CLASS_MAGE, 12051}}};
+    std::size_t index = 0;
+    for (auto const& input : inputs)
+    {
+        SCOPED_TRACE(input.Root);
+        auto* player = CreateTestPlayer(960880 + index++);
+        player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        player->SetByteValue(UNIT_FIELD_BYTES_0, 1, input.Class);
+        player->SetLevel(80);
+        player->setPowerType(POWER_MANA);
+        player->SetUInt32Value(UNIT_FIELD_BASE_MANA, 4000);
+        player->SetMaxPower(POWER_MANA, 10000);
+        player->SetPower(POWER_MANA, 7000);
+        player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+        ASSERT_TRUE(player->addSpell(input.Root, SPEC_MASK_ALL, true));
+        PveReadinessTicket ticket{CapturePveActor(player, nullptr), {574, 1, {}, {}}, 1, 1, MonotonicNow()};
+        auto snapshot = CapturePveReadiness(*player, nullptr, ticket);
+        auto fact = std::find_if(snapshot.Spells.begin(), snapshot.Spells.end(),
+                                 [&](auto const& value) { return value.LearnedSpell == input.Root; });
+        ASSERT_NE(fact, snapshot.Spells.end());
+        EXPECT_EQ(fact->Knowledge, Readiness::Ready);
+        EXPECT_EQ(player->GetPower(POWER_MANA), 7000);
+        EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
+    }
+    RecordProperty("native_periodic_absorb_mana_root_inputs", 4);
+    RecordProperty("native_combat_spell_input_capacity_granted", 0);
 }

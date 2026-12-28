@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-28 10:51 UTC
+# Playerbots fejlesztési állapot — 2026-12-28 11:24 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -15,6 +15,7 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 | Jelöltfelmérés | Korlátos világoldali gyűjtés; mapoldali foglaltság/readiness; élő futás lekérésének védelme | Komponenstesztekkel és célzott sanitizerrel ellenőrzött. A hiányzó harci kapacitás Unknown; kész Ready profil még nincs. |
 | Szerepkörös felszerelés | Natív használhatóság/tartósság; warrior/paladin tank tényleges pajzsa a tervezésben, gyűjtésben és map-readinessben | Tényleges pajzs/proficiency/level/ownership/durability-próbák és célzott sanitizer igazolt. Nem teljes gearminőség vagy teljesítménymodell. |
 | Aktív harci működés | Passzív/üres motor kizárása; hiányzó/hibás stratégiaadat Unknown; passzív harci változáskor azonnali jogosultság-visszavonás | Három előzetes hibareprodukció és 27 célzott sanitizer igazolt; nem kész teljesítmény-/kapacitásmodell. |
+| Harci spelladatok | Tényleges aktív, megtanult támadó/gyógyító/erőforrás-spellgyökerek korlátos megfigyelése; ismert legmagasabb rang, natív cast/cooldown/power és item/form tények | Tíz kaszt eredeti ranglánca, négy periodikus/absorb/mana-gyökér és 58 szintetikus szerződés ellenőrzött. 64 általános tény, 4096 spellbook-bejegyzés korlát; részhalmaz, nem teljes repertoár vagy DPS/HPS-kapacitás. |
 | Szervezés és RDF | Aszinkron tartós futás/foglalás, natív group/LFG, proposal, érkezés, instance-tulajdon és visszavonható vezérlés | Natív tesztekben működő részfolyamatok. A random kérésépítő és discovery→planner→beadás kódút bekötve, beadás előtt pontos csapatforráshoz kötve; hiányzó kapacitás/csapatlefedettség és Declared profilok miatt még nem indul valódi automatikus futás. A pozitív automatikus natív ág nincs igazolva. |
 | Evés, ivás, ellátás | Eredeti conjure, étel/víz/refreshment, készletmegőrzés, item-split, trade és natív használat/pihenés | Kontrollált ötfős világpróbában tényleges ellátás, heal és erőforrás-helyreállítás; a sérülési tesztbemenet külön megadott. |
 | Healer pihenése saját futáson kívül | Nyugodt helyi, irányító nélküli headless dungeon-/raidcsapatban a healer a meglévő 70%-os mana-felkészülési küszöb alatt ivást kérhet | 7 natív és 7 célzott sanitizeres eset; teljes heroic UK-bosssorozat és saját RDF-regresszió. Emberi tag/irányító, harc, saját futásfoglalás, hiányzó víz és DPS/kültéri esetek védettek. |
@@ -29,15 +30,15 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 
 ## Legutóbbi elkészült és ellenőrzött lépés
 
-**A random dungeon csapatlefedettségi eredménye most már a ténylegesen kiválasztott öt szereplőhöz kötött.** A session-/AI-életciklus, kiosztott szerep, control-/térbeli epoch, aktív spec, pillanatkép generációja/sorszáma/ideje/kérése és eredeti érvényes jogosultsága is egyezik. A tervező a saját eredményét, a nyilvános termékkódos beadási API a foglalás előtti javaslatot ellenőrzi.
+**A kapacitásbecslés bemenete kiegészült a bot ténylegesen megtanult aktív harci/erőforrás-spelljeinek egy korlátos részhalmazával.** Natív első-rang gyökér és a ténylegesen ismert legmagasabb aktív rang, castidő/cooldown/power, reagens/eszköz/felszerelés/formátum tények kerülnek a meglévő pillanatképbe. Direkt és periodikus sebzés/heal, weapon, energize/leech, absorb és natív egészség-/power-aura is megfigyelhető. Az eredeti Evocation12051 itt 21/20-as aurát használ.
 
-Az előzetes hibareprodukcióban a puszta Ready mapjelző elég volt a javaslathoz; a másik 623 eset sikeres volt. A javítás után **631/631 alapteszt és 37/37 célzott sanitizeres eset sikeres**. A cserebot, új session/AI/control/spec/minta, eltérő szerep/alcsoport és hiányzó/dupla/visszavont forrás védett. Egy új tankhoz új, kifejezetten az új ötösre kötött értékelési forrás kell. A pozitív tesztek Ready kapacitása és új értékelése megadott bemenet, nem natív kapacitásmérés.
+Az explicit kérések elsőbbsége és a 64 általános spelladat korlátja megmarad. Az automatikus kiegészítés 4096 spellbook-bejegyzésig dolgozik; rendezett, determinisztikus gyökér-részhalmazt választ. A hiányzó adat nem teljes repertoár- vagy alkalmassági bizonyíték. Az 53 supportcsalád és a legfeljebb 117 összes spelltény korlátja megmaradt.
 
-**Ez a csoportalakítás előtti forráskötés.** A későbbi natív csoport-/stratégiaváltás érvénytelenítheti az eredeti térbeli jogosultságot; azt nem kérjük számon a csoportalakítás utáni műveleteknél. A folyamatos csoportalakítás utáni kapacitás-újraértékelés még hátravan.
+**637/637 alapteszt, 2/2 natív próba, 58/58 szintetikus és 2/2 natív sanitizeres eset sikeres.** A két natív próba tíz valódi kaszt/race szereplő eredeti rangláncát és négy periodikus/absorb/mana-gyökeret ellenőriz. Megfigyelés közben HP, mana és cooldown nem változott. A training/alapállapot explicit fixture-bemenet; castot és tényleges tartós DPS/HPS-t nem állítunk.
 
-A korábbi random normal/heroic kérésépítő és a világoldali discovery → szereptervező → tartós beadási út bekötve. Megmarad a teljes natív célpontlista és az 1 tank + 1 healer + 3 DPS. Beadás előtt a natív kategóriát is újra ellenőrzi.
+A tesztelőkészítés hibáit megőriztük: hibás kézi rangsorösszeg, hiányzó kezdőszintből származó hibás inicializálás, korábbi SpellInfo-részhalmaz, teljes táblára tett téves darabszám és emiatt kihagyott esetek. Az eredeti 159 rangsor/13 gyökér célzottan került a privát adatbázisba. A core addSpell visszatérése rangcsere után nem sikerbizonyíték; a tényleges ismert/aktív rangot ellenőrizzük. A natív OBS_MOD_POWER/HEALTH hatástípust a DBC alapján pótoltuk. A kudarcokat nem számítjuk sikeres tesztnek.
 
-**Valódi automatikus indulás továbbra sincs igazolva.** A termékkódos jelöltgyűjtés CapacityUnknown adatot ad, és nincs meg az adott kiválasztott csapat minden lehetséges célpontra igazolt kapacitás-/mechanikai lefedettség-értékelője. Az alapértelmezett csapatlefedettség Unknown, mind a 25 tartalomprofil Declared. A mostani forráskötés ezeket nem teszi Ready-vé.
+A megelőző random-szervezési ponton elkészült a kérésépítő, discovery→planner→tartós beadási út és a csoportalakítás előtti pontos csapatforrás ellenőrzése. **A tényleges tartós DPS/HPS-/mana-kapacitás, az adott csapat minden lehetséges célpontra igazolt mechanikai lefedettsége és a csoportalakítás utáni újraértékelés még hiányzik.** A termékkód CapacityUnknown adatot ad, mind a 25 tartalomprofil Declared; pozitív automatikus natív indulás továbbra sincs igazolva.
 
 A megelőző ellenőrzési ponton elkészült a saját 5/10/25 fős csapat célzott harci segítségnyújtása: négy raidmód, négy raidmegfigyelés, két UK-védekezés és nyolc feltámasztási/várakozási eset, összesen 18 natív/18 sanitizer. Nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear.
 
@@ -65,12 +66,14 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 ## Ellenőrzött állapot és Git
 
-Azonos **1820 C++/header/SQL-fájlon két sikeres ellenőrzés** áll rendelkezésre:
+Azonos **1820 C++/header/SQL-fájlon négy sikeres ellenőrzés** áll rendelkezésre:
 
-- **631/631 alapteszt**, 0 hiba, 27.389s (source-engine-foundation-20261228T104712129020).
-- **37/37 célzott ASan/UBSan/LSan kérés-/szereptervezési és csapatforrás-eset**, 0 hiba, 0.032s (source-pve-random-cohort-source-sanitized-20261228T104929722740).
+- **637/637 alapteszt**, 0 hiba, 27.284s (source-engine-foundation-20261228T111857293462).
+- **2/2 natív spelladat-próba (10 kaszt és 4 periodikus/absorb/mana-gyökér)**, 0 hiba, 0.382s (source-native-encounter-debug-20261228T112105042506).
+- **58/58 szintetikus ASan/UBSan/LSan readiness-eset**, 0 hiba, 6.492s (source-runtime-combat-spell-input-sanitized-20261228T112055090197).
+- **2/2 natív ASan/UBSan/LSan spelladat-próba**, 0 hiba, 0.584s (source-native-combat-spell-input-sanitized-20261228T112154442374).
 
-A sanitizerben négy fordítási egység és a takarítás instrumentált; a core archívumai nem. A Runtime fordítása nem a pozitív automatikus natív beadási ág futtatása. A korábbi natív/World-/boss-/RDF-ellenőrzéseket saját dokumentált forrásállapotukra őrizzük, nem az új forrás teljes világregressziójaként.
+Mindkét sanitizerben két releváns fordítási egység és a takarítás instrumentált; a core archívumai nem. A szintetikus és eredeti DBC-s esetek külön folyamatban futnak. A korábbi World-/boss-/RDF-ellenőrzéseket saját dokumentált forrásállapotukra őrizzük, nem az új forrás teljes világregressziójaként.
 
 Korábbi külön ellenőrzési pontok: passzív harci működés 3 előzetes hibareprodukció/27 célzott sanitizer; mana-/stratégiaadatok 608 alapteszt, 1 natív próba az eredeti tíz kaszttal, 1+2 célzott sanitizer; vegyes 5/10/25 fős célpontválasztás 3 natív/3 sanitizer; szerepkörös felszerelés 1 natív/22 sanitizer; jelöltgyűjtés 85 célzott sanitizer. Mindegyik a saját dokumentált forrásállapotára vonatkozik. Teljes core-/világ-sanitizert nem állítunk.
 

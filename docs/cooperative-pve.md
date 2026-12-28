@@ -3,6 +3,21 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Bounded native combat spell inputs
+
+Readiness now observes a bounded subset of actual active nonpassive native damage/heal/weapon/resource spell roots,
+including periodic damage/heal/leech/energize, absorb, native observed health/power auras. Original Evocation12051 uses aura21/20.
+Explicit generic queries retain priority within64facts. A spellbook larger than4096 skips automatic supplementation.
+Native first-rank roots are sorted/deduplicated and bounded; actual highest learned active rank, cast/cooldown/power/item/form facts reuse existing native observers.
+The53 support-family observations and the117total spell-fact bound stay intact. This is not a complete repertoire or role performance model.
+Six new synthetic contracts cover missing default observations, query priority/dedup, passive/inactive/utility filtering, oversized books and deterministic64-selection.
+Two original-DBC/native cases cover ten class/race actors with actual highest ranks plus four periodic/absorb/mana roots.
+Training/base stats are fixture inputs. Observation does not cast spells, spend health/mana or change cooldowns.
+The fixture adds original159rank rows for13roots and corresponding original SpellInfo; its earlier preparation/crash/skip/assertion failures remain preserved.
+Synthetic and original-DBC sanitizer processes remain separate. Only two relevant TUs and fixture cleanup per sanitizer are instrumented; core archives are not.
+Actual sustained DPS/HPS, mana feasibility, exact-cohort content evaluation, positive native automatic start and full autonomous execution remain unfinished.
+All25 profiles remain Declared; no capacity or execution permission is inferred from learned spells or native stat observations.
+
 ## Exact pre-group random cohort source
 
 A random map-coverage Ready result now needs the exact five assessed actor/session/AI identities, assigned roles,

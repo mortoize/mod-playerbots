@@ -6,6 +6,8 @@
 
 #include "PveReadinessRuntime.h"
 
+#include <set>
+
 #include "DBCStores.h"
 #include "Group.h"
 #include "InstanceScript.h"
@@ -109,6 +111,75 @@ PveCombatStatistics CaptureCombatStatistics(Player& player)
     }
     stats.Data = Readiness::Ready;
     return stats;
+}
+
+bool HasCombatResourceEffect(SpellInfo const& info)
+{
+    if (info.IsPassive())
+        return false;
+    return std::any_of(std::begin(info.Effects), std::end(info.Effects),
+                       [](auto const& effect)
+                       {
+                           switch (effect.Effect)
+                           {
+                               case SPELL_EFFECT_SCHOOL_DAMAGE:
+                               case SPELL_EFFECT_WEAPON_DAMAGE_NOSCHOOL:
+                               case SPELL_EFFECT_WEAPON_DAMAGE:
+                               case SPELL_EFFECT_WEAPON_PERCENT_DAMAGE:
+                               case SPELL_EFFECT_NORMALIZED_WEAPON_DMG:
+                               case SPELL_EFFECT_HEAL:
+                               case SPELL_EFFECT_HEAL_PCT:
+                               case SPELL_EFFECT_HEAL_MAX_HEALTH:
+                               case SPELL_EFFECT_ENERGIZE:
+                               case SPELL_EFFECT_ENERGIZE_PCT:
+                               case SPELL_EFFECT_HEALTH_LEECH:
+                               case SPELL_EFFECT_POWER_DRAIN:
+                               case SPELL_EFFECT_POWER_BURN:
+                                   return true;
+                               default:
+                                   break;
+                           }
+                           switch (effect.ApplyAuraName)
+                           {
+                               case SPELL_AURA_PERIODIC_DAMAGE:
+                               case SPELL_AURA_PERIODIC_DAMAGE_PERCENT:
+                               case SPELL_AURA_PERIODIC_HEAL:
+                               case SPELL_AURA_PERIODIC_ENERGIZE:
+                               case SPELL_AURA_OBS_MOD_POWER:
+                               case SPELL_AURA_OBS_MOD_HEALTH:
+                               case SPELL_AURA_PERIODIC_LEECH:
+                               case SPELL_AURA_PERIODIC_MANA_LEECH:
+                               case SPELL_AURA_SCHOOL_ABSORB:
+                               case SPELL_AURA_MANA_SHIELD:
+                                   return effect.IsAura();
+                               default:
+                                   return false;
+                           }
+                       });
+}
+
+std::set<std::uint32_t> ObserveCombatSpellRoots(Player const& player, std::span<std::uint32_t const> requested)
+{
+    constexpr std::size_t MaximumGenericSpells = 64;
+    constexpr std::size_t MaximumSpellbookEntries = 4096;
+    if (requested.size() >= MaximumGenericSpells || player.GetSpellMap().size() > MaximumSpellbookEntries)
+        return {};
+    auto budget = MaximumGenericSpells - requested.size();
+    std::set<std::uint32_t> roots;
+    for (auto const& [id, state] : player.GetSpellMap())
+    {
+        auto const* info = state && player.HasActiveSpell(id) ? sSpellMgr->GetSpellInfo(id) : nullptr;
+        if (!info || !HasCombatResourceEffect(*info))
+            continue;
+        auto const* root = info->GetFirstRankSpell();
+        if (!root || SupportResourceForSpell(root->Id) ||
+            std::find(requested.begin(), requested.end(), root->Id) != requested.end())
+            continue;
+        roots.insert(root->Id);
+        if (roots.size() > budget)
+            roots.erase(std::prev(roots.end()));
+    }
+    return roots;  // A bounded observation subset, not a complete repertoire or role-capacity proof.
 }
 
 std::uint32_t KnownRank(Player const& player, std::uint32_t requested)
@@ -319,6 +390,8 @@ PveReadinessSnapshot CapturePveReadiness(Player& player, PlayerbotAI* ai, PveRea
                                                KnownSupportSpell(player, definition.Family)));
     for (auto spellId : snapshot.Ticket.Query.Spells)
         snapshot.Spells.push_back(CaptureSpell(player, AbilityFamily::Unknown, spellId, KnownRank(player, spellId)));
+    for (auto root : ObserveCombatSpellRoots(player, snapshot.Ticket.Query.Spells))
+        snapshot.Spells.push_back(CaptureSpell(player, AbilityFamily::Unknown, root, KnownRank(player, root)));
     for (auto itemId : snapshot.Ticket.Query.Items)
         snapshot.Items.emplace_back(itemId, player.GetItemCount(itemId, false));
     return snapshot;
