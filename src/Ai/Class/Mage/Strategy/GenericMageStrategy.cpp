@@ -172,7 +172,7 @@ void MageCcStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 
 void MageAoeStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
-    triggers.push_back(new TriggerNode("blizzard channel check", { NextAction("cancel channel", 26.0f) }));
+    triggers.push_back(new TriggerNode("blizzard channel check", {NextAction("cancel blizzard", 26.0f)}));
 
     Player* bot = botAI->GetBot();
     int tab = AiFactory::GetPlayerSpecTab(bot);

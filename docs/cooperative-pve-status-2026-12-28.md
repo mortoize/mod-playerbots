@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-28 12:57 UTC
+# Playerbots fejlesztési állapot — 2026-12-28 13:18 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -15,7 +15,7 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 | Jelöltfelmérés | Korlátos világoldali gyűjtés; mapoldali foglaltság/readiness; élő futás lekérésének védelme | Komponenstesztekkel és célzott sanitizerrel ellenőrzött. A hiányzó harci kapacitás Unknown; kész Ready profil még nincs. |
 | Szerepkörös felszerelés | Natív használhatóság/tartósság; warrior/paladin tank tényleges pajzsa a tervezésben, gyűjtésben és map-readinessben | Tényleges pajzs/proficiency/level/ownership/durability-próbák és célzott sanitizer igazolt. Nem teljes gearminőség vagy teljesítménymodell. |
 | Aktív harci működés | Passzív/üres motor kizárása; hiányzó/hibás stratégiaadat Unknown; passzív harci változáskor azonnali jogosultság-visszavonás | Három előzetes hibareprodukció és 27 célzott sanitizer igazolt; nem kész teljesítmény-/kapacitásmodell. |
-| Mage Blizzard | Natív ranglánc és saját, élő földi effektus területe alapján dönt a megszakító trigger; a legmagasabb rang is felismert | Négy natív eset és három heroic UK-harc ellenőrzött. Más kasztok célterület-kezelése és a várakozó általános channelcancel további feladat; az Evocation korai megszakadásának oka nem igazolt. |
+| Mage Blizzard | Natív ranglánc és saját, élő földi effektus területe alapján dönt a megszakító trigger; a legmagasabb rang is felismert | Négy natív eset és három heroic UK-harc ellenőrzött. Az automatikus megszakítás öt kasztspellen már az aktuális natív családot és feltételt is újra ellenőrzi. Más kasztok célterület-kezelése még hátravan; a régi Evocation-megszakadás oka nem igazolt. |
 | Tervezett manaigény | Opcionális, explicit cast-/aurapéldány-/fenntartásiidő-terv összköltsége és maradékmanája a pull-readinessben | Túlcsordulás, hiányzó/speciális adat és spellelnevezési kettőzés védett; a natív teljesítmény-/cooldown-kapuk megmaradnak. Termékkódbeli workload-provider és tartós DPS/HPS-/mana-modell még nincs. |
 | Spellidő és periódusköltség | GCD, castfoglaltság, csatorna-/idézési idő és általános másodpercenkénti auraköltség a readiness-adatban; túlcsordulás helyett Unknown | Natív Evocation-csatorna és Gargoyle-runicdrain, plusz DG/Tide/MD/Tricks regresszió. Health Funnel külön költségadaptere és a teljes tartós kapacitás még hiányzik. |
 | Spell-erőforrásigény | Külön pillanatnyi és aktuális kedvezmények nélküli natív castköltség a readiness-adatban; a felárak megmaradnak | Öt új szintetikus szerződés, 10 kaszt és az eredeti Power Infusion aurájának megfigyelése ellenőrzött. Ez nem tartós DPS/HPS-, regeneráció- vagy mana-kapacitásmodell. |
@@ -33,6 +33,17 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**A várakozó automatikus csatornamegszakítás védelme elkészült.** A Blizzard, Rain of Fire, Volley, Hurricane és Mind Sear külön megszakító műveletet kapott a meglévő modulban. Végrehajtás előtt az aktuális natív rangcsaládnak és az adott spell frissen újraértékelt megszakítási feltételének is egyeznie kell. A kézi, általános megszakítás megtartotta a korábbi működését.
+
+A javítás előtti nyolc natív esetből pontosan kettő hibázott: a régi Blizzard-megszakítás leállította az új Evocationt és az új, már foglalt Blizzard-területet is. A javítás után **656/656 alapteszt, 8/8 natív és 8/8 célzott ASan/UBSan/LSan eset sikeres**. A Blizzard pozitív megszakítása és a kézi általános művelet is megmaradt. Mind az öt új művelet Evocation alatti tiltását ellenőriztük; más kasztok saját területi logikája nem vált ezzel teljessé.
+
+A rendes bot-AI-ciklusú, kontrollált Keleseth normal próba és a harc utáni rendeződés sikeres; a natív harcidő 46,246 s. Felszerelés/training/elhelyezés/pull tesztbemenet. Azonos 1821 C++/header/SQL-forrásállapoton és párosított binárison futott az alap-, natív és világpróba; a célzott sanitizer három releváns fordítási egységet és takarítást instrumentál, a core archívumait nem.
+
+Ez az elavult művelet végrehajtási határának ellenőrzése: nem teljes Engine-sorreplay vagy cast-példányazonosítás. A régi Evocation-megszakadás okát nem bizonyítja. Az összes profil továbbra is Declared; a teljes automatikus indulás és tartalomvégrehajtás hátravan.
+
+### Megelőző Blizzard-területi ellenőrzési pont
+
 
 **A Blizzard csatornázásának célterület- és rangkezelési hibája javítva.** A régi kézi lista kihagyta az eredeti legmagasabb csatornarangot, a 42940-et, miközben a 42938-as sebzési segédspell szerepelt benne. A trigger a bot körüli látótáv helyett most a saját, aktuális natív földi effektus tényleges helyét és sugarát használja. Map/caster/phase-azonosság és véges pozitív sugár szükséges; hiányzó vagy másik csatorna adata nem kér megszakítást.
 
@@ -72,14 +83,14 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 ## Ellenőrzött állapot és Git
 
-Azonos **1821 C++/header/SQL-fájlon három sikeres ellenőrzés**, valamint a vele egyező termékkódú világpróba áll rendelkezésre:
+Azonos **1821 C++/header/SQL-fájlon négy sikeres ellenőrzés** áll rendelkezésre:
 
-- **656/656 alapteszt**, 0 hiba, 26.879s (source-engine-foundation-20261228T125231275492).
-- **4/4 natív Blizzard-próba**, 0 hiba, 0.367s (source-native-encounter-debug-20261228T125426957940).
-- **4/4 natív ASan/UBSan/LSan Blizzard-próba**, 0 hiba, 0.492s (source-native-blizzard-channel-sanitized-20261228T125427605723).
-- **1/1 kontrollált heroic UK-világpróba**, 0 hiba, 633.745s (native-full-world-integration-20261228T123914537762).
+- **656/656 alapteszt**, 0 hiba, 26.442s (source-engine-foundation-20261228T130730854345).
+- **8/8 natív csatornamegszakítási próba**, 0 hiba, 0.632s (source-native-encounter-debug-20261228T131131563941).
+- **8/8 célzott ASan/UBSan/LSan próba**, 0 hiba, 0.583s (source-native-bound-channel-cancel-sanitized-20261228T131158874638).
+- **1/1 kontrollált Keleseth normal-világpróba**, 0 hiba, 241.809s (native-full-world-integration-20261228T131145410776).
 
-A világpróba forrásából1820/1821fájl egyezik az aktuális állapottal: az egyetlen eltérés a külön NativeEncounter unit teszt utólagos takarítása. Nem állítunk új binárison vagy teljes1821fájlos azonossággal végzett világpróbát. A sanitizer két releváns fordítási egységet és takarítást instrumentál; a core archívumai nem. A korábbi ellenőrzéseket saját forrásállapotukra őrizzük.
+Az alap-, natív és világpróba azonos binárisra hivatkozik. A célzott sanitizer három releváns fordítási egységet és takarítást instrumentál; a core archívumai nem instrumentáltak. A korábbi heroic UK-világpróba és minden korábbi ellenőrzés a saját dokumentált forrásállapotára vonatkozik.
 
 Korábbi külön ellenőrzési pontok: passzív harci működés 3 előzetes hibareprodukció/27 célzott sanitizer; mana-/stratégiaadatok 608 alapteszt, 1 natív próba az eredeti tíz kaszttal, 1+2 célzott sanitizer; vegyes 5/10/25 fős célpontválasztás 3 natív/3 sanitizer; szerepkörös felszerelés 1 natív/22 sanitizer; jelöltgyűjtés 85 célzott sanitizer. Mindegyik a saját dokumentált forrásállapotára vonatkozik. Teljes core-/világ-sanitizert nem állítunk.
 

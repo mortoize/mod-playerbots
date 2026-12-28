@@ -4066,6 +4066,30 @@
       "kind": "Own Blizzard native-rank and actual owned ground-footprint fix, learning from existing own Hurricane logic",
       "license": "GPL-2.0-or-later",
       "behavior": "Pinned core0f6350f original spell_ranks/DBC and native DynamicObject/phase/caster APIs verified. Nine original rank rows and triggered metadata are private fixture inputs only. No donor/new module/addon/core/live SQL change. No proven Evocation interruption causality."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "1fab5593b794e36db9b6129469e69b944e587d37",
+      "paths": [
+        "src/Ai/Base/Actions/CancelChannelAction.cpp",
+        "src/Ai/Base/ActionContext.h",
+        "src/Bot/Engine/Trigger/Trigger.h",
+        "src/Ai/Class/Mage/MageTriggers.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Base/Actions/CancelChannelAction.cpp",
+        "src/Ai/Base/Actions/CancelChannelAction.h",
+        "src/Ai/Base/ActionContext.h",
+        "src/Ai/Class/Mage/Strategy/GenericMageStrategy.cpp",
+        "src/Ai/Class/Warlock/Strategy/GenericWarlockStrategy.cpp",
+        "src/Ai/Class/Hunter/Strategy/GenericHunterStrategy.cpp",
+        "src/Ai/Class/Druid/Strategy/GenericDruidStrategy.cpp",
+        "src/Ai/Class/Priest/Strategy/ShadowPriestStrategy.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Own bound channel cancellation using existing module action/trigger interfaces and pinned native first-rank metadata",
+      "license": "GPL-2.0-or-later",
+      "behavior": "No donor code, module/addon dependency, core or live SQL change. Native stale-action boundary supplied; no full Engine queue replay, cast identity or historical cause claimed."
     }
   ],
   "external_modules_added": [],

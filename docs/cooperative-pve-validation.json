@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T12:57:22.152770+00:00",
+  "at": "2026-12-28T13:18:25.989399+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_blizzard_ground_channel",
+  "latest_verified_checkpoint": "bound_automatic_channel_cancellation",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -13219,7 +13219,6 @@
   },
   "native_blizzard_ground_channel": {
     "status": "verified_native_blizzard_rank_and_ground_footprint_with_controlled_heroic_regression",
-    "current_exact_source_proofs": 3,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T125231275492/validation/receipt.json",
       "receipt_sha256": "2c0854802c38918eb7d1d2e9ad8b8f0ea478aa41611d26bd876f3ea8486957f4",
@@ -13234,7 +13233,7 @@
       },
       "matched_files": 1821,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native": {
       "receipt": "source-native-encounter-debug-20261228T125426957940/validation/receipt.json",
@@ -13250,7 +13249,7 @@
       },
       "matched_files": 1821,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "sanitizer": {
       "receipt": "source-native-blizzard-channel-sanitized-20261228T125427605723/validation/receipt.json",
@@ -13266,7 +13265,7 @@
       },
       "matched_files": 1821,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Ai/Class/Mage/MageTriggers.cpp",
         "tests/PveNativeEncounterDatabaseTest.cpp"
@@ -13373,6 +13372,106 @@
       "clang_format_check_exit": 0,
       "generator_check_exit": 0,
       "diff_check_exit": 0
-    }
+    },
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "bound_automatic_channel_cancellation": {
+    "status": "verified_bound_native_channel_and_current_predicate_with_controlled_world_regression",
+    "current_exact_source_proofs": 4,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T130730854345/validation/receipt.json",
+      "receipt_sha256": "be3db7ae74fdd058fe23f2663a1f0199e7a4f29e0d6eed1cfdb82840d8128d0e",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T130730854345/source-manifest.json",
+      "binary_sha256": "ea091a3fa55e9009cadbaf532d41f05196997aafa444c6faa89823df2fbbbc0d",
+      "tests": {
+        "tests": 656,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.442s"
+      },
+      "matched_files": 1821,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T131131563941/validation/receipt.json",
+      "receipt_sha256": "ece8963d36a7129408e9f7a67efcba8c5330bd3308056ef07cbff3a0392c7c3d",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T131131563941/source-manifest.json",
+      "binary_sha256": "ea091a3fa55e9009cadbaf532d41f05196997aafa444c6faa89823df2fbbbc0d",
+      "tests": {
+        "tests": 8,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.632s"
+      },
+      "matched_files": 1821,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "sanitizer": {
+      "receipt": "source-native-bound-channel-cancel-sanitized-20261228T131158874638/validation/receipt.json",
+      "receipt_sha256": "fd73ce0208882a4293d42d5ef5bdd324b16ef8df0291049bbeddd68837be3ead",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-bound-channel-cancel-sanitized-20261228T131158874638/source-manifest.json",
+      "binary_sha256": "5601d0499c49e19d5488a3156811ee3668c59835d962784a2d78e8350e1dfc43",
+      "tests": {
+        "tests": 8,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.583s"
+      },
+      "matched_files": 1821,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Ai/Base/Actions/CancelChannelAction.cpp",
+        "src/Ai/Class/Mage/MageTriggers.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "world": {
+      "receipt": "native-full-world-integration-20261228T131145410776/receipt.json",
+      "receipt_sha256": "0007039d349064e6e7aff0c3702e79fbdfd903eb646283c9ea5ac6c98482712e",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T130730854345/source-manifest.json",
+      "binary_sha256": "ea091a3fa55e9009cadbaf532d41f05196997aafa444c6faa89823df2fbbbc0d",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "241.809s"
+      },
+      "matched_files": 1821,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_ai_clear": true,
+      "native_aftermath_resolved": true,
+      "owned_services_stopped": true,
+      "wall_milliseconds": 46246,
+      "supplied_training_gear_positions_and_pull": true,
+      "autonomous_route_or_pull": false
+    },
+    "behavior": "Automatic channel cancellation is now registered separately for Blizzard, Rain of Fire, Volley, Hurricane and Mind Sear.\nEach descriptor carries its expected native first-rank spell and its existing cancellation predicate.\nBoth usefulness and execution require the current channel family to match, then re-evaluate that predicate.\nA stale supplied Blizzard cancellation cannot stop new native Evocation or a new occupied Blizzard area.\nAn insufficient Blizzard still stops; the explicit generic/manual cancel action keeps its prior behavior.\nThe five strategies use these descriptors; six trigger sites change because Druid has two.\nThis is native family plus current-predicate validation, not cast-incarnation tracking or a full Engine queue replay.\nAll five descriptors are checked against actual Evocation; native positive footprint cases cover Blizzard.\nOther classes retain their existing footprint logic and require their own native regression coverage.\nTrue product RED was exactly two failures out of eight, with six controls passing. It is retained.\nEight native original-DBC cases and three selected instrumented TUs plus cleanup pass without sanitizer suppression.\nCore archives remain uninstrumented. The ordinary-AI controlled Keleseth normal regression clears and resolves aftermath.\nTraining, gear, positions and pull are supplied, not autonomous routing/queue acceptance.\nNo historical Evocation interruption cause is established by these tests.\nAll25 profiles remain Declared; capacity/workload providers, complete routes/mechanics and automatic start remain unfinished.\n",
+    "retained_findings": [
+      {
+        "receipt": "source-native-encounter-debug-20261228T130628785313/validation/receipt.json",
+        "receipt_sha256": "1282eddcbedbfa4397269aa33ecaa26669e14c3109c1192aa4cef20964fcf3cd",
+        "tests": {
+          "tests": 8,
+          "failures": 2,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.477s"
+        },
+        "reason": "True product RED: supplied stale Blizzard cancel interrupted native Evocation and new occupied Blizzard; six controls passed."
+      }
+    ],
+    "production_capacity_ready": false,
+    "native_automatic_start_acceptance": false
   }
 }

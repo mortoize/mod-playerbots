@@ -90,7 +90,7 @@ AoEHunterStrategy::AoEHunterStrategy(PlayerbotAI* botAI) : CombatStrategy(botAI)
 
 void AoEHunterStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
-    triggers.push_back(new TriggerNode("volley channel check", { NextAction("cancel channel", 23.0f) }));
+    triggers.push_back(new TriggerNode("volley channel check", {NextAction("cancel volley", 23.0f)}));
     triggers.push_back(new TriggerNode("medium aoe", { NextAction("volley", 22.0f) }));
     triggers.push_back(new TriggerNode("light aoe", { NextAction("multi-shot", 21.0f) }));
 }

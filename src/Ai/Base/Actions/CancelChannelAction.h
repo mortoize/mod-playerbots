@@ -14,9 +14,18 @@ class PlayerbotAI;
 class CancelChannelAction : public Action
 {
 public:
-    CancelChannelAction(PlayerbotAI* botAI) : Action(botAI, "cancel channel") {}
+    CancelChannelAction(PlayerbotAI* botAI, std::string const& name = "cancel channel", uint32 expectedRoot = 0,
+                        std::string const& predicate = "")
+        : Action(botAI, name), expectedRoot(expectedRoot), predicate(predicate)
+    {
+    }
 
+    bool isUseful() override;
     bool Execute(Event event) override;
+
+private:
+    uint32 expectedRoot;
+    std::string predicate;
 };
 
 #endif

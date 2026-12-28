@@ -12,6 +12,24 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Automatic channel cancellation is now registered separately for Blizzard, Rain of Fire, Volley, Hurricane and Mind Sear.
+Each descriptor carries its expected native first-rank spell and its existing cancellation predicate.
+Both usefulness and execution require the current channel family to match, then re-evaluate that predicate.
+A stale supplied Blizzard cancellation cannot stop new native Evocation or a new occupied Blizzard area.
+An insufficient Blizzard still stops; the explicit generic/manual cancel action keeps its prior behavior.
+The five strategies use these descriptors; six trigger sites change because Druid has two.
+This is native family plus current-predicate validation, not cast-incarnation tracking or a full Engine queue replay.
+All five descriptors are checked against actual Evocation; native positive footprint cases cover Blizzard.
+Other classes retain their existing footprint logic and require their own native regression coverage.
+True product RED was exactly two failures out of eight, with six controls passing. It is retained.
+Eight native original-DBC cases and three selected instrumented TUs plus cleanup pass without sanitizer suppression.
+Core archives remain uninstrumented. The ordinary-AI controlled Keleseth normal regression clears and resolves aftermath.
+Training, gear, positions and pull are supplied, not autonomous routing/queue acceptance.
+No historical Evocation interruption cause is established by these tests.
+All25 profiles remain Declared; capacity/workload providers, complete routes/mechanics and automatic start remain unfinished.
+
+### Preceding native Blizzard checkpoint
+
 Blizzard cancellation now identifies the original native first-rank10 chain, including highest42940.
 The former manual list incorrectly included damage helper42938 and omitted channel rank42940.
 It counts cached eligible attackers in the current own live native DynamicObject position/radius,

@@ -96,13 +96,7 @@ void AoEWarlockStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         )
     );
 
-    triggers.push_back(
-        new TriggerNode("rain of fire channel check",
-            {
-                NextAction("cancel channel", 21.5f)
-            }
-        )
-    );
+    triggers.push_back(new TriggerNode("rain of fire channel check", {NextAction("cancel rain of fire", 21.5f)}));
 }
 
 void WarlockBoostStrategy::InitTriggers(std::vector<TriggerNode*>& /*triggers*/)

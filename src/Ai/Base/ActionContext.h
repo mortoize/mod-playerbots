@@ -213,6 +213,11 @@ public:
         creators["remove bobber strategy"] = &ActionContext::remove_bobber_strategy;
         creators["roll"] = &ActionContext::roll_action;
         creators["cancel channel"] = &ActionContext::cancel_channel;
+        creators["cancel blizzard"] = &ActionContext::cancel_blizzard;
+        creators["cancel rain of fire"] = &ActionContext::cancel_rain_of_fire;
+        creators["cancel volley"] = &ActionContext::cancel_volley;
+        creators["cancel hurricane"] = &ActionContext::cancel_hurricane;
+        creators["cancel mind sear"] = &ActionContext::cancel_mind_sear;
 
         // BG Tactics
         creators["bg tactics"] = &ActionContext::bg_tactics;
@@ -339,6 +344,26 @@ private:
     static Action* reach_pull(PlayerbotAI* botAI) { return new ReachPullAction(botAI); }
     static Action* end_pull(PlayerbotAI* botAI) { return new ChangeCombatStrategyAction(botAI, "-pull"); }
     static Action* cancel_channel(PlayerbotAI* botAI) { return new CancelChannelAction(botAI); }
+    static Action* cancel_blizzard(PlayerbotAI* botAI)
+    {
+        return new CancelChannelAction(botAI, "cancel blizzard", 10, "blizzard channel check");
+    }
+    static Action* cancel_rain_of_fire(PlayerbotAI* botAI)
+    {
+        return new CancelChannelAction(botAI, "cancel rain of fire", 5740, "rain of fire channel check");
+    }
+    static Action* cancel_volley(PlayerbotAI* botAI)
+    {
+        return new CancelChannelAction(botAI, "cancel volley", 1510, "volley channel check");
+    }
+    static Action* cancel_hurricane(PlayerbotAI* botAI)
+    {
+        return new CancelChannelAction(botAI, "cancel hurricane", 16914, "hurricane channel check");
+    }
+    static Action* cancel_mind_sear(PlayerbotAI* botAI)
+    {
+        return new CancelChannelAction(botAI, "cancel mind sear", 48045, "mind sear channel check");
+    }
 
     static Action* emote(PlayerbotAI* botAI) { return new EmoteAction(botAI); }
     static Action* talk(PlayerbotAI* botAI) { return new TalkAction(botAI); }

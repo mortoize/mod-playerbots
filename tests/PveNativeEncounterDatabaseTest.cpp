@@ -7048,3 +7048,88 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeBlizzardCancellationCheckLeavesEvoc
     EXPECT_FALSE(trigger.IsActive());
     EXPECT_EQ(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL), channel);
 }
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeQueuedBlizzardCancellationCannotStopANewEvocation)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    auto* ai = _supportAis.front().get();
+    for (auto const* name :
+         {"cancel blizzard", "cancel rain of fire", "cancel volley", "cancel hurricane", "cancel mind sear"})
+        ASSERT_TRUE(ai->GetAiObjectContext()->GetAction(name)) << name;
+    ASSERT_EQ(_player->CastSpell(_player, 12051, false), SPELL_CAST_OK);
+    _player->m_Events.Update(1);
+    auto* channel = _player->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    ASSERT_TRUE(channel);
+    ASSERT_EQ(channel->GetSpellInfo()->Id, 12051u);
+    auto mana = _player->GetPower(POWER_MANA);
+    auto cooldowns = _player->GetSpellHistory()->GetSpellCooldowns().size();
+    for (auto const* name :
+         {"cancel blizzard", "cancel rain of fire", "cancel volley", "cancel hurricane", "cancel mind sear"})
+        EXPECT_FALSE(ai->GetAiObjectContext()->GetAction(name)->isUseful()) << name;
+    auto* action = ai->GetAiObjectContext()->GetAction("cancel blizzard");
+    ASSERT_TRUE(action);
+    // Supplied stale queued action, now facing a different actual native channel.
+    EXPECT_FALSE(action->isUseful());
+    EXPECT_FALSE(action->Execute(Event("blizzard channel check")));
+    EXPECT_EQ(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL), channel);
+    EXPECT_EQ(_player->GetPower(POWER_MANA), mana);
+    EXPECT_EQ(_player->GetSpellHistory()->GetSpellCooldowns().size(), cooldowns);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeBoundBlizzardCancellationStillStopsItsEmptyHighestRank)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_EQ(_player->CastSpell(20.0f, 0.0f, 0.0f, 42940, false), SPELL_CAST_OK);
+    _player->m_Events.Update(1);
+    ASSERT_TRUE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
+    auto* action = _supportAis.front()->GetAiObjectContext()->GetAction("cancel blizzard");
+    ASSERT_TRUE(action);
+    EXPECT_TRUE(action->isUseful());
+    EXPECT_TRUE(action->Execute(Event("blizzard channel check")));
+    EXPECT_FALSE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeQueuedCancellationRechecksANewOccupiedBlizzardArea)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    _source->Relocate(20.0f, 0.0f, 0.0f);
+    _clone = CreateTestCreature(960091, 36597, TEST_FACTION_HOSTILE_TO_ALL);
+    _clone->SetEntry(36597);
+    _clone->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+    _clone->SetInWorld(false);
+    _clone->ResetMap();
+    _clone->SetTestMap(_map.get());
+    _clone->Relocate(21.0f, 0.0f, 0.0f);
+    _clone->SetMaxHealth(100000);
+    _clone->SetHealth(100000);
+    _clone->SetInWorld(true);
+    _map->GetObjectsStore().Insert<Creature>(_clone->GetGUID(), _clone);
+    auto* ai = _supportAis.front().get();
+    auto* attackers = ai->GetAiObjectContext()->GetValue<GuidVector>("attackers");
+    attackers->Get();
+    attackers->Set({_source->GetGUID(), _clone->GetGUID()});
+    ASSERT_EQ(_player->CastSpell(20.0f, 0.0f, 0.0f, 42940, false), SPELL_CAST_OK);
+    _player->m_Events.Update(1);
+    auto* channel = _player->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    ASSERT_TRUE(channel);
+    auto* area = _player->GetDynObject(42940);
+    ASSERT_TRUE(area);
+    ASSERT_TRUE(HasEnoughAoeTargets(ai, area->GetPosition(), area->GetRadius(), 2));
+    auto* action = ai->GetAiObjectContext()->GetAction("cancel blizzard");
+    ASSERT_TRUE(action);
+    EXPECT_FALSE(action->isUseful());
+    EXPECT_FALSE(action->Execute(Event("blizzard channel check")));
+    EXPECT_EQ(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL), channel);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeExplicitGenericCancellationKeepsItsManualEvocationBehavior)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeBlizzardActor());
+    ASSERT_EQ(_player->CastSpell(_player, 12051, false), SPELL_CAST_OK);
+    _player->m_Events.Update(1);
+    ASSERT_TRUE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
+    auto* action = _supportAis.front()->GetAiObjectContext()->GetAction("cancel channel");
+    ASSERT_TRUE(action);
+    EXPECT_TRUE(action->Execute(Event("explicit manual cancellation")));
+    EXPECT_FALSE(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL));
+}

@@ -87,14 +87,7 @@ void ShadowPriestAoeStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
             }
         )
     );
-    triggers.push_back(
-        new TriggerNode(
-            "mind sear channel check",
-            {
-                NextAction("cancel channel", ACTION_HIGH + 5)
-            }
-        )
-    );
+    triggers.push_back(new TriggerNode("mind sear channel check", {NextAction("cancel mind sear", ACTION_HIGH + 5)}));
     triggers.push_back(
         new TriggerNode(
             "medium aoe",
