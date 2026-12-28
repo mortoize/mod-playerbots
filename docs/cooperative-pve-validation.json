@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T18:52:08.916500+00:00",
+  "at": "2026-12-28T19:01:08.287529+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_effect_base_ranges",
+  "latest_verified_checkpoint": "explicit_current_stat_damage_workload",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -15508,7 +15508,6 @@
   },
   "native_effect_base_ranges": {
     "status": "verified_read_only_native_effect_base_ranges",
-    "current_exact_source_proofs": 5,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T184321001957/validation/receipt.json",
       "receipt_sha256": "f8f7163ebf3fb95d5e23df8f434ad1d9b5bbc6a81797db86b09627adad94fd38",
@@ -15521,7 +15520,7 @@
         "time": "27.561s"
       },
       "matched_current_files": 1832,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "synthetic_sanitizer": {
       "receipt": "source-runtime-effect-base-range-sanitized-20261228T184528456184/validation/receipt.json",
@@ -15535,7 +15534,7 @@
         "time": "0.132s"
       },
       "matched_current_files": 1832,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportEffectBaseRange.cpp",
         "src/Mgr/Pve/PveReadinessRuntime.cpp",
@@ -15557,7 +15556,7 @@
         "time": "0.442s"
       },
       "matched_current_files": 1832,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_native_classes": 10,
       "native_reference_samples_per_present_effect": 16,
       "live_sql": false,
@@ -15577,7 +15576,7 @@
         "time": "0.585s"
       },
       "matched_current_files": 1832,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_native_classes": 10,
       "native_reference_samples_per_present_effect": 16,
       "live_sql": false,
@@ -15604,7 +15603,7 @@
         "time": "283.85s"
       },
       "matched_current_files": 1832,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "owned_services_stopped": true,
       "live_sql": false,
       "socket_only": true
@@ -15660,6 +15659,63 @@
     ],
     "behavior": "Current learned spells now copy three optional native effect base ranges into readiness.\nThe read-only observer matches pinned CalcValue level/base/die/combo and sequential ALL_EFFECTS then\nEFFECT1/2/3 modifier ordering, including signed truncation and reversed bounds. It does not roll RNG,\ncall CalcValue/ApplySpellMod, reserve proc charges, cast, spend power or grant readiness. Charged,\nexcessive or malformed contexts remain unknown. BasePeriod is metadata amplitude, not hasted aura timing.\nNine synthetic contracts and ten-class original-rank native comparisons pass, including native reference\nsamples. First failure was an unbound combo-target fixture; Clang then rejected an impossible uint8\nlevel comparison, now a compile-time native type bound. Both diagnostics remain preserved.\nThis is base input before coefficients, scripts, target mitigation, crit/hit, effective healing or AI\nrotation. Production gear/tank/heal/DPS/sustain capacity, workload/cohort coverage providers, complete\nroutes/raids/support and automatic native start/clear remain unfinished; all25profiles stay Declared.\n",
     "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "verified_checkpoint_exact_source_proofs": 5
+  },
+  "explicit_current_stat_damage_workload": {
+    "status": "verified_optional_current_stat_incoming_damage_workload",
+    "current_exact_source_proofs": 2,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T185645392902/validation/receipt.json",
+      "receipt_sha256": "083965e7f6032d5355ada6bdaa98327153324ee129aedd7a7f7abfe904bde88b",
+      "binary_sha256": "0d5a4fc62d683d802233ddd5e18d274e2e5fe15019ee3ebb2e65d41afe699169",
+      "tests": {
+        "tests": 701,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.375s"
+      },
+      "matched_files": 1834,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "native_reference_combinations": 120,
+      "actual_damage_dealt": false,
+      "production_capacity_granted": false
+    },
+    "sanitizer": {
+      "receipt": "source-runtime-damage-workload-sanitized-20261228T185926379678/validation/receipt.json",
+      "receipt_sha256": "8f56f87f0a1f7806b2cba7e601a8c9dd60f8a723240c30b5e3def97744f4482e",
+      "binary_sha256": "6af67834d6f8731b396c0c2dd76b41c71d1952bcbfd808ae8b2624b6bbbd747b",
+      "tests": {
+        "tests": 11,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.006s"
+      },
+      "matched_files": 1834,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "native_reference_combinations": 120,
+      "actual_damage_dealt": false,
+      "production_capacity_granted": false,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveDamageWorkload.cpp",
+        "tests/PvePullReadinessTest.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "codestyle": {
+      "exit_code": 0,
+      "log": "damage-workload-codestyle-20261228.log",
+      "log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "whole_module_src": true
+    },
+    "behavior": "Optional explicit incoming-damage workload now independently checks current health and reserve.\nCaller-supplied hit damage/count and explicit ordinary NPC armor eligibility use the pinned native\nfloat/75percent-cap/per-hit-ceil order. Unmitigated rows receive no armor/resist/absorb/immunity credit.\nUnknown eligibility, missing/malformed armor statistics, invalid bounds or uint64 overflow stay Unknown.\nEven zero requested reserve must leave the actor alive. Existing performance/cooldown/content and\nnative authority/freshness/admission gates remain mandatory; no production workload provider is added.\nTen numeric/readiness contracts and120 supplied armor/level/damage native-reference combinations pass,\nalong with all701foundation and11selectedSAN cases. Three TUs and fixture cleanup are instrumented;\nthe native core armor reference remains uninstrumented. No native attack, boss pressure model,\ncrit/swing prediction, healing/avoidance/cooldown credit, future stat/buff stability, complete tank or\nDPS/HPS capacity, automatic start or clear is proved. Prior original-DBC/World regressions remain on\ntheir own verified source/binary checkpoints; no unrelated World rerun solely for hashes.\n",
+    "production_capacity_provider": false,
+    "production_workload_provider": false,
     "full_feature_complete": false,
     "native_automatic_start_acceptance": false
   }

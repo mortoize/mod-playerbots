@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_PVE_PULL_READINESS_H
 #define PLAYERBOTS_PVE_PULL_READINESS_H
 
+#include "PveDamageWorkload.h"
 #include "PveManaWorkload.h"
 #include "PveReadinessStore.h"
 #include "PveResourceTargets.h"
@@ -49,7 +50,8 @@ enum class PveReadinessReason : std::uint8_t
     PerformanceBudget,
     CooldownSchedule,
     HumanReady,
-    ManaWorkload
+    ManaWorkload,
+    DamageWorkload
 };
 
 struct PveReadinessIssue
@@ -90,6 +92,8 @@ struct PveMemberPullPolicy
     std::vector<std::pair<std::uint32_t, std::uint32_t>> RequiredItems;
     // Optional explicit fixed-cost workload. Independent performance/schedule checks remain mandatory.
     std::optional<PveManaWorkloadPolicy> ManaWorkload;
+    // Current-stat incoming damage only; independent performance/schedule checks remain mandatory.
+    std::optional<PveDamageWorkloadPolicy> DamageWorkload;
 };
 
 // These checks have separate native owners. This report does not grant pull authority.
@@ -130,6 +134,7 @@ inline PveMemberReadinessReport EvaluatePveMember(std::optional<PveReadinessSnap
                  policy.RequiredEquipment.size() <= 19 && policy.RequiredSpells.size() <= 64 &&
                  policy.RequiredItems.size() <= 32 &&
                  (!policy.ManaWorkload || policy.ManaWorkload->RemainingManaPercent <= 100) &&
+                 (!policy.DamageWorkload || policy.DamageWorkload->RemainingHealthPercent <= 100) &&
                  std::all_of(policy.RequiredEquipment.begin(), policy.RequiredEquipment.end(),
                              [](auto slot) { return slot < 19; });
     for (auto const& requirement : policy.RequiredSpells)
@@ -284,6 +289,20 @@ inline PveMemberReadinessReport EvaluatePveMember(std::optional<PveReadinessSnap
             !cost                                                                          ? Readiness::Unknown
             : cost->TotalMana > snapshot.Mana || reserve > snapshot.Mana - cost->TotalMana ? Readiness::NotReady
                                                                                            : Readiness::Ready);
+    }
+    if (policy.DamageWorkload)
+    {
+        auto cost = EstimatePveDamageWorkloadCost(snapshot, policy.DamageWorkload->Hits);
+        // Even an explicit zero-percent reserve must leave the actor alive.
+        std::uint64_t reserve = std::max<std::uint64_t>(
+            1,
+            (static_cast<std::uint64_t>(snapshot.MaximumHealth) * policy.DamageWorkload->RemainingHealthPercent + 99) /
+                100);
+        add(PveReadinessReason::DamageWorkload,
+            !cost ? Readiness::Unknown
+            : cost->IncomingDamage > snapshot.Health || reserve > snapshot.Health - cost->IncomingDamage
+                ? Readiness::NotReady
+                : Readiness::Ready);
     }
     for (auto const& [reason, state] : {std::pair{PveReadinessReason::NativeAdmission, native.Admission},
                                         {PveReadinessReason::EncounterGate, native.EncounterGate},

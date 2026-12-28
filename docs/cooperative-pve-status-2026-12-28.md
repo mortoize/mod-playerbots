@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-28 18:52 UTC
+# Playerbots fejlesztési állapot — 2026-12-28 19:01 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -19,6 +19,7 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 | Területi célpontszámlálás | Gyorsítótárazott támadók friss map/fázis/jelenlét/támadhatóság/baráti viszony szerinti ellenőrzése és egyedi GUID-számolása; a stratégiai kizárások megmaradnak | Öt natív hibareprodukció, kilenc kontroll, majd 14/14 natív és célzott sanitizeres eset. Alapvető friss alkalmasság; nem teljes spellfüggő láthatóság/immunitás/PvP/geometria vagy friss támadókeresés. |
 | Mind Sear és sugármegfigyelés | Natív csatornacélpont és saját aura, ranghelyes sebzési segédspell sugara, elsődleges célpont kihagyása; állapotot nem módosító sugárszámítás | Három tiszta hibareprodukció, majd 29 natív kontroll/négy sugárteszt, külön sanitizer és kontrollált Keleseth. Töltetes sugármódosító vagy hiányzó adat Unknown; nem teljes Shadow-rotáció vagy friss támadófelderítés. |
 | Csatornázott földi AoE | Blizzard, Rain of Fire, Volley és Hurricane közös natív rang-/saját aktuális földi effektuskezelése; map/caster/phase és érvényes geometria; kötött megszakítás | 23 natív/23 célzott sanitizeres eset és kontrollált Keleseth normal. A másik három kasztnál az eredeti cast és a típusos megszakítás igazolt, teljes automatikus harci rotáció nincs. A Mind Sear külön célpontközpontú adaptert használ; teljes rotáció/felderítés/kapacitás még nincs. |
+| Tervezett bejövő sebzés | Opcionális, explicit ütés-/sebzés-/páncélalkalmassági terv és megmaradó élet ellenőrzése; natív páncélképlet, ütésenkénti kerekítés, 64 bites összeg | 10 szerződés és 120 megadott natív referenciakombináció, 11 célzott sanitizeres eset. Nem tényleges bossütés, jövőbeli statgarancia vagy termékkódbeli tank/heal/DPS-kapacitásmodell; nincs automatikus workload-provider. |
 | Tervezett manaigény | Opcionális, explicit cast-/aurapéldány-/fenntartásiidő-terv összköltsége és maradékmanája a pull-readinessben | Túlcsordulás, hiányzó/speciális adat és spellelnevezési kettőzés védett; a natív teljesítmény-/cooldown-kapuk megmaradnak. Termékkódbeli workload-provider és tartós DPS/HPS-/mana-modell még nincs. |
 | Spellidő és periódusköltség | GCD, castfoglaltság, csatorna-/idézési idő és általános másodpercenkénti auraköltség a readiness-adatban; túlcsordulás helyett Unknown | Natív Evocation-csatorna és Gargoyle-runicdrain, plusz DG/Tide/MD/Tricks regresszió. Health Funnel külön költségadaptere és a teljes tartós kapacitás még hiányzik. |
 | Spell-erőforrásigény | Külön pillanatnyi és aktuális kedvezmények nélküli natív castköltség a readiness-adatban; a felárak megmaradnak | Öt új szintetikus szerződés, 10 kaszt és az eredeti Power Infusion aurájának megfigyelése ellenőrzött. Ez nem tartós DPS/HPS-, regeneráció- vagy mana-kapacitásmodell. |
@@ -40,15 +41,15 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 
 ## Legutóbbi elkészült és ellenőrzött lépés
 
-**Elkészült a tanult spellhatások alapérték-tartományának állapotot nem módosító megfigyelése.** A szintkorlátot, kockatartományt, aktuális combo-pontot, majd az összes hatásra és az adott hatásra vonatkozó módosítókat a natív sorrendben számolja. A töltetes, túl nagy vagy hibás forrás Unknown. Nem használ véletlent, nem alkalmaz natív spellmódosítót és nem foglal proctöltetet.
+**Az explicit bejövő sebzési budget is része a pull előtti ellenőrzésnek.** A megadott sebzésből, ütésszámból és páncélalkalmasságból számol, a natív 75%-os páncélkorlátot és az ütésenkénti kerekítést követve. Páncélt megkerülő terhelésre nem ad páncél-/resist-/absorbkedvezményt; hiányzó/hibás adat vagy túlcsordulás Unknown. Nulla százalékos tartalék mellett is életben kell maradni.
 
-**690 alapteszt, 9 célzott szintetikus sanitizeres eset, 2 eredeti adatos natív próba és ugyanaz a 2 natív sanitizeres eset sikeres.** A tíz kaszt ellenőrzött eredeti rangjain minden meglévő hatást a core számításával vetettünk össze. Az első combo-próba célpontkapcsolati hibája és a Clang által jelzett lehetetlen 8 bites szint-összehasonlítás megőrzött diagnosztika; a teszt és a típusellenőrzés javítva, az elvárt eredmények változatlanok.
+**701 alapteszt és 11 célzott sanitizeres eset sikeres.** Tíz új numerikus/readiness szerződés, továbbá 120 megadott páncél-/szint-/sebzéskombináció a core eredeti képletével összevetve. A teszt nem sebez ténylegesen ellenfelet vagy tankot; a core referenciakód nincs sanitizerrel újrafordítva. A teljes modul stílusellenőrzése sikeres.
 
-A friss RDF-mozgási World-próba sikeres; a hiányzó harci Ready továbbra is megakadályozza a nyitó támadást. A kontrollált Keleseth/party-helyreállítás saját sikeres forrás/bináris ellenőrzési pontján marad: utána csak a lehetetlen szintfeltétel fordítási idejű típuskorlátra cseréje történt. Ezt nem jelöljük aktuális, teljes forrásegyezésű World-bizonyítéknak.
+A korábbi eredeti spelladatos, Keleseth/party-helyreállítási és RDF-világpróbák saját sikeres forrás/bináris ellenőrzési pontjukon megmaradnak. Ebben a lépésben opcionális terhelési számítás készült; tényleges tartalomból dolgozó workload-/kapacitás-provider még nincs. A korábbi világpróbákat nem jelöljük aktuális teljes forrásegyezésű bizonyítéknak.
 
-**Ez a lépés még nem ad működő termékkódbeli kapacitásbecslőt.** A spellkoefficiensek, célpontfüggő módosítók, tényleges hatás, teljes rotáció és időablakos tank/heal/DPS-/erőforrásbudget továbbra is feladat. Mind a 25 profil Declared; teljes automatikus dungeon-/raid-indítás vagy clear nincs kész.
+**A teljes vállalás továbbra sem kész.** A bossok terhelési modellje, várható/helyes rotáció, tank/heal/DPS-/erőforrásbudget és natív kalibráció, valamint a teljes önálló dungeon/raid-életciklus hátravan. Mind a 25 profil Declared; a meglévő független harci/cooldown-/tartalomkapuk kötelezők maradnak.
 
-A korábbi részletes ellenőrzési pontok és hibareprodukciók a [validációs nyilvántartásban](https://github.com/mortoize/mod-playerbots/blob/feature/playerbots-cooperative-pve/docs/cooperative-pve-validation.json) és a [technikai folytatási leírásban](https://github.com/mortoize/mod-playerbots/blob/feature/playerbots-cooperative-pve/docs/cooperative-pve-continuation.md) megmaradnak.
+A részletes bizonyítékok és korábbi hibareprodukciók a [validációs nyilvántartásban](https://github.com/mortoize/mod-playerbots/blob/feature/playerbots-cooperative-pve/docs/cooperative-pve-validation.json) és a [technikai folytatási leírásban](https://github.com/mortoize/mod-playerbots/blob/feature/playerbots-cooperative-pve/docs/cooperative-pve-continuation.md) megmaradnak.
 
 ## Mi van hátra a teljes vállalásból?
 

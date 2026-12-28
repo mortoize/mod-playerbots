@@ -88,6 +88,21 @@ All25 profiles remain Declared; workload/capacity providers, complete routes/mec
 Two final proofs (foundation and radius sanitizer) match all1822current CPP/header/SQL sources.
 Native29, nativeSAN29 and World use the preceding paired binary. All product/NativeEncounter files match current; only the unused synthetic radius test differs (1821of1822). They were not repeated solely for that hash.
 
+## Explicit current-stat incoming damage workload
+
+Optional explicit incoming-damage workload now independently checks current health and reserve.
+Caller-supplied hit damage/count and explicit ordinary NPC armor eligibility use the pinned native
+float/75percent-cap/per-hit-ceil order. Unmitigated rows receive no armor/resist/absorb/immunity credit.
+Unknown eligibility, missing/malformed armor statistics, invalid bounds or uint64 overflow stay Unknown.
+Even zero requested reserve must leave the actor alive. Existing performance/cooldown/content and
+native authority/freshness/admission gates remain mandatory; no production workload provider is added.
+Ten numeric/readiness contracts and120 supplied armor/level/damage native-reference combinations pass,
+along with all701foundation and11selectedSAN cases. Three TUs and fixture cleanup are instrumented;
+the native core armor reference remains uninstrumented. No native attack, boss pressure model,
+crit/swing prediction, healing/avoidance/cooldown credit, future stat/buff stability, complete tank or
+DPS/HPS capacity, automatic start or clear is proved. Prior original-DBC/World regressions remain on
+their own verified source/binary checkpoints; no unrelated World rerun solely for hashes.
+
 ## Read-only native spell effect base ranges
 
 Current learned spells now copy three optional native effect base ranges into readiness.

@@ -4432,6 +4432,22 @@
       "kind": "Pinned native base-effect formula and modifier ordering reference, implemented as bounded read-only interval observation",
       "license": "GPL-2.0-or-later",
       "behavior": "No core patch or donor code/data import; no RNG, native ApplySpellMod, charged-mod reservation or performance/readiness claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "symbols": [
+        "Unit::CalcArmorReducedDamage"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveDamageWorkload.cpp"
+      ],
+      "kind": "Pinned NPC armor baseline formula; bounded explicit current-stat workload implementation and native reference tests",
+      "license": "GPL-2.0-or-later",
+      "behavior": "No core patch, native damage, RNG, heal/avoidance/absorb credit, future stat stability or production content/capacity provider."
     }
   ],
   "external_modules_added": [],

@@ -513,3 +513,158 @@ TEST(PvePullReadinessTest, SupportFamilyWorkloadsResolveTheirActualRankAndDoNotC
     demands.push_back({AbilityFamily::Unknown, 900501, 1, 0});
     EXPECT_FALSE(EstimatePveManaWorkloadCost(snapshot, demands));
 }
+
+namespace
+{
+PveReadinessSnapshot DamageSnapshot(PveMemberPullPolicy const& policy)
+{
+    auto snapshot = Snapshot(policy);
+    snapshot.Combat.Data = Readiness::Ready;
+    snapshot.Combat.CastTimeMultiplier = 1.0f;
+    return snapshot;
+}
+}  // namespace
+
+TEST(PvePullReadinessTest, ExplicitDamageWorkloadPreservesTheRequestedLivingReserve)
+{
+    auto policy = Policy();
+    auto snapshot = DamageSnapshot(policy);
+    policy.DamageWorkload = PveDamageWorkloadPolicy{{{45, 2, 83, PveDamageMitigation::Armor}}, 10};
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+    snapshot.Health = 99;
+    auto report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(report.State, Readiness::NotReady);
+    EXPECT_TRUE(Has(report, PveReadinessReason::DamageWorkload));
+    EXPECT_EQ(snapshot.Health, 99u);
+}
+
+TEST(PvePullReadinessTest, ExplicitDamageWorkloadNeverSubstitutesForIndependentCapacityOrSchedule)
+{
+    auto policy = Policy(Role::Healer);
+    auto snapshot = DamageSnapshot(policy);
+    policy.DamageWorkload = PveDamageWorkloadPolicy{{{10, 1, 0, PveDamageMitigation::Unmitigated}}, 10};
+    auto native = NativeReady();
+    native.PerformanceBudget = native.CooldownSchedule = Readiness::Unknown;
+    auto report = EvaluatePveMember(snapshot, policy, native, 100);
+    EXPECT_EQ(report.State, Readiness::Unknown);
+    EXPECT_TRUE(Has(report, PveReadinessReason::PerformanceBudget));
+    EXPECT_TRUE(Has(report, PveReadinessReason::CooldownSchedule));
+    EXPECT_FALSE(Has(report, PveReadinessReason::DamageWorkload));
+}
+
+TEST(PvePullReadinessTest, ExplicitDamageWorkloadRoundsEachArmoredHitBeforeCombiningTheBurst)
+{
+    auto snapshot = DamageSnapshot(Policy());
+    snapshot.Armor = std::numeric_limits<std::int32_t>::max();
+    std::array<PveIncomingHitWork, 1> hits{{{3, 4, 83, PveDamageMitigation::Armor}}};
+    auto cost = EstimatePveDamageWorkloadCost(snapshot, hits);
+    ASSERT_TRUE(cost);
+    EXPECT_EQ(cost->RawDamage, 12u);
+    EXPECT_EQ(cost->IncomingDamage, 4u);  // ceil(.75) four times, not ceil(3).
+}
+
+TEST(PvePullReadinessTest, ExplicitDamageWorkloadGivesNoArmorOrOtherMitigationCreditToBypassingAttacks)
+{
+    auto snapshot = DamageSnapshot(Policy());
+    snapshot.Armor = std::numeric_limits<std::int32_t>::max();
+    std::array<PveIncomingHitWork, 2> hits{
+        {{100, 2, 83, PveDamageMitigation::Armor}, {100, 3, 0, PveDamageMitigation::Unmitigated}}};
+    auto cost = EstimatePveDamageWorkloadCost(snapshot, hits);
+    ASSERT_TRUE(cost);
+    EXPECT_EQ(cost->RawDamage, 500u);
+    EXPECT_EQ(cost->IncomingDamage, 350u);
+}
+
+TEST(PvePullReadinessTest, ExplicitDamageWorkloadDoesNotInventArmorEligibilityOrMissingNativeStatistics)
+{
+    auto snapshot = DamageSnapshot(Policy());
+    std::array<PveIncomingHitWork, 1> hits{{{10, 1, 83, PveDamageMitigation::Unknown}}};
+    EXPECT_FALSE(EstimatePveDamageWorkloadCost(snapshot, hits));
+    hits[0].Mitigation = PveDamageMitigation::Armor;
+    snapshot.Combat.Data = Readiness::Unknown;
+    EXPECT_FALSE(EstimatePveDamageWorkloadCost(snapshot, hits));
+    hits[0].Mitigation = PveDamageMitigation::Unmitigated;
+    auto cost = EstimatePveDamageWorkloadCost(snapshot, hits);
+    ASSERT_TRUE(cost);
+    EXPECT_EQ(cost->IncomingDamage, 10u);
+}
+
+TEST(PvePullReadinessTest, ExplicitDamageWorkloadRejectsMalformedBoundsInsteadOfGuessing)
+{
+    auto snapshot = DamageSnapshot(Policy());
+    std::array<PveIncomingHitWork, 1> hits{{{10, 1, 0, PveDamageMitigation::Armor}}};
+    EXPECT_FALSE(EstimatePveDamageWorkloadCost(snapshot, hits));
+    hits[0].AttackerLevel = 256;
+    EXPECT_FALSE(EstimatePveDamageWorkloadCost(snapshot, hits));
+    hits[0].AttackerLevel = 83;
+    snapshot.Armor = std::numeric_limits<std::uint32_t>::max();
+    EXPECT_FALSE(EstimatePveDamageWorkloadCost(snapshot, hits));
+    snapshot.Armor = 0;
+    hits[0].DamagePerHit = std::numeric_limits<std::uint32_t>::max();
+    EXPECT_FALSE(EstimatePveDamageWorkloadCost(snapshot, hits));
+    hits[0].DamagePerHit = 10;
+    hits[0].Hits = 0;
+    EXPECT_FALSE(EstimatePveDamageWorkloadCost(snapshot, hits));
+    hits[0].Hits = 1;
+    hits[0].DamagePerHit = 0;
+    EXPECT_FALSE(EstimatePveDamageWorkloadCost(snapshot, hits));
+}
+
+TEST(PvePullReadinessTest, ExplicitDamageWorkloadBoundsRowsAndChecksTheFullSixtyFourBitSum)
+{
+    auto snapshot = DamageSnapshot(Policy());
+    std::vector<PveIncomingHitWork> hits;
+    EXPECT_FALSE(EstimatePveDamageWorkloadCost(snapshot, hits));
+    hits.assign(64, {1, 1, 0, PveDamageMitigation::Unmitigated});
+    ASSERT_TRUE(EstimatePveDamageWorkloadCost(snapshot, hits));
+    EXPECT_EQ(EstimatePveDamageWorkloadCost(snapshot, hits)->IncomingDamage, 64u);
+    hits.push_back(hits.front());
+    EXPECT_FALSE(EstimatePveDamageWorkloadCost(snapshot, hits));
+    hits.assign(1, {static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()),
+                    std::numeric_limits<std::uint32_t>::max(), 0, PveDamageMitigation::Unmitigated});
+    auto large = EstimatePveDamageWorkloadCost(snapshot, hits);
+    ASSERT_TRUE(large);
+    EXPECT_GT(large->IncomingDamage, std::numeric_limits<std::uint32_t>::max());
+    auto repeated = hits.front();
+    hits.assign(3, repeated);
+    EXPECT_FALSE(EstimatePveDamageWorkloadCost(snapshot, hits));
+}
+
+TEST(PvePullReadinessTest, ExplicitDamageWorkloadZeroReserveStillRequiresSurvival)
+{
+    auto policy = Policy(Role::Damage);
+    auto snapshot = DamageSnapshot(policy);
+    policy.DamageWorkload = PveDamageWorkloadPolicy{{{100, 1, 0, PveDamageMitigation::Unmitigated}}, 0};
+    auto report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(report.State, Readiness::NotReady);
+    EXPECT_TRUE(Has(report, PveReadinessReason::DamageWorkload));
+    policy.DamageWorkload->Hits[0].DamagePerHit = 99;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+}
+
+TEST(PvePullReadinessTest, ExplicitDamageWorkloadRejectsInvalidReserveAndInconsistentHealthPools)
+{
+    auto policy = Policy();
+    auto snapshot = DamageSnapshot(policy);
+    policy.DamageWorkload = PveDamageWorkloadPolicy{{{1, 1, 0, PveDamageMitigation::Unmitigated}}, 101};
+    auto report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(report.State, Readiness::Unknown);
+    EXPECT_TRUE(Has(report, PveReadinessReason::InvalidPolicy));
+    snapshot.Health = snapshot.MaximumHealth + 1;
+    EXPECT_FALSE(EstimatePveDamageWorkloadCost(snapshot, policy.DamageWorkload->Hits));
+    snapshot.Health = snapshot.MaximumHealth = 0;
+    EXPECT_FALSE(EstimatePveDamageWorkloadCost(snapshot, policy.DamageWorkload->Hits));
+}
+
+TEST(PvePullReadinessTest, ExplicitDamageWorkloadMissingOrMalformedInputCannotPassFromOtherwiseReadyChecks)
+{
+    auto policy = Policy();
+    auto snapshot = DamageSnapshot(policy);
+    policy.DamageWorkload = PveDamageWorkloadPolicy{{{10, 1, 83, PveDamageMitigation::Unknown}}, 0};
+    auto report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(report.State, Readiness::Unknown);
+    EXPECT_TRUE(Has(report, PveReadinessReason::DamageWorkload));
+    policy.DamageWorkload->Hits[0].Mitigation = PveDamageMitigation::Armor;
+    snapshot.Combat.CastTimeMultiplier = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_FALSE(EstimatePveDamageWorkloadCost(snapshot, policy.DamageWorkload->Hits));
+}

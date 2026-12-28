@@ -12,6 +12,21 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Optional explicit incoming-damage workload now independently checks current health and reserve.
+Caller-supplied hit damage/count and explicit ordinary NPC armor eligibility use the pinned native
+float/75percent-cap/per-hit-ceil order. Unmitigated rows receive no armor/resist/absorb/immunity credit.
+Unknown eligibility, missing/malformed armor statistics, invalid bounds or uint64 overflow stay Unknown.
+Even zero requested reserve must leave the actor alive. Existing performance/cooldown/content and
+native authority/freshness/admission gates remain mandatory; no production workload provider is added.
+Ten numeric/readiness contracts and120 supplied armor/level/damage native-reference combinations pass,
+along with all701foundation and11selectedSAN cases. Three TUs and fixture cleanup are instrumented;
+the native core armor reference remains uninstrumented. No native attack, boss pressure model,
+crit/swing prediction, healing/avoidance/cooldown credit, future stat/buff stability, complete tank or
+DPS/HPS capacity, automatic start or clear is proved. Prior original-DBC/World regressions remain on
+their own verified source/binary checkpoints; no unrelated World rerun solely for hashes.
+
+### Preceding native spell base-range checkpoint
+
 Current learned spells now copy three optional native effect base ranges into readiness.
 The read-only observer matches pinned CalcValue level/base/die/combo and sequential ALL_EFFECTS then
 EFFECT1/2/3 modifier ordering, including signed truncation and reversed bounds. It does not roll RNG,

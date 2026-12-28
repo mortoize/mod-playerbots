@@ -27,6 +27,7 @@
 #include "PlayerbotMgr.h"
 #include "PlayerbotNativeSpellObserver.h"
 #include "PveContentCatalog.h"
+#include "PveDamageWorkload.h"
 #include "PveNativeWorldport.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunRepository.h"
@@ -2121,4 +2122,40 @@ TEST_F(PveReadinessRuntimeTest, EffectBaseObservationIsCopiedFromTheActualLearne
     spell.Info->Effects[0].BasePoints = 200;
     EXPECT_EQ(fact->Effects[0]->Minimum, 101);
     EXPECT_EQ(fact->Effects[0]->Maximum, 107);
+}
+
+TEST_F(PveReadinessRuntimeTest, IncomingDamageWorkloadMatchesNativeNpcArmorBaselineWithoutDealingDamage)
+{
+    auto* player = CreateTestPlayer();
+    player->SetLevel(80);
+    player->SetMaxHealth(1000);
+    player->SetHealth(1000);
+    PveReadinessSnapshot snapshot;
+    snapshot.Health = snapshot.MaximumHealth = 1000;
+    snapshot.Combat.Data = Readiness::Ready;
+    snapshot.Combat.CastTimeMultiplier = 1.0f;
+    for (std::int32_t armor : {0, 500, 7000, 30000, std::numeric_limits<std::int32_t>::max()})
+    {
+        player->SetArmor(armor);
+        snapshot.Armor = player->GetArmor();
+        for (auto level : {1u, 59u, 60u, 80u, 83u, 255u})
+            for (std::uint32_t damage :
+                 {1u, 3u, 1000u, static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max())})
+            {
+                SCOPED_TRACE(armor);
+                SCOPED_TRACE(level);
+                SCOPED_TRACE(damage);
+                std::array<PveIncomingHitWork, 1> work{{{damage, 3, level, PveDamageMitigation::Armor}}};
+                auto cost = EstimatePveDamageWorkloadCost(snapshot, work);
+                ASSERT_TRUE(cost);
+                auto native = Unit::CalcArmorReducedDamage(nullptr, player, damage, nullptr,
+                                                           static_cast<std::uint8_t>(level), BASE_ATTACK);
+                EXPECT_EQ(cost->IncomingDamage, static_cast<std::uint64_t>(native) * 3);
+                EXPECT_EQ(player->GetHealth(), 1000u);
+                EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
+            }
+    }
+    RecordProperty("native_armor_baseline_reference_combinations", 120);
+    RecordProperty("native_armor_baseline_dealt_damage", 0);
+    RecordProperty("native_armor_baseline_production_capacity_granted", 0);
 }
