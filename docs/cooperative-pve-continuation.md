@@ -12,6 +12,23 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Readiness spell facts now copy a second native per-cast power observation with current cost reductions ignored.
+The original conservative next-cast observer retains its behavior. Both share bounded read-only native formulas.
+Negative flat/percent spell-cost modifiers are skipped. School fields are aggregate sums: bounded aura traversal removes
+each matching negative school-cost contribution before clamping a remaining negative remainder; positive surcharges remain.
+Native pool, health strict affordability, all-mana consumption, rune checks, malformed/overflow unknowns and nonmutation remain.
+This ignores current discounts including permanent ones; it does not forecast future cost increases, channel drain,
+regeneration, uptime, spell rotation performance or sustained capacity. No readiness/formation permission is granted.
+Five new synthetic contracts exercise negative/positive modifiers, copied distinct affordability, invalid metadata,
+and simultaneous native aura surcharge/discount aggregation. Existing mixed, strict-health and all-mana cases were extended.
+Two original-DBC native cases cover ten classes/four periodic roots. An explicit supplied original Power Infusion aura
+checks that the current cost drops while the discount-free observation stays stable; it is not a priest cast or buff-planner test.
+Training/base stats remain explicit fixture inputs. The observer changes no health/mana/cooldown or modifier tracking.
+Synthetic and original-DBC sanitizer processes are separate; three relevant TUs and fixture cleanup are instrumented in each.
+Core archives remain uninstrumented. All25 profiles remain Declared; actual capacity/automatic start/full content execution are unfinished.
+
+### Preceding bounded native combat spell-input checkpoint
+
 Readiness now observes a bounded subset of actual active nonpassive native damage/heal/weapon/resource spell roots,
 including periodic damage/heal/leech/energize, absorb, native observed health/power auras. Original Evocation12051 uses aura21/20.
 Explicit generic queries retain priority within64facts. A spellbook larger than4096 skips automatic supplementation.

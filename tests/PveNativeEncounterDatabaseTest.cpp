@@ -6798,7 +6798,30 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeTenClassCombatRootsUseActualLearned
         EXPECT_EQ(fact->LearnedSpell, highest->Id);
         EXPECT_TRUE(fact->CastTime.has_value());
         if (input.Power == POWER_MANA)
-            EXPECT_TRUE(fact->Power.has_value());
+        {
+            ASSERT_TRUE(fact->Power);
+            ASSERT_TRUE(fact->PowerWithoutDiscounts);
+            EXPECT_GE(fact->PowerWithoutDiscounts->CostUpperBound, fact->Power->CostUpperBound);
+        }
+        if (input.Class == CLASS_MAGE)
+        {
+            auto originalCost = fact->PowerWithoutDiscounts->CostUpperBound;
+            ASSERT_GT(originalCost, 0u);
+            // Supplied original Power Infusion aura input; no priest cast or buff-planner acceptance.
+            ASSERT_TRUE(player->AddAura(10060, player));
+            auto discounted = CapturePveReadiness(*player, nullptr, ticket);
+            auto buffed = std::find_if(discounted.Spells.begin(), discounted.Spells.end(),
+                                       [&](auto const& value) { return value.RequestedSpell == input.Root; });
+            ASSERT_NE(buffed, discounted.Spells.end());
+            ASSERT_TRUE(buffed->Power);
+            ASSERT_TRUE(buffed->PowerWithoutDiscounts);
+            EXPECT_LT(buffed->Power->CostUpperBound, originalCost);
+            EXPECT_EQ(buffed->PowerWithoutDiscounts->CostUpperBound, originalCost);
+            player->RemoveAurasDueToSpell(10060);
+            auto restored = ForecastSupportPower(*player, *highest);
+            ASSERT_TRUE(restored);
+            EXPECT_EQ(restored->CostUpperBound, originalCost);
+        }
         EXPECT_EQ(player->GetPower(POWER_MANA), mana);
         EXPECT_EQ(player->GetHealth(), health);
         EXPECT_EQ(player->GetSpellHistory()->GetSpellCooldowns().size(), cooldowns);

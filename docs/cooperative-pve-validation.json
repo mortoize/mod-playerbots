@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T11:24:19.515166+00:00",
+  "at": "2026-12-28T11:45:19.347122+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_combat_spell_inputs",
+  "latest_verified_checkpoint": "power_without_discounts",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -12658,7 +12658,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native": {
       "receipt": "source-native-encounter-debug-20261228T112105042506/validation/receipt.json",
@@ -12674,7 +12674,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_combat_rank_rows": 159,
       "original_combat_rank_roots": 13,
       "supplied_training_and_base_stats": true,
@@ -12696,7 +12696,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveReadinessRuntime.cpp",
         "tests/PveReadinessRuntimeTest.cpp"
@@ -12719,7 +12719,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveReadinessRuntime.cpp",
         "tests/PveNativeEncounterDatabaseTest.cpp"
@@ -12734,7 +12734,6 @@
       "native_periodic_absorb_power_roots": 4,
       "capacity_granted": false
     },
-    "current_exact_source_proofs": 4,
     "behavior": "Readiness now observes a bounded subset of actual active nonpassive native damage/heal/weapon/resource spell roots,\nincluding periodic damage/heal/leech/energize, absorb, native observed health/power auras. Original Evocation12051 uses aura21/20.\nExplicit generic queries retain priority within64facts. A spellbook larger than4096 skips automatic supplementation.\nNative first-rank roots are sorted/deduplicated and bounded; actual highest learned active rank, cast/cooldown/power/item/form facts reuse existing native observers.\nThe53 support-family observations and the117total spell-fact bound stay intact. This is not a complete repertoire or role performance model.\nSix new synthetic contracts cover missing default observations, query priority/dedup, passive/inactive/utility filtering, oversized books and deterministic64-selection.\nTwo original-DBC/native cases cover ten class/race actors with actual highest ranks plus four periodic/absorb/mana roots.\nTraining/base stats are fixture inputs. Observation does not cast spells, spend health/mana or change cooldowns.\nThe fixture adds original159rank rows for13roots and corresponding original SpellInfo; its earlier preparation/crash/skip/assertion failures remain preserved.\nSynthetic and original-DBC sanitizer processes remain separate. Only two relevant TUs and fixture cleanup per sanitizer are instrumented; core archives are not.\nActual sustained DPS/HPS, mana feasibility, exact-cohort content evaluation, positive native automatic start and full autonomous execution remain unfinished.\nAll25 profiles remain Declared; no capacity or execution permission is inferred from learned spells or native stat observations.\n",
     "retained_product_red": {
       "receipt": "source-engine-foundation-20261228T105605334695/validation/receipt.json",
@@ -12810,6 +12809,119 @@
       "reason": "Manual rank-row sum169 was incorrect; original159rows/13roots. Fixed fixture count without changing original data."
     },
     "production_capacity_ready": false,
-    "native_automatic_start_acceptance": false
+    "native_automatic_start_acceptance": false,
+    "verified_checkpoint_exact_source_proofs": 4
+  },
+  "power_without_discounts": {
+    "status": "verified_read_only_per_cast_observation_sustained_capacity_incomplete",
+    "current_exact_source_proofs": 4,
+    "behavior": "Readiness spell facts now copy a second native per-cast power observation with current cost reductions ignored.\nThe original conservative next-cast observer retains its behavior. Both share bounded read-only native formulas.\nNegative flat/percent spell-cost modifiers are skipped. School fields are aggregate sums: bounded aura traversal removes\neach matching negative school-cost contribution before clamping a remaining negative remainder; positive surcharges remain.\nNative pool, health strict affordability, all-mana consumption, rune checks, malformed/overflow unknowns and nonmutation remain.\nThis ignores current discounts including permanent ones; it does not forecast future cost increases, channel drain,\nregeneration, uptime, spell rotation performance or sustained capacity. No readiness/formation permission is granted.\nFive new synthetic contracts exercise negative/positive modifiers, copied distinct affordability, invalid metadata,\nand simultaneous native aura surcharge/discount aggregation. Existing mixed, strict-health and all-mana cases were extended.\nTwo original-DBC native cases cover ten classes/four periodic roots. An explicit supplied original Power Infusion aura\nchecks that the current cost drops while the discount-free observation stays stable; it is not a priest cast or buff-planner test.\nTraining/base stats remain explicit fixture inputs. The observer changes no health/mana/cooldown or modifier tracking.\nSynthetic and original-DBC sanitizer processes are separate; three relevant TUs and fixture cleanup are instrumented in each.\nCore archives remain uninstrumented. All25 profiles remain Declared; actual capacity/automatic start/full content execution are unfinished.\n",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T113841113664/validation/receipt.json",
+      "receipt_sha256": "ed879bbabef3a2af1cc3678a9363596bb8a854a5525684dbb90cb8dd819e7dc8",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T113841113664/source-manifest.json",
+      "binary_sha256": "c159389b07eca186e480d0e3f9b9a4144826090fab71ed6b4c34ca21032be319",
+      "tests": {
+        "tests": 642,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.792s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T114257928629/validation/receipt.json",
+      "receipt_sha256": "0577ad807ff3401b92e95dd799deb1e30ac79e0053e3623a00a395c1d92f2dde",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261228T114257928629/source-manifest.json",
+      "binary_sha256": "c159389b07eca186e480d0e3f9b9a4144826090fab71ed6b4c34ca21032be319",
+      "tests": {
+        "tests": 2,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.667s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "native_classes": 10,
+      "periodic_absorb_mana_roots": 4,
+      "supplied_original_power_infusion_aura": true,
+      "actual_priest_cast": false,
+      "capacity_granted": false
+    },
+    "runtime_sanitizer": {
+      "receipt": "source-runtime-power-without-discounts-sanitized-20261228T114224779192/validation/receipt.json",
+      "receipt_sha256": "a36c5681e778f26df1490ec170e05301123563dbf8b0aff13076f86c3bff02e7",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-runtime-power-without-discounts-sanitized-20261228T114224779192/source-manifest.json",
+      "binary_sha256": "3d8ffb1f22ed0ff990d4fbc277c72f0c4b61b7ef74ed518df9e8f076c7f00dfc",
+      "tests": {
+        "tests": 63,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "6.595s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-power-without-discounts-sanitized-20261228T114258795285/validation/receipt.json",
+      "receipt_sha256": "f82e9b1122b6c33f32f3dea2981794da474432529fb09793c79a1b7fe467ebfe",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-power-without-discounts-sanitized-20261228T114258795285/source-manifest.json",
+      "binary_sha256": "5d26d332c9e728e8d04e43d0771c0b594c9ff7e90876835ef2e72e08e0ce8398",
+      "tests": {
+        "tests": 2,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.526s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "native_classes": 10,
+      "periodic_absorb_mana_roots": 4,
+      "supplied_original_power_infusion_aura": true,
+      "actual_priest_cast": false,
+      "capacity_granted": false
+    },
+    "production_capacity_ready": false,
+    "native_automatic_start_acceptance": false,
+    "retained_compile_fixture_failure": {
+      "receipt": "source-engine-foundation-20261228T113519856469/validation/receipt.json",
+      "receipt_sha256": "59423f6714003ff50e692736dba1a107b673364dd1d9ab5620b0f683b60b4642",
+      "tests_ran": false,
+      "reason": "New synthetic aura assertion required an explicit SpellAuraEffects.h include; compilation failed before tests. Corrected fixture include, no product gate weakened."
+    },
+    "static_validation": {
+      "module_codestyle_exit": 0,
+      "module_codestyle_log": "/mnt/d/WotLK/Analysis/Playerbots-Cooperative-PvE-Implementation-2026-12-22/codestyle-power-without-discounts-20261228.log",
+      "module_codestyle_log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "touched_clang_format_files": 6,
+      "clang_format_check_exit": 0,
+      "generator_check_exit": 0,
+      "diff_check_exit": 0
+    }
   }
 }

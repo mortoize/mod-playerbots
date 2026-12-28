@@ -101,6 +101,8 @@ struct PveSpellFact
     Readiness Tools = Readiness::Unknown;
     std::optional<SupportPowerBudget> Power;
     Readiness Form = Readiness::Unknown;
+    // Per-cast current cost with reductions ignored; no future stack/channel/regen guarantee.
+    std::optional<SupportPowerBudget> PowerWithoutDiscounts;
 };
 
 struct PveReadinessSnapshot
