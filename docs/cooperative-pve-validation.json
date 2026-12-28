@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T14:54:09.041696+00:00",
+  "at": "2026-12-28T15:09:39.135285+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_uk_opening_pack_and_route_goal",
+  "latest_verified_checkpoint": "native_opening_pack_report_integrity",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -13868,7 +13868,6 @@
   },
   "native_uk_opening_pack_and_route_goal": {
     "status": "verified_native_opening_pack_and_guard_first_quiet_route",
-    "current_exact_source_proofs": 2,
     "total_successful_checkpoint_proofs": 5,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T144500199797/validation/receipt.json",
@@ -13885,7 +13884,7 @@
       "matched_files": 1825,
       "current_source_differences": [],
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native": {
       "receipt": "source-native-encounter-debug-20261228T143623586175/validation/receipt.json",
@@ -13976,7 +13975,7 @@
       "matched_files": 1825,
       "current_source_differences": [],
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "measurements": {
         "native_route_approach_moved_actors": "5",
         "native_route_approach_native_spline_actors": "5",
@@ -14025,6 +14024,117 @@
           "time": "211.745s"
         },
         "reason": "Existing exact-cohort planner validation correctly rejected the stale World fixture's empty supplied cohort before entry. The fixture now copies its exact candidate identities; no product requirement or readiness outcome changed."
+      }
+    ],
+    "verified_checkpoint_exact_source_proofs": 2
+  },
+  "native_opening_pack_report_integrity": {
+    "status": "verified_opening_pack_report_source_integrity",
+    "current_exact_source_proofs": 3,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T150057049902/validation/receipt.json",
+      "receipt_sha256": "b47227cbe687738e71560604a26900013243153b713f01ad47b4007925c438e1",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T150057049902/source-manifest.json",
+      "binary_sha256": "7b98758d2cba55e08fcce763ce3c63b906a5acb4ebf6d8e1cdfb4d8e32b9cd5a",
+      "tests": {
+        "tests": 672,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.82s"
+      },
+      "matched_files": 1825,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "sanitizer": {
+      "receipt": "source-opening-pack-report-sanitized-20261228T150232483298/validation-relink-150413667611/receipt.json",
+      "receipt_sha256": "cc5950e5ae4b375e0309dd5e04ffa25a639bb17ec890c420d8cf4ccb9a041446",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-opening-pack-report-sanitized-20261228T150232483298/source-manifest.json",
+      "binary_sha256": "f3a9adfc7c12edde6583db4df9efdb4179ccac5fc894be926160e09c872e329a",
+      "tests": {
+        "tests": 12,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.01s"
+      },
+      "matched_files": 1825,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp",
+        "src/Mgr/Pve/PveOrderedPackGoals.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveOpeningPackGoalsTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "world": {
+      "receipt": "native-full-world-integration-20261228T150230242531/receipt.json",
+      "receipt_sha256": "8801523605091daf46c1f0f46eb54675fb4afcb7b7b37ad49fbeb3176c3062cc",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T150057049902/source-manifest.json",
+      "binary_sha256": "7b98758d2cba55e08fcce763ce3c63b906a5acb4ebf6d8e1cdfb4d8e32b9cd5a",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "277.316s"
+      },
+      "matched_files": 1825,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "measurements": {
+        "native_route_approach_moved_actors": "5",
+        "native_route_approach_native_spline_actors": "5",
+        "native_route_approach_opening_goal": "7",
+        "native_route_approach_opening_guards": "2",
+        "native_route_approach_pull_ready": "0",
+        "native_route_approach_new_pulls": "0",
+        "native_route_approach_supplied_movement": "0",
+        "native_route_approach_supplied_post_arrival_placement": "0",
+        "native_route_approach_supplied_support_pause": "0",
+        "native_route_approach_supplied_ai_delay": "0"
+      },
+      "owned_services_stopped": true,
+      "supplied_initial_formation_or_submission_policy": true,
+      "supplied_initial_actor_training_and_gear": true,
+      "supplied_post_arrival_movement": false,
+      "opening_pull": false,
+      "automatic_discovery_or_start_acceptance": false
+    },
+    "behavior": "Opening-pack reports now retain their complete value-only native source: content/domain/mode/phase,\nexact anchors, corpse/respawn observations, actual engaged identities and individual sample times.\nMap-store publication validates that source against the exact current staged frame and recomputes the pack decision.\nUnknown has no source, goal or engagement claim. Pending/satisfied/in-progress claims must match the complete source.\nForeign map/instance/mode/profile/phase, missing/duplicate/changed identities, malformed data, fake engagement,\nfuture/stale observations, invalid respawn times and contradictory decisions are rejected.\nRead receipts revalidate the earliest individual native fact against the existing500ms receipt lifetime;\na newer report cannot extend an older anchor or respawn observation. No source-only1500ms gate was widened.\nFour new publication/read contracts expose the bug before validation:672cases ran,4failed,668controls passed.\nAfter correction all672foundation cases,12targeted model/report sanitizer cases and the owned RDF quiet-route World pass.\nThe route still uses the original two guards; five actual AI actors move through native splines without supplied\npost-arrival movement, placement, support pause or AI delay. Initial formation/content/capacity decisions,\ntraining and gear remain fixture inputs. Pull readiness is not Ready and no new pull occurs.\nAll1825CPP/header/SQLsources match these three checkpoints; foundation/World share their paired binary.\nFive relevant sanitizer TUs and fixture cleanup are instrumented; original core archives are not.\nThe first sanitizer wrapper used a suite-prefix field for a full test-name wildcard, so only8model cases were selected.\nThe expected12minimum correctly rejected it. The explicit test-filter override selects all4report plus8model cases;\nrelink reuses only its own unchanged instrumented objects, same source snapshot/seed/cleanup, and retains both receipts.\nThe prior normal/heroic native corpse/respawn cases retain their own prior source checkpoint.\nThis fixes observation integrity before future pull issuance. It adds no pull action, capacity provider,\nproduction-enabled profile, automatic start, full route or clear authority. All25profiles remain Declared.\n",
+    "opening_pull_execution": false,
+    "native_automatic_start_acceptance": false,
+    "production_capacity_ready": false,
+    "retained_findings": [
+      {
+        "receipt": "source-engine-foundation-20261228T145724006495/validation/receipt.json",
+        "receipt_sha256": "e3fe648d1fb34d5f6ca70a04c8822c5c973a42a78b42754b48e3bb90b0ef1031",
+        "tests": {
+          "tests": 672,
+          "failures": 4,
+          "disabled": 0,
+          "errors": 0,
+          "time": "26.602s"
+        },
+        "reason": "Four new report contracts expose unchecked native source/decision/expiry data;668existing controls pass. Corrected store validation; no minimum, timeout or product readiness gate relaxed."
+      },
+      {
+        "receipt": "source-opening-pack-report-sanitized-20261228T150232483298/validation/receipt.json",
+        "receipt_sha256": "c6e8da66a15d6feefa01b3962638ab8d68c3d00ae1f338016250153a9026d5e0",
+        "tests": {
+          "tests": 8,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.002s"
+        },
+        "reason": "Sanitizer wrapper filter selected only8model cases; expected12correctly rejected. Corrected explicit filter; no source/seed/cleanup change during same-snapshot relink."
       }
     ]
   }

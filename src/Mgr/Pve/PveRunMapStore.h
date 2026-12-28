@@ -12,6 +12,7 @@
 
 #include "PveDungeonGoals.h"
 #include "PveNativeEntrance.h"
+#include "PveOpeningPackGoals.h"
 #include "PveOrderedPackGoals.h"
 #include "PvePullReadiness.h"
 #include "PveRunModel.h"
@@ -135,8 +136,8 @@ struct PveRunMapReadiness
     std::vector<PveNativeAnchorObservation> Anchors;
     std::vector<PveRunMemberReadiness> Members;
     PveDungeonGoalDecision OpeningPack;
-    std::vector<PveNativeAnchorObservation> OpeningPackAnchors;
-    std::vector<PveNativeRespawnObservation> OpeningPackRespawns;
+    // Retain the complete native source, including domain, freshness and actual engaged identities.
+    std::optional<PveOpeningPackSnapshot> OpeningPackSource;
 };
 
 // World publishes committed-stage values after native reconciliation; map readers copy only values

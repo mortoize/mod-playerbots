@@ -114,10 +114,7 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
         {
             result.OpeningPack = SelectPveOpeningPackGoal(*opening, MonotonicNow());
             if (result.OpeningPack.State != PveObjectiveState::Unknown)
-            {
-                result.OpeningPackAnchors = std::move(opening->Anchors);
-                result.OpeningPackRespawns = std::move(opening->Respawns);
-            }
+                result.OpeningPackSource = std::move(*opening);
         }
     now = std::max(now, MonotonicNow());
     if (!frame.IsCurrent(now))

@@ -33,6 +33,31 @@ PveContentProfile const* RosterProfile(std::uint32_t id, std::uint32_t version, 
                : nullptr;
 }
 
+bool ValidOpeningPackReport(PveRunMapReadiness const& report, PveStagedRunFrame const& frame, Milliseconds now)
+{
+    auto const& decision = report.OpeningPack;
+    if (!report.OpeningPackSource)
+        return decision.State == PveObjectiveState::Unknown && !decision.Goal && !decision.InProgress;
+    auto const& source = *report.OpeningPackSource;
+    std::uint32_t commonPhase = std::numeric_limits<std::uint32_t>::max();
+    for (auto const& member : frame.Members)
+        commonPhase &= member.Actor.PhaseMask;
+    if (!commonPhase || source.Content.ProfileId != frame.ProfileId ||
+        source.Content.ProfileVersion != frame.ProfileVersion || source.Map != frame.ProfileId ||
+        source.Instance != frame.Instance || source.Difficulty != frame.Difficulty || source.Phase != commonPhase ||
+        source.SampledAt > report.SampledAt || now < source.SampledAt || now - source.SampledAt > 500)
+        return false;
+    auto expected = SelectPveOpeningPackGoal(source, now);
+    if (expected.State == PveObjectiveState::Unknown || expected.State != decision.State ||
+        expected.Goal != decision.Goal || expected.InProgress != decision.InProgress)
+        return false;
+    // The map receipt has a shorter lifetime than the source-only pack model. Reading a newer
+    // report must never extend an earlier native anchor or pending-respawn fact past500ms.
+    auto current = [&](auto const& value) { return now >= value.SampledAt && now - value.SampledAt <= 500; };
+    return std::all_of(source.Anchors.begin(), source.Anchors.end(), current) &&
+           std::all_of(source.Respawns.begin(), source.Respawns.end(), current);
+}
+
 bool SameOwnedSource(PveOwnedRunFrame const& first, PveOwnedRunFrame const& second)
 {
     return first.Control == second.Control && first.Group == second.Group && first.ProfileId == second.ProfileId &&
@@ -384,6 +409,8 @@ bool PveRunMapStore::PublishReadiness(PveRunMapReadiness report, Milliseconds no
         found->second.Members.size() != report.Members.size() || report.SampledAt < found->second.PublishedAt)
         return false;
     auto const& frame = found->second;
+    if (!ValidOpeningPackReport(report, frame, now))
+        return false;
     auto goals = FindPveDungeonEncounterGoals(frame.ProfileId, frame.ProfileVersion);
     auto goal =
         std::find_if(goals.begin(), goals.end(), [&](auto const& value) { return value.Id == report.Encounter.Goal; });
@@ -493,7 +520,8 @@ std::optional<PveRunMapReadiness> PveRunMapStore::ReadReadiness(PveControlFence 
     auto frame = _frames.find(owner.Run);
     auto report = _readiness.find(owner.Run);
     if (!owner.IsValid() || frame == _frames.end() || frame->second.Control != owner || !frame->second.IsCurrent(now) ||
-        report == _readiness.end() || now < report->second.SampledAt || now - report->second.SampledAt > 500)
+        report == _readiness.end() || now < report->second.SampledAt || now - report->second.SampledAt > 500 ||
+        !ValidOpeningPackReport(report->second, frame->second, now))
         return std::nullopt;
     return report->second;
 }

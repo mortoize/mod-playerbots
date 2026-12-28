@@ -12,6 +12,30 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Opening-pack reports now retain their complete value-only native source: content/domain/mode/phase,
+exact anchors, corpse/respawn observations, actual engaged identities and individual sample times.
+Map-store publication validates that source against the exact current staged frame and recomputes the pack decision.
+Unknown has no source, goal or engagement claim. Pending/satisfied/in-progress claims must match the complete source.
+Foreign map/instance/mode/profile/phase, missing/duplicate/changed identities, malformed data, fake engagement,
+future/stale observations, invalid respawn times and contradictory decisions are rejected.
+Read receipts revalidate the earliest individual native fact against the existing500ms receipt lifetime;
+a newer report cannot extend an older anchor or respawn observation. No source-only1500ms gate was widened.
+Four new publication/read contracts expose the bug before validation:672cases ran,4failed,668controls passed.
+After correction all672foundation cases,12targeted model/report sanitizer cases and the owned RDF quiet-route World pass.
+The route still uses the original two guards; five actual AI actors move through native splines without supplied
+post-arrival movement, placement, support pause or AI delay. Initial formation/content/capacity decisions,
+training and gear remain fixture inputs. Pull readiness is not Ready and no new pull occurs.
+All1825CPP/header/SQLsources match these three checkpoints; foundation/World share their paired binary.
+Five relevant sanitizer TUs and fixture cleanup are instrumented; original core archives are not.
+The first sanitizer wrapper used a suite-prefix field for a full test-name wildcard, so only8model cases were selected.
+The expected12minimum correctly rejected it. The explicit test-filter override selects all4report plus8model cases;
+relink reuses only its own unchanged instrumented objects, same source snapshot/seed/cleanup, and retains both receipts.
+The prior normal/heroic native corpse/respawn cases retain their own prior source checkpoint.
+This fixes observation integrity before future pull issuance. It adds no pull action, capacity provider,
+production-enabled profile, automatic start, full route or clear authority. All25profiles remain Declared.
+
+### Preceding opening-pack/route checkpoint
+
 The original two UK entrance guards (entry23961, spawns126047/126048) now have a separate current opening-pack goal7.
 Their original homes and DB identity/map/mode/phase are checked; current native positions/life/targetability/engagement are copied.
 Unique coverage, freshness, phase and finite data are required. A loaded invalid or ambiguous actor cannot hide behind respawn data.

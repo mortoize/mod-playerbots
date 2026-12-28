@@ -88,6 +88,30 @@ All25 profiles remain Declared; workload/capacity providers, complete routes/mec
 Two final proofs (foundation and radius sanitizer) match all1822current CPP/header/SQL sources.
 Native29, nativeSAN29 and World use the preceding paired binary. All product/NativeEncounter files match current; only the unused synthetic radius test differs (1821of1822). They were not repeated solely for that hash.
 
+## Native opening-pack report integrity
+
+Opening-pack reports now retain their complete value-only native source: content/domain/mode/phase,
+exact anchors, corpse/respawn observations, actual engaged identities and individual sample times.
+Map-store publication validates that source against the exact current staged frame and recomputes the pack decision.
+Unknown has no source, goal or engagement claim. Pending/satisfied/in-progress claims must match the complete source.
+Foreign map/instance/mode/profile/phase, missing/duplicate/changed identities, malformed data, fake engagement,
+future/stale observations, invalid respawn times and contradictory decisions are rejected.
+Read receipts revalidate the earliest individual native fact against the existing500ms receipt lifetime;
+a newer report cannot extend an older anchor or respawn observation. No source-only1500ms gate was widened.
+Four new publication/read contracts expose the bug before validation:672cases ran,4failed,668controls passed.
+After correction all672foundation cases,12targeted model/report sanitizer cases and the owned RDF quiet-route World pass.
+The route still uses the original two guards; five actual AI actors move through native splines without supplied
+post-arrival movement, placement, support pause or AI delay. Initial formation/content/capacity decisions,
+training and gear remain fixture inputs. Pull readiness is not Ready and no new pull occurs.
+All1825CPP/header/SQLsources match these three checkpoints; foundation/World share their paired binary.
+Five relevant sanitizer TUs and fixture cleanup are instrumented; original core archives are not.
+The first sanitizer wrapper used a suite-prefix field for a full test-name wildcard, so only8model cases were selected.
+The expected12minimum correctly rejected it. The explicit test-filter override selects all4report plus8model cases;
+relink reuses only its own unchanged instrumented objects, same source snapshot/seed/cleanup, and retains both receipts.
+The prior normal/heroic native corpse/respawn cases retain their own prior source checkpoint.
+This fixes observation integrity before future pull issuance. It adds no pull action, capacity provider,
+production-enabled profile, automatic start, full route or clear authority. All25profiles remain Declared.
+
 ## Native UK opening pack and quiet route goal
 
 The original two UK entrance guards (entry23961, spawns126047/126048) now have a separate current opening-pack goal7.

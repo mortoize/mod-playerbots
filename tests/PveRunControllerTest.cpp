@@ -47,6 +47,31 @@ PveStagedRunFrame StagedMapFrame(PlayerbotPve::Milliseconds now = 1000)
     return frame;
 }
 
+PveRunMapReadiness OpeningReadiness(PveStagedRunFrame const& frame)
+{
+    PveRunMapReadiness report;
+    report.Control = frame.Control;
+    report.Publication = frame.Publication;
+    report.SampledAt = 1000;
+    for (auto const& member : frame.Members)
+        report.Members.push_back({member.Actor.Ticket.Actor, member.Role, {Readiness::Unknown, {}}});
+    PveOpeningPackSnapshot source;
+    source.Content = {
+        frame.ProfileId, frame.ProfileVersion,
+        std::vector<std::optional<std::uint32_t>>(FindPveContentProfile(frame.ProfileId)->Selectors.size(), 0)};
+    source.Map = frame.ProfileId;
+    source.Instance = frame.Instance;
+    source.Difficulty = frame.Difficulty;
+    source.Phase = 1;
+    source.SampledAt = 1000;
+    auto members = FindPveOpeningPackMembers(frame.ProfileId, frame.ProfileVersion);
+    for (std::size_t index = 0; index < members.size(); ++index)
+        source.Anchors.push_back({members[index].Source, 100 + index, 1, members[index].Home, 1000, true, true});
+    report.OpeningPack = SelectPveOpeningPackGoal(source, 1000);
+    report.OpeningPackSource = std::move(source);
+    return report;
+}
+
 PveOwnedRunFrame OwnedRunFrame(PlayerbotPve::Milliseconds now = 1000)
 {
     auto staged = StagedMapFrame(now);
@@ -1392,6 +1417,138 @@ TEST(PveRunControllerTest, OrderedPackReadinessRetainsExactCompleteFreshSourcesW
     original.OrderedPackRespawns.back().RespawnAtSeconds = 100100;
     original.OrderedPackRespawns.back().Source.Spawn = 1;
     EXPECT_FALSE(store.PublishReadiness(original, 1000));
+}
+
+TEST(PveRunControllerTest, OpeningPackReportRetainsActualEngagementCorpsesAndRespawnsWithoutGrantingPullReady)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto report = OpeningReadiness(*current);
+    ASSERT_EQ(report.OpeningPack.State, PveObjectiveState::Pending);
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    auto retained = store.ReadReadiness(frame.Control, 1000);
+    ASSERT_TRUE(retained);
+    ASSERT_TRUE(retained->OpeningPackSource);
+    EXPECT_EQ(retained->OpeningPackSource->Anchors.size(), 2u);
+    EXPECT_EQ(retained->State, Readiness::Unknown);
+    EXPECT_EQ(retained->Encounter.State, PveObjectiveState::Unknown);
+    auto& source = *report.OpeningPackSource;
+    source.Engaged.push_back(source.Anchors.front().Guid);
+    report.OpeningPack = SelectPveOpeningPackGoal(source, 1000);
+    ASSERT_TRUE(report.OpeningPack.InProgress);
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    source.Engaged.clear();
+    for (auto& anchor : source.Anchors)
+        anchor.Alive = anchor.Targetable = false;
+    report.OpeningPack = SelectPveOpeningPackGoal(source, 1000);
+    ASSERT_EQ(report.OpeningPack.State, PveObjectiveState::Satisfied);
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    auto removed = source.Anchors.back().Source;
+    source.Anchors.pop_back();
+    source.Respawns.push_back({removed, 1, 1000, 100000, 100100});
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    source.Respawns.back().RespawnAtSeconds = 100000;
+    EXPECT_FALSE(store.PublishReadiness(report, 1000));
+}
+
+TEST(PveRunControllerTest, OpeningPackPublisherRejectsForeignIncompleteDuplicateAndStaleNativeSources)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto original = OpeningReadiness(*current);
+    using Mutation = std::function<void(PveOpeningPackSnapshot&)>;
+    std::vector<Mutation> changes{[](auto& s) { ++s.Map; },
+                                  [](auto& s) { ++s.Instance; },
+                                  [](auto& s) { ++s.Difficulty; },
+                                  [](auto& s) { ++s.Content.ProfileId; },
+                                  [](auto& s) { ++s.Content.ProfileVersion; },
+                                  [](auto& s) { s.Content.Values.clear(); },
+                                  [](auto& s) { s.Phase = 2; },
+                                  [](auto& s) { s.Anchors.pop_back(); },
+                                  [](auto& s) { s.Anchors[1] = s.Anchors[0]; },
+                                  [](auto& s) { s.Anchors[1].Guid = s.Anchors[0].Guid; },
+                                  [](auto& s) { ++s.Anchors[0].Source.Spawn; },
+                                  [](auto& s) { ++s.Anchors[0].Source.Entry; },
+                                  [](auto& s) { s.Anchors[0].Guid = 0; },
+                                  [](auto& s) { s.Anchors[0].Phase = 2; },
+                                  [](auto& s) { s.Anchors[0].SampledAt = 499; },
+                                  [](auto& s) { s.SampledAt = 499; },
+                                  [](auto& s) { s.SampledAt = 1001; },
+                                  [](auto& s) { s.Anchors[0].SampledAt = 1001; },
+                                  [](auto& s) { s.Anchors[0].Position[0] = std::numeric_limits<float>::quiet_NaN(); },
+                                  [](auto& s) { s.Engaged = {999}; },
+                                  [](auto& s) { s.Engaged = {s.Anchors[0].Guid, s.Anchors[0].Guid}; }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        auto report = original;
+        changes[index](*report.OpeningPackSource);
+        EXPECT_FALSE(store.PublishReadiness(report, 1000)) << index;
+        EXPECT_FALSE(store.ReadReadiness(frame.Control, 1000)) << index;
+    }
+    ASSERT_TRUE(store.PublishReadiness(original, 1000));
+}
+
+TEST(PveRunControllerTest, OpeningPackDecisionMustMatchTheCompleteNativeSourceAndUnknownHasNoFacts)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto original = OpeningReadiness(*current);
+    using Mutation = std::function<void(PveRunMapReadiness&)>;
+    std::vector<Mutation> changes{
+        [](auto& r) { r.OpeningPackSource.reset(); },
+        [](auto& r) { ++r.OpeningPack.Goal; },
+        [](auto& r) { r.OpeningPack.InProgress = true; },
+        [](auto& r) { r.OpeningPack = {PveObjectiveState::Satisfied, 0, false}; },
+        [](auto& r) { r.OpeningPack = {}; },
+        [](auto& r) { r.OpeningPackSource->Engaged.push_back(r.OpeningPackSource->Anchors.front().Guid); }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        auto report = original;
+        changes[index](report);
+        EXPECT_FALSE(store.PublishReadiness(report, 1000)) << index;
+    }
+    original.OpeningPack = {};
+    original.OpeningPackSource.reset();
+    ASSERT_TRUE(store.PublishReadiness(original, 1000));
+    original.OpeningPack.Goal = PveUkEntryGuardGoal;
+    EXPECT_FALSE(store.PublishReadiness(original, 1000));
+    original.OpeningPack = {PveObjectiveState::Unknown, 0, true};
+    EXPECT_FALSE(store.PublishReadiness(original, 1000));
+}
+
+TEST(PveRunControllerTest, OpeningPackReadReceiptExpiresWithItsEarliestNativeAnchorOrRespawnFact)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto report = OpeningReadiness(*current);
+    report.OpeningPackSource->Anchors.front().SampledAt = 999;
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    EXPECT_TRUE(store.ReadReadiness(frame.Control, 1499));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1500));
+    report = OpeningReadiness(*current);
+    auto& source = *report.OpeningPackSource;
+    for (auto& anchor : source.Anchors)
+        anchor.Alive = anchor.Targetable = false;
+    auto removed = source.Anchors.back().Source;
+    source.Anchors.pop_back();
+    source.Respawns.push_back({removed, 1, 999, 100000, 100100});
+    report.OpeningPack = SelectPveOpeningPackGoal(source, 1000);
+    ASSERT_EQ(report.OpeningPack.State, PveObjectiveState::Satisfied);
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    EXPECT_TRUE(store.ReadReadiness(frame.Control, 1499));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1500));
 }
 
 TEST(PveRunControllerTest, StagedEntranceMetadataRequiresExactNativeDestinationAndFiniteNonemptyCoordinates)

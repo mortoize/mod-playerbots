@@ -4191,6 +4191,25 @@
       "kind": "Own opening-pack state model/native observer and guard-first quiet-route integration using existing own anchor/respawn/clearance logic",
       "license": "GPL-2.0-or-later",
       "behavior": "Exact original entry guard data; no nearest-entry or boss/forge ordinal substitution. Corpse/respawn observations do not grant pulls or run clear. No donor/module/addon/core/live SQL change."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "84017143ed4e0884406cd839ae9e755f7e984f93",
+      "paths": [
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "kind": "Own complete native opening-pack report source validation and read-lifetime enforcement",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Own existing opening-pack model and map publication rules; no imported third-party code, module, addon, core patch or live SQL change."
     }
   ],
   "external_modules_added": [],

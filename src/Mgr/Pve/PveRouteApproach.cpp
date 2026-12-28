@@ -234,9 +234,12 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     {
         if (readiness->OpeningPack.InProgress)
             return fail("opening-pack-engaged");
-        auto target = std::find_if(readiness->OpeningPackAnchors.begin(), readiness->OpeningPackAnchors.end(),
+        if (!readiness->OpeningPackSource)
+            return fail("opening-pack-no-source");
+        auto const& anchors = readiness->OpeningPackSource->Anchors;
+        auto target = std::find_if(anchors.begin(), anchors.end(),
                                    [](auto const& value) { return value.Alive && value.Targetable; });
-        if (target == readiness->OpeningPackAnchors.end())
+        if (target == anchors.end())
             return fail("opening-pack-no-target");
         routeGoal = readiness->OpeningPack.Goal;
         targetPosition = target->Position;

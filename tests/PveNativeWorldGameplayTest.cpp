@@ -2200,10 +2200,12 @@ protected:
                     EXPECT_EQ(report->OpeningPack.State, PveObjectiveState::Pending);
                     EXPECT_EQ(report->OpeningPack.Goal, PveUkEntryGuardGoal);
                     EXPECT_FALSE(report->OpeningPack.InProgress);
-                    EXPECT_EQ(report->OpeningPackAnchors.size(), 2u);
+                    ASSERT_TRUE(report->OpeningPackSource);
+                    EXPECT_EQ(report->OpeningPackSource->Anchors.size(), 2u);
+                    EXPECT_TRUE(report->OpeningPackSource->Engaged.empty());
                     RecordProperty("native_route_approach_opening_goal", report->OpeningPack.Goal);
                     RecordProperty("native_route_approach_opening_guards",
-                                   static_cast<int>(report->OpeningPackAnchors.size()));
+                                   static_cast<int>(report->OpeningPackSource->Anchors.size()));
                     diagnostics << ";cohesion=" << int(report->Cohesion) << ";packs=" << int(report->OrderedPacks.State)
                                 << ":" << report->OrderedPacks.Goal << ";anchors=" << report->OrderedPackAnchors.size()
                                 << ";respawns=" << report->OrderedPackRespawns.size();
