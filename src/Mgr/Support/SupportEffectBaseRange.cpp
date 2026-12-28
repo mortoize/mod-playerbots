@@ -15,6 +15,7 @@
 #include "SpellAuras.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "SupportSpellModifierEligibility.h"
 
 namespace PlayerbotPve
 {
@@ -36,7 +37,10 @@ std::optional<float> PreviewEffectModifiers(Player const& player, SpellInfo cons
     {
         if (++visited > 256 || !mod || mod->op != operation)
             return std::nullopt;
-        if (!info.IsAffectedBySpellMod(mod))
+        auto affected = ObserveSupportSpellModifierEligibility(info, *mod);
+        if (!affected)
+            return std::nullopt;
+        if (!*affected)
             continue;
         // The executing Spell owns charged-mod reservations. Observation cannot borrow that context.
         if (mod->ownerAura && mod->ownerAura->IsUsingCharges())

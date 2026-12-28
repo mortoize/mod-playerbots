@@ -14,6 +14,7 @@
 #include "SpellAuras.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "SupportSpellModifierEligibility.h"
 
 namespace PlayerbotPve
 {
@@ -28,7 +29,10 @@ std::optional<SupportOutputModifier> ObserveOperation(Player const& player, Spel
     {
         if (++visited > 256 || !mod || mod->op != operation)
             return std::nullopt;
-        if (!info.IsAffectedBySpellMod(mod))
+        auto affected = ObserveSupportSpellModifierEligibility(info, *mod);
+        if (!affected)
+            return std::nullopt;
+        if (!*affected)
             continue;
         if (mod->ownerAura && mod->ownerAura->IsUsingCharges())
             return std::nullopt;

@@ -14,6 +14,7 @@
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "SupportCapability.h"
+#include "SupportSpellModifierEligibility.h"
 
 namespace PlayerbotPve
 {
@@ -36,7 +37,10 @@ std::optional<std::int32_t> ForecastCostModifiers(Player const& player, SpellInf
     {
         if (++visited > 256 || !mod)
             return std::nullopt;
-        if (!info.IsAffectedBySpellMod(mod))
+        auto affected = ObserveSupportSpellModifierEligibility(info, *mod);
+        if (!affected)
+            return std::nullopt;
+        if (!*affected)
             continue;
         if (mod->op != SPELLMOD_COST)
             return std::nullopt;

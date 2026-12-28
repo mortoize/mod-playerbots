@@ -8,13 +8,16 @@
 
 #include "GameTime.h"
 #include "MovementGenerator.h"
+#include "ScriptMgr.h"
 #include "Spell.h"
+#include "SpellAuraEffects.h"
 #include "SpellAuras.h"
 #include "SpellHistory.h"
 #include "SpellInfoTestHelper.h"
 #include "SpellMgr.h"
 #include "SupportCapability.h"
 #include "SupportEffectBaseRange.h"
+#include "SupportSpellModifierEligibility.h"
 #include "SupportSpellScalingInput.h"
 
 // The core fixture imports testing::Optional; parse native headers first.
@@ -980,4 +983,294 @@ TEST_F(PlayerbotSupportCapabilityTest, OutputSpellModifiersRejectNonfiniteNative
         mod->value = std::numeric_limits<std::int32_t>::max();
     }
     EXPECT_FALSE(ObserveSupportOutputSpellModifiers(*player, *scene.Info));
+}
+
+namespace
+{
+struct PreviewHookSentinel
+{
+    ScriptRegistry<GlobalScript>::EnabledHooksVector Original = ScriptRegistry<GlobalScript>::EnabledHooks;
+    PreviewHookSentinel()
+    {
+        auto& hooks = ScriptRegistry<GlobalScript>::EnabledHooks;
+        hooks.resize(GLOBALHOOK_END);
+        hooks[GLOBALHOOK_ON_IS_AFFECTED_BY_SPELL_MOD_CHECK].push_back(nullptr);
+    }
+    ~PreviewHookSentinel() { ScriptRegistry<GlobalScript>::EnabledHooks = std::move(Original); }
+};
+
+void PreparePreviewSpell(Player& player, SpellInfo& info)
+{
+    player.GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    player.SetMaxHealth(1000);
+    player.SetHealth(1000);
+    player.setPowerType(POWER_MANA);
+    player.SetMaxPower(POWER_MANA, 1000);
+    player.SetPower(POWER_MANA, 500);
+    player.SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+    info.PowerType = POWER_MANA;
+    info.ManaCost = 100;
+    info.DmgClass = SPELL_DAMAGE_CLASS_MAGIC;
+    info.SchoolMask = SPELL_SCHOOL_MASK_ARCANE;
+    info.RecoveryTime = 1001;
+    info.Effects[0].BasePoints = 100;
+    info.Effects[0].DieSides = 0;
+}
+}  // namespace
+
+TEST_F(PlayerbotSupportCapabilityTest, ModifierEligibilityMatchesNativeFamilyMaskAndEarlyExitBranches)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene target(*player, 920900);
+    NativeRadiusScene source(*player, 920901);
+    ASSERT_TRUE(target.Info && source.Info);
+    SpellModifier modifier{};
+    modifier.spellId = source.Info->Id;
+    unsigned samples = 0;
+    for (auto family : {SPELLFAMILY_GENERIC, SPELLFAMILY_MAGE, SPELLFAMILY_PRIEST})
+        for (auto mask : {flag96(), flag96(1, 0, 0), flag96(2, 0, 0)})
+            for (bool ignored : {false, true})
+                for (auto operation : {SPELLMOD_DAMAGE, SPELLMOD_DURATION})
+                {
+                    source.Info->SpellFamilyName = family;
+                    modifier.mask = mask;
+                    modifier.op = operation;
+                    target.Info->AttributesEx3 = ignored ? SPELL_ATTR3_IGNORE_CASTER_MODIFIERS : 0;
+                    auto observed = ObserveSupportSpellModifierEligibility(*target.Info, modifier);
+                    ASSERT_TRUE(observed);
+                    EXPECT_EQ(*observed, target.Info->IsAffectedBySpellMod(&modifier));
+                    ++samples;
+                }
+    EXPECT_EQ(samples, 36u);
+    modifier.spellId = 0;
+    auto absent = ObserveSupportSpellModifierEligibility(*target.Info, modifier);
+    ASSERT_TRUE(absent);
+    EXPECT_FALSE(*absent);
+    RecordProperty("native_modifier_eligibility_reference_samples", 36);
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, ModifierEligibilityRefusesActiveHookButKeepsNativeEarlyFalseWithoutDispatch)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920902);
+    ASSERT_TRUE(scene.Info);
+    SpellModifier modifier{};
+    modifier.spellId = scene.Info->Id;
+    modifier.mask = flag96(1, 0, 0);
+    modifier.op = SPELLMOD_DAMAGE;
+    PreviewHookSentinel sentinel;
+    EXPECT_FALSE(ObserveSupportSpellModifierEligibility(*scene.Info, modifier));
+    scene.Info->AttributesEx3 |= SPELL_ATTR3_IGNORE_CASTER_MODIFIERS;
+    auto ignored = ObserveSupportSpellModifierEligibility(*scene.Info, modifier);
+    ASSERT_TRUE(ignored);
+    EXPECT_FALSE(*ignored);
+    modifier.op = SPELLMOD_DURATION;
+    EXPECT_FALSE(ObserveSupportSpellModifierEligibility(*scene.Info, modifier));
+    modifier.spellId = 0;
+    auto absent = ObserveSupportSpellModifierEligibility(*scene.Info, modifier);
+    ASSERT_TRUE(absent);
+    EXPECT_FALSE(*absent);
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, ModifierEligibilityHookIsUnknownAcrossEveryNativePreviewConsumer)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920903);
+    ASSERT_TRUE(scene.Info);
+    PreparePreviewSpell(*player, *scene.Info);
+    NativeOutputModifierList modifiers{*player, {}};
+    for (auto operation : {SPELLMOD_RADIUS, SPELLMOD_CASTING_TIME, SPELLMOD_ALL_EFFECTS, SPELLMOD_DAMAGE, SPELLMOD_COST,
+                           SPELLMOD_COOLDOWN})
+        modifiers.Add(scene.Info->Id, operation, 0);
+    SpellCastTimesEntry casting{};
+    casting.CastTime = 2000;
+    scene.Info->CastTimeEntry = &casting;
+    ASSERT_TRUE(ObserveSupportSpellRadius(*player, *scene.Info, 0));
+    ASSERT_TRUE(ForecastSupportBudget(*player, *scene.Info));
+    ASSERT_TRUE(ObserveSupportEffectBaseRange(*player, *scene.Info, 0));
+    ASSERT_TRUE(ObserveSupportOutputSpellModifiers(*player, *scene.Info));
+    ASSERT_TRUE(ForecastSupportPower(*player, *scene.Info));
+    ASSERT_TRUE(ForecastSupportCooldown(*player, scene.Info->Id));
+    PreviewHookSentinel sentinel;
+    EXPECT_FALSE(ObserveSupportSpellRadius(*player, *scene.Info, 0));
+    EXPECT_FALSE(ForecastSupportBudget(*player, *scene.Info));
+    EXPECT_FALSE(ObserveSupportEffectBaseRange(*player, *scene.Info, 0));
+    EXPECT_FALSE(ObserveSupportOutputSpellModifiers(*player, *scene.Info));
+    EXPECT_FALSE(ForecastSupportPower(*player, *scene.Info));
+    EXPECT_FALSE(ForecastSupportCooldown(*player, scene.Info->Id));
+    EXPECT_EQ(player->GetHealth(), 1000u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+    RecordProperty("native_modifier_eligibility_preview_consumers", 6);
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, ModifierEligibilityHookDoesNotBlanketDisableNoModifierObservations)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920904);
+    ASSERT_TRUE(scene.Info);
+    PreparePreviewSpell(*player, *scene.Info);
+    PreviewHookSentinel sentinel;
+    EXPECT_TRUE(ObserveSupportSpellRadius(*player, *scene.Info, 0));
+    EXPECT_TRUE(ForecastSupportBudget(*player, *scene.Info));
+    EXPECT_TRUE(ObserveSupportEffectBaseRange(*player, *scene.Info, 0));
+    EXPECT_TRUE(ObserveSupportOutputSpellModifiers(*player, *scene.Info));
+    EXPECT_TRUE(ForecastSupportPower(*player, *scene.Info));
+    EXPECT_TRUE(ForecastSupportCooldown(*player, scene.Info->Id));
+}
+
+TEST_F(PlayerbotSupportCapabilityTest,
+       ModifierEligibilityCooldownPreservesNativeFloatPercentThenFlatAndSingleTruncation)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920905);
+    ASSERT_TRUE(scene.Info);
+    PreparePreviewSpell(*player, *scene.Info);
+    NativeOutputModifierList modifiers{*player, {}};
+    auto* percent = modifiers.Add(scene.Info->Id, SPELLMOD_COOLDOWN, 25, true);
+    auto* flat = modifiers.Add(scene.Info->Id, SPELLMOD_COOLDOWN, 10);
+    auto observed = ForecastSupportCooldown(*player, scene.Info->Id);
+    ASSERT_TRUE(observed);
+    std::int32_t native = scene.Info->RecoveryTime;
+    player->ApplySpellMod(scene.Info->Id, SPELLMOD_COOLDOWN, native);
+    EXPECT_EQ(*observed, static_cast<std::uint32_t>(native));
+    EXPECT_EQ(*observed, 1261u);
+    scene.Info->RecoveryTime = 16777215;
+    percent->value = 0;
+    flat->value = 2;
+    observed = ForecastSupportCooldown(*player, scene.Info->Id);
+    ASSERT_TRUE(observed);
+    native = scene.Info->RecoveryTime;
+    player->ApplySpellMod(scene.Info->Id, SPELLMOD_COOLDOWN, native);
+    EXPECT_EQ(*observed, static_cast<std::uint32_t>(native));
+    EXPECT_EQ(*observed, 16777216u);  // Single float addition/conversion, not int(base)+flat16777217.
+    bool first = true;
+    for (auto* modifier : player->GetSpellModList(SPELLMOD_COOLDOWN))
+    {
+        modifier->type = SPELLMOD_PCT;
+        modifier->value = first ? -100 : 25;
+        first = false;
+    }
+    observed = ForecastSupportCooldown(*player, scene.Info->Id);
+    ASSERT_TRUE(observed);
+    native = scene.Info->RecoveryTime;
+    player->ApplySpellMod(scene.Info->Id, SPELLMOD_COOLDOWN, native);
+    EXPECT_EQ(*observed, static_cast<std::uint32_t>(native));
+    EXPECT_EQ(*observed, 0u);  // Native current container order reaches zero before its next percent.
+    EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, ModifierEligibilityCooldownRejectsMalformedBoundsWithoutNativeOverflow)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920906);
+    ASSERT_TRUE(scene.Info);
+    PreparePreviewSpell(*player, *scene.Info);
+    scene.Info->RecoveryTime = 2147483648u;
+    EXPECT_FALSE(ForecastSupportCooldown(*player, scene.Info->Id));
+    scene.Info->RecoveryTime = 1001;
+    scene.Info->CategoryRecoveryTime = 2147483648u;
+    EXPECT_FALSE(ForecastSupportCooldown(*player, scene.Info->Id));
+    scene.Info->CategoryRecoveryTime = 0;
+    NativeOutputModifierList modifiers{*player, {}};
+    for (unsigned index = 0; index < 256; ++index)
+        modifiers.Add(scene.Info->Id, SPELLMOD_COOLDOWN, 0);
+    ASSERT_TRUE(ForecastSupportCooldown(*player, scene.Info->Id));
+    modifiers.Add(scene.Info->Id, SPELLMOD_COOLDOWN, 0);
+    EXPECT_FALSE(ForecastSupportCooldown(*player, scene.Info->Id));
+    // NativeOutputModifierList restores every malformed value before native removal.
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, ModifierEligibilityCooldownChecksFlatAndFloatConversionsBeforeCasting)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920907);
+    ASSERT_TRUE(scene.Info);
+    PreparePreviewSpell(*player, *scene.Info);
+    NativeOutputModifierList modifiers{*player, {}};
+    auto* first = modifiers.Add(scene.Info->Id, SPELLMOD_COOLDOWN, 0);
+    auto* second = modifiers.Add(scene.Info->Id, SPELLMOD_COOLDOWN, 0);
+    first->value = second->value = std::numeric_limits<std::int32_t>::max();
+    EXPECT_FALSE(ForecastSupportCooldown(*player, scene.Info->Id));
+    first->value = second->value = 0;
+    first->type = SPELLMOD_PCT;
+    first->value = std::numeric_limits<std::int32_t>::max();
+    EXPECT_FALSE(ForecastSupportCooldown(*player, scene.Info->Id));
+    first->value = 0;
+    first->type = SPELLMOD_FLAT;
+    second->op = SPELLMOD_DAMAGE;
+    EXPECT_FALSE(ForecastSupportCooldown(*player, scene.Info->Id));
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, ModifierEligibilityTimingRejectsNativeDurationAbsoluteValueOverflow)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920908);
+    ASSERT_TRUE(scene.Info);
+    PreparePreviewSpell(*player, *scene.Info);
+    SpellDurationEntry duration{};
+    duration.Duration[0] = std::numeric_limits<std::int32_t>::min();
+    scene.Info->DurationEntry = &duration;
+    EXPECT_FALSE(ForecastSupportBudget(*player, *scene.Info));
+    // Never call native GetDuration on this malformed metadata.
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, ModifierEligibilityCooldownKeepsChargedReservationAndCurrentCastUntouched)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920909);
+    ASSERT_TRUE(scene.Info);
+    PreparePreviewSpell(*player, *scene.Info);
+    auto* aura = scene.AddModifierAura(920910, SPELL_AURA_ADD_PCT_MODIFIER, -50, 1, SPELLMOD_COOLDOWN);
+    ASSERT_TRUE(aura && aura->IsUsingCharges());
+    Spell current(player, scene.Info, TRIGGERED_NONE);
+    scene.Taking = &current;
+    player->SetSpellModTakingSpell(&current, true);
+    EXPECT_FALSE(ForecastSupportCooldown(*player, scene.Info->Id));
+    EXPECT_TRUE(current.m_appliedMods.empty());
+    EXPECT_EQ(aura->GetCharges(), 1u);
+    EXPECT_EQ(player->GetHealth(), 1000u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+    scene.StopTaking();
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, ModifierEligibilityCooldownChecksKnownSpellAuraSumAndSecondsConversion)
+{
+    auto* player = CreateTestPlayer();
+    NativeRadiusScene scene(*player, 920911);
+    ASSERT_TRUE(scene.Info);
+    PreparePreviewSpell(*player, *scene.Info);
+    ASSERT_TRUE(player->addSpell(scene.Info->Id, SPEC_MASK_ALL, true));
+    auto* first = scene.AddModifierAura(920912, SPELL_AURA_MOD_COOLDOWN, 0);
+    auto* second = scene.AddModifierAura(920913, SPELL_AURA_MOD_COOLDOWN, 0);
+    ASSERT_TRUE(first && second);
+    struct Restore
+    {
+        AuraEffect* First;
+        AuraEffect* Second;
+        std::int32_t FirstAmount;
+        std::int32_t SecondAmount;
+        ~Restore()
+        {
+            if (First)
+                First->SetAmount(FirstAmount);
+            if (Second)
+                Second->SetAmount(SecondAmount);
+        }
+    } restore{first->GetEffect(EFFECT_0), second->GetEffect(EFFECT_0),
+              first->GetEffect(EFFECT_0) ? first->GetEffect(EFFECT_0)->GetAmount() : 0,
+              second->GetEffect(EFFECT_0) ? second->GetEffect(EFFECT_0)->GetAmount() : 0};
+    ASSERT_TRUE(restore.First && restore.Second);
+    restore.First->SetAmount(std::numeric_limits<std::int32_t>::max());
+    EXPECT_FALSE(ForecastSupportCooldown(*player, scene.Info->Id));
+    restore.Second->SetAmount(std::numeric_limits<std::int32_t>::max());
+    EXPECT_FALSE(ForecastSupportCooldown(*player, scene.Info->Id));
+    restore.First->SetAmount(0);
+    restore.Second->SetAmount(std::numeric_limits<std::int32_t>::min());
+    EXPECT_FALSE(ForecastSupportCooldown(*player, scene.Info->Id));
+    restore.First->SetAmount(-3000000);
+    restore.Second->SetAmount(0);
+    scene.Info->RecoveryTime = 2000000000;
+    EXPECT_FALSE(
+        ForecastSupportCooldown(*player, scene.Info->Id));  // Native seconds*1000 overflows before cancellation.
+    // Restore both amounts before any native aura cleanup. No unsafe full native reference.
 }

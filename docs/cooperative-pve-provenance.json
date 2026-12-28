@@ -4627,6 +4627,33 @@
       "kind": "Checked read-only current recipient healing-taken stage; full mutable reference only in controlled tests",
       "license": "GPL-2.0-or-later",
       "behavior": "No core patch, product full mutable bonus call or arbitrary global-hook dispatch, ApplySpellMod/RNG/charge/HP/power mutation, final/effective heal/crit/script/rotation or complete HPS/capacity claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Spells/SpellHistory.cpp",
+        "src/server/game/Scripting/ScriptMgr.h"
+      ],
+      "symbols": [
+        "SpellInfo::IsAffectedBySpellMod native early exits",
+        "SpellInfo::IsAffected pure family/mask predicate",
+        "Player::ApplySpellMod float/signed conversion and zero skips",
+        "SpellHistory::StartCooldown current known-spell aura handling",
+        "ScriptRegistry GlobalScript enabled hooks"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportEffectBaseRange.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportPower.cpp"
+      ],
+      "kind": "Native no-hook modifier eligibility plus checked current cooldown arithmetic; mutable native references only in controlled tests",
+      "license": "GPL-2.0-or-later",
+      "behavior": "No core patch, product full mutable bonus call or arbitrary global-hook dispatch, ApplySpellMod/RNG/charge/HP/power mutation, final/effective heal/crit/script/rotation or complete HPS/capacity claim."
     }
   ],
   "external_modules_added": [],

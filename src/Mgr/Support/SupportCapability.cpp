@@ -20,6 +20,7 @@
 #include "SpellHistory.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "SupportSpellModifierEligibility.h"
 
 namespace PlayerbotPve
 {
@@ -44,7 +45,10 @@ std::optional<float> ObserveSupportSpellRadius(Player const& player, SpellInfo c
     {
         if (++visited > 256 || !mod || mod->op != SPELLMOD_RADIUS)
             return std::nullopt;
-        if (!info.IsAffectedBySpellMod(mod))
+        auto affected = ObserveSupportSpellModifierEligibility(info, *mod);
+        if (!affected)
+            return std::nullopt;
+        if (!*affected)
             continue;
         // Exact charged-mod ownership depends on the native executing Spell. Observing a radius
         // must never register applied modifiers or change a charge reservation.
@@ -111,7 +115,10 @@ std::optional<std::int32_t> TimingModifier(Player const& player, SpellInfo const
     {
         if (++visited > 256 || !mod || mod->op != operation)
             return std::nullopt;
-        if (!info.IsAffectedBySpellMod(mod))
+        auto affected = ObserveSupportSpellModifierEligibility(info, *mod);
+        if (!affected)
+            return std::nullopt;
+        if (!*affected)
             continue;
         // A charged reduction may be spent by another spell before the task. Its
         // presence cannot be promised by this read-only capacity forecast.
@@ -245,7 +252,8 @@ std::uint32_t KnownSupportSpell(Player const& player, AbilityFamily family)
 std::optional<std::uint32_t> ForecastSupportCooldown(Player const& player, std::uint32_t spellId)
 {
     SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
-    if (!info)
+    if (!info || info->RecoveryTime > static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()) ||
+        info->CategoryRecoveryTime > static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()))
         return std::nullopt;
     int32 cooldown = 0;
     int32 categoryCooldown = 0;
@@ -253,25 +261,76 @@ std::optional<std::uint32_t> ForecastSupportCooldown(Player const& player, std::
     SpellHistory::GetCooldownDurations(info, 0, &cooldown, &category, &categoryCooldown);
     // Read modifiers without ApplySpellMod: that API can attach/consume a charged
     // modifier belonging to a currently executing native spell.
+    if (cooldown <= 0 && categoryCooldown <= 0 &&
+        (category == 76 || (info->IsAutoRepeatRangedSpell() && info->Id != 75)))
+        return std::nullopt;  // Native ranged-weapon fallback needs its own current weapon witness.
     float multiplier = 1.0f;
-    int32 flat = 0;
+    std::int64_t flat = 0;
+    std::size_t visited = 0;
     for (auto const* mod : player.GetSpellModList(SPELLMOD_COOLDOWN))
     {
-        if (!info->IsAffectedBySpellMod(mod))
+        if (++visited > 256 || !mod || mod->op != SPELLMOD_COOLDOWN)
+            return std::nullopt;
+        auto affected = ObserveSupportSpellModifierEligibility(*info, *mod);
+        if (!affected)
+            return std::nullopt;
+        if (!*affected)
             continue;
         if (mod->ownerAura && mod->ownerAura->IsUsingCharges())
             return std::nullopt;
         if (mod->type == SPELLMOD_FLAT)
             flat += mod->value;
         else if (mod->type == SPELLMOD_PCT)
-            multiplier += static_cast<float>(mod->value) / 100.0f;
+        {
+            if (multiplier != 0.0f)
+                multiplier += static_cast<float>(mod->value) / 100.0f;
+        }
+        else
+            return std::nullopt;
+        if (flat < std::numeric_limits<std::int32_t>::min() || flat > std::numeric_limits<std::int32_t>::max() ||
+            !std::isfinite(multiplier))
+            return std::nullopt;
     }
-    if (cooldown > 0)
-        cooldown = static_cast<int32>(cooldown * multiplier) + flat;
-    if (categoryCooldown > 0 && !info->HasAttribute(SPELL_ATTR6_NO_CATEGORY_COOLDOWN_MODS))
-        categoryCooldown = static_cast<int32>(categoryCooldown * multiplier) + flat;
-    cooldown += player.GetTotalAuraModifier(SPELL_AURA_MOD_COOLDOWN) * IN_MILLISECONDS;
-    return static_cast<std::uint32_t>(std::max({0, cooldown, categoryCooldown}));
+    auto apply = [&](std::int32_t base) -> std::optional<std::int32_t>
+    {
+        if (base <= 0)
+            return base;
+        // Native non-timing ApplySpellMod adds flat in float before the single int32 conversion.
+        float result = base * multiplier + static_cast<std::int32_t>(flat);
+        if (!std::isfinite(result) || static_cast<double>(result) < std::numeric_limits<std::int32_t>::min() ||
+            static_cast<double>(result) > std::numeric_limits<std::int32_t>::max())
+            return std::nullopt;
+        return static_cast<std::int32_t>(result);
+    };
+    auto modified = apply(cooldown);
+    auto modifiedCategory = info->HasAttribute(SPELL_ATTR6_NO_CATEGORY_COOLDOWN_MODS)
+                                ? std::optional<std::int32_t>(categoryCooldown)
+                                : apply(categoryCooldown);
+    if (!modified || !modifiedCategory)
+        return std::nullopt;
+    auto const& effects = player.GetAuraEffectsByType(SPELL_AURA_MOD_COOLDOWN);
+    if (effects.size() > 256)
+        return std::nullopt;
+    std::int64_t absoluteBudget = 0;
+    for (auto const* effect : effects)
+    {
+        if (!effect || effect->GetAmount() == std::numeric_limits<std::int32_t>::min())
+            return std::nullopt;
+        absoluteBudget += std::abs(static_cast<std::int64_t>(effect->GetAmount()));
+        if (absoluteBudget > std::numeric_limits<std::int32_t>::max())
+            return std::nullopt;
+    }
+    // Native cooldown auras apply to a player's own known spell, not an item/foreign spell.
+    std::int64_t extra =
+        player.HasSpell(spellId)
+            ? static_cast<std::int64_t>(player.GetTotalAuraModifier(SPELL_AURA_MOD_COOLDOWN)) * IN_MILLISECONDS
+            : 0;
+    if (extra < std::numeric_limits<std::int32_t>::min() || extra > std::numeric_limits<std::int32_t>::max())
+        return std::nullopt;
+    std::int64_t result = *modified + extra;
+    if (result < std::numeric_limits<std::int32_t>::min() || result > std::numeric_limits<std::int32_t>::max())
+        return std::nullopt;
+    return static_cast<std::uint32_t>(std::max({std::int64_t(0), result, std::int64_t(*modifiedCategory)}));
 }
 
 std::optional<SupportSpellBudget> ForecastSupportBudget(Player const& player, std::uint32_t spellId)
@@ -318,6 +377,8 @@ std::optional<SupportSpellBudget> ForecastSupportBudget(Player const& player, Sp
     if (!std::isfinite(haste) || haste <= 0.0f)
         return std::nullopt;
     std::int32_t castTime = info->CastTimeEntry ? info->CastTimeEntry->CastTime : 0;
+    if (info->DurationEntry && info->DurationEntry->Duration[0] == std::numeric_limits<std::int32_t>::min())
+        return std::nullopt;
     if (castTime > 3600000 || info->StartRecoveryTime > 3600000 || info->GetDuration() > 3600000)
         return std::nullopt;
     if (info->CastTimeEntry && info->HasAttribute(SPELL_ATTR0_USES_RANGED_SLOT) && !info->IsAutoRepeatRangedSpell())
