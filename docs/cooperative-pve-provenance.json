@@ -4654,6 +4654,29 @@
       "kind": "Native no-hook modifier eligibility plus checked current cooldown arithmetic; mutable native references only in controlled tests",
       "license": "GPL-2.0-or-later",
       "behavior": "No core patch, product full mutable bonus call or arbitrary global-hook dispatch, ApplySpellMod/RNG/charge/HP/power mutation, final/effective heal/crit/script/rotation or complete HPS/capacity claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "data/sql/base/db_world/spell_script_names.sql"
+      ],
+      "symbols": [
+        "Spell::EffectHeal original native pipeline",
+        "Spell crit/heal application order",
+        "Unit::HealBySpell and DealHeal",
+        "Unit::GetCollisionHeight native model precondition",
+        "Original base spell_script_names absence for92 simple-heal ranks"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Test-only controlled original native triggered heal HP-gain references; product unchanged",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Test-only actual native triggered healing changes fixture target HP under supplied SP/crit/HP/model/registration conditions. Original spell/client/SQL values and product code unchanged. No normal mana/timing, production script finalization, AI selection, crit/HoT/overheal/rotation, sustained HPS/capacity or automatic start/clear claim."
     }
   ],
   "external_modules_added": [],

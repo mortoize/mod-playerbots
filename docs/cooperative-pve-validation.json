@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T22:44:34.552935+00:00",
+  "at": "2026-12-28T22:58:34.632348+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_read_only_spellmod_eligibility_and_cooldown_bounds",
+  "latest_verified_checkpoint": "native_simple_heal_physical_health_reference",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -16947,7 +16947,6 @@
   },
   "native_read_only_spellmod_eligibility_and_cooldown_bounds": {
     "status": "verified_read_only_native_spellmod_eligibility_and_cooldown_bounds",
-    "current_exact_source_proofs": 6,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T223111761801/validation/receipt.json",
       "receipt_sha256": "5acbbdd1a9521317ef524acd19d54d5b993763e424a6b43cd32cdcd8664844f1",
@@ -16960,7 +16959,7 @@
         "time": "26.733s"
       },
       "matched_files": 1852,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "model_sanitizer": {
       "receipt": "source-runtime-spellmod-eligibility-sanitized-20261228T223308675846/validation/receipt.json",
@@ -16974,7 +16973,7 @@
         "time": "0.087s"
       },
       "matched_files": 1852,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
         "src/Mgr/Support/SupportCapability.cpp",
@@ -17000,7 +16999,7 @@
         "time": "0.423s"
       },
       "matched_files": 1852,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_simple_heal_low_high_rank_cases": 16,
       "native_stage_reference_samples_per_case": 16,
       "original_rank_rows": 222
@@ -17017,7 +17016,7 @@
         "time": "0.491s"
       },
       "matched_files": 1852,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
         "src/Mgr/Support/SupportCapability.cpp",
@@ -17044,7 +17043,7 @@
         "time": "240.576s"
       },
       "matched_files": 1852,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "controlled_original_keleseth_ai_clear": true,
       "controlled_party_resurrection": true,
       "keleseth_wall_milliseconds": 46538,
@@ -17064,7 +17063,7 @@
         "time": "254.742s"
       },
       "matched_files": 1852,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "native_moved_spline_actors": 5,
       "opening_actions_rejected": 5,
       "new_pulls": 0,
@@ -17120,6 +17119,222 @@
         ],
         "scope": "Before manual review guarded unsigned recovery metadata against the native signed duration domain. This earlier binary is not credited as evidence for the final source."
       }
-    ]
+    ],
+    "verified_checkpoint_exact_source_proofs": 6
+  },
+  "native_simple_heal_physical_health_reference": {
+    "status": "verified_controlled_native_physical_simple_heal_hp_references",
+    "current_exact_source_proofs": 3,
+    "scoped_prior_regressions": 3,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T225447837915/validation/receipt.json",
+      "receipt_sha256": "1bdc4144ea0ab4a2a7b6d47c8eadb1c535887823edf50dc0fac9052c43f169a9",
+      "binary_sha256": "6ed4ec965642e35c85d4954ba7aa0a6c918d95e5c7c3e2c1102988c29d4f5358",
+      "tests": {
+        "tests": 780,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.667s"
+      },
+      "matched_files": 1852,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-spellmod-eligibility-sanitized-20261228T223308675846/validation/receipt.json",
+      "receipt_sha256": "2088e14ee7daa550f6091590ed504e8ad6b2bed1c2ea9ce2f0ef57b54e93024e",
+      "binary_sha256": "5b500d8e7eab0d47c2ba10a9887549f99eb7cc67762658ecca95f8669a656d3d",
+      "tests": {
+        "tests": 46,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.087s"
+      },
+      "matched_files": 1851,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_and_executed_test_sources_match": true,
+      "only_mismatch_unused_native_physical_heal_test_reference": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "scope": "Own earlier verified source/binary checkpoint; all product/SQL and executed test sources match. Only later unexecuted physical-heal reference in NativeEncounterTest differs.",
+      "instrumented_files": [
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportEffectBaseRange.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "native_eligibility_reference_samples": 36,
+      "preview_consumers_with_active_hook_rejection": 6
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261228T225635965946/validation/receipt.json",
+      "receipt_sha256": "2b3547a4eac54e8221e9018ca9e077ba5de5f61ec0e9cabba2d21e6366386f0c",
+      "binary_sha256": "6ed4ec965642e35c85d4954ba7aa0a6c918d95e5c7c3e2c1102988c29d4f5358",
+      "tests": {
+        "tests": 7,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.364s"
+      },
+      "matched_files": 1852,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_simple_heal_low_high_rank_cases": 16,
+      "native_stage_reference_samples_per_case": 16,
+      "original_rank_rows": 222,
+      "original_low_high_rank_cases": 16,
+      "actual_triggered_heal_casts": 64,
+      "supplied_zero_crit_fields": true,
+      "supplied_native_display_id": 49,
+      "triggered_timing_power_bypass": true,
+      "world_ticks_between_casts": 0,
+      "production_capacity_granted": false,
+      "original_base_script_bindings_checked": 2698,
+      "original_simple_heal_rank_rows": 92
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-simple-heal-physical-sanitized-20261228T225636640394/validation/receipt.json",
+      "receipt_sha256": "19bd82260581ffa21fc077845f67c86d3b56e5a501f5ca32a1ae852552de72c7",
+      "binary_sha256": "5deb513e778827df3d5d135b16488bfa25a34357f44403d28413801a2885fe60",
+      "tests": {
+        "tests": 7,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.541s"
+      },
+      "matched_files": 1852,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "original_simple_heal_low_high_rank_cases": 16,
+      "native_stage_reference_samples_per_case": 16,
+      "original_rank_rows": 222,
+      "original_low_high_rank_cases": 16,
+      "actual_triggered_heal_casts": 64,
+      "supplied_zero_crit_fields": true,
+      "supplied_native_display_id": 49,
+      "triggered_timing_power_bypass": true,
+      "world_ticks_between_casts": 0,
+      "production_capacity_granted": false,
+      "original_base_script_bindings_checked": 2698,
+      "original_simple_heal_rank_rows": 92
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261228T223305861974/receipt.json",
+      "receipt_sha256": "35170213966038c880bfe37ce84247d01ba88a9fbbcc387cff86853597645dce",
+      "binary_sha256": "5d82a1d24ef2b3a94cf554b9d096db1aaf36e52b5c10b9db5fa8b8d3573ab7c6",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "240.576s"
+      },
+      "matched_files": 1851,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_and_executed_test_sources_match": true,
+      "only_mismatch_unused_native_physical_heal_test_reference": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "scope": "Own earlier verified source/binary checkpoint; all product/SQL and executed test sources match. Only later unexecuted physical-heal reference in NativeEncounterTest differs.",
+      "controlled_original_keleseth_ai_clear": true,
+      "controlled_party_resurrection": true,
+      "keleseth_wall_milliseconds": 46538,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261228T223844537114/receipt.json",
+      "receipt_sha256": "2bd94f2d06dd1130c7a2e4869eb867405fb30b95244bfafa6bf37c2163d9c209",
+      "binary_sha256": "5d82a1d24ef2b3a94cf554b9d096db1aaf36e52b5c10b9db5fa8b8d3573ab7c6",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "254.742s"
+      },
+      "matched_files": 1851,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_and_executed_test_sources_match": true,
+      "only_mismatch_unused_native_physical_heal_test_reference": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "scope": "Own earlier verified source/binary checkpoint; all product/SQL and executed test sources match. Only later unexecuted physical-heal reference in NativeEncounterTest differs.",
+      "native_moved_spline_actors": 5,
+      "opening_actions_rejected": 5,
+      "new_pulls": 0,
+      "pull_ready": false,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "codestyle": {
+      "exit_code": 0,
+      "log": "native-simple-heal-physical-codestyle-20261228.log",
+      "log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "whole_module_src": true
+    },
+    "behavior": "The current done/taken simple-heal range is now compared with actual native HP gains: eight original simple heal roots at low/high learned ranks,16 cases with4 real triggered casts each,64 casts total. The controlled fixture supplies current SP1111, a large missing-health window, zero native player crit school fields, verified original display/model49 and no world tick between casts. TRIGGERED_FULL_MASK explicitly bypasses normal timing/power costs; this does not prove normal cast timing, mana sustain, AI spell selection, crit behavior, periodic HoT ticks, overheal, arbitrary production scripts or capacity. All2698 original base script bindings are checked against92 ranks of these eight roots, with no matches; updated/custom runtime script finalization remains outside this proof. No product code changes. Current foundation780 and native7/SAN7 match1852 source files; prior model46 and two World controls are retained with all product/SQL/executed tests matching, only the unexecuted NativeEncounterTest differs. Initial native/sanitized aborts from missing fixture native display initialization are preserved; symbolized stack identifies CreatureDisplayInfo AssertEntry via GetCollisionHeight/LOS/CheckCast. A subsequent no-HP-change failure identified missing actual actor GUID registration. Actor model and map/ObjectAccessor initialization follow existing fixture logic, with an explicit target-resolution precondition; original spells and assertions were not weakened. Full feature remains incomplete; all25 profiles Declared.\n",
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "initial_fixture_model_and_target_registration_diagnostics": [
+      {
+        "receipt": "source-native-encounter-debug-20261228T224712909568/validation/receipt.json",
+        "receipt_sha256": "84ada00319cb9a8386f65d44c5120a893f2ff9c47886f288782c7ddf44ea3bba",
+        "exit_code": 1,
+        "tests": null,
+        "scope": "Initial fixture native model0 caused CreatureDisplayInfo AssertEntry during real LOS/CheckCast. Not a product-healing failure or successful seven-case validation."
+      },
+      {
+        "receipt": "source-native-simple-heal-physical-sanitized-20261228T224713530770/validation/receipt.json",
+        "receipt_sha256": "5adc6b2b1d7201650c3d0277b5584c10164a623b6c5971dc6028725a35e9c276",
+        "exit_code": 1,
+        "tests": null,
+        "scope": "Initial fixture native model0 caused CreatureDisplayInfo AssertEntry during real LOS/CheckCast. Not a product-healing failure or successful seven-case validation."
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261228T225212640443/validation/receipt.json",
+        "receipt_sha256": "50c152cf6d843b6c8fd77c30b0853ed9ca6b9a2caedbaa4d17577104c19abcef",
+        "exit_code": 1,
+        "tests": {
+          "tests": 7,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.363s"
+        },
+        "scope": "Model initialized but fixture actors were not registered for real native target GUID resolution; only the physical case failed, prior6 passed. Added actual map/ObjectAccessor registration and explicit GUID-resolution precondition; no spell or product changes."
+      },
+      {
+        "receipt": "source-native-simple-heal-physical-sanitized-20261228T225213378875/validation/receipt.json",
+        "receipt_sha256": "b313ecfdb2bb30aa6499d14f95dc7888b0675cb4d6a408dd646400637a2cd7da",
+        "exit_code": 1,
+        "tests": {
+          "tests": 7,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.484s"
+        },
+        "scope": "Model initialized but fixture actors were not registered for real native target GUID resolution; only the physical case failed, prior6 passed. Added actual map/ObjectAccessor registration and explicit GUID-resolution precondition; no spell or product changes."
+      }
+    ],
+    "symbolic_diagnosis": {
+      "path": "source-native-simple-heal-physical-sanitized-20261228T224713530770/validation/model-assert-diagnosis.json",
+      "sha256": "bf55067838da4d85f32a02fcf0d3041a2266bfdd21a7cb066b0fb20bac688c0c",
+      "stack_path": "source-native-simple-heal-physical-sanitized-20261228T224713530770/validation/addr2line-model-assert.log",
+      "stack_sha256": "d832ddb2d3f247d0107f96346800e79ed0bc532b2b5560f5f9e6adfa2bc48201"
+    }
   }
 }
