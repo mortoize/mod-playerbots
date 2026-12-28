@@ -140,6 +140,9 @@ struct PveRunMapReadiness
     std::optional<PveOpeningPackSnapshot> OpeningPackSource;
 };
 
+// Factual validation only, shared by map publication and an opening-pull planner. No native action grant.
+bool IsPveOpeningPackReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame, Milliseconds now);
+
 // World publishes committed-stage values after native reconciliation; map readers copy only values
 // and atomic witnesses. Never retain a Group/Player/Map pointer in this store. An entry does not
 // authorize an action; the map planner must separately establish its current native prerequisites.

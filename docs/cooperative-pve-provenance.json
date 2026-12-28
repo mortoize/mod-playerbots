@@ -4210,6 +4210,31 @@
       "kind": "Own complete native opening-pack report source validation and read-lifetime enforcement",
       "license": "GPL-2.0-or-later",
       "behavior": "Own existing opening-pack model and map publication rules; no imported third-party code, module, addon, core patch or live SQL change."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "db0896b39c4e54f63c94fbb01f98b560a6266b6d",
+      "paths": [
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Ai/Base/Actions/AttackAction.cpp",
+        "src/Mgr/Pve/PveEntranceMusterAction.h",
+        "src/Mgr/Pve/PveRunActionGuard.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveOpeningPull.h",
+        "src/Mgr/Pve/PveOpeningPull.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Support/GroupSupportAi.h",
+        "src/Mgr/Support/GroupSupportAi.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "kind": "Own tank-bound opening candidate and conditional typed native melee executor through existing module action/authority policy",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Own existing native attack path and complete opening report sources; no imported third-party code, module, addon, core patch or live SQL change. Positive native pull and production capacity remain unverified/unimplemented respectively."
     }
   ],
   "external_modules_added": [],

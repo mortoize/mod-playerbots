@@ -78,6 +78,7 @@
 #include "PveNativeRecovery.h"
 #include "PveNativeRunBridge.h"
 #include "PveOpeningPackGoals.h"
+#include "PveOpeningPull.h"
 #include "PveReadinessRuntime.h"
 #include "PveRouteApproach.h"
 #include "PveRunActionGuard.h"
@@ -2197,6 +2198,20 @@ protected:
                 {
                     RecordProperty("native_route_approach_pull_ready", report->State == Readiness::Ready ? 1 : 0);
                     EXPECT_NE(report->State, Readiness::Ready);  // Movement never supplies missing pull capacity.
+                    int openingActions = 0;
+                    for (auto guid : _characters)
+                    {
+                        auto* member = ObjectAccessor::FindConnectedPlayer(guid);
+                        auto* ai = member ? sPlayerbotsMgr.GetLifecycleAI(member) : nullptr;
+                        ASSERT_TRUE(ai);
+                        auto* action = ai->GetAiObjectContext()->GetAction("pve opening pull");
+                        ASSERT_TRUE(dynamic_cast<PveOpeningPullAction*>(action));
+                        EXPECT_FALSE(action->isUseful());
+                        EXPECT_FALSE(action->isPossible());
+                        EXPECT_FALSE(action->Execute(Event()));
+                        ++openingActions;
+                    }
+                    RecordProperty("native_route_approach_opening_actions_rejected", openingActions);
                     EXPECT_EQ(report->OpeningPack.State, PveObjectiveState::Pending);
                     EXPECT_EQ(report->OpeningPack.Goal, PveUkEntryGuardGoal);
                     EXPECT_FALSE(report->OpeningPack.InProgress);

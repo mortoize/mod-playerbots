@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-28 15:09 UTC
+# Playerbots fejlesztési állapot — 2026-12-28 15:21 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -29,12 +29,23 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 | Közös gyógyítás/manasegítség | Heal, shield, healer-mana és védelem helyi map/fázis/jelenlét alapján; focus-heal és párhuzamos heal-cast felismerése | 5/10/25 fős vegyes natív kiválasztás, célzott sanitizer és ötfős világpróbák igazoltak. Nem teljes raid-HPS/taktika/admission vagy az összes régi célpontválasztó átírása. |
 | Halál és visszatérés | Natív halál/release, UK temetőtől gyalogos visszatérés, eredeti instance-belépés/ACK és saját futáshoz kötött jogosultság | Több kontrollált wipe-/visszatérési eset működik. Minden instance, restart, AI-csere és vegyes csapat még nincs lefedve. |
 | Feltámasztás | Aktuális csapat/session/fázis és az automatikus elfogadásnál az eredeti natív halál/instance ellenőrzése | 8 natív/8 sanitizeres eset; új csapat vagy hiányzó eredeti halál esetén nincs elfogadás/teleport. Teljes fogadáskori offer/session-eredet, régi ajánlatok visszautasítása és cross-map/restart még hátravan. |
-| Utgarde Keep | Eredeti bejárati őrpár megfigyelése, teljes forrásellenőrzés és lejárat a tárolónál; őrökhöz igazított első közös gyalogos cél, majd forge-sorrend; Frost Tomb és Smash/Dark Smash részmechanikák | 672 alapteszt, 12 célzott jelentés-/célmodell-sanitizer és saját RDF-mozgási világpróba. A korábbi 6 natív őr-/forge-próba saját ellenőrzési pontján érvényes. Önálló pull/feladat/kapacitás, teljes útvonal és clear hátravan. |
+| Utgarde Keep | Eredeti őrpár és teljes forrásellenőrzés; őrökhöz igazított gyalogos cél; tankhoz kötött, friss teljes readinesshez és natív melee-kontaktushoz kötött feltételes nyitó művelet; forge-/boss-részmechanikák | 680 alapteszt, 20 célzott candidate-/jelentés-/célmodell-sanitizer és saját RDF-mozgási világpróba. Öt tényleges AI-kontextusban a művelet regisztrált, a jelenlegi hiányos felkészültségnél a végrehajtás elutasított. Pozitív natív opening, kontaktusig vezető pull-mozgás, kapacitás, teljes útvonal és clear hátravan. |
 | Pit of Saron | Eredeti Ick/Tyrannus instance-/spawn-/fázisazonosítás; Overlord’s Brand veszélyes támadásainak/castjainak leállítása és tiltása | Natív normal/heroic Brand-proc, reakciómotor, aura-lejárat és célzott sanitizer igazolt. Teljes dungeon/eventlánc és minden periodikus/proc-kölcsönhatás még nincs igazolva. |
 | Helyi csapatmegfigyelés | UK/Gundrak/PoS/ToC5 közös, aktuális mapon/fázisban végzett korlátos megfigyelése | Ellenőrzött közös alap, nem a négy dungeon kész mechanikakészlete. |
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**Elkészült az eredeti UK-őrpárhoz tartozó, tankra kötött feltételes nyitó művelet kódja és AI-regisztrációja.** A célkiválasztás a pontos aktuális csapathoz, tankhoz, őrforráshoz és teljes Ready jelentéshez kötött. Ismeretlen vagy blokkolt kapacitás, eltérő/lejárt forrás, halott vagy harcoló tag, megváltozott jogosultság és már folyó/megváltozott instance-állapot mellett nincs célkijelölés.
+
+A végrehajtás közvetlenül a támadás előtt frissen újraellenőrzi a tényleges natív csapat-readinesst. Csak a helyben álló, csendes csapat és a tényleges natív közelharci távolságban/LOS-ban álló, megfelelő eredeti őr esetén hívja a szokásos AttackActiont. Nincs hozzáadott sebzés, threat, harci állapot, erőforrás, felszerelés, aura vagy encounter-készreállítás; üldöző-/kontaktusig vezető mozgást ez a művelet még nem végez.
+
+**680/680 alapteszt és 20/20 célzott ASan/UBSan/LSan candidate-/jelentés-/célmodellteszt sikeres.** A nyolc új pozitív/negatív modelltesztben a teljes Ready értékelés megadott tesztbemenet; ez nem éles kapacitásmérés és nem pozitív natív támadáspróba. Az ötfős saját RDF-csapat világpróbájában mind az öt tényleges AI-kontextus regisztrálta az új műveletet, annak hasznossági/lehetőségi/végrehajtási próbáját pedig az aktuális felkészületlen/mozgó helyzetben elutasította. Ez nem kizárólag kapacitáshiányt izoláló natív teszt. A korábbi nyugodt őrmegközelítés öt natív spline-nal, ugyanabban az instance-ban továbbra is működik.
+
+**Valódi önálló opening pull és annak harca még nincs elfogadva.** A kapacitásszolgáltató továbbra is hiányzik, mind a 25 profil Declared, ezért az éles végrehajtást a meglévő kapuk blokkolják. Hátravan a kontaktusig vezető kiosztott pull-megközelítés, az opening support koordinációja, a pozitív natív végrehajtás/harc és a teljes dungeon-/raid-útvonalak, mechanikák, életciklusok ellenőrzése.
+
+### Megelőző őrpárjelentés-ellenőrzési pont
+
 
 **Az őrpárjelentés teljes forrásellenőrzése elkészült a közös tároló írási és olvasási határán.** A jelentés most a teljes natív forrást is megtartja: instance/mód/fázis, pontos őrök, aktuális harci résztvevők, holttest-/respawn-adatok és egyedi mintavételi idők. A tároló ebből újraszámolja és ellenőrzi a közölt döntést; ellentmondó vagy hiányos állapotot elutasít.
 
@@ -144,13 +155,13 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 ## Ellenőrzött állapot és Git
 
-Azonos **1825 C++/header/SQL-fájlon három sikeres ellenőrzés** áll rendelkezésre:
+Azonos **1827 C++/header/SQL-fájlon három sikeres ellenőrzés** áll rendelkezésre:
 
-- **672/672 alapteszt**, 0 hiba, 26.82s (source-engine-foundation-20261228T150057049902).
-- **12/12 célzott ASan/UBSan/LSan jelentés-/célmodellteszt**, 0 hiba, 0.01s (source-opening-pack-report-sanitized-20261228T150232483298).
-- **1/1 saját RDF/őrcél-mozgási világpróba**, 0 hiba, 277.316s (native-full-world-integration-20261228T150230242531).
+- **680/680 alapteszt**, 0 hiba, 26.763s (source-engine-foundation-20261228T151336317054).
+- **20/20 célzott ASan/UBSan/LSan candidate-/jelentés-/célmodellteszt**, 0 hiba, 0.011s (source-opening-pull-candidate-sanitized-20261228T151715020174).
+- **1/1 saját RDF/őrcél-mozgási világpróba**, 0 hiba, 168.228s (native-full-world-integration-20261228T151712800668).
 
-Az alap- és világpróba azonos párosított binárisra hivatkozik. A célzott sanitizer öt jelentés-/célmodell-fordítási egységet és takarítást instrumentál; a core archívumai nem instrumentáltak. A korábbi hat natív őr-/forge-próba és minden további ellenőrzés a saját dokumentált forrásállapotára vonatkozik.
+Az alap- és világpróba azonos párosított binárisra hivatkozik. A célzott sanitizer hat candidate-/jelentés-/célmodell-fordítási egységet és takarítást instrumentál; a core archívumai nem instrumentáltak. A korábbi hat natív őr-/forge-próba és minden további ellenőrzés a saját dokumentált forrásállapotára vonatkozik.
 
 Korábbi külön ellenőrzési pontok: passzív harci működés 3 előzetes hibareprodukció/27 célzott sanitizer; mana-/stratégiaadatok 608 alapteszt, 1 natív próba az eredeti tíz kaszttal, 1+2 célzott sanitizer; vegyes 5/10/25 fős célpontválasztás 3 natív/3 sanitizer; szerepkörös felszerelés 1 natív/22 sanitizer; jelöltgyűjtés 85 célzott sanitizer. Mindegyik a saját dokumentált forrásállapotára vonatkozik. Teljes core-/világ-sanitizert nem állítunk.
 

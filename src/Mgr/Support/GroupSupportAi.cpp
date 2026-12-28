@@ -51,6 +51,7 @@ void GroupSupportStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     // Verified quiet cohort steps follow provisioning and precede optional party buff cycles.
     // The route observer still stops every member for physical health deficits or native hazards.
     triggers.push_back(new TriggerNode("pve route approach", {NextAction("pve route approach", 22.0f)}));
+    triggers.push_back(new TriggerNode("pve opening pull", {NextAction("pve opening pull", 21.5f)}));
     triggers.push_back(new TriggerNode("pve prepare water", {NextAction("pve prepare water", 25.0f)}));
     triggers.push_back(new TriggerNode("pve supply water", {NextAction("pve supply water", 24.0f)}));
     triggers.push_back(new TriggerNode("pve prepare food", {NextAction("pve prepare food", 23.5f)}));

@@ -11,6 +11,7 @@
 #include "PlayerbotAIConfig.h"
 #include "PveLfgCategory.h"
 #include "PveObjectiveProgress.h"
+#include "PveOpeningPull.h"
 #include "PveRunControllerFixture.h"
 #include "PveRunMapStore.h"
 #include "PveRunRuntime.h"
@@ -70,6 +71,27 @@ PveRunMapReadiness OpeningReadiness(PveStagedRunFrame const& frame)
     report.OpeningPack = SelectPveOpeningPackGoal(source, 1000);
     report.OpeningPackSource = std::move(source);
     return report;
+}
+
+PveRunMapReadiness ReadyOpeningReadiness(PveStagedRunFrame const& frame)
+{
+    auto report = OpeningReadiness(frame);
+    report.State = report.Cohesion = Readiness::Ready;
+    for (auto& member : report.Members)
+        member.Report = {Readiness::Ready, {}};
+    return report;
+}
+
+PveStagedRunFrame ReadyOpeningFrame()
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    for (auto& member : frame.Members)
+    {
+        member.Actor.Alive = true;
+        member.Actor.Ghost = member.Actor.InCombat = member.Actor.Paused = false;
+    }
+    return frame;
 }
 
 PveOwnedRunFrame OwnedRunFrame(PlayerbotPve::Milliseconds now = 1000)
@@ -1549,6 +1571,186 @@ TEST(PveRunControllerTest, OpeningPackReadReceiptExpiresWithItsEarliestNativeAnc
     ASSERT_TRUE(store.PublishReadiness(report, 1000));
     EXPECT_TRUE(store.ReadReadiness(frame.Control, 1499));
     EXPECT_FALSE(store.ReadReadiness(frame.Control, 1500));
+}
+
+TEST(PveRunControllerTest, OpeningPullSelectsOnlyTheAssignedTankAndExactOriginalGuardWithoutChangingAnyReadiness)
+{
+    auto frame = ReadyOpeningFrame();
+    auto report = ReadyOpeningReadiness(frame);  // Supplied complete assessment; not a production capacity provider.
+    auto actor = frame.Members.front().Actor.Ticket.Actor;
+    auto candidate = SelectPveOpeningPullCandidate(frame, report, actor, 1000);
+    ASSERT_TRUE(candidate);
+    EXPECT_EQ(candidate->Tank, actor);
+    EXPECT_EQ(candidate->Goal, PveUkEntryGuardGoal);
+    EXPECT_EQ(candidate->Source.Entry, 23961u);
+    EXPECT_EQ(candidate->Source.Spawn, 126047u);
+    EXPECT_EQ(candidate->Target, 100u);
+    EXPECT_EQ(report.State, Readiness::Ready);
+    EXPECT_EQ(report.OpeningPack.State, PveObjectiveState::Pending);
+    EXPECT_FALSE(report.OpeningPack.InProgress);
+    for (std::size_t index = 1; index < frame.Members.size(); ++index)
+        EXPECT_FALSE(SelectPveOpeningPullCandidate(frame, report, frame.Members[index].Actor.Ticket.Actor, 1000));
+    ++actor.SessionEpoch;
+    EXPECT_FALSE(SelectPveOpeningPullCandidate(frame, report, actor, 1000));
+}
+
+TEST(PveRunControllerTest, OpeningPullRetainsEveryUnknownOrBlockedReadinessAndRequiresCompleteHonestMemberReports)
+{
+    auto frame = ReadyOpeningFrame();
+    auto original = ReadyOpeningReadiness(frame);
+    auto actor = frame.Members.front().Actor.Ticket.Actor;
+    using Mutation = std::function<void(PveRunMapReadiness&)>;
+    std::vector<Mutation> changes{
+        [](auto& r) { r.State = Readiness::Unknown; },
+        [](auto& r) { r.State = Readiness::NotReady; },
+        [](auto& r) { r.Cohesion = Readiness::Unknown; },
+        [](auto& r) { r.Cohesion = Readiness::NotReady; },
+        [](auto& r) { r.Members.pop_back(); },
+        [](auto& r) { r.Members[1] = r.Members[0]; },
+        [](auto& r) { ++r.Members[0].Actor.AiEpoch; },
+        [](auto& r) { r.Members[0].AssignedRole = Role::Damage; },
+        [](auto& r) { r.Members[0].Report.State = Readiness::Unknown; },
+        [](auto& r) { r.Members[0].Report.State = Readiness::NotReady; },
+        [](auto& r)
+        { r.Members[0].Report.Issues.push_back({PveReadinessReason::PerformanceBudget, Readiness::Unknown, 0}); }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        auto report = original;
+        changes[index](report);
+        EXPECT_FALSE(SelectPveOpeningPullCandidate(frame, report, actor, 1000)) << index;
+    }
+}
+
+TEST(PveRunControllerTest, OpeningPullCannotUseAnotherControlPublicationOldReportOrNativeFact)
+{
+    auto frame = ReadyOpeningFrame();
+    auto original = ReadyOpeningReadiness(frame);
+    auto actor = frame.Members.front().Actor.Ticket.Actor;
+    using Mutation = std::function<void(PveRunMapReadiness&)>;
+    std::vector<Mutation> changes{[](auto& r) { ++r.Control.AuthorityEpoch; },
+                                  [](auto& r) { ++r.Publication; },
+                                  [](auto& r) { r.SampledAt = 999; },
+                                  [](auto& r) { r.SampledAt = 1001; },
+                                  [](auto& r) { ++r.OpeningPackSource->Instance; },
+                                  [](auto& r) { r.OpeningPackSource->Phase = 2; },
+                                  [](auto& r) { r.OpeningPackSource->Anchors[0].SampledAt = 499; },
+                                  [](auto& r) { r.OpeningPackSource->Anchors.pop_back(); },
+                                  [](auto& r) { r.OpeningPackSource->Anchors[0].Source.Spawn = 1; }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        auto report = original;
+        changes[index](report);
+        EXPECT_FALSE(SelectPveOpeningPullCandidate(frame, report, actor, 1000)) << index;
+    }
+    EXPECT_FALSE(SelectPveOpeningPullCandidate(frame, original, actor, 1501));
+}
+
+TEST(PveRunControllerTest, OpeningPullCannotStartForDeadGhostPausedFightingOrForeignMembers)
+{
+    auto original = ReadyOpeningFrame();
+    auto report = ReadyOpeningReadiness(original);
+    auto actor = original.Members.front().Actor.Ticket.Actor;
+    using Mutation = std::function<void(PveStagedRunFrame&)>;
+    std::vector<Mutation> changes{[](auto& f) { f.Members[4].Actor.Alive = false; },
+                                  [](auto& f) { f.Members[4].Actor.Ghost = true; },
+                                  [](auto& f) { f.Members[4].Actor.InCombat = true; },
+                                  [](auto& f) { f.Members[4].Actor.Paused = true; },
+                                  [](auto& f) { f.Members[4].Actor.Ticket.Actor.Human = true; },
+                                  [](auto& f) { f.Members[4].Actor.Ticket.Actor = f.Members[0].Actor.Ticket.Actor; },
+                                  [](auto& f) { f.Members[0].Role = Role::Damage; },
+                                  [](auto& f) { f.Members[4].Role = Role::Tank; },
+                                  [](auto& f) { ++f.ProfileVersion; },
+                                  [](auto& f) { f.ProfileId = 631; }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        auto frame = original;
+        changes[index](frame);
+        EXPECT_FALSE(SelectPveOpeningPullCandidate(frame, report, actor, 1000)) << index;
+    }
+}
+
+TEST(PveRunControllerTest, OpeningPullCannotStartFromNativeEngagementProgressedOrUnknownInstanceContent)
+{
+    auto frame = ReadyOpeningFrame();
+    auto report = ReadyOpeningReadiness(frame);
+    auto actor = frame.Members.front().Actor.Ticket.Actor;
+    auto& source = *report.OpeningPackSource;
+    source.Engaged.push_back(source.Anchors[0].Guid);
+    report.OpeningPack = SelectPveOpeningPackGoal(source, 1000);
+    ASSERT_TRUE(report.OpeningPack.InProgress);
+    EXPECT_FALSE(SelectPveOpeningPullCandidate(frame, report, actor, 1000));
+    source.Engaged.clear();
+    report.OpeningPack = SelectPveOpeningPackGoal(source, 1000);
+    for (std::size_t index = 0; index < source.Content.Values.size(); ++index)
+    {
+        source.Content.Values[index] = 1;
+        EXPECT_FALSE(SelectPveOpeningPullCandidate(frame, report, actor, 1000)) << index;
+        source.Content.Values[index] = std::nullopt;
+        EXPECT_FALSE(SelectPveOpeningPullCandidate(frame, report, actor, 1000)) << index;
+        source.Content.Values[index] = 0;
+    }
+}
+
+TEST(PveRunControllerTest, OpeningPullTargetOrderUsesOriginalSpawnPriorityAndNeverUnattackableOrClearedGuards)
+{
+    auto frame = ReadyOpeningFrame();
+    auto report = ReadyOpeningReadiness(frame);
+    auto actor = frame.Members.front().Actor.Ticket.Actor;
+    auto& source = *report.OpeningPackSource;
+    std::reverse(source.Anchors.begin(), source.Anchors.end());
+    auto candidate = SelectPveOpeningPullCandidate(frame, report, actor, 1000);
+    ASSERT_TRUE(candidate);
+    EXPECT_EQ(candidate->Source.Spawn, 126047u);
+    auto& first = source.Anchors.back();
+    first.Targetable = false;
+    EXPECT_FALSE(SelectPveOpeningPullCandidate(frame, report, actor, 1000));
+    first.Alive = false;
+    candidate = SelectPveOpeningPullCandidate(frame, report, actor, 1000);
+    ASSERT_TRUE(candidate);
+    EXPECT_EQ(candidate->Source.Spawn, 126048u);
+    source.Anchors.front().Alive = source.Anchors.front().Targetable = false;
+    report.OpeningPack = SelectPveOpeningPackGoal(source, 1000);
+    EXPECT_EQ(report.OpeningPack.State, PveObjectiveState::Satisfied);
+    EXPECT_FALSE(SelectPveOpeningPullCandidate(frame, report, actor, 1000));
+}
+
+TEST(PveRunControllerTest, OpeningPullCannotOutliveAnyOriginalRunGroupPolicyOrActorAuthority)
+{
+    for (int index = 0; index < 5; ++index)
+    {
+        auto frame = ReadyOpeningFrame();
+        frame.RunAuthority = std::make_shared<std::atomic<bool>>(true);
+        frame.GroupAuthority = std::make_shared<std::atomic<bool>>(true);
+        frame.Policy = std::make_shared<std::atomic<bool>>(true);
+        frame.Members[0].Actor.Authority = std::make_shared<std::atomic<bool>>(true);
+        frame.Members[0].Actor.ControlAuthority = std::make_shared<std::atomic<bool>>(true);
+        auto report = ReadyOpeningReadiness(frame);
+        auto actor = frame.Members.front().Actor.Ticket.Actor;
+        ASSERT_TRUE(SelectPveOpeningPullCandidate(frame, report, actor, 1000));
+        auto witness = index == 0   ? frame.RunAuthority
+                       : index == 1 ? frame.GroupAuthority
+                       : index == 2 ? frame.Policy
+                       : index == 3 ? frame.Members[0].Actor.Authority
+                                    : frame.Members[0].Actor.ControlAuthority;
+        std::const_pointer_cast<std::atomic<bool>>(witness)->store(false);
+        EXPECT_FALSE(SelectPveOpeningPullCandidate(frame, report, actor, 1000)) << index;
+    }
+}
+
+TEST(PveRunControllerTest, OpeningPullCandidateUsesTheSameGateForNormalAndHeroicWithoutEnablingContent)
+{
+    auto frame = ReadyOpeningFrame();
+    auto actor = frame.Members.front().Actor.Ticket.Actor;
+    for (std::uint8_t difficulty : {0, 1})
+    {
+        frame.Difficulty = difficulty;
+        for (auto& member : frame.Members)
+            member.Actor.Difficulty = difficulty;
+        auto report = ReadyOpeningReadiness(frame);
+        ASSERT_TRUE(SelectPveOpeningPullCandidate(frame, report, actor, 1000));
+        report.State = Readiness::Unknown;  // Actual production capacity remains absent in both modes.
+        EXPECT_FALSE(SelectPveOpeningPullCandidate(frame, report, actor, 1000));
+    }
 }
 
 TEST(PveRunControllerTest, StagedEntranceMetadataRequiresExactNativeDestinationAndFiniteNonemptyCoordinates)

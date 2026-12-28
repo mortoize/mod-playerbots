@@ -10,6 +10,7 @@
 #include "Action.h"
 #include "NamedObjectContext.h"
 #include "PveEntranceMusterAction.h"
+#include "PveOpeningPull.h"
 #include "PveWaterPreparation.h"
 #include "PveWaterTrade.h"
 #include "Strategy.h"
@@ -59,6 +60,7 @@ public:
         creators["pve"] = &Command;
         creators["pve entry muster"] = &Muster;
         creators["pve route approach"] = &Approach;
+        creators["pve opening pull"] = &Opening;
         creators["pve prepare water"] = &Water;
         creators["pve supply water"] = &SupplyWater;
         creators["pve prepare food"] = &Food;
@@ -70,6 +72,7 @@ private:
     static Action* Command(PlayerbotAI* ai) { return new PveCommandAction(ai); }
     static Action* Muster(PlayerbotAI* ai) { return new PveEntranceMusterAction(ai); }
     static Action* Approach(PlayerbotAI* ai) { return new PveRouteApproachAction(ai); }
+    static Action* Opening(PlayerbotAI* ai) { return new PveOpeningPullAction(ai); }
     static Action* Water(PlayerbotAI* ai) { return new PveWaterPreparationAction(ai); }
     static Action* SupplyWater(PlayerbotAI* ai) { return new PveWaterTradeAction(ai); }
     static Action* Food(PlayerbotAI* ai) { return new PveFoodPreparationAction(ai); }
@@ -84,6 +87,7 @@ public:
         creators["assigned support due"] = &Due;
         creators["pve entry muster"] = &Muster;
         creators["pve route approach"] = &Approach;
+        creators["pve opening pull"] = &Opening;
         creators["pve prepare water"] = &Water;
         creators["pve supply water"] = &SupplyWater;
         creators["pve prepare food"] = &Food;
@@ -94,6 +98,7 @@ private:
     static Trigger* Due(PlayerbotAI* ai) { return new AssignedSupportDueTrigger(ai); }
     static Trigger* Muster(PlayerbotAI* ai) { return new PveEntranceMusterTrigger(ai); }
     static Trigger* Approach(PlayerbotAI* ai) { return new PveRouteApproachTrigger(ai); }
+    static Trigger* Opening(PlayerbotAI* ai) { return new PveOpeningPullTrigger(ai); }
     static Trigger* Water(PlayerbotAI* ai) { return new PveWaterPreparationTrigger(ai); }
     static Trigger* SupplyWater(PlayerbotAI* ai) { return new PveWaterTradeTrigger(ai); }
     static Trigger* Food(PlayerbotAI* ai) { return new PveFoodPreparationTrigger(ai); }

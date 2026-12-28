@@ -70,6 +70,11 @@ bool SameOwnedSource(PveOwnedRunFrame const& first, PveOwnedRunFrame const& seco
 }
 }  // namespace
 
+bool IsPveOpeningPackReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame, Milliseconds now)
+{
+    return ValidOpeningPackReport(report, frame, now);
+}
+
 bool PveOwnedRunFrame::IsCurrent(Milliseconds now) const
 {
     auto const* profile = RosterProfile(ProfileId, ProfileVersion, Members.size(), Difficulty);

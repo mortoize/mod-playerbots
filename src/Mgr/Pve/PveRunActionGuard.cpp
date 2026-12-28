@@ -26,6 +26,7 @@
 #include "PveCorpseReturn.h"
 #include "PveDeathOrigin.h"
 #include "PveEntranceMusterAction.h"
+#include "PveOpeningPull.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunMapStore.h"
 #include "PveWaterPreparation.h"
@@ -232,6 +233,8 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
         return HasPveWaterTradeDemand(ai);
     if (dynamic_cast<PveWaterPreparationAction*>(&action))
         return FindPveWaterPreparationSpell(ai) != 0;
+    if (dynamic_cast<PveOpeningPullAction*>(&action))
+        return HasPveOpeningPullTask(ai);
     if (dynamic_cast<PveRouteApproachAction*>(&action))
         return HasPveRouteApproachTask(ai);
     if (dynamic_cast<AvoidAoeAction*>(&action) || dynamic_cast<FleeAction*>(&action) ||

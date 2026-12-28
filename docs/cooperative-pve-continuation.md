@@ -12,6 +12,36 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+The module now registers a typed original-UK opening-pull action/trigger in the existing shared AI contexts.
+The candidate selector requires the exact current five-member frame/control/publication, assigned tank identity,
+complete honest member Ready reports, cohesion and the complete current opening-pack source.
+Native engagement, progressed/unknown instance values, invalid/partial identities, stale facts, revoked source
+witnesses, death/ghost/pause/combat and any missing/blocked capacity prevent selection.
+Selection follows original spawn priority126047then126048, independent of vector order; a corpse can leave
+the other current living guard pending, but an unattackable/cleared target never authorizes an attack.
+Eight new pure contracts use explicitly supplied full Ready assessment for their positive value-only selection.
+They do not measure real capacity or execute native damage/combat.
+The typed executor re-observes the real full native map readiness immediately before dispatch.
+It requires the actual quiet, stationary, standing party and current hostile, uncontrolled, unevading,
+non-CC original guard in actual native melee range/LOS; the existing AttackAction retains its own policy checks.
+Only normal native melee start is invoked and actual native victim selection is checked. No chase, path,
+relocation, damage, threat, combat, gear, resource, aura, boss/forge DONE or clear state is supplied.
+The waiting-run action restriction recognizes only this typed action and its current task predicates.
+The common trigger stops at cached negative readiness; expensive full cohort recapture occurs only on dispatch.
+All680foundation cases and20targeted candidate/report/goal ASan/UBSan/LSan cases pass on the same1827sources.
+Six relevant TUs and cleanup are instrumented; original core archives are not.
+The owned RDF quiet-route World verifies all five actual action contexts and rejected usefulness/possibility/
+execution under current unready/movement conditions; five native splines still move to the two original guards,
+in the same instance, without supplied post-arrival movement, placement, support pause or AI delay.
+Its initial formation/content/capacity decisions, training and gear remain fixture inputs.
+This World is negative opening-execution coverage, not a capacity-only negative or positive native melee proof.
+No actual autonomous opening pull, opening fight/clear, automatic discovery/start or full route is accepted yet.
+Production capacity providers remain absent and all25profiles remain Declared; existing readiness gates keep
+the executor unavailable. Guarded pull approach into contact, coordinated opening support, positive native
+execution/gameplay acceptance and complete dungeon/raid routes/mechanics remain unfinished.
+
+### Preceding opening-pack report integrity checkpoint
+
 Opening-pack reports now retain their complete value-only native source: content/domain/mode/phase,
 exact anchors, corpse/respawn observations, actual engaged identities and individual sample times.
 Map-store publication validates that source against the exact current staged frame and recomputes the pack decision.
