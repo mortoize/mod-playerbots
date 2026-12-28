@@ -37,6 +37,11 @@ struct PveFormationDecision
     std::optional<PveRunProposal> Proposal;
 };
 
+// Native Wrath random categories only. Missing cohort coverage stays Unknown.
+// This creates a request template, not capacity, actor ownership or native queue permission.
+std::optional<PveFormationRequest> BuildPveRandomFormationRequest(PveRandomCategory category,
+                                                                  std::vector<PveRandomMapReadiness> coverage = {});
+
 // Value-only, bounded selection for an ungrouped headless cohort. This does not reserve actors,
 // assign ownership/operation IDs, validate native admission or grant movement/pull permission.
 // The world-side runtime must submit the result through ProposeAutonomousPveRun.

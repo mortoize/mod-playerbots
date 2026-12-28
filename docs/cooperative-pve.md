@@ -3,6 +3,22 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Guarded random formation connection
+
+A bounded request builder accepts only original Wrath normal/heroic random categories, preserves the complete native sorted slot superset,
+and assigns the native1tank/1healer/3damage party template. Activity version1 is separate from destination profile versions.
+Missing exact-cohort map coverage is explicitly Unknown; native content, individual capacity and actor freshness remain separate gates.
+Malformed category/mode/map/version/coverage inputs are rejected without narrowing the category.
+World discovery retains existing Ready-profile targets and adds both native random activities. It samples only content-covered categories,
+recaptures the exact native category before planning, calls the existing role planner, and submits only an actual complete proposal
+through ProposeAutonomousPveRun with its native/durable checks. Successful submission clears that discovery batch.
+The current production discovery still supplies CapacityUnknown and no exact-cohort evaluator. All25 profiles remain Declared.
+Therefore this connection does not produce a real automatic run yet. Positive automatic native submission is not verified.
+Six new value-contract tests cover both modes, missing/partial/wrong coverage, malformed native shapes, blocked content and stale/revoked actors.
+Ready category/individual/cohort values in positive tests are explicitly supplied inputs, not production capacity or content evidence.
+The selected sanitizer exercises planner/request/discovery contracts; compiling Runtime does not prove its positive native submission branch.
+No new full-world, autonomous clear, gear/capacity model, complete raid producer or performance acceptance is claimed.
+
 ## Native raid defensive assistance
 
 Owned-run defensive assistance now uses the current validated five/ten/twenty-five-member roster size instead of a fixed five-member bound.

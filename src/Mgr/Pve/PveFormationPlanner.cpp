@@ -6,8 +6,10 @@
 
 #include "PveFormationPlanner.h"
 
+#include <map>
 #include <set>
 
+#include "LFG.h"
 #include "PveCombatStrategyConstraints.h"
 #include "PveRoleEquipmentConstraints.h"
 #include "PveRosterConstraints.h"
@@ -34,6 +36,58 @@ Readiness Observation(PveReadinessSnapshot const& actor, PveFormationRequest con
     return behavior == Readiness::Ready ? EvaluatePveRoleEquipmentConstraints(actor, actor.CandidateRole) : behavior;
 }
 }  // namespace
+
+std::optional<PveFormationRequest> BuildPveRandomFormationRequest(PveRandomCategory category,
+                                                                  std::vector<PveRandomMapReadiness> coverage)
+{
+    bool const normal = category.CategoryId == lfg::RANDOM_DUNGEON_NORMAL_WOTLK && category.Difficulty == 0;
+    bool const heroic = category.CategoryId == lfg::RANDOM_DUNGEON_HEROIC_WOTLK && category.Difficulty == 1;
+    constexpr std::size_t MaximumSlots = 64;
+    if ((!normal && !heroic) || category.Slots.empty() || category.Slots.size() > MaximumSlots ||
+        coverage.size() > MaximumSlots)
+        return std::nullopt;
+    std::map<std::uint32_t, std::uint32_t> maps;
+    std::uint32_t previous = 0;
+    Readiness content = Readiness::Ready;
+    for (auto const& slot : category.Slots)
+    {
+        if (!slot.DungeonId || slot.DungeonId > 0x00ffffff || slot.DungeonId <= previous || !slot.MapId ||
+            slot.Difficulty != category.Difficulty)
+            return std::nullopt;
+        previous = slot.DungeonId;
+        auto [map, inserted] = maps.emplace(slot.MapId, slot.ProfileVersion);
+        if (!inserted && map->second != slot.ProfileVersion)
+            return std::nullopt;
+        if (!slot.ProfileVersion || slot.Content == Readiness::NotReady)
+            content = Readiness::NotReady;
+        else if (content == Readiness::Ready && slot.Content != Readiness::Ready)
+            content = Readiness::Unknown;
+    }
+    if (coverage.empty())
+        for (auto const& [map, version] : maps)
+            coverage.push_back({map, version, category.Difficulty, Readiness::Unknown});
+    else
+    {
+        std::set<std::uint32_t> observed;
+        for (auto const& plan : coverage)
+        {
+            auto map = maps.find(plan.MapId);
+            if (map == maps.end() || plan.ProfileVersion != map->second || plan.Difficulty != category.Difficulty ||
+                !observed.insert(plan.MapId).second)
+                return std::nullopt;
+        }
+    }
+    PveFormationRequest request;
+    request.ProfileId = category.CategoryId;
+    request.ProfileVersion = 1;  // Version of this random-activity request, separate from destination profiles.
+    request.Profile = normal ? "random-normal-wotlk" : "random-heroic-wotlk";
+    request.Difficulty = category.Difficulty;
+    request.Content = content;
+    for (std::uint16_t slot = 1; slot <= 5; ++slot)
+        request.Roles.push_back({slot, slot == 1 ? Role::Tank : slot == 2 ? Role::Healer : Role::Damage, {}, 0});
+    request.Random = PveRdfPlan{std::move(category), std::move(coverage)};
+    return request;
+}
 
 PveFormationDecision PlanPveFormation(PveFormationRequest const& request,
                                       std::span<PveFormationCandidate const> candidates, Milliseconds now)

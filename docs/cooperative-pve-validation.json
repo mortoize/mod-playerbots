@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T10:29:45.390765+00:00",
+  "at": "2026-12-28T10:41:12.633887+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_raid_defensive_assistance",
+  "latest_verified_checkpoint": "guarded_random_formation_connection",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -12467,7 +12467,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "native": {
       "receipt": "source-native-encounter-debug-20261228T102741377306/validation/receipt.json",
@@ -12483,7 +12483,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "sanitizer": {
       "receipt": "source-native-raid-defense-sanitized-20261228T102742134104/validation/receipt.json",
@@ -12499,7 +12499,7 @@
       },
       "matched_files": 1820,
       "full_cpp_headers_sql_match_at_checkpoint": true,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveRunActionGuard.cpp",
         "src/Util/NativeMapParty.cpp",
@@ -12525,7 +12525,57 @@
       "product_red": true,
       "reason": "Exactly four new10/25 normal/heroic defensive assistance cases denied actual engaged own-party support and native Engine action; previous14 cases passed."
     },
-    "current_exact_source_proofs": 3,
-    "behavior": "Owned-run defensive assistance now uses the current validated five/ten/twenty-five-member roster size instead of a fixed five-member bound.\nEvery local member must retain the immutable owner identity, subgroup, AI/control witness and actor claim.\nThe actual hostile threat source must already engage a current living own party member; the responder can still be out of combat.\nQuiet targets and opening area spells remain denied; subgroup mismatch, missing map membership and revoked policy deny assistance.\nFour new native raid cases exercise actual Player/AI/group references, native threat and Engine melee in original ICC map modes.\nThe threat-test Creature and ownership/frame boundaries are supplied; these are not original ICC encounter clears, admission or autonomous pulls.\nThe eighteen-case native/sanitizer set retains four raid observations, two original UK defensive cases and eight resurrection/wait cases.\nThe preceding full-world party-resurrection checkpoint remains historical; no new full-world or performance acceptance is claimed here.\nAll25 profiles remain Declared; automatic production submission, real capacity and whole dungeon/raid execution remain unfinished.\n"
+    "behavior": "Owned-run defensive assistance now uses the current validated five/ten/twenty-five-member roster size instead of a fixed five-member bound.\nEvery local member must retain the immutable owner identity, subgroup, AI/control witness and actor claim.\nThe actual hostile threat source must already engage a current living own party member; the responder can still be out of combat.\nQuiet targets and opening area spells remain denied; subgroup mismatch, missing map membership and revoked policy deny assistance.\nFour new native raid cases exercise actual Player/AI/group references, native threat and Engine melee in original ICC map modes.\nThe threat-test Creature and ownership/frame boundaries are supplied; these are not original ICC encounter clears, admission or autonomous pulls.\nThe eighteen-case native/sanitizer set retains four raid observations, two original UK defensive cases and eight resurrection/wait cases.\nThe preceding full-world party-resurrection checkpoint remains historical; no new full-world or performance acceptance is claimed here.\nAll25 profiles remain Declared; automatic production submission, real capacity and whole dungeon/raid execution remain unfinished.\n",
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "guarded_random_formation_connection": {
+    "status": "verified_request_contracts_built_production_connection_native_positive_unverified",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261228T103547635140/validation/receipt.json",
+      "receipt_sha256": "1710befd6b829058b3d38c58d653f324dd034a5b23db0f976a2283ce0c3964e6",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261228T103547635140/source-manifest.json",
+      "binary_sha256": "2a579cc6c3e715d7711e45bd86eade8f304f50c03565de14b6ed24b974e883e1",
+      "tests": {
+        "tests": 623,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.534s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "sanitizer": {
+      "receipt": "source-pve-random-formation-sanitized-20261228T103910291405/validation/receipt.json",
+      "receipt_sha256": "eb69023bd0c09284e35d6a7f44126bccbe61f76a9348f1c30cb1e2919b19468f",
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-pve-random-formation-sanitized-20261228T103910291405/source-manifest.json",
+      "binary_sha256": "d73502defd1122fa2fa8b0ee6bafea2fe4a5dd80f45241b82367c25708459b8c",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.019s"
+      },
+      "matched_files": 1820,
+      "full_cpp_headers_sql_match_at_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "src/Mgr/Pve/PveRandomCoverage.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "tests/PveFormationPlannerTest.cpp"
+      ],
+      "sanitizers": "address,undefined",
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "current_exact_source_proofs": 2,
+    "behavior": "A bounded request builder accepts only original Wrath normal/heroic random categories, preserves the complete native sorted slot superset,\nand assigns the native1tank/1healer/3damage party template. Activity version1 is separate from destination profile versions.\nMissing exact-cohort map coverage is explicitly Unknown; native content, individual capacity and actor freshness remain separate gates.\nMalformed category/mode/map/version/coverage inputs are rejected without narrowing the category.\nWorld discovery retains existing Ready-profile targets and adds both native random activities. It samples only content-covered categories,\nrecaptures the exact native category before planning, calls the existing role planner, and submits only an actual complete proposal\nthrough ProposeAutonomousPveRun with its native/durable checks. Successful submission clears that discovery batch.\nThe current production discovery still supplies CapacityUnknown and no exact-cohort evaluator. All25 profiles remain Declared.\nTherefore this connection does not produce a real automatic run yet. Positive automatic native submission is not verified.\nSix new value-contract tests cover both modes, missing/partial/wrong coverage, malformed native shapes, blocked content and stale/revoked actors.\nReady category/individual/cohort values in positive tests are explicitly supplied inputs, not production capacity or content evidence.\nThe selected sanitizer exercises planner/request/discovery contracts; compiling Runtime does not prove its positive native submission branch.\nNo new full-world, autonomous clear, gear/capacity model, complete raid producer or performance acceptance is claimed.\n",
+    "native_automatic_start_acceptance": false,
+    "production_capacity_ready": false,
+    "exact_cohort_coverage_evaluator": false,
+    "raid_formation_policy": false
   }
 }

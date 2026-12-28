@@ -6,6 +6,7 @@
 
 #include "PveRunRuntime.h"
 
+#include <array>
 #include <boost/uuid/random_generator.hpp>
 #include <set>
 
@@ -43,6 +44,7 @@ struct Runtime
     PveRunLimits Limits;
     bool Active = false;
     std::optional<PveReadinessQuery> DiscoveryQuery;
+    std::optional<PveFormationRequest> DiscoveryRequest;
     std::vector<PveActorIdentity> DiscoveryActors;
     PveDiscoveryBatch Discovery;
     Milliseconds NextDiscoveryScan = 0;
@@ -184,17 +186,32 @@ void DiscoverCandidates(Milliseconds now)
     {
         State->NextDiscoveryProfile = now + 10000;
         State->DiscoveryQuery.reset();
+        State->DiscoveryRequest.reset();
         State->DiscoveryActors.clear();
         State->Discovery = {};
-        for (std::size_t count = 0; count < PveContentProfiles.size(); ++count)
+        constexpr std::array RandomCategories{lfg::RANDOM_DUNGEON_NORMAL_WOTLK, lfg::RANDOM_DUNGEON_HEROIC_WOTLK};
+        constexpr std::size_t targets = PveContentProfiles.size() + RandomCategories.size();
+        for (std::size_t count = 0; count < targets; ++count)
         {
-            auto const& profile = PveContentProfiles[State->DiscoveryProfile];
-            State->DiscoveryProfile = (State->DiscoveryProfile + 1) % PveContentProfiles.size();
-            if (profile.Status == PveContentStatus::Ready)
+            auto target = State->DiscoveryProfile;
+            State->DiscoveryProfile = (State->DiscoveryProfile + 1) % targets;
+            if (target < PveContentProfiles.size())
             {
+                auto const& profile = PveContentProfiles[target];
+                if (profile.Status != PveContentStatus::Ready)
+                    continue;
                 State->DiscoveryQuery = PveReadinessQuery{profile.Id, profile.Version, {}, {}};
-                break;
             }
+            else
+            {
+                auto category = CapturePveRandomCategory(RandomCategories[target - PveContentProfiles.size()]);
+                auto request = category ? BuildPveRandomFormationRequest(std::move(*category)) : std::nullopt;
+                if (!request || request->Content != Readiness::Ready)
+                    continue;
+                State->DiscoveryQuery = PveReadinessQuery{request->ProfileId, request->ProfileVersion, {}, {}};
+                State->DiscoveryRequest = std::move(request);
+            }
+            break;
         }
     }
     if (!State->DiscoveryQuery)
@@ -220,6 +237,28 @@ void DiscoverCandidates(Milliseconds now)
                   { return DiscoverableActor(bots.GetPlayerBot(ObjectGuid(actor.Guid))) != actor; });
     State->Discovery = DiscoverPveFormationCandidates(PveReadinessStore::Instance(), *State->DiscoveryQuery,
                                                       State->DiscoveryActors, now);
+    if (!State->DiscoveryRequest || !State->Discovery.Valid)
+        return;
+    auto category = CapturePveRandomCategory(State->DiscoveryRequest->ProfileId);
+    if (!category || !State->DiscoveryRequest->Random || *category != State->DiscoveryRequest->Random->Category)
+    {
+        State->DiscoveryRequest.reset();
+        State->DiscoveryQuery.reset();
+        State->DiscoveryActors.clear();
+        State->Discovery = {};
+        State->NextDiscoveryProfile = now;
+        return;
+    }
+    // Capacity and complete exact-cohort coverage need their own evaluators. Missing data stays Unknown.
+    auto decision = PlanPveFormation(*State->DiscoveryRequest, State->Discovery.Candidates, now);
+    if (decision.Proposal && ProposeAutonomousPveRun(std::move(*decision.Proposal)))
+    {
+        State->DiscoveryRequest.reset();
+        State->DiscoveryQuery.reset();
+        State->DiscoveryActors.clear();
+        State->Discovery = {};
+        State->NextDiscoveryProfile = now;
+    }
 }
 }  // namespace
 

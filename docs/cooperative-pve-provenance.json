@@ -3934,6 +3934,25 @@
       "kind": "Extend existing actual engaged own-party assistance to native raid roster shapes",
       "license": "GPL-2.0-or-later",
       "behavior": "Own bounded roster/subgroup correction. Original paired core0f6350f native threat and Engine used with supplied threat-test Creature. No donor/module/addon/core/SQL mutation; no autonomous raid or performance acceptance."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "b7dea7b099d5b6e6818bf856a63170f7b1d7f131",
+      "paths": [
+        "src/Mgr/Pve/PveLfgCategory.cpp",
+        "src/Mgr/Pve/PveRandomCoverage.cpp",
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveFormationPlanner.h",
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "tests/PveFormationPlannerTest.cpp"
+      ],
+      "kind": "Connect native random-category request construction to existing discovery, planner and durable submission gates",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Own implementation reuses paired-core native Wrath LFG constants and existing conservative category capture. No donor/module/addon/core/SQL mutation; no positive native automatic-start acceptance."
     }
   ],
   "external_modules_added": [],

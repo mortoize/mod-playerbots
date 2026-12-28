@@ -536,3 +536,165 @@ TEST(PveFormationPlannerTest, DiscoveryDoesNotOfferPassiveEmptyOrUnobservedComba
             EXPECT_EQ(batch.Unavailable, 1u);
     }
 }
+
+namespace
+{
+PveRandomCategory RandomFormationCategory(bool heroic = false)
+{
+    auto difficulty = static_cast<std::uint8_t>(heroic ? 1 : 0);
+    return {heroic ? lfg::RANDOM_DUNGEON_HEROIC_WOTLK : lfg::RANDOM_DUNGEON_NORMAL_WOTLK,
+            difficulty,
+            {{136, 574, 1, difficulty, Readiness::Ready}, {137, 576, 1, difficulty, Readiness::Ready}}};
+}
+
+std::vector<PveRandomMapReadiness> SuppliedRandomCohort(PveRandomCategory const& category)
+{
+    return {{574, 1, category.Difficulty, Readiness::Ready}, {576, 1, category.Difficulty, Readiness::Ready}};
+}
+}  // namespace
+
+TEST(PveFormationPlannerTest, RandomTemplatesNeverInventExactCohortReadiness)
+{
+    for (bool heroic : {false, true})
+    {
+        auto request = BuildPveRandomFormationRequest(RandomFormationCategory(heroic));
+        ASSERT_TRUE(request);
+        EXPECT_EQ(request->Content, Readiness::Ready);
+        EXPECT_EQ(request->Map, 0u);
+        EXPECT_FALSE(request->Raid);
+        ASSERT_TRUE(request->Random);
+        ASSERT_EQ(request->Random->Coverage.size(), 2u);
+        EXPECT_EQ(EvaluatePveRandomCoverage(request->Random->Category, request->Random->Coverage), Readiness::Unknown);
+        // Even explicitly supplied individual capacity cannot replace the missing exact-cohort plans.
+        auto plan = PlanPveFormation(*request, Candidates(*request), 1000);
+        EXPECT_FALSE(plan.Proposal);
+        EXPECT_EQ(plan.Composition.State, Readiness::Unknown);
+    }
+}
+
+TEST(PveFormationPlannerTest, CompleteSuppliedRandomInputsBuildOnlyAnUnownedOneOneThreeProposal)
+{
+    for (bool heroic : {false, true})
+    {
+        auto category = RandomFormationCategory(heroic);
+        auto request = BuildPveRandomFormationRequest(category, SuppliedRandomCohort(category));
+        ASSERT_TRUE(request);
+        auto plan = PlanPveFormation(*request, Candidates(*request), 1000);
+        ASSERT_TRUE(plan.Proposal);
+        EXPECT_EQ(plan.Proposal->ProfileId, category.CategoryId);
+        EXPECT_EQ(plan.Proposal->Reservation.Run.Difficulty, category.Difficulty);
+        EXPECT_EQ(plan.Proposal->Reservation.Run.Map, 0u);
+        EXPECT_FALSE(plan.Proposal->Reservation.Run.Control.IsValid());
+        EXPECT_FALSE(plan.Proposal->Policy);
+        EXPECT_EQ(std::count_if(request->Roles.begin(), request->Roles.end(),
+                                [](auto const& role) { return role.AssignedRole == Role::Tank; }),
+                  1);
+        EXPECT_EQ(std::count_if(request->Roles.begin(), request->Roles.end(),
+                                [](auto const& role) { return role.AssignedRole == Role::Healer; }),
+                  1);
+        EXPECT_EQ(std::count_if(request->Roles.begin(), request->Roles.end(),
+                                [](auto const& role) { return role.AssignedRole == Role::Damage; }),
+                  3);
+    }
+}
+
+TEST(PveFormationPlannerTest, RandomTemplatesRejectUnrelatedOrMismatchedCoverageWithoutNarrowingTheCategory)
+{
+    auto category = RandomFormationCategory();
+    auto partial = SuppliedRandomCohort(category);
+    partial.pop_back();
+    auto request = BuildPveRandomFormationRequest(category, partial);
+    ASSERT_TRUE(request);
+    ASSERT_EQ(request->Random->Category.Slots.size(), 2u);
+    EXPECT_FALSE(PlanPveFormation(*request, Candidates(*request), 1000).Proposal);
+    for (int kind = 0; kind < 4; ++kind)
+    {
+        auto coverage = SuppliedRandomCohort(category);
+        if (kind == 0)
+            coverage.front().MapId = 631;
+        else if (kind == 1)
+            ++coverage.front().ProfileVersion;
+        else if (kind == 2)
+            coverage.front().Difficulty = 1;
+        else
+            coverage.back() = coverage.front();
+        EXPECT_FALSE(BuildPveRandomFormationRequest(category, coverage)) << kind;
+    }
+}
+
+TEST(PveFormationPlannerTest, RandomTemplatesRejectMalformedOrNonWrathNativeCategoryShapes)
+{
+    for (int kind = 0; kind < 8; ++kind)
+    {
+        auto category = RandomFormationCategory();
+        switch (kind)
+        {
+            case 0:
+                category.CategoryId = 260;
+                break;
+            case 1:
+                category.Difficulty = 1;
+                break;
+            case 2:
+                category.Slots.clear();
+                break;
+            case 3:
+                category.Slots.front().DungeonId = 0;
+                break;
+            case 4:
+                category.Slots.back().DungeonId = category.Slots.front().DungeonId;
+                break;
+            case 5:
+                category.Slots.front().MapId = 0;
+                break;
+            case 6:
+                category.Slots.front().Difficulty = 1;
+                break;
+            case 7:
+                category.Slots.back().MapId = category.Slots.front().MapId;
+                ++category.Slots.back().ProfileVersion;
+                break;
+        }
+        EXPECT_FALSE(BuildPveRandomFormationRequest(category)) << kind;
+    }
+    auto oversized = RandomFormationCategory();
+    oversized.Slots.resize(65);
+    EXPECT_FALSE(BuildPveRandomFormationRequest(oversized));
+}
+
+TEST(PveFormationPlannerTest, RandomTemplatesRetainBlockedOrUnknownContentDespiteSuppliedCapacityAndCoverage)
+{
+    for (auto state : {Readiness::Unknown, Readiness::NotReady})
+    {
+        auto category = RandomFormationCategory();
+        category.Slots.front().Content = state;
+        auto request = BuildPveRandomFormationRequest(category, SuppliedRandomCohort(category));
+        ASSERT_TRUE(request);
+        EXPECT_EQ(request->Content, state);
+        EXPECT_FALSE(PlanPveFormation(*request, Candidates(*request), 1000).Proposal);
+    }
+    auto unsupported = RandomFormationCategory();
+    unsupported.Slots.front().ProfileVersion = 0;
+    auto request = BuildPveRandomFormationRequest(unsupported);
+    ASSERT_TRUE(request);
+    EXPECT_EQ(request->Content, Readiness::NotReady);
+    EXPECT_FALSE(PlanPveFormation(*request, Candidates(*request), 1000).Proposal);
+}
+
+TEST(PveFormationPlannerTest, RandomTemplatesRetainCapacityAndFreshnessGatesAfterCompleteSuppliedCoverage)
+{
+    auto category = RandomFormationCategory(true);
+    auto request = BuildPveRandomFormationRequest(category, SuppliedRandomCohort(category));
+    ASSERT_TRUE(request);
+    auto candidates = Candidates(*request);
+    candidates.front().Capacity = Readiness::Unknown;
+    EXPECT_FALSE(PlanPveFormation(*request, candidates, 1000).Proposal);
+    candidates.front().Capacity = Readiness::Ready;
+    candidates.front().Actor.Ticket.SampledAt = 999;
+    EXPECT_FALSE(PlanPveFormation(*request, candidates, 2500).Proposal);
+    candidates.front().Actor.Ticket.SampledAt = 1000;
+    auto authority = std::make_shared<std::atomic<bool>>(true);
+    candidates.front().Actor.Authority = authority;
+    authority->store(false);
+    EXPECT_FALSE(PlanPveFormation(*request, candidates, 1000).Proposal);
+}

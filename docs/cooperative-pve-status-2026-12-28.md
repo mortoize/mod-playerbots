@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-28 10:29 UTC
+# Playerbots fejlesztési állapot — 2026-12-28 10:41 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -15,7 +15,7 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 | Jelöltfelmérés | Korlátos világoldali gyűjtés; mapoldali foglaltság/readiness; élő futás lekérésének védelme | Komponenstesztekkel és célzott sanitizerrel ellenőrzött. A hiányzó harci kapacitás Unknown; kész Ready profil még nincs. |
 | Szerepkörös felszerelés | Natív használhatóság/tartósság; warrior/paladin tank tényleges pajzsa a tervezésben, gyűjtésben és map-readinessben | Tényleges pajzs/proficiency/level/ownership/durability-próbák és célzott sanitizer igazolt. Nem teljes gearminőség vagy teljesítménymodell. |
 | Aktív harci működés | Passzív/üres motor kizárása; hiányzó/hibás stratégiaadat Unknown; passzív harci változáskor azonnali jogosultság-visszavonás | Három előzetes hibareprodukció és 27 célzott sanitizer igazolt; nem kész teljesítmény-/kapacitásmodell. |
-| Szervezés és RDF | Aszinkron tartós futás/foglalás, natív group/LFG, proposal, érkezés, instance-tulajdon és visszavonható vezérlés | Natív tesztekben működő részfolyamatok. Még nincs teljes automatikus termékkódos futásindítás. |
+| Szervezés és RDF | Aszinkron tartós futás/foglalás, natív group/LFG, proposal, érkezés, instance-tulajdon és visszavonható vezérlés | Natív tesztekben működő részfolyamatok. A random kérésépítő és discovery→planner→beadás kódút bekötve; hiányzó kapacitás/csapatlefedettség és Declared profilok miatt még nem indul valódi automatikus futás. A pozitív automatikus natív ág nincs igazolva. |
 | Evés, ivás, ellátás | Eredeti conjure, étel/víz/refreshment, készletmegőrzés, item-split, trade és natív használat/pihenés | Kontrollált ötfős világpróbában tényleges ellátás, heal és erőforrás-helyreállítás; a sérülési tesztbemenet külön megadott. |
 | Healer pihenése saját futáson kívül | Nyugodt helyi, irányító nélküli headless dungeon-/raidcsapatban a healer a meglévő 70%-os mana-felkészülési küszöb alatt ivást kérhet | 7 natív és 7 célzott sanitizeres eset; teljes heroic UK-bosssorozat és saját RDF-regresszió. Emberi tag/irányító, harc, saját futásfoglalás, hiányzó víz és DPS/kültéri esetek védettek. |
 | Egészség felkészülése saját futáson kívül | Nyugodt helyi, irányító nélküli headless instance-csapatban rendes evési igény a változatlan 90/80%-os küszöb alatt | 17 natív/17 célzott sanitizer és kontrollált heroic/RDF-regresszió igazolt. Nem teljes emberes csapat-/gear-/kapacitáskezelés vagy autonóm clear. |
@@ -29,21 +29,17 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 
 ## Legutóbbi elkészült és ellenőrzött lépés
 
-**A saját raidcsapat harci segítségnyújtásából kikerült az ötfős rögzített korlát.** A bot az ellenőrzött saját 5/10/25 fős csapat ténylegesen megtámadott tagját segítheti célzottan, akkor is, ha ő maga még nincs harcban. Minden aktuális helyi tagnál a saját azonosító, alcsoport, AI/control-jogosultság és foglalás egyezése szükséges.
+**A random normal/heroic kérésépítő és a világoldali discovery → szereptervező → tartós beadási kapu össze van kötve.** A natív Wrath RDF-kategória teljes, rendezett célpontlistája megmarad; a kérés 1 tank + 1 healer + 3 DPS. A szervező beadás előtt újra lekéri és összehasonlítja a natív kategóriát, és csak ténylegesen elkészült javaslatot adhat a meglévő ProposeAutonomousPveRun útvonalnak.
 
-A javítás előtti négy új raidmód mind hibázott; a korábbi 14 eset sikeres volt. A javítás után **18/18 natív és 18/18 célzott sanitizeres eset sikeres**: négy 10/25 normal/heroic segítségnyújtás, négy raidmegfigyelés, két eredeti UK-védekezés és nyolc feltámasztási/várakozási regresszió.
+**Ez még nem kész automatikus indulás.** A termékkódos jelöltgyűjtés továbbra is CapacityUnknown adatot ad, és nincs meg az adott kiválasztott csapat minden lehetséges célpontra igazolt kapacitás-/mechanikai lefedettség-értékelője. A kérés alapértelmezett csapatlefedettsége Unknown. Mind a 25 tartalomprofil Declared; a natív kategória ezek miatt nem kap tartalmi indulási engedélyt. Pozitív automatikus natív futásindítást ezen a ponton nem igazoltunk.
 
-A nyugodt célpont és a nyitó területi támadás továbbra is tiltott. A hibás helyi alcsoport, hiányzó map-tagság és visszavont policy letiltja a segítséget. Az ellenfélnek valódi natív threat/engagement kapcsolata kell az aktuális csapattaggal; a tesztben a natív Engine tényleges melee-akciója is végrehajtódott.
+Hat új teszt ellenőrzi a két módot, a hiányzó/részleges/hibás csapatlefedettséget, kategória-/map-/verzió-/nehézségazonosságot, tiltott/ismeretlen tartalmat és az elavult/visszavont szereplőadatokat. **623/623 alapteszt és 29/29 célzott sanitizeres eset sikeres.** A pozitív tervezési tesztben a Ready tartalom/egyéni kapacitás/csapatlefedettség külön megadott bemenet; nem termékkódos kapacitásbizonyíték. A Runtime fordítása nem a pozitív natív beadási ág futtatása.
 
-A raidpróbákban az eredeti ICC-map és natív Player/AI/group-reference szereplők működnek. A threat-teszt Creature és tulajdon-/frame-határ megadott bemenet: **ez nem eredeti ICC-encounter, raidbelépés, automatikus pull vagy raid-clear.** Ezen a ponton nincs új World- vagy teljesítményelfogadási állítás.
+A megelőző ellenőrzési ponton elkészült a saját 5/10/25 fős csapat célzott harci segítségnyújtása: négy raidmód, négy raidmegfigyelés, két UK-védekezés és nyolc feltámasztási/várakozási eset, összesen 18 natív/18 sanitizer. Nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear.
 
-A megelőző ellenőrzési ponton az eredeti halálhoz/instance-hoz kötött automatikus feltámasztás javult. Négy elavult ajánlat blokkolódik; az érvényes emberi/headless ajánlatok megmaradnak. A külön World-próba 145,189 s alatt Keleseth normal után rendes AI-val feltámasztotta az elesett tagot, ghost release/csapat- vagy instance-elhagyás nélkül; feltámasztó castot/elfogadó packetet nem adtunk. A teljes fogadáskori offer/caster-session eredet, régi ajánlatok visszautasítása/rendezése, cross-map és restart még nyitott. A most elutasított elfogadás után a natív ajánlat függőben marad.
+Korábbi külön World-bizonyíték a Keleseth normal utáni rendes AI-s csapatfeltámasztás (145,189 s), illetve a kontrollált három-encounter heroic UK-sorozat (468,42 s). Felszerelés/training/kezdőpozíció/pull és a feltámasztási próba előtti halál megadott bemenet; a natív harc/itemhasználat/feltámasztás az eredeti motoron futott. Régi kudarcok megőrizve; küszöböt/időablakot/eredményt nem lazítottunk.
 
-A 10/25 fős tulajdon-/staging-/recovery-/readiness-keretek korábbi pontja 617 alapteszt, 4 natív/33 sanitizer és saját ötfős RDF-regresszió mellett igazolt. A teljes raidindítás, utazás/belépés és taktikai clear továbbra is hátravan; a hiányzó kapacitás nem vált Ready-vé.
-
-Az evési/ivási döntés előző pontján 17 natív/17 sanitizeres eset és kontrollált heroic UK-bosssorozat (468,42 s; három eredeti encounter) sikeres. A korábbi sikertelen felkészülési futás és a külön reprodukált döntési hibák megmaradtak. Időablakot, küszöböt vagy elvárt eredményt nem lazítottunk.
-
-A kapacitásbecsléshez öt szereplő/három encounter stat-/felszerelési és regenerációs/stratégiaadatai rendelkezésre állnak. A configured_solo export csapatba rendezés előtti adat, a harci napló egy címzett látókörének megfigyelése. **Termékkódos kapacitásértékelő vagy CapacityReady továbbra sincs.**
+A kapacitásbecsléshez öt szereplő/három encounter stat-/felszerelési és regenerációs/stratégiaadatai rendelkezésre állnak. A configured_solo export csapatba rendezés előtti adat, a harci napló egy címzett látókörének megfigyelése. A következő érdemi feladat a tényleges, megfelelő forrásazonossághoz kötött kapacitás és pontos csapatlefedettség megvalósítása; a raid-szervezési policy és a teljes útvonal/taktika is hátravan.
 
 ## Mi van hátra a teljes vállalásból?
 
@@ -65,13 +61,12 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 ## Ellenőrzött állapot és Git
 
-Azonos **1820 C++/header/SQL-fájlon három sikeres ellenőrzés** áll rendelkezésre:
+Azonos **1820 C++/header/SQL-fájlon két sikeres ellenőrzés** áll rendelkezésre:
 
-- **617/617 alapteszt**, 0 hiba, 27.733s (source-engine-foundation-20261228T102539161890).
-- **18/18 natív raid-/dungeon-védekezési, raidmegfigyelési és feltámasztási eset**, 0 hiba, 2.925s (source-native-encounter-debug-20261228T102741377306).
-- **18/18 célzott ASan/UBSan/LSan**, 0 hiba, 3.793s (source-native-raid-defense-sanitized-20261228T102742134104).
+- **623/623 alapteszt**, 0 hiba, 27.534s (source-engine-foundation-20261228T103547635140).
+- **29/29 célzott ASan/UBSan/LSan kérés-/szereptervezési eset**, 0 hiba, 0.019s (source-pve-random-formation-sanitized-20261228T103910291405).
 
-A sanitizerben hat fordítási egység és a takarítás instrumentált; a core archívumai nem. A korábbi World-/boss-/RDF-ellenőrzéseket a saját dokumentált forrásállapotukra őrizzük, nem az új forrás teljes világregressziójaként.
+A sanitizerben négy fordítási egység és a takarítás instrumentált; a core archívumai nem. A korábbi natív/World-/boss-/RDF-ellenőrzéseket saját dokumentált forrásállapotukra őrizzük, nem az új forrás teljes világregressziójaként.
 
 Korábbi külön ellenőrzési pontok: passzív harci működés 3 előzetes hibareprodukció/27 célzott sanitizer; mana-/stratégiaadatok 608 alapteszt, 1 natív próba az eredeti tíz kaszttal, 1+2 célzott sanitizer; vegyes 5/10/25 fős célpontválasztás 3 natív/3 sanitizer; szerepkörös felszerelés 1 natív/22 sanitizer; jelöltgyűjtés 85 célzott sanitizer. Mindegyik a saját dokumentált forrásállapotára vonatkozik. Teljes core-/világ-sanitizert nem állítunk.
 
