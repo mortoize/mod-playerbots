@@ -9,6 +9,7 @@
 #include "Group.h"
 #include "GroupRosterStore.h"
 #include "GroupSupportMgr.h"
+#include "NativeResurrectRequest.h"
 #include "Pet.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
@@ -47,6 +48,41 @@ void DirtyPveReadiness(Player* player)
         ai->GetSupportState().RevokePveAuthority();
     PveReadinessStore::Instance().MarkDirty(player->GetGUID().GetRawValue());
 }
+
+class playerbots_party_resurrect_offer_observer : public SpellScript
+{
+    PrepareSpellScript(playerbots_party_resurrect_offer_observer);
+
+    bool Validate(SpellInfo const* info) override
+    {
+        return info && (info->HasEffect(SPELL_EFFECT_RESURRECT) || info->HasEffect(SPELL_EFFECT_RESURRECT_NEW));
+    }
+    void BeforeOffer(SpellMissInfo missInfo)
+    {
+        _source.reset();
+        if (missInfo != SPELL_MISS_NONE)
+            return;
+        auto* caster = GetCaster() ? GetCaster()->ToPlayer() : nullptr;
+        auto* target = GetHitPlayer();
+        // These are the spell's native map-owned hit callbacks, not a later packet replay.
+        if (caster && target && caster->FindMap() == target->FindMap())
+            _source = BeginNativePartyResurrectOffer(*target, *caster, GetSpellInfo()->Id);
+    }
+    void AfterOffer()
+    {
+        auto* caster = GetCaster() ? GetCaster()->ToPlayer() : nullptr;
+        auto* target = GetHitPlayer();
+        if (_source && caster && target && caster->FindMap() == target->FindMap())
+            CommitNativePartyResurrectOffer(*target, *caster, *_source);
+        _source.reset();
+    }
+    void Register() override
+    {
+        BeforeHit += BeforeSpellHitFn(playerbots_party_resurrect_offer_observer::BeforeOffer);
+        AfterHit += SpellHitFn(playerbots_party_resurrect_offer_observer::AfterOffer);
+    }
+    std::optional<NativePartyResurrectOffer> _source;
+};
 
 class playerbots_support_heal_observer : public SpellScript
 {
@@ -544,6 +580,8 @@ void AddPlayerbotsPveHealObserverScript()
     RegisterSpellScript(playerbots_support_heal_pulse_observer);
 }
 
+void AddPlayerbotsPveResurrectObserverScript() { RegisterSpellScript(playerbots_party_resurrect_offer_observer); }
+
 void AddPlayerbotsPveCastObserverScripts()
 {
     new PlayerbotPveSpellObserver();
@@ -560,6 +598,7 @@ void AddPlayerbotsPveObserverScripts()
     AddEncounterTargetPolicyScripts();
     AddPlayerbotsPveLfgObserverScript();
     AddPlayerbotsPveHealObserverScript();
+    AddPlayerbotsPveResurrectObserverScript();
     AddPlayerbotsPveCastObserverScripts();
     AddPlayerbotsPveUnitObserverScript();
     AddPlayerbotsPveGroupObserverScript();

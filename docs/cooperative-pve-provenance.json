@@ -4334,6 +4334,46 @@
       "kind": "Own shared current-instance tank-role source and observer-scoped predicates/indices",
       "license": "GPL-2.0-or-later",
       "behavior": "Existing own native map helper/world roster; no imported third-party module, addon, core patch or live SQL. Caller-specific group walks and full raid-role lifecycle remain unfinished."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "f44025826bf12db3414fcf05c9193facedbcc1f9",
+      "paths": [
+        "src/Mgr/Support/NativeResurrectRequest.cpp",
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Script/PlayerbotPveObserver.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/NativeResurrectRequest.h",
+        "src/Mgr/Support/NativeResurrectRequest.cpp",
+        "src/Mgr/Pve/PveDeathOrigin.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "data/sql/world/updates/2026_12_28_00_pve_resurrect_offer_observer.sql",
+        "scripts/native_pve/build_application.py",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Own original native BeforeHit-empty/AfterHit-new resurrection offer provenance",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Existing own native map helper/world roster; no imported third-party module, addon, core patch or live SQL. Full manual/mixed/crossmap/restart/stale-decline resurrection lifecycle remains unfinished."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Spells/SpellScript.h",
+        "src/server/game/Handlers/MiscHandler.cpp",
+        "data/sql/base/db_world/spell_ranks.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Support/NativeResurrectRequest.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "data/sql/world/updates/2026_12_28_00_pve_resurrect_offer_observer.sql"
+      ],
+      "kind": "Pinned native API/data semantics reference; no core code changes",
+      "license": "GPL-2.0-or-later",
+      "behavior": "BeforeHit precedes original native resurrection effects, AfterHit observes their saved request; original35 rank rows define five family bindings. Native decline status0 clears the saved request without checking GUID; decline implementation remains separate unfinished work. No copied core implementation or imported module."
     }
   ],
   "external_modules_added": [],

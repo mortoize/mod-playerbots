@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-28 17:07 UTC
+# Playerbots fejlesztési állapot — 2026-12-28 17:45 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -31,7 +31,7 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 | Általános party-/res-célpontválasztás | Instance-ban helyi, aktuális map-/fázis-/jelenlétalapú közös kiválasztás; a spell-/aura-/corpse-predikátum előtt ellenőrzött szereplők; master/healer/tank/egyéb sorrend és natív range/LOS | Három natív 5/10/25 hibareprodukció, majd 6 natív/6 sanitizeres eset, kontrollált Keleseth és saját RDF-mozgási kontroll. Megadott holttestállapoton célpontválasztás igazolt; battle-res cast/koordináció/elfogadás hátravan. A külön tank-/snare-forrásjavítások a saját soraikban szerepelnek. |
 | Mozgásakadályozott társ kiválasztása | A külön snared-target érték is helyi, aktuális instance/map/fázis/jelenlét alapján választ; a legközelebbi alkalmas társ, az önmaga kizárása és a natív LOS megmarad | Három natív 5/10/25 hibareprodukció, majd 9 natív/9 sanitizeres kiválasztási eset. A root állapot tesztbemenet; root-/Hand of Freedom-/dispel-cast vagy teljes kasztrotáció nincs ebből igazolva. |
 | Halál és visszatérés | Natív halál/release, UK temetőtől gyalogos visszatérés, eredeti instance-belépés/ACK és saját futáshoz kötött jogosultság | Több kontrollált wipe-/visszatérési eset működik. Minden instance, restart, AI-csere és vegyes csapat még nincs lefedve. |
-| Feltámasztás | Aktuális csapat/session/fázis és az automatikus elfogadásnál az eredeti natív halál/instance ellenőrzése | 8 natív/8 sanitizeres eset; új csapat vagy hiányzó eredeti halál esetén nincs elfogadás/teleport. Teljes fogadáskori offer/session-eredet, régi ajánlatok visszautasítása és cross-map/restart még hátravan. |
+| Feltámasztás | Aktuális csapat/session/fázis és eredeti natív halál/instance; saját automatafutásban a natív spell BeforeHit/AfterHit eseményével létrejött eredeti ajánlat caster-sessionhöz kötve; régi függő ajánlat nem frissül új casttól | 2 normal/heroic hiba-reprodukció és 10 natív/10 célzott sanitizeres eset. Eredeti Priest2006 cast, tényleges WorldSession-csere és jogos human/headless ajánlatok; nem teljes hálózati reconnect. Öt spellcsalád/35 natív rang megfigyelőbekötése, nem mind az öt család tényleges castbizonyítása. Régi ajánlat natív elutasítása, hiányzó/historikus/cross-map/restart és teljes általános manuális/vegyes életciklus még hátravan. |
 | Utgarde Keep | Eredeti őrpár és teljes forrásellenőrzés; őrökhöz igazított gyalogos cél; tankhoz kötött, friss teljes readinesshez és natív melee-kontaktushoz kötött feltételes nyitó művelet; változatlan forrású publikációfrissítés; forge-/boss-részmechanikák | 681 alapteszt, 21 célzott modell/jelentés-sanitizer, 2 natív/2 natív sanitizer és saját RDF-mozgási világpróba. A megadott cached Ready mellett a natív célkiválasztás működik; a friss tényleges nem Ready állapot a támadást megállítja. Pozitív natív opening, kontaktusig vezető pull-mozgás, kapacitás, teljes útvonal és clear hátravan. |
 | Pit of Saron | Eredeti Ick/Tyrannus instance-/spawn-/fázisazonosítás; Overlord’s Brand veszélyes támadásainak/castjainak leállítása és tiltása | Natív normal/heroic Brand-proc, reakciómotor, aura-lejárat és célzott sanitizer igazolt. Teljes dungeon/eventlánc és minden periodikus/proc-kölcsönhatás még nincs igazolva. |
 | Helyi csapatmegfigyelés | UK/Gundrak/PoS/ToC5 közös, aktuális mapon/fázisban végzett korlátos megfigyelése | Ellenőrzött közös alap, nem a négy dungeon kész mechanikakészlete. |
@@ -39,15 +39,15 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 
 ## Legutóbbi elkészült és ellenőrzött lépés
 
-**A közös natív tankszerepforrásra átkerültek a PlayerbotAI instance-on belüli fő-/offtank-segédei is.** A célzott 5/10/25 fős vegyes tesztek előzetesen rossz indexet, egyszerre több bot főtanknak minősítését, más fázisú/mapreferencia nélküli szereplők beszámítását és visszavont vagy sessionben elavult szerepforrás használatát reprodukálták. Az addig helyes MT-/assistant-elsőbbség és halálkori indexszabályok kontrolljai sikeresek voltak.
+**A saját automatafutások feltámasztási ajánlatai eredeti caster-sessionhöz és halálhelyzethez kötődnek.** A két előzetes normal/heroic natív próba ugyanazon caster-GUID mellett valódi új WorldSession objektumot adott: a régi ajánlat korábban elfogadható maradt, az AI el is indította a natív feltámasztási teleportot. A javítás ezt blokkolja.
 
-A kijelölt, de hiányzó/halott MT GUID-ja szerepjelölésként megmarad; az élő főtank feloldása ettől külön feltétel. Az offtankok assistant-elsőbbséget és azon belül GUID-sorrendet kapnak. Rögzített MT mellett az alap offtank-index halálkor stabil, az explicit élőkre szűrt változat tömörít. A jelölés nélküli fallback élő helyi tankot igényel, annak halálakor változhat; nem tartós tankbeosztás. A bot főtank kiválasztása az alkalmas jelöltek közül legfeljebb egy élő headless tankot ad; embernek nem ad botidentitást. Ismeretlen helyi csoportforrás nem ad instance-beli implicit MT-szerepet.
+A megfigyelő a natív spell BeforeHit eseményében üres ajánlatot vár, és AfterHit után csak valóban új natív kéréshez rögzít értékadatot. Eredeti célpont/session/AI/halál-epoch/csapat/map/instance/fázis/mód és caster-session tartozik hozzá, élő pointer tárolása nélkül. Egy későbbi, még függő régi ajánlatra végzett cast nem ad új eredetigazolást. A teszt a valódi natív GCD lejárását várja ki, nem törli a cooldownt. Az öt eredeti spellcsaládhoz megfigyelő SQL-bekötés készült; a privát próba 35 eredeti rangsort és az SQL kétszeri, változatlan ötsoros eredményét ellenőrzi. A konkrét castpróbák eredeti Priest2006-tal futnak.
 
-**681/681 alapteszt, 15/15 natív és 15/15 célzott ASan/UBSan/LSan eset sikeres.** A 15 próba három új tankpredikátum-/index-esetből, három encounter-getterből, három snared-, három általános party-/res-forráspróbából és három heal/mana/protection kontrollból áll. A kezdőpozíciók/erőforrások, világoldali szereppublikáció és holttestállapot megadott tesztbemenet; nem teljes raid-formation, tényleges halál-/role-swap vagy autonóm raidvégrehajtás bizonyítéka.
+**681/681 alapteszt, 10/10 natív és 10/10 célzott ASan/UBSan/LSan eset sikeres.** A nyolc korábbi kontroll megőrzi a jogos emberi/headless ajánlatot, a caster későbbi halála utáni elfogadást, natív késleltetést, fázis/session/eredeti halál és csapat feltételeit. A WorldSession-csere natív tesztbemenet, teljes hálózati reconnect nincs igazolva. Az eredetkövetés a saját, irányító nélküli automatafutás tartása alatt kötelező; a többi emberi/masteres elfogadási policy itt nem került átírásra.
 
-A kontrollált eredeti normal Keleseth/utóhelyreállítás és a saját RDF-csapat megközelítési világpróbája is sikeres. A kezdeti megadott pull/pozíció, illetve formation/content/capacity döntés korlátai megmaradnak. A mostani Keleseth-harc natív ideje 51.92 s; Frost Tomb megfigyelése: 1; utóhelyreállítási késleltetés: 0 ms. A nulla számláló önmagában nem mechanika-/resurrect-bizonyítás.
+Az új párosított Worldserver és a friss izolált teljes adatbázis az eredeti updaterrel alkalmazza az új SQL-t; a meglévő SQL-/forrásegyezési kapu megmaradt. A kontrollált Keleseth/party-helyreállítás és a saját RDF-megközelítés világpróbái is sikeresek. Ezek megadott kezdőpozíciót/pullt vagy szervezési policyt használnak. A mostani Keleseth-harc 40.004 s; Frost Tomb megfigyelése: 0. A külön megadott haláleset és a megfigyelt tényleges party-feltámasztás közötti idő 29.935 s, ghost release nélkül. Ez kontrollált helyreállítás; a nulla mechanikaszámláló nem új mechanikai bizonyíték.
 
-A hívóhelyek saját régi csoportbejárásai, a többi szerepkategória, az éles kapacitásbecslés, teljes support, automatikus indulás és dungeon-/raid-életciklus nincs kész. Mind a 25 profil Declared.
+A régi ajánlatok natív elutasítása, historikus/hiányzó/cross-map/restart forrás, a teljes általános feltámasztási életciklus és az önálló dungeon/raid-futás még nincs kész. Mind a 25 profil Declared.
 
 A korábbi részletes ellenőrzési pontok és hibareprodukciók a [validációs nyilvántartásban](https://github.com/mortoize/mod-playerbots/blob/feature/playerbots-cooperative-pve/docs/cooperative-pve-validation.json) és a [technikai folytatási leírásban](https://github.com/mortoize/mod-playerbots/blob/feature/playerbots-cooperative-pve/docs/cooperative-pve-continuation.md) maradnak meg.
 
@@ -71,15 +71,15 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 ## Ellenőrzött állapot és Git
 
-Azonos **1827 C++/header/SQL-fájlon öt sikeres ellenőrzés** áll rendelkezésre:
+Azonos **1828 C++/header/SQL-fájlon öt sikeres ellenőrzés** áll rendelkezésre:
 
-- **681/681 alapteszt**, 0 hiba, 26.894s (source-engine-foundation-20261228T165558787101).
-- **15/15 natív tank-/party-forráspróba**, 0 hiba, 0.451s (source-native-encounter-debug-20261228T165740513675).
-- **15/15 natív ASan/UBSan/LSan próba**, 0 hiba, 0.705s (source-native-tank-role-source-regressions-sanitized-20261228T165741257452).
-- **1/1 kontrollált normal Keleseth**, 0 hiba, 138.829s (native-full-world-integration-20261228T165725741256).
-- **1/1 saját RDF/őrcél-mozgási világpróba**, 0 hiba, 139.822s (native-full-world-integration-20261228T170235097870).
+- **681/681 alapteszt**, 0 hiba, 26.84s (source-engine-foundation-20261228T172001648982).
+- **10/10 natív ajánlat-/caster-session próba**, 0 hiba, 4.369s (source-native-encounter-debug-20261228T172155841463).
+- **10/10 natív ASan/UBSan/LSan próba**, 0 hiba, 4.416s (source-native-resurrect-session-source-regressions-sanitized-20261228T172156553565).
+- **1/1 kontrollált normal Keleseth/party-recovery**, 0 hiba, 216.126s (native-full-world-integration-20261228T173535771623).
+- **1/1 saját RDF/őrcél-mozgási világpróba**, 0 hiba, 219.985s (native-full-world-integration-20261228T174036260173).
 
-Az alap-, natív és két világpróba azonos párosított binárisra hivatkozik. A célzott sanitizer nyolc natív fordítási egységet és takarítást instrumentál; a core archívumai nem instrumentáltak. Minden korábbi ellenőrzés a saját dokumentált forrásállapotára vonatkozik.
+Az alap-, natív és két világpróba azonos párosított unit-test binárisra hivatkozik. A célzott sanitizer hat natív fordítási egységet és takarítást instrumentál; a core archívumai nem instrumentáltak. Az új Worldserver és az eredeti updaterrel előkészített friss teljes adatbázis külön, azonos 1828 fájlhoz tartozó nyugtát kapott. Minden korábbi ellenőrzés a saját dokumentált forrásállapotára vonatkozik.
 
 Korábbi külön ellenőrzési pontok: passzív harci működés 3 előzetes hibareprodukció/27 célzott sanitizer; mana-/stratégiaadatok 608 alapteszt, 1 natív próba az eredeti tíz kaszttal, 1+2 célzott sanitizer; vegyes 5/10/25 fős célpontválasztás 3 natív/3 sanitizer; szerepkörös felszerelés 1 natív/22 sanitizer; jelöltgyűjtés 85 célzott sanitizer. Mindegyik a saját dokumentált forrásállapotára vonatkozik. Teljes core-/világ-sanitizert nem állítunk.
 

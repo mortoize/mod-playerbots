@@ -12,6 +12,36 @@ is a credited knowledge/data source, not a client dependency or plan-transfer AP
 
 ## Current continuation
 
+Native party resurrection offers now retain original value provenance from their actual spell hit.
+An own SpellScript observes BeforeHit only when no request exists, then commits in AfterHit only
+when the same original dead target/caster context has acquired the native saved request.
+The record binds original target actor/session/AI/native death epoch/group/map/instance/phase/mode
+and the actual caster session epoch; it stores no native object pointer. The bounded4096actor/AI
+store is retired with the existing original death-context cleanup.
+Owned unmastered automatic run holds require this source at final native party-offer validation.
+Other human/master-directed acceptance keeps its existing policy; this is not universal manual-res
+or every resurrection/realm/restart adapter. Missing provenance remains unknown, never reconstructed.
+Five native original rank-root bindings are added for2006/2008/7328/20484/50769, preserving other scripts.
+The private fixture loads35original native rank rows, applies the own SQL twice and verifies5bindings.
+Actual casts in these cases use original Priest2006; this is not physical execution proof for all5families.
+Two normal/heroic native probes demonstrate the old code accepted a real saved offer after its caster
+received a new actual WorldSession with the same player GUID, including beginning native teleport.
+After correction they reject that old source, and an ineffective ordinary recast onto the stillpending
+offer cannot refresh it. The fixture waits for actual native GCD expiry without resetting it and republishes
+current roster facts. It is actual native session replacement, not full network reconnect acceptance.
+All681foundation/10native/10selectedSAN cases pass. The8old controls retain genuine human/headless offers,
+caster death after landing, native delay expiry, phase/current identity and original-death/group rejection.
+Six relevant TUs and cleanup are instrumented; original core archives are not.
+A fresh owned full native updater/dry-run fixture applies the changed SQL through the original updater,
+with no live SQL/listeners/deployment. The paired application builder checks the exact source/cache and
+preserves the already verified unit-test binary. FullWorld SQL/source equality gates remain intact.
+Controlled normal Keleseth/party recovery and owned RDF approach are regressions with supplied initial
+preparation/pull or formation policy; no positive production discovery/start/full dungeon or raid acceptance.
+Native stale-offer decline, missing/historical/crossmap/restart sources and full broader mixed/manual
+resurrection lifecycle remain unfinished. All25profiles remain Declared; no new module/addon/core patch.
+
+### Preceding native tank role checkpoint
+
 PlayerbotAI's instance tank-role predicates, living tank count and assist indices now use the same
 bounded current-map/phase/native-presence/session/world-roster source as the encounter tank getters.
 The source join has moved into NativeMapParty; explicit nomination is distinct from unmarked fallback.

@@ -48,6 +48,7 @@
 #include "MovementGenerator.h"
 #include "MySQLThreading.h"
 #include "NativeMapParty.h"
+#include "NativeResurrectRequest.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
 #include "PartyMemberSnaredTargetValue.h"
@@ -116,10 +117,12 @@
 #include "UKTriggers.h"
 #include "WarlockTriggers.h"
 #include "WaypointMovementGenerator.h"
+#include "WorldSession.h"
 
 // The core fixture imports testing::Action and testing::Optional. Keep it after the module declarations.
 #include "PlayerbotOwnedFixture.h"
 
+void AddPlayerbotsPveResurrectObserverScript();
 void AddSC_instance_icecrown_citadel();
 void AddSC_instance_utgarde_keep();
 void AddSC_instance_pit_of_saron();
@@ -659,6 +662,7 @@ public:
         ScriptRegistry<CreatureScript>::AddALScripts();
         ScriptRegistry<InstanceMapScript>::AddALScripts();
         ASSERT_TRUE(ScriptRegistry<InstanceMapScript>::GetScriptById(sObjectMgr->GetScriptId("instance_utgarde_keep")));
+        names.push_back("playerbots_party_resurrect_offer_observer");
         names.push_back("playerbots_support_aura_observer");
         names.push_back("playerbots_support_threat_proc");
         names.push_back("playerbots_support_threat_source");
@@ -701,6 +705,7 @@ public:
             AddSC_generic_spell_scripts();
         }
         AddPlayerbotsPveHealObserverScript();
+        AddPlayerbotsPveResurrectObserverScript();
         ScriptRegistry<SpellScriptLoader>::AddALScripts();
         sObjectMgr->ValidateSpellScripts();
         std::make_unique<NativeEncounterCastHook>().release();
@@ -2198,6 +2203,7 @@ protected:
         ResurrectOffer,
         ResurrectOfferChangedParty,
         ResurrectOfferMissingDeathOrigin,
+        ResurrectOfferCasterSessionChanged,
         SpiritHealer,
         GhostGround,
         OwnedGhostGround,
@@ -2282,6 +2288,72 @@ protected:
         auto& rosters = GroupRosterStore::Instance();
         ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
         ASSERT_TRUE(AllowPveRunWaitingAction(*ai, accept));
+        if (probe == PartyRecoveryProbe::ResurrectOfferCasterSessionChanged)
+        {
+            auto* previous = caster->GetSession();
+            auto replacement = std::make_unique<WorldSession>(
+                previous->GetAccountId(), std::string("ReconnectedResurrector"), 0, nullptr, SEC_PLAYER,
+                EXPANSION_WRATH_OF_THE_LICH_KING, 0, LOCALE_enUS, 0, false, false, 0);
+            replacement->InitRBACDataForTest();
+            replacement->SetSessionOrigin(previous->GetSessionOrigin());
+            replacement->SetPlayer(caster);
+            struct RestoreSession
+            {
+                Player* Caster;
+                WorldSession* Previous;
+                WorldSession* Replacement;
+                ~RestoreSession()
+                {
+                    Caster->SetSession(Previous);
+                    Replacement->SetPlayer(nullptr);
+                }
+            } restore{caster, previous, replacement.get()};
+            caster->SetSession(replacement.get());
+            ASSERT_NE(previous->GetSessionEpoch(), caster->GetSession()->GetSessionEpoch());
+            // Real native sessions, same player GUID, and the original saved offer left intact.
+            ASSERT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
+            ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+            EXPECT_TRUE(FindNativePartyResurrectCaster(*fallen).IsEmpty());
+            EXPECT_FALSE(AllowPveRunWaitingAction(*ai, accept));
+            WorldPacket currentOffer(SMSG_RESURRECT_REQUEST);
+            currentOffer << caster->GetGUID();
+            EXPECT_FALSE(accept.Execute(Event("resurrect request", currentOffer)));
+            EXPECT_FALSE(fallen->IsAlive());
+            EXPECT_FALSE(fallen->IsBeingTeleported());
+            EXPECT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
+            auto const* resurrectInfo = sSpellMgr->GetSpellInfo(2006);
+            ASSERT_TRUE(resurrectInfo);
+            auto const readyDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+            while (caster->GetSpellHistory()->HasGlobalCooldown(resurrectInfo) &&
+                   std::chrono::steady_clock::now() < readyDeadline)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                GameTime::UpdateGameTimers();
+            }
+            ASSERT_FALSE(caster->GetSpellHistory()->HasGlobalCooldown(resurrectInfo));
+            ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+            ASSERT_EQ(static_cast<unsigned>(caster->CastSpell(fallen, 2006, TRIGGERED_NONE)),
+                      static_cast<unsigned>(SPELL_CAST_OK));
+            for (std::size_t tick = 0; tick < 1000 && caster->IsNonMeleeSpellCast(false); ++tick)
+            {
+                caster->m_Events.Update(25);
+                NativeSupportSpellTick::Update(*caster, 25);
+                fallen->m_Events.Update(25);
+                NativeSupportSpellTick::Update(*fallen, 25);
+            }
+            ASSERT_FALSE(caster->IsNonMeleeSpellCast(false));
+            ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+            // The core keeps the old pending offer; a later ineffective cast cannot bless it anew.
+            EXPECT_TRUE(fallen->isResurrectRequestedBy(caster->GetGUID()));
+            EXPECT_TRUE(FindNativePartyResurrectCaster(*fallen).IsEmpty());
+            EXPECT_FALSE(AllowPveRunWaitingAction(*ai, accept));
+            EXPECT_FALSE(accept.Execute(Event("resurrect request", currentOffer)));
+            EXPECT_FALSE(fallen->IsBeingTeleported());
+            RecordProperty("native_resurrect_offer_pending_recast_does_not_refresh", 1);
+            RecordProperty("native_resurrect_offer_caster_session_replaced", 1);
+            RecordProperty("native_resurrect_offer_network_reconnect_acceptance", 0);
+            return;
+        }
         if (probe == PartyRecoveryProbe::ResurrectOfferChangedParty ||
             probe == PartyRecoveryProbe::ResurrectOfferMissingDeathOrigin)
         {
@@ -4225,7 +4297,8 @@ protected:
                 ASSERT_NO_FATAL_FAILURE(CheckNativePartyCorpseWait(_player, prisoner, ingvar, ai));
             if (recovery == PartyRecoveryProbe::ResurrectOffer ||
                 recovery == PartyRecoveryProbe::ResurrectOfferChangedParty ||
-                recovery == PartyRecoveryProbe::ResurrectOfferMissingDeathOrigin)
+                recovery == PartyRecoveryProbe::ResurrectOfferMissingDeathOrigin ||
+                recovery == PartyRecoveryProbe::ResurrectOfferCasterSessionChanged)
                 ASSERT_NO_FATAL_FAILURE(CheckNativePartyResurrectOffer(_player, prisoner, ingvar, ai, recovery));
             if (recovery == PartyRecoveryProbe::SpiritHealer)
                 ASSERT_NO_FATAL_FAILURE(CheckNativeSpiritHealerCost(_player, ingvar, ai));
@@ -6801,6 +6874,18 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkOwnedDeadBotAcceptsItsCurre
 {
     ASSERT_NO_FATAL_FAILURE(
         CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true, PartyRecoveryProbe::ResurrectOffer));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkOwnedResurrectRejectsReplacementCasterSession)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, true,
+                                                        PartyRecoveryProbe::ResurrectOfferCasterSessionChanged));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkOwnedResurrectRejectsReplacementCasterSession)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true,
+                                                        PartyRecoveryProbe::ResurrectOfferCasterSessionChanged));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkOwnedResurrectRejectsChangedParty)

@@ -16,6 +16,7 @@
 #include "Group.h"
 #include "InstanceSaveMgr.h"
 #include "Map.h"
+#include "NativeResurrectRequest.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PveReadinessRuntime.h"
@@ -71,8 +72,11 @@ bool Matches(PlayerbotAI& ai, PveDeathOrigin const& origin)
 void RemovePveDeathOrigin(std::uint64_t guid, std::uint64_t aiEpoch)
 {
     auto& store = Store();
-    std::lock_guard lock(store.Mutex);
-    store.Actors.erase({guid, aiEpoch});
+    {
+        std::lock_guard lock(store.Mutex);
+        store.Actors.erase({guid, aiEpoch});
+    }
+    RemoveNativePartyResurrectOffer(guid, aiEpoch);
 }
 
 void ObservePveNativeDeath(PlayerbotAI& ai)
