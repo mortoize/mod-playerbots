@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T06:06:50.591866+00:00",
+  "at": "2026-12-29T06:37:43.090190+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_instance_random_relocation_and_player_weapon_inputs",
+  "latest_verified_checkpoint": "native_mage_current_damage_percent_targets",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -21209,7 +21209,6 @@
   },
   "native_instance_random_relocation_and_player_weapon_inputs": {
     "status": "verified_native_instance_relocation_preservation_and_weapon_inputs_capacity_pending",
-    "current_exact_source_proofs": 6,
     "random_relocation_baseline_failure": {
       "receipt": "native-full-world-integration-20261229T054442061084/receipt.json",
       "receipt_sha256": "ab4fbb4e14d3c9a7af232c05b06b857e271ef70f06e90f34f21179800678b286",
@@ -21243,7 +21242,7 @@
         "time": "27.203s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "native_random_weapon_part_roll_references": 768,
       "new_runtime_cases": 3,
       "native_attack_timers_preserved": true
@@ -21260,7 +21259,7 @@
         "time": "0.743s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportAttackInterval.cpp",
         "tests/PvePullReadinessTest.cpp",
@@ -21309,7 +21308,7 @@
         "time": "66.806s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "socket_only": true,
       "live_sql": false,
       "original_guard_and_heal_and_support_controls_retained": true,
@@ -21327,7 +21326,7 @@
         "time": "67.734s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Bot/RandomPlayerbotMgr.cpp",
         "src/Mgr/Pve/PvePartyPreservation.cpp",
@@ -21374,7 +21373,7 @@
         "time": "200.948s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "native_equipped_actor_weapon_part_references": {
         "native_1_2_weapon_part_roll_references": 96,
         "native_5_0_weapon_part_roll_references": 96,
@@ -21406,7 +21405,7 @@
         "time": "199.28s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "native_equipped_actor_weapon_part_references": {
         "native_1_2_weapon_part_roll_references": 96,
         "native_5_0_weapon_part_roll_references": 96,
@@ -21427,6 +21426,206 @@
       "live_deployment": false
     },
     "behavior": "Current instance parties are now protected at all 5 random relocation entries, including direct level-up/public calls and final location mutation, by the existing IsPveInstancePartyParticipant predicate. Current dungeon/raid group and stored instance-corpse preservation are unchanged; outdoor relocation and native instance/corpse travel APIs are unchanged. The retained failed World shows the native tank randomly moved from UK to Dalaran before engaging Keleseth. New original 5-actor controls call 3 public entries for all 5 members before owned claims, retaining current map/group/position/health; the normal World also preserves equipment/power/homebind. No initiating attack, success assertion or deadline was weakened. Current player weapon inputs are captured per native damage part and school, using the original unnormalized CalculateMinMaxDamage path and the native inclusive integer-roll endpoints. Primary/AP damage and secondary weapon damage remain separate; physical TOTAL_PCT treatment follows each part's school. Native attack interval conversion and equipped template/school data are checked before native conversion/bit shift; unavailable per-part input does not erase otherwise finite raw statistics. Product capture uses no RNG and changes no timer, gear, spell, resource or authority. Three new cases compare 768 actual native rolls across 3 attack types, modifiers and disarms, retain supplied timers, and cover nonfinite/invalid input and copied snapshot behavior. Each private World mode additionally checks 96 actual rolls per equipped actor, 480 in total. These are current untargeted weapon inputs, not final damage, weapon usability/activation, ranged/wand rotation, future stability, DPS/HPS, capacity or automatic pull authority.",
+    "product_source_changed": true,
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "full_scale_performance_acceptance_pending": true,
+    "verified_checkpoint_exact_source_proofs": 6
+  },
+  "native_mage_current_damage_percent_targets": {
+    "status": "verified_current_mage_percent_targets_complete_capacity_pending",
+    "current_exact_source_proofs": 6,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T062416666169/validation/receipt.json",
+      "receipt_sha256": "512497df68c9263ebe4b8c37f40a2ce882b7c147bc179a5b643ae2395cf2e747",
+      "binary_sha256": "2cd3c3c8436770e185358e49c89ba01899e087d73ddfe0f292e17ed3a4cad123",
+      "tests": {
+        "tests": 867,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.976s"
+      },
+      "matched_files": 1862,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "mage_runtime_cases": 7,
+      "mage_report_cases": 4,
+      "frozen_glyph_level_references": 5,
+      "slow_mechanic_references": 4,
+      "molten_fury_attribute_references": 3,
+      "read_only_charged_observations": 100,
+      "production_capacity_granted": false
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-mage-damage-percent-sanitized-20261229T062716570320/validation/receipt.json",
+      "receipt_sha256": "fe66fd7431b9ffdfc0d1c54bc54286f1e0b1729f1c3fed21458b7e82cad214ee",
+      "binary_sha256": "169eaf8d90f4c7f34986347b0fe7cad21cff2153e873223f93afc0e4cabe9a4c",
+      "tests": {
+        "tests": 141,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.759s"
+      },
+      "matched_files": 1862,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportSpellScalingInput.cpp",
+        "src/Mgr/Support/SupportMageDamagePercent.cpp",
+        "src/Mgr/Support/SupportAttackInterval.cpp",
+        "tests/PvePullReadinessTest.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportEffectBaseRange.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "mage_runtime_cases": 7,
+      "mage_report_cases": 4,
+      "frozen_glyph_level_references": 5,
+      "slow_mechanic_references": 4,
+      "molten_fury_attribute_references": 3,
+      "read_only_charged_observations": 100,
+      "production_capacity_granted": false
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261229T062736221860/validation/receipt.json",
+      "receipt_sha256": "7f37c5e4ee7a9196de29175c9699e761802bb7067f33a6bf6e006b1ea5466496",
+      "binary_sha256": "2cd3c3c8436770e185358e49c89ba01899e087d73ddfe0f292e17ed3a4cad123",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "66.822s"
+      },
+      "matched_files": 1862,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_native_mage_spell_root": 116,
+      "original_mage_target_references_per_mode": 6,
+      "assigned_mages": 3,
+      "current_original_guard_recipients": 2,
+      "socket_only": true,
+      "live_sql": false,
+      "supplied_group_frame_and_original_learned_spell": true,
+      "actual_mage_damage_cast_claim": false
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-mage-percent-targets-sanitized-20261229T062958005595/validation/receipt.json",
+      "receipt_sha256": "57da85e01a5201d7303d50e4c1ae7886d78d4b3d8924cd7fec7c89c36a999c28",
+      "binary_sha256": "dde0e6ac7e082b25ee4850cd84f86ccec7c6e7ddd5367f9bba1e85c4cec8e3ef",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "67.998s"
+      },
+      "matched_files": 1862,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportMageDamagePercent.cpp",
+        "src/Mgr/Support/SupportSpellScalingInput.cpp",
+        "src/Bot/RandomPlayerbotMgr.cpp",
+        "src/Mgr/Pve/PvePartyPreservation.cpp",
+        "src/Mgr/Support/SupportAttackInterval.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "original_native_mage_spell_root": 116,
+      "original_mage_target_references_per_mode": 6,
+      "assigned_mages": 3,
+      "current_original_guard_recipients": 2,
+      "socket_only": true,
+      "live_sql": false,
+      "supplied_group_frame_and_original_learned_spell": true,
+      "actual_mage_damage_cast_claim": false
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261229T062714036801/receipt.json",
+      "receipt_sha256": "d86822126ab2098be02a94b82d6c9c4db97950b911031d257ede28051d06b685",
+      "binary_sha256": "2cd3c3c8436770e185358e49c89ba01899e087d73ddfe0f292e17ed3a4cad123",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "244.211s"
+      },
+      "matched_files": 1862,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false,
+      "retained_native_weapon_part_references": 480,
+      "controlled_partial_gameplay_only": true
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T063248493969/receipt.json",
+      "receipt_sha256": "061dc5eeb0acbd4a90deade08f1a6cbafa675ae4952617f936c0f70cc8d2d035",
+      "binary_sha256": "2cd3c3c8436770e185358e49c89ba01899e087d73ddfe0f292e17ed3a4cad123",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "218.707s"
+      },
+      "matched_files": 1862,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false,
+      "retained_native_weapon_part_references": 480,
+      "controlled_partial_gameplay_only": true
+    },
+    "behavior": "Current Mage direct-school-damage percent is observed against an explicit current NPC through the pinned native percent-only path, without base rolls, ApplySpellMod, damage hooks, casts or charge/resource use. Native Ice Lance frozen/glyph/level, Torment the Weak current slow mechanics and Molten Fury before the affected-spell check retain the original core order. Relevant aura/application traversal is bounded to 256; malformed aura-state/mechanic/amount and unsupported foreign Soul Siphon/Dirty Deeds paths remain unknown. Native learned-rank spell family and three effect types are copied independently from optional amount/output previews. Damage-role Mage-to-opening-NPC facts carry actual caster identity, requested/learned spell, phase/level/HP, recipient identity/phase/level/HP, finite signed optional percent and original sample time. At most 256 facts/500ms; aliases dedup by actual learned spell. Publication/read reject stale/future/foreign/duplicate/missing/malformed facts, preserve unknown percent and never rejuvenate samples through equivalent source refresh. Seven synthetic native-reference cases cover 5 frozen/glyph/level, 4 slow, 3 Molten Fury/attribute controls and 100 charge/HP/mana-preserving reads; 4 report contracts cover classification, source/currentness, aliases and publication. Original normal/heroic UK frames have 3 supplied Mages x2 original guards and actual learned Frostbolt 116, 6 current percent references per mode. These do not prove original Ice Lance/glyph/Torment/Molten talent casts, all ranks, target taken/final damage, rotation, future buffs, DPS/HPS, capacity or automatic pull.",
     "product_source_changed": true,
     "production_capacity_provider": false,
     "full_feature_complete": false,

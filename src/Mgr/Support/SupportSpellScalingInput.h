@@ -40,6 +40,9 @@ struct SupportSpellScalingInput
     std::optional<SupportSpellBonusInput> DatabaseOverride;
     // Independent optional forecast; raw metadata survives an unsupported charged context.
     std::optional<SupportOutputSpellModifiers> OutputSpellModifiers;
+    // Native classification remains separate from optional base-amount/output previews.
+    std::uint32_t SpellFamily = 0;
+    std::array<std::uint32_t, 3> EffectTypes{};
 };
 
 // Owner-map read only: native exact-rank/first-rank lookup and pure level penalty, copied by value.

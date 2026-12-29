@@ -5150,6 +5150,32 @@
       "kind": "Reuse the existing current/corpse instance-party predicate at random relocation entry and final mutation boundaries",
       "license": "GPL-2.0-or-later",
       "behavior": "Retained real World failure: unowned native group tank randomly left UK for Dalaran before Keleseth engagement. Three public relocation entries now exercised on all 5 original frame actors before owned claims; World retains native completion assertions/deadline and verifies native position/group/equipment/health/power/homebind. No new module or client addon. No connected-human/complete raid/restart or outdoor-teleport acceptance claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/SpellInfo.h"
+      ],
+      "symbols": [
+        "Unit::SpellPctDamageModsDone",
+        "Unit::HasAuraWithMechanic",
+        "Unit::HasAuraState",
+        "SpellInfo native family/damage class/effect metadata"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportMageDamagePercent.cpp",
+        "src/Mgr/Support/SupportSpellScalingInput.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Checked read-only current native Mage percent-stage observation and bounded target-specific readiness facts; no new module or client addon",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Current Mage direct-school-damage percent is observed against an explicit current NPC through the pinned native percent-only path, without base rolls, ApplySpellMod, damage hooks, casts or charge/resource use. Native Ice Lance frozen/glyph/level, Torment the Weak current slow mechanics and Molten Fury before the affected-spell check retain the original core order. Relevant aura/application traversal is bounded to 256; malformed aura-state/mechanic/amount and unsupported foreign Soul Siphon/Dirty Deeds paths remain unknown. Native learned-rank spell family and three effect types are copied independently from optional amount/output previews. Damage-role Mage-to-opening-NPC facts carry actual caster identity, requested/learned spell, phase/level/HP, recipient identity/phase/level/HP, finite signed optional percent and original sample time. At most 256 facts/500ms; aliases dedup by actual learned spell. Publication/read reject stale/future/foreign/duplicate/missing/malformed facts, preserve unknown percent and never rejuvenate samples through equivalent source refresh. Seven synthetic native-reference cases cover 5 frozen/glyph/level, 4 slow, 3 Molten Fury/attribute controls and 100 charge/HP/mana-preserving reads; 4 report contracts cover classification, source/currentness, aliases and publication. Original normal/heroic UK frames have 3 supplied Mages x2 original guards and actual learned Frostbolt 116, 6 current percent references per mode. These do not prove original Ice Lance/glyph/Torment/Molten talent casts, all ranks, target taken/final damage, rotation, future buffs, DPS/HPS, capacity or automatic pull."
     }
   ],
   "external_modules_added": [],

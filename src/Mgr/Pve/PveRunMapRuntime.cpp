@@ -36,6 +36,7 @@
 #include "SpellMgr.h"
 #include "Strategy.h"
 #include "SupportExecutionPolicy.h"
+#include "SupportMageDamagePercent.h"
 #include "WorldSession.h"
 
 namespace PlayerbotPve
@@ -135,6 +136,56 @@ std::optional<std::vector<PveNpcMeleeDoneTargetFact>> ObserveNpcMeleeDoneTargets
     }
     return result.empty() ? std::nullopt : std::optional{std::move(result)};
 }
+std::optional<std::vector<PveMageDamagePercentTargetFact>> ObserveMageDamagePercentTargets(
+    Map& map, PveStagedRunFrame const& frame, std::span<Player* const> players,
+    std::span<PveReadinessSnapshot const> snapshots, std::optional<PveOpeningPackSnapshot> const& opening)
+{
+    auto sources = FindPveOpeningPackMembers(frame.ProfileId, frame.ProfileVersion);
+    if (!opening || opening->Combat.empty() || opening->Combat.size() > sources.size())
+        return std::nullopt;
+    std::vector<PveMageDamagePercentTargetFact> result;
+    std::set<std::tuple<std::uint64_t, std::uint64_t, std::uint32_t>> seen;
+    for (std::size_t caster = 0; caster < players.size(); ++caster)
+    {
+        if (frame.Members[caster].Role != Role::Damage || snapshots[caster].Class != CLASS_MAGE)
+            continue;
+        for (auto const& spell : snapshots[caster].Spells)
+        {
+            if (!IsPveMageDirectSpellFact(spell))
+                continue;
+            auto const* info = sSpellMgr->GetSpellInfo(spell.LearnedSpell);
+            if (!info)
+                return std::nullopt;
+            for (auto const& npc : opening->Combat)
+            {
+                if (!seen.emplace(snapshots[caster].Ticket.Actor.Guid, npc.Guid, spell.LearnedSpell).second)
+                    continue;
+                if (result.size() >= PveMageDamagePercentTargetFact::MaximumFacts)
+                    return std::nullopt;
+                auto* recipient = map.GetCreature(ObjectGuid(npc.Guid));
+                if (!recipient || !recipient->IsAlive())
+                    return std::nullopt;
+                PveMageDamagePercentTargetFact fact;
+                fact.Caster = snapshots[caster].Ticket.Actor;
+                fact.RequestedSpell = spell.RequestedSpell;
+                fact.LearnedSpell = spell.LearnedSpell;
+                fact.CasterPhaseMask = players[caster]->GetPhaseMask();
+                fact.CasterLevel = players[caster]->GetLevel();
+                fact.CasterHealth = players[caster]->GetHealth();
+                fact.CasterMaximumHealth = players[caster]->GetMaxHealth();
+                fact.RecipientGuid = npc.Guid;
+                fact.RecipientPhaseMask = recipient->GetPhaseMask();
+                fact.RecipientLevel = recipient->GetLevel();
+                fact.RecipientHealth = recipient->GetHealth();
+                fact.RecipientMaximumHealth = recipient->GetMaxHealth();
+                fact.Percent = ObserveSupportMageDamagePercentDone(*players[caster], *recipient, *info);
+                fact.SampledAt = MonotonicNow();
+                result.push_back(std::move(fact));
+            }
+        }
+    }
+    return result.empty() ? std::nullopt : std::optional{std::move(result)};
+}
 }  // namespace
 
 std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedRunFrame const& frame, Milliseconds now)
@@ -223,6 +274,8 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
         }
     result.HealingTargets = ObserveHealingTargets(frame, players, snapshots);
     result.NpcMeleeDoneTargets = ObserveNpcMeleeDoneTargets(map, frame, players, snapshots, result.OpeningPackSource);
+    result.MageDamagePercentTargets =
+        ObserveMageDamagePercentTargets(map, frame, players, snapshots, result.OpeningPackSource);
     now = std::max(now, MonotonicNow());
     if (!frame.IsCurrent(now))
         return std::nullopt;

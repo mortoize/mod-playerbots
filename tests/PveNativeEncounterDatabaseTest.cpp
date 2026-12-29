@@ -117,6 +117,7 @@
 #include "SupportExecutionPolicy.h"
 #include "SupportHealHealthStage.h"
 #include "SupportHealingPercent.h"
+#include "SupportMageDamagePercent.h"
 #include "TargetValue.h"
 #include "TemporarySummon.h"
 #include "ThreatHelpers.h"
@@ -3518,6 +3519,14 @@ protected:
             EXPECT_FLOAT_EQ(player->GetPositionZ(), position.GetPositionZ());
         }
         RecordProperty("native_instance_random_teleport_entry_controls", relocationControls);
+        ASSERT_TRUE(sSpellMgr->GetSpellInfo(116));
+        for (std::size_t index = 2; index < _supportPlayers.size(); ++index)
+        {
+            auto* player = _supportPlayers[index];
+            if (!player->HasActiveSpell(116))
+                ASSERT_TRUE(player->addSpell(116, SPEC_MASK_ALL, true));
+            ASSERT_TRUE(player->HasActiveSpell(116));
+        }
         // Supplied original aura is a Taken-stage precondition; this does not prove a bot cast or shield eligibility.
         ASSERT_TRUE(sSpellMgr->GetSpellInfo(871));
         auto* shieldWall = _supportPlayers[0]->AddAura(871, _supportPlayers[0]);
@@ -3557,7 +3566,7 @@ protected:
             guids.push_back(actor.Guid);
             controls.push_back(
                 {actor.Guid, actor.SessionEpoch, actor.AiEpoch, state.ControlEpoch(), state.CaptureControlAuthority()});
-            PveReadinessTicket ticket{actor, {574, 1, {}, {}}, 1, 1, MonotonicNow()};
+            PveReadinessTicket ticket{actor, {574, 1, {116}, {}}, 1, 1, MonotonicNow()};
             auto snapshot = CapturePveReadiness(*player, &ai, ticket);
             frame.Members.push_back({index == 0   ? Role::Tank
                                      : index == 1 ? Role::Healer
@@ -3575,6 +3584,25 @@ protected:
         ASSERT_TRUE(observed && observed->NpcMeleeDoneTargets);
         ASSERT_EQ(observed->NpcMeleeDoneTargets->size(), 2u);
         EXPECT_TRUE(IsPveNpcMeleeDoneTargetsReportCurrent(*observed, *current, MonotonicNow()));
+        ASSERT_TRUE(observed->MageDamagePercentTargets);
+        ASSERT_EQ(observed->MageDamagePercentTargets->size(), 6u);
+        EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(*observed, *current, MonotonicNow()));
+        unsigned mageReferences = 0;
+        for (auto const& fact : *observed->MageDamagePercentTargets)
+        {
+            auto caster = std::find_if(_supportPlayers.begin(), _supportPlayers.end(), [&](auto* player)
+                                       { return player->GetGUID().GetRawValue() == fact.Caster.Guid; });
+            auto* recipient = _map->GetCreature(ObjectGuid(fact.RecipientGuid));
+            auto const* info = sSpellMgr->GetSpellInfo(fact.LearnedSpell);
+            ASSERT_NE(caster, _supportPlayers.end());
+            ASSERT_TRUE(recipient && info && fact.Percent);
+            EXPECT_EQ(fact.RequestedSpell, 116u);
+            EXPECT_EQ(info->GetFirstRankSpell()->Id, 116u);
+            EXPECT_FLOAT_EQ(*fact.Percent, (*caster)->SpellPctDamageModsDone(recipient, info, SPELL_DIRECT_DAMAGE));
+            ++mageReferences;
+        }
+        RecordProperty("native_mage_percent_original_target_references", mageReferences);
+        RecordProperty("native_mage_percent_original_production_capacity_granted", 0);
         std::uint32_t references = 0;
         for (auto const& fact : *observed->NpcMeleeDoneTargets)
         {

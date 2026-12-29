@@ -26,12 +26,14 @@ std::optional<SupportSpellScalingInput> ObserveSupportSpellScalingInput(Player c
     result.CasterLevel = player.GetLevel();
     result.SchoolMask = info.SchoolMask;
     result.DamageClass = info.DmgClass;
+    result.SpellFamily = info.SpellFamilyName;
     for (std::size_t index = 0; index < result.EffectBonusMultipliers.size(); ++index)
     {
         auto value = info.Effects[index].BonusMultiplier;
         if (!std::isfinite(value))
             return std::nullopt;
         result.EffectBonusMultipliers[index] = value;
+        result.EffectTypes[index] = info.Effects[index].Effect;
     }
     result.LevelPenalty = player.CalculateLevelPenalty(&info);
     if (!std::isfinite(result.LevelPenalty) || result.LevelPenalty < 0 || result.LevelPenalty > 1)

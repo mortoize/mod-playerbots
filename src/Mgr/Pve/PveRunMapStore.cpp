@@ -16,6 +16,7 @@
 #include "PveOrderedPackGoals.h"
 #include "PveRosterConstraints.h"
 #include "PveRunController.h"
+#include "SharedDefines.h"
 
 namespace PlayerbotPve
 {
@@ -144,6 +145,90 @@ bool IsPveNpcMeleeDoneTargetsReportCurrent(PveRunMapReadiness const& report, Pve
             *cast->Input.WeaponPercentStage != fact.Weapon ||
             (fact.Done && (fact.Done->Input != fact.Weapon || !fact.Done->IsConsistent())) ||
             (fact.Taken && (!fact.Done || fact.Taken->Input != *fact.Done || !fact.Taken->IsConsistent())))
+            return false;
+    }
+    return true;
+}
+
+bool IsPveMageDirectSpellFact(PveSpellFact const& spell)
+{
+    if (spell.Knowledge != Readiness::Ready || !spell.RequestedSpell || !spell.LearnedSpell || !spell.Scaling)
+        return false;
+    auto const& scaling = *spell.Scaling;
+    return scaling.Spell == spell.LearnedSpell && scaling.SpellFamily == SPELLFAMILY_MAGE &&
+           scaling.DamageClass == SPELL_DAMAGE_CLASS_MAGIC && scaling.SchoolMask && !(scaling.SchoolMask & ~127u) &&
+           std::find(scaling.EffectTypes.begin(), scaling.EffectTypes.end(), SPELL_EFFECT_SCHOOL_DAMAGE) !=
+               scaling.EffectTypes.end();
+}
+
+bool IsPveMageDamagePercentTargetsReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
+                                                Milliseconds now)
+{
+    if (!report.MageDamagePercentTargets || report.MageDamagePercentTargets->empty() ||
+        report.MageDamagePercentTargets->size() > PveMageDamagePercentTargetFact::MaximumFacts ||
+        report.Control != frame.Control || report.Publication != frame.Publication || !frame.IsCurrent(now) ||
+        !report.SampledAt || report.SampledAt > now ||
+        now - report.SampledAt > PveMageDamagePercentTargetFact::MaximumAge || !report.OpeningPackSource ||
+        !ValidOpeningPackReport(report, frame, now))
+        return false;
+    auto const& opening = *report.OpeningPackSource;
+    auto sources = FindPveOpeningPackMembers(frame.ProfileId, frame.ProfileVersion);
+    if (opening.Combat.empty() || opening.Combat.size() > sources.size())
+        return false;
+    using Key = std::tuple<std::uint64_t, std::uint64_t, std::uint32_t>;
+    std::set<Key> expected;
+    std::set<std::uint64_t> npcGuids;
+    for (auto const& npc : opening.Combat)
+    {
+        auto anchor = std::find_if(opening.Anchors.begin(), opening.Anchors.end(),
+                                   [&](auto const& value) { return value.Guid == npc.Guid; });
+        if (!npc.Guid || !npcGuids.insert(npc.Guid).second || anchor == opening.Anchors.end() || !anchor->Alive ||
+            !npc.Level || npc.Level > 255 || !npc.Health || !npc.MaximumHealth || npc.Health > npc.MaximumHealth ||
+            !npc.SampledAt || npc.SampledAt != anchor->SampledAt || npc.SampledAt > report.SampledAt ||
+            now < npc.SampledAt || now - npc.SampledAt > PveMageDamagePercentTargetFact::MaximumAge)
+            return false;
+        for (auto const& member : frame.Members)
+        {
+            if (member.Role != Role::Damage || member.Actor.Class != CLASS_MAGE)
+                continue;
+            for (auto const& spell : member.Actor.Spells)
+            {
+                if (!IsPveMageDirectSpellFact(spell))
+                    continue;
+                expected.emplace(member.Actor.Ticket.Actor.Guid, npc.Guid, spell.LearnedSpell);
+                if (expected.size() > PveMageDamagePercentTargetFact::MaximumFacts)
+                    return false;
+            }
+        }
+    }
+    if (expected.empty() || expected.size() != report.MageDamagePercentTargets->size())
+        return false;
+    std::set<Key> seen;
+    for (auto const& fact : *report.MageDamagePercentTargets)
+    {
+        Key key{fact.Caster.Guid, fact.RecipientGuid, fact.LearnedSpell};
+        auto caster = std::find_if(frame.Members.begin(), frame.Members.end(),
+                                   [&](auto const& value) { return value.Actor.Ticket.Actor == fact.Caster; });
+        auto npc = std::find_if(opening.Combat.begin(), opening.Combat.end(),
+                                [&](auto const& value) { return value.Guid == fact.RecipientGuid; });
+        if (!expected.contains(key) || !seen.insert(key).second || caster == frame.Members.end() ||
+            caster->Role != Role::Damage || caster->Actor.Class != CLASS_MAGE || npc == opening.Combat.end() ||
+            !fact.CasterLevel || fact.CasterLevel != caster->Actor.Level ||
+            !(fact.CasterPhaseMask & caster->Actor.PhaseMask & fact.RecipientPhaseMask & opening.Phase) ||
+            !fact.CasterHealth || !fact.CasterMaximumHealth || fact.CasterHealth > fact.CasterMaximumHealth ||
+            fact.RecipientLevel != npc->Level || fact.RecipientHealth != npc->Health ||
+            fact.RecipientMaximumHealth != npc->MaximumHealth || !fact.SampledAt || fact.SampledAt < npc->SampledAt ||
+            fact.SampledAt > report.SampledAt || now < fact.SampledAt ||
+            now - fact.SampledAt > PveMageDamagePercentTargetFact::MaximumAge ||
+            (fact.Percent && !std::isfinite(*fact.Percent)))
+            return false;
+        auto spell = std::find_if(caster->Actor.Spells.begin(), caster->Actor.Spells.end(),
+                                  [&](auto const& value)
+                                  {
+                                      return value.RequestedSpell == fact.RequestedSpell &&
+                                             value.LearnedSpell == fact.LearnedSpell && IsPveMageDirectSpellFact(value);
+                                  });
+        if (spell == caster->Actor.Spells.end())
             return false;
     }
     return true;
@@ -497,6 +582,11 @@ bool PveRunMapStore::PublishReadiness(PveRunMapReadiness report, Milliseconds no
          std::any_of(report.NpcMeleeDoneTargets->begin(), report.NpcMeleeDoneTargets->end(),
                      [&](auto const& fact) { return fact.SampledAt < frame.PublishedAt; })))
         return false;
+    if (report.MageDamagePercentTargets &&
+        (!IsPveMageDamagePercentTargetsReportCurrent(report, frame, now) ||
+         std::any_of(report.MageDamagePercentTargets->begin(), report.MageDamagePercentTargets->end(),
+                     [&](auto const& fact) { return fact.SampledAt < frame.PublishedAt; })))
+        return false;
     auto goals = FindPveDungeonEncounterGoals(frame.ProfileId, frame.ProfileVersion);
     auto goal =
         std::find_if(goals.begin(), goals.end(), [&](auto const& value) { return value.Id == report.Encounter.Goal; });
@@ -615,6 +705,8 @@ std::optional<PveRunMapReadiness> PveRunMapStore::ReadReadiness(PveControlFence 
     auto result = report->second;
     result.Publication = frame->second.Publication;
     if (result.NpcMeleeDoneTargets && !IsPveNpcMeleeDoneTargetsReportCurrent(result, frame->second, now))
+        return std::nullopt;
+    if (result.MageDamagePercentTargets && !IsPveMageDamagePercentTargetsReportCurrent(result, frame->second, now))
         return std::nullopt;
     return result;
 }

@@ -139,6 +139,30 @@ struct PveNpcMeleeDoneTargetFact
     std::optional<PveNpcMeleeTakenStage> Taken;
 };
 
+// Current caster-to-opening-NPC percent input only; no full amount/DPS, future state or action grant.
+struct PveMageDamagePercentTargetFact
+{
+    static constexpr Milliseconds MaximumAge = 500;
+    static constexpr std::size_t MaximumFacts = 256;
+    PveActorIdentity Caster;
+    std::uint32_t RequestedSpell = 0;
+    std::uint32_t LearnedSpell = 0;
+    std::uint32_t CasterPhaseMask = 0;
+    std::uint32_t CasterLevel = 0;
+    std::uint32_t CasterHealth = 0;
+    std::uint32_t CasterMaximumHealth = 0;
+    std::uint64_t RecipientGuid = 0;
+    std::uint32_t RecipientPhaseMask = 0;
+    std::uint32_t RecipientLevel = 0;
+    std::uint32_t RecipientHealth = 0;
+    std::uint32_t RecipientMaximumHealth = 0;
+    Milliseconds SampledAt = 0;
+    // Unavailable/unsupported percent remains unknown; signed native values are observations.
+    std::optional<float> Percent;
+};
+
+bool IsPveMageDirectSpellFact(PveSpellFact const& spell);
+
 struct PveRunMapReadiness
 {
     PveControlFence Control;
@@ -161,12 +185,16 @@ struct PveRunMapReadiness
     std::optional<std::vector<PveHealingTargetFact>> HealingTargets;
     // Partial current NPC done-damage observations; no incoming workload or capacity/action grant.
     std::optional<std::vector<PveNpcMeleeDoneTargetFact>> NpcMeleeDoneTargets;
+    std::optional<std::vector<PveMageDamagePercentTargetFact>> MageDamagePercentTargets;
 };
 
 // Factual validation only, shared by map publication and an opening-pull planner. No native action grant.
 bool IsPveOpeningPackReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame, Milliseconds now);
 bool IsPveNpcMeleeDoneTargetsReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
                                            Milliseconds now);
+
+bool IsPveMageDamagePercentTargetsReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
+                                                Milliseconds now);
 
 // World publishes committed-stage values after native reconciliation; map readers copy only values
 // and atomic witnesses. Never retain a Group/Player/Map pointer in this store. An entry does not

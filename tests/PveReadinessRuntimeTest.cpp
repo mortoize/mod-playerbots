@@ -54,6 +54,7 @@
 #include "SupportExecutionPolicy.h"
 #include "SupportHealHealthStage.h"
 #include "SupportHealingPercent.h"
+#include "SupportMageDamagePercent.h"
 #include "SupportNativeHealingPower.h"
 #include "TargetlessHealing.h"
 #include "Util.h"
@@ -4025,6 +4026,42 @@ struct NpcMeleeDoneScene
     }
 };
 
+struct MageDamagePercentScene
+{
+    Player& Caster;
+    Creature& Recipient;
+    NpcMeleeDoneScene Auras;
+    SpellInfo& Info;
+    MageDamagePercentScene(Player& caster, Creature& recipient)
+        : Caster(caster), Recipient(recipient), Auras(recipient, caster), Info(*Auras.Spell.Info)
+    {
+        Caster.GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        Caster.SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+        Caster.SetLevel(80);
+        Caster.setPowerType(POWER_MANA);
+        Caster.SetMaxPower(POWER_MANA, 1000);
+        Caster.SetPower(POWER_MANA, 500);
+        Caster.SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+        Info.SpellFamilyName = SPELLFAMILY_MAGE;
+        Info.SpellFamilyFlags = flag96(0x20, 0, 0);
+        Info.SchoolMask = SPELL_SCHOOL_MASK_FROST;
+        Info.DmgClass = SPELL_DAMAGE_CLASS_MAGIC;
+        Info.EquippedItemClass = -1;
+        Info.Effects[0].Effect = SPELL_EFFECT_SCHOOL_DAMAGE;
+        EXPECT_TRUE(Caster.addSpell(Info.Id, SPEC_MASK_ALL, true));
+    }
+    ~MageDamagePercentScene() { Caster.removeSpell(Info.Id, SPEC_MASK_ALL, false, false); }
+    Aura* AddAura(Unit& owner, AuraType type, std::int32_t amount, std::int32_t misc = 0, std::uint8_t charges = 0)
+    {
+        auto* aura = Auras.AddAura(owner, type, amount, misc, charges);
+        if (aura)
+            const_cast<SpellInfo*>(aura->GetSpellInfo())->EquippedItemClass = -1;
+        return aura;
+    }
+    std::optional<float> Observe() { return ObserveSupportMageDamagePercentDone(Caster, Recipient, Info); }
+    float Native() { return Caster.SpellPctDamageModsDone(&Recipient, &Info, SPELL_DIRECT_DAMAGE); }
+};
+
 SmartScriptHolder NpcCombatEvent(Creature const& caster, std::uint32_t id = 0)
 {
     SmartScriptHolder event;
@@ -4054,6 +4091,202 @@ SmartAI* SupplyNpcCombatEvents(Creature& caster, SmartAIEventList const& events)
     return ai;
 }
 }  // namespace
+
+TEST_F(PveReadinessRuntimeTest, MageDamagePercentFollowsNativeFrozenGlyphAndTargetLevelConditions)
+{
+    auto* caster = CreateTestPlayer(971000);
+    auto* target = CreateTestCreature(971001, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    scene.Info.SpellIconID = 186;  // Native Ice Lance condition.
+    auto check = [&](float expected)
+    {
+        auto observed = scene.Observe();
+        ASSERT_TRUE(observed);
+        EXPECT_FLOAT_EQ(*observed, expected);
+        EXPECT_FLOAT_EQ(*observed, scene.Native());
+    };
+    check(1.0f);
+    target->ModifyAuraState(AURA_STATE_FROZEN, true);
+    check(3.0f);
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(56377));
+    scene.Auras.Next = 56377;
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_DUMMY, 0));
+    target->SetLevel(81);
+    check(4.0f);
+    target->SetLevel(80);
+    check(3.0f);
+    target->ModifyAuraState(AURA_STATE_FROZEN, false);
+    check(1.0f);
+    RecordProperty("native_mage_frozen_glyph_level_references", 5);
+}
+
+TEST_F(PveReadinessRuntimeTest, MageDamagePercentUsesCurrentSlowMechanicsAndNativeTormentTheWeak)
+{
+    auto* caster = CreateTestPlayer(971010);
+    auto* target = CreateTestCreature(971011, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    auto* torment = scene.AddAura(*caster, SPELL_AURA_DUMMY, 12);
+    ASSERT_TRUE(torment);
+    auto* tormentInfo = const_cast<SpellInfo*>(torment->GetSpellInfo());
+    tormentInfo->SpellFamilyName = SPELLFAMILY_GENERIC;
+    tormentInfo->SpellIconID = 3263;
+    ASSERT_TRUE(scene.Observe());
+    EXPECT_FLOAT_EQ(*scene.Observe(), 1.0f);
+    auto* slow = scene.AddAura(*target, SPELL_AURA_DUMMY, 0);
+    ASSERT_TRUE(slow);
+    auto* slowInfo = const_cast<SpellInfo*>(slow->GetSpellInfo());
+    unsigned references = 0;
+    for (auto mechanic : {MECHANIC_SNARE, MECHANIC_SLOW_ATTACK})
+    {
+        slowInfo->Mechanic = mechanic;
+        auto observed = scene.Observe();
+        auto native = scene.Native();
+        slowInfo->Mechanic = 0;
+        ASSERT_TRUE(observed);
+        EXPECT_FLOAT_EQ(*observed, 1.12f);
+        EXPECT_FLOAT_EQ(*observed, native);
+        ++references;
+        slowInfo->Effects[0].Mechanic = mechanic;
+        observed = scene.Observe();
+        native = scene.Native();
+        slowInfo->Effects[0].Mechanic = MECHANIC_NONE;
+        ASSERT_TRUE(observed);
+        EXPECT_FLOAT_EQ(*observed, 1.12f);
+        EXPECT_FLOAT_EQ(*observed, native);
+        ++references;
+    }
+    RecordProperty("native_mage_slow_mechanic_references", references);
+}
+
+TEST_F(PveReadinessRuntimeTest, MageDamagePercentKeepsMoltenFuryBeforeTheNativeAffectedSpellCheck)
+{
+    auto* caster = CreateTestPlayer(971020);
+    auto* target = CreateTestCreature(971021, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    auto* molten = scene.AddAura(*caster, SPELL_AURA_OVERRIDE_CLASS_SCRIPTS, 20, 4919);
+    ASSERT_TRUE(molten);
+    auto* info = const_cast<SpellInfo*>(molten->GetSpellInfo());
+    info->SpellFamilyName = SPELLFAMILY_MAGE;
+    info->Effects[0].SpellClassMask = flag96(0x40, 0, 0);  // Deliberately does not match the damage spell.
+    ASSERT_FALSE(molten->GetEffect(EFFECT_0)->IsAffectedOnSpell(&scene.Info));
+    target->ModifyAuraState(AURA_STATE_HEALTHLESS_35_PERCENT, true);
+    auto observed = scene.Observe();
+    ASSERT_TRUE(observed);
+    EXPECT_FLOAT_EQ(*observed, 1.2f);
+    EXPECT_FLOAT_EQ(*observed, scene.Native());
+    target->ModifyAuraState(AURA_STATE_HEALTHLESS_35_PERCENT, false);
+    observed = scene.Observe();
+    ASSERT_TRUE(observed);
+    EXPECT_FLOAT_EQ(*observed, 1.0f);
+    scene.Info.AttributesEx3 |= SPELL_ATTR3_IGNORE_CASTER_MODIFIERS;
+    target->ModifyAuraState(AURA_STATE_HEALTHLESS_35_PERCENT, true);
+    observed = scene.Observe();
+    scene.Info.AttributesEx3 &= ~SPELL_ATTR3_IGNORE_CASTER_MODIFIERS;
+    ASSERT_TRUE(observed);
+    EXPECT_FLOAT_EQ(*observed, 1.0f);
+    RecordProperty("native_mage_molten_fury_attribute_references", 3);
+}
+
+TEST_F(PveReadinessRuntimeTest, MageDamagePercentRepeatedCurrentReadsPreserveChargesHealthAndMana)
+{
+    auto* caster = CreateTestPlayer(971030);
+    auto* target = CreateTestCreature(971031, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    scene.Info.SpellIconID = 186;
+    auto* frozen = scene.AddAura(*caster, SPELL_AURA_ABILITY_IGNORE_AURASTATE, 0, 0, 2);
+    ASSERT_TRUE(frozen);
+    auto* info = const_cast<SpellInfo*>(frozen->GetSpellInfo());
+    info->SpellFamilyName = SPELLFAMILY_MAGE;
+    info->Effects[0].SpellClassMask = scene.Info.SpellFamilyFlags;
+    ASSERT_EQ(frozen->GetCharges(), 2);
+    ASSERT_FALSE(target->HasAuraState(AURA_STATE_FROZEN));
+    auto health = target->GetHealth();
+    auto mana = caster->GetPower(POWER_MANA);
+    for (unsigned index = 0; index < 100; ++index)
+    {
+        auto observed = scene.Observe();
+        ASSERT_TRUE(observed);
+        EXPECT_FLOAT_EQ(*observed, 3.0f);
+        EXPECT_EQ(frozen->GetCharges(), 2);
+        EXPECT_EQ(target->GetHealth(), health);
+        EXPECT_EQ(caster->GetPower(POWER_MANA), mana);
+    }
+    RecordProperty("native_mage_read_only_charged_observations", 100);
+}
+
+TEST_F(PveReadinessRuntimeTest, MageDamagePercentKeepsMalformedAndUnsafeForeignClassScriptInputsUnknown)
+{
+    auto* caster = CreateTestPlayer(971040);
+    auto* target = CreateTestCreature(971041, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    auto* override = scene.AddAura(*caster, SPELL_AURA_OVERRIDE_CLASS_SCRIPTS, 0, 4992);
+    ASSERT_TRUE(override);
+    auto* info = const_cast<SpellInfo*>(override->GetSpellInfo());
+    info->SpellFamilyName = SPELLFAMILY_MAGE;
+    info->Effects[0].SpellClassMask = scene.Info.SpellFamilyFlags;
+    ASSERT_TRUE(override->GetEffect(EFFECT_0)->IsAffectedOnSpell(&scene.Info));
+    EXPECT_FALSE(scene.Observe());
+    info->Effects[0].MiscValue = 6427;
+    EXPECT_FALSE(scene.Observe());
+    info->Effects[0].MiscValue = 4919;
+    auto* amount = override->GetEffect(EFFECT_0);
+    auto original = amount->GetAmount();
+    amount->SetAmount(std::numeric_limits<std::int32_t>::min());
+    auto unknown = scene.Observe();
+    amount->SetAmount(original);
+    EXPECT_FALSE(unknown);
+    auto* malformed = scene.AddAura(*target, SPELL_AURA_DUMMY, 0);
+    ASSERT_TRUE(malformed);
+    auto* metadata = const_cast<SpellInfo*>(malformed->GetSpellInfo());
+    metadata->Mechanic = 64;
+    unknown = scene.Observe();
+    metadata->Mechanic = 0;
+    EXPECT_FALSE(unknown);
+    metadata->Effects[0].Mechanic = static_cast<Mechanics>(64);
+    unknown = scene.Observe();
+    metadata->Effects[0].Mechanic = MECHANIC_NONE;
+    EXPECT_FALSE(unknown);
+    EXPECT_TRUE(scene.Observe());
+}
+
+TEST_F(PveReadinessRuntimeTest, MageDamagePercentRejectsWrongKnowledgeFamilyEffectAndCurrentActorContext)
+{
+    auto* caster = CreateTestPlayer(971050);
+    auto* target = CreateTestCreature(971051, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    ASSERT_TRUE(scene.Observe());
+    caster->SetPhaseMask(2, false);
+    EXPECT_FALSE(scene.Observe());
+    caster->SetPhaseMask(1, false);
+    caster->SetCharmerGUID(ObjectGuid::Create<HighGuid::Player>(971052));
+    EXPECT_FALSE(scene.Observe());
+    caster->SetCharmerGUID(ObjectGuid::Empty);
+    scene.Info.SpellFamilyName = SPELLFAMILY_WARLOCK;
+    EXPECT_FALSE(scene.Observe());
+    scene.Info.SpellFamilyName = SPELLFAMILY_MAGE;
+    scene.Info.Effects[0].Effect = SPELL_EFFECT_HEAL;
+    EXPECT_FALSE(scene.Observe());
+    scene.Info.Effects[0].Effect = SPELL_EFFECT_SCHOOL_DAMAGE;
+    scene.Info.SchoolMask = 128;
+    EXPECT_FALSE(scene.Observe());
+    scene.Info.SchoolMask = SPELL_SCHOOL_MASK_FROST;
+    caster->removeSpell(scene.Info.Id, SPEC_MASK_ALL, false, false);
+    EXPECT_FALSE(scene.Observe());
+    EXPECT_TRUE(caster->addSpell(scene.Info.Id, SPEC_MASK_ALL, true));
+    EXPECT_TRUE(scene.Observe());
+}
+
+TEST_F(PveReadinessRuntimeTest, MageDamagePercentBoundsAppliedAuraTraversal)
+{
+    auto* caster = CreateTestPlayer(971060);
+    auto* target = CreateTestCreature(971061, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    for (unsigned index = 0; index < 256; ++index)
+        ASSERT_TRUE(scene.AddAura(*target, SPELL_AURA_DUMMY, 0));
+    EXPECT_TRUE(scene.Observe());
+    ASSERT_TRUE(scene.AddAura(*target, SPELL_AURA_DUMMY, 0));
+    EXPECT_FALSE(scene.Observe());
+}
 
 TEST_F(PveReadinessRuntimeTest, NpcCombatMeleeTakenEnclosesNativeZeroAndNegativeModifierIntervals)
 {

@@ -2542,7 +2542,196 @@ PveRunMapReadiness NpcMeleeDoneReadiness(PveStagedRunFrame const& frame)
     }
     return report;
 }
+void SupplyMagePercentSpell(PveStagedRunFrame& frame)
+{
+    auto& caster = frame.Members[2].Actor;
+    caster.Class = 8;  // Native Mage class.
+    caster.Level = 80;
+    caster.Ticket.Query.Spells = {116};
+    PveSpellFact spell;
+    spell.RequestedSpell = 116;
+    spell.LearnedSpell = 42842;
+    spell.Knowledge = Readiness::Ready;
+    spell.Scaling.emplace();
+    spell.Scaling->Spell = spell.LearnedSpell;
+    spell.Scaling->CasterLevel = 80;
+    spell.Scaling->SchoolMask = 16;
+    spell.Scaling->DamageClass = 1;          // Native magic.
+    spell.Scaling->SpellFamily = 3;          // Native Mage.
+    spell.Scaling->EffectTypes = {2, 6, 0};  // Native SCHOOL_DAMAGE / APPLY_AURA.
+    caster.Spells.push_back(spell);
+}
+
+PveRunMapReadiness MagePercentReadiness(PveStagedRunFrame const& frame)
+{
+    auto report = NpcMeleeDoneReadiness(frame);
+    report.MageDamagePercentTargets.emplace();
+    auto const& caster = frame.Members[2].Actor;
+    for (auto const& npc : report.OpeningPackSource->Combat)
+    {
+        PveMageDamagePercentTargetFact fact;
+        fact.Caster = caster.Ticket.Actor;
+        fact.RequestedSpell = 116;
+        fact.LearnedSpell = 42842;
+        fact.CasterPhaseMask = caster.PhaseMask;
+        fact.CasterLevel = caster.Level;
+        fact.CasterHealth = 5000;
+        fact.CasterMaximumHealth = 10000;
+        fact.RecipientGuid = npc.Guid;
+        fact.RecipientPhaseMask = 1;
+        fact.RecipientLevel = npc.Level;
+        fact.RecipientHealth = npc.Health;
+        fact.RecipientMaximumHealth = npc.MaximumHealth;
+        fact.SampledAt = report.SampledAt;
+        fact.Percent = 1.12f;
+        report.MageDamagePercentTargets->push_back(fact);
+    }
+    return report;
+}
 }  // namespace
+
+TEST(PveRunControllerTest, MageDamagePercentReportsClassifyActualRankMetadataIndependentlyFromAmountAndOutput)
+{
+    auto frame = StagedMapFrame();
+    SupplyMagePercentSpell(frame);
+    auto spell = frame.Members[2].Actor.Spells.back();
+    ASSERT_TRUE(IsPveMageDirectSpellFact(spell));
+    EXPECT_FALSE(spell.Effects[0]);
+    spell.Scaling->OutputSpellModifiers.reset();
+    EXPECT_TRUE(IsPveMageDirectSpellFact(spell));
+    using Mutation = std::function<void(PveSpellFact&)>;
+    std::vector<Mutation> changes{[](auto& s) { s.Knowledge = Readiness::Unknown; },
+                                  [](auto& s) { s.LearnedSpell = 0; },
+                                  [](auto& s) { s.RequestedSpell = 0; },
+                                  [](auto& s) { s.Scaling.reset(); },
+                                  [](auto& s) { ++s.Scaling->Spell; },
+                                  [](auto& s) { s.Scaling->SpellFamily = 5; },
+                                  [](auto& s) { s.Scaling->DamageClass = 2; },
+                                  [](auto& s) { s.Scaling->EffectTypes = {6, 0, 0}; },
+                                  [](auto& s) { s.Scaling->SchoolMask = 128; }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        auto changed = spell;
+        changes[index](changed);
+        EXPECT_FALSE(IsPveMageDirectSpellFact(changed)) << index;
+    }
+}
+
+TEST(PveRunControllerTest, MageDamagePercentReportsRequireExactCasterSpellNpcAndCurrentSource)
+{
+    auto frame = StagedMapFrame();
+    SupplyMagePercentSpell(frame);
+    frame.Publication = 1;
+    auto authority = std::make_shared<std::atomic<bool>>(true);
+    frame.RunAuthority = authority;
+    auto original = MagePercentReadiness(frame);
+    ASSERT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(original, frame, 1000));
+    using Mutation = std::function<void(PveRunMapReadiness&)>;
+    std::vector<Mutation> changes{
+        [](auto& r) { ++r.Control.AuthorityEpoch; },
+        [](auto& r) { ++r.Publication; },
+        [](auto& r) { ++r.MageDamagePercentTargets->front().Caster.SessionEpoch; },
+        [](auto& r) { ++r.MageDamagePercentTargets->front().Caster.AiEpoch; },
+        [](auto& r) { ++r.MageDamagePercentTargets->front().RequestedSpell; },
+        [](auto& r) { ++r.MageDamagePercentTargets->front().LearnedSpell; },
+        [](auto& r) { ++r.MageDamagePercentTargets->front().CasterLevel; },
+        [](auto& r) { r.MageDamagePercentTargets->front().CasterPhaseMask = 2; },
+        [](auto& r) { r.MageDamagePercentTargets->front().CasterHealth = 0; },
+        [](auto& r) { r.MageDamagePercentTargets->front().CasterHealth = 10001; },
+        [](auto& r) { ++r.MageDamagePercentTargets->front().RecipientGuid; },
+        [](auto& r) { r.MageDamagePercentTargets->front().RecipientPhaseMask = 2; },
+        [](auto& r) { ++r.MageDamagePercentTargets->front().RecipientLevel; },
+        [](auto& r) { --r.MageDamagePercentTargets->front().RecipientHealth; },
+        [](auto& r) { ++r.MageDamagePercentTargets->front().RecipientMaximumHealth; },
+        [](auto& r) { r.MageDamagePercentTargets->front().SampledAt = 999; },
+        [](auto& r) { r.MageDamagePercentTargets->front().SampledAt = 1001; },
+        [](auto& r) { r.MageDamagePercentTargets->front().Percent = std::numeric_limits<float>::quiet_NaN(); },
+        [](auto& r) { ++r.OpeningPackSource->Instance; },
+        [](auto& r) { r.OpeningPackSource->Combat.front().SampledAt = 999; }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        auto changed = original;
+        changes[index](changed);
+        EXPECT_FALSE(IsPveMageDamagePercentTargetsReportCurrent(changed, frame, 1000)) << index;
+    }
+    auto changedFrame = frame;
+    changedFrame.Members[2].Role = Role::Healer;
+    EXPECT_FALSE(IsPveMageDamagePercentTargetsReportCurrent(original, changedFrame, 1000));
+    changedFrame = frame;
+    changedFrame.Members[2].Actor.Class = 5;
+    EXPECT_FALSE(IsPveMageDamagePercentTargetsReportCurrent(original, changedFrame, 1000));
+    EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(original, frame, 1500));
+    EXPECT_FALSE(IsPveMageDamagePercentTargetsReportCurrent(original, frame, 1501));
+    authority->store(false);
+    EXPECT_FALSE(IsPveMageDamagePercentTargetsReportCurrent(original, frame, 1000));
+}
+
+TEST(PveRunControllerTest, MageDamagePercentReportsDeduplicateLearnedAliasesAndRetainUnknownSignedValues)
+{
+    auto frame = StagedMapFrame();
+    SupplyMagePercentSpell(frame);
+    frame.Publication = 1;
+    auto original = MagePercentReadiness(frame);
+    auto unknown = original;
+    unknown.MageDamagePercentTargets->front().Percent.reset();
+    EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(unknown, frame, 1000));
+    unknown.MageDamagePercentTargets->front().Percent = -1.0f;
+    EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(unknown, frame, 1000));
+    auto duplicate = original;
+    duplicate.MageDamagePercentTargets->push_back(duplicate.MageDamagePercentTargets->front());
+    EXPECT_FALSE(IsPveMageDamagePercentTargetsReportCurrent(duplicate, frame, 1000));
+    auto missing = original;
+    missing.MageDamagePercentTargets->pop_back();
+    EXPECT_FALSE(IsPveMageDamagePercentTargetsReportCurrent(missing, frame, 1000));
+    auto oversize = original;
+    oversize.MageDamagePercentTargets->resize(257);
+    EXPECT_FALSE(IsPveMageDamagePercentTargetsReportCurrent(oversize, frame, 1000));
+    auto alias = frame.Members[2].Actor.Spells.back();
+    alias.RequestedSpell = alias.LearnedSpell;
+    frame.Members[2].Actor.Spells.push_back(alias);
+    frame.Members[2].Actor.Ticket.Query.Spells.push_back(alias.RequestedSpell);
+    EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(original, frame, 1000));
+    auto observedAlias = original;
+    observedAlias.MageDamagePercentTargets->front().RequestedSpell = alias.RequestedSpell;
+    EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(observedAlias, frame, 1000));
+}
+
+TEST(PveRunControllerTest, MageDamagePercentReportsPublishWithoutReadyAndRetainSampleAgeAcrossSourceRefresh)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    SupplyMagePercentSpell(frame);
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto report = MagePercentReadiness(*current);
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    auto read = store.ReadReadiness(frame.Control, 1000);
+    ASSERT_TRUE(read && read->MageDamagePercentTargets);
+    EXPECT_EQ(read->State, Readiness::Unknown);
+    frame.PublishedAt = 1001;
+    for (auto& member : frame.Members)
+    {
+        ++member.Actor.Ticket.Sequence;
+        member.Actor.Ticket.SampledAt = 1001;
+    }
+    ASSERT_TRUE(store.Publish(frame, 1001));
+    current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1001);
+    auto retained = store.ReadReadiness(frame.Control, 1001);
+    ASSERT_TRUE(current && retained && retained->MageDamagePercentTargets);
+    EXPECT_EQ(retained->Publication, current->Publication);
+    EXPECT_EQ(retained->SampledAt, 1000u);
+    EXPECT_EQ(retained->MageDamagePercentTargets->front().SampledAt, 1000u);
+    EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(*retained, *current, 1001));
+    EXPECT_FALSE(store.PublishReadiness(*retained, 1001));
+    EXPECT_TRUE(store.ReadReadiness(frame.Control, 1500));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1501));
+    frame.PublishedAt = 1002;
+    ++frame.Members[2].Actor.AiSpatialEpoch;
+    ASSERT_TRUE(store.Publish(frame, 1002));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1002));
+    RecordProperty("native_mage_percent_production_capacity_granted", 0);
+}
 
 TEST(PveRunControllerTest, NpcMeleeDoneReportsRequireExactCurrentSourcesRolesRecipientsAndDerivedStages)
 {
