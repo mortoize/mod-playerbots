@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 04:54 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 06:06 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -22,6 +22,8 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Területi célpontszámlálás | Gyorsítótárazott támadók friss map/fázis/jelenlét/támadhatóság/baráti viszony szerinti ellenőrzése és egyedi GUID-számolása; a stratégiai kizárások megmaradnak | Öt natív hibareprodukció, kilenc kontroll, majd 14/14 natív és célzott sanitizeres eset. Alapvető friss alkalmasság; nem teljes spellfüggő láthatóság/immunitás/PvP/geometria vagy friss támadókeresés. |
 | Mind Sear és sugármegfigyelés | Natív csatornacélpont és saját aura, ranghelyes sebzési segédspell sugara, elsődleges célpont kihagyása; állapotot nem módosító sugárszámítás | Három tiszta hibareprodukció, majd 29 natív kontroll/négy sugárteszt, külön sanitizer és kontrollált Keleseth. Töltetes sugármódosító vagy hiányzó adat Unknown; nem teljes Shadow-rotáció vagy friss támadófelderítés. |
 | Csatornázott földi AoE | Blizzard, Rain of Fire, Volley és Hurricane közös natív rang-/saját aktuális földi effektuskezelése; map/caster/phase és érvényes geometria; kötött megszakítás | 23 natív/23 célzott sanitizeres eset és kontrollált Keleseth normal. A másik három kasztnál az eredeti cast és a típusos megszakítás igazolt, teljes automatikus harci rotáció nincs. A Mind Sear külön célpontközpontú adaptert használ; teljes rotáció/felderítés/kapacitás még nincs. |
+| Natív játékos fegyversebzés-bemenet | Külön első/AP- és második sebzésrész, iskola és natív egész dobástartomány az aktuális readiness-mintában | 768 natív dobás, három új modellteszt; World-módonként 480 felszerelt szereplős kontroll. Nem végső sebzés, támadási jogosultság, DPS/HPS vagy teljes kapacitás. |
+| Instance-csapat megőrzése véletlen teleportnál | A szintlépéses/közvetlen és végső véletlen áthelyezési utak is használják a meglévő aktuális instance-/corpse-csapatvédelmet | Valódi UK→Dalaran hibás futás megőrizve; módonként 15 közvetlen natív belépési kontroll; World-helyzet/csoport/gear/HP/power/homebind ellenőrzés. Nem teljes raid/restart/emberes életciklus vagy új utazási jogosultság. |
 | Natív belépőőr-alapterhelés | UK eredeti őrpárjából származó aktuális szint/élet/sebzés/iskola/fegyveradat; élő forrásonként egy nem kritikus alapütés a saját tank map-readinessében | 8 forrásmodell-szerződés, normal/heroic eredeti őrök és két map-oldali 1 HP-s határeset, 8 natív/8 sanitizeres regresszió, két World-próba. Ez az első tartalomból képzett aktuális alapkomponens; nem teljes boss-/crit-/extraattack-/rotáció-/kapacitásmodell vagy csoportalakítás előtti provider. |
 | Natív támadási időköz és időablakos őralapterhelés | A játékos és az eredeti UK-őr tényleges natív resetidőköze, két kerekítéssel; megadott, legfeljebb 120 s-os ablak alapütései | 8 szerződés, 48 natív resetreferencia, normal/heroic eredeti őrök és 13 natív/13 sanitizeres kontroll, két World-regresszió. A termékkód nem állít időzítőt; a mostani map-provider továbbra is egy azonnali alapütést vizsgál. A valódi kill-időablak és teljes harci kapacitás még hátravan. |
 | Tervezett bejövő sebzés | Opcionális, explicit ütés-/sebzés-/páncélalkalmassági terv és megmaradó élet ellenőrzése; natív páncélképlet, ütésenkénti kerekítés, 64 bites összeg | 10 szerződés és 120 megadott natív referenciakombináció, 11 célzott sanitizeres eset. Nem tényleges bossütés, jövőbeli statgarancia vagy termékkódbeli tank/heal/DPS-kapacitásmodell; a teljes encounter-workload-provider még hiányzik, az első natív belépőőr-alapkomponens külön sorban szerepel. |
@@ -68,15 +70,17 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 ## Legutóbbi elkészült és ellenőrzött lépés
 
-**Javítva a botok harci testhelyzet-kezelése:** a harcoló bot nem ül le a master ülő pózát követve, és a saját felállása nem vár egy korábbról futó akciókésleltetésre. A natív pózváltás kizárólag élő, valóban headless bot saját aktuális állapotán történik; emberi session, kontrollvesztés, charm, transport és vehicle esetén az új út nem avatkozik be.
+**Javítva a véletlen teleport instance-csapatot megszakító útja.** A korábbi World-próbában a tankot a random áthelyezés három másodperc után UK-ból Dalaranba vitte; az eredeti 180 s-os harci ellenőrzés jogosan elbukott. A hibás futás megmaradt. Most mind az öt véletlen áthelyezési belépési pont használja a meglévő aktuális instance-/corpse-csapatvédelmet; három nyilvános belépés közvetlen hívása mind az öt tagon ellenőrzött. A World-próba a helyzet, csoport, gear, HP, power és homebind megőrzését is megköveteli. A támadás indítása, határideje és sikerfeltétele változatlan.
 
-A javítás előtti megerősített reprodukcióban 852 tesztből 1 eset bukott el, két konkrét állítással: a bot leült harc közben, majd már fennálló harc és megadott 30000 ms-os késleltetés mellett sem állt fel. A békés pózkövetési kontroll sikeres volt. A kezdeti, szűkebb próba külön diagnosztikai bizonyítékként megmaradt.
+**Elkészült a játékos fegyversebzésének natív, sebzésrészenként és iskolánként külön kezelt bemenete.** Az AP-t is tartalmazó első rész és a második fegyversebzés külön marad; a fizikai százalékos módosító és az egészre kerekítés az eredeti core útját követi. A gyűjtés nem dob véletlen számot és nem módosít támadási időzítőt, felszerelést vagy erőforrást.
 
-**A javítás után 853 alapteszt, 127 célzott modell-sanitizer, 29 natív/29 natív sanitizeres eset és két friss privát World-kontroll sikeres, a jelenlegi 1860 C++/header/SQL-fájllal.** A békés ülés/felállás, valamint a kábított, alvó, HumanClient eredetű és csendes pihenő szereplők négy póz-/késleltetési kontrollja megmarad. Az akciókésleltetés nem nullázódik önkényesen; a master póza nem változik.
+Három új eset 768 valódi natív dobást, lefegyverzést, módosítókat, érvénytelen adatot és a másolt minta változatlanságát ellenőrzi. Mindkét World-kontrollban további 480 dobás egyezik az öt eredetileg felszerelt szereplő bemenetével. **856 alapteszt, 130 célzott modell-sanitizer, 29 natív/29 natív sanitizer és két friss World-próba sikeres, a jelenlegi 1860 C++/header/SQL-fájllal.**
 
-Az új ellenőrzés botanként futó, korlátos aktuális állapotellenőrzés; nyugodt vagy már álló botnál gyorsan kilép. Előtte/utána pmon-mérés még nincs, a teljesítményelfogadás nyitott. A reprodukció megadott, engedélyezett headless masterrel futott. Az eredmény nem teljes, csatlakozott emberi jogosultság-/vegyes csapat-/vehicle-/CC-életciklus vagy általános túlélési garancia. A normál/heroic eredeti őrök, ülő tankos kritikus találatok, supportok és két World-kontroll is sikeres maradt.
+Ez a kapacitásbecslés egyik kiinduló adata. A célponti módosítók, a végső találat/sebzés, a fegyver tényleges használata, a spellrotáció és a tartós DPS/HPS még nem következik belőle; nem ad automatikus pullengedélyt.
 
-A teljes harci kapacitás, normál AI-rotáció és automatikus dungeon-/raidfutás továbbra is fejlesztés alatt áll. Mind a 25 profil Declared; a következő feladatlista mutatja a hátralévő vállalást.
+A korábbi harci felállási javítás változatlanul sikeres. Két privát, ötbotós, egyenként 300 s Debug pmon-mintája 140,788 µs és 143,655 µs teljes UpdateAI-átlagot adott. Az induló profession/spellkészlet, egy tanktrinket és a HP-adatok eltértek; a két induló állapot egyezésvizsgálata sikertelen, ezért ez nem kontrollált regresszió-összehasonlítás. A teljesítményelfogadás és a p95 map-tick mérés nyitott.
+
+Mind a 25 profil továbbra is Declared; teljes autonóm indulás és dungeon-/raid-clear még nincs.
 
 ## Mi van hátra a teljes vállalásból?
 
@@ -100,14 +104,14 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 A legfrissebb ellenőrzési pont mind a 1860 C++/header/SQL-fájljával hat sikeres ellenőrzés egyezik:
 
-- **853/853 alapteszt**, 0 hiba, 27.103s (source-engine-foundation-20261229T044136426520).
-- **127/127 célzott modell ASan/UBSan**, 0 hiba, 0.664s (source-runtime-master-sit-combat-sanitized-20261229T044350587843).
-- **29/29 eredeti spelladatos natív próba**, 0 hiba, 66.688s (source-native-encounter-debug-20261229T044402280227).
-- **29/29 eredeti spelladatos natív ASan/UBSan**, 0 hiba, 67.687s (source-native-master-sit-combat-sanitized-20261229T044550614178).
-- **1/1 kontrollált Keleseth normal és party-feltámasztás**, 0 hiba, 202.351s (native-full-world-integration-20261229T044534253358).
-- **1/1 saját RDF-megközelítés**, 0 hiba, 184.424s (native-full-world-integration-20261229T045002850448).
+- **856/856 alapteszt**, 0 hiba, 27.203s (source-engine-foundation-20261229T055541080808).
+- **130/130 célzott modell ASan/UBSan**, 0 hiba, 0.743s (source-runtime-player-weapon-parts-sanitized-20261229T055740606847).
+- **29/29 eredeti spelladatos natív próba**, 0 hiba, 66.806s (source-native-encounter-debug-20261229T055751458324).
+- **29/29 eredeti spelladatos natív ASan/UBSan**, 0 hiba, 67.734s (source-native-player-weapon-parts-sanitized-20261229T055934098186).
+- **1/1 kontrollált Keleseth normal és party-feltámasztás**, 0 hiba, 200.948s (native-full-world-integration-20261229T055737697093).
+- **1/1 saját RDF-megközelítés**, 0 hiba, 199.28s (native-full-world-integration-20261229T060214031366).
 
-Mindkét World-próba saját szolgáltatásai leálltak; nincs éles SQL/telepítés. A célzott modell 28, a natív sanitizer 23 saját egységet és külön a takarítást instrumentálja, nem a teljes core-t. A világpróbák kontrollált részfolyamatok, nem teljes autonóm futások. Korábbi bizonyítékok a saját forrásállapotukra érvényesek.
+Mindkét World-próba saját szolgáltatásai leálltak; nincs éles SQL/telepítés. A célzott modell 28, a natív sanitizer 25 saját egységet és külön a takarítást instrumentálja, nem a teljes core-t. A világpróbák kontrollált részfolyamatok, nem teljes autonóm futások. Korábbi bizonyítékok a saját forrásállapotukra érvényesek.
 
 Korábbi külön ellenőrzési pontok: passzív harci működés 3 előzetes hibareprodukció/27 célzott sanitizer; mana-/stratégiaadatok 608 alapteszt, 1 natív próba az eredeti tíz kaszttal, 1+2 célzott sanitizer; vegyes 5/10/25 fős célpontválasztás 3 natív/3 sanitizer; szerepkörös felszerelés 1 natív/22 sanitizer; jelöltgyűjtés 85 célzott sanitizer. Mindegyik a saját dokumentált forrásállapotára vonatkozik. Teljes core-/világ-sanitizert nem állítunk.
 

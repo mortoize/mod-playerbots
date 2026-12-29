@@ -1844,6 +1844,9 @@ void RandomPlayerbotMgr::Revive(Player* player)
 
 void RandomPlayerbotMgr::RandomTeleport(Player* bot, std::vector<WorldLocation>& locs, bool hearth)
 {
+    // Pool/level-up relocation must preserve the party's current instance and corpse recovery.
+    if (PlayerbotPve::IsPveInstancePartyParticipant(bot))
+        return;
     auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(bot ? bot->GetGUID().GetRawValue() : 0);
     if (!automaticUse)
         return;
@@ -2057,6 +2060,9 @@ void RandomPlayerbotMgr::InitArenaTeams()
 
 void RandomPlayerbotMgr::RandomTeleportForLevel(Player* bot)
 {
+    // Pool/level-up relocation must preserve the party's current instance and corpse recovery.
+    if (PlayerbotPve::IsPveInstancePartyParticipant(bot))
+        return;
     auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(bot ? bot->GetGUID().GetRawValue() : 0);
     if (!automaticUse)
         return;
@@ -2250,6 +2256,9 @@ void RandomPlayerbotMgr::UpdatePlayerZones()
 
 void RandomPlayerbotMgr::RandomTeleportGrindForLevel(Player* bot)
 {
+    // Pool/level-up relocation must preserve the party's current instance and corpse recovery.
+    if (PlayerbotPve::IsPveInstancePartyParticipant(bot))
+        return;
     auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(bot ? bot->GetGUID().GetRawValue() : 0);
     if (!automaticUse)
         return;
@@ -2265,6 +2274,9 @@ void RandomPlayerbotMgr::RandomTeleportGrindForLevel(Player* bot)
 
 void RandomPlayerbotMgr::RandomTeleport(Player* bot)
 {
+    // Pool/level-up relocation must preserve the party's current instance and corpse recovery.
+    if (PlayerbotPve::IsPveInstancePartyParticipant(bot))
+        return;
     auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(bot ? bot->GetGUID().GetRawValue() : 0);
     if (!automaticUse)
         return;
@@ -3782,6 +3794,9 @@ void RandomPlayerbotMgr::ChangeStrategyOnce(Player* player)
 
 void RandomPlayerbotMgr::RandomTeleportForRpg(Player* bot)
 {
+    // Pool/level-up relocation must preserve the party's current instance and corpse recovery.
+    if (PlayerbotPve::IsPveInstancePartyParticipant(bot))
+        return;
     auto automaticUse = PlayerbotPve::BeginPveAutomaticUse(bot ? bot->GetGUID().GetRawValue() : 0);
     if (!automaticUse)
         return;

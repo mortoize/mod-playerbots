@@ -5100,6 +5100,56 @@
       "kind": "Fix native combat posture before scheduling gates and avoid copying a seated master in combat",
       "license": "GPL-2.0-or-later",
       "behavior": "Own existing AI bug, reproduced through actual DoNextAction and UpdateAI with permitted headless master, live hostile combat and30000ms supplied delay. Peaceful mirroring retained; four controls preserve stun/sleep/human-origin/quiet rest. Native SetStandState and current self-state only; no master movement, forced cooldown/action reset, connected-human authorization or full vehicle/CC gameplay claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/StatSystem.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Player/Player.cpp"
+      ],
+      "symbols": [
+        "Player::CalculateMinMaxDamage",
+        "Player::GetMeleeDamageSchoolMask",
+        "Unit::CalculateDamage",
+        "Unit::CalculateMeleeDamage",
+        "Unit::GetAPMultiplier"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveCombatStatistics.h",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "kind": "Native API observation of current per-part unnormalized weapon-roll input; no new module or copied external implementation",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Current instance parties are now protected at all 5 random relocation entries, including direct level-up/public calls and final location mutation, by the existing IsPveInstancePartyParticipant predicate. Current dungeon/raid group and stored instance-corpse preservation are unchanged; outdoor relocation and native instance/corpse travel APIs are unchanged. The retained failed World shows the native tank randomly moved from UK to Dalaran before engaging Keleseth. New original 5-actor controls call 3 public entries for all 5 members before owned claims, retaining current map/group/position/health; the normal World also preserves equipment/power/homebind. No initiating attack, success assertion or deadline was weakened. Current player weapon inputs are captured per native damage part and school, using the original unnormalized CalculateMinMaxDamage path and the native inclusive integer-roll endpoints. Primary/AP damage and secondary weapon damage remain separate; physical TOTAL_PCT treatment follows each part's school. Native attack interval conversion and equipped template/school data are checked before native conversion/bit shift; unavailable per-part input does not erase otherwise finite raw statistics. Product capture uses no RNG and changes no timer, gear, spell, resource or authority. Three new cases compare 768 actual native rolls across 3 attack types, modifiers and disarms, retain supplied timers, and cover nonfinite/invalid input and copied snapshot behavior. Each private World mode additionally checks 96 actual rolls per equipped actor, 480 in total. These are current untargeted weapon inputs, not final damage, weapon usability/activation, ranged/wand rotation, future stability, DPS/HPS, capacity or automatic pull authority."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "5d54cf2ec41b0f4dbd8c4e363926c686ca917fc2",
+      "paths": [
+        "src/Bot/RandomPlayerbotMgr.cpp",
+        "src/Ai/Base/Actions/AutoMaintenanceOnLevelupAction.cpp",
+        "src/Mgr/Pve/PvePartyPreservation.cpp"
+      ],
+      "symbols": [
+        "RandomPlayerbotMgr::RandomTeleportForLevel",
+        "RandomPlayerbotMgr::RandomTeleportGrindForLevel",
+        "RandomPlayerbotMgr::RandomTeleportForRpg",
+        "RandomPlayerbotMgr::RandomTeleport overloads",
+        "AutoMaintenanceOnLevelupAction::AutoTeleportForLevel",
+        "IsPveInstancePartyParticipant"
+      ],
+      "destinations": [
+        "src/Bot/RandomPlayerbotMgr.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "kind": "Reuse the existing current/corpse instance-party predicate at random relocation entry and final mutation boundaries",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Retained real World failure: unowned native group tank randomly left UK for Dalaran before Keleseth engagement. Three public relocation entries now exercised on all 5 original frame actors before owned claims; World retains native completion assertions/deadline and verifies native position/group/equipment/health/power/homebind. No new module or client addon. No connected-human/complete raid/restart or outdoor-teleport acceptance claim."
     }
   ],
   "external_modules_added": [],

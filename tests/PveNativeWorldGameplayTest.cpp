@@ -23,6 +23,7 @@
 #include <set>
 #include <sstream>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #include "AccountMgr.h"
@@ -896,6 +897,36 @@ protected:
             EXPECT_EQ(NativeLfgRoleProbe(ai).GetRoles(), lfg::PLAYER_ROLE_HEALER);
         }
         std::string prefix = "native_" + std::to_string(player->getClass()) + "_" + std::to_string(spec) + "_";
+        unsigned weaponPartReferences = 0;
+        unsigned nonphysicalParts = 0;
+        for (std::uint8_t weapon = 0; weapon < MAX_ATTACK; ++weapon)
+        {
+            SCOPED_TRACE(static_cast<unsigned>(weapon));
+            auto attack = static_cast<WeaponAttackType>(weapon);
+            auto const& parts = facts.Combat.Weapons[weapon].NativeDamageParts;
+            ASSERT_TRUE(parts);
+            auto timer = player->getAttackTimer(attack);
+            for (std::uint8_t index = 0; index < MAX_ITEM_PROTO_DAMAGES; ++index)
+            {
+                auto const& part = (*parts)[index];
+                ASSERT_TRUE(part.IsConsistent());
+                EXPECT_EQ(part.SchoolMask, player->GetMeleeDamageSchoolMask(attack, index));
+                if (part.MaximumRoll && !(part.SchoolMask & SPELL_SCHOOL_MASK_NORMAL))
+                    ++nonphysicalParts;
+                for (unsigned sample = 0; sample < 16; ++sample)
+                {
+                    auto native =
+                        player->CalculateDamage(attack, false, (part.SchoolMask & SPELL_SCHOOL_MASK_NORMAL) != 0,
+                                                static_cast<std::uint8_t>(1u << index));
+                    EXPECT_GE(native, part.MinimumRoll);
+                    EXPECT_LE(native, part.MaximumRoll);
+                    ++weaponPartReferences;
+                }
+            }
+            EXPECT_EQ(player->getAttackTimer(attack), timer);
+        }
+        RecordProperty(prefix + "weapon_part_roll_references", weaponPartReferences);
+        RecordProperty(prefix + "nonphysical_weapon_parts", nonphysicalParts);
         RecordProperty(prefix + "maximum_health", std::to_string(facts.MaximumHealth));
         RecordProperty(prefix + "maximum_mana", std::to_string(facts.MaximumMana));
         RecordProperty(prefix + "armor", std::to_string(facts.Armor));
@@ -3010,6 +3041,14 @@ protected:
                 if (auto* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
                     equipment[slot] = item->GetGUID();
             EXPECT_FALSE(sRandomPlayerbotMgr.ProcessBot(player));
+            auto homebind = std::tuple{player->m_homebindMapId, player->m_homebindAreaId, player->m_homebindX,
+                                       player->m_homebindY, player->m_homebindZ};
+            sRandomPlayerbotMgr.RandomTeleportForLevel(player);
+            sRandomPlayerbotMgr.RandomTeleportGrindForLevel(player);
+            sRandomPlayerbotMgr.RandomTeleportForRpg(player);
+            EXPECT_EQ((std::tuple{player->m_homebindMapId, player->m_homebindAreaId, player->m_homebindX,
+                                  player->m_homebindY, player->m_homebindZ}),
+                      homebind);
             EXPECT_EQ(player->GetGroup(), originalGroup);
             EXPECT_EQ(player->GetMap(), originalMap);
             EXPECT_EQ(player->GetHealth(), health);
@@ -3027,6 +3066,7 @@ protected:
             ASSERT_LE(std::abs(player->GetPositionZ() - boss->GetPositionZ()), 5.0f);
             ASSERT_TRUE(player->IsWithinLOSInMap(boss));
         }
+        RecordProperty("native_instance_random_teleport_entry_controls", 15);
         auto* tankAi = sPlayerbotsMgr.GetPlayerbotAI(tank);
         ASSERT_TRUE(tankAi);
         tankAi->GetAiObjectContext()->GetValue<Unit*>("current target")->Set(boss);

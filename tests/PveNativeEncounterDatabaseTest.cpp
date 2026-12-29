@@ -3497,6 +3497,27 @@ protected:
             ai->ChangeStrategy(index == 0 ? "+tank assist" : index == 1 ? "+disc" : "+arcane", BOT_STATE_COMBAT);
             SupportExecutionPolicy::Refresh(*ai);
         }
+        unsigned relocationControls = 0;
+        for (auto* player : _supportPlayers)
+        {
+            ASSERT_TRUE(IsPveInstancePartyParticipant(player));
+            auto* map = player->FindMap();
+            auto* group = player->GetGroup();
+            auto position = player->GetPosition();
+            auto health = player->GetHealth();
+            sRandomPlayerbotMgr.RandomTeleportForLevel(player);
+            sRandomPlayerbotMgr.RandomTeleportGrindForLevel(player);
+            sRandomPlayerbotMgr.RandomTeleportForRpg(player);
+            relocationControls += 3;
+            EXPECT_EQ(player->FindMap(), map);
+            EXPECT_EQ(player->GetGroup(), group);
+            EXPECT_EQ(player->GetHealth(), health);
+            EXPECT_FALSE(player->IsBeingTeleported());
+            EXPECT_FLOAT_EQ(player->GetPositionX(), position.GetPositionX());
+            EXPECT_FLOAT_EQ(player->GetPositionY(), position.GetPositionY());
+            EXPECT_FLOAT_EQ(player->GetPositionZ(), position.GetPositionZ());
+        }
+        RecordProperty("native_instance_random_teleport_entry_controls", relocationControls);
         // Supplied original aura is a Taken-stage precondition; this does not prove a bot cast or shield eligibility.
         ASSERT_TRUE(sSpellMgr->GetSpellInfo(871));
         auto* shieldWall = _supportPlayers[0]->AddAura(871, _supportPlayers[0]);

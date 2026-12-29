@@ -54,6 +54,40 @@ Role NativeCandidateRole(Player& player)
                                PlayerbotAI::IsDps(&player, true));
 }
 
+std::optional<std::array<PveWeaponDamagePart, 2>> CaptureWeaponDamageParts(Player& player, WeaponAttackType attack)
+{
+    static_assert(MAX_ITEM_PROTO_DAMAGES == 2);
+    // CalculateMinMaxDamage reads GetAPMultiplier -> GetAttackTime, which converts float to uint.
+    // Validate that native path before calling it, without resetting or advancing a timer.
+    if (!ObserveSupportAttackInterval(player, static_cast<std::uint8_t>(attack)))
+        return std::nullopt;
+    constexpr std::array slots{EQUIPMENT_SLOT_MAINHAND, EQUIPMENT_SLOT_OFFHAND, EQUIPMENT_SLOT_RANGED};
+    auto const* equipped = player.GetItemByPos(INVENTORY_SLOT_BAG_0, slots[attack]);
+    if (equipped && !equipped->GetTemplate())
+        return std::nullopt;
+    auto const* weapon = player.GetWeaponForAttack(attack, true);
+    auto const* item = weapon ? weapon->GetTemplate() : nullptr;
+    std::array<PveWeaponDamagePart, 2> result;
+    for (std::uint8_t index = 0; index < result.size(); ++index)
+    {
+        // The native school getter shifts by item DamageType. Never pass malformed item data to it.
+        if (item && item->Damage[index].DamageType >= MAX_SPELL_SCHOOL)
+            return std::nullopt;
+        auto& part = result[index];
+        part.SchoolMask = player.GetMeleeDamageSchoolMask(attack, index);
+        player.CalculateMinMaxDamage(attack, false, (part.SchoolMask & SPELL_SCHOOL_MASK_NORMAL) != 0,
+                                     part.MinimumDamage, part.MaximumDamage, index);
+        if (!std::isfinite(part.MinimumDamage) || !std::isfinite(part.MaximumDamage) || part.MinimumDamage < 0 ||
+            part.MaximumDamage < part.MinimumDamage || part.MaximumDamage > 1000000000.0f)
+            return std::nullopt;
+        part.MinimumRoll = static_cast<std::uint32_t>(part.MinimumDamage);
+        part.MaximumRoll = static_cast<std::uint32_t>(part.MaximumDamage);
+        if (!part.IsConsistent())
+            return std::nullopt;
+    }
+    return result;
+}
+
 PveCombatStatistics CaptureCombatStatistics(Player& player)
 {
     PveCombatStatistics stats;
@@ -85,6 +119,7 @@ PveCombatStatistics CaptureCombatStatistics(Player& player)
         weapon.BaseIntervalMs = player.GetAttackTime(attack);
         if (auto interval = ObserveSupportAttackInterval(player, static_cast<std::uint8_t>(index)))
             weapon.NativeResetIntervalMs = interval->ResetIntervalMs;
+        weapon.NativeDamageParts = CaptureWeaponDamageParts(player, attack);
     }
     static_assert(MAX_STATS == std::tuple_size_v<decltype(stats.Attributes)>);
     for (std::size_t stat = 0; stat < stats.Attributes.size(); ++stat)

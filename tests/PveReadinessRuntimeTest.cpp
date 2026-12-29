@@ -1110,6 +1110,132 @@ TEST_F(PveReadinessRuntimeTest, NativeWorldportOwnerContinuityCannotAdoptAChange
     EXPECT_TRUE(PreservesPveWorldportOwner(proof));
 }
 
+TEST_F(PveReadinessRuntimeTest, WeaponDamagePartsFollowNativeRollsAndPreserveTimersAcrossModifiersAndDisarms)
+{
+    auto* player = CreateTestPlayer();
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+    player->SetLevel(80);
+    player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+    player->SetInt32Value(UNIT_FIELD_ATTACK_POWER, 1400);
+    player->SetInt32Value(UNIT_FIELD_RANGED_ATTACK_POWER, 700);
+    std::array mods{UNIT_MOD_DAMAGE_MAINHAND, UNIT_MOD_DAMAGE_OFFHAND, UNIT_MOD_DAMAGE_RANGED};
+    unsigned references = 0;
+    for (unsigned context = 0; context < 4; ++context)
+    {
+        SCOPED_TRACE(context);
+        player->RemoveUnitFlag(UNIT_FLAG_DISARMED);
+        player->RemoveUnitFlag2(UNIT_FLAG2_DISARM_OFFHAND | UNIT_FLAG2_DISARM_RANGED);
+        if (context == 1)
+            player->SetUnitFlag(UNIT_FLAG_DISARMED);
+        if (context == 2)
+            player->SetUnitFlag2(UNIT_FLAG2_DISARM_OFFHAND | UNIT_FLAG2_DISARM_RANGED);
+        for (std::uint8_t weapon = 0; weapon < MAX_ATTACK; ++weapon)
+        {
+            auto attack = static_cast<WeaponAttackType>(weapon);
+            player->SetAttackTime(attack, 1800 + weapon * 300);
+            player->SetBaseWeaponDamage(attack, MINDAMAGE, 11.25f + context);
+            player->SetBaseWeaponDamage(attack, MAXDAMAGE, 23.75f + context);
+            player->SetBaseWeaponDamage(attack, MINDAMAGE, 3.25f, 1);
+            player->SetBaseWeaponDamage(attack, MAXDAMAGE, 7.75f, 1);
+            player->SetStatPctModifier(mods[weapon], TOTAL_PCT, context == 3 ? 1.5f : 1.0f);
+            player->setAttackTimer(attack, 911 + weapon);
+        }
+        auto snapshot = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+        ASSERT_EQ(snapshot.Combat.Data, Readiness::Ready);
+        auto const& mainParts = snapshot.Combat.Weapons[BASE_ATTACK].NativeDamageParts;
+        ASSERT_TRUE(mainParts);
+        if (context == 0)
+        {
+            EXPECT_FLOAT_EQ((*mainParts)[0].MinimumDamage, 191.25f);
+            EXPECT_FLOAT_EQ((*mainParts)[0].MaximumDamage, 203.75f);
+            EXPECT_FLOAT_EQ((*mainParts)[1].MinimumDamage, 3.25f);
+            EXPECT_FLOAT_EQ((*mainParts)[1].MaximumDamage, 7.75f);
+        }
+        if (context == 1)
+        {
+            EXPECT_EQ((*mainParts)[1].MinimumRoll, 0u);
+            EXPECT_EQ((*mainParts)[1].MaximumRoll, 0u);
+        }
+        if (context == 3)
+        {
+            EXPECT_FLOAT_EQ((*mainParts)[1].MinimumDamage, 3.25f);
+            EXPECT_FLOAT_EQ((*mainParts)[1].MaximumDamage, 7.75f);
+        }
+        for (std::uint8_t weapon = 0; weapon < MAX_ATTACK; ++weapon)
+        {
+            SCOPED_TRACE(static_cast<unsigned>(weapon));
+            auto attack = static_cast<WeaponAttackType>(weapon);
+            auto const& parts = snapshot.Combat.Weapons[weapon].NativeDamageParts;
+            ASSERT_TRUE(parts);
+            for (std::uint8_t index = 0; index < MAX_ITEM_PROTO_DAMAGES; ++index)
+            {
+                auto const& part = (*parts)[index];
+                ASSERT_TRUE(part.IsConsistent());
+                EXPECT_EQ(part.SchoolMask, player->GetMeleeDamageSchoolMask(attack, index));
+                for (unsigned sample = 0; sample < 32; ++sample)
+                {
+                    auto native =
+                        player->CalculateDamage(attack, false, (part.SchoolMask & SPELL_SCHOOL_MASK_NORMAL) != 0,
+                                                static_cast<std::uint8_t>(1u << index));
+                    EXPECT_GE(native, part.MinimumRoll);
+                    EXPECT_LE(native, part.MaximumRoll);
+                    ++references;
+                }
+            }
+            EXPECT_EQ(player->getAttackTimer(attack), 911u + weapon);
+        }
+    }
+    player->RemoveUnitFlag(UNIT_FLAG_DISARMED);
+    player->RemoveUnitFlag2(UNIT_FLAG2_DISARM_OFFHAND | UNIT_FLAG2_DISARM_RANGED);
+    RecordProperty("native_weapon_part_roll_references", references);
+}
+
+TEST_F(PveReadinessRuntimeTest, WeaponDamagePartUnknownRetainsFiniteRawStatisticsAndDoesNotMutateNativeInput)
+{
+    auto* player = CreateTestPlayer();
+    player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+    player->SetLevel(80);
+    player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+    player->SetAttackTime(BASE_ATTACK, 2000);
+    player->SetBaseWeaponDamage(BASE_ATTACK, MINDAMAGE, std::numeric_limits<float>::quiet_NaN(), 1);
+    player->setAttackTimer(BASE_ATTACK, 919);
+    auto unknown = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+    ASSERT_EQ(unknown.Combat.Data, Readiness::Ready);
+    EXPECT_FALSE(unknown.Combat.Weapons[BASE_ATTACK].NativeDamageParts);
+    EXPECT_EQ(player->getAttackTimer(BASE_ATTACK), 919u);
+    EXPECT_TRUE(std::isnan(player->GetWeaponDamageRange(BASE_ATTACK, MINDAMAGE, 1)));
+    player->SetBaseWeaponDamage(BASE_ATTACK, MINDAMAGE, 0.0f, 1);
+    player->SetBaseWeaponDamage(BASE_ATTACK, MAXDAMAGE, 0.0f, 1);
+    auto known = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+    ASSERT_TRUE(known.Combat.Weapons[BASE_ATTACK].NativeDamageParts);
+    EXPECT_FALSE(unknown.Combat.Weapons[BASE_ATTACK].NativeDamageParts);
+    player->SetFloatValue(UNIT_FIELD_BASEATTACKTIME, 0.5f);
+    auto unavailable = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+    EXPECT_EQ(unavailable.Combat.Data, Readiness::Ready);
+    EXPECT_FALSE(unavailable.Combat.Weapons[BASE_ATTACK].NativeDamageParts);
+    EXPECT_EQ(player->getAttackTimer(BASE_ATTACK), 919u);
+}
+
+TEST_F(PveReadinessRuntimeTest, WeaponDamagePartValueContractsRejectUnsafeConversionsAndInvalidSchools)
+{
+    PveWeaponDamagePart good{1, 10.25f, 20.75f, 10, 20};
+    ASSERT_TRUE(good.IsConsistent());
+    std::array invalid{good, good, good, good, good, good, good};
+    invalid[0].SchoolMask = 0;
+    invalid[1].SchoolMask = 3;
+    invalid[2].SchoolMask = 128;
+    invalid[3].MinimumDamage = std::numeric_limits<float>::quiet_NaN();
+    invalid[4].MaximumDamage = std::numeric_limits<float>::infinity();
+    invalid[5].MinimumDamage = -1;
+    invalid[6].MinimumRoll = 11;
+    for (auto const& part : invalid)
+        EXPECT_FALSE(part.IsConsistent());
+    good.MaximumDamage = std::numeric_limits<float>::max();
+    EXPECT_FALSE(good.IsConsistent());
+}
+
 TEST_F(PveReadinessRuntimeTest, CombatStatisticsSeparateNativeBaseAndHastedAttackIntervals)
 {
     auto* player = CreateTestPlayer();

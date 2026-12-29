@@ -17,6 +17,27 @@
 
 namespace PlayerbotPve
 {
+// Per-damage-part input to the native unnormalized weapon roll, before recipient bonuses,
+// hit/crit, armor/resistance, scripts, procs or health loss. Not equipment or throughput suitability.
+struct PveWeaponDamagePart
+{
+    std::uint32_t SchoolMask = 0;
+    float MinimumDamage = 0;
+    float MaximumDamage = 0;
+    std::uint32_t MinimumRoll = 0;
+    std::uint32_t MaximumRoll = 0;
+
+    bool IsConsistent() const
+    {
+        return SchoolMask && SchoolMask <= 64 && !(SchoolMask & (SchoolMask - 1)) && std::isfinite(MinimumDamage) &&
+               std::isfinite(MaximumDamage) && MinimumDamage >= 0 && MaximumDamage >= MinimumDamage &&
+               MaximumDamage <= 1000000000.0f && MinimumRoll == static_cast<std::uint32_t>(MinimumDamage) &&
+               MaximumRoll == static_cast<std::uint32_t>(MaximumDamage);
+    }
+
+    bool operator==(PveWeaponDamagePart const&) const = default;
+};
+
 struct PveWeaponStatistics
 {
     float AttackPower = 0;
@@ -30,6 +51,8 @@ struct PveWeaponStatistics
     float ExpertiseReduction = 0;
     // Exact current native signed reset duration, separate from base/hasted float intervals.
     std::optional<std::uint32_t> NativeResetIntervalMs;
+    // Native primary/AP and secondary weapon damage are rolled separately, with separate schools.
+    std::optional<std::array<PveWeaponDamagePart, 2>> NativeDamageParts;
 
     bool IsFinite() const
     {
@@ -37,7 +60,9 @@ struct PveWeaponStatistics
                           SpeedMultiplier, CriticalChance, HitChance,     ExpertiseReduction};
         return std::all_of(values.begin(), values.end(), [](auto value) { return std::isfinite(value); }) &&
                AttackPower >= 0 && MinimumDamage >= 0 && MaximumDamage >= MinimumDamage && EffectiveIntervalMs >= 0 &&
-               SpeedMultiplier > 0;
+               SpeedMultiplier > 0 &&
+               (!NativeDamageParts || std::all_of(NativeDamageParts->begin(), NativeDamageParts->end(),
+                                                  [](auto const& part) { return part.IsConsistent(); }));
     }
 };
 

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T04:54:33.215808+00:00",
+  "at": "2026-12-29T06:06:50.591866+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_combat_posture_master_sit_fix",
+  "latest_verified_checkpoint": "native_instance_random_relocation_and_player_weapon_inputs",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -20844,8 +20844,7 @@
     "verified_checkpoint_exact_source_proofs": 3
   },
   "native_combat_posture_master_sit_fix": {
-    "status": "functionally_verified_native_combat_posture_master_sit_fix_performance_pending",
-    "current_exact_source_proofs": 6,
+    "status": "functionally_verified_native_combat_posture_master_sit_fix_descriptive_pmon_measured_acceptance_pending",
     "baseline_failure": {
       "receipt": "source-engine-foundation-20261229T043824915614/validation/receipt.json",
       "receipt_sha256": "4694e81abb9a01f59b4f48e961eaac91378713517cd4f2b75d9bccbc45ba3a88",
@@ -20891,7 +20890,7 @@
         "time": "27.103s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "model_sanitizer": {
       "receipt": "source-runtime-master-sit-combat-sanitized-20261229T044350587843/validation/receipt.json",
@@ -20905,7 +20904,7 @@
         "time": "0.664s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportAttackInterval.cpp",
         "tests/PvePullReadinessTest.cpp",
@@ -20971,7 +20970,7 @@
         "time": "66.688s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_guard_interrupt_controls": {
         "normal": {
           "completed_heroic_strikes": 4,
@@ -21041,7 +21040,7 @@
         "time": "67.687s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportAttackInterval.cpp",
         "src/Mgr/Pve/PveHealingTarget.cpp",
@@ -21138,7 +21137,7 @@
         "time": "202.351s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "owned_services_stopped": true,
       "socket_only": true,
       "live_sql": false,
@@ -21156,19 +21155,282 @@
         "time": "184.424s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "owned_services_stopped": true,
       "socket_only": true,
       "live_sql": false,
       "live_deployment": false
     },
-    "behavior": "Native combat posture no longer copies a seated master into a seated fighting bot. A private owner-thread helper stands only a living genuinely headless seated combat bot, before the existing action-delay gate and at direct DoNextAction entry; human-origin actors, lost-control, charmed, transported and vehicle contexts are excluded. It performs bounded current self-state checks and native SetStandState only; no cooldown/GCD/action-delay reset, master movement, external roster scan, SQL or run/pull authority is added. Existing peaceful pose mirroring remains. Baseline852 tests had exactly1 failing case with2 actual native pose assertions: standing bot seated after DoNextAction, and already-combat seated bot still seated under a supplied30000ms action delay. Fully initialized actors and peaceful control were checked. After the fix,853 foundation, 127 selectedmodel, 29 native/29 selectednative sanitizer and2 fresh World controls match current1860 C++/header/SQL sources. Four additional actual UpdateAI pose/delay contexts retain stunned, sleeping, HumanClient-origin and quiet-rest poses. The permitted master is headless; this is not connected-human authorization, full aura/vehicle gameplay or general mixed-party acceptance. Model28 and native23 own TUs pluscleanup instrumented; core archives uninstrumented. All25 profiles Declared; full capacity, auto start/clear and live pmon remain open.",
+    "behavior": "Native combat posture no longer copies a seated master into a seated fighting bot. A private owner-thread helper stands only a living genuinely headless seated combat bot, before the existing action-delay gate and at direct DoNextAction entry; human-origin actors, lost-control, charmed, transported and vehicle contexts are excluded. It performs bounded current self-state checks and native SetStandState only; no cooldown/GCD/action-delay reset, master movement, external roster scan, SQL or run/pull authority is added. Existing peaceful pose mirroring remains. Baseline852 tests had exactly1 failing case with2 actual native pose assertions: standing bot seated after DoNextAction, and already-combat seated bot still seated under a supplied30000ms action delay. Fully initialized actors and peaceful control were checked. After the fix,853 foundation, 127 selectedmodel, 29 native/29 selectednative sanitizer and2 fresh World controls match current1860 C++/header/SQL sources. Four additional actual UpdateAI pose/delay contexts retain stunned, sleeping, HumanClient-origin and quiet-rest poses. The permitted master is headless; this is not connected-human authorization, full aura/vehicle gameplay or general mixed-party acceptance. Model28 and native23 own TUs pluscleanup instrumented; core archives uninstrumented. All25 profiles Declared; full capacity, auto start/clear and full-scale performance acceptance remain open. Two private Debug pmon observations were measured, but initial native builds/state differ; no controlled performance conclusion.",
     "product_source_changed": true,
     "production_capacity_provider": false,
     "full_feature_complete": false,
     "native_automatic_start_acceptance": false,
     "unmeasured_live_pmon": true,
-    "before_after_pmon_measured": false,
-    "performance_acceptance_pending": true
+    "before_after_pmon_measured": true,
+    "performance_acceptance_pending": true,
+    "descriptive_debug_pmon": {
+      "status": "two_private_debug_samples_measured_initial_cohorts_differ_performance_acceptance_open",
+      "baseline_commit": "a924e4df330c997a8a82480aafe53c41a9c88441",
+      "candidate_commit": "5d54cf2ec41b0f4dbd8c4e363926c686ca917fc2",
+      "comparison": "/mnt/d/WotLK/Analysis/Playerbots-Cooperative-PvE-Implementation-2026-12-22/native-master-sit-pmon-comparison-20261229.json",
+      "comparison_sha256": "6c70979eeb347924a878a0c1c933abd29d69e8a7ba9af2b201506b61749799d5",
+      "common_instrumentation": true,
+      "common_world_harness": true,
+      "same_initial_static_build_summary": false,
+      "same_initial_state_summary": false,
+      "before": {
+        "elapsed_ms": 300019,
+        "calls": 33870,
+        "full_update_average_us": 140.7883377620313,
+        "world_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/.qa-pmon/master-sit-20261229T050435/evidence/native-full-world-integration-20261229T052242240524/receipt.json",
+        "world_receipt_sha256": "02d26be61cc3e2c33b76007370755b2bd8c77aa039ae5bde7a33bd7b322fee6b",
+        "binary_sha256": "ef9b79592b237312a352f3d44eab1cc43ec10b454b0ec21168b47b9c03560171"
+      },
+      "after": {
+        "elapsed_ms": 300023,
+        "calls": 34055,
+        "full_update_average_us": 143.65464689472913,
+        "world_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/.qa-pmon/master-sit-20261229T050435/evidence/native-full-world-integration-20261229T053145500047/receipt.json",
+        "world_receipt_sha256": "67c890853c411dee4e7547983128f6cfc858a40c5f56b516e85b554cb0dc3ed4",
+        "binary_sha256": "0314f574d15acd3f551e8ce0748e9fc35b346a4b31eb444e615e443cbc300ba0"
+      },
+      "cohort_difference": "Native initial profession/known-spell sets differ; warrior trinket37257 vs34213; max/current HP differ. The exact starting build/state equality checks fail, so this is not a controlled regression comparison.",
+      "proof_of_no_performance_regression": false,
+      "statistical_equivalence_claim": false,
+      "p95_map_tick_measured": false,
+      "full_scale_acceptance": false,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false,
+      "scope": "Common QA full UpdateAI timing and ordinary native AI in two isolated source worktrees over pinned original core/data/image. Five solo level80 bots after native group/disband controls, one existing supplied30s healer delay. Debug/noSan. No object-tree copy/rewind. No FPS/Release/raid-clear/overall performance claim. Existing legacy pmon percentages use an internal-only denominator and are not whole-frame CPU percentages."
+    },
+    "verified_checkpoint_exact_source_proofs": 6
+  },
+  "native_instance_random_relocation_and_player_weapon_inputs": {
+    "status": "verified_native_instance_relocation_preservation_and_weapon_inputs_capacity_pending",
+    "current_exact_source_proofs": 6,
+    "random_relocation_baseline_failure": {
+      "receipt": "native-full-world-integration-20261229T054442061084/receipt.json",
+      "receipt_sha256": "ab4fbb4e14d3c9a7af232c05b06b857e271ef70f06e90f34f21179800678b286",
+      "tests": {
+        "tests": 1,
+        "failures": 1,
+        "disabled": 0,
+        "errors": 0,
+        "time": "317.708s"
+      },
+      "binary_sha256": "963a2af6268d03ba352e6ec33d7a586a48a6e4f5ea1135815918e13923abd142",
+      "changed_cpp_headers_sql_paths": [
+        "src/Bot/RandomPlayerbotMgr.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "actual_failure": "Native tank randomly relocated from UK574/instance1 to Dalaran571 at3058ms after supplied attack; boss remained untouched and original180s completion assertion failed.",
+      "whole_world_pass": false,
+      "weapon_part_roll_references": 480,
+      "owned_services_stopped": true
+    },
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T055541080808/validation/receipt.json",
+      "receipt_sha256": "55afe7efed12f36bda269b47c9540d64dd62b78015e168c8e5c8d1dd58a26b6b",
+      "binary_sha256": "64a1175cc649e58cf2106ed6cef11f9512a62727bd2f63eca9160938f991aef5",
+      "tests": {
+        "tests": 856,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.203s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "native_random_weapon_part_roll_references": 768,
+      "new_runtime_cases": 3,
+      "native_attack_timers_preserved": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-player-weapon-parts-sanitized-20261229T055740606847/validation/receipt.json",
+      "receipt_sha256": "8a36ca052d7de18223876a5d00228a2c7cd63bd96074165eafe3505fa3966c50",
+      "binary_sha256": "9ac6bd87d3214be1bf151290128bc0addc30082072784feeb987c2c7bddc03f3",
+      "tests": {
+        "tests": 130,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.743s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportAttackInterval.cpp",
+        "tests/PvePullReadinessTest.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportEffectBaseRange.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "native_random_weapon_part_roll_references": 768,
+      "new_runtime_cases": 3,
+      "native_attack_timers_preserved": true
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261229T055751458324/validation/receipt.json",
+      "receipt_sha256": "16d2aa49abcfec6d505f5708fc67c9fc8399625fc05412de66a88e49e40b9cb2",
+      "binary_sha256": "64a1175cc649e58cf2106ed6cef11f9512a62727bd2f63eca9160938f991aef5",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "66.806s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "socket_only": true,
+      "live_sql": false,
+      "original_guard_and_heal_and_support_controls_retained": true,
+      "current_unowned_instance_party_random_relocation_entry_controls_per_mode": 15
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-player-weapon-parts-sanitized-20261229T055934098186/validation/receipt.json",
+      "receipt_sha256": "f2a4eb9ffd00beaedf6355b0f8d2e3e85b9b6c79310e4a9a396d6c6042812a98",
+      "binary_sha256": "0d2a7391e3196b357ef8fb05c7b1042dffcbee1ba873a010f5fa81cccf8d004f",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "67.734s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Bot/RandomPlayerbotMgr.cpp",
+        "src/Mgr/Pve/PvePartyPreservation.cpp",
+        "src/Mgr/Support/SupportAttackInterval.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "socket_only": true,
+      "live_sql": false,
+      "original_guard_and_heal_and_support_controls_retained": true,
+      "current_unowned_instance_party_random_relocation_entry_controls_per_mode": 15
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261229T055737697093/receipt.json",
+      "receipt_sha256": "6ad94074969b8ba9a128ecb0b3f1a2845cf84ffe419977c8e05bcb934868b6c2",
+      "binary_sha256": "64a1175cc649e58cf2106ed6cef11f9512a62727bd2f63eca9160938f991aef5",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "200.948s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "native_equipped_actor_weapon_part_references": {
+        "native_1_2_weapon_part_roll_references": 96,
+        "native_5_0_weapon_part_roll_references": 96,
+        "native_8_0_weapon_part_roll_references": 96,
+        "native_8_1_weapon_part_roll_references": 96,
+        "native_8_2_weapon_part_roll_references": 96
+      },
+      "nonphysical_damage_parts": {
+        "native_1_2_nonphysical_weapon_parts": 0,
+        "native_5_0_nonphysical_weapon_parts": 1,
+        "native_8_0_nonphysical_weapon_parts": 1,
+        "native_8_1_nonphysical_weapon_parts": 1,
+        "native_8_2_nonphysical_weapon_parts": 1
+      },
+      "total_native_weapon_part_roll_references": 480,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T060214031366/receipt.json",
+      "receipt_sha256": "f9e9d796da399b912c23f8e7bec3521849d783439bdd2ac0f74cf8573f65ebf4",
+      "binary_sha256": "64a1175cc649e58cf2106ed6cef11f9512a62727bd2f63eca9160938f991aef5",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "199.28s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "native_equipped_actor_weapon_part_references": {
+        "native_1_2_weapon_part_roll_references": 96,
+        "native_5_0_weapon_part_roll_references": 96,
+        "native_8_0_weapon_part_roll_references": 96,
+        "native_8_1_weapon_part_roll_references": 96,
+        "native_8_2_weapon_part_roll_references": 96
+      },
+      "nonphysical_damage_parts": {
+        "native_1_2_nonphysical_weapon_parts": 0,
+        "native_5_0_nonphysical_weapon_parts": 0,
+        "native_8_0_nonphysical_weapon_parts": 0,
+        "native_8_1_nonphysical_weapon_parts": 0,
+        "native_8_2_nonphysical_weapon_parts": 0
+      },
+      "total_native_weapon_part_roll_references": 480,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false
+    },
+    "behavior": "Current instance parties are now protected at all 5 random relocation entries, including direct level-up/public calls and final location mutation, by the existing IsPveInstancePartyParticipant predicate. Current dungeon/raid group and stored instance-corpse preservation are unchanged; outdoor relocation and native instance/corpse travel APIs are unchanged. The retained failed World shows the native tank randomly moved from UK to Dalaran before engaging Keleseth. New original 5-actor controls call 3 public entries for all 5 members before owned claims, retaining current map/group/position/health; the normal World also preserves equipment/power/homebind. No initiating attack, success assertion or deadline was weakened. Current player weapon inputs are captured per native damage part and school, using the original unnormalized CalculateMinMaxDamage path and the native inclusive integer-roll endpoints. Primary/AP damage and secondary weapon damage remain separate; physical TOTAL_PCT treatment follows each part's school. Native attack interval conversion and equipped template/school data are checked before native conversion/bit shift; unavailable per-part input does not erase otherwise finite raw statistics. Product capture uses no RNG and changes no timer, gear, spell, resource or authority. Three new cases compare 768 actual native rolls across 3 attack types, modifiers and disarms, retain supplied timers, and cover nonfinite/invalid input and copied snapshot behavior. Each private World mode additionally checks 96 actual rolls per equipped actor, 480 in total. These are current untargeted weapon inputs, not final damage, weapon usability/activation, ranged/wand rotation, future stability, DPS/HPS, capacity or automatic pull authority.",
+    "product_source_changed": true,
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "full_scale_performance_acceptance_pending": true
   }
 }
