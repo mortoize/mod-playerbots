@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T12:33:37.550595+00:00",
+  "at": "2026-12-29T12:58:51.769767+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -24092,5 +24092,146 @@
     "subsequent_normal_heroic_eligibility_pending": true,
     "production_capacity_provider": false,
     "full_feature_complete": false
+  },
+  "native_npc_direct_school_damage_bonus_stage": {
+    "status": "verified_current_generic_npc_physical_school_direct_bonus_stages",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T125405998491/validation/receipt.json",
+      "receipt_sha256": "26da433e131b987cce2afb34cd58d0cc3fad47740dc6b064ba3830bfd95209a9",
+      "binary_sha256": "69fb8120763346314ce70cf18970555d68391cd9e937b58635ebeed8133828a2",
+      "tests": {
+        "tests": 935,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.359s"
+      },
+      "matched_files": 1881,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "all_product_sources_match_at_current_checkpoint": true,
+      "source_differences": []
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-npc-direct-spell-stage-sanitized-20261229T125609148686/validation/receipt.json",
+      "receipt_sha256": "bdf077342854dfa5e97c5d9271780d38bb3a9ffe9b81eebc4b46caa4d9fe31c3",
+      "binary_sha256": "7f4c83216366f6bba9db58a65c93f44231924da5d512469e4635b54989046846",
+      "tests": {
+        "tests": 35,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.179s"
+      },
+      "matched_files": 1881,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "all_product_sources_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "instrumented_files": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "full_core_sanitized": false,
+      "sanitizer_suppressions": false
+    },
+    "original_native": {
+      "receipt": "source-native-encounter-debug-20261229T124914154360/validation/receipt.json",
+      "receipt_sha256": "c425e14faac08fbfebfd27fca72e6136009a0fd40d2c0f8f2dab3181f166cd4a",
+      "binary_sha256": "96e83f867d37a26a44e47d78244f1b9fef229102fc0fa10b45820634373ed097",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "66.756s"
+      },
+      "matched_files": 1880,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_sources_match_at_current_checkpoint": true,
+      "source_differences": [
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "source_reuse_qualification": "Only the MovementGenerator include and unexecuted SupplyNpcCombatEvents test-helper initialization differ; product sources, selected native tests, registrations and global initializers are unchanged.",
+      "original_direct_spell_references": 64,
+      "owned_services_stopped": true,
+      "live_sql": false
+    },
+    "original_native_sanitizer": {
+      "receipt": "source-native-npc-direct-spell-stage-sanitized-20261229T124924449358/validation/receipt.json",
+      "receipt_sha256": "9fd7b5bd7e4e6540f577f43ef24844faf056fb6f61e31b9c0b3e193b1f8525d9",
+      "binary_sha256": "99d0c533b4558a0e0e1473591a398dfcc1f31bd68071809913970b47a1afe67b",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "67.994s"
+      },
+      "matched_files": 1880,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_sources_match_at_current_checkpoint": true,
+      "source_differences": [
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "source_reuse_qualification": "Only the MovementGenerator include and unexecuted SupplyNpcCombatEvents test-helper initialization differ; product sources, selected native tests, registrations and global initializers are unchanged.",
+      "instrumented_files": [
+        "src/Mgr/Support/SupportNativeAttackPower.cpp",
+        "src/Mgr/Support/SupportMageDamageTakenStage.cpp",
+        "src/Mgr/Support/SupportMageDamageDoneStage.cpp",
+        "src/Mgr/Support/SupportNativeDamagePower.cpp",
+        "src/Mgr/Support/SupportMageDamagePercent.cpp",
+        "src/Mgr/Support/SupportSpellScalingInput.cpp",
+        "src/Bot/RandomPlayerbotMgr.cpp",
+        "src/Mgr/Pve/PvePartyPreservation.cpp",
+        "src/Mgr/Support/SupportAttackInterval.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "full_core_sanitized": false,
+      "sanitizer_suppressions": false,
+      "original_direct_spell_references": 64,
+      "owned_services_stopped": true,
+      "live_sql": false
+    },
+    "current_exact_source_proofs": 2,
+    "qualified_original_native_proofs": 2,
+    "private_service_stop_evidence_sha256": "f82a7d873d39f1ad0eac503259e2131b929c0f885f0aeb3c7d82804572aed657",
+    "scope": "Read-only current generic unowned NPC physical SCHOOL_DAMAGE base -> native SpellDamageBonusDone/Taken stages under bounded source/numeric preflight. Distinct from weapon/MeleeDamageBonus paths. Rank, school/caster/mechanic percentage ordering and original attribute bypass are retained. Flat spell-power/versus/taken, positive AP coefficient and Cheat Death rating paths remain unsupported. No cast, charge/resource/HP mutation, script/hit/crit/armor/absorb/final-health or sustained-throughput inference.",
+    "original_normal_spell": 42780,
+    "original_heroic_spell": 59606,
+    "synthetic_cases_added": 5,
+    "isolated_npc_filter_cases": 35,
+    "initial_failures_retained": [
+      "source-engine-foundation-20261229T124213350593/validation/receipt.json",
+      "source-runtime-npc-direct-spell-stage-sanitized-20261229T124851189599/validation/receipt.json"
+    ],
+    "fixture_fixes": "Use actual mocked getRate1.25 rather than no-op mocked setRate; independently initialize native idle movement dependency in existing SupplyNpcCombatEvents helper. No reduced filter or removed assertion.",
+    "production_map_consumer_connected": false,
+    "timed_incoming_workload_connected": false,
+    "production_capacity_provider": false,
+    "native_automatic_start_acceptance": false,
+    "full_scale_performance_acceptance_pending": true,
+    "full_feature_complete": false,
+    "original_references_per_native_run": 64,
+    "original_references_per_difficulty_per_native_run": 32
   }
 }

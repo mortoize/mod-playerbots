@@ -83,6 +83,24 @@ struct PveNpcSpellInput
 // Raw effect amounts precede weapon/spell bonuses, scripts, mitigation, crits and final target effects.
 std::optional<PveNpcSpellInput> ObservePveNpcSpellInput(Creature const& caster, SpellInfo const& info);
 
+// Current direct school-damage bonus stages for an unowned generic NPC and one current player.
+// No flat done/taken spell-power or AP-coefficient path, scripts, hit/crit, armor, absorb or final HP.
+// Read-only native bonus functions are entered only after bounded numeric/source preflight.
+struct PveNpcDirectSpellDamageStage
+{
+    std::uint32_t Spell = 0;
+    std::uint8_t Effect = 0;
+    SupportEffectBaseRange Base;
+    std::array<std::uint32_t, 2> Done{};
+    std::array<std::uint32_t, 2> Taken{};
+
+    bool operator==(PveNpcDirectSpellDamageStage const&) const = default;
+};
+
+std::optional<PveNpcDirectSpellDamageStage> ObservePveNpcDirectSpellDamageStage(Creature& caster, Player& recipient,
+                                                                                SpellInfo const& info,
+                                                                                std::uint8_t effect);
+
 struct PveNpcScheduledCast
 {
     std::uint32_t Event = 0;

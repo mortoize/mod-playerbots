@@ -5526,6 +5526,60 @@
         "scripts/native_pve/verify_full_world.py"
       ],
       "behavior": "Make each historical notification optional without changing exact canonical native/content/owner/cohort validation. Journal original receipt counts and unknown actors. Preserve existing per-actor durable returns and exact native character DB before/after cleanup gates. No new module or client addon."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "upstream_repository": "azerothcore/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Spells/SpellEffects.cpp"
+      ],
+      "symbols": [
+        "Unit::SpellDamageBonusDone",
+        "Unit::SpellDamageBonusTaken",
+        "Unit::SpellPctDamageModsDone",
+        "Unit::processDummyAuras",
+        "Creature::GetSpellDamageMod",
+        "SpellInfo::ValidateAttribute6SpellDamageMods",
+        "Spell::EffectSchoolDMG",
+        "Spell::EffectWeaponDmg"
+      ],
+      "kind": "Pinned native read-only bonus API and separate school/weapon effect contract analysis; no new module",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.h",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Read-only current generic unowned NPC physical SCHOOL_DAMAGE base -> native SpellDamageBonusDone/Taken stages under bounded source/numeric preflight. Distinct from weapon/MeleeDamageBonus paths. Rank, school/caster/mechanic percentage ordering and original attribute bypass are retained. Flat spell-power/versus/taken, positive AP coefficient and Cheat Death rating paths remain unsupported. No cast, charge/resource/HP mutation, script/hit/crit/armor/absorb/final-health or sustained-throughput inference."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "3020c1e25b3b8d0e2d9b0e0a65f72c54de9f046f",
+      "paths": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "symbols": [
+        "CurrentNativeCreature",
+        "BoundedDamageStageAuras",
+        "ObservePveNpcSpellInput",
+        "NpcMeleeDoneScene",
+        "NativeUkPopulation"
+      ],
+      "kind": "Reuse own checked native input/source and original NPC fixture architecture",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Reuse bounded aura/source checks and original normal/heroic guard fixtures for distinct direct-school bonus observations. Existing SmartAI timer fixture now initializes its own native idle movement factory instead of depending on earlier suites. No new addon/module or capacity grant."
     }
   ],
   "external_modules_added": [],

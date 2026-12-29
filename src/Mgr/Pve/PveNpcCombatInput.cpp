@@ -444,6 +444,100 @@ std::optional<PveNpcSpellInput> ObservePveNpcSpellInput(Creature const& caster, 
     return any ? std::optional{result} : std::nullopt;
 }
 
+std::optional<PveNpcDirectSpellDamageStage> ObservePveNpcDirectSpellDamageStage(Creature& caster, Player& recipient,
+                                                                                SpellInfo const& info,
+                                                                                std::uint8_t effect)
+{
+    auto input = ObservePveNpcSpellInput(caster, info);
+    if (!input || !caster.GetCreatureTemplate() || effect >= MAX_SPELL_EFFECTS || !input->Effects[effect] ||
+        input->Effects[effect]->Effect != SPELL_EFFECT_SCHOOL_DAMAGE || info.SpellFamilyName != SPELLFAMILY_GENERIC ||
+        info.SchoolMask != SPELL_SCHOOL_MASK_NORMAL || !recipient.IsInWorld() || recipient.IsDuringRemoveFromWorld() ||
+        recipient.GetMap() != caster.GetMap() || !caster.InSamePhase(&recipient) || !recipient.IsAlive() ||
+        !recipient.GetHealth() || !recipient.GetMaxHealth() || recipient.GetHealth() > recipient.GetMaxHealth() ||
+        recipient.GetCharmerGUID() || recipient.GetTransport() || recipient.GetVehicle() || recipient.GetVehicleKit() ||
+        !recipient.GetAuraEffectsByType(SPELL_AURA_MOD_DAMAGE_TAKEN).empty() || info.Mechanic >= 64)
+        return std::nullopt;
+    for (auto const& spellEffect : info.Effects)
+        if (spellEffect.IsEffect() && static_cast<std::uint32_t>(spellEffect.Mechanic) >= 64)
+            return std::nullopt;
+    auto creatureType = static_cast<std::uint32_t>(recipient.GetCreatureType());
+    if (!creatureType || creatureType >= 32)
+        return std::nullopt;
+    auto const& base = *input->Effects[effect];
+    if (base.Minimum < 0 || base.Maximum < base.Minimum)
+        return std::nullopt;
+    // Absolute products bound every native intermediate; no cancellation or future aura state is credited.
+    auto multiplyAuras = [&](Unit const& owner, AuraType type, double& bound, std::int32_t minimumMisc = 0,
+                             std::int32_t maximumMisc = -1)
+    {
+        if (!BoundedDamageStageAuras(owner, type, nullptr, minimumMisc, maximumMisc))
+            return false;
+        for (auto const* aura : owner.GetAuraEffectsByType(type))
+        {
+            bound *= 1.0 + std::abs(static_cast<double>(aura->GetAmount())) / 100.0;
+            if (!std::isfinite(bound) || bound > std::numeric_limits<std::int32_t>::max())
+                return false;
+        }
+        return true;
+    };
+    double doneBound = 1.0;
+    if (!info.HasAttribute(SPELL_ATTR3_IGNORE_CASTER_MODIFIERS))
+    {
+        if (!caster.GetAuraEffectsByType(SPELL_AURA_MOD_DAMAGE_DONE).empty() ||
+            !caster.GetAuraEffectsByType(SPELL_AURA_MOD_FLAT_SPELL_DAMAGE_VERSUS).empty() ||
+            !caster.GetAuraEffectsByType(SPELL_AURA_OVERRIDE_CLASS_SCRIPTS).empty() ||
+            !multiplyAuras(caster, SPELL_AURA_MOD_DAMAGE_PERCENT_DONE, doneBound) ||
+            !multiplyAuras(caster, SPELL_AURA_MOD_DAMAGE_DONE_VERSUS, doneBound) ||
+            !multiplyAuras(caster, SPELL_AURA_MOD_DAMAGE_DONE_VERSUS_AURASTATE, doneBound, 1,
+                           AURA_STATE_HEALTH_ABOVE_75_PERCENT))
+            return std::nullopt;
+        if (auto const* bonus = sSpellMgr->GetSpellBonusData(info.Id);
+            bonus && (!std::isfinite(bonus->ap_bonus) || bonus->ap_bonus > 0))
+            return std::nullopt;
+        auto rank = caster.GetSpellDamageMod(caster.GetCreatureTemplate()->rank);
+        if (!std::isfinite(rank))
+            return std::nullopt;
+        doneBound *= std::abs(static_cast<double>(rank));
+    }
+    double takenBound = 1.0, bypassBound = 1.0;
+    if (!multiplyAuras(recipient, SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, takenBound) ||
+        !multiplyAuras(recipient, SPELL_AURA_MOD_DAMAGE_FROM_CASTER, takenBound) ||
+        !multiplyAuras(recipient, SPELL_AURA_MOD_MECHANIC_DAMAGE_TAKEN_PERCENT, takenBound, 0, 63) ||
+        !BoundedDamageStageAuras(recipient, SPELL_AURA_DUMMY) ||
+        !multiplyAuras(caster, SPELL_AURA_MOD_IGNORE_TARGET_RESIST_MODIFIERS, bypassBound))
+        return std::nullopt;
+    // Native Cheat Death reads player resilience. That independent rating stage is not supplied here.
+    for (auto const* aura : recipient.GetAuraEffectsByType(SPELL_AURA_DUMMY))
+        if (aura->GetSpellInfo()->SpellIconID == 2109)
+            return std::nullopt;
+    if (!caster.GetAuraEffectsByType(SPELL_AURA_MOD_IGNORE_TARGET_RESIST_MODIFIERS).empty())
+        takenBound = 1.0 + (1.0 + takenBound) * bypassBound;
+    // Twofold headroom covers float rounding over the bounded native aura loops before either uint cast.
+    double maximum = static_cast<double>(base.Maximum) * 2.0 * doneBound * std::max(takenBound, 1.0);
+    if (!std::isfinite(doneBound) || !std::isfinite(maximum) || maximum > std::numeric_limits<std::int32_t>::max())
+        return std::nullopt;
+    PveNpcDirectSpellDamageStage result;
+    result.Spell = info.Id;
+    result.Effect = effect;
+    result.Base = base;
+    for (auto amount : {static_cast<std::uint32_t>(base.Minimum), static_cast<std::uint32_t>(base.Maximum)})
+    {
+        auto done = caster.SpellDamageBonusDone(&recipient, &info, amount, SPELL_DIRECT_DAMAGE, effect);
+        auto taken = recipient.SpellDamageBonusTaken(&caster, &info, done, SPELL_DIRECT_DAMAGE);
+        std::size_t index = amount == static_cast<std::uint32_t>(base.Minimum) ? 0 : 1;
+        result.Done[index] = done;
+        result.Taken[index] = taken;
+    }
+    if (base.Minimum == base.Maximum)
+    {
+        result.Done[1] = result.Done[0];
+        result.Taken[1] = result.Taken[0];
+    }
+    std::sort(result.Done.begin(), result.Done.end());
+    std::sort(result.Taken.begin(), result.Taken.end());
+    return result;
+}
+
 std::optional<std::vector<PveNpcScheduledCast>> ObservePveNpcScheduledCasts(Creature& caster, std::uint32_t phase)
 {
     if (!CurrentNativeCreature(caster) || !phase || !(caster.GetPhaseMask() & phase) || !caster.IsAIEnabled)

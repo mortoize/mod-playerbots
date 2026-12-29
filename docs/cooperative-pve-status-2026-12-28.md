@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 12:33 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 12:58 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -18,6 +18,7 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 | Terület | Elkészült rész | Bizonyítás és határ |
 |---|---|---|
+| Közvetlen NPC-spell bónuszstádium | Natív generic/physical SchoolDamage Done/Taken; Ringing Slap külön a melee/weapon-úttól; korlátos, állapotot nem módosító megfigyelés | 935 alapteszt, 35 célzott NPC-sanitizer, 29 eredeti adatos/29 natív sanitizer; 64 referencia natív futásonként, normál+heroic adatokkal. Még nincs üzemi map-/időablakos terhelés- vagy kapacitásbekötés. |
 | Natív homebind-visszatérés | Egy megadott hiányzó mentett pont mellett saját homebind; négy további saját mentett pont; öt valódi megérkezés és felszabadítás | 930 alapteszt és eredeti normal World; független naplóban négy SavedEntry és egy NativeHomebind, mind map0. A ponteltűnés keletkezése, heroic és teljes hibamátrix hátravan. |
 | Natív DB-hibák lezáráskor | Eltérő vezetőadat feloszlatás előtt; árva tagsági sor eredeti Disband után; foglalások megtartása a javításig | 930 alapteszt és eredeti normal World; két valódi recovery-próbán át blokkolt elengedés, majd Released59/Clear1. Egy hiányzó jutalomértesítéssel együtt. Teljes hiba-/restart-/heroic mátrix hátravan. |
 | Hiányzó RDF-jutalomértesítés kezelése | Az öt natív FINISHED bot és független bossállapot külön a 0–5 opcionális értesítéstől; botonkénti ismeretlen jutalom a tartós naplóban | 930 alapteszt, 22/123 célzott sanitizer, 16 DB/16 DB-sanitizer és két eredeti normal World. Valódi egybotnyi NO_PLAY_TIME-hiány mellett öt kilépés, Released59/Clear1 és öt felszabadult foglalás. Végső jutalomdelta és további ágak hátravan. |
@@ -91,6 +92,14 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**Elkészült a közvetlen NPC-spellsebzés aktuális bónuszstádiumának korlátozott megfigyelője.** A Ringing Slap a natív spellbónusz-utat használja, a Heroic Strike külön fegyversebzési úton számolódik. Az új megfigyelő az eredeti rang-/százalék-/célponti számítást követi, és a hiányosan modellezett flat spell-power/AP/Cheat Death ágakat ismeretlenként kezeli.
+
+**935 alapteszt, 35 célzott NPC-memóriateszt és 29 eredeti adatos/29 natív memóriavizsgált eset sikeres.** A normál és heroic spelladatokkal a debug- és a memóriavizsgált natív futásban is 64-64 új referencia igazolt. Az első két bizonyíték 1881 aktuális forrásban pontosan egyezik; a két natív futásnál csak egy náluk nem futtatott teszt-előkészítés tér el. Egy hibás mock-előfeltételt és egy korábbi SmartAI-teszt rejtett mozgás-factory függőségét javítottam; a hibás futások is megmaradtak, esetet/ellenőrzést nem vettem ki.
+
+**Ez adatmegfigyelési rész, még nincs bekötve a teljes időablakos terhelésbe vagy a harci alkalmasság üzemi értékelőjébe.** Nem jelent végső sebzést, DPS/HPS-t, pullengedélyt vagy önálló dungeon/raid-cleart. Következő: a natív támadási lehetőségek és ezek a célponthoz kötött adatok kerülnek közös terhelésértékelésbe; a teljes játékbeli vállalás további részei lent szerepelnek.
+
+## Korábbi ellenőrzött lépés — natív homebind-visszatérés
 
 **A külön natív homebind-visszatérés is igazolt.** Az eredeti normal szerverpróbában egy botnál megadott hiányzó mentett belépési pont mellett a termék a meglévő homebindet választja; a másik négy bot az eredeti mentett pontjára tér vissza. A tesztelő nem teleportál, nem módosít homebindet és nem ad visszatérési műveletet a vezérlőnek. A natív core eredeti fallbackje végzi a visszatérést.
 

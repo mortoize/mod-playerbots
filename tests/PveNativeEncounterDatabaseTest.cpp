@@ -3709,6 +3709,7 @@ protected:
         std::uint32_t criticalHits = 0;
         std::uint32_t criticalStrikeReferences = 0;
         std::uint64_t measuredHealthLoss = 0;
+        std::uint32_t directSpellReferences = 0;
         for (auto id : {difficulty ? 59607u : 57846u, difficulty ? 59606u : 42780u})
         {
             auto const* info = sSpellMgr->GetSpellInfo(id);
@@ -3722,6 +3723,26 @@ protected:
                 tank->SetFullHealth();
                 if (sittingCritical)
                     tank->SetStandState(UNIT_STAND_STATE_SIT);
+                if (!sample && id == (difficulty ? 59606u : 42780u))
+                {
+                    auto direct = ObservePveNpcDirectSpellDamageStage(*guard, *tank, *info, 0);
+                    ASSERT_TRUE(direct) << id << ':' << info->SpellFamilyName;
+                    EXPECT_EQ(direct->Base.Minimum, difficulty ? 4750 : 950);
+                    EXPECT_EQ(direct->Base.Maximum, difficulty ? 5250 : 1050);
+                    for (std::uint32_t reference = 0; reference < 16; ++reference)
+                    {
+                        auto amount =
+                            static_cast<std::uint32_t>(direct->Base.Minimum) +
+                            static_cast<std::uint32_t>(direct->Base.Maximum - direct->Base.Minimum) * reference / 15;
+                        auto done = guard->SpellDamageBonusDone(tank, info, amount, SPELL_DIRECT_DAMAGE, 0);
+                        auto taken = tank->SpellDamageBonusTaken(guard, info, done, SPELL_DIRECT_DAMAGE);
+                        EXPECT_GE(done, direct->Done[0]);
+                        EXPECT_LE(done, direct->Done[1]);
+                        EXPECT_GE(taken, direct->Taken[0]);
+                        EXPECT_LE(taken, direct->Taken[1]);
+                        ++directSpellReferences;
+                    }
+                }
                 std::optional<PveNpcMeleeTakenStage> criticalTaken;
                 if (sittingCritical && id == (difficulty ? 59607u : 57846u))
                 {
@@ -3815,6 +3836,8 @@ protected:
         RecordProperty("native_npc_isolated_critical_strike_references", criticalStrikeReferences);
         RecordProperty("native_npc_isolated_supplied_sitting_target", sittingCritical ? 1 : 0);
         RecordProperty("native_npc_isolated_actual_health_loss", measuredHealthLoss);
+        EXPECT_EQ(directSpellReferences, 16u);
+        RecordProperty("native_npc_direct_spell_done_taken_original_references", directSpellReferences);
         RecordProperty("native_npc_isolated_autonomous_casts", 0);
         RecordProperty("native_npc_isolated_full_capacity_granted", 0);
     }

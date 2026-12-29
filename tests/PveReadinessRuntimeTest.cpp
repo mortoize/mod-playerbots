@@ -23,6 +23,7 @@
 #include "LFG.h"
 #include "LfgActions.h"
 #include "MotionMaster.h"
+#include "MovementGenerator.h"
 #include "ObjectAccessor.h"
 #include "Opcodes.h"
 #include "PlayerbotAI.h"
@@ -62,6 +63,7 @@
 #include "SupportNativeHealingPower.h"
 #include "TargetlessHealing.h"
 #include "Util.h"
+#include "World.h"
 
 // The core fixture imports testing::Action and testing::Optional. Keep it after the module declarations.
 #include "PlayerbotOwnedFixture.h"
@@ -4030,6 +4032,22 @@ struct NpcMeleeDoneScene
     }
 };
 
+struct NpcDirectSpellScene : NpcMeleeDoneScene
+{
+    NpcDirectSpellScene(Creature& caster, Player& recipient) : NpcMeleeDoneScene(caster, recipient)
+    {
+        EXPECT_EQ(caster.GetCreatureTemplate()->rank, CREATURE_ELITE_NORMAL);
+        Spell.Info->SpellFamilyName = SPELLFAMILY_GENERIC;
+        Spell.Info->Effects[0].Effect = SPELL_EFFECT_SCHOOL_DAMAGE;
+        Spell.Info->Effects[0].BasePoints = 949;
+        Spell.Info->Effects[0].DieSides = 101;
+    }
+    std::optional<PveNpcDirectSpellDamageStage> Observe()
+    {
+        return ObservePveNpcDirectSpellDamageStage(Caster, Recipient, *Spell.Info, 0);
+    }
+};
+
 struct MageDamagePercentScene
 {
     Player& Caster;
@@ -4118,6 +4136,9 @@ SmartScriptHolder NpcCombatEvent(Creature const& caster, std::uint32_t id = 0)
 
 SmartAI* SupplyNpcCombatEvents(Creature& caster, SmartAIEventList const& events)
 {
+    // This fixture must initialize its native movement dependency even in an isolated NPC filter.
+    if (!sMovementGeneratorRegistry->HasItem(IDLE_MOTION_TYPE))
+        std::make_unique<IdleMovementFactory>().release()->RegisterSelf();
     auto* ai = new SmartAI(&caster);
     if (!caster.AIM_Initialize(ai))
         return nullptr;
@@ -6333,4 +6354,132 @@ TEST_F(PveReadinessRuntimeTest, MasterSitCombatWakePreservesHumanLostControlAndQ
         player->ClearUnitState(UNIT_STATE_STUNNED);
     }
     RecordProperty("native_master_sit_preserved_pose_controls", 4);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcDirectSpellUsesNativeRankPercentAndSpellTakenInsteadOfMeleeTaken)
+{
+    auto* caster = CreateTestCreature(981200, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(981201);
+    NpcDirectSpellScene scene(*caster, *recipient);
+    ON_CALL(*GetWorldMock(), getRate(RATE_CREATURE_NORMAL_SPELLDAMAGE)).WillByDefault(::testing::Return(1.25f));
+    ASSERT_FLOAT_EQ(caster->GetSpellDamageMod(CREATURE_ELITE_NORMAL), 1.25f);
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_PERCENT_DONE, 20, SPELL_SCHOOL_MASK_NORMAL));
+    ASSERT_TRUE(scene.AddAura(*recipient, SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, -20, SPELL_SCHOOL_MASK_NORMAL));
+    ASSERT_TRUE(scene.AddAura(*recipient, SPELL_AURA_MOD_MELEE_DAMAGE_TAKEN_PCT, -50));
+    auto result = scene.Observe();
+    ASSERT_TRUE(result);
+    EXPECT_EQ(result->Base.Minimum, 950);
+    EXPECT_EQ(result->Base.Maximum, 1050);
+    EXPECT_EQ(result->Done, (std::array<std::uint32_t, 2>{1425, 1575}));
+    EXPECT_EQ(result->Taken, (std::array<std::uint32_t, 2>{1140, 1260}));
+    unsigned references = 0;
+    for (std::uint32_t amount = 950; amount <= 1050; ++amount)
+    {
+        auto done = caster->SpellDamageBonusDone(recipient, scene.Spell.Info, amount, SPELL_DIRECT_DAMAGE, 0);
+        auto taken = recipient->SpellDamageBonusTaken(caster, scene.Spell.Info, done, SPELL_DIRECT_DAMAGE);
+        EXPECT_GE(done, result->Done[0]);
+        EXPECT_LE(done, result->Done[1]);
+        EXPECT_GE(taken, result->Taken[0]);
+        EXPECT_LE(taken, result->Taken[1]);
+        ++references;
+    }
+    EXPECT_EQ(references, 101u);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcDirectSpellUsesStrongestNativeMechanicPairAndDoesNotConsumeChargedAuras)
+{
+    auto* caster = CreateTestCreature(981202, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(981203);
+    NpcDirectSpellScene scene(*caster, *recipient);
+    scene.Spell.Info->Mechanic = MECHANIC_STUN;
+    auto* charged = scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_PERCENT_DONE, 20, SPELL_SCHOOL_MASK_NORMAL, 2);
+    ASSERT_TRUE(charged);
+    ASSERT_TRUE(scene.AddAura(*recipient, SPELL_AURA_MOD_MECHANIC_DAMAGE_TAKEN_PERCENT, 25, MECHANIC_STUN));
+    ASSERT_TRUE(scene.AddAura(*recipient, SPELL_AURA_MOD_MECHANIC_DAMAGE_TAKEN_PERCENT, 40, MECHANIC_STUN));
+    ASSERT_TRUE(scene.AddAura(*recipient, SPELL_AURA_MOD_MECHANIC_DAMAGE_TAKEN_PERCENT, -10, MECHANIC_STUN));
+    ASSERT_TRUE(scene.AddAura(*recipient, SPELL_AURA_MOD_MECHANIC_DAMAGE_TAKEN_PERCENT, -20, MECHANIC_STUN));
+    auto result = scene.Observe();
+    ASSERT_TRUE(result);
+    auto health = recipient->GetHealth();
+    auto mana = recipient->GetPower(POWER_MANA);
+    auto charges = charged->GetCharges();
+    for (std::uint32_t amount = 950; amount <= 1050; ++amount)
+    {
+        auto copy = scene.Observe();
+        ASSERT_TRUE(copy);
+        EXPECT_EQ(*copy, *result);
+        auto done = caster->SpellDamageBonusDone(recipient, scene.Spell.Info, amount, SPELL_DIRECT_DAMAGE, 0);
+        auto taken = recipient->SpellDamageBonusTaken(caster, scene.Spell.Info, done, SPELL_DIRECT_DAMAGE);
+        EXPECT_GE(taken, result->Taken[0]);
+        EXPECT_LE(taken, result->Taken[1]);
+        EXPECT_EQ(recipient->GetHealth(), health);
+        EXPECT_EQ(recipient->GetPower(POWER_MANA), mana);
+        EXPECT_EQ(charged->GetCharges(), charges);
+    }
+    EXPECT_EQ(charges, 2);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcDirectSpellKeepsUnsupportedFlatBonusesUnknownButHonorsOriginalIgnoreCaster)
+{
+    auto* caster = CreateTestCreature(981204, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(981205);
+    NpcDirectSpellScene scene(*caster, *recipient);
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE, 10, SPELL_SCHOOL_MASK_NORMAL));
+    EXPECT_FALSE(scene.Observe());
+    scene.Spell.Info->AttributesEx3 |= SPELL_ATTR3_IGNORE_CASTER_MODIFIERS;
+    auto ignored = scene.Observe();
+    ASSERT_TRUE(ignored);
+    EXPECT_EQ(ignored->Done, (std::array<std::uint32_t, 2>{950, 1050}));
+    EXPECT_EQ(ignored->Taken, ignored->Done);
+    ASSERT_TRUE(scene.AddAura(*recipient, SPELL_AURA_MOD_DAMAGE_TAKEN, -10, SPELL_SCHOOL_MASK_NORMAL));
+    EXPECT_FALSE(scene.Observe());
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcDirectSpellRejectsInvalidSourceFamilyMechanicsAndNumericBudgetBeforeNativeMath)
+{
+    auto* caster = CreateTestCreature(981206, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(981207);
+    NpcDirectSpellScene scene(*caster, *recipient);
+    ASSERT_TRUE(scene.Observe());
+    scene.Spell.Info->SpellFamilyName = SPELLFAMILY_MAGE;
+    EXPECT_FALSE(scene.Observe());
+    scene.Spell.Info->SpellFamilyName = SPELLFAMILY_GENERIC;
+    scene.Spell.Info->Mechanic = static_cast<Mechanics>(64);
+    EXPECT_FALSE(scene.Observe());
+    scene.Spell.Info->Mechanic = MECHANIC_NONE;
+    recipient->SetPhaseMask(2, false);
+    EXPECT_FALSE(scene.Observe());
+    recipient->SetPhaseMask(1, false);
+    auto* excessive = scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_PERCENT_DONE,
+                                    std::numeric_limits<std::int32_t>::max(), SPELL_SCHOOL_MASK_NORMAL);
+    ASSERT_TRUE(excessive);
+    EXPECT_FALSE(scene.Observe());
+    excessive->GetEffect(EFFECT_0)->SetAmount(20);
+    ASSERT_TRUE(scene.Observe());
+    scene.Spell.Info->Effects[0].BasePoints = std::numeric_limits<std::int32_t>::max();
+    EXPECT_FALSE(scene.Observe());
+    scene.Spell.Info->Effects[0].BasePoints = 949;
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcDirectSpellRejectsMalformedMechanicAuraAndCheatDeathWithoutReadingItsRating)
+{
+    auto* caster = CreateTestCreature(981208, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(981209);
+    NpcDirectSpellScene scene(*caster, *recipient);
+    auto* mechanics = scene.AddAura(*recipient, SPELL_AURA_MOD_MECHANIC_DAMAGE_TAKEN_PERCENT, 10, MECHANIC_STUN);
+    ASSERT_TRUE(mechanics);
+    auto* info = const_cast<SpellInfo*>(mechanics->GetSpellInfo());
+    ASSERT_TRUE(info);
+    info->Effects[0].MiscValue = 64;
+    EXPECT_FALSE(scene.Observe());
+    info->Effects[0].MiscValue = MECHANIC_STUN;
+    auto* dummy = scene.AddAura(*recipient, SPELL_AURA_DUMMY, -90, SPELL_SCHOOL_MASK_NORMAL);
+    ASSERT_TRUE(dummy);
+    auto* dummyInfo = const_cast<SpellInfo*>(dummy->GetSpellInfo());
+    ASSERT_TRUE(dummyInfo);
+    auto icon = dummyInfo->SpellIconID;
+    dummyInfo->SpellIconID = 2109;
+    EXPECT_FALSE(scene.Observe());
+    dummyInfo->SpellIconID = icon;
+    EXPECT_TRUE(scene.Observe());
 }
