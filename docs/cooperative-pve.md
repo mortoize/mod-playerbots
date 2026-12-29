@@ -3,6 +3,12 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Current direct NPC spell facts on owned maps
+
+The direct-school observer is now part of current owned-map readiness observation. Each bounded fact binds its original NPC, spell/effect, assigned tank actor/session/AI, current phase/health and original sample time. Raw school input and optional materialized native endpoints stay independent. Publication/read validation rejects foreign, duplicate, missing, oversized, malformed or older than 500ms data. Equivalent immutable sources can retain facts across publication refresh without refreshing their age; changed sources remove the report. Shape/source validation does not turn native observations into a pure arithmetic certificate or cached effect authority; real actions still require fresh native recapture.
+
+939 foundation/39 selected ASan/UBSan,29 original-native debug/29 native sanitizer cases and one original owned RDF World case pass with all 1881 C++/header/SQL sources exact. Six normal/heroic mapped scenes observe two NPC-to-tank facts each and 192 map references per native run. Original per-actor return, native group/character-DB cleanup and Released14/revision59/Clear1 remain intact. Boss completion/FinishDungeon are supplied protocol inputs, not autonomous kills. The map data producer is connected; complete time-window/party capacity and positive opening still are not. Scoped same-cohort collector profiling and full performance acceptance remain pending.
+
 ## Current direct NPC school-damage bonus stages
 
 The new bounded observer separates direct SCHOOL_DAMAGE from weapon-percent melee damage. Original Ringing Slap uses SpellDamageBonusDone/Taken even though its DmgClass is melee. Native read-only bonus endpoints are entered only after current unowned caster/same-map living recipient, generic physical spell/effect/mechanic and bounded aura/numeric preflight. Rank and relevant native school/caster/mechanic percentages are retained. Unsupported flat done/versus/taken, positive AP coefficients and Cheat Death resilience remain unknown. No cast, charge/resource/HP mutation, final script/hit/crit/armor/absorb/health or sustained-DPS/HPS claim is made.

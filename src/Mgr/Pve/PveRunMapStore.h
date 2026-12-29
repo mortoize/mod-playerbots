@@ -143,6 +143,24 @@ struct PveNpcMeleeDoneTargetFact
     std::optional<PveNpcMeleeTakenStage> Taken;
 };
 
+// Materialized read-only native direct-school observations for this exact assigned tank.
+// Values do not establish full incoming workload, future mitigation, performance or action authority.
+struct PveNpcDirectSpellTargetFact
+{
+    static constexpr Milliseconds MaximumAge = 500;
+    static constexpr std::size_t MaximumFacts = 256;
+    std::uint64_t CasterGuid = 0;
+    std::uint32_t Spell = 0;
+    std::uint8_t Effect = 0;
+    PveActorIdentity Recipient;
+    std::uint32_t RecipientPhaseMask = 0;
+    std::uint32_t RecipientHealth = 0;
+    std::uint32_t RecipientMaximumHealth = 0;
+    Milliseconds SampledAt = 0;
+    SupportEffectBaseRange Base;
+    std::optional<PveNpcDirectSpellDamageStage> Stage;
+};
+
 // Current caster-to-opening-NPC partial damage inputs; no final damage/DPS, future state or action grant.
 struct PveMageDamagePercentTargetFact
 {
@@ -193,6 +211,7 @@ struct PveRunMapReadiness
     std::optional<std::vector<PveHealingTargetFact>> HealingTargets;
     // Partial current NPC done-damage observations; no incoming workload or capacity/action grant.
     std::optional<std::vector<PveNpcMeleeDoneTargetFact>> NpcMeleeDoneTargets;
+    std::optional<std::vector<PveNpcDirectSpellTargetFact>> NpcDirectSpellTargets;
     std::optional<std::vector<PveMageDamagePercentTargetFact>> MageDamagePercentTargets;
 };
 
@@ -200,6 +219,9 @@ struct PveRunMapReadiness
 bool IsPveOpeningPackReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame, Milliseconds now);
 bool IsPveNpcMeleeDoneTargetsReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
                                            Milliseconds now);
+
+bool IsPveNpcDirectSpellTargetsReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
+                                             Milliseconds now);
 
 bool IsPveMageDamagePercentTargetsReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
                                                 Milliseconds now);

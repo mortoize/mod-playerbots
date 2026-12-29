@@ -3585,6 +3585,40 @@ protected:
         ASSERT_TRUE(observed && observed->NpcMeleeDoneTargets);
         ASSERT_EQ(observed->NpcMeleeDoneTargets->size(), 2u);
         EXPECT_TRUE(IsPveNpcMeleeDoneTargetsReportCurrent(*observed, *current, MonotonicNow()));
+        ASSERT_TRUE(observed->NpcDirectSpellTargets);
+        ASSERT_EQ(observed->NpcDirectSpellTargets->size(), 2u);
+        EXPECT_TRUE(IsPveNpcDirectSpellTargetsReportCurrent(*observed, *current, MonotonicNow()));
+        unsigned directMapReferences = 0;
+        for (auto const& fact : *observed->NpcDirectSpellTargets)
+        {
+            EXPECT_EQ(fact.Spell, difficulty ? 59606u : 42780u);
+            EXPECT_EQ(fact.Effect, 0u);
+            ASSERT_TRUE(fact.Stage);
+            auto* caster = _map->GetCreature(ObjectGuid(fact.CasterGuid));
+            auto target = std::find_if(_supportPlayers.begin(), _supportPlayers.end(), [&](auto* player)
+                                       { return player->GetGUID().GetRawValue() == fact.Recipient.Guid; });
+            ASSERT_TRUE(caster && target != _supportPlayers.end());
+            auto* recipient = *target;
+            auto const* info = sSpellMgr->GetSpellInfo(fact.Spell);
+            ASSERT_TRUE(info);
+            for (std::uint32_t reference = 0; reference < 16; ++reference)
+            {
+                auto amount = static_cast<std::uint32_t>(fact.Base.Minimum) +
+                              static_cast<std::uint32_t>(fact.Base.Maximum - fact.Base.Minimum) * reference / 15;
+                auto done = caster->SpellDamageBonusDone(recipient, info, amount, SPELL_DIRECT_DAMAGE, fact.Effect);
+                auto taken = recipient->SpellDamageBonusTaken(caster, info, done, SPELL_DIRECT_DAMAGE);
+                EXPECT_GE(done, fact.Stage->Done[0]);
+                EXPECT_LE(done, fact.Stage->Done[1]);
+                EXPECT_GE(taken, fact.Stage->Taken[0]);
+                EXPECT_LE(taken, fact.Stage->Taken[1]);
+                ++directMapReferences;
+            }
+        }
+        EXPECT_EQ(directMapReferences, 32u);
+        RecordProperty("native_npc_direct_spell_original_map_facts", 2);
+        RecordProperty("native_npc_direct_spell_original_map_reference_samples", directMapReferences);
+        RecordProperty("native_npc_direct_spell_original_map_capacity_granted", 0);
+
         ASSERT_TRUE(observed->MageDamagePercentTargets);
         ASSERT_EQ(observed->MageDamagePercentTargets->size(), 6u);
         EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(*observed, *current, MonotonicNow()));

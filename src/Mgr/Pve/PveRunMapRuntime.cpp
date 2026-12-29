@@ -137,6 +137,56 @@ std::optional<std::vector<PveNpcMeleeDoneTargetFact>> ObserveNpcMeleeDoneTargets
     }
     return result.empty() ? std::nullopt : std::optional{std::move(result)};
 }
+std::optional<std::vector<PveNpcDirectSpellTargetFact>> ObserveNpcDirectSpellTargets(
+    Map& map, PveStagedRunFrame const& frame, std::span<Player* const> players,
+    std::span<PveReadinessSnapshot const> snapshots, std::optional<PveOpeningPackSnapshot> const& opening)
+{
+    auto sources = FindPveOpeningPackMembers(frame.ProfileId, frame.ProfileVersion);
+    if (!opening || opening->Combat.empty() || opening->Combat.size() > sources.size())
+        return std::nullopt;
+    std::vector<PveNpcDirectSpellTargetFact> result;
+    std::set<std::tuple<std::uint64_t, std::uint64_t, std::uint32_t, std::uint8_t>> seen;
+    for (auto const& source : opening->Combat)
+    {
+        auto* caster = map.GetCreature(ObjectGuid(source.Guid));
+        if (!caster || !source.ScheduledCasts || source.ScheduledCasts->size() > 128)
+            return std::nullopt;
+        for (auto const& cast : *source.ScheduledCasts)
+            for (std::uint8_t effect = 0; effect < cast.Input.Effects.size(); ++effect)
+            {
+                auto const& base = cast.Input.Effects[effect];
+                if (!base || base->Effect != SPELL_EFFECT_SCHOOL_DAMAGE)
+                    continue;
+                auto const* info = sSpellMgr->GetSpellInfo(cast.Input.Spell);
+                if (!info)
+                    return std::nullopt;
+                for (std::size_t tank = 0; tank < players.size(); ++tank)
+                {
+                    if (frame.Members[tank].Role != Role::Tank)
+                        continue;
+                    if (!players[tank]->IsAlive() || !players[tank]->GetHealth() || !players[tank]->GetMaxHealth() ||
+                        players[tank]->GetHealth() > players[tank]->GetMaxHealth() ||
+                        result.size() >= PveNpcDirectSpellTargetFact::MaximumFacts ||
+                        !seen.emplace(source.Guid, snapshots[tank].Ticket.Actor.Guid, info->Id, effect).second)
+                        return std::nullopt;
+                    PveNpcDirectSpellTargetFact fact;
+                    fact.CasterGuid = source.Guid;
+                    fact.Spell = info->Id;
+                    fact.Effect = effect;
+                    fact.Recipient = snapshots[tank].Ticket.Actor;
+                    fact.RecipientPhaseMask = players[tank]->GetPhaseMask();
+                    fact.RecipientHealth = players[tank]->GetHealth();
+                    fact.RecipientMaximumHealth = players[tank]->GetMaxHealth();
+                    fact.Base = *base;
+                    fact.Stage = ObservePveNpcDirectSpellDamageStage(*caster, *players[tank], *info, effect);
+                    fact.SampledAt = MonotonicNow();
+                    result.push_back(std::move(fact));
+                }
+            }
+    }
+    return result.empty() ? std::nullopt : std::optional{std::move(result)};
+}
+
 std::optional<std::vector<PveMageDamagePercentTargetFact>> ObserveMageDamagePercentTargets(
     Map& map, PveStagedRunFrame const& frame, std::span<Player* const> players,
     std::span<PveReadinessSnapshot const> snapshots, std::optional<PveOpeningPackSnapshot> const& opening)
@@ -285,6 +335,8 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
         }
     result.HealingTargets = ObserveHealingTargets(frame, players, snapshots);
     result.NpcMeleeDoneTargets = ObserveNpcMeleeDoneTargets(map, frame, players, snapshots, result.OpeningPackSource);
+    result.NpcDirectSpellTargets =
+        ObserveNpcDirectSpellTargets(map, frame, players, snapshots, result.OpeningPackSource);
     result.MageDamagePercentTargets =
         ObserveMageDamagePercentTargets(map, frame, players, snapshots, result.OpeningPackSource);
     now = std::max(now, MonotonicNow());

@@ -2544,6 +2544,33 @@ PveRunMapReadiness NpcMeleeDoneReadiness(PveStagedRunFrame const& frame)
     }
     return report;
 }
+PveRunMapReadiness NpcDirectSpellReadiness(PveStagedRunFrame const& frame)
+{
+    auto report = NpcMeleeDoneReadiness(frame);
+    report.NpcMeleeDoneTargets.reset();
+    report.NpcDirectSpellTargets.emplace();
+    for (auto& npc : report.OpeningPackSource->Combat)
+    {
+        PveNpcScheduledCast cast;
+        cast.Input.Spell = 42780;
+        cast.Input.SchoolMask = 1;
+        cast.Input.DamageClass = 2;
+        cast.Input.Effects[0] = SupportEffectBaseRange{2, 0, 0, 0, 0, 950, 1050, 0};
+        npc.ScheduledCasts->push_back(cast);
+        PveNpcDirectSpellTargetFact fact;
+        fact.CasterGuid = npc.Guid;
+        fact.Spell = cast.Input.Spell;
+        fact.Recipient = frame.Members[0].Actor.Ticket.Actor;
+        fact.RecipientPhaseMask = 1;
+        fact.RecipientHealth = 5000;
+        fact.RecipientMaximumHealth = 10000;
+        fact.SampledAt = report.SampledAt;
+        fact.Base = *cast.Input.Effects[0];
+        fact.Stage = PveNpcDirectSpellDamageStage{fact.Spell, 0, fact.Base, {950, 1050}, {950, 1050}};
+        report.NpcDirectSpellTargets->push_back(fact);
+    }
+    return report;
+}
 void SupplyMagePercentSpell(PveStagedRunFrame& frame)
 {
     auto& caster = frame.Members[2].Actor;
@@ -3380,4 +3407,124 @@ TEST(PveRunControllerTest, NativeGroupPersistenceJournalPreimageIsVersionedExact
     EXPECT_NE(detail.find(";group-present=1;lfg-present=1;"), std::string::npos);
     EXPECT_NE(detail.find(";member=4294967295"), std::string::npos);
     EXPECT_EQ(value, original);
+}
+
+TEST(PveRunControllerTest, NpcDirectSpellReportsRequireExactCurrentCasterActorRoleSpellEffectAndNativeShape)
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    auto original = NpcDirectSpellReadiness(frame);
+    ASSERT_TRUE(IsPveNpcDirectSpellTargetsReportCurrent(original, frame, 1000));
+    using Mutation = std::function<void(PveRunMapReadiness&)>;
+    std::vector<Mutation> changes{[](auto& r) { ++r.Control.AuthorityEpoch; },
+                                  [](auto& r) { ++r.Publication; },
+                                  [](auto& r) { ++r.NpcDirectSpellTargets->front().CasterGuid; },
+                                  [](auto& r) { ++r.NpcDirectSpellTargets->front().Spell; },
+                                  [](auto& r) { ++r.NpcDirectSpellTargets->front().Effect; },
+                                  [](auto& r) { ++r.NpcDirectSpellTargets->front().Recipient.SessionEpoch; },
+                                  [](auto& r) { ++r.NpcDirectSpellTargets->front().Recipient.AiEpoch; },
+                                  [](auto& r) { r.NpcDirectSpellTargets->front().RecipientPhaseMask = 2; },
+                                  [](auto& r) { r.NpcDirectSpellTargets->front().RecipientHealth = 0; },
+                                  [](auto& r) { r.NpcDirectSpellTargets->front().RecipientHealth = 10001; },
+                                  [](auto& r) { r.NpcDirectSpellTargets->front().SampledAt = 999; },
+                                  [](auto& r) { r.NpcDirectSpellTargets->front().SampledAt = 1001; },
+                                  [](auto& r) { ++r.NpcDirectSpellTargets->front().Base.Minimum; },
+                                  [](auto& r) { ++r.NpcDirectSpellTargets->front().Stage->Base.Maximum; },
+                                  [](auto& r) { ++r.NpcDirectSpellTargets->front().Stage->Spell; },
+                                  [](auto& r) { ++r.NpcDirectSpellTargets->front().Stage->Effect; },
+                                  [](auto& r) { r.NpcDirectSpellTargets->front().Stage->Done = {1051, 1050}; },
+                                  [](auto& r) { r.NpcDirectSpellTargets->front().Stage->Taken = {1051, 1050}; },
+                                  [](auto& r) { r.NpcDirectSpellTargets->front().Stage->Done[1] = UINT32_MAX; },
+                                  [](auto& r) { r.NpcDirectSpellTargets->front().Stage->Done = {0, 0}; }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        auto changed = original;
+        changes[index](changed);
+        EXPECT_FALSE(IsPveNpcDirectSpellTargetsReportCurrent(changed, frame, 1000)) << index;
+    }
+    auto changedFrame = frame;
+    std::swap(changedFrame.Members[0].Role, changedFrame.Members[2].Role);
+    EXPECT_FALSE(IsPveNpcDirectSpellTargetsReportCurrent(original, changedFrame, 1000));
+    EXPECT_TRUE(IsPveNpcDirectSpellTargetsReportCurrent(original, frame, 1500));
+    EXPECT_FALSE(IsPveNpcDirectSpellTargetsReportCurrent(original, frame, 1501));
+}
+
+TEST(PveRunControllerTest, NpcDirectSpellReportsRejectMissingDuplicateOrOversizeButRetainUnknownStages)
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    auto original = NpcDirectSpellReadiness(frame);
+    ASSERT_TRUE(IsPveNpcDirectSpellTargetsReportCurrent(original, frame, 1000));
+    for (unsigned kind = 0; kind < 5; ++kind)
+    {
+        auto changed = original;
+        if (!kind)
+            changed.NpcDirectSpellTargets.reset();
+        else if (kind == 1)
+            changed.NpcDirectSpellTargets->clear();
+        else if (kind == 2)
+            changed.NpcDirectSpellTargets->pop_back();
+        else if (kind == 3)
+            changed.NpcDirectSpellTargets->push_back(changed.NpcDirectSpellTargets->front());
+        else
+            changed.NpcDirectSpellTargets->resize(PveNpcDirectSpellTargetFact::MaximumFacts + 1);
+        EXPECT_FALSE(IsPveNpcDirectSpellTargetsReportCurrent(changed, frame, 1000)) << kind;
+    }
+    for (auto& fact : *original.NpcDirectSpellTargets)
+        fact.Stage.reset();
+    EXPECT_TRUE(IsPveNpcDirectSpellTargetsReportCurrent(original, frame, 1000));
+    original.OpeningPackSource->Combat.pop_back();
+    EXPECT_FALSE(IsPveNpcDirectSpellTargetsReportCurrent(original, frame, 1000));
+}
+
+TEST(PveRunControllerTest, NpcDirectSpellUnknownNativeStagesNeverBecomeZeroDamageOrReady)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto report = NpcDirectSpellReadiness(*current);
+    for (auto& fact : *report.NpcDirectSpellTargets)
+        fact.Stage.reset();
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    auto retained = store.ReadReadiness(frame.Control, 1000);
+    ASSERT_TRUE(retained && retained->NpcDirectSpellTargets);
+    for (auto const& fact : *retained->NpcDirectSpellTargets)
+    {
+        EXPECT_EQ(fact.Base.Minimum, 950);
+        EXPECT_FALSE(fact.Stage);
+    }
+    EXPECT_EQ(retained->State, Readiness::Unknown);
+}
+
+TEST(PveRunControllerTest, NpcDirectSpellReportsKeepOriginalAgesOnlyForEquivalentCurrentSources)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto report = NpcDirectSpellReadiness(*current);
+    auto stage = report.NpcDirectSpellTargets->front().Stage;
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    frame.PublishedAt = 1001;
+    for (auto& member : frame.Members)
+    {
+        ++member.Actor.Ticket.Sequence;
+        member.Actor.Ticket.SampledAt = 1001;
+    }
+    ASSERT_TRUE(store.Publish(frame, 1001));
+    current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1001);
+    auto retained = store.ReadReadiness(frame.Control, 1500);
+    ASSERT_TRUE(current && retained && retained->NpcDirectSpellTargets);
+    EXPECT_EQ(retained->Publication, current->Publication);
+    EXPECT_EQ(retained->NpcDirectSpellTargets->front().Stage, stage);
+    EXPECT_EQ(retained->NpcDirectSpellTargets->front().SampledAt, 1000u);
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1501));
+    EXPECT_FALSE(store.PublishReadiness(*retained, 1001));
+    frame.PublishedAt = 1002;
+    ++frame.Members[0].Actor.AiSpatialEpoch;
+    ASSERT_TRUE(store.Publish(frame, 1002));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1002));
 }

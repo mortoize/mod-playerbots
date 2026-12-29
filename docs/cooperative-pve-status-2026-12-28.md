@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 12:58 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 13:31 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -18,6 +18,7 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 | Terület | Elkészült rész | Bizonyítás és határ |
 |---|---|---|
+| Közvetlen NPC-spell csapat-/célpontadat | Aktuális saját map/NPC/spell/effect/kiosztott tank/fázis/HP; külön ismeretlen stádium; forrás-/publikáció-/500 ms-os korhatár | 939 alapteszt, 39 célzott sanitizer, 29 eredeti adatos/29 natív sanitizer és teljes RDF-lezárási regresszió; 1881 egyező forrás. Időablakos terhelés, teljes kapacitás és teljesítményelfogadás hátravan. |
 | Közvetlen NPC-spell bónuszstádium | Natív generic/physical SchoolDamage Done/Taken; Ringing Slap külön a melee/weapon-úttól; korlátos, állapotot nem módosító megfigyelés | 935 alapteszt, 35 célzott NPC-sanitizer, 29 eredeti adatos/29 natív sanitizer; 64 referencia natív futásonként, normál+heroic adatokkal. Még nincs üzemi map-/időablakos terhelés- vagy kapacitásbekötés. |
 | Natív homebind-visszatérés | Egy megadott hiányzó mentett pont mellett saját homebind; négy további saját mentett pont; öt valódi megérkezés és felszabadítás | 930 alapteszt és eredeti normal World; független naplóban négy SavedEntry és egy NativeHomebind, mind map0. A ponteltűnés keletkezése, heroic és teljes hibamátrix hátravan. |
 | Natív DB-hibák lezáráskor | Eltérő vezetőadat feloszlatás előtt; árva tagsági sor eredeti Disband után; foglalások megtartása a javításig | 930 alapteszt és eredeti normal World; két valódi recovery-próbán át blokkolt elengedés, majd Released59/Clear1. Egy hiányzó jutalomértesítéssel együtt. Teljes hiba-/restart-/heroic mátrix hátravan. |
@@ -92,6 +93,14 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**A közvetlen NPC-spell bónuszadata már a saját csapat aktuális mapoldali megfigyelésének része.** Az adat az adott NPC-hez, spell/effecthez, kiosztott tankhoz és annak session-/AI-/fázis-/HP-állapotához kötött. A hiányzó bónuszstádium külön ismeretlen marad. Hibás azonosság, szerep, hiány/dupla adat, túlméret, hibás számtartomány vagy 500 ms-nál régebbi forrás nem publikálható. Az egyenértékű forrású frissítés sem fiatalítja meg a korábbi mintát.
+
+**939 alapteszt, 39 célzott memóriateszt, 29 eredeti adatos/29 natív memóriavizsgált eset és egy saját RDF-lezárási szerverpróba sikeres; mind az öt bizonyíték 1881 aktuális C++/header/SQL-forrásban pontosan egyezik.** A hat normál/heroic jelenetben két-két NPC→tank megfigyelés és natív futásonként 192 mapoldali referencia igazolt. Az öt tényleges visszatérés és az eredeti adatbázisos lezárás továbbra is működik, Released14/revízió59/Clear1 állapottal.
+
+**Az időablakos terhelés és a teljes harci alkalmasság még nincs kész.** Az új adat nem Ready- vagy pullengedély. A szerverpróba továbbra is megadott bossállapotokat/FinishDungeont használ; önálló boss-clear nincs ebből igazolva. Az azonos csapatos komponensprofilozás és a teljes teljesítményelfogadás is hátravan. A következő bekötés a támadási időzítés, a tényleges sebzési/gyógyítási ablak és a csapat erőforrásainak közös értékelése.
+
+## Korábbi ellenőrzött lépés — közvetlen NPC-spell bónuszstádium
 
 **Elkészült a közvetlen NPC-spellsebzés aktuális bónuszstádiumának korlátozott megfigyelője.** A Ringing Slap a natív spellbónusz-utat használja, a Heroic Strike külön fegyversebzési úton számolódik. Az új megfigyelő az eredeti rang-/százalék-/célponti számítást követi, és a hiányosan modellezett flat spell-power/AP/Cheat Death ágakat ismeretlenként kezeli.
 

@@ -150,6 +150,94 @@ bool IsPveNpcMeleeDoneTargetsReportCurrent(PveRunMapReadiness const& report, Pve
     return true;
 }
 
+bool IsPveNpcDirectSpellTargetsReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
+                                             Milliseconds now)
+{
+    if (!report.NpcDirectSpellTargets || report.NpcDirectSpellTargets->empty() ||
+        report.NpcDirectSpellTargets->size() > PveNpcDirectSpellTargetFact::MaximumFacts ||
+        report.Control != frame.Control || report.Publication != frame.Publication || !frame.IsCurrent(now) ||
+        !report.SampledAt || report.SampledAt > now ||
+        now - report.SampledAt > PveNpcDirectSpellTargetFact::MaximumAge || !report.OpeningPackSource ||
+        !ValidOpeningPackReport(report, frame, now))
+        return false;
+    auto const& opening = *report.OpeningPackSource;
+    auto sources = FindPveOpeningPackMembers(frame.ProfileId, frame.ProfileVersion);
+    if (opening.Combat.empty() || opening.Combat.size() > sources.size())
+        return false;
+    using Key = std::tuple<std::uint64_t, std::uint64_t, std::uint32_t, std::uint8_t>;
+    std::set<Key> expected;
+    std::set<std::uint64_t> sourceGuids;
+    for (auto const& npc : opening.Combat)
+    {
+        auto anchor = std::find_if(opening.Anchors.begin(), opening.Anchors.end(),
+                                   [&](auto const& observed) { return observed.Guid == npc.Guid; });
+        if (anchor == opening.Anchors.end() || !anchor->Alive || npc.SampledAt != anchor->SampledAt ||
+            !sourceGuids.insert(npc.Guid).second || !npc.Level || npc.Level > 255 || !npc.Guid || !npc.Health ||
+            !npc.MaximumHealth || npc.Health > npc.MaximumHealth || !npc.SampledAt ||
+            npc.SampledAt > report.SampledAt || now < npc.SampledAt ||
+            now - npc.SampledAt > PveNpcDirectSpellTargetFact::MaximumAge || !npc.ScheduledCasts ||
+            npc.ScheduledCasts->size() > 128)
+            return false;
+        for (auto const& cast : *npc.ScheduledCasts)
+            for (std::uint8_t effect = 0; effect < cast.Input.Effects.size(); ++effect)
+                if (auto const& base = cast.Input.Effects[effect]; base && base->Effect == SPELL_EFFECT_SCHOOL_DAMAGE)
+                {
+                    if (!cast.Input.Spell || base->Maximum < base->Minimum)
+                        return false;
+                    for (auto const& member : frame.Members)
+                        if (member.Role == Role::Tank)
+                            if (expected.size() >= PveNpcDirectSpellTargetFact::MaximumFacts ||
+                                !expected.emplace(npc.Guid, member.Actor.Ticket.Actor.Guid, cast.Input.Spell, effect)
+                                     .second)
+                                return false;
+                }
+    }
+    for (auto const& anchor : opening.Anchors)
+        if (anchor.Alive && !sourceGuids.contains(anchor.Guid))
+            return false;
+    if (expected.empty() || expected.size() != report.NpcDirectSpellTargets->size())
+        return false;
+    std::set<Key> seen;
+    for (auto const& fact : *report.NpcDirectSpellTargets)
+    {
+        Key key{fact.CasterGuid, fact.Recipient.Guid, fact.Spell, fact.Effect};
+        auto recipient = std::find_if(frame.Members.begin(), frame.Members.end(),
+                                      [&](auto const& member) { return member.Actor.Ticket.Actor == fact.Recipient; });
+        auto npc = std::find_if(opening.Combat.begin(), opening.Combat.end(),
+                                [&](auto const& source) { return source.Guid == fact.CasterGuid; });
+        if (!expected.contains(key) || !seen.insert(key).second || recipient == frame.Members.end() ||
+            recipient->Role != Role::Tank || npc == opening.Combat.end() ||
+            !(fact.RecipientPhaseMask & recipient->Actor.PhaseMask & opening.Phase) || !fact.RecipientHealth ||
+            !fact.RecipientMaximumHealth || fact.RecipientHealth > fact.RecipientMaximumHealth || !fact.SampledAt ||
+            fact.SampledAt < npc->SampledAt || fact.SampledAt > report.SampledAt || now < fact.SampledAt ||
+            now - fact.SampledAt > PveNpcDirectSpellTargetFact::MaximumAge)
+            return false;
+        auto cast = std::find_if(npc->ScheduledCasts->begin(), npc->ScheduledCasts->end(),
+                                 [&](auto const& source) { return source.Input.Spell == fact.Spell; });
+        if (cast == npc->ScheduledCasts->end() || fact.Effect >= cast->Input.Effects.size() ||
+            !cast->Input.Effects[fact.Effect] || *cast->Input.Effects[fact.Effect] != fact.Base)
+            return false;
+        if (fact.Stage)
+        {
+            auto const& stage = *fact.Stage;
+            auto bounded = [](auto const& values) {
+                return values[0] <= values[1] &&
+                       values[1] <= static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max());
+            };
+            // Materialized native endpoints have source/shape checks here; they are not a cached
+            // performance grant. Any later effect must still use fresh native observation.
+            if (cast->Input.SchoolMask != SPELL_SCHOOL_MASK_NORMAL ||
+                cast->Input.DamageClass > SPELL_DAMAGE_CLASS_RANGED || stage.Spell != fact.Spell ||
+                stage.Effect != fact.Effect || stage.Base != fact.Base || stage.Base.Minimum < 0 ||
+                !bounded(stage.Done) || !bounded(stage.Taken) || (!stage.Base.Minimum && stage.Done[0]) ||
+                (!stage.Base.Maximum && stage.Done[1]) || (!stage.Done[0] && stage.Taken[0]) ||
+                (!stage.Done[1] && stage.Taken[1]))
+                return false;
+        }
+    }
+    return true;
+}
+
 bool IsPveMageDirectSpellFact(PveSpellFact const& spell)
 {
     if (spell.Knowledge != Readiness::Ready || !spell.RequestedSpell || !spell.LearnedSpell || !spell.Scaling)
@@ -623,6 +711,11 @@ bool PveRunMapStore::PublishReadiness(PveRunMapReadiness report, Milliseconds no
          std::any_of(report.NpcMeleeDoneTargets->begin(), report.NpcMeleeDoneTargets->end(),
                      [&](auto const& fact) { return fact.SampledAt < frame.PublishedAt; })))
         return false;
+    if (report.NpcDirectSpellTargets &&
+        (!IsPveNpcDirectSpellTargetsReportCurrent(report, frame, now) ||
+         std::any_of(report.NpcDirectSpellTargets->begin(), report.NpcDirectSpellTargets->end(),
+                     [&](auto const& fact) { return fact.SampledAt < frame.PublishedAt; })))
+        return false;
     if (report.MageDamagePercentTargets &&
         (!IsPveMageDamagePercentTargetsReportCurrent(report, frame, now) ||
          std::any_of(report.MageDamagePercentTargets->begin(), report.MageDamagePercentTargets->end(),
@@ -746,6 +839,8 @@ std::optional<PveRunMapReadiness> PveRunMapStore::ReadReadiness(PveControlFence 
     auto result = report->second;
     result.Publication = frame->second.Publication;
     if (result.NpcMeleeDoneTargets && !IsPveNpcMeleeDoneTargetsReportCurrent(result, frame->second, now))
+        return std::nullopt;
+    if (result.NpcDirectSpellTargets && !IsPveNpcDirectSpellTargetsReportCurrent(result, frame->second, now))
         return std::nullopt;
     if (result.MageDamagePercentTargets && !IsPveMageDamagePercentTargetsReportCurrent(result, frame->second, now))
         return std::nullopt;
