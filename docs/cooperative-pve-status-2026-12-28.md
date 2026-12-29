@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 15:44 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 15:55 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -95,6 +95,17 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**Elkészült az új páncél-/kritikus stádiumgyűjtők azonos csapatos komponensmérése.** Egy folyamatban, ugyanazzal az öt bottal és két eredeti normal UK-őrrel, 300000 ms alatt 30000 váltakozó sorrendű előtte–utána pár futott. A teljes megfigyelt natív karakter-/NPC-/tárgy-/spell-/aura-/kontrollállapot a mérés két végén pontosan egyezik.
+
+**Mért megfigyelési idő:** előtte átlag 678.258 µs, p95 979.585 µs; utána átlag 709.155 µs, p95 1037.052 µs. A párok átlagos különbsége 30.898 µs. A natív pmon-számlálók és a nyers minták megmaradtak. A külön QA-bináris 962 alaptesztje és ötperces natív esete sikeres; a termék 962/81/31/31/1 funkcionális bizonyítékai változatlanok.
+
+**Ez statikus Debug-komponensmérés, megadott 20000 tankpáncéllal, 1111 spell powerrel és Shield Wallal.** A három meglévő gyűjtő új stádiummegfigyelésének költségét méri. A közös natív forrásgyűjtés mindkét változatban jelenlegi; az új közös nyers metaadatmásolás és a publikáció validálásának költsége külön marad. Nincs World-/AI-tick a mérési ablakban. Teljes map-tick/planner25p95/Release/FPS/raidteljesítmény-elfogadás ebből nem következik.
+
+**A következő játékbeli cél az önálló UK-nyitás:** időablakos valós sebzés-, gyógyítás- és manabecslés, majd saját közeledés/húzás/küzdelem. A teljes automatikus random normal/heroic dungeon és 10/25 fős raid-clear továbbra sincs kész.
+
+## Korábbi ellenőrzött lépés — páncél-/kritikus stádiumok mapoldali bekötése
+
 
 **Elkészült a páncél- és feltételes kritikus sebzés mapoldali bekötése.** A fehér ütés, a Heroic Strike és a közvetlen SchoolDamage-spell célpontadatai az aktuális saját tank páncélját és a friss Taken→Armor→Critical láncot hordozzák. A spell eredeti armor-bypass adata külön megfigyelés; hiányzó előzményből nem lehet későbbi stádiumot létrehozni, és a régi adat korát új publikáció nem frissíti.
 

@@ -5760,6 +5760,27 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Existing BasicMelee/MeleeDone/DirectSchool target facts carry copied current recipient armor and optional Taken->Armor->conditional Critical stages. Original physical-MELEE spell armor eligibility is copied independently. Exact source level, armor, intervals, path, derived consistency, native baseline applicability and existing control/publication/identity/phase/age checks qualify present stages. Unsupported earlier stages cannot fabricate later stages. Equivalent frame rebind preserves age."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "a6f3bfbe5c9bc62a32be30dc9fc35cb233de51c8",
+      "paths": [
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Bot/Debug/PerfMonitor.h",
+        "src/Bot/Debug/PerfMonitor.cpp"
+      ],
+      "symbols": [
+        "ObservePveRunMapReadiness",
+        "PerfMonitorScope",
+        "PerfMonitor::acquire"
+      ],
+      "kind": "Own earlier collector implementation archived as a QA-only renamed-symbol baseline; current native PerfMonitor paired measurement, no external donor code/module",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "docs/cooperative-pve-validation.json",
+        "docs/cooperative-pve-status-2026-12-28.md"
+      ],
+      "behavior": "One original normal UK static five-headless-actor/two-guard scene in one Debug process, with supplied armor20000/spell power1111/Shield Wall. Exact full native cohort remains unchanged; alternating observers and zero World/AI ticks. Current shared native producers, including the new raw ArmorApplies metadata, are common to both variants. Delta covers the three existing collectors with added armor/conditional-critical observation versus their prior implementation; publication validation, new common metadata-copy cost, complete map ticks/planner25p95/Release/FPS/throughput/full-scale acceptance are outside this measurement."
     }
   ],
   "external_modules_added": [],

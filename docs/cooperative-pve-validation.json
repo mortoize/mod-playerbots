@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T15:44:06.608096+00:00",
+  "at": "2026-12-29T15:55:58.497556+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -25427,8 +25427,10 @@
     "production_capacity_provider": false,
     "native_automatic_start_acceptance": false,
     "full_feature_complete": false,
-    "renewed_scoped_collector_performance_pending": true,
-    "full_scale_performance_acceptance_pending": true
+    "renewed_scoped_collector_performance_pending": false,
+    "full_scale_performance_acceptance_pending": true,
+    "same_cohort_collector_component_pmon_reference": "native_npc_armor_critical_map_same_cohort_component_pmon",
+    "publication_validation_and_full_scale_performance_pending": true
   },
   "native_world_original_random_item_cache_reference_preparation": {
     "status": "qualified_original_native_reference_cache_for_subsequent_fresh_actor_fixtures",
@@ -25467,5 +25469,165 @@
     "used_by_current_map_world_proof": false,
     "subsequent_native_startup_verification_pending": true,
     "live_sql": false
+  },
+  "native_npc_armor_critical_map_same_cohort_component_pmon": {
+    "status": "observed_same_cohort_five_minute_paired_debug_armor_critical_collector_profile",
+    "receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/.qa-pmon/npc-physical-map-20261229T154755089341/evidence/native-map-collector-pmon-20261229T155030955740/receipt.json",
+    "receipt_sha256": "013d4808be647927e6fc38eb897ee531fefa94343a4493a8ece083ca40c781f7",
+    "qa_build_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/.qa-pmon/npc-physical-map-20261229T154755089341/qa-build/receipt.json",
+    "qa_build_receipt_sha256": "236eb1c8d3c829a3f06d680fe9f8732b880ac491e2ac72a371d59aefccff1213",
+    "qa_foundation_tests": 962,
+    "selected_native_tests": 1,
+    "measurement": {
+      "at": "2026-12-29T15:55:34.170015+00:00",
+      "kind": "Original native same-cohort five-minute paired Debug collector component pmon; no full-scale acceptance",
+      "status": "passed",
+      "exit_code": 0,
+      "process_exit_code": 0,
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "disabled": 0,
+        "time": "300.569s"
+      },
+      "skipped_cases": 0,
+      "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/.qa-pmon/npc-physical-map-20261229T154755089341/evidence/source-engine-foundation-20261229T154755102902/source-manifest.json",
+      "qa_build_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/.qa-pmon/npc-physical-map-20261229T154755089341/qa-build/receipt.json",
+      "qa_build_receipt_sha256": "236eb1c8d3c829a3f06d680fe9f8732b880ac491e2ac72a371d59aefccff1213",
+      "binary_sha256": "38605ef26b1cc2671eb3367564ae4d303f2721cb70667495e0298c30f83c51e3",
+      "current_module_commit": "10796cf725fd1c8b9c4e39fb2ea0c2b72c909665",
+      "baseline_commit": "a6f3bfbe5c9bc62a32be30dc9fc35cb233de51c8",
+      "baseline_source_sha256": "0429a1425164decb5c600cb1efaf830e16ae8e857bf5fcd70d70ee9a00f8cf20",
+      "live_sql": false,
+      "live_deployment": false,
+      "core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "image": "sha256:23b98cf40375b47d256d332d57e996d0e7ffc0097ab614ac919e6b6f1f60f747",
+      "sanitizers": null,
+      "world_ticks": 0,
+      "production_sources_changed": false,
+      "object_tree_copied": false,
+      "full_scale_acceptance": false,
+      "limitations": "Static five-actor/two-original-NPC normal-map Debug component; explicit supplied fixture spell power/auras. No World ticks, real combat throughput, Release/FPS/map-tick p95/full-scale claim. Common current native math is shared; the three existing target collectors with current armor/critical stages are compared to their pre-integration implementations.",
+      "actor_count": 5,
+      "npc_count": 2,
+      "elapsed_ms": 300000,
+      "pairs": 30000,
+      "same_cohort": true,
+      "cohort_sha256": "826e346086c42e2ee8e0e12d7e99415126a57e003e7937bf65100d32ec71d258",
+      "before": {
+        "count": 30000,
+        "mean_us": 678.2578215666667,
+        "median_us": 636.526,
+        "min_us": 476.287,
+        "max_us": 2076.733,
+        "p95_us": 979.585,
+        "p99_us": 1165.291
+      },
+      "after": {
+        "count": 30000,
+        "mean_us": 709.1554824333333,
+        "median_us": 663.516,
+        "min_us": 481.347,
+        "max_us": 2154.031,
+        "p95_us": 1037.052,
+        "p99_us": 1234.87
+      },
+      "paired_difference": {
+        "count": 30000,
+        "mean_us": 30.897660866666666,
+        "median_us": 31.6295,
+        "min_us": -1546.235,
+        "max_us": 1394.606,
+        "p95_us": 440.321,
+        "p99_us": 548.833
+      },
+      "call_order_groups": {
+        "before": {
+          "before": {
+            "count": 15000,
+            "mean_us": 790.5101697333333,
+            "median_us": 775.4145,
+            "min_us": 496.555,
+            "max_us": 2076.733,
+            "p95_us": 1043.464,
+            "p99_us": 1259.947
+          },
+          "after": {
+            "count": 15000,
+            "mean_us": 575.9053891333333,
+            "median_us": 555.024,
+            "min_us": 481.347,
+            "max_us": 2023.038,
+            "p95_us": 719.699,
+            "p99_us": 908.983
+          }
+        },
+        "after": {
+          "before": {
+            "count": 15000,
+            "mean_us": 566.0054734,
+            "median_us": 543.6675,
+            "min_us": 476.287,
+            "max_us": 1215.223,
+            "p95_us": 719.22,
+            "p99_us": 863.068
+          },
+          "after": {
+            "count": 15000,
+            "mean_us": 842.4055757333333,
+            "median_us": 823.3285,
+            "min_us": 541.9,
+            "max_us": 2154.031,
+            "p95_us": 1102.914,
+            "p99_us": 1326.772
+          }
+        }
+      },
+      "pmon": [
+        {
+          "label": "before",
+          "count": "30000",
+          "total_us": "20316374",
+          "min_us": "476",
+          "max_us": "2074"
+        },
+        {
+          "label": "after",
+          "count": "30000",
+          "total_us": "21242133",
+          "min_us": "481",
+          "max_us": "2150"
+        }
+      ],
+      "raw_artifacts": {
+        "map-pmon-cohort-start.txt": "826e346086c42e2ee8e0e12d7e99415126a57e003e7937bf65100d32ec71d258",
+        "map-pmon-cohort-end.txt": "826e346086c42e2ee8e0e12d7e99415126a57e003e7937bf65100d32ec71d258",
+        "map-pmon-pairs.tsv": "6150c97abdfe795e65af81f27e1b8132f9ed9558b968460e5e71b286bba3320d",
+        "map-pmon-totals.tsv": "49135ffd88ed4cc4eeeefc723f7eed5436e987431c5771a56883364a45df5a6f",
+        "tests.json": "f1d5374bf840132c2ebc9ddf86f3e13fa058da6cdbc2cc3fed33fb4e3f6ac776",
+        "native-tests.log": "d3511b675ed24baba557a252f54c377b44aa29ffbfa88b202308cecb37d1eb5d"
+      },
+      "performance_measured": true,
+      "proof_of_no_full_scale_regression": false,
+      "native_database_fixture_sha256": "0b79c8d68f15b1998e3f18be2d4883f11b6049a75bcdc3b85d50a2e03f269555",
+      "command_sha256": "df10c226288dbbbc4bdc9f1ad35f1dbdfe038a3654b59bc11b437872b44faa35"
+    },
+    "qualification": "One original normal UK static five-headless-actor/two-guard scene in one Debug process, with supplied armor20000/spell power1111/Shield Wall. Exact full native cohort remains unchanged; alternating observers and zero World/AI ticks. Current shared native producers, including the new raw ArmorApplies metadata, are common to both variants. Delta covers the three existing collectors with added armor/conditional-critical observation versus their prior implementation; publication validation, new common metadata-copy cost, complete map ticks/planner25p95/Release/FPS/throughput/full-scale acceptance are outside this measurement.",
+    "full_cpp_headers_sql_files": 1881,
+    "unchanged_cpp_headers_sql_files": 1880,
+    "qa_modified_files": [
+      "tests/PveNativeEncounterDatabaseTest.cpp"
+    ],
+    "shared_cache_readonly": true,
+    "object_tree_copied": false,
+    "production_code_changed": false,
+    "private_services_stopped": true,
+    "private_service_stop_receipt_sha256": "beccab7929124793b70623b2ca9ba0a295492245b434e54479da51be41ae3ba6",
+    "retained_failed_first_attempt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/.qa-pmon/npc-physical-map-20261229T154449783413/evidence/native-map-collector-pmon-20261229T154635566351/receipt.json",
+    "first_attempt_failure": "Old QA baseline expectation required DirectSpell/BasicMelee collections absent; newer selected baseline already has both. Corrected QA requires same original Done/Taken/native identities/HP/phase and only new physical stages differ. Full cohort/window/native gates preserved.",
+    "native_automatic_start_acceptance": false,
+    "full_feature_complete": false,
+    "full_scale_performance_acceptance_pending": true
   }
 }
