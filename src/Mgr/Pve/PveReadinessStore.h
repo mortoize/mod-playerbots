@@ -124,6 +124,9 @@ struct PveSpellFact
     std::array<std::optional<SupportDirectHealStageRange>, 3> SelfIfCriticalHealStage{};
     // Independent of cooldowns: native school locks also block newly learned silence-prevented spells.
     Readiness SchoolAvailability = Readiness::Unknown;
+    // Ordinary current owner cast/channel occupancy and this spell's remaining native GCD.
+    // Unknown never means a free initial casting slot.
+    std::optional<std::uint32_t> CastStartDelay;
 };
 
 struct PveReadinessSnapshot
@@ -183,6 +186,8 @@ struct PveReadinessSnapshot
     // Logical actor-owner lifetime only; never substitute for Authority/current readiness before an effect.
     PveAuthorityWitness ControlAuthority;
     std::optional<PveContentObservation> Content;
+    // Native unpaid mana already committed by the owner; absence is not zero.
+    std::optional<std::uint32_t> PendingCastMana;
 };
 
 class PveReadinessStore

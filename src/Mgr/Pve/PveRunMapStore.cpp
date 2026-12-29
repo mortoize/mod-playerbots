@@ -545,8 +545,8 @@ std::optional<PveUkOpeningSupportForecast> ForecastPveUkOpeningSupport(PveRunMap
         if (fact.Source.Recipient != result.Recipient || !fact.CastInput ||
             fact.CastInput->Availability != Readiness::Ready || !fact.CastInput->SingleCastMana ||
             !fact.CastInput->CastOccupancyMs || !*fact.CastInput->CastOccupancyMs ||
-            !fact.CastInput->GlobalCooldownMs || !fact.IfTakenUnchanged ||
-            fact.RecipientHealth != damage.RecipientHealth ||
+            !fact.CastInput->GlobalCooldownMs || !fact.CastInput->StartDelayMs || !fact.CastInput->PendingMana ||
+            !fact.IfTakenUnchanged || fact.RecipientHealth != damage.RecipientHealth ||
             fact.RecipientMaximumHealth != damage.RecipientMaximumHealth)
             continue;
         auto const& input = *fact.CastInput;
@@ -555,16 +555,19 @@ std::optional<PveUkOpeningSupportForecast> ForecastPveUkOpeningSupport(PveRunMap
         row.RequestedSpell = fact.Source.RequestedSpell;
         row.LearnedSpell = fact.Source.LearnedSpell;
         row.Effect = fact.Source.Effect;
-        row.FirstHealAtMs = *input.CastOccupancyMs;
+        row.StartDelayMs = *input.StartDelayMs;
+        row.FirstHealAtMs = row.StartDelayMs + *input.CastOccupancyMs;
         row.IntervalMs = std::max(*input.CastOccupancyMs, *input.GlobalCooldownMs);
         auto lastCompletion = result.HorizonMs;
         if (row.FirstHealAtMs <= lastCompletion)
             row.TimedCasts = 1 + (lastCompletion - row.FirstHealAtMs) / row.IntervalMs;
         row.ManaPerCast = *input.SingleCastMana;
         row.ReservedMana = (std::uint64_t{input.MaximumMana} * remainingManaPercent + 99) / 100;
-        auto spendable = input.Mana >= row.ReservedMana ? input.Mana - row.ReservedMana : 0;
+        row.PendingMana = *input.PendingMana;
+        auto committed = row.ReservedMana + row.PendingMana;
+        auto spendable = input.Mana >= committed ? input.Mana - committed : 0;
         row.AffordableCasts =
-            input.Mana < row.ReservedMana
+            input.Mana < committed
                 ? 0
                 : static_cast<std::uint32_t>(row.ManaPerCast
                                                  ? std::min<std::uint64_t>(row.TimedCasts, spendable / row.ManaPerCast)

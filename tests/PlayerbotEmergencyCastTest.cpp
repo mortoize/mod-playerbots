@@ -23,7 +23,7 @@
 #include "SupportExecutionPolicy.h"
 
 // The core fixture imports testing::Action and testing::Optional. Keep it after the module declarations.
-#include "IntegrationTestFixture.h"
+#include "PlayerbotOwnedFixture.h"
 
 using namespace PlayerbotPve;
 
@@ -39,12 +39,12 @@ public:
     }
 };
 
-class PlayerbotEmergencyCastTest : public IntegrationTestFixture
+class PlayerbotEmergencyCastTest : public PlayerbotOwnedFixture
 {
 protected:
     void SetUp() override
     {
-        IntegrationTestFixture::SetUp();
+        PlayerbotOwnedFixture::SetUp();
         _enabled = sPlayerbotAIConfig.Enabled;
         _criticalHealth = sPlayerbotAIConfig.CriticalHealth;
         sPlayerbotAIConfig.Enabled = true;
@@ -130,7 +130,7 @@ protected:
             ObjectAccessor::RemoveObject(_bot);
         sPlayerbotAIConfig.Enabled = _enabled;
         sPlayerbotAIConfig.CriticalHealth = _criticalHealth;
-        IntegrationTestFixture::TearDown();
+        PlayerbotOwnedFixture::TearDown();
     }
 
     Spell* BeginHeal()
@@ -258,4 +258,51 @@ TEST_F(PlayerbotEmergencyCastTest, ACurrentInstantProcFitsBeforeAFutureReservati
     EXPECT_TRUE(current.m_appliedMods.empty());
     EXPECT_EQ(aura->GetCharges(), 1u);
     EXPECT_EQ(ledger->Find(task.Token)->State, TaskState::Reserved);
+}
+
+TEST_F(PlayerbotEmergencyCastTest, CurrentCastStartDelayUsesTheActualOccupiedTimerWithoutInterruptingTheHeal)
+{
+    auto* spell = BeginHeal();
+    auto const* info = sSpellMgr->GetSpellInfo(HealSpell);
+    ASSERT_TRUE(info);
+    _castTime.CastTime = 0;  // A new forecast must not erase the existing native six-second cast.
+    auto mana = _bot->GetPower(POWER_MANA);
+    auto health = _bot->GetHealth();
+    auto timer = spell->GetCastTimeRemaining();
+    ASSERT_EQ(timer, 6000);
+    for (unsigned sample = 0; sample < 100; ++sample)
+    {
+        EXPECT_EQ(ObserveSupportCastStartDelay(*_bot, *info), 6000u);
+        EXPECT_EQ(_bot->GetCurrentSpell(CURRENT_GENERIC_SPELL), spell);
+        EXPECT_EQ(spell->GetCastTimeRemaining(), timer);
+        EXPECT_EQ(_bot->GetPower(POWER_MANA), mana);
+        EXPECT_EQ(_bot->GetHealth(), health);
+    }
+    spell->setState(SPELL_STATE_DELAYED);  // Explicit native-slot state control, not a projectile flight proof.
+    _bot->ClearUnitState(UNIT_STATE_CASTING);
+    EXPECT_EQ(ObserveSupportCastStartDelay(*_bot, *info), 0u);
+    spell->setState(SPELL_STATE_PREPARING);
+    _bot->AddUnitState(UNIT_STATE_CASTING);
+}
+
+TEST_F(PlayerbotEmergencyCastTest, PendingCastManaReadsThePreparedNativeCostWithoutSpendingItTwice)
+{
+    auto* info = const_cast<SpellInfo*>(sSpellMgr->GetSpellInfo(HealSpell));
+    ASSERT_TRUE(info);
+    info->ManaCost = 500;
+    info->PowerType = POWER_MANA;
+    _bot->setPowerType(POWER_MANA);
+    _bot->SetCreateMana(1000);
+    _bot->SetMaxPower(POWER_MANA, 1000);
+    _bot->SetPower(POWER_MANA, 1000);
+    EXPECT_EQ(ObserveSupportPendingCastMana(*_bot), 0u);
+    auto* spell = BeginHeal();
+    ASSERT_EQ(spell->GetPowerCost(), 500);
+    for (unsigned sample = 0; sample < 100; ++sample)
+    {
+        EXPECT_EQ(ObserveSupportPendingCastMana(*_bot), 500u);
+        EXPECT_EQ(_bot->GetPower(POWER_MANA), 1000u);
+        EXPECT_EQ(_bot->GetCurrentSpell(CURRENT_GENERIC_SPELL), spell);
+        EXPECT_EQ(spell->GetCastTimeRemaining(), 6000);
+    }
 }

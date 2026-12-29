@@ -3,6 +3,18 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Current cast-start delay and already committed mana
+
+The same fresh owner-map readiness/healer target observation now includes ordinary current generic/channel occupancy and the upcoming spell's native remaining GCD. Finished and delayed generic slots do not block like an active channel; unsupported while-casting exceptions and occupied zero/invalid timers remain unknown. First-heal/completion arithmetic includes the observed start delay. It never interrupts a cast or resets a GCD.
+
+Prepared native mana which has not yet been paid is reserved before promising new casts, alongside the configured mana floor. Current channel upfront cost is already paid; an unsupported continuing mana drain stays unknown. Pending heal output is not credited. Both the delay and pending mana must be known, and derived source/freshness/publication validation remains mandatory.
+
+991 foundation, 110 selected ASan/UBSan, 32 original-native, 32 native sanitizer and one fresh original RDF World case pass with all 1881 current C++/header/SQL sources exact. Seven new cases exercise native GCD/actual prepared timers/costs, unknown inputs, bounds, completion/mana edges and derived tampering. Eight original Greater Heal scenes plus an actual original Evocation channel each repeat read-only timer/pool checks 100 times. The initial 989-test/32-native/32-native-sanitizer results are retained. The preliminary 108-model case archive passed all assertions but failed LeakSanitizer for 30005 bytes in 28 allocations from the borrowing core EmergencyCast fixture; switching that test class to the existing owned module fixture fixes actor/session cleanup without disabling checks.
+
+The first World attempt never started a gameplay test because its owned MySQL did not become ready within the unchanged 180s deadline. The failed receipt/log and verified service cleanup are retained; the sequential retry uses the same source, fixture and limits.
+
+This completes current start-slot and unpaid-cost inputs for the existing partial support window. Future target/modifier/script changes, overheal, full HPS/DPS/rotation/calibration and capacity remain incomplete. The earlier pinned-core raw SQL alignment issue remains open; selected sanitizer coverage is not full-core sanitization. Added observer/forecast/publication performance remains pending. Original World Finish/boss states are supplied, not autonomous kills.
+
 ## Connected current healer and UK opening support window
 
 Fresh assigned-healer input now accompanies the same owner-map target-heal observation: native learned-rank requirements/school lock, current mana, existing conservative mana-workload cost and ordinary cast/GCD timing. The opening forecast combines current absorb-adjusted noncritical heal potential, affordable timed casts with a 20 percent mana reserve, and the separate nominal incoming window. It records margins before the first heal and at window end; current full-health overheal does not erase potential healing. Victim-only Ringing Slap is not incorrectly applied to the separate healer.

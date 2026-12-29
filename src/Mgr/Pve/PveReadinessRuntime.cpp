@@ -287,6 +287,7 @@ PveSpellFact CaptureSpell(Player& player, AbilityFamily family, std::uint32_t re
         fact.Power = ForecastSupportPower(player, *info);
         fact.PowerWithoutDiscounts = ForecastSupportPowerWithoutDiscounts(player, *info);
         fact.Timing = ForecastSupportBudget(player, *info);
+        fact.CastStartDelay = ObserveSupportCastStartDelay(player, *info);
         fact.AuraPowerRate = ObserveSupportAuraPowerRate(player, *info);
         fact.Scaling = ObserveSupportSpellScalingInput(player, *info);
         fact.SelfDirectHealingPercentDone = ObserveSupportHealingPercentDone(player, player, *info);
@@ -387,6 +388,7 @@ PveReadinessSnapshot CapturePveReadiness(Player& player, PlayerbotAI* ai, PveRea
     snapshot.MaximumHealth = player.GetMaxHealth();
     snapshot.Mana = player.GetPower(POWER_MANA);
     snapshot.MaximumMana = player.GetMaxPower(POWER_MANA);
+    snapshot.PendingCastMana = ObserveSupportPendingCastMana(player);
     snapshot.Armor = player.GetArmor();
     snapshot.DefenseSkill = player.GetDefenseSkillValue();
     snapshot.Combat = CaptureCombatStatistics(player);

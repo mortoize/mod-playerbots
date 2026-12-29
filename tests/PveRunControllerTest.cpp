@@ -4212,7 +4212,7 @@ PveRunMapReadiness UkSupportWindowReadiness(PveStagedRunFrame const& frame)
     fact.IfTakenUnchanged =
         PreviewSupportHealHealthStage(fact.Taken, 0, fact.RecipientHealth, fact.RecipientMaximumHealth);
     fact.CastInput = PveHealingCastInput{
-        frame.Members[1].Actor.Ticket.Generation, 1000, 5000, 10000, Readiness::Ready, 500, 2500, 1500};
+        frame.Members[1].Actor.Ticket.Generation, 1000, 5000, 10000, Readiness::Ready, 500, 2500, 1500, 0, 0};
     report.HealingTargets = std::move(healing.HealingTargets);
     return report;
 }
@@ -4385,4 +4385,90 @@ TEST(PveRunControllerTest, UkSupportWindowSourceOriginIsOwnedByStoreAndCannotRep
     ASSERT_TRUE(current);
     EXPECT_EQ(current->SourcePublishedAt, 1002u);
     EXPECT_FALSE(store.ReadReadiness(frame.Control, 1002));
+}
+
+TEST(PveRunControllerTest, UkSupportWindowCountsOnlyCompletionsAfterActualStartDelay)
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    auto report = UkSupportWindowReadiness(frame);
+    for (auto [delay, casts] : std::vector<std::pair<std::uint32_t, std::uint32_t>>{
+             {0, 2}, {1, 1}, {1499, 1}, {2500, 1}, {2501, 0}, {120000, 0}})
+    {
+        report.HealingTargets->front().CastInput->StartDelayMs = std::uint32_t{delay};
+        auto forecast = ForecastPveUkOpeningSupport(report, frame, 1000);
+        ASSERT_TRUE(forecast);
+        auto const& row = forecast->Alternatives.front();
+        EXPECT_EQ(row.StartDelayMs, delay);
+        EXPECT_EQ(row.FirstHealAtMs, delay + 2500);
+        EXPECT_EQ(row.TimedCasts, casts) << delay;
+        EXPECT_EQ(row.AffordableCasts, casts) << delay;
+        EXPECT_EQ(row.ManaSpent, 500u * casts);
+        EXPECT_EQ(row.PotentialHealingMinimum, 2000u * casts);
+        if (casts)
+        {
+            auto before = ForecastPveUkOpeningDamage(report, frame, 1000, row.FirstHealAtMs - 1);
+            ASSERT_TRUE(before && before->NominalCriticalWeightedStageWork);
+            EXPECT_DOUBLE_EQ(*row.NominalHealthMarginBeforeFirstHeal,
+                             before->RecipientHealth - *before->NominalCriticalWeightedStageWork);
+        }
+        else
+            EXPECT_FALSE(row.NominalHealthMarginBeforeFirstHeal);
+    }
+    EXPECT_EQ(report.State, Readiness::Unknown);
+}
+
+TEST(PveRunControllerTest, UkSupportWindowCannotAssumeAFreeSlotOrPublishForgedStartDelay)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto report = UkSupportWindowReadiness(*current);
+    report.HealingTargets->front().CastInput->StartDelayMs.reset();
+    EXPECT_FALSE(ForecastPveUkOpeningSupport(report, *current, 1000));
+    report.HealingTargets->front().CastInput->StartDelayMs = 120001;
+    EXPECT_FALSE(ForecastPveUkOpeningSupport(report, *current, 1000));
+    EXPECT_FALSE(store.PublishReadiness(report, 1000));
+    report.HealingTargets->front().CastInput->StartDelayMs = 1500;
+    report.OpeningSupportForecast = ForecastPveUkOpeningSupport(report, *current, 1000);
+    ASSERT_TRUE(report.OpeningSupportForecast);
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    auto changed = report;
+    --changed.OpeningSupportForecast->Alternatives.front().StartDelayMs;
+    EXPECT_FALSE(store.PublishReadiness(changed, 1000));
+    changed = report;
+    --changed.OpeningSupportForecast->Alternatives.front().FirstHealAtMs;
+    EXPECT_FALSE(store.PublishReadiness(changed, 1000));
+}
+
+TEST(PveRunControllerTest, UkSupportWindowReservesCurrentUnpaidManaBeforePromisingNewCasts)
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    auto report = UkSupportWindowReadiness(frame);
+    auto& input = *report.HealingTargets->front().CastInput;
+    input.Mana = 3000;
+    for (auto [pending, count] : std::vector<std::pair<std::uint32_t, std::uint32_t>>{
+             {0, 2}, {1, 1}, {500, 1}, {501, 0}, {1000, 0}, {1001, 0}, {2147483647u, 0}})
+    {
+        input.PendingMana = std::uint32_t{pending};
+        auto forecast = ForecastPveUkOpeningSupport(report, frame, 1000);
+        ASSERT_TRUE(forecast);
+        auto const& row = forecast->Alternatives.front();
+        EXPECT_EQ(row.PendingMana, pending);
+        EXPECT_EQ(row.ReservedMana, 2000u);
+        EXPECT_EQ(row.TimedCasts, 2u);
+        EXPECT_EQ(row.AffordableCasts, count) << pending;
+        EXPECT_EQ(row.ManaSpent, 500u * count);
+        EXPECT_EQ(row.PotentialHealingMinimum, 2000u * count);
+    }
+    input.PendingMana.reset();
+    EXPECT_FALSE(ForecastPveUkOpeningSupport(report, frame, 1000));
+    input.PendingMana = 2147483648u;
+    EXPECT_FALSE(ForecastPveUkOpeningSupport(report, frame, 1000));
+    input.PendingMana = 3000;
+    input.SingleCastMana = 0;
+    EXPECT_EQ(ForecastPveUkOpeningSupport(report, frame, 1000)->Alternatives.front().AffordableCasts, 0u);
 }

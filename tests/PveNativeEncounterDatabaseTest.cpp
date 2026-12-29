@@ -3739,6 +3739,39 @@ protected:
         RecordProperty("native_uk_opening_support_potential_minimum",
                        std::to_string(plannedHeal.PotentialHealingMinimum));
         RecordProperty("native_uk_opening_support_full_capacity_granted", 0);
+
+        auto* healCaster = _supportPlayers[1];
+        auto healMana = healCaster->GetPower(POWER_MANA);
+        ASSERT_EQ(healCaster->CastSpell(healCaster, 48063, TRIGGERED_NONE), SPELL_CAST_OK);
+        auto* occupiedHeal = healCaster->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        ASSERT_TRUE(occupiedHeal);
+        auto remainingHeal = occupiedHeal->GetCastTimeRemaining();
+        ASSERT_GT(remainingHeal, 2500);
+        auto pendingMana = occupiedHeal->GetPowerCost();
+        ASSERT_GT(pendingMana, 0);
+        auto busy = ObservePveRunMapReadiness(*_map, *current, MonotonicNow());
+        ASSERT_TRUE(busy && busy->OpeningSupportForecast);
+        auto const& delayed = busy->OpeningSupportForecast->Alternatives.front();
+        EXPECT_GE(delayed.StartDelayMs, static_cast<std::uint32_t>(remainingHeal));
+        EXPECT_GT(delayed.FirstHealAtMs, 5000u);
+        EXPECT_EQ(delayed.TimedCasts, 0u);
+        EXPECT_EQ(delayed.PendingMana, static_cast<std::uint32_t>(pendingMana));
+        EXPECT_EQ(delayed.AffordableCasts, 0u);
+        EXPECT_EQ(delayed.PotentialHealingMinimum, 0u);
+        for (unsigned sample = 0; sample < 100; ++sample)
+        {
+            EXPECT_EQ(ObserveSupportCastStartDelay(*healCaster, *healInfo), static_cast<std::uint32_t>(remainingHeal));
+            EXPECT_EQ(healCaster->GetCurrentSpell(CURRENT_GENERIC_SPELL), occupiedHeal);
+            EXPECT_EQ(occupiedHeal->GetCastTimeRemaining(), remainingHeal);
+            EXPECT_EQ(ObserveSupportPendingCastMana(*healCaster), static_cast<std::uint32_t>(pendingMana));
+            EXPECT_EQ(healCaster->GetPower(POWER_MANA), healMana);
+        }
+        RecordProperty("native_uk_opening_support_actual_cast_start_delay", delayed.StartDelayMs);
+        RecordProperty("native_uk_opening_support_delayed_casts", delayed.AffordableCasts);
+        RecordProperty("native_uk_opening_support_actual_pending_mana", pendingMana);
+        healCaster->InterruptNonMeleeSpells(false);
+        healCaster->m_Events.KillAllEvents(true);
+
         unsigned basicReferences = 0;
         for (auto const& fact : *observed->NpcBasicMeleeTargets)
         {
@@ -9014,6 +9047,21 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeBlizzardCancellationCheckLeavesEvoc
     auto* channel = _player->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
     ASSERT_TRUE(channel);
     ASSERT_EQ(channel->GetSpellInfo()->Id, 12051u);
+    auto const* nextInfo = sSpellMgr->GetSpellInfo(42940);
+    ASSERT_TRUE(nextInfo);
+    auto remaining = channel->GetCastTimeRemaining();
+    ASSERT_GT(remaining, 0);
+    auto power = _player->GetPower(POWER_MANA);
+    for (unsigned sample = 0; sample < 100; ++sample)
+    {
+        EXPECT_EQ(ObserveSupportCastStartDelay(*_player, *nextInfo), static_cast<std::uint32_t>(remaining));
+        EXPECT_EQ(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL), channel);
+        EXPECT_EQ(channel->GetCastTimeRemaining(), remaining);
+        EXPECT_EQ(_player->GetPower(POWER_MANA), power);
+        EXPECT_EQ(ObserveSupportPendingCastMana(*_player), 0u);
+    }
+    RecordProperty("native_current_channel_start_delay", remaining);
+    RecordProperty("native_current_channel_start_delay_observer_repetitions", 100);
     BlizzardChannelCheckTrigger trigger(_supportAis.front().get(), 2);
     EXPECT_FALSE(trigger.IsActive());
     EXPECT_EQ(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL), channel);

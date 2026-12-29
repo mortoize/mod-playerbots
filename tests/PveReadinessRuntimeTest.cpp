@@ -7159,6 +7159,7 @@ PveReadinessSnapshot HealingBudgetSample()
     snapshot.Ticket.SampledAt = 1000;
     snapshot.Mana = 5000;
     snapshot.MaximumMana = 10000;
+    snapshot.PendingCastMana = 0;
     PveSpellFact spell;
     spell.RequestedSpell = 2060;
     spell.LearnedSpell = 48063;
@@ -7168,6 +7169,7 @@ PveReadinessSnapshot HealingBudgetSample()
     spell.PowerWithoutDiscounts = SupportPowerBudget{0, 500, snapshot.Mana, snapshot.MaximumMana};
     spell.AuraPowerRate = SupportAuraPowerRate{0, 0};
     spell.Timing = SupportSpellBudget{2500, 1500};
+    spell.CastStartDelay = 0;
     snapshot.Spells.push_back(spell);
     return snapshot;
 }
@@ -7247,4 +7249,62 @@ TEST_F(PveReadinessRuntimeTest, HealingCastInputsDoNotInventChannelPetPeriodicOr
     EXPECT_FALSE(input->SingleCastMana);
     snapshot.Spells.front().Timing->CastOccupancy = 120001;
     EXPECT_FALSE(BuildPveHealingCastInput(snapshot, snapshot.Spells.front()));
+}
+
+TEST_F(PveReadinessRuntimeTest, CastStartDelayReadsNativeRemainingGlobalCooldownWithoutResettingIt)
+{
+    GameTime::UpdateGameTimers();
+    auto* player = CreateTestPlayer();
+    std::unique_ptr<SpellInfo> info(SpellInfoBuilder().WithId(900188).Build());
+    info->StartRecoveryTime = 1500;
+    info->StartRecoveryCategory = 133;
+    auto* history = player->GetSpellHistory();
+    EXPECT_EQ(ObserveSupportCastStartDelay(*player, *info), 0u);
+    history->AddGlobalCooldown(info.get(), 1500);
+    auto before = history->GetRemainingGlobalCooldown(info.get());
+    ASSERT_GT(before, 0u);
+    for (unsigned sample = 0; sample < 100; ++sample)
+    {
+        auto observed = ObserveSupportCastStartDelay(*player, *info);
+        ASSERT_TRUE(observed);
+        EXPECT_LE(*observed, before);
+        EXPECT_GE(*observed, history->GetRemainingGlobalCooldown(info.get()));
+        EXPECT_TRUE(history->HasGlobalCooldown(info.get()));
+    }
+    history->CancelGlobalCooldown(info.get());
+    EXPECT_EQ(ObserveSupportCastStartDelay(*player, *info), 0u);
+    history->AddGlobalCooldown(info.get(), 200000);
+    EXPECT_FALSE(ObserveSupportCastStartDelay(*player, *info));
+    history->CancelGlobalCooldown(info.get());
+    player->AddUnitState(UNIT_STATE_CASTING);
+    EXPECT_FALSE(ObserveSupportCastStartDelay(*player, *info));
+    player->ClearUnitState(UNIT_STATE_CASTING);
+    info->AttributesEx4 |= SPELL_ATTR4_ALLOW_CAST_WHILE_CASTING;
+    EXPECT_FALSE(ObserveSupportCastStartDelay(*player, *info));
+}
+
+TEST_F(PveReadinessRuntimeTest, HealingCastInputsRetainUnknownStartDelayAndRejectInvalidStartTimes)
+{
+    auto snapshot = HealingBudgetSample();
+    auto& spell = snapshot.Spells.front();
+    auto input = BuildPveHealingCastInput(snapshot, spell);
+    ASSERT_TRUE(input && input->StartDelayMs);
+    EXPECT_EQ(*input->StartDelayMs, 0u);
+    spell.CastStartDelay = 1700;
+    input = BuildPveHealingCastInput(snapshot, spell);
+    ASSERT_TRUE(input);
+    EXPECT_EQ(input->StartDelayMs, 1700u);
+    spell.CastStartDelay.reset();
+    input = BuildPveHealingCastInput(snapshot, spell);
+    ASSERT_TRUE(input);
+    EXPECT_FALSE(input->StartDelayMs);
+    spell.CastStartDelay = 120001;
+    EXPECT_FALSE(BuildPveHealingCastInput(snapshot, spell));
+    spell.CastStartDelay = 0;
+    snapshot.PendingCastMana.reset();
+    input = BuildPveHealingCastInput(snapshot, spell);
+    ASSERT_TRUE(input);
+    EXPECT_FALSE(input->PendingMana);
+    snapshot.PendingCastMana = 2147483648u;
+    EXPECT_FALSE(BuildPveHealingCastInput(snapshot, spell));
 }

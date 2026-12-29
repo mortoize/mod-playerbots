@@ -261,12 +261,14 @@ struct PveUkOpeningHealingWindow
     std::uint32_t RequestedSpell = 0;
     std::uint32_t LearnedSpell = 0;
     std::uint8_t Effect = 0;
+    std::uint32_t StartDelayMs = 0;
     std::uint32_t FirstHealAtMs = 0;
     std::uint32_t IntervalMs = 0;
     std::uint32_t TimedCasts = 0;
     std::uint32_t AffordableCasts = 0;
     std::uint64_t ManaPerCast = 0;
     std::uint64_t ReservedMana = 0;
+    std::uint64_t PendingMana = 0;
     std::uint64_t ManaSpent = 0;
     std::uint64_t PotentialHealingMinimum = 0;
     std::uint64_t PotentialHealingMaximum = 0;

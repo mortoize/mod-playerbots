@@ -548,6 +548,69 @@ std::optional<std::uint32_t> PreviewSupportCastTime(Player const& player, SpellI
     return static_cast<std::uint32_t>(std::max(0.0f, scaled));
 }
 
+std::optional<std::uint32_t> ObserveSupportCastStartDelay(Player const& player, SpellInfo const& info)
+{
+    if (!info.Id || info.HasAttribute(SPELL_ATTR4_ALLOW_CAST_WHILE_CASTING))
+        return std::nullopt;
+    std::uint32_t delay = info.StartRecoveryTime ? player.GetSpellHistory()->GetRemainingGlobalCooldown(&info) : 0;
+    bool occupied = false;
+    for (auto slot : {CURRENT_GENERIC_SPELL, CURRENT_CHANNELED_SPELL})
+    {
+        auto* active = player.GetCurrentSpell(slot);
+        if (!active || active->getState() == SPELL_STATE_FINISHED ||
+            (slot == CURRENT_GENERIC_SPELL && active->getState() == SPELL_STATE_DELAYED))
+            continue;
+        if (active->GetCaster() != &player ||
+            (active->getState() != SPELL_STATE_PREPARING && active->getState() != SPELL_STATE_CASTING &&
+             !(slot == CURRENT_CHANNELED_SPELL && active->getState() == SPELL_STATE_DELAYED)))
+            return std::nullopt;
+        auto remaining = active->GetCastTimeRemaining();
+        if (remaining <= 0 || remaining > 120000)
+            return std::nullopt;
+        occupied = true;
+        delay = std::max(delay, static_cast<std::uint32_t>(remaining));
+    }
+    if (delay > 120000 || (!occupied && player.HasUnitState(UNIT_STATE_CASTING)))
+        return std::nullopt;
+    return std::uint32_t{delay};
+}
+
+std::optional<std::uint32_t> ObserveSupportPendingCastMana(Player const& player)
+{
+    std::uint64_t total = 0;
+    for (auto slot : {CURRENT_GENERIC_SPELL, CURRENT_MELEE_SPELL, CURRENT_CHANNELED_SPELL, CURRENT_AUTOREPEAT_SPELL})
+    {
+        auto* active = player.GetCurrentSpell(slot);
+        if (!active || active->getState() == SPELL_STATE_FINISHED ||
+            (slot == CURRENT_GENERIC_SPELL && active->getState() == SPELL_STATE_DELAYED))
+            continue;
+        auto const* info = active->GetSpellInfo();
+        if (!info || active->GetCaster() != &player)
+            return std::nullopt;
+        if (slot == CURRENT_CHANNELED_SPELL)
+        {
+            auto rate = ObserveSupportAuraPowerRate(player, *info);
+            if (!rate || (rate->Type == POWER_MANA && rate->PerSecond))
+                return std::nullopt;
+            if (active->getState() == SPELL_STATE_CASTING || active->getState() == SPELL_STATE_DELAYED)
+                continue;  // Channel upfront cost was already paid when casting began.
+        }
+        if (active->getState() != SPELL_STATE_PREPARING)
+            return std::nullopt;  // GetPowerCost is initialized only by native prepare.
+        if (info->PowerType != POWER_MANA || active->HasTriggeredCastFlag(TRIGGERED_IGNORE_POWER_AND_REAGENT_COST))
+            continue;
+        auto cost = active->GetPowerCost();
+        if (cost < 0)
+            return std::nullopt;
+        if (slot == CURRENT_AUTOREPEAT_SPELL && cost)
+            return std::nullopt;  // Repeated future payments need an explicit workload.
+        total += static_cast<std::uint32_t>(cost);
+        if (total > static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()))
+            return std::nullopt;
+    }
+    return static_cast<std::uint32_t>(total);
+}
+
 SupportCastUsage ObserveSupportUsage(Player const& player, Spell& spell)
 {
     SupportCastUsage result;

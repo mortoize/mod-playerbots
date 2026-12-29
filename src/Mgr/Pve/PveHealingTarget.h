@@ -40,6 +40,8 @@ struct PveHealingCastInput
     std::optional<std::uint64_t> SingleCastMana;
     std::optional<std::uint32_t> CastOccupancyMs;
     std::optional<std::uint32_t> GlobalCooldownMs;
+    std::optional<std::uint32_t> StartDelayMs;
+    std::optional<std::uint32_t> PendingMana;
     bool IsValid() const;
     bool operator==(PveHealingCastInput const&) const = default;
 };

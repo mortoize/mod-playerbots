@@ -59,6 +59,12 @@ std::optional<float> ObserveSupportSpellRadius(Player const& player, SpellInfo c
 std::optional<bool> ObserveSupportForm(Player const& player, SpellInfo const& info);
 // Current native school lock only; no silence aura, full cast admission or future expiry guarantee.
 std::optional<bool> ObserveSupportSchoolAvailability(Player const& player, SpellInfo const& info);
+// Current ordinary cast-start delay from this spell's native remaining GCD and the owner's
+// generic/channel slots. Does not cancel a cast, clear GCD, consume resources or grant admission.
+// Unsupported while-casting exceptions and occupied slots without a positive timer remain unknown.
+std::optional<std::uint32_t> ObserveSupportCastStartDelay(Player const& player, SpellInfo const& info);
+// Current unpaid native preparing/next-swing mana cost; continuing/unknown mana drains remain unknown.
+std::optional<std::uint32_t> ObserveSupportPendingCastMana(Player const& player);
 // Current items, form, conservative power and timing; final native cast checks own execution.
 std::optional<SupportSpellBudget> ForecastAvailableSupportBudget(Player const& player, std::uint32_t spellId);
 

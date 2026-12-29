@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 17:34 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 18:08 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -8,7 +8,7 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 
 - **Kész, ellenőrzött alapok:** szerepalapú 5/10/25 fős összeállítás; futás-/tulajdonkezelés; dungeon-/raid-statisztika; több közös AI-javítás és natív support-részfolyamat.
 - **Működő játékbeli részletek:** többek között MD/Tricks tankra, Infest→Divine Guardian, Mana Tide/Innervate, evés/ivás, halál-visszatérés, UK- és PoS-részmechanikák. Ezek ellenőrzött helyzetek, teljes tartalomelfogadásuk még hátravan.
-- **Aktuális fejlesztési pont:** a valós harci alkalmasság üzemi értékelője és a további lezárási/restart-/következő normal/heroic futási ágak. A normal lezárás hiányzó értesítéssel, adatbázisos hibákkal, mentett 0-s ponttal és külön homebind-visszatéréssel is ellenőrzött.
+- **Aktuális fejlesztési pont:** a friss tank-/gyógyító-/terhelésadatok, cast/GCD és manafoglalás már összekapcsolódnak. Következik a tényleges kezdeti csapatkapacitás és a saját UK-megközelítés/húzás/küzdelem. A normal lezárás hiányzó értesítéssel, adatbázisos hibákkal, mentett 0-s ponttal és külön homebind-visszatéréssel is ellenőrzött.
 - **Következő használható eredmény célja:** az első teljesen önálló dungeon-életciklus, majd normal/heroic lefedettség, a további dungeonok és a raidfutások teljes kivitelezése ugyanebben a fejlesztésben.
 - **Még nincs kész:** teljes autonóm random normal/heroic clear; 10/25 fős önálló raid-clear; minden vállalt mechanika és supportbeosztás; teljes bot-only/emberes/restart- és teljesítményelfogadás.
 
@@ -95,6 +95,19 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**A gyógyítási ablak már a tényleges kezdőkésleltetésből és a meglévő manafoglalásból számol.** Az aktuális cast/csatornázás és a spell saját hátralévő GCD-je késlelteti az új heal kezdetét. A még ki nem fizetett előkészített mana költsége külön foglalás: a tartalékon felül ezt is levonjuk az új castok keretéből. A folyamatban lévő heal eredményét nem írjuk jóvá előre. Ismeretlen foglaltságból vagy manaköltségből nem lesz nulla késleltetés/költség.
+
+**991 alapteszt, 110 célzott memóriateszt, 32 eredeti adatos és 32 natív memóriavizsgált eset, valamint egy friss teljes RDF-szerverpróba sikeres; mind az öt bizonyíték 1881 aktuális C++/header/SQL-forrásban pontosan egyezik.** Nyolc eredeti Greater Heal-helyzet és egy eredeti Evocation csatornázás aktuális timerét/költségét/poolját figyeljük meg; esetenként 100 ismétlés nem változtat timeren, manán vagy caston. A későbbi új heal beérkezése és a manakeret határesetei külön ellenőrzöttek.
+
+Az első célzott memóriakör 108 hibátlan állítás után a régi EmergencyCast tesztfixture felszabadítási hiánya miatt megbukott. A fixture a modul meglévő tulajdonolt alapját használja; memóriavizsgálatot nem kapcsoltunk ki. Az előzetes 989/32/32 eredmények és az eredeti leak-hibalista megmaradtak.
+
+Az első RDF-próba a saját MySQL 180 másodperces indítási határidején bukott meg, World-teszt nem futott. Az eredeti hibalista megmaradt; az ismétlés azonos forrással, fixture-rel és változatlan határidővel készült.
+
+**A teljes csapatkapacitás és a saját húzás még nincs kész.** A további tényleges DPS/HPS, rotáció/kalibrálás, jövőbeli overheal/módosító-/célpontváltozás és teljesítményelfogadás hiányzik. A korábban feltárt core nyers SQL-mező igazítási probléma külön nyitott tétel. A friss lezárási regresszió öt valódi visszatérést, natív feloszlatást és DB-ellenőrzött felszabadítást igazol; a bossállapot és a FinishDungeon itt tesztelőfeltétel.
+
+## Korábbi ellenőrzött lépés — összekötött gyógyítási és terhelési ablak
+
 
 **Összekapcsolódott a friss gyógyítói cast-/manabecslés és a UK-nyitó terhelés.** Ugyanabból a mapoldali megfigyelésből érkezik az aktuális rang, a spellfeltétel/iskolazár, a mana és a cast/GCD. A számítás külön mutatja az időbe beleférő és a 20% manatatartalék mellett kifizethető castokat, a jelenlegi absorb utáni gyógyítási lehetőséget, valamint a tank névleges HP-tartalékát az első heal előtt és az ablak végén. A tank pillanatnyi teljes HP-ja nem jelent nulla gyógyítói kapacitást. A Ringing Slap áldozatot célzó megszakítása nem tiltja le automatikusan a külön gyógyítót.
 

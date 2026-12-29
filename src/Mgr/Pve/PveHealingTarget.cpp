@@ -32,7 +32,8 @@ bool PveHealingCastInput::IsValid() const
            (Availability == Readiness::Ready || Availability == Readiness::NotReady ||
             Availability == Readiness::Unknown) &&
            (!SingleCastMana || *SingleCastMana <= limit) && (!CastOccupancyMs || *CastOccupancyMs <= 120000) &&
-           (!GlobalCooldownMs || *GlobalCooldownMs <= 120000);
+           (!GlobalCooldownMs || *GlobalCooldownMs <= 120000) && (!StartDelayMs || *StartDelayMs <= 120000) &&
+           (!PendingMana || *PendingMana <= limit);
 }
 
 std::optional<PveHealingCastInput> BuildPveHealingCastInput(PveReadinessSnapshot const& snapshot,
@@ -67,6 +68,10 @@ std::optional<PveHealingCastInput> BuildPveHealingCastInput(PveReadinessSnapshot
     work.Casts = 1;
     if (auto cost = EstimatePveManaWorkloadCost(snapshot, std::span(&work, 1)))
         result.SingleCastMana = cost->TotalMana;
+    if (snapshot.PendingCastMana)
+        result.PendingMana = std::uint32_t{*snapshot.PendingCastMana};
+    if (spell.CastStartDelay)
+        result.StartDelayMs = std::uint32_t{*spell.CastStartDelay};
     if (spell.Timing && !spell.Timing->ChannelDuration && !spell.Timing->SummonDuration &&
         !spell.Timing->TotemSlotCount && !spell.Timing->ExclusivePet)
     {

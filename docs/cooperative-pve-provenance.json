@@ -5866,6 +5866,41 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Current assigned healer input is copied from the exact same map-local sample as its heal target fact: learned-rank availability, school lock/cooldown/items/form, current pools, conservative single-cast mana and ordinary timing. Conditional current-window alternatives combine completed/affordable casts, 20percent reserve, current absorb-adjusted heal potential and nominal incoming work, including margin before first heal and at window end. Current full-health overheal is not mistaken for zero future potential. Original victim-only Ringing Slap does not disable a distinct healer. Store-owned unchanged-cohort source origin permits receipt rebinding without extending native sample age; new publication rejects old facts."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "upstream_repository": "azerothcore/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/Spell.h",
+        "src/server/game/Spells/SpellHistory.h"
+      ],
+      "symbols": [
+        "Unit::IsNonMeleeSpellCast",
+        "Spell::GetCastTimeRemaining",
+        "Spell::GetPowerCost",
+        "Spell::TakePower",
+        "SpellHistory::GetRemainingGlobalCooldown"
+      ],
+      "kind": "Original cast-slot, native remaining GCD and prepared unpaid-cost semantics; no donor module",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportCapability.h",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveReadinessStore.h",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveHealingTarget.h",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "tests/PlayerbotEmergencyCastTest.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Read-only current generic/channel occupancy and same-spell native remaining GCD feed the fresh readiness/healer target observation. Known unpaid prepared/next-swing mana is reserved alongside the configured mana floor before new casts are affordable. Channel upfront cost is already paid; unknown continuing mana drain stays unknown. Finished/delayed generic slots and active channels remain distinct. No timer/CD/pool/aura or cast is changed."
     }
   ],
   "external_modules_added": [],
