@@ -39,6 +39,7 @@ struct PveOpeningNpcCombatFact
     std::array<float, 2> MinimumDamage{};
     std::array<std::optional<std::uint32_t>, 2> NativeBaseIntervalMs{};
     std::optional<bool> ParryHasteEnabled;
+    std::optional<PveNpcSecondWindStage> SecondWind;
 };
 
 struct PveOpeningPackSnapshot

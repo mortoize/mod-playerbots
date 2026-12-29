@@ -96,6 +96,44 @@ bool IsPveOpeningPackReportCurrent(PveRunMapReadiness const& report, PveStagedRu
     return ValidOpeningPackReport(report, frame, now);
 }
 
+Readiness EvaluatePveUkOpeningEncounterGate(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
+                                            Milliseconds now)
+{
+    if (frame.ProfileId != 574 || frame.ProfileVersion != 1 || frame.Difficulty > 1 || frame.Members.size() != 5 ||
+        !frame.Publication || !frame.IsCurrent(now) || report.Control != frame.Control ||
+        report.Publication != frame.Publication || !report.SampledAt || now < report.SampledAt ||
+        now - report.SampledAt > 500 || !report.OpeningPackSource || !IsPveOpeningPackReportCurrent(report, frame, now))
+        return Readiness::Unknown;
+    auto const& source = *report.OpeningPackSource;
+    auto encounter = SelectPveDungeonEncounterGoal(source.Content, frame.Difficulty);
+    if (encounter.State == PveObjectiveState::Unknown || report.Encounter.State != encounter.State ||
+        report.Encounter.Goal != encounter.Goal || report.Encounter.InProgress != encounter.InProgress)
+        return Readiness::Unknown;
+    if (encounter.State != PveObjectiveState::Pending || encounter.Goal != 1 || encounter.InProgress ||
+        report.OpeningPack.State != PveObjectiveState::Pending || report.OpeningPack.Goal != PveUkEntryGuardGoal ||
+        report.OpeningPack.InProgress ||
+        std::any_of(source.Content.Values.begin(), source.Content.Values.end(),
+                    [](auto const& value) { return !value || *value != 0; }))
+        return Readiness::NotReady;
+    auto expected = FindPveOpeningPackMembers(frame.ProfileId, frame.ProfileVersion);
+    if (expected.size() != 2 || source.Anchors.size() != expected.size() || !source.Respawns.empty() ||
+        !source.Engaged.empty())
+        return Readiness::NotReady;
+    for (auto const& member : expected)
+    {
+        auto count = std::count_if(source.Anchors.begin(), source.Anchors.end(),
+                                   [&](auto const& anchor)
+                                   {
+                                       return anchor.Source.Entry == member.Source.Entry &&
+                                              anchor.Source.Spawn == member.Source.Spawn && anchor.Alive &&
+                                              anchor.Targetable;
+                                   });
+        if (count != 1)
+            return Readiness::NotReady;
+    }
+    return Readiness::Ready;
+}
+
 bool IsPveNpcMeleeDoneTargetsReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
                                            Milliseconds now)
 {
@@ -636,7 +674,11 @@ std::optional<PveUkOpeningPartyEstimate> EstimatePveUkOpeningParty(PveRunMapRead
     PveUkOpeningPartyEstimate result;
     result.SampledAt = report.SampledAt;
     for (auto const& npc : report.OpeningPackSource->Combat)
+    {
+        if (!npc.SecondWind || !npc.SecondWind->IsConsistent(npc.MaximumHealth))
+            return std::nullopt;
         result.EnemyHealth += npc.Health;
+    }
     for (auto const& member : frame.Members)
     {
         if (member.Role != Role::Damage)
@@ -687,22 +729,51 @@ std::optional<PveUkOpeningPartyEstimate> EstimatePveUkOpeningParty(PveRunMapRead
             damage += completed(row, horizon) * static_cast<double>(row.MinimumDamage) * result.DamageLandingFraction;
         return damage;
     };
-    if (projected(120000) < result.EnemyHealth)
+    auto healingBudget = [&](std::uint32_t horizon)
     {
-        result.HorizonMs = 120000;
-        result.State = Readiness::NotReady;
-        return result;
-    }
-    std::uint32_t lower = 1, upper = 120000;
-    while (lower < upper)
+        std::uint64_t healing = 0;
+        for (auto const& npc : report.OpeningPackSource->Combat)
+            if (npc.SecondWind->Present)
+                // Include one possible boundary tick and continuous refresh for both living guards.
+                healing += std::uint64_t{npc.SecondWind->MaximumHealPerTick} *
+                           (1u + horizon / npc.SecondWind->MinimumPeriodMs);
+        return healing;
+    };
+    bool stable = false;
+    std::uint32_t horizon = 0;
+    for (unsigned iteration = 0; iteration < 64; ++iteration)
     {
-        auto middle = lower + (upper - lower) / 2;
-        if (projected(middle) >= result.EnemyHealth)
-            upper = middle;
-        else
-            lower = middle + 1;
+        result.PotentialEnemyHealing = healingBudget(horizon);
+        result.RequiredDamage = result.EnemyHealth + result.PotentialEnemyHealing;
+        if (projected(120000) < result.RequiredDamage)
+        {
+            result.HorizonMs = 120000;
+            result.PotentialEnemyHealing = healingBudget(result.HorizonMs);
+            result.RequiredDamage = result.EnemyHealth + result.PotentialEnemyHealing;
+            result.State = Readiness::NotReady;
+            return result;
+        }
+        std::uint32_t lower = 1, upper = 120000;
+        while (lower < upper)
+        {
+            auto middle = lower + (upper - lower) / 2;
+            if (projected(middle) >= result.RequiredDamage)
+                upper = middle;
+            else
+                lower = middle + 1;
+        }
+        if (lower == horizon)
+        {
+            stable = true;
+            break;
+        }
+        if (lower < horizon)
+            return std::nullopt;
+        horizon = lower;
     }
-    result.HorizonMs = lower;
+    if (!stable)
+        return std::nullopt;  // A bounded unresolved healing/damage feedback is not readiness.
+    result.HorizonMs = horizon;
     for (auto& row : result.Damage)
     {
         row.PlannedCasts = completed(row, result.HorizonMs) + 1;  // Reserve one final/in-flight cast as well.
@@ -741,6 +812,8 @@ std::optional<PveUkOpeningPartyEstimate> EstimatePveUkOpeningParty(PveRunMapRead
             selected = true;
             selectedSurvivesFirst = survivesFirst;
             result.HealingAlternative = index;
+            result.HealingCaster = alternative.Caster;
+            result.HealingSpell = alternative.LearnedSpell;
             result.HealthMarginBeforeFirstHeal = before;
             result.HealthMarginAtEnd = ending;
         }

@@ -5925,6 +5925,34 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "UK entry only: current warrior tank, priest healer and three active Frost mage snapshots, exact original guard targets, level/control/resistance/immunity constraints, ordinary cast timing, pending mana, target output and nominal incoming/healing work feed a bounded initial planning estimate. Independent encounter/safe-approach/cooldown gates remain mandatory."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "upstream_repository": "azerothcore/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Native original UK Second Wind, spell range, path first-point projection and native spline source semantics; source-informed module behavior and original-data tests",
+      "paths": [
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp",
+        "src/server/game/Movement/Spline/MoveSplineInit.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Object/Object.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.cpp",
+        "data/sql/base/db_world/creature_addon.sql",
+        "data/sql/base/db_world/spell_proc.sql",
+        "data/sql/base/db_world/spell_script_names.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "One actual own normal UK entry guard fight: typed tank contact steps, native independent readiness and ordinary combat AI from a supplied warrior/priest/three-Frost cohort prepared at80 after actual native level68 RDF admission. Both original guards die, all five survive, each mage deals actual packet-observed damage. Separate cleanup and corpse-return regressions."
     }
   ],
   "external_modules_added": [],

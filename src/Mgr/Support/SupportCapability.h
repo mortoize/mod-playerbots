@@ -54,6 +54,9 @@ std::optional<SupportAuraPowerRate> ObserveSupportAuraPowerRate(Player const& pl
 // Native level/radius and permanent flat/percent modifiers, without ApplySpellMod mutation.
 // Charged or malformed modifier context stays unknown; no current cast or aura is changed.
 std::optional<float> ObserveSupportSpellRadius(Player const& player, SpellInfo const& info, std::uint8_t effect);
+// Strict ordinary unit-target maximum range, excluding combat reach/leeway and cast admission.
+// Reads permanent RANGE modifiers without registering them on a native Spell or consuming charges.
+std::optional<float> ObserveSupportSpellMaximumRange(Player const& player, Unit const& target, SpellInfo const& info);
 // Current native strict form/stealth requirement, including affected ignore-form auras.
 // Unknown native form/spell metadata stays unknown. No shapeshift or aura is changed.
 std::optional<bool> ObserveSupportForm(Player const& player, SpellInfo const& info);

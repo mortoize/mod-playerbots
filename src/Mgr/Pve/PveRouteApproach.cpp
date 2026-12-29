@@ -9,21 +9,32 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <set>
 
 #include "CellImpl.h"
 #include "Creature.h"
 #include "DynamicObject.h"
 #include "GameObject.h"
 #include "Group.h"
+#include "GroupRosterStore.h"
 #include "InstanceScript.h"
 #include "Map.h"
 #include "ObjectMgr.h"
 #include "Player.h"
+#include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
+#include "PlayerbotMgr.h"
 #include "PveMusterClearance.h"
 #include "PveOpeningPackGoals.h"
+#include "PveOpeningPull.h"
 #include "PveOrderedPackGoals.h"
+#include "PveReadinessRuntime.h"
 #include "PveRunMapRuntime.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
+#include "SupportCapability.h"
+#include "WaitForAttackStrategy.h"
+#include "WorldSession.h"
 
 namespace PlayerbotPve
 {
@@ -54,6 +65,7 @@ struct Clearance
     Player& Observer;
     PveGroundPathObservation const& Path;
     std::uint64_t Group = 0;
+    std::span<std::uint64_t const> IntendedGuards;
     std::size_t Visited = 0;
     bool Blocked = false;
     bool Unknown = false;
@@ -107,6 +119,11 @@ struct Clearance
                     Stop("noncreature-hostile", object);
                     return;
                 }
+                // Only a separately qualified tank contact path may cross its exact intended
+                // guard pair. Point clearance for supporters never receives this exception.
+                if (std::find(IntendedGuards.begin(), IntendedGuards.end(), creature->GetGUID().GetRawValue()) !=
+                    IntendedGuards.end())
+                    return;
                 float aggro = std::max(creature->GetAggroRange(&Observer), creature->GetAttackDistance(&Observer));
                 float motionMargin = entryNpc ? 0.0f : creature->GetSpeed(MOVE_RUN);
                 // The exact original entry NPC is proved stationary/unscripted; every other enemy
@@ -166,7 +183,7 @@ struct Clearance
 };
 
 bool Clear(Player& player, PveGroundPathObservation const& path, std::uint64_t group,
-           PveRouteApproachDiagnostic* diagnostic)
+           PveRouteApproachDiagnostic* diagnostic, std::span<std::uint64_t const> intendedGuards = {})
 {
     auto fail = [&](std::string_view reason, std::uint64_t blocker = 0)
     {
@@ -175,7 +192,7 @@ bool Clear(Player& player, PveGroundPathObservation const& path, std::uint64_t g
         return false;
     };
     auto* map = player.FindMap();
-    if (!map || path.Points.empty() || path.Length > 40.0f)
+    if (!map || path.Points.empty() || path.Length > 40.0f || intendedGuards.size() > 2)
         return fail("clearance-path-shape");
     for (auto const& point : path.Points)
         for (auto x : {-80.0f, 80.0f})
@@ -198,13 +215,293 @@ bool Clear(Player& player, PveGroundPathObservation const& path, std::uint64_t g
             DistanceToPath({trigger->x, trigger->y, trigger->z}, path) <= radius + 3.0)
             return fail("scripted-area-trigger");
     }
-    Clearance clearance{player, path, group};
+    Clearance clearance{player, path, group, intendedGuards};
     Cell::VisitObjects(path.Start[0], path.Start[1], map, clearance, 80.0f);
     if (clearance.Blocked || clearance.Unknown)
         return fail(clearance.Reason, clearance.Blocker);
     return true;
 }
 }  // namespace
+
+PveOpeningApproachObservation ObservePveUkOpeningApproachGeometry(Map& map, PveStagedRunFrame const& frame,
+                                                                  PveRunMapReadiness const& report,
+                                                                  std::span<Player* const> players,
+                                                                  std::optional<std::array<float, 3>> fixedDestination)
+{
+    PveOpeningApproachObservation result;
+    auto now = MonotonicNow();
+    if (players.size() != 5 || frame.Members.size() != players.size() || !frame.Entrance ||
+        map.GetId() != frame.ProfileId || map.GetInstanceId() != frame.Instance ||
+        map.GetDifficulty() != frame.Difficulty || report.Cohesion != Readiness::Ready ||
+        EvaluatePveUkOpeningEncounterGate(report, frame, now) != Readiness::Ready || !report.OpeningPartyEstimate ||
+        !IsPveUkOpeningPartyEstimateCurrent(report, frame, now))
+        return result;
+    result.Reason = "estimate_sources";
+    auto const& estimate = *report.OpeningPartyEstimate;
+    if (estimate.Damage.size() != 3 || !estimate.HealingCaster.IsValid() || !estimate.HealingSpell)
+        return result;
+    auto blocked = [&]
+    {
+        result.State = Readiness::NotReady;
+        return result;
+    };
+    result.Reason = "current_cohort";
+    Player* tank = nullptr;
+    Player* healer = nullptr;
+    for (std::size_t index = 0; index < players.size(); ++index)
+    {
+        auto* player = players[index];
+        auto const& member = frame.Members[index];
+        auto* ai = player ? sPlayerbotsMgr.GetLifecycleAI(player) : nullptr;
+        if (!player || !ai || CapturePveActor(player, ai) != member.Actor.Ticket.Actor || player->FindMap() != &map ||
+            !player->GetGroup() || player->GetGroup()->GetGUID().GetRawValue() != frame.Group ||
+            player->GetSubGroup() != member.Actor.Subgroup || !player->IsInWorld() ||
+            player->IsDuringRemoveFromWorld() || player->IsBeingTeleported() || ai->GetMaster())
+            return result;
+        auto& state = ai->GetSupportState();
+        if (state.ControlEpoch() != member.Actor.AiControlEpoch ||
+            state.SpatialEpoch() != member.Actor.AiSpatialEpoch ||
+            state.CaptureControlAuthority() != member.Actor.ControlAuthority ||
+            state.CapturePveAuthority() != member.Actor.Authority)
+            return result;
+        if (!player->IsAlive() || player->IsInCombat() || player->GetVictim() || player->IsCrowdControlled() ||
+            player->HasUnitState(UNIT_STATE_NOT_MOVE) || player->IsInFlight() || player->IsFlying() ||
+            player->isSwimming() || player->IsMounted() || player->GetTransport() || player->GetVehicle() ||
+            player->GetCharmerGUID() || !player->IsStandState())
+            return blocked();
+        auto reach = player->GetCombatReach();
+        auto height = player->GetCollisionHeight();
+        if (!std::isfinite(reach) || reach <= 0 || reach > 20 || !std::isfinite(height) || height <= 0 || height > 20)
+            return result;
+        if (member.Role == Role::Tank)
+            tank = player;
+        if (member.Role == Role::Healer && member.Actor.Ticket.Actor == estimate.HealingCaster)
+            healer = player;
+    }
+    if (!tank || !healer)
+        return result;
+    result.Reason = "current_guard_pair";
+    std::array<Creature*, 2> guards{};
+    std::array<std::uint64_t, 2> guardGuids{};
+    auto expectedGuards = FindPveOpeningPackMembers(frame.ProfileId, frame.ProfileVersion);
+    if (expectedGuards.size() != guards.size())
+        return result;
+    for (std::size_t index = 0; index < guards.size(); ++index)
+    {
+        auto const& expected = expectedGuards[index];
+        auto anchor = std::find_if(
+            report.OpeningPackSource->Anchors.begin(), report.OpeningPackSource->Anchors.end(), [&](auto const& value)
+            { return value.Source.Entry == expected.Source.Entry && value.Source.Spawn == expected.Source.Spawn; });
+        if (anchor == report.OpeningPackSource->Anchors.end())
+            return result;
+        auto* guard = map.GetCreature(ObjectGuid(anchor->Guid));
+        if (!guard || guard->GetEntry() != expected.Source.Entry || guard->GetSpawnId() != expected.Source.Spawn ||
+            !guard->IsInWorld() || guard->FindMap() != &map || !guard->InSamePhase(tank) || !guard->IsAlive() ||
+            guard->IsControlledByPlayer() || guard->GetOwnerGUID() || guard->GetCharmerGUID() || guard->GetVehicle() ||
+            guard->GetTransport())
+            return result;
+        if (guard->IsInCombat() || guard->IsEvadingAttacks() || guard->IsCrowdControlled() ||
+            guard->HasBreakableByDamageCrowdControlAura() || !guard->HasReactState(REACT_AGGRESSIVE) ||
+            !guard->isTargetableForAttack(true, tank) || !tank->IsValidAttackTarget(guard))
+            return blocked();
+        auto reach = guard->GetCombatReach();
+        if (!std::isfinite(reach) || reach <= 0 || reach > 20)
+            return result;
+        guards[index] = guard;
+        guardGuids[index] = guard->GetGUID().GetRawValue();
+    }
+    result.Reason = "contact_endpoint";
+    auto* target = guards.front();
+    auto melee = tank->GetMeleeRange(target);
+    auto angle = target->GetAngle(tank);
+    if (!std::isfinite(melee) || melee <= 1 || melee > 40 || !std::isfinite(angle))
+        return result;
+    std::array<float, 3> destination{tank->GetPositionX(), tank->GetPositionY(), tank->GetPositionZ()};
+    if (!tank->IsWithinMeleeRange(target))
+    {
+        auto distance = melee - 1.0f;
+        destination = {target->GetPositionX() + std::cos(angle) * distance,
+                       target->GetPositionY() + std::sin(angle) * distance, target->GetPositionZ()};
+    }
+    auto const& entry = frame.Entrance->Position;
+    if (!Acore::IsValidMapCoord(destination[0], destination[1], destination[2]) || destination[2] < 0 ||
+        destination[2] > 45 ||
+        std::hypot(destination[0] - entry[0], destination[1] - entry[1], destination[2] - entry[2]) > 300)
+        return result;
+    result.Reason = "supporter_clearance_or_range";
+    for (std::size_t index = 0; index < players.size(); ++index)
+    {
+        auto* player = players[index];
+        auto const& member = frame.Members[index];
+        if (member.Role == Role::Tank)
+            continue;
+        PveGroundPathObservation point;
+        point.Start = {player->GetPositionX(), player->GetPositionY(), player->GetPositionZ()};
+        point.Points.push_back(point.Start);
+        result.DiagnosticActor = player->GetGUID().GetRawValue();
+        PveRouteApproachDiagnostic clearance;
+        if (!Clear(*player, point, frame.Group, &clearance))
+        {
+            result.Reason = clearance.Reason;
+            result.DiagnosticTarget = clearance.Blocker;
+            return blocked();
+        }
+        if (member.Role != Role::Damage)
+            continue;
+        auto contribution = std::find_if(estimate.Damage.begin(), estimate.Damage.end(),
+                                         [&](auto const& value) { return value.Caster == member.Actor.Ticket.Actor; });
+        if (contribution == estimate.Damage.end())
+            return result;
+        auto const* info = sSpellMgr->GetSpellInfo(contribution->LearnedSpell);
+        if (!info || !player->HasActiveSpell(info->Id))
+            return result;
+        for (auto* guard : guards)
+        {
+            auto maximum = ObserveSupportSpellMaximumRange(*player, *guard, *info);
+            if (!maximum || *maximum <= 0.5f)
+                return result;
+            result.DiagnosticTarget = guard->GetGUID().GetRawValue();
+            result.DiagnosticRange = *maximum - 0.5f;
+            result.DiagnosticDistance = player->GetExactDist(guard);
+            result.Reason = "supporter-target-domain";
+            if (!player->InSamePhase(guard) || !player->IsValidAttackTarget(guard))
+                return blocked();
+            result.Reason = "supporter-spell-range";
+            if (!player->IsWithinCombatRange(guard, *maximum - 0.5f))
+                return blocked();
+            result.Reason = "supporter-target-los";
+            if (!player->IsWithinLOSInMap(guard))
+                return blocked();
+        }
+    }
+    result.Reason = "healer_range_or_los";
+    auto const* heal = sSpellMgr->GetSpellInfo(estimate.HealingSpell);
+    if (!heal || !healer->HasActiveSpell(heal->Id))
+        return result;
+    auto maximum = ObserveSupportSpellMaximumRange(*healer, *tank, *heal);
+    if (!maximum || *maximum <= 0.5f)
+        return result;
+    if (!healer->IsValidAssistTarget(tank) || !healer->IsWithinLOSInMap(tank) ||
+        healer->GetExactDist(destination[0], destination[1], destination[2]) > *maximum - 0.5f ||
+        !map.isInLineOfSight(healer->GetPositionX(), healer->GetPositionY(),
+                             healer->GetPositionZ() + healer->GetCollisionHeight(), destination[0], destination[1],
+                             destination[2] + tank->GetCollisionHeight(), healer->GetPhaseMask() & tank->GetPhaseMask(),
+                             LINEOFSIGHT_ALL_CHECKS, VMAP::ModelIgnoreFlags::Nothing))
+        return blocked();
+    result.Reason = "tank_path_or_clearance";
+    result.DiagnosticActor = tank->GetGUID().GetRawValue();
+    result.DiagnosticTarget = target->GetGUID().GetRawValue();
+    result.DiagnosticRange = 0;
+    result.DiagnosticDistance = tank->GetExactDist(target);
+    if (tank->IsWithinMeleeRange(target))
+    {
+        PveGroundPathObservation point;
+        point.Start = {tank->GetPositionX(), tank->GetPositionY(), tank->GetPositionZ()};
+        point.Points.push_back(point.Start);
+        if (!Clear(*tank, point, frame.Group, nullptr, guardGuids))
+            return blocked();
+    }
+    else
+    {
+        // A complete native corridor selects a bounded step, then the ordinary ground
+        // observer independently validates that step. Long stairs need not fit one climb test.
+        auto path = ObservePveLivingRouteStep(*tank, destination, &result.Ground);
+        if (path && fixedDestination)
+        {
+            auto const& step = *fixedDestination;
+            auto remaining = std::hypot(step[0] - target->GetPositionX(), step[1] - target->GetPositionY(),
+                                        step[2] - target->GetPositionZ());
+            // Revalidate only our immutable earlier step. It must remain bounded, in the
+            // profile floor and toward the same original guard; the full contact goal above
+            // still supplies healer range/LOS and the complete native corridor.
+            if (!Acore::IsValidMapCoord(step[0], step[1], step[2]) || step[2] < 0 || step[2] > 45 ||
+                std::hypot(step[0] - entry[0], step[1] - entry[1], step[2] - entry[2]) > 300 ||
+                tank->GetExactDist(step[0], step[1], step[2]) > 6.0f || !std::isfinite(remaining) ||
+                remaining + 0.25f > tank->GetExactDist(target))
+            {
+                result.Reason = "contact-fixed-step-domain";
+                return blocked();
+            }
+            path = ObservePveGroundPath(*tank, step, &result.Ground);
+        }
+        if (!path)
+        {
+            result.Reason = result.Ground.Reason;
+            return result;
+        }
+        if (path->Length < 1.0f || path->Length > 6.0f)
+        {
+            result.Reason = "contact-path-length";
+            return result;
+        }
+        if (!Clear(*tank, *path, frame.Group, nullptr, guardGuids))
+            return blocked();
+        result.TankPath = std::move(path);
+    }
+    result.SampledAt = MonotonicNow();
+    if (!frame.IsCurrent(result.SampledAt) || result.SampledAt < report.SampledAt ||
+        result.SampledAt - report.SampledAt > 500)
+        return PveOpeningApproachObservation{};
+    result.Tank = CapturePveActor(tank, sPlayerbotsMgr.GetLifecycleAI(tank));
+    result.Target = target->GetGUID().GetRawValue();
+    result.State = Readiness::Ready;
+    result.Reason = "ready";
+    return result;
+}
+
+std::optional<PveEntranceMusterObservation> ObservePveOpeningContact(
+    Map& map, PveStagedRunFrame const& frame, std::optional<std::array<float, 3>> fixedDestination)
+{
+    auto sampledNow = MonotonicNow();
+    if (!sPlayerbotAIConfig.AutonomousPveEnabled || frame.ProfileId != 574 || frame.ProfileVersion != 1 ||
+        frame.Difficulty > 1 || frame.Members.size() != 5 || !frame.Entrance || !frame.IsCurrent(sampledNow))
+        return std::nullopt;
+    // The map updater publishes before this planner. A cached negative avoids duplicate full
+    // recapture; a cached Ready still grants nothing without the independent native capture below.
+    auto cached = PveRunMapStore::Instance().ReadReadiness(frame.Control, sampledNow);
+    if (!cached || cached->Publication != frame.Publication || cached->State != Readiness::Ready)
+        return std::nullopt;
+    PveOpeningApproachObservation geometry;
+    auto report = ObservePveRunMapReadiness(map, frame, MonotonicNow(), &geometry, fixedDestination);
+    auto now = MonotonicNow();
+    if (!report || geometry.State != Readiness::Ready || !geometry.TankPath || !geometry.SampledAt ||
+        now < geometry.SampledAt || now - geometry.SampledAt > 500)
+        return std::nullopt;
+    auto candidate = SelectPveOpeningPullCandidate(frame, *report, geometry.Tank, now);
+    if (!candidate || candidate->Target != geometry.Target)
+        return std::nullopt;
+    std::set<std::uint64_t> seen;
+    for (auto const& reference : map.GetPlayers())
+        if (auto* player = reference.GetSource())
+        {
+            auto member = std::find_if(frame.Members.begin(), frame.Members.end(), [&](auto const& value)
+                                       { return value.Actor.Ticket.Actor.Guid == player->GetGUID().GetRawValue(); });
+            if (member == frame.Members.end())
+                continue;
+            if (member->Role == Role::Tank)
+            {
+                auto* ai = sPlayerbotsMgr.GetLifecycleAI(player);
+                if (!ai || WaitForAttackStrategy::ShouldWait(ai))
+                    return std::nullopt;
+            }
+            if (!seen.insert(player->GetGUID().GetRawValue()).second || !player->IsStandState() ||
+                player->IsNonMeleeSpellCast(false) || player->GetTradeData() ||
+                (member->Role != Role::Tank && !player->IsStopped()))
+                return std::nullopt;
+        }
+    auto& rosters = GroupRosterStore::Instance();
+    auto roster = rosters.Snapshot(frame.Group, now);
+    if (seen.size() != 5 || !roster || !rosters.IsCurrent(frame.Group, roster->Revision, now, roster->Authority))
+        return std::nullopt;
+    PveEntranceMusterObservation result;
+    result.Source = frame;
+    result.SampledAt = std::max(report->SampledAt, geometry.SampledAt);
+    result.RouteGoal = candidate->Goal;
+    result.OpeningPull = true;
+    result.OpeningRosterAuthority = roster->Authority;
+    result.Members.push_back({geometry.Tank, std::move(*geometry.TankPath)});
+    return result;
+}
 
 std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     Map& map, PveStagedRunFrame const& frame, std::optional<std::array<float, 3>> fixedDestination,
@@ -213,7 +510,11 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     auto fail = [&](std::string_view reason, std::uint64_t actor = 0)
     {
         if (diagnostic)
-            *diagnostic = {reason, actor};
+        {
+            diagnostic->Reason = reason;
+            diagnostic->Actor = actor;
+            diagnostic->Blocker = 0;
+        }
         return std::optional<PveEntranceMusterObservation>{};
     };
     if (diagnostic)
@@ -279,7 +580,7 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     std::array<float, 3> center{};
     if (fixedDestination)
         center = *fixedDestination;
-    else if (auto step = ObservePveLivingRouteStep(*tank, *targetPosition))
+    else if (auto step = ObservePveLivingRouteStep(*tank, *targetPosition, diagnostic ? &diagnostic->Ground : nullptr))
         center = step->Destination;
     else
         return fail("long-corridor-or-ground-step");
@@ -305,7 +606,9 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
             return fail("member-state-or-health", member.Actor.Ticket.Actor.Guid);
         // A cleared noncombat staging step does not grant a pull. Native per-member pull
         // readiness retains its healer/caster mana, gear, performance and cooldown requirements.
-        if (player->GetExactDist(center[0], center[1], center[2]) <= 3.0f)
+        // Match native ground movement arrival. A valid one/two-yard fallback step must
+        // remain actionable instead of being swallowed by a wider staging tolerance.
+        if (player->GetExactDist(center[0], center[1], center[2]) <= 1.0f)
         {
             // Point-only hazard observation for a member already at the step; no path or task is issued.
             PveGroundPathObservation point;
@@ -315,7 +618,7 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
                 return std::nullopt;
             continue;
         }
-        auto path = ObservePveGroundPath(*player, center);
+        auto path = ObservePveGroundPath(*player, center, diagnostic ? &diagnostic->Ground : nullptr);
         if (!path || path->Length > 40)
             return fail("ground-path", member.Actor.Ticket.Actor.Guid);
         if (!Clear(*player, *path, frame.Group, diagnostic))

@@ -15,6 +15,7 @@
 
 #include "Creature.h"
 #include "Group.h"
+#include "GroupRosterStore.h"
 #include "Map.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
@@ -31,6 +32,7 @@
 #include "PveReadinessRuntime.h"
 #include "PveRestDelay.h"
 #include "PveRoleEquipmentConstraints.h"
+#include "PveRouteApproach.h"
 #include "PveWaterPreparation.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
@@ -40,6 +42,7 @@
 #include "SupportExecutionPolicy.h"
 #include "SupportMageDamagePercent.h"
 #include "SupportNativeDamagePower.h"
+#include "SupportReservations.h"
 #include "SupportSpellModifierEligibility.h"
 #include "WorldSession.h"
 
@@ -71,14 +74,15 @@ std::optional<std::uint32_t> ObservePartyAuraLifetime(std::span<Player* const> p
 }
 
 Readiness ObserveInitialFrostboltTarget(Player const& caster, Creature& recipient, SpellInfo const& info,
-                                        PveReadinessSnapshot const& snapshot)
+                                        PveReadinessSnapshot const& snapshot,
+                                        std::optional<PveNpcSecondWindStage> const& recovery)
 {
     if (snapshot.Class != CLASS_MAGE || snapshot.CombatStrategyData != Readiness::Ready ||
         std::find(snapshot.CombatStrategies.begin(), snapshot.CombatStrategies.end(), "frost") ==
             snapshot.CombatStrategies.end() ||
         snapshot.Combat.Data != Readiness::Ready || !snapshot.Combat.IsFinite() || snapshot.Combat.SpellHitChance < 0 ||
-        snapshot.Combat.SpellHitChance > 1000 || !recipient.GetAppliedAuras().empty() || !info.GetFirstRankSpell() ||
-        info.GetFirstRankSpell()->Id != 116 || info.DmgClass != SPELL_DAMAGE_CLASS_MAGIC ||
+        snapshot.Combat.SpellHitChance > 1000 || !recovery || !recovery->IsConsistent(recipient.GetMaxHealth()) ||
+        !info.GetFirstRankSpell() || info.GetFirstRankSpell()->Id != 116 || info.DmgClass != SPELL_DAMAGE_CLASS_MAGIC ||
         info.GetSchoolMask() != SPELL_SCHOOL_MASK_FROST || snapshot.Level != 80 ||
         static_cast<std::uint32_t>(recipient.getLevelForTarget(&caster)) >
             static_cast<std::uint32_t>(caster.getLevelForTarget(&recipient)) + 2 ||
@@ -136,6 +140,69 @@ Readiness ObserveInitialFrostboltTarget(Player const& caster, Creature& recipien
         if (info.Effects[effect].IsEffect(SPELL_EFFECT_SCHOOL_DAMAGE))
             return recipient.IsImmunedToSpellEffect(&info, effect, &caster) ? Readiness::NotReady : Readiness::Ready;
     return Readiness::Unknown;
+}
+
+Readiness ObserveOpeningCooldownSchedule(PveStagedRunFrame const& frame, std::span<Player* const> players,
+                                         Milliseconds now)
+{
+    // This first entry-stage rule credits no future assigned cooldown. A known current empty
+    // schedule is required; any live assignment belongs to its existing support executor first.
+    if (!frame.IsCurrent(now) || frame.ProfileId != 574 || frame.ProfileVersion != 1 || players.size() != 5 ||
+        frame.Members.size() != players.size())
+        return Readiness::Unknown;
+    auto& rosters = GroupRosterStore::Instance();
+    auto roster = rosters.Snapshot(frame.Group, now);
+    if (!roster || !rosters.IsCurrent(frame.Group, roster->Revision, now, roster->Authority))
+        return Readiness::Unknown;
+    if (roster->Raid || roster->Members.size() != players.size() || roster->DungeonDifficulty != frame.Difficulty)
+        return Readiness::NotReady;
+    std::shared_ptr<SupportReservations> ledger;
+    for (std::size_t index = 0; index < players.size(); ++index)
+    {
+        auto* player = players[index];
+        auto* ai = player ? sPlayerbotsMgr.GetLifecycleAI(player) : nullptr;
+        auto const& expected = frame.Members[index];
+        auto member = std::find_if(roster->Members.begin(), roster->Members.end(),
+                                   [&](auto const& value) { return value.Guid == expected.Actor.Ticket.Actor.Guid; });
+        if (!ai || CapturePveActor(player, ai) != expected.Actor.Ticket.Actor || member == roster->Members.end() ||
+            member->Kind != RosterMemberKind::Bot || member->SessionEpoch != expected.Actor.Ticket.Actor.SessionEpoch ||
+            member->Subgroup != expected.Actor.Subgroup)
+            return Readiness::Unknown;
+        auto const& state = ai->GetSupportState();
+        auto const& current = state.Reservations();
+        if (!current || (ledger && current != ledger) || state.ControlEpoch() != expected.Actor.AiControlEpoch ||
+            state.SpatialEpoch() != expected.Actor.AiSpatialEpoch)
+            return Readiness::Unknown;
+        if (state.Intent() && state.Intent()->Origin != ExecutionOrigin::Automatic)
+            return Readiness::NotReady;
+        ledger = current;
+    }
+    auto const& context = ledger->Context();
+    if (!context.IsValid() || context.GroupGuid != frame.Group || context.MapId != frame.ProfileId ||
+        context.InstanceId != frame.Instance || context.WorldRosterRevision != roster->Revision ||
+        ledger->Size() > SupportReservations::MaximumTasks)
+        return Readiness::Unknown;
+    for (auto const& task : ledger->Snapshot())
+        switch (task.State)
+        {
+            case TaskState::Completed:
+            case TaskState::Cancelled:
+            case TaskState::Expired:
+                break;
+            case TaskState::Proposed:
+            case TaskState::Reserved:
+            case TaskState::Armed:
+            case TaskState::Due:
+            case TaskState::Executing:
+            case TaskState::Observed:
+            case TaskState::Blocked:
+                return Readiness::NotReady;
+            default:
+                return Readiness::Unknown;
+        }
+    return frame.IsCurrent(now) && rosters.IsCurrent(frame.Group, roster->Revision, now, roster->Authority)
+               ? Readiness::Ready
+               : Readiness::Unknown;
 }
 
 std::optional<std::vector<PveHealingTargetFact>> ObserveHealingTargets(PveStagedRunFrame const& frame,
@@ -390,8 +457,8 @@ std::optional<std::vector<PveMageDamagePercentTargetFact>> ObserveMageDamagePerc
                 fact.Percent = ObserveSupportMageDamagePercentDone(*players[caster], *recipient, *info);
                 fact.NativePower = ObserveSupportNativeDamagePower(*players[caster], *info);
                 fact.CastInput = BuildPveCastWorkInput(snapshots[caster], spell);
-                fact.InitialFrostboltTarget =
-                    ObserveInitialFrostboltTarget(*players[caster], *recipient, *info, snapshots[caster]);
+                fact.InitialFrostboltTarget = ObserveInitialFrostboltTarget(*players[caster], *recipient, *info,
+                                                                            snapshots[caster], npc.SecondWind);
                 for (std::uint8_t effect = 0; effect < MAX_SPELL_EFFECTS; ++effect)
                     if (info->Effects[effect].IsEffect(SPELL_EFFECT_SCHOOL_DAMAGE))
                     {
@@ -410,8 +477,12 @@ std::optional<std::vector<PveMageDamagePercentTargetFact>> ObserveMageDamagePerc
 }
 }  // namespace
 
-std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedRunFrame const& frame, Milliseconds now)
+std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedRunFrame const& frame, Milliseconds now,
+                                                            PveOpeningApproachObservation* approach,
+                                                            std::optional<std::array<float, 3>> contactDestination)
 {
+    if (approach)
+        *approach = {};
     now = std::max(now, MonotonicNow());
     auto const* profile = FindPveContentProfile(frame.ProfileId);
     if (!profile || !frame.Publication || !frame.IsCurrent(now) || map.IsRaid() != profile->Raid ||
@@ -467,11 +538,12 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
         result.Cohesion = Readiness::NotReady;
     if (!snapshots.empty() && snapshots.front().Content)
         result.Encounter = SelectPveDungeonEncounterGoal(*snapshots.front().Content, frame.Difficulty);
-    // Pairwise native distance/LOS and vertical separation, not a guessed safe route anchor.
+    // Native range is already three-dimensional. A separate five-yard height cap strands
+    // a tank on ordinary stairs even with actual healer/caster LOS and range. Profile route
+    // and ground geometry still independently gate movement and pulls.
     for (std::size_t left = 0; left < players.size(); ++left)
         for (std::size_t right = left + 1; right < players.size(); ++right)
             if (!players[left]->IsWithinDistInMap(players[right], 30.0f) ||
-                std::abs(players[left]->GetPositionZ() - players[right]->GetPositionZ()) > 5.0f ||
                 !players[left]->IsWithinLOSInMap(players[right]))
                 result.Cohesion = Readiness::NotReady;
     if (commonPhase && result.Encounter.State == PveObjectiveState::Pending)
@@ -521,6 +593,12 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
     result.OpeningDamageForecast = ForecastPveUkOpeningDamage(result, frame, now);
     result.OpeningSupportForecast = ForecastPveUkOpeningSupport(result, frame, now);
     result.OpeningPartyEstimate = EstimatePveUkOpeningParty(result, frame, now);
+    auto geometry = ObservePveUkOpeningApproachGeometry(map, frame, result, players, contactDestination);
+    if (approach)
+        *approach = geometry;
+    auto openingGate = EvaluatePveUkOpeningEncounterGate(result, frame, now);
+    auto openingSchedule =
+        openingGate == Readiness::Ready ? ObserveOpeningCooldownSchedule(frame, players, now) : Readiness::Unknown;
     for (std::size_t index = 0; index < snapshots.size(); ++index)
     {
         auto const& snapshot = snapshots[index];
@@ -554,6 +632,9 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
                     policy.DamageWorkload = std::move(*work);
         }
         PveNativeReadinessChecks checks;
+        checks.EncounterGate = openingGate;
+        checks.SafeMuster = geometry.State;
+        checks.CooldownSchedule = openingSchedule;
         auto equipment = EvaluatePveRoleEquipmentConstraints(snapshot, policy.AssignedRole);
         if (equipment != Readiness::Ready)
             checks.GearConfiguration = equipment;

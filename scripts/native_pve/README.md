@@ -8,6 +8,32 @@ server installation is involved. The module command server is explicitly disable
 The feature remains in development. A successful fixture initialization, login or role transition is not
 an encounter clear, calibrated role capacity, complete dungeon/raid support or performance acceptance.
 
+## Controller-owned opening probe
+
+The --controller-rdf-owned-opening option is an opt-in UK normal opening probe.
+Use a fresh actor namespace. It is separate from route-only, supplied engagement, corpse, wipe and
+supplied completion modes; their injections are not combined with this probe.
+
+The native controller admits the five level68 actors through the original UK-only normal RDF locks.
+After arrival, explicit precombat fixture inputs prepare the same warrior/priest/three-Frost-mage
+cohort at80, with original learned talents and item presets. The fixture waits for ordinary native casts
+to finish before replacing equipment. Same-spec incremental preparation preserves active strategies
+and asserts that the original control epochs and authority witnesses remain current. This is not
+production leveling, item acquisition or level80 random-dungeon eligibility acceptance.
+
+Ordinary World and AI updates must supply the owned tank contact spline and original guard fight.
+The observer supplies no attack, cast, damage, healing, movement, post-arrival placement, combat/threat
+grant or in-combat resource refill. Success requires current readiness, the owned native contact spline,
+both original spawn deaths, all five actors alive in their claimed group and native positive damage
+from every Frost mage. The first qualified native run passed on the recorded source checkpoint;
+see native_owned_uk_original_opening_combat in docs/cooperative-pve-validation.json.
+
+The bounded owned-opening.tsv trace records member readiness, geometry phase, copied forecast
+availability, current Frostbolt stages/cast input and actor aura lifetimes. Native test failures are
+recorded before nonempty packet validation, so an earlier preparation/ownership failure is reported
+directly. A successful opening does not prove production candidate discovery/capacity,
+full rotation calibration, profile Ready, a complete dungeon or a raid clear.
+
 ## Prerequisites
 
 - Linux/WSL, Python 3.11 or newer and Docker.

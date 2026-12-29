@@ -14,8 +14,10 @@
 #include "Creature.h"
 #include "DBCStores.h"
 #include "Map.h"
+#include "ObjectMgr.h"
 #include "Player.h"
 #include "PveDamageWorkload.h"
+#include "PveOpeningPackGoals.h"
 #include "SmartAI.h"
 #include "SmartScript.h"
 #include "SpellAuraEffects.h"
@@ -71,6 +73,95 @@ bool CurrentNativeCreature(Creature const& caster)
            !caster.GetComboPoints() && !caster.GetTransport() && !caster.GetVehicle() && !caster.GetVehicleKit();
 }
 }  // namespace
+
+std::optional<PveNpcSecondWindStage> PreviewPveUkSecondWindStage(std::uint32_t maximumHealth, bool present)
+{
+    if (!maximumHealth)
+        return std::nullopt;
+    PveNpcSecondWindStage result;
+    result.Present = present;
+    if (present)
+    {
+        result.MinimumPeriodMs = 1000;
+        // The native1% max-health tick truncates. Round upward for the planning budget.
+        result.MaximumHealPerTick = static_cast<std::uint32_t>((std::uint64_t{maximumHealth} + 99) / 100);
+    }
+    return result;
+}
+
+bool PveNpcSecondWindStage::IsConsistent(std::uint32_t maximumHealth) const
+{
+    auto expected = PreviewPveUkSecondWindStage(maximumHealth, Present);
+    return expected && *expected == *this;
+}
+
+std::optional<PveNpcSecondWindStage> ObservePveUkGuardSecondWindStage(Creature const& guard)
+{
+    if (!CurrentNativeCreature(guard) || guard.GetMapId() != 574)
+        return std::nullopt;
+    auto sources = FindPveOpeningPackMembers(574, 1);
+    if (std::none_of(sources.begin(), sources.end(), [&](auto const& source)
+                     { return source.Source.Entry == guard.GetEntry() && source.Source.Spawn == guard.GetSpawnId(); }))
+        return std::nullopt;
+    auto const& applied = guard.GetAppliedAuras();
+    if (applied.empty())
+        return PreviewPveUkSecondWindStage(guard.GetMaxHealth(), false);
+    if (applied.size() > 2)
+        return std::nullopt;
+    auto const* passive = sSpellMgr->GetSpellInfo(42770);
+    auto const* healing = sSpellMgr->GetSpellInfo(42771);
+    if (!passive || !healing || !passive->IsPassive() || passive->ProcCharges ||
+        passive->Effects[0].Effect != SPELL_EFFECT_APPLY_AURA ||
+        passive->Effects[0].ApplyAuraName != SPELL_AURA_DUMMY || passive->Effects[1].Effect ||
+        passive->Effects[2].Effect || healing->IsCritCapable() || healing->GetDuration() != 5000 ||
+        healing->GetMaxDuration() != 5000 || healing->StackAmount || healing->AttributesEx5 ||
+        healing->Effects[0].Effect != SPELL_EFFECT_APPLY_AURA ||
+        healing->Effects[0].ApplyAuraName != SPELL_AURA_OBS_MOD_HEALTH || healing->Effects[0].BasePoints != 0 ||
+        healing->Effects[0].DieSides != 1 || healing->Effects[0].RealPointsPerLevel != 0 ||
+        healing->Effects[0].PointsPerComboPoint != 0 || healing->Effects[0].Amplitude != 1000 ||
+        healing->Effects[0].TargetA.GetTarget() != TARGET_UNIT_CASTER || healing->Effects[0].TargetB.GetTarget() != 0 ||
+        healing->Effects[0].TriggerSpell || healing->Effects[1].Effect || healing->Effects[2].Effect)
+        return std::nullopt;
+    auto [first, last] = sObjectMgr->GetSpellScriptsBounds(passive->Id);
+    if (first == last || sObjectMgr->GetScriptName(first->second) != "spell_uk_second_wind")
+        return std::nullopt;
+    if (++first != last)
+        return std::nullopt;
+    auto healingScripts = sObjectMgr->GetSpellScriptsBounds(healing->Id);
+    if (healingScripts.first != healingScripts.second)
+        return std::nullopt;
+    bool foundPassive = false;
+    for (auto const& [spellId, application] : applied)
+    {
+        auto const* aura = application ? application->GetBase() : nullptr;
+        if (!aura || aura->GetCasterGUID() != guard.GetGUID() || aura->GetStackAmount() != 1 || aura->GetCharges())
+            return std::nullopt;
+        auto const* effect = aura->GetEffect(EFFECT_0);
+        if (!effect)
+            return std::nullopt;
+        if (spellId == passive->Id)
+        {
+            if (foundPassive || aura->GetSpellInfo() != passive || !aura->IsPermanent() ||
+                effect->GetAuraType() != SPELL_AURA_DUMMY || effect->GetAmount() != 0)
+                return std::nullopt;
+            foundPassive = true;
+        }
+        else if (spellId == healing->Id)
+        {
+            if (aura->GetSpellInfo() != healing || aura->GetMaxDuration() != 5000 || aura->GetDuration() <= 0 ||
+                aura->GetDuration() > 5000 || !effect->IsPeriodic() ||
+                effect->GetAuraType() != SPELL_AURA_OBS_MOD_HEALTH || effect->GetAmount() != 1 ||
+                effect->GetAmplitude() < 1000 || effect->GetPeriodicTimer() < 0 ||
+                effect->GetPeriodicTimer() > effect->GetAmplitude() || effect->GetCritChance() != 0)
+                return std::nullopt;
+        }
+        else
+            return std::nullopt;
+    }
+    // This unowned NPC has no player spellmod owner and only the original own dummy/HoT:
+    // native periodic crit0, no healing amplification and no activation-time modifier.
+    return foundPassive ? PreviewPveUkSecondWindStage(guard.GetMaxHealth(), true) : std::nullopt;
+}
 
 std::optional<PveNpcWeaponPercentStage> PreviewPveNpcWeaponPercentStage(float minimum, float maximum,
                                                                         SupportEffectBaseRange const& percent)

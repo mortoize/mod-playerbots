@@ -41,6 +41,7 @@ parser.add_argument('--controller-rdf-party-defense', action='store_true', help=
 parser.add_argument('--controller-rdf-party-defense-episode', action='store_true', help='Complete the original nearby engagement after native level68 gear/buffs/provisioning and observe postcombat resources; independent of the artificial precombat damage/mana-drain probe')
 parser.add_argument('--controller-rdf-party-defense-native-gear', action='store_true', help='Explicit comparison input: equip the five level68 actors using the original PlayerbotFactory before the owned defense scene; log native item identities, no in-combat grants')
 parser.add_argument('--controller-rdf-route-approach', action='store_true', help='Actual current level68 RDF controller and ordinary AI must move all5 beyond the original UK entry on native safe noncombat steps; no supplied movement or post-arrival placement')
+parser.add_argument('--controller-rdf-owned-opening', action='store_true', help='Actual level80 warrior/priest/three Frost mage controller cohort must own its native contact movement and defeat the exact original UK guard pair; no supplied engagement, damage/heal or in-combat resource changes')
 parser.add_argument('--controller-rdf-homebind-return', action='store_true', help='Supply one absent saved entry point in the private fixture; require four original saved returns and one original native homebind return through actual cleanup')
 parser.add_argument('--controller-rdf-database-faults', action='store_true', help='Supply a private native DB leader mismatch before cleanup and an orphan after original deletion; require held group/claims until each repair, then original release')
 parser.add_argument('--controller-rdf-missing-reward', action='store_true', help='Supply original NO_PLAY_TIME for one actor at FinishDungeon, then require native completion/return/cleanup despite its genuinely missing notification; no reward replay')
@@ -85,6 +86,12 @@ if args.controller_rdf_party_defense_native_gear:
     args.controller_rdf_party_defense = True
 if args.controller_rdf_party_defense:
     args.controller_rdf_route_approach = True
+if args.controller_rdf_owned_opening:
+    if any([args.controller_rdf_route_approach, args.controller_rdf_party_wipe, args.controller_rdf_party_defense,
+            args.controller_rdf_completion_observation, args.controller_rdf_corpse_transfer_stall,
+            args.corpse_transfer_stall]):
+        parser.error('Owned opening uses a separate fresh combat episode, without supplied completion/engagement/recovery')
+    args.controller_rdf_corpse_cycle = True
 if args.corpse_transfer_stall and not any([args.corpse_auto_return, args.corpse_auto_cycle, args.controller_rdf_corpse_cycle, args.controller_rdf_party_wipe, args.controller_rdf_corpse_transfer_stall]):
     parser.error('--corpse-transfer-stall requires an automatic corpse-return or current RDF recovery mode')
 if args.fresh_actor_databases and any([args.controller_recovery_receipt, args.controller_initial_recovery_receipt, args.controller_preserve_initial_reservation]):
@@ -205,7 +212,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
     })
     if args.ai_debug_log:
         module = override(module, {'Playerbots.LogInGroupOnly': '0'})
-    if args.controller_rdf_route_approach:
+    if args.controller_rdf_route_approach or args.controller_rdf_owned_opening:
         module = override(module, {'Playerbots.AutonomousPve.Enabled': '1'})
     (run / 'config/worldserver.conf').write_text(world)
     (run / 'config/modules/playerbots.conf').write_text(module)
@@ -274,6 +281,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_controller_group_requested'] = args.controller_group
         report['native_controller_rdf_corpse_cycle_requested'] = args.controller_rdf_corpse_cycle
         report['native_controller_rdf_route_approach_requested'] = args.controller_rdf_route_approach
+        report['native_controller_rdf_owned_opening_requested'] = args.controller_rdf_owned_opening
         report['native_controller_rdf_completion_observation_requested'] = args.controller_rdf_completion_observation
         report['native_controller_rdf_native_return_requested'] = args.controller_rdf_native_return
         report['native_controller_rdf_complete_cleanup_requested'] = args.controller_rdf_complete_cleanup
@@ -288,10 +296,11 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_corpse_transfer_stall_requested'] = args.corpse_transfer_stall
         if args.controller_rdf_corpse_cycle:
             report['native_controller_rdf_actor_inputs'] = dict(
-                level=68, native_talent_points=59, equipment=('Explicit pre-scene original PlayerbotFactory level68 gear input; actual items logged'
+                level=68, native_talent_points=59, combat_level=(80 if args.controller_rdf_owned_opening else 68), combat_native_talent_points=(71 if args.controller_rdf_owned_opening else 59), equipment=('Native level68 RDF admission first; explicit pre-combat incremental level80/per-spec native item/talent fixture with three actual Frost mages'
+                           if args.controller_rdf_owned_opening else 'Explicit pre-scene original PlayerbotFactory level68 gear input; actual items logged'
                            if args.controller_rdf_party_defense_native_gear else 'Native starter inventory; original basic warrior sword25/shield2362 supplied when needed, no capacity claim'),
                 recovery_scheduling=('All five ordinary AIs active during the owned scenario; no supplied delays or support pauses'
-                                     if args.controller_rdf_party_wipe or args.controller_rdf_route_approach else 'Other four ordinary AIs explicitly delayed; support remains unpaused'),
+                                     if args.controller_rdf_party_wipe or args.controller_rdf_route_approach or args.controller_rdf_owned_opening else 'Other four ordinary AIs explicitly delayed; support remains unpaused'),
                 content_policy='Explicit ready composition/category coverage input; production profiles stay Declared/off',
                 native_eligibility='Original full Wrath normal category/native level locks; no RNG or lock override',
                 owned_authority='Actual module DB controller ACKs/renewal and production ownership publisher; no supplied recovery issuer')
@@ -343,6 +352,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE=1']
         if args.controller_rdf_route_approach:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_ROUTE_APPROACH=1']
+        if args.controller_rdf_owned_opening:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_OPENING=1']
         if args.controller_rdf_homebind_return:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_HOMEBIND_RETURN=1']
         if args.controller_rdf_database_faults:
@@ -476,6 +487,18 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         output = subprocess.check_output(['docker', 'logs', app], stderr=subprocess.STDOUT, text=True)
         (run / 'console.log').write_text(output)
         report['exit_code'] = app_state['ExitCode']
+        result = None
+        if (run / 'tests.json').exists():
+            result = json.loads((run / 'tests.json').read_text())
+            report['tests'] = {key: result[key] for key in ['tests', 'failures', 'disabled', 'errors', 'time']}
+            report['skipped'] = sum(test.get('status') == 'NOTRUN' or test.get('result') == 'SKIPPED'
+                                    for suite in result.get('testsuites', []) for test in suite.get('testsuite', []))
+            report['failures'] = [dict(suite=suite['name'], test=test['name'], failures=test['failures'])
+                                  for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])
+                                  if test.get('failures')]
+            save()
+            assert result['tests'] > 0 and result['failures'] == 0 and result['errors'] == 0 and not report['skipped'], (
+                'Native test failed before outcome assertions: ' + json.dumps(report['failures'])[:2400])
         report['combat_packet_captures'] = []
         for capture in sorted(run.glob('*-packets.tsv')):
             metadata_path = Path(str(capture) + '.json')
@@ -490,16 +513,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             report['combat_packet_captures'].append(dict(
                 capture=capture.name, metadata=metadata, decoded=decoded.name,
                 sha256={path.name: sha(path) for path in [capture, metadata_path, decoded]}))
-        if (run / 'tests.json').exists():
-            result = json.loads((run / 'tests.json').read_text())
-            report['tests'] = {key: result[key] for key in ['tests', 'failures', 'disabled', 'errors', 'time']}
-            report['skipped'] = sum(test.get('status') == 'NOTRUN' or test.get('result') == 'SKIPPED'
-                                    for suite in result.get('testsuites', []) for test in suite.get('testsuite', []))
-            report['failures'] = [dict(suite=suite['name'], test=test['name'], failures=test['failures'])
-                                  for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])
-                                  if test.get('failures')]
-            assert result['tests'] > 0 and result['failures'] == 0 and result['errors'] == 0 and not report['skipped'], (
-                'Native test failed before outcome assertions: ' + json.dumps(report['failures'])[:2400])
+        if result is not None:
             if args.controller_rdf_completion_observation:
                 assert any(test.get('native_rdf_completion_recorded_state') == '13' and
                            test.get('native_rdf_completion_recorded_revision') == '47' and
@@ -582,7 +596,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            test.get('native_corpse_portal_wrong_binding_ack_blocked') == '1'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested actual graveyard ground route/native corpse entry was not observed'
-            if args.corpse_auto_return or args.corpse_auto_cycle or (args.controller_rdf_corpse_cycle and not args.controller_rdf_party_wipe and not args.controller_rdf_route_approach):
+            if args.corpse_auto_return or args.corpse_auto_cycle or (args.controller_rdf_corpse_cycle and not args.controller_rdf_party_wipe and not args.controller_rdf_route_approach and not args.controller_rdf_owned_opening):
                 assert any(test.get('native_corpse_return_automatic') == '1' and
                            test.get('native_corpse_return_ground_moved') == '1' and
                            test.get('native_corpse_return_supplied_portal_placement') == '0' and
@@ -591,7 +605,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            int(test.get('native_corpse_return_original_instance', '0')) > 0
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested automatic native dead-AI corpse return was not observed'
-            if args.corpse_auto_cycle or (args.controller_rdf_corpse_cycle and not args.controller_rdf_party_wipe and not args.controller_rdf_route_approach):
+            if args.corpse_auto_cycle or (args.controller_rdf_corpse_cycle and not args.controller_rdf_party_wipe and not args.controller_rdf_route_approach and not args.controller_rdf_owned_opening):
                 assert any(test.get('native_corpse_return_automatic_release') == '1' and
                            test.get('native_corpse_return_supplied_release') == '0' and
                            test.get('native_corpse_return_other_party_action_delayed') == '1' and
@@ -599,7 +613,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            int(test.get('native_corpse_return_party_wait_ms', '0')) >= 120000
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Requested actual automatic native release after the party resurrection wait was not observed'
-            if args.controller_rdf_corpse_cycle and not args.controller_rdf_party_wipe and not args.controller_rdf_route_approach:
+            if args.controller_rdf_corpse_cycle and not args.controller_rdf_party_wipe and not args.controller_rdf_route_approach and not args.controller_rdf_owned_opening:
                 assert any(test.get('native_controller_rdf_corpse_cycle') == '1' and
                            test.get('native_corpse_return_owned_controller') == '1' and
                            test.get('native_corpse_return_other_party_support_paused') == '0' and
@@ -608,6 +622,46 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            test.get('native_trained_level68_bots') == '5'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Actual current RDF controller did not retain the owned native level68 corpse cycle'
+            if args.controller_rdf_owned_opening:
+                cases = [test for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])
+                         if test.get('native_owned_opening_completed') == '1']
+                assert len(cases) == 1, 'Missing completed actual controller-owned original opening'
+                case = cases[0]
+                required = {'native_controller_rdf_owned_opening': '1',
+                            'native_owned_opening_precombat_quiet_observed': '5',
+                            'native_owned_opening_precombat_control_preserved': '5',
+                            'native_owned_opening_actor_level': '80',
+                            'native_owned_opening_native_admission_level': '68',
+                            'native_owned_opening_precombat_level68_to80_input': '5',
+                            'native_owned_opening_actual_frost_mages': '3',
+                            'native_owned_opening_current_ready_before_combat': '1',
+                            'native_owned_opening_owned_tank_contact_spline': '1',
+                            'native_owned_opening_native_combat': '1',
+                            'native_owned_opening_original_native_deaths': '2',
+                            'native_owned_opening_full_dungeon_clear': '0',
+                            'native_trained_and_equipped_level80_bots': '5'}
+                for key, value in required.items():
+                    assert case.get(key) == value, (key, case.get(key))
+                assert {int(case['native_owned_opening_guard_spawn_' + str(i)]) for i in range(2)} == {126047, 126048}
+                assert 0 < int(case['native_owned_opening_predicted_window_ms']) <= 120000
+                assert int(case['native_owned_opening_actual_combat_window_ms']) > 0
+                for name in ['attacks', 'casts', 'damage', 'heals', 'movement', 'post_arrival_placement',
+                             'in_combat_resource_changes', 'combat_or_threat_grants']:
+                    assert case.get('native_owned_opening_supplied_' + name) == '0', name
+                capture = run / 'owned-opening-packets.json'
+                assert capture.is_file(), 'Missing original owned-opening native packets'
+                events = json.loads(capture.read_text())['events']
+                targets = {int(case['native_owned_opening_guard_guid_' + str(i)]) for i in range(2)}
+                providers = {int(case['native_owned_opening_actor_guid_' + str(i)]) for i in range(2, 5)}
+                damage = [event for event in events if event['target'] in targets and event['source'] in providers and
+                          event['kind'] in {'melee_damage', 'spell_damage', 'periodic_damage'} and event['amount'] > 0]
+                assert {event['source'] for event in damage} == providers, 'Every actual Frost mage must deal native damage'
+                report['native_owned_opening_damage_events'] = {
+                    str(provider): sum(event['source'] == provider for event in damage) for provider in providers}
+                report['native_owned_opening_limits'] = (
+                    'Actual typed owned tank approach and ordinary native original guard fight from a supplied '
+                    'level80/Frost talent/item/composition cohort explicitly prepared after actual level68 UK RDF admission. Not level80 RDF eligibility or production pregroup discovery/capacity, '
+                    'full rotation/calibration, profile Ready, full dungeon or raid clear acceptance.')
             if args.controller_rdf_route_approach:
                 def recovery_observed(test):
                     if args.controller_rdf_party_defense_episode:

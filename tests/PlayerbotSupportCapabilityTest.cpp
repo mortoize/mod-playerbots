@@ -337,6 +337,7 @@ struct NativeRadiusScene
     SpellRadiusEntry Radius{};
     std::vector<std::uint32_t> Spells;
     std::vector<SpellModifier*> Manual;
+    std::vector<SpellModOp> ManualOperations;
     Spell* Taking = nullptr;
 
     NativeRadiusScene(Player& owner, std::uint32_t id) : Owner(owner)
@@ -380,28 +381,31 @@ struct NativeRadiusScene
         Spells.push_back(id);
         return Owner.AddAura(id, &Owner);
     }
-    void AddManual()
+    void AddManual(SpellModOp operation = SPELLMOD_RADIUS)
     {
         auto mod = std::make_unique<SpellModifier>();
-        mod->op = SPELLMOD_RADIUS;
+        mod->op = operation;
         mod->type = SPELLMOD_FLAT;
         mod->mask = flag96(1, 0, 0);
         mod->spellId = Info->Id;
         mod->value = 0;
         Manual.push_back(mod.get());
+        ManualOperations.push_back(operation);
         Owner.AddSpellMod(mod.release(), true);
     }
     void ClearManual()
     {
-        for (auto* mod : Manual)
+        for (std::size_t index = 0; index < Manual.size(); ++index)
         {
-            mod->op = SPELLMOD_RADIUS;
+            auto* mod = Manual[index];
+            mod->op = ManualOperations[index];
             mod->type = SPELLMOD_FLAT;
             mod->value = 0;
         }
         for (auto* mod : Manual)
             Owner.AddSpellMod(mod, false);
         Manual.clear();
+        ManualOperations.clear();
     }
     void StopTaking()
     {
@@ -1321,4 +1325,87 @@ TEST_F(PlayerbotSupportCapabilityTest, TideCoverageDistinguishesAnAbsentTotemFro
     ASSERT_TRUE(current.has_value());
     EXPECT_FALSE(*current);
     RecordProperty("native_tide_coverage_absent_and_unknown_are_distinct", 1);
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, RangeObservationMatchesNativeModifiersWithoutRegisteringOnTakingSpell)
+{
+    auto* player = CreateTestPlayer();
+    SpellRangeEntry range{};
+    range.ID = 920180;
+    range.RangeMax[0] = range.RangeMax[1] = 30.0f;
+    NativeRadiusScene scene(*player, 920181);
+    ASSERT_TRUE(scene.Info);
+    scene.Info->RangeEntry = &range;
+    ASSERT_TRUE(scene.AddModifierAura(920182, SPELL_AURA_ADD_PCT_MODIFIER, 20, 0, SPELLMOD_RANGE));
+    ASSERT_TRUE(scene.AddModifierAura(920183, SPELL_AURA_ADD_FLAT_MODIFIER, 2, 0, SPELLMOD_RANGE));
+    float expected = player->GetSpellMaxRangeForTarget(player, scene.Info);
+    player->ApplySpellMod(scene.Info->Id, SPELLMOD_RANGE, expected);
+    EXPECT_FLOAT_EQ(expected, 38.0f);
+    Spell current(player, scene.Info, TRIGGERED_NONE);
+    scene.Taking = &current;
+    player->SetSpellModTakingSpell(&current, true);
+    for (unsigned sample = 0; sample < 100; ++sample)
+    {
+        auto observed = ObserveSupportSpellMaximumRange(*player, *player, *scene.Info);
+        ASSERT_TRUE(observed);
+        EXPECT_FLOAT_EQ(*observed, expected);
+        EXPECT_TRUE(current.m_appliedMods.empty());
+        EXPECT_EQ(player->GetSpellModList(SPELLMOD_RANGE).size(), 2u);
+    }
+    scene.StopTaking();
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, RangeObservationKeepsChargedModifiersAndNativeCastUntouched)
+{
+    auto* player = CreateTestPlayer();
+    SpellRangeEntry range{};
+    range.ID = 920184;
+    range.RangeMax[0] = range.RangeMax[1] = 30.0f;
+    NativeRadiusScene scene(*player, 920185);
+    ASSERT_TRUE(scene.Info);
+    scene.Info->RangeEntry = &range;
+    auto* aura = scene.AddModifierAura(920186, SPELL_AURA_ADD_FLAT_MODIFIER, 5, 1, SPELLMOD_RANGE);
+    ASSERT_TRUE(aura && aura->IsUsingCharges());
+    Spell current(player, scene.Info, TRIGGERED_NONE);
+    scene.Taking = &current;
+    player->SetSpellModTakingSpell(&current, true);
+    for (unsigned sample = 0; sample < 100; ++sample)
+    {
+        EXPECT_FALSE(ObserveSupportSpellMaximumRange(*player, *player, *scene.Info));
+        EXPECT_TRUE(current.m_appliedMods.empty());
+        EXPECT_EQ(aura->GetCharges(), 1u);
+    }
+    scene.StopTaking();
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, RangeObservationBoundsMetadataUnknownModifiersAndTraversal)
+{
+    auto* player = CreateTestPlayer();
+    SpellRangeEntry range{};
+    range.ID = 920187;
+    range.RangeMax[0] = range.RangeMax[1] = 30.0f;
+    NativeRadiusScene scene(*player, 920188);
+    ASSERT_TRUE(scene.Info);
+    EXPECT_FALSE(ObserveSupportSpellMaximumRange(*player, *player, *scene.Info));
+    scene.Info->RangeEntry = &range;
+    EXPECT_EQ(ObserveSupportSpellMaximumRange(*player, *player, *scene.Info), 30.0f);
+    range.RangeMax[1] = std::numeric_limits<float>::infinity();
+    EXPECT_FALSE(ObserveSupportSpellMaximumRange(*player, *player, *scene.Info));
+    range.RangeMax[1] = 30.0f;
+    range.RangeMin[0] = 1.0f;
+    EXPECT_FALSE(ObserveSupportSpellMaximumRange(*player, *player, *scene.Info));
+    range.RangeMin[0] = 0;
+    range.Flags = SPELL_RANGE_MELEE;
+    EXPECT_FALSE(ObserveSupportSpellMaximumRange(*player, *player, *scene.Info));
+    range.Flags = 0;
+    for (unsigned index = 0; index < 256; ++index)
+        scene.AddManual(SPELLMOD_RANGE);
+    EXPECT_EQ(ObserveSupportSpellMaximumRange(*player, *player, *scene.Info), 30.0f);
+    scene.AddManual(SPELLMOD_RANGE);
+    EXPECT_FALSE(ObserveSupportSpellMaximumRange(*player, *player, *scene.Info));
+    scene.ClearManual();
+    scene.AddManual(SPELLMOD_RANGE);
+    scene.Manual.front()->op = SPELLMOD_COST;
+    EXPECT_FALSE(ObserveSupportSpellMaximumRange(*player, *player, *scene.Info));
+    scene.ClearManual();
 }

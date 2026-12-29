@@ -75,6 +75,53 @@ std::optional<float> ObserveSupportSpellRadius(Player const& player, SpellInfo c
     return std::isfinite(radius) && radius > 0.0f ? std::optional<float>(radius) : std::nullopt;
 }
 
+std::optional<float> ObserveSupportSpellMaximumRange(Player const& player, Unit const& target, SpellInfo const& info)
+{
+    if (!player.GetLevel() || !info.RangeEntry || info.RangeEntry->ID == 1 ||
+        info.RangeEntry->Flags == SPELL_RANGE_MELEE || info.RangeEntry->Flags == SPELL_RANGE_RANGED)
+        return std::nullopt;
+    for (unsigned index = 0; index < 2; ++index)
+        if (!std::isfinite(info.RangeEntry->RangeMin[index]) || info.RangeEntry->RangeMin[index] != 0.0f ||
+            !std::isfinite(info.RangeEntry->RangeMax[index]) || info.RangeEntry->RangeMax[index] <= 0.0f ||
+            info.RangeEntry->RangeMax[index] > 100.0f)
+            return std::nullopt;
+    float base = player.GetSpellMaxRangeForTarget(&target, &info);
+    if (!std::isfinite(base) || base <= 0.0f)
+        return std::nullopt;
+    float multiplier = 1.0f;
+    std::int64_t flat = 0;
+    auto const& modifiers = player.GetSpellModList(SPELLMOD_RANGE);
+    if (modifiers.size() > 256)
+        return std::nullopt;
+    for (auto const* mod : modifiers)
+    {
+        if (!mod || mod->op != SPELLMOD_RANGE)
+            return std::nullopt;
+        auto affected = ObserveSupportSpellModifierEligibility(info, *mod);
+        if (!affected)
+            return std::nullopt;
+        if (!*affected)
+            continue;
+        if (mod->ownerAura && mod->ownerAura->IsUsingCharges())
+            return std::nullopt;
+        if (mod->type == SPELLMOD_FLAT)
+            flat += mod->value;
+        else if (mod->type == SPELLMOD_PCT)
+        {
+            if (multiplier != 0.0f)
+                multiplier += static_cast<float>(mod->value) / 100.0f;
+        }
+        else
+            return std::nullopt;
+        if (flat < std::numeric_limits<std::int32_t>::min() || flat > std::numeric_limits<std::int32_t>::max() ||
+            !std::isfinite(multiplier))
+            return std::nullopt;
+    }
+    // Same non-timing float operation as native ApplySpellMod(RANGE); no loose post-cast bonus.
+    float maximum = base * multiplier + static_cast<float>(flat);
+    return std::isfinite(maximum) && maximum > 0.0f && maximum <= 100.0f ? std::optional(maximum) : std::nullopt;
+}
+
 bool IsManaRecipientEligible(Spell const& spell, Unit& recipient, std::uint32_t effectMask)
 {
     auto const* info = spell.GetSpellInfo();

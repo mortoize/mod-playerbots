@@ -193,6 +193,7 @@ std::optional<PveOpeningPackSnapshot> ObservePveOpeningPackGoals(Map& map, std::
                 fact.ArmorBaseline = actor->GetAuraEffectsByType(SPELL_AURA_MOD_TARGET_RESISTANCE).empty() &&
                                      actor->GetAuraEffectsByType(SPELL_AURA_MOD_ABILITY_IGNORE_TARGET_RESIST).empty();
                 fact.ScheduledCasts = ObservePveNpcScheduledCasts(*actor, phase);
+                fact.SecondWind = ObservePveUkGuardSecondWindStage(*actor);
                 result.Combat.push_back(fact);
             }
             if (actor->IsInCombat())

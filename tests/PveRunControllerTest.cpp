@@ -4518,9 +4518,144 @@ PveRunMapReadiness InitialFrostPartyReadiness(PveStagedRunFrame const& frame)
         }
     report.PartyAuraLifetimeMs = std::numeric_limits<std::uint32_t>::max();
     report.OpeningActorControl = Readiness::Ready;
+    for (auto& npc : report.OpeningPackSource->Combat)
+        npc.SecondWind = PreviewPveUkSecondWindStage(npc.MaximumHealth, false);
     return report;
 }
+PveRunMapReadiness SecondWindThresholdReadiness(PveStagedRunFrame const& frame, bool present, bool oneHealth = false)
+{
+    auto report = InitialFrostPartyReadiness(frame);
+    std::uint64_t total = 0;
+    for (auto& npc : report.OpeningPackSource->Combat)
+    {
+        npc.Health = oneHealth ? 1u : npc.MaximumHealth;
+        npc.SecondWind = PreviewPveUkSecondWindStage(npc.MaximumHealth, present);
+        total += npc.Health;
+    }
+    auto amount = oneHealth ? 1u : static_cast<std::uint32_t>((total * 5 + 11) / 12);
+    for (auto& fact : *report.MageDamagePercentTargets)
+    {
+        auto npc = std::find_if(report.OpeningPackSource->Combat.begin(), report.OpeningPackSource->Combat.end(),
+                                [&](auto const& value) { return value.Guid == fact.RecipientGuid; });
+        fact.RecipientHealth = npc->Health;
+        fact.RecipientMaximumHealth = npc->MaximumHealth;
+        fact.Done[1] = SupportMageDamageDoneStageRange{amount, amount};
+        fact.Taken[1] = PreviewSupportMageDamageTakenStage(*fact.Done[1], 0, 1.0f);
+    }
+    return report;
+}
+
 }  // namespace
+
+TEST(PveRunControllerTest, InitialUkPartyEstimateSecondWindStageUsesNativeSafeRounding)
+{
+    EXPECT_FALSE(PreviewPveUkSecondWindStage(0, false));
+    EXPECT_FALSE(PreviewPveUkSecondWindStage(0, true));
+    for (auto maximum : {1u, 99u, 100u, 101u, 10000u, std::numeric_limits<std::uint32_t>::max()})
+    {
+        auto absent = PreviewPveUkSecondWindStage(maximum, false);
+        auto present = PreviewPveUkSecondWindStage(maximum, true);
+        ASSERT_TRUE(absent && present);
+        EXPECT_TRUE(absent->IsConsistent(maximum));
+        EXPECT_TRUE(present->IsConsistent(maximum));
+        EXPECT_EQ(absent->MaximumHealPerTick, 0u);
+        EXPECT_EQ(absent->MinimumPeriodMs, 0u);
+        EXPECT_EQ(present->MinimumPeriodMs, 1000u);
+        auto expected = (std::uint64_t{maximum} + 99) / 100;
+        EXPECT_EQ(present->MaximumHealPerTick, expected);
+        EXPECT_GE(std::uint64_t{present->MaximumHealPerTick} * 100, maximum);
+        auto changed = *present;
+        ++changed.MaximumHealPerTick;
+        EXPECT_FALSE(changed.IsConsistent(maximum));
+    }
+}
+
+TEST(PveRunControllerTest, InitialUkPartyEstimateSecondWindExtendsTheKillWindowAndCastReservations)
+{
+    auto frame = InitialFrostPartyFrame();
+    frame.Publication = 1;
+    auto absentReport = SecondWindThresholdReadiness(frame, false);
+    auto presentReport = SecondWindThresholdReadiness(frame, true);
+    auto absent = EstimatePveUkOpeningParty(absentReport, frame, 1000);
+    auto present = EstimatePveUkOpeningParty(presentReport, frame, 1000);
+    ASSERT_TRUE(absent && present);
+    EXPECT_EQ(absent->HorizonMs, 5500u);
+    EXPECT_EQ(absent->PotentialEnemyHealing, 0u);
+    EXPECT_EQ(absent->RequiredDamage, absent->EnemyHealth);
+    EXPECT_EQ(present->HorizonMs, 8000u);
+    std::uint64_t tick = 0;
+    for (auto const& npc : presentReport.OpeningPackSource->Combat)
+        tick += npc.SecondWind->MaximumHealPerTick;
+    EXPECT_EQ(present->PotentialEnemyHealing, 9u * tick);
+    EXPECT_EQ(present->RequiredDamage, present->EnemyHealth + present->PotentialEnemyHealing);
+    for (std::size_t index = 0; index < present->Damage.size(); ++index)
+    {
+        EXPECT_EQ(absent->Damage[index].PlannedCasts, 2u);
+        EXPECT_EQ(present->Damage[index].PlannedCasts, 3u);
+        EXPECT_EQ(present->Damage[index].PlannedMana, 1500u);
+    }
+    EXPECT_EQ(presentReport.State, Readiness::Unknown);
+}
+
+TEST(PveRunControllerTest, InitialUkPartyEstimateSecondWindRejectsUnknownOrMalformedRecovery)
+{
+    auto frame = InitialFrostPartyFrame();
+    frame.Publication = 1;
+    auto report = InitialFrostPartyReadiness(frame);
+    ASSERT_TRUE(EstimatePveUkOpeningParty(report, frame, 1000));
+    auto& recovery = report.OpeningPackSource->Combat.front().SecondWind;
+    recovery.reset();
+    EXPECT_FALSE(EstimatePveUkOpeningParty(report, frame, 1000));
+    recovery = PreviewPveUkSecondWindStage(report.OpeningPackSource->Combat.front().MaximumHealth, true);
+    ++recovery->MinimumPeriodMs;
+    EXPECT_FALSE(EstimatePveUkOpeningParty(report, frame, 1000));
+    recovery->MinimumPeriodMs = 1000;
+    ++recovery->MaximumHealPerTick;
+    EXPECT_FALSE(EstimatePveUkOpeningParty(report, frame, 1000));
+    recovery = PveNpcSecondWindStage{false, 1000, 1};
+    EXPECT_FALSE(EstimatePveUkOpeningParty(report, frame, 1000));
+}
+
+TEST(PveRunControllerTest, InitialUkPartyEstimateSecondWindRetainsAuraAndManaMargins)
+{
+    auto frame = InitialFrostPartyFrame();
+    frame.Publication = 1;
+    auto report = SecondWindThresholdReadiness(frame, true);
+    auto estimate = EstimatePveUkOpeningParty(report, frame, 1000);
+    ASSERT_TRUE(estimate);
+    ASSERT_EQ(estimate->HorizonMs, 8000u);
+    report.PartyAuraLifetimeMs = 12000;
+    estimate = EstimatePveUkOpeningParty(report, frame, 1000);
+    ASSERT_TRUE(estimate);
+    EXPECT_EQ(estimate->State, Readiness::Unknown);
+    EXPECT_FALSE(estimate->AuraWindowStable);
+    report.PartyAuraLifetimeMs = std::numeric_limits<std::uint32_t>::max();
+    for (auto& fact : *report.MageDamagePercentTargets)
+        fact.CastInput->Mana = 21000;
+    estimate = EstimatePveUkOpeningParty(report, frame, 1000);
+    ASSERT_TRUE(estimate);
+    EXPECT_EQ(estimate->State, Readiness::NotReady);
+    EXPECT_TRUE(std::none_of(estimate->Damage.begin(), estimate->Damage.end(),
+                             [](auto const& value) { return value.ManaFits; }));
+}
+
+TEST(PveRunControllerTest, InitialUkPartyEstimateSecondWindCannotCreditDamageBelowEnemyRecovery)
+{
+    auto frame = InitialFrostPartyFrame();
+    frame.Publication = 1;
+    auto absent = EstimatePveUkOpeningParty(SecondWindThresholdReadiness(frame, false, true), frame, 1000);
+    auto report = SecondWindThresholdReadiness(frame, true, true);
+    auto present = EstimatePveUkOpeningParty(report, frame, 1000);
+    ASSERT_TRUE(absent && present);
+    EXPECT_EQ(absent->HorizonMs, 5500u);
+    EXPECT_EQ(present->State, Readiness::NotReady);
+    EXPECT_EQ(present->HorizonMs, 120000u);
+    std::uint64_t tick = 0;
+    for (auto const& npc : report.OpeningPackSource->Combat)
+        tick += npc.SecondWind->MaximumHealPerTick;
+    EXPECT_EQ(present->PotentialEnemyHealing, 121u * tick);
+    EXPECT_EQ(present->RequiredDamage, present->EnemyHealth + present->PotentialEnemyHealing);
+}
 
 TEST(PveRunControllerTest, InitialUkPartyEstimateCombinesExactFrostDamageKillWindowHealingAndMana)
 {
@@ -4531,6 +4666,8 @@ TEST(PveRunControllerTest, InitialUkPartyEstimateCombinesExactFrostDamageKillWin
     auto estimate = EstimatePveUkOpeningParty(report, frame, 1000);
     ASSERT_TRUE(estimate);
     EXPECT_EQ(estimate->HorizonMs, 5500u);
+    EXPECT_EQ(estimate->HealingCaster, frame.Members[1].Actor.Ticket.Actor);
+    EXPECT_EQ(estimate->HealingSpell, report.HealingTargets->front().Source.LearnedSpell);
     EXPECT_EQ(estimate->Damage.size(), 3u);
     EXPECT_EQ(estimate->State, Readiness::Ready);
     EXPECT_TRUE(estimate->AuraWindowStable);
@@ -4655,7 +4792,8 @@ TEST(PveRunControllerTest, InitialUkPartyEstimatePublicationRecomputesAmountsMar
                                [](auto& e) { e.Damage.front().ManaFits = false; },
                                [](auto& e) { e.DamageLandingFraction = 1.0; },
                                [](auto& e) { ++e.HealthMarginBeforeFirstHeal; }, [](auto& e) { ++e.HealthMarginAtEnd; },
-                               [](auto& e) { ++e.HealingAlternative; }, [](auto& e) { e.AuraWindowStable = false; }})
+                               [](auto& e) { ++e.HealingAlternative; }, [](auto& e) { ++e.HealingCaster.Guid; },
+                               [](auto& e) { ++e.HealingSpell; }, [](auto& e) { e.AuraWindowStable = false; }})
     {
         auto changed = report;
         mutate(*changed.OpeningPartyEstimate);
@@ -4692,4 +4830,72 @@ TEST(PveRunControllerTest, InitialUkPartyEstimateRetainsSourceOriginAcrossEquiva
     ++frame.Members[2].Actor.AiSpatialEpoch;
     ASSERT_TRUE(store.Publish(frame, 1002));
     EXPECT_FALSE(store.ReadReadiness(frame.Control, 1002));
+}
+
+TEST(PveRunControllerTest, UkOpeningEncounterGateUsesOnlyTheExactUntouchedCurrentStageWithoutPromotingContent)
+{
+    auto frame = ReadyOpeningFrame();
+    auto report = OpeningReadiness(frame);
+    report.Encounter = SelectPveDungeonEncounterGoal(report.OpeningPackSource->Content, frame.Difficulty);
+    ASSERT_EQ(report.Encounter.State, PveObjectiveState::Pending);
+    EXPECT_EQ(EvaluatePveUkOpeningEncounterGate(report, frame, 1000), Readiness::Ready);
+    EXPECT_EQ(report.State, Readiness::Unknown);
+    EXPECT_EQ(FindPveContentProfile(574)->Status, PveContentStatus::Declared);
+    frame.Difficulty = report.OpeningPackSource->Difficulty = 1;
+    for (auto& member : frame.Members)
+        member.Actor.Difficulty = 1;
+    EXPECT_EQ(EvaluatePveUkOpeningEncounterGate(report, frame, 1000), Readiness::Ready);
+    EXPECT_EQ(EvaluatePveUkOpeningEncounterGate(report, frame, 1501), Readiness::Unknown);
+}
+
+TEST(PveRunControllerTest, UkOpeningEncounterGateRejectsMissingForeignStaleOrContradictoryStageFacts)
+{
+    auto frame = ReadyOpeningFrame();
+    auto original = OpeningReadiness(frame);
+    original.Encounter = SelectPveDungeonEncounterGoal(original.OpeningPackSource->Content, frame.Difficulty);
+    using Mutation = std::function<void(PveRunMapReadiness&)>;
+    std::vector<Mutation> changes{[](auto& r) { ++r.Control.AuthorityEpoch; },
+                                  [](auto& r) { ++r.Publication; },
+                                  [](auto& r) { r.SampledAt = 0; },
+                                  [](auto& r) { r.OpeningPackSource.reset(); },
+                                  [](auto& r) { r.OpeningPackSource->Anchors.front().SampledAt = 499; },
+                                  [](auto& r) { ++r.OpeningPackSource->Anchors.front().Source.Spawn; },
+                                  [](auto& r) { r.OpeningPackSource->Content.Values.front().reset(); },
+                                  [](auto& r) { ++r.Encounter.Goal; },
+                                  [](auto& r) { r.Encounter.InProgress = true; }};
+    for (auto const& change : changes)
+    {
+        auto report = original;
+        change(report);
+        EXPECT_NE(EvaluatePveUkOpeningEncounterGate(report, frame, 1000), Readiness::Ready);
+    }
+    frame.ProfileVersion = 2;
+    EXPECT_EQ(EvaluatePveUkOpeningEncounterGate(original, frame, 1000), Readiness::Unknown);
+}
+
+TEST(PveRunControllerTest, UkOpeningEncounterGateDoesNotReuseEntryRulesForEngagedPartialOrProgressedRuns)
+{
+    auto frame = ReadyOpeningFrame();
+    auto original = OpeningReadiness(frame);
+    original.Encounter = SelectPveDungeonEncounterGoal(original.OpeningPackSource->Content, frame.Difficulty);
+    using Mutation = std::function<void(PveRunMapReadiness&)>;
+    std::vector<Mutation> changes{
+        [](auto& r) { r.OpeningPackSource->Engaged.push_back(r.OpeningPackSource->Anchors.front().Guid); },
+        [](auto& r) { r.OpeningPackSource->Anchors.front().Targetable = false; },
+        [](auto& r) { r.OpeningPackSource->Anchors.front().Alive = false; }};
+    for (auto const& change : changes)
+    {
+        auto report = original;
+        change(report);
+        report.OpeningPack = SelectPveOpeningPackGoal(*report.OpeningPackSource, 1000);
+        EXPECT_NE(EvaluatePveUkOpeningEncounterGate(report, frame, 1000), Readiness::Ready);
+    }
+    for (std::size_t index = 0; index < original.OpeningPackSource->Content.Values.size(); ++index)
+    {
+        auto report = original;
+        report.OpeningPackSource->Content.Values[index] = 1;
+        report.OpeningPack = SelectPveOpeningPackGoal(*report.OpeningPackSource, 1000);
+        report.Encounter = SelectPveDungeonEncounterGoal(report.OpeningPackSource->Content, frame.Difficulty);
+        EXPECT_NE(EvaluatePveUkOpeningEncounterGate(report, frame, 1000), Readiness::Ready);
+    }
 }

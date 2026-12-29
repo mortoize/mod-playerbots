@@ -314,8 +314,12 @@ struct PveUkOpeningPartyEstimate
     Milliseconds SampledAt = 0;
     std::uint32_t HorizonMs = 0;
     std::uint64_t EnemyHealth = 0;
+    std::uint64_t PotentialEnemyHealing = 0;
+    std::uint64_t RequiredDamage = 0;
     std::vector<PveUkOpeningDamageContribution> Damage;
     std::size_t HealingAlternative = 0;
+    PveActorIdentity HealingCaster;
+    std::uint32_t HealingSpell = 0;
     double DamageLandingFraction = 0.8;
     double HealerUseFraction = 0.75;
     double IncomingFactor = 1.25;
@@ -365,6 +369,10 @@ struct PveRunMapReadiness
 
 // Factual validation only, shared by map publication and an opening-pull planner. No native action grant.
 bool IsPveOpeningPackReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame, Milliseconds now);
+// Exact untouched native UK entry stage only; independent from safe position, schedule and capacity.
+// A positive stage fact does not promote the entire content profile or authorize a pull.
+Readiness EvaluatePveUkOpeningEncounterGate(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
+                                            Milliseconds now);
 bool IsPveNpcMeleeDoneTargetsReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
                                            Milliseconds now);
 

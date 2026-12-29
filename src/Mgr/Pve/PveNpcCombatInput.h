@@ -17,6 +17,20 @@ class Player;
 
 namespace PlayerbotPve
 {
+// Explicit current absence or source-qualified original UK Second Wind potential.
+// An absent optional is unknown. A known absent passive has no period or healing credit.
+struct PveNpcSecondWindStage
+{
+    bool Present = false;
+    std::uint32_t MinimumPeriodMs = 0;
+    std::uint32_t MaximumHealPerTick = 0;
+    bool IsConsistent(std::uint32_t maximumHealth) const;
+    bool operator==(PveNpcSecondWindStage const&) const = default;
+};
+
+std::optional<PveNpcSecondWindStage> PreviewPveUkSecondWindStage(std::uint32_t maximumHealth, bool present);
+std::optional<PveNpcSecondWindStage> ObservePveUkGuardSecondWindStage(Creature const& guard);
+
 // Current physical mainhand weapon-percent stage, before done/taken bonuses, hit/crit and target mitigation.
 struct PveNpcWeaponPercentStage
 {

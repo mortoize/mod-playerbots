@@ -432,7 +432,8 @@ protected:
         ASSERT_EQ(sConfigMgr->GetOption<uint32>("Playerbots.CommandServerPort", 8888), 0u);
         ASSERT_EQ(sConfigMgr->GetOption<std::string>("Playerbots.BotCheats", "unexpected"), "");
         ASSERT_EQ(sConfigMgr->GetOption<bool>("Playerbots.AutonomousPve.Enabled", true),
-                  std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_ROUTE_APPROACH") != nullptr);
+                  std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_ROUTE_APPROACH") != nullptr ||
+                      std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_OPENING") != nullptr);
 
         GameTime::UpdateGameTimers();
         sScriptMgr->SetScriptLoader(AddScripts);
@@ -699,16 +700,21 @@ protected:
         ASSERT_TRUE(output);
     }
 
-    void ConfigureNativeBot(Player* player, uint32 spec, uint8 level = 80)
+    void ConfigureNativeBot(Player* player, uint32 spec, uint8 level = 80, bool incremental = false)
     {
         ASSERT_TRUE(player);
         auto* ai = sPlayerbotsMgr.GetPlayerbotAI(player);
         ASSERT_TRUE(ai);
         ASSERT_TRUE(level == 68 || level == 80);
+        if (incremental)
+            ASSERT_EQ(AiFactory::GetPlayerSpecTab(player), spec);
         player->GiveLevel(level);
         player->InitTalentForLevel();
         auto const talentPoints = static_cast<uint32>(level - 9);
-        ASSERT_EQ(player->GetFreeTalentPoints(), talentPoints);
+        if (incremental)
+            ASSERT_LE(player->GetFreeTalentPoints(), talentPoints);
+        else
+            ASSERT_EQ(player->GetFreeTalentPoints(), talentPoints);
         std::ifstream builds("/pve-class-builds.tsv");
         ASSERT_TRUE(builds);
         bool configured = false;
@@ -726,7 +732,8 @@ protected:
             ASSERT_FALSE(configured);
             auto order = PlayerbotAIConfig::ParseTempTalentsOrder(cls, link);
             ASSERT_FALSE(order.empty());
-            PlayerbotFactory::InitTalentsByParsedSpecLink(player, order, false);
+            if (player->GetFreeTalentPoints())
+                PlayerbotFactory::InitTalentsByParsedSpecLink(player, order, false);
             configured = true;
         }
         ASSERT_TRUE(configured);
@@ -781,7 +788,10 @@ protected:
                 if (player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
                     player->DestroyItem(INVENTORY_SLOT_BAG_0, slot, true);
                 uint16 destination = 0;
-                ASSERT_EQ(player->CanEquipNewItem(slot, destination, entry, false), EQUIP_ERR_OK);
+                auto equipResult = player->CanEquipNewItem(slot, destination, entry, false);
+                ASSERT_EQ(static_cast<unsigned>(equipResult), static_cast<unsigned>(EQUIP_ERR_OK))
+                    << "class=" << unsigned(player->getClass()) << " level=" << unsigned(player->GetLevel())
+                    << " casting=" << player->IsNonMeleeSpellCast(false);
                 auto* item = player->EquipNewItem(destination, entry, true);
                 ASSERT_TRUE(item);
                 ASSERT_EQ(player->CanUseItem(item), EQUIP_ERR_OK);
@@ -870,7 +880,10 @@ protected:
         // Explicit initial private-scene resources, never a refill during a fight.
         player->SetFullHealth();
         player->SetPower(player->getPowerType(), player->GetMaxPower(player->getPowerType()));
-        ai->ResetStrategies();
+        // The incremental fixture input keeps its already active same-spec strategies.
+        // A full reset temporarily removes the role and correctly revokes current run ownership.
+        if (!incremental)
+            ai->ResetStrategies();
         EXPECT_EQ(AiFactory::GetPlayerSpecTab(player), spec);
         EXPECT_EQ(ai->ContainsStrategy(STRATEGY_TYPE_TANK, BOT_STATE_COMBAT), player->getClass() == CLASS_WARRIOR);
         bool const groupedHealer = player->getClass() == CLASS_PRIEST && player->GetGroup();
@@ -943,6 +956,7 @@ protected:
         bool const ownedRdfCycle = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE");
         bool const partyWipe = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_PARTY_WIPE");
         bool const routeApproach = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_ROUTE_APPROACH");
+        bool const ownedOpening = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_OPENING");
         ASSERT_FALSE(routeApproach && (partyWipe || !ownedRdfCycle));
         ASSERT_FALSE(partyWipe && !ownedRdfCycle);
         auto boot = GeneratePveId();
@@ -1323,7 +1337,9 @@ protected:
                 auto current = controller.Inspect(run);
                 return current && current->Phase == PveAdmissionPhase::RdfStaged;
             };
-            if (routeApproach)
+            if (ownedOpening)
+                ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedOpening(updateOwner));
+            else if (routeApproach)
             {
                 ASSERT_NO_FATAL_FAILURE(CheckNativeRouteApproach(updateOwner));
                 ASSERT_NO_FATAL_FAILURE(CheckNativeWaterPreparation(updateOwner));
@@ -1353,7 +1369,8 @@ protected:
                 for (auto guid : _characters)
                     EXPECT_TRUE(controller.Holds(guid.GetRawValue()));
             }
-            RecordProperty("native_controller_rdf_corpse_cycle", partyWipe || routeApproach ? 0 : 1);
+            RecordProperty("native_controller_rdf_corpse_cycle", partyWipe || routeApproach || ownedOpening ? 0 : 1);
+            RecordProperty("native_controller_rdf_owned_opening", ownedOpening ? 1 : 0);
             RecordProperty("native_controller_rdf_route_approach", routeApproach ? 1 : 0);
             RecordProperty("native_controller_rdf_party_wipe", partyWipe ? 1 : 0);
             RecordProperty("native_controller_rdf_original_instance", originalInstance);
@@ -2053,6 +2070,346 @@ protected:
             RecordProperty("native_rdf_cleanup_database_orphan_repaired", orphanRemoved ? 1 : 0);
             RecordProperty("native_rdf_cleanup_database_fault_observer_disbands", 0);
         }
+    }
+
+    void CheckNativeOwnedOpening(std::function<bool()> const& updateOwner)
+    {
+        using namespace PlayerbotPve;
+        // Observe the ordinary pre-combat buff/rest completion before replacing fixture items.
+        // CanEquipNewItem correctly refuses armor changes during an active native spell.
+        ASSERT_TRUE(WaitUntil(
+            [&]
+            {
+                if (!updateOwner())
+                    return false;
+                for (auto guid : _characters)
+                {
+                    auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+                    if (!player || !player->IsAlive() || player->IsInCombat() || player->GetMapId() != 574 ||
+                        player->GetLevel() != 68 || !player->IsStopped() || player->IsNonMeleeSpellCast(false) ||
+                        player->GetTradeData())
+                        return false;
+                }
+                return true;
+            },
+            std::chrono::seconds(60)));
+        RecordProperty("native_owned_opening_precombat_quiet_observed", 5);
+        // Explicit pre-scene build input after native level68 RDF admission. The native locks
+        // select UK at68 without RNG/lock overrides. Product code never levels/equips these actors.
+        // Keep the existing Frost/warrior/priest specs and spend only newly available native points.
+        for (std::size_t index = 0; index < _characters.size(); ++index)
+        {
+            auto* player = ObjectAccessor::FindConnectedPlayer(_characters[index]);
+            ASSERT_TRUE(player && player->IsAlive() && !player->IsInCombat());
+            ASSERT_EQ(player->GetLevel(), 68u);
+            ASSERT_EQ(player->GetMapId(), 574u);
+            auto* ai = sPlayerbotsMgr.GetLifecycleAI(player);
+            ASSERT_TRUE(ai);
+            auto controlEpoch = ai->GetSupportState().ControlEpoch();
+            auto control = ai->GetSupportState().CaptureControlAuthority();
+            ASSERT_TRUE(control && control->load(std::memory_order_acquire));
+            ASSERT_NO_FATAL_FAILURE(ConfigureNativeBot(player, index == 1 ? 0u : 2u, 80, true));
+            ASSERT_EQ(ai->GetSupportState().ControlEpoch(), controlEpoch);
+            ASSERT_EQ(ai->GetSupportState().CaptureControlAuthority(), control);
+            ASSERT_TRUE(control->load(std::memory_order_acquire));
+        }
+        RecordProperty("native_owned_opening_precombat_control_preserved", 5);
+        RecordProperty("native_owned_opening_native_admission_level", 68);
+        RecordProperty("native_owned_opening_precombat_level68_to80_input", 5);
+        for (std::size_t index = 0; index < _characters.size(); ++index)
+        {
+            auto* player = ObjectAccessor::FindConnectedPlayer(_characters[index]);
+            auto* ai = player ? sPlayerbotsMgr.GetLifecycleAI(player) : nullptr;
+            ASSERT_TRUE(player && ai);
+            ASSERT_EQ(player->GetLevel(), 80u);
+            if (index >= 2)
+                ASSERT_TRUE(ai->HasStrategy("frost", BOT_STATE_COMBAT));
+        }
+        RecordProperty("native_owned_opening_actor_level", 80);
+        RecordProperty("native_owned_opening_actual_frost_mages", 3);
+        auto started = std::chrono::steady_clock::now();
+        ASSERT_TRUE(_combatCapture->Begin("/pve-runtime/owned-opening-packets.tsv", _characters.front(), started));
+        std::ofstream samples("/pve-runtime/owned-opening.tsv");
+        ASSERT_TRUE(samples);
+        samples << "milliseconds\tactor\thealth\tmana\tcombat\tx\ty\tz\tready\tgeometry\treason\tissues\tfacts\n";
+        std::array<ObjectGuid, 2> guards{};
+        std::array<std::uint32_t, 2> spawns{};
+        std::set<ObjectGuid> deaths;
+        std::uint32_t instance = 0, predictedWindow = 0;
+        bool failed = false, readySeen = false, contactSeen = false, combatSeen = false;
+        std::optional<std::chrono::steady_clock::time_point> combatAt;
+        std::uint64_t nextSample = 0, nextRouteDiagnostic = 0;
+        PveRouteApproachDiagnostic routeDiagnostic;
+        bool routePlanned = false;
+        std::size_t routeMembers = 0;
+        bool complete = WaitUntil(
+            [&]
+            {
+                if (!updateOwner())
+                {
+                    failed = true;
+                    return true;
+                }
+                auto* tank = ObjectAccessor::FindConnectedPlayer(_characters.front());
+                auto* map = tank ? tank->FindMap() : nullptr;
+                if (!tank || !map || map->GetId() != 574 || !map->GetInstanceId())
+                    return false;
+                instance = map->GetInstanceId();
+                auto elapsed = static_cast<std::uint64_t>(
+                    std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started)
+                        .count());
+                auto frame = PveRunMapStore::Instance().Read(_group.GetRawValue(), 574, instance, MonotonicNow());
+                PveOpeningApproachObservation geometry;
+                auto report = frame ? ObservePveRunMapReadiness(*map, *frame, MonotonicNow(), &geometry) : std::nullopt;
+                if (frame && !combatSeen && elapsed >= nextRouteDiagnostic)
+                {
+                    auto route = ObservePveRouteApproach(*map, *frame, std::nullopt, &routeDiagnostic);
+                    routePlanned = route.has_value();
+                    routeMembers = route ? route->Members.size() : 0;
+                    nextRouteDiagnostic = elapsed + 2000;
+                }
+                if (report && report->OpeningPackSource && (!guards.front() || !guards.back()))
+                {
+                    auto expected = FindPveOpeningPackMembers(574, 1);
+                    if (expected.size() != guards.size())
+                    {
+                        failed = true;
+                        return true;
+                    }
+                    for (std::size_t index = 0; index < guards.size(); ++index)
+                    {
+                        auto anchor = std::find_if(report->OpeningPackSource->Anchors.begin(),
+                                                   report->OpeningPackSource->Anchors.end(),
+                                                   [&](auto const& value) {
+                                                       return value.Source.Entry == expected[index].Source.Entry &&
+                                                              value.Source.Spawn == expected[index].Source.Spawn;
+                                                   });
+                        if (anchor == report->OpeningPackSource->Anchors.end())
+                            return false;
+                        guards[index] = ObjectGuid(anchor->Guid);
+                        spawns[index] = anchor->Source.Spawn;
+                    }
+                }
+                if (report && report->State == Readiness::Ready && !combatSeen)
+                {
+                    readySeen = true;
+                    if (report->OpeningPartyEstimate)
+                        predictedWindow = report->OpeningPartyEstimate->HorizonMs;
+                }
+                auto* tankAi = sPlayerbotsMgr.GetLifecycleAI(tank);
+                if (tankAi && IsPveOpeningContactMoving(*tankAi) && tank->movespline && !tank->movespline->Finalized())
+                    contactSeen = true;
+                for (std::size_t index = 0; index < guards.size(); ++index)
+                {
+                    if (!guards[index])
+                        continue;
+                    auto* guard = map->GetCreature(guards[index]);
+                    if (!guard)
+                    {
+                        if (!deaths.contains(guards[index]))
+                        {
+                            failed = true;
+                            return true;
+                        }
+                        continue;
+                    }
+                    if (guard->GetSpawnId() != spawns[index])
+                    {
+                        failed = true;
+                        return true;
+                    }
+                    if (guard->IsInCombat() && !combatAt)
+                        combatAt = std::chrono::steady_clock::now();
+                    combatSeen = combatSeen || guard->IsInCombat();
+                    if (!guard->IsAlive())
+                        deaths.insert(guards[index]);
+                }
+                bool quiet = true;
+                for (auto guid : _characters)
+                {
+                    auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+                    if (!player || !player->IsAlive() || player->GetMapId() != 574 ||
+                        player->GetInstanceId() != instance || !player->GetGroup() ||
+                        player->GetGroup()->GetGUID() != _group || !IsPveActorClaimed(guid.GetRawValue()))
+                    {
+                        failed = true;
+                        return true;
+                    }
+                    quiet = quiet && !player->IsInCombat() && player->GetThreatMgr().GetThreatenedByMeList().empty();
+                    auto const& threatened = player->GetThreatMgr().GetThreatenedByMeList();
+                    if (threatened.size() > 32)
+                    {
+                        failed = true;
+                        return true;
+                    }
+                    for (auto const& [enemyGuid, reference] : threatened)
+                    {
+                        auto* owner = reference ? reference->GetOwner() : nullptr;
+                        auto* enemy = owner ? owner->ToCreature() : nullptr;
+                        if (enemy && !enemy->IsControlledByPlayer() && enemy->IsEngagedBy(player) &&
+                            std::find(guards.begin(), guards.end(), enemyGuid) == guards.end())
+                        {
+                            RecordProperty("native_owned_opening_unexpected_spawn", enemy->GetSpawnId());
+                            failed = true;
+                            return true;
+                        }
+                    }
+                    if (elapsed >= nextSample)
+                    {
+                        samples << elapsed << '\t' << guid.GetRawValue() << '\t' << player->GetHealth() << '\t'
+                                << player->GetPower(POWER_MANA) << '\t' << player->IsInCombat() << '\t'
+                                << player->GetPositionX() << '\t' << player->GetPositionY() << '\t'
+                                << player->GetPositionZ() << '\t' << (report ? int(report->State) : -1) << '\t'
+                                << int(geometry.State) << '\t' << geometry.Reason << '\t';
+                        if (report)
+                            for (auto const& member : report->Members)
+                                if (member.Actor.Guid == guid.GetRawValue())
+                                    for (auto const& issue : member.Report.Issues)
+                                        samples << int(issue.Reason) << ':' << int(issue.State) << ',';
+                        samples << '\t';
+                        if (report)
+                        {
+                            samples << "aura=";
+                            if (report->PartyAuraLifetimeMs)
+                                samples << *report->PartyAuraLifetimeMs;
+                            else
+                                samples << '?';
+                            samples << ";control=" << int(report->OpeningActorControl) << ";melee="
+                                    << (report->NpcMeleeDoneTargets ? int(report->NpcMeleeDoneTargets->size()) : -1)
+                                    << ";basic="
+                                    << (report->NpcBasicMeleeTargets ? int(report->NpcBasicMeleeTargets->size()) : -1)
+                                    << ";direct="
+                                    << (report->NpcDirectSpellTargets ? int(report->NpcDirectSpellTargets->size()) : -1)
+                                    << ";heals=" << (report->HealingTargets ? int(report->HealingTargets->size()) : -1)
+                                    << ";mages="
+                                    << (report->MageDamagePercentTargets ? int(report->MageDamagePercentTargets->size())
+                                                                         : -1)
+                                    << ";incoming=" << bool(report->OpeningDamageForecast) << ";weighted="
+                                    << bool(report->OpeningDamageForecast &&
+                                            report->OpeningDamageForecast->NominalCriticalWeightedStageWork)
+                                    << ";support=" << bool(report->OpeningSupportForecast) << ";estimate="
+                                    << (report->OpeningPartyEstimate ? int(report->OpeningPartyEstimate->State) : -1);
+                            samples << ";route_planned=" << routePlanned << ";route_members=" << routeMembers
+                                    << ";route_reason=" << routeDiagnostic.Reason
+                                    << ";route_actor=" << routeDiagnostic.Actor
+                                    << ";route_blocker=" << routeDiagnostic.Blocker
+                                    << ";route_ground_reason=" << routeDiagnostic.Ground.Reason
+                                    << ";route_ground_height=" << routeDiagnostic.Ground.ObservedHeight
+                                    << ";route_ground_length=" << routeDiagnostic.Ground.Length
+                                    << ";route_ground_start_rebased=" << routeDiagnostic.Ground.StartRebased;
+                            for (auto value : routeDiagnostic.Ground.Destination)
+                                samples << ";route_ground_destination=" << value;
+                            for (auto value : routeDiagnostic.Ground.Previous)
+                                samples << ";route_ground_previous=" << value;
+                            for (auto value : routeDiagnostic.Ground.Point)
+                                samples << ";route_ground_point=" << value;
+                            samples << ";geometry_actor=" << geometry.DiagnosticActor
+                                    << ";geometry_target=" << geometry.DiagnosticTarget
+                                    << ";geometry_range=" << geometry.DiagnosticRange
+                                    << ";geometry_distance=" << geometry.DiagnosticDistance;
+                            samples << ";ground_reason=" << geometry.Ground.Reason
+                                    << ";ground_type=" << geometry.Ground.PathType
+                                    << ";ground_points=" << geometry.Ground.PointCount
+                                    << ";ground_length=" << geometry.Ground.Length
+                                    << ";ground_height=" << geometry.Ground.ObservedHeight
+                                    << ";ground_start_rebased=" << geometry.Ground.StartRebased
+                                    << ";ground_native_start=";
+                            for (auto value : geometry.Ground.NativeStart)
+                                samples << value << ',';
+                            samples << ";ground_destination=";
+                            for (auto value : geometry.Ground.Destination)
+                                samples << value << ',';
+                            samples << ";ground_previous=";
+                            for (auto value : geometry.Ground.Previous)
+                                samples << value << ',';
+                            samples << ";ground_point=";
+                            for (auto value : geometry.Ground.Point)
+                                samples << value << ',';
+                            if (report->OpeningPartyEstimate)
+                                samples << ";horizon=" << report->OpeningPartyEstimate->HorizonMs
+                                        << ";enemy_health=" << report->OpeningPartyEstimate->EnemyHealth
+                                        << ";enemy_healing=" << report->OpeningPartyEstimate->PotentialEnemyHealing
+                                        << ";required_damage=" << report->OpeningPartyEstimate->RequiredDamage;
+                            if (report->OpeningPackSource)
+                                for (auto const& npc : report->OpeningPackSource->Combat)
+                                {
+                                    samples << ";recovery=" << npc.Guid << '/';
+                                    if (npc.SecondWind)
+                                        samples << npc.SecondWind->Present << '/' << npc.SecondWind->MaximumHealPerTick
+                                                << '/' << npc.SecondWind->MinimumPeriodMs;
+                                    else
+                                        samples << '?';
+                                }
+                            if (report->MageDamagePercentTargets)
+                                for (auto const& fact : *report->MageDamagePercentTargets)
+                                    if (fact.Caster.Guid == guid.GetRawValue() && fact.RequestedSpell == 116)
+                                    {
+                                        samples << ";frost=" << fact.LearnedSpell << '/' << fact.RecipientGuid << '/'
+                                                << int(fact.InitialFrostboltTarget) << '/' << bool(fact.Percent) << '/'
+                                                << bool(fact.NativePower) << '/' << bool(fact.Done[1]) << '/'
+                                                << bool(fact.Taken[1]) << '/' << bool(fact.CastInput);
+                                        if (fact.CastInput)
+                                            samples << '/' << int(fact.CastInput->Availability) << '/'
+                                                    << bool(fact.CastInput->SingleCastMana) << '/'
+                                                    << bool(fact.CastInput->PendingMana) << '/'
+                                                    << bool(fact.CastInput->StartDelayMs) << '/'
+                                                    << bool(fact.CastInput->CastOccupancyMs) << '/'
+                                                    << bool(fact.CastInput->GlobalCooldownMs);
+                                    }
+                        }
+                        samples << ";auras=";
+                        std::size_t visited = 0;
+                        for (auto const& [spellId, application] : player->GetAppliedAuras())
+                        {
+                            if (++visited > 256)
+                            {
+                                samples << "limit";
+                                break;
+                            }
+                            auto const* aura = application ? application->GetBase() : nullptr;
+                            samples << spellId << ':' << (aura ? aura->GetDuration() : 0) << ',';
+                        }
+                        samples << '\n';
+                    }
+                }
+                if (elapsed >= nextSample)
+                {
+                    nextSample = elapsed + 250;
+                    samples.flush();
+                }
+                return deaths.size() == 2 && quiet;
+            },
+            std::chrono::seconds(240));
+        _combatCapture->End();
+        samples.flush();
+        RecordProperty("native_owned_opening_current_ready_before_combat", readySeen ? 1 : 0);
+        RecordProperty("native_owned_opening_owned_tank_contact_spline", contactSeen ? 1 : 0);
+        RecordProperty("native_owned_opening_native_combat", combatSeen ? 1 : 0);
+        RecordProperty("native_owned_opening_original_native_deaths", static_cast<int>(deaths.size()));
+        RecordProperty("native_owned_opening_predicted_window_ms", predictedWindow);
+        RecordProperty("native_owned_opening_actual_combat_window_ms",
+                       combatAt ? std::chrono::duration_cast<std::chrono::milliseconds>(
+                                      std::chrono::steady_clock::now() - *combatAt)
+                                      .count()
+                                : 0);
+        for (std::size_t index = 0; index < guards.size(); ++index)
+        {
+            RecordProperty("native_owned_opening_guard_guid_" + std::to_string(index),
+                           std::to_string(guards[index].GetRawValue()));
+            RecordProperty("native_owned_opening_guard_spawn_" + std::to_string(index), spawns[index]);
+        }
+        for (std::size_t index = 0; index < _characters.size(); ++index)
+            RecordProperty("native_owned_opening_actor_guid_" + std::to_string(index),
+                           std::to_string(_characters[index].GetRawValue()));
+        for (auto name : {"attacks", "casts", "damage", "heals", "movement", "post_arrival_placement",
+                          "in_combat_resource_changes", "combat_or_threat_grants"})
+            RecordProperty("native_owned_opening_supplied_" + std::string(name), 0);
+        RecordProperty("native_owned_opening_full_dungeon_clear", 0);
+        ASSERT_TRUE(complete && !failed) << DescribeNativeParty();
+        ASSERT_TRUE(readySeen && contactSeen && combatSeen);
+        ASSERT_EQ(deaths.size(), 2u);
+        ASSERT_GT(predictedWindow, 0u);
+        RecordProperty("native_owned_opening_completed", 1);
     }
 
     void CheckNativeWaterPreparation(std::function<bool()> const& updateOwner)
@@ -3805,7 +4162,9 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
         EXPECT_TRUE(player->GetSocial());
         EXPECT_TRUE(player->GetMap());
     }
-    std::array<uint32, 5> const specs{2, 0, 0, 1, 2};
+    bool const ownedOpening = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_OPENING");
+    std::array<uint32, 5> const specs =
+        ownedOpening ? std::array<uint32, 5>{2, 0, 2, 2, 2} : std::array<uint32, 5>{2, 0, 0, 1, 2};
     for (std::size_t index = 0; index < _characters.size(); ++index)
         ASSERT_NO_FATAL_FAILURE(
             ConfigureNativeBot(ObjectAccessor::FindConnectedPlayer(_characters[index]), specs[index],
@@ -3873,7 +4232,7 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
     for (auto guid : _characters)
         EXPECT_EQ(sPlayerbotsMgr.GetPlayerbotAI(ObjectAccessor::FindConnectedPlayer(guid))->GetMaster(), nullptr);
     RecordProperty("native_created_and_logged_in_bots", 5);
-    if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE"))
+    if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE") && !ownedOpening)
         RecordProperty("native_trained_level68_bots", 5);
     else
         RecordProperty("native_trained_and_equipped_level80_bots", 5);

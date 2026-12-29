@@ -3,6 +3,14 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## First native owned UK opening combat
+
+A supplied warrior/priest/three-Frost cohort now performs its own bounded tank approach and ordinary native fight against the original normal UK entry pair. Native admission occurs at68, followed by an explicit precombat fixture build at80; this is not production leveling, level80 RDF eligibility or automatic pregroup admission. Both original guards die, all five actors survive, and all three mages have positive packet-observed damage. The observer supplies no movement, attack, cast, damage, heal, threat grant or in-combat resource refill.
+
+The runtime retains current cohort/capacity/schedule/range/LOS and independent hazard gates. Only the exact intended guard pair is excluded from tank contact-path aggro clearance. Short steps match one-yard native arrival; a complete native corridor selects independently validated steps of at most six yards. The first native path waypoint is validated against the real spline source with tight projection bounds. Native 3D range and LOS replace a false five-yard vertical cohesion cutoff. Original Second Wind metadata and possible healing enter the bounded initial estimate.
+
+Seven exact-current-source proofs cover 1009 foundation, 128 selected model sanitizer, 36 original-native, 36 native sanitizer and three World episodes: own opening, supplied-completion cleanup, and controlled-death native corpse return. Actual opening combat takes 16727ms against an initial 38020ms planning window. These are one encounter/cohort observations, not generic DPS/HPS calibration, autonomous heroic/full dungeon or raid acceptance. All 25 profiles remain Declared. Whole-core sanitizer coverage and full performance acceptance remain open. Historical failed diagnostics and the native reference sources are retained separately.
+
 ## Initial current UK party estimate
 
 An explicit warrior tank, priest healer and three actual Frost mage cohort now has a connected initial entry-guard estimate from the same current owner-map observations. Original Frostbolt targets must satisfy observed level, current control, resistance and immunity constraints; missing unsupported inputs stay unknown. Copied ordinary direct spell timing is shared with healer work. The native duration field is not mistaken for proof of summoning.

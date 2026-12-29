@@ -668,7 +668,7 @@ public:
             while (ranks->NextRow());
         }
         if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
-            for (auto id : {57846u, 59607u, 42780u, 59606u, 871u})
+            for (auto id : {57846u, 59607u, 42780u, 59606u, 871u, 42770u, 42771u})
                 catalogSpells.insert(id);
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
@@ -3693,6 +3693,23 @@ protected:
                 EXPECT_TRUE(fact.CastInput);
                 EXPECT_EQ(fact.InitialFrostboltTarget, Readiness::Ready);
             }
+            for (std::size_t index = 2; index < _supportPlayers.size(); ++index)
+                for (auto const& fact : *observed->MageDamagePercentTargets)
+                    if (fact.Caster.Guid == _supportPlayers[index]->GetGUID().GetRawValue())
+                    {
+                        auto* target = _map->GetCreature(ObjectGuid(fact.RecipientGuid));
+                        auto const* info = sSpellMgr->GetSpellInfo(fact.LearnedSpell);
+                        ASSERT_TRUE(target && info);
+                        auto maximum = ObserveSupportSpellMaximumRange(*_supportPlayers[index], *target, *info);
+                        ASSERT_TRUE(maximum);
+                        EXPECT_FLOAT_EQ(*maximum, _supportPlayers[index]->GetSpellMaxRangeForTarget(target, info));
+                    }
+            auto const* nativeHeal = sSpellMgr->GetSpellInfo(48063);
+            ASSERT_TRUE(nativeHeal);
+            auto healRange = ObserveSupportSpellMaximumRange(*_supportPlayers[1], *_supportPlayers[0], *nativeHeal);
+            ASSERT_TRUE(healRange);
+            EXPECT_FLOAT_EQ(*healRange, _supportPlayers[1]->GetSpellMaxRangeForTarget(_supportPlayers[0], nativeHeal));
+            RecordProperty("native_uk_opening_original_spell_range_references", 7);
             ASSERT_TRUE(observed->PartyAuraLifetimeMs);
             ASSERT_TRUE(observed->OpeningPartyEstimate);
             EXPECT_GT(observed->OpeningPartyEstimate->HorizonMs, 0u);
@@ -3937,6 +3954,160 @@ protected:
         RecordProperty("native_npc_melee_taken_original_target_facts", 2);
         RecordProperty("native_npc_melee_taken_original_reference_samples", references);
         RecordProperty("native_npc_melee_taken_original_production_capacity_granted", 0);
+
+        if (initialParty)
+        {
+            auto issueState = [](PveRunMapReadiness const& report, PveReadinessReason reason)
+            {
+                auto const& issues = report.Members.front().Report.Issues;
+                auto issue = std::find_if(issues.begin(), issues.end(),
+                                          [&](auto const& value) { return value.Reason == reason; });
+                return issue == issues.end() ? Readiness::Ready : issue->State;
+            };
+            EXPECT_EQ(issueState(*observed, PveReadinessReason::EncounterGate), Readiness::Ready);
+            EXPECT_EQ(issueState(*observed, PveReadinessReason::CooldownSchedule), Readiness::Unknown);
+            ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+            GroupSupportMgr::Instance().UpdateMap(_map.get());
+            auto scheduleObservation = ObservePveRunMapReadiness(*_map, *current, MonotonicNow());
+            ASSERT_TRUE(scheduleObservation);
+            EXPECT_EQ(issueState(*scheduleObservation, PveReadinessReason::CooldownSchedule), Readiness::Ready);
+            auto& casterState = _supportAis[1]->GetSupportState();
+            auto ledger = casterState.Reservations();
+            ASSERT_TRUE(ledger && ledger->Context().IsValid());
+            ASSERT_EQ(ledger->Size(), 0u);
+            // Supplied ledger conflict only; this does not assert an eligible PI talent/cast.
+            SupportTask reserved;
+            reserved.Token.Context = ledger->Context();
+            reserved.Token.Actor = casterState.Identity();
+            reserved.Token.Id = 999001;
+            reserved.Token.Revision = 1;
+            reserved.Token.ActorControlEpoch = casterState.ControlEpoch();
+            reserved.Token.ActorSpatialEpoch = casterState.SpatialEpoch();
+            reserved.Family = AbilityFamily::PowerInfusion;
+            reserved.TargetGuid = _supportPlayers[2]->GetGUID().GetRawValue();
+            reserved.Recipients = {reserved.TargetGuid};
+            auto scheduledAt = MonotonicNow();
+            reserved.CastWindow = reserved.EffectWindow = {scheduledAt, scheduledAt + 1000};
+            reserved.Claims = {
+                {{reserved.Token.Actor.Guid, ResourceKind::SpellCooldown, 10060, 0}, reserved.CastWindow}};
+            ASSERT_TRUE(ledger->Reserve(reserved, scheduledAt).Allowed);
+            scheduleObservation = ObservePveRunMapReadiness(*_map, *current, MonotonicNow());
+            ASSERT_TRUE(scheduleObservation);
+            EXPECT_EQ(issueState(*scheduleObservation, PveReadinessReason::CooldownSchedule), Readiness::NotReady);
+            ASSERT_TRUE(ledger->Find(reserved.Token));
+            EXPECT_EQ(ledger->Find(reserved.Token)->State, TaskState::Reserved);
+            EXPECT_EQ(ledger->CancelActor(reserved.Token.Actor, SupportReason::StaleContext), 1u);
+            scheduleObservation = ObservePveRunMapReadiness(*_map, *current, MonotonicNow());
+            ASSERT_TRUE(scheduleObservation);
+            EXPECT_EQ(issueState(*scheduleObservation, PveReadinessReason::CooldownSchedule), Readiness::Ready);
+            GroupRosterStore::Instance().MarkDirty(current->Group);
+            scheduleObservation = ObservePveRunMapReadiness(*_map, *current, MonotonicNow());
+            ASSERT_TRUE(scheduleObservation);
+            EXPECT_EQ(issueState(*scheduleObservation, PveReadinessReason::CooldownSchedule), Readiness::Unknown);
+            RecordProperty("native_uk_opening_encounter_gate_current", 1);
+            RecordProperty("native_uk_opening_schedule_empty_reserved_cancelled_and_dirty_roster", 4);
+            // The original creature_addon rows for both exact entry guards apply42770.
+            // Earlier isolated actors omitted this passive and hid the real World qualification gap.
+            auto const* secondWind = sSpellMgr->GetSpellInfo(42770);
+            ASSERT_TRUE(secondWind);
+            ASSERT_TRUE(secondWind->IsPassive());
+            auto const* secondWindHeal = sSpellMgr->GetSpellInfo(42771);
+            ASSERT_TRUE(secondWindHeal);
+            RecordProperty("native_uk_second_wind_heal_critical_capability", secondWindHeal->IsCritCapable() ? 1 : 0);
+            std::uint32_t nativeHealingReferences = 0;
+            for (auto const& anchor : observed->OpeningPackSource->Anchors)
+            {
+                auto* original = _map->GetCreature(ObjectGuid(anchor.Guid));
+                ASSERT_TRUE(original);
+                ASSERT_TRUE(original->AddAura(secondWind->Id, original));
+                ASSERT_TRUE(original->HasAura(secondWind->Id));
+                auto recovery = ObservePveUkGuardSecondWindStage(*original);
+                ASSERT_TRUE(recovery);
+                EXPECT_TRUE(recovery->Present);
+                EXPECT_TRUE(recovery->IsConsistent(original->GetMaxHealth()));
+                EXPECT_EQ(recovery->MinimumPeriodMs, 1000u);
+                auto& effectInfo = const_cast<SpellInfo*>(secondWindHeal)->Effects[0];
+                auto targetA = effectInfo.TargetA;
+                auto targetB = effectInfo.TargetB;
+                effectInfo.TargetA = SpellImplicitTargetInfo(TARGET_UNIT_TARGET_ALLY);
+                EXPECT_FALSE(ObservePveUkGuardSecondWindStage(*original));
+                effectInfo.TargetA = targetA;
+                effectInfo.TargetB = SpellImplicitTargetInfo(TARGET_UNIT_TARGET_ALLY);
+                EXPECT_FALSE(ObservePveUkGuardSecondWindStage(*original));
+                effectInfo.TargetB = targetB;
+                EXPECT_EQ(ObservePveUkGuardSecondWindStage(*original), recovery);
+                auto health = original->GetHealth();
+                original->SetHealth(original->GetMaxHealth() / 2);
+                auto before = original->GetHealth();
+                auto tick = original->CountPctFromMaxHealth(1);
+                original->CastSpell(original, secondWindHeal->Id, true);
+                auto* active = original->GetAuraEffect(secondWindHeal->Id, EFFECT_0);
+                ASSERT_TRUE(active);
+                EXPECT_EQ(active->GetAmount(), 1);
+                EXPECT_EQ(active->GetAmplitude(), 1000);
+                RecordProperty("native_uk_second_wind_actual_tick_critical_chance",
+                               std::to_string(active->GetCritChance()));
+                EXPECT_TRUE(ObservePveUkGuardSecondWindStage(*original));
+                active->SetCritChance(1.0f);
+                EXPECT_FALSE(ObservePveUkGuardSecondWindStage(*original));
+                active->SetCritChance(0.0f);
+                active->SetAmount(2);
+                EXPECT_FALSE(ObservePveUkGuardSecondWindStage(*original));
+                active->SetAmount(1);
+                EXPECT_TRUE(ObservePveUkGuardSecondWindStage(*original));
+                // Update only the native Unit aura clock; ordinary out-of-combat creature regeneration
+                // and NPC AI are outside this isolated original HoT reference.
+                for (unsigned tickIndex = 0; tickIndex < 5; ++tickIndex)
+                    original->Unit::Update(1000);
+                EXPECT_EQ(original->GetHealth() - before, 5u * tick);
+                EXPECT_GE(5u * recovery->MaximumHealPerTick, original->GetHealth() - before);
+                original->RemoveAurasDueToSpell(secondWindHeal->Id);
+                original->SetHealth(health);
+                ASSERT_TRUE(original->AddAura(871, original));
+                EXPECT_FALSE(ObservePveUkGuardSecondWindStage(*original));
+                original->RemoveAurasDueToSpell(871);
+                EXPECT_EQ(ObservePveUkGuardSecondWindStage(*original), recovery);
+                ++nativeHealingReferences;
+            }
+            RecordProperty("native_uk_second_wind_supplied_original_hot_references", nativeHealingReferences);
+            RecordProperty("native_uk_second_wind_unknown_crit_amount_and_foreign_aura", 6);
+            RecordProperty("native_uk_second_wind_altered_implicit_targets_rejected", 4);
+            auto withSecondWind = ObservePveRunMapReadiness(*_map, *current, MonotonicNow());
+            ASSERT_TRUE(withSecondWind && withSecondWind->MageDamagePercentTargets);
+            ASSERT_EQ(withSecondWind->MageDamagePercentTargets->size(), 6u);
+            for (auto const& fact : *withSecondWind->MageDamagePercentTargets)
+                EXPECT_EQ(fact.InitialFrostboltTarget, Readiness::Ready);
+            RecordProperty("native_uk_original_second_wind_target_qualification", 6);
+
+            // Supplied spatial controls only: native 3D range and LOS remain mandatory.
+            // Six yards of stairs must not independently invalidate an otherwise local cohort.
+            auto* heightTank = _supportPlayers[0];
+            auto position = heightTank->GetPosition();
+            auto phase = heightTank->GetPhaseMask();
+            heightTank->Relocate(position.GetPositionX(), position.GetPositionY(), position.GetPositionZ() + 6.0f);
+            for (std::size_t index = 1; index < _supportPlayers.size(); ++index)
+            {
+                EXPECT_TRUE(heightTank->IsWithinDistInMap(_supportPlayers[index], 30.0f));
+                EXPECT_TRUE(heightTank->IsWithinLOSInMap(_supportPlayers[index]));
+            }
+            auto verticalCohort = ObservePveRunMapReadiness(*_map, *current, MonotonicNow());
+            EXPECT_TRUE(verticalCohort);
+            if (verticalCohort)
+                EXPECT_EQ(verticalCohort->Cohesion, Readiness::Ready);
+            heightTank->Relocate(position.GetPositionX(), position.GetPositionY(), position.GetPositionZ() + 100.0f);
+            auto farCohort = ObservePveRunMapReadiness(*_map, *current, MonotonicNow());
+            EXPECT_TRUE(farCohort);
+            if (farCohort)
+                EXPECT_EQ(farCohort->Cohesion, Readiness::NotReady);
+            heightTank->Relocate(position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(),
+                                 position.GetOrientation());
+            heightTank->SetPhaseMask(phase == 1u ? 2u : 1u, false);
+            auto foreignPhase = ObservePveRunMapReadiness(*_map, *current, MonotonicNow());
+            // Refresh may reject the old captured spatial authority before returning a report.
+            EXPECT_TRUE(!foreignPhase || foreignPhase->Cohesion == Readiness::NotReady);
+            heightTank->SetPhaseMask(phase, false);
+            RecordProperty("native_uk_cohesion_vertical_range_phase_controls", 3);
+        }
 
         if (!isolateHits)
             return;

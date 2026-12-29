@@ -27,6 +27,8 @@ struct PveEntranceMusterObservation
     Milliseconds SampledAt = 0;
     std::vector<PveEntranceMusterMember> Members;
     std::uint16_t RouteGoal = 0;
+    bool OpeningPull = false;
+    PveAuthorityWitness OpeningRosterAuthority;
 };
 
 // Current committed UK Staging cohort, bounded native entrance recovery volume, original native
@@ -40,6 +42,11 @@ bool ExecutePveEntranceMuster(PlayerbotAI& ai);
 // Separate typed noncombat route step; shares the owned executor, not entry-return semantics.
 bool HasPveRouteApproachTask(PlayerbotAI& ai);
 bool ExecutePveRouteApproach(PlayerbotAI& ai);
+// Separate opening-pull purpose; only the assigned tank may execute the qualified contact task.
+bool HasPveOpeningContactTask(PlayerbotAI& ai);
+// Read-only current owned movement status for diagnostics; never starts or authorizes a task.
+bool IsPveOpeningContactMoving(PlayerbotAI& ai);
+bool ExecutePveOpeningContact(PlayerbotAI& ai);
 }  // namespace PlayerbotPve
 
 #endif

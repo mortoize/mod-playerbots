@@ -17,6 +17,7 @@
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
+#include "PveEntranceMuster.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunActionGuard.h"
 #include "PveRunMapRuntime.h"
@@ -133,13 +134,16 @@ Creature* CurrentTarget(PlayerbotAI& ai, bool fresh)
 }
 }  // namespace
 
-bool HasPveOpeningPullTask(PlayerbotAI& ai) { return CurrentTarget(ai, false); }
+bool HasPveOpeningPullTask(PlayerbotAI& ai) { return HasPveOpeningContactTask(ai) || CurrentTarget(ai, false); }
 Unit* PveOpeningPullAction::GetTarget() { return CurrentTarget(*botAI, false); }
 
 bool PveOpeningPullAction::Execute(Event)
 {
+    if (HasPveOpeningContactTask(*botAI))
+        return ExecutePveOpeningContact(*botAI);
     auto* target = CurrentTarget(*botAI, true);
-    // Only the ordinary native melee start, in current melee range. No chase/relocation, damage,
+    // Contact movement has its separate owned source above. This branch is only the ordinary
+    // native melee start in current melee range. No chase/relocation, damage,
     // combat/threat grant, aura, equipment, resource or encounter-state assignment is supplied here.
     return target && Attack(target) && bot->GetVictim() == target;
 }
