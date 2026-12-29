@@ -41,6 +41,7 @@ parser.add_argument('--controller-rdf-party-defense', action='store_true', help=
 parser.add_argument('--controller-rdf-party-defense-episode', action='store_true', help='Complete the original nearby engagement after native level68 gear/buffs/provisioning and observe postcombat resources; independent of the artificial precombat damage/mana-drain probe')
 parser.add_argument('--controller-rdf-party-defense-native-gear', action='store_true', help='Explicit comparison input: equip the five level68 actors using the original PlayerbotFactory before the owned defense scene; log native item identities, no in-combat grants')
 parser.add_argument('--controller-rdf-route-approach', action='store_true', help='Actual current level68 RDF controller and ordinary AI must move all5 beyond the original UK entry on native safe noncombat steps; no supplied movement or post-arrival placement')
+parser.add_argument('--controller-rdf-complete-cleanup', action='store_true', help='After five actual returns, require product native group disband and durable/RAM claim release with preserved Clear outcome')
 parser.add_argument('--controller-rdf-native-return', action='store_true', help='After supplied native completion, require five actual per-actor native returns and durable exit ACKs; cleanup/release remains separate')
 parser.add_argument('--controller-rdf-completion-observation', action='store_true', help='Owned original RDF reward and independently supplied native UK boss states must drive actual durable Completed/Returning; no autonomous boss-clear or native exit claim')
 parser.add_argument('--controller-rdf-party-wipe', action='store_true', help='Actual current RDF controller with five simultaneous native deaths, automatic release and ground return; no wipe-phase AI delays or support pauses')
@@ -63,6 +64,8 @@ combat.add_argument('--keleseth-heroic', action='store_true', help='Controlled n
 combat.add_argument('--uk-bosses-normal', action='store_true', help='Same native party/instance through all original UK encounters with native resource recovery; placement/pulls supplied')
 combat.add_argument('--uk-bosses-heroic', action='store_true', help='Same native party/instance through all original heroic UK encounters; not autonomous route acceptance')
 args = parser.parse_args()
+if args.controller_rdf_complete_cleanup:
+    args.controller_rdf_native_return = True
 if args.controller_rdf_native_return:
     args.controller_rdf_completion_observation = True
 if args.controller_rdf_completion_observation:
@@ -264,6 +267,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_controller_rdf_route_approach_requested'] = args.controller_rdf_route_approach
         report['native_controller_rdf_completion_observation_requested'] = args.controller_rdf_completion_observation
         report['native_controller_rdf_native_return_requested'] = args.controller_rdf_native_return
+        report['native_controller_rdf_complete_cleanup_requested'] = args.controller_rdf_complete_cleanup
         report['native_controller_rdf_party_defense_requested'] = args.controller_rdf_party_defense
         report['native_controller_rdf_party_defense_native_gear_requested'] = args.controller_rdf_party_defense_native_gear
         report['native_controller_rdf_party_defense_episode_requested'] = args.controller_rdf_party_defense_episode
@@ -327,6 +331,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE=1']
         if args.controller_rdf_route_approach:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_ROUTE_APPROACH=1']
+        if args.controller_rdf_complete_cleanup:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_COMPLETE_CLEANUP=1']
         if args.controller_rdf_native_return:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_NATIVE_RETURN=1']
         if args.controller_rdf_completion_observation:
@@ -496,6 +502,16 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            test.get('native_rdf_return_cleanup_release') == '0'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Actual five native returns and committed per-actor exit acknowledgements were not observed'
+            if args.controller_rdf_complete_cleanup:
+                assert any(test.get('native_rdf_cleanup_original_group_absent') == '1' and
+                           test.get('native_rdf_cleanup_normal_pending_observed') == '1' and
+                           test.get('native_rdf_cleanup_actor_claims_released') == '5' and
+                           test.get('native_rdf_cleanup_durable_state') == '14' and
+                           test.get('native_rdf_cleanup_durable_revision') == '59' and
+                           test.get('native_rdf_cleanup_preserved_clear') == '1' and
+                           test.get('native_rdf_cleanup_observer_disbands') == '0'
+                           for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
+                    'Actual product group disband and normal durable/RAM release were not observed'
             report['native_recovery_known_group_absence'] = any(
                 test.get('native_recovery_known_group_absence') == '1'
                 for suite in result.get('testsuites', []) for test in suite.get('testsuite', []))

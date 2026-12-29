@@ -148,6 +148,9 @@ enum class PveAdmissionPhase : std::uint8_t
     DispatchingRdfExit,
     AwaitingRdfExit,
     WritingRdfExitAck,
+    WritingRdfCleanupIntent,
+    DispatchingRdfCleanup,
+    RdfCleanupPending,
     Quarantined
 };
 
@@ -272,6 +275,17 @@ public:
     {
         return std::nullopt;
     }
+    virtual bool CanCleanupRdf(PveRunProposal const&, PveRdfArrival const&, PveRunRecord const&,
+                               PveAuthorityWitness const&, std::span<PveActorIdentity const>)
+    {
+        return false;
+    }
+    // False proves the native call was not entered. A successful call is never repeated.
+    virtual bool CleanupRdf(PveRunProposal const&, PveRdfArrival const&, PveRunRecord const&,
+                            PveAuthorityWitness const&, std::span<PveActorIdentity const>)
+    {
+        return false;
+    }
     virtual std::optional<PveNativeEntrance> ObserveRdfEntrance(PveNativeLfgDestination const&) { return std::nullopt; }
     virtual std::optional<PveRdfArrival> ObserveRdfArrival(PveRunProposal const&, PveRdfHandoff const&,
                                                            PveAuthorityWitness const&,
@@ -312,6 +326,7 @@ public:
     // Both proofs must follow settled DB work and exact run/boot/lease/native-state reconciliation.
     bool AcknowledgeReleased(PveControlFence const& fence, bool durableClear, bool nativeClear);
     std::vector<PveId> QuarantinedCleanupRuns() const;
+    std::vector<PveId> CleanupRuns() const;
     std::shared_ptr<PveRunCleanupContext const> CaptureCleanup(PveId const& run);
 
 private:

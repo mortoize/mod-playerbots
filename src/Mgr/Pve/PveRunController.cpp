@@ -184,6 +184,7 @@ struct PveRunController::Entry
     std::optional<PveRdfReturnOperation> RdfReturn;
     std::vector<PveActorIdentity> RdfReturned;
     Milliseconds RdfExitDeadline = 0;
+    PveId RdfCleanupOperation;
     PveRdfOperation RdfOperation;
     std::set<PveId> OperationIds;
 };
@@ -543,6 +544,14 @@ void PveRunController::ObserveWrite(std::shared_ptr<Entry> const& entry)
             entry->RdfReturn.reset();
             entry->Progress.Phase = PveAdmissionPhase::RdfReturning;
             break;
+        case PveAdmissionPhase::WritingRdfCleanupIntent:
+            if (!entry->RdfCleanupOperation.IsValid() || entry->RdfReturned.size() != 5)
+                return Quarantine(*entry);
+            ++run.Revision;
+            ++run.EventSequence;
+            entry->RdfExitDeadline = std::max(_now, MonotonicNow()) + 60000;
+            entry->Progress.Phase = PveAdmissionPhase::DispatchingRdfCleanup;
+            break;
         case PveAdmissionPhase::WritingNativeAck:
             ++run.Revision;
             ++run.EventSequence;
@@ -558,6 +567,8 @@ void PveRunController::ObserveWrite(std::shared_ptr<Entry> const& entry)
 
 void PveRunController::Process(std::shared_ptr<Entry> const& entry)
 {
+    if (entry->Progress.Phase == PveAdmissionPhase::RdfCleanupPending)
+        return;  // Only actual native absence and exact DB/lease reconciliation can retire this owner.
     if (entry->Progress.Phase == PveAdmissionPhase::Quarantined)
     {
         // Cancellation may precede the queued reservation's definite failure result.
@@ -844,7 +855,29 @@ void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shar
         if (!entry->RdfArrival || run.State != PveRunState::Returning)
             return Quarantine(*entry);
         if (entry->RdfReturned.size() == 5)
-            return;  // Group cleanup/release needs its own native intent and post-effect ownership proof.
+        {
+            if (!_native.CanCleanupRdf(entry->Proposal, *entry->RdfArrival, run, entry->Authority.Capture(),
+                                       entry->RdfReturned))
+                return;
+            auto id = _operationIds();
+            if (!id.IsValid() || entry->OperationIds.size() >= 128 || !entry->OperationIds.insert(id).second)
+                return Quarantine(*entry);
+            PveTransitionRequest request;
+            request.Expected = run;
+            request.Event = {id, "rdf-group-cleanup", "five-native-exit-acks-committed", 0, run.GroupGuid};
+            request.Participants = entry->Proposal.Reservation.Participants;
+            request.NextState = PveRunState::Returning;
+            request.NextMode = PveControlMode::Autonomous;
+            request.Map = run.Map;
+            request.Instance = run.Instance;
+            request.Difficulty = run.Difficulty;
+            request.ModeMask = run.ModeMask;
+            entry->RdfCleanupOperation = id;
+            entry->Progress.Phase = PveAdmissionPhase::WritingRdfCleanupIntent;
+            if (!SubmitWrite(entry, std::move(request), std::move(permit)))
+                Quarantine(*entry);
+            return;
+        }
         auto operation = _native.PlanRdfReturn(entry->Proposal, *entry->RdfArrival, run, entry->Authority.Capture(),
                                                entry->RdfReturned);
         if (!operation)
@@ -910,6 +943,22 @@ void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shar
         entry->Progress.Phase = PveAdmissionPhase::WritingRdfExitAck;
         if (!SubmitWrite(entry, std::move(request), std::move(permit)))
             Quarantine(*entry);
+        return;
+    }
+    if (entry->Progress.Phase == PveAdmissionPhase::DispatchingRdfCleanup)
+    {
+        if (!entry->RdfArrival || !entry->RdfCleanupOperation.IsValid() || entry->RdfReturned.size() != 5 ||
+            std::max(_now, MonotonicNow()) >= entry->RdfExitDeadline)
+            return Quarantine(*entry);
+        if (!_native.CleanupRdf(entry->Proposal, *entry->RdfArrival, run, entry->Authority.Capture(),
+                                entry->RdfReturned))
+            return;
+        entry->Authority.Revoke();
+        entry->CleanupAuthority.Revoke();
+        entry->Lease.Quarantine();
+        _mapStore->Remove(run.Control);
+        _ownershipStore->Remove(run.Control);
+        entry->Progress.Phase = PveAdmissionPhase::RdfCleanupPending;
         return;
     }
     if (entry->Progress.Phase == PveAdmissionPhase::ResolvingRdfDestination)
@@ -1109,7 +1158,9 @@ void PveRunController::PublishMapFrame(Entry& entry)
           entry.Progress.Phase == PveAdmissionPhase::WritingRdfExitIntent ||
           entry.Progress.Phase == PveAdmissionPhase::DispatchingRdfExit ||
           entry.Progress.Phase == PveAdmissionPhase::AwaitingRdfExit ||
-          entry.Progress.Phase == PveAdmissionPhase::WritingRdfExitAck) &&
+          entry.Progress.Phase == PveAdmissionPhase::WritingRdfExitAck ||
+          entry.Progress.Phase == PveAdmissionPhase::WritingRdfCleanupIntent ||
+          entry.Progress.Phase == PveAdmissionPhase::DispatchingRdfCleanup) &&
          run.State == PveRunState::Returning);
     if ((!staged && !closing) || run.Mode != PveControlMode::Autonomous || run.HumanControlSeen || !entry.RdfArrival ||
         !deadline)
@@ -1252,6 +1303,16 @@ std::vector<PveId> PveRunController::QuarantinedCleanupRuns() const
     return result;
 }
 
+std::vector<PveId> PveRunController::CleanupRuns() const
+{
+    auto result = QuarantinedCleanupRuns();
+    for (auto const& [id, entry] : _runs)
+        if (entry->Progress.Phase == PveAdmissionPhase::RdfCleanupPending && entry->Progress.DatabaseMayOwn &&
+            entry->Progress.NativeGroup && entry->RdfReturned.size() == 5 && entry->RdfCleanupOperation.IsValid())
+            result.push_back(id);
+    return result;
+}
+
 std::shared_ptr<PveRunCleanupContext const> PveRunController::CaptureCleanup(PveId const& run)
 {
     auto found = _runs.find(run);
@@ -1259,7 +1320,10 @@ std::shared_ptr<PveRunCleanupContext const> PveRunController::CaptureCleanup(Pve
         return {};
     auto& entry = *found->second;
     auto const& control = entry.Progress.Run.Control;
-    if (entry.Progress.Phase != PveAdmissionPhase::Quarantined || !entry.Progress.DatabaseMayOwn ||
+    bool completed = entry.Progress.Phase == PveAdmissionPhase::RdfCleanupPending &&
+                     entry.Progress.Run.State == PveRunState::Returning && entry.RdfReturned.size() == 5 &&
+                     entry.RdfCleanupOperation.IsValid();
+    if ((!completed && entry.Progress.Phase != PveAdmissionPhase::Quarantined) || !entry.Progress.DatabaseMayOwn ||
         (!entry.Progress.NativeGroup && entry.Progress.NativeMayExist) ||
         (!entry.Progress.Run.Revision && (entry.Progress.NativeGroup || entry.Progress.NativeMayExist)) ||
         !control.IsValid())
@@ -1271,6 +1335,8 @@ std::shared_ptr<PveRunCleanupContext const> PveRunController::CaptureCleanup(Pve
             return {};
     auto context = std::make_shared<PveRunCleanupContext>();
     context->Control = control;
+    context->CompletedRdfReturn = completed;
+    context->ExpectedRevision = completed ? entry.Progress.Run.Revision : 0;
     context->ReservationOperation = entry.Proposal.Reservation.Event.Operation;
     context->ReservationStep = entry.Proposal.Reservation.Event.Step;
     context->ReservationAcknowledged = entry.Progress.Run.Revision != 0;
@@ -1297,7 +1363,9 @@ bool PveRunController::AcknowledgeReleased(PveControlFence const& fence, bool du
 {
     auto found = _runs.find(fence.Run);
     if (found == _runs.end() || found->second->Progress.Run.Control != fence ||
-        found->second->Progress.Phase != PveAdmissionPhase::Quarantined || !durableClear || !nativeClear ||
+        (found->second->Progress.Phase != PveAdmissionPhase::Quarantined &&
+         found->second->Progress.Phase != PveAdmissionPhase::RdfCleanupPending) ||
+        !durableClear || !nativeClear ||
         (found->second->WriteTicket && _writes.Inspect(found->second->WriteTicket) &&
          !_writes.Inspect(found->second->WriteTicket)->Quarantined))
         return false;

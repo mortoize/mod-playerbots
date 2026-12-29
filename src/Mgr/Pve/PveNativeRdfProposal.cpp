@@ -248,4 +248,17 @@ std::optional<bool> PveNativeRunBridge::ObserveRdfReturn(PveRunProposal const& p
 {
     return ObserveOwnedPveRdfReturn(proposal, arrival, current, operation);
 }
+bool PveNativeRunBridge::CanCleanupRdf(PveRunProposal const& proposal, PveRdfArrival const& arrival,
+                                       PveRunRecord const& current, PveAuthorityWitness const& run,
+                                       std::span<PveActorIdentity const> returned)
+{
+    return CanCleanupOwnedPveRdfGroup(proposal, arrival, current, run, returned);
+}
+
+bool PveNativeRunBridge::CleanupRdf(PveRunProposal const& proposal, PveRdfArrival const& arrival,
+                                    PveRunRecord const& current, PveAuthorityWitness const& run,
+                                    std::span<PveActorIdentity const> returned)
+{
+    return CleanupOwnedPveRdfGroup(proposal, arrival, current, run, returned);
+}
 }  // namespace PlayerbotPve

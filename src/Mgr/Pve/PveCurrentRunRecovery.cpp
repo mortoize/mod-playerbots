@@ -27,6 +27,10 @@ bool OwnedSnapshot(PveStoredRun const& stored, PveRunCleanupContext const& owner
         run.Control.Boot != owner.Control.Boot || (run.GroupGuid && run.GroupGuid != owner.NativeGroup) ||
         stored.Members.size() != owner.Participants.size() || run.LeaseCount != owner.Participants.size())
         return false;
+    if (owner.CompletedRdfReturn &&
+        (run.State != PveRunState::Returning || run.Mode != PveControlMode::Autonomous || run.HumanControlSeen ||
+         run.Revision != owner.ExpectedRevision || stored.Outcome != static_cast<std::uint8_t>(PveRunOutcome::Clear)))
+        return false;
     if (!owner.ReservationAcknowledged &&
         (run.State != PveRunState::Reserved || run.Revision != 1 || run.EventSequence != 1 || run.GroupGuid ||
          !stored.LastConfirmedStep.empty()))
@@ -136,6 +140,8 @@ bool PveCurrentRunRecovery::RefreshOwner()
         current->Control.Boot != _boot || current->NativeGroup != state.Owner->NativeGroup ||
         current->Native != state.Owner->Native ||
         current->ReservationAcknowledged != state.Owner->ReservationAcknowledged ||
+        current->CompletedRdfReturn != state.Owner->CompletedRdfReturn ||
+        current->ExpectedRevision != state.Owner->ExpectedRevision ||
         current->ReservationOperation != state.Owner->ReservationOperation ||
         current->ReservationStep != state.Owner->ReservationStep ||
         current->Participants.size() != state.Owner->Participants.size())
@@ -349,8 +355,9 @@ void PveCurrentRunRecovery::ProcessRead()
     }
     PveRunEvent event;
     event.Operation = state.Operation;
-    event.Step = state.Owner->Native == PveCleanupNativeDisposition::NeverDispatched ? "reconcile-undispatched"
-                                                                                     : "reconcile-current-clear";
+    event.Step = state.Owner->CompletedRdfReturn                                       ? "rdf-return-released"
+                 : state.Owner->Native == PveCleanupNativeDisposition::NeverDispatched ? "reconcile-undispatched"
+                                                                                       : "reconcile-current-clear";
     event.NativeReference = state.Owner->NativeGroup;
     std::vector<PveAuthorityWitness> witnesses{_authority.Capture(), state.Owner->Authority};
     if (state.Owner->Native == PveCleanupNativeDisposition::KnownGroup)

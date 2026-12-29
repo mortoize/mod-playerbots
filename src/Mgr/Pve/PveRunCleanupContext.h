@@ -18,7 +18,7 @@ enum class PveCleanupNativeDisposition : std::uint8_t
     KnownGroup
 };
 
-// Published only by the owning quarantined controller. These immutable RAM facts
+// Published only by the owning terminal controller. These immutable RAM facts
 // authorize cleanup of that exact claim, never native AI control or group adoption.
 // No native object pointer is retained. A DB snapshot cannot create this authority.
 struct PveRunCleanupContext
@@ -31,6 +31,8 @@ struct PveRunCleanupContext
     PveCleanupNativeDisposition Native = PveCleanupNativeDisposition::Unknown;
     std::vector<PveLeaseParticipant> Participants;
     PveAuthorityWitness Authority;
+    bool CompletedRdfReturn = false;
+    std::uint64_t ExpectedRevision = 0;
 
     bool IsCurrent() const
     {
@@ -39,8 +41,11 @@ struct PveRunCleanupContext
         bool const reservation = ReservationOperation.IsValid() && !ReservationStep.empty() &&
                                  ReservationStep.size() <= 96 &&
                                  (ReservationAcknowledged || Native == PveCleanupNativeDisposition::NeverDispatched);
-        return Control.IsValid() && reservation && native && !Participants.empty() && Participants.size() <= 25 &&
-               Authority && Authority->load(std::memory_order_acquire);
+        bool const completed =
+            !CompletedRdfReturn || (ReservationAcknowledged && Native == PveCleanupNativeDisposition::KnownGroup &&
+                                    Participants.size() == 5 && ExpectedRevision);
+        return completed && Control.IsValid() && reservation && native && !Participants.empty() &&
+               Participants.size() <= 25 && Authority && Authority->load(std::memory_order_acquire);
     }
 };
 }  // namespace PlayerbotPve

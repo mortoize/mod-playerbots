@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 10:24 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 10:50 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -18,6 +18,7 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 | Terület | Elkészült rész | Bizonyítás és határ |
 |---|---|---|
+| Rendezett natív csoportlezárás | Öt tartós exit-ACK után külön cleanup-szándék, eredeti Disband, tényleges natív hiány és pontos DB-/lease-egyeztetés után modul DB-/RAM-felszabadítás | 924 alapteszt, 119 célzott sanitizer, 11 DB/11 DB-sanitizer és normal World: Released14/revízió59, Clear1, öt felszabadult bot. Natív karakter-DB törlési ACK/restart, heroic teljes út és autonóm clear hátravan. |
 | Botonkénti natív visszatérés | Saját mentett pont/homebind, tartós exit-szándék, egyszeri natív hívás, tényleges megérkezés után DB-ACK; DPS/tank/healer sorrend | 923 alapteszt, 118 célzott sanitizer, 8 DB/8 DB-sanitizer és friss World: öt valódi visszatérés, revízió57. Csoportfeloszlatás/elengedés és teljes autonóm clear még nincs. |
 | Natív lezárás összekötése | Független aktuális instance-adat + öt befejezett RDF-bot + öt eredeti értesítés → DB-visszaigazolt Completed/Returning | 918 alapteszt,20 megfigyelő-sanitizer,8 DB/8 DB-sanitizer és friss World. A bossállapot tesztelőfeltétel; tényleges exit és teljes autonóm clear nincs igazolva. |
 | Lezárt futás és tartós eredmény | Befejezett RDF esetén harci kontextus leáll, tulajdon/jutalomadat megmarad; típusos Completed-adatbázisművelet | 912 alapteszt,8 natív DB/8 sanitizeres DB és friss RDF World. A natív eredményhez kötött automatikus Completed és a kilépési életciklus még bekötendő. |
@@ -85,6 +86,14 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**A visszatérés után a saját botcsoport rendezett natív feloszlatása és a modul foglalásainak felszabadítása is működik.** Öt tartós kilépési visszaigazolás után külön csoportlezárási szándék készül, majd a termék az eredeti Disband műveletet hívja. A normál lezárási állapotban a meglévő egyeztető ellenőrzi a csoport és az öt tag RDF-állapotának megszűnését, a futás pontos adatbázisos állapotát és foglalásait. A Clear eredmény megmarad.
+
+**924 alapteszt, 119 célzott sanitizeres teszt, 11 natív DB/11 DB-sanitizer és a friss normal RDF World-próba sikeres.** A szervertesztben a termék öt botot juttat vissza, feloszlatja az eredeti csoportot, és eljut a Released állapotig, 59-es revízióval; mind az öt DB-/RAM-foglalás felszabadul. A tesztelő nem oszlatja fel helyette az eredeti csoportot. Egy korábbi, a lezárás után még csoportot váró szerepkör-fixture hibáját javítottam, a hibás futást megőriztem. A fordítás/alapteszt és a végső World mind az 1877 aktuális forrással egyezik; a másik három bizonyíték csak ebben az általuk nem futtatott World-tesztágban tér el.
+
+**A teljes vállalás továbbra sem kész.** A bossállapot és a natív dungeonbefejezés tesztelőfeltétel. Hátravan a natív karakteradatbázis csoporttörlésének külön visszaigazolása és restart-ellenőrzése; a hiányzó/elutasított jutalom kezelése; a bizonytalan vagy részleges visszatérés folytatása; a tényleges heroic visszatérési/lezárási próba és a következő normal/heroic futás jogosultsága. A teljes autonóm clear, harci kapacitás, dungeon-/raid-mechanikák és emberes/teljesítményelfogadás továbbra is nyitott.
+
+## Korábbi ellenőrzött lépés — botonkénti natív visszatérés
 
 **Az öt bot tényleges natív visszatérése is működik, botonként naplózott szándékkal és külön adatbázisos visszaigazolással.** Minden bot a saját eredeti belépési pontjára tér vissza; ha eredetileg nem volt ilyen pont, a natív homebind-visszatérés külön forrásként szerepel. A 0-s térképazonosító érvényes. A core kilépéskor elhasználja a mentett pontot, ezért a natív hívás nem ismétlődik vakon. A DPS-ek, majd a tank, végül a healer távozik.
 

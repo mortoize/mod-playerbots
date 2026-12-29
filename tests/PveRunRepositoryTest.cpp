@@ -181,6 +181,57 @@ protected:
             run, {Id(93), "rdf-native-completed", "native-finished=5;notifications=5", 0, 8001}, Owned(reservation)};
     }
 
+    void PrepareCompletedRdfCleanup(std::shared_ptr<PveRunCleanupContext>& context)
+    {
+        PveRecordCompletionRequest completion;
+        ASSERT_NO_FATAL_FAILURE(PrepareRdfCompletion(completion));
+        ASSERT_EQ(Execute(PveRunRepository::RecordCompletion(completion, Permit)).Outcome,
+                  TransactionOutcome::Committed);
+        auto run = completion.Expected;
+        run.State = PveRunState::Completed;
+        run.Revision = run.EventSequence = 6;
+        PveTransitionRequest returning;
+        returning.Expected = run;
+        returning.Event = {Id(94), "rdf-return-start", "", 0, run.Instance};
+        returning.Participants = completion.Participants;
+        returning.NextState = PveRunState::Returning;
+        returning.NextMode = PveControlMode::Autonomous;
+        returning.Map = run.Map;
+        returning.Instance = run.Instance;
+        ASSERT_EQ(Execute(PveRunRepository::Advance(returning, Permit)).Outcome, TransactionOutcome::Committed);
+        run.State = PveRunState::Returning;
+        run.Revision = run.EventSequence = 7;
+        returning.Expected = run;
+        returning.Event = {Id(95), "rdf-group-cleanup", "supplied-five-native-exit-acks", 0, run.GroupGuid};
+        ASSERT_EQ(Execute(PveRunRepository::Advance(returning, Permit)).Outcome, TransactionOutcome::Committed);
+        // This DB-only scene supplies stopped native/exit facts; the original World verifies their production path.
+        context = std::make_shared<PveRunCleanupContext>();
+        context->Control = run.Control;
+        context->ReservationOperation = Id(11);
+        context->ReservationStep = "reserve";
+        context->ReservationAcknowledged = true;
+        context->NativeGroup = run.GroupGuid;
+        context->Native = PveCleanupNativeDisposition::KnownGroup;
+        context->Participants = completion.Participants;
+        context->Authority = std::make_shared<std::atomic<bool>>(true);
+        context->CompletedRdfReturn = true;
+        context->ExpectedRevision = 8;
+        ASSERT_TRUE(context->IsCurrent());
+    }
+
+    bool PumpCompletedRdfCleanup(PveCurrentRunRecovery& recovery, std::function<bool()> const& done)
+    {
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        do
+        {
+            recovery.Update(1000);
+            if (done())
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        } while (std::chrono::steady_clock::now() < deadline);
+        return false;
+    }
+
     PveReserveRequest Request(std::uint8_t id = 1, std::uint64_t offset = 0)
     {
         PveReserveRequest request;
@@ -3292,5 +3343,95 @@ TEST_F(PveRunRepositoryTest, DefiniteNativeRejectionBeforeMutationRetiresItsInte
     EXPECT_EQ(Scalar("SELECT revision FROM playerbots_pve_runs WHERE state=14"), 3u);
     EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=2"), 0u);
     EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=2 AND run_id IS NULL"), 5u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, CompletedRdfReturnCleanupPreservesClearAndRetiresOnlyExactLeases)
+{
+    std::shared_ptr<PveRunCleanupContext> context;
+    ASSERT_NO_FATAL_FAILURE(PrepareCompletedRdfCleanup(context));
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    bool acknowledged = false;
+    PveCurrentRunRecovery recovery(
+        repository, 42, Id(99), [&](PveStoredRun const&)
+        { return PveRecoveryNativeProof{PveRecoveryNativeState::Cleared, context->Authority}; }, [] { return Id(240); },
+        PveCurrentRecoveryHooks{[&] { return std::vector<PveId>{context->Control.Run}; },
+                                [&](PveId const&) { return context; },
+                                [&](PveControlFence const& fence)
+                                {
+                                    acknowledged = fence == context->Control;
+                                    return acknowledged;
+                                }});
+    ASSERT_TRUE(PumpCompletedRdfCleanup(recovery, [&] { return recovery.Statistics().ClaimsReleased == 1; }));
+    EXPECT_TRUE(acknowledged);
+    EXPECT_EQ(recovery.Statistics().Released, 1u);
+    EXPECT_EQ(Scalar("SELECT state FROM playerbots_pve_runs"), 14u);
+    EXPECT_EQ(Scalar("SELECT outcome FROM playerbots_pve_runs"), 1u);
+    EXPECT_EQ(Scalar("SELECT revision FROM playerbots_pve_runs"), 9u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE completed_at IS NOT NULL"), 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE run_id IS NOT NULL"), 0u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='rdf-return-released'"), 1u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, CompletedRdfReturnCleanupDefersAChangedDatabaseRevision)
+{
+    std::shared_ptr<PveRunCleanupContext> context;
+    ASSERT_NO_FATAL_FAILURE(PrepareCompletedRdfCleanup(context));
+    ++context->ExpectedRevision;
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    bool acknowledged = false;
+    PveCurrentRunRecovery recovery(
+        repository, 42, Id(99), [&](PveStoredRun const&)
+        { return PveRecoveryNativeProof{PveRecoveryNativeState::Cleared, context->Authority}; }, [] { return Id(240); },
+        PveCurrentRecoveryHooks{[&] { return std::vector<PveId>{context->Control.Run}; },
+                                [&](PveId const&) { return context; },
+                                [&](PveControlFence const&)
+                                {
+                                    acknowledged = true;
+                                    return true;
+                                }});
+    ASSERT_TRUE(PumpCompletedRdfCleanup(recovery, [&] { return recovery.Statistics().Deferred > 0; }));
+    EXPECT_FALSE(acknowledged);
+    EXPECT_EQ(recovery.Statistics().Released, 0u);
+    EXPECT_EQ(Scalar("SELECT state FROM playerbots_pve_runs"), 13u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE run_id IS NOT NULL"), 5u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, CompletedRdfReturnCleanupDefersAChangedPersistedOutcome)
+{
+    std::shared_ptr<PveRunCleanupContext> context;
+    ASSERT_NO_FATAL_FAILURE(PrepareCompletedRdfCleanup(context));
+    ASSERT_TRUE(Observer->Execute("UPDATE playerbots_pve_runs SET outcome=4"));
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    bool acknowledged = false;
+    PveCurrentRunRecovery recovery(
+        repository, 42, Id(99), [&](PveStoredRun const&)
+        { return PveRecoveryNativeProof{PveRecoveryNativeState::Cleared, context->Authority}; }, [] { return Id(240); },
+        PveCurrentRecoveryHooks{[&] { return std::vector<PveId>{context->Control.Run}; },
+                                [&](PveId const&) { return context; },
+                                [&](PveControlFence const&)
+                                {
+                                    acknowledged = true;
+                                    return true;
+                                }});
+    ASSERT_TRUE(PumpCompletedRdfCleanup(recovery, [&] { return recovery.Statistics().Deferred > 0; }));
+    EXPECT_FALSE(acknowledged);
+    EXPECT_EQ(recovery.Statistics().Released, 0u);
+    EXPECT_EQ(Scalar("SELECT outcome FROM playerbots_pve_runs"), 4u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE run_id IS NOT NULL"), 5u);
     pool.Close();
 }

@@ -57,6 +57,10 @@ public:
                                            PveRdfReturnOperation const& operation) override;
     std::optional<bool> ObserveRdfReturn(PveRunProposal const& proposal, PveRdfArrival const& arrival,
                                          PveRunRecord const& current, PveRdfReturnOperation const& operation) override;
+    bool CanCleanupRdf(PveRunProposal const& proposal, PveRdfArrival const& arrival, PveRunRecord const& current,
+                       PveAuthorityWitness const& run, std::span<PveActorIdentity const> returned) override;
+    bool CleanupRdf(PveRunProposal const& proposal, PveRdfArrival const& arrival, PveRunRecord const& current,
+                    PveAuthorityWitness const& run, std::span<PveActorIdentity const> returned) override;
     std::optional<PveNativeEntrance> ObserveRdfEntrance(PveNativeLfgDestination const& destination) override;
     std::optional<PveRdfArrival> ObserveRdfArrival(PveRunProposal const& proposal, PveRdfHandoff const& handoff,
                                                    PveAuthorityWitness const& run,

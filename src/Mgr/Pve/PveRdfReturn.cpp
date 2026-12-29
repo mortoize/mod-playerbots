@@ -11,6 +11,8 @@
 #include <cmath>
 
 #include "DBCStores.h"
+#include "Group.h"
+#include "GroupMgr.h"
 #include "LFGMgr.h"
 #include "MapMgr.h"
 #include "ObjectAccessor.h"
@@ -20,6 +22,7 @@
 #include "PveNativeLfgState.h"
 #include "PveNativeRunBridge.h"
 #include "PveReadinessRuntime.h"
+#include "TC9Sidecar.h"
 #include "WorldSession.h"
 
 namespace PlayerbotPve
@@ -234,5 +237,44 @@ std::optional<bool> ObserveOwnedPveRdfReturn(PveRunProposal const& proposal, Pve
     double dx = double(player->GetPositionX()) - p[0], dy = double(player->GetPositionY()) - p[1],
            dz = double(player->GetPositionZ()) - p[2];
     return dx * dx + dy * dy + dz * dz <= 1.0;
+}
+bool CanCleanupOwnedPveRdfGroup(PveRunProposal const& proposal, PveRdfArrival const& arrival,
+                                PveRunRecord const& current, PveAuthorityWitness const& run,
+                                std::span<PveActorIdentity const> returned)
+{
+    if (!Current(proposal, arrival, current, run) || returned.size() != 5 || sToCloud9Sidecar->ClusterModeEnabled())
+        return false;
+    auto permit = ValidateOwnedPveRdfInstanceOwnership(proposal, arrival, run);
+    auto owner = PveRunOwnershipStore::Instance().Read(current.GroupGuid, returned.front(), MonotonicNow());
+    if (!permit || !permit->IsValid() || !owner || owner->Control != current.Control ||
+        owner->DatabaseRevision != current.Revision || owner->State != PveRunState::Returning ||
+        owner->ReturnedActors.size() != 5 ||
+        !std::is_permutation(owner->ReturnedActors.begin(), owner->ReturnedActors.end(), returned.begin(),
+                             returned.end()))
+        return false;
+    for (auto const& member : proposal.Reservation.Participants)
+    {
+        auto actor = Actor(member);
+        auto state = CapturePveNativeLfgState(actor);
+        auto* player = ObjectAccessor::FindConnectedPlayer(ObjectGuid(actor.Guid));
+        if (std::count(returned.begin(), returned.end(), actor) != 1 || !state || !player || !state->InWorld ||
+            state->Teleporting || state->InCombat || state->Map == current.Map || state->Instance ||
+            state->PlayerState != lfg::LFG_STATE_FINISHED_DUNGEON ||
+            state->GroupState != lfg::LFG_STATE_FINISHED_DUNGEON || player->GetGroupInvite())
+            return false;
+    }
+    return permit->IsValid();
+}
+
+bool CleanupOwnedPveRdfGroup(PveRunProposal const& proposal, PveRdfArrival const& arrival, PveRunRecord const& current,
+                             PveAuthorityWitness const& run, std::span<PveActorIdentity const> returned)
+{
+    if (!CanCleanupOwnedPveRdfGroup(proposal, arrival, current, run, returned))
+        return false;  // Proves the native call was not entered; a later fresh check may proceed.
+    auto* group = sGroupMgr->GetGroupByGUID(ObjectGuid(current.GroupGuid).GetCounter());
+    if (!group || group->GetGUID().GetRawValue() != current.GroupGuid)
+        return false;
+    group->Disband();  // Deletes the original group; no pointer/witness from it authorizes the release.
+    return true;
 }
 }  // namespace PlayerbotPve

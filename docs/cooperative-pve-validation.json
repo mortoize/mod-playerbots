@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T10:24:52.758359+00:00",
+  "at": "2026-12-29T10:50:28.460166+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -21642,7 +21642,7 @@
       "sql_files": 93
     }
   },
-  "source_file_count_checkpoint": "native_rdf_per_actor_return_intent_and_ack",
+  "source_file_count_checkpoint": "native_rdf_normal_group_cleanup_and_claim_release",
   "native_mage_current_damage_power_and_done_targets": {
     "status": "verified_current_mage_power_and_done_targets_complete_capacity_pending",
     "foundation": {
@@ -23060,5 +23060,192 @@
     "full_scale_performance_acceptance_pending": true,
     "native_homebind_actual_world_case_pending": true,
     "native_map_zero_actual_world_case_pending": true
+  },
+  "native_rdf_normal_group_cleanup_and_claim_release": {
+    "status": "verified_original_normal_rdf_group_disband_and_module_db_ram_release",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T104118055695/validation/receipt.json",
+      "receipt_sha256": "04764373974424e78bad3cc143aa034a48adcd2c3755aae6e5d95c1ec26c14c9",
+      "binary_sha256": "2ab1b0a5564d1bcdab7e30229ee94c887e6412f2b181d39dcb485d725996f276",
+      "tests": {
+        "tests": 924,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.011s"
+      },
+      "matched_files": 1877,
+      "total_files": 1877,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "all_product_sources_match_at_current_checkpoint": true,
+      "executed_sources_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "qualification": "Complete current source match."
+    },
+    "model_sanitizer": {
+      "receipt": "source-native-rdf-cleanup-sanitized-20261229T103333175716/validation/receipt.json",
+      "receipt_sha256": "75719edac439902379ea9cbffeeb79a84d8e959a479c1ab1de9c535a6422d6cc",
+      "binary_sha256": "90505729e179f8e7e2e523a4b4d5f26aadf623f7f060d7701a617912df5a543e",
+      "tests": {
+        "tests": 119,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.109s"
+      },
+      "matched_files": 1876,
+      "total_files": 1877,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_sources_match_at_current_checkpoint": true,
+      "executed_sources_match_at_current_checkpoint": true,
+      "source_differences": [
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "qualification": "Only unexecuted native World body changed to restore its existing separate post-cleanup role-check fixture; product and selected executed sources are identical.",
+      "instrumented_files": [
+        "src/Mgr/Pve/PveCurrentRunRecovery.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "src/Mgr/Pve/PveRdfReturn.cpp",
+        "src/Mgr/Pve/PveRdfCompletion.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveRdfHandoff.cpp",
+        "src/Mgr/Pve/PveNativeLfgState.cpp",
+        "tests/PveRunControllerTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "native_database": {
+      "receipt": "native-typed-rdf-completion-fixture-20261229T103331911856/receipt.json",
+      "receipt_sha256": "7d5ce184cadc7bdc29099d6c62f2df9042bfeb3ffdff181eab2b257232d86b44",
+      "binary_sha256": "fd81890d8509611a048a2c462966880c17d64ae577fbebf9baabd755de497da8",
+      "tests": {
+        "tests": 11,
+        "failures": 0,
+        "errors": 0,
+        "disabled": 0,
+        "time": "0.821s"
+      },
+      "matched_files": 1876,
+      "total_files": 1877,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_sources_match_at_current_checkpoint": true,
+      "executed_sources_match_at_current_checkpoint": true,
+      "source_differences": [
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "qualification": "Only unexecuted native World body changed to restore its existing separate post-cleanup role-check fixture; product and selected executed sources are identical.",
+      "owned_services_stopped": true,
+      "live_sql": false
+    },
+    "database_sanitizer": {
+      "receipt": "source-typed-rdf-completion-database-sanitized-20261229T103354898281/validation/receipt.json",
+      "receipt_sha256": "7673a8dd63754c86f319a7a9c838949a8c67e5ce63f2ad7e2d0d4a0ed9925107",
+      "binary_sha256": "d49b913ca431887651fcbfcb43f58009f90034c6050c7fa2a007b12d7d9020cd",
+      "tests": {
+        "tests": 11,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.797s"
+      },
+      "matched_files": 1876,
+      "total_files": 1877,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_sources_match_at_current_checkpoint": true,
+      "executed_sources_match_at_current_checkpoint": true,
+      "source_differences": [
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "qualification": "Only unexecuted native World body changed to restore its existing separate post-cleanup role-check fixture; product and selected executed sources are identical.",
+      "instrumented_files": [
+        "src/Mgr/Pve/PveCurrentRunRecovery.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "src/Mgr/Pve/PveRdfReturn.cpp",
+        "src/Mgr/Pve/PveRdfCompletion.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Db/PlayerbotsDatabase.cpp",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "owned_services_stopped": true,
+      "private_fixture": "native-typed-rdf-completion-fixture-20261229T103331895728/receipt.json",
+      "private_fixture_sha256": "6bcacb7714558cced78d2fb28448336c719a513e53b62a0a4dafe7d340accf81"
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T104257232491/receipt.json",
+      "receipt_sha256": "cd0856aae74aefb74f2e55a820d5ef718ccb9a355db34b81142f03355384ccdc",
+      "binary_sha256": "2ab1b0a5564d1bcdab7e30229ee94c887e6412f2b181d39dcb485d725996f276",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "303.421s"
+      },
+      "matched_files": 1877,
+      "total_files": 1877,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "all_product_sources_match_at_current_checkpoint": true,
+      "executed_sources_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "qualification": "Complete current source match.",
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false,
+      "controlled_partial_gameplay_only": true,
+      "metrics": {
+        "native_rdf_completion_recorded_state": "13",
+        "native_rdf_completion_recorded_revision": "47",
+        "native_rdf_completion_pending_bosses_blocked": "1",
+        "native_rdf_completion_supplied_boss_states": "3",
+        "native_rdf_completion_independent_recovery_content": "1",
+        "native_rdf_completion_original_notifications": "5",
+        "native_rdf_completion_autonomous_clear": "0",
+        "native_rdf_completion_native_exit_dispatched": "0",
+        "native_rdf_return_actual_outside": "5",
+        "native_rdf_return_durable_revision": "57",
+        "native_rdf_return_saved_points": "5",
+        "native_rdf_return_homebind_points": "0",
+        "native_rdf_return_observer_teleports": "0",
+        "native_rdf_return_cleanup_release": "0",
+        "native_rdf_cleanup_original_group_absent": "1",
+        "native_rdf_cleanup_normal_pending_observed": "1",
+        "native_rdf_cleanup_actor_claims_released": "5",
+        "native_rdf_cleanup_durable_state": "14",
+        "native_rdf_cleanup_durable_revision": "59",
+        "native_rdf_cleanup_preserved_clear": "1",
+        "native_rdf_cleanup_observer_disbands": "0"
+      }
+    },
+    "behavior": "Five committed individual native exit ACKs permit a separate durable group-cleanup intent. Fresh exact headless finished group/control and outside observations precede original Disband. Group authority is then revoked and normal RdfCleanupPending stops all run dispatch. Existing current-boot recovery verifies actual group/player LFG absence plus the exact owned DB snapshot/member/lease state and unchanged Returning/Clear revision before recording rdf-return-released and retiring DB/RAM actor claims. Unknown reads or changed revision/outcome retain the claim. Native CharacterDatabase delete-write acknowledgement and full restart/unknown-outcome acceptance remain pending.",
+    "current_product_and_executed_source_proofs": 5,
+    "full_exact_source_proofs": 2,
+    "qualified_unexecuted_fixture_only_proofs": 3,
+    "native_normal_cleanup_phase": true,
+    "native_group_cleanup_implemented": true,
+    "native_claim_release_connected": true,
+    "native_character_database_delete_acknowledged": false,
+    "native_heroic_full_return_cleanup_world_case_pending": true,
+    "native_missing_denied_reward_settlement_pending": true,
+    "unknown_or_partial_exit_resume_pending": true,
+    "actual_final_currency_item_delta_qualified": false,
+    "world_original_finish_and_boss_states_supplied": true,
+    "world_actual_autonomous_boss_clear": false,
+    "full_feature_complete": false,
+    "production_capacity_provider": false,
+    "native_automatic_start_acceptance": false,
+    "full_scale_performance_acceptance_pending": true,
+    "retained_failed_world": "native-full-world-integration-20261229T103330480652/receipt.json",
+    "failed_world_accepted": false,
+    "fixture_correction": "Extend the existing separate role-check fixture branch after actual product cleanup; all product closure assertions retained."
   }
 }

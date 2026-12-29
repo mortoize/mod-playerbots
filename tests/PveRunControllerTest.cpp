@@ -12,6 +12,7 @@
 #include "PveLfgCategory.h"
 #include "PveObjectiveProgress.h"
 #include "PveOpeningPull.h"
+#include "PveRunCleanupContext.h"
 #include "PveRunControllerFixture.h"
 #include "PveRunMapStore.h"
 #include "PveRunRuntime.h"
@@ -3235,4 +3236,39 @@ TEST(PveRunControllerTest, ReturningOwnershipRejectsForeignDuplicateOrUncommitte
         mutate(owner);
         EXPECT_FALSE(owner.IsCurrent(1000));
     }
+}
+
+TEST(PveRunControllerTest, CompletedRdfCleanupContextNeedsExactlyFiveMembersAndCommittedKnownGroup)
+{
+    auto proposal = Testing::Proposal();
+    PveRunCleanupContext context;
+    context.Control = proposal.Reservation.Run.Control;
+    context.ReservationOperation = proposal.Reservation.Event.Operation;
+    context.ReservationStep = proposal.Reservation.Event.Step;
+    context.ReservationAcknowledged = true;
+    context.NativeGroup = 555;
+    context.Native = PveCleanupNativeDisposition::KnownGroup;
+    context.Participants = proposal.Reservation.Participants;
+    context.Authority = std::make_shared<std::atomic<bool>>(true);
+    context.CompletedRdfReturn = true;
+    context.ExpectedRevision = 58;
+    ASSERT_TRUE(context.IsCurrent());
+    auto missing = context;
+    missing.Participants.pop_back();
+    EXPECT_FALSE(missing.IsCurrent());
+    missing = context;
+    missing.ExpectedRevision = 0;
+    EXPECT_FALSE(missing.IsCurrent());
+    missing = context;
+    missing.Native = PveCleanupNativeDisposition::NeverDispatched;
+    missing.NativeGroup = 0;
+    EXPECT_FALSE(missing.IsCurrent());
+    missing = context;
+    missing.ReservationAcknowledged = false;
+    EXPECT_FALSE(missing.IsCurrent());
+    auto authority = std::make_shared<std::atomic<bool>>(true);
+    context.Authority = authority;
+    EXPECT_TRUE(context.IsCurrent());
+    authority->store(false);
+    EXPECT_FALSE(context.IsCurrent());
 }

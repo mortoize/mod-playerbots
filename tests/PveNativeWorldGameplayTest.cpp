@@ -1341,13 +1341,18 @@ protected:
                 ASSERT_NO_FATAL_FAILURE(CheckNativeRdfCompletionObservation(controller, run));
             if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_NATIVE_RETURN"))
                 ASSERT_NO_FATAL_FAILURE(CheckNativeRdfReturn(controller, run));
-            auto current = controller.Inspect(run);
-            ASSERT_TRUE(current && current->Phase == (observeCompletion ? PveAdmissionPhase::RdfReturning
-                                                                        : PveAdmissionPhase::RdfStaged))
-                << DescribeNativeParty();
-            EXPECT_EQ(current->Run.Instance, originalInstance);
-            for (auto guid : _characters)
-                EXPECT_TRUE(controller.Holds(guid.GetRawValue()));
+            if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_COMPLETE_CLEANUP"))
+                ASSERT_NO_FATAL_FAILURE(CheckNativeRdfCleanup(controller, repository, run, boot, claims));
+            else
+            {
+                auto current = controller.Inspect(run);
+                ASSERT_TRUE(current && current->Phase == (observeCompletion ? PveAdmissionPhase::RdfReturning
+                                                                            : PveAdmissionPhase::RdfStaged))
+                    << DescribeNativeParty();
+                EXPECT_EQ(current->Run.Instance, originalInstance);
+                for (auto guid : _characters)
+                    EXPECT_TRUE(controller.Holds(guid.GetRawValue()));
+            }
             RecordProperty("native_controller_rdf_corpse_cycle", partyWipe || routeApproach ? 0 : 1);
             RecordProperty("native_controller_rdf_route_approach", routeApproach ? 1 : 0);
             RecordProperty("native_controller_rdf_party_wipe", partyWipe ? 1 : 0);
@@ -1780,6 +1785,94 @@ protected:
         RecordProperty("native_rdf_return_homebind_points", homebind);
         RecordProperty("native_rdf_return_observer_teleports", 0);
         RecordProperty("native_rdf_return_cleanup_release", 0);
+    }
+
+    void CheckNativeRdfCleanup(PlayerbotPve::PveRunController& controller, PlayerbotPve::PveRunRepository& repository,
+                               PlayerbotPve::PveId const& run, PlayerbotPve::PveId const& boot,
+                               std::shared_ptr<PlayerbotPve::PveActorClaims> const& claims)
+    {
+        using namespace PlayerbotPve;
+        auto initial = controller.Inspect(run);
+        ASSERT_TRUE(initial && initial->Phase == PveAdmissionPhase::RdfReturning);
+        ASSERT_EQ(initial->Run.Revision, 57u);
+        auto group = _group;
+        PveAuthoritySource recoveryPolicy;
+        unsigned probes = 0, pending = 0;
+        PveCurrentRunRecovery recovery(
+            repository, 42, boot,
+            [&](PveStoredRun const& stored)
+            {
+                ++probes;
+                return CapturePveNativeRecoveryProof(stored, recoveryPolicy.Capture());
+            },
+            GeneratePveId,
+            PveCurrentRecoveryHooks{[&] { return controller.CleanupRuns(); }, [&](PveId const& id)
+                                    { return controller.CaptureCleanup(id); }, [&](PveControlFence const& fence)
+                                    { return controller.AcknowledgeReleased(fence, true, true); }});
+        bool quarantined = false;
+        ASSERT_TRUE(WaitUntil(
+            [&]
+            {
+                controller.Update(MonotonicNow());
+                auto current = controller.Inspect(run);
+                if (current)
+                {
+                    quarantined |= current->Phase == PveAdmissionPhase::Quarantined;
+                    if (current->Phase == PveAdmissionPhase::RdfCleanupPending)
+                    {
+                        ++pending;
+                        EXPECT_EQ(current->Run.Revision, 58u);
+                        auto context = controller.CaptureCleanup(run);
+                        EXPECT_TRUE(context && context->IsCurrent() && context->CompletedRdfReturn);
+                        EXPECT_FALSE(sGroupMgr->GetGroupByGUID(group.GetCounter()));
+                    }
+                }
+                recovery.Update(MonotonicNow());
+                return quarantined || recovery.Statistics().ClaimsReleased == 1;
+            },
+            std::chrono::seconds(15)))
+            << DescribeNativeParty();
+        ASSERT_FALSE(quarantined);
+        auto statistics = recovery.Statistics();
+        EXPECT_GT(pending, 0u);
+        EXPECT_GT(probes, 0u);
+        EXPECT_EQ(statistics.Released, 1u);
+        EXPECT_EQ(statistics.UnknownCommits, 0u);
+        EXPECT_EQ(statistics.ClaimsReleased, 1u);
+        EXPECT_EQ(controller.Runs(), 0u);
+        EXPECT_FALSE(sGroupMgr->GetGroupByGUID(group.GetCounter()));
+        EXPECT_EQ(sLFGMgr->GetState(group), lfg::LFG_STATE_NONE);
+        for (auto guid : _characters)
+        {
+            auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+            ASSERT_TRUE(player);
+            EXPECT_FALSE(player->GetGroup());
+            EXPECT_EQ(sLFGMgr->GetState(guid), lfg::LFG_STATE_NONE);
+            EXPECT_FALSE(controller.Holds(guid.GetRawValue()));
+            EXPECT_FALSE(claims->Owns(initial->Run.Control, guid.GetRawValue()));
+            EXPECT_TRUE(claims->BeginAutomatic(guid.GetRawValue()));
+        }
+        std::optional<PveSnapshotRead> stored;
+        ASSERT_TRUE(repository.ReadSnapshot(42, run, [&](auto value) { stored = std::move(value); }));
+        ASSERT_TRUE(WaitUntil(
+            [&]
+            {
+                repository.Update();
+                return stored.has_value();
+            },
+            std::chrono::seconds(5)));
+        ASSERT_TRUE(stored->Status == PveReadStatus::Present && stored->Snapshot);
+        EXPECT_EQ(stored->Snapshot->Run.State, PveRunState::Released);
+        EXPECT_EQ(stored->Snapshot->Run.Revision, 59u);
+        EXPECT_EQ(stored->Snapshot->Outcome, static_cast<unsigned>(PveRunOutcome::Clear));
+        _group.Clear();  // Observation only: the product already disbanded the original group.
+        RecordProperty("native_rdf_cleanup_original_group_absent", 1);
+        RecordProperty("native_rdf_cleanup_normal_pending_observed", pending > 0 ? 1 : 0);
+        RecordProperty("native_rdf_cleanup_actor_claims_released", 5);
+        RecordProperty("native_rdf_cleanup_durable_state", static_cast<unsigned>(stored->Snapshot->Run.State));
+        RecordProperty("native_rdf_cleanup_durable_revision", stored->Snapshot->Run.Revision);
+        RecordProperty("native_rdf_cleanup_preserved_clear", static_cast<unsigned>(stored->Snapshot->Outcome));
+        RecordProperty("native_rdf_cleanup_observer_disbands", 0);
     }
 
     void CheckNativeWaterPreparation(std::function<bool()> const& updateOwner)
@@ -3541,9 +3634,10 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
         ASSERT_NO_FATAL_FAILURE(CheckNativeControllerGroup());
     if (!std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP") ||
         std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_CANCEL_BEFORE_CREATE") ||
-        std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_CURRENT_CLEANUP"))
+        std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_CURRENT_CLEANUP") ||
+        std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_COMPLETE_CLEANUP"))
     {
-        // Cancellation/current-cleanup cases create a separate fixture party for the remaining role checks.
+        // After actual cleanup/cancellation, create a separate fixture party for the remaining role checks.
         auto group = std::make_unique<Group>();
         ASSERT_TRUE(group->Create(ObjectAccessor::FindConnectedPlayer(_characters.front())));
         _group = group->GetGUID();
@@ -3553,7 +3647,8 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
     ASSERT_TRUE(nativeGroup);
     if (!std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP") ||
         std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_CANCEL_BEFORE_CREATE") ||
-        std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_CURRENT_CLEANUP"))
+        std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_CURRENT_CLEANUP") ||
+        std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_COMPLETE_CLEANUP"))
         for (std::size_t index = 1; index < _characters.size(); ++index)
             ASSERT_TRUE(
                 nativeGroup->AddMember(ObjectAccessor::FindConnectedPlayer(_characters[index]), index == 1 ? 4 : 8));

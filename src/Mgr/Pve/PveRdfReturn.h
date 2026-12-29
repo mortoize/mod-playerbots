@@ -69,6 +69,11 @@ std::optional<PveRdfReturnOperation> PlanOwnedPveRdfReturn(PveRunProposal const&
                                                            std::span<PveActorIdentity const> returned);
 PveRdfReturnDispatch DispatchOwnedPveRdfReturn(PveRunProposal const& proposal, PveRdfArrival const& arrival,
                                                PveRunRecord const& current, PveRdfReturnOperation const& operation);
+bool CanCleanupOwnedPveRdfGroup(PveRunProposal const& proposal, PveRdfArrival const& arrival,
+                                PveRunRecord const& current, PveAuthorityWitness const& run,
+                                std::span<PveActorIdentity const> returned);
+bool CleanupOwnedPveRdfGroup(PveRunProposal const& proposal, PveRdfArrival const& arrival, PveRunRecord const& current,
+                             PveAuthorityWitness const& run, std::span<PveActorIdentity const> returned);
 std::optional<bool> ObserveOwnedPveRdfReturn(PveRunProposal const& proposal, PveRdfArrival const& arrival,
                                              PveRunRecord const& current, PveRdfReturnOperation const& operation);
 }  // namespace PlayerbotPve

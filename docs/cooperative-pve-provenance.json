@@ -5,6 +5,29 @@
       "repository": "azerothcore/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/game/Groups/Group.cpp",
+        "src/server/game/DungeonFinding/LFGScripts.cpp"
+      ],
+      "symbols": [
+        "Group::Disband",
+        "Group::ForcedDisband",
+        "LFGGroupScript::OnDisband"
+      ],
+      "kind": "Original native completed RDF group disband with existing exact current-boot release reconciliation",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRdfReturn.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveCurrentRunRecovery.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "After five committed individual exit ACKs, journal a separate cleanup intent and revalidate the exact headless native finished group and current actor controls/outside locations before original Disband. The call consumes the group object and revokes group authority. Stop run dispatch and reuse the own PveCurrentRunRecovery native absence, exact snapshot/member/lease and unknown-result reconciliation under terminal RAM cleanup authority; preserve Clear and release DB/RAM claims only after the actual group and player LFG states are gone. No addon or new module, new native hook or core change."
+    },
+    {
+      "repository": "azerothcore/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/game/DungeonFinding/LFGMgr.cpp",
         "src/server/game/Entities/Player/Player.cpp",
         "src/server/game/Entities/Unit/Unit.cpp"
