@@ -109,6 +109,7 @@
 #include "SpellHistory.h"
 #include "SpellMgr.h"
 #include "SpellScriptLoader.h"
+#include "SupportAttackInterval.h"
 #include "SupportCapability.h"
 #include "SupportCriticalHealStage.h"
 #include "SupportDirectHealStage.h"
@@ -3661,6 +3662,32 @@ protected:
         ASSERT_TRUE(observed->NpcBasicMeleeTargets);
         ASSERT_EQ(observed->NpcBasicMeleeTargets->size(), 2u);
         EXPECT_TRUE(IsPveNpcBasicMeleeTargetsReportCurrent(*observed, *current, MonotonicNow()));
+        ASSERT_TRUE(observed->OpeningDamageForecast);
+        EXPECT_TRUE(IsPveUkOpeningDamageForecastCurrent(*observed, *current, MonotonicNow()));
+        auto const& forecast = *observed->OpeningDamageForecast;
+        EXPECT_EQ(forecast.HorizonMs, 5000u);
+        EXPECT_EQ(forecast.RecipientArmor, 20000u);
+        ASSERT_EQ(forecast.Sources.size(), 2u);
+        std::uint64_t conditionalWork = 0;
+        for (auto const& row : forecast.Sources)
+        {
+            auto* caster = _map->GetCreature(ObjectGuid(row.CasterGuid));
+            ASSERT_TRUE(caster && caster->GetCreatureTemplate());
+            auto interval = ObserveSupportAttackInterval(*caster, 0);
+            ASSERT_TRUE(interval);
+            auto expected = interval->ResetIntervalMs;
+            if (!caster->GetCreatureTemplate()->HasFlagsExtra(CREATURE_FLAG_EXTRA_NO_PARRY_HASTEN))
+                expected = std::min(expected, static_cast<std::uint32_t>(caster->GetAttackTime(BASE_ATTACK) * 0.20f));
+            ASSERT_GT(expected, 0u);
+            EXPECT_EQ(row.MinimumMainhandIntervalMs, expected);
+            EXPECT_EQ(row.MainhandSlots, 1u + 5000u / expected);
+            conditionalWork += row.ConditionalStageDamage;
+        }
+        EXPECT_EQ(forecast.ConditionalStageDamage, conditionalWork);
+        RecordProperty("native_uk_opening_damage_forecast_sources", 2);
+        RecordProperty("native_uk_opening_damage_forecast_window_ms", 5000);
+        RecordProperty("native_uk_opening_damage_forecast_stage_work", std::to_string(conditionalWork));
+        RecordProperty("native_uk_opening_damage_forecast_capacity_granted", 0);
         unsigned basicReferences = 0;
         for (auto const& fact : *observed->NpcBasicMeleeTargets)
         {

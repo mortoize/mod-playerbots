@@ -5781,6 +5781,35 @@
         "docs/cooperative-pve-status-2026-12-28.md"
       ],
       "behavior": "One original normal UK static five-headless-actor/two-guard scene in one Debug process, with supplied armor20000/spell power1111/Shield Wall. Exact full native cohort remains unchanged; alternating observers and zero World/AI ticks. Current shared native producers, including the new raw ArmorApplies metadata, are common to both variants. Delta covers the three existing collectors with added armor/conditional-critical observation versus their prior implementation; publication validation, new common metadata-copy cost, complete map ticks/planner25p95/Release/FPS/throughput/full-scale acceptance are outside this measurement."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "upstream_repository": "azerothcore/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/AI/SmartScripts/SmartScript.cpp",
+        "data/sql/base/db_world/smart_scripts.sql"
+      ],
+      "symbols": [
+        "Unit::DealMeleeDamage parry haste",
+        "Unit::AttackerStateUpdate next-swing replacement",
+        "SmartScript::InitTimer",
+        "SmartScript::UpdateTimer",
+        "Original23961 normal/heroic Heroic Strike and Ringing Slap rows"
+      ],
+      "kind": "Primary source for conditional native opportunity window and next-swing replacement semantics; explicit original castFlags1 and current snapshot model, no donor module",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveOpeningPackGoals.h",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Map-owned conditional0..120s current-stat stage work. Native base/current reset plus explicit parry-haste knowledge give mainhand opportunity ceiling. Exact normal/heroic original guard schedules give next-swing replacement and separate direct opportunities. Replacement contributes only nonnegative marginal stage damage to existing swing slots. Current original castFlags1 is qualified. Three current target paths and recipient HP/armor must agree. Derived work is revalidated on publication/read and retains original age across equivalent rebind."
     }
   ],
   "external_modules_added": [],

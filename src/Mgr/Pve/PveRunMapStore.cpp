@@ -6,6 +6,7 @@
 
 #include "PveRunMapStore.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
@@ -337,6 +338,144 @@ bool IsPveNpcBasicMeleeTargetsReportCurrent(PveRunMapReadiness const& report, Pv
             return false;
     }
     return true;
+}
+
+std::optional<PveUkOpeningDamageForecast> ForecastPveUkOpeningDamage(PveRunMapReadiness const& report,
+                                                                     PveStagedRunFrame const& frame, Milliseconds now,
+                                                                     std::uint32_t horizonMs)
+{
+    if (horizonMs > 120000 || frame.ProfileId != 574 || frame.ProfileVersion != 1 || frame.Difficulty > 1 ||
+        frame.Members.size() != 5 || !IsPveNpcMeleeDoneTargetsReportCurrent(report, frame, now) ||
+        !IsPveNpcBasicMeleeTargetsReportCurrent(report, frame, now) ||
+        !IsPveNpcDirectSpellTargetsReportCurrent(report, frame, now) || !report.OpeningPackSource->Engaged.empty())
+        return std::nullopt;
+    auto const& opening = *report.OpeningPackSource;
+    if (opening.Combat.empty() || opening.Combat.size() > 2 ||
+        report.NpcMeleeDoneTargets->size() != opening.Combat.size() ||
+        report.NpcBasicMeleeTargets->size() != opening.Combat.size() ||
+        report.NpcDirectSpellTargets->size() != opening.Combat.size() ||
+        std::count_if(frame.Members.begin(), frame.Members.end(),
+                      [](auto const& member) { return member.Role == Role::Tank; }) != 1)
+        return std::nullopt;
+    auto tank = std::find_if(frame.Members.begin(), frame.Members.end(),
+                             [](auto const& member) { return member.Role == Role::Tank; });
+    PveUkOpeningDamageForecast result;
+    result.HorizonMs = horizonMs;
+    result.SampledAt = report.SampledAt;
+    result.Recipient = tank->Actor.Ticket.Actor;
+    auto strikeSpell = frame.Difficulty ? 59607u : 57846u;
+    auto directSpell = frame.Difficulty ? 59606u : 42780u;
+    constexpr std::uint32_t originalCastFlags = 1;  // Native SMARTCAST_INTERRUPT_PREVIOUS.
+    auto amount = [](PveNpcPhysicalTargetStages const& physical, bool white) -> std::optional<std::uint32_t>
+    {
+        if (!physical.Armor || !physical.Critical)
+            return std::nullopt;
+        std::uint64_t value = std::max(physical.Armor->Maximum, physical.Critical->Maximum);
+        // Two normal hits also cover the native white crushing branch, without avoidance/block credit.
+        if (white)
+            value = std::max(value, std::uint64_t{2} * physical.Armor->Maximum);
+        if (value > std::numeric_limits<std::uint32_t>::max())
+            return std::nullopt;
+        return static_cast<std::uint32_t>(value);
+    };
+    for (auto const& npc : opening.Combat)
+    {
+        if (npc.Offhand || npc.SchoolMask != SPELL_SCHOOL_MASK_NORMAL || !npc.ParryHasteEnabled ||
+            !npc.NativeResetIntervalMs[0] || !*npc.NativeResetIntervalMs[0] ||
+            *npc.NativeResetIntervalMs[0] > static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()) ||
+            !npc.ScheduledCasts || npc.ScheduledCasts->size() != 2)
+            return std::nullopt;
+        auto interval = *npc.NativeResetIntervalMs[0];
+        if (*npc.ParryHasteEnabled)
+        {
+            if (!npc.NativeBaseIntervalMs[0])
+                return std::nullopt;
+            float floor = static_cast<float>(*npc.NativeBaseIntervalMs[0]) * 0.20f;
+            if (!std::isfinite(floor) || floor < 1 ||
+                static_cast<double>(floor) > std::numeric_limits<std::int32_t>::max())
+                return std::nullopt;
+            interval = std::min(interval, static_cast<std::uint32_t>(floor));
+        }
+        auto strike = std::find_if(npc.ScheduledCasts->begin(), npc.ScheduledCasts->end(),
+                                   [&](auto const& cast) { return cast.Input.Spell == strikeSpell; });
+        auto direct = std::find_if(npc.ScheduledCasts->begin(), npc.ScheduledCasts->end(),
+                                   [&](auto const& cast) { return cast.Input.Spell == directSpell; });
+        if (strike == npc.ScheduledCasts->end() || direct == npc.ScheduledCasts->end() ||
+            strike->ChancePercent != 100 || direct->ChancePercent != 100 || strike->OneShot || direct->OneShot ||
+            strike->CastFlags != originalCastFlags || direct->CastFlags != originalCastFlags ||
+            strike->InitialMinimumMs != 2000 || strike->InitialMaximumMs != 2000 || strike->RepeatMinimumMs != 7000 ||
+            strike->RepeatMaximumMs != 7000 || direct->InitialMinimumMs != 4500 || direct->InitialMaximumMs != 5000 ||
+            direct->RepeatMinimumMs != 8500 || direct->RepeatMaximumMs != 10000)
+            return std::nullopt;
+
+        auto target = [&](auto const& fact)
+        { return fact.CasterGuid == npc.Guid && fact.Recipient == result.Recipient; };
+        auto basicFact = std::find_if(report.NpcBasicMeleeTargets->begin(), report.NpcBasicMeleeTargets->end(), target);
+        auto strikeFact = std::find_if(report.NpcMeleeDoneTargets->begin(), report.NpcMeleeDoneTargets->end(),
+                                       [&](auto const& fact) { return target(fact) && fact.Spell == strikeSpell; });
+        auto directFact = std::find_if(report.NpcDirectSpellTargets->begin(), report.NpcDirectSpellTargets->end(),
+                                       [&](auto const& fact) { return target(fact) && fact.Spell == directSpell; });
+        if (basicFact == report.NpcBasicMeleeTargets->end() || strikeFact == report.NpcMeleeDoneTargets->end() ||
+            directFact == report.NpcDirectSpellTargets->end())
+            return std::nullopt;
+        auto sameTarget = [&](auto const& fact)
+        {
+            return fact.RecipientHealth == basicFact->RecipientHealth &&
+                   fact.RecipientMaximumHealth == basicFact->RecipientMaximumHealth &&
+                   fact.RecipientPhaseMask == basicFact->RecipientPhaseMask &&
+                   fact.Physical.RecipientArmor == basicFact->Physical.RecipientArmor;
+        };
+        if (!sameTarget(*strikeFact) || !sameTarget(*directFact))
+            return std::nullopt;
+        if (result.Sources.empty())
+        {
+            result.RecipientHealth = basicFact->RecipientHealth;
+            result.RecipientMaximumHealth = basicFact->RecipientMaximumHealth;
+            result.RecipientArmor = basicFact->Physical.RecipientArmor;
+        }
+        else if (result.RecipientHealth != basicFact->RecipientHealth ||
+                 result.RecipientMaximumHealth != basicFact->RecipientMaximumHealth ||
+                 result.RecipientArmor != basicFact->Physical.RecipientArmor)
+            return std::nullopt;
+        auto whiteAmount = amount(basicFact->Physical, true);
+        auto strikeAmount = amount(strikeFact->Physical, false);
+        auto directAmount = amount(directFact->Physical, false);
+        auto strikes = CountPveNpcScheduledCastOpportunities(*strike, horizonMs);
+        auto directs = CountPveNpcScheduledCastOpportunities(*direct, horizonMs);
+        if (!whiteAmount || !strikeAmount || !directAmount || !strikes || !directs)
+            return std::nullopt;
+        PveUkOpeningNpcDamageWindow row;
+        row.CasterGuid = npc.Guid;
+        row.MinimumMainhandIntervalMs = interval;
+        row.MainhandSlots = 1u + horizonMs / interval;
+        row.ReplacementSlots = std::min(row.MainhandSlots, *strikes);
+        row.DirectOpportunities = *directs;
+        row.MainhandStageAmount = *whiteAmount;
+        row.ReplacementStageAmount = *strikeAmount;
+        row.DirectStageAmount = *directAmount;
+        // A failed/lower-damage replacement cannot increase the per-slot maximum.
+        // Count only its nonnegative marginal amount, never full white + full Strike damage.
+        // At most120001 opportunities, three uint32 amounts and two NPCs fit safely in uint64.
+        row.ConditionalStageDamage =
+            static_cast<std::uint64_t>(row.MainhandSlots) * row.MainhandStageAmount +
+            static_cast<std::uint64_t>(row.ReplacementSlots) *
+                (std::max(row.MainhandStageAmount, row.ReplacementStageAmount) - row.MainhandStageAmount) +
+            static_cast<std::uint64_t>(row.DirectOpportunities) * row.DirectStageAmount;
+        result.ConditionalStageDamage += row.ConditionalStageDamage;
+        result.Sources.push_back(row);
+    }
+    std::sort(result.Sources.begin(), result.Sources.end(),
+              [](auto const& left, auto const& right) { return left.CasterGuid < right.CasterGuid; });
+    return result;
+}
+
+bool IsPveUkOpeningDamageForecastCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
+                                         Milliseconds now)
+{
+    if (!report.OpeningDamageForecast)
+        return false;
+    auto expected = ForecastPveUkOpeningDamage(report, frame, now, report.OpeningDamageForecast->HorizonMs);
+    return expected && *expected == *report.OpeningDamageForecast;
 }
 
 bool IsPveMageDirectSpellFact(PveSpellFact const& spell)
@@ -827,6 +966,8 @@ bool PveRunMapStore::PublishReadiness(PveRunMapReadiness report, Milliseconds no
          std::any_of(report.MageDamagePercentTargets->begin(), report.MageDamagePercentTargets->end(),
                      [&](auto const& fact) { return fact.SampledAt < frame.PublishedAt; })))
         return false;
+    if (report.OpeningDamageForecast && !IsPveUkOpeningDamageForecastCurrent(report, frame, now))
+        return false;
     auto goals = FindPveDungeonEncounterGoals(frame.ProfileId, frame.ProfileVersion);
     auto goal =
         std::find_if(goals.begin(), goals.end(), [&](auto const& value) { return value.Id == report.Encounter.Goal; });
@@ -951,6 +1092,8 @@ std::optional<PveRunMapReadiness> PveRunMapStore::ReadReadiness(PveControlFence 
     if (result.NpcBasicMeleeTargets && !IsPveNpcBasicMeleeTargetsReportCurrent(result, frame->second, now))
         return std::nullopt;
     if (result.MageDamagePercentTargets && !IsPveMageDamagePercentTargetsReportCurrent(result, frame->second, now))
+        return std::nullopt;
+    if (result.OpeningDamageForecast && !IsPveUkOpeningDamageForecastCurrent(result, frame->second, now))
         return std::nullopt;
     return result;
 }

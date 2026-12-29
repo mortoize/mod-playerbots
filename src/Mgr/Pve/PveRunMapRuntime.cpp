@@ -459,6 +459,7 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
         result.Members.push_back({snapshot.Ticket.Actor, policy.AssignedRole, std::move(report)});
     }
     result.SampledAt = now;
+    result.OpeningDamageForecast = ForecastPveUkOpeningDamage(result, frame, now);
     return result;
 }
 

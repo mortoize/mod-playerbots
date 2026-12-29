@@ -3859,3 +3859,224 @@ TEST(PveRunControllerTest, NpcPhysicalTargetReportsRetainOriginalAgeAndRevokeCha
     }
     RecordProperty("native_npc_physical_map_production_capacity_granted", 0);
 }
+
+namespace
+{
+PveRunMapReadiness UkDamageWindowReadiness(PveStagedRunFrame const& frame)
+{
+    auto basic = PhysicalNpcReadiness(frame, 0);
+    auto melee = PhysicalNpcReadiness(frame, 1);
+    auto report = PhysicalNpcReadiness(frame, 2);
+    report.NpcBasicMeleeTargets = std::move(basic.NpcBasicMeleeTargets);
+    report.NpcMeleeDoneTargets = std::move(melee.NpcMeleeDoneTargets);
+    for (std::size_t index = 0; index < report.OpeningPackSource->Combat.size(); ++index)
+    {
+        auto& npc = report.OpeningPackSource->Combat[index];
+        npc.MinimumDamage = basic.OpeningPackSource->Combat[index].MinimumDamage;
+        npc.NativeResetIntervalMs[0] = 2000;
+        npc.NativeBaseIntervalMs[0] = 2000;
+        npc.ParryHasteEnabled = false;
+        for (auto& cast : *npc.ScheduledCasts)
+        {
+            cast.ChancePercent = 100;
+            cast.CastFlags = 1;  // Original guard rows interrupt previous casting.
+            if (cast.Input.Spell == 57846)
+            {
+                cast.InitialMinimumMs = cast.InitialMaximumMs = cast.RemainingMs = 2000;
+                cast.RepeatMinimumMs = cast.RepeatMaximumMs = 7000;
+            }
+            else
+            {
+                cast.InitialMinimumMs = cast.RemainingMs = 4500;
+                cast.InitialMaximumMs = 5000;
+                cast.RepeatMinimumMs = 8500;
+                cast.RepeatMaximumMs = 10000;
+            }
+        }
+    }
+    return report;
+}
+}  // namespace
+
+TEST(PveRunControllerTest, UkDamageWindowEnumeratesReplacementOutcomesWithoutAddingFullStrikeAndWhiteDamage)
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    auto report = UkDamageWindowReadiness(frame);
+    auto forecast = ForecastPveUkOpeningDamage(report, frame, 1000);
+    ASSERT_TRUE(forecast);
+    ASSERT_EQ(forecast->Sources.size(), 2u);
+    std::uint64_t total = 0;
+    for (auto const& row : forecast->Sources)
+    {
+        EXPECT_EQ(row.MainhandSlots, 3u);
+        EXPECT_EQ(row.ReplacementSlots, 1u);
+        EXPECT_EQ(row.DirectOpportunities, 1u);
+        std::uint64_t maximum = 0;
+        for (std::uint32_t replaced = 0; replaced <= row.ReplacementSlots; ++replaced)
+        {
+            std::uint64_t observed = 0;
+            for (std::uint32_t swing = 0; swing < row.MainhandSlots; ++swing)
+                observed += swing < replaced ? row.ReplacementStageAmount : row.MainhandStageAmount;
+            for (std::uint32_t direct = 0; direct < row.DirectOpportunities; ++direct)
+                observed += row.DirectStageAmount;
+            maximum = std::max(maximum, observed);
+        }
+        EXPECT_EQ(row.ConditionalStageDamage, maximum);
+        auto additive = static_cast<std::uint64_t>(row.MainhandSlots) * row.MainhandStageAmount +
+                        static_cast<std::uint64_t>(row.ReplacementSlots) * row.ReplacementStageAmount +
+                        static_cast<std::uint64_t>(row.DirectOpportunities) * row.DirectStageAmount;
+        EXPECT_LT(row.ConditionalStageDamage, additive);
+        total += maximum;
+    }
+    EXPECT_EQ(forecast->ConditionalStageDamage, total);
+    EXPECT_EQ(forecast->RecipientArmor, 20000u);
+    EXPECT_EQ(forecast->SampledAt, 1000u);
+}
+
+TEST(PveRunControllerTest, UkDamageWindowRetainsNativeInclusiveInitialAndRepeatOpportunityEdges)
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    auto report = UkDamageWindowReadiness(frame);
+    for (auto horizon : {0u, 1999u, 2000u, 4499u, 4500u, 5000u, 9000u, 20000u, 120000u})
+    {
+        auto forecast = ForecastPveUkOpeningDamage(report, frame, 1000, horizon);
+        ASSERT_TRUE(forecast) << horizon;
+        auto const& row = forecast->Sources.front();
+        EXPECT_EQ(row.MainhandSlots, 1u + horizon / 2000u);
+        EXPECT_EQ(row.ReplacementSlots, horizon < 2000 ? 0u : 1u + (horizon - 2000u) / 7000u);
+        EXPECT_EQ(row.DirectOpportunities, horizon < 4500 ? 0u : 1u + (horizon - 4500u) / 8500u);
+    }
+    EXPECT_FALSE(ForecastPveUkOpeningDamage(report, frame, 1000, 120001));
+}
+
+TEST(PveRunControllerTest, UkDamageWindowUsesNativeParryFloorWithoutSlowingAnAlreadyFasterReset)
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    auto report = UkDamageWindowReadiness(frame);
+    for (auto& npc : report.OpeningPackSource->Combat)
+        npc.ParryHasteEnabled = true;
+    auto forecast = ForecastPveUkOpeningDamage(report, frame, 1000);
+    ASSERT_TRUE(forecast);
+    EXPECT_EQ(forecast->Sources.front().MinimumMainhandIntervalMs, 400u);
+    EXPECT_EQ(forecast->Sources.front().MainhandSlots, 13u);
+    for (auto& npc : report.OpeningPackSource->Combat)
+        npc.NativeResetIntervalMs[0] = 200;
+    forecast = ForecastPveUkOpeningDamage(report, frame, 1000);
+    ASSERT_TRUE(forecast);
+    EXPECT_EQ(forecast->Sources.front().MinimumMainhandIntervalMs, 200u);
+    EXPECT_EQ(forecast->Sources.front().MainhandSlots, 26u);
+    report.OpeningPackSource->Combat.front().NativeBaseIntervalMs[0] = 1;
+    EXPECT_FALSE(ForecastPveUkOpeningDamage(report, frame, 1000));
+    report.OpeningPackSource->Combat.front().ParryHasteEnabled = false;
+    report.OpeningPackSource->Combat.front().NativeBaseIntervalMs[0].reset();
+    EXPECT_TRUE(ForecastPveUkOpeningDamage(report, frame, 1000));
+}
+
+TEST(PveRunControllerTest, UkDamageWindowRejectsUnsupportedTimingStagesAndMixedCurrentRecipientSources)
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    auto original = UkDamageWindowReadiness(frame);
+    ASSERT_TRUE(ForecastPveUkOpeningDamage(original, frame, 1000));
+    using Mutation = std::function<void(PveRunMapReadiness&)>;
+    std::vector<Mutation> changes{
+        [](auto& r) { r.OpeningPackSource->Combat.front().ParryHasteEnabled.reset(); },
+        [](auto& r) { r.OpeningPackSource->Combat.front().NativeResetIntervalMs[0].reset(); },
+        [](auto& r) { r.OpeningPackSource->Combat.front().NativeResetIntervalMs[0] = 0; },
+        [](auto& r) { r.OpeningPackSource->Combat.front().NativeResetIntervalMs[0] = UINT32_MAX; },
+        [](auto& r) { r.OpeningPackSource->Combat.front().Offhand = true; },
+        [](auto& r) { r.OpeningPackSource->Combat.front().ScheduledCasts->front().RepeatMinimumMs = 6000; },
+        [](auto& r) { r.OpeningPackSource->Combat.front().ScheduledCasts->front().ChancePercent = 99; },
+        [](auto& r) { r.OpeningPackSource->Combat.front().ScheduledCasts->front().CastFlags = 0; },
+        [](auto& r) { r.NpcBasicMeleeTargets->front().Physical.Critical.reset(); },
+        [](auto& r) { r.NpcMeleeDoneTargets->front().Physical.Armor.reset(); },
+        [](auto& r) { r.NpcDirectSpellTargets->front().Stage.reset(); },
+        [](auto& r) { ++r.NpcDirectSpellTargets->front().RecipientHealth; },
+        [](auto& r)
+        {
+            ++r.NpcBasicMeleeTargets->front().RecipientHealth;
+            ++r.NpcMeleeDoneTargets->front().RecipientHealth;
+            ++r.NpcDirectSpellTargets->front().RecipientHealth;
+        },
+        [](auto& r) { r.OpeningPackSource->Engaged.push_back(r.OpeningPackSource->Combat.front().Guid); }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        auto changed = original;
+        changes[index](changed);
+        EXPECT_FALSE(ForecastPveUkOpeningDamage(changed, frame, 1000)) << index;
+    }
+}
+
+TEST(PveRunControllerTest, UkDamageWindowPublicationRejectsAlteredDerivedWorkAndKeepsUnknownWithoutReadiness)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto report = UkDamageWindowReadiness(*current);
+    report.OpeningDamageForecast = ForecastPveUkOpeningDamage(report, *current, 1000);
+    ASSERT_TRUE(report.OpeningDamageForecast);
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    using Mutation = std::function<void(PveUkOpeningDamageForecast&)>;
+    std::vector<Mutation> changes{[](auto& f) { ++f.ConditionalStageDamage; },
+                                  [](auto& f) { ++f.SampledAt; },
+                                  [](auto& f) { ++f.Recipient.AiEpoch; },
+                                  [](auto& f) { ++f.RecipientHealth; },
+                                  [](auto& f) { ++f.RecipientArmor; },
+                                  [](auto& f) { f.HorizonMs = 120001; },
+                                  [](auto& f) { ++f.Sources.front().CasterGuid; },
+                                  [](auto& f) { ++f.Sources.front().MinimumMainhandIntervalMs; },
+                                  [](auto& f) { ++f.Sources.front().MainhandSlots; },
+                                  [](auto& f) { ++f.Sources.front().ReplacementSlots; },
+                                  [](auto& f) { ++f.Sources.front().DirectOpportunities; },
+                                  [](auto& f) { ++f.Sources.front().MainhandStageAmount; },
+                                  [](auto& f) { ++f.Sources.front().ConditionalStageDamage; },
+                                  [](auto& f) { f.Sources.pop_back(); }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        auto changed = report;
+        changes[index](*changed.OpeningDamageForecast);
+        EXPECT_FALSE(store.PublishReadiness(changed, 1000)) << index;
+    }
+    report.NpcBasicMeleeTargets->front().Physical.Critical.reset();
+    report.OpeningDamageForecast = ForecastPveUkOpeningDamage(report, *current, 1000);
+    EXPECT_FALSE(report.OpeningDamageForecast);
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    auto retained = store.ReadReadiness(frame.Control, 1000);
+    ASSERT_TRUE(retained);
+    EXPECT_EQ(retained->State, Readiness::Unknown);
+    RecordProperty("native_uk_opening_damage_forecast_capacity_granted", 0);
+}
+
+TEST(PveRunControllerTest, UkDamageWindowEquivalentPublicationPreservesWindowOriginAndOldReceiptAge)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto report = UkDamageWindowReadiness(*current);
+    report.OpeningDamageForecast = ForecastPveUkOpeningDamage(report, *current, 1000);
+    ASSERT_TRUE(report.OpeningDamageForecast);
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    frame.PublishedAt = 1001;
+    for (auto& member : frame.Members)
+    {
+        ++member.Actor.Ticket.Sequence;
+        member.Actor.Ticket.SampledAt = 1001;
+    }
+    ASSERT_TRUE(store.Publish(frame, 1001));
+    auto retained = store.ReadReadiness(frame.Control, 1500);
+    ASSERT_TRUE(retained && retained->OpeningDamageForecast);
+    EXPECT_EQ(retained->OpeningDamageForecast, report.OpeningDamageForecast);
+    EXPECT_EQ(retained->OpeningDamageForecast->SampledAt, 1000u);
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1501));
+    frame.PublishedAt = 1002;
+    ++frame.Members[0].Actor.AiSpatialEpoch;
+    ASSERT_TRUE(store.Publish(frame, 1002));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1002));
+}

@@ -3,6 +3,14 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Conditional current-stat UK opening damage window
+
+The existing map report now carries a derived 0..120s current-stat stage-work forecast, default 5s, for the exact original UK entry guards and one assigned tank. Current native reset/base attack intervals and explicit parry-haste knowledge give mainhand opportunities; exact original normal/heroic schedules give next-swing replacements and separate Ringing Slap opportunities. Heroic Strike adds only its nonnegative marginal damage inside existing swing slots. Current white normal*2 also covers crushing without avoidance/block credit. The three target paths must agree on recipient/HP/armor; publication/read recompute the derived values and equivalent frame rebind preserves the original window origin and age.
+
+968 foundation, 87 selected ASan/UBSan, 31 original-native, 31 native sanitizer and one fresh original RDF World case pass with all 1881 current C++/header/SQL sources exact. Six new controller cases cover replacement outcome enumeration, inclusive schedule edges, native parry floor/current faster reset, unsupported/mixed sources and derived tamper/rebind/age. Eight original normal/heroic mapped scenes verify 16 conditional NPC windows against current original parry timing and the existing observed stages. Original SQL castFlags1 was corrected in the eligibility and synthetic fixture before final/native proofs; the earlier 968 foundation archive remains explicitly preliminary.
+
+This is conditional stage work with current modifiers held fixed, not a final HP-loss or expected-DPS guarantee. Extra attacks, future modifier changes, scripts, hit/crit probability, healing/mana/party capacity and positive opening remain incomplete. The previous component pmon applies to the earlier 10796cf observer; added forecast/publication cost and full-scale acceptance stay pending. The fresh World retains all five actual exits/native disband/native DB before-after/Released59/Clear1 using supplied boss states/FinishDungeon. Its fresh actor schemas load the SHA-qualified 12640-row original native reference cache; no actor/group/run state is reused.
+
 ## Same-cohort armor and conditional critical collector pmon
 
 A separate immutable QA binary pairs the archived pre-armor collector observer and the verified current observer in the same original normal UK map. The 300000ms window contains 30000 alternating-order pairs. Full native player/NPC/item/spell/aura/control source signatures match exactly at both ends; native pmon counters and raw pair samples are retained. Before mean 678.258us/p95 979.585us; after mean 709.155us/p95 1037.052us; paired mean difference 30.898us.

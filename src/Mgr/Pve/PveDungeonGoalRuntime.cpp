@@ -184,7 +184,12 @@ std::optional<PveOpeningPackSnapshot> ObservePveOpeningPackGoals(Map& map, std::
                 fact.Offhand = actor->haveOffhandWeapon();
                 for (std::uint8_t weapon = 0; weapon < fact.NativeResetIntervalMs.size(); ++weapon)
                     if (auto interval = ObserveSupportAttackInterval(*actor, weapon))
+                    {
                         fact.NativeResetIntervalMs[weapon] = interval->ResetIntervalMs;
+                        fact.NativeBaseIntervalMs[weapon] = interval->BaseIntervalMs;
+                    }
+                if (auto const* creatureTemplate = actor->GetCreatureTemplate())
+                    fact.ParryHasteEnabled = !creatureTemplate->HasFlagsExtra(CREATURE_FLAG_EXTRA_NO_PARRY_HASTEN);
                 fact.ArmorBaseline = actor->GetAuraEffectsByType(SPELL_AURA_MOD_TARGET_RESISTANCE).empty() &&
                                      actor->GetAuraEffectsByType(SPELL_AURA_MOD_ABILITY_IGNORE_TARGET_RESIST).empty();
                 fact.ScheduledCasts = ObservePveNpcScheduledCasts(*actor, phase);

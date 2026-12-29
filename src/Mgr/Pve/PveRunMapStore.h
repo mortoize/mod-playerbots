@@ -218,6 +218,35 @@ bool IsPveNpcBasicMeleeTargetsReportCurrent(PveRunMapReadiness const& report, Pv
 
 bool IsPveMageDirectSpellFact(PveSpellFact const& spell);
 
+// Conditional current-stat stage work over one explicit window. No extra attacks, future modifier
+// changes, scripts, final HP loss, healing, probability or performance/pull authority are inferred.
+struct PveUkOpeningNpcDamageWindow
+{
+    std::uint64_t CasterGuid = 0;
+    std::uint32_t MinimumMainhandIntervalMs = 0;
+    std::uint32_t MainhandSlots = 0;
+    std::uint32_t ReplacementSlots = 0;
+    std::uint32_t DirectOpportunities = 0;
+    std::uint32_t MainhandStageAmount = 0;
+    std::uint32_t ReplacementStageAmount = 0;
+    std::uint32_t DirectStageAmount = 0;
+    std::uint64_t ConditionalStageDamage = 0;
+    bool operator==(PveUkOpeningNpcDamageWindow const&) const = default;
+};
+
+struct PveUkOpeningDamageForecast
+{
+    std::uint32_t HorizonMs = 0;
+    Milliseconds SampledAt = 0;
+    PveActorIdentity Recipient;
+    std::uint32_t RecipientHealth = 0;
+    std::uint32_t RecipientMaximumHealth = 0;
+    std::uint32_t RecipientArmor = 0;
+    std::vector<PveUkOpeningNpcDamageWindow> Sources;
+    std::uint64_t ConditionalStageDamage = 0;
+    bool operator==(PveUkOpeningDamageForecast const&) const = default;
+};
+
 struct PveRunMapReadiness
 {
     PveControlFence Control;
@@ -243,6 +272,7 @@ struct PveRunMapReadiness
     std::optional<std::vector<PveNpcDirectSpellTargetFact>> NpcDirectSpellTargets;
     std::optional<std::vector<PveNpcBasicMeleeTargetFact>> NpcBasicMeleeTargets;
     std::optional<std::vector<PveMageDamagePercentTargetFact>> MageDamagePercentTargets;
+    std::optional<PveUkOpeningDamageForecast> OpeningDamageForecast;
 };
 
 // Factual validation only, shared by map publication and an opening-pull planner. No native action grant.
@@ -255,6 +285,12 @@ bool IsPveNpcDirectSpellTargetsReportCurrent(PveRunMapReadiness const& report, P
 
 bool IsPveMageDamagePercentTargetsReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
                                                 Milliseconds now);
+
+std::optional<PveUkOpeningDamageForecast> ForecastPveUkOpeningDamage(PveRunMapReadiness const& report,
+                                                                     PveStagedRunFrame const& frame, Milliseconds now,
+                                                                     std::uint32_t horizonMs = 5000);
+bool IsPveUkOpeningDamageForecastCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
+                                         Milliseconds now);
 
 // World publishes committed-stage values after native reconciliation; map readers copy only values
 // and atomic witnesses. Never retain a Group/Player/Map pointer in this store. An entry does not

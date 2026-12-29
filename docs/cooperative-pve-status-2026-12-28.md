@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 15:55 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 16:25 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -95,6 +95,19 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**Elkészült az aktuális állapotra épülő UK-nyitó sebzésbecslés első időablakos része.** Alapból öt másodpercet, kifejezett bemenettel legfeljebb 120 másodpercet kezel. A natív támadásidő/parry haste és az eredeti őrspell-ütemezés alapján a Heroic Strike a helyettesített fehér ütés helyére kerül; a Ringing Slap külön tétel. A három célpontadat-útnak ugyanarra a tankra, HP-ra és páncélra kell mutatnia. A számított adatot publikáláskor és visszaolvasáskor is ellenőrizzük; az új publikáció nem frissíti a régi megfigyelés korát.
+
+**968 alapteszt, 87 célzott memóriateszt, 31 eredeti adatos és 31 natív memóriavizsgált eset, valamint egy friss teljes RDF-szerverpróba sikeres; mind az öt bizonyíték 1881 aktuális C++/header/SQL-forrásban pontosan egyezik.** A hat új vezérlőteszt a helyettesítési kimeneteket, időhatárokat, parry haste-et, hibás/kevert forrásokat és a módosított/elavult származtatott adatot ellenőrzi. Nyolc eredeti normal/heroic maphelyzet 16 NPC-időablakot vizsgál. Az eredeti castflag1 pontosítása a végleges natív próbák előtt megtörtént.
+
+**Ez még feltételes stádiumterhelés:** a jelenlegi módosítók változatlanságával számol. Az extratámadások, a jövőbeli módosítóváltozás, a végső HP-hatás, a találati/kritikus valószínűség és a gyógyítás/mana/csapatkapacitás még nem teljes. A korábbi komponensmérés a 10796cf megfigyelőre vonatkozik; az új számító és publikáció költsége külön marad.
+
+A teljes szerverpróba öt valódi kilépéssel, eredeti csoportfeloszlatással, DB-ellenőrzéssel és Released59/Clear1 lezárással sikeres. A friss szereplőadatbázis az eredeti natív módon korábban előállított 12640 soros referenciagyorsítótárat tölti be; szereplő-/csoport-/futásadatot nem vettünk át. A bossállapot és a FinishDungeon továbbra is tesztelőfeltétel.
+
+**A következő feladat a gyógyítás, a mana és a teljes harci alkalmasság összekötése, majd a saját UK-közeledés/húzás/küzdelem.** A teljes autonóm random normal/heroic dungeon és 10/25 fős raid-clear továbbra sincs kész.
+
+## Korábbi ellenőrzött lépés — páncél-/kritikus stádiumgyűjtők komponensmérése
+
 
 **Elkészült az új páncél-/kritikus stádiumgyűjtők azonos csapatos komponensmérése.** Egy folyamatban, ugyanazzal az öt bottal és két eredeti normal UK-őrrel, 300000 ms alatt 30000 váltakozó sorrendű előtte–utána pár futott. A teljes megfigyelt natív karakter-/NPC-/tárgy-/spell-/aura-/kontrollállapot a mérés két végén pontosan egyezik.
 
