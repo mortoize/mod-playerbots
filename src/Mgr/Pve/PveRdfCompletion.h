@@ -8,6 +8,7 @@
 #define PLAYERBOTS_PVE_RDF_COMPLETION_H
 
 #include <array>
+#include <optional>
 
 #include "PveLfgReward.h"
 #include "PveRdfHandoff.h"
@@ -18,8 +19,8 @@ namespace PlayerbotPve
 struct PveRunProposal;
 
 // Current native terminal observation, never a new pull, reward, teleport or cleanup grant.
-// The initial producer requires all five original reward notifications; denied/missing branches
-// remain unknown until their explicit settlement policy is implemented.
+// Native completion is independent of optional historical reward notices. Missing notices remain
+// unknown; this observer never fabricates or replays rewards.
 struct PveRdfCompletionObservation
 {
     PveOwnedRunFrame Owner;
@@ -29,9 +30,10 @@ struct PveRdfCompletionObservation
     Milliseconds ObservedAt = 0;
     PveReadinessSnapshot ContentSource;
     std::array<PveNativeLfgSnapshot, 5> Native;
-    std::array<PveLfgRewardObservation, 5> Notifications;
+    std::array<std::optional<PveLfgRewardObservation>, 5> Notifications;
     std::shared_ptr<PveWritePermit> ObservationPermit;
     bool IsConsistent(Milliseconds now) const;
+    std::size_t NotificationCount() const;
 };
 
 // World owner only. Reuses independent map-produced recovery content after gameplay publication

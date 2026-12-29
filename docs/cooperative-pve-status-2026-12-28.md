@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 11:41 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 12:09 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -8,7 +8,7 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 
 - **Kész, ellenőrzött alapok:** szerepalapú 5/10/25 fős összeállítás; futás-/tulajdonkezelés; dungeon-/raid-statisztika; több közös AI-javítás és natív support-részfolyamat.
 - **Működő játékbeli részletek:** többek között MD/Tricks tankra, Infest→Divine Guardian, Mana Tide/Innervate, evés/ivás, halál-visszatérés, UK- és PoS-részmechanikák. Ezek ellenőrzött helyzetek, teljes tartalomelfogadásuk még hátravan.
-- **Aktuális fejlesztési pont:** a hiányzó/elutasított RDF-jutalomértesítések, a lezárási hiba-/restartágak és a következő normal/heroic futás kezelése. A normal natív visszatérés/csoportfeloszlatás és adatbázisos felszabadítás pozitív útja már ellenőrzött. A harci kapacitás teljes üzemi szolgáltatója továbbra is hiányzik.
+- **Aktuális fejlesztési pont:** a lezárási hiba-/restartágak, további jutalom-/kilépési változatok és a következő normal/heroic futás kezelése. A normal natív lezárás hiányzó értesítés mellett is ellenőrzött. A harci kapacitás teljes üzemi szolgáltatója továbbra is hiányzik.
 - **Következő használható eredmény célja:** az első teljesen önálló dungeon-életciklus, majd normal/heroic lefedettség, a további dungeonok és a raidfutások teljes kivitelezése ugyanebben a fejlesztésben.
 - **Még nincs kész:** teljes autonóm random normal/heroic clear; 10/25 fős önálló raid-clear; minden vállalt mechanika és supportbeosztás; teljes bot-only/emberes/restart- és teljesítményelfogadás.
 
@@ -18,6 +18,7 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 | Terület | Elkészült rész | Bizonyítás és határ |
 |---|---|---|
+| Hiányzó RDF-jutalomértesítés kezelése | Az öt natív FINISHED bot és független bossállapot külön a 0–5 opcionális értesítéstől; botonkénti ismeretlen jutalom a tartós naplóban | 930 alapteszt, 22/123 célzott sanitizer, 16 DB/16 DB-sanitizer és két eredeti normal World. Valódi egybotnyi NO_PLAY_TIME-hiány mellett öt kilépés, Released59/Clear1 és öt felszabadult foglalás. Végső jutalomdelta és további ágak hátravan. |
 | Natív törlés előtti/utáni lezárási ellenőrzés | Pontos natív DB-csoport/tag/RDF adatok a Disband előtt, ugyanahhoz a futáshoz/művelethez kötött tényleges DB-hiány utána; memóriabeli hiány önmagában elégtelen | 928 alapteszt, 123 célzott sanitizer, 16 DB/16 DB-sanitizer és eredeti normal World: öt bot felszabadul, Released14/revízió59, Clear1. Teljes hiba-/restart-/heroic mátrix hátravan. |
 | Natív csoportadatok aszinkron olvasása | Korlátos, típusos olvasó; csoport/tag/RDF adatok; hiány/árva adat/Unknown megkülönböztetése; frissesség és leállítás | 927 alapteszt, 122 célzott sanitizer, 15 DB/15 DB-sanitizer. A törlés előtti/utáni lezárási bekötés és a teljes eredeti karakter-DB World-próba hátravan. |
 | Rendezett natív csoportlezárás | Öt tartós exit-ACK után külön cleanup-szándék, eredeti Disband, tényleges natív hiány és pontos DB-/lease-egyeztetés után modul DB-/RAM-felszabadítás | 924 alapteszt, 119 célzott sanitizer, 11 DB/11 DB-sanitizer és normal World: Released14/revízió59, Clear1, öt felszabadult bot. Natív karakter-DB törlési ACK/restart, heroic teljes út és autonóm clear hátravan. |
@@ -88,6 +89,14 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**A hiányzó jutalomértesítés már nem akasztja meg a ténylegesen befejezett dungeon lezárását.** A befejezést továbbra is a saját instance aktuális bossállapota és mind az öt bot pontos natív FINISHED-állapota igazolja. A jutalomértesítések külön történeti adatok; hiányuk ismeretlen jutalomállapotként, botonként kerül a tartós eseménynaplóba. A termék nem ismétli meg a jutalomosztást.
+
+**930 alapteszt, 22 megfigyelő-sanitizer, 123 vezérlő-sanitizer, 16 DB/16 DB-sanitizer és két eredeti normal World-próba sikeres; mind a hét bizonyíték 1881 azonos C++/header/SQL-forráshoz kötött.** A hiányos esetben a core eredeti NO_PLAY_TIME ága egy botnál valóban nem küld értesítést. A négy eredeti értesítés és egy ismeretlen jutalom mellett mind az öt bot ténylegesen kilép, az eredeti csoport feloszlik, a natív DB-ellenőrzés teljesül, a futás Released14/revízió59/Clear1 állapotba jut és az öt foglalás felszabadul. A teljes értesítéses kontroll is sikeres. A 32 hiány/jelenlét-kombináció külön tesztelt; az eseménynaplót független, csak olvasó lekérdezés is igazolja.
+
+**Ez a lezárási részfolyamat kész, a teljes vállalás nem.** A teszt a bossállapotokat és az eredeti FinishDungeont megadja. A tényleges végső pénz/item-jutalom, más elutasítási okok, heroic, hiba/restart, következő futás és a teljes harci alkalmasság még hátravan.
+
+## Korábbi ellenőrzött lépés — natív adatbázisos lezárási ellenőrzés
 
 **A natív karakteradatbázisos ellenőrzés már a rendezett csoportlezárás része.** A vezérlő előbb megfigyeli a pontos, befejezett csoportot, vezetőt és öt tagot a natív adatbázisban. Ezt a konkrét futáshoz és cleanup-művelethez naplózza. Az eredeti Disband után a csoport-, tagsági és RDF-sorok sikeresen megfigyelt hiánya és a natív állapot megszűnése is szükséges a modulfoglalások elengedéséhez. A memóriabeli csoporthiány önmagában nem elég.
 
@@ -175,7 +184,7 @@ Mind a 25 profil továbbra is Declared; teljes autonóm indulás és dungeon-/ra
 
 Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem méri a ténylegesen végigjátszható tartalmat.
 
-## Ellenőrzött állapot és Git
+## Korábbi ellenőrzött állapot és Git — natív statisztikai adatok
 
 Mind a hat sikeres próba termékkódja és végrehajtott tesztforrása egyezik. Az alap- és modellpróbában mind az 1870 C++/header/SQL-forrás azonos; a natív/World-próbákban csak két enum-index az ott nem futtatott runtime-tesztben tér el:
 

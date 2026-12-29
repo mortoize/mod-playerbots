@@ -503,7 +503,7 @@ TEST(PveLfgRewardTest, RdfCompletionUsesIndependentCurrentContentWithCanonicalFi
         value.ContentSource.Content->Values.clear();
         EXPECT_FALSE(value.IsConsistent(1000));
         EXPECT_TRUE(copy.IsConsistent(1000));
-        EXPECT_EQ(copy.Notifications[0].ObservedAt, 1000u);
+        EXPECT_EQ(copy.Notifications[0]->ObservedAt, 1000u);
     }
     RecordProperty("native_rdf_completion_normal_heroic_independent_content_references", 2);
 }
@@ -576,20 +576,20 @@ TEST(PveLfgRewardTest, RdfCompletionRejectsForeignMissingAndChangedRewardProvena
 {
     using Mutation = std::function<void(PveRdfCompletionObservation&)>;
     std::vector<Mutation> changes{
-        [](auto& v) { v.Notifications[3] = {}; },
-        [](auto& v) { ++v.Notifications[3].Control.AuthorityEpoch; },
-        [](auto& v) { ++v.Notifications[3].Member.Actor.SessionEpoch; },
-        [](auto& v) { ++v.Notifications[3].Member.ControlEpoch; },
-        [](auto& v) { v.Notifications[3].Member.AssignedRole = Role::Tank; },
-        [](auto& v) { ++v.Notifications[3].DatabaseRevision; },
-        [](auto& v) { ++v.Notifications[3].Instance; },
-        [](auto& v) { ++v.Notifications[3].ProfileVersion; },
-        [](auto& v) { ++v.Notifications[3].Notification.RandomEntry; },
-        [](auto& v) { ++v.Notifications[3].Notification.DungeonEntry; },
-        [](auto& v) { v.Notifications[3].SpatialEpoch = 0; },
-        [](auto& v) { v.Notifications[3].ObservedAt = 1001; },
-        [](auto& v) { v.Notifications[3].Policy = std::make_shared<std::atomic<bool>>(true); },
-        [](auto& v) { v.Notifications[3].GroupAuthority = std::make_shared<std::atomic<bool>>(true); }};
+        [](auto& v) { v.Notifications[3] = PveLfgRewardObservation{}; },
+        [](auto& v) { ++v.Notifications[3]->Control.AuthorityEpoch; },
+        [](auto& v) { ++v.Notifications[3]->Member.Actor.SessionEpoch; },
+        [](auto& v) { ++v.Notifications[3]->Member.ControlEpoch; },
+        [](auto& v) { v.Notifications[3]->Member.AssignedRole = Role::Tank; },
+        [](auto& v) { ++v.Notifications[3]->DatabaseRevision; },
+        [](auto& v) { ++v.Notifications[3]->Instance; },
+        [](auto& v) { ++v.Notifications[3]->ProfileVersion; },
+        [](auto& v) { ++v.Notifications[3]->Notification.RandomEntry; },
+        [](auto& v) { ++v.Notifications[3]->Notification.DungeonEntry; },
+        [](auto& v) { v.Notifications[3]->SpatialEpoch = 0; },
+        [](auto& v) { v.Notifications[3]->ObservedAt = 1001; },
+        [](auto& v) { v.Notifications[3]->Policy = std::make_shared<std::atomic<bool>>(true); },
+        [](auto& v) { v.Notifications[3]->GroupAuthority = std::make_shared<std::atomic<bool>>(true); }};
     for (auto const& change : changes)
     {
         auto value = Completion();
@@ -641,8 +641,48 @@ TEST(PveLfgRewardTest, RdfCompletionDoesNotExtendNativeAgesAndKeepsHistoricalRew
     EXPECT_TRUE(value.IsConsistent(2501));
     for (auto const& notification : value.Notifications)
     {
-        EXPECT_EQ(notification.ObservedAt, 1000u);
-        EXPECT_EQ(notification.DatabaseRevision, 45u);
+        ASSERT_TRUE(notification);
+        EXPECT_EQ(notification->ObservedAt, 1000u);
+        EXPECT_EQ(notification->DatabaseRevision, 45u);
     }
     RecordProperty("native_rdf_completion_historical_reward_timestamp", 1000);
+}
+
+TEST(PveLfgRewardTest, RdfCompletionRetainsEveryMissingNotificationCombinationAsUnknown)
+{
+    for (unsigned mask = 0; mask < 32; ++mask)
+    {
+        auto value = Completion();
+        unsigned expected = 0;
+        for (std::size_t index = 0; index < value.Notifications.size(); ++index)
+            if (mask & (1u << index))
+                ++expected;
+            else
+                value.Notifications[index].reset();
+        EXPECT_TRUE(value.IsConsistent(1000)) << mask;
+        EXPECT_EQ(value.NotificationCount(), expected);
+        for (std::size_t index = 0; index < value.Notifications.size(); ++index)
+            EXPECT_EQ(value.Notifications[index].has_value(), bool(mask & (1u << index)));
+    }
+}
+
+TEST(PveLfgRewardTest, MissingNotificationsDoNotWeakenNativeCompletionContentCohortOrAuthority)
+{
+    using Mutation = std::function<void(PveRdfCompletionObservation&)>;
+    for (auto const& mutate :
+         std::vector<Mutation>{[](auto& value) { value.Native[0].PlayerState = lfg::LFG_STATE_DUNGEON; },
+                               [](auto& value) { ++value.Native[0].Actor.SessionEpoch; },
+                               [](auto& value) { ++value.Native[0].GroupGuid; },
+                               [](auto& value) { value.ContentSource.Content.reset(); },
+                               [](auto& value) { ++value.ContentSource.InstanceId; }, [](auto& value)
+                               { value.ContentSource.Authority = std::make_shared<std::atomic<bool>>(false); },
+                               [](auto& value) { value.ObservationPermit.reset(); }})
+    {
+        auto value = Completion();
+        for (auto& notification : value.Notifications)
+            notification.reset();
+        ASSERT_TRUE(value.IsConsistent(1000));
+        mutate(value);
+        EXPECT_FALSE(value.IsConsistent(1000));
+    }
 }

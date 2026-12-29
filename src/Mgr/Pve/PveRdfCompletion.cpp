@@ -38,6 +38,12 @@ bool Fresh(Milliseconds sampled, Milliseconds observed)
 }
 }  // namespace
 
+std::size_t PveRdfCompletionObservation::NotificationCount() const
+{
+    return std::count_if(Notifications.begin(), Notifications.end(),
+                         [](auto const& notification) { return notification.has_value(); });
+}
+
 bool PveRdfCompletionObservation::IsConsistent(Milliseconds now) const
 {
     if (!Owner.IsCurrent(now) || Owner.Members.size() != 5 || !Leader ||
@@ -79,17 +85,20 @@ bool PveRdfCompletionObservation::IsConsistent(Milliseconds now) const
             state.Destination->Map != Destination.Map || state.Destination->Difficulty != Destination.Difficulty ||
             state.GroupDifficulty != Owner.Difficulty || state.PlayerState != lfg::LFG_STATE_FINISHED_DUNGEON ||
             state.GroupState != lfg::LFG_STATE_FINISHED_DUNGEON || !MatchesPveNativeLfgOwnedGroup(state, true) ||
-            !MatchesPveNativeLfgOwnedRole(state, NativeRole(member.AssignedRole)) ||
-            notification.Control != Owner.Control || !notification.DatabaseRevision ||
-            notification.DatabaseRevision > Owner.DatabaseRevision || notification.Group != Owner.Group ||
-            notification.ProfileId != Owner.ProfileId || notification.ProfileVersion != Owner.ProfileVersion ||
-            notification.Instance != Owner.Instance || notification.Difficulty != Owner.Difficulty ||
-            notification.Member != member || !notification.SpatialEpoch || !notification.ObservedAt ||
-            notification.ObservedAt > ObservedAt || notification.RunAuthority != Owner.RunAuthority ||
-            notification.Policy != Owner.Policy || notification.GroupAuthority != Owner.GroupAuthority ||
-            !notification.Notification.IsConsistent() ||
-            (notification.Notification.RandomEntry & 0x00ffffffu) != Category ||
-            (notification.Notification.DungeonEntry & 0x00ffffffu) != Destination.Id)
+            !MatchesPveNativeLfgOwnedRole(state, NativeRole(member.AssignedRole)))
+            return false;
+        if (!notification)
+            continue;
+        if (notification->Control != Owner.Control || !notification->DatabaseRevision ||
+            notification->DatabaseRevision > Owner.DatabaseRevision || notification->Group != Owner.Group ||
+            notification->ProfileId != Owner.ProfileId || notification->ProfileVersion != Owner.ProfileVersion ||
+            notification->Instance != Owner.Instance || notification->Difficulty != Owner.Difficulty ||
+            notification->Member != member || !notification->SpatialEpoch || !notification->ObservedAt ||
+            notification->ObservedAt > ObservedAt || notification->RunAuthority != Owner.RunAuthority ||
+            notification->Policy != Owner.Policy || notification->GroupAuthority != Owner.GroupAuthority ||
+            !notification->Notification.IsConsistent() ||
+            (notification->Notification.RandomEntry & 0x00ffffffu) != Category ||
+            (notification->Notification.DungeonEntry & 0x00ffffffu) != Destination.Id)
             return false;
     }
     return ObservationPermit->IsValid();
@@ -143,10 +152,10 @@ std::optional<PveRdfCompletionObservation> ObserveOwnedPveRdfCompletion(PveRunPr
         auto const& member = result.Owner.Members[index];
         auto state = CapturePveNativeLfgState(member.Actor);
         auto notification = PveLfgRewardStore::Instance().Read(result.Owner, member.Actor, MonotonicNow());
-        if (!state || !notification)
+        if (!state)
             return std::nullopt;
         result.Native[index] = std::move(*state);
-        result.Notifications[index] = std::move(*notification);
+        result.Notifications[index] = std::move(notification);
     }
     result.ObservedAt = MonotonicNow();
     if (!result.IsConsistent(result.ObservedAt))

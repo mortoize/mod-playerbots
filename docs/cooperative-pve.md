@@ -3,6 +3,12 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Completion with missing original reward notifications
+
+Native completion now depends on independent fresh original-instance completion and five exact canonical FINISHED actors. Historical reward notifications are optional per actor; absent notices remain unknown and present notices retain every identity/provenance check. The completion journal records the actual notification count, each original receipt and each missing actor. Product code never replays FinishDungeon, packets or rewards.
+
+930 foundation,22 observer ASan/UBSan,123 controller ASan/UBSan,16 private-MySQL and 16 MySQL ASan/UBSan cases pass. Both fresh original normal World cases pass with all 1881 C++/header/SQL sources exact. One uses the original NO_PLAY_TIME denial for one actor: four actual notices and one unknown reward survive all five actual exits, original Disband, native character-DB before/after qualification and Released14/revision59/Clear1. An independent read-only query confirms the committed completion journal. The control case retains all five notices. Boss completion/FinishDungeon are supplied protocol preconditions; neither test proves autonomous boss kills. Final currency/item settlement, other reward-denial reasons, heroic/full fault/restart/subsequent eligibility and full combat capacity remain pending.
+
 ## Native character database before/after gate for owned cleanup
 
 Native cleanup now requires a fresh exact committed character-DB group/leader/five-member/finished-LFG preimage and independent current native owner/control proofs before its journaled intent and the one original Disband. A bounded coordinator correlates control/run/group/operation; current stopped RAM cleanup facts alone carry the operation and terminal authority into recovery, never a DB parser. Actual memory and successful post-effect native DB absence qualify a one-way fact before module DB/RAM claim release. Unknown/partial/stale/orphan/foreign data retain ownership; memory-only absence is insufficient. Callback processing qualifies fresh observations independently of the longer recovery poll; exact final retirement revokes correlation. No native pointers, new addon/module, core hook or direct native SQL mutation.

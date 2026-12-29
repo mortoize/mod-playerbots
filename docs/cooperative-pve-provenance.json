@@ -5480,6 +5480,52 @@
         "tests/PveNativeWorldGameplayTest.cpp"
       ],
       "behavior": "Native terminal observation reuses current original-instance content in independent recovery snapshots after staged gameplay stops. It joins exact current owner/profile/instance/difficulty, canonical cleared finished group/player backend contracts, five original actor/control identities and five original reward notifications. Current native/content ages are checked without extending them through a later observation timestamp; historical reward times remain unchanged. Current source expiry waits for fresh facts while foreign owner identity quarantines. Exact journaled DB acknowledgements drive Staged -> Completed -> Returning, retaining logical recovery/claims and suppressing gameplay. No native per-actor exit, loot/final currency/item settlement, group cleanup or release is dispatched. Initial missing/denied reward branches and completion unknown-ACK resume remain open."
+    },
+    {
+      "repository": "azerothcore/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp"
+      ],
+      "symbols": [
+        "LFGMgr::FinishDungeon",
+        "PLAYER_FLAGS_NO_PLAY_TIME"
+      ],
+      "kind": "Original native completion and reward-denial contract analysis; no copied donor module",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRdfCompletion.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "tests/PveLfgRewardTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "The original group and actor FINISHED states precede reward eligibility/quest/NO_PLAY_TIME checks. Original early returns may legitimately omit a reward notification even though native completion is final. Completion therefore requires independent current content plus all five native finished actors; notifications remain optional historical facts, never inferred reward grants. The World fixture supplies original NO_PLAY_TIME for one actor and confirms no replay."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "0b6520a06a06f5c9927e61b0dcb0b0f31b412c8d",
+      "paths": [
+        "src/Mgr/Pve/PveRdfCompletion.cpp",
+        "src/Mgr/Pve/PveLfgReward.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveNativeCleanupPersistence.cpp"
+      ],
+      "symbols": [
+        "PveRdfCompletionObservation",
+        "PveLfgRewardStore",
+        "PveRunController::ProcessRdf",
+        "PveNativeCleanupPersistence"
+      ],
+      "kind": "Reuse own independent native terminal observation, historical reward and owned return/cleanup architecture",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRdfCompletion.h",
+        "src/Mgr/Pve/PveRdfCompletion.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "tests/PveLfgRewardTest.cpp",
+        "scripts/native_pve/verify_full_world.py"
+      ],
+      "behavior": "Make each historical notification optional without changing exact canonical native/content/owner/cohort validation. Journal original receipt counts and unknown actors. Preserve existing per-actor durable returns and exact native character DB before/after cleanup gates. No new module or client addon."
     }
   ],
   "external_modules_added": [],

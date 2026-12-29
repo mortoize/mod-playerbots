@@ -41,6 +41,7 @@ parser.add_argument('--controller-rdf-party-defense', action='store_true', help=
 parser.add_argument('--controller-rdf-party-defense-episode', action='store_true', help='Complete the original nearby engagement after native level68 gear/buffs/provisioning and observe postcombat resources; independent of the artificial precombat damage/mana-drain probe')
 parser.add_argument('--controller-rdf-party-defense-native-gear', action='store_true', help='Explicit comparison input: equip the five level68 actors using the original PlayerbotFactory before the owned defense scene; log native item identities, no in-combat grants')
 parser.add_argument('--controller-rdf-route-approach', action='store_true', help='Actual current level68 RDF controller and ordinary AI must move all5 beyond the original UK entry on native safe noncombat steps; no supplied movement or post-arrival placement')
+parser.add_argument('--controller-rdf-missing-reward', action='store_true', help='Supply original NO_PLAY_TIME for one actor at FinishDungeon, then require native completion/return/cleanup despite its genuinely missing notification; no reward replay')
 parser.add_argument('--controller-rdf-complete-cleanup', action='store_true', help='After five actual returns, require product native group disband and durable/RAM claim release with preserved Clear outcome')
 parser.add_argument('--controller-rdf-native-return', action='store_true', help='After supplied native completion, require five actual per-actor native returns and durable exit ACKs; cleanup/release remains separate')
 parser.add_argument('--controller-rdf-completion-observation', action='store_true', help='Owned original RDF reward and independently supplied native UK boss states must drive actual durable Completed/Returning; no autonomous boss-clear or native exit claim')
@@ -64,6 +65,8 @@ combat.add_argument('--keleseth-heroic', action='store_true', help='Controlled n
 combat.add_argument('--uk-bosses-normal', action='store_true', help='Same native party/instance through all original UK encounters with native resource recovery; placement/pulls supplied')
 combat.add_argument('--uk-bosses-heroic', action='store_true', help='Same native party/instance through all original heroic UK encounters; not autonomous route acceptance')
 args = parser.parse_args()
+if args.controller_rdf_missing_reward:
+    args.controller_rdf_complete_cleanup = True
 if args.controller_rdf_complete_cleanup:
     args.controller_rdf_native_return = True
 if args.controller_rdf_native_return:
@@ -268,6 +271,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_controller_rdf_completion_observation_requested'] = args.controller_rdf_completion_observation
         report['native_controller_rdf_native_return_requested'] = args.controller_rdf_native_return
         report['native_controller_rdf_complete_cleanup_requested'] = args.controller_rdf_complete_cleanup
+        report['native_controller_rdf_missing_reward_requested'] = args.controller_rdf_missing_reward
         report['native_controller_rdf_party_defense_requested'] = args.controller_rdf_party_defense
         report['native_controller_rdf_party_defense_native_gear_requested'] = args.controller_rdf_party_defense_native_gear
         report['native_controller_rdf_party_defense_episode_requested'] = args.controller_rdf_party_defense_episode
@@ -331,6 +335,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE=1']
         if args.controller_rdf_route_approach:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_ROUTE_APPROACH=1']
+        if args.controller_rdf_missing_reward:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_MISSING_REWARD=1']
         if args.controller_rdf_complete_cleanup:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_COMPLETE_CLEANUP=1']
         if args.controller_rdf_native_return:
@@ -488,7 +494,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            test.get('native_rdf_completion_pending_bosses_blocked') == '1' and
                            test.get('native_rdf_completion_supplied_boss_states') == '3' and
                            test.get('native_rdf_completion_independent_recovery_content') == '1' and
-                           test.get('native_rdf_completion_original_notifications') == '5' and
+                           test.get('native_rdf_completion_original_notifications') == ('4' if args.controller_rdf_missing_reward else '5') and
                            test.get('native_rdf_completion_autonomous_clear') == '0' and
                            test.get('native_rdf_completion_native_exit_dispatched') == '0'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
@@ -514,6 +520,14 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            test.get('native_rdf_cleanup_observer_disbands') == '0'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Actual product group disband and normal durable/RAM release were not observed'
+            if args.controller_rdf_missing_reward:
+                assert any(test.get('native_rdf_completion_missing_notifications') == '1' and
+                           test.get('native_lfg_reward_missing_notifications') == '1' and
+                           test.get('native_lfg_reward_supplied_no_play_time_actors') == '1' and
+                           test.get('native_lfg_finished_recovery_ownership_actors') == '5' and
+                           test.get('native_rdf_cleanup_durable_state') == '14'
+                           for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
+                    'Original suppressed reward notification did not preserve all5 owners and complete actual return/release'
             report['native_recovery_known_group_absence'] = any(
                 test.get('native_recovery_known_group_absence') == '1'
                 for suite in result.get('testsuites', []) for test in suite.get('testsuite', []))

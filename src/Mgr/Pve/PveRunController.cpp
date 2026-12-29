@@ -822,10 +822,19 @@ void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shar
                                ";content-actor=" + std::to_string(observation->ContentSource.Ticket.Actor.Guid) +
                                ";content-sequence=" + std::to_string(observation->ContentSource.Ticket.Sequence) +
                                ";content-sampled=" + std::to_string(observation->ContentSource.Ticket.SampledAt) +
-                               ";native-finished=5;notifications=5;final-currency-item-delta=unknown";
-        for (auto const& notification : observation->Notifications)
-            request.Event.Detail += ";receipt=" + std::to_string(notification.Member.Actor.Guid) + ":" +
-                                    std::to_string(notification.ObservedAt);
+                               ";native-finished=5;notifications=" + std::to_string(observation->NotificationCount()) +
+                               ";missing-notifications=" + std::to_string(5 - observation->NotificationCount()) +
+                               ";final-currency-item-delta=unknown";
+        for (std::size_t index = 0; index < observation->Notifications.size(); ++index)
+        {
+            auto const& notification = observation->Notifications[index];
+            if (notification)
+                request.Event.Detail += ";receipt=" + std::to_string(notification->Member.Actor.Guid) + ":" +
+                                        std::to_string(notification->ObservedAt);
+            else
+                request.Event.Detail +=
+                    ";reward-unknown=" + std::to_string(observation->Owner.Members[index].Actor.Guid);
+        }
         entry->RdfCompletion = std::move(*observation);
         entry->Progress.Phase = PveAdmissionPhase::WritingRdfCompletion;
         if (!SubmitWrite(entry, std::move(request), entry->RdfCompletion->ObservationPermit))
