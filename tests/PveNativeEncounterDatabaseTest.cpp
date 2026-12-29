@@ -3438,7 +3438,7 @@ protected:
     }
 
     void CheckUkNativeMeleeDoneTargets(std::uint8_t difficulty, bool isolateHits = false, bool sittingCritical = false,
-                                       std::uint32_t armorControl = 0)
+                                       std::uint32_t armorControl = 0, bool initialParty = false)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
             GTEST_SKIP() << "Requires original smart_scripts guard rows in the private fixture";
@@ -3497,7 +3497,11 @@ protected:
             auto* ai = _supportAis.back().get();
             ASSERT_TRUE(ai);
             ai->ClearStrategies(BOT_STATE_COMBAT);
-            ai->ChangeStrategy(index == 0 ? "+tank assist" : index == 1 ? "+disc" : "+arcane", BOT_STATE_COMBAT);
+            ai->ChangeStrategy(index == 0     ? "+tank assist"
+                               : index == 1   ? "+disc"
+                               : initialParty ? "+frost"
+                                              : "+arcane",
+                               BOT_STATE_COMBAT);
             SupportExecutionPolicy::Refresh(*ai);
         }
         unsigned relocationControls = 0;
@@ -3680,6 +3684,29 @@ protected:
         ASSERT_TRUE(observed->OpeningDamageForecast);
         EXPECT_TRUE(IsPveUkOpeningDamageForecastCurrent(*observed, *current, MonotonicNow()));
         auto const& forecast = *observed->OpeningDamageForecast;
+        if (initialParty)
+        {
+            ASSERT_TRUE(observed->MageDamagePercentTargets);
+            ASSERT_EQ(observed->MageDamagePercentTargets->size(), 6u);
+            for (auto const& fact : *observed->MageDamagePercentTargets)
+            {
+                EXPECT_TRUE(fact.CastInput);
+                EXPECT_EQ(fact.InitialFrostboltTarget, Readiness::Ready);
+            }
+            ASSERT_TRUE(observed->PartyAuraLifetimeMs);
+            ASSERT_TRUE(observed->OpeningPartyEstimate);
+            EXPECT_GT(observed->OpeningPartyEstimate->HorizonMs, 0u);
+            EXPECT_EQ(observed->OpeningPartyEstimate->Damage.size(), 3u);
+            EXPECT_TRUE(IsPveUkOpeningPartyEstimateCurrent(*observed, *current, MonotonicNow()));
+            // The supplied short Shield Wall must not be silently credited beyond its lifetime.
+            if (*observed->PartyAuraLifetimeMs <
+                observed->OpeningPartyEstimate->HorizonMs + observed->OpeningPartyEstimate->ApproachAllowanceMs)
+                EXPECT_EQ(observed->OpeningPartyEstimate->State, Readiness::Unknown);
+            RecordProperty("native_uk_initial_party_estimate_current_sources", 3);
+            RecordProperty("native_uk_initial_party_estimate_horizon_ms", observed->OpeningPartyEstimate->HorizonMs);
+            RecordProperty("native_uk_initial_party_estimate_actual_opening", 0);
+        }
+
         EXPECT_EQ(forecast.HorizonMs, 5000u);
         EXPECT_EQ(forecast.RecipientArmor, 20000u);
         ASSERT_EQ(forecast.Sources.size(), 2u);
@@ -10243,4 +10270,14 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalArmoredTankReceivesOriginal
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicArmoredTankReceivesOriginalGuardCriticalHits)
 {
     ASSERT_NO_FATAL_FAILURE(CheckUkNativeMeleeDoneTargets(DUNGEON_DIFFICULTY_HEROIC, true, true, 20000));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalInitialPartyEstimateUsesOriginalCurrentFrostTargets)
+{
+    CheckUkNativeMeleeDoneTargets(DUNGEON_DIFFICULTY_NORMAL, false, false, 0, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicInitialPartyEstimateUsesOriginalCurrentFrostTargets)
+{
+    CheckUkNativeMeleeDoneTargets(DUNGEON_DIFFICULTY_HEROIC, false, false, 0, true);
 }

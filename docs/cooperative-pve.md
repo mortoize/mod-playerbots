@@ -3,6 +3,16 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Initial current UK party estimate
+
+An explicit warrior tank, priest healer and three actual Frost mage cohort now has a connected initial entry-guard estimate from the same current owner-map observations. Original Frostbolt targets must satisfy observed level, current control, resistance and immunity constraints; missing unsupported inputs stay unknown. Copied ordinary direct spell timing is shared with healer work. The native duration field is not mistaken for proof of summoning.
+
+The bounded kill window combines current minimum target damage with explicit planning margins (80% landing, 3s damage startup), a final/in-flight cast mana reservation and 20% mana floor. Current nominal incoming work is weighted by 1.25, potential healer work by 0.75, and a 20% tank health reserve is retained. The observed finite aura lifetime must cover the window, an additional 5s approach allowance and data age. These are initial planning coefficients requiring real-combat calibration, not exact hit probabilities, effective future HPS or guaranteed survival.
+
+The result feeds initial performance/gear checks only. Independent encounter, safe muster and cooldown gates remain unknown or negative as observed. No full pull readiness, contact approach, automatic candidate start, profile Ready promotion or autonomous clear follows from this partial result.
+
+998 foundation, 117 selected ASan/UBSan, 34 original-native, 34 native sanitizer and one fresh original RDF World case pass with all 1882 current C++/header/SQL sources exact. Six controller cases cover combination, unsupported cohorts, mana/kill bounds, aura expiry, mixed/stale sources, tampering and publication lifetime. Two original normal/heroic observations prove current source collection, not an actual opening fight. The ordinary aura timing regression covers Frostbolt-like and direct-plus-HoT shapes, missing/mismatched facts and actual summon shapes. Earlier compile and two native failures in each mode remain recorded; no assertions or sanitizer checks were disabled. The first World attempt failed before gameplay because its private MySQL startup exceeded180s; same-source sequential retry retains the unchanged deadline and the failed receipt. Original World Finish/boss states are supplied, not autonomous kills. The pinned-core raw SQL field alignment debt and full performance acceptance remain open.
+
 ## Current cast-start delay and already committed mana
 
 The same fresh owner-map readiness/healer target observation now includes ordinary current generic/channel occupancy and the upcoming spell's native remaining GCD. Finished and delayed generic slots do not block like an active channel; unsupported while-casting exceptions and occupied zero/invalid timers remain unknown. First-heal/completion arithmetic includes the observed start delay. It never interrupts a cast or resets a GCD.

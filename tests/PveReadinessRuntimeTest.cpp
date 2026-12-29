@@ -7170,6 +7170,9 @@ PveReadinessSnapshot HealingBudgetSample()
     spell.AuraPowerRate = SupportAuraPowerRate{0, 0};
     spell.Timing = SupportSpellBudget{2500, 1500};
     spell.CastStartDelay = 0;
+    spell.Scaling.emplace();
+    spell.Scaling->Spell = spell.LearnedSpell;
+    spell.Scaling->EffectTypes = {10, 0, 0};
     snapshot.Spells.push_back(spell);
     return snapshot;
 }
@@ -7178,7 +7181,7 @@ PveReadinessSnapshot HealingBudgetSample()
 TEST_F(PveReadinessRuntimeTest, HealingCastInputsCopyOneCurrentSampleWithoutBorrowingOtherSpellFacts)
 {
     auto snapshot = HealingBudgetSample();
-    auto input = BuildPveHealingCastInput(snapshot, snapshot.Spells.front());
+    auto input = BuildPveCastWorkInput(snapshot, snapshot.Spells.front());
     ASSERT_TRUE(input);
     EXPECT_EQ(input->Generation, 7u);
     EXPECT_EQ(input->SampledAt, 1000u);
@@ -7187,13 +7190,13 @@ TEST_F(PveReadinessRuntimeTest, HealingCastInputsCopyOneCurrentSampleWithoutBorr
     EXPECT_EQ(input->CastOccupancyMs, 2500u);
     EXPECT_EQ(input->GlobalCooldownMs, 1500u);
     auto copiedSpell = snapshot.Spells.front();
-    EXPECT_FALSE(BuildPveHealingCastInput(snapshot, copiedSpell));
+    EXPECT_FALSE(BuildPveCastWorkInput(snapshot, copiedSpell));
     snapshot.Spells.front().PowerWithoutDiscounts->Current -= 1;
-    input = BuildPveHealingCastInput(snapshot, snapshot.Spells.front());
+    input = BuildPveCastWorkInput(snapshot, snapshot.Spells.front());
     ASSERT_TRUE(input);
     EXPECT_FALSE(input->SingleCastMana);
     snapshot.MaximumMana = 2147483648u;
-    EXPECT_FALSE(BuildPveHealingCastInput(snapshot, snapshot.Spells.front()));
+    EXPECT_FALSE(BuildPveCastWorkInput(snapshot, snapshot.Spells.front()));
 }
 
 TEST_F(PveReadinessRuntimeTest, HealingCastInputsKeepActualSchoolLocksAndAllSpellRequirements)
@@ -7206,18 +7209,18 @@ TEST_F(PveReadinessRuntimeTest, HealingCastInputsKeepActualSchoolLocksAndAllSpel
         {
             auto snapshot = HealingBudgetSample();
             snapshot.Spells.front().*field = state;
-            auto input = BuildPveHealingCastInput(snapshot, snapshot.Spells.front());
+            auto input = BuildPveCastWorkInput(snapshot, snapshot.Spells.front());
             ASSERT_TRUE(input);
             EXPECT_EQ(input->Availability, state);
         }
     auto snapshot = HealingBudgetSample();
     snapshot.Spells.front().CooldownRemaining.reset();
-    EXPECT_EQ(BuildPveHealingCastInput(snapshot, snapshot.Spells.front())->Availability, Readiness::Unknown);
+    EXPECT_EQ(BuildPveCastWorkInput(snapshot, snapshot.Spells.front())->Availability, Readiness::Unknown);
     snapshot.Spells.front().CooldownRemaining = 5000;
     snapshot.Spells.front().SchoolAvailability = Readiness::Unknown;
-    EXPECT_EQ(BuildPveHealingCastInput(snapshot, snapshot.Spells.front())->Availability, Readiness::NotReady);
+    EXPECT_EQ(BuildPveCastWorkInput(snapshot, snapshot.Spells.front())->Availability, Readiness::NotReady);
     snapshot.Spells.front().Form = static_cast<Readiness>(99);
-    EXPECT_FALSE(BuildPveHealingCastInput(snapshot, snapshot.Spells.front()));
+    EXPECT_FALSE(BuildPveCastWorkInput(snapshot, snapshot.Spells.front()));
 }
 
 TEST_F(PveReadinessRuntimeTest, HealingCastInputsDoNotInventChannelPetPeriodicOrMalformedBudgets)
@@ -7229,14 +7232,17 @@ TEST_F(PveReadinessRuntimeTest, HealingCastInputsDoNotInventChannelPetPeriodicOr
         if (kind == 0)
             spell.Timing->ChannelDuration = 8000;
         if (kind == 1)
+        {
             spell.Timing->SummonDuration = 10000;
+            spell.Scaling->EffectTypes[1] = 28;
+        }
         if (kind == 2)
             spell.Timing->TotemSlotCount = 1;
         if (kind == 3)
             spell.Timing->ExclusivePet = true;
         if (kind == 4)
             spell.Timing.reset();
-        auto input = BuildPveHealingCastInput(snapshot, spell);
+        auto input = BuildPveCastWorkInput(snapshot, spell);
         ASSERT_TRUE(input);
         EXPECT_FALSE(input->CastOccupancyMs);
         EXPECT_FALSE(input->GlobalCooldownMs);
@@ -7244,11 +7250,43 @@ TEST_F(PveReadinessRuntimeTest, HealingCastInputsDoNotInventChannelPetPeriodicOr
     }
     auto snapshot = HealingBudgetSample();
     snapshot.Spells.front().AuraPowerRate->PerSecond = 10;
-    auto input = BuildPveHealingCastInput(snapshot, snapshot.Spells.front());
+    auto input = BuildPveCastWorkInput(snapshot, snapshot.Spells.front());
     ASSERT_TRUE(input);
     EXPECT_FALSE(input->SingleCastMana);
     snapshot.Spells.front().Timing->CastOccupancy = 120001;
-    EXPECT_FALSE(BuildPveHealingCastInput(snapshot, snapshot.Spells.front()));
+    EXPECT_FALSE(BuildPveCastWorkInput(snapshot, snapshot.Spells.front()));
+}
+
+TEST_F(PveReadinessRuntimeTest, HealingCastInputsKeepOrdinaryAuraDurationAndRequireKnownDirectEffects)
+{
+    for (auto effects : {std::array<std::uint32_t, 3>{6, 2, 6}, std::array<std::uint32_t, 3>{10, 6, 0}})
+    {
+        auto snapshot = HealingBudgetSample();
+        auto& spell = snapshot.Spells.front();
+        spell.Scaling->EffectTypes = effects;
+        spell.Timing->SummonDuration = 12000;
+        auto input = BuildPveCastWorkInput(snapshot, spell);
+        ASSERT_TRUE(input);
+        EXPECT_EQ(input->CastOccupancyMs, 2500u);
+        EXPECT_EQ(input->GlobalCooldownMs, 1500u);
+    }
+    for (unsigned kind = 0; kind < 4; ++kind)
+    {
+        auto snapshot = HealingBudgetSample();
+        auto& spell = snapshot.Spells.front();
+        if (kind == 0)
+            spell.Scaling.reset();
+        if (kind == 1)
+            spell.Scaling->Spell += 1;
+        if (kind == 2)
+            spell.Scaling->EffectTypes = {6, 0, 0};
+        if (kind == 3)
+            spell.Scaling->EffectTypes = {10, 28, 0};
+        auto input = BuildPveCastWorkInput(snapshot, spell);
+        ASSERT_TRUE(input);
+        EXPECT_FALSE(input->CastOccupancyMs);
+        EXPECT_FALSE(input->GlobalCooldownMs);
+    }
 }
 
 TEST_F(PveReadinessRuntimeTest, CastStartDelayReadsNativeRemainingGlobalCooldownWithoutResettingIt)
@@ -7287,24 +7325,24 @@ TEST_F(PveReadinessRuntimeTest, HealingCastInputsRetainUnknownStartDelayAndRejec
 {
     auto snapshot = HealingBudgetSample();
     auto& spell = snapshot.Spells.front();
-    auto input = BuildPveHealingCastInput(snapshot, spell);
+    auto input = BuildPveCastWorkInput(snapshot, spell);
     ASSERT_TRUE(input && input->StartDelayMs);
     EXPECT_EQ(*input->StartDelayMs, 0u);
     spell.CastStartDelay = 1700;
-    input = BuildPveHealingCastInput(snapshot, spell);
+    input = BuildPveCastWorkInput(snapshot, spell);
     ASSERT_TRUE(input);
     EXPECT_EQ(input->StartDelayMs, 1700u);
     spell.CastStartDelay.reset();
-    input = BuildPveHealingCastInput(snapshot, spell);
+    input = BuildPveCastWorkInput(snapshot, spell);
     ASSERT_TRUE(input);
     EXPECT_FALSE(input->StartDelayMs);
     spell.CastStartDelay = 120001;
-    EXPECT_FALSE(BuildPveHealingCastInput(snapshot, spell));
+    EXPECT_FALSE(BuildPveCastWorkInput(snapshot, spell));
     spell.CastStartDelay = 0;
     snapshot.PendingCastMana.reset();
-    input = BuildPveHealingCastInput(snapshot, spell);
+    input = BuildPveCastWorkInput(snapshot, spell);
     ASSERT_TRUE(input);
     EXPECT_FALSE(input->PendingMana);
     snapshot.PendingCastMana = 2147483648u;
-    EXPECT_FALSE(BuildPveHealingCastInput(snapshot, spell));
+    EXPECT_FALSE(BuildPveCastWorkInput(snapshot, spell));
 }

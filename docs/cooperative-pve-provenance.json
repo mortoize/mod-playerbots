@@ -5901,6 +5901,30 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Read-only current generic/channel occupancy and same-spell native remaining GCD feed the fresh readiness/healer target observation. Known unpaid prepared/next-swing mana is reserved alongside the configured mana floor before new casts are affordable. Channel upfront cost is already paid; unknown continuing mana drain stays unknown. Finished/delayed generic slots and active channels remain distinct. No timer/CD/pool/aura or cast is changed."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "upstream_repository": "azerothcore/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Native spell effect, level, target immunity/resistance and aura lifetime semantics; no donor module",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Object/Object.cpp",
+        "src/server/game/Spells/SpellInfo.h",
+        "src/server/game/Spells/Auras/SpellAuras.h",
+        "src/server/shared/SharedDefines.h"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveCastWorkInput.h",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "UK entry only: current warrior tank, priest healer and three active Frost mage snapshots, exact original guard targets, level/control/resistance/immunity constraints, ordinary cast timing, pending mana, target output and nominal incoming/healing work feed a bounded initial planning estimate. Independent encounter/safe-approach/cooldown gates remain mandatory."
     }
   ],
   "external_modules_added": [],

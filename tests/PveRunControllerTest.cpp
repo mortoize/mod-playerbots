@@ -4211,7 +4211,7 @@ PveRunMapReadiness UkSupportWindowReadiness(PveStagedRunFrame const& frame)
     fact.IfCriticalUnchanged.reset();
     fact.IfTakenUnchanged =
         PreviewSupportHealHealthStage(fact.Taken, 0, fact.RecipientHealth, fact.RecipientMaximumHealth);
-    fact.CastInput = PveHealingCastInput{
+    fact.CastInput = PveCastWorkInput{
         frame.Members[1].Actor.Ticket.Generation, 1000, 5000, 10000, Readiness::Ready, 500, 2500, 1500, 0, 0};
     report.HealingTargets = std::move(healing.HealingTargets);
     return report;
@@ -4471,4 +4471,225 @@ TEST(PveRunControllerTest, UkSupportWindowReservesCurrentUnpaidManaBeforePromisi
     input.PendingMana = 3000;
     input.SingleCastMana = 0;
     EXPECT_EQ(ForecastPveUkOpeningSupport(report, frame, 1000)->Alternatives.front().AffordableCasts, 0u);
+}
+
+namespace
+{
+PveStagedRunFrame InitialFrostPartyFrame()
+{
+    auto frame = StagedMapFrame();
+    frame.Members[0].Actor.Class = 1;
+    frame.Members[1].Actor.Class = 5;
+    SupplyMagePercentSpell(frame);
+    auto spell = frame.Members[2].Actor.Spells.back();
+    for (std::size_t index = 2; index < frame.Members.size(); ++index)
+    {
+        auto& actor = frame.Members[index].Actor;
+        actor.Class = 8;
+        actor.Level = 80;
+        actor.CombatStrategies = {"frost"};
+        actor.CombatStrategyData = Readiness::Ready;
+        actor.Spells = {spell};
+        actor.Ticket.Query.Spells = {116};
+    }
+    return frame;
+}
+
+PveRunMapReadiness InitialFrostPartyReadiness(PveStagedRunFrame const& frame)
+{
+    auto report = UkSupportWindowReadiness(frame);
+    auto source = MagePercentReadiness(frame);
+    report.MageDamagePercentTargets.emplace();
+    std::uint32_t health = 0;
+    for (auto const& npc : report.OpeningPackSource->Combat)
+        health += npc.Health;
+    for (std::size_t index = 2; index < frame.Members.size(); ++index)
+        for (auto fact : *source.MageDamagePercentTargets)
+        {
+            auto const& actor = frame.Members[index].Actor;
+            fact.Caster = actor.Ticket.Actor;
+            fact.CasterLevel = actor.Level;
+            fact.CastInput = PveCastWorkInput{
+                actor.Ticket.Generation, 1000, 100000, 100000, Readiness::Ready, 500, 2500, 1500, 0, 0};
+            fact.InitialFrostboltTarget = Readiness::Ready;
+            fact.Done[1] = SupportMageDamageDoneStageRange{health, health};
+            fact.Taken[1] = PreviewSupportMageDamageTakenStage(*fact.Done[1], 0, 1.0f);
+            report.MageDamagePercentTargets->push_back(fact);
+        }
+    report.PartyAuraLifetimeMs = std::numeric_limits<std::uint32_t>::max();
+    report.OpeningActorControl = Readiness::Ready;
+    return report;
+}
+}  // namespace
+
+TEST(PveRunControllerTest, InitialUkPartyEstimateCombinesExactFrostDamageKillWindowHealingAndMana)
+{
+    auto frame = InitialFrostPartyFrame();
+    frame.Publication = 1;
+    auto report = InitialFrostPartyReadiness(frame);
+    ASSERT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(report, frame, 1000));
+    auto estimate = EstimatePveUkOpeningParty(report, frame, 1000);
+    ASSERT_TRUE(estimate);
+    EXPECT_EQ(estimate->HorizonMs, 5500u);
+    EXPECT_EQ(estimate->Damage.size(), 3u);
+    EXPECT_EQ(estimate->State, Readiness::Ready);
+    EXPECT_TRUE(estimate->AuraWindowStable);
+    EXPECT_GT(estimate->HealthMarginBeforeFirstHeal, 0);
+    EXPECT_GE(estimate->HealthMarginAtEnd, 0);
+    for (auto const& row : estimate->Damage)
+    {
+        EXPECT_EQ(row.PlannedCasts, 2u);
+        EXPECT_EQ(row.PlannedMana, 1000u);
+        EXPECT_TRUE(row.ManaFits);
+        EXPECT_EQ(row.FirstDamageAtMs, 5500u);
+    }
+    // A positive contribution estimate is not the independent overall native pull report.
+    EXPECT_EQ(report.State, Readiness::Unknown);
+}
+
+TEST(PveRunControllerTest, InitialUkPartyEstimateKeepsUnsupportedStrategiesActorsAndMissingTargetInputsUnknown)
+{
+    auto frame = InitialFrostPartyFrame();
+    frame.Publication = 1;
+    auto original = InitialFrostPartyReadiness(frame);
+    using Mutation = std::function<void(PveRunMapReadiness&)>;
+    for (auto mutate :
+         std::vector<Mutation>{[](auto& r) { r.PartyAuraLifetimeMs.reset(); },
+                               [](auto& r) { r.OpeningActorControl = Readiness::NotReady; },
+                               [](auto& r) { r.OpeningActorControl = Readiness::Unknown; }, [](auto& r)
+                               { r.MageDamagePercentTargets->front().InitialFrostboltTarget = Readiness::Unknown; },
+                               [](auto& r)
+                               { r.MageDamagePercentTargets->front().InitialFrostboltTarget = Readiness::NotReady; },
+                               [](auto& r) { r.MageDamagePercentTargets->front().CastInput.reset(); },
+                               [](auto& r) { r.MageDamagePercentTargets->front().CastInput->SingleCastMana.reset(); },
+                               [](auto& r) { r.MageDamagePercentTargets->front().CastInput->PendingMana.reset(); },
+                               [](auto& r) { r.MageDamagePercentTargets->front().Taken[1].reset(); }})
+    {
+        auto changed = original;
+        mutate(changed);
+        EXPECT_FALSE(EstimatePveUkOpeningParty(changed, frame, 1000));
+    }
+    frame.Members[2].Actor.CombatStrategies = {"arcane"};
+    EXPECT_FALSE(EstimatePveUkOpeningParty(original, frame, 1000));
+    frame = InitialFrostPartyFrame();
+    frame.Publication = 1;
+    frame.Members[0].Actor.Class = 2;
+    EXPECT_FALSE(EstimatePveUkOpeningParty(original, frame, 1000));
+}
+
+TEST(PveRunControllerTest, InitialUkPartyEstimateRejectsInsufficientDpsManaAndUnboundedKillTime)
+{
+    auto frame = InitialFrostPartyFrame();
+    frame.Publication = 1;
+    auto original = InitialFrostPartyReadiness(frame);
+    auto report = original;
+    for (auto& fact : *report.MageDamagePercentTargets)
+        fact.CastInput->Mana = 20999;
+    auto estimate = EstimatePveUkOpeningParty(report, frame, 1000);
+    ASSERT_TRUE(estimate);
+    EXPECT_EQ(estimate->State, Readiness::NotReady);
+    EXPECT_TRUE(
+        std::none_of(estimate->Damage.begin(), estimate->Damage.end(), [](auto const& row) { return row.ManaFits; }));
+    report = original;
+    for (auto& fact : *report.MageDamagePercentTargets)
+    {
+        fact.CastInput->Mana = 21000;
+        fact.CastInput->PendingMana = 1;
+    }
+    estimate = EstimatePveUkOpeningParty(report, frame, 1000);
+    ASSERT_TRUE(estimate);
+    EXPECT_EQ(estimate->State, Readiness::NotReady);
+    report = original;
+    for (auto& fact : *report.MageDamagePercentTargets)
+    {
+        fact.Done[1] = SupportMageDamageDoneStageRange{1, 1};
+        fact.Taken[1] = PreviewSupportMageDamageTakenStage(*fact.Done[1], 0, 1.0f);
+    }
+    estimate = EstimatePveUkOpeningParty(report, frame, 1000);
+    ASSERT_TRUE(estimate);
+    EXPECT_EQ(estimate->HorizonMs, 120000u);
+    EXPECT_EQ(estimate->State, Readiness::NotReady);
+}
+
+TEST(PveRunControllerTest, InitialUkPartyEstimateExpiresChangingModifiersAndCannotMixCasterSamples)
+{
+    auto frame = InitialFrostPartyFrame();
+    frame.Publication = 1;
+    auto original = InitialFrostPartyReadiness(frame);
+    auto estimate = EstimatePveUkOpeningParty(original, frame, 1000);
+    ASSERT_TRUE(estimate);
+    auto report = original;
+    report.PartyAuraLifetimeMs = estimate->HorizonMs + estimate->ApproachAllowanceMs;
+    auto exact = EstimatePveUkOpeningParty(report, frame, 1000);
+    ASSERT_TRUE(exact);
+    EXPECT_TRUE(exact->AuraWindowStable);
+    EXPECT_EQ(exact->State, Readiness::Ready);
+    auto aged = EstimatePveUkOpeningParty(report, frame, 1001);
+    ASSERT_TRUE(aged);
+    EXPECT_FALSE(aged->AuraWindowStable);
+    EXPECT_EQ(aged->State, Readiness::Unknown);
+    report = original;
+    ++*(*report.MageDamagePercentTargets)[1].CastInput->SingleCastMana;
+    EXPECT_FALSE(EstimatePveUkOpeningParty(report, frame, 1000));
+    report = original;
+    ++report.MageDamagePercentTargets->front().CastInput->Generation;
+    EXPECT_FALSE(EstimatePveUkOpeningParty(report, frame, 1000));
+    EXPECT_FALSE(EstimatePveUkOpeningParty(original, frame, 1501));
+}
+
+TEST(PveRunControllerTest, InitialUkPartyEstimatePublicationRecomputesAmountsMarginsAndSelectedSources)
+{
+    PveRunMapStore store;
+    auto frame = InitialFrostPartyFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto report = InitialFrostPartyReadiness(*current);
+    report.OpeningPartyEstimate = EstimatePveUkOpeningParty(report, *current, 1000);
+    ASSERT_TRUE(report.OpeningPartyEstimate);
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    using Mutation = std::function<void(PveUkOpeningPartyEstimate&)>;
+    for (auto mutate :
+         std::vector<Mutation>{[](auto& e) { ++e.HorizonMs; }, [](auto& e) { ++e.EnemyHealth; }, [](auto& e)
+                               { ++e.Damage.front().PlannedCasts; }, [](auto& e) { ++e.Damage.front().PlannedMana; },
+                               [](auto& e) { e.Damage.front().ManaFits = false; },
+                               [](auto& e) { e.DamageLandingFraction = 1.0; },
+                               [](auto& e) { ++e.HealthMarginBeforeFirstHeal; }, [](auto& e) { ++e.HealthMarginAtEnd; },
+                               [](auto& e) { ++e.HealingAlternative; }, [](auto& e) { e.AuraWindowStable = false; }})
+    {
+        auto changed = report;
+        mutate(*changed.OpeningPartyEstimate);
+        EXPECT_FALSE(store.PublishReadiness(changed, 1000));
+    }
+    auto retained = store.ReadReadiness(frame.Control, 1000);
+    ASSERT_TRUE(retained && retained->OpeningPartyEstimate);
+    EXPECT_EQ(retained->State, Readiness::Unknown);
+}
+
+TEST(PveRunControllerTest, InitialUkPartyEstimateRetainsSourceOriginAcrossEquivalentPublicationOnly)
+{
+    PveRunMapStore store;
+    auto frame = InitialFrostPartyFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto report = InitialFrostPartyReadiness(*current);
+    report.OpeningPartyEstimate = EstimatePveUkOpeningParty(report, *current, 1000);
+    ASSERT_TRUE(report.OpeningPartyEstimate);
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    frame.PublishedAt = 1001;
+    for (auto& member : frame.Members)
+    {
+        ++member.Actor.Ticket.Sequence;
+        member.Actor.Ticket.SampledAt = 1001;
+    }
+    ASSERT_TRUE(store.Publish(frame, 1001));
+    auto retained = store.ReadReadiness(frame.Control, 1500);
+    ASSERT_TRUE(retained && retained->OpeningPartyEstimate);
+    EXPECT_EQ(retained->OpeningPartyEstimate, report.OpeningPartyEstimate);
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1501));
+    frame.PublishedAt = 1002;
+    ++frame.Members[2].Actor.AiSpatialEpoch;
+    ASSERT_TRUE(store.Publish(frame, 1002));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1002));
 }

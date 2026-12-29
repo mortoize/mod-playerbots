@@ -615,6 +615,159 @@ bool IsPveUkOpeningSupportForecastCurrent(PveRunMapReadiness const& report, PveS
     return expected && *expected == *report.OpeningSupportForecast;
 }
 
+std::optional<PveUkOpeningPartyEstimate> EstimatePveUkOpeningParty(PveRunMapReadiness const& report,
+                                                                   PveStagedRunFrame const& frame, Milliseconds now)
+{
+    if (frame.ProfileId != 574 || frame.ProfileVersion != 1 || frame.Difficulty > 1 || frame.Members.size() != 5 ||
+        !report.PartyAuraLifetimeMs || !report.OpeningDamageForecast ||
+        report.OpeningActorControl != Readiness::Ready || !IsPveUkOpeningDamageForecastCurrent(report, frame, now) ||
+        !IsPveMageDamagePercentTargetsReportCurrent(report, frame, now) ||
+        !IsPveHealingTargetsReportCurrent(report, frame, now))
+        return std::nullopt;
+    auto tank =
+        std::find_if(frame.Members.begin(), frame.Members.end(), [](auto const& m) { return m.Role == Role::Tank; });
+    auto healer =
+        std::find_if(frame.Members.begin(), frame.Members.end(), [](auto const& m) { return m.Role == Role::Healer; });
+    if (tank == frame.Members.end() || healer == frame.Members.end() || tank->Actor.Class != CLASS_WARRIOR ||
+        healer->Actor.Class != CLASS_PRIEST ||
+        std::count_if(frame.Members.begin(), frame.Members.end(),
+                      [](auto const& m) { return m.Role == Role::Damage; }) != 3)
+        return std::nullopt;
+    PveUkOpeningPartyEstimate result;
+    result.SampledAt = report.SampledAt;
+    for (auto const& npc : report.OpeningPackSource->Combat)
+        result.EnemyHealth += npc.Health;
+    for (auto const& member : frame.Members)
+    {
+        if (member.Role != Role::Damage)
+            continue;
+        if (member.Actor.Class != CLASS_MAGE ||
+            std::find(member.Actor.CombatStrategies.begin(), member.Actor.CombatStrategies.end(), "frost") ==
+                member.Actor.CombatStrategies.end())
+            return std::nullopt;
+        PveUkOpeningDamageContribution row;
+        row.Caster = member.Actor.Ticket.Actor;
+        row.MinimumDamage = std::numeric_limits<std::uint32_t>::max();
+        bool first = true;
+        for (auto const& npc : report.OpeningPackSource->Combat)
+        {
+            auto fact = std::find_if(
+                report.MageDamagePercentTargets->begin(), report.MageDamagePercentTargets->end(), [&](auto const& f)
+                { return f.Caster == row.Caster && f.RecipientGuid == npc.Guid && f.RequestedSpell == 116; });
+            if (fact == report.MageDamagePercentTargets->end() || fact->InitialFrostboltTarget != Readiness::Ready ||
+                !fact->CastInput || fact->CastInput->Availability != Readiness::Ready ||
+                !fact->CastInput->SingleCastMana || !fact->CastInput->PendingMana || !fact->CastInput->StartDelayMs ||
+                !fact->CastInput->CastOccupancyMs || !*fact->CastInput->CastOccupancyMs ||
+                !fact->CastInput->GlobalCooldownMs || !fact->Taken[1] || !fact->Taken[1]->Minimum)
+                return std::nullopt;
+            if (first)
+            {
+                row.Input = *fact->CastInput;
+                row.LearnedSpell = fact->LearnedSpell;
+                first = false;
+            }
+            else if (row.Input != *fact->CastInput || row.LearnedSpell != fact->LearnedSpell)
+                return std::nullopt;
+            row.MinimumDamage = std::min(row.MinimumDamage, fact->Taken[1]->Minimum);
+        }
+        if (first)
+            return std::nullopt;
+        row.IntervalMs = std::max(*row.Input.CastOccupancyMs, *row.Input.GlobalCooldownMs);
+        row.FirstDamageAtMs = *row.Input.StartDelayMs + *row.Input.CastOccupancyMs + result.DamageStartupMs;
+        result.Damage.push_back(std::move(row));
+    }
+    if (result.Damage.size() != 3 || !result.EnemyHealth)
+        return std::nullopt;
+    auto completed = [](PveUkOpeningDamageContribution const& row, std::uint32_t horizon)
+    { return horizon < row.FirstDamageAtMs ? 0u : 1u + (horizon - row.FirstDamageAtMs) / row.IntervalMs; };
+    auto projected = [&](std::uint32_t horizon)
+    {
+        double damage = 0;
+        for (auto const& row : result.Damage)
+            damage += completed(row, horizon) * static_cast<double>(row.MinimumDamage) * result.DamageLandingFraction;
+        return damage;
+    };
+    if (projected(120000) < result.EnemyHealth)
+    {
+        result.HorizonMs = 120000;
+        result.State = Readiness::NotReady;
+        return result;
+    }
+    std::uint32_t lower = 1, upper = 120000;
+    while (lower < upper)
+    {
+        auto middle = lower + (upper - lower) / 2;
+        if (projected(middle) >= result.EnemyHealth)
+            upper = middle;
+        else
+            lower = middle + 1;
+    }
+    result.HorizonMs = lower;
+    for (auto& row : result.Damage)
+    {
+        row.PlannedCasts = completed(row, result.HorizonMs) + 1;  // Reserve one final/in-flight cast as well.
+        row.PlannedMana = std::uint64_t{row.PlannedCasts} * *row.Input.SingleCastMana;
+        auto reserve = (std::uint64_t{row.Input.MaximumMana} * 20 + 99) / 100;
+        row.ManaFits = row.PlannedMana + reserve + *row.Input.PendingMana <= row.Input.Mana;
+    }
+    auto damage = ForecastPveUkOpeningDamage(report, frame, now, result.HorizonMs);
+    if (!damage || !damage->NominalCriticalWeightedStageWork)
+        return std::nullopt;
+    auto window = report;
+    window.OpeningDamageForecast = damage;
+    auto healing = ForecastPveUkOpeningSupport(window, frame, now);
+    if (!healing)
+        return std::nullopt;
+    result.TankHealthReserve = (std::uint64_t{damage->RecipientMaximumHealth} * 20 + 99) / 100;
+    bool selected = false, selectedSurvivesFirst = false;
+    for (std::size_t index = 0; index < healing->Alternatives.size(); ++index)
+    {
+        auto const& alternative = healing->Alternatives[index];
+        double before = damage->RecipientHealth - *damage->NominalCriticalWeightedStageWork * result.IncomingFactor;
+        if (alternative.AffordableCasts)
+        {
+            auto prefix = ForecastPveUkOpeningDamage(report, frame, now, alternative.FirstHealAtMs - 1);
+            if (!prefix || !prefix->NominalCriticalWeightedStageWork)
+                return std::nullopt;
+            before = damage->RecipientHealth - *prefix->NominalCriticalWeightedStageWork * result.IncomingFactor;
+        }
+        double ending = damage->RecipientHealth + alternative.PotentialHealingMinimum * result.HealerUseFraction -
+                        *damage->NominalCriticalWeightedStageWork * result.IncomingFactor -
+                        static_cast<double>(result.TankHealthReserve);
+        bool survivesFirst = before > 0;
+        if (!selected || (survivesFirst && !selectedSurvivesFirst) ||
+            (survivesFirst == selectedSurvivesFirst && ending > result.HealthMarginAtEnd))
+        {
+            selected = true;
+            selectedSurvivesFirst = survivesFirst;
+            result.HealingAlternative = index;
+            result.HealthMarginBeforeFirstHeal = before;
+            result.HealthMarginAtEnd = ending;
+        }
+    }
+    auto age = now - report.SampledAt;
+    result.AuraWindowStable =
+        *report.PartyAuraLifetimeMs >= std::uint64_t{result.HorizonMs} + result.ApproachAllowanceMs + age;
+    if (!result.AuraWindowStable)
+        result.State = Readiness::Unknown;
+    else
+        result.State = selected && selectedSurvivesFirst && result.HealthMarginAtEnd >= 0 &&
+                               std::all_of(result.Damage.begin(), result.Damage.end(),
+                                           [](auto const& row) { return row.ManaFits; })
+                           ? Readiness::Ready
+                           : Readiness::NotReady;
+    return result;
+}
+
+bool IsPveUkOpeningPartyEstimateCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
+                                        Milliseconds now)
+{
+    if (!report.OpeningPartyEstimate)
+        return false;
+    auto expected = EstimatePveUkOpeningParty(report, frame, now);
+    return expected && *expected == *report.OpeningPartyEstimate;
+}
+
 bool IsPveMageDamagePercentTargetsReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
                                                 Milliseconds now)
 {
@@ -674,7 +827,15 @@ bool IsPveMageDamagePercentTargetsReportCurrent(PveRunMapReadiness const& report
             fact.RecipientMaximumHealth != npc->MaximumHealth || !fact.SampledAt || fact.SampledAt < npc->SampledAt ||
             fact.SampledAt > report.SampledAt || now < fact.SampledAt ||
             now - fact.SampledAt > PveMageDamagePercentTargetFact::MaximumAge ||
-            (fact.Percent && !std::isfinite(*fact.Percent)))
+            (fact.Percent && !std::isfinite(*fact.Percent)) ||
+            (fact.InitialFrostboltTarget != Readiness::Ready && fact.InitialFrostboltTarget != Readiness::NotReady &&
+             fact.InitialFrostboltTarget != Readiness::Unknown) ||
+            (fact.CastInput &&
+             (!fact.CastInput->IsValid() ||
+              fact.CastInput->SampledAt < (frame.SourcePublishedAt ? frame.SourcePublishedAt : frame.PublishedAt) ||
+              fact.CastInput->Generation != caster->Actor.Ticket.Generation ||
+              fact.CastInput->SampledAt > fact.SampledAt || now < fact.CastInput->SampledAt ||
+              now - fact.CastInput->SampledAt > PveMageDamagePercentTargetFact::MaximumAge)))
             return false;
         auto spell = std::find_if(caster->Actor.Spells.begin(), caster->Actor.Spells.end(),
                                   [&](auto const& value)
@@ -682,7 +843,11 @@ bool IsPveMageDamagePercentTargetsReportCurrent(PveRunMapReadiness const& report
                                       return value.RequestedSpell == fact.RequestedSpell &&
                                              value.LearnedSpell == fact.LearnedSpell && IsPveMageDirectSpellFact(value);
                                   });
-        if (spell == caster->Actor.Spells.end())
+        if (spell == caster->Actor.Spells.end() ||
+            (fact.InitialFrostboltTarget != Readiness::Unknown &&
+             (spell->Scaling->SchoolMask != SPELL_SCHOOL_MASK_FROST ||
+              std::find(caster->Actor.CombatStrategies.begin(), caster->Actor.CombatStrategies.end(), "frost") ==
+                  caster->Actor.CombatStrategies.end())))
             return false;
         for (std::size_t effect = 0; effect < fact.Done.size(); ++effect)
         {
@@ -1097,11 +1262,19 @@ bool PveRunMapStore::PublishReadiness(PveRunMapReadiness report, Milliseconds no
     if (report.MageDamagePercentTargets &&
         (!IsPveMageDamagePercentTargetsReportCurrent(report, frame, now) ||
          std::any_of(report.MageDamagePercentTargets->begin(), report.MageDamagePercentTargets->end(),
-                     [&](auto const& fact) { return fact.SampledAt < frame.PublishedAt; })))
+                     [&](auto const& fact) {
+                         return fact.SampledAt < frame.PublishedAt ||
+                                (fact.CastInput && fact.CastInput->SampledAt < frame.PublishedAt);
+                     })))
         return false;
     if (report.OpeningDamageForecast && !IsPveUkOpeningDamageForecastCurrent(report, frame, now))
         return false;
     if (report.OpeningSupportForecast && !IsPveUkOpeningSupportForecastCurrent(report, frame, now))
+        return false;
+    if (report.OpeningPartyEstimate && !IsPveUkOpeningPartyEstimateCurrent(report, frame, now))
+        return false;
+    if (report.OpeningActorControl != Readiness::Ready && report.OpeningActorControl != Readiness::NotReady &&
+        report.OpeningActorControl != Readiness::Unknown)
         return false;
     auto goals = FindPveDungeonEncounterGoals(frame.ProfileId, frame.ProfileVersion);
     auto goal =
@@ -1231,6 +1404,8 @@ std::optional<PveRunMapReadiness> PveRunMapStore::ReadReadiness(PveControlFence 
     if (result.OpeningDamageForecast && !IsPveUkOpeningDamageForecastCurrent(result, frame->second, now))
         return std::nullopt;
     if (result.OpeningSupportForecast && !IsPveUkOpeningSupportForecastCurrent(result, frame->second, now))
+        return std::nullopt;
+    if (result.OpeningPartyEstimate && !IsPveUkOpeningPartyEstimateCurrent(result, frame->second, now))
         return std::nullopt;
     return result;
 }

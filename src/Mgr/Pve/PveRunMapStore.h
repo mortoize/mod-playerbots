@@ -214,6 +214,10 @@ struct PveMageDamagePercentTargetFact
     std::optional<std::int32_t> NativePower;
     std::array<std::optional<SupportMageDamageDoneStageRange>, 3> Done;
     std::array<std::optional<SupportMageDamageTakenStage>, 3> Taken;
+    std::optional<PveCastWorkInput> CastInput;
+    // Restricted original Frostbolt/current native target admission for an initial planning estimate.
+    // Unknown never implies that an unobserved rotation or target can be credited.
+    Readiness InitialFrostboltTarget = Readiness::Unknown;
 };
 
 bool IsPveNpcBasicMeleeTargetsReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
@@ -289,6 +293,42 @@ struct PveUkOpeningSupportForecast
     bool operator==(PveUkOpeningSupportForecast const&) const = default;
 };
 
+struct PveUkOpeningDamageContribution
+{
+    PveActorIdentity Caster;
+    std::uint32_t LearnedSpell = 0;
+    PveCastWorkInput Input;
+    std::uint32_t MinimumDamage = 0;
+    std::uint32_t IntervalMs = 0;
+    std::uint32_t FirstDamageAtMs = 0;
+    std::uint32_t PlannedCasts = 0;
+    std::uint64_t PlannedMana = 0;
+    bool ManaFits = false;
+    bool operator==(PveUkOpeningDamageContribution const&) const = default;
+};
+
+// Practical initial estimate for the explicit warrior/priest/three-Frost-mage entry cohort.
+// Constants are planning margins, not native outcome probabilities or a survival guarantee.
+struct PveUkOpeningPartyEstimate
+{
+    Milliseconds SampledAt = 0;
+    std::uint32_t HorizonMs = 0;
+    std::uint64_t EnemyHealth = 0;
+    std::vector<PveUkOpeningDamageContribution> Damage;
+    std::size_t HealingAlternative = 0;
+    double DamageLandingFraction = 0.8;
+    double HealerUseFraction = 0.75;
+    double IncomingFactor = 1.25;
+    std::uint32_t DamageStartupMs = 3000;
+    std::uint32_t ApproachAllowanceMs = 5000;
+    std::uint64_t TankHealthReserve = 0;
+    double HealthMarginBeforeFirstHeal = 0;
+    double HealthMarginAtEnd = 0;
+    bool AuraWindowStable = false;
+    Readiness State = Readiness::Unknown;
+    bool operator==(PveUkOpeningPartyEstimate const&) const = default;
+};
+
 struct PveRunMapReadiness
 {
     PveControlFence Control;
@@ -316,6 +356,11 @@ struct PveRunMapReadiness
     std::optional<std::vector<PveMageDamagePercentTargetFact>> MageDamagePercentTargets;
     std::optional<PveUkOpeningDamageForecast> OpeningDamageForecast;
     std::optional<PveUkOpeningSupportForecast> OpeningSupportForecast;
+    // Minimum remaining lifetime of current applied auras across this exact sampled party.
+    // UINT32_MAX means no finite aura. Unknown or expired-without-cleanup state stays absent.
+    std::optional<std::uint32_t> PartyAuraLifetimeMs;
+    std::optional<PveUkOpeningPartyEstimate> OpeningPartyEstimate;
+    Readiness OpeningActorControl = Readiness::Unknown;
 };
 
 // Factual validation only, shared by map publication and an opening-pull planner. No native action grant.
@@ -340,6 +385,11 @@ std::optional<PveUkOpeningSupportForecast> ForecastPveUkOpeningSupport(PveRunMap
                                                                        std::uint8_t remainingManaPercent = 20);
 bool IsPveUkOpeningSupportForecastCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
                                           Milliseconds now);
+
+std::optional<PveUkOpeningPartyEstimate> EstimatePveUkOpeningParty(PveRunMapReadiness const& report,
+                                                                   PveStagedRunFrame const& frame, Milliseconds now);
+bool IsPveUkOpeningPartyEstimateCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
+                                        Milliseconds now);
 
 // World publishes committed-stage values after native reconciliation; map readers copy only values
 // and atomic witnesses. Never retain a Group/Player/Map pointer in this store. An entry does not

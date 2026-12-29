@@ -32,18 +32,112 @@
 #include "PveRestDelay.h"
 #include "PveRoleEquipmentConstraints.h"
 #include "PveWaterPreparation.h"
+#include "SpellAuraEffects.h"
+#include "SpellAuras.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Strategy.h"
 #include "SupportExecutionPolicy.h"
 #include "SupportMageDamagePercent.h"
 #include "SupportNativeDamagePower.h"
+#include "SupportSpellModifierEligibility.h"
 #include "WorldSession.h"
 
 namespace PlayerbotPve
 {
 namespace
 {
+std::optional<std::uint32_t> ObservePartyAuraLifetime(std::span<Player* const> players)
+{
+    std::uint32_t lifetime = std::numeric_limits<std::uint32_t>::max();
+    for (auto const* player : players)
+    {
+        if (!player || player->GetAppliedAuras().size() > 256)
+            return std::nullopt;
+        for (auto const& [spell, application] : player->GetAppliedAuras())
+        {
+            auto const* aura = application ? application->GetBase() : nullptr;
+            if (!aura)
+                return std::nullopt;
+            auto remaining = aura->GetDuration();
+            if (remaining == -1)
+                continue;
+            if (remaining <= 0)
+                return std::nullopt;
+            lifetime = std::min(lifetime, static_cast<std::uint32_t>(remaining));
+        }
+    }
+    return std::uint32_t{lifetime};
+}
+
+Readiness ObserveInitialFrostboltTarget(Player const& caster, Creature& recipient, SpellInfo const& info,
+                                        PveReadinessSnapshot const& snapshot)
+{
+    if (snapshot.Class != CLASS_MAGE || snapshot.CombatStrategyData != Readiness::Ready ||
+        std::find(snapshot.CombatStrategies.begin(), snapshot.CombatStrategies.end(), "frost") ==
+            snapshot.CombatStrategies.end() ||
+        snapshot.Combat.Data != Readiness::Ready || !snapshot.Combat.IsFinite() || snapshot.Combat.SpellHitChance < 0 ||
+        snapshot.Combat.SpellHitChance > 1000 || !recipient.GetAppliedAuras().empty() || !info.GetFirstRankSpell() ||
+        info.GetFirstRankSpell()->Id != 116 || info.DmgClass != SPELL_DAMAGE_CLASS_MAGIC ||
+        info.GetSchoolMask() != SPELL_SCHOOL_MASK_FROST || snapshot.Level != 80 ||
+        static_cast<std::uint32_t>(recipient.getLevelForTarget(&caster)) >
+            static_cast<std::uint32_t>(caster.getLevelForTarget(&recipient)) + 2 ||
+        recipient.GetResistance(SPELL_SCHOOL_FROST) != 0 || caster.GetSpellPenetrationItemMod() < 0)
+        return Readiness::Unknown;
+    auto rejects = [](Unit const& unit, AuraType type, bool negative)
+    {
+        auto const& effects = unit.GetAuraEffectsByType(type);
+        if (effects.size() > 256)
+            return true;
+        std::int64_t budget = 0;
+        for (auto const* aura : effects)
+        {
+            if (!aura || (negative ? aura->GetAmount() < 0 : aura->GetAmount() > 0))
+                return true;
+            budget += std::abs(static_cast<std::int64_t>(aura->GetAmount()));
+            if (budget > 1000)
+                return true;
+        }
+        return false;
+    };
+    if (rejects(caster, SPELL_AURA_MOD_INCREASES_SPELL_PCT_TO_HIT, true) ||
+        rejects(caster, SPELL_AURA_MOD_TARGET_RESISTANCE, false) ||
+        rejects(recipient, SPELL_AURA_MOD_ATTACKER_SPELL_HIT_CHANCE, true) ||
+        rejects(recipient, SPELL_AURA_MOD_MECHANIC_RESISTANCE, false) ||
+        rejects(recipient, SPELL_AURA_DEFLECT_SPELLS, false) || rejects(recipient, SPELL_AURA_REFLECT_SPELLS, false) ||
+        rejects(recipient, SPELL_AURA_REFLECT_SPELLS_SCHOOL, false))
+        return Readiness::Unknown;
+    auto const& modifiers = caster.GetSpellModList(SPELLMOD_RESIST_MISS_CHANCE);
+    if (modifiers.size() > 256)
+        return Readiness::Unknown;
+    double multiplierBound = 1.0;
+    std::int64_t flatBound = 0;
+    for (auto const* mod : modifiers)
+    {
+        if (!mod || mod->op != SPELLMOD_RESIST_MISS_CHANCE)
+            return Readiness::Unknown;
+        auto affected = ObserveSupportSpellModifierEligibility(info, *mod);
+        if (!affected || (*affected && (mod->value < 0 || mod->value > 1000 ||
+                                        (mod->type != SPELLMOD_FLAT && mod->type != SPELLMOD_PCT))))
+            return Readiness::Unknown;
+        if (*affected)
+        {
+            if (mod->type == SPELLMOD_FLAT)
+                flatBound += mod->value;
+            else
+                multiplierBound *= (100.0 + mod->value) / 100.0;
+            if (flatBound > 10000 || !std::isfinite(multiplierBound) || multiplierBound > 1000.0)
+                return Readiness::Unknown;
+        }
+    }
+    if (static_cast<Unit&>(recipient).IsImmunedToSpell(&info, &caster) || recipient.IsImmunedToDamage(&caster, &info))
+        return Readiness::NotReady;
+    for (std::uint8_t effect = 0; effect < MAX_SPELL_EFFECTS; ++effect)
+        if (info.Effects[effect].IsEffect(SPELL_EFFECT_SCHOOL_DAMAGE))
+            return recipient.IsImmunedToSpellEffect(&info, effect, &caster) ? Readiness::NotReady : Readiness::Ready;
+    return Readiness::Unknown;
+}
+
 std::optional<std::vector<PveHealingTargetFact>> ObserveHealingTargets(PveStagedRunFrame const& frame,
                                                                        std::span<Player* const> players,
                                                                        std::span<PveReadinessSnapshot const> snapshots)
@@ -81,7 +175,7 @@ std::optional<std::vector<PveHealingTargetFact>> ObserveHealingTargets(PveStaged
                                                 *players[tank], sPlayerbotsMgr.GetLifecycleAI(players[tank]), request);
                     if (!fact)
                         return std::nullopt;
-                    fact->CastInput = BuildPveHealingCastInput(snapshots[healer], spell);
+                    fact->CastInput = BuildPveCastWorkInput(snapshots[healer], spell);
                     result.push_back(std::move(*fact));
                 }
             }
@@ -295,6 +389,9 @@ std::optional<std::vector<PveMageDamagePercentTargetFact>> ObserveMageDamagePerc
                 fact.RecipientMaximumHealth = recipient->GetMaxHealth();
                 fact.Percent = ObserveSupportMageDamagePercentDone(*players[caster], *recipient, *info);
                 fact.NativePower = ObserveSupportNativeDamagePower(*players[caster], *info);
+                fact.CastInput = BuildPveCastWorkInput(snapshots[caster], spell);
+                fact.InitialFrostboltTarget =
+                    ObserveInitialFrostboltTarget(*players[caster], *recipient, *info, snapshots[caster]);
                 for (std::uint8_t effect = 0; effect < MAX_SPELL_EFFECTS; ++effect)
                     if (info->Effects[effect].IsEffect(SPELL_EFFECT_SCHOOL_DAMAGE))
                     {
@@ -397,6 +494,19 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
             if (result.OpeningPack.State != PveObjectiveState::Unknown)
                 result.OpeningPackSource = std::move(*opening);
         }
+    if (frame.ProfileId == 574 && frame.ProfileVersion == 1)
+    {
+        result.PartyAuraLifetimeMs = ObservePartyAuraLifetime(players);
+        result.OpeningActorControl = Readiness::Ready;
+        for (std::size_t index = 0; index < players.size(); ++index)
+        {
+            auto* player = players[index];
+            if (!player->IsAlive() || player->IsCrowdControlled() ||
+                player->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PACIFIED) ||
+                (frame.Members[index].Role != Role::Tank && player->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_SILENCED)))
+                result.OpeningActorControl = Readiness::NotReady;
+        }
+    }
     result.HealingTargets = ObserveHealingTargets(frame, players, snapshots);
     result.NpcMeleeDoneTargets = ObserveNpcMeleeDoneTargets(map, frame, players, snapshots, result.OpeningPackSource);
     result.NpcBasicMeleeTargets = ObserveNpcBasicMeleeTargets(map, frame, players, snapshots, result.OpeningPackSource);
@@ -407,6 +517,10 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
     now = std::max(now, MonotonicNow());
     if (!frame.IsCurrent(now))
         return std::nullopt;
+    result.SampledAt = now;
+    result.OpeningDamageForecast = ForecastPveUkOpeningDamage(result, frame, now);
+    result.OpeningSupportForecast = ForecastPveUkOpeningSupport(result, frame, now);
+    result.OpeningPartyEstimate = EstimatePveUkOpeningParty(result, frame, now);
     for (std::size_t index = 0; index < snapshots.size(); ++index)
     {
         auto const& snapshot = snapshots[index];
@@ -430,7 +544,7 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
         if (policy.AssignedRole == Role::Tank && (snapshot.Class == CLASS_WARRIOR || snapshot.Class == CLASS_PALADIN))
             policy.RequiredEquipment.push_back(EQUIPMENT_SLOT_OFFHAND);
         if (policy.AssignedRole == Role::Tank && frame.ProfileId == 574 && frame.ProfileVersion == 1 &&
-            result.OpeningPack.State != PveObjectiveState::Satisfied)
+            result.OpeningPack.State != PveObjectiveState::Satisfied && !result.OpeningPartyEstimate)
         {
             // Missing/unsupported base inputs stay explicitly Unknown. This is only an initial
             // noncritical base-swing component; full encounter performance is still independently Unknown.
@@ -442,7 +556,15 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
         PveNativeReadinessChecks checks;
         auto equipment = EvaluatePveRoleEquipmentConstraints(snapshot, policy.AssignedRole);
         if (equipment != Readiness::Ready)
-            checks.GearConfiguration = equipment;  // Structural compatibility alone never makes full gear Ready.
+            checks.GearConfiguration = equipment;
+        if (result.OpeningPartyEstimate)
+        {
+            checks.PerformanceBudget = result.OpeningPartyEstimate->State;
+            // Both native item compatibility and this exact party's initial contribution/resource
+            // estimate are required; neither item level nor structural equipment alone is sufficient.
+            if (equipment == Readiness::Ready)
+                checks.GearConfiguration = result.OpeningPartyEstimate->State;
+        }
         // Exact current owned arrival was proven above. Observe the native level component without
         // re-running progression checks or reading any other group actor. Other profile/gear/
         // performance/schedule checks stay Unknown until their respective owner establishes them.
@@ -460,9 +582,6 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
             result.State = report.State;
         result.Members.push_back({snapshot.Ticket.Actor, policy.AssignedRole, std::move(report)});
     }
-    result.SampledAt = now;
-    result.OpeningDamageForecast = ForecastPveUkOpeningDamage(result, frame, now);
-    result.OpeningSupportForecast = ForecastPveUkOpeningSupport(result, frame, now);
     return result;
 }
 

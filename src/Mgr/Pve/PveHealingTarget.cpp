@@ -14,7 +14,6 @@
 #include "Group.h"
 #include "Map.h"
 #include "Player.h"
-#include "PveManaWorkload.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunMapStore.h"
 #include "SpellInfo.h"
@@ -25,62 +24,6 @@
 
 namespace PlayerbotPve
 {
-bool PveHealingCastInput::IsValid() const
-{
-    auto limit = static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max());
-    return Generation && SampledAt && Mana <= MaximumMana && MaximumMana <= limit &&
-           (Availability == Readiness::Ready || Availability == Readiness::NotReady ||
-            Availability == Readiness::Unknown) &&
-           (!SingleCastMana || *SingleCastMana <= limit) && (!CastOccupancyMs || *CastOccupancyMs <= 120000) &&
-           (!GlobalCooldownMs || *GlobalCooldownMs <= 120000) && (!StartDelayMs || *StartDelayMs <= 120000) &&
-           (!PendingMana || *PendingMana <= limit);
-}
-
-std::optional<PveHealingCastInput> BuildPveHealingCastInput(PveReadinessSnapshot const& snapshot,
-                                                            PveSpellFact const& spell)
-{
-    if (!snapshot.Ticket.Actor.IsValid() || !snapshot.Ticket.Generation || !snapshot.Ticket.SampledAt ||
-        snapshot.Spells.size() > SupportAbilityDefinitions.size() + 64 ||
-        std::none_of(snapshot.Spells.begin(), snapshot.Spells.end(),
-                     [&](auto const& observed) { return &observed == &spell; }) ||
-        !spell.RequestedSpell || !spell.LearnedSpell)
-        return std::nullopt;
-    PveHealingCastInput result;
-    result.Generation = snapshot.Ticket.Generation;
-    result.SampledAt = snapshot.Ticket.SampledAt;
-    result.Mana = snapshot.Mana;
-    result.MaximumMana = snapshot.MaximumMana;
-    result.Availability = Readiness::Ready;
-    for (auto state :
-         {spell.Knowledge, spell.Reagents, spell.Equipment, spell.Tools, spell.Form, spell.SchoolAvailability,
-          !spell.CooldownRemaining   ? Readiness::Unknown
-          : *spell.CooldownRemaining ? Readiness::NotReady
-                                     : Readiness::Ready})
-    {
-        if (state != Readiness::Ready && state != Readiness::NotReady && state != Readiness::Unknown)
-            return std::nullopt;
-        if (state == Readiness::NotReady || (state == Readiness::Unknown && result.Availability == Readiness::Ready))
-            result.Availability = state;
-    }
-    PveManaSpellWork work;
-    work.Family = spell.Family;
-    work.Spell = spell.Family == AbilityFamily::Unknown ? spell.RequestedSpell : 0;
-    work.Casts = 1;
-    if (auto cost = EstimatePveManaWorkloadCost(snapshot, std::span(&work, 1)))
-        result.SingleCastMana = cost->TotalMana;
-    if (snapshot.PendingCastMana)
-        result.PendingMana = std::uint32_t{*snapshot.PendingCastMana};
-    if (spell.CastStartDelay)
-        result.StartDelayMs = std::uint32_t{*spell.CastStartDelay};
-    if (spell.Timing && !spell.Timing->ChannelDuration && !spell.Timing->SummonDuration &&
-        !spell.Timing->TotemSlotCount && !spell.Timing->ExclusivePet)
-    {
-        result.CastOccupancyMs = std::uint32_t{spell.Timing->CastOccupancy};
-        result.GlobalCooldownMs = std::uint32_t{spell.Timing->GlobalCooldown};
-    }
-    return result.IsValid() ? std::optional(result) : std::nullopt;
-}
-
 bool PveHealingTargetRequest::IsValid() const
 {
     return Caster.IsValid() && Recipient.IsValid() && RequestedSpell && LearnedSpell && Effect < 3;
