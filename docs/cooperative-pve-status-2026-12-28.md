@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 08:13 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 09:02 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -8,9 +8,15 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 
 - **Kész, ellenőrzött alapok:** szerepalapú 5/10/25 fős összeállítás; futás-/tulajdonkezelés; dungeon-/raid-statisztika; több közös AI-javítás és natív support-részfolyamat.
 - **Működő játékbeli részletek:** többek között MD/Tricks tankra, Infest→Divine Guardian, Mana Tide/Innervate, evés/ivás, halál-visszatérés, UK- és PoS-részmechanikák. Ezek ellenőrzött helyzetek, teljes tartalomelfogadásuk még hátravan.
-- **Aktuális fejlesztési pont:** a valós harci alkalmassághoz szükséges, natív adatokon ellenőrzött sebzés-/gyógyítás-/terhelésadatok és ezek csoportszintű összekötése.
+- **Aktuális fejlesztési pont:** a dungeon natív lezárása, a karakterenkénti RDF-jutalom megfigyelése, majd a kilépés és következő futás összekötése. A harci kapacitás teljes üzemi szolgáltatója továbbra is hiányzik.
 - **Következő használható eredmény célja:** az első teljesen önálló dungeon-életciklus, majd normal/heroic lefedettség, a további dungeonok és a raidfutások teljes kivitelezése ugyanebben a fejlesztésben.
 - **Még nincs kész:** teljes autonóm random normal/heroic clear; 10/25 fős önálló raid-clear; minden vállalt mechanika és supportbeosztás; teljes bot-only/emberes/restart- és teljesítményelfogadás.
+
+## Folyamatban — natív RDF-jutalom megfigyelése
+
+Az eredeti kimenő jutalomértesítést a meglévő Playerbots packet hookon figyeli; a futás, bot/session/AI, vezérlés, csoport, instance, nehézség és eredeti DBC-cél azonosságával. Ismételt értesítés nem új jutalomesemény. Korlátos, értékalapú tárolás; nincs jutalomosztás, clear-, kilépési vagy új pull-engedély.
+
+**Az első megfigyelőváltozaton 910 alapteszt és 12 célzott ASan/UBSan teszt sikeres.** A normal World-próba sikeres; az RDF-próba mind az öt eredeti jutalomértesítést megfigyelte, majd hibát talált a lezárt futás tulajdonellenőrzésében. Az eredeti core ilyenkor törli a backend RDF-szerepet és dungeonválasztást. A javítás ezt a natív állapotot a változatlan csoportbeli szereppel ellenőrzi; a legfrissebb javításon 912 alapteszt és 14 célzott ASan/UBSan teszt sikeres; a friss RDF-világpróba még fut. A második natív próba megmutatta a backend LFG-csoportjelző lezáráskori törlését is; ezt a tényleges csoport LFG-jelzőjétől külön ellenőrizzük. A kezdeti két RDF-hiba nincs sikeresnek minősítve. A szervertesztben az eredeti LFG lezárási előfeltétel megadott; eredménye nem lesz teljes önálló dungeon-clear. A végső pénz-/tárgydelta és a teljes lezárás–visszatérés életciklusa még nincs ebből igazolva.
 
 ## Mi van készen, és meddig bizonyított?
 
