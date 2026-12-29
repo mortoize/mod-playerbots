@@ -78,6 +78,7 @@
 #include "PveNativeAdmission.h"
 #include "PveNativeBindings.h"
 #include "PveNativeLfgState.h"
+#include "PveNpcCombatInput.h"
 #include "PveOpeningPackGoals.h"
 #include "PveOpeningPull.h"
 #include "PveOrderedPackGoals.h"
@@ -100,6 +101,8 @@
 #include "ScriptDefines/PlayerScript.h"
 #include "ScriptDefines/UnitScript.h"
 #include "ScriptMgr.h"
+#include "SmartAI.h"
+#include "SmartScript.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
@@ -546,6 +549,8 @@ public:
         // Initialize native hook vectors after the real map DBC is present; no synthetic map row is inserted.
         TestMap::EnsureDBC();
         ScriptRegistry<DatabaseScript>::InitEnabledHooksIfNeeded(DATABASEHOOK_END);
+        if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
+            ASSERT_TRUE(WorldDatabase.PrepareStatements());
         std::vector<std::uint32_t> ids(InfestVariants.begin(), InfestVariants.end());
         ids.insert(ids.end(), {42672, 42714, 48400, 42669, 59706, 42723, 59709, 5143,  7268,  116,   11366, 42708,
                                59708, 42729, 59734, 5504,  430,   53527, 53530, 64205, 70940, 16190, 16191, 39610,
@@ -632,6 +637,9 @@ public:
                 catalogSpells.insert(ranks->Fetch()[0].Get<std::uint32_t>());
             while (ranks->NextRow());
         }
+        if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
+            for (auto id : {57846u, 59607u, 42780u, 59606u})
+                catalogSpells.insert(id);
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
         {
@@ -3391,6 +3399,95 @@ protected:
         task = issue();
         EXPECT_FALSE(StartPveGroundMovement(*ai, start, task));
         EXPECT_FALSE(DispatchPveCorpseEntrance(*ai, *portal, task->Source));
+    }
+
+    void CheckUkNativeScheduledCasts(std::uint8_t difficulty)
+    {
+        if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
+            GTEST_SKIP() << "Requires original smart_scripts guard rows in the private fixture";
+        EnableSupport();
+        if (!sCreatureAIRegistry->HasItem("SmartAI"))
+            std::make_unique<CreatureAIFactory<SmartAI>>("SmartAI").release()->RegisterSelf();
+        NativeUkPopulation scene;
+        ASSERT_NO_FATAL_FAILURE(scene.LoadData());
+        for (auto id : {57846u, 59607u, 42780u, 59606u})
+            ASSERT_TRUE(sSpellMgr->GetSpellInfo(id)) << id;
+        auto const* nativeTemplate = sObjectMgr->GetCreatureTemplate(23961);
+        ASSERT_TRUE(nativeTemplate);
+        ASSERT_EQ(nativeTemplate->AIName, "SmartAI");
+        sSmartScriptMgr->LoadSmartAIFromDB();
+        ASSERT_EQ(sSmartScriptMgr->GetScript(23961, SMART_SCRIPT_TYPE_CREATURE).size(), 4u);
+        _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(574, 983574 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        ASSERT_NO_FATAL_FAILURE(scene.Spawn(*_map));
+        auto snapshot = ObservePveOpeningPackGoals(*_map, 1, 1);
+        ASSERT_TRUE(snapshot);
+        ASSERT_EQ(snapshot->Combat.size(), 2u);
+        std::uint32_t casts = 0;
+        for (auto const& fact : snapshot->Combat)
+        {
+            auto* guard = _map->GetCreature(ObjectGuid(fact.Guid));
+            ASSERT_TRUE(guard);
+            auto* ai = dynamic_cast<SmartAI*>(guard->AI());
+            ASSERT_TRUE(ai);
+            ASSERT_EQ(ai->GetScript()->GetEvents().size(), 2u);
+            ASSERT_TRUE(fact.ScheduledCasts);
+            ASSERT_EQ(fact.ScheduledCasts->size(), 2u);
+            for (auto const& cast : *fact.ScheduledCasts)
+            {
+                EXPECT_FALSE(cast.OneShot);
+                EXPECT_FALSE(cast.AlreadyProcessed);
+                EXPECT_EQ(cast.ChancePercent, 100u);
+                EXPECT_EQ(cast.CastFlags, SMARTCAST_INTERRUPT_PREVIOUS);
+                EXPECT_EQ(cast.Input.DamageClass, SPELL_DAMAGE_CLASS_MELEE);
+                EXPECT_EQ(cast.Input.SchoolMask, SPELL_SCHOOL_MASK_NORMAL);
+                ASSERT_TRUE(cast.Input.Effects[0]);
+                auto const* info = sSpellMgr->GetSpellInfo(cast.Input.Spell);
+                ASSERT_TRUE(info);
+                for (unsigned sample = 0; sample < 16; ++sample)
+                {
+                    auto native = info->Effects[0].CalcValue(guard);
+                    EXPECT_GE(native, cast.Input.Effects[0]->Minimum);
+                    EXPECT_LE(native, cast.Input.Effects[0]->Maximum);
+                }
+                if (cast.Input.Spell == (difficulty ? 59607u : 57846u))
+                {
+                    EXPECT_EQ(cast.Event, difficulty ? 1u : 0u);
+                    EXPECT_EQ(cast.Input.Effects[0]->Effect, SPELL_EFFECT_WEAPON_PERCENT_DAMAGE);
+                    EXPECT_EQ(cast.Input.Effects[0]->Minimum, difficulty ? 175 : 110);
+                    EXPECT_EQ(cast.Input.Effects[0]->Maximum, difficulty ? 175 : 110);
+                    EXPECT_EQ(cast.RemainingMs, 2000u);
+                    EXPECT_EQ(cast.RepeatMinimumMs, 7000u);
+                    EXPECT_EQ(cast.RepeatMaximumMs, 7000u);
+                    EXPECT_EQ(CountPveNpcScheduledCastOpportunities(cast, 120000), 17u);
+                }
+                else
+                {
+                    ASSERT_EQ(cast.Input.Spell, difficulty ? 59606u : 42780u);
+                    EXPECT_EQ(cast.Event, difficulty ? 3u : 2u);
+                    EXPECT_EQ(cast.Input.Effects[0]->Effect, SPELL_EFFECT_SCHOOL_DAMAGE);
+                    EXPECT_EQ(cast.Input.Effects[0]->Minimum, difficulty ? 4750 : 950);
+                    EXPECT_EQ(cast.Input.Effects[0]->Maximum, difficulty ? 5250 : 1050);
+                    ASSERT_TRUE(cast.Input.Effects[1]);
+                    EXPECT_EQ(cast.Input.Effects[1]->Effect, SPELL_EFFECT_INTERRUPT_CAST);
+                    EXPECT_GE(cast.RemainingMs, 4500u);
+                    EXPECT_LE(cast.RemainingMs, 5000u);
+                    EXPECT_EQ(cast.RepeatMinimumMs, 8500u);
+                    EXPECT_EQ(cast.RepeatMaximumMs, 10000u);
+                    EXPECT_EQ(CountPveNpcScheduledCastOpportunities(cast, 120000), 14u);
+                }
+                ++casts;
+            }
+        }
+        EXPECT_EQ(casts, 4u);
+        RecordProperty("native_npc_combat_original_guard_sources", 2);
+        RecordProperty("native_npc_combat_original_scheduled_casts", 4);
+        RecordProperty("native_npc_combat_original_base_reference_samples", 64);
+        RecordProperty("native_npc_combat_actual_ability_casts", 0);
+        RecordProperty("native_npc_combat_complete_capacity_granted", 0);
     }
 
     void CheckUkOpeningPack(std::uint8_t difficulty)
@@ -9215,4 +9312,14 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeSimpleDirectHealCurrentHealthStageB
     RecordProperty("native_simple_heal_health_physical_triggered_timing_power_bypass", 1);
     RecordProperty("native_simple_heal_health_physical_world_ticks_between_casts", 0);
     RecordProperty("native_simple_heal_health_physical_production_capacity_granted", 0);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalGuardSmartEventsUseOriginalCurrentTimersAndSpellInputs)
+{
+    CheckUkNativeScheduledCasts(0);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicGuardSmartEventsUseOriginalCurrentTimersAndSpellInputs)
+{
+    CheckUkNativeScheduledCasts(1);
 }

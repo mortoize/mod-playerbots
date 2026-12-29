@@ -1,0 +1,55 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#ifndef PLAYERBOTS_PVE_NPC_COMBAT_INPUT_H
+#define PLAYERBOTS_PVE_NPC_COMBAT_INPUT_H
+
+#include <array>
+#include <vector>
+
+#include "SupportEffectBaseRange.h"
+
+class Creature;
+
+namespace PlayerbotPve
+{
+struct PveNpcSpellInput
+{
+    std::uint32_t Spell = 0;
+    std::uint32_t SchoolMask = 0;
+    std::uint32_t DamageClass = 0;
+    std::array<std::optional<SupportEffectBaseRange>, 3> Effects;
+};
+
+// Current unowned native creature, without player modifiers or required creature-level scaling.
+// Raw effect amounts precede weapon/spell bonuses, scripts, mitigation, crits and final target effects.
+std::optional<PveNpcSpellInput> ObservePveNpcSpellInput(Creature const& caster, SpellInfo const& info);
+
+struct PveNpcScheduledCast
+{
+    std::uint32_t Event = 0;
+    PveNpcSpellInput Input;
+    std::uint32_t InitialMinimumMs = 0;
+    std::uint32_t InitialMaximumMs = 0;
+    std::uint32_t RepeatMinimumMs = 0;
+    std::uint32_t RepeatMaximumMs = 0;
+    std::uint32_t RemainingMs = 0;
+    std::uint32_t ChancePercent = 0;
+    std::uint32_t CastFlags = 0;
+    bool OneShot = false;
+    bool AlreadyProcessed = false;
+};
+
+// Only current UPDATE_IC/victim/cast events without links or script phases, at most128 native rows.
+// Empty means the current native SmartAI has no events; unavailable means unsupported/missing input.
+std::optional<std::vector<PveNpcScheduledCast>> ObservePveNpcScheduledCasts(Creature& caster, std::uint32_t phase);
+// Fixed-snapshot inclusive upper bound for action opportunities over at most120s of continuous engagement.
+// Native tick order, conditions, chance, cast failures and resets prevent an exact cast-time/damage claim.
+std::optional<std::uint32_t> CountPveNpcScheduledCastOpportunities(PveNpcScheduledCast const& cast,
+                                                                   std::uint32_t horizonMs);
+}  // namespace PlayerbotPve
+
+#endif

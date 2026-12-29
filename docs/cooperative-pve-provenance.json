@@ -4831,6 +4831,34 @@
       "kind": "Bounded read-only explicit-input current absorb and conditional health/overheal stages",
       "license": "GPL-2.0-or-later",
       "behavior": "New value arithmetic and owner-bound snapshot. Never invokes mutating native preview or consumes absorb/charges/health/resources. Current raw input and HP are explicit conditions, not final script/AI/aura-removal/proc or future-state guarantees. Native references and actual original triggered casts are controlled tests, not normal-time/mana/HPS or full capacity/clear acceptance."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/AI/SmartScripts/SmartScript.cpp",
+        "src/server/game/AI/SmartScripts/SmartScriptMgr.h",
+        "src/server/game/AI/SmartScripts/SmartScriptMgr.cpp",
+        "data/sql/base/db_world/smart_scripts.sql"
+      ],
+      "symbols": [
+        "SpellEffectInfo::CalcValue native non-player effect/level/dice/float and eligible creature-scaling rules",
+        "Unit::ApplyEffectModifiers spell-mod owner path",
+        "SmartAI::GetScript and SmartScript::GetEvents current map-owned events",
+        "SmartScript::FillScript difficulty flags, InitTimer, UpdateTimer and ProcessTimedAction",
+        "SmartScriptHolder actual current timer/runOnce and native DB parameter initialization"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Bounded current native NPC SmartAI event and raw spell input observations; original normal/heroic guard controls",
+      "license": "GPL-2.0-or-later",
+      "behavior": "No RNG/native CalcValue/cast/timer/AI/resource mutation in product observation. Raw effect identifiers retain weapon percentage and interrupt meanings. Unsupported scaling/events/targets/links/phases remain Unknown. Original4 source rows loaded only in private native tests; no new module or production SQL. Fixed-source opportunity upper bounds are not exact scheduled casts, full damage, control-effect cost, future state or complete performance/capacity/Ready/clear authority."
     }
   ],
   "external_modules_added": [],

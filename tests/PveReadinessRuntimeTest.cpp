@@ -31,10 +31,13 @@
 #include "PveDamageWorkload.h"
 #include "PveHealingTarget.h"
 #include "PveNativeWorldport.h"
+#include "PveNpcCombatInput.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunRepository.h"
 #include "PveRunRuntime.h"
 #include "ScriptMgr.h"
+#include "SmartAI.h"
+#include "SmartScript.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
@@ -3643,4 +3646,321 @@ TEST_F(PveReadinessRuntimeTest, HealHealthStageConsistencyRejectsSubstitutedInpu
         change(invalid);
         EXPECT_FALSE(invalid.IsConsistent({100, 200}, 975, 1000));
     }
+}
+
+namespace
+{
+struct NpcCombatSpellScene
+{
+    static constexpr std::uint32_t SpellId = 923600;
+    Creature& Owner;
+    SpellInfo* Info = nullptr;
+    explicit NpcCombatSpellScene(Creature& owner) : Owner(owner)
+    {
+        EXPECT_FALSE(sSpellMgr->GetSpellInfo(SpellId));
+        // ForceInitValues supplies the GUID but does not set the native current entry field.
+        Owner.SetEntry(1);
+        Owner.SetLevel(70);
+        Owner.SetMaxHealth(1000);
+        Owner.SetHealth(1000);
+        Info = SpellInfoBuilder()
+                   .WithId(SpellId)
+                   .WithSchoolMask(SPELL_SCHOOL_MASK_NORMAL)
+                   .WithEffect(0, SPELL_EFFECT_SCHOOL_DAMAGE)
+                   .Build();
+        Info->DmgClass = SPELL_DAMAGE_CLASS_MELEE;
+        Info->SpellLevel = 20;
+        Info->Effects[0].BasePoints = 949;
+        Info->Effects[0].DieSides = 101;
+        Info->_spellSpecific = Info->LoadSpellSpecific();
+        Info->_auraState = Info->LoadAuraState();
+        sSpellMgr->SetSpellInfoForTest(SpellId, Info);
+    }
+    ~NpcCombatSpellScene() { sSpellMgr->SetSpellInfoForTest(SpellId, nullptr); }
+};
+
+SmartScriptHolder NpcCombatEvent(Creature const& caster, std::uint32_t id = 0)
+{
+    SmartScriptHolder event;
+    event.event.raw = {};
+    event.action.raw = {};
+    event.target.raw = {};
+    event.entryOrGuid = static_cast<std::int32_t>(caster.GetEntry());
+    event.event_id = id;
+    event.event.type = SMART_EVENT_UPDATE_IC;
+    event.event.event_chance = 100;
+    event.event.minMaxRepeat.min = event.event.minMaxRepeat.max = 2000;
+    event.event.minMaxRepeat.repeatMin = event.event.minMaxRepeat.repeatMax = 7000;
+    event.action.type = SMART_ACTION_CAST;
+    event.action.cast.spell = NpcCombatSpellScene::SpellId;
+    event.action.cast.castFlags = SMARTCAST_INTERRUPT_PREVIOUS;
+    event.target.type = SMART_TARGET_VICTIM;
+    event.timer = 2000;
+    return event;
+}
+
+SmartAI* SupplyNpcCombatEvents(Creature& caster, SmartAIEventList const& events)
+{
+    auto* ai = new SmartAI(&caster);
+    if (!caster.AIM_Initialize(ai))
+        return nullptr;
+    ai->GetScript()->FillScript(events, &caster, nullptr);
+    return ai;
+}
+}  // namespace
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatInputMatchesNativeLevelDiceAndFloatBaseRangesWithoutCasting)
+{
+    auto* caster = CreateTestCreature(963001, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    NpcCombatSpellScene scene(*caster);
+    std::uint32_t references = 0;
+    for (auto dice : {0, 1, 101, -5})
+        for (auto level : {20u, 70u, 80u})
+        {
+            scene.Info->Effects[0].DieSides = dice;
+            scene.Info->Effects[0].RealPointsPerLevel = 2.25f;
+            caster->SetLevel(level);
+            auto input = ObservePveNpcSpellInput(*caster, *scene.Info);
+            ASSERT_TRUE(input && input->Effects[0]);
+            EXPECT_EQ(input->Spell, NpcCombatSpellScene::SpellId);
+            EXPECT_EQ(input->SchoolMask, SPELL_SCHOOL_MASK_NORMAL);
+            EXPECT_EQ(input->DamageClass, SPELL_DAMAGE_CLASS_MELEE);
+            for (unsigned sample = 0; sample < 16; ++sample)
+            {
+                auto native = scene.Info->Effects[0].CalcValue(caster);
+                EXPECT_GE(native, input->Effects[0]->Minimum);
+                EXPECT_LE(native, input->Effects[0]->Maximum);
+                ++references;
+            }
+        }
+    EXPECT_EQ(caster->GetHealth(), 1000u);
+    EXPECT_FALSE(caster->IsInCombat());
+    EXPECT_EQ(references, 192u);
+    RecordProperty("native_npc_spell_base_reference_samples", references);
+    RecordProperty("native_npc_spell_actual_casts", 0);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatInputRetainsNonDamageEffectsWithoutCallingThemDamage)
+{
+    auto* caster = CreateTestCreature(963002, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    NpcCombatSpellScene scene(*caster);
+    scene.Info->Effects[1].Effect = SPELL_EFFECT_INTERRUPT_CAST;
+    scene.Info->Effects[1].BasePoints = 0;
+    scene.Info->Effects[1].DieSides = 0;
+    auto ring = ObservePveNpcSpellInput(*caster, *scene.Info);
+    ASSERT_TRUE(ring && ring->Effects[0] && ring->Effects[1]);
+    EXPECT_EQ(ring->Effects[0]->Minimum, 950);
+    EXPECT_EQ(ring->Effects[0]->Maximum, 1050);
+    EXPECT_EQ(ring->Effects[1]->Effect, SPELL_EFFECT_INTERRUPT_CAST);
+    EXPECT_FALSE(ring->Effects[2]);
+    scene.Info->Effects[1].Effect = 0;
+    scene.Info->Attributes |= SPELL_ATTR0_SCALES_WITH_CREATURE_LEVEL;
+    scene.Info->Effects[0].Effect = SPELL_EFFECT_WEAPON_PERCENT_DAMAGE;
+    scene.Info->Effects[0].BasePoints = 109;
+    scene.Info->Effects[0].DieSides = 1;
+    auto strike = ObservePveNpcSpellInput(*caster, *scene.Info);
+    ASSERT_TRUE(strike && strike->Effects[0]);
+    EXPECT_EQ(strike->Effects[0]->Minimum, 110);
+    EXPECT_EQ(strike->Effects[0]->Effect, SPELL_EFFECT_WEAPON_PERCENT_DAMAGE);
+    EXPECT_EQ(ring->Effects[0]->Minimum, 950);  // Copied previous input survives current metadata changes.
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatInputRejectsUnsafeScalingNumericAndUnsupportedCasterContexts)
+{
+    auto* caster = CreateTestCreature(963003, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* owner = CreateTestPlayer(963004);
+    NpcCombatSpellScene scene(*caster);
+    ASSERT_TRUE(ObservePveNpcSpellInput(*caster, *scene.Info));
+    caster->SetEntry(0);
+    EXPECT_FALSE(ObservePveNpcSpellInput(*caster, *scene.Info));
+    caster->SetEntry(1);
+    scene.Info->Attributes |= SPELL_ATTR0_SCALES_WITH_CREATURE_LEVEL;
+    EXPECT_FALSE(ObservePveNpcSpellInput(*caster, *scene.Info));
+    caster->SetLevel(20);
+    EXPECT_TRUE(ObservePveNpcSpellInput(*caster, *scene.Info));
+    scene.Info->Attributes &= ~SPELL_ATTR0_SCALES_WITH_CREATURE_LEVEL;
+    scene.Info->Effects[0].RealPointsPerLevel = std::numeric_limits<float>::infinity();
+    EXPECT_FALSE(ObservePveNpcSpellInput(*caster, *scene.Info));
+    scene.Info->Effects[0].RealPointsPerLevel = 0.0f;
+    scene.Info->Effects[0].BasePoints = std::numeric_limits<std::int32_t>::max();
+    scene.Info->Effects[0].DieSides = 0;
+    EXPECT_FALSE(ObservePveNpcSpellInput(*caster, *scene.Info));  // Float rounds beyond the signed domain.
+    scene.Info->Effects[0].BasePoints = 949;
+    scene.Info->Effects[0].DieSides = 101;
+    caster->SetOwnerGUID(owner->GetGUID());
+    EXPECT_FALSE(ObservePveNpcSpellInput(*caster, *scene.Info));
+    caster->SetOwnerGUID(ObjectGuid::Empty);
+    caster->SetCharmerGUID(owner->GetGUID());
+    EXPECT_FALSE(ObservePveNpcSpellInput(*caster, *scene.Info));
+    caster->SetCharmerGUID(ObjectGuid::Empty);
+    caster->SetHealth(0);
+    EXPECT_FALSE(ObservePveNpcSpellInput(*caster, *scene.Info));
+    caster->SetHealth(1000);
+    scene.Info->SchoolMask = 128;
+    EXPECT_FALSE(ObservePveNpcSpellInput(*caster, *scene.Info));
+    scene.Info->SchoolMask = SPELL_SCHOOL_MASK_NORMAL;
+    EXPECT_TRUE(ObservePveNpcSpellInput(*caster, *scene.Info));
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatEventsCopyActualNativeEventsWithoutChangingTimersRunOnceOrHealth)
+{
+    auto* caster = CreateTestCreature(963005, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    NpcCombatSpellScene scene(*caster);
+    auto first = NpcCombatEvent(*caster);
+    auto second = NpcCombatEvent(*caster, 2);
+    second.event.minMaxRepeat.min = 4500;
+    second.event.minMaxRepeat.max = 5000;
+    second.event.minMaxRepeat.repeatMin = 8500;
+    second.event.minMaxRepeat.repeatMax = 10000;
+    second.timer = 4731;
+    auto* ai = SupplyNpcCombatEvents(*caster, {first, second});
+    ASSERT_TRUE(ai);
+    auto const& events = ai->GetScript()->GetEvents();
+    ASSERT_EQ(events.size(), 2u);
+    ASSERT_TRUE(ObservePveNpcSpellInput(*caster, *scene.Info));
+    auto const& diagnostic = events.front();
+    SCOPED_TRACE(
+        ::testing::Message() << "caster-entry=" << caster->GetEntry() << " event-entry=" << diagnostic.entryOrGuid
+                             << " source=" << diagnostic.source_type << " phase=" << caster->GetPhaseMask()
+                             << " ai=" << caster->IsAIEnabled << " type=" << diagnostic.event.type
+                             << " chance=" << diagnostic.event.event_chance << " flags=" << diagnostic.event.event_flags
+                             << " phase-mask=" << diagnostic.event.event_phase_mask << " link=" << diagnostic.link
+                             << " action=" << diagnostic.action.type << " spell=" << diagnostic.action.cast.spell
+                             << " castflags=" << diagnostic.action.cast.castFlags << " trigger="
+                             << diagnostic.action.cast.triggerFlags << " limit=" << diagnostic.action.cast.targetsLimit
+                             << " tail=" << diagnostic.action.raw.param5 << ',' << diagnostic.action.raw.param6
+                             << " target=" << diagnostic.target.type << " params=" << diagnostic.target.raw.param1
+                             << ',' << diagnostic.target.raw.param2 << ',' << diagnostic.target.raw.param3 << ','
+                             << diagnostic.target.raw.param4 << " coords=" << diagnostic.target.x << ','
+                             << diagnostic.target.y << ',' << diagnostic.target.z << ',' << diagnostic.target.o
+                             << " timers=" << diagnostic.event.minMaxRepeat.min << ','
+                             << diagnostic.event.minMaxRepeat.max << ',' << diagnostic.event.minMaxRepeat.repeatMin
+                             << ',' << diagnostic.event.minMaxRepeat.repeatMax << ',' << diagnostic.timer);
+    for (unsigned sample = 0; sample < 100; ++sample)
+    {
+        auto observed = ObservePveNpcScheduledCasts(*caster, 1);
+        ASSERT_TRUE(observed);
+        ASSERT_EQ(observed->size(), 2u);
+        EXPECT_EQ((*observed)[0].RemainingMs, 2000u);
+        EXPECT_EQ((*observed)[0].RepeatMinimumMs, 7000u);
+        EXPECT_EQ((*observed)[1].RemainingMs, 4731u);
+        EXPECT_EQ((*observed)[1].RepeatMinimumMs, 8500u);
+        EXPECT_EQ((*observed)[1].RepeatMaximumMs, 10000u);
+        EXPECT_FALSE((*observed)[0].OneShot);
+    }
+    EXPECT_EQ(events[0].timer, 2000u);
+    EXPECT_EQ(events[1].timer, 4731u);
+    EXPECT_FALSE(events[0].runOnce);
+    EXPECT_FALSE(events[1].runOnce);
+    EXPECT_EQ(caster->GetHealth(), 1000u);
+    EXPECT_FALSE(caster->IsInCombat());
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatEventsRejectUnsupportedSourcesActionsPhasesLinksAndUnknownSpells)
+{
+    auto* caster = CreateTestCreature(963006, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    NpcCombatSpellScene scene(*caster);
+    auto* ai = SupplyNpcCombatEvents(*caster, {NpcCombatEvent(*caster)});
+    ASSERT_TRUE(ai);
+    auto& events = const_cast<SmartAIEventList&>(ai->GetScript()->GetEvents());
+    ASSERT_EQ(events.size(), 1u);
+    auto original = events.front();
+    using Mutation = std::function<void(SmartScriptHolder&)>;
+    std::vector<Mutation> changes{[](auto& value) { value.entryOrGuid = 99; },
+                                  [](auto& value) { value.source_type = SMART_SCRIPT_TYPE_GAMEOBJECT; },
+                                  [](auto& value) { value.event.type = SMART_EVENT_UPDATE_OOC; },
+                                  [](auto& value) { value.event.event_phase_mask = 1; },
+                                  [](auto& value) { value.event.event_chance = 0; },
+                                  [](auto& value) { value.event.event_chance = 101; },
+                                  [](auto& value) { value.event.event_flags = SMART_EVENT_FLAG_DONT_RESET; },
+                                  [](auto& value) { value.link = 1; },
+                                  [](auto& value) { value.action.type = SMART_ACTION_CUSTOM_CAST; },
+                                  [](auto& value) { value.action.cast.spell = 999999; },
+                                  [](auto& value) { value.action.cast.castFlags = SMARTCAST_TRIGGERED; },
+                                  [](auto& value) { value.action.cast.triggerFlags = TRIGGERED_FULL_MASK; },
+                                  [](auto& value) { value.action.cast.targetsLimit = 1; },
+                                  [](auto& value) { value.target.type = SMART_TARGET_SELF; },
+                                  [](auto& value) { value.target.raw.param1 = 1; }};
+    for (auto const& change : changes)
+    {
+        events.front() = original;
+        change(events.front());
+        EXPECT_FALSE(ObservePveNpcScheduledCasts(*caster, 1));
+    }
+    events.front() = original;
+    EXPECT_TRUE(ObservePveNpcScheduledCasts(*caster, 1));
+    EXPECT_FALSE(ObservePveNpcScheduledCasts(*caster, 0));
+    EXPECT_FALSE(ObservePveNpcScheduledCasts(*caster, 2));
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatEventsBoundTraversalRejectDuplicatesAndDistinguishEmptyFromMissing)
+{
+    auto* caster = CreateTestCreature(963007, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    NpcCombatSpellScene scene(*caster);
+    EXPECT_FALSE(ObservePveNpcScheduledCasts(*caster, 1));
+    auto* ai = SupplyNpcCombatEvents(*caster, {});
+    ASSERT_TRUE(ai);
+    auto empty = ObservePveNpcScheduledCasts(*caster, 1);
+    ASSERT_TRUE(empty);
+    EXPECT_TRUE(empty->empty());
+    auto& events = const_cast<SmartAIEventList&>(ai->GetScript()->GetEvents());
+    for (std::uint32_t index = 0; index < 128; ++index)
+        events.push_back(NpcCombatEvent(*caster, index));
+    auto full = ObservePveNpcScheduledCasts(*caster, 1);
+    ASSERT_TRUE(full);
+    EXPECT_EQ(full->size(), 128u);
+    events.push_back(NpcCombatEvent(*caster, 128));
+    EXPECT_FALSE(ObservePveNpcScheduledCasts(*caster, 1));
+    events.pop_back();
+    events.back().event_id = events.front().event_id;
+    EXPECT_FALSE(ObservePveNpcScheduledCasts(*caster, 1));
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatOpportunitiesUseActualRemainingDelayAndEarliestRepeatedSchedule)
+{
+    PveNpcScheduledCast cast;
+    cast.Input.Spell = 57846;
+    cast.InitialMinimumMs = cast.InitialMaximumMs = cast.RemainingMs = 2000;
+    cast.RepeatMinimumMs = cast.RepeatMaximumMs = 7000;
+    cast.ChancePercent = 100;
+    std::vector<std::uint32_t> earliest;
+    for (std::uint32_t at = 2000; at <= 120000; at += 7000)
+        earliest.push_back(at);
+    for (std::uint32_t horizon : {0u, 1999u, 2000u, 8999u, 9000u, 120000u})
+    {
+        auto observed = CountPveNpcScheduledCastOpportunities(cast, horizon);
+        ASSERT_TRUE(observed);
+        EXPECT_EQ(*observed, std::count_if(earliest.begin(), earliest.end(), [&](auto at) { return at <= horizon; }));
+    }
+    EXPECT_EQ(CountPveNpcScheduledCastOpportunities(cast, 120000), 17u);
+    cast.RemainingMs = 0;
+    EXPECT_EQ(CountPveNpcScheduledCastOpportunities(cast, 0), 1u);
+    cast.ChancePercent = 1;
+    EXPECT_EQ(CountPveNpcScheduledCastOpportunities(cast, 7000), 2u);  // Upper bound, not expected successes.
+    RecordProperty("native_npc_cast_complete_damage_budget", 0);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatOpportunitiesDistinguishOneShotFromPriorProcessedRepeatingEvents)
+{
+    PveNpcScheduledCast cast;
+    cast.Input.Spell = 57846;
+    cast.InitialMinimumMs = cast.InitialMaximumMs = cast.RemainingMs = 2000;
+    cast.RepeatMinimumMs = cast.RepeatMaximumMs = 7000;
+    cast.ChancePercent = 100;
+    cast.AlreadyProcessed = true;
+    EXPECT_EQ(CountPveNpcScheduledCastOpportunities(cast, 120000), 17u);
+    cast.OneShot = true;
+    EXPECT_EQ(CountPveNpcScheduledCastOpportunities(cast, 120000), 0u);
+    cast.AlreadyProcessed = false;
+    cast.RepeatMinimumMs = cast.RepeatMaximumMs = 0;
+    EXPECT_EQ(CountPveNpcScheduledCastOpportunities(cast, 120000), 1u);
+    cast.OneShot = false;
+    EXPECT_FALSE(CountPveNpcScheduledCastOpportunities(cast, 120000));
+    cast.RepeatMinimumMs = cast.RepeatMaximumMs = 7000;
+    EXPECT_FALSE(CountPveNpcScheduledCastOpportunities(cast, 120001));
+    cast.RemainingMs = 2147483648u;
+    EXPECT_FALSE(CountPveNpcScheduledCastOpportunities(cast, 120000));
+    cast.RemainingMs = 2000;
+    cast.InitialMinimumMs = 2001;
+    EXPECT_FALSE(CountPveNpcScheduledCastOpportunities(cast, 120000));
 }

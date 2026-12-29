@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T01:16:55.984480+00:00",
+  "at": "2026-12-29T01:57:48.312639+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_current_explicit_heal_absorb_health_stages",
+  "latest_verified_checkpoint": "native_current_npc_smart_combat_inputs",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -18071,7 +18071,6 @@
   },
   "native_current_explicit_heal_absorb_health_stages": {
     "status": "verified_current_explicit_input_heal_absorb_health_stages",
-    "current_exact_source_proofs": 6,
     "foundation": {
       "receipt": "source-engine-foundation-20261229T010258414812/validation/receipt.json",
       "receipt_sha256": "12c8a66e40b842b02994a08b6a913444978bb5b3c0c2b83c78c625faf4881d43",
@@ -18084,7 +18083,7 @@
         "time": "26.97s"
       },
       "matched_files": 1858,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "model_sanitizer": {
       "receipt": "source-runtime-heal-health-stage-sanitized-20261229T010702136080/validation/receipt.json",
@@ -18098,7 +18097,7 @@
         "time": "0.453s"
       },
       "matched_files": 1858,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
         "src/Mgr/Support/SupportCapability.cpp",
@@ -18143,7 +18142,7 @@
         "time": "15.839s"
       },
       "matched_files": 1858,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "controlled_native_health_clamp_heal_casts": 64,
       "original_low_high_rank_cases": 16,
       "supplied_missing_health_cases": [
@@ -18169,7 +18168,7 @@
         "time": "16.553s"
       },
       "matched_files": 1858,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveHealingTarget.cpp",
         "src/Mgr/Pve/PveRunMapRuntime.cpp",
@@ -18218,7 +18217,7 @@
         "time": "183.986s"
       },
       "matched_files": 1858,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "controlled_original_keleseth_ai_clear": true,
       "controlled_party_resurrection": true,
       "post_disband_solo_strategy_preserves_supplied_30000ms_action_delay": true,
@@ -18238,7 +18237,7 @@
         "time": "221.615s"
       },
       "matched_files": 1858,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "native_moved_spline_actors": 5,
       "opening_actions_rejected": 5,
       "new_pulls": 0,
@@ -18273,6 +18272,346 @@
         "sha256": "50f6a89675739f565122735ea98e5b01c3ccb3d2bfda3b2275fd540c61486303",
         "implemented": false
       }
-    ]
+    ],
+    "verified_checkpoint_exact_source_proofs": 6
+  },
+  "native_current_npc_smart_combat_inputs": {
+    "status": "verified_current_native_npc_scheduled_spell_inputs",
+    "current_exact_source_proofs": 3,
+    "prior_scoped_regressions": 3,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T015119813272/validation/receipt.json",
+      "receipt_sha256": "dbfc12cd5c2cec9f20888077db19320dddf7e60f8726badae5a6942c5782a108",
+      "binary_sha256": "d07761c415a1303e85a4dbb30971c9f11515954dd31c638c7d5f12ffe3f65677",
+      "tests": {
+        "tests": 816,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.763s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-npc-combat-input-sanitized-20261229T013401369497/validation/receipt.json",
+      "receipt_sha256": "acc6c79d33abe960032af6a33a0b6ea409c665781fbd2fe948b04ef1b0c5893c",
+      "binary_sha256": "2d9322c0d1326ea60409b40c6201597e992e1d8492a53b065c3b084040601797",
+      "tests": {
+        "tests": 90,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.452s"
+      },
+      "matched_files": 1859,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_and_executed_test_sources_match": true,
+      "only_mismatch_unused_native_fixture_startup": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "scope": "Verified own binary checkpoint. All product/SQL and executed test sources match; only the unexecuted NativeEncounterTest prepared-statement startup differs.",
+      "instrumented_files": [
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportEffectBaseRange.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "interval_arithmetic_samples": 5020,
+      "native_synthetic_absorb_and_deal_heal_references": 32,
+      "native_signed_boundary_references": 1,
+      "production_capacity_granted": false,
+      "native_npc_base_reference_samples": 192,
+      "new_npc_contracts": 8,
+      "actual_ability_casts": 0
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261229T015339940489/validation/receipt.json",
+      "receipt_sha256": "16b95d6b08afcfd0638466dec53380b4851d819a05dd370bf506f8e64f78cfa0",
+      "binary_sha256": "d07761c415a1303e85a4dbb30971c9f11515954dd31c638c7d5f12ffe3f65677",
+      "tests": {
+        "tests": 21,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "15.781s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "controlled_native_health_clamp_heal_casts": 64,
+      "original_low_high_rank_cases": 16,
+      "supplied_missing_health_cases": [
+        0,
+        1,
+        25,
+        90000
+      ],
+      "supplied_critical_school_percent": 100,
+      "triggered_timing_power_bypass": true,
+      "full_production_script_qualification": false,
+      "production_capacity_granted": false,
+      "native_prepared_world_schema_reference": {
+        "receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/native-world-schema-reference-20261229T013742583092/receipt.json",
+        "schema_sha256": "08ba66649034abdb4a8d4d64712b5182fbd3db34aa0ed7f7d1fcee26962fbe24",
+        "reference_receipt_sha256": "7d854ebb6729680884c6c42ab37cb88b4f3a553823053e812e50b9e9bef6df6d",
+        "source_completed_receipt_sha256": "530eaef9797dc115d8dd22baa9d087ca76c759ee2f418959df44436999794201",
+        "missing_schema_count": 282,
+        "no_data": true,
+        "live_sql": false
+      },
+      "original_guard_smart_input_modes": 2,
+      "guards_per_mode": 2,
+      "scheduled_inputs_per_mode": 4,
+      "native_base_references_per_mode": 64,
+      "actual_ability_casts": 0,
+      "complete_capacity_granted": false
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-npc-combat-input-sanitized-20261229T015442227461/validation/receipt.json",
+      "receipt_sha256": "c11959e71815a4ab58f08ef9dd0a9be54c1cce6a448bcb067914980c75c27a4b",
+      "binary_sha256": "b9305f526ac5f01631644a65acd46bfdea15bf11c8fd63957ed2429c19ef1601",
+      "tests": {
+        "tests": 21,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "16.557s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "controlled_native_health_clamp_heal_casts": 64,
+      "original_low_high_rank_cases": 16,
+      "supplied_missing_health_cases": [
+        0,
+        1,
+        25,
+        90000
+      ],
+      "supplied_critical_school_percent": 100,
+      "triggered_timing_power_bypass": true,
+      "full_production_script_qualification": false,
+      "production_capacity_granted": false,
+      "native_prepared_world_schema_reference": {
+        "receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/native-world-schema-reference-20261229T013742583092/receipt.json",
+        "schema_sha256": "08ba66649034abdb4a8d4d64712b5182fbd3db34aa0ed7f7d1fcee26962fbe24",
+        "reference_receipt_sha256": "7d854ebb6729680884c6c42ab37cb88b4f3a553823053e812e50b9e9bef6df6d",
+        "source_completed_receipt_sha256": "530eaef9797dc115d8dd22baa9d087ca76c759ee2f418959df44436999794201",
+        "missing_schema_count": 282,
+        "no_data": true,
+        "live_sql": false
+      },
+      "original_guard_smart_input_modes": 2,
+      "guards_per_mode": 2,
+      "scheduled_inputs_per_mode": 4,
+      "native_base_references_per_mode": 64,
+      "actual_ability_casts": 0,
+      "complete_capacity_granted": false
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261229T013914863727/receipt.json",
+      "receipt_sha256": "d116814445accf9b26675885b4ec7fcd94b9fd22b0fd014d9fea3af94b06aac0",
+      "binary_sha256": "e30eb4877d6b3c10c6c2e6e4bd91754efaf4fcd1162cced1bc400aaad3a2d225",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "187.081s"
+      },
+      "matched_files": 1859,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_and_executed_test_sources_match": true,
+      "only_mismatch_unused_native_fixture_startup": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "scope": "Verified own binary checkpoint. All product/SQL and executed test sources match; only the unexecuted NativeEncounterTest prepared-statement startup differs.",
+      "controlled_original_keleseth_ai_clear": true,
+      "controlled_party_resurrection": true,
+      "post_disband_solo_strategy_preserves_supplied_30000ms_action_delay": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T013358902105/receipt.json",
+      "receipt_sha256": "530eaef9797dc115d8dd22baa9d087ca76c759ee2f418959df44436999794201",
+      "binary_sha256": "e30eb4877d6b3c10c6c2e6e4bd91754efaf4fcd1162cced1bc400aaad3a2d225",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "233.228s"
+      },
+      "matched_files": 1859,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_and_executed_test_sources_match": true,
+      "only_mismatch_unused_native_fixture_startup": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "scope": "Verified own binary checkpoint. All product/SQL and executed test sources match; only the unexecuted NativeEncounterTest prepared-statement startup differs.",
+      "native_moved_spline_actors": 5,
+      "opening_actions_rejected": 5,
+      "new_pulls": 0,
+      "pull_ready": false,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "codestyle": {
+      "exit_code": 0,
+      "log": "/mnt/d/WotLK/Analysis/Playerbots-Cooperative-PvE-Implementation-2026-12-22/native-npc-combat-input-codestyle-20261229-v3.log",
+      "log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "whole_module_src": true
+    },
+    "behavior": "Current native opening-pack combat facts now include optional bounded SmartAI scheduled-cast inputs from the actual owner-map creature AI. The observer reads at most128 current difficulty-filtered native event rows, accepts only supported UPDATE_IC/victim/cast events without links or script phases, and copies original source identity, actual remaining delay, initial/repeat ranges, chance, cast flags, one-shot/processed state and canonical current spell/effect inputs. Unknown/unsupported rows remain unavailable, distinct from a real empty event set. Raw non-player effect ranges preserve native signed level/dice/float order without RNG, cast or player-modifier mutation. Native eligible effect/aura and triggered-scale exceptions distinguish weapon-percent values from creature base-stat scaling; required creature class/expansion ratios remain Unknown. A fixed-snapshot inclusive action-opportunity upper bound supports at most120s of continuous engagement and distinguishes processed repeating from processed one-shot events; it is not exact cast timing, success count or final damage. Eight new runtime contracts add192 native scalar references, copied non-damage/percent effects, identity/numeric/context rejection,100 unchanged timer observations, unsupported-source/row/phase/link/target guards,128/129/duplicate bounds and schedule/one-shot controls. Two original normal/heroic map574 controls load the4 original smart_scripts rows, real SmartAI class/factory and native difficulty filtering, observe2 actual guards with4 scheduled inputs per mode and64 native base references per mode. Heroic Strike values110/175 are weapon percentages, not flat damage; Ringing Slap raw950..1050/4750..5250 retains its separate interrupt effect. No ability cast or final damage/interrupt effect is claimed by these input controls. The baseline-damage consumer still uses its existing base swings only; no complete capacity, Ready, start, pull or autonomous clear grant. Initial synthetic failures came from an omitted current entry field in the TestCreature fixture, not weaker source checks. The corrected fixture supplies the native field and all raw DB-style parameters; zero-entry creatures remain rejected. Preserved compile-only failure used a nonexistent empty-effect enum in the new test, corrected to native0.\n",
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "pending_research_followups": [
+      {
+        "path": "/mnt/d/WotLK/Analysis/Playerbots-Cooperative-PvE-Implementation-2026-12-22/heal-health-stage-scope-and-next-qualification-20261229.json",
+        "sha256": "f0c2ff01156983726bb6bca56de7e377a9f293adc0feb834cc3050279f0fefd7",
+        "input_observation_implemented": true,
+        "final_capacity_implemented": false
+      },
+      {
+        "path": "/mnt/d/WotLK/Analysis/Playerbots-Cooperative-PvE-Implementation-2026-12-22/simple-heal-original-multieffect-inventory-20261229.json",
+        "sha256": "1b4cde4aa7f9ce50e3ada18e1f0b2b1cacf51a78dc495de00c45f5edf2787f70",
+        "input_observation_implemented": true,
+        "final_capacity_implemented": false
+      },
+      {
+        "path": "/mnt/d/WotLK/Analysis/Playerbots-Cooperative-PvE-Implementation-2026-12-22/uk-entry-guard-special-ability-inventory-20261229.json",
+        "sha256": "189761c30ddf1bfafe1256390de7c30480909f3308891f80504b34b82d60002c",
+        "input_observation_implemented": true,
+        "final_capacity_implemented": false
+      }
+    ],
+    "initial_source_fixture_diagnostics": [
+      {
+        "receipt": "source-engine-foundation-20261229T012350070247/validation/receipt.json",
+        "receipt_sha256": "f12f489cb32a9f438fd57bc23019e0520703d61a8dfabd6e47354457c30210d2",
+        "tests": {
+          "tests": 816,
+          "failures": 3,
+          "disabled": 0,
+          "errors": 0,
+          "time": "26.889s"
+        },
+        "scope": "Only3 new native source event cases fail; prior808 and5 new cases pass. The raw synthetic TestCreature helper initializes GUID/type/original entry but not current OBJECT_FIELD_ENTRY, so source entry0 is correctly rejected. Explicit current entry1 fixes the fixture. Raw-parameter initialization alone did not fix the initial failure. Numeric/source/phase/row limits remain enforced."
+      },
+      {
+        "receipt": "source-engine-foundation-20261229T012853460556/validation/receipt.json",
+        "receipt_sha256": "18270e95223e543e7f4056193a2ab15004ca3834572e6a5e5f54f4dc57f0024b",
+        "tests": {
+          "tests": 816,
+          "failures": 3,
+          "disabled": 0,
+          "errors": 0,
+          "time": "26.884s"
+        },
+        "scope": "Only3 new native source event cases fail; prior808 and5 new cases pass. The raw synthetic TestCreature helper initializes GUID/type/original entry but not current OBJECT_FIELD_ENTRY, so source entry0 is correctly rejected. Explicit current entry1 fixes the fixture. Raw-parameter initialization alone did not fix the initial failure. Numeric/source/phase/row limits remain enforced."
+      }
+    ],
+    "compile_only_test_enum_diagnostic": {
+      "receipt": "source-engine-foundation-20261229T012803854190/validation/receipt.json",
+      "receipt_sha256": "2462fc4b554f3df659b56e8ec9464e5bfa339f69270df6a307fb973d1c94b0c2",
+      "scope": "No tests ran: nonexistent SPELL_EFFECT_NONE in new test corrected to native empty effect0. Cached prior binary is not proof of that source."
+    },
+    "initial_native_prepared_statement_diagnostics": [
+      {
+        "receipt": "source-native-encounter-debug-20261229T013423656225/validation/receipt.json",
+        "receipt_sha256": "e56a5cf9ee84545d63dd4bbda8de8af0f2b21287b1eec9842bcdc3615bc4a596",
+        "scope": "Initial native log completes19 earlier cases, then aborts on the first original guard SmartAIMgr loader call: DatabaseWorkerPool parameter-size vector was uninitialized because the minimal fixture opened WorldDatabase but never prepared statements. No aggregate successful21-case result exists. Fixture now uses missing current schemas from a read-only no-data export of the verified private World DB and calls original WorldDatabase.PrepareStatements after database-hook startup. Product source unchanged; original native loader and source checks preserved."
+      },
+      {
+        "receipt": "source-native-npc-combat-input-sanitized-20261229T013424432534/validation/receipt.json",
+        "receipt_sha256": "c09e5b469864c773bd59c12fa028879dde3e3bcd7e8a2d8ed5792183a77df4b8",
+        "scope": "Initial native log completes19 earlier cases, then aborts on the first original guard SmartAIMgr loader call: DatabaseWorkerPool parameter-size vector was uninitialized because the minimal fixture opened WorldDatabase but never prepared statements. No aggregate successful21-case result exists. Fixture now uses missing current schemas from a read-only no-data export of the verified private World DB and calls original WorldDatabase.PrepareStatements after database-hook startup. Product source unchanged; original native loader and source checks preserved."
+      }
+    ],
+    "native_ai_registry_order_diagnostics": [
+      {
+        "receipt": "source-native-encounter-debug-20261229T014509872881/validation/receipt.json",
+        "receipt_sha256": "eddda37ae615788babcf430c76714576b81fe728063d70dac2e7172b11586464",
+        "tests": {
+          "tests": 21,
+          "failures": 2,
+          "disabled": 0,
+          "errors": 0,
+          "time": "15.831s"
+        },
+        "scope": "19 prior cases pass. New normal guard AI is absent; heroic SmartAI event set is empty. The private fixture registered SmartAI after native creature-template validation, which clears unknown AI names. Registration now precedes LoadCreatureTemplates; original4 spell infos, template AIName and manager4-row assertions guard startup. Source event/count/amount expectations remain enforced."
+      },
+      {
+        "receipt": "source-native-npc-combat-input-sanitized-20261229T014510505150/validation/receipt.json",
+        "receipt_sha256": "8c00ab426a4813f86c0821f7c20670dc843e2bcd9dc251faca4a757caa5f6279",
+        "tests": {
+          "tests": 21,
+          "failures": 2,
+          "disabled": 0,
+          "errors": 0,
+          "time": "16.586s"
+        },
+        "scope": "19 prior cases pass. New normal guard AI is absent; heroic SmartAI event set is empty. The private fixture registered SmartAI after native creature-template validation, which clears unknown AI names. Registration now precedes LoadCreatureTemplates; original4 spell infos, template AIName and manager4-row assertions guard startup. Source event/count/amount expectations remain enforced."
+      }
+    ],
+    "native_missing_original_spell_catalogue_diagnostic": {
+      "receipt": "source-native-encounter-debug-20261229T015002105792/validation/receipt.json",
+      "receipt_sha256": "bf420c6dfaba512a4ea5bf37a5e296c39176d0c881aadec06c618fbee267d44e",
+      "tests": {
+        "tests": 21,
+        "failures": 2,
+        "disabled": 0,
+        "errors": 0,
+        "time": "15.766s"
+      },
+      "scope": "Both new guard controls stop at missing original SpellInfo57846. Fixture loads a selected original-DBC catalogue; four guard IDs were omitted. Native original57846/59607/42780/59606 records are now included before native corrections/precomputation. No synthetic effects or weakened expected ranges. The earlier empty hero event set is also consistent with loader rejecting missing spell records; registry ordering explains normal AI absence."
+    }
   }
 }

@@ -8,6 +8,7 @@
 #define PLAYERBOTS_PVE_OPENING_PACK_GOALS_H
 
 #include "PveDamageWorkload.h"
+#include "PveNpcCombatInput.h"
 #include "PveOrderedPackGoals.h"
 
 namespace PlayerbotPve
@@ -34,6 +35,7 @@ struct PveOpeningNpcCombatFact
     bool Offhand = false;
     bool ArmorBaseline = false;
     std::array<std::optional<std::uint32_t>, 2> NativeResetIntervalMs{};
+    std::optional<std::vector<PveNpcScheduledCast>> ScheduledCasts;
 };
 
 struct PveOpeningPackSnapshot

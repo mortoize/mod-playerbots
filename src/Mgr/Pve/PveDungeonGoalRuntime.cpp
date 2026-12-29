@@ -185,6 +185,7 @@ std::optional<PveOpeningPackSnapshot> ObservePveOpeningPackGoals(Map& map, std::
                         fact.NativeResetIntervalMs[weapon] = interval->ResetIntervalMs;
                 fact.ArmorBaseline = actor->GetAuraEffectsByType(SPELL_AURA_MOD_TARGET_RESISTANCE).empty() &&
                                      actor->GetAuraEffectsByType(SPELL_AURA_MOD_ABILITY_IGNORE_TARGET_RESIST).empty();
+                fact.ScheduledCasts = ObservePveNpcScheduledCasts(*actor, phase);
                 result.Combat.push_back(fact);
             }
             if (actor->IsInCombat())
