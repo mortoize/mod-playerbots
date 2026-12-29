@@ -1746,11 +1746,44 @@ protected:
         RecordProperty("native_rdf_completion_native_exit_dispatched", 0);
     }
 
+    std::optional<uint64> NativeRdfCleanupPersistentRows(ObjectGuid group)
+    {
+        auto result = CharacterDatabase.Query(
+            "SELECT CAST((SELECT COUNT(*) FROM `groups` WHERE guid={})+"
+            "(SELECT COUNT(*) FROM group_member WHERE guid={})+"
+            "(SELECT COUNT(*) FROM lfg_data WHERE guid={}) AS UNSIGNED)",
+            group.GetCounter(), group.GetCounter(), group.GetCounter());
+        return result ? std::optional<uint64>{result->Fetch()[0].Get<uint64>()} : std::nullopt;
+    }
+
+    void SupplyNativeRdfCleanupDatabaseMismatch()
+    {
+        auto* native = sGroupMgr->GetGroupByGUID(_group.GetCounter());
+        ASSERT_TRUE(native);
+        auto leader = native->GetLeaderGUID();
+        auto other = std::find_if(_characters.begin(), _characters.end(), [&](auto guid) { return guid != leader; });
+        ASSERT_NE(other, _characters.end());
+        auto before = CharacterDatabase.Query("SELECT CAST(leaderGuid AS UNSIGNED) FROM `groups` WHERE guid={}",
+                                              _group.GetCounter());
+        ASSERT_TRUE(before);
+        ASSERT_EQ(before->Fetch()[0].Get<uint64>(), leader.GetCounter());
+        // Supplied fault in the owned private original database. Native RAM leadership stays unchanged.
+        CharacterDatabase.DirectExecute("UPDATE `groups` SET leaderGuid={} WHERE guid={}", other->GetCounter(),
+                                        _group.GetCounter());
+        auto changed = CharacterDatabase.Query("SELECT CAST(leaderGuid AS UNSIGNED) FROM `groups` WHERE guid={}",
+                                               _group.GetCounter());
+        ASSERT_TRUE(changed);
+        ASSERT_EQ(changed->Fetch()[0].Get<uint64>(), other->GetCounter());
+        RecordProperty("native_rdf_cleanup_supplied_database_leader_mismatch", 1);
+    }
+
     void CheckNativeRdfReturn(PlayerbotPve::PveRunController& controller, PlayerbotPve::PveId const& run)
     {
         using namespace PlayerbotPve;
         auto initial = controller.Inspect(run);
         ASSERT_TRUE(initial && initial->Phase == PveAdmissionPhase::RdfReturning);
+        if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_DATABASE_FAULTS"))
+            ASSERT_NO_FATAL_FAILURE(SupplyNativeRdfCleanupDatabaseMismatch());
         std::map<ObjectGuid, WorldLocation> expected;
         unsigned saved = 0, homebind = 0;
         for (auto guid : _characters)
@@ -1824,6 +1857,36 @@ protected:
         ASSERT_TRUE(initial && initial->Phase == PveAdmissionPhase::RdfReturning);
         ASSERT_EQ(initial->Run.Revision, 57u);
         auto group = _group;
+        bool databaseFaults = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_DATABASE_FAULTS");
+        if (databaseFaults)
+        {
+            // The wrong committed leader was supplied before return, before any valid cleanup preimage.
+            bool advanced = WaitUntil(
+                [&]
+                {
+                    if (!controller.Update(MonotonicNow()))
+                        return true;
+                    auto current = controller.Inspect(run);
+                    return !current || current->Phase != PveAdmissionPhase::RdfReturning ||
+                           current->Run.Revision != 57 || !sGroupMgr->GetGroupByGUID(group.GetCounter()) ||
+                           std::any_of(_characters.begin(), _characters.end(),
+                                       [&](auto guid) { return !controller.Holds(guid.GetRawValue()); });
+                },
+                std::chrono::seconds(2));
+            ASSERT_FALSE(advanced) << "A foreign native database preimage must not permit group disband";
+            auto* native = sGroupMgr->GetGroupByGUID(group.GetCounter());
+            ASSERT_TRUE(native);
+            auto leader = native->GetLeaderGUID().GetCounter();
+            CharacterDatabase.DirectExecute("UPDATE `groups` SET leaderGuid={} WHERE guid={}", leader,
+                                            group.GetCounter());
+            auto restored = CharacterDatabase.Query("SELECT CAST(leaderGuid AS UNSIGNED) FROM `groups` WHERE guid={}",
+                                                    group.GetCounter());
+            ASSERT_TRUE(restored);
+            ASSERT_EQ(restored->Fetch()[0].Get<uint64>(), leader);
+            RecordProperty("native_rdf_cleanup_foreign_database_preimage_blocked", 1);
+        }
+        bool orphanInserted = false, orphanRemoved = false;
+        unsigned orphanProbes = 0;
         PveAuthoritySource recoveryPolicy;
         unsigned probes = 0, pending = 0;
         bool nativeDatabaseBefore = false, nativeDatabaseAfter = false;
@@ -1837,6 +1900,12 @@ protected:
                 if (memory.State != PveRecoveryNativeState::Cleared)
                     return memory;
                 auto proof = bridge.ObserveCleanupDatabaseAfter(stored, policy);
+                if (orphanInserted && !orphanRemoved)
+                {
+                    ++orphanProbes;
+                    EXPECT_NE(proof.State, PveRecoveryNativeState::Cleared);
+                    EXPECT_FALSE(proof.NativeDatabaseAbsent);
+                }
                 nativeDatabaseAfter |= proof.State == PveRecoveryNativeState::Cleared && proof.NativeDatabaseAbsent;
                 return proof;
             },
@@ -1869,12 +1938,50 @@ protected:
                             EXPECT_EQ(before.LfgState, lfg::LFG_STATE_FINISHED_DUNGEON);
                         }
                         EXPECT_FALSE(sGroupMgr->GetGroupByGUID(group.GetCounter()));
+                        if (databaseFaults && !orphanInserted)
+                        {
+                            // Original asynchronous deletion must finish before the supplied orphan.
+                            // Recovery has never been polled, so no successful absence is qualified.
+                            bool absent = WaitUntil(
+                                [&]
+                                {
+                                    auto rows = NativeRdfCleanupPersistentRows(group);
+                                    return rows && *rows == 0;
+                                },
+                                std::chrono::seconds(5));
+                            EXPECT_TRUE(absent);
+                            if (!absent)
+                                return true;
+                            CharacterDatabase.DirectExecute("INSERT INTO group_member (guid,memberGuid) VALUES({},{})",
+                                                            group.GetCounter(), _characters.front().GetCounter());
+                            auto rows = NativeRdfCleanupPersistentRows(group);
+                            EXPECT_TRUE(rows && *rows == 1);
+                            if (!rows || *rows != 1)
+                                return true;
+                            orphanInserted = true;
+                        }
                     }
                 }
                 recovery.Update(MonotonicNow());
+                if (orphanInserted && !orphanRemoved)
+                {
+                    EXPECT_EQ(recovery.Statistics().Released, 0u);
+                    EXPECT_EQ(recovery.Statistics().ClaimsReleased, 0u);
+                    for (auto guid : _characters)
+                        EXPECT_TRUE(controller.Holds(guid.GetRawValue()));
+                    if (orphanProbes >= 2)
+                    {
+                        // Only the supplied private orphan is repaired; require fresh product absence.
+                        CharacterDatabase.DirectExecute("DELETE FROM group_member WHERE guid={} AND memberGuid={}",
+                                                        group.GetCounter(), _characters.front().GetCounter());
+                        auto rows = NativeRdfCleanupPersistentRows(group);
+                        EXPECT_TRUE(rows && *rows == 0);
+                        orphanRemoved = rows && *rows == 0;
+                    }
+                }
                 return quarantined || recovery.Statistics().ClaimsReleased == 1;
             },
-            std::chrono::seconds(15)))
+            std::chrono::seconds(databaseFaults ? 25 : 15)))
             << DescribeNativeParty();
         ASSERT_FALSE(quarantined);
         auto statistics = recovery.Statistics();
@@ -1921,6 +2028,15 @@ protected:
         RecordProperty("native_rdf_cleanup_durable_revision", stored->Snapshot->Run.Revision);
         RecordProperty("native_rdf_cleanup_preserved_clear", static_cast<unsigned>(stored->Snapshot->Outcome));
         RecordProperty("native_rdf_cleanup_observer_disbands", 0);
+        if (databaseFaults)
+        {
+            EXPECT_TRUE(orphanInserted && orphanRemoved);
+            EXPECT_GE(orphanProbes, 2u);
+            RecordProperty("native_rdf_cleanup_supplied_database_orphan", orphanInserted ? 1 : 0);
+            RecordProperty("native_rdf_cleanup_database_orphan_blocked_probes", orphanProbes);
+            RecordProperty("native_rdf_cleanup_database_orphan_repaired", orphanRemoved ? 1 : 0);
+            RecordProperty("native_rdf_cleanup_database_fault_observer_disbands", 0);
+        }
     }
 
     void CheckNativeWaterPreparation(std::function<bool()> const& updateOwner)

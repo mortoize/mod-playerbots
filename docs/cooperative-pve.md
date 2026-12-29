@@ -3,6 +3,12 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Original native cleanup database fault barriers
+
+A fresh original normal World case supplies two private native character-DB faults alongside one original missing reward notification. A different committed leader is supplied before any return; after all five durable exits the original group stays present at revision57 for two real seconds. Restoring the original leader allows the product cleanup intent and original Disband. After original DB deletion and before the first recovery poll, the fixture adds one orphan member row. At least two actual memory-cleared/native-DB-unqualified recovery probes retain every actor claim. Repairing only that supplied orphan allows fresh absence qualification and Released14/revision59/Clear1. The observer never disbands or releases actors. An independent read-only journal capture proves all five saved points target map 0; the passing original World asserts each actual arrival map and distance. Actual saved-entry map 0 return is therefore qualified; the distinct native homebind branch remains pending.
+
+930 foundation cases and the new native World case pass with all 1881 current C++/header/SQL sources exact. Production C++ is unchanged. The prior 22 observer/123 controller/16 DB/16 DB-sanitizer results retain identical product and executed selected-test sources; only their unexecuted protected World fixture methods differ. These are qualified prior results, not seven newly exact proofs. Only the new two-probe fault mode allows 25s for its intentional recovery cycles; the normal 15s test deadline is unchanged. Boss states/FinishDungeon and private DB faults are supplied, not autonomous kills or a complete fault/restart/heroic matrix.
+
 ## Completion with missing original reward notifications
 
 Native completion now depends on independent fresh original-instance completion and five exact canonical FINISHED actors. Historical reward notifications are optional per actor; absent notices remain unknown and present notices retain every identity/provenance check. The completion journal records the actual notification count, each original receipt and each missing actor. Product code never replays FinishDungeon, packets or rewards.

@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 12:09 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 12:21 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -18,6 +18,7 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 | Terület | Elkészült rész | Bizonyítás és határ |
 |---|---|---|
+| Natív DB-hibák lezáráskor | Eltérő vezetőadat feloszlatás előtt; árva tagsági sor eredeti Disband után; foglalások megtartása a javításig | 930 alapteszt és eredeti normal World; két valódi recovery-próbán át blokkolt elengedés, majd Released59/Clear1. Egy hiányzó jutalomértesítéssel együtt. Teljes hiba-/restart-/heroic mátrix hátravan. |
 | Hiányzó RDF-jutalomértesítés kezelése | Az öt natív FINISHED bot és független bossállapot külön a 0–5 opcionális értesítéstől; botonkénti ismeretlen jutalom a tartós naplóban | 930 alapteszt, 22/123 célzott sanitizer, 16 DB/16 DB-sanitizer és két eredeti normal World. Valódi egybotnyi NO_PLAY_TIME-hiány mellett öt kilépés, Released59/Clear1 és öt felszabadult foglalás. Végső jutalomdelta és további ágak hátravan. |
 | Natív törlés előtti/utáni lezárási ellenőrzés | Pontos natív DB-csoport/tag/RDF adatok a Disband előtt, ugyanahhoz a futáshoz/művelethez kötött tényleges DB-hiány utána; memóriabeli hiány önmagában elégtelen | 928 alapteszt, 123 célzott sanitizer, 16 DB/16 DB-sanitizer és eredeti normal World: öt bot felszabadul, Released14/revízió59, Clear1. Teljes hiba-/restart-/heroic mátrix hátravan. |
 | Natív csoportadatok aszinkron olvasása | Korlátos, típusos olvasó; csoport/tag/RDF adatok; hiány/árva adat/Unknown megkülönböztetése; frissesség és leállítás | 927 alapteszt, 122 célzott sanitizer, 15 DB/15 DB-sanitizer. A törlés előtti/utáni lezárási bekötés és a teljes eredeti karakter-DB World-próba hátravan. |
@@ -89,6 +90,14 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**Az eredeti szerverpróba már két tényleges adatbázisos lezárási hibát is kezel.** A teszt privát karakteradatbázisában a csoport vezetőjét eltérőre állítja, a memóriabeli csoportot megtartva. Öt valódi kilépés után sem indul feloszlatás a hibás adat alapján: két másodpercig 57-es revízió és öt megtartott foglalás igazolt. Az eredeti vezető helyreállítása után a termék maga feloszlatja a csoportot.
+
+**A tényleges törlés után megadott árva tagsági sor mellett sem szabadulnak fel idő előtt a botok.** Legalább két valódi recovery-próba memóriabeli hiányt, de elégtelen natív DB-igazolást lát; az öt foglalás megmarad. Kizárólag a megadott árva sor javítása után jut el a termék a Released14/revízió59/Clear1 állapotig. A tesztben közben egy eredeti jutalomértesítés is hiányzik. A tesztelő nem oszlat csoportot és nem engedi el a foglalásokat. A független, csak olvasó kilépési napló mind az öt mentett pontnál a 0-s térképet igazolja, és a sikeres World-próba a tényleges térképet/távolságot is ellenőrzi. Ezért a 0-s térképre mentett visszatérés is igazolt; a külön homebind-ág tényleges próbája még hátravan.
+
+**930 alapteszt és az új eredeti World sikeres, 1881 egyező C++/header/SQL-forrással.** A termék C++-kódja változatlan. A korábbi 22/123 célzott sanitizer és 16 DB/16 DB-sanitizer termék- és végrehajtott tesztforrása egyezik; csak a náluk nem futtatott World-teszt bővült. Ezek minősített korábbi bizonyítékok, nem újra lefuttatott tesztek. A teljes restart/hibamátrix, heroic, további kilépési ágak és önálló dungeon/raid-clear hátravan.
+
+## Korábbi ellenőrzött lépés — hiányzó jutalomértesítés
 
 **A hiányzó jutalomértesítés már nem akasztja meg a ténylegesen befejezett dungeon lezárását.** A befejezést továbbra is a saját instance aktuális bossállapota és mind az öt bot pontos natív FINISHED-állapota igazolja. A jutalomértesítések külön történeti adatok; hiányuk ismeretlen jutalomállapotként, botonként kerül a tartós eseménynaplóba. A termék nem ismétli meg a jutalomosztást.
 

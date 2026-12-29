@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T12:09:21.805787+00:00",
+  "at": "2026-12-29T12:21:42.305318+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -23769,6 +23769,168 @@
     "production_capacity_provider": false,
     "native_automatic_start_acceptance": false,
     "full_scale_performance_acceptance_pending": true,
+    "full_feature_complete": false
+  },
+  "native_cleanup_original_database_mismatch_and_orphan_barriers": {
+    "status": "verified_original_native_db_leader_mismatch_and_post_disband_orphan_hold_with_missing_reward",
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T121231443909/validation/receipt.json",
+      "receipt_sha256": "7a3bdafaa99f04a01256cb028821562d23616cc99c276ff985d9ea4e6ce99b0a",
+      "binary_sha256": "c7927b048694305c15aa6cff23b88c86dc04e77939a5f30a09bbd41e2f7347a1",
+      "tests": {
+        "tests": 930,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.814s"
+      },
+      "matched_files": 1881,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "source_reuse_qualification": null
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T121409772447/receipt.json",
+      "receipt_sha256": "470ec275e746c411f19b08faddc6f293a670df45f6c1d949d8610f8f2e94ef80",
+      "binary_sha256": "c7927b048694305c15aa6cff23b88c86dc04e77939a5f30a09bbd41e2f7347a1",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "281.022s"
+      },
+      "matched_files": 1881,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "source_reuse_qualification": null,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false,
+      "metrics": {
+        "native_rdf_cleanup_supplied_database_leader_mismatch": "1",
+        "native_rdf_cleanup_foreign_database_preimage_blocked": "1",
+        "native_rdf_cleanup_supplied_database_orphan": "1",
+        "native_rdf_cleanup_database_orphan_repaired": "1",
+        "native_rdf_cleanup_database_fault_observer_disbands": "0",
+        "native_rdf_cleanup_durable_state": "14",
+        "native_rdf_cleanup_durable_revision": "59",
+        "native_rdf_cleanup_actor_claims_released": "5",
+        "native_rdf_cleanup_preserved_clear": "1",
+        "native_rdf_cleanup_native_database_before": "1",
+        "native_rdf_cleanup_native_database_absent": "1",
+        "native_rdf_completion_missing_notifications": "1",
+        "native_lfg_reward_supplied_no_play_time_actors": "1",
+        "native_rdf_return_actual_outside": "5",
+        "native_rdf_completion_autonomous_clear": "0",
+        "native_rdf_cleanup_database_orphan_blocked_probes": "2"
+      },
+      "independent_exit_journal": {
+        "receipt": "native-full-world-integration-20261229T121409772447/exit-journal-read-only.json",
+        "receipt_sha256": "4cc1808a64db2480ea226f8d282e1bddec3aa8aef710b9b35580cb4758100f57",
+        "sql_read_only": true,
+        "live_sql": false,
+        "saved_map_zero_returns": 5,
+        "original_world_actual_map_and_distance_assertions_passed": true
+      }
+    },
+    "current_exact_source_proofs": 2,
+    "qualified_prior_selected_proofs": {
+      "observer_sanitizer": {
+        "receipt": "source-native-rdf-optional-reward-sanitized-20261229T115431818183/validation/receipt.json",
+        "receipt_sha256": "25e656a51bd1aea77ccecaa673985728f1afd573fb30f2320271e47cb10f70df",
+        "binary_sha256": "5539804dc4ae5de03c0a7676e58487ac81e528044199d40c773ff88d5e5bd8bb",
+        "tests": {
+          "tests": 22,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.03s"
+        },
+        "matched_files": 1880,
+        "full_cpp_headers_sql_match_at_current_checkpoint": false,
+        "source_differences": [
+          "tests/PveNativeWorldGameplayTest.cpp"
+        ],
+        "all_product_sources_match_at_current_checkpoint": true,
+        "source_reuse_qualification": "Only unexecuted protected native World fixture method bodies and its separate Python runner changed; no product sources, selected tests, registration or global initializers changed."
+      },
+      "controller_sanitizer": {
+        "receipt": "source-native-cleanup-persistence-gate-sanitized-20261229T115711035077/validation/receipt.json",
+        "receipt_sha256": "61d90a7a1b81930742949150d4ad050ad36f541fcfde611058d849fe46995fab",
+        "binary_sha256": "b51265627a0f75132c7cbb55759816c71e4c5ecc21fad4f8a1483be0a7562ade",
+        "tests": {
+          "tests": 123,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.127s"
+        },
+        "matched_files": 1880,
+        "full_cpp_headers_sql_match_at_current_checkpoint": false,
+        "source_differences": [
+          "tests/PveNativeWorldGameplayTest.cpp"
+        ],
+        "all_product_sources_match_at_current_checkpoint": true,
+        "source_reuse_qualification": "Only unexecuted protected native World fixture method bodies and its separate Python runner changed; no product sources, selected tests, registration or global initializers changed."
+      },
+      "native_database": {
+        "receipt": "native-typed-rdf-completion-fixture-20261229T115440823698/receipt.json",
+        "receipt_sha256": "f1983c5f39f067959dec49ca20ba27590e55e5b1c7414615d9604738766d7541",
+        "binary_sha256": "f1702064efdc9e390c9d9e260346e6a44a781945d004f4ca03f2632b80957d47",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "errors": 0,
+          "disabled": 0,
+          "time": "0.861s"
+        },
+        "matched_files": 1880,
+        "full_cpp_headers_sql_match_at_current_checkpoint": false,
+        "source_differences": [
+          "tests/PveNativeWorldGameplayTest.cpp"
+        ],
+        "all_product_sources_match_at_current_checkpoint": true,
+        "source_reuse_qualification": "Only unexecuted protected native World fixture method bodies and its separate Python runner changed; no product sources, selected tests, registration or global initializers changed."
+      },
+      "database_sanitizer": {
+        "receipt": "source-typed-rdf-completion-database-sanitized-20261229T115541533626/validation/receipt.json",
+        "receipt_sha256": "7cffa9d28ef2b6c58671d93b0c2cefb15710f9e4a2297918c104b54be459bcb1",
+        "binary_sha256": "abc19d0ee0f138ff9518c1b66987fdca620e6524e2b4b98d45210ecbbf3580c6",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.939s"
+        },
+        "matched_files": 1880,
+        "full_cpp_headers_sql_match_at_current_checkpoint": false,
+        "source_differences": [
+          "tests/PveNativeWorldGameplayTest.cpp"
+        ],
+        "all_product_sources_match_at_current_checkpoint": true,
+        "source_reuse_qualification": "Only unexecuted protected native World fixture method bodies and its separate Python runner changed; no product sources, selected tests, registration or global initializers changed."
+      }
+    },
+    "qualified_prior_selected_proof_count": 4,
+    "production_cpp_changed": false,
+    "native_saved_entry_map_zero_returns": 5,
+    "native_homebind_world_pending": true,
+    "original_character_schema": true,
+    "supplied_private_database_faults_only": true,
+    "native_before_mismatch_negative_seconds": 2,
+    "native_after_orphan_negative_probes": 2,
+    "original_disband_by_product": true,
+    "observer_disbands": 0,
+    "all_five_claims_retained_until_native_absence": true,
+    "combined_original_missing_reward": true,
+    "full_fault_restart_matrix_pending": true,
+    "heroic_full_return_cleanup_pending": true,
+    "subsequent_normal_heroic_eligibility_pending": true,
+    "production_capacity_provider": false,
     "full_feature_complete": false
   }
 }
