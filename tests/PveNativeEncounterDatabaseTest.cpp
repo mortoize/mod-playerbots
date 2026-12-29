@@ -668,7 +668,8 @@ public:
             while (ranks->NextRow());
         }
         if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
-            for (auto id : {57846u, 59607u, 42780u, 59606u, 871u, 42770u, 42771u})
+            for (auto id :
+                 {57846u, 59607u, 42780u, 59606u, 871u, 42770u, 42771u, 15572u, 59608u, 8599u, 42724u, 22427u, 6713u})
                 catalogSpells.insert(id);
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
@@ -3435,6 +3436,106 @@ protected:
         task = issue();
         EXPECT_FALSE(StartPveGroundMovement(*ai, start, task));
         EXPECT_FALSE(DispatchPveCorpseEntrance(*ai, *portal, task->Source));
+    }
+
+    void CheckUkForgeSpellReferences(std::uint8_t difficulty)
+    {
+        using namespace PlayerbotPve;
+        if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
+            GTEST_SKIP() << "Requires original spell metadata and the private native UK fixture";
+        EnableSupport();
+        if (!sCreatureAIRegistry->HasItem("SmartAI"))
+            std::make_unique<CreatureAIFactory<SmartAI>>("SmartAI").release()->RegisterSelf();
+        NativeUkPopulation scene;
+        ASSERT_NO_FATAL_FAILURE(scene.LoadData());
+        sSmartScriptMgr->LoadSmartAIFromDB();
+        _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(574, 985574 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        ASSERT_NO_FATAL_FAILURE(scene.Spawn(*_map));
+        auto* caster = scene.Find(126047);
+        auto* target = scene.Find(126048);
+        ASSERT_TRUE(caster && target);
+        auto level = static_cast<std::int32_t>(caster->GetLevel());
+        auto const* nativeTemplate = caster->GetCreatureTemplate();
+        ASSERT_TRUE(nativeTemplate);
+        ASSERT_GE(level, static_cast<std::int32_t>(nativeTemplate->minlevel));
+        ASSERT_LE(level, static_cast<std::int32_t>(nativeTemplate->maxlevel));
+        // Controlled spell/aura references use native original actors, not forge NPC AI.
+        // No ordinary combat loop, autonomous pull or weapon damage outcome is claimed here.
+        auto const* enrage = sSpellMgr->GetSpellInfo(8599);
+        auto const* sunder = sSpellMgr->GetSpellInfo(difficulty ? 59608 : 15572);
+        auto const* cleave = sSpellMgr->GetSpellInfo(42724);
+        auto const* stun = sSpellMgr->GetSpellInfo(22427);
+        auto const* disarm = sSpellMgr->GetSpellInfo(6713);
+        ASSERT_TRUE(enrage && sunder && cleave && stun && disarm);
+        EXPECT_EQ(enrage->Effects[0].ApplyAuraName, SPELL_AURA_MOD_DAMAGE_PERCENT_DONE);
+        EXPECT_EQ(enrage->Effects[1].ApplyAuraName, SPELL_AURA_MOD_MELEE_HASTE);
+        EXPECT_EQ(enrage->Effects[0].CalcValue(caster), level + 9);
+        EXPECT_EQ(enrage->Effects[1].CalcValue(caster), 30);
+        auto beforeInterval = ObserveSupportAttackInterval(*caster, 0);
+        ASSERT_TRUE(beforeInterval);
+        auto* rage = caster->AddAura(enrage->Id, caster);
+        ASSERT_TRUE(rage && rage->GetEffect(EFFECT_0) && rage->GetEffect(EFFECT_1));
+        EXPECT_EQ(rage->GetEffect(EFFECT_0)->GetAmount(), level + 9);
+        EXPECT_EQ(rage->GetEffect(EFFECT_1)->GetAmount(), 30);
+        auto enragedInterval = ObserveSupportAttackInterval(*caster, 0);
+        ASSERT_TRUE(enragedInterval);
+        EXPECT_LT(enragedInterval->ResetIntervalMs, beforeInterval->ResetIntervalMs);
+        caster->resetAttackTimer(BASE_ATTACK);
+        EXPECT_EQ(static_cast<std::uint32_t>(caster->getAttackTimer(BASE_ATTACK)), enragedInterval->ResetIntervalMs);
+        caster->RemoveAurasDueToSpell(enrage->Id);
+
+        target->SetCanModifyStats(true);
+        target->SetStatFlatModifier(UNIT_MOD_ARMOR, BASE_VALUE, 20000.0f);
+        target->SetStatFlatModifier(UNIT_MOD_ARMOR, TOTAL_VALUE, 0.0f);
+        target->SetStatPctModifier(UNIT_MOD_ARMOR, BASE_PCT, 1.0f);
+        target->SetStatPctModifier(UNIT_MOD_ARMOR, TOTAL_PCT, 1.0f);
+        target->UpdateArmor();
+        ASSERT_EQ(target->GetArmor(), 20000u);
+        EXPECT_EQ(sunder->Effects[0].ApplyAuraName, SPELL_AURA_MOD_RESISTANCE);
+        ASSERT_EQ(sunder->StackAmount, 5u);
+        auto reduction = difficulty ? -1500 : -12 * (level - 1);
+        EXPECT_EQ(sunder->Effects[0].CalcValue(caster), reduction);
+        for (std::uint32_t application = 1; application <= 7; ++application)
+        {
+            auto stacks = std::min(application, 5u);
+            auto* armor = caster->AddAura(sunder->Id, target);
+            ASSERT_TRUE(armor && armor->GetEffect(EFFECT_0));
+            EXPECT_EQ(armor->GetStackAmount(), stacks);
+            EXPECT_EQ(armor->GetEffect(EFFECT_0)->GetAmount(), reduction * static_cast<std::int32_t>(stacks));
+            EXPECT_EQ(target->GetArmor(),
+                      static_cast<std::uint32_t>(20000 + reduction * static_cast<std::int32_t>(stacks)));
+        }
+        target->RemoveAurasDueToSpell(sunder->Id);
+        EXPECT_EQ(target->GetArmor(), 20000u);
+
+        EXPECT_EQ(cleave->Effects[0].Effect, SPELL_EFFECT_WEAPON_PERCENT_DAMAGE);
+        EXPECT_EQ(cleave->Effects[0].CalcValue(caster), 150);
+        EXPECT_EQ(stun->Effects[0].Effect, SPELL_EFFECT_WEAPON_DAMAGE);
+        EXPECT_EQ(stun->Effects[0].CalcValue(caster), 0);
+        EXPECT_EQ(stun->Effects[1].ApplyAuraName, SPELL_AURA_MOD_STUN);
+        EXPECT_EQ(stun->GetDuration(), 5000);
+        auto* concussion = caster->AddAura(stun->Id, target);
+        ASSERT_TRUE(concussion);
+        EXPECT_TRUE(target->HasUnitState(UNIT_STATE_STUNNED));
+        target->RemoveAurasDueToSpell(stun->Id);
+        EXPECT_FALSE(target->HasUnitState(UNIT_STATE_STUNNED));
+        EXPECT_EQ(disarm->Effects[0].ApplyAuraName, SPELL_AURA_MOD_DISARM);
+        EXPECT_EQ(disarm->GetDuration(), 5000);
+        auto* disarmed = caster->AddAura(disarm->Id, target);
+        ASSERT_TRUE(disarmed);
+        EXPECT_TRUE(target->HasUnitFlag(UNIT_FLAG_DISARMED));
+        target->RemoveAurasDueToSpell(disarm->Id);
+        EXPECT_FALSE(target->HasUnitFlag(UNIT_FLAG_DISARMED));
+        RecordProperty("native_uk_forge_reference_caster_level", level);
+        RecordProperty("native_uk_forge_reference_enrage_percent", level + 9);
+        RecordProperty("native_uk_forge_reference_sunder_per_stack", reduction);
+        RecordProperty("native_uk_forge_reference_sunder_stack_applications", 7);
+        RecordProperty("native_uk_forge_reference_weapon_damage_outcomes", 0);
+        RecordProperty("native_uk_forge_reference_actual_forge_ai", 0);
     }
 
     void CheckUkNativeMeleeDoneTargets(std::uint8_t difficulty, bool isolateHits = false, bool sittingCritical = false,
@@ -10451,4 +10552,14 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalInitialPartyEstimateUsesOri
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicInitialPartyEstimateUsesOriginalCurrentFrostTargets)
 {
     CheckUkNativeMeleeDoneTargets(DUNGEON_DIFFICULTY_HEROIC, false, false, 0, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalForgeTrashOriginalAuraAndSpellReferences)
+{
+    CheckUkForgeSpellReferences(DUNGEON_DIFFICULTY_NORMAL);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicForgeTrashOriginalAuraAndSpellReferences)
+{
+    CheckUkForgeSpellReferences(DUNGEON_DIFFICULTY_HEROIC);
 }

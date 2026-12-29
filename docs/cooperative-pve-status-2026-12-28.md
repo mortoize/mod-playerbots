@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 22:56 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 23:32 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -38,7 +38,7 @@ A 38,020 másodperces kezdeti harci becslés mellett a mért harc 16,727 másodp
 
 ## Friss ellenőrzések
 
-Az alábbi hét bizonyíték mind az aktuális 1882 C++-, header- és SQL-forrásfájllal egyezik:
+A saját nyitóharcot bevezető b5946da ellenőrzőpont hét bizonyítéka egyező 1882 C++-, header- és SQL-forrást ellenőrzött:
 
 | Ellenőrzés | Eredmény |
 |---|---|
@@ -51,6 +51,8 @@ Az alábbi hét bizonyíték mind az aktuális 1882 C++-, header- és SQL-forrá
 | Külön halál–temető–visszafutás regresszió | 1 sikeres; automatikus spirit release, saját visszafutás, eredeti instance |
 
 **Komponensmérés:** öt perc, 30 000 páros hívás, azonos statikus csapat. Az adatgyűjtő Debug-átlaga 1,047→1,247 ms, a p95 1,437→1,653 ms; az átlagos páros többlet 0,200 ms. Ez közös aktuális helperkódot használó collector-összehasonlítás, World-/AI-tick nélkül; a teljes teljesítményelfogadás nyitott.
+
+**Következő szakasz natív referenciái:** az új két esetet is tartalmazó 38 natív és 38 natív sanitizeres teszt, valamint az 1009 alapteszt az új 1882 forrásfájlon sikeres. A Sunder/Enrage, Cleave/stun/disarm spell- és aurareferenciák ellenőrzöttek; tényleges forge-NPC-harcot vagy új húzást ez még nem igazol. Csak egy natív tesztfájl változott; a korábbi World-/modell-/komponensbizonyítékok termékkódja változatlan, az ismert tesztfájl-különbség külön rögzített.
 
 A sanitizeres bizonyítékok célzott modul-/tesztfordításokra vonatkoznak; a teljes core nincs sanitizerrel ellenőrizve. A nyitóharc és a lezárási próba saját privát szolgáltatásai leálltak; nincs éles SQL-módosítás vagy telepítés. A részletes korábbi előzmények a cooperative-pve-validation.json, cooperative-pve-provenance.json, cooperative-pve.md és a helyi bizonyítékok részei.
 

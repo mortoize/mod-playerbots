@@ -3,6 +3,14 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native forge-trash spell and aura references
+
+Two original-data cases extend the native regression to 38, also passing with selected sanitizers; the 1009 foundation cases pass on the same 1882 C++/header/SQL files. Controlled original guard actors are the caster/recipient fixture. They do not execute forge NPC SmartAI or measure weapon damage HP outcomes.
+
+The native effect and aura references prove level-scaled Enrage (the recorded level 70/81 casters produce 79/90 damage percent), melee haste versus the actual attack reset timer, normal/heroic Sunder values with seven applications capped at five and actual armor restoration, weapon-percent Cleave and weapon-damage-plus-stun metadata, and actual five-second stun/disarm states. The initial heroic max 80 assumption and the smoke wrapper count mismatch remain recorded as failures. No actor level was forced to make the check pass.
+
+Production code, SQL and configuration are unchanged from the owned-opening checkpoint. Prior gameplay, model and component measurements are retained with one known unexecuted native test-file difference; they are not relabeled as new exact-all-source runs. Forecast integration, assistance/patrol membership, actual forge NPC combat and the remaining route are still open.
+
 ## First native owned UK opening combat
 
 A supplied warrior/priest/three-Frost cohort now performs its own bounded tank approach and ordinary native fight against the original normal UK entry pair. Native admission occurs at68, followed by an explicit precombat fixture build at80; this is not production leveling, level80 RDF eligibility or automatic pregroup admission. Both original guards die, all five actors survive, and all three mages have positive packet-observed damage. The observer supplies no movement, attack, cast, damage, heal, threat grant or in-combat resource refill.
