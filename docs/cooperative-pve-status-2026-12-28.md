@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 12:21 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 12:33 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -8,7 +8,7 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 
 - **Kész, ellenőrzött alapok:** szerepalapú 5/10/25 fős összeállítás; futás-/tulajdonkezelés; dungeon-/raid-statisztika; több közös AI-javítás és natív support-részfolyamat.
 - **Működő játékbeli részletek:** többek között MD/Tricks tankra, Infest→Divine Guardian, Mana Tide/Innervate, evés/ivás, halál-visszatérés, UK- és PoS-részmechanikák. Ezek ellenőrzött helyzetek, teljes tartalomelfogadásuk még hátravan.
-- **Aktuális fejlesztési pont:** a lezárási hiba-/restartágak, további jutalom-/kilépési változatok és a következő normal/heroic futás kezelése. A normal natív lezárás hiányzó értesítés mellett is ellenőrzött. A harci kapacitás teljes üzemi szolgáltatója továbbra is hiányzik.
+- **Aktuális fejlesztési pont:** a valós harci alkalmasság üzemi értékelője és a további lezárási/restart-/következő normal/heroic futási ágak. A normal lezárás hiányzó értesítéssel, adatbázisos hibákkal, mentett 0-s ponttal és külön homebind-visszatéréssel is ellenőrzött.
 - **Következő használható eredmény célja:** az első teljesen önálló dungeon-életciklus, majd normal/heroic lefedettség, a további dungeonok és a raidfutások teljes kivitelezése ugyanebben a fejlesztésben.
 - **Még nincs kész:** teljes autonóm random normal/heroic clear; 10/25 fős önálló raid-clear; minden vállalt mechanika és supportbeosztás; teljes bot-only/emberes/restart- és teljesítményelfogadás.
 
@@ -18,6 +18,7 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 | Terület | Elkészült rész | Bizonyítás és határ |
 |---|---|---|
+| Natív homebind-visszatérés | Egy megadott hiányzó mentett pont mellett saját homebind; négy további saját mentett pont; öt valódi megérkezés és felszabadítás | 930 alapteszt és eredeti normal World; független naplóban négy SavedEntry és egy NativeHomebind, mind map0. A ponteltűnés keletkezése, heroic és teljes hibamátrix hátravan. |
 | Natív DB-hibák lezáráskor | Eltérő vezetőadat feloszlatás előtt; árva tagsági sor eredeti Disband után; foglalások megtartása a javításig | 930 alapteszt és eredeti normal World; két valódi recovery-próbán át blokkolt elengedés, majd Released59/Clear1. Egy hiányzó jutalomértesítéssel együtt. Teljes hiba-/restart-/heroic mátrix hátravan. |
 | Hiányzó RDF-jutalomértesítés kezelése | Az öt natív FINISHED bot és független bossállapot külön a 0–5 opcionális értesítéstől; botonkénti ismeretlen jutalom a tartós naplóban | 930 alapteszt, 22/123 célzott sanitizer, 16 DB/16 DB-sanitizer és két eredeti normal World. Valódi egybotnyi NO_PLAY_TIME-hiány mellett öt kilépés, Released59/Clear1 és öt felszabadult foglalás. Végső jutalomdelta és további ágak hátravan. |
 | Natív törlés előtti/utáni lezárási ellenőrzés | Pontos natív DB-csoport/tag/RDF adatok a Disband előtt, ugyanahhoz a futáshoz/művelethez kötött tényleges DB-hiány utána; memóriabeli hiány önmagában elégtelen | 928 alapteszt, 123 célzott sanitizer, 16 DB/16 DB-sanitizer és eredeti normal World: öt bot felszabadul, Released14/revízió59, Clear1. Teljes hiba-/restart-/heroic mátrix hátravan. |
@@ -90,6 +91,14 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**A külön natív homebind-visszatérés is igazolt.** Az eredeti normal szerverpróbában egy botnál megadott hiányzó mentett belépési pont mellett a termék a meglévő homebindet választja; a másik négy bot az eredeti mentett pontjára tér vissza. A tesztelő nem teleportál, nem módosít homebindet és nem ad visszatérési műveletet a vezérlőnek. A natív core eredeti fallbackje végzi a visszatérést.
+
+**Öt tényleges megérkezés, öt tartós kilépési ACK, eredeti csoportfeloszlatás és natív DB-ellenőrzés után mind az öt foglalás felszabadul, Released14/revízió59/Clear1 állapottal.** A független, csak olvasó eseménynapló négy mentett és egy homebind-műveletet igazol; mind az öt tényleges cél a 0-s térkép. A hiányzó belépési pont kifejezett tesztbemenet: magát a ponteltűnés keletkezését ez a próba nem bizonyítja.
+
+**930 alapteszt és az új eredeti World sikeres, 1881 egyező C++/header/SQL-forrással.** A termék C++-kódja változatlan. A korábbi 22/123 célzott sanitizer és 16 DB/16 DB-sanitizer változatlan termék-/végrehajtott tesztforrás mellett minősített korábbi bizonyíték. A teljes harci alkalmasság, önálló dungeon/raid-clear, heroic, további hibák/restart és következő futás továbbra is hátravan.
+
+## Korábbi ellenőrzött lépés — natív adatbázisos hibák és 0-s térkép
 
 **Az eredeti szerverpróba már két tényleges adatbázisos lezárási hibát is kezel.** A teszt privát karakteradatbázisában a csoport vezetőjét eltérőre állítja, a memóriabeli csoportot megtartva. Öt valódi kilépés után sem indul feloszlatás a hibás adat alapján: két másodpercig 57-es revízió és öt megtartott foglalás igazolt. Az eredeti vezető helyreállítása után a termék maga feloszlatja a csoportot.
 

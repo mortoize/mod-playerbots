@@ -1784,6 +1784,17 @@ protected:
         ASSERT_TRUE(initial && initial->Phase == PveAdmissionPhase::RdfReturning);
         if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_DATABASE_FAULTS"))
             ASSERT_NO_FATAL_FAILURE(SupplyNativeRdfCleanupDatabaseMismatch());
+        bool homebindReturn = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_HOMEBIND_RETURN");
+        if (homebindReturn)
+        {
+            auto* player = ObjectAccessor::FindConnectedPlayer(_characters.back());
+            ASSERT_TRUE(player);
+            ASSERT_NE(player->GetEntryPoint().GetMapId(), MAPID_INVALID);
+            // Explicit private-fixture input: one absent original entry point. The underlying player is mutable.
+            // No teleport, homebind modification, control change or return operation is supplied here.
+            const_cast<WorldLocation&>(player->GetEntryPoint()).m_mapId = MAPID_INVALID;
+            RecordProperty("native_rdf_return_supplied_missing_entry_points", 1);
+        }
         std::map<ObjectGuid, WorldLocation> expected;
         unsigned saved = 0, homebind = 0;
         for (auto guid : _characters)
@@ -1802,6 +1813,11 @@ protected:
                                                      player->m_homebindZ, player->GetOrientation()));
                 ++homebind;
             }
+        }
+        if (homebindReturn)
+        {
+            EXPECT_EQ(saved, 4u);
+            EXPECT_EQ(homebind, 1u);
         }
         bool quarantined = false;
         ASSERT_TRUE(WaitUntil(
