@@ -35,7 +35,7 @@ SUITES = (
     'PlayerbotSupportChannelEffectTest PlayerbotSupportManaChannelTest PlayerbotSupportTidePulseTest '
     'PlayerbotEncounterTargetTest PlayerbotNativeCastGuardTest PlayerbotNativeSupportGuardTest '
     'PlayerbotNativeSupportAuraTest PlayerbotNativeChannelGuardTest PveTransactionAttemptTest '
-    'PveWriteQueueTest PlayerbotFollowCommandTest PveRunControllerTest PveNativeRunBridgeTest PveLfgDemandTest'
+    'PveWriteQueueTest PlayerbotFollowCommandTest PveRunControllerTest PveNativeRunBridgeTest PveLfgDemandTest PveLfgRewardTest'
 ).split()
 
 

@@ -60,6 +60,8 @@ struct PveNativeLfgSnapshot
     bool DungeonMap = false;
     bool Alive = false;
     bool InCombat = false;
+    // Current native group-slot assignment survives original finished-player backend cleanup.
+    std::uint8_t GroupMemberRoles = 0;
 };
 
 struct PveNativeLfgQueueExpectation
@@ -83,6 +85,12 @@ struct PveNativeLfgArrivalExpectation
 std::optional<PveNativeEntrance> CapturePveNativeEntrance(PveNativeLfgDestination const& destination);
 // World thread only, after map updates; resolves native objects within this call and retains values only.
 std::optional<PveNativeLfgSnapshot> CapturePveNativeLfgState(PveActorIdentity const& actor);
+// Logical owned-instance role only, never readiness, a queue/proposal answer or new organizing grant.
+// Original LfgPlayerData::SetState(FINISHED_DUNGEON) clears backend Roles/SelectedDungeons.
+bool MatchesPveNativeLfgOwnedRole(PveNativeLfgSnapshot const& value, std::uint8_t expected);
+// Original LfgGroupData clears its backend IsLfgGroup flag at FINISHED, while the
+// native Group remains an LFG group. Finished acceptance is explicit and observation-only.
+bool MatchesPveNativeLfgOwnedGroup(PveNativeLfgSnapshot const& value, bool allowFinished);
 bool MatchesPveNativeLfgQueue(PveNativeLfgSnapshot const& value, PveNativeLfgQueueExpectation const& expected,
                               Milliseconds now);
 bool MatchesPveNativeLfgArrival(PveNativeLfgSnapshot const& value, PveNativeLfgArrivalExpectation const& expected,

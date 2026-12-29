@@ -64,6 +64,7 @@
 #include "PveCorpseReturn.h"
 #include "PveDeathOrigin.h"
 #include "PveGroundMovement.h"
+#include "PveLfgReward.h"
 #include "PveNativeWorldport.h"
 #include "PveReadinessRuntime.h"
 #include "PveReadinessStore.h"
@@ -1547,6 +1548,9 @@ void PlayerbotAI::HandleBotOutgoingPacket(WorldPacket const& packet)
 
     switch (packet.GetOpcode())
     {
+        case SMSG_LFG_PLAYER_REWARD:
+            PlayerbotPve::ObservePveNativeLfgReward(*this, packet);
+            return;
         case SMSG_SPELL_FAILURE:
         {
             WorldPacket p(packet);

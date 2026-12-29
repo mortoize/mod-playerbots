@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T08:13:03.586569+00:00",
+  "at": "2026-12-29T09:06:41.517982+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1776,
+  "cpp_files": 1779,
   "results": {
     "native": {
       "source_snapshot": "source-engine-foundation-20261226T205526981178",
@@ -21642,7 +21642,7 @@
       "sql_files": 93
     }
   },
-  "source_file_count_checkpoint": "native_checked_readiness_attack_school_and_block_statistics",
+  "source_file_count_checkpoint": "native_lfg_reward_notification_and_finished_ownership",
   "native_mage_current_damage_power_and_done_targets": {
     "status": "verified_current_mage_power_and_done_targets_complete_capacity_pending",
     "foundation": {
@@ -22472,6 +22472,136 @@
       "reason": "Clang -Werror rejected2 runtime-test field-index additions between EUnitFields and Stats; use AsUnderlyingType for equivalent indices.",
       "product_change_required": false,
       "tests_skipped": false
+    }
+  },
+  "native_lfg_reward_notification_and_finished_ownership": {
+    "status": "verified_original_notification_and_finished_ownership_terminal_consumer_pending",
+    "current_exact_source_proofs": 3,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T085814696533/validation/receipt.json",
+      "receipt_sha256": "2260cba467b9419f3d006257d12893c649089fef2539ade7dc5540f6e6885c14",
+      "binary_sha256": "a96fff4c6a5511f983caa5a203f8b925672e848c8859f1e21ddfb527925d92d8",
+      "tests": {
+        "tests": 912,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.686s"
+      },
+      "matched_files": 1873,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "metrics": {
+        "native_lfg_reward_schema_references": "8",
+        "native_lfg_reward_truncation_rejections": "54",
+        "native_lfg_reward_currency_or_item_gain_granted": "0",
+        "native_lfg_reward_completion_or_exit_granted": "0",
+        "native_lfg_reward_source_rejections": "24",
+        "native_lfg_reward_duplicate_new_occurrences": "0",
+        "native_lfg_reward_maximum_facts": "320",
+        "native_lfg_finished_role_contract_references": "24",
+        "native_lfg_finished_group_contract_references": "12"
+      }
+    },
+    "model_sanitizer": {
+      "receipt": "source-lfg-reward-observation-sanitized-20261229T090040285830/validation/receipt.json",
+      "receipt_sha256": "7cc803daec5b0605b59c4553767556ef7915dbdc9144c897ac96fae60e0ff7eb",
+      "binary_sha256": "73fd95586c135bca4be34a8593a2cd3ebeac5fee6a1e278079166d9da1bd7c2f",
+      "tests": {
+        "tests": 14,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.018s"
+      },
+      "matched_files": 1873,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveNativeLfgState.cpp",
+        "src/Mgr/Pve/PveRdfHandoff.cpp",
+        "src/Mgr/Pve/PveLfgReward.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveLfgRewardTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "metrics": {
+        "native_lfg_reward_schema_references": "8",
+        "native_lfg_reward_truncation_rejections": "54",
+        "native_lfg_reward_currency_or_item_gain_granted": "0",
+        "native_lfg_reward_completion_or_exit_granted": "0",
+        "native_lfg_reward_source_rejections": "24",
+        "native_lfg_reward_duplicate_new_occurrences": "0",
+        "native_lfg_reward_maximum_facts": "320",
+        "native_lfg_finished_role_contract_references": "24",
+        "native_lfg_finished_group_contract_references": "12"
+      }
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T090037388062/receipt.json",
+      "receipt_sha256": "b995498e28b22b2e1a29b99e225a7b165faf705dd1862a71358ac6a88b12d82a",
+      "binary_sha256": "a96fff4c6a5511f983caa5a203f8b925672e848c8859f1e21ddfb527925d92d8",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "218.292s"
+      },
+      "matched_files": 1873,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false,
+      "controlled_partial_gameplay_only": true,
+      "metrics": {
+        "native_lfg_reward_post_finish_ownership_trace": "actor=1,run=1,policy=1,group-source=1,control-source=1;actor=2,run=1,policy=1,group-source=1,control-source=1;actor=3,run=1,policy=1,group-source=1,control-source=1;actor=4,run=1,policy=1,group-source=1,control-source=1;actor=5,run=1,policy=1,group-source=1,control-source=1;binding=1,instance=1;bound=1:1;bound=2:1;bound=3:1;bound=4:1;bound=5:1;",
+        "native_lfg_reward_original_finish_supplied_precondition": "1",
+        "native_lfg_reward_original_notifications": "5",
+        "native_lfg_reward_foreign_sender_rejections": "5",
+        "native_lfg_reward_autonomous_clear": "0",
+        "native_lfg_reward_final_currency_item_delta_qualified": "0",
+        "native_lfg_reward_exit_dispatched": "0"
+      }
+    },
+    "behavior": "Original outgoing RDF reward notifications are decoded/copied through the existing bot packet hook and bound to current run/actor/session/AI/control/group/instance/difficulty and original DBC destination/category. Bounded320 historical facts retain first timestamps, reject changed duplicates and foreign sources, and revoke with source witnesses. Native FINISHED clears backend Roles/SelectedDungeons and backend IsLfgGroup, while the actual Group LFG flag and group-slot assignments survive; owned-instance validation now uses the unchanged actual group-slot role only for that exact cleared finished contract. Running ownership retains the existing strict backend role match. No native backend state is restored, rewards granted, boss completion fabricated, exit dispatched or new pull/queue authority granted.",
+    "earlier_normal_regression": {
+      "receipt": "native-full-world-integration-20261229T083427686100/receipt.json",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "244.211s"
+      },
+      "scope": "Earlier observer source; predates the RDF-finished ownership correction. Historical normal regression, not an exact-source proof of this checkpoint."
+    },
+    "retained_initial_diagnostic": {
+      "receipt": "native-full-world-integration-20261229T084115364198/receipt.json",
+      "five_original_notifications_before_failure": true,
+      "reason": "Original FINISHED clears backend roles; old ownership still required original backend role.",
+      "automatic_bypass": false
+    },
+    "native_finish_supplied_by_private_fixture": true,
+    "actual_final_currency_item_delta_qualified": false,
+    "native_terminal_consumer_implemented": false,
+    "native_return_lifecycle_implemented": false,
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "full_scale_performance_acceptance_pending": true,
+    "additional_retained_diagnostic": {
+      "receipt": "native-full-world-integration-20261229T085021057084/receipt.json",
+      "status": "failed",
+      "role_cleanup_contract_passed": true,
+      "reason": "Original FINISHED also clears LfgGroupData backend IsLfgGroup; actual Group LFG flag survives.",
+      "automatic_bypass": false
     }
   }
 }

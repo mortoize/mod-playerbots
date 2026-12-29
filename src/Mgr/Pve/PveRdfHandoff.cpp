@@ -69,11 +69,8 @@ bool DestinationInPlan(PveRunProposal const& proposal, PveNativeLfgDestination c
 bool ExactCohort(PveRunProposal const& proposal, PveNativeLfgSnapshot const& value, std::uint64_t group,
                  bool allowFinished = false)
 {
-    auto ownedState = [allowFinished](auto state)
-    { return state == lfg::LFG_STATE_DUNGEON || (allowFinished && state == lfg::LFG_STATE_FINISHED_DUNGEON); };
     if (proposal.Reservation.Participants.size() != 5 || value.GroupGuid != group || value.Members.size() != 5 ||
-        value.LeaderGuid != proposal.LeaderGuid || !value.NativeLfgGroup || !value.BackendLfgGroup ||
-        !ownedState(value.PlayerState) || !ownedState(value.GroupState))
+        value.LeaderGuid != proposal.LeaderGuid || !MatchesPveNativeLfgOwnedGroup(value, allowFinished))
         return false;
     std::set<std::uint64_t> expected;
     for (auto const& member : proposal.Reservation.Participants)
@@ -333,8 +330,8 @@ std::shared_ptr<PveWritePermit> ValidateOwnedPveRdfInstanceOwnership(PveRunPropo
             !ExactCohort(proposal, *current, arrival.Group, true) || !current->Destination ||
             !SameDestination(*current->Destination, arrival.Destination) ||
             current->ControlEpoch != member.ControlEpoch ||
-            (current->Roles & ~lfg::PLAYER_ROLE_LEADER) != NativeRole(member.Role) || !player || !ai ||
-            ai->GetMaster() || player->GetSession()->IsLoggingOut() || !PlayerbotAccess::CanUse(player) ||
+            !MatchesPveNativeLfgOwnedRole(*current, NativeRole(member.Role)) || !player || !ai || ai->GetMaster() ||
+            player->GetSession()->IsLoggingOut() || !PlayerbotAccess::CanUse(player) ||
             ai->GetSupportState().IsPaused() || PlayerbotAdmin::IsBlocked(player->GetGUID()) ||
             PlayerbotAdmin::IsHeld(player->GetGUID()) || PlayerbotAdmin::IsSaving(player->GetGUID()))
             return {};

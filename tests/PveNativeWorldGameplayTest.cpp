@@ -74,6 +74,7 @@
 #include "PveFormationPlanner.h"
 #include "PveGroundMovement.h"
 #include "PveGroundPath.h"
+#include "PveLfgReward.h"
 #include "PveMusterClearance.h"
 #include "PveNativeBindings.h"
 #include "PveNativeRecovery.h"
@@ -89,6 +90,7 @@
 #include "PveRunStatements.h"
 #include "PveWaterPreparation.h"
 #include "QueryCallback.h"
+#include "QuestDef.h"
 #include "RandomPlayerbotMgr.h"
 #include "Realm.h"
 #include "ReleaseSpiritAction.h"
@@ -1331,6 +1333,8 @@ protected:
                 ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedPartyWipe(updateOwner));
             else
                 ASSERT_NO_FATAL_FAILURE(CheckNativeCorpsePortal(true, true, true, updateOwner));
+            if (routeApproach)
+                ASSERT_NO_FATAL_FAILURE(CheckNativeLfgRewardNotifications(updateOwner));
             auto current = controller.Inspect(run);
             ASSERT_TRUE(current && current->Phase == PveAdmissionPhase::RdfStaged) << DescribeNativeParty();
             EXPECT_EQ(current->Run.Instance, originalInstance);
@@ -1498,6 +1502,124 @@ protected:
             result << ']';
         }
         return result.str();
+    }
+
+    void CheckNativeLfgRewardNotifications(std::function<bool()> const& updateOwner)
+    {
+        using namespace PlayerbotPve;
+        ASSERT_TRUE(updateOwner());
+        auto* leader = ObjectAccessor::FindConnectedPlayer(_characters.front());
+        ASSERT_TRUE(leader && leader->FindMap() && leader->GetGroup());
+        auto* map = leader->FindMap();
+        auto* instance = leader->GetInstanceScript();
+        ASSERT_TRUE(instance);
+        ASSERT_EQ(map->GetId(), 574u);
+        ASSERT_EQ(map->GetDifficulty(), DUNGEON_DIFFICULTY_NORMAL);
+        ASSERT_EQ(sLFGMgr->GetDungeon(_group), 202u);
+        ASSERT_NE(instance->GetData(DATA_INGVAR), DONE);
+        ASSERT_EQ(sLFGMgr->GetState(_group), lfg::LFG_STATE_DUNGEON);
+
+        auto read = [&](ObjectGuid guid)
+        {
+            auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+            auto* ai = player ? sPlayerbotsMgr.GetPlayerbotAI(player) : nullptr;
+            auto actor = CapturePveActor(player, ai);
+            auto owner = PveRunOwnershipStore::Instance().Read(_group.GetRawValue(), actor, MonotonicNow());
+            return owner ? PveLfgRewardStore::Instance().Read(*owner, actor, MonotonicNow()) : std::nullopt;
+        };
+        auto const* reward = sLFGMgr->GetRandomDungeonReward(lfg::RANDOM_DUNGEON_NORMAL_WOTLK, leader->GetLevel());
+        ASSERT_TRUE(reward);
+        auto const* quest = sObjectMgr->GetQuestTemplate(reward->firstQuest);
+        ASSERT_TRUE(quest);
+        std::vector<std::uint64_t> controlEpochs;
+        std::vector<PveActorIdentity> actors;
+        for (auto guid : _characters)
+        {
+            auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+            auto* ai = player ? sPlayerbotsMgr.GetPlayerbotAI(player) : nullptr;
+            ASSERT_TRUE(player && ai && player->FindMap() == map);
+            ASSERT_TRUE(IsPveActorClaimed(guid.GetRawValue()));
+            EXPECT_FALSE(read(guid));
+            actors.push_back(CapturePveActor(player, ai));
+            controlEpochs.push_back(ai->GetSupportState().ControlEpoch());
+            // Original sender with foreign normal Oculus/heroic random category must be ignored even
+            // while this actor owns a valid normal run. No RewardQuest call is supplied here.
+            auto const* foreign = sLFGMgr->GetLFGDungeon(206);
+            auto const* category = sLFGMgr->GetLFGDungeon(lfg::RANDOM_DUNGEON_HEROIC_WOTLK);
+            ASSERT_TRUE(foreign && category);
+            player->GetSession()->SendLfgPlayerReward(
+                lfg::LfgPlayerRewardData(category->Entry(), foreign->Entry(), false, quest));
+            EXPECT_FALSE(read(guid));
+        }
+        // Supplied private-fixture completion precondition: this calls the ORIGINAL LFG
+        // reward branch, not boss AI or an autonomous-clear acceptance. Product never calls it.
+        sLFGMgr->FinishDungeon(_group, 206, map);
+        EXPECT_EQ(sLFGMgr->GetState(_group), lfg::LFG_STATE_DUNGEON);
+        for (auto guid : _characters)
+            EXPECT_FALSE(read(guid));
+        sLFGMgr->FinishDungeon(_group, 202, map);
+        ASSERT_EQ(sLFGMgr->GetState(_group), lfg::LFG_STATE_FINISHED_DUNGEON);
+        std::vector<PveLfgRewardObservation> observed;
+        for (std::size_t index = 0; index < _characters.size(); ++index)
+        {
+            auto guid = _characters[index];
+            auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+            auto* ai = player ? sPlayerbotsMgr.GetPlayerbotAI(player) : nullptr;
+            ASSERT_TRUE(player && ai);
+            auto fact = read(guid);
+            ASSERT_TRUE(fact) << "Missing original native reward notification for " << guid.GetRawValue();
+            EXPECT_EQ(fact->Member.Actor, actors[index]);
+            EXPECT_EQ(ai->GetSupportState().ControlEpoch(), controlEpochs[index]);
+            EXPECT_EQ(fact->Notification.RandomEntry & 0x00ffffffu, lfg::RANDOM_DUNGEON_NORMAL_WOTLK);
+            EXPECT_EQ(fact->Notification.DungeonEntry & 0x00ffffffu, 202u);
+            EXPECT_EQ(sLFGMgr->GetState(guid), lfg::LFG_STATE_FINISHED_DUNGEON);
+            auto native = CapturePveNativeLfgState(actors[index]);
+            ASSERT_TRUE(native);
+            EXPECT_EQ(native->Roles, 0u);
+            EXPECT_TRUE(native->Selected.empty());
+            EXPECT_TRUE(native->NativeLfgGroup);
+            EXPECT_FALSE(native->BackendLfgGroup);
+            EXPECT_TRUE(MatchesPveNativeLfgOwnedGroup(*native, true));
+            EXPECT_FALSE(MatchesPveNativeLfgOwnedGroup(*native, false));
+            EXPECT_TRUE(MatchesPveNativeLfgOwnedRole(
+                *native, fact->Member.AssignedRole == Role::Tank     ? lfg::PLAYER_ROLE_TANK
+                         : fact->Member.AssignedRole == Role::Healer ? lfg::PLAYER_ROLE_HEALER
+                                                                     : lfg::PLAYER_ROLE_DAMAGE));
+            EXPECT_EQ(player->FindMap(), map);
+            observed.push_back(*fact);
+        }
+        sLFGMgr->FinishDungeon(_group, 202, map);
+        for (std::size_t index = 0; index < _characters.size(); ++index)
+        {
+            auto fact = read(_characters[index]);
+            ASSERT_TRUE(fact);
+            EXPECT_EQ(fact->ObservedAt, observed[index].ObservedAt);
+            EXPECT_EQ(fact->Notification, observed[index].Notification);
+        }
+        std::ostringstream ownershipTrace;
+        for (auto const& fact : observed)
+            ownershipTrace << "actor=" << fact.Member.Actor.Guid << ",run=" << fact.RunAuthority->load()
+                           << ",policy=" << fact.Policy->load() << ",group-source=" << fact.GroupAuthority->load()
+                           << ",control-source=" << fact.Member.ControlAuthority->load() << ';';
+        std::vector<std::uint64_t> guids;
+        for (auto guid : _characters)
+            guids.push_back(guid.GetRawValue());
+        auto binding = CapturePveNativeBindings(574, 0, leader->GetGroup()->GetLeaderGUID().GetRawValue(), guids);
+        ownershipTrace << "binding=" << bool(binding) << ",instance=" << (binding ? binding->DestinationInstance : 0)
+                       << ';';
+        if (binding)
+            for (auto const& member : binding->Members)
+                ownershipTrace << "bound=" << member.Guid << ':' << member.Instance << ';';
+        bool currentOwner = updateOwner();
+        RecordProperty("native_lfg_reward_post_finish_ownership_trace", ownershipTrace.str());
+        ASSERT_TRUE(currentOwner) << ownershipTrace.str();
+        EXPECT_NE(instance->GetData(DATA_INGVAR), DONE);
+        RecordProperty("native_lfg_reward_original_finish_supplied_precondition", 1);
+        RecordProperty("native_lfg_reward_original_notifications", observed.size());
+        RecordProperty("native_lfg_reward_foreign_sender_rejections", _characters.size());
+        RecordProperty("native_lfg_reward_autonomous_clear", 0);
+        RecordProperty("native_lfg_reward_final_currency_item_delta_qualified", 0);
+        RecordProperty("native_lfg_reward_exit_dispatched", 0);
     }
 
     void CheckNativeWaterPreparation(std::function<bool()> const& updateOwner)

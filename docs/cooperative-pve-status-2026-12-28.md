@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 09:02 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 09:06 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -12,18 +12,13 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 - **Következő használható eredmény célja:** az első teljesen önálló dungeon-életciklus, majd normal/heroic lefedettség, a további dungeonok és a raidfutások teljes kivitelezése ugyanebben a fejlesztésben.
 - **Még nincs kész:** teljes autonóm random normal/heroic clear; 10/25 fős önálló raid-clear; minden vállalt mechanika és supportbeosztás; teljes bot-only/emberes/restart- és teljesítményelfogadás.
 
-## Folyamatban — natív RDF-jutalom megfigyelése
-
-Az eredeti kimenő jutalomértesítést a meglévő Playerbots packet hookon figyeli; a futás, bot/session/AI, vezérlés, csoport, instance, nehézség és eredeti DBC-cél azonosságával. Ismételt értesítés nem új jutalomesemény. Korlátos, értékalapú tárolás; nincs jutalomosztás, clear-, kilépési vagy új pull-engedély.
-
-**Az első megfigyelőváltozaton 910 alapteszt és 12 célzott ASan/UBSan teszt sikeres.** A normal World-próba sikeres; az RDF-próba mind az öt eredeti jutalomértesítést megfigyelte, majd hibát talált a lezárt futás tulajdonellenőrzésében. Az eredeti core ilyenkor törli a backend RDF-szerepet és dungeonválasztást. A javítás ezt a natív állapotot a változatlan csoportbeli szereppel ellenőrzi; a legfrissebb javításon 912 alapteszt és 14 célzott ASan/UBSan teszt sikeres; a friss RDF-világpróba még fut. A második natív próba megmutatta a backend LFG-csoportjelző lezáráskori törlését is; ezt a tényleges csoport LFG-jelzőjétől külön ellenőrizzük. A kezdeti két RDF-hiba nincs sikeresnek minősítve. A szervertesztben az eredeti LFG lezárási előfeltétel megadott; eredménye nem lesz teljes önálló dungeon-clear. A végső pénz-/tárgydelta és a teljes lezárás–visszatérés életciklusa még nincs ebből igazolva.
-
 ## Mi van készen, és meddig bizonyított?
 
 A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik. A legfrissebb, pontos forrásállapothoz kötött eredményeket a „Legutóbbi elkészült és ellenőrzött lépés” szakasz tartalmazza.
 
 | Terület | Elkészült rész | Bizonyítás és határ |
 |---|---|---|
+| Natív RDF-jutalom megfigyelése és lezárt tulajdon | Eredeti packet hook, bot-/futás-/instance-azonosság, ismétlésvédelem; eredeti befejezett backend-állapot felismerése | 912 alapteszt,14 célzott sanitizer és friss RDF World öt eredeti értesítéssel. A lezárás tesztelőfeltétel; nincs ebből autonóm clear, végső jutalomdelta vagy kilépés. |
 | Periodikus statisztika | Dungeon-/raid- és aktivitásadatok a meglévő botnaplózásban; frissesség és szereplőazonosság | Az alap megvan; a teljes üzemi és teljesítményelfogadás hátravan. |
 | Közös AI-vezérlés | Kiosztott feladatok, erőforrás-/cooldown-foglalások, kézi/vészhelyzeti végrehajtás, elavult feladatok visszavonása | Ellenőrzött alap; az összes vállalt képesség és helyzet még nincs lefedve. |
 | Support | Tankra célzott MD/Tricks; natív Infest által indított Divine Guardian; healerigényhez kötött Mana Tide és Innervate | Több eredeti cast/aura/proc/totemfolyamat igazolt. A teljes supportkör, rotáció és raidbeosztás hátravan. |
@@ -87,6 +82,14 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**Elkészült a natív RDF-jutalomértesítés futáshoz és bothoz kötött megfigyelése, valamint a befejezett RDF-futás tulajdonellenőrzésének javítása.** Az eredeti core a lezáráskor törli a backend szerepet, dungeonválasztást és backend LFG-csoportjelzőt; a tényleges csoport LFG-jellege és szerepei megmaradnak. A javítás ezt a natív állapotot a változatlan csoportbeli szereppel ellenőrzi; nem állítja vissza a törölt adatokat és nem ad új pull-/jelentkezési jogot.
+
+**912 alapteszt, 14 célzott ASan/UBSan teszt és egy friss RDF World-próba sikeres, 1873 egyező C++/header/SQL forrásból.** A szerverteszt öt eredeti jutalomértesítést és öt idegen cél/kategória elutasítását igazolja. A 14 teszt a csomagformátumot, csonkolást, forrásazonosságot, ismétlést, tárolási korlátot és a három szerep 24 és a csoportjelzők 12 futó/befejezett szerződését vizsgálja.
+
+A World-próbában az eredeti lezárási előfeltétel megadott; az UK bossállapot ettől még nem kész. **Ez nem teljes autonóm clear, végső pénz-/tárgydelta vagy működő kilépési életciklus.** A kezdeti RDF-próba tulajdonhibáját megőriztük és kijavítottuk. A korábbi normal regresszió külön, történeti forrásállapotként szerepel. Következő: a natív terminal eredmény, Completed/Returning, tényleges visszatérés és rendezett elengedés bekötése.
+
+## Korábbi ellenőrzött lépés — natív statisztikai adatok
 
 **Elkészült a meglévő alkalmasságfelmérés natív AP-, iskolánkénti spell-power- és pajzsblokkolási adatainak egységesített ellenőrzése.** A köztes signed összeadások és a float→egész konverziók előtt ellenőriz. Megőrzi a natív sorrendet, iskola-/stat-szűréseket és a negatív AP korai nullázását; a kliens kijelzett blokkolási értéke helyett a tényleges natív értéket figyeli.
 

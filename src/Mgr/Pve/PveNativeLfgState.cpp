@@ -30,10 +30,6 @@ bool Fresh(PveNativeLfgSnapshot const& value, PveActorIdentity const& actor, Mil
            now - value.ObservedAt <= PveReadinessStore::MaximumAge;
 }
 
-bool DungeonState(lfg::LfgState state)
-{
-    return state == lfg::LFG_STATE_DUNGEON || state == lfg::LFG_STATE_FINISHED_DUNGEON;
-}
 }  // namespace
 
 std::optional<PveNativeEntrance> CapturePveNativeEntrance(PveNativeLfgDestination const& destination)
@@ -103,7 +99,11 @@ std::optional<PveNativeLfgSnapshot> CapturePveNativeLfgState(PveActorIdentity co
         result.NativeLfgGroup = group->isLFGGroup();
         result.BackendLfgGroup = sLFGMgr->IsLfgGroup(guid);
         for (auto const& member : group->GetMemberSlots())
+        {
             result.Members.push_back(member.guid.GetRawValue());
+            if (member.guid == player->GetGUID())
+                result.GroupMemberRoles = member.roles;
+        }
         std::sort(result.Members.begin(), result.Members.end());
         if (result.Members.empty() || !result.RosterRevision ||
             !std::binary_search(result.Members.begin(), result.Members.end(), result.LeaderGuid) ||
@@ -130,6 +130,27 @@ std::optional<PveNativeLfgSnapshot> CapturePveNativeLfgState(PveActorIdentity co
     return result;
 }
 
+bool MatchesPveNativeLfgOwnedGroup(PveNativeLfgSnapshot const& value, bool allowFinished)
+{
+    if (!value.NativeLfgGroup)
+        return false;
+    if (value.GroupState == lfg::LFG_STATE_DUNGEON)
+        return value.BackendLfgGroup && value.PlayerState == lfg::LFG_STATE_DUNGEON;
+    return allowFinished && value.GroupState == lfg::LFG_STATE_FINISHED_DUNGEON && !value.BackendLfgGroup &&
+           (value.PlayerState == lfg::LFG_STATE_DUNGEON || value.PlayerState == lfg::LFG_STATE_FINISHED_DUNGEON);
+}
+
+bool MatchesPveNativeLfgOwnedRole(PveNativeLfgSnapshot const& value, std::uint8_t expected)
+{
+    if (expected != lfg::PLAYER_ROLE_TANK && expected != lfg::PLAYER_ROLE_HEALER && expected != lfg::PLAYER_ROLE_DAMAGE)
+        return false;
+    if (value.PlayerState == lfg::LFG_STATE_DUNGEON)
+        return (value.Roles & ~lfg::PLAYER_ROLE_LEADER) == expected;
+    return value.PlayerState == lfg::LFG_STATE_FINISHED_DUNGEON &&
+           value.GroupState == lfg::LFG_STATE_FINISHED_DUNGEON && value.Roles == 0 && value.Selected.empty() &&
+           (value.GroupMemberRoles & ~lfg::PLAYER_ROLE_LEADER) == expected;
+}
+
 bool MatchesPveNativeLfgQueue(PveNativeLfgSnapshot const& value, PveNativeLfgQueueExpectation const& expected,
                               Milliseconds now)
 {
@@ -153,9 +174,8 @@ bool MatchesPveNativeLfgArrival(PveNativeLfgSnapshot const& value, PveNativeLfgA
 {
     if (!Fresh(value, expected.Actor, now) || !expected.GroupGuid || !expected.Instance || !expected.Destination.Id ||
         !expected.Destination.Map || expected.Destination.Difficulty > DUNGEON_DIFFICULTY_HEROIC ||
-        value.GroupGuid != expected.GroupGuid || !value.NativeLfgGroup || !value.BackendLfgGroup ||
-        !DungeonState(value.PlayerState) || !DungeonState(value.GroupState) || !value.Destination || !value.InWorld ||
-        value.Teleporting || !value.DungeonMap || value.Instance != expected.Instance ||
+        value.GroupGuid != expected.GroupGuid || !MatchesPveNativeLfgOwnedGroup(value, true) || !value.Destination ||
+        !value.InWorld || value.Teleporting || !value.DungeonMap || value.Instance != expected.Instance ||
         value.Map != expected.Destination.Map)
         return false;
     auto const& actual = *value.Destination;

@@ -5271,6 +5271,55 @@
       "kind": "Checked native current statistics boundary using existing module-only observers; no new module or client addon",
       "license": "GPL-2.0-or-later",
       "behavior": "Existing readiness statistics now validate current untargeted AP, school damage/healing power and shield block before native signed sums/float-to-int conversions. A shared BASE/OFF/RANGED AP observer checks both signed prefixes before the original native getter and preserves negative-sum early0 before the unused multiplier. Canonical SpellInfo overloads delegate to checked school-mask observers; raw statistics use actual masks1..127 without a fake spell. Damage/healing school0 aura filtering and different stat fields remain native. Healing effects are structurally bounded and AP0%-conversion is checked before native AP. Shield block checks the original public base-mod/strength float expression before the uint getter; current native value is observed, not the client display. Required unknown input leaves complete Combat.Data Unknown; optional per-part weapon inputs retain their independent contract. Six new tests and3 existing statistics regressions cover12 native AP references,6 rejected signed prefixes,14 school references,2 healing AP-prefix rejections/one early0 reference,4 readiness AP rejections,4 unsafe shield conversions/2 native block references and2 malformed stat indices with recovery/removal/copied snapshots. Unsafe test shield inputs are created under public CanModifyStats=false so the native setter cannot cast them first; safe fields are restored before re-enabling updates. Product observation changes no stats, flags, timers, health, mana, items or authority. This is safe current data observation, not gear suitability, sustained DPS/HPS, capacity or automatic pull."
+    },
+    {
+      "repository": "azerothcore/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Handlers/LFGHandler.cpp",
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/DungeonFinding/LFGPlayerData.cpp",
+        "src/server/game/DungeonFinding/LFGGroupData.cpp",
+        "src/server/game/Server/WorldSession.cpp",
+        "src/server/shared/DataStores/DBCStructure.h"
+      ],
+      "symbols": [
+        "WorldSession::SendLfgPlayerReward",
+        "LFGMgr::FinishDungeon",
+        "LfgPlayerData::SetState",
+        "LfgGroupData::SetState",
+        "WorldSession::SendPacket",
+        "LFGDungeonEntry"
+      ],
+      "kind": "Original protocol/lifecycle source analysis and native reference; no additional module/addon",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveLfgReward.cpp",
+        "src/Mgr/Pve/PveNativeLfgState.cpp",
+        "src/Mgr/Pve/PveRdfHandoff.cpp",
+        "tests/PveLfgRewardTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Original outgoing RDF reward notifications are decoded/copied through the existing bot packet hook and bound to current run/actor/session/AI/control/group/instance/difficulty and original DBC destination/category. Bounded320 historical facts retain first timestamps, reject changed duplicates and foreign sources, and revoke with source witnesses. Native FINISHED clears backend Roles/SelectedDungeons and backend IsLfgGroup, while the actual Group LFG flag and group-slot assignments survive; owned-instance validation now uses the unchanged actual group-slot role only for that exact cleared finished contract. Running ownership retains the existing strict backend role match. No native backend state is restored, rewards granted, boss completion fabricated, exit dispatched or new pull/queue authority granted."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "6de4c797a63593331162bd41045f4aadb7c626b3",
+      "paths": [
+        "src/Script/Playerbots.cpp",
+        "src/Bot/PlayerbotAI.cpp"
+      ],
+      "symbols": [
+        "PlayerbotsServerScript::OnPacketSent",
+        "PlayerbotAI::HandleBotOutgoingPacket"
+      ],
+      "kind": "Reuse existing own module outgoing packet observer",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Pve/PveLfgReward.cpp"
+      ],
+      "behavior": "Reuse the existing outgoing hook, including native headless notifications before socket absence; no core hook, network delivery claim or client addon."
     }
   ],
   "external_modules_added": [],
