@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 20:32 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 21:31 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -12,17 +12,23 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 - **Következő használható eredmény célja:** az első teljesen önálló dungeon-életciklus, majd normal/heroic lefedettség, a további dungeonok és a raidfutások teljes kivitelezése ugyanebben a fejlesztésben.
 - **Még nincs kész:** teljes autonóm random normal/heroic clear; 10/25 fős önálló raid-clear; minden vállalt mechanika és supportbeosztás; teljes bot-only/emberes/restart- és teljesítményelfogadás.
 
-## Folyamatban — a saját húzás első összekötött változata
+## Folyamatban — saját UK-megközelítés, húzás és őrpárharc
 
-A belépőszakasz megkezdhetősége, az aktuális supportfoglalások, a spellhatótáv, az öt szereplő biztonságos helyzete és a tank natív kontaktusútja első változatban összekapcsolódott. A mozgás a saját célponthoz és visszavonható csoport-/vezérlési jogosultsághoz kötött feladat.
+Összekapcsolódott az eredeti UK-belépőszakasz megkezdhetősége, az aktuális supportfoglalások, a spellhatótáv, a csapat biztonságos helyzete és a tank natív kontaktusútja. A mozgás saját célponthoz és visszavonható csoport-/vezérlési jogosultsághoz kötött feladat. A teljes profil továbbra is Declared.
 
-Külön nyitóharci World-jelenet figyeli a tényleges megközelítést, az eredeti őrpár halálát és mindhárom mage saját sebzését, külső harci beavatkozás nélkül. A natív RDF-belépés a tesztben 68-as szinten történik; ezután kifejezett harc előtti tesztbemenetként készül elő a 80-as Frost-csapat. Ez nem igazolt 80-as véletlen dungeonválasztás vagy termékkódos karakterfejlesztés. A régi 68-as kontroll megmarad.
+**A korábbi kontaktusváltozat 1004 alapteszten, 123 célzott sanitizeres modellteszten, 36 eredeti adatos és 36 natív sanitizeres eseten átment.** A World-teszt előkészítésének javítása után az eredeti öt vezérlési jogosultság megmaradt, és a botok saját biztonságos útvonalfeladatokkal előrébb mentek. A négyperces jelenet végéig a harci alkalmasság ismeretlen maradt, ezért saját kontaktus/harc nem indult. Az öt bot együtt és életben állt, az eredeti őrpár azonosítása működött.
 
-**Az aktuális változat 1004 alaptesztje, 123 célzott sanitizeres modelltesztje, 36 eredeti adatos és 36 natív sanitizeres esete sikeres.** Mind a négy kör pontosan egyezik az aktuális 1882 C++/header/SQL-forrással. A korábbi fordítási és tesztbeállítási hibák bizonyítékai is megmaradtak.
+A részletesebb World-nyomkövetés szerint a Frostbolt sebzés-, mana-, cast-, gyógyítási és bejövősebzés-adata megvolt, de a célpont minősítése elutasította az eredeti őrök auráját. **A 42770 Second Wind az eredeti két spawn saját képessége: root/stun hatására 42771 indul, öt másodpercig másodpercenként 1% maximális HP-t gyógyít.** Ezt nem lehet egyszerűen figyelmen kívül hagyni.
 
-A két első World-próba a privát MySQL indulásánál, még a World előtt leállt. A saját konténerek eltávolítása visszaellenőrzött. Az indulási diagnosztika után a négy eredeti alapadatbázis 119 MB-os tömörített exportja elkészült; külön kisebb tesztalap importja fut a munkalemezen. Az összes korábbi névtér és bizonyíték megmarad. A játékbeli feltételek és a World-próba indulási határideje változatlan.
+A hiányt normal és heroic módban is natívan reprodukáltuk. A javítás előtti célzott 36 esetből 34 átment, a két kiterjesztett őrpárteszt a várt célpont-minősítésen bukott el. Az eredeti gyógyító spellből négy külön öttickes natív referencia működött, kritikus gyógyulás nélkül. A korábbi tesztadat-/API-hiányok bizonyítékai is megmaradtak.
 
-**A tényleges saját húzás és őrpárharc még nincs igazolva.** A nyitóharci és a korábbi lezárási World-próba sikeres lefuttatása, a harci kalibrálás és az új munka teljesítménymérése hátravan. A teljes funkció, az automatikus profilműködés és a dungeon-/raid-clear továbbra sem kész.
+**A javítás első változata 1009 alapteszten átment.** Most az eredeti aura-/scriptforrást külön minősítő megfigyelő és a lehetséges gyógyulást is beszámító korlátos becslés ellenőrzése folyik. Az őrök alap-HP-ja és lehetséges gyógyulása külön adat; a hosszabb harci ablakhoz újraszámolódik a mana, tank-/healerterhelés és az auratartalék. Hiányos, idegen vagy módosított forrás továbbra is ismeretlen. Az első 1009-es futás után egy formázott tesztfájl és célzott szigorítás miatt a végleges forrás újrafordítása szükséges; aktuális natív/sanitizeres és World-sikert még nem állítunk.
+
+A World-próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Kivárja a natív castok végét, azonos buildnél megtartja az aktív stratégiákat, és ellenőrzi a vezérlési jogosultság változatlanságát. Ez nem igazolt 80-as random dungeonválasztás vagy termékkódos karakterfejlesztés. A megfigyelő nem ad támadást, castot, sebzést, gyógyítást, mozgást, harci/threat-engedélyt vagy harc közbeni erőforrás-visszatöltést.
+
+A tesztadatbázis két korábbi indulási hibája után külön kisebb tesztalap készült az eredeti négy adatbázisból, egyező 24/114/316/37 táblaszámmal és 12 640 natív itemcache-sorral. Ezen a MySQL körülbelül 9 másodperc alatt indult; minden régi névtér és bizonyíték megmaradt.
+
+**A tényleges saját húzás és őrpárharc még nincs igazolva.** A sikeres nyitóharci és lezárási World-próba, a harci kalibrálás, az új munka teljesítménymérése és a teljes dungeon-/raid-clear hátravan. A munka ugyanazon egyetlen feature részeként folytatódik.
 
 ## Mi van készen, és meddig bizonyított?
 
@@ -359,7 +365,7 @@ A **Trial of the Crusader raidhez nincs külön regisztrált raidstratégia** a 
 ## Mi van hátra a teljes vállalásból?
 
 1. **Teljes automatikus indulás:** tartalomválasztás, valós alkalmasság, kész jelöltkészlet, csapatalakítás és futásindítás összekötése termékkódban.
-2. **Tényleges harci kapacitás:** gear/build, tank/heal/DPS-teljesítmény, szükséges képességek és mechanikai munkakörök tartalomhoz/nehezséghez kötött, mért értékelése. A szerepcímke vagy nyers stat önmagában nem elég. Az első UK-őrpár speciális Heroic Strike/Ringing Slap képességeinek kontrollált, elkülönített HP-vesztesége már megfigyelt, de általános végső sebzése és teljes időablakos terhelése még hátravan; az eredeti AI kontrollált castja, a megszakítás/iskolazár pozitív részfolyamata és a natív bemeneti forrás már igazolt, a baseline-damage fogyasztó továbbra is csak alapütést kezel.
+2. **Tényleges harci kapacitás:** gear/build, tank/heal/DPS-teljesítmény, szükséges képességek és mechanikai munkakörök tartalomhoz/nehezséghez kötött, mért értékelése. A szerepcímke vagy nyers stat önmagában nem elég. Az első UK-őrpár alapütése, Heroic Strike/Ringing Slap képességei, natív castja/megszakítása és aktuális tank-/healer-/DPS-adata már korlátos kezdeti becslésbe kerül; a tényleges saját küzdelmes kalibrálás, a további csapatösszetételek és az általános encounterkapacitás még hátravan.
 3. **Random normal/heroic teljes életciklus:** sor/proposal/utazás, harc, wipe, pótlás, folytatás, befejezés, jutalom, kilépés és következő futás; legitim heroic lockout és bind kezelése.
 4. **Mind a 16 dungeon:** teljes útvonal, trash/pull, veszélyek, bossok, eventek, elakadások és sikeres befejezés.
 5. **Mind a 9 raid, 10/25 fő:** teljes futás-/alcsoportvezérlés; encounterenkénti szerepek, mozgások, stratégiák, váltások, eventek és befejezés. A terv 63 boss/event adapterének teljes kivitelezése és ellenőrzése hátravan.
