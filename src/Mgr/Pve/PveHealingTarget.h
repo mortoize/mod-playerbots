@@ -48,6 +48,8 @@ struct PveHealingTargetFact
     Milliseconds SampledAt = 0;
     SupportDirectHealStageRange Done;
     SupportDirectHealStageRange Taken;
+    // Conditional critical stage only; absence does not erase the independent done/taken facts.
+    std::optional<SupportDirectHealStageRange> IfCritical;
     bool IsCurrent(PveHealingTargetRequest const& expected, std::uint64_t group, std::uint32_t map,
                    std::uint32_t instance, std::uint8_t difficulty, std::uint32_t commonPhase, Milliseconds now) const;
 };

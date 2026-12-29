@@ -15,7 +15,7 @@ class SpellInfo;
 
 namespace PlayerbotPve
 {
-// Only the native BONUS_MULTIPLIER, DAMAGE and DOT spell-mod operations. This is not
+// Native output spell-mod transforms only. This is not
 // the complete caster/target/class-script output calculation or a performance claim.
 struct SupportOutputModifier
 {
@@ -38,6 +38,8 @@ struct SupportOutputSpellModifiers
 // Unknown: this observer does not borrow a taking-Spell reservation or consume charges.
 std::optional<SupportOutputSpellModifiers> ObserveSupportOutputSpellModifiers(Player const& player,
                                                                               SpellInfo const& info);
+// Independent critical-bonus transform; does not make done/taken observations depend on crit modifiers.
+std::optional<SupportOutputModifier> ObserveSupportCriticalHealingModifier(Player const& player, SpellInfo const& info);
 }  // namespace PlayerbotPve
 
 #endif

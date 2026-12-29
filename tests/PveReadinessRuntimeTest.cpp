@@ -43,6 +43,7 @@
 #include "SpellMgr.h"
 #include "SupportAttackInterval.h"
 #include "SupportCapability.h"
+#include "SupportCriticalHealStage.h"
 #include "SupportDirectHealStage.h"
 #include "SupportDirectHealTakenStage.h"
 #include "SupportExecutionPolicy.h"
@@ -3186,7 +3187,9 @@ TEST_F(PveReadinessRuntimeTest, HealingTargetFactsRetainExactRequestDomainRanges
                                   [](auto& f) { f.CasterHealth = f.CasterMaximumHealth + 1; },
                                   [](auto& f) { f.CanonicalRoot = 0; },
                                   [](auto& f) { f.Done.Minimum = f.Done.Maximum + 1; },
-                                  [](auto& f) { f.Taken.Maximum = 2147483648u; }};
+                                  [](auto& f) { f.Taken.Maximum = 2147483648u; },
+                                  [](auto& f) { f.IfCritical = SupportDirectHealStageRange{200, 100}; },
+                                  [](auto& f) { f.IfCritical = SupportDirectHealStageRange{0, 2147483648u}; }};
     for (auto const& change : changes)
     {
         auto changed = *fact;
@@ -3216,4 +3219,187 @@ TEST_F(PveReadinessRuntimeTest, HealingTargetFactsDoNotBorrowChargedCasterReserv
     EXPECT_EQ(recipient->GetHealth(), 400u);
     EXPECT_EQ(caster->GetPower(POWER_MANA), 500u);
     scene.StopTaking();
+}
+
+TEST_F(PveReadinessRuntimeTest, CriticalHealStageMatchesNativeHalfAndFloatTruncationForMagicAndNone)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    for (auto damageClass : {SPELL_DAMAGE_CLASS_MAGIC, SPELL_DAMAGE_CLASS_NONE})
+    {
+        scene.Info->DmgClass = damageClass;
+        for (std::uint32_t value : {0u, 1u, 2u, 3u, 101u, 100000u, 33554435u, 1073741800u})
+        {
+            auto observed = ObserveSupportCriticalHealStage(*player, *scene.Info, {value, value});
+            ASSERT_TRUE(observed) << value;
+            auto actual = Unit::SpellCriticalHealingBonus(player, scene.Info, value, nullptr);
+            EXPECT_EQ(observed->Minimum, actual);
+            EXPECT_EQ(observed->Maximum, actual);
+        }
+    }
+    EXPECT_EQ(player->GetHealth(), 1000u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+    RecordProperty("native_critical_heal_scalar_references", 16);
+}
+
+TEST_F(PveReadinessRuntimeTest, CriticalHealStagePreservesAdditivePercentFlatAndFinalAuraOrder)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_ADD_PCT_MODIFIER, 50, SPELLMOD_CRIT_DAMAGE_BONUS));
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_ADD_PCT_MODIFIER, 25, SPELLMOD_CRIT_DAMAGE_BONUS));
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_ADD_FLAT_MODIFIER, 7, SPELLMOD_CRIT_DAMAGE_BONUS));
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_CRITICAL_HEALING_AMOUNT, 25));
+    auto observed = ObserveSupportCriticalHealStage(*player, *scene.Info, {101, 101});
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, 243u);
+    EXPECT_EQ(observed->Maximum, Unit::SpellCriticalHealingBonus(player, scene.Info, 101, nullptr));
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+}
+
+TEST_F(PveReadinessRuntimeTest, CriticalHealStageEnclosesAnInteriorZeroBonusCrossing)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_ADD_PCT_MODIFIER, -1100, SPELLMOD_CRIT_DAMAGE_BONUS));
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_ADD_FLAT_MODIFIER, 1000, SPELLMOD_CRIT_DAMAGE_BONUS));
+    auto observed = ObserveSupportCriticalHealStage(*player, *scene.Info, {100, 400});
+    ASSERT_TRUE(observed);
+    for (std::uint32_t value = 100; value <= 400; ++value)
+    {
+        auto actual = Unit::SpellCriticalHealingBonus(player, scene.Info, value, nullptr);
+        EXPECT_GE(actual, observed->Minimum) << value;
+        EXPECT_LE(actual, observed->Maximum) << value;
+    }
+    EXPECT_LT(Unit::SpellCriticalHealingBonus(player, scene.Info, 200, nullptr),
+              std::min(Unit::SpellCriticalHealingBonus(player, scene.Info, 100, nullptr),
+                       Unit::SpellCriticalHealingBonus(player, scene.Info, 400, nullptr)));
+    RecordProperty("native_critical_heal_nonmonotone_references", 301);
+}
+
+TEST_F(PveReadinessRuntimeTest, CriticalHealStageDoesNotBorrowChargedReservationsOrEraseRawStages)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    scene.Info->Effects[0].BasePoints = 100;
+    scene.Info->Effects[0].DieSides = 0;
+    auto* aura = scene.AddAura(SPELL_AURA_ADD_PCT_MODIFIER, 50, SPELLMOD_CRIT_DAMAGE_BONUS, false, 1);
+    ASSERT_TRUE(aura && aura->IsUsingCharges());
+    Spell current(player, scene.Info, TRIGGERED_NONE);
+    scene.Taking = &current;
+    player->SetSpellModTakingSpell(&current, true);
+    EXPECT_FALSE(ObserveSupportCriticalHealStage(*player, *scene.Info, {100, 100}));
+    EXPECT_TRUE(ObserveSupportDirectHealStage(*player, *player, *scene.Info, 0));
+    auto ticket = Ticket(player, nullptr);
+    ticket.Query.Spells = {HealingPercentScene::SpellId};
+    auto snapshot = CapturePveReadiness(*player, nullptr, ticket);
+    auto fact = std::find_if(snapshot.Spells.begin(), snapshot.Spells.end(),
+                             [](auto const& f) { return f.RequestedSpell == HealingPercentScene::SpellId; });
+    ASSERT_NE(fact, snapshot.Spells.end());
+    EXPECT_TRUE(fact->SelfDirectHealStage[0] && fact->SelfDirectHealTakenStage[0]);
+    EXPECT_FALSE(fact->SelfIfCriticalHealStage[0]);
+    EXPECT_TRUE(current.m_appliedMods.empty());
+    EXPECT_EQ(aura->GetCharges(), 1u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+    scene.StopTaking();
+}
+
+TEST_F(PveReadinessRuntimeTest, CriticalHealStageRejectsUnsafeInputTransformsAndNativeAuraAmounts)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    EXPECT_FALSE(ObserveSupportCriticalHealStage(*player, *scene.Info, {200, 100}));
+    EXPECT_FALSE(ObserveSupportCriticalHealStage(*player, *scene.Info, {0, 2147483648u}));
+    EXPECT_FALSE(ObserveSupportCriticalHealStage(*player, *scene.Info, {2147483647u, 2147483647u}));
+    auto* aura = scene.AddAura(SPELL_AURA_MOD_CRITICAL_HEALING_AMOUNT, 0);
+    ASSERT_TRUE(aura && aura->GetEffect(EFFECT_0));
+    auto* effect = aura->GetEffect(EFFECT_0);
+    effect->SetAmount(std::numeric_limits<std::int32_t>::min());
+    EXPECT_FALSE(ObserveSupportCriticalHealStage(*player, *scene.Info, {100, 100}));
+    effect->SetAmount(-200);
+    EXPECT_FALSE(ObserveSupportCriticalHealStage(*player, *scene.Info, {100, 100}));
+    effect->SetAmount(std::numeric_limits<std::int32_t>::max());
+    EXPECT_FALSE(ObserveSupportCriticalHealStage(*player, *scene.Info, {1000, 1000}));
+    effect->SetAmount(0);
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_ADD_FLAT_MODIFIER, 0, SPELLMOD_CRIT_DAMAGE_BONUS));
+    ASSERT_EQ(player->GetSpellModList(SPELLMOD_CRIT_DAMAGE_BONUS).size(), 1u);
+    auto* modifier = *player->GetSpellModList(SPELLMOD_CRIT_DAMAGE_BONUS).begin();
+    struct RestoreModifier
+    {
+        SpellModifier* Modifier;
+        ~RestoreModifier() { Modifier->value = 0; }
+    } restore{modifier};
+    // Supply the exact unsafe stored value after safe native aura registration, then restore it
+    // before native removal handlers. Native aura amount calculation is not a raw-value injector.
+    modifier->value = std::numeric_limits<std::int32_t>::max();
+    ASSERT_EQ(modifier->value, std::numeric_limits<std::int32_t>::max());
+    EXPECT_FALSE(ObserveSupportCriticalHealStage(*player, *scene.Info, {100, 100}));
+}
+
+TEST_F(PveReadinessRuntimeTest, CriticalHealStageBoundsRelevantNativeAuraTraversal)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    for (unsigned index = 0; index < 256; ++index)
+        ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_CRITICAL_HEALING_AMOUNT, 0, 0, true));
+    ASSERT_EQ(player->GetAuraEffectsByType(SPELL_AURA_MOD_CRITICAL_HEALING_AMOUNT).size(), 256u);
+    EXPECT_TRUE(ObserveSupportCriticalHealStage(*player, *scene.Info, {100, 100}));
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_MOD_CRITICAL_HEALING_AMOUNT, 0, 0, true));
+    ASSERT_EQ(player->GetAuraEffectsByType(SPELL_AURA_MOD_CRITICAL_HEALING_AMOUNT).size(), 257u);
+    EXPECT_FALSE(ObserveSupportCriticalHealStage(*player, *scene.Info, {100, 100}));
+}
+
+TEST_F(PveReadinessRuntimeTest, CriticalHealStageRequiresAnActiveSupportedCurrentCasterContext)
+{
+    auto* player = CreateTestPlayer();
+    auto* foreign = CreateTestPlayer(2);
+    HealingPercentScene scene(*player);
+    auto originalClass = scene.Info->DmgClass;
+    scene.Info->DmgClass = SPELL_DAMAGE_CLASS_MELEE;
+    EXPECT_FALSE(ObserveSupportCriticalHealStage(*player, *scene.Info, {100, 100}));
+    scene.Info->DmgClass = originalClass;
+    scene.Info->SpellFamilyName = SPELLFAMILY_MAGE;
+    EXPECT_FALSE(ObserveSupportCriticalHealStage(*player, *scene.Info, {100, 100}));
+    scene.Info->SpellFamilyName = SPELLFAMILY_PRIEST;
+    player->SetOwnerGUID(foreign->GetGUID());
+    EXPECT_FALSE(ObserveSupportCriticalHealStage(*player, *scene.Info, {100, 100}));
+    player->SetOwnerGUID(ObjectGuid::Empty);
+    player->SetHealth(0);
+    EXPECT_FALSE(ObserveSupportCriticalHealStage(*player, *scene.Info, {100, 100}));
+    player->SetHealth(1000);
+    EXPECT_TRUE(ObserveSupportCriticalHealStage(*player, *scene.Info, {100, 100}));
+}
+
+TEST_F(PveReadinessRuntimeTest, CriticalHealStageKeepsSelfAndActualRecipientFactsDistinctWithoutCapacity)
+{
+    auto* caster = CreateTestPlayer();
+    auto* recipient = CreateTestPlayer(2);
+    HealingPercentScene scene(*caster);
+    PrepareHealingRecipient(*caster, *recipient);
+    std::array<Player*, 2> members{caster, recipient};
+    ActivityFixtureGroup group(members);
+    scene.Info->Effects[0].BasePoints = 100;
+    scene.Info->Effects[0].DieSides = 0;
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_OVERRIDE_CLASS_SCRIPTS, 25, 21));
+    auto request = HealingRequest(*caster, *recipient);
+    auto target = ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, request);
+    ASSERT_TRUE(target && target->IfCritical);
+    EXPECT_EQ(target->IfCritical->Minimum, 187u);
+    auto ticket = Ticket(caster, nullptr);
+    ticket.Query.Spells = {HealingPercentScene::SpellId};
+    auto snapshot = CapturePveReadiness(*caster, nullptr, ticket);
+    auto self = std::find_if(snapshot.Spells.begin(), snapshot.Spells.end(),
+                             [](auto const& f) { return f.RequestedSpell == HealingPercentScene::SpellId; });
+    ASSERT_NE(self, snapshot.Spells.end());
+    ASSERT_TRUE(self->SelfIfCriticalHealStage[0]);
+    EXPECT_EQ(self->SelfIfCriticalHealStage[0]->Minimum, 150u);
+    recipient->SetHealth(800);
+    auto current = ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, request);
+    ASSERT_TRUE(current && current->IfCritical);
+    EXPECT_EQ(current->IfCritical->Minimum, 150u);
+    EXPECT_EQ(target->IfCritical->Minimum, 187u);
+    EXPECT_EQ(target->RecipientHealth, 400u);
+    EXPECT_EQ(caster->GetPower(POWER_MANA), 500u);
+    RecordProperty("native_critical_heal_actual_target_stage_bound", 1);
+    RecordProperty("native_critical_heal_capacity_granted", 0);
 }

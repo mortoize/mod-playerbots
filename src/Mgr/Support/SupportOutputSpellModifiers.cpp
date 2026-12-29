@@ -47,7 +47,7 @@ std::optional<SupportOutputModifier> ObserveOperation(Player const& player, Spel
             // Native zero-multiplier skips apply to both additive and multiplicative ops.
             if (result.Multiplier != 0.0f)
             {
-                if (operation == SPELLMOD_BONUS_MULTIPLIER)
+                if (operation == SPELLMOD_BONUS_MULTIPLIER || operation == SPELLMOD_CRIT_DAMAGE_BONUS)
                     result.Multiplier += static_cast<float>(mod->value) / 100.0f;
                 else
                     result.Multiplier *= (100.0f + mod->value) / 100.0f;
@@ -82,5 +82,11 @@ std::optional<SupportOutputSpellModifiers> ObserveSupportOutputSpellModifiers(Pl
     if (!coefficient || !direct || !periodic)
         return std::nullopt;
     return SupportOutputSpellModifiers{info.Id, *coefficient, *direct, *periodic};
+}
+std::optional<SupportOutputModifier> ObserveSupportCriticalHealingModifier(Player const& player, SpellInfo const& info)
+{
+    if (!info.Id || sSpellMgr->GetSpellInfo(info.Id) != &info)
+        return std::nullopt;
+    return ObserveOperation(player, info, SPELLMOD_CRIT_DAMAGE_BONUS);
 }
 }  // namespace PlayerbotPve

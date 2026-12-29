@@ -120,6 +120,8 @@ struct PveSpellFact
     // Current self done-heal stage, not final/effective healing or another recipient/HPS.
     std::array<std::optional<SupportDirectHealStageRange>, 3> SelfDirectHealStage{};
     std::array<std::optional<SupportDirectHealStageRange>, 3> SelfDirectHealTakenStage{};
+    // Conditional on a crit; no probability, actual cast outcome or effective-HPS claim.
+    std::array<std::optional<SupportDirectHealStageRange>, 3> SelfIfCriticalHealStage{};
 };
 
 struct PveReadinessSnapshot

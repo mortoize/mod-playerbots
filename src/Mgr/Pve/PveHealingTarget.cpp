@@ -18,6 +18,7 @@
 #include "PveRunMapStore.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "SupportCriticalHealStage.h"
 #include "SupportDirectHealTakenStage.h"
 #include "WorldSession.h"
 
@@ -57,7 +58,9 @@ bool PveHealingTargetFact::IsCurrent(PveHealingTargetRequest const& expected, st
            RecipientHealth <= RecipientMaximumHealth && SampledAt && now >= SampledAt &&
            now - SampledAt <= MaximumAge && Done.Minimum <= Done.Maximum && Taken.Minimum <= Taken.Maximum &&
            Done.Maximum <= std::numeric_limits<std::int32_t>::max() &&
-           Taken.Maximum <= std::numeric_limits<std::int32_t>::max();
+           Taken.Maximum <= std::numeric_limits<std::int32_t>::max() &&
+           (!IfCritical || (IfCritical->Minimum <= IfCritical->Maximum &&
+                            IfCritical->Maximum <= std::numeric_limits<std::int32_t>::max()));
 }
 
 std::optional<PveHealingTargetFact> ObservePveHealingTarget(Player& caster, PlayerbotAI* casterAi, Player& recipient,
@@ -92,6 +95,8 @@ std::optional<PveHealingTargetFact> ObservePveHealingTarget(Player& caster, Play
     if (!done)
         return std::nullopt;
     auto taken = ObserveSupportDirectHealTakenStage(caster, recipient, *info, *done);
+    if (taken)
+        result.IfCritical = ObserveSupportCriticalHealStage(caster, *info, *taken);
     if (!taken || CapturePveActor(&caster, casterAi) != request.Caster ||
         CapturePveActor(&recipient, recipientAi) != request.Recipient || caster.GetSession()->IsLoggingOut() ||
         recipient.GetSession()->IsLoggingOut() || caster.GetMap() != map || recipient.GetMap() != map ||

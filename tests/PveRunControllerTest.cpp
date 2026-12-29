@@ -2394,7 +2394,9 @@ TEST(PveRunControllerTest, HealingTargetReportsRequireExactFrameRolesIdentityAnd
         [](auto& r) { ++r.HealingTargets->front().InstanceId; },
         [](auto& r) { ++r.HealingTargets->front().Difficulty; },
         [](auto& r) { r.HealingTargets->front().CanonicalRoot = 99999; },
-        [](auto& r) { r.HealingTargets->front().RecipientPhaseMask = 2; }};
+        [](auto& r) { r.HealingTargets->front().RecipientPhaseMask = 2; },
+        [](auto& r) { r.HealingTargets->front().IfCritical = SupportDirectHealStageRange{200, 100}; },
+        [](auto& r) { r.HealingTargets->front().IfCritical = SupportDirectHealStageRange{0, 2147483648u}; }};
     for (auto const& change : changes)
     {
         auto changed = original;

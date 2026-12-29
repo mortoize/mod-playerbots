@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T00:21:26.640710+00:00",
+  "at": "2026-12-29T00:55:29.358315+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_shared_phase_support_coverage_and_group_transitions",
+  "latest_verified_checkpoint": "native_current_conditional_critical_healing_stage",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -17503,7 +17503,6 @@
   },
   "native_shared_phase_support_coverage_and_group_transitions": {
     "status": "verified_shared_actual_phase_and_read_only_support_coverage",
-    "current_exact_source_proofs": 6,
     "foundation": {
       "receipt": "source-engine-foundation-20261229T000738496494/validation/receipt.json",
       "receipt_sha256": "f6a460ea90b05779df6c315f8a646ca31244a9678b188da73dcb0ab0bb0721d1",
@@ -17516,7 +17515,7 @@
         "time": "27.041s"
       },
       "matched_files": 1854,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "model_sanitizer": {
       "receipt": "source-runtime-target-phase-coverage-purity-sanitized-20261229T001012102224/validation/receipt.json",
@@ -17530,7 +17529,7 @@
         "time": "0.287s"
       },
       "matched_files": 1854,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
         "src/Mgr/Support/SupportCapability.cpp",
@@ -17574,7 +17573,7 @@
         "time": "16.049s"
       },
       "matched_files": 1854,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_simple_heal_low_high_rank_cases": 16,
       "native_stage_reference_samples_per_case": 16,
       "original_rank_rows": 222,
@@ -17601,7 +17600,7 @@
         "time": "16.671s"
       },
       "matched_files": 1854,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveHealingTarget.cpp",
         "src/Mgr/Pve/PveRunMapRuntime.cpp",
@@ -17648,7 +17647,7 @@
         "time": "258.516s"
       },
       "matched_files": 1854,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "controlled_original_keleseth_ai_clear": true,
       "controlled_party_resurrection": true,
       "keleseth_wall_milliseconds": 33878,
@@ -17669,7 +17668,7 @@
         "time": "210.427s"
       },
       "matched_files": 1854,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "native_moved_spline_actors": 5,
       "opening_actions_rejected": 5,
       "new_pulls": 0,
@@ -17831,6 +17830,243 @@
         "time": "26.957s"
       },
       "scope": "HealingPercentBoundsRelevantNativeAuraTraversal expected256 current auras but native list contained255. Raw SpellInfoBuilder only invokes native constructor; its spell-specific and aura-state caches are initialized by a separate real startup finalizer. Both module synthetic healing/radius scenes now initialize those caches via native LoadSpellSpecific/LoadAuraState before native aura use. The256/257 traversal expectations are unchanged. Extra8 healing-percent contracts are included in final model sanitizer; full core builder is unchanged."
-    }
+    },
+    "verified_checkpoint_exact_source_proofs": 6
+  },
+  "native_current_conditional_critical_healing_stage": {
+    "status": "verified_current_conditional_critical_healing_stage",
+    "current_exact_source_proofs": 3,
+    "prior_scoped_regressions": 3,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T005026859160/validation/receipt.json",
+      "receipt_sha256": "2086b8108fd1b0168f0234867784b9b6950de22cdf51b0b9d7ba2907cd0692b5",
+      "binary_sha256": "79635b5466db0f7946de674a33a0bca9ca78a418a4c02d78daa19076f284cbe8",
+      "tests": {
+        "tests": 800,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.742s"
+      },
+      "matched_files": 1856,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-critical-heal-stage-sanitized-20261229T003752526445/validation/receipt.json",
+      "receipt_sha256": "d799c44860b6ae7b1c0a4d6d2ce36913e3f28832ffc85925d27acb18cbedaf9d",
+      "binary_sha256": "0c2f0d2078580dfd3e0febfdc4c2c525424039564239e6a24566a70b21b4fa0b",
+      "tests": {
+        "tests": 74,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.36s"
+      },
+      "matched_files": 1855,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_and_executed_test_sources_match": true,
+      "only_mismatch_unused_native_test_startup_precomputation": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "scope": "Own verified source/binary checkpoint; only later native fixture startup precomputation differs in the unexecuted NativeEncounterTest body. All product/SQL and executed test sources match current bytes.",
+      "instrumented_files": [
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportEffectBaseRange.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "target_hp_threshold_reference": true,
+      "production_capacity_granted": false,
+      "conditional_critical_native_scalar_references": 16,
+      "nonmonotone_native_scalar_references": 301
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261229T005230906228/validation/receipt.json",
+      "receipt_sha256": "e1ac7477c5fed7c5aee8ccbaebda8252a813d92a8a1c6febb1888b44c8db4b39",
+      "binary_sha256": "79635b5466db0f7946de674a33a0bca9ca78a418a4c02d78daa19076f284cbe8",
+      "tests": {
+        "tests": 18,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "15.787s"
+      },
+      "matched_files": 1856,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_simple_heal_low_high_rank_cases": 16,
+      "native_stage_reference_samples_per_case": 16,
+      "original_rank_rows": 222,
+      "native_raid_map_target_fact_cases": 4,
+      "ten_member_pair_facts_per_mode": 4,
+      "twentyfive_member_pair_facts_per_mode": 8,
+      "controlled_native_heal_cast_regressions": 64,
+      "production_capacity_granted": false,
+      "critical_original_low_high_rank_cases": 16,
+      "controlled_native_critical_heal_casts": 64,
+      "critical_school_fields_supplied_percent": 100,
+      "no_complete_capacity_grant": true
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-critical-heal-stage-sanitized-20261229T005231682102/validation/receipt.json",
+      "receipt_sha256": "19ef32bdba1f11549ca72588e4f1215286524a4da9f928ba1a1f78033093d28f",
+      "binary_sha256": "2040ad3d4edc150d126f16e0a1f10c6c0f7bbdbe34bd317b6260ab549b86d70d",
+      "tests": {
+        "tests": 18,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "16.157s"
+      },
+      "matched_files": 1856,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "original_simple_heal_low_high_rank_cases": 16,
+      "native_stage_reference_samples_per_case": 16,
+      "original_rank_rows": 222,
+      "native_raid_map_target_fact_cases": 4,
+      "ten_member_pair_facts_per_mode": 4,
+      "twentyfive_member_pair_facts_per_mode": 8,
+      "controlled_native_heal_cast_regressions": 64,
+      "production_capacity_granted": false,
+      "critical_original_low_high_rank_cases": 16,
+      "controlled_native_critical_heal_casts": 64,
+      "critical_school_fields_supplied_percent": 100,
+      "no_complete_capacity_grant": true
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261229T003750241093/receipt.json",
+      "receipt_sha256": "58101a84fd96421198a93090a520ec7fa58dcc1b68634b4d1aa81f8e0d868a93",
+      "binary_sha256": "1b6adac539d7d4b39823221142c31c9d27f96c74055ce64e8ccc8ef10bd45b8e",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "252.496s"
+      },
+      "matched_files": 1855,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_and_executed_test_sources_match": true,
+      "only_mismatch_unused_native_test_startup_precomputation": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "scope": "Own verified source/binary checkpoint; only later native fixture startup precomputation differs in the unexecuted NativeEncounterTest body. All product/SQL and executed test sources match current bytes.",
+      "controlled_original_keleseth_ai_clear": true,
+      "controlled_party_resurrection": true,
+      "keleseth_wall_milliseconds": 32523,
+      "post_disband_solo_strategy_preserves_supplied_30000ms_action_delay": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T004347079610/receipt.json",
+      "receipt_sha256": "0a6c8ed541582adb6a613c3da05b8ad99bbf7100573d15ca36e1305464d85216",
+      "binary_sha256": "1b6adac539d7d4b39823221142c31c9d27f96c74055ce64e8ccc8ef10bd45b8e",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "285.065s"
+      },
+      "matched_files": 1855,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_and_executed_test_sources_match": true,
+      "only_mismatch_unused_native_test_startup_precomputation": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "scope": "Own verified source/binary checkpoint; only later native fixture startup precomputation differs in the unexecuted NativeEncounterTest body. All product/SQL and executed test sources match current bytes.",
+      "native_moved_spline_actors": 5,
+      "opening_actions_rejected": 5,
+      "new_pulls": 0,
+      "pull_ready": false,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "codestyle": {
+      "exit_code": 0,
+      "log": "native-critical-heal-stage-codestyle-20261229.log",
+      "log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "whole_module_src": true
+    },
+    "behavior": "Current direct-heal observations now include an optional conditional critical stage after the actual taken stage. The pinned native path halves with integer division, applies additive critical-bonus percentages plus flat value through native float/single truncation, adds only positive bonus, then applies the current critical-healing aura multiplier with checked native int/uint bounds. The observer never calls the mutating whole native critical/chance getter, RNG or reservation API. A separate bounded critical-bonus transform keeps charged/unsupported crit inputs unavailable without erasing independently known done/taken stages. Copied self and actual-recipient facts remain distinct, current and owner-bound; optional malformed intervals cannot publish. Negative modifier zero crossings use a conservative enclosing interval rather than endpoint-only optimism. Eight new native model contracts add16 scalar and301 nonmonotone scalar references, charged-taking purity,256/257 aura bounds, numeric/context rejection and self/target binding. Sixteen original low/high ranks across8 simple-heal roots execute64 controlled triggered casts with supplied100percent school crit fields, gains above the noncritical bound and within the conditional critical range; original64 noncritical casts and existing support/raid-map controls remain successful. This is conditional math/current input only, not crit probability or a script-finalized/absorb/effective/overheal/normal-time/mana/rotation/sustained HPS/capacity or autonomous-clear grant. All25 profiles remain Declared.\nNative fixture initially lacked the real startup precomputed crit cache and stopped at original Holy Light IsCritCapable before casting. It now calls original ObjectMgr::InitializeSpellInfoPrecomputedData after script validation; no forced flag/DBC edit. Final foundation/native/native-sanitizer are exact current source. Prior model-sanitizer and two World results retain their own binaries: all product/SQL and executed tests match; only this unexecuted NativeEncounterTest fixture body differs. Both failures are retained.\n",
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "initial_extreme_modifier_input_diagnostic": {
+      "receipt": "source-engine-foundation-20261229T003037369334/validation/receipt.json",
+      "receipt_sha256": "212327ad599e4c1cc7a47ad3f764020bfdd4fa7563d7fd29625538c4aa1df777",
+      "tests": {
+        "tests": 800,
+        "failures": 1,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.866s"
+      },
+      "scope": "Only new extreme critical-modifier input test failed: its native aura-amount registration did not establish the intended stored INT32_MAX modifier. Test now creates a safe zero-valued native aura, sets/asserts the exact stored modifier value for the read-only call, and restores zero by RAII before native cleanup. Unknown expectation and all product numeric checks unchanged; no unsafe native full-reference call is made for this extreme input."
+    },
+    "initial_native_precomputation_diagnostics": [
+      {
+        "receipt": "source-native-encounter-debug-20261229T003815160087/validation/receipt.json",
+        "receipt_sha256": "19cabac0f7abb79971c76685990ce543a9b58f97654dfd0da9685a8bed046bbb",
+        "tests": {
+          "tests": 18,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "16.113s"
+        },
+        "scope": "Critical physical control stopped before casting because original635 native cached IsCritCapable was false. Private fixture omitted ObjectMgr::InitializeSpellInfoPrecomputedData, which real World startup calls. Fixture now invokes that original full derivation after script validation; no forced true flag or DBC edits. Product calculation unchanged."
+      },
+      {
+        "receipt": "source-native-critical-heal-stage-sanitized-20261229T003815824924/validation/receipt.json",
+        "receipt_sha256": "07cdc07dcfe0f7f47472022ac8ee5fe8dc07798e662393194d801c4846e3198a",
+        "tests": {
+          "tests": 18,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "16.302s"
+        },
+        "scope": "Critical physical control stopped before casting because original635 native cached IsCritCapable was false. Private fixture omitted ObjectMgr::InitializeSpellInfoPrecomputedData, which real World startup calls. Fixture now invokes that original full derivation after script validation; no forced true flag or DBC edits. Product calculation unchanged."
+      }
+    ]
   }
 }

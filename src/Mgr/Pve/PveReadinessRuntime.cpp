@@ -24,6 +24,7 @@
 #include "Strategy.h"
 #include "SupportAttackInterval.h"
 #include "SupportCapability.h"
+#include "SupportCriticalHealStage.h"
 #include "SupportDirectHealStage.h"
 #include "SupportDirectHealTakenStage.h"
 #include "SupportExecutionPolicy.h"
@@ -231,6 +232,9 @@ PveSpellFact CaptureSpell(Player& player, AbilityFamily family, std::uint32_t re
             if (fact.SelfDirectHealStage[index])
                 fact.SelfDirectHealTakenStage[index] =
                     ObserveSupportDirectHealTakenStage(player, player, *info, *fact.SelfDirectHealStage[index]);
+            if (fact.SelfDirectHealTakenStage[index])
+                fact.SelfIfCriticalHealStage[index] =
+                    ObserveSupportCriticalHealStage(player, *info, *fact.SelfDirectHealTakenStage[index]);
         }
         auto form = ObserveSupportForm(player, *info);
         fact.Form = !form ? Readiness::Unknown : *form ? Readiness::Ready : Readiness::NotReady;

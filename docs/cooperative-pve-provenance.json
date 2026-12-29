@@ -4767,6 +4767,49 @@
       "kind": "Match native startup cache finalization in synthetic spell/aura test scenes",
       "license": "GPL-2.0-or-later",
       "behavior": "Raw builder invokes constructor only; native startup separately initializes spell-specific/aura-state fields. Initialize both caches on module-owned synthetic roots/auras before use. Preserve256/257 traversal expectations; no product/core change or original DBC edits."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Spells/SpellInfo.h"
+      ],
+      "symbols": [
+        "Unit::SpellCriticalHealingBonus with native victim=nullptr",
+        "Player::ApplySpellMod CRIT_DAMAGE_BONUS additive transform/int truncation",
+        "Native critical-healing aura multiplier"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp"
+      ],
+      "kind": "Bounded read-only conditional critical-healing stage and native reference/physical controls",
+      "license": "GPL-2.0-or-later",
+      "behavior": "No crit chance getter/RNG, applied modifier reservation, resource/charge consumption or product cast. Conditional current stage only; independent raw done/taken facts survive unavailable critical modifiers. Negative-bonus interior crossings use conservative envelopes. Explicit supplied100percent school crit fields in triggered physical controls; no normal cast/mana/rotation/sustained HPS, final script/absorb/effective or full capacity/clear grant."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Globals/ObjectMgr.cpp",
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/World/World.cpp"
+      ],
+      "symbols": [
+        "ObjectMgr::InitializeSpellInfoPrecomputedData",
+        "SpellInfo::ComputeIsCritCapable",
+        "World native startup precomputed data ordering"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Use original startup precomputation in private native spell fixture",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Derive cached crit/stack/validity from original effects after script validation. No hardcoded SetCritCapable(true), original DBC or product change. Failed debug and selected sanitizer control retained."
     }
   ],
   "external_modules_added": [],

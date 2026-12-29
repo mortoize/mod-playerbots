@@ -107,6 +107,7 @@
 #include "SpellMgr.h"
 #include "SpellScriptLoader.h"
 #include "SupportCapability.h"
+#include "SupportCriticalHealStage.h"
 #include "SupportDirectHealStage.h"
 #include "SupportDirectHealTakenStage.h"
 #include "SupportEffectObserver.h"
@@ -734,6 +735,9 @@ public:
         AddPlayerbotsPveResurrectObserverScript();
         ScriptRegistry<SpellScriptLoader>::AddALScripts();
         sObjectMgr->ValidateSpellScripts();
+        // Match World startup: derive crit, rank-stack and validity caches from the loaded
+        // original spell data. No test-only SetCritCapable(true) or original DBC edits.
+        sObjectMgr->InitializeSpellInfoPrecomputedData();
         std::make_unique<NativeEncounterCastHook>().release();
         std::make_unique<NativeAdmissionHook>().release();
         _ready = true;
@@ -8970,4 +8974,121 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHealingTargetRunMapTenHeroic)
 TEST_F(PveNativeEncounterDatabaseTest, NativeHealingTargetRunMapTwentyFiveHeroic)
 {
     ASSERT_NO_FATAL_FAILURE(CheckNativeRaidRunMapRoster(25, RAID_DIFFICULTY_25MAN_HEROIC, false, true));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeSimpleDirectHealCriticalStageBoundsActualCriticalHealthGains)
+{
+    ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_DIRECT_HEAL_STAGE_TEST"));
+    auto const* display = sCreatureDisplayInfoStore.LookupEntry(49);
+    ASSERT_TRUE(display && sCreatureModelDataStore.LookupEntry(display->ModelId));
+    struct Input
+    {
+        std::uint8_t Class;
+        std::uint32_t Root;
+    };
+    constexpr std::array<Input, 8> inputs{{{CLASS_PALADIN, 635},
+                                           {CLASS_PALADIN, 19750},
+                                           {CLASS_PRIEST, 2060},
+                                           {CLASS_PRIEST, 2061},
+                                           {CLASS_SHAMAN, 331},
+                                           {CLASS_SHAMAN, 8004},
+                                           {CLASS_DRUID, 5185},
+                                           {CLASS_DRUID, 8936}}};
+    std::uint32_t nextActor = 972200;
+    std::uint32_t tested = 0;
+    for (auto const& input : inputs)
+        for (bool highest : {false, true})
+        {
+            auto const* info = sSpellMgr->GetSpellInfo(input.Root);
+            ASSERT_TRUE(info);
+            if (highest)
+            {
+                ASSERT_TRUE(info->GetNextRankSpell());
+                while (info->GetNextRankSpell())
+                    info = info->GetNextRankSpell();
+            }
+            SCOPED_TRACE(info->Id);
+            SCOPED_TRACE(info->DmgClass);
+            auto* caster = CreateTestPlayer(nextActor++);
+            auto* recipient = CreateTestPlayer(nextActor++);
+            for (auto* player : {caster, recipient})
+            {
+                player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+                player->SetByteValue(UNIT_FIELD_BYTES_0, 1, input.Class);
+                player->SetLevel(80);
+                player->SetFaction(35);
+                // ForceInitValues bypasses normal login/model initialization. Native LOS needs
+                // an actual loaded display/model, as in the existing native encounter fixture.
+                player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+                player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+                player->SetObjectScale(1.0f);
+                ASSERT_GT(player->GetCollisionHeight(), 0.0f);
+                player->GetMapRef().link(player->GetMap(), player);
+                ObjectAccessor::AddObject<Player>(player);
+                player->SetMaxHealth(1000);
+                player->SetHealth(1000);
+                player->setPowerType(POWER_MANA);
+                player->SetMaxPower(POWER_MANA, 1000);
+                player->SetPower(POWER_MANA, 500);
+                player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+            }
+            ASSERT_EQ(ObjectAccessor::GetUnit(*caster, recipient->GetGUID()), recipient);
+            recipient->SetMaxHealth(100000);
+            recipient->SetHealth(10000);
+            for (std::uint16_t school = 0; school < MAX_SPELL_SCHOOL; ++school)
+                caster->SetFloatValue(static_cast<std::uint16_t>(PLAYER_SPELL_CRIT_PERCENTAGE1) + school, 100.0f);
+            caster->ApplySpellPowerBonus(1111, true);  // Actual native stat API; supplied test input only.
+            caster->addSpell(input.Root, SPEC_MASK_ALL, true);
+            caster->addSpell(info->Id, SPEC_MASK_ALL, true);
+            ASSERT_TRUE(caster->HasActiveSpell(info->Id));
+            std::uint8_t effect = MAX_SPELL_EFFECTS;
+            for (std::uint8_t index = 0; index < MAX_SPELL_EFFECTS; ++index)
+                if (info->Effects[index].IsEffect(SPELL_EFFECT_HEAL))
+                {
+                    effect = index;
+                    break;
+                }
+            ASSERT_LT(effect, MAX_SPELL_EFFECTS);
+            auto observed = ObserveSupportDirectHealStage(*caster, *recipient, *info, effect);
+            ASSERT_TRUE(observed);
+            EXPECT_FALSE(recipient->HasSpell(info->Id));
+            auto taken = ObserveSupportDirectHealTakenStage(*caster, *recipient, *info, *observed);
+            ASSERT_TRUE(taken);
+            for (unsigned sample = 0; sample < 4; ++sample)
+            {
+                // Supplied controlled preconditions: 100-percent crit stats, no world tick between casts,
+                // large missing-health window, and native triggered flags bypass timing/power costs.
+                recipient->SetHealth(10000);
+                for (std::uint16_t school = 0; school < MAX_SPELL_SCHOOL; ++school)
+                    caster->SetFloatValue(static_cast<std::uint16_t>(PLAYER_SPELL_CRIT_PERCENTAGE1) + school, 100.0f);
+                auto currentDone = ObserveSupportDirectHealStage(*caster, *recipient, *info, effect);
+                ASSERT_TRUE(currentDone);
+                auto currentTaken = ObserveSupportDirectHealTakenStage(*caster, *recipient, *info, *currentDone);
+                ASSERT_TRUE(currentTaken);
+                auto critical = ObserveSupportCriticalHealStage(*caster, *info, *currentTaken);
+                ASSERT_TRUE(critical);
+                ASSERT_TRUE(info->IsCritCapable());
+                auto before = recipient->GetHealth();
+                ASSERT_EQ(caster->CastSpell(recipient, info, TRIGGERED_FULL_MASK), SPELL_CAST_OK);
+                auto after = recipient->GetHealth();
+                ASSERT_GT(after, before);
+                auto gain = after - before;
+                EXPECT_GT(gain, currentTaken->Maximum);
+                EXPECT_GE(gain, critical->Minimum);
+                EXPECT_LE(gain, critical->Maximum);
+                EXPECT_EQ(caster->GetHealth(), 1000u);
+                EXPECT_EQ(caster->GetPower(POWER_MANA), 500u);
+            }
+            ++tested;
+        }
+    EXPECT_EQ(tested, 16u);
+    RecordProperty("native_simple_heal_critical_physical_original_root_rank_cases", 16);
+    RecordProperty("native_simple_heal_critical_physical_supplied_native_display_id", 49);
+    RecordProperty("native_simple_heal_critical_physical_native_target_guid_resolution", 1);
+    RecordProperty("native_simple_heal_critical_physical_casts_per_case", 4);
+    RecordProperty("native_simple_heal_critical_physical_total_casts", 64);
+    RecordProperty("native_simple_heal_critical_physical_crit_school_fields_supplied_hundred", 1);
+    RecordProperty("native_simple_heal_critical_physical_triggered_timing_power_bypass", 1);
+    RecordProperty("native_simple_heal_critical_physical_world_ticks_between_casts", 0);
+    RecordProperty("native_simple_heal_critical_physical_production_capacity_granted", 0);
 }
