@@ -19,6 +19,7 @@ namespace PlayerbotPve
 // No coefficient, target/class/output modifier, final damage, timing or throughput claim.
 // Owner-map read only; validates bounded native signed/float/stat-index inputs before the getter.
 std::optional<std::int32_t> ObserveSupportNativeDamagePower(Player& caster, SpellInfo const& info);
+std::optional<std::int32_t> ObserveSupportNativeDamagePower(Player& caster, std::uint32_t schoolMask);
 }  // namespace PlayerbotPve
 
 #endif

@@ -19,6 +19,7 @@ namespace PlayerbotPve
 // A conservative absolute budget checks the native int32 sums/conversions before its getter.
 // No class override advertised benefit, actual healing, future state or HPS/capacity claim.
 std::optional<std::int32_t> ObserveSupportNativeHealingPower(Player& caster, SpellInfo const& info);
+std::optional<std::int32_t> ObserveSupportNativeHealingPower(Player& caster, std::uint32_t schoolMask);
 }  // namespace PlayerbotPve
 
 #endif

@@ -13,6 +13,7 @@
 #include "SpellAuraEffects.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "SupportNativeAttackPower.h"
 
 namespace PlayerbotPve
 {
@@ -34,12 +35,31 @@ bool AddFloatBudget(std::uint64_t& budget, float worst)
     budget += static_cast<std::uint64_t>(std::ceil(worst));
     return budget <= NativeLimit;
 }
+bool BoundedEffects(Player const& caster, AuraType type)
+{
+    auto const& effects = caster.GetAuraEffectsByType(type);
+    if (effects.size() > 256)
+        return false;
+    for (auto const* effect : effects)
+        if (!effect || !effect->GetBase() || !effect->GetSpellInfo() || effect->GetEffIndex() >= MAX_SPELL_EFFECTS ||
+            effect->GetBase()->GetEffect(effect->GetEffIndex()) != effect ||
+            effect->GetSpellInfo()->Effects[effect->GetEffIndex()].ApplyAuraName != type)
+            return false;
+    return true;
+}
 }  // namespace
 
 std::optional<std::int32_t> ObserveSupportNativeHealingPower(Player& caster, SpellInfo const& info)
 {
-    if (!info.Id || sSpellMgr->GetSpellInfo(info.Id) != &info || !info.SchoolMask || (info.SchoolMask & ~127u) ||
-        !caster.IsInWorld() || caster.IsDuringRemoveFromWorld() || caster.IsBeingTeleported())
+    if (!info.Id || sSpellMgr->GetSpellInfo(info.Id) != &info)
+        return std::nullopt;
+    return ObserveSupportNativeHealingPower(caster, info.SchoolMask);
+}
+
+std::optional<std::int32_t> ObserveSupportNativeHealingPower(Player& caster, std::uint32_t schoolMask)
+{
+    if (!schoolMask || (schoolMask & ~127u) || !caster.IsInWorld() || caster.IsDuringRemoveFromWorld() ||
+        caster.IsBeingTeleported())
         return std::nullopt;
     std::uint64_t budget =
         static_cast<std::uint64_t>(caster.GetBaseSpellPowerBonus()) + caster.GetBaseSpellHealingBonus();
@@ -48,13 +68,15 @@ std::optional<std::int32_t> ObserveSupportNativeHealingPower(Player& caster, Spe
     auto const& fixed = caster.GetAuraEffectsByType(SPELL_AURA_MOD_HEALING_DONE);
     auto const& stat = caster.GetAuraEffectsByType(SPELL_AURA_MOD_SPELL_HEALING_OF_STAT_PERCENT);
     auto const& attack = caster.GetAuraEffectsByType(SPELL_AURA_MOD_SPELL_HEALING_OF_ATTACK_POWER);
-    if (fixed.size() > 256 || stat.size() > 256 || attack.size() > 256)
+    if (!BoundedEffects(caster, SPELL_AURA_MOD_HEALING_DONE) ||
+        !BoundedEffects(caster, SPELL_AURA_MOD_SPELL_HEALING_OF_STAT_PERCENT) ||
+        !BoundedEffects(caster, SPELL_AURA_MOD_SPELL_HEALING_OF_ATTACK_POWER))
         return std::nullopt;
     for (auto const* effect : fixed)
     {
         if (!effect)
             return std::nullopt;
-        if ((!effect->GetMiscValue() || (effect->GetMiscValue() & info.SchoolMask)) &&
+        if ((!effect->GetMiscValue() || (effect->GetMiscValue() & schoolMask)) &&
             !AddAbsoluteBudget(budget, effect->GetAmount()))
             return std::nullopt;
     }
@@ -75,19 +97,18 @@ std::optional<std::int32_t> ObserveSupportNativeHealingPower(Player& caster, Spe
     {
         if (!effect)
             return std::nullopt;
-        if (effect->GetMiscValue() & info.SchoolMask)
+        if (effect->GetMiscValue() & schoolMask)
         {
             if (!AddAbsoluteBudget(attackPercent, effect->GetAmount()))
                 return std::nullopt;
         }
     }
     // The native base getter evaluates AP conversion even with no matching AP-percent aura.
-    float attackPower = caster.GetTotalAttackPowerValue(BASE_ATTACK);
-    if (!std::isfinite(attackPower) || attackPower < 0 ||
-        !AddFloatBudget(budget, attackPower * static_cast<float>(attackPercent) / 100.0f))
+    auto attackPower = ObserveSupportNativeAttackPower(caster, BASE_ATTACK);
+    if (!attackPower || !AddFloatBudget(budget, *attackPower * static_cast<float>(attackPercent) / 100.0f))
         return std::nullopt;
     // The absolute budget bounds every native sum prefix, same-effect subset and float-to-int
     // conversion. Cancellation cannot turn malformed/unsafe inputs into an admitted native call.
-    return caster.SpellBaseHealingBonusDone(info.GetSchoolMask());
+    return caster.SpellBaseHealingBonusDone(static_cast<SpellSchoolMask>(schoolMask));
 }
 }  // namespace PlayerbotPve

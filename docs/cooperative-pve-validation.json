@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T07:49:00.621219+00:00",
+  "at": "2026-12-29T08:13:03.586569+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1774,
+  "cpp_files": 1776,
   "results": {
     "native": {
       "source_snapshot": "source-engine-foundation-20261226T205526981178",
@@ -4453,9 +4453,9 @@
     ]
   },
   "source_file_counts": {
-    "production_translation_units": 792,
+    "production_translation_units": 793,
     "test_translation_units": 46,
-    "headers": 936,
+    "headers": 937,
     "sql_files": 94
   },
   "cpp_files_includes_headers": true,
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_mage_current_damage_taken_targets",
+  "latest_verified_checkpoint": "native_checked_readiness_attack_school_and_block_statistics",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -21642,7 +21642,7 @@
       "sql_files": 93
     }
   },
-  "source_file_count_checkpoint": "native_mage_current_damage_taken_targets",
+  "source_file_count_checkpoint": "native_checked_readiness_attack_school_and_block_statistics",
   "native_mage_current_damage_power_and_done_targets": {
     "status": "verified_current_mage_power_and_done_targets_complete_capacity_pending",
     "foundation": {
@@ -21904,7 +21904,6 @@
   },
   "native_mage_current_damage_taken_targets": {
     "status": "verified_current_mage_taken_targets_complete_capacity_pending",
-    "current_exact_source_proofs": 6,
     "foundation": {
       "receipt": "source-engine-foundation-20261229T073310526103/validation/receipt.json",
       "receipt_sha256": "4037e1f5b0186465ad11a2e7326a13c0e8e1ffe82a296eae38f32998e472a505",
@@ -21917,9 +21916,9 @@
         "time": "27.767s"
       },
       "matched_files": 1868,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "source_differences": [],
-      "all_product_sources_match_at_current_checkpoint": true,
+      "all_product_sources_match_at_current_checkpoint": false,
       "new_taken_cases": 8,
       "new_taken_report_cases": 3,
       "retained_power_and_done_metrics": {
@@ -21960,9 +21959,9 @@
         "time": "1.208s"
       },
       "matched_files": 1868,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "source_differences": [],
-      "all_product_sources_match_at_current_checkpoint": true,
+      "all_product_sources_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportMageDamageTakenStage.cpp",
         "src/Mgr/Support/SupportMageDamageDoneStage.cpp",
@@ -22040,9 +22039,9 @@
         "time": "67.06s"
       },
       "matched_files": 1868,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "source_differences": [],
-      "all_product_sources_match_at_current_checkpoint": true,
+      "all_product_sources_match_at_current_checkpoint": false,
       "original_root": 116,
       "original_learned_rank": 42842,
       "supplied_current_power": 1111,
@@ -22066,9 +22065,9 @@
         "time": "68.337s"
       },
       "matched_files": 1868,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "source_differences": [],
-      "all_product_sources_match_at_current_checkpoint": true,
+      "all_product_sources_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportMageDamageTakenStage.cpp",
         "src/Mgr/Support/SupportMageDamageDoneStage.cpp",
@@ -22126,9 +22125,9 @@
         "time": "274.959s"
       },
       "matched_files": 1868,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "source_differences": [],
-      "all_product_sources_match_at_current_checkpoint": true,
+      "all_product_sources_match_at_current_checkpoint": false,
       "owned_services_stopped": true,
       "live_sql": false,
       "live_deployment": false,
@@ -22147,9 +22146,9 @@
         "time": "189.564s"
       },
       "matched_files": 1868,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "source_differences": [],
-      "all_product_sources_match_at_current_checkpoint": true,
+      "all_product_sources_match_at_current_checkpoint": false,
       "owned_services_stopped": true,
       "live_sql": false,
       "live_deployment": false,
@@ -22167,6 +22166,311 @@
       "failures": 1,
       "reason": "New test wrongly expected empty class mask to be nonmatching; original IsAffected treats it as wildcard. Product used native predicate correctly; test corrected and nonzero nonmatching control added.",
       "product_fix_required": false,
+      "tests_skipped": false
+    },
+    "verified_checkpoint_current_exact_source_proofs": 6
+  },
+  "native_checked_readiness_attack_school_and_block_statistics": {
+    "status": "verified_checked_current_statistics_complete_capacity_pending",
+    "current_exact_source_proofs": 2,
+    "current_product_source_proofs": 6,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T080646317689/validation/receipt.json",
+      "receipt_sha256": "9b7fd1ca9f42388caac11c8392b10d55989e44978b53a1d88619d17258fa970e",
+      "binary_sha256": "a5fc1a24e8f1a3923ef52454d67b77a97df23d29e6e8e28601ec96a71b05b251",
+      "tests": {
+        "tests": 898,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.698s"
+      },
+      "matched_files": 1870,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "new_runtime_cases": 6,
+      "additional_existing_statistics_regressions": 3,
+      "retained_power_and_done_metrics": {
+        "native_mage_done_production_capacity_granted": 0,
+        "native_mage_done_roll_references": 64,
+        "native_mage_done_large_unsigned_reference": 3000000000,
+        "native_mage_done_modifier_early_guard_references": 3,
+        "native_mage_done_percent_zero_base_references": 3,
+        "native_mage_done_advertised_script_references": 2,
+        "native_mage_done_unknown_charged_read_only_observations": 100,
+        "native_damage_power_school_item_references": 7,
+        "native_damage_power_stat_and_signed_references": 3,
+        "native_damage_power_attack_references": 2,
+        "native_damage_power_unsafe_native_attack_contexts": 3,
+        "native_damage_power_read_only_observations": 100
+      },
+      "retained_taken_metrics": {
+        "native_mage_taken_production_capacity_granted": 0,
+        "native_mage_taken_school_caster_references": 103,
+        "native_mage_taken_mechanic_source_references": 62,
+        "native_mage_taken_default_coefficient_references": 130,
+        "native_mage_taken_custom_cap_bypass_references": 4,
+        "native_mage_taken_large_unsigned_reference": 3000000000,
+        "native_mage_taken_maximum_applied_auras": 256,
+        "native_mage_taken_read_only_charged_observations": 100
+      },
+      "metrics": {
+        "native_checked_attack_power_references": 12,
+        "native_checked_attack_power_rejected_prefixes": 6,
+        "native_checked_power_school_references": 14,
+        "native_checked_healing_rejected_attack_prefixes": 2,
+        "native_checked_healing_unused_multiplier_references": 1,
+        "native_statistics_rejected_attack_prefixes": 4,
+        "native_statistics_rejected_shield_conversions": 4,
+        "native_statistics_shield_references": 2,
+        "native_statistics_rejected_power_stat_indices": 2
+      },
+      "production_capacity_granted": false
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-checked-native-power-sanitized-20261229T080847461880/validation/receipt.json",
+      "receipt_sha256": "ab997204c6a75696818d44dcde023df97391e8a3dc1cf3a6d49924e6e863467e",
+      "binary_sha256": "402488eecb492e3346a24802879faf57621a1b5909f0d96154c83eec0674a36c",
+      "tests": {
+        "tests": 175,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.916s"
+      },
+      "matched_files": 1870,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportNativeAttackPower.cpp",
+        "src/Mgr/Support/SupportMageDamageTakenStage.cpp",
+        "src/Mgr/Support/SupportMageDamageDoneStage.cpp",
+        "src/Mgr/Support/SupportNativeDamagePower.cpp",
+        "src/Mgr/Support/SupportSpellScalingInput.cpp",
+        "src/Mgr/Support/SupportMageDamagePercent.cpp",
+        "src/Mgr/Support/SupportAttackInterval.cpp",
+        "tests/PvePullReadinessTest.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportEffectBaseRange.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "new_runtime_cases": 6,
+      "additional_existing_statistics_regressions": 3,
+      "retained_power_and_done_metrics": {
+        "native_mage_done_production_capacity_granted": 0,
+        "native_mage_done_roll_references": 64,
+        "native_mage_done_large_unsigned_reference": 3000000000,
+        "native_mage_done_modifier_early_guard_references": 3,
+        "native_mage_done_percent_zero_base_references": 3,
+        "native_mage_done_advertised_script_references": 2,
+        "native_mage_done_unknown_charged_read_only_observations": 100,
+        "native_damage_power_school_item_references": 7,
+        "native_damage_power_stat_and_signed_references": 3,
+        "native_damage_power_attack_references": 2,
+        "native_damage_power_unsafe_native_attack_contexts": 3,
+        "native_damage_power_read_only_observations": 100
+      },
+      "retained_taken_metrics": {
+        "native_mage_taken_production_capacity_granted": 0,
+        "native_mage_taken_school_caster_references": 103,
+        "native_mage_taken_mechanic_source_references": 62,
+        "native_mage_taken_default_coefficient_references": 130,
+        "native_mage_taken_custom_cap_bypass_references": 4,
+        "native_mage_taken_large_unsigned_reference": 3000000000,
+        "native_mage_taken_maximum_applied_auras": 256,
+        "native_mage_taken_read_only_charged_observations": 100
+      },
+      "metrics": {
+        "native_checked_attack_power_references": 12,
+        "native_checked_attack_power_rejected_prefixes": 6,
+        "native_checked_power_school_references": 14,
+        "native_checked_healing_rejected_attack_prefixes": 2,
+        "native_checked_healing_unused_multiplier_references": 1,
+        "native_statistics_rejected_attack_prefixes": 4,
+        "native_statistics_rejected_shield_conversions": 4,
+        "native_statistics_shield_references": 2,
+        "native_statistics_rejected_power_stat_indices": 2
+      },
+      "production_capacity_granted": false
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261229T075504682897/validation/receipt.json",
+      "receipt_sha256": "efd34a1ab83027f8e20b116227264e5bacc1c7a231ca848380b0bfa1b0cd3189",
+      "binary_sha256": "e325446586cc9ae0d32dc3324492a0fd620b5bae4fed7f844341ebf53d580b3f",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "66.891s"
+      },
+      "matched_files": 1869,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "source_differences": [
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "scope_note": "Only two equivalent field-index expressions in an unexecuted runtime test differ: distinct enum addition now uses AsUnderlyingType. All product sources and native/World-executed test sources match. Corrected foundation/model proof executes the new tests.",
+      "original_root": 116,
+      "original_learned_rank": 42842,
+      "supplied_current_power": 1111,
+      "native_done_references_per_control": 192,
+      "native_taken_references_per_control": 192,
+      "assigned_mages": 3,
+      "original_guards": 2,
+      "socket_only": true,
+      "live_sql": false,
+      "actual_mage_cast_claim": false
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-checked-power-sanitized-20261229T075704305898/validation/receipt.json",
+      "receipt_sha256": "e7d4de07e4eb57c5316a673ca8e917b0cf5d64ad4eefc521bf2c6b59776db8aa",
+      "binary_sha256": "f8cc65df3257da929946489178e7e1726d1d235e5d1c14a963c7fb705e1a2e31",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "68.4s"
+      },
+      "matched_files": 1869,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "source_differences": [
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "scope_note": "Only two equivalent field-index expressions in an unexecuted runtime test differ: distinct enum addition now uses AsUnderlyingType. All product sources and native/World-executed test sources match. Corrected foundation/model proof executes the new tests.",
+      "instrumented_files": [
+        "src/Mgr/Support/SupportNativeAttackPower.cpp",
+        "src/Mgr/Support/SupportMageDamageTakenStage.cpp",
+        "src/Mgr/Support/SupportMageDamageDoneStage.cpp",
+        "src/Mgr/Support/SupportNativeDamagePower.cpp",
+        "src/Mgr/Support/SupportMageDamagePercent.cpp",
+        "src/Mgr/Support/SupportSpellScalingInput.cpp",
+        "src/Bot/RandomPlayerbotMgr.cpp",
+        "src/Mgr/Pve/PvePartyPreservation.cpp",
+        "src/Mgr/Support/SupportAttackInterval.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "original_root": 116,
+      "original_learned_rank": 42842,
+      "supplied_current_power": 1111,
+      "native_done_references_per_control": 192,
+      "native_taken_references_per_control": 192,
+      "assigned_mages": 3,
+      "original_guards": 2,
+      "socket_only": true,
+      "live_sql": false,
+      "actual_mage_cast_claim": false
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261229T075449664872/receipt.json",
+      "receipt_sha256": "69f7d40dd12986569f050bdb819f6e9c215dfe29c1b5f107e22cb4cb9116026b",
+      "binary_sha256": "e325446586cc9ae0d32dc3324492a0fd620b5bae4fed7f844341ebf53d580b3f",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "223.77s"
+      },
+      "matched_files": 1869,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "source_differences": [
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "scope_note": "Only two equivalent field-index expressions in an unexecuted runtime test differ: distinct enum addition now uses AsUnderlyingType. All product sources and native/World-executed test sources match. Corrected foundation/model proof executes the new tests.",
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false,
+      "retained_weapon_roll_references": 480,
+      "controlled_partial_gameplay_only": true
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T075956020031/receipt.json",
+      "receipt_sha256": "2554866227a14e7b445ce46f95f86fa1a62a3d60255c194712d1820beb761c85",
+      "binary_sha256": "e325446586cc9ae0d32dc3324492a0fd620b5bae4fed7f844341ebf53d580b3f",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "267.567s"
+      },
+      "matched_files": 1869,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "source_differences": [
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "scope_note": "Only two equivalent field-index expressions in an unexecuted runtime test differ: distinct enum addition now uses AsUnderlyingType. All product sources and native/World-executed test sources match. Corrected foundation/model proof executes the new tests.",
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false,
+      "retained_weapon_roll_references": 480,
+      "controlled_partial_gameplay_only": true
+    },
+    "behavior": "Existing readiness statistics now validate current untargeted AP, school damage/healing power and shield block before native signed sums/float-to-int conversions. A shared BASE/OFF/RANGED AP observer checks both signed prefixes before the original native getter and preserves negative-sum early0 before the unused multiplier. Canonical SpellInfo overloads delegate to checked school-mask observers; raw statistics use actual masks1..127 without a fake spell. Damage/healing school0 aura filtering and different stat fields remain native. Healing effects are structurally bounded and AP0%-conversion is checked before native AP. Shield block checks the original public base-mod/strength float expression before the uint getter; current native value is observed, not the client display. Required unknown input leaves complete Combat.Data Unknown; optional per-part weapon inputs retain their independent contract. Six new tests and3 existing statistics regressions cover12 native AP references,6 rejected signed prefixes,14 school references,2 healing AP-prefix rejections/one early0 reference,4 readiness AP rejections,4 unsafe shield conversions/2 native block references and2 malformed stat indices with recovery/removal/copied snapshots. Unsafe test shield inputs are created under public CanModifyStats=false so the native setter cannot cast them first; safe fields are restored before re-enabling updates. Product observation changes no stats, flags, timers, health, mana, items or authority. This is safe current data observation, not gear suitability, sustained DPS/HPS, capacity or automatic pull.",
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "full_scale_performance_acceptance_pending": true,
+    "retained_initial_diagnostic": {
+      "source": "source-runtime-checked-native-power-sanitized-20261229T075452809758",
+      "tests": null,
+      "reason": "Clang -Werror rejected2 runtime-test field-index additions between EUnitFields and Stats; use AsUnderlyingType for equivalent indices.",
+      "product_change_required": false,
       "tests_skipped": false
     }
   }

@@ -5243,6 +5243,34 @@
       "kind": "Readonly current Mage-to-NPC Taken-stage adapter inside existing module; no new module or client addon",
       "license": "GPL-2.0-or-later",
       "behavior": "Current target-NPC Mage direct damage Taken is observed after an explicit Done range. The pinned core order is retained: school percentages with native same-effect grouping, Cheat Death dummy, caster GUID/affected-spell percentage, strongest positive then negative mechanic modifiers with attr6 and DK source rules, school flat bonus scaled with actual rank DB coefficient or caster default coefficient and recipient level penalty, custom no-positive cap before ignore-target-reduction bypass. Magic float-before-unsigned addition and no zero-input early return are preserved. Native private dummy behavior is mirrored only for unowned non-pet NPCs whose combat-rating reduction is0. Aura traversal/shift/static-target lookup/signed budgets and float casts are bounded before native access. Independent optional per-effect Taken values must match the corresponding Done input and their checked derived range; unsupported Taken leaves Done intact. Original Frostbolt metadata in the value test fixture is now slow aura/effect0, damage/effect1, aura/effect2. Eight new runtime and3 report cases include103 school/caster,62 mechanics/DK,130 default-coefficient,4 custom/dummy/bypass references,3-billion unsigned damage,256 applied-aura bound and100 charged/HP/mana-preserving reads. Empty native spell-class mask is explicitly tested as wildcard; a different nonzero mask is tested separately. Original normal/heroic UK controls add192 native Taken references per control after root116/learned42842 Done, with supplied current spell power1111. This is not hit/crit/resist/immunity/absorb/script/final HP loss, actual mage-cast acceptance, sustained throughput, capacity, future state or autonomous pull."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Entities/Unit/StatSystem.cpp"
+      ],
+      "symbols": [
+        "Unit::GetTotalAttackPowerValue",
+        "Unit::SpellBaseDamageBonusDone",
+        "Unit::SpellBaseHealingBonusDone",
+        "Player::GetShieldBlockValue",
+        "Player::GetBaseModValue",
+        "Player::UpdateBaseModGroup",
+        "Player::UpdateShieldBlockValue"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportNativeAttackPower.cpp",
+        "src/Mgr/Support/SupportNativeDamagePower.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "kind": "Checked native current statistics boundary using existing module-only observers; no new module or client addon",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Existing readiness statistics now validate current untargeted AP, school damage/healing power and shield block before native signed sums/float-to-int conversions. A shared BASE/OFF/RANGED AP observer checks both signed prefixes before the original native getter and preserves negative-sum early0 before the unused multiplier. Canonical SpellInfo overloads delegate to checked school-mask observers; raw statistics use actual masks1..127 without a fake spell. Damage/healing school0 aura filtering and different stat fields remain native. Healing effects are structurally bounded and AP0%-conversion is checked before native AP. Shield block checks the original public base-mod/strength float expression before the uint getter; current native value is observed, not the client display. Required unknown input leaves complete Combat.Data Unknown; optional per-part weapon inputs retain their independent contract. Six new tests and3 existing statistics regressions cover12 native AP references,6 rejected signed prefixes,14 school references,2 healing AP-prefix rejections/one early0 reference,4 readiness AP rejections,4 unsafe shield conversions/2 native block references and2 malformed stat indices with recovery/removal/copied snapshots. Unsafe test shield inputs are created under public CanModifyStats=false so the native setter cannot cast them first; safe fields are restored before re-enabling updates. Product observation changes no stats, flags, timers, health, mana, items or authority. This is safe current data observation, not gear suitability, sustained DPS/HPS, capacity or automatic pull."
     }
   ],
   "external_modules_added": [],

@@ -29,6 +29,9 @@
 #include "SupportDirectHealTakenStage.h"
 #include "SupportExecutionPolicy.h"
 #include "SupportHealingPercent.h"
+#include "SupportNativeAttackPower.h"
+#include "SupportNativeDamagePower.h"
+#include "SupportNativeHealingPower.h"
 #include "World.h"
 #include "WorldSession.h"
 
@@ -88,6 +91,22 @@ std::optional<std::array<PveWeaponDamagePart, 2>> CaptureWeaponDamageParts(Playe
     return result;
 }
 
+std::optional<std::uint32_t> ObserveNativeShieldBlockValue(Player const& player)
+{
+    float flat = player.GetBaseModValue(SHIELD_BLOCK_VALUE, FLAT_MOD);
+    float multiplier = player.GetBaseModValue(SHIELD_BLOCK_VALUE, PCT_MOD);
+    float strength = player.GetStat(STAT_STRENGTH);
+    if (!std::isfinite(flat) || !std::isfinite(multiplier) || !std::isfinite(strength))
+        return std::nullopt;
+    float value = (flat + strength * 0.5f - 10) * multiplier;
+    if (!std::isfinite(value))
+        return std::nullopt;
+    value = value < 0 ? 0 : value;
+    if (static_cast<double>(value) > std::numeric_limits<std::uint32_t>::max())
+        return std::nullopt;
+    return player.GetShieldBlockValue();
+}
+
 PveCombatStatistics CaptureCombatStatistics(Player& player)
 {
     PveCombatStatistics stats;
@@ -101,7 +120,10 @@ PveCombatStatistics CaptureCombatStatistics(Player& player)
     {
         auto attack = static_cast<WeaponAttackType>(index);
         auto& weapon = stats.Weapons[index];
-        weapon.AttackPower = player.GetTotalAttackPowerValue(attack);
+        auto attackPower = ObserveSupportNativeAttackPower(player, static_cast<std::uint8_t>(attack));
+        if (!attackPower)
+            return {};
+        weapon.AttackPower = *attackPower;
         weapon.MinimumDamage = player.GetFloatValue(minimum[index]);
         weapon.MaximumDamage = player.GetFloatValue(maximum[index]);
         weapon.EffectiveIntervalMs = player.GetFloatValue(static_cast<uint16>(UNIT_FIELD_BASEATTACKTIME) + index);
@@ -143,12 +165,19 @@ PveCombatStatistics CaptureCombatStatistics(Player& player)
             player.GetFloatValue(static_cast<uint16>(PLAYER_SPELL_CRIT_PERCENTAGE1) + school);
     if (!stats.IsFinite())
         return {};
-    stats.ShieldBlockValue = player.GetShieldBlockValue();
+    auto block = ObserveNativeShieldBlockValue(player);
+    if (!block)
+        return {};
+    stats.ShieldBlockValue = *block;
     for (std::size_t school = 0; school < stats.SpellDamageBonus.size(); ++school)
     {
         auto mask = static_cast<SpellSchoolMask>(1u << school);
-        stats.SpellDamageBonus[school] = player.SpellBaseDamageBonusDone(mask);
-        stats.SpellHealingBonus[school] = player.SpellBaseHealingBonusDone(mask);
+        auto damage = ObserveSupportNativeDamagePower(player, static_cast<std::uint32_t>(mask));
+        auto healing = ObserveSupportNativeHealingPower(player, static_cast<std::uint32_t>(mask));
+        if (!damage || !healing)
+            return {};
+        stats.SpellDamageBonus[school] = *damage;
+        stats.SpellHealingBonus[school] = *healing;
         stats.Resistances[school] = player.GetResistance(static_cast<SpellSchools>(school));
     }
     stats.Data = Readiness::Ready;

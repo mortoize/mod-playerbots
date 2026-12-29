@@ -57,6 +57,7 @@
 #include "SupportMageDamageDoneStage.h"
 #include "SupportMageDamagePercent.h"
 #include "SupportMageDamageTakenStage.h"
+#include "SupportNativeAttackPower.h"
 #include "SupportNativeDamagePower.h"
 #include "SupportNativeHealingPower.h"
 #include "TargetlessHealing.h"
@@ -4124,6 +4125,278 @@ SmartAI* SupplyNpcCombatEvents(Creature& caster, SmartAIEventList const& events)
     return ai;
 }
 }  // namespace
+
+TEST_F(PveReadinessRuntimeTest, CheckedNativeAttackPowerMatchesNativeBaseModifiersAndEarlyZero)
+{
+    auto* player = CreateTestPlayer(974000);
+    struct Context
+    {
+        std::int32_t Base;
+        std::int16_t Positive;
+        std::int16_t Negative;
+        float Multiplier;
+        float Expected;
+    };
+    std::array contexts{Context{1600, 50, -150, 0.25f, 1875.0f}, Context{0, 0, 0, 1.0f, 0.0f},
+                        Context{-1, 0, 0, std::numeric_limits<float>::quiet_NaN(), 0.0f},
+                        Context{-100, 150, 0, -0.5f, 25.0f}};
+    unsigned references = 0;
+    for (auto attack : {BASE_ATTACK, OFF_ATTACK, RANGED_ATTACK})
+    {
+        auto base = attack == RANGED_ATTACK ? UNIT_FIELD_RANGED_ATTACK_POWER : UNIT_FIELD_ATTACK_POWER;
+        auto mods = attack == RANGED_ATTACK ? UNIT_FIELD_RANGED_ATTACK_POWER_MODS : UNIT_FIELD_ATTACK_POWER_MODS;
+        auto multiplier =
+            attack == RANGED_ATTACK ? UNIT_FIELD_RANGED_ATTACK_POWER_MULTIPLIER : UNIT_FIELD_ATTACK_POWER_MULTIPLIER;
+        std::array saved{player->GetUInt32Value(base), player->GetUInt32Value(mods),
+                         player->GetUInt32Value(multiplier)};
+        for (auto const& context : contexts)
+        {
+            player->SetInt32Value(base, context.Base);
+            player->SetInt16Value(mods, 0, context.Positive);
+            player->SetInt16Value(mods, 1, context.Negative);
+            player->SetFloatValue(multiplier, context.Multiplier);
+            auto checked = ObserveSupportNativeAttackPower(*player, static_cast<std::uint8_t>(attack));
+            auto native = player->GetTotalAttackPowerValue(attack);  // All signed prefixes are safe in these contexts.
+            player->SetUInt32Value(base, saved[0]);
+            player->SetUInt32Value(mods, saved[1]);
+            player->SetUInt32Value(multiplier, saved[2]);
+            ASSERT_TRUE(checked);
+            EXPECT_FLOAT_EQ(*checked, native);
+            EXPECT_FLOAT_EQ(*checked, context.Expected);
+            ++references;
+        }
+        player->SetInt32Value(base, 100);
+        player->SetInt16Value(mods, 0, 0);
+        player->SetInt16Value(mods, 1, 0);
+        player->SetFloatValue(multiplier, std::numeric_limits<float>::quiet_NaN());
+        auto unknown = ObserveSupportNativeAttackPower(*player, static_cast<std::uint8_t>(attack));
+        player->SetUInt32Value(base, saved[0]);
+        player->SetUInt32Value(mods, saved[1]);
+        player->SetUInt32Value(multiplier, saved[2]);
+        EXPECT_FALSE(unknown);
+    }
+    EXPECT_FALSE(ObserveSupportNativeAttackPower(*player, MAX_ATTACK));
+    EXPECT_FALSE(ObserveSupportNativeAttackPower(*player, 255));
+    RecordProperty("native_checked_attack_power_references", references);
+}
+
+TEST_F(PveReadinessRuntimeTest, CheckedNativeAttackPowerRejectsSignedPrefixOverflowBeforeCancellation)
+{
+    auto* player = CreateTestPlayer(974010);
+    unsigned rejected = 0;
+    for (auto attack : {BASE_ATTACK, OFF_ATTACK, RANGED_ATTACK})
+    {
+        auto base = attack == RANGED_ATTACK ? UNIT_FIELD_RANGED_ATTACK_POWER : UNIT_FIELD_ATTACK_POWER;
+        auto mods = attack == RANGED_ATTACK ? UNIT_FIELD_RANGED_ATTACK_POWER_MODS : UNIT_FIELD_ATTACK_POWER_MODS;
+        auto savedBase = player->GetUInt32Value(base);
+        auto savedMods = player->GetUInt32Value(mods);
+        for (bool positive : {false, true})
+        {
+            player->SetInt32Value(
+                base, positive ? std::numeric_limits<std::int32_t>::max() : std::numeric_limits<std::int32_t>::min());
+            player->SetInt16Value(mods, 0, positive ? 1 : -1);
+            player->SetInt16Value(mods, 1, positive ? -1 : 1);
+            auto unknown = ObserveSupportNativeAttackPower(*player, static_cast<std::uint8_t>(attack));
+            player->SetUInt32Value(base, savedBase);
+            player->SetUInt32Value(mods, savedMods);
+            EXPECT_FALSE(unknown);  // Never evaluate the unsafe native signed sum as a reference.
+            ++rejected;
+        }
+    }
+    RecordProperty("native_checked_attack_power_rejected_prefixes", rejected);
+}
+
+TEST_F(PveReadinessRuntimeTest, CheckedNativePowerMaskOverloadsPreserveNativeSchoolAndCanonicalContracts)
+{
+    auto* caster = CreateTestPlayer(974020);
+    auto* target = CreateTestCreature(974021, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    caster->ApplySpellPowerBonus(900, true);
+    caster->ApplySpellDamageBonus(100, true);
+    caster->ApplySpellHealingBonus(200, true);
+    caster->SetStat(STAT_INTELLECT, 100);
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE, 50, SPELL_SCHOOL_MASK_FROST));
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE, 999, 0));  // Damage0 mask is not universal.
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_HEALING_DONE, 80, 0));  // Healing0 mask is universal.
+    auto* damageStat = scene.AddAura(*caster, SPELL_AURA_MOD_SPELL_DAMAGE_OF_STAT_PERCENT, 20, SPELL_SCHOOL_MASK_FROST);
+    ASSERT_TRUE(damageStat);
+    const_cast<SpellInfo*>(damageStat->GetSpellInfo())->Effects[0].MiscValueB = STAT_INTELLECT;
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_SPELL_HEALING_OF_STAT_PERCENT, 15, STAT_INTELLECT));
+    unsigned references = 0;
+    for (unsigned school = 0; school < MAX_SPELL_SCHOOL; ++school)
+    {
+        auto mask = std::uint32_t{1} << school;
+        auto damage = ObserveSupportNativeDamagePower(*caster, mask);
+        auto healing = ObserveSupportNativeHealingPower(*caster, mask);
+        ASSERT_TRUE(damage && healing);
+        EXPECT_EQ(*damage, caster->SpellBaseDamageBonusDone(static_cast<SpellSchoolMask>(mask)));
+        EXPECT_EQ(*healing, caster->SpellBaseHealingBonusDone(static_cast<SpellSchoolMask>(mask)));
+        references += 2;
+    }
+    EXPECT_EQ(ObserveSupportNativeDamagePower(*caster, scene.Info),
+              ObserveSupportNativeDamagePower(*caster, static_cast<std::uint32_t>(scene.Info.SchoolMask)));
+    EXPECT_EQ(ObserveSupportNativeHealingPower(*caster, scene.Info),
+              ObserveSupportNativeHealingPower(*caster, static_cast<std::uint32_t>(scene.Info.SchoolMask)));
+    for (auto mask : {0u, 128u})
+    {
+        EXPECT_FALSE(ObserveSupportNativeDamagePower(*caster, mask));
+        EXPECT_FALSE(ObserveSupportNativeHealingPower(*caster, mask));
+    }
+    std::unique_ptr<SpellInfo> foreign(SpellInfoBuilder().WithId(scene.Info.Id).Build());
+    foreign->SchoolMask = SPELL_SCHOOL_MASK_FROST;
+    EXPECT_FALSE(ObserveSupportNativeDamagePower(*caster, *foreign));
+    EXPECT_FALSE(ObserveSupportNativeHealingPower(*caster, *foreign));
+    RecordProperty("native_checked_power_school_references", references);
+}
+
+TEST_F(PveReadinessRuntimeTest, CheckedNativeHealingPowerGuardsZeroPercentAttackConversionAndUnusedMultiplier)
+{
+    auto* caster = CreateTestPlayer(974030);
+    auto* target = CreateTestCreature(974031, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    caster->ApplySpellPowerBonus(100, true);
+    caster->ApplySpellHealingBonus(200, true);
+    auto base = caster->GetUInt32Value(UNIT_FIELD_ATTACK_POWER);
+    auto mods = caster->GetUInt32Value(UNIT_FIELD_ATTACK_POWER_MODS);
+    auto multiplier = caster->GetUInt32Value(UNIT_FIELD_ATTACK_POWER_MULTIPLIER);
+    for (bool positive : {false, true})
+    {
+        caster->SetInt32Value(UNIT_FIELD_ATTACK_POWER, positive ? std::numeric_limits<std::int32_t>::max()
+                                                                : std::numeric_limits<std::int32_t>::min());
+        caster->SetInt16Value(UNIT_FIELD_ATTACK_POWER_MODS, 0, positive ? 1 : -1);
+        caster->SetInt16Value(UNIT_FIELD_ATTACK_POWER_MODS, 1, positive ? -1 : 1);
+        auto unknown = ObserveSupportNativeHealingPower(*caster, scene.Info);
+        caster->SetUInt32Value(UNIT_FIELD_ATTACK_POWER, base);
+        caster->SetUInt32Value(UNIT_FIELD_ATTACK_POWER_MODS, mods);
+        EXPECT_FALSE(unknown);
+    }
+    caster->SetInt32Value(UNIT_FIELD_ATTACK_POWER, -1);
+    caster->SetInt16Value(UNIT_FIELD_ATTACK_POWER_MODS, 0, 0);
+    caster->SetInt16Value(UNIT_FIELD_ATTACK_POWER_MODS, 1, 0);
+    caster->SetFloatValue(UNIT_FIELD_ATTACK_POWER_MULTIPLIER, std::numeric_limits<float>::quiet_NaN());
+    auto known = ObserveSupportNativeHealingPower(*caster, scene.Info);
+    auto native = caster->SpellBaseHealingBonusDone(scene.Info.GetSchoolMask());  // Native AP returns0 first.
+    caster->SetUInt32Value(UNIT_FIELD_ATTACK_POWER, base);
+    caster->SetUInt32Value(UNIT_FIELD_ATTACK_POWER_MODS, mods);
+    caster->SetUInt32Value(UNIT_FIELD_ATTACK_POWER_MULTIPLIER, multiplier);
+    ASSERT_TRUE(known);
+    EXPECT_EQ(*known, 300);
+    EXPECT_EQ(*known, native);
+    RecordProperty("native_checked_healing_rejected_attack_prefixes", 2);
+    RecordProperty("native_checked_healing_unused_multiplier_references", 1);
+}
+
+TEST_F(PveReadinessRuntimeTest, CombatStatisticsRejectUnsafeNativeAttackAndShieldConversions)
+{
+    auto* player = CreateTestPlayer(974040);
+    auto* target = CreateTestCreature(974041, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*player, *target);
+    auto baseline = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+    ASSERT_EQ(baseline.Combat.Data, Readiness::Ready);
+    unsigned rejected = 0;
+    for (bool ranged : {false, true})
+    {
+        auto base = ranged ? UNIT_FIELD_RANGED_ATTACK_POWER : UNIT_FIELD_ATTACK_POWER;
+        auto mods = ranged ? UNIT_FIELD_RANGED_ATTACK_POWER_MODS : UNIT_FIELD_ATTACK_POWER_MODS;
+        auto savedBase = player->GetUInt32Value(base);
+        auto savedMods = player->GetUInt32Value(mods);
+        for (bool positive : {false, true})
+        {
+            player->SetInt32Value(
+                base, positive ? std::numeric_limits<std::int32_t>::max() : std::numeric_limits<std::int32_t>::min());
+            player->SetInt16Value(mods, 0, positive ? 1 : -1);
+            player->SetInt16Value(mods, 1, positive ? -1 : 1);
+            auto unknown = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+            player->SetUInt32Value(base, savedBase);
+            player->SetUInt32Value(mods, savedMods);
+            EXPECT_EQ(unknown.Combat.Data, Readiness::Unknown);
+            ++rejected;
+        }
+    }
+    auto oldFlat = player->GetBaseModValue(SHIELD_BLOCK_VALUE, FLAT_MOD);
+    auto oldMultiplier = player->GetBaseModValue(SHIELD_BLOCK_VALUE, PCT_MOD);
+    auto oldStrength = player->GetUInt32Value(UNIT_FIELD_STAT0 + AsUnderlyingType(STAT_STRENGTH));
+    auto oldDisplay = player->GetUInt32Value(PLAYER_SHIELD_BLOCK);
+    auto oldModification = player->CanModifyStats();
+    // Public setters normally recompute block and cast immediately. Suppress that update while
+    // constructing malformed input, and restore safe values before re-enabling native updates.
+    player->SetCanModifyStats(false);
+    player->SetStat(STAT_STRENGTH, 100);
+    player->SetBaseModFlatValue(SHIELD_BLOCK_VALUE, 1000.0f);
+    player->SetBaseModPctValue(SHIELD_BLOCK_VALUE, 1.25f);
+    auto native = player->GetShieldBlockValue();
+    player->SetUInt32Value(PLAYER_SHIELD_BLOCK, 42);  // Client display cannot substitute for the native value.
+    auto known = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+    std::vector<Readiness> malformed;
+    for (auto input : std::array{std::pair{std::numeric_limits<float>::quiet_NaN(), 1.0f},
+                                 std::pair{std::numeric_limits<float>::infinity(), 1.0f},
+                                 std::pair{0.0f, std::numeric_limits<float>::infinity()},
+                                 std::pair{std::numeric_limits<float>::max(), 1.0f}})
+    {
+        player->SetBaseModFlatValue(SHIELD_BLOCK_VALUE, input.first);
+        player->SetBaseModPctValue(SHIELD_BLOCK_VALUE, input.second);
+        malformed.push_back(CapturePveReadiness(*player, nullptr, Ticket(player, nullptr)).Combat.Data);
+    }
+    player->SetBaseModFlatValue(SHIELD_BLOCK_VALUE, -100.0f);
+    player->SetBaseModPctValue(SHIELD_BLOCK_VALUE, 1.0f);
+    auto negative = CapturePveReadiness(*player, nullptr, Ticket(player, nullptr));
+    auto nativeNegative = player->GetShieldBlockValue();
+    player->SetBaseModFlatValue(SHIELD_BLOCK_VALUE, oldFlat);
+    player->SetBaseModPctValue(SHIELD_BLOCK_VALUE, oldMultiplier);
+    player->SetUInt32Value(UNIT_FIELD_STAT0 + AsUnderlyingType(STAT_STRENGTH), oldStrength);
+    player->SetUInt32Value(PLAYER_SHIELD_BLOCK, oldDisplay);
+    player->SetCanModifyStats(oldModification);
+    EXPECT_EQ(known.Combat.Data, Readiness::Ready);
+    EXPECT_EQ(known.Combat.ShieldBlockValue, 1300u);
+    EXPECT_EQ(known.Combat.ShieldBlockValue, native);
+    EXPECT_EQ(negative.Combat.Data, Readiness::Ready);
+    EXPECT_EQ(negative.Combat.ShieldBlockValue, nativeNegative);
+    EXPECT_EQ(negative.Combat.ShieldBlockValue, 0u);
+    for (std::size_t index = 0; index < malformed.size(); ++index)
+        EXPECT_EQ(malformed[index], Readiness::Unknown) << index;
+    RecordProperty("native_statistics_rejected_attack_prefixes", rejected);
+    RecordProperty("native_statistics_rejected_shield_conversions", malformed.size());
+    RecordProperty("native_statistics_shield_references", 2);
+}
+
+TEST_F(PveReadinessRuntimeTest, CombatStatisticsRejectMalformedNativePowerStatsAndRecoverAfterAuraRemoval)
+{
+    auto* caster = CreateTestPlayer(974050);
+    auto* target = CreateTestCreature(974051, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    caster->ApplySpellPowerBonus(100, true);
+    caster->SetStat(STAT_INTELLECT, 100);
+    auto baseline = CapturePveReadiness(*caster, nullptr, Ticket(caster, nullptr));
+    ASSERT_EQ(baseline.Combat.Data, Readiness::Ready);
+    auto* damage = scene.AddAura(*caster, SPELL_AURA_MOD_SPELL_DAMAGE_OF_STAT_PERCENT, 20, SPELL_SCHOOL_MASK_FROST);
+    auto* healing = scene.AddAura(*caster, SPELL_AURA_MOD_SPELL_HEALING_OF_STAT_PERCENT, 15, STAT_INTELLECT);
+    ASSERT_TRUE(damage && healing);
+    auto* damageInfo = const_cast<SpellInfo*>(damage->GetSpellInfo());
+    auto* healingInfo = const_cast<SpellInfo*>(healing->GetSpellInfo());
+    damageInfo->Effects[0].MiscValueB = STAT_INTELLECT;
+    auto active = CapturePveReadiness(*caster, nullptr, Ticket(caster, nullptr));
+    ASSERT_EQ(active.Combat.Data, Readiness::Ready);
+    damageInfo->Effects[0].MiscValueB = MAX_STATS;
+    auto badDamage = CapturePveReadiness(*caster, nullptr, Ticket(caster, nullptr));
+    damageInfo->Effects[0].MiscValueB = STAT_INTELLECT;
+    healingInfo->Effects[0].MiscValue = MAX_STATS;
+    auto badHealing = CapturePveReadiness(*caster, nullptr, Ticket(caster, nullptr));
+    healingInfo->Effects[0].MiscValue = STAT_INTELLECT;
+    auto damageId = damageInfo->Id;
+    auto healingId = healingInfo->Id;
+    caster->RemoveAurasDueToSpell(damageId);
+    caster->RemoveAurasDueToSpell(healingId);
+    auto restored = CapturePveReadiness(*caster, nullptr, Ticket(caster, nullptr));
+    EXPECT_EQ(badDamage.Combat.Data, Readiness::Unknown);
+    EXPECT_EQ(badHealing.Combat.Data, Readiness::Unknown);
+    ASSERT_EQ(restored.Combat.Data, Readiness::Ready);
+    EXPECT_EQ(active.Combat.SpellDamageBonus[SPELL_SCHOOL_FROST], 120);
+    EXPECT_EQ(active.Combat.SpellHealingBonus[SPELL_SCHOOL_FROST], 115);
+    EXPECT_EQ(restored.Combat.SpellDamageBonus[SPELL_SCHOOL_FROST], 100);
+    EXPECT_EQ(restored.Combat.SpellHealingBonus[SPELL_SCHOOL_FROST], 100);
+    EXPECT_EQ(baseline.Combat.SpellDamageBonus[SPELL_SCHOOL_FROST], 100);
+    RecordProperty("native_statistics_rejected_power_stat_indices", 2);
+}
 
 TEST_F(PveReadinessRuntimeTest, MageDamageTakenStageMatchesSchoolAndActualCasterAffectedFilters)
 {

@@ -13,6 +13,7 @@
 #include "SpellAuraEffects.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "SupportNativeAttackPower.h"
 
 namespace PlayerbotPve
 {
@@ -47,23 +48,19 @@ bool BoundedEffects(Player const& caster, AuraType type)
     return true;
 }
 
-bool NativeMeleeAttackPowerPrefixesFit(Player const& caster)
-{
-    std::int64_t sum = caster.GetInt32Value(UNIT_FIELD_ATTACK_POWER);
-    for (std::uint8_t index = 0; index < 2; ++index)
-    {
-        sum += static_cast<std::int16_t>(caster.GetUInt16Value(UNIT_FIELD_ATTACK_POWER_MODS, index));
-        if (sum < std::numeric_limits<std::int32_t>::min() || sum > NativeLimit)
-            return false;
-    }
-    return true;
-}
 }  // namespace
 
 std::optional<std::int32_t> ObserveSupportNativeDamagePower(Player& caster, SpellInfo const& info)
 {
-    if (!info.Id || sSpellMgr->GetSpellInfo(info.Id) != &info || !info.SchoolMask || (info.SchoolMask & ~127u) ||
-        !caster.IsInWorld() || caster.IsDuringRemoveFromWorld() || caster.IsBeingTeleported())
+    if (!info.Id || sSpellMgr->GetSpellInfo(info.Id) != &info)
+        return std::nullopt;
+    return ObserveSupportNativeDamagePower(caster, info.SchoolMask);
+}
+
+std::optional<std::int32_t> ObserveSupportNativeDamagePower(Player& caster, std::uint32_t schoolMask)
+{
+    if (!schoolMask || (schoolMask & ~127u) || !caster.IsInWorld() || caster.IsDuringRemoveFromWorld() ||
+        caster.IsBeingTeleported())
         return std::nullopt;
     std::uint64_t budget =
         static_cast<std::uint64_t>(caster.GetBaseSpellPowerBonus()) + caster.GetBaseSpellDamageBonus();
@@ -74,13 +71,13 @@ std::optional<std::int32_t> ObserveSupportNativeDamagePower(Player& caster, Spel
     for (auto const* effect : caster.GetAuraEffectsByType(SPELL_AURA_MOD_DAMAGE_DONE))
     {
         auto const* aura = effect->GetSpellInfo();
-        if ((effect->GetMiscValue() & info.SchoolMask) && aura->EquippedItemClass == -1 &&
+        if ((effect->GetMiscValue() & schoolMask) && aura->EquippedItemClass == -1 &&
             !aura->EquippedItemInventoryTypeMask && !AddAbsoluteBudget(budget, effect->GetAmount()))
             return std::nullopt;
     }
     for (auto const* effect : caster.GetAuraEffectsByType(SPELL_AURA_MOD_SPELL_DAMAGE_OF_STAT_PERCENT))
     {
-        if (!(effect->GetMiscValue() & info.SchoolMask))
+        if (!(effect->GetMiscValue() & schoolMask))
             continue;
         // The native damage getter uses MiscValueB; the healing getter uses a different field.
         auto stat = effect->GetMiscValueB();
@@ -93,18 +90,15 @@ std::optional<std::int32_t> ObserveSupportNativeDamagePower(Player& caster, Spel
     }
     std::uint64_t attackPercent = 0;
     for (auto const* effect : caster.GetAuraEffectsByType(SPELL_AURA_MOD_SPELL_DAMAGE_OF_ATTACK_POWER))
-        if ((effect->GetMiscValue() & info.SchoolMask) && !AddAbsoluteBudget(attackPercent, effect->GetAmount()))
+        if ((effect->GetMiscValue() & schoolMask) && !AddAbsoluteBudget(attackPercent, effect->GetAmount()))
             return std::nullopt;
     // The native getter evaluates AP conversion even without a matching percentage. Its AP
     // getter first adds signed32 base plus two signed16 modifiers; cancellation cannot hide
     // an overflowing native prefix. No recipient-bonus AP branch is used here.
-    if (!NativeMeleeAttackPowerPrefixesFit(caster))
-        return std::nullopt;
-    float attackPower = caster.GetTotalAttackPowerValue(BASE_ATTACK);
-    if (!std::isfinite(attackPower) || attackPower < 0 ||
-        !AddFloatBudget(budget, attackPower * static_cast<float>(attackPercent) / 100.0f))
+    auto attackPower = ObserveSupportNativeAttackPower(caster, BASE_ATTACK);
+    if (!attackPower || !AddFloatBudget(budget, *attackPower * static_cast<float>(attackPercent) / 100.0f))
         return std::nullopt;
     // Absolute budgets bound every native sum prefix, same-effect subset and float-to-int conversion.
-    return caster.SpellBaseDamageBonusDone(info.GetSchoolMask());
+    return caster.SpellBaseDamageBonusDone(static_cast<SpellSchoolMask>(schoolMask));
 }
 }  // namespace PlayerbotPve
