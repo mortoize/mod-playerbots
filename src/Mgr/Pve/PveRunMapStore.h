@@ -133,6 +133,7 @@ struct PveNpcPhysicalTargetStages
     std::uint32_t RecipientArmor = 0;
     std::optional<PveNpcArmorDamageStage> Armor;
     std::optional<PveNpcPhysicalCriticalStage> Critical;
+    std::optional<PveNpcPhysicalCriticalChance> CriticalChance;
 };
 
 struct PveNpcMeleeDoneTargetFact
@@ -231,6 +232,8 @@ struct PveUkOpeningNpcDamageWindow
     std::uint32_t ReplacementStageAmount = 0;
     std::uint32_t DirectStageAmount = 0;
     std::uint64_t ConditionalStageDamage = 0;
+    std::uint32_t NominalMainhandSlots = 0;
+    std::optional<double> NominalCriticalWeightedStageWork;
     bool operator==(PveUkOpeningNpcDamageWindow const&) const = default;
 };
 
@@ -244,6 +247,7 @@ struct PveUkOpeningDamageForecast
     std::uint32_t RecipientArmor = 0;
     std::vector<PveUkOpeningNpcDamageWindow> Sources;
     std::uint64_t ConditionalStageDamage = 0;
+    std::optional<double> NominalCriticalWeightedStageWork;
     bool operator==(PveUkOpeningDamageForecast const&) const = default;
 };
 

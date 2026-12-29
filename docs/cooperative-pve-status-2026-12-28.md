@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 16:25 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 17:07 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -95,6 +95,19 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**Elkészült az aktuális natív kritikus esély megfigyelése és a külön névleges számítás.** A fehér ütés és a fizikai közelharci spell saját natív útja külön marad; a rating-/defense-/auradatok ellenőrzése megelőzi a getterhívásokat. Az ülő/alvó célpont, a kritikus találatot tiltó jelző és a crushing lehetősége külön adat. A megfigyelés nem sorsol találatot, nem varázsol, nem sebez és nem fogyaszt módosítót.
+
+A meglévő nagy terhelési becslés mellett külön érték számol a normál aktuális támadásidővel és a megfigyelt kritikus eséllyel. Hiányzó kritikus esélyadatból, nem kezelt crushingból vagy kevert célpontpózból nem készül névleges érték. A számított adatot és eredeti forrását publikáláskor/visszaolvasáskor is ellenőrizzük.
+
+**976 alapteszt, 95 célzott memóriateszt, 31 eredeti adatos és 31 natív memóriavizsgált eset, valamint egy friss teljes RDF-szerverpróba sikeres; mind az öt bizonyíték 1881 aktuális C++/header/SQL-forrásban pontosan egyezik.** Az öt új runtime- és három vezérlőteszt 20 natív szint-/defense-referenciát, 100 állapotváltozás nélküli megfigyelést, póz-/spell-/számhatár-/forráspróbát és külön kritikus kimenet-összegzést tartalmaz. Natív futásonként 48 mapoldali esélyadat és 384 izolált álló/ülő spellreferencia ellenőrzött. Az első fordítás típushelyességi hibái javítva; a sikertelen, tesztet nem futtató bizonyíték megmaradt.
+
+**A névleges érték továbbra is aktuális állapotra épülő részbecslés.** Minden névleges támadás találatát feltételezi, a találati/elkerülési tábla, a tényleges jövőbeli parry/extraütés-gyakoriság és a módosítóváltozás nem teljes. A teljes HP-/gyógyítás-/mana-/csapatkapacitás, majd a saját UK-húzás és küzdelem következik. A teljes autonóm normal/heroic dungeon és 10/25 fős raid-clear továbbra sincs kész.
+
+A friss szerverpróba öt valódi visszatéréssel, eredeti csoportfeloszlatással, DB-ellenőrzéssel és Released59/Clear1 lezárással sikeres. A bossállapot és a FinishDungeon itt továbbra is tesztelőfeltétel. Az új kód teljesítményelfogadása külön marad.
+
+## Korábbi ellenőrzött lépés — feltételes UK-nyitó sebzésablak
+
 
 **Elkészült az aktuális állapotra épülő UK-nyitó sebzésbecslés első időablakos része.** Alapból öt másodpercet, kifejezett bemenettel legfeljebb 120 másodpercet kezel. A natív támadásidő/parry haste és az eredeti őrspell-ütemezés alapján a Heroic Strike a helyettesített fehér ütés helyére kerül; a Ringing Slap külön tétel. A három célpontadat-útnak ugyanarra a tankra, HP-ra és páncélra kell mutatnia. A számított adatot publikáláskor és visszaolvasáskor is ellenőrizzük; az új publikáció nem frissíti a régi megfigyelés korát.
 

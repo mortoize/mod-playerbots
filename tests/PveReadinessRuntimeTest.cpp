@@ -6996,3 +6996,155 @@ TEST_F(PveReadinessRuntimeTest, NpcArmorStageRoundsEachHitBeforeConditionalCriti
     EXPECT_EQ(PreviewPveArmorReducedDamage(1, 83, INT32_MAX), 1u);
     RecordProperty("native_npc_armor_then_critical_rounding_order_preserved", 1);
 }
+
+TEST_F(PveReadinessRuntimeTest, NpcPhysicalCriticalChanceMatchesNativeWhiteAcrossCurrentLevelsAndDefense)
+{
+    auto* caster = CreateTestCreature(964620, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964621);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    NpcCriticalNativeRecipient nativeRecipient(*recipient);
+    unsigned references = 0;
+    for (unsigned level : {70u, 80u, 83u, 84u})
+        for (unsigned skill : {0u, 350u, 400u, 540u, 600u})
+        {
+            caster->SetLevel(level);
+            recipient->SetSkill(SKILL_DEFENSE, 0, skill, 600);
+            auto chance = ObservePveNpcPhysicalCriticalChance(*caster, *recipient);
+            ASSERT_TRUE(chance && chance->IsConsistent());
+            auto native = caster->GetUnitCriticalChance(BASE_ATTACK, recipient);
+            EXPECT_FLOAT_EQ(chance->NativeRawPercent, native);
+            EXPECT_FLOAT_EQ(chance->UpperPercent, std::clamp(native, 0.0f, 100.0f));
+            EXPECT_EQ(chance->CrushingPossible, level >= 84);
+            ++references;
+        }
+    EXPECT_EQ(references, 20u);
+    EXPECT_EQ(caster->GetHealth(), 1000u);
+    EXPECT_EQ(recipient->GetHealth(), 1000u);
+    RecordProperty("native_npc_critical_chance_defense_level_references", references);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcPhysicalCriticalChanceKeepsPostureAndNoCritSeparateFromSpellNativeRawChance)
+{
+    using Path = PveNpcPhysicalCriticalPath;
+    auto noCrit = PreviewPveNpcPhysicalCriticalChance(Path::BasicMelee, 5.0f, false, true, false);
+    ASSERT_TRUE(noCrit && noCrit->IsConsistent());
+    EXPECT_FLOAT_EQ(noCrit->UpperPercent, 0.0f);
+    auto seated = PreviewPveNpcPhysicalCriticalChance(Path::BasicMelee, 0.0f, true, true, false);
+    ASSERT_TRUE(seated);
+    EXPECT_FLOAT_EQ(seated->UpperPercent, 100.0f);
+    auto* caster = CreateTestCreature(964622, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964623);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    NpcCriticalNativeRecipient nativeRecipient(*recipient);
+    for (auto pose : {UNIT_STAND_STATE_STAND, UNIT_STAND_STATE_SIT, UNIT_STAND_STATE_SLEEP})
+    {
+        recipient->SetStandState(pose);
+        auto chance = ObservePveNpcPhysicalCriticalChance(*caster, *recipient);
+        ASSERT_TRUE(chance && chance->IsConsistent());
+        EXPECT_EQ(chance->RecipientSittingOrSleeping, pose != UNIT_STAND_STATE_STAND);
+        if (pose != UNIT_STAND_STATE_STAND)
+            EXPECT_FLOAT_EQ(chance->UpperPercent, 100.0f);
+    }
+    scene.Spell.Info->AttributesEx2 |= SPELL_ATTR2_CANT_CRIT;
+    auto spell = ObservePveNpcPhysicalCriticalChance(*caster, *recipient, scene.Spell.Info);
+    ASSERT_TRUE(spell && spell->IsConsistent());
+    EXPECT_FLOAT_EQ(spell->NativeRawPercent, 0.0f);
+    EXPECT_FLOAT_EQ(spell->UpperPercent, 0.0f);
+    EXPECT_TRUE(spell->RecipientSittingOrSleeping);
+    EXPECT_FALSE(spell->CrushingPossible);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcPhysicalCriticalChanceMatchesNativePhysicalSpellAndRejectsUnsupportedContext)
+{
+    auto* caster = CreateTestCreature(964624, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964625);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    NpcCriticalNativeRecipient nativeRecipient(*recipient);
+    scene.Spell.Info->SpellFamilyName = SPELLFAMILY_WARRIOR;
+    for (auto pose : {UNIT_STAND_STATE_STAND, UNIT_STAND_STATE_SIT})
+    {
+        recipient->SetStandState(pose);
+        auto chance = ObservePveNpcPhysicalCriticalChance(*caster, *recipient, scene.Spell.Info);
+        ASSERT_TRUE(chance && chance->IsConsistent());
+        auto done =
+            caster->SpellDoneCritChance(recipient, scene.Spell.Info, SPELL_SCHOOL_MASK_NORMAL, BASE_ATTACK, false);
+        auto taken = recipient->SpellTakenCritChance(caster, scene.Spell.Info, SPELL_SCHOOL_MASK_NORMAL, done,
+                                                     BASE_ATTACK, false);
+        EXPECT_FLOAT_EQ(done, -100.0f);
+        EXPECT_FLOAT_EQ(chance->NativeRawPercent, taken);
+        EXPECT_FLOAT_EQ(chance->UpperPercent, std::clamp(taken, 0.0f, 100.0f));
+    }
+    recipient->SetStandState(UNIT_STAND_STATE_STAND);
+    ++scene.Spell.Info->Id;
+    EXPECT_FALSE(ObservePveNpcPhysicalCriticalChance(*caster, *recipient, scene.Spell.Info));
+    --scene.Spell.Info->Id;
+    scene.Spell.Info->SpellFamilyFlags[1] |= 0x100;
+    EXPECT_FALSE(ObservePveNpcPhysicalCriticalChance(*caster, *recipient, scene.Spell.Info));
+    scene.Spell.Info->SpellFamilyFlags[1] &= ~0x100;
+    recipient->SetPhaseMask(2, false);
+    EXPECT_FALSE(ObservePveNpcPhysicalCriticalChance(*caster, *recipient));
+    recipient->SetPhaseMask(1, false);
+    recipient->SetByteValue(UNIT_FIELD_BYTES_0, 1, 0);
+    EXPECT_FALSE(ObservePveNpcPhysicalCriticalChance(*caster, *recipient));
+    recipient->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+    recipient->SetUInt32Value(static_cast<uint16>(PLAYER_FIELD_COMBAT_RATING_1) + static_cast<uint16>(CR_DEFENSE_SKILL),
+                              UINT32_MAX);
+    EXPECT_FALSE(ObservePveNpcPhysicalCriticalChance(*caster, *recipient));
+    recipient->SetUInt32Value(static_cast<uint16>(PLAYER_FIELD_COMBAT_RATING_1) + static_cast<uint16>(CR_DEFENSE_SKILL),
+                              0);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcPhysicalCriticalChanceRejectsUnsafeRawAndAuraNumbersWithoutCallingDamage)
+{
+    using Path = PveNpcPhysicalCriticalPath;
+    EXPECT_FALSE(PreviewPveNpcPhysicalCriticalChance(Path::BasicMelee, -1.0f, false, false, false));
+    EXPECT_FALSE(PreviewPveNpcPhysicalCriticalChance(Path::MeleeSpell, 0.0f, false, true, false));
+    EXPECT_FALSE(PreviewPveNpcPhysicalCriticalChance(Path::MeleeSpell, 0.0f, false, false, true));
+    EXPECT_FALSE(PreviewPveNpcPhysicalCriticalChance(Path::BasicMelee, 21474836.0f, false, false, false));
+    EXPECT_FALSE(PreviewPveNpcPhysicalCriticalChance(Path::BasicMelee, std::numeric_limits<float>::quiet_NaN(), false,
+                                                     false, false));
+    auto zero = PreviewPveNpcPhysicalCriticalChance(Path::MeleeSpell, -100.0f, false, false, false);
+    ASSERT_TRUE(zero && zero->IsConsistent());
+    EXPECT_FLOAT_EQ(zero->UpperPercent, 0.0f);
+    ++zero->UpperPercent;
+    EXPECT_FALSE(zero->IsConsistent());
+    auto* caster = CreateTestCreature(964626, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964627);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    NpcCriticalNativeRecipient nativeRecipient(*recipient);
+    auto* aura = scene.AddAura(*recipient, SPELL_AURA_MOD_ATTACKER_MELEE_CRIT_CHANCE, 0);
+    ASSERT_TRUE(aura && aura->GetEffect(0));
+    aura->GetEffect(0)->SetAmount(INT32_MIN);
+    EXPECT_FALSE(ObservePveNpcPhysicalCriticalChance(*caster, *recipient));
+    aura->GetEffect(0)->SetAmount(0);
+    EXPECT_TRUE(ObservePveNpcPhysicalCriticalChance(*caster, *recipient));
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcPhysicalCriticalChanceObservationRetainsChargesTimersHealthAndPower)
+{
+    auto* caster = CreateTestCreature(964628, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964629);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    NpcCriticalNativeRecipient nativeRecipient(*recipient);
+    auto* aura = scene.AddAura(*recipient, SPELL_AURA_MOD_ATTACKER_MELEE_CRIT_CHANCE, 10, 0, 1);
+    ASSERT_TRUE(aura);
+    caster->resetAttackTimer(BASE_ATTACK);
+    auto timer = caster->getAttackTimer(BASE_ATTACK);
+    auto power = recipient->GetPower(POWER_MANA);
+    auto duration = aura->GetDuration();
+    auto expected = ObservePveNpcPhysicalCriticalChance(*caster, *recipient);
+    ASSERT_TRUE(expected && expected->IsConsistent());
+    for (unsigned repeat = 0; repeat < 100; ++repeat)
+    {
+        EXPECT_EQ(ObservePveNpcPhysicalCriticalChance(*caster, *recipient), expected);
+        EXPECT_EQ(aura->GetCharges(), 1u);
+        EXPECT_EQ(aura->GetDuration(), duration);
+        EXPECT_EQ(caster->getAttackTimer(BASE_ATTACK), timer);
+        EXPECT_EQ(caster->GetHealth(), 1000u);
+        EXPECT_EQ(recipient->GetHealth(), 1000u);
+        EXPECT_EQ(recipient->GetPower(POWER_MANA), power);
+        EXPECT_FALSE(caster->IsInCombat());
+    }
+    RecordProperty("native_npc_critical_chance_read_only_observations", 100);
+    RecordProperty("native_npc_critical_chance_full_capacity_granted", 0);
+}

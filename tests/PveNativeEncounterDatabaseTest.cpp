@@ -3610,6 +3610,15 @@ protected:
                                                          {physical.Armor->Minimum, physical.Armor->Maximum}, info));
             EXPECT_TRUE(physical.Armor->IsConsistent());
             EXPECT_TRUE(physical.Critical->IsConsistent());
+            ASSERT_TRUE(physical.CriticalChance && physical.CriticalChance->IsConsistent());
+            float raw =
+                info ? recipient->SpellTakenCritChance(
+                           caster, info, info->GetSchoolMask(),
+                           caster->SpellDoneCritChance(recipient, info, info->GetSchoolMask(), BASE_ATTACK, false),
+                           BASE_ATTACK, false)
+                     : caster->GetUnitCriticalChance(BASE_ATTACK, recipient);
+            EXPECT_FLOAT_EQ(physical.CriticalChance->NativeRawPercent, raw);
+            EXPECT_FLOAT_EQ(physical.CriticalChance->UpperPercent, std::clamp(raw, 0.0f, 100.0f));
             EXPECT_EQ(physical.Critical->Path,
                       info ? PveNpcPhysicalCriticalPath::MeleeSpell : PveNpcPhysicalCriticalPath::BasicMelee);
             for (std::uint64_t reference = 0; reference < 16; ++reference)
@@ -3684,6 +3693,13 @@ protected:
             conditionalWork += row.ConditionalStageDamage;
         }
         EXPECT_EQ(forecast.ConditionalStageDamage, conditionalWork);
+        ASSERT_TRUE(forecast.NominalCriticalWeightedStageWork);
+        EXPECT_GT(*forecast.NominalCriticalWeightedStageWork, 0.0);
+        EXPECT_LT(*forecast.NominalCriticalWeightedStageWork, forecast.ConditionalStageDamage);
+        RecordProperty("native_npc_critical_chance_original_map_facts", 6);
+        RecordProperty("native_npc_critical_weighted_nominal_stage_work",
+                       std::to_string(*forecast.NominalCriticalWeightedStageWork));
+        RecordProperty("native_npc_critical_weighted_full_capacity_granted", 0);
         RecordProperty("native_uk_opening_damage_forecast_sources", 2);
         RecordProperty("native_uk_opening_damage_forecast_window_ms", 5000);
         RecordProperty("native_uk_opening_damage_forecast_stage_work", std::to_string(conditionalWork));
@@ -3931,6 +3947,9 @@ protected:
                 auto conditionalCritical =
                     ObservePveNpcPhysicalCriticalStage(*guard, *tank, {armored->Minimum, armored->Maximum}, info);
                 ASSERT_TRUE(conditionalCritical && conditionalCritical->IsConsistent());
+                auto chance = ObservePveNpcPhysicalCriticalChance(*guard, *tank, info);
+                ASSERT_TRUE(chance && chance->IsConsistent());
+                EXPECT_FLOAT_EQ(chance->UpperPercent, sittingCritical ? 100.0f : 0.0f);
                 ASSERT_FALSE(guard->CanApplyResilience());
                 ASSERT_EQ(tank->GetArmor(), armorControl);
                 ASSERT_TRUE(tank->HasAura(871));
@@ -4028,6 +4047,7 @@ protected:
         EXPECT_EQ(armorReferences, 1024u);
         RecordProperty("native_npc_armor_original_source_references", armorReferences);
         RecordProperty("native_npc_isolated_supplied_armor", armorControl);
+        RecordProperty("native_npc_critical_chance_isolated_spell_references", 64);
         RecordProperty("native_npc_isolated_actual_health_loss", measuredHealthLoss);
         EXPECT_EQ(directSpellReferences, 16u);
         RecordProperty("native_npc_direct_spell_done_taken_original_references", directSpellReferences);

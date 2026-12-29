@@ -131,6 +131,30 @@ std::optional<PveNpcPhysicalCriticalStage> ObservePveNpcPhysicalCriticalStage(Cr
                                                                               PveNpcWeaponPercentStage postArmor,
                                                                               SpellInfo const* info = nullptr);
 
+// Current native critical-chance upper input, separate from a conditional critical damage amount.
+// White one-roll avoidance can only reduce this chance; sitting/sleeping overrides non-miss white outcomes.
+// No hit probability, full outcome table, scripts, future state or action authority is established.
+struct PveNpcPhysicalCriticalChance
+{
+    PveNpcPhysicalCriticalPath Path = PveNpcPhysicalCriticalPath::BasicMelee;
+    float NativeRawPercent = 0.0f;
+    float UpperPercent = 0.0f;
+    bool RecipientSittingOrSleeping = false;
+    bool WhiteCriticalDisabled = false;
+    bool CrushingPossible = false;
+    bool IsConsistent() const;
+    bool operator==(PveNpcPhysicalCriticalChance const&) const = default;
+};
+
+std::optional<PveNpcPhysicalCriticalChance> PreviewPveNpcPhysicalCriticalChance(PveNpcPhysicalCriticalPath path,
+                                                                                float nativeRawPercent,
+                                                                                bool recipientSittingOrSleeping,
+                                                                                bool whiteCriticalDisabled,
+                                                                                bool crushingPossible);
+std::optional<PveNpcPhysicalCriticalChance> ObservePveNpcPhysicalCriticalChance(Creature const& caster,
+                                                                                Player const& recipient,
+                                                                                SpellInfo const* info = nullptr);
+
 struct PveNpcSpellInput
 {
     std::uint32_t Spell = 0;

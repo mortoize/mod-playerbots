@@ -3,6 +3,16 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Current native critical chance and distinct nominal stage work
+
+Read-only current chance observations now follow separate native white-swing and generic/ordinaryWarrior physical-MELEE spell paths. Checked rating ratios/bonus values, defense sums and bounded aura sums precede native getters. White posture/NO_CRIT/crushing state is explicit; physical spells retain the original unowned-NPC negative done chance and native taken/sitting/CANT_CRIT rules. This chance input is separate from the conditional critical damage multiplier. It does not roll outcomes, cast, deal damage or consume modifiers.
+
+The same current map facts now feed an optional critical-weighted current-reset stage estimate, kept distinct from the existing parry-floor/all-hit critical envelope. Maximum per-hit stages assume every nominal attempt lands. Unknown chance, unsupported crushing or mixed recipient posture keeps this nominal value unavailable; derived values and existing source/identity/phase/freshness/publication checks remain mandatory.
+
+976 foundation, 95 selected ASan/UBSan, 31 original-native, 31 native sanitizer and one fresh original RDF World case pass with all 1881 current C++/header/SQL sources exact. Five new runtime and three controller cases cover 20 native level/defense references, 100 read-only repetitions, posture/native spell distinctions, numeric/context controls, chance-weighted outcome enumeration and derived tampering. Original native runs check 48 mapped chance facts and 384 isolated standing/sitting spell chance references. First compile errors in typed school-mask and hidden Player/Unit overload calls were corrected; the failed archive ran no tests and is retained.
+
+Full hit/outcome probability, future parry/extra rates, modifier changes, scripts/final HP, healing/mana/party capacity and positive opening remain incomplete. The earlier component pmon is historical; the added observers/forecast/publication need scoped/fullscale assessment. The fresh original World preserves five actual returns/nativeDisband/native DB before-after/Released59/Clear1 using supplied completion/boss states, not autonomous kills.
+
 ## Conditional current-stat UK opening damage window
 
 The existing map report now carries a derived 0..120s current-stat stage-work forecast, default 5s, for the exact original UK entry guards and one assigned tank. Current native reset/base attack intervals and explicit parry-haste knowledge give mainhand opportunities; exact original normal/heroic schedules give next-swing replacements and separate Ringing Slap opportunities. Heroic Strike adds only its nonnegative marginal damage inside existing swing slots. Current white normal*2 also covers crushing without avoidance/block credit. The three target paths must agree on recipient/HP/armor; publication/read recompute the derived values and equivalent frame rebind preserves the original window origin and age.

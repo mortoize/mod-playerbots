@@ -4080,3 +4080,118 @@ TEST(PveRunControllerTest, UkDamageWindowEquivalentPublicationPreservesWindowOri
     ASSERT_TRUE(store.Publish(frame, 1002));
     EXPECT_FALSE(store.ReadReadiness(frame.Control, 1002));
 }
+
+namespace
+{
+PveRunMapReadiness UkCriticalWeightedReadiness(PveStagedRunFrame const& frame)
+{
+    auto report = UkDamageWindowReadiness(frame);
+    for (auto& npc : report.OpeningPackSource->Combat)
+        npc.ParryHasteEnabled = true;
+    for (auto& fact : *report.NpcBasicMeleeTargets)
+        fact.Physical.CriticalChance =
+            PreviewPveNpcPhysicalCriticalChance(PveNpcPhysicalCriticalPath::BasicMelee, 5.0f, false, false, false);
+    for (auto& fact : *report.NpcMeleeDoneTargets)
+        fact.Physical.CriticalChance =
+            PreviewPveNpcPhysicalCriticalChance(PveNpcPhysicalCriticalPath::MeleeSpell, -100.0f, false, false, false);
+    for (auto& fact : *report.NpcDirectSpellTargets)
+        fact.Physical.CriticalChance =
+            PreviewPveNpcPhysicalCriticalChance(PveNpcPhysicalCriticalPath::MeleeSpell, -100.0f, false, false, false);
+    return report;
+}
+}  // namespace
+
+TEST(PveRunControllerTest, UkDamageWindowWeightsNativeCriticalInputsWithoutUsingParryEnvelopeAsNominalRate)
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    auto report = UkCriticalWeightedReadiness(frame);
+    auto forecast = ForecastPveUkOpeningDamage(report, frame, 1000);
+    ASSERT_TRUE(forecast && forecast->NominalCriticalWeightedStageWork);
+    double total = 0;
+    for (std::size_t index = 0; index < forecast->Sources.size(); ++index)
+    {
+        auto const& row = forecast->Sources[index];
+        auto const& basic = (*report.NpcBasicMeleeTargets)[index].Physical;
+        auto const& strike = (*report.NpcMeleeDoneTargets)[index].Physical;
+        auto const& direct = (*report.NpcDirectSpellTargets)[index].Physical;
+        EXPECT_EQ(row.MainhandSlots, 13u);
+        EXPECT_EQ(row.NominalMainhandSlots, 3u);
+        std::uint64_t whiteSamples = 0;
+        for (unsigned roll = 0; roll < 100; ++roll)
+            whiteSamples += roll < 5 ? basic.Critical->Maximum : basic.Armor->Maximum;
+        double whiteMean = static_cast<double>(whiteSamples) / 100.0;
+        double maximum = 0;
+        for (unsigned replacements = 0; replacements <= row.ReplacementSlots; ++replacements)
+        {
+            double work = row.DirectOpportunities * static_cast<double>(direct.Armor->Maximum);
+            for (unsigned swing = 0; swing < row.NominalMainhandSlots; ++swing)
+                work += swing < replacements ? strike.Armor->Maximum : whiteMean;
+            maximum = std::max(maximum, work);
+        }
+        ASSERT_TRUE(row.NominalCriticalWeightedStageWork);
+        EXPECT_NEAR(*row.NominalCriticalWeightedStageWork, maximum, 1e-9);
+        EXPECT_LT(*row.NominalCriticalWeightedStageWork, row.ConditionalStageDamage);
+        total += maximum;
+    }
+    EXPECT_NEAR(*forecast->NominalCriticalWeightedStageWork, total, 1e-9);
+    EXPECT_EQ(report.State, Readiness::Unknown);
+}
+
+TEST(PveRunControllerTest, UkDamageWindowKeepsUnknownChanceAndUnmodelledCrushingOutOfNominalWork)
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    auto original = UkCriticalWeightedReadiness(frame);
+    auto report = original;
+    report.NpcBasicMeleeTargets->front().Physical.CriticalChance.reset();
+    auto forecast = ForecastPveUkOpeningDamage(report, frame, 1000);
+    ASSERT_TRUE(forecast);
+    EXPECT_FALSE(forecast->NominalCriticalWeightedStageWork);
+    EXPECT_GT(forecast->ConditionalStageDamage, 0u);
+    report = original;
+    report.NpcBasicMeleeTargets->front().Physical.CriticalChance =
+        PreviewPveNpcPhysicalCriticalChance(PveNpcPhysicalCriticalPath::BasicMelee, 5.0f, false, false, true);
+    forecast = ForecastPveUkOpeningDamage(report, frame, 1000);
+    ASSERT_TRUE(forecast);
+    EXPECT_FALSE(forecast->NominalCriticalWeightedStageWork);
+    report = original;
+    report.NpcBasicMeleeTargets->front().Physical.CriticalChance =
+        PreviewPveNpcPhysicalCriticalChance(PveNpcPhysicalCriticalPath::BasicMelee, 5.0f, true, false, false);
+    forecast = ForecastPveUkOpeningDamage(report, frame, 1000);
+    ASSERT_TRUE(forecast);
+    EXPECT_FALSE(forecast->NominalCriticalWeightedStageWork);
+    EXPECT_EQ(report.State, Readiness::Unknown);
+}
+
+TEST(PveRunControllerTest, UkDamageWindowRejectsChancePathAndDerivedNominalTamperingAtPublication)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto report = UkCriticalWeightedReadiness(*current);
+    report.OpeningDamageForecast = ForecastPveUkOpeningDamage(report, *current, 1000);
+    ASSERT_TRUE(report.OpeningDamageForecast && report.OpeningDamageForecast->NominalCriticalWeightedStageWork);
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    auto changed = report;
+    ++changed.NpcBasicMeleeTargets->front().Physical.CriticalChance->UpperPercent;
+    EXPECT_FALSE(store.PublishReadiness(changed, 1000));
+    changed = report;
+    changed.NpcBasicMeleeTargets->front().Physical.CriticalChance->Path = PveNpcPhysicalCriticalPath::MeleeSpell;
+    EXPECT_FALSE(store.PublishReadiness(changed, 1000));
+    changed = report;
+    ++*changed.OpeningDamageForecast->NominalCriticalWeightedStageWork;
+    EXPECT_FALSE(store.PublishReadiness(changed, 1000));
+    changed = report;
+    ++changed.OpeningDamageForecast->Sources.front().NominalMainhandSlots;
+    EXPECT_FALSE(store.PublishReadiness(changed, 1000));
+    changed = report;
+    changed.OpeningDamageForecast->Sources.front().NominalCriticalWeightedStageWork.reset();
+    EXPECT_FALSE(store.PublishReadiness(changed, 1000));
+    auto retained = store.ReadReadiness(frame.Control, 1000);
+    ASSERT_TRUE(retained);
+    EXPECT_EQ(retained->State, Readiness::Unknown);
+    RecordProperty("native_npc_critical_weighted_work_capacity_granted", 0);
+}

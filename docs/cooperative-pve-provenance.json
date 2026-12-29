@@ -5810,6 +5810,39 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Map-owned conditional0..120s current-stat stage work. Native base/current reset plus explicit parry-haste knowledge give mainhand opportunity ceiling. Exact normal/heroic original guard schedules give next-swing replacement and separate direct opportunities. Replacement contributes only nonnegative marginal stage damage to existing swing slots. Current original castFlags1 is qualified. Three current target paths and recipient HP/armor must agree. Derived work is revalidated on publication/read and retains original age across equivalent rebind."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "upstream_repository": "azerothcore/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Entities/Unit/Unit.h"
+      ],
+      "symbols": [
+        "Unit::GetUnitCriticalChance",
+        "Unit::GetCritChanceFromSkillDiff",
+        "Unit::SpellDoneCritChance",
+        "Unit::SpellTakenCritChance",
+        "Unit::CalculateMeleeDamage sitting non-miss override",
+        "Unit::GetDefenseSkillValue",
+        "Player::GetRatingMultiplier",
+        "Player::GetRatingBonusValue"
+      ],
+      "kind": "Primary source for distinct read-only native critical chance and checked rating/skill contexts, then critical-weighted nominal stage forecast; no donor module",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.h",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Checked read-only current unowned NPC white critical raw chance and generic/ordinaryWarrior physical-MELEE native SpellDone/SpellTaken chance, with rating/defense/auras preflight. Basic chance upper handles posture and native NO_CRIT; possible crushing stays explicit. Optional critical-weighted current-reset stage work is separate from unchanged parry-floor/all-hit envelope, with unknown/crushing/mixed posture kept unavailable. Three current target paths and all existing source/publication/identity/freshness checks retained."
     }
   ],
   "external_modules_added": [],

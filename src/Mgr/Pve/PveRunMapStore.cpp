@@ -27,6 +27,8 @@ bool ValidNpcPhysicalTargetStages(PveNpcPhysicalTargetStages const& fact, PveOpe
                                   std::optional<PveNpcWeaponPercentStage> taken, std::optional<bool> armorApplies,
                                   PveNpcPhysicalCriticalPath path)
 {
+    if (fact.CriticalChance && (fact.CriticalChance->Path != path || !fact.CriticalChance->IsConsistent()))
+        return false;
     if (!fact.Armor)
         return !fact.Critical;
     auto const& armor = *fact.Armor;
@@ -363,6 +365,7 @@ std::optional<PveUkOpeningDamageForecast> ForecastPveUkOpeningDamage(PveRunMapRe
     result.HorizonMs = horizonMs;
     result.SampledAt = report.SampledAt;
     result.Recipient = tank->Actor.Ticket.Actor;
+    result.NominalCriticalWeightedStageWork = 0.0;
     auto strikeSpell = frame.Difficulty ? 59607u : 57846u;
     auto directSpell = frame.Difficulty ? 59606u : 42780u;
     constexpr std::uint32_t originalCastFlags = 1;  // Native SMARTCAST_INTERRUPT_PREVIOUS.
@@ -377,6 +380,15 @@ std::optional<PveUkOpeningDamageForecast> ForecastPveUkOpeningDamage(PveRunMapRe
         if (value > std::numeric_limits<std::uint32_t>::max())
             return std::nullopt;
         return static_cast<std::uint32_t>(value);
+    };
+    auto weighted = [](PveNpcPhysicalTargetStages const& physical) -> std::optional<double>
+    {
+        if (!physical.Armor || !physical.Critical || !physical.CriticalChance ||
+            (physical.CriticalChance->CrushingPossible && !physical.CriticalChance->RecipientSittingOrSleeping))
+            return std::nullopt;
+        double normal = physical.Armor->Maximum;
+        double critical = std::max(physical.Armor->Maximum, physical.Critical->Maximum);
+        return normal + (critical - normal) * physical.CriticalChance->UpperPercent / 100.0;
     };
     for (auto const& npc : opening.Combat)
     {
@@ -461,6 +473,29 @@ std::optional<PveUkOpeningDamageForecast> ForecastPveUkOpeningDamage(PveRunMapRe
             static_cast<std::uint64_t>(row.ReplacementSlots) *
                 (std::max(row.MainhandStageAmount, row.ReplacementStageAmount) - row.MainhandStageAmount) +
             static_cast<std::uint64_t>(row.DirectOpportunities) * row.DirectStageAmount;
+        // Nominal current reset is distinct from the parry-floor opportunity envelope.
+        // Assume every attempt lands; native current crit upper inputs weight maximum per-hit stages.
+        // No avoidance, future parry/extra rate, scripts, HP-loss or overall capacity is inferred.
+        row.NominalMainhandSlots = 1u + horizonMs / *npc.NativeResetIntervalMs[0];
+        auto normalWeighted = weighted(basicFact->Physical);
+        auto strikeWeighted = weighted(strikeFact->Physical);
+        auto directWeighted = weighted(directFact->Physical);
+        if (normalWeighted && strikeWeighted && directWeighted &&
+            basicFact->Physical.CriticalChance->RecipientSittingOrSleeping ==
+                strikeFact->Physical.CriticalChance->RecipientSittingOrSleeping &&
+            basicFact->Physical.CriticalChance->RecipientSittingOrSleeping ==
+                directFact->Physical.CriticalChance->RecipientSittingOrSleeping)
+        {
+            auto replacements = std::min(row.NominalMainhandSlots, *strikes);
+            row.NominalCriticalWeightedStageWork =
+                row.NominalMainhandSlots * *normalWeighted +
+                replacements * (std::max(*normalWeighted, *strikeWeighted) - *normalWeighted) +
+                row.DirectOpportunities * *directWeighted;
+        }
+        if (row.NominalCriticalWeightedStageWork && result.NominalCriticalWeightedStageWork)
+            *result.NominalCriticalWeightedStageWork += *row.NominalCriticalWeightedStageWork;
+        else
+            result.NominalCriticalWeightedStageWork.reset();
         result.ConditionalStageDamage += row.ConditionalStageDamage;
         result.Sources.push_back(row);
     }

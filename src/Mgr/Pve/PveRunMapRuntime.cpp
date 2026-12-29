@@ -94,6 +94,7 @@ PveNpcPhysicalTargetStages ObserveNpcPhysicalTargetStages(Creature const& caster
 {
     PveNpcPhysicalTargetStages result;
     result.RecipientArmor = recipient.GetArmor();
+    result.CriticalChance = ObservePveNpcPhysicalCriticalChance(caster, recipient, info);
     result.Armor = ObservePveNpcArmorDamageStage(caster, recipient, taken, info);
     if (result.Armor)
         result.Critical =

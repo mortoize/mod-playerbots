@@ -520,6 +520,115 @@ std::optional<PveNpcPhysicalCriticalStage> ObservePveNpcPhysicalCriticalStage(Cr
         info ? PveNpcPhysicalCriticalPath::MeleeSpell : PveNpcPhysicalCriticalPath::BasicMelee, postArmor, modifier);
 }
 
+std::optional<PveNpcPhysicalCriticalChance> PreviewPveNpcPhysicalCriticalChance(PveNpcPhysicalCriticalPath path,
+                                                                                float nativeRawPercent, bool sitting,
+                                                                                bool noWhiteCrit, bool crushing)
+{
+    if (!std::isfinite(nativeRawPercent) ||
+        std::abs(static_cast<double>(nativeRawPercent)) >
+            static_cast<double>(std::numeric_limits<std::int32_t>::max()) / 100.0 ||
+        (path != PveNpcPhysicalCriticalPath::BasicMelee && path != PveNpcPhysicalCriticalPath::MeleeSpell) ||
+        (path == PveNpcPhysicalCriticalPath::BasicMelee && nativeRawPercent < 0) ||
+        (path == PveNpcPhysicalCriticalPath::MeleeSpell && (noWhiteCrit || crushing)))
+        return std::nullopt;
+    float nativeRoll = nativeRawPercent * 100.0f;
+    if (!std::isfinite(nativeRoll) || static_cast<double>(nativeRoll) > std::numeric_limits<std::int32_t>::max() ||
+        static_cast<double>(nativeRoll) < std::numeric_limits<std::int32_t>::min())
+        return std::nullopt;
+    float upper = std::clamp(nativeRawPercent, 0.0f, 100.0f);
+    if (path == PveNpcPhysicalCriticalPath::BasicMelee)
+        upper = sitting ? 100.0f : noWhiteCrit ? 0.0f : upper;
+    return PveNpcPhysicalCriticalChance{path, nativeRawPercent, upper, sitting, noWhiteCrit, crushing};
+}
+
+bool PveNpcPhysicalCriticalChance::IsConsistent() const
+{
+    auto expected = PreviewPveNpcPhysicalCriticalChance(Path, NativeRawPercent, RecipientSittingOrSleeping,
+                                                        WhiteCriticalDisabled, CrushingPossible);
+    return expected && *expected == *this;
+}
+
+std::optional<PveNpcPhysicalCriticalChance> ObservePveNpcPhysicalCriticalChance(Creature const& caster,
+                                                                                Player const& recipient,
+                                                                                SpellInfo const* info)
+{
+    auto clazz = recipient.getClass();
+    if (!CurrentNativeCreature(caster) || !caster.GetCreatureTemplate() || !recipient.IsInWorld() ||
+        recipient.IsDuringRemoveFromWorld() || recipient.GetMap() != caster.GetMap() ||
+        !caster.InSamePhase(&recipient) || !recipient.IsAlive() || !recipient.GetHealth() ||
+        !recipient.GetMaxHealth() || recipient.GetHealth() > recipient.GetMaxHealth() || !recipient.GetLevel() ||
+        !clazz || clazz >= MAX_CLASSES || !(CLASSMASK_ALL_PLAYABLE & (1u << (clazz - 1))) ||
+        recipient.GetCharmerGUID() || recipient.GetTransport() || recipient.GetVehicle() || recipient.GetVehicleKit())
+        return std::nullopt;
+    if (info ? (!info->Id || sSpellMgr->GetSpellInfo(info->Id) != info ||
+                info->SchoolMask != SPELL_SCHOOL_MASK_NORMAL || info->DmgClass != SPELL_DAMAGE_CLASS_MELEE ||
+                (info->SpellFamilyName != SPELLFAMILY_GENERIC && info->SpellFamilyName != SPELLFAMILY_WARRIOR) ||
+                (info->SpellFamilyName == SPELLFAMILY_WARRIOR && (info->SpellFamilyFlags[1] & 0x100)))
+             : caster.GetMeleeDamageSchoolMask(BASE_ATTACK) != SPELL_SCHOOL_MASK_NORMAL)
+        return std::nullopt;
+    auto rating = [&](CombatRating type) -> std::optional<float>
+    {
+        auto level = std::min<std::uint32_t>(recipient.GetLevel(), GT_MAX_LEVEL);
+        auto ratingIndex = static_cast<std::uint32_t>(type);
+        auto const* divisor =
+            sGtCombatRatingsStore.LookupEntry(ratingIndex * static_cast<std::uint32_t>(GT_MAX_LEVEL) + level - 1);
+        auto const* scalar = sGtOCTClassCombatRatingScalarStore.LookupEntry(
+            (clazz - 1) * static_cast<std::uint32_t>(GT_MAX_RATING) + ratingIndex + 1);
+        float multiplier = 1.0f;
+        if (divisor && scalar)
+        {
+            if (!std::isfinite(divisor->ratio) || divisor->ratio <= 0 || !std::isfinite(scalar->ratio) ||
+                scalar->ratio < 0)
+                return std::nullopt;
+            multiplier = scalar->ratio / divisor->ratio;
+        }
+        float value =
+            static_cast<float>(recipient.GetUInt32Value(static_cast<uint16>(PLAYER_FIELD_COMBAT_RATING_1) + type)) *
+            multiplier;
+        if (!std::isfinite(multiplier) || multiplier < 0 || !std::isfinite(value) || value < 0)
+            return std::nullopt;
+        return value;
+    };
+    auto defenseBonus = rating(CR_DEFENSE_SKILL);
+    auto resilience = rating(CR_CRIT_TAKEN_MELEE);
+    if (!defenseBonus || !resilience || static_cast<double>(*defenseBonus) > std::numeric_limits<std::uint32_t>::max())
+        return std::nullopt;
+    std::uint64_t defense = static_cast<std::uint32_t>(*defenseBonus);
+    defense += recipient.GetSkillValue(SKILL_DEFENSE);
+    if (defense > static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()))
+        return std::nullopt;
+    std::int64_t budget = 0;
+    for (auto type : {SPELL_AURA_MOD_WEAPON_CRIT_PERCENT, SPELL_AURA_MOD_CRIT_PCT})
+        if (!BoundedDamageStageAuras(caster, type, &budget))
+            return std::nullopt;
+    for (auto type : {SPELL_AURA_MOD_ATTACKER_MELEE_CRIT_CHANCE, SPELL_AURA_MOD_CRIT_CHANCE_FOR_CASTER,
+                      SPELL_AURA_MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE})
+        if (!BoundedDamageStageAuras(recipient, type, &budget))
+            return std::nullopt;
+
+    bool sitting = recipient.IsSitState() || recipient.getStandState() == UNIT_STAND_STATE_SLEEP;
+    if (info)
+    {
+        float done = caster.SpellDoneCritChance(&recipient, info, info->GetSchoolMask(), BASE_ATTACK, false);
+        float raw = recipient.SpellTakenCritChance(&caster, info, info->GetSchoolMask(), done, BASE_ATTACK, false);
+        return PreviewPveNpcPhysicalCriticalChance(PveNpcPhysicalCriticalPath::MeleeSpell, raw, sitting, false, false);
+    }
+    std::uint32_t attackerSkill = caster.GetMaxSkillValueForLevel(&recipient);
+    std::uint32_t victimMaxSkill = static_cast<Unit const&>(recipient).GetMaxSkillValueForLevel(&caster);
+    if (attackerSkill > static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()) ||
+        victimMaxSkill > static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()))
+        return std::nullopt;
+    bool crushing =
+        static_cast<std::uint32_t>(caster.getLevelForTarget(&recipient)) >=
+            static_cast<std::uint32_t>(recipient.getLevelForTarget(&caster)) + 4u &&
+        !caster.GetCreatureTemplate()->HasFlagsExtra(CREATURE_FLAG_EXTRA_NO_CRUSHING_BLOWS) &&
+        static_cast<std::int64_t>(attackerSkill) - std::min(static_cast<std::uint32_t>(defense), victimMaxSkill) >= 15;
+    float raw = caster.GetUnitCriticalChance(BASE_ATTACK, &recipient);
+    return PreviewPveNpcPhysicalCriticalChance(PveNpcPhysicalCriticalPath::BasicMelee, raw, sitting,
+                                               caster.GetCreatureTemplate()->HasFlagsExtra(CREATURE_FLAG_EXTRA_NO_CRIT),
+                                               crushing);
+}
+
 std::optional<PveNpcSpellInput> ObservePveNpcSpellInput(Creature const& caster, SpellInfo const& info)
 {
     static_assert(MAX_SPELL_EFFECTS == 3);
