@@ -2122,6 +2122,8 @@ struct ReadinessPowerSpell
         Info->PowerType = POWER_MANA;
         Info->ManaCost = 100;
         Info->ManaCostPercentage = 10;
+        Info->_spellSpecific = Info->LoadSpellSpecific();
+        Info->_auraState = Info->LoadAuraState();
         sSpellMgr->SetSpellInfoForTest(Id, Info);
     }
     ~ReadinessPowerSpell() { sSpellMgr->SetSpellInfoForTest(Id, nullptr); }
@@ -2278,6 +2280,8 @@ TEST_F(PveReadinessRuntimeTest, PowerWithoutDiscountsSeparatesSimultaneousNative
                              .WithEffectMiscValue(0, SPELL_SCHOOL_MASK_FIRE)
                              .WithEffectBasePoints(0, amount)
                              .Build();
+            info->_spellSpecific = info->LoadSpellSpecific();
+            info->_auraState = info->LoadAuraState();
             sSpellMgr->SetSpellInfoForTest(id, info);
             Ids.push_back(id);
             auto* aura = Owner.AddAura(id, &Owner);
@@ -4029,6 +4033,29 @@ struct NpcMeleeDoneScene
             owned.Owner->RemoveAurasDueToSpell(owned.Id);
         for (auto const& owned : Auras)
             sSpellMgr->SetSpellInfoForTest(owned.Id, nullptr);
+    }
+};
+
+struct NpcCriticalNativeRecipient
+{
+    bool AddedDefense = !sSkillLineStore.LookupEntry(SKILL_DEFENSE);
+    explicit NpcCriticalNativeRecipient(Player& player)
+    {
+        if (AddedDefense)
+        {
+            auto* skill = new SkillLineEntry{};
+            skill->id = SKILL_DEFENSE;
+            skill->categoryId = SKILL_CATEGORY_WEAPON;
+            sSkillLineStore.SetEntry(SKILL_DEFENSE, skill);
+        }
+        player.SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+        player.SetLevel(80);
+        player.SetSkill(SKILL_DEFENSE, 0, 400, 400);
+    }
+    ~NpcCriticalNativeRecipient()
+    {
+        if (AddedDefense)
+            sSkillLineStore.SetEntry(SKILL_DEFENSE, nullptr);
     }
 };
 
@@ -6651,4 +6678,175 @@ TEST_F(PveReadinessRuntimeTest, NpcBasicMeleeObservationRetainsChargesAttackTime
     }
     RecordProperty("native_npc_basic_melee_read_only_observations", 100);
     RecordProperty("native_npc_basic_melee_production_capacity_granted", 0);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcPhysicalCriticalStagesKeepNativeIntegerPercentAdditionAndNegativeCancellation)
+{
+    unsigned references = 0;
+    for (auto path : {PveNpcPhysicalCriticalPath::BasicMelee, PveNpcPhysicalCriticalPath::MeleeSpell})
+        for (float percent : {0.0f, 10.0f, 33.3f, 100.0f})
+        {
+            auto stage = PreviewPveNpcPhysicalCriticalStage(path, {0, 100}, percent);
+            ASSERT_TRUE(stage && stage->IsConsistent());
+            for (std::uint32_t value = 0; value <= 100; ++value)
+            {
+                auto native = value * 2u;
+                AddPct(native, percent);
+                EXPECT_GE(native, stage->Minimum);
+                EXPECT_LE(native, stage->Maximum);
+                ++references;
+            }
+        }
+    for (auto range : {PveNpcWeaponPercentStage{0, 100}, PveNpcWeaponPercentStage{16777210, 16777250}})
+        for (float percent : {-25.0f, -99.5f})
+        {
+            auto stage = PreviewPveNpcPhysicalCriticalStage(PveNpcPhysicalCriticalPath::MeleeSpell, range, percent);
+            ASSERT_TRUE(stage && stage->IsConsistent());
+            for (auto value = range.Minimum; value <= range.Maximum; ++value)
+            {
+                auto native = static_cast<std::int32_t>(value) * 2;
+                AddPct(native, percent);
+                ASSERT_GE(native, 0);
+                EXPECT_GE(static_cast<std::uint32_t>(native), stage->Minimum);
+                EXPECT_LE(static_cast<std::uint32_t>(native), stage->Maximum);
+                ++references;
+            }
+        }
+    EXPECT_EQ(references, 1092u);
+    EXPECT_FALSE(PreviewPveNpcPhysicalCriticalStage(PveNpcPhysicalCriticalPath::MeleeSpell, {0, 256}, -25.0f));
+    RecordProperty("native_npc_physical_critical_integer_reference_samples", references);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcPhysicalCriticalObserverSeparatesWhiteSchoolMultiplierAndSpellSchoolSum)
+{
+    auto* caster = CreateTestCreature(964500, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964501);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    NpcCriticalNativeRecipient nativeRecipient(*recipient);
+    ASSERT_EQ(recipient->getClass(), CLASS_WARRIOR);
+    ASSERT_EQ(recipient->GetSkillValue(SKILL_DEFENSE), 400u);
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_CRIT_DAMAGE_BONUS, 50, SPELL_SCHOOL_MASK_NORMAL));
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_CRIT_DAMAGE_BONUS, 25, SPELL_SCHOOL_MASK_NORMAL));
+    ASSERT_TRUE(scene.AddAura(*recipient, SPELL_AURA_MOD_ATTACKER_MELEE_CRIT_DAMAGE, 10));
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_CRIT_PERCENT_VERSUS, 5, 1u << (CREATURE_TYPE_HUMANOID - 1)));
+    auto white = ObservePveNpcPhysicalCriticalStage(*caster, *recipient, {101, 101});
+    auto spell = ObservePveNpcPhysicalCriticalStage(*caster, *recipient, {101, 101}, scene.Spell.Info);
+    ASSERT_TRUE(white && spell);
+    EXPECT_FLOAT_EQ(white->ModifierPercent, 102.5f);
+    EXPECT_FLOAT_EQ(spell->ModifierPercent, 90.0f);
+    EXPECT_EQ(white->Minimum, 409u);
+    EXPECT_EQ(spell->Minimum, 383u);
+    scene.Spell.Info->SpellFamilyName = SPELLFAMILY_WARRIOR;
+    EXPECT_EQ(ObservePveNpcPhysicalCriticalStage(*caster, *recipient, {101, 101}, scene.Spell.Info), spell);
+    caster->SetFloatValue(UNIT_FIELD_MINDAMAGE, 101.0f);
+    caster->SetFloatValue(UNIT_FIELD_MAXDAMAGE, 101.0f);
+    recipient->SetArmor(0);
+    ASSERT_EQ(recipient->GetShieldBlockValue(), 0u);
+    ASSERT_FALSE(caster->CanApplyResilience());
+    unsigned criticalReferences = 0;
+    for (unsigned sample = 0; sample < 32; ++sample)
+    {
+        CalcDamageInfo native{};
+        caster->CalculateMeleeDamage(recipient, &native, BASE_ATTACK, true);
+        if (native.hitOutCome == MELEE_HIT_CRIT)
+        {
+            EXPECT_EQ(native.damages[0].damage, white->Minimum);
+            ++criticalReferences;
+        }
+    }
+    EXPECT_GT(criticalReferences, 0u);
+    SpellNonMeleeDamage native(caster, recipient, scene.Spell.Info, SPELL_SCHOOL_MASK_NORMAL);
+    caster->CalculateSpellDamageTaken(&native, 101, scene.Spell.Info, BASE_ATTACK, true);
+    EXPECT_EQ(native.damage, spell->Minimum);
+    EXPECT_EQ(native.blocked, 0u);
+    EXPECT_EQ(recipient->GetHealth(), 1000u);
+    RecordProperty("native_npc_white_critical_calculation_references", criticalReferences);
+    RecordProperty("native_npc_melee_spell_critical_calculation_references", 1);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcPhysicalCriticalNegativeUnsignedConversionStaysUnknownWhileSignedSpellMatches)
+{
+    auto* caster = CreateTestCreature(964502, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964503);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    NpcCriticalNativeRecipient nativeRecipient(*recipient);
+    ASSERT_EQ(recipient->getClass(), CLASS_WARRIOR);
+    ASSERT_EQ(recipient->GetSkillValue(SKILL_DEFENSE), 400u);
+    ASSERT_TRUE(scene.AddAura(*recipient, SPELL_AURA_MOD_ATTACKER_MELEE_CRIT_DAMAGE, -25));
+    EXPECT_FALSE(ObservePveNpcPhysicalCriticalStage(*caster, *recipient, {101, 101}));
+    auto spell = ObservePveNpcPhysicalCriticalStage(*caster, *recipient, {101, 101}, scene.Spell.Info);
+    ASSERT_TRUE(spell);
+    EXPECT_EQ(spell->Minimum, 152u);  // 202 + trunc(-50.5), not trunc(202 * .75).
+    recipient->SetArmor(0);
+    ASSERT_EQ(recipient->GetShieldBlockValue(), 0u);
+    SpellNonMeleeDamage native(caster, recipient, scene.Spell.Info, SPELL_SCHOOL_MASK_NORMAL);
+    caster->CalculateSpellDamageTaken(&native, 101, scene.Spell.Info, BASE_ATTACK, true);
+    EXPECT_EQ(native.damage, spell->Minimum);
+    EXPECT_EQ(native.damage, 152u);
+    RecordProperty("native_npc_signed_negative_critical_calculation_references", 1);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcPhysicalCriticalStageRejectsUnsafeConversionsForeignSourcesAndNumericAuras)
+{
+    auto path = PveNpcPhysicalCriticalPath::BasicMelee;
+    EXPECT_FALSE(PreviewPveNpcPhysicalCriticalStage(path, {40, 10}, 0));
+    EXPECT_FALSE(PreviewPveNpcPhysicalCriticalStage(path, {0, 1073741824u}, 0));
+    EXPECT_FALSE(PreviewPveNpcPhysicalCriticalStage(path, {1, 2}, std::numeric_limits<float>::quiet_NaN()));
+    EXPECT_FALSE(PreviewPveNpcPhysicalCriticalStage(path, {1, 2}, std::numeric_limits<float>::infinity()));
+    EXPECT_FALSE(PreviewPveNpcPhysicalCriticalStage(path, {1, 2}, std::numeric_limits<float>::max()));
+    EXPECT_FALSE(PreviewPveNpcPhysicalCriticalStage(static_cast<PveNpcPhysicalCriticalPath>(2), {1, 2}, 0));
+    EXPECT_FALSE(PreviewPveNpcPhysicalCriticalStage(PveNpcPhysicalCriticalPath::MeleeSpell, {10, 20}, -200));
+    auto* caster = CreateTestCreature(964504, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964505);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    ASSERT_TRUE(ObservePveNpcPhysicalCriticalStage(*caster, *recipient, {101, 101}, scene.Spell.Info));
+    recipient->SetPhaseMask(2, false);
+    EXPECT_FALSE(ObservePveNpcPhysicalCriticalStage(*caster, *recipient, {101, 101}, scene.Spell.Info));
+    recipient->SetPhaseMask(1, false);
+    ++scene.Spell.Info->Id;
+    EXPECT_FALSE(ObservePveNpcPhysicalCriticalStage(*caster, *recipient, {101, 101}, scene.Spell.Info));
+    --scene.Spell.Info->Id;
+    scene.Spell.Info->DmgClass = SPELL_DAMAGE_CLASS_MAGIC;
+    EXPECT_FALSE(ObservePveNpcPhysicalCriticalStage(*caster, *recipient, {101, 101}, scene.Spell.Info));
+    scene.Spell.Info->DmgClass = SPELL_DAMAGE_CLASS_MELEE;
+    scene.Spell.Info->SpellFamilyName = SPELLFAMILY_HUNTER;
+    scene.Spell.Info->SpellFamilyFlags[2] |= 0x00004000;
+    EXPECT_FALSE(ObservePveNpcPhysicalCriticalStage(*caster, *recipient, {101, 101}, scene.Spell.Info));
+    scene.Spell.Info->SpellFamilyFlags[2] &= ~0x00004000u;
+    scene.Spell.Info->SpellFamilyName = SPELLFAMILY_GENERIC;
+    auto* aura = scene.AddAura(*caster, SPELL_AURA_MOD_CRIT_PERCENT_VERSUS, 0, 1u << (CREATURE_TYPE_HUMANOID - 1));
+    ASSERT_TRUE(aura);
+    aura->GetEffect(EFFECT_0)->SetAmount(std::numeric_limits<std::int32_t>::min());
+    EXPECT_FALSE(ObservePveNpcPhysicalCriticalStage(*caster, *recipient, {101, 101}, scene.Spell.Info));
+    aura->GetEffect(EFFECT_0)->SetAmount(0);
+    EXPECT_TRUE(ObservePveNpcPhysicalCriticalStage(*caster, *recipient, {101, 101}, scene.Spell.Info));
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcPhysicalCriticalObservationRetainsChargesTimersHealthPowerAndConsistentValueData)
+{
+    auto* caster = CreateTestCreature(964506, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964507);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    auto* aura = scene.AddAura(*caster, SPELL_AURA_MOD_CRIT_DAMAGE_BONUS, 25, SPELL_SCHOOL_MASK_NORMAL, 1);
+    ASSERT_TRUE(aura);
+    caster->resetAttackTimer(BASE_ATTACK);
+    auto timer = caster->getAttackTimer(BASE_ATTACK);
+    auto mana = recipient->GetPower(POWER_MANA);
+    auto expected = ObservePveNpcPhysicalCriticalStage(*caster, *recipient, {100, 200});
+    ASSERT_TRUE(expected && expected->IsConsistent());
+    for (unsigned repeat = 0; repeat < 100; ++repeat)
+    {
+        EXPECT_EQ(ObservePveNpcPhysicalCriticalStage(*caster, *recipient, {100, 200}), expected);
+        EXPECT_EQ(aura->GetCharges(), 1u);
+        EXPECT_EQ(caster->getAttackTimer(BASE_ATTACK), timer);
+        EXPECT_EQ(caster->GetHealth(), 1000u);
+        EXPECT_EQ(recipient->GetHealth(), 1000u);
+        EXPECT_EQ(recipient->GetPower(POWER_MANA), mana);
+        EXPECT_FALSE(caster->IsInCombat());
+    }
+    auto changed = *expected;
+    ++changed.Minimum;
+    EXPECT_FALSE(changed.IsConsistent());
+    RecordProperty("native_npc_physical_critical_read_only_observations", 100);
+    RecordProperty("native_npc_physical_critical_production_capacity_granted", 0);
 }

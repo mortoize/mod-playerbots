@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 14:15 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 14:59 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -95,6 +95,15 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**Elkészült a feltételes fizikai NPC-kritikus sebzésstádium.** Külön kezeli a fehér ütés és a közelharci spell bónuszait, a natív egész/százalékos kerekítési sorrenddel. Az eredeti Warrior-családos Heroic Strike támogatott; az eltérő Explosive Trap-út külön kizárt. A negatív előjeles tartomány legfeljebb 256 értéke teljesen ellenőrzött, az előjel nélküli veszélyes konverzió ismeretlen marad.
+
+**953 alapteszt, 54 célzott memóriateszt, 29 eredeti adatos és 29 natív memóriavizsgált eset sikeres; mind a négy bizonyíték 1881 aktuális C++/header/SQL-forrásban pontosan egyezik.** Az öt új runtime-eset 1092 egész referenciát, tényleges natív kalkulációt és 100 állapotváltozás nélküli megfigyelést tartalmaz. Az eredeti normal/heroic Strike/Slap kritikus HP-vesztés a megadott nulla armor-/Shield Wall-/ülő/triggerfeltételekkel egyezik a számolt tartománnyal. A régebbi manaköltség-teszt javított adatai húsz ismétlésben is sikeresek.
+
+**Ez még számítási API, a mapoldali bekötése hátravan.** Kifejezett, páncél utáni bemenetet kezel; a teljes páncélalkalmasság, időzítés, találati/kritikus esély, gyógyítás, mana és csapatkapacitás még összeépítendő. Új RDF-szerverpróba most nem futott: az új API üzemi hívás nélkül áll, a meglévő életciklusforrás változatlan; a korábbi szervereredményt pontosan körülhatárolt forrásegyezéssel használjuk. Az autonóm dungeon-/raid-clear továbbra is hátravan.
+
+## Korábbi ellenőrzött lépés — azonos csapatos komponensmérés
+
 
 **Elkészült a két új célpontadat-gyűjtő azonos csapatos, natív komponensmérése.** Egy folyamatban, ugyanazzal az öt bottal és két eredeti normál UK-őrrel, 300000 ms alatt 30000 váltakozó sorrendű előtte–utána pár futott. A teljes megfigyelt natív unit-/item-/spell-/aura-/vezérlési állapot előtte és utána pontosan azonos. A külön mérési binárissal 948 alapteszt és az eredeti natív próba is sikeres.
 

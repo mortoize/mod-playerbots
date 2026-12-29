@@ -78,6 +78,37 @@ std::optional<PveNpcWeaponPercentStage> PreviewPveNpcBasicMeleeWeaponRange(float
 std::optional<PveNpcMeleeTakenStage> ObservePveNpcBasicMeleeDamageStage(Creature const& caster,
                                                                         Player const& recipient);
 
+enum class PveNpcPhysicalCriticalPath : std::uint8_t
+{
+    BasicMelee,
+    MeleeSpell
+};
+
+// Conditional critical arithmetic for an explicit post-armor per-hit input.
+// No armor eligibility, hit/crit chance, scripts, block/resilience/absorb, final HP or future throughput claim.
+struct PveNpcPhysicalCriticalStage
+{
+    static constexpr std::size_t MaximumNegativeRangeSamples = 256;
+    PveNpcPhysicalCriticalPath Path = PveNpcPhysicalCriticalPath::BasicMelee;
+    PveNpcWeaponPercentStage Input;
+    float ModifierPercent = 0.0f;
+    std::uint32_t Minimum = 0;
+    std::uint32_t Maximum = 0;
+
+    bool IsConsistent() const;
+    bool operator==(PveNpcPhysicalCriticalStage const&) const = default;
+};
+
+std::optional<PveNpcPhysicalCriticalStage> PreviewPveNpcPhysicalCriticalStage(PveNpcPhysicalCriticalPath path,
+                                                                              PveNpcWeaponPercentStage postArmor,
+                                                                              float modifierPercent);
+// Null spell follows white-swing multiplier arithmetic; physical melee spells use sums (Trap excluded).
+// Unsafe unsigned negative-percent white-swing conversion remains unknown.
+std::optional<PveNpcPhysicalCriticalStage> ObservePveNpcPhysicalCriticalStage(Creature const& caster,
+                                                                              Player const& recipient,
+                                                                              PveNpcWeaponPercentStage postArmor,
+                                                                              SpellInfo const* info = nullptr);
+
 struct PveNpcSpellInput
 {
     std::uint32_t Spell = 0;

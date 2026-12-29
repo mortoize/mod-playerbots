@@ -5688,6 +5688,31 @@
         "docs/cooperative-pve-status-2026-12-28.md"
       ],
       "behavior": "One original normal UK static five-headless-actor/two-guard scene in one Debug process. Same full native unit/item/spell/aura/control source state before/after; two observers alternate call order. Existing fixture supplies spell power and Shield Wall. Test-local frame timestamps/lease horizon are refreshed; no World/AI ticks, movement, attacks or effects run. Both variants use current core, ABI, native math and the common current opening-source producer including MinimumDamage capture. The measured delta isolates the two added target collectors together, not their individual shares or the extra shared raw minimum-copy cost. No live/full-scale, Release-build, CPU/FPS or map-tick/planner p95 acceptance."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "upstream_repository": "azerothcore/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/common/Utilities/Util.h"
+      ],
+      "symbols": [
+        "Unit::CalculateMeleeDamage",
+        "Unit::CalculateSpellDamageTaken",
+        "IsExplosiveTrapEffect",
+        "CalculatePct",
+        "AddPct"
+      ],
+      "kind": "Primary source for distinct conditional white/melee-spell critical arithmetic and exact Trap exception; new checked read-only wrappers retain original GPL notice",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.h",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Conditional critical arithmetic on explicit post-armor per-hit input: white swing uses school-aura multiplier percent and unsigned separately truncated AddPct; physical melee spells use additive school amounts and signed AddPct. Original NPC Warrior-family Heroic Strike is eligible; exact Hunter Explosive Trap flags stay unsupported. Original spell identity/class/school and current NPC/player/aura numeric inputs are checked. Unsafe negative unsigned conversion stays unknown. Signed negative intervals are fully checked up to256 values, larger intervals remain unknown. No attack, random draw, script, armor eligibility, crit chance, block/resilience/absorb, final HP, future throughput or capacity grant."
     }
   ],
   "external_modules_added": [],

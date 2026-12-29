@@ -383,6 +383,94 @@ std::optional<PveNpcMeleeTakenStage> ObservePveNpcBasicMeleeDamageStage(Creature
     return done ? ObserveNpcMeleeTakenStage(caster, recipient, nullptr, *done) : std::nullopt;
 }
 
+std::optional<PveNpcPhysicalCriticalStage> PreviewPveNpcPhysicalCriticalStage(PveNpcPhysicalCriticalPath path,
+                                                                              PveNpcWeaponPercentStage postArmor,
+                                                                              float modifierPercent)
+{
+    if ((path != PveNpcPhysicalCriticalPath::BasicMelee && path != PveNpcPhysicalCriticalPath::MeleeSpell) ||
+        postArmor.Maximum < postArmor.Minimum ||
+        postArmor.Maximum > static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max() / 2) ||
+        !std::isfinite(modifierPercent) || (path == PveNpcPhysicalCriticalPath::BasicMelee && modifierPercent < 0) ||
+        (modifierPercent < 0 &&
+         postArmor.Maximum - postArmor.Minimum >= PveNpcPhysicalCriticalStage::MaximumNegativeRangeSamples))
+        return std::nullopt;
+    auto finish = [&](std::uint32_t amount) -> std::optional<std::uint32_t>
+    {
+        auto doubled = amount * 2u;
+        // Native AddPct adds a separately truncated CalculatePct result, not a single final float product.
+        float percent = static_cast<float>(doubled) * modifierPercent / 100.0f;
+        if (!FitsEffectAmount(percent))
+            return std::nullopt;
+        auto increment = static_cast<std::int32_t>(percent);
+        auto result = static_cast<std::int64_t>(doubled) + increment;
+        if (result < 0 || result > std::numeric_limits<std::int32_t>::max())
+            return std::nullopt;
+        return static_cast<std::uint32_t>(result);
+    };
+    auto first = finish(postArmor.Minimum);
+    auto last = finish(postArmor.Maximum);
+    if (!first || !last)
+        return std::nullopt;
+    PveNpcPhysicalCriticalStage result{path, postArmor, modifierPercent, std::min(*first, *last),
+                                       std::max(*first, *last)};
+    // Signed cancellation with a separately truncated negative float increment is not generally
+    // monotone. Check the entire bounded interval rather than trusting its endpoints.
+    if (modifierPercent < 0)
+        for (auto amount = postArmor.Minimum + 1; amount < postArmor.Maximum; ++amount)
+        {
+            auto value = finish(amount);
+            if (!value)
+                return std::nullopt;
+            result.Minimum = std::min(result.Minimum, *value);
+            result.Maximum = std::max(result.Maximum, *value);
+        }
+    return result;
+}
+
+bool PveNpcPhysicalCriticalStage::IsConsistent() const
+{
+    auto expected = PreviewPveNpcPhysicalCriticalStage(Path, Input, ModifierPercent);
+    return expected && *expected == *this;
+}
+
+std::optional<PveNpcPhysicalCriticalStage> ObservePveNpcPhysicalCriticalStage(Creature const& caster,
+                                                                              Player const& recipient,
+                                                                              PveNpcWeaponPercentStage postArmor,
+                                                                              SpellInfo const* info)
+{
+    if (!CurrentNativeCreature(caster) || !caster.GetCreatureTemplate() || !recipient.IsInWorld() ||
+        recipient.IsDuringRemoveFromWorld() || recipient.GetMap() != caster.GetMap() ||
+        !caster.InSamePhase(&recipient) || !recipient.IsAlive() || !recipient.GetHealth() ||
+        !recipient.GetMaxHealth() || recipient.GetHealth() > recipient.GetMaxHealth() || recipient.GetCharmerGUID() ||
+        recipient.GetTransport() || recipient.GetVehicle() || recipient.GetVehicleKit())
+        return std::nullopt;
+    if (info ? (!info->Id || sSpellMgr->GetSpellInfo(info->Id) != info ||
+                (info->SpellFamilyName == SPELLFAMILY_HUNTER && (info->SpellFamilyFlags[2] & 0x00004000)) ||
+                info->SchoolMask != SPELL_SCHOOL_MASK_NORMAL || info->DmgClass != SPELL_DAMAGE_CLASS_MELEE)
+             : caster.GetMeleeDamageSchoolMask(BASE_ATTACK) != SPELL_SCHOOL_MASK_NORMAL)
+        return std::nullopt;
+    auto creatureType = static_cast<std::uint32_t>(recipient.GetCreatureType());
+    if (!creatureType || creatureType > 31)
+        return std::nullopt;
+    auto mask = 1u << (creatureType - 1);
+    std::int64_t budget = 0;
+    if (!BoundedDamageStageAuras(recipient, SPELL_AURA_MOD_ATTACKER_MELEE_CRIT_DAMAGE, &budget) ||
+        !BoundedDamageStageAuras(caster, SPELL_AURA_MOD_CRIT_PERCENT_VERSUS, &budget) ||
+        !BoundedDamageStageAuras(caster, SPELL_AURA_MOD_CRIT_DAMAGE_BONUS, info ? &budget : nullptr))
+        return std::nullopt;
+    float modifier = recipient.GetTotalAuraModifier(SPELL_AURA_MOD_ATTACKER_MELEE_CRIT_DAMAGE);
+    if (info)
+        modifier += caster.GetTotalAuraModifierByMiscMask(SPELL_AURA_MOD_CRIT_DAMAGE_BONUS, SPELL_SCHOOL_MASK_NORMAL);
+    else
+        modifier +=
+            (caster.GetTotalAuraMultiplierByMiscMask(SPELL_AURA_MOD_CRIT_DAMAGE_BONUS, SPELL_SCHOOL_MASK_NORMAL) -
+             1.0f) *
+            100.0f;
+    modifier += caster.GetTotalAuraModifierByMiscMask(SPELL_AURA_MOD_CRIT_PERCENT_VERSUS, mask);
+    return PreviewPveNpcPhysicalCriticalStage(
+        info ? PveNpcPhysicalCriticalPath::MeleeSpell : PveNpcPhysicalCriticalPath::BasicMelee, postArmor, modifier);
+}
+
 std::optional<PveNpcSpellInput> ObservePveNpcSpellInput(Creature const& caster, SpellInfo const& info)
 {
     static_assert(MAX_SPELL_EFFECTS == 3);

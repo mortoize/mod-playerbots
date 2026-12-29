@@ -3,6 +3,14 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Conditional physical NPC critical stages
+
+A bounded read-only conditional stage now follows the distinct native white-swing and physical melee-spell critical arithmetic on explicit post-armor per-hit input. White school bonuses use a multiplier; spell school bonuses use summed amounts. CalculatePct is truncated separately before integer addition. Original Warrior-family Heroic Strike is supported; exact Hunter Explosive Trap flags, unsupported classes/schools, unsafe conversions and invalid sources stay unknown. Negative unsigned white conversion is unsupported. Negative signed intervals are checked completely up to 256 values because float cancellation is not generally monotone.
+
+953 foundation, 54 selected ASan/UBSan, 29 original-native debug and 29 native sanitizer cases pass with all 1881 current C++/header/SQL sources exact. Five new runtime cases cover 1092 integer references, actual native calculation branches and 100 read-only repetitions. Four original normal/heroic isolated hit scenes compare conditional ranges to actual critical HP loss with explicit zero armor, Shield Wall, sitting/trigger controls; these are supplied scenarios, not normal-time autonomous casts. The exact power-aura fixture regression also passes 20 repetitions. Native recipient class/defense setup and old synthetic aura metadata were corrected without weakening assertions; all rejected runs are retained.
+
+The API has no production map caller yet. Existing input code is byte-identical after removing only added API declarations/definitions; the previous original RDF World protocol regression is reused with four declared source differences (1877 files exact), not presented as a fresh exact-current World run. Full armor eligibility, attack scheduling, crit probability, healing/mana/party capacity and positive opening remain pending.
+
 ## Same-cohort native collector component pmon
 
 A separate QA binary pairs the archived pre-collector observer and current observer in the same original normal UK map, against the same five headless actors and two original guards. The 300000ms window contains 30000 alternating-order pairs. Full native unit/item/spell/aura/control source signatures match exactly before/after. Both native pmon counters and raw steady-clock per-call samples are retained. The QA binary passes 948 foundation tests and the selected original native case. Before mean 621.209us/p95 918.600us; after mean 646.583us/p95 935.222us; paired mean difference 25.374us.

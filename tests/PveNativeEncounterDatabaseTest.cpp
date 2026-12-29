@@ -3775,6 +3775,7 @@ protected:
         std::uint32_t criticalStrikeReferences = 0;
         std::uint64_t measuredHealthLoss = 0;
         std::uint32_t directSpellReferences = 0;
+        std::uint32_t conditionalCriticalReferences = 0;
         for (auto id : {difficulty ? 59607u : 57846u, difficulty ? 59606u : 42780u})
         {
             auto const* info = sSpellMgr->GetSpellInfo(id);
@@ -3818,6 +3819,28 @@ protected:
                     criticalTaken = ObservePveNpcMeleeTakenStage(*guard, *tank, *info, *done);
                     ASSERT_TRUE(criticalTaken);
                 }
+                std::optional<PveNpcPhysicalCriticalStage> conditionalCritical;
+                if (nextSwing)
+                {
+                    auto raw = ObservePveNpcSpellInput(*guard, *info);
+                    ASSERT_TRUE(raw && raw->WeaponPercentStage);
+                    auto done = ObservePveNpcMeleeDoneStage(*guard, *tank, *info, *raw->WeaponPercentStage);
+                    ASSERT_TRUE(done);
+                    auto taken = ObservePveNpcMeleeTakenStage(*guard, *tank, *info, *done);
+                    ASSERT_TRUE(taken);
+                    conditionalCritical =
+                        ObservePveNpcPhysicalCriticalStage(*guard, *tank, {taken->Minimum, taken->Maximum}, info);
+                }
+                else
+                {
+                    auto stage = ObservePveNpcDirectSpellDamageStage(*guard, *tank, *info, 0);
+                    ASSERT_TRUE(stage);
+                    conditionalCritical =
+                        ObservePveNpcPhysicalCriticalStage(*guard, *tank, {stage->Taken[0], stage->Taken[1]}, info);
+                }
+                ASSERT_TRUE(conditionalCritical && conditionalCritical->IsConsistent());
+                ASSERT_FALSE(guard->CanApplyResilience());
+                ASSERT_EQ(tank->GetArmor(), 0u);
                 ASSERT_TRUE(tank->HasAura(871));
                 auto health = tank->GetHealth();
                 auto count = NativeEncounterCastHook::GuardOutcomes.size();
@@ -3848,7 +3871,12 @@ protected:
                 ASSERT_GT(loss, 0u);
                 measuredHealthLoss += loss;
                 if (outcome.Critical)
+                {
                     ++criticalHits;
+                    EXPECT_GE(loss, conditionalCritical->Minimum);
+                    EXPECT_LE(loss, conditionalCritical->Maximum);
+                    ++conditionalCriticalReferences;
+                }
                 if (sittingCritical)
                     EXPECT_TRUE(outcome.Critical);
                 if (id == (difficulty ? 59607u : 57846u))
@@ -3898,6 +3926,8 @@ protected:
         RecordProperty("native_npc_isolated_slap_hits", slapHits);
         RecordProperty("native_npc_isolated_noncritical_strike_references", noncriticalStrikeReferences);
         RecordProperty("native_npc_isolated_observed_critical_hits", criticalHits);
+        EXPECT_EQ(conditionalCriticalReferences, criticalHits);
+        RecordProperty("native_npc_physical_conditional_critical_actual_hit_references", conditionalCriticalReferences);
         RecordProperty("native_npc_isolated_critical_strike_references", criticalStrikeReferences);
         RecordProperty("native_npc_isolated_supplied_sitting_target", sittingCritical ? 1 : 0);
         RecordProperty("native_npc_isolated_actual_health_loss", measuredHealthLoss);
