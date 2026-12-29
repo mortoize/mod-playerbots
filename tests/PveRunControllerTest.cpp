@@ -2558,7 +2558,7 @@ void SupplyMagePercentSpell(PveStagedRunFrame& frame)
     spell.Scaling->SchoolMask = 16;
     spell.Scaling->DamageClass = 1;          // Native magic.
     spell.Scaling->SpellFamily = 3;          // Native Mage.
-    spell.Scaling->EffectTypes = {2, 6, 0};  // Native SCHOOL_DAMAGE / APPLY_AURA.
+    spell.Scaling->EffectTypes = {6, 2, 6};  // Original Frostbolt: slow aura / SCHOOL_DAMAGE / aura.
     caster.Spells.push_back(spell);
 }
 
@@ -2742,11 +2742,11 @@ TEST(PveRunControllerTest, MageDamagePercentReportsKeepPartialPowerAndDoneKnowle
     auto& fact = report.MageDamagePercentTargets->front();
     fact.NativePower = -200;
     EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(report, frame, 1000));
-    fact.Done[0] = SupportMageDamageDoneStageRange{0, 3000000000u};
+    fact.Done[1] = SupportMageDamageDoneStageRange{0, 3000000000u};
     EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(report, frame, 1000));
     fact.NativePower.reset();  // Native IGNORE_CASTER_MODIFIERS can retain Done without raw power.
     EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(report, frame, 1000));
-    fact.Done[0].reset();
+    fact.Done[1].reset();
     fact.Percent.reset();
     fact.NativePower = 1111;
     EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(report, frame, 1000));
@@ -2759,13 +2759,13 @@ TEST(PveRunControllerTest, MageDamagePercentReportsRejectInconsistentDoneEffectA
     SupplyMagePercentSpell(frame);
     frame.Publication = 1;
     auto original = MagePercentReadiness(frame);
-    original.MageDamagePercentTargets->front().Done[0] = SupportMageDamageDoneStageRange{100, 200};
+    original.MageDamagePercentTargets->front().Done[1] = SupportMageDamageDoneStageRange{100, 200};
     ASSERT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(original, frame, 1000));
     auto changed = original;
-    changed.MageDamagePercentTargets->front().Done[0]->Minimum = 201;
+    changed.MageDamagePercentTargets->front().Done[1]->Minimum = 201;
     EXPECT_FALSE(IsPveMageDamagePercentTargetsReportCurrent(changed, frame, 1000));
     changed = original;
-    changed.MageDamagePercentTargets->front().Done[1] = SupportMageDamageDoneStageRange{100, 200};
+    changed.MageDamagePercentTargets->front().Done[0] = SupportMageDamageDoneStageRange{100, 200};
     EXPECT_FALSE(IsPveMageDamagePercentTargetsReportCurrent(changed, frame, 1000));
     changed = original;
     changed.MageDamagePercentTargets->front().Done[2] = SupportMageDamageDoneStageRange{100, 200};
@@ -2786,14 +2786,14 @@ TEST(PveRunControllerTest, MageDamagePercentReportsCopyDoneValuesAndNeverRefresh
     auto report = MagePercentReadiness(*current);
     auto& fact = report.MageDamagePercentTargets->front();
     fact.NativePower = 1111;
-    fact.Done[0] = SupportMageDamageDoneStageRange{1000, 1200};
+    fact.Done[1] = SupportMageDamageDoneStageRange{1000, 1200};
     ASSERT_TRUE(store.PublishReadiness(report, 1000));
     fact.NativePower = 5;
-    fact.Done[0]->Maximum = 9999;
+    fact.Done[1]->Maximum = 9999;
     auto read = store.ReadReadiness(frame.Control, 1000);
     ASSERT_TRUE(read && read->MageDamagePercentTargets);
     EXPECT_EQ(read->MageDamagePercentTargets->front().NativePower, 1111);
-    EXPECT_EQ(read->MageDamagePercentTargets->front().Done[0]->Maximum, 1200u);
+    EXPECT_EQ(read->MageDamagePercentTargets->front().Done[1]->Maximum, 1200u);
     EXPECT_EQ(read->State, Readiness::Unknown);
     frame.PublishedAt = 1001;
     for (auto& member : frame.Members)
@@ -2805,10 +2805,88 @@ TEST(PveRunControllerTest, MageDamagePercentReportsCopyDoneValuesAndNeverRefresh
     read = store.ReadReadiness(frame.Control, 1001);
     ASSERT_TRUE(read && read->MageDamagePercentTargets);
     EXPECT_EQ(read->MageDamagePercentTargets->front().SampledAt, 1000u);
-    EXPECT_EQ(read->MageDamagePercentTargets->front().Done[0]->Maximum, 1200u);
+    EXPECT_EQ(read->MageDamagePercentTargets->front().Done[1]->Maximum, 1200u);
     EXPECT_TRUE(store.ReadReadiness(frame.Control, 1500));
     EXPECT_FALSE(store.ReadReadiness(frame.Control, 1501));
     RecordProperty("native_mage_done_production_capacity_granted", 0);
+}
+
+TEST(PveRunControllerTest, MageDamageTakenReportsRetainDoneWhenTakenIsUnknownWithoutGrantingReady)
+{
+    auto frame = StagedMapFrame();
+    SupplyMagePercentSpell(frame);
+    frame.Publication = 1;
+    auto report = MagePercentReadiness(frame);
+    auto& fact = report.MageDamagePercentTargets->front();
+    fact.Done[1] = SupportMageDamageDoneStageRange{100, 200};
+    fact.Taken[1] = PreviewSupportMageDamageTakenStage(*fact.Done[1], 20, 0.8f);
+    ASSERT_TRUE(fact.Taken[1]);
+    EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(report, frame, 1000));
+    fact.Taken[1].reset();
+    EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(report, frame, 1000));
+    EXPECT_EQ(fact.Done[1]->Maximum, 200u);
+    EXPECT_EQ(report.State, Readiness::Unknown);
+}
+
+TEST(PveRunControllerTest, MageDamageTakenReportsRejectChangedDoneEffectAndMalformedDerivedStages)
+{
+    auto frame = StagedMapFrame();
+    SupplyMagePercentSpell(frame);
+    frame.Publication = 1;
+    auto original = MagePercentReadiness(frame);
+    auto& fact = original.MageDamagePercentTargets->front();
+    fact.Done[1] = SupportMageDamageDoneStageRange{100, 200};
+    fact.Taken[1] = PreviewSupportMageDamageTakenStage(*fact.Done[1], 20, 0.8f);
+    ASSERT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(original, frame, 1000));
+    using Mutation = std::function<void(PveMageDamagePercentTargetFact&)>;
+    std::vector<Mutation> changes{[](auto& value) { value.Done[1].reset(); },
+                                  [](auto& value) { ++value.Done[1]->Maximum; },
+                                  [](auto& value) { ++value.Taken[1]->Input.Maximum; },
+                                  [](auto& value) { ++value.Taken[1]->Minimum; },
+                                  [](auto& value)
+                                  { value.Taken[1]->Multiplier = std::numeric_limits<float>::quiet_NaN(); },
+                                  [](auto& value) { value.Taken[0] = value.Taken[1]; },
+                                  [](auto& value) { value.Taken[2] = value.Taken[1]; }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        auto changed = original;
+        changes[index](changed.MageDamagePercentTargets->front());
+        EXPECT_FALSE(IsPveMageDamagePercentTargetsReportCurrent(changed, frame, 1000)) << index;
+    }
+}
+
+TEST(PveRunControllerTest, MageDamageTakenReportsCopyValuesAndPreserveNativeSampleAge)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    SupplyMagePercentSpell(frame);
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto report = MagePercentReadiness(*current);
+    auto& fact = report.MageDamagePercentTargets->front();
+    fact.Done[1] = SupportMageDamageDoneStageRange{100, 200};
+    fact.Taken[1] = PreviewSupportMageDamageTakenStage(*fact.Done[1], 20, 0.8f);
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    fact.Taken[1]->Maximum = 9999;
+    auto copied = store.ReadReadiness(frame.Control, 1000);
+    ASSERT_TRUE(copied && copied->MageDamagePercentTargets);
+    EXPECT_EQ(copied->MageDamagePercentTargets->front().Taken[1]->Maximum, 176u);
+    frame.PublishedAt = 1001;
+    for (auto& member : frame.Members)
+    {
+        ++member.Actor.Ticket.Sequence;
+        member.Actor.Ticket.SampledAt = 1001;
+    }
+    ASSERT_TRUE(store.Publish(frame, 1001));
+    copied = store.ReadReadiness(frame.Control, 1001);
+    ASSERT_TRUE(copied && copied->MageDamagePercentTargets);
+    EXPECT_EQ(copied->MageDamagePercentTargets->front().SampledAt, 1000u);
+    EXPECT_EQ(copied->MageDamagePercentTargets->front().Taken[1]->Maximum, 176u);
+    EXPECT_EQ(copied->State, Readiness::Unknown);
+    EXPECT_TRUE(store.ReadReadiness(frame.Control, 1500));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1501));
+    RecordProperty("native_mage_taken_production_capacity_granted", 0);
 }
 
 TEST(PveRunControllerTest, NpcMeleeDoneReportsRequireExactCurrentSourcesRolesRecipientsAndDerivedStages)

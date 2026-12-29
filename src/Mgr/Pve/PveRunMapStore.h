@@ -17,7 +17,7 @@
 #include "PveOrderedPackGoals.h"
 #include "PvePullReadiness.h"
 #include "PveRunModel.h"
-#include "SupportMageDamageDoneStage.h"
+#include "SupportMageDamageTakenStage.h"
 
 namespace PlayerbotPve
 {
@@ -163,6 +163,7 @@ struct PveMageDamagePercentTargetFact
     // Independent checked raw spell power and per-effect caster Done ranges. Unknown stages stay absent.
     std::optional<std::int32_t> NativePower;
     std::array<std::optional<SupportMageDamageDoneStageRange>, 3> Done;
+    std::array<std::optional<SupportMageDamageTakenStage>, 3> Taken;
 };
 
 bool IsPveMageDirectSpellFact(PveSpellFact const& spell);

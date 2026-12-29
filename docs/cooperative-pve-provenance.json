@@ -5209,6 +5209,40 @@
       "kind": "Readonly current native power and Mage Done-stage adapter; no new module or client addon",
       "license": "GPL-2.0-or-later",
       "behavior": "Checked readonly native damage power follows current school/item filters, damage-stat MiscValueB, signed AP prefix validation and bounded sum/conversion budgets. Mage direct-school-damage Done ranges retain current percent, original learned-rank coefficient/level penalty, affected advertised class scripts, native grouping-aware getters, coefficient-before-spellmod guard and float-before-unsigned addition. IGNORE_CASTER_MODIFIERS retains its early base return; positive direct AP coefficient paths remain unknown. Product observation uses no base roll, ApplySpellMod, cast, charge, health or mana mutation. Independent optional power/percent/per-effect Done facts retain bounded source/freshness/copy validation and do not grant Ready. Five power, six Done and three new report cases cover native references, overflow/nonfinite values, 3-billion unsigned damage, early guards and 100 charged-output unknown observations. Original normal/heroic UK controls use 3 supplied Mages, root116/learned42842, supplied current spell power1111 and 2 original guards, comparing192 native Done samples per control. This is not an actual mage cast, target Taken/hit/crit/resist/immunity/absorb/script/final health-loss model, rotation, future buffs, sustained DPS/HPS, capacity or autonomous pull."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp",
+        "data/sql/base/db_world/spell_bonus_data.sql",
+        "data/sql/base/db_world/spell_ranks.sql"
+      ],
+      "symbols": [
+        "Unit::SpellDamageBonusTaken",
+        "Unit::SpellBaseDamageBonusTaken",
+        "Unit::processDummyAuras",
+        "Unit::GetCombatRatingReduction",
+        "Unit::CalculateDefaultCoefficient",
+        "Unit::GetCastingTimeForBonus",
+        "SpellInfo::ValidateAttribute6SpellDamageMods",
+        "SpellInfo::IsAffected",
+        "AuraEffect::IsAffectedOnSpell"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportMageDamageTakenStage.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Readonly current Mage-to-NPC Taken-stage adapter inside existing module; no new module or client addon",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Current target-NPC Mage direct damage Taken is observed after an explicit Done range. The pinned core order is retained: school percentages with native same-effect grouping, Cheat Death dummy, caster GUID/affected-spell percentage, strongest positive then negative mechanic modifiers with attr6 and DK source rules, school flat bonus scaled with actual rank DB coefficient or caster default coefficient and recipient level penalty, custom no-positive cap before ignore-target-reduction bypass. Magic float-before-unsigned addition and no zero-input early return are preserved. Native private dummy behavior is mirrored only for unowned non-pet NPCs whose combat-rating reduction is0. Aura traversal/shift/static-target lookup/signed budgets and float casts are bounded before native access. Independent optional per-effect Taken values must match the corresponding Done input and their checked derived range; unsupported Taken leaves Done intact. Original Frostbolt metadata in the value test fixture is now slow aura/effect0, damage/effect1, aura/effect2. Eight new runtime and3 report cases include103 school/caster,62 mechanics/DK,130 default-coefficient,4 custom/dummy/bypass references,3-billion unsigned damage,256 applied-aura bound and100 charged/HP/mana-preserving reads. Empty native spell-class mask is explicitly tested as wildcard; a different nonzero mask is tested separately. Original normal/heroic UK controls add192 native Taken references per control after root116/learned42842 Done, with supplied current spell power1111. This is not hit/crit/resist/immunity/absorb/script/final HP loss, actual mage-cast acceptance, sustained throughput, capacity, future state or autonomous pull."
     }
   ],
   "external_modules_added": [],

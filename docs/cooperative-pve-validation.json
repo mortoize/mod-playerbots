@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T07:22:20.589630+00:00",
+  "at": "2026-12-29T07:49:00.621219+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1772,
+  "cpp_files": 1774,
   "results": {
     "native": {
       "source_snapshot": "source-engine-foundation-20261226T205526981178",
@@ -4453,9 +4453,9 @@
     ]
   },
   "source_file_counts": {
-    "production_translation_units": 791,
+    "production_translation_units": 792,
     "test_translation_units": 46,
-    "headers": 935,
+    "headers": 936,
     "sql_files": 94
   },
   "cpp_files_includes_headers": true,
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_mage_current_damage_power_and_done_targets",
+  "latest_verified_checkpoint": "native_mage_current_damage_taken_targets",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -21642,11 +21642,9 @@
       "sql_files": 93
     }
   },
-  "source_file_count_checkpoint": "native_mage_current_damage_power_and_done_targets",
+  "source_file_count_checkpoint": "native_mage_current_damage_taken_targets",
   "native_mage_current_damage_power_and_done_targets": {
     "status": "verified_current_mage_power_and_done_targets_complete_capacity_pending",
-    "current_exact_source_proofs": 4,
-    "current_product_source_proofs": 6,
     "foundation": {
       "receipt": "source-engine-foundation-20261229T071503544125/validation/receipt.json",
       "receipt_sha256": "40d90c7574651e4c89b4250aace91825ab5e2c4948c1a0faf6e677cb1934e8da",
@@ -21659,9 +21657,9 @@
         "time": "27.212s"
       },
       "matched_files": 1866,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "source_differences": [],
-      "all_product_sources_match_at_current_checkpoint": true,
+      "all_product_sources_match_at_current_checkpoint": false,
       "new_power_cases": 5,
       "new_done_cases": 6,
       "new_report_cases": 3,
@@ -21697,7 +21695,7 @@
       "source_differences": [
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
-      "all_product_sources_match_at_current_checkpoint": true,
+      "all_product_sources_match_at_current_checkpoint": false,
       "scope_note": "Only an unexecuted native test differs: corrected original Frostbolt damage effect from0 to1. The model/World-executed tests and every product source match. Their earlier failed native control is retained separately; fixed native controls use the new foundation.",
       "instrumented_files": [
         "src/Mgr/Support/SupportMageDamageDoneStage.cpp",
@@ -21766,9 +21764,9 @@
         "time": "66.702s"
       },
       "matched_files": 1866,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "source_differences": [],
-      "all_product_sources_match_at_current_checkpoint": true,
+      "all_product_sources_match_at_current_checkpoint": false,
       "original_root": 116,
       "original_learned_rank": 42842,
       "supplied_current_power": 1111,
@@ -21791,9 +21789,9 @@
         "time": "68.269s"
       },
       "matched_files": 1866,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "source_differences": [],
-      "all_product_sources_match_at_current_checkpoint": true,
+      "all_product_sources_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportMageDamageDoneStage.cpp",
         "src/Mgr/Support/SupportNativeDamagePower.cpp",
@@ -21853,7 +21851,7 @@
       "source_differences": [
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
-      "all_product_sources_match_at_current_checkpoint": true,
+      "all_product_sources_match_at_current_checkpoint": false,
       "scope_note": "Only an unexecuted native test differs: corrected original Frostbolt damage effect from0 to1. The model/World-executed tests and every product source match. Their earlier failed native control is retained separately; fixed native controls use the new foundation.",
       "owned_services_stopped": true,
       "live_sql": false,
@@ -21873,9 +21871,9 @@
         "time": "251.242s"
       },
       "matched_files": 1866,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "source_differences": [],
-      "all_product_sources_match_at_current_checkpoint": true,
+      "all_product_sources_match_at_current_checkpoint": false,
       "owned_services_stopped": true,
       "live_sql": false,
       "live_deployment": false,
@@ -21900,6 +21898,276 @@
         "started_world_process": false,
         "reason": "Source comparison detected the corrected native test after normal World passed; RDF rerun uses corrected foundation."
       }
+    },
+    "verified_checkpoint_current_exact_source_proofs": 4,
+    "verified_checkpoint_current_product_source_proofs": 6
+  },
+  "native_mage_current_damage_taken_targets": {
+    "status": "verified_current_mage_taken_targets_complete_capacity_pending",
+    "current_exact_source_proofs": 6,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T073310526103/validation/receipt.json",
+      "receipt_sha256": "4037e1f5b0186465ad11a2e7326a13c0e8e1ffe82a296eae38f32998e472a505",
+      "binary_sha256": "9181593a5c7d91739d84af07e99eb2f114abc9f3bad1a2205506c10f56aa7dbd",
+      "tests": {
+        "tests": 892,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.767s"
+      },
+      "matched_files": 1868,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "new_taken_cases": 8,
+      "new_taken_report_cases": 3,
+      "retained_power_and_done_metrics": {
+        "native_mage_done_production_capacity_granted": 0,
+        "native_mage_done_roll_references": 64,
+        "native_mage_done_large_unsigned_reference": 3000000000,
+        "native_mage_done_modifier_early_guard_references": 3,
+        "native_mage_done_percent_zero_base_references": 3,
+        "native_mage_done_advertised_script_references": 2,
+        "native_mage_done_unknown_charged_read_only_observations": 100,
+        "native_damage_power_school_item_references": 7,
+        "native_damage_power_stat_and_signed_references": 3,
+        "native_damage_power_attack_references": 2,
+        "native_damage_power_unsafe_native_attack_contexts": 3,
+        "native_damage_power_read_only_observations": 100
+      },
+      "metrics": {
+        "native_mage_taken_production_capacity_granted": 0,
+        "native_mage_taken_school_caster_references": 103,
+        "native_mage_taken_mechanic_source_references": 62,
+        "native_mage_taken_default_coefficient_references": 130,
+        "native_mage_taken_custom_cap_bypass_references": 4,
+        "native_mage_taken_large_unsigned_reference": 3000000000,
+        "native_mage_taken_maximum_applied_auras": 256,
+        "native_mage_taken_read_only_charged_observations": 100
+      },
+      "production_capacity_granted": false
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-mage-taken-stage-sanitized-20261229T073600039933/validation/receipt.json",
+      "receipt_sha256": "a4fdcd16a4c47abc51acccaeec51abff64720edccb5ecc7fc886f152991c9579",
+      "binary_sha256": "9fdf155620825e02536d184dc2dd035fbed0dc564fb02b917e5e511cc666ba52",
+      "tests": {
+        "tests": 166,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "1.208s"
+      },
+      "matched_files": 1868,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportMageDamageTakenStage.cpp",
+        "src/Mgr/Support/SupportMageDamageDoneStage.cpp",
+        "src/Mgr/Support/SupportNativeDamagePower.cpp",
+        "src/Mgr/Support/SupportSpellScalingInput.cpp",
+        "src/Mgr/Support/SupportMageDamagePercent.cpp",
+        "src/Mgr/Support/SupportAttackInterval.cpp",
+        "tests/PvePullReadinessTest.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportEffectBaseRange.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "new_taken_cases": 8,
+      "new_taken_report_cases": 3,
+      "retained_power_and_done_metrics": {
+        "native_mage_done_production_capacity_granted": 0,
+        "native_mage_done_roll_references": 64,
+        "native_mage_done_large_unsigned_reference": 3000000000,
+        "native_mage_done_modifier_early_guard_references": 3,
+        "native_mage_done_percent_zero_base_references": 3,
+        "native_mage_done_advertised_script_references": 2,
+        "native_mage_done_unknown_charged_read_only_observations": 100,
+        "native_damage_power_school_item_references": 7,
+        "native_damage_power_stat_and_signed_references": 3,
+        "native_damage_power_attack_references": 2,
+        "native_damage_power_unsafe_native_attack_contexts": 3,
+        "native_damage_power_read_only_observations": 100
+      },
+      "metrics": {
+        "native_mage_taken_production_capacity_granted": 0,
+        "native_mage_taken_school_caster_references": 103,
+        "native_mage_taken_mechanic_source_references": 62,
+        "native_mage_taken_default_coefficient_references": 130,
+        "native_mage_taken_custom_cap_bypass_references": 4,
+        "native_mage_taken_large_unsigned_reference": 3000000000,
+        "native_mage_taken_maximum_applied_auras": 256,
+        "native_mage_taken_read_only_charged_observations": 100
+      },
+      "production_capacity_granted": false
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261229T073622925762/validation/receipt.json",
+      "receipt_sha256": "8c07af548336093479de080bb66070e5e097deafaca0ffd3009dc4747c4752da",
+      "binary_sha256": "9181593a5c7d91739d84af07e99eb2f114abc9f3bad1a2205506c10f56aa7dbd",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "67.06s"
+      },
+      "matched_files": 1868,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "original_root": 116,
+      "original_learned_rank": 42842,
+      "supplied_current_power": 1111,
+      "native_done_references_per_control": 192,
+      "native_taken_references_per_control": 192,
+      "assigned_mages": 3,
+      "original_guards": 2,
+      "socket_only": true,
+      "live_sql": false,
+      "actual_mage_cast_claim": false
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-mage-taken-targets-sanitized-20261229T073819498187/validation/receipt.json",
+      "receipt_sha256": "08099d6ab57b7f9bbb5be7901a10565c292d4d23c5b7627fbe71c42ba7112344",
+      "binary_sha256": "0e425828f7fccdc8b1ea26f70e1035816b2c3fcc88238aa49d2197bad06eb48f",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "68.337s"
+      },
+      "matched_files": 1868,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportMageDamageTakenStage.cpp",
+        "src/Mgr/Support/SupportMageDamageDoneStage.cpp",
+        "src/Mgr/Support/SupportNativeDamagePower.cpp",
+        "src/Mgr/Support/SupportMageDamagePercent.cpp",
+        "src/Mgr/Support/SupportSpellScalingInput.cpp",
+        "src/Bot/RandomPlayerbotMgr.cpp",
+        "src/Mgr/Pve/PvePartyPreservation.cpp",
+        "src/Mgr/Support/SupportAttackInterval.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "original_root": 116,
+      "original_learned_rank": 42842,
+      "supplied_current_power": 1111,
+      "native_done_references_per_control": 192,
+      "native_taken_references_per_control": 192,
+      "assigned_mages": 3,
+      "original_guards": 2,
+      "socket_only": true,
+      "live_sql": false,
+      "actual_mage_cast_claim": false
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261229T073557398316/receipt.json",
+      "receipt_sha256": "8b7d6ead2a5e56d4a5f36142f25ab8dae8401c14a933449b293697e63a23c3a0",
+      "binary_sha256": "9181593a5c7d91739d84af07e99eb2f114abc9f3bad1a2205506c10f56aa7dbd",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "274.959s"
+      },
+      "matched_files": 1868,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false,
+      "retained_weapon_roll_references": 480,
+      "controlled_partial_gameplay_only": true
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T074316547584/receipt.json",
+      "receipt_sha256": "82196ec6f7338d6d5b8fc557fc921b82ec0fbe6bd76b91965e0fba21ed4093a8",
+      "binary_sha256": "9181593a5c7d91739d84af07e99eb2f114abc9f3bad1a2205506c10f56aa7dbd",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "189.564s"
+      },
+      "matched_files": 1868,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false,
+      "retained_weapon_roll_references": 480,
+      "controlled_partial_gameplay_only": true
+    },
+    "behavior": "Current target-NPC Mage direct damage Taken is observed after an explicit Done range. The pinned core order is retained: school percentages with native same-effect grouping, Cheat Death dummy, caster GUID/affected-spell percentage, strongest positive then negative mechanic modifiers with attr6 and DK source rules, school flat bonus scaled with actual rank DB coefficient or caster default coefficient and recipient level penalty, custom no-positive cap before ignore-target-reduction bypass. Magic float-before-unsigned addition and no zero-input early return are preserved. Native private dummy behavior is mirrored only for unowned non-pet NPCs whose combat-rating reduction is0. Aura traversal/shift/static-target lookup/signed budgets and float casts are bounded before native access. Independent optional per-effect Taken values must match the corresponding Done input and their checked derived range; unsupported Taken leaves Done intact. Original Frostbolt metadata in the value test fixture is now slow aura/effect0, damage/effect1, aura/effect2. Eight new runtime and3 report cases include103 school/caster,62 mechanics/DK,130 default-coefficient,4 custom/dummy/bypass references,3-billion unsigned damage,256 applied-aura bound and100 charged/HP/mana-preserving reads. Empty native spell-class mask is explicitly tested as wildcard; a different nonzero mask is tested separately. Original normal/heroic UK controls add192 native Taken references per control after root116/learned42842 Done, with supplied current spell power1111. This is not hit/crit/resist/immunity/absorb/script/final HP loss, actual mage-cast acceptance, sustained throughput, capacity, future state or autonomous pull.",
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "full_scale_performance_acceptance_pending": true,
+    "retained_initial_diagnostic": {
+      "receipt": "source-engine-foundation-20261229T072804817660/validation/receipt.json",
+      "tests": 889,
+      "failures": 1,
+      "reason": "New test wrongly expected empty class mask to be nonmatching; original IsAffected treats it as wildcard. Product used native predicate correctly; test corrected and nonzero nonmatching control added.",
+      "product_fix_required": false,
+      "tests_skipped": false
     }
   }
 }

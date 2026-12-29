@@ -56,6 +56,7 @@
 #include "SupportHealingPercent.h"
 #include "SupportMageDamageDoneStage.h"
 #include "SupportMageDamagePercent.h"
+#include "SupportMageDamageTakenStage.h"
 #include "SupportNativeDamagePower.h"
 #include "SupportNativeHealingPower.h"
 #include "TargetlessHealing.h"
@@ -4123,6 +4124,272 @@ SmartAI* SupplyNpcCombatEvents(Creature& caster, SmartAIEventList const& events)
     return ai;
 }
 }  // namespace
+
+TEST_F(PveReadinessRuntimeTest, MageDamageTakenStageMatchesSchoolAndActualCasterAffectedFilters)
+{
+    auto* caster = CreateTestPlayer(973000);
+    auto* target = CreateTestCreature(973001, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* foreign = CreateTestPlayer(973002);
+    MageDamagePercentScene scene(*caster, *target);
+    scene.DirectDamageFixture();
+    ASSERT_TRUE(scene.AddAura(*target, SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, 20, SPELL_SCHOOL_MASK_FROST));
+    ASSERT_TRUE(scene.AddAura(*target, SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, -50, SPELL_SCHOOL_MASK_FIRE));
+    auto* own = scene.Auras.AddAura(*target, SPELL_AURA_MOD_DAMAGE_FROM_CASTER, 30, 0, 0, caster);
+    auto* other = scene.Auras.AddAura(*target, SPELL_AURA_MOD_DAMAGE_FROM_CASTER, 90, 0, 0, foreign);
+    ASSERT_TRUE(own && other);
+    for (auto* aura : {own, other})
+    {
+        auto* info = const_cast<SpellInfo*>(aura->GetSpellInfo());
+        info->SpellFamilyName = SPELLFAMILY_MAGE;
+        info->Effects[0].SpellClassMask = scene.Info.SpellFamilyFlags;
+    }
+    auto stage = ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {100, 200});
+    ASSERT_TRUE(stage);
+    EXPECT_FLOAT_EQ(stage->Multiplier, 1.2f * 1.3f);
+    unsigned references = 0;
+    for (std::uint32_t amount = 100; amount <= 200; ++amount)
+    {
+        auto native = target->SpellDamageBonusTaken(caster, &scene.Info, amount, SPELL_DIRECT_DAMAGE);
+        EXPECT_GE(native, stage->Minimum);
+        EXPECT_LE(native, stage->Maximum);
+        ++references;
+    }
+    const_cast<SpellInfo*>(own->GetSpellInfo())->Effects[0].SpellClassMask = flag96(0, 0, 0);
+    stage = ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {100, 200});
+    ASSERT_TRUE(stage);
+    EXPECT_FLOAT_EQ(stage->Multiplier, 1.2f * 1.3f);  // Empty native class mask is a wildcard.
+    EXPECT_EQ(stage->Minimum, target->SpellDamageBonusTaken(caster, &scene.Info, 100, SPELL_DIRECT_DAMAGE));
+    const_cast<SpellInfo*>(own->GetSpellInfo())->Effects[0].SpellClassMask = flag96(0x40, 0, 0);
+    stage = ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {100, 200});
+    ASSERT_TRUE(stage);
+    EXPECT_FLOAT_EQ(stage->Multiplier, 1.2f);
+    EXPECT_EQ(stage->Minimum, target->SpellDamageBonusTaken(caster, &scene.Info, 100, SPELL_DIRECT_DAMAGE));
+    RecordProperty("native_mage_taken_school_caster_references", references + 2);
+}
+
+TEST_F(PveReadinessRuntimeTest, MageDamageTakenStageSelectsStrongestMechanicsAndNativeDeathKnightSourceRules)
+{
+    auto* caster = CreateTestPlayer(973010);
+    auto* target = CreateTestCreature(973011, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    scene.DirectDamageFixture();
+    scene.Info.Mechanic = MECHANIC_SNARE;
+    for (auto amount : {30, 20, -20, -10})
+        ASSERT_TRUE(scene.AddAura(*target, SPELL_AURA_MOD_MECHANIC_DAMAGE_TAKEN_PERCENT, amount, MECHANIC_SNARE));
+    auto* foreign = scene.AddAura(*target, SPELL_AURA_MOD_MECHANIC_DAMAGE_TAKEN_PERCENT, 100, MECHANIC_SNARE);
+    auto* own =
+        scene.Auras.AddAura(*target, SPELL_AURA_MOD_MECHANIC_DAMAGE_TAKEN_PERCENT, 50, MECHANIC_SNARE, 0, caster);
+    ASSERT_TRUE(foreign && own);
+    const_cast<SpellInfo*>(foreign->GetSpellInfo())->SpellFamilyName = SPELLFAMILY_DEATHKNIGHT;
+    const_cast<SpellInfo*>(own->GetSpellInfo())->SpellFamilyName = SPELLFAMILY_DEATHKNIGHT;
+    auto check = [&](float expected)
+    {
+        auto stage = ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {100, 130});
+        EXPECT_TRUE(stage);
+        if (!stage)
+            return;
+        EXPECT_FLOAT_EQ(stage->Multiplier, expected);
+        for (std::uint32_t amount = 100; amount <= 130; ++amount)
+        {
+            auto native = target->SpellDamageBonusTaken(caster, &scene.Info, amount, SPELL_DIRECT_DAMAGE);
+            EXPECT_GE(native, stage->Minimum);
+            EXPECT_LE(native, stage->Maximum);
+        }
+    };
+    check(1.5f * 0.8f);  // Foreign DK excluded; own DK50 beats ordinary30, negative20 beats negative10.
+    scene.Info.AttributesEx6 |= SPELL_ATTR6_IGNORE_CASTER_DAMAGE_MODIFIERS;
+    check(0.8f);  // Foreign positive/own other-family positives rejected; generic negative remains.
+    RecordProperty("native_mage_taken_mechanic_source_references", 62);
+}
+
+TEST_F(PveReadinessRuntimeTest, MageDamageTakenStageUsesNativeDefaultCoefficientAndRecipientLevelPenalty)
+{
+    auto* caster = CreateTestPlayer(973020);
+    auto* target = CreateTestCreature(973021, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    scene.DirectDamageFixture();
+    scene.Info.SpellLevel = 10;
+    scene.Info.BaseLevel = 1;
+    SpellCastTimesEntry casting{};
+    casting.CastTime = 3500;
+    auto const* oldCasting = scene.Info.CastTimeEntry;
+    scene.Info.CastTimeEntry = &casting;
+    ASSERT_TRUE(scene.AddAura(*target, SPELL_AURA_MOD_DAMAGE_TAKEN, 700, SPELL_SCHOOL_MASK_FROST));
+    ASSERT_TRUE(scene.AddOutputAura(SPELL_AURA_ADD_FLAT_MODIFIER, SPELLMOD_BONUS_MULTIPLIER, 50));
+    EXPECT_LT(caster->CalculateLevelPenalty(&scene.Info), 1.0f);
+    EXPECT_FLOAT_EQ(target->CalculateLevelPenalty(&scene.Info), 1.0f);
+    unsigned references = 0;
+    for (auto time : {3500, 7000})
+    {
+        casting.CastTime = time;
+        auto stage = ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {0, 64});
+        ASSERT_TRUE(stage);
+        EXPECT_EQ(stage->FlatBenefit, time == 3500 ? 700 : 1400);
+        for (std::uint32_t amount = 0; amount <= 64; ++amount)
+        {
+            auto native = target->SpellDamageBonusTaken(caster, &scene.Info, amount, SPELL_DIRECT_DAMAGE);
+            EXPECT_GE(native, stage->Minimum);
+            EXPECT_LE(native, stage->Maximum);
+            ++references;
+        }
+    }
+    scene.Info.CastTimeEntry = oldCasting;
+    RecordProperty("native_mage_taken_default_coefficient_references", references);
+}
+
+TEST_F(PveReadinessRuntimeTest, MageDamageTakenStageKeepsCustomCapBeforeReductionBypassAndFlatAtZeroInput)
+{
+    auto* caster = CreateTestPlayer(973030);
+    auto* target = CreateTestCreature(973031, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    scene.DirectDamageFixture();
+    auto* percent = scene.AddAura(*target, SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, -50, SPELL_SCHOOL_MASK_FROST);
+    ASSERT_TRUE(percent);
+    ASSERT_TRUE(scene.AddAura(*target, SPELL_AURA_MOD_DAMAGE_TAKEN, 700, SPELL_SCHOOL_MASK_FROST));
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_IGNORE_TARGET_RESIST_MODIFIERS, 50, SPELL_SCHOOL_MASK_FROST));
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_IGNORE_TARGET_RESIST_MODIFIERS, 100, SPELL_SCHOOL_MASK_FIRE));
+    auto stage = ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {0, 100});
+    ASSERT_TRUE(stage);
+    EXPECT_FLOAT_EQ(stage->Multiplier, 0.75f);
+    EXPECT_GT(stage->Minimum, 0u);  // Magic Taken has no pdamage0 early return.
+    EXPECT_EQ(stage->Minimum, target->SpellDamageBonusTaken(caster, &scene.Info, 0, SPELL_DIRECT_DAMAGE));
+    auto* dummy = scene.AddAura(*target, SPELL_AURA_DUMMY, -90, SPELL_SCHOOL_MASK_NORMAL);
+    ASSERT_TRUE(dummy);
+    const_cast<SpellInfo*>(dummy->GetSpellInfo())->SpellIconID = 2109;
+    stage = ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {0, 100});
+    ASSERT_TRUE(stage);
+    EXPECT_FLOAT_EQ(stage->Multiplier, 0.75f);  // An unowned non-pet creature has no resilience rating.
+    EXPECT_EQ(stage->Minimum, target->SpellDamageBonusTaken(caster, &scene.Info, 0, SPELL_DIRECT_DAMAGE));
+    dummy->GetEffect(EFFECT_0)->SetAmount(10);
+    stage = ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {0, 100});
+    ASSERT_TRUE(stage);
+    EXPECT_FLOAT_EQ(stage->Multiplier, 0.775f);
+    EXPECT_EQ(stage->Minimum, target->SpellDamageBonusTaken(caster, &scene.Info, 0, SPELL_DIRECT_DAMAGE));
+    dummy->GetEffect(EFFECT_0)->SetAmount(0);
+    scene.Info.AttributesCu |= SPELL_ATTR0_CU_NO_POSITIVE_TAKEN_BONUS;
+    percent->GetEffect(EFFECT_0)->SetAmount(50);
+    stage = ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {0, 100});
+    ASSERT_TRUE(stage);
+    EXPECT_EQ(stage->FlatBenefit, 0);
+    EXPECT_FLOAT_EQ(stage->Multiplier, 1.0f);
+    EXPECT_EQ(stage->Maximum, target->SpellDamageBonusTaken(caster, &scene.Info, 100, SPELL_DIRECT_DAMAGE));
+    RecordProperty("native_mage_taken_custom_cap_bypass_references", 4);
+}
+
+TEST_F(PveReadinessRuntimeTest, MageDamageTakenStageRetainsFloatBeforeUnsignedAndChecksCopiedDerivedValues)
+{
+    auto* caster = CreateTestPlayer(973040);
+    auto* target = CreateTestCreature(973041, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    scene.DirectDamageFixture();
+    auto stage = ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {3000000000u, 3000000000u});
+    ASSERT_TRUE(stage);
+    EXPECT_EQ(stage->Minimum, 3000000000u);
+    EXPECT_EQ(stage->Maximum, target->SpellDamageBonusTaken(caster, &scene.Info, 3000000000u, SPELL_DIRECT_DAMAGE));
+    EXPECT_TRUE(stage->IsConsistent());
+    auto copied = *stage;
+    ++copied.Maximum;
+    EXPECT_FALSE(copied.IsConsistent());
+    copied = *stage;
+    copied.Input.Maximum += 512;  // A 3-billion float has a wider ULP than one integer.
+    EXPECT_FALSE(copied.IsConsistent());
+    auto reversed = PreviewSupportMageDamageTakenStage({0, 100}, -100, -1.0f);
+    ASSERT_TRUE(reversed);
+    EXPECT_EQ(reversed->Minimum, 0u);
+    EXPECT_EQ(reversed->Maximum, 100u);
+    EXPECT_FALSE(PreviewSupportMageDamageTakenStage({2, 1}, 0, 1.0f));
+    EXPECT_FALSE(PreviewSupportMageDamageTakenStage({0, 4294967295u}, 0, 1.0f));
+    EXPECT_FALSE(PreviewSupportMageDamageTakenStage({0, 1}, 0, std::numeric_limits<float>::quiet_NaN()));
+    RecordProperty("native_mage_taken_large_unsigned_reference", std::to_string(stage->Maximum));
+}
+
+TEST_F(PveReadinessRuntimeTest, MageDamageTakenStageRejectsUnsafeMechanicsSumsAndConversions)
+{
+    auto* caster = CreateTestPlayer(973050);
+    auto* target = CreateTestCreature(973051, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    scene.DirectDamageFixture();
+    auto* mechanic = scene.AddAura(*target, SPELL_AURA_MOD_MECHANIC_DAMAGE_TAKEN_PERCENT, 10, 0);
+    ASSERT_TRUE(mechanic);
+    const_cast<SpellInfo*>(mechanic->GetSpellInfo())->Effects[0].MiscValue = 64;
+    auto unknown = ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {100, 200});
+    const_cast<SpellInfo*>(mechanic->GetSpellInfo())->Effects[0].MiscValue = 0;
+    EXPECT_FALSE(unknown);
+    scene.Info.Effects[0].Mechanic = static_cast<Mechanics>(64);
+    unknown = ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {100, 200});
+    scene.Info.Effects[0].Mechanic = MECHANIC_NONE;
+    EXPECT_FALSE(unknown);
+    auto* flat = scene.AddAura(*target, SPELL_AURA_MOD_DAMAGE_TAKEN, 0, SPELL_SCHOOL_MASK_FROST);
+    auto* second = scene.AddAura(*target, SPELL_AURA_MOD_DAMAGE_TAKEN, 0, SPELL_SCHOOL_MASK_FROST);
+    ASSERT_TRUE(flat && second);
+    flat->GetEffect(EFFECT_0)->SetAmount(std::numeric_limits<std::int32_t>::max());
+    second->GetEffect(EFFECT_0)->SetAmount(1);
+    unknown = ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {100, 200});
+    flat->GetEffect(EFFECT_0)->SetAmount(0);
+    second->GetEffect(EFFECT_0)->SetAmount(0);
+    EXPECT_FALSE(unknown);
+    auto* percent = scene.AddAura(*target, SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, 0, SPELL_SCHOOL_MASK_FROST);
+    ASSERT_TRUE(percent);
+    percent->GetEffect(EFFECT_0)->SetAmount(std::numeric_limits<std::int32_t>::max());
+    unknown = ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {100, 200});
+    percent->GetEffect(EFFECT_0)->SetAmount(0);
+    EXPECT_FALSE(unknown);
+    target->SetPhaseMask(2, false);
+    EXPECT_FALSE(ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {100, 200}));
+    target->SetPhaseMask(1, false);
+    EXPECT_TRUE(ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {100, 200}));
+}
+
+TEST_F(PveReadinessRuntimeTest, MageDamageTakenStageKeepsUnusedDefaultMetadataIndependentAndBoundsTraversal)
+{
+    auto* caster = CreateTestPlayer(973060);
+    auto* target = CreateTestCreature(973061, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    scene.DirectDamageFixture();
+    SpellDurationEntry duration{};
+    duration.Duration[0] = std::numeric_limits<std::int32_t>::min();
+    auto const* oldDuration = scene.Info.DurationEntry;
+    scene.Info.DurationEntry = &duration;
+    auto unchanged = ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {100, 200});
+    auto* flat = scene.AddAura(*target, SPELL_AURA_MOD_DAMAGE_TAKEN, 100, SPELL_SCHOOL_MASK_FROST);
+    auto unknown = ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {100, 200});
+    scene.Info.DurationEntry = oldDuration;
+    ASSERT_TRUE(flat && unchanged);
+    EXPECT_EQ(unchanged->Maximum, 200u);
+    EXPECT_FALSE(unknown);
+    flat->GetEffect(EFFECT_0)->SetAmount(0);
+    for (unsigned index = 0; index < 255; ++index)
+        ASSERT_TRUE(scene.AddAura(*target, SPELL_AURA_DUMMY, 0));
+    EXPECT_TRUE(ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {100, 200}));
+    ASSERT_TRUE(scene.AddAura(*target, SPELL_AURA_DUMMY, 0));
+    EXPECT_FALSE(ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {100, 200}));
+    RecordProperty("native_mage_taken_maximum_applied_auras", 256);
+}
+
+TEST_F(PveReadinessRuntimeTest, MageDamageTakenStageReadsChargedInputsWithoutConsumingResources)
+{
+    auto* caster = CreateTestPlayer(973070);
+    auto* target = CreateTestCreature(973071, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    scene.DirectDamageFixture();
+    auto* charged = scene.AddAura(*target, SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, -20, SPELL_SCHOOL_MASK_FROST, 2);
+    ASSERT_TRUE(charged);
+    auto health = target->GetHealth();
+    auto casterHealth = caster->GetHealth();
+    auto mana = caster->GetPower(POWER_MANA);
+    for (unsigned index = 0; index < 100; ++index)
+    {
+        auto stage = ObserveSupportMageDamageTakenStage(*caster, *target, scene.Info, {100, 200});
+        ASSERT_TRUE(stage);
+        EXPECT_EQ(stage->Minimum, target->SpellDamageBonusTaken(caster, &scene.Info, 100, SPELL_DIRECT_DAMAGE));
+        EXPECT_EQ(stage->Maximum, target->SpellDamageBonusTaken(caster, &scene.Info, 200, SPELL_DIRECT_DAMAGE));
+        EXPECT_EQ(charged->GetCharges(), 2);
+        EXPECT_EQ(target->GetHealth(), health);
+        EXPECT_EQ(caster->GetHealth(), casterHealth);
+        EXPECT_EQ(caster->GetPower(POWER_MANA), mana);
+    }
+    RecordProperty("native_mage_taken_read_only_charged_observations", 100);
+}
 
 TEST_F(PveReadinessRuntimeTest, MageDamageDoneStageEnclosesNativeRollsAndPreservesFloatBeforeUnsignedConversion)
 {

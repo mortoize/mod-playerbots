@@ -183,8 +183,13 @@ std::optional<std::vector<PveMageDamagePercentTargetFact>> ObserveMageDamagePerc
                 fact.NativePower = ObserveSupportNativeDamagePower(*players[caster], *info);
                 for (std::uint8_t effect = 0; effect < MAX_SPELL_EFFECTS; ++effect)
                     if (info->Effects[effect].IsEffect(SPELL_EFFECT_SCHOOL_DAMAGE))
+                    {
                         fact.Done[effect] =
                             ObserveSupportMageDamageDoneStage(*players[caster], *recipient, *info, effect);
+                        if (fact.Done[effect])
+                            fact.Taken[effect] = ObserveSupportMageDamageTakenStage(*players[caster], *recipient, *info,
+                                                                                    *fact.Done[effect]);
+                    }
                 fact.SampledAt = MonotonicNow();
                 result.push_back(std::move(fact));
             }

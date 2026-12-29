@@ -3590,6 +3590,7 @@ protected:
         EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(*observed, *current, MonotonicNow()));
         unsigned mageReferences = 0;
         unsigned mageDoneReferences = 0;
+        unsigned mageTakenReferences = 0;
         for (auto const& fact : *observed->MageDamagePercentTargets)
         {
             auto caster = std::find_if(_supportPlayers.begin(), _supportPlayers.end(), [&](auto* player)
@@ -3611,6 +3612,11 @@ protected:
             EXPECT_TRUE(fact.Done[1]->IsConsistent());
             EXPECT_FALSE(fact.Done[0]);
             EXPECT_FALSE(fact.Done[2]);
+            ASSERT_TRUE(fact.Taken[1]);
+            EXPECT_TRUE(fact.Taken[1]->IsConsistent());
+            EXPECT_EQ(fact.Taken[1]->Input, *fact.Done[1]);
+            EXPECT_FALSE(fact.Taken[0]);
+            EXPECT_FALSE(fact.Taken[2]);
             auto health = (*caster)->GetHealth();
             auto mana = (*caster)->GetPower(POWER_MANA);
             for (unsigned sample = 0; sample < 32; ++sample)
@@ -3621,7 +3627,11 @@ protected:
                                                               SPELL_DIRECT_DAMAGE, 1);
                 EXPECT_GE(native, fact.Done[1]->Minimum);
                 EXPECT_LE(native, fact.Done[1]->Maximum);
+                auto taken = recipient->SpellDamageBonusTaken(*caster, info, native, SPELL_DIRECT_DAMAGE);
+                EXPECT_GE(taken, fact.Taken[1]->Minimum);
+                EXPECT_LE(taken, fact.Taken[1]->Maximum);
                 ++mageDoneReferences;
+                ++mageTakenReferences;
             }
             EXPECT_EQ((*caster)->GetHealth(), health);
             EXPECT_EQ((*caster)->GetPower(POWER_MANA), mana);
@@ -3631,6 +3641,7 @@ protected:
         RecordProperty("native_mage_done_original_rank", 42842);
         RecordProperty("native_mage_done_original_power", 1111);
         RecordProperty("native_mage_done_original_target_references", mageDoneReferences);
+        RecordProperty("native_mage_taken_original_target_references", mageTakenReferences);
         RecordProperty("native_mage_percent_original_production_capacity_granted", 0);
         std::uint32_t references = 0;
         for (auto const& fact : *observed->NpcMeleeDoneTargets)

@@ -231,10 +231,15 @@ bool IsPveMageDamagePercentTargetsReportCurrent(PveRunMapReadiness const& report
         if (spell == caster->Actor.Spells.end())
             return false;
         for (std::size_t effect = 0; effect < fact.Done.size(); ++effect)
+        {
             if (fact.Done[effect] &&
                 (!fact.Percent || spell->Scaling->EffectTypes[effect] != SPELL_EFFECT_SCHOOL_DAMAGE ||
                  !fact.Done[effect]->IsConsistent()))
                 return false;
+            if (fact.Taken[effect] && (!fact.Done[effect] || fact.Taken[effect]->Input != *fact.Done[effect] ||
+                                       !fact.Taken[effect]->IsConsistent()))
+                return false;
+        }
     }
     return true;
 }
