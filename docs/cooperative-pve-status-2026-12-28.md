@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 09:23 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 09:42 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -11,6 +11,12 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 - **Aktuális fejlesztési pont:** a dungeon natív lezárása, a karakterenkénti RDF-jutalom megfigyelése, majd a kilépés és következő futás összekötése. A harci kapacitás teljes üzemi szolgáltatója továbbra is hiányzik.
 - **Következő használható eredmény célja:** az első teljesen önálló dungeon-életciklus, majd normal/heroic lefedettség, a további dungeonok és a raidfutások teljes kivitelezése ugyanebben a fejlesztésben.
 - **Még nincs kész:** teljes autonóm random normal/heroic clear; 10/25 fős önálló raid-clear; minden vállalt mechanika és supportbeosztás; teljes bot-only/emberes/restart- és teljesítményelfogadás.
+
+## Folyamatban — natív Completed/Returning
+
+Bekerült a natív lezárási megfigyelő és a vezérlőhöz kapcsolás: aktuális instance-/bossadat, öt pontosan egyező befejezett RDF-játékos és öt eredeti jutalomértesítés szükséges. A megfigyelés a harci kontextustól független helyreállítási adatokra támaszkodik.
+
+**918 alapteszt,20 célzott ASan/UBSan teszt,8 normál és8 sanitizeres MySQL-teszt sikeres. A natív World-visszaellenőrzés még fut.** A szerverteszt ellenőrzi a hiányzó bossállapot miatti várakozást, majd megadott eredeti natív bossállapotokból a tényleges DB-visszaigazolással rögzített Completed→Returning folyamatot. Ebből nincs önálló boss-clear vagy tényleges visszatérés/elengedés igazolva. A hiányzó/elutasított jutalmak rendezése és a bizonytalan lezárási ACK utáni folytatás még nyitott.
 
 ## Mi van készen, és meddig bizonyított?
 
