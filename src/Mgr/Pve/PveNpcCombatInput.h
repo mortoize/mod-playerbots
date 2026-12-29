@@ -69,6 +69,9 @@ std::optional<PveNpcMeleeTakenStage> PreviewPveNpcMeleeTakenStage(PveNpcMeleeDon
 std::optional<PveNpcMeleeTakenStage> ObservePveNpcMeleeTakenStage(Creature const& caster, Player const& recipient,
                                                                   SpellInfo const& info, PveNpcMeleeDoneStage input);
 
+// Direct current physical white-swing integer roll support, without spell-percent arithmetic.
+std::optional<PveNpcWeaponPercentStage> PreviewPveNpcBasicMeleeWeaponRange(float minimum, float maximum);
+
 // Physical mainhand white-swing Done/Taken on the current living recipient, with no spell identity.
 // Direct native weapon roll bounds; spell-only caster/mechanic/ignore flags do not apply.
 // No attack/RNG, scripts, hit/crit, armor/block/absorb, final HP, future state or throughput claim.

@@ -5634,6 +5634,37 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Current physical mainhand white-swing raw weapon roll bounds with no weapon-percent arithmetic, then checked native-order Done and Taken stages. White swings have no spell identity: spell-only from-caster/mechanic/ignore attributes are excluded. Existing spell-specific source recapture and numeric checks remain; common partial math is reused without duplicate native aura traversal. No RNG, attack, HP/power/charge/timer changes, scripts, hit/crit, armor/block/absorb, final health or sustained capacity claim."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "6f00fe12a51e846218ef0de450af3e45d1cd8495",
+      "paths": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp"
+      ],
+      "symbols": [
+        "ObservePveNpcBasicMeleeDamageStage",
+        "ObserveNpcDirectSpellTargets",
+        "IsPveNpcDirectSpellTargetsReportCurrent",
+        "PveRunMapStore::PublishReadiness",
+        "PveRunMapStore::ReadReadiness"
+      ],
+      "kind": "Reuse own checked null-spell native white-swing observer and exact current NPC-to-tank publication/freshness pattern; no new module/addon",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.h",
+        "src/Mgr/Pve/PveOpeningPackGoals.h",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Bounded current original NPC-to-assigned-tank source, actor/session/AI, phase/health and original sample-time facts. Native current minimum and maximum weapon values are copied independently from optional checked Done/Taken stages. Exact control/publication, living original source set, raw integer roll source, stage consistency, duplicates/missing/oversize and 500ms ages are validated. Equivalent immutable sources can rebind publication only, without refreshing sample age; changed sources revoke cached data. Existing positional baseline fixture remains compatible. No pointers retained, effect authorization or timed/final-damage/party capacity grant."
     }
   ],
   "external_modules_added": [],

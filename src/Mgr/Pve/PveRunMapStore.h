@@ -143,6 +143,21 @@ struct PveNpcMeleeDoneTargetFact
     std::optional<PveNpcMeleeTakenStage> Taken;
 };
 
+// Current physical mainhand white-swing input/bonus observation on this exact assigned tank.
+// Optional unsupported stages remain unknown; no complete incoming workload or action authority.
+struct PveNpcBasicMeleeTargetFact
+{
+    static constexpr Milliseconds MaximumAge = 500;
+    static constexpr std::size_t MaximumFacts = 256;
+    std::uint64_t CasterGuid = 0;
+    PveActorIdentity Recipient;
+    std::uint32_t RecipientPhaseMask = 0;
+    std::uint32_t RecipientHealth = 0;
+    std::uint32_t RecipientMaximumHealth = 0;
+    Milliseconds SampledAt = 0;
+    std::optional<PveNpcMeleeTakenStage> Stage;
+};
+
 // Materialized read-only native direct-school observations for this exact assigned tank.
 // Values do not establish full incoming workload, future mitigation, performance or action authority.
 struct PveNpcDirectSpellTargetFact
@@ -187,6 +202,9 @@ struct PveMageDamagePercentTargetFact
     std::array<std::optional<SupportMageDamageTakenStage>, 3> Taken;
 };
 
+bool IsPveNpcBasicMeleeTargetsReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
+                                            Milliseconds now);
+
 bool IsPveMageDirectSpellFact(PveSpellFact const& spell);
 
 struct PveRunMapReadiness
@@ -212,6 +230,7 @@ struct PveRunMapReadiness
     // Partial current NPC done-damage observations; no incoming workload or capacity/action grant.
     std::optional<std::vector<PveNpcMeleeDoneTargetFact>> NpcMeleeDoneTargets;
     std::optional<std::vector<PveNpcDirectSpellTargetFact>> NpcDirectSpellTargets;
+    std::optional<std::vector<PveNpcBasicMeleeTargetFact>> NpcBasicMeleeTargets;
     std::optional<std::vector<PveMageDamagePercentTargetFact>> MageDamagePercentTargets;
 };
 

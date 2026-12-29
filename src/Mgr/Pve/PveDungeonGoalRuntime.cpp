@@ -177,6 +177,8 @@ std::optional<PveOpeningPackSnapshot> ObservePveOpeningPackGoals(Map& map, std::
                 fact.Health = actor->GetHealth();
                 fact.MaximumHealth = actor->GetMaxHealth();
                 fact.SchoolMask = actor->GetMeleeDamageSchoolMask();
+                fact.MinimumDamage = {actor->GetFloatValue(UNIT_FIELD_MINDAMAGE),
+                                      actor->GetFloatValue(UNIT_FIELD_MINOFFHANDDAMAGE)};
                 fact.MaximumDamage = {actor->GetFloatValue(UNIT_FIELD_MAXDAMAGE),
                                       actor->GetFloatValue(UNIT_FIELD_MAXOFFHANDDAMAGE)};
                 fact.Offhand = actor->haveOffhandWeapon();

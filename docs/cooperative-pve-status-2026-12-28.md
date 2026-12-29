@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 13:50 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 14:05 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -18,6 +18,7 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 | Terület | Elkészült rész | Bizonyítás és határ |
 |---|---|---|
+| Fizikai NPC-alapütés csapat-/célpontadat | Aktuális saját map/NPC/kiosztott tank/fázis/HP; eredeti fegyverminimum és -maximum; külön ismeretlen stádium; forrás-/publikáció-/500 ms-os korhatár | 948 alapteszt, 48 célzott sanitizer, 29 eredeti adatos/29 natív sanitizer és teljes RDF-lezárási regresszió; 1881 egyező forrás. Időablakos terhelés, teljes kapacitás és teljesítményelfogadás hátravan. |
 | Fizikai NPC-alapütés bónuszstádium | Közvetlen natív fegyverdobástartomány, majd célpontfüggő Done/Taken; spellágak elkülönítve; változatlan játékállapot | 944 alapteszt, 44 célzott sanitizer, 29 eredeti adatos/29 natív sanitizer és teljes RDF-lezárási regresszió. Új API; mapoldali bekötés, időablakos terhelés és teljes kapacitás még hátravan. |
 | Közvetlen NPC-spell csapat-/célpontadat | Aktuális saját map/NPC/spell/effect/kiosztott tank/fázis/HP; külön ismeretlen stádium; forrás-/publikáció-/500 ms-os korhatár | 939 alapteszt, 39 célzott sanitizer, 29 eredeti adatos/29 natív sanitizer és teljes RDF-lezárási regresszió; 1881 egyező forrás. Időablakos terhelés, teljes kapacitás és teljesítményelfogadás hátravan. |
 | Közvetlen NPC-spell bónuszstádium | Natív generic/physical SchoolDamage Done/Taken; Ringing Slap külön a melee/weapon-úttól; korlátos, állapotot nem módosító megfigyelés | 935 alapteszt, 35 célzott NPC-sanitizer, 29 eredeti adatos/29 natív sanitizer; 64 referencia natív futásonként, normál+heroic adatokkal. Még nincs üzemi map-/időablakos terhelés- vagy kapacitásbekötés. |
@@ -94,6 +95,15 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**Az NPC-alapütés célpontadata már a saját csapat aktuális mapoldali megfigyelésének része.** A kiosztott tankhoz és aktuális session-/AI-/fázis-/HP-állapotához kötött eredeti minimum–maximum fegyveradat és külön opcionális Done/Taken stádium készül. A hiányzó stádium ismeretlen marad. Pontatlan forrás, szerep, kerekítési bemenet, hibás köztes érték, hiány/dupla adat, túlméret vagy 500 ms-nál régebbi minta elutasított; az egyenértékű frissítés sem fiatalítja meg a mintát.
+
+**948 alapteszt, 48 célzott memóriateszt, 29 eredeti adatos/29 natív memóriavizsgált eset és egy saját teljes RDF-lezárási szerverpróba sikeres; mind az öt bizonyíték 1881 aktuális C++/header/SQL-forrásban pontosan egyezik.** A hat normál/heroic mapjelenetben két-két NPC→tank megfigyelés és natív futásonként 192 alapütés-referencia igazolt. Az öt tényleges kilépés és az adatbázisos lezárás továbbra is működik, Released14/revízió59/Clear1 állapottal.
+
+**A következő hiányzó rész továbbra is a teljes időablakos terhelés és harci alkalmasság.** Az alapütés, az ütéshelyettesítő és a közvetlen spell célpontfüggő részadata megvan; az időzítés, a találati/kritikus/mitigációs út, a gyógyítás és az erőforrások együttes értékelése még hátravan. Az új adat nem Ready- vagy pullengedély. A szerverpróba megadott bossállapotokat/FinishDungeont használ; önálló boss-clear nincs ebből igazolva. Az azonos csapatos komponensprofilozás és a teljes teljesítményelfogadás is nyitott.
+
+## Korábbi ellenőrzött lépés — alapütés bónuszstádium
+
 
 **A fehér közelharci ütés aktuális bónuszainak külön megfigyelése elkészült.** Az NPC főkézfegyverének eredeti egész dobástartományát használja, majd a célponthoz tartozó Done/Taken módosítókat. A Heroic Strike-féle fegyverszázalékos számítás és a csak spellre érvényes módosítók külön maradnak. Nincs támadás vagy RNG, HP-/mana-/auratöltet-/időzítő-módosítás.
 

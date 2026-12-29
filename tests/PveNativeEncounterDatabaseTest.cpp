@@ -3615,8 +3615,11 @@ protected:
             }
         }
         EXPECT_EQ(directMapReferences, 32u);
+        ASSERT_TRUE(observed->NpcBasicMeleeTargets);
+        ASSERT_EQ(observed->NpcBasicMeleeTargets->size(), 2u);
+        EXPECT_TRUE(IsPveNpcBasicMeleeTargetsReportCurrent(*observed, *current, MonotonicNow()));
         unsigned basicReferences = 0;
-        for (auto const& fact : *observed->NpcDirectSpellTargets)
+        for (auto const& fact : *observed->NpcBasicMeleeTargets)
         {
             auto* caster = _map->GetCreature(ObjectGuid(fact.CasterGuid));
             auto target = std::find_if(_supportPlayers.begin(), _supportPlayers.end(), [&](auto* player)
@@ -3624,7 +3627,8 @@ protected:
             ASSERT_TRUE(caster && target != _supportPlayers.end());
             auto* recipient = *target;
             auto stage = ObservePveNpcBasicMeleeDamageStage(*caster, *recipient);
-            ASSERT_TRUE(stage && stage->IsConsistent());
+            ASSERT_TRUE(stage && stage->IsConsistent() && fact.Stage);
+            EXPECT_EQ(fact.Stage, stage);
             for (std::uint64_t reference = 0; reference < 16; ++reference)
             {
                 auto const& raw = stage->Input.Input;
@@ -3640,6 +3644,8 @@ protected:
         }
         EXPECT_EQ(basicReferences, 32u);
         RecordProperty("native_npc_basic_melee_original_map_reference_samples", basicReferences);
+        RecordProperty("native_npc_basic_melee_original_map_facts", 2);
+        RecordProperty("native_npc_basic_melee_original_map_capacity_granted", 0);
         RecordProperty("native_npc_direct_spell_original_map_facts", 2);
         RecordProperty("native_npc_direct_spell_original_map_reference_samples", directMapReferences);
         RecordProperty("native_npc_direct_spell_original_map_capacity_granted", 0);

@@ -357,13 +357,8 @@ std::optional<PveNpcMeleeTakenStage> ObservePveNpcMeleeTakenStage(Creature const
     return ObserveNpcMeleeTakenStage(caster, recipient, &info, input);
 }
 
-std::optional<PveNpcMeleeTakenStage> ObservePveNpcBasicMeleeDamageStage(Creature const& caster, Player const& recipient)
+std::optional<PveNpcWeaponPercentStage> PreviewPveNpcBasicMeleeWeaponRange(float minimum, float maximum)
 {
-    if (!CurrentNativeCreature(caster) || !caster.GetCreatureTemplate() ||
-        caster.GetMeleeDamageSchoolMask(BASE_ATTACK) != SPELL_SCHOOL_MASK_NORMAL)
-        return std::nullopt;
-    float minimum = caster.GetFloatValue(UNIT_FIELD_MINDAMAGE);
-    float maximum = caster.GetFloatValue(UNIT_FIELD_MAXDAMAGE);
     if (!std::isfinite(minimum) || !std::isfinite(maximum))
         return std::nullopt;
     minimum = std::max(0.0f, minimum);
@@ -372,9 +367,19 @@ std::optional<PveNpcMeleeTakenStage> ObservePveNpcBasicMeleeDamageStage(Creature
         std::swap(minimum, maximum);
     if (!FitsEffectAmount(maximum))
         return std::nullopt;
-    // White swings use the direct inclusive integer roll, without weapon-percent spell arithmetic.
-    PveNpcWeaponPercentStage raw{static_cast<std::uint32_t>(minimum), static_cast<std::uint32_t>(maximum)};
-    auto done = ObserveNpcMeleeDoneStage(caster, recipient, nullptr, raw);
+    return PveNpcWeaponPercentStage{static_cast<std::uint32_t>(minimum), static_cast<std::uint32_t>(maximum)};
+}
+
+std::optional<PveNpcMeleeTakenStage> ObservePveNpcBasicMeleeDamageStage(Creature const& caster, Player const& recipient)
+{
+    if (!CurrentNativeCreature(caster) || !caster.GetCreatureTemplate() ||
+        caster.GetMeleeDamageSchoolMask(BASE_ATTACK) != SPELL_SCHOOL_MASK_NORMAL)
+        return std::nullopt;
+    auto raw = PreviewPveNpcBasicMeleeWeaponRange(caster.GetFloatValue(UNIT_FIELD_MINDAMAGE),
+                                                  caster.GetFloatValue(UNIT_FIELD_MAXDAMAGE));
+    if (!raw)
+        return std::nullopt;
+    auto done = ObserveNpcMeleeDoneStage(caster, recipient, nullptr, *raw);
     return done ? ObserveNpcMeleeTakenStage(caster, recipient, nullptr, *done) : std::nullopt;
 }
 

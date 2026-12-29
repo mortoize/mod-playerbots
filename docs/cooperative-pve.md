@@ -3,6 +3,12 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Current NPC white-swing facts on owned maps
+
+The physical mainhand observer now publishes bounded current original-NPC-to-assigned-tank facts alongside independent original minimum/maximum weapon sources. Exact control/publication, original active anchors, actor/session/AI, tank role, phase/health, native raw integer-roll input and consistent optional Done/Taken stages are checked on publication/read. Missing, duplicate, oversized, malformed or older-than-500ms data is rejected. Unsupported stages remain unknown. Equivalent immutable sources may rebind publication without refreshing the original sample time; changed sources revoke cached data. The pure clamp/swap/truncation helper is shared with the native observer, and the existing positional baseline fixture contract is preserved.
+
+948 foundation/48 selected ASan/UBSan, 29 original-native debug/29 native sanitizer cases and one complete original RDF World case pass with all 1881 current C++/header/SQL sources exact. Six normal/heroic mapped scenes observe two NPC-to-tank facts each and 192 native white-swing references per native run. Original five returns, native Disband and before/after character-DB gate still reach Released14/revision59/Clear1. Boss states/FinishDungeon are supplied protocol inputs, not autonomous kills. The map producer is connected; complete time-window/party capacity and positive opening are still missing. Same-cohort collector profiling and full performance acceptance remain pending.
+
 ## Current physical NPC white-swing bonus stage
 
 A checked read-only observer now follows the physical NPC mainhand path with a null spell: direct current weapon float clamp/swap and inclusive integer roll bounds, followed by the common Done/Taken arithmetic. It does not apply weapon-percent spell arithmetic or spell-only caster/mechanic/ignore attributes. Existing weapon-percent spell entry points still recapture the exact original spell and current weapon input; their common native aura traversal is performed once. Unsupported or unsafe native inputs remain unknown.

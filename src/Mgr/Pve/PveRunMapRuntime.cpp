@@ -137,6 +137,43 @@ std::optional<std::vector<PveNpcMeleeDoneTargetFact>> ObserveNpcMeleeDoneTargets
     }
     return result.empty() ? std::nullopt : std::optional{std::move(result)};
 }
+std::optional<std::vector<PveNpcBasicMeleeTargetFact>> ObserveNpcBasicMeleeTargets(
+    Map& map, PveStagedRunFrame const& frame, std::span<Player* const> players,
+    std::span<PveReadinessSnapshot const> snapshots, std::optional<PveOpeningPackSnapshot> const& opening)
+{
+    auto sources = FindPveOpeningPackMembers(frame.ProfileId, frame.ProfileVersion);
+    if (!opening || opening->Combat.empty() || opening->Combat.size() > sources.size())
+        return std::nullopt;
+    std::vector<PveNpcBasicMeleeTargetFact> result;
+    std::set<std::pair<std::uint64_t, std::uint64_t>> seen;
+    for (auto const& source : opening->Combat)
+    {
+        auto* caster = map.GetCreature(ObjectGuid(source.Guid));
+        if (!caster)
+            return std::nullopt;
+        for (std::size_t tank = 0; tank < players.size(); ++tank)
+        {
+            if (frame.Members[tank].Role != Role::Tank)
+                continue;
+            if (!players[tank]->IsAlive() || !players[tank]->GetHealth() || !players[tank]->GetMaxHealth() ||
+                players[tank]->GetHealth() > players[tank]->GetMaxHealth() ||
+                result.size() >= PveNpcBasicMeleeTargetFact::MaximumFacts ||
+                !seen.emplace(source.Guid, snapshots[tank].Ticket.Actor.Guid).second)
+                return std::nullopt;
+            PveNpcBasicMeleeTargetFact fact;
+            fact.CasterGuid = source.Guid;
+            fact.Recipient = snapshots[tank].Ticket.Actor;
+            fact.RecipientPhaseMask = players[tank]->GetPhaseMask();
+            fact.RecipientHealth = players[tank]->GetHealth();
+            fact.RecipientMaximumHealth = players[tank]->GetMaxHealth();
+            fact.Stage = ObservePveNpcBasicMeleeDamageStage(*caster, *players[tank]);
+            fact.SampledAt = MonotonicNow();
+            result.push_back(std::move(fact));
+        }
+    }
+    return result.empty() ? std::nullopt : std::optional{std::move(result)};
+}
+
 std::optional<std::vector<PveNpcDirectSpellTargetFact>> ObserveNpcDirectSpellTargets(
     Map& map, PveStagedRunFrame const& frame, std::span<Player* const> players,
     std::span<PveReadinessSnapshot const> snapshots, std::optional<PveOpeningPackSnapshot> const& opening)
@@ -335,6 +372,7 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
         }
     result.HealingTargets = ObserveHealingTargets(frame, players, snapshots);
     result.NpcMeleeDoneTargets = ObserveNpcMeleeDoneTargets(map, frame, players, snapshots, result.OpeningPackSource);
+    result.NpcBasicMeleeTargets = ObserveNpcBasicMeleeTargets(map, frame, players, snapshots, result.OpeningPackSource);
     result.NpcDirectSpellTargets =
         ObserveNpcDirectSpellTargets(map, frame, players, snapshots, result.OpeningPackSource);
     result.MageDamagePercentTargets =

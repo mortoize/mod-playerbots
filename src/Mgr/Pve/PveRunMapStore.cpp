@@ -238,6 +238,71 @@ bool IsPveNpcDirectSpellTargetsReportCurrent(PveRunMapReadiness const& report, P
     return true;
 }
 
+bool IsPveNpcBasicMeleeTargetsReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
+                                            Milliseconds now)
+{
+    if (!report.NpcBasicMeleeTargets || report.NpcBasicMeleeTargets->empty() ||
+        report.NpcBasicMeleeTargets->size() > PveNpcBasicMeleeTargetFact::MaximumFacts ||
+        report.Control != frame.Control || report.Publication != frame.Publication || !frame.IsCurrent(now) ||
+        !report.SampledAt || report.SampledAt > now ||
+        now - report.SampledAt > PveNpcBasicMeleeTargetFact::MaximumAge || !report.OpeningPackSource ||
+        !ValidOpeningPackReport(report, frame, now))
+        return false;
+    auto const& opening = *report.OpeningPackSource;
+    auto sources = FindPveOpeningPackMembers(frame.ProfileId, frame.ProfileVersion);
+    if (opening.Combat.empty() || opening.Combat.size() > sources.size())
+        return false;
+    using Key = std::pair<std::uint64_t, std::uint64_t>;
+    std::set<Key> expected;
+    std::set<std::uint64_t> sourceGuids;
+    for (auto const& npc : opening.Combat)
+    {
+        auto anchor = std::find_if(opening.Anchors.begin(), opening.Anchors.end(),
+                                   [&](auto const& observed) { return observed.Guid == npc.Guid; });
+        if (anchor == opening.Anchors.end() || !anchor->Alive || npc.SampledAt != anchor->SampledAt ||
+            !sourceGuids.insert(npc.Guid).second || !npc.Level || npc.Level > 255 || !npc.Guid || !npc.Health ||
+            !npc.MaximumHealth || npc.Health > npc.MaximumHealth || !npc.SampledAt ||
+            npc.SampledAt > report.SampledAt || now < npc.SampledAt ||
+            now - npc.SampledAt > PveNpcBasicMeleeTargetFact::MaximumAge || !std::isfinite(npc.MinimumDamage[0]) ||
+            !std::isfinite(npc.MaximumDamage[0]))
+            return false;
+        for (auto const& member : frame.Members)
+            if (member.Role == Role::Tank)
+                if (expected.size() >= PveNpcBasicMeleeTargetFact::MaximumFacts ||
+                    !expected.emplace(npc.Guid, member.Actor.Ticket.Actor.Guid).second)
+                    return false;
+    }
+    for (auto const& anchor : opening.Anchors)
+        if (anchor.Alive && !sourceGuids.contains(anchor.Guid))
+            return false;
+    if (expected.empty() || expected.size() != report.NpcBasicMeleeTargets->size())
+        return false;
+    std::set<Key> seen;
+    for (auto const& fact : *report.NpcBasicMeleeTargets)
+    {
+        Key key{fact.CasterGuid, fact.Recipient.Guid};
+        auto recipient = std::find_if(frame.Members.begin(), frame.Members.end(),
+                                      [&](auto const& member) { return member.Actor.Ticket.Actor == fact.Recipient; });
+        auto npc = std::find_if(opening.Combat.begin(), opening.Combat.end(),
+                                [&](auto const& source) { return source.Guid == fact.CasterGuid; });
+        if (!expected.contains(key) || !seen.insert(key).second || recipient == frame.Members.end() ||
+            recipient->Role != Role::Tank || npc == opening.Combat.end() ||
+            !(fact.RecipientPhaseMask & recipient->Actor.PhaseMask & opening.Phase) || !fact.RecipientHealth ||
+            !fact.RecipientMaximumHealth || fact.RecipientHealth > fact.RecipientMaximumHealth || !fact.SampledAt ||
+            fact.SampledAt < npc->SampledAt || fact.SampledAt > report.SampledAt || now < fact.SampledAt ||
+            now - fact.SampledAt > PveNpcBasicMeleeTargetFact::MaximumAge)
+            return false;
+        if (fact.Stage)
+        {
+            auto raw = PreviewPveNpcBasicMeleeWeaponRange(npc->MinimumDamage[0], npc->MaximumDamage[0]);
+            if (npc->SchoolMask != SPELL_SCHOOL_MASK_NORMAL || !raw || fact.Stage->Input.Input != *raw ||
+                !fact.Stage->IsConsistent())
+                return false;
+        }
+    }
+    return true;
+}
+
 bool IsPveMageDirectSpellFact(PveSpellFact const& spell)
 {
     if (spell.Knowledge != Readiness::Ready || !spell.RequestedSpell || !spell.LearnedSpell || !spell.Scaling)
@@ -716,6 +781,11 @@ bool PveRunMapStore::PublishReadiness(PveRunMapReadiness report, Milliseconds no
          std::any_of(report.NpcDirectSpellTargets->begin(), report.NpcDirectSpellTargets->end(),
                      [&](auto const& fact) { return fact.SampledAt < frame.PublishedAt; })))
         return false;
+    if (report.NpcBasicMeleeTargets &&
+        (!IsPveNpcBasicMeleeTargetsReportCurrent(report, frame, now) ||
+         std::any_of(report.NpcBasicMeleeTargets->begin(), report.NpcBasicMeleeTargets->end(),
+                     [&](auto const& fact) { return fact.SampledAt < frame.PublishedAt; })))
+        return false;
     if (report.MageDamagePercentTargets &&
         (!IsPveMageDamagePercentTargetsReportCurrent(report, frame, now) ||
          std::any_of(report.MageDamagePercentTargets->begin(), report.MageDamagePercentTargets->end(),
@@ -841,6 +911,8 @@ std::optional<PveRunMapReadiness> PveRunMapStore::ReadReadiness(PveControlFence 
     if (result.NpcMeleeDoneTargets && !IsPveNpcMeleeDoneTargetsReportCurrent(result, frame->second, now))
         return std::nullopt;
     if (result.NpcDirectSpellTargets && !IsPveNpcDirectSpellTargetsReportCurrent(result, frame->second, now))
+        return std::nullopt;
+    if (result.NpcBasicMeleeTargets && !IsPveNpcBasicMeleeTargetsReportCurrent(result, frame->second, now))
         return std::nullopt;
     if (result.MageDamagePercentTargets && !IsPveMageDamagePercentTargetsReportCurrent(result, frame->second, now))
         return std::nullopt;

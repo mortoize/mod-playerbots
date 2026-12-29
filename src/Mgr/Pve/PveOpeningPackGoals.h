@@ -36,6 +36,7 @@ struct PveOpeningNpcCombatFact
     bool ArmorBaseline = false;
     std::array<std::optional<std::uint32_t>, 2> NativeResetIntervalMs{};
     std::optional<std::vector<PveNpcScheduledCast>> ScheduledCasts;
+    std::array<float, 2> MinimumDamage{};
 };
 
 struct PveOpeningPackSnapshot
