@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T03:47:27.445549+00:00",
+  "at": "2026-12-29T04:12:51.726547+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_current_recipient_npc_melee_done_stage",
+  "latest_verified_checkpoint": "native_current_recipient_npc_melee_taken_stage",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -19759,7 +19759,6 @@
   },
   "native_current_recipient_npc_melee_done_stage": {
     "status": "verified_current_recipient_npc_melee_done_stage",
-    "current_exact_source_proofs": 6,
     "foundation": {
       "receipt": "source-engine-foundation-20261229T033235612082/validation/receipt.json",
       "receipt_sha256": "d4f7a17134e81023339770f0906ef0dbb9198053e7ff10c46ba215c6663e6880",
@@ -19772,7 +19771,7 @@
         "time": "26.894s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "model_sanitizer": {
       "receipt": "source-runtime-npc-melee-done-stage-sanitized-20261229T033555830266/validation/receipt.json",
@@ -19786,7 +19785,7 @@
         "time": "0.534s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportAttackInterval.cpp",
         "tests/PvePullReadinessTest.cpp",
@@ -19842,7 +19841,7 @@
         "time": "66.484s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_guard_interrupt_controls": {
         "normal": {
           "completed_heroic_strikes": 4,
@@ -19907,7 +19906,7 @@
         "time": "67.528s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportAttackInterval.cpp",
         "src/Mgr/Pve/PveHealingTarget.cpp",
@@ -19999,7 +19998,7 @@
         "time": "230.947s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "owned_services_stopped": true,
       "socket_only": true,
       "live_sql": false,
@@ -20017,13 +20016,299 @@
         "time": "186.653s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "owned_services_stopped": true,
       "socket_only": true,
       "live_sql": false,
       "live_deployment": false
     },
     "behavior": "Current ordinary physical mainhand NPC melee done-damage stage is recipient-specific. The current raw weapon-percent range must match the validated native caster. Bounded creature-type flat and caster/recipient AP bonuses use the checked existing native base-attack interval before float-to-int conversion. Native versus/aurastate multipliers preserve same-effect stack/group behavior and attribute6 filtering; physical MOD_DAMAGE_PERCENT_DONE is not counted twice. Unknown override-class script contexts, malformed aura state/type, signed sums and unsafe numeric/time data remain unavailable. Pure range arithmetic preserves the native zero-damage early return and the first positive input for negative multipliers. The owner-map readiness collector copies bounded values-only facts for current ordinary weapon casts against every assigned tank from the actual opening source. Unknown Done remains separate from valid raw weapon facts. Publication/read validation checks living anchor/source coherence, exact actor/role/spell keys, domain,500ms age, derived range consistency and source-stable publication rebinding without refreshed sample times. These partial observations never grant incoming-workload coverage, hit/crit/armor/absorb/final damage, future stat stability, complete capacity or pull/start authority. Native tests use original normal/heroic UK guards with a supplied five-headless-actor committed frame boundary, not autonomous formation or a DB commitment claim. No core/SQL/live deployment change.",
+    "product_source_changed": true,
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "unmeasured_live_pmon": true,
+    "verified_checkpoint_exact_source_proofs": 6
+  },
+  "native_current_recipient_npc_melee_taken_stage": {
+    "status": "verified_current_recipient_npc_melee_taken_stage",
+    "current_exact_source_proofs": 6,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T035825222909/validation/receipt.json",
+      "receipt_sha256": "d5793397fbaa5934729245f488fc8058c5891ae70b6ff9b50af389316d21f75f",
+      "binary_sha256": "0c6adf8c037e7cd52ebcc4acbd73d9ab2d49684eac26a5122c6bb26843d5a050",
+      "tests": {
+        "tests": 850,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.982s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-npc-melee-taken-stage-sanitized-20261229T040158771458/validation/receipt.json",
+      "receipt_sha256": "eee3e3eb8d9030002d1cf481d37db7fee90a29f4654432d9a60393bb89867742",
+      "binary_sha256": "2979d6f3d50c360d3336b59a917a2fd4b16632fba174b4f29a37bdc38b26902a",
+      "tests": {
+        "tests": 124,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.643s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportAttackInterval.cpp",
+        "tests/PvePullReadinessTest.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportEffectBaseRange.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "native_reference_combinations": 27,
+      "read_only_observations": 2700,
+      "current_and_future_policy_controls": 6,
+      "exhaustive_weapon_percent_references": 1875,
+      "float_boundary_references": 57,
+      "native_random_weapon_roll_references": 256,
+      "production_capacity_granted": false,
+      "native_zero_negative_references": 198,
+      "native_recipient_modifier_references": 31,
+      "read_only_done_observations": 100,
+      "taken_zero_negative_references": 198,
+      "taken_modifier_references": 31,
+      "cheat_death_references": 31,
+      "taken_read_only_observations": 100
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261229T040216474430/validation/receipt.json",
+      "receipt_sha256": "74cda736fab2626df81cd9e4cd2486d3640c406092e5b7f7f7c965de81c85164",
+      "binary_sha256": "0c6adf8c037e7cd52ebcc4acbd73d9ab2d49684eac26a5122c6bb26843d5a050",
+      "tests": {
+        "tests": 25,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "66.591s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_guard_interrupt_controls": {
+        "normal": {
+          "completed_heroic_strikes": 4,
+          "completed_ringing_slaps": 3,
+          "observed_health_loss": 46619,
+          "supplied_target_maximum_health": 1000000,
+          "nominal_tick_ms": 25,
+          "nominal_ticks": 1000,
+          "elapsed_wall_ms": 25240,
+          "manual_npc_spell_casts": 0,
+          "supplied_target_heal_casts": 3,
+          "eligible_ringing_interrupts": 3,
+          "observed_holy_school_locks": 3,
+          "automatic_pull_authority": 0,
+          "isolated_ability_damage_budget": 0
+        },
+        "heroic": {
+          "completed_heroic_strikes": 4,
+          "completed_ringing_slaps": 3,
+          "observed_health_loss": 127316,
+          "supplied_target_maximum_health": 1000000,
+          "nominal_tick_ms": 25,
+          "nominal_ticks": 1000,
+          "elapsed_wall_ms": 25236,
+          "manual_npc_spell_casts": 0,
+          "supplied_target_heal_casts": 3,
+          "eligible_ringing_interrupts": 3,
+          "observed_holy_school_locks": 3,
+          "automatic_pull_authority": 0,
+          "isolated_ability_damage_budget": 0
+        }
+      },
+      "production_adapter_rejects_locked_original_heal": true,
+      "socket_only": true,
+      "live_sql": false,
+      "original_current_guard_weapon_percent_references_each_case": 64,
+      "weapon_stage_before_done_taken_and_target_mitigation": true,
+      "original_current_npc_tank_done_facts": {
+        "normal": {
+          "target_facts": 2,
+          "reference_samples": 128,
+          "production_capacity_granted": 0
+        },
+        "heroic": {
+          "target_facts": 2,
+          "reference_samples": 128,
+          "production_capacity_granted": 0
+        }
+      },
+      "supplied_five_actor_frame_boundary": true,
+      "autonomous_formation_claim": false,
+      "original_taken_references_per_mode": 128,
+      "original_taken_target_facts_per_mode": 2,
+      "supplied_original_shield_wall_aura": 871,
+      "bot_shield_wall_cast_claim": false
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-npc-melee-taken-stage-sanitized-20261229T040356020432/validation/receipt.json",
+      "receipt_sha256": "5f666fe3c2a100f9f7de1f6df8630154838952c3d34e1a4787ccb8496ff39c6c",
+      "binary_sha256": "0f37610a8d299daee5e51833f4bdc02a1df5acbb788909de8d659e00111bfe0e",
+      "tests": {
+        "tests": 25,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "67.651s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportAttackInterval.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "original_guard_interrupt_controls": {
+        "normal": {
+          "completed_heroic_strikes": 4,
+          "completed_ringing_slaps": 3,
+          "observed_health_loss": 40448,
+          "supplied_target_maximum_health": 1000000,
+          "nominal_tick_ms": 25,
+          "nominal_ticks": 1000,
+          "elapsed_wall_ms": 25314,
+          "manual_npc_spell_casts": 0,
+          "supplied_target_heal_casts": 3,
+          "eligible_ringing_interrupts": 3,
+          "observed_holy_school_locks": 3,
+          "automatic_pull_authority": 0,
+          "isolated_ability_damage_budget": 0
+        },
+        "heroic": {
+          "completed_heroic_strikes": 4,
+          "completed_ringing_slaps": 3,
+          "observed_health_loss": 131552,
+          "supplied_target_maximum_health": 1000000,
+          "nominal_tick_ms": 25,
+          "nominal_ticks": 1000,
+          "elapsed_wall_ms": 25324,
+          "manual_npc_spell_casts": 0,
+          "supplied_target_heal_casts": 3,
+          "eligible_ringing_interrupts": 3,
+          "observed_holy_school_locks": 3,
+          "automatic_pull_authority": 0,
+          "isolated_ability_damage_budget": 0
+        }
+      },
+      "production_adapter_rejects_locked_original_heal": true,
+      "socket_only": true,
+      "live_sql": false,
+      "original_current_guard_weapon_percent_references_each_case": 64,
+      "weapon_stage_before_done_taken_and_target_mitigation": true,
+      "original_current_npc_tank_done_facts": {
+        "normal": {
+          "target_facts": 2,
+          "reference_samples": 128,
+          "production_capacity_granted": 0
+        },
+        "heroic": {
+          "target_facts": 2,
+          "reference_samples": 128,
+          "production_capacity_granted": 0
+        }
+      },
+      "supplied_five_actor_frame_boundary": true,
+      "autonomous_formation_claim": false,
+      "original_taken_references_per_mode": 128,
+      "original_taken_target_facts_per_mode": 2,
+      "supplied_original_shield_wall_aura": 871,
+      "bot_shield_wall_cast_claim": false
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261229T040340154245/receipt.json",
+      "receipt_sha256": "f7db5baf7371cac6ed95ee9d3665ca416ca055f2886fa6a2f6f9d0c27231d322",
+      "binary_sha256": "0c6adf8c037e7cd52ebcc4acbd73d9ab2d49684eac26a5122c6bb26843d5a050",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "218.221s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "socket_only": true,
+      "live_sql": false,
+      "live_deployment": false
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T040823333465/receipt.json",
+      "receipt_sha256": "21ef9459abcd1d10b9dd9b492d5141f22d113b719ee6799e54955d51128abc39",
+      "binary_sha256": "0c6adf8c037e7cd52ebcc4acbd73d9ab2d49684eac26a5122c6bb26843d5a050",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "179.74s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "socket_only": true,
+      "live_sql": false,
+      "live_deployment": false
+    },
+    "behavior": "Current ordinary physical mainhand NPC melee Taken stage follows the exact current Done stage for the assigned living tank. Bounded native school/melee flat bonuses, school/caster/spell/mechanic percentages, Cheat Death dummy rating conversion, melee percentages, no-positive-taken custom flag and attacker ignore-reduction ordering preserve native grouping and float-before-addition/truncation. Required original rating rows are validated before access; missing/malformed data, unsafe shifts, signed budgets and conversions remain Unknown without erasing independently valid Done/raw inputs. Current target facts carry optional Taken values and validate exact Done dependency, ranges and original 500ms sample age across source-stable publication refresh. This is a conditional stage before hit/crit/armor/resist/absorb/final health, not full incoming workload, future stat guarantee, complete capacity or pull/start authority. Native normal/heroic tests use original UK guards and a supplied original Shield Wall871 aura on the assigned tank in a supplied five-player committed-boundary frame. The aura precondition is not a native botcast, shield eligibility or autonomous formation claim. No core/SQL/live deployment change.",
     "product_source_changed": true,
     "production_capacity_provider": false,
     "full_feature_complete": false,

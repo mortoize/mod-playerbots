@@ -651,7 +651,7 @@ public:
             while (ranks->NextRow());
         }
         if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
-            for (auto id : {57846u, 59607u, 42780u, 59606u})
+            for (auto id : {57846u, 59607u, 42780u, 59606u, 871u})
                 catalogSpells.insert(id);
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
@@ -3476,6 +3476,10 @@ protected:
             ai->ChangeStrategy(index == 0 ? "+tank assist" : index == 1 ? "+disc" : "+arcane", BOT_STATE_COMBAT);
             SupportExecutionPolicy::Refresh(*ai);
         }
+        // Supplied original aura is a Taken-stage precondition; this does not prove a bot cast or shield eligibility.
+        ASSERT_TRUE(sSpellMgr->GetSpellInfo(871));
+        auto* shieldWall = _supportPlayers[0]->AddAura(871, _supportPlayers[0]);
+        ASSERT_TRUE(shieldWall);
         PveControlFence owner;
         owner.Realm = 42;
         owner.Run.Bytes.back() = static_cast<std::uint8_t>(91 + difficulty);
@@ -3535,6 +3539,10 @@ protected:
             EXPECT_EQ(fact.Recipient, current->Members[0].Actor.Ticket.Actor);
             ASSERT_TRUE(fact.Done);
             EXPECT_TRUE(fact.Done->IsConsistent());
+            ASSERT_TRUE(fact.Taken);
+            EXPECT_TRUE(fact.Taken->IsConsistent());
+            EXPECT_EQ(fact.Taken->Input, *fact.Done);
+            EXPECT_LT(fact.Taken->Multiplier, 1.0f);
             auto* caster = _map->GetCreature(ObjectGuid(fact.CasterGuid));
             auto const* info = sSpellMgr->GetSpellInfo(fact.Spell);
             ASSERT_TRUE(caster && info);
@@ -3550,6 +3558,9 @@ protected:
                                                          BASE_ATTACK, info);
                 EXPECT_GE(done, fact.Done->Minimum);
                 EXPECT_LE(done, fact.Done->Maximum);
+                auto taken = _supportPlayers[0]->MeleeDamageBonusTaken(caster, done, BASE_ATTACK, info);
+                EXPECT_GE(taken, fact.Taken->Minimum);
+                EXPECT_LE(taken, fact.Taken->Maximum);
                 ++references;
             }
         }
@@ -3561,6 +3572,9 @@ protected:
         RecordProperty("native_npc_melee_done_original_target_facts", 2);
         RecordProperty("native_npc_melee_done_original_reference_samples", references);
         RecordProperty("native_npc_melee_done_original_production_capacity_granted", 0);
+        RecordProperty("native_npc_melee_taken_original_target_facts", 2);
+        RecordProperty("native_npc_melee_taken_original_reference_samples", references);
+        RecordProperty("native_npc_melee_taken_original_production_capacity_granted", 0);
     }
 
     void CheckUkNativeScheduledCasts(std::uint8_t difficulty, bool executeSpells = false)

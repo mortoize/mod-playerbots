@@ -5004,6 +5004,38 @@
       ],
       "kind": "Reuse existing checked current base attack-time observation for NPC AP contribution",
       "license": "GPL-2.0-or-later"
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Unit/Unit.h",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp"
+      ],
+      "symbols": [
+        "Unit::MeleeDamageBonusTaken",
+        "Unit::processDummyAuras",
+        "Unit::GetCombatRatingDamageReduction",
+        "Player::GetRatingMultiplier and GetRatingBonusValue",
+        "SpellInfo::GetAllEffectsMechanicMask",
+        "AuraEffect::IsAffectedOnSpell"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.h",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Bounded current recipient-specific conditional NPC melee Taken stage",
+      "license": "GPL-2.0-or-later",
+      "behavior": "198 native zero/negative,31 modifier and31 Cheat Death references,100 charged read-only observations,13 new runtime/report cases and128 original guard/ShieldWall references per normal/heroic mode. No final damage/capacity or native bot Shield Wall cast claim."
     }
   ],
   "external_modules_added": [],

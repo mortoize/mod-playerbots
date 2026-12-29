@@ -126,6 +126,8 @@ std::optional<std::vector<PveNpcMeleeDoneTargetFact>> ObserveNpcMeleeDoneTargets
                 fact.RecipientMaximumHealth = players[tank]->GetMaxHealth();
                 fact.Weapon = *cast.Input.WeaponPercentStage;
                 fact.Done = ObservePveNpcMeleeDoneStage(*caster, *players[tank], *info, fact.Weapon);
+                if (fact.Done)
+                    fact.Taken = ObservePveNpcMeleeTakenStage(*caster, *players[tank], *info, *fact.Done);
                 fact.SampledAt = MonotonicNow();
                 result.push_back(std::move(fact));
             }

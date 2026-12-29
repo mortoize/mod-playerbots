@@ -142,7 +142,8 @@ bool IsPveNpcMeleeDoneTargetsReportCurrent(PveRunMapReadiness const& report, Pve
                                  [&](auto const& source) { return source.Input.Spell == fact.Spell; });
         if (cast == npc->ScheduledCasts->end() || !cast->Input.WeaponPercentStage ||
             *cast->Input.WeaponPercentStage != fact.Weapon ||
-            (fact.Done && (fact.Done->Input != fact.Weapon || !fact.Done->IsConsistent())))
+            (fact.Done && (fact.Done->Input != fact.Weapon || !fact.Done->IsConsistent())) ||
+            (fact.Taken && (!fact.Done || fact.Taken->Input != *fact.Done || !fact.Taken->IsConsistent())))
             return false;
     }
     return true;

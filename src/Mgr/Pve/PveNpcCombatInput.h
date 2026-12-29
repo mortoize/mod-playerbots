@@ -51,6 +51,24 @@ std::optional<PveNpcMeleeDoneStage> PreviewPveNpcMeleeDoneStage(PveNpcWeaponPerc
 std::optional<PveNpcMeleeDoneStage> ObservePveNpcMeleeDoneStage(Creature const& caster, Player const& recipient,
                                                                 SpellInfo const& info, PveNpcWeaponPercentStage input);
 
+// Current recipient Taken stage, still before hit/crit, armor/resistance/absorb and final health.
+struct PveNpcMeleeTakenStage
+{
+    PveNpcMeleeDoneStage Input;
+    std::int32_t FlatBenefit = 0;
+    float Multiplier = 1.0f;
+    std::uint32_t Minimum = 0;
+    std::uint32_t Maximum = 0;
+
+    bool IsConsistent() const;
+    bool operator==(PveNpcMeleeTakenStage const&) const = default;
+};
+
+std::optional<PveNpcMeleeTakenStage> PreviewPveNpcMeleeTakenStage(PveNpcMeleeDoneStage input, std::int32_t flatBenefit,
+                                                                  float multiplier);
+std::optional<PveNpcMeleeTakenStage> ObservePveNpcMeleeTakenStage(Creature const& caster, Player const& recipient,
+                                                                  SpellInfo const& info, PveNpcMeleeDoneStage input);
+
 struct PveNpcSpellInput
 {
     std::uint32_t Spell = 0;

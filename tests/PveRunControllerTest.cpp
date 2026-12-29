@@ -2537,6 +2537,7 @@ PveRunMapReadiness NpcMeleeDoneReadiness(PveStagedRunFrame const& frame)
         fact.SampledAt = report.SampledAt;
         fact.Weapon = *cast.Input.WeaponPercentStage;
         fact.Done = PreviewPveNpcMeleeDoneStage(fact.Weapon, 10, 1.25f);
+        fact.Taken = PreviewPveNpcMeleeTakenStage(*fact.Done, 5, 0.6f);
         report.NpcMeleeDoneTargets->push_back(fact);
     }
     return report;
@@ -2620,7 +2621,10 @@ TEST(PveRunControllerTest, NpcMeleeDoneReportsRejectDuplicatesMissingAndOversize
     EXPECT_FALSE(IsPveNpcMeleeDoneTargetsReportCurrent(changed, frame, 1000));
     changed = original;
     for (auto& fact : *changed.NpcMeleeDoneTargets)
+    {
         fact.Done.reset();
+        fact.Taken.reset();
+    }
     EXPECT_TRUE(IsPveNpcMeleeDoneTargetsReportCurrent(changed, frame, 1000));
     EXPECT_EQ(changed.State, Readiness::Unknown);
 }
@@ -2675,6 +2679,78 @@ TEST(PveRunControllerTest, NpcMeleeDoneReportsRetainSourceTimesAcrossEquivalentF
     EXPECT_TRUE(store.ReadReadiness(frame.Control, 1500));
     EXPECT_FALSE(store.ReadReadiness(frame.Control, 1501));
     EXPECT_FALSE(store.PublishReadiness(*retained, 1001));
+    frame.PublishedAt = 1002;
+    ++frame.Members[0].Actor.AiSpatialEpoch;
+    ASSERT_TRUE(store.Publish(frame, 1002));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1002));
+}
+
+TEST(PveRunControllerTest, NpcMeleeTakenReportsRequireExactDoneStageAndSelfConsistentDerivedValues)
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    auto original = NpcMeleeDoneReadiness(frame);
+    ASSERT_TRUE(IsPveNpcMeleeDoneTargetsReportCurrent(original, frame, 1000));
+    using Mutation = std::function<void(PveNpcMeleeDoneTargetFact&)>;
+    std::vector<Mutation> changes{[](auto& fact) { fact.Done.reset(); },
+                                  [](auto& fact) { ++fact.Taken->Input.Maximum; },
+                                  [](auto& fact) { ++fact.Taken->Maximum; },
+                                  [](auto& fact) { fact.Taken->Multiplier = std::numeric_limits<float>::quiet_NaN(); },
+                                  [](auto& fact) { fact.Taken->Multiplier = std::numeric_limits<float>::infinity(); },
+                                  [](auto& fact) { ++fact.Taken->Input.Input.Maximum; }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        auto changed = original;
+        changes[index](changed.NpcMeleeDoneTargets->front());
+        EXPECT_FALSE(IsPveNpcMeleeDoneTargetsReportCurrent(changed, frame, 1000)) << index;
+    }
+}
+
+TEST(PveRunControllerTest, NpcMeleeTakenReportsKeepUnknownTakenIndependentFromDoneAndReadiness)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto report = NpcMeleeDoneReadiness(*current);
+    for (auto& fact : *report.NpcMeleeDoneTargets)
+        fact.Taken.reset();
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    auto retained = store.ReadReadiness(frame.Control, 1000);
+    ASSERT_TRUE(retained && retained->NpcMeleeDoneTargets);
+    for (auto const& fact : *retained->NpcMeleeDoneTargets)
+    {
+        EXPECT_TRUE(fact.Done);
+        EXPECT_FALSE(fact.Taken);
+    }
+    EXPECT_EQ(retained->State, Readiness::Unknown);
+    RecordProperty("native_npc_melee_taken_report_production_capacity_granted", 0);
+}
+
+TEST(PveRunControllerTest, NpcMeleeTakenReportsRetainOriginalSampleTimesOnlyForEquivalentSources)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto report = NpcMeleeDoneReadiness(*current);
+    auto taken = report.NpcMeleeDoneTargets->front().Taken;
+    ASSERT_TRUE(taken);
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    frame.PublishedAt = 1001;
+    for (auto& member : frame.Members)
+    {
+        ++member.Actor.Ticket.Sequence;
+        member.Actor.Ticket.SampledAt = 1001;
+    }
+    ASSERT_TRUE(store.Publish(frame, 1001));
+    auto retained = store.ReadReadiness(frame.Control, 1500);
+    ASSERT_TRUE(retained && retained->NpcMeleeDoneTargets);
+    EXPECT_EQ(retained->NpcMeleeDoneTargets->front().Taken, taken);
+    EXPECT_EQ(retained->NpcMeleeDoneTargets->front().SampledAt, 1000u);
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1501));
     frame.PublishedAt = 1002;
     ++frame.Members[0].Actor.AiSpatialEpoch;
     ASSERT_TRUE(store.Publish(frame, 1002));

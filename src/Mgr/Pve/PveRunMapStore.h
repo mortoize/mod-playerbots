@@ -136,6 +136,7 @@ struct PveNpcMeleeDoneTargetFact
     Milliseconds SampledAt = 0;
     PveNpcWeaponPercentStage Weapon;
     std::optional<PveNpcMeleeDoneStage> Done;
+    std::optional<PveNpcMeleeTakenStage> Taken;
 };
 
 struct PveRunMapReadiness

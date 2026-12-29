@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 03:47 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 04:12 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -29,7 +29,8 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Spellidő és periódusköltség | GCD, castfoglaltság, csatorna-/idézési idő és általános másodpercenkénti auraköltség a readiness-adatban; túlcsordulás helyett Unknown | Natív Evocation-csatorna és Gargoyle-runicdrain, plusz DG/Tide/MD/Tricks regresszió. Health Funnel külön költségadaptere és a teljes tartós kapacitás még hiányzik. |
 | Spell-erőforrásigény | Külön pillanatnyi és aktuális kedvezmények nélküli natív castköltség a readiness-adatban; a felárak megmaradnak | Öt új szintetikus szerződés, 10 kaszt és az eredeti Power Infusion aurájának megfigyelése ellenőrzött. Ez nem tartós DPS/HPS-, regeneráció- vagy mana-kapacitásmodell. |
 | Aktuális heal-absorb és feltételes HP/overheal | A konkrét címzett iskolának megfelelő pozitív elnyelőaurái; külön taken/kritikus bemenet, maradék heal, változatlan állapotra számolt HP-növekedés és túlgyógyítás; signed köztes összeadások védelme és értékadatok konzisztencia-ellenőrzése | 8 új modell-szerződés, 5020 tartományminta, 32 natív absorb/DealHeal referencia és 64 valódi eredeti healcast négy HP-hiánnyal; 808 alapteszt, 82 modell-sanitizer, 19 natív/19 sanitizer és két aktuális World-kontroll. Nem végső script-/auralevétel-/AI-/proc-eredmény vagy teljes kapacitás. |
-| NPC támadói bónuszok a konkrét kijelölt tankra | Aktuális fegyveres bemenet, lénytípus-/AP-/állapotbónuszok; korlátos célponti adat az instance readinessében | Natív összehasonlítás, töltetváltozatlanság, túlcsordulás, forrás/szerep/frissesség és normal/heroic eredeti őrök ötfős keretben. A célpont védekezése, végső sebzés és teljes kapacitás még hátravan. |
+| NPC támadói bónuszok a konkrét kijelölt tankra | Aktuális fegyveres bemenet, lénytípus-/AP-/állapotbónuszok; korlátos célponti adat az instance readinessében | Natív összehasonlítás, töltetváltozatlanság, túlcsordulás, forrás/szerep/frissesség és normal/heroic eredeti őrök ötfős keretben. A célpontoldali módosítók már külön sorban szerepelnek; végső sebzés és teljes kapacitás még hátravan. |
+| NPC célpontoldali sebzésmódosítók a kijelölt tankon | Iskola-/melee-/caster-/mechanikai százalékok és fix értékek; Cheat Death ratingadat, Shield Wall; natív sorrend és biztonságos konverzió | 13 új runtime-/jelentésteszt; 198 nullás/negatív, 31 összetett módosító-, 31 Cheat Death-referencia és 100 változatlan töltetes megfigyelés; eredeti normal/heroic őrök, megadott eredeti Shield Wall aura és 128 referencia/mód. Nem bot Shield Wall cast vagy végső sebzés/kapacitás. |
 | Aktuális NPC-fegyverszázalékos sebzési köztes érték | A valódi főkézfegyver minimum–maximum adatai és a képesség százaléka; natív lebegőpontos és egészre alakítási sorrend | 1875 teljes kis tartománybeli,57 kerekítési határ-,256 natív véletlen fegyverroll-referencia; eredeti normal/heroic őrök. Nem végső sebzés, kritikus/találati modell vagy teljes bejövő terhelés. |
 | Aktuális iskolazár a support- és pull-readinessben | Külön iskolazár-adat, natív iskola-/tiltástípus-kezelés; azonnal szükséges zárolt képesség kizárása akkor is, ha nincs spellcooldown | Előzetes hibareprodukció,27 natív referenciakombináció/2700 olvasás, snapshot-/policy-kontrollok és eredeti normal/heroic Ringing Slap. Nem silence-aura-, teljes castadmission-, pontos lejárati vagy rotációs modell. |
 | Natív castmegszakítás és Holy school lock | Az eredeti normal/heroic őr saját ütemezett Ringing Slapje megszakítja a célpont megadott, normál idő-/manaköltségű Greater Heal castját; találati állapot és valódi iskolazár ellenőrzése | Mindkét módban kötelező pozitív megszakítási és school-lock eredmény; 23 natív/23 célzott sanitizer, 816 alapteszt és korábbi pontos körű 90 modell-sanitizer/két World. Nem pontos lejárati/időablak-modell, bot-healrotációs helyreállás vagy teljes kapacitás. |
@@ -64,13 +65,13 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 ## Legutóbbi elkészült és ellenőrzött lépés
 
-**Az NPC fizikai főkézfegyveres köztes sebzése már a konkrét kijelölt tankhoz tartozó támadói bónuszokkal is megfigyelhető.** A számítás a lénytípushoz tartozó fix bónuszt, a támadó/célpont AP-módosítóit és az állapotfüggő százalékokat követi. A fegyveradatban már szereplő fizikai százalékot nem számolja kétszer. A natív támadási alapidőt a korábban ellenőrzött időmegfigyelőből veszi. Nem támogatott kasztscript vagy hibás/túlcsorduló adat esetén az eredmény ismeretlen.
+**A konkrét kijelölt tankra számolt NPC-fegyveres köztes sebzés már a célpont aktuális sebzésmódosítóit is tartalmazhatja.** A számítás a natív iskola-, caster/spell-, mechanikai és melee-módosítókat, a Cheat Death ratingalapú csökkentését és a csökkentést részben figyelmen kívül hagyó támadói aurákat eredeti sorrendben kezeli. Külön védi a nullás sebzés korai visszatérését, a lebegőpontos összeadás/kerekítés sorrendjét, az eltolásokat és túlcsordulásokat.
 
-A kontrollok a natív nullás sebzés korai visszatérését és a negatív szorzó külön határát is ellenőrzik: 198 referencia; a célponti bónuszokhoz 31 referencia és 100 töltetet nem fogyasztó megfigyelés tartozik. Az instance állapotába korlátos, csak értékeket tartalmazó adat kerül minden aktuális támogatott őrspell és kijelölt tank párosához. Az azonos szereplő, szerepkör, natív forrás és 500 ms-os frissesség külön ellenőrzött. Azonos forrású keretfrissítés megőrzi az eredeti mérési időt; forrásváltozás nem használhatja újra az adatot.
+**850 alapteszt, 124 célzott modell-sanitizer, 25 natív/25 natív sanitizeres eset és két privát World-kontroll sikeres, mind a jelenlegi 1860 C++/header/SQL-fájllal.** Tíz új runtime- és három új jelentésteszt készült; a korábbi támadói köztesérték-tesztek is sikeresek. A csak olvasó gyűjtés nem fogyaszt töltetet vagy erőforrást. Az ismeretlen célpontoldali állapot külön marad a már ismert támadói/fegyveres adattól. A publikáció a pontos szereplőt, szerepet, forrást és az eredeti 500 ms-os mintavételt ellenőrzi.
 
-**837 alapteszt, 111 célzott modell-sanitizer, 25 natív/25 natív sanitizeres eset és két privát World-kontroll sikeres, mind a jelenlegi 1860 C++/header/SQL-fájllal.** A modell 28, a natív sanitizer 23 saját fordítási egységet és külön a fixture-takarítást instrumentálja; a core archívumai nem instrumentáltak. Két új natív próba az eredeti normal/heroic UK-őrökkel, tényleges kijelölt tankkal és megadott ötfős botkerettel ellenőrzi az adatgyűjtést és módonként 128 natív referenciát. A keret adatbázisos határa megadott kontrollfeltétel; nem önálló csapatalakítás vagy automatikus indulás.
+Az eredeti normal/heroic UK-őrök és a kijelölt tank két natív kontrollja módonként 128 natív célpontoldali referenciát ellenőriz **megadott eredeti Shield Wall871 aura mellett**. Ez a sebzésképlet ellenőrzésének bemenete; nem a bot saját Shield Wall castja, pajzsjogosultságának vagy önálló csapatalakításának bizonyítéka.
 
-Ez a támadói bónuszok utáni, de célponti védekezés, kritikus/találati eredmény, páncél/ellenállás/absorb és végső script/proc-hatások előtti állapot. A Ringing Slap külön spellsebzési lánca, a teljes bejövő terhelés és kapacitás még hiányzik. Az új adat nem ad támadási engedélyt vagy kész readinessállapotot. Éles pmon és teljes önálló dungeon-/raid-clear továbbra sincs; mind a 25 profil Declared.
+Az eredmény továbbra is a találat/kritikus eredmény, páncél/ellenállás/absorb és végső HP-/script/proc-hatások előtti feltételes köztes állapot. A Ringing Slap külön spellsebzési lánca, a teljes bejövő terhelés és kapacitás még hátravan. Az új adat nem ad támadási engedélyt vagy kész readinessállapotot. Éles pmon és teljes önálló dungeon-/raid-clear továbbra sincs; mind a 25 profil Declared.
 
 ## Mi van hátra a teljes vállalásból?
 
@@ -94,12 +95,12 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 A legfrissebb ellenőrzési pont mind a 1860 C++/header/SQL-fájljával hat sikeres ellenőrzés egyezik:
 
-- **837/837 alapteszt**, 0 hiba, 26.894s (source-engine-foundation-20261229T033235612082).
-- **111/111 célzott modell ASan/UBSan**, 0 hiba, 0.534s (source-runtime-npc-melee-done-stage-sanitized-20261229T033555830266).
-- **25/25 eredeti spelladatos natív próba**, 0 hiba, 66.484s (source-native-encounter-debug-20261229T033614095379).
-- **25/25 eredeti spelladatos natív ASan/UBSan**, 0 hiba, 67.528s (source-native-npc-melee-done-stage-sanitized-20261229T033759513978).
-- **1/1 kontrollált Keleseth normal és party-feltámasztás**, 0 hiba, 230.947s (native-full-world-integration-20261229T033745118474).
-- **1/1 saját RDF-megközelítés**, 0 hiba, 186.653s (native-full-world-integration-20261229T034247108383).
+- **850/850 alapteszt**, 0 hiba, 26.982s (source-engine-foundation-20261229T035825222909).
+- **124/124 célzott modell ASan/UBSan**, 0 hiba, 0.643s (source-runtime-npc-melee-taken-stage-sanitized-20261229T040158771458).
+- **25/25 eredeti spelladatos natív próba**, 0 hiba, 66.591s (source-native-encounter-debug-20261229T040216474430).
+- **25/25 eredeti spelladatos natív ASan/UBSan**, 0 hiba, 67.651s (source-native-npc-melee-taken-stage-sanitized-20261229T040356020432).
+- **1/1 kontrollált Keleseth normal és party-feltámasztás**, 0 hiba, 218.221s (native-full-world-integration-20261229T040340154245).
+- **1/1 saját RDF-megközelítés**, 0 hiba, 179.74s (native-full-world-integration-20261229T040823333465).
 
 Mindkét World-próba saját szolgáltatásai leálltak; nincs éles SQL/telepítés. A célzott modell 28, a natív sanitizer 23 saját egységet és külön a takarítást instrumentálja, nem a teljes core-t. A világpróbák kontrollált részfolyamatok, nem teljes autonóm futások. Korábbi bizonyítékok a saját forrásállapotukra érvényesek.
 
