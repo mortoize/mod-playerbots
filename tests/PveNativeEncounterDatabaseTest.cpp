@@ -125,6 +125,7 @@
 #include "UKActions.h"
 #include "UKMultipliers.h"
 #include "UKTriggers.h"
+#include "Util.h"
 #include "WarlockTriggers.h"
 #include "WaypointMovementGenerator.h"
 #include "WorldSession.h"
@@ -3439,6 +3440,7 @@ protected:
         ASSERT_TRUE(snapshot);
         ASSERT_EQ(snapshot->Combat.size(), 2u);
         std::uint32_t casts = 0;
+        std::uint32_t weaponStageReferences = 0;
         for (auto const& fact : snapshot->Combat)
         {
             auto* guard = _map->GetCreature(ObjectGuid(fact.Guid));
@@ -3471,6 +3473,19 @@ protected:
                     EXPECT_EQ(cast.Input.Effects[0]->Effect, SPELL_EFFECT_WEAPON_PERCENT_DAMAGE);
                     EXPECT_EQ(cast.Input.Effects[0]->Minimum, difficulty ? 175 : 110);
                     EXPECT_EQ(cast.Input.Effects[0]->Maximum, difficulty ? 175 : 110);
+                    ASSERT_TRUE(cast.Input.WeaponPercentStage) << info->SpellFamilyName;
+                    for (unsigned sample = 0; sample < 32; ++sample)
+                    {
+                        auto native = static_cast<std::int32_t>(guard->CalculateDamage(BASE_ATTACK, false, true));
+                        native = static_cast<std::int32_t>(static_cast<float>(native) * 1.0f);
+                        float modifier = 100.0f;
+                        ApplyPct(modifier, info->Effects[0].CalcValue(guard));
+                        ApplyPct(native, modifier);
+                        ApplyPct(native, 100.0f);
+                        EXPECT_GE(native, cast.Input.WeaponPercentStage->Minimum);
+                        EXPECT_LE(native, cast.Input.WeaponPercentStage->Maximum);
+                        ++weaponStageReferences;
+                    }
                     EXPECT_EQ(cast.RemainingMs, 2000u);
                     EXPECT_EQ(cast.RepeatMinimumMs, 7000u);
                     EXPECT_EQ(cast.RepeatMaximumMs, 7000u);
@@ -3481,6 +3496,7 @@ protected:
                     ASSERT_EQ(cast.Input.Spell, difficulty ? 59606u : 42780u);
                     EXPECT_EQ(cast.Event, difficulty ? 3u : 2u);
                     EXPECT_EQ(cast.Input.Effects[0]->Effect, SPELL_EFFECT_SCHOOL_DAMAGE);
+                    EXPECT_FALSE(cast.Input.WeaponPercentStage);
                     EXPECT_EQ(cast.Input.Effects[0]->Minimum, difficulty ? 4750 : 950);
                     EXPECT_EQ(cast.Input.Effects[0]->Maximum, difficulty ? 5250 : 1050);
                     ASSERT_TRUE(cast.Input.Effects[1]);
@@ -3498,6 +3514,8 @@ protected:
         RecordProperty("native_npc_combat_original_guard_sources", 2);
         RecordProperty("native_npc_combat_original_scheduled_casts", 4);
         RecordProperty("native_npc_combat_original_base_reference_samples", 64);
+        EXPECT_EQ(weaponStageReferences, 64u);
+        RecordProperty("native_npc_weapon_percent_original_reference_samples", weaponStageReferences);
         RecordProperty("native_npc_combat_actual_ability_casts", 0);
         RecordProperty("native_npc_combat_complete_capacity_granted", 0);
         if (!executeSpells)

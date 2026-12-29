@@ -22,6 +22,9 @@ namespace PlayerbotPve
 {
 namespace
 {
+constexpr std::array<std::uint32_t, 2> TargetDiseaseWeaponSpells{67725, 67883};
+constexpr std::uint32_t WarriorDevastateFamilyMask = 0x40;
+
 bool FitsEffectAmount(double value)
 {
     return std::isfinite(value) && value >= std::numeric_limits<std::int32_t>::min() &&
@@ -37,6 +40,41 @@ bool CurrentNativeCreature(Creature const& caster)
            !caster.GetComboPoints() && !caster.GetTransport() && !caster.GetVehicle() && !caster.GetVehicleKit();
 }
 }  // namespace
+
+std::optional<PveNpcWeaponPercentStage> PreviewPveNpcWeaponPercentStage(float minimum, float maximum,
+                                                                        SupportEffectBaseRange const& percent)
+{
+    if (!std::isfinite(minimum) || !std::isfinite(maximum) || percent.Effect != SPELL_EFFECT_WEAPON_PERCENT_DAMAGE ||
+        percent.Aura || percent.BasePeriod || percent.TriggerSpell || percent.ComboPoints || percent.Minimum < 0 ||
+        percent.Maximum < percent.Minimum)
+        return std::nullopt;
+    minimum = std::max(0.0f, minimum);
+    maximum = std::max(0.0f, maximum);
+    if (minimum > maximum)
+        std::swap(minimum, maximum);
+    // Native stores the uint32 weapon roll in int32 before the later float conversions.
+    if (!FitsEffectAmount(maximum))
+        return std::nullopt;
+    auto endpoint = [](std::uint32_t weapon, std::int32_t amount) -> std::optional<std::uint32_t>
+    {
+        float modifier = 100.0f * static_cast<float>(amount) / 100.0f;
+        float value = static_cast<float>(weapon) * 1.0f;
+        if (!FitsEffectAmount(value))
+            return std::nullopt;
+        auto native = static_cast<std::int32_t>(value);
+        value = static_cast<float>(native) * modifier / 100.0f;
+        if (!FitsEffectAmount(value))
+            return std::nullopt;
+        native = static_cast<std::int32_t>(value);
+        value = static_cast<float>(native) * 100.0f / 100.0f;
+        if (!FitsEffectAmount(value))
+            return std::nullopt;
+        return static_cast<std::uint32_t>(static_cast<std::int32_t>(value));
+    };
+    auto first = endpoint(static_cast<std::uint32_t>(minimum), percent.Minimum);
+    auto last = endpoint(static_cast<std::uint32_t>(maximum), percent.Maximum);
+    return first && last ? std::optional{PveNpcWeaponPercentStage{*first, *last}} : std::nullopt;
+}
 
 std::optional<PveNpcSpellInput> ObservePveNpcSpellInput(Creature const& caster, SpellInfo const& info)
 {
@@ -136,6 +174,20 @@ std::optional<PveNpcSpellInput> ObservePveNpcSpellInput(Creature const& caster, 
                                                        static_cast<std::int32_t>(static_cast<float>(last)),
                                                        0};
     }
+    bool ordinaryFamily =
+        (info.SpellFamilyName == SPELLFAMILY_GENERIC &&
+         std::find(TargetDiseaseWeaponSpells.begin(), TargetDiseaseWeaponSpells.end(), info.Id) ==
+             TargetDiseaseWeaponSpells.end()) ||
+        (info.SpellFamilyName == SPELLFAMILY_WARRIOR && !(info.SpellFamilyFlags[1] & WarriorDevastateFamilyMask));
+    if (any && ordinaryFamily && info.DmgClass == SPELL_DAMAGE_CLASS_MELEE &&
+        info.SchoolMask == SPELL_SCHOOL_MASK_NORMAL && !info.HasAttribute(SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON))
+        for (std::uint8_t index = 0; index < MAX_SPELL_EFFECTS; ++index)
+            if (result.Effects[index] && result.Effects[index]->Effect == SPELL_EFFECT_WEAPON_PERCENT_DAMAGE &&
+                std::all_of(result.Effects.begin(), result.Effects.end(),
+                            [&](auto const& effect) { return !effect || &effect == &result.Effects[index]; }))
+                result.WeaponPercentStage =
+                    PreviewPveNpcWeaponPercentStage(caster.GetFloatValue(UNIT_FIELD_MINDAMAGE),
+                                                    caster.GetFloatValue(UNIT_FIELD_MAXDAMAGE), *result.Effects[index]);
     return any ? std::optional{result} : std::nullopt;
 }
 

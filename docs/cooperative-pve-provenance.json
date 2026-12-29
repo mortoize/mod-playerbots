@@ -4930,6 +4930,34 @@
       "kind": "Read-only native school-lock observation and independent current support/pull eligibility",
       "license": "GPL-2.0-or-later",
       "behavior": "Native public queries and bounded metadata checks; no imported third-party module, cast or core mutation. Twenty-seven mask/prevention combinations,2700 repeated reads, current/future/unknown policy and actual original RingingSlap controls. Full feature/performance/gameplay acceptance remains open."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/Spell.h",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Object/Object.cpp",
+        "src/common/Utilities/Util.h"
+      ],
+      "symbols": [
+        "Spell::EffectWeaponDmg ordered weapon-percent and fixed/family paths",
+        "Spell attack-type selection",
+        "Unit::CalculateDamage current stored physical non-normalized min/max and integer roll",
+        "Spell::CalculateSpellDamage and WorldObject::CalculateSpellDamage actual effect bases",
+        "CalculatePct and ApplyPct float/truncation order"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.h",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Bounded current raw physical mainhand weapon-percent stage, not final target damage",
+      "license": "GPL-2.0-or-later",
+      "behavior": "1875 exhaustive small references,57 float-boundary references,256 synthetic native random roll references and64 original current guard references per normal/heroic native input/combat case. No new module or imported donor implementation; full capacity/gameplay/pmon remain open."
     }
   ],
   "external_modules_added": [],

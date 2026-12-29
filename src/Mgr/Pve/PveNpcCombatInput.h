@@ -16,12 +16,28 @@ class Creature;
 
 namespace PlayerbotPve
 {
+// Current physical mainhand weapon-percent stage, before done/taken bonuses, hit/crit and target mitigation.
+struct PveNpcWeaponPercentStage
+{
+    std::uint32_t Minimum = 0;
+    std::uint32_t Maximum = 0;
+
+    bool operator==(PveNpcWeaponPercentStage const&) const = default;
+};
+
+// Native clamp/swap, inclusive integer weapon roll support and ordered float/truncation steps.
+// No normalized/offhand/fixed/family-specific weapon path or final damage claim.
+std::optional<PveNpcWeaponPercentStage> PreviewPveNpcWeaponPercentStage(float minimum, float maximum,
+                                                                        SupportEffectBaseRange const& percent);
+
 struct PveNpcSpellInput
 {
     std::uint32_t Spell = 0;
     std::uint32_t SchoolMask = 0;
     std::uint32_t DamageClass = 0;
     std::array<std::optional<SupportEffectBaseRange>, 3> Effects;
+    // Unavailable for unsupported weapon paths; raw spell inputs remain independent.
+    std::optional<PveNpcWeaponPercentStage> WeaponPercentStage;
 };
 
 // Current unowned native creature, without player modifiers or required creature-level scaling.

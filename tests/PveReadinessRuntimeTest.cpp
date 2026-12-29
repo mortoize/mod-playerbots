@@ -55,6 +55,7 @@
 #include "SupportHealingPercent.h"
 #include "SupportNativeHealingPower.h"
 #include "TargetlessHealing.h"
+#include "Util.h"
 
 // The core fixture imports testing::Action and testing::Optional. Keep it after the module declarations.
 #include "PlayerbotOwnedFixture.h"
@@ -3851,6 +3852,190 @@ SmartAI* SupplyNpcCombatEvents(Creature& caster, SmartAIEventList const& events)
     return ai;
 }
 }  // namespace
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatWeaponPercentStageEnclosesEverySmallNativeRollAndPercent)
+{
+    SupportEffectBaseRange percent;
+    percent.Effect = SPELL_EFFECT_WEAPON_PERCENT_DAMAGE;
+    std::uint32_t references = 0;
+    for (auto [minimum, maximum] :
+         {std::pair{0.25f, 4.75f}, std::pair{12.25f, 1.75f}, std::pair{-9.0f, 6.99f}, std::pair{-2.0f, -1.0f}})
+        for (auto [low, high] : {std::pair{0, 5}, std::pair{99, 101}, std::pair{110, 175}})
+        {
+            percent.Minimum = low;
+            percent.Maximum = high;
+            auto stage = PreviewPveNpcWeaponPercentStage(minimum, maximum, percent);
+            ASSERT_TRUE(stage);
+            auto first = static_cast<std::uint32_t>(std::max(0.0f, std::min(minimum, maximum)));
+            auto last = static_cast<std::uint32_t>(std::max(0.0f, std::max(minimum, maximum)));
+            for (auto roll = first; roll <= last; ++roll)
+                for (int amount = low; amount <= high; ++amount)
+                {
+                    float modifier = 100.0f;
+                    ApplyPct(modifier, amount);
+                    auto native = static_cast<std::int32_t>(static_cast<float>(roll) * 1.0f);
+                    ApplyPct(native, modifier);
+                    ApplyPct(native, 100.0f);
+                    EXPECT_GE(native, stage->Minimum);
+                    EXPECT_LE(native, stage->Maximum);
+                    ++references;
+                }
+        }
+    EXPECT_EQ(references, 1875u);
+    RecordProperty("native_npc_weapon_percent_exhaustive_references", references);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatWeaponPercentStagePreservesFloatBoundariesAndRejectsUnsafeConversions)
+{
+    SupportEffectBaseRange percent;
+    percent.Effect = SPELL_EFFECT_WEAPON_PERCENT_DAMAGE;
+    percent.Minimum = 99;
+    percent.Maximum = 101;
+    auto stage = PreviewPveNpcWeaponPercentStage(16777210.0f, 16777228.0f, percent);
+    ASSERT_TRUE(stage);
+    std::uint32_t references = 0;
+    for (std::uint32_t roll = 16777210; roll <= 16777228; ++roll)
+        for (int amount = 99; amount <= 101; ++amount)
+        {
+            float modifier = 100.0f;
+            ApplyPct(modifier, amount);
+            auto native = static_cast<std::int32_t>(static_cast<float>(roll) * 1.0f);
+            ApplyPct(native, modifier);
+            ApplyPct(native, 100.0f);
+            EXPECT_GE(native, stage->Minimum);
+            EXPECT_LE(native, stage->Maximum);
+            ++references;
+        }
+    EXPECT_EQ(references, 57u);
+    EXPECT_FALSE(PreviewPveNpcWeaponPercentStage(std::numeric_limits<float>::quiet_NaN(), 1.0f, percent));
+    EXPECT_FALSE(PreviewPveNpcWeaponPercentStage(1.0f, std::numeric_limits<float>::infinity(), percent));
+    EXPECT_FALSE(PreviewPveNpcWeaponPercentStage(1.0f, 2147483648.0f, percent));
+    percent.Minimum = percent.Maximum = std::numeric_limits<std::int32_t>::max();
+    EXPECT_FALSE(PreviewPveNpcWeaponPercentStage(1000.0f, 1000.0f, percent));
+    auto zero = PreviewPveNpcWeaponPercentStage(-2.0f, -1.0f, percent);
+    ASSERT_TRUE(zero);
+    EXPECT_EQ(zero->Minimum, 0u);
+    EXPECT_EQ(zero->Maximum, 0u);
+    percent.Minimum = -1;
+    EXPECT_FALSE(PreviewPveNpcWeaponPercentStage(1.0f, 2.0f, percent));
+    percent.Minimum = 2;
+    percent.Maximum = 1;
+    EXPECT_FALSE(PreviewPveNpcWeaponPercentStage(1.0f, 2.0f, percent));
+    percent.Minimum = percent.Maximum = 110;
+    percent.Effect = SPELL_EFFECT_SCHOOL_DAMAGE;
+    EXPECT_FALSE(PreviewPveNpcWeaponPercentStage(1.0f, 2.0f, percent));
+    RecordProperty("native_npc_weapon_percent_float_boundary_references", references);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatWeaponPercentStageUsesCurrentStoredWeaponRollsWithoutCasting)
+{
+    auto* caster = CreateTestCreature(963010, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    NpcCombatSpellScene scene(*caster);
+    scene.Info->Effects[0].Effect = SPELL_EFFECT_WEAPON_PERCENT_DAMAGE;
+    scene.Info->Effects[0].DieSides = 1;
+    caster->SetFloatValue(UNIT_FIELD_MINDAMAGE, 13.25f);
+    caster->SetFloatValue(UNIT_FIELD_MAXDAMAGE, 27.99f);
+    std::uint32_t references = 0;
+    for (int amount : {110, 175})
+    {
+        scene.Info->Effects[0].BasePoints = amount - 1;
+        auto input = ObservePveNpcSpellInput(*caster, *scene.Info);
+        ASSERT_TRUE(input && input->Effects[0] && input->WeaponPercentStage);
+        auto copied = *input->WeaponPercentStage;
+        for (unsigned sample = 0; sample < 128; ++sample)
+        {
+            auto native = static_cast<std::int32_t>(caster->CalculateDamage(BASE_ATTACK, false, true));
+            native = static_cast<std::int32_t>(static_cast<float>(native) * 1.0f);
+            float modifier = 100.0f;
+            ApplyPct(modifier, scene.Info->Effects[0].CalcValue(caster));
+            ApplyPct(native, modifier);
+            ApplyPct(native, 100.0f);
+            EXPECT_GE(native, copied.Minimum);
+            EXPECT_LE(native, copied.Maximum);
+            ++references;
+        }
+        EXPECT_EQ(copied.Minimum, amount == 110 ? 14u : 22u);
+        EXPECT_EQ(copied.Maximum, amount == 110 ? 29u : 47u);
+        EXPECT_EQ(caster->GetFloatValue(UNIT_FIELD_MINDAMAGE), 13.25f);
+        EXPECT_EQ(caster->GetFloatValue(UNIT_FIELD_MAXDAMAGE), 27.99f);
+        EXPECT_EQ(caster->GetHealth(), 1000u);
+        EXPECT_FALSE(caster->IsInCombat());
+    }
+    RecordProperty("native_npc_weapon_percent_random_roll_references", references);
+    RecordProperty("native_npc_weapon_percent_actual_casts", 0);
+    RecordProperty("native_npc_weapon_percent_complete_capacity_granted", 0);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatWeaponPercentUnknownStagesDoNotEraseValidRawSpellInputs)
+{
+    auto* caster = CreateTestCreature(963011, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    NpcCombatSpellScene scene(*caster);
+    caster->SetFloatValue(UNIT_FIELD_MINDAMAGE, 100.0f);
+    caster->SetFloatValue(UNIT_FIELD_MAXDAMAGE, 200.0f);
+    auto school = ObservePveNpcSpellInput(*caster, *scene.Info);
+    ASSERT_TRUE(school && school->Effects[0]);
+    EXPECT_FALSE(school->WeaponPercentStage);
+    scene.Info->Effects[0].Effect = SPELL_EFFECT_WEAPON_PERCENT_DAMAGE;
+    scene.Info->Effects[0].BasePoints = 109;
+    scene.Info->Effects[0].DieSides = 1;
+    auto first = ObservePveNpcSpellInput(*caster, *scene.Info);
+    ASSERT_TRUE(first && first->WeaponPercentStage);
+    auto unsupported = [&]
+    {
+        auto input = ObservePveNpcSpellInput(*caster, *scene.Info);
+        EXPECT_TRUE(input && input->Effects[0]);
+        if (input)
+            EXPECT_FALSE(input->WeaponPercentStage);
+    };
+    scene.Info->Effects[1].Effect = SPELL_EFFECT_INTERRUPT_CAST;
+    unsupported();
+    scene.Info->Effects[1].Effect = 0;
+    scene.Info->SchoolMask = SPELL_SCHOOL_MASK_FIRE;
+    unsupported();
+    scene.Info->SchoolMask = SPELL_SCHOOL_MASK_NORMAL;
+    scene.Info->DmgClass = SPELL_DAMAGE_CLASS_RANGED;
+    unsupported();
+    scene.Info->DmgClass = SPELL_DAMAGE_CLASS_MELEE;
+    scene.Info->AttributesEx3 |= SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON;
+    unsupported();
+    scene.Info->AttributesEx3 &= ~SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON;
+    scene.Info->SpellFamilyName = SPELLFAMILY_WARRIOR;
+    scene.Info->SpellFamilyFlags[1] = 0x40;
+    unsupported();
+    scene.Info->SpellFamilyFlags[1] = 0;
+    auto warrior = ObservePveNpcSpellInput(*caster, *scene.Info);
+    ASSERT_TRUE(warrior && warrior->WeaponPercentStage);
+    EXPECT_EQ(warrior->WeaponPercentStage, first->WeaponPercentStage);
+    scene.Info->SpellFamilyName = SPELLFAMILY_GENERIC;
+    caster->SetFloatValue(UNIT_FIELD_MAXDAMAGE, std::numeric_limits<float>::quiet_NaN());
+    unsupported();
+    caster->SetFloatValue(UNIT_FIELD_MAXDAMAGE, 400.0f);
+    auto changed = ObservePveNpcSpellInput(*caster, *scene.Info);
+    ASSERT_TRUE(changed && changed->WeaponPercentStage);
+    EXPECT_EQ(changed->WeaponPercentStage->Maximum, 440u);
+    EXPECT_EQ(first->WeaponPercentStage->Maximum, 220u);
+    for (auto id : {67725u, 67883u})
+    {
+        ASSERT_FALSE(sSpellMgr->GetSpellInfo(id));
+        auto* special = SpellInfoBuilder()
+                            .WithId(id)
+                            .WithSchoolMask(SPELL_SCHOOL_MASK_NORMAL)
+                            .WithEffect(0, SPELL_EFFECT_WEAPON_PERCENT_DAMAGE)
+                            .Build();
+        special->DmgClass = SPELL_DAMAGE_CLASS_MELEE;
+        special->Effects[0].BasePoints = 109;
+        special->Effects[0].DieSides = 1;
+        sSpellMgr->SetSpellInfoForTest(id, special);
+        struct ReleaseSpecial
+        {
+            std::uint32_t Id;
+            ~ReleaseSpecial() { sSpellMgr->SetSpellInfoForTest(Id, nullptr); }
+        } cleanup{id};
+        auto input = ObservePveNpcSpellInput(*caster, *special);
+        ASSERT_TRUE(input && input->Effects[0]);
+        EXPECT_FALSE(input->WeaponPercentStage);
+    }
+}
 
 TEST_F(PveReadinessRuntimeTest, NpcCombatInputMatchesNativeLevelDiceAndFloatBaseRangesWithoutCasting)
 {
