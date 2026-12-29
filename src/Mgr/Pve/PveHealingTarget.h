@@ -10,6 +10,7 @@
 #include <cstddef>
 
 #include "PveReadinessStore.h"
+#include "SupportHealHealthStage.h"
 
 class Player;
 class PlayerbotAI;
@@ -27,8 +28,8 @@ struct PveHealingTargetRequest
     bool operator==(PveHealingTargetRequest const&) const = default;
 };
 
-// Current native done/taken stages for this exact group/caster/recipient witness. No cast geometry,
-// script-finalized/effective heal, crit, future state, rotation, capacity or action grant.
+// Current native heal stages for this exact group/caster/recipient witness.
+// No script-finalized outcome, cast geometry, future state, rotation, capacity or action grant.
 struct PveHealingTargetFact
 {
     static constexpr Milliseconds MaximumAge = 500;
@@ -50,6 +51,8 @@ struct PveHealingTargetFact
     SupportDirectHealStageRange Taken;
     // Conditional critical stage only; absence does not erase the independent done/taken facts.
     std::optional<SupportDirectHealStageRange> IfCritical;
+    std::optional<SupportHealHealthStage> IfTakenUnchanged;
+    std::optional<SupportHealHealthStage> IfCriticalUnchanged;
     bool IsCurrent(PveHealingTargetRequest const& expected, std::uint64_t group, std::uint32_t map,
                    std::uint32_t instance, std::uint8_t difficulty, std::uint32_t commonPhase, Milliseconds now) const;
 };

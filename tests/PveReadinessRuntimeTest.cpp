@@ -47,6 +47,7 @@
 #include "SupportDirectHealStage.h"
 #include "SupportDirectHealTakenStage.h"
 #include "SupportExecutionPolicy.h"
+#include "SupportHealHealthStage.h"
 #include "SupportHealingPercent.h"
 #include "SupportNativeHealingPower.h"
 #include "TargetlessHealing.h"
@@ -3189,7 +3190,10 @@ TEST_F(PveReadinessRuntimeTest, HealingTargetFactsRetainExactRequestDomainRanges
                                   [](auto& f) { f.Done.Minimum = f.Done.Maximum + 1; },
                                   [](auto& f) { f.Taken.Maximum = 2147483648u; },
                                   [](auto& f) { f.IfCritical = SupportDirectHealStageRange{200, 100}; },
-                                  [](auto& f) { f.IfCritical = SupportDirectHealStageRange{0, 2147483648u}; }};
+                                  [](auto& f) { f.IfCritical = SupportDirectHealStageRange{0, 2147483648u}; },
+                                  [](auto& f) { f.IfTakenUnchanged->AfterAbsorb.Minimum += 1; },
+                                  [](auto& f) { f.IfCriticalUnchanged->RecipientHealth += 1; },
+                                  [](auto& f) { f.IfCritical.reset(); }};
     for (auto const& change : changes)
     {
         auto changed = *fact;
@@ -3402,4 +3406,241 @@ TEST_F(PveReadinessRuntimeTest, CriticalHealStageKeepsSelfAndActualRecipientFact
     EXPECT_EQ(caster->GetPower(POWER_MANA), 500u);
     RecordProperty("native_critical_heal_actual_target_stage_bound", 1);
     RecordProperty("native_critical_heal_capacity_granted", 0);
+}
+
+TEST_F(PveReadinessRuntimeTest, HealHealthStageEnclosesEveryInputAcrossAbsorbAndOverhealTransitions)
+{
+    std::uint32_t references = 0;
+    for (std::uint32_t absorb : {0u, 25u, 100u, 125u, 300u})
+        for (std::uint32_t health : {1u, 750u, 950u, 1000u})
+        {
+            auto stage = PreviewSupportHealHealthStage({0, 250}, absorb, health, 1000);
+            ASSERT_TRUE(stage);
+            for (std::uint32_t value = 0; value <= 250; ++value)
+            {
+                auto absorbed = std::min(value, absorb);
+                auto remaining = value - absorbed;
+                auto gain = std::min(remaining, 1000u - health);
+                auto contains = [](auto const& range, auto scalar)
+                { return scalar >= range.Minimum && scalar <= range.Maximum; };
+                EXPECT_TRUE(contains(stage->Absorbed, absorbed));
+                EXPECT_TRUE(contains(stage->AfterAbsorb, remaining));
+                EXPECT_TRUE(contains(stage->HealthGainIfUnchanged, gain));
+                EXPECT_TRUE(contains(stage->OverhealIfUnchanged, remaining - gain));
+                ++references;
+            }
+        }
+    EXPECT_EQ(references, 5020u);
+    RecordProperty("native_heal_health_arithmetic_interval_samples", references);
+}
+
+TEST_F(PveReadinessRuntimeTest, HealHealthStageMatchesNativeAbsorbAndHealthClampWithoutPreviewMutation)
+{
+    std::uint32_t next = 940000;
+    std::uint32_t references = 0;
+    for (std::uint32_t health : {1u, 750u, 950u, 1000u})
+        for (std::uint32_t value : {0u, 1u, 80u, 81u, 124u, 125u, 126u, 500u})
+        {
+            auto* player = CreateTestPlayer(next++);
+            HealingPercentScene scene(*player);
+            auto* first = scene.AddAura(SPELL_AURA_SCHOOL_HEAL_ABSORB, 80, SPELL_SCHOOL_MASK_HOLY, true);
+            auto* second = scene.AddAura(SPELL_AURA_SCHOOL_HEAL_ABSORB, 45, SPELL_SCHOOL_MASK_HOLY, true);
+            auto* other = scene.AddAura(SPELL_AURA_SCHOOL_HEAL_ABSORB, 999, SPELL_SCHOOL_MASK_FIRE, true);
+            ASSERT_TRUE(first && second && other);
+            ASSERT_EQ(player->GetAuraEffectsByType(SPELL_AURA_SCHOOL_HEAL_ABSORB).size(), 3u);
+            player->SetHealth(health);
+            auto stage = ObserveSupportHealHealthStage(*player, *player, *scene.Info, {value, value});
+            ASSERT_TRUE(stage);
+            EXPECT_EQ(stage->MatchingAbsorb, 125u);
+            EXPECT_EQ(first->GetEffect(EFFECT_0)->GetAmount(), 80);
+            EXPECT_EQ(second->GetEffect(EFFECT_0)->GetAmount(), 45);
+            EXPECT_EQ(other->GetEffect(EFFECT_0)->GetAmount(), 999);
+            EXPECT_EQ(player->GetHealth(), health);
+            EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+            ASSERT_FALSE(player->IsAIEnabled);
+            HealInfo actual(player, player, value, scene.Info, scene.Info->GetSchoolMask());
+            player->CalcHealAbsorb(actual);
+            auto gain = Unit::DealHeal(player, player, actual.GetHeal());
+            EXPECT_EQ(stage->Absorbed.Minimum, actual.GetAbsorb());
+            EXPECT_EQ(stage->Absorbed.Maximum, actual.GetAbsorb());
+            EXPECT_EQ(stage->AfterAbsorb.Minimum, actual.GetHeal());
+            EXPECT_EQ(stage->HealthGainIfUnchanged.Minimum, static_cast<std::uint32_t>(gain));
+            EXPECT_EQ(stage->HealthGainIfUnchanged.Maximum, player->GetHealth() - health);
+            EXPECT_EQ(stage->OverhealIfUnchanged.Minimum, actual.GetHeal() - static_cast<std::uint32_t>(gain));
+            EXPECT_EQ(other->GetEffect(EFFECT_0)->GetAmount(), 999);
+            ++references;
+        }
+    EXPECT_EQ(references, 32u);
+    RecordProperty("native_heal_health_mutating_core_reference_samples", references);
+    RecordProperty("native_heal_health_full_script_pipeline_qualification", 0);
+}
+
+TEST_F(PveReadinessRuntimeTest, HealHealthStageRepeatedObservationDoesNotConsumeAbsorbChargesOrTakingSpell)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    auto* absorb = scene.AddAura(SPELL_AURA_SCHOOL_HEAL_ABSORB, 1000, SPELL_SCHOOL_MASK_HOLY, false, 1);
+    ASSERT_TRUE(absorb && absorb->IsUsingCharges());
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_ADD_PCT_MODIFIER, 50, SPELLMOD_CRIT_DAMAGE_BONUS, false, 1));
+    Spell current(player, scene.Info, TRIGGERED_NONE);
+    scene.Taking = &current;
+    player->SetSpellModTakingSpell(&current, true);
+    for (unsigned index = 0; index < 100; ++index)
+    {
+        auto stage = ObserveSupportHealHealthStage(*player, *player, *scene.Info, {100, 200});
+        ASSERT_TRUE(stage);
+        EXPECT_EQ(stage->AfterAbsorb.Maximum, 0u);
+    }
+    EXPECT_EQ(absorb->GetEffect(EFFECT_0)->GetAmount(), 1000);
+    EXPECT_EQ(absorb->GetCharges(), 1u);
+    EXPECT_TRUE(current.m_appliedMods.empty());
+    EXPECT_EQ(player->GetHealth(), 1000u);
+    EXPECT_EQ(player->GetPower(POWER_MANA), 500u);
+    EXPECT_TRUE(player->GetSpellHistory()->GetSpellCooldowns().empty());
+    scene.StopTaking();
+}
+
+TEST_F(PveReadinessRuntimeTest, HealHealthStageBoundsActualAuraTraversalAndRejectsSignedIntermediateOverflow)
+{
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    for (unsigned index = 0; index < 256; ++index)
+        ASSERT_TRUE(scene.AddAura(SPELL_AURA_SCHOOL_HEAL_ABSORB, 0, SPELL_SCHOOL_MASK_HOLY, true));
+    ASSERT_EQ(player->GetAuraEffectsByType(SPELL_AURA_SCHOOL_HEAL_ABSORB).size(), 256u);
+    EXPECT_TRUE(ObserveSupportHealHealthStage(*player, *player, *scene.Info, {100, 200}));
+    auto* aura = scene.AddAura(SPELL_AURA_SCHOOL_HEAL_ABSORB, 0, SPELL_SCHOOL_MASK_HOLY, true);
+    ASSERT_TRUE(aura);
+    ASSERT_EQ(player->GetAuraEffectsByType(SPELL_AURA_SCHOOL_HEAL_ABSORB).size(), 257u);
+    EXPECT_FALSE(ObserveSupportHealHealthStage(*player, *player, *scene.Info, {100, 200}));
+    player->RemoveAurasDueToSpell(aura->GetId());
+    auto const& effects = player->GetAuraEffectsByType(SPELL_AURA_SCHOOL_HEAL_ABSORB);
+    auto it = effects.begin();
+    (*it++)->SetAmount(std::numeric_limits<std::int32_t>::max());
+    (*it)->SetAmount(1);
+    EXPECT_FALSE(ObserveSupportHealHealthStage(*player, *player, *scene.Info, {100, 200}));
+}
+
+TEST_F(PveReadinessRuntimeTest, HealHealthStageRejectsUnsafeSignedHealthArithmeticBeforeTheNativeClamp)
+{
+    constexpr auto maximum = static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max());
+    EXPECT_FALSE(PreviewSupportHealHealthStage({200, 100}, 0, 1000, 1000));
+    EXPECT_FALSE(PreviewSupportHealHealthStage({0, maximum + 1}, 0, 1000, 1000));
+    EXPECT_FALSE(PreviewSupportHealHealthStage({0, 1}, maximum + 1, 1000, 1000));
+    EXPECT_FALSE(PreviewSupportHealHealthStage({0, 1}, 0, 0, 1000));
+    EXPECT_FALSE(PreviewSupportHealHealthStage({0, 1}, 0, 1001, 1000));
+    EXPECT_FALSE(PreviewSupportHealHealthStage({0, 1}, 0, 1000, maximum + 1));
+    EXPECT_FALSE(PreviewSupportHealHealthStage({maximum - 999, maximum - 999}, 0, 1000, 1000));
+    auto safe = PreviewSupportHealHealthStage({maximum - 1000, maximum - 1000}, 0, 1000, 1000);
+    ASSERT_TRUE(safe);
+    auto* player = CreateTestPlayer();
+    HealingPercentScene scene(*player);
+    EXPECT_EQ(Unit::DealHeal(player, player, maximum - 1000), 0);
+    EXPECT_EQ(player->GetHealth(), 1000u);
+    EXPECT_EQ(safe->HealthGainIfUnchanged.Maximum, 0u);
+    EXPECT_TRUE(PreviewSupportHealHealthStage({maximum, maximum}, maximum, 1000, 1000));
+    RecordProperty("native_heal_health_signed_boundary_reference_samples", 1);
+}
+
+TEST_F(PveReadinessRuntimeTest, HealHealthStageRequiresCurrentActiveOwnerMapPlayersAndMatchingSchool)
+{
+    auto* player = CreateTestPlayer();
+    auto* other = CreateTestPlayer(2);
+    HealingPercentScene scene(*player);
+    PrepareHealingRecipient(*player, *other);
+    auto* zero = scene.AddAura(SPELL_AURA_SCHOOL_HEAL_ABSORB, 0, SPELL_SCHOOL_MASK_HOLY);
+    ASSERT_TRUE(zero);
+    zero->GetEffect(EFFECT_0)->SetAmount(std::numeric_limits<std::int32_t>::min());
+    auto stage = ObserveSupportHealHealthStage(*player, *player, *scene.Info, {100, 100});
+    ASSERT_TRUE(stage);
+    EXPECT_EQ(stage->MatchingAbsorb, 0u);  // Native ignores nonpositive amounts before expired-aura removal.
+    other->SetPhaseMask(2, false);
+    EXPECT_FALSE(ObserveSupportHealHealthStage(*player, *other, *scene.Info, {100, 100}));
+    other->SetPhaseMask(1, false);
+    player->SetHealth(0);
+    EXPECT_FALSE(ObserveSupportHealHealthStage(*player, *other, *scene.Info, {100, 100}));
+    player->SetHealth(1000);
+    scene.Info->SpellFamilyName = SPELLFAMILY_MAGE;
+    EXPECT_FALSE(ObserveSupportHealHealthStage(*player, *other, *scene.Info, {100, 100}));
+    scene.Info->SpellFamilyName = SPELLFAMILY_PRIEST;
+    other->SetOwnerGUID(player->GetGUID());
+    EXPECT_FALSE(ObserveSupportHealHealthStage(*player, *other, *scene.Info, {100, 100}));
+    other->SetOwnerGUID(ObjectGuid::Empty);
+    EXPECT_TRUE(ObserveSupportHealHealthStage(*player, *other, *scene.Info, {100, 100}));
+}
+
+TEST_F(PveReadinessRuntimeTest, HealHealthStageFactsRetainActualRecipientAbsorbHealthAndIndependentCriticalAvailability)
+{
+    auto* caster = CreateTestPlayer();
+    auto* recipient = CreateTestPlayer(2);
+    HealingPercentScene scene(*caster);
+    PrepareHealingRecipient(*caster, *recipient);
+    std::array<Player*, 2> members{caster, recipient};
+    ActivityFixtureGroup group(members);
+    scene.Info->Effects[0].BasePoints = 100;
+    scene.Info->Effects[0].DieSides = 0;
+    auto* absorb = scene.AddAura(SPELL_AURA_SCHOOL_HEAL_ABSORB, 40, SPELL_SCHOOL_MASK_HOLY);
+    ASSERT_TRUE(absorb);
+    struct RemoveRecipientAura
+    {
+        Player& Recipient;
+        std::uint32_t SpellId;
+        ~RemoveRecipientAura() { Recipient.RemoveAurasDueToSpell(SpellId); }
+    } cleanup{*recipient, absorb->GetId()};
+    auto* onRecipient = caster->AddAura(absorb->GetId(), recipient);
+    ASSERT_TRUE(onRecipient);
+    recipient->SetHealth(975);
+    auto request = HealingRequest(*caster, *recipient);
+    auto before = ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, request);
+    ASSERT_TRUE(before && before->IfTakenUnchanged && before->IfCriticalUnchanged);
+    EXPECT_EQ(before->IfTakenUnchanged->MatchingAbsorb, 40u);
+    EXPECT_EQ(before->IfTakenUnchanged->AfterAbsorb.Minimum, 60u);
+    EXPECT_EQ(before->IfTakenUnchanged->HealthGainIfUnchanged.Minimum, 25u);
+    EXPECT_EQ(before->IfTakenUnchanged->OverhealIfUnchanged.Minimum, 35u);
+    EXPECT_EQ(before->IfCriticalUnchanged->HealthGainIfUnchanged.Minimum, 25u);
+    onRecipient->GetEffect(EFFECT_0)->SetAmount(120);
+    recipient->SetHealth(900);
+    auto after = ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, request);
+    ASSERT_TRUE(after && after->IfTakenUnchanged && after->IfCriticalUnchanged);
+    EXPECT_EQ(after->IfTakenUnchanged->AfterAbsorb.Maximum, 0u);
+    EXPECT_EQ(after->IfCriticalUnchanged->HealthGainIfUnchanged.Minimum, 30u);
+    EXPECT_EQ(before->IfTakenUnchanged->MatchingAbsorb, 40u);
+    EXPECT_EQ(before->RecipientHealth, 975u);
+    ASSERT_TRUE(scene.AddAura(SPELL_AURA_ADD_PCT_MODIFIER, 50, SPELLMOD_CRIT_DAMAGE_BONUS, false, 1));
+    Spell current(caster, scene.Info, TRIGGERED_NONE);
+    scene.Taking = &current;
+    caster->SetSpellModTakingSpell(&current, true);
+    auto unavailable = ObservePveHealingTarget(*caster, nullptr, *recipient, nullptr, request);
+    ASSERT_TRUE(unavailable && unavailable->IfTakenUnchanged);
+    EXPECT_FALSE(unavailable->IfCritical);
+    EXPECT_FALSE(unavailable->IfCriticalUnchanged);
+    EXPECT_TRUE(current.m_appliedMods.empty());
+    EXPECT_EQ(onRecipient->GetEffect(EFFECT_0)->GetAmount(), 120);
+    EXPECT_EQ(recipient->GetHealth(), 900u);
+    EXPECT_EQ(caster->GetPower(POWER_MANA), 500u);
+    scene.StopTaking();
+    recipient->RemoveAurasDueToSpell(absorb->GetId());
+    RecordProperty("native_heal_health_production_capacity_granted", 0);
+}
+
+TEST_F(PveReadinessRuntimeTest, HealHealthStageConsistencyRejectsSubstitutedInputHealthAndDerivedRanges)
+{
+    auto stage = PreviewSupportHealHealthStage({100, 200}, 40, 975, 1000);
+    ASSERT_TRUE(stage);
+    EXPECT_TRUE(stage->IsConsistent({100, 200}, 975, 1000));
+    EXPECT_FALSE(stage->IsConsistent({100, 201}, 975, 1000));
+    EXPECT_FALSE(stage->IsConsistent({100, 200}, 974, 1000));
+    EXPECT_FALSE(stage->IsConsistent({100, 200}, 975, 1001));
+    using Mutation = std::function<void(SupportHealHealthStage&)>;
+    std::vector<Mutation> changes{[](auto& value) { ++value.MatchingAbsorb; },
+                                  [](auto& value) { ++value.Input.Maximum; },
+                                  [](auto& value) { ++value.Absorbed.Minimum; },
+                                  [](auto& value) { ++value.AfterAbsorb.Maximum; },
+                                  [](auto& value) { ++value.HealthGainIfUnchanged.Minimum; },
+                                  [](auto& value) { ++value.OverhealIfUnchanged.Maximum; }};
+    for (auto const& change : changes)
+    {
+        auto invalid = *stage;
+        change(invalid);
+        EXPECT_FALSE(invalid.IsConsistent({100, 200}, 975, 1000));
+    }
 }

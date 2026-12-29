@@ -60,7 +60,10 @@ bool PveHealingTargetFact::IsCurrent(PveHealingTargetRequest const& expected, st
            Done.Maximum <= std::numeric_limits<std::int32_t>::max() &&
            Taken.Maximum <= std::numeric_limits<std::int32_t>::max() &&
            (!IfCritical || (IfCritical->Minimum <= IfCritical->Maximum &&
-                            IfCritical->Maximum <= std::numeric_limits<std::int32_t>::max()));
+                            IfCritical->Maximum <= std::numeric_limits<std::int32_t>::max())) &&
+           (!IfTakenUnchanged || IfTakenUnchanged->IsConsistent(Taken, RecipientHealth, RecipientMaximumHealth)) &&
+           (!IfCriticalUnchanged ||
+            (IfCritical && IfCriticalUnchanged->IsConsistent(*IfCritical, RecipientHealth, RecipientMaximumHealth)));
 }
 
 std::optional<PveHealingTargetFact> ObservePveHealingTarget(Player& caster, PlayerbotAI* casterAi, Player& recipient,
@@ -96,7 +99,12 @@ std::optional<PveHealingTargetFact> ObservePveHealingTarget(Player& caster, Play
         return std::nullopt;
     auto taken = ObserveSupportDirectHealTakenStage(caster, recipient, *info, *done);
     if (taken)
+    {
         result.IfCritical = ObserveSupportCriticalHealStage(caster, *info, *taken);
+        result.IfTakenUnchanged = ObserveSupportHealHealthStage(caster, recipient, *info, *taken);
+        if (result.IfCritical)
+            result.IfCriticalUnchanged = ObserveSupportHealHealthStage(caster, recipient, *info, *result.IfCritical);
+    }
     if (!taken || CapturePveActor(&caster, casterAi) != request.Caster ||
         CapturePveActor(&recipient, recipientAi) != request.Recipient || caster.GetSession()->IsLoggingOut() ||
         recipient.GetSession()->IsLoggingOut() || caster.GetMap() != map || recipient.GetMap() != map ||

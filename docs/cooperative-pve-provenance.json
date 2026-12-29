@@ -4810,6 +4810,27 @@
       "kind": "Use original startup precomputation in private native spell fixture",
       "license": "GPL-2.0-or-later",
       "behavior": "Derive cached crit/stack/validity from original effects after script validation. No hardcoded SetCritCapable(true), original DBC or product change. Failed debug and selected sanitizer control retained."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "symbols": [
+        "Unit::CalcHealAbsorb school filter/positive amounts/signed accumulation",
+        "Unit::ModifyHealth signed pre-clamp addition",
+        "Unit::DealHeal callback order",
+        "Unit::HealBySpell script/absorb/heal order"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp"
+      ],
+      "kind": "Bounded read-only explicit-input current absorb and conditional health/overheal stages",
+      "license": "GPL-2.0-or-later",
+      "behavior": "New value arithmetic and owner-bound snapshot. Never invokes mutating native preview or consumes absorb/charges/health/resources. Current raw input and HP are explicit conditions, not final script/AI/aura-removal/proc or future-state guarantees. Native references and actual original triggered casts are controlled tests, not normal-time/mana/HPS or full capacity/clear acceptance."
     }
   ],
   "external_modules_added": [],

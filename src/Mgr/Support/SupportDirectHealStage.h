@@ -21,6 +21,7 @@ struct SupportDirectHealStageRange
 {
     std::uint32_t Minimum = 0;
     std::uint32_t Maximum = 0;
+    bool operator==(SupportDirectHealStageRange const&) const = default;
 };
 
 std::optional<SupportDirectHealStageRange> ObserveSupportDirectHealStage(Player& caster, Player& recipient,

@@ -2369,6 +2369,11 @@ PveRunMapReadiness HealingTargetReadiness(PveStagedRunFrame const& frame)
     fact.SampledAt = report.SampledAt;
     fact.Done = {100, 200};
     fact.Taken = {50, 100};
+    fact.IfCritical = SupportDirectHealStageRange{75, 150};
+    fact.IfTakenUnchanged =
+        PreviewSupportHealHealthStage(fact.Taken, 25, fact.RecipientHealth, fact.RecipientMaximumHealth);
+    fact.IfCriticalUnchanged =
+        PreviewSupportHealHealthStage(*fact.IfCritical, 25, fact.RecipientHealth, fact.RecipientMaximumHealth);
     report.HealingTargets = std::vector{fact};
     return report;
 }
@@ -2384,6 +2389,9 @@ TEST(PveRunControllerTest, HealingTargetReportsRequireExactFrameRolesIdentityAnd
     ASSERT_TRUE(IsPveHealingTargetsReportCurrent(original, frame, 1000));
     using Mutation = std::function<void(PveRunMapReadiness&)>;
     std::vector<Mutation> changes{
+        [](auto& r) { r.HealingTargets->front().IfTakenUnchanged->AfterAbsorb.Minimum += 1; },
+        [](auto& r) { r.HealingTargets->front().IfCriticalUnchanged->RecipientHealth += 1; },
+        [](auto& r) { r.HealingTargets->front().IfCritical.reset(); },
         [](auto& r) { ++r.Publication; },
         [](auto& r) { ++r.Control.AuthorityEpoch; },
         [](auto& r) { ++r.HealingTargets->front().Source.Caster.SessionEpoch; },

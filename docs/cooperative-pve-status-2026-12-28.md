@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 00:55 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 01:16 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -28,6 +28,7 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Tervezett manaigény | Opcionális, explicit cast-/aurapéldány-/fenntartásiidő-terv összköltsége és maradékmanája a pull-readinessben | Túlcsordulás, hiányzó/speciális adat és spellelnevezési kettőzés védett; a natív teljesítmény-/cooldown-kapuk megmaradnak. Termékkódbeli workload-provider és tartós DPS/HPS-/mana-modell még nincs. |
 | Spellidő és periódusköltség | GCD, castfoglaltság, csatorna-/idézési idő és általános másodpercenkénti auraköltség a readiness-adatban; túlcsordulás helyett Unknown | Natív Evocation-csatorna és Gargoyle-runicdrain, plusz DG/Tide/MD/Tricks regresszió. Health Funnel külön költségadaptere és a teljes tartós kapacitás még hiányzik. |
 | Spell-erőforrásigény | Külön pillanatnyi és aktuális kedvezmények nélküli natív castköltség a readiness-adatban; a felárak megmaradnak | Öt új szintetikus szerződés, 10 kaszt és az eredeti Power Infusion aurájának megfigyelése ellenőrzött. Ez nem tartós DPS/HPS-, regeneráció- vagy mana-kapacitásmodell. |
+| Aktuális heal-absorb és feltételes HP/overheal | A konkrét címzett iskolának megfelelő pozitív elnyelőaurái; külön taken/kritikus bemenet, maradék heal, változatlan állapotra számolt HP-növekedés és túlgyógyítás; signed köztes összeadások védelme és értékadatok konzisztencia-ellenőrzése | 8 új modell-szerződés, 5020 tartományminta, 32 natív absorb/DealHeal referencia és 64 valódi eredeti healcast négy HP-hiánnyal; 808 alapteszt, 82 modell-sanitizer, 19 natív/19 sanitizer és két aktuális World-kontroll. Nem végső script-/auralevétel-/AI-/proc-eredmény vagy teljes kapacitás. |
 | Feltételes kritikus healstádium | Külön olvasó kritikus bónuszmódosító; natív egész felezés, float/kerekítés, pozitív bónusz és kritikus-heal aura; korlátos tartomány öncélpontra és a tényleges healer→tank párra | 8 új modell-szerződés, 16+301 natív skalárreferencia és 64 valódi kontrollált kritikus healcast 16 eredeti alacsony/magas rangon; 74 modell-sanitizer, 18 natív/18 sanitizer, két World-regresszió. Nem kritikus esély, végső script/absorb/effektív heal vagy teljes HPS-kapacitás. |
 | Csoportfeloszlatás akcióvárakozás közben | A megváltozott csoportazonosító korai ellenőrzése frissíti a szerepet a pihenési/cast-várakozás előtt; stabil csoportnál marad a szokásos irányítókezelés | Tényleges harc utáni hiba, majd külön 30 másodperces késleltetéses reprodukció változatlan 15 másodperces küszöbbel; a javított natív szerepváltás mellett az akciókésleltetés aktív marad. Nem teljes emberes/controller-/restart-életciklus. |
 | Fázis és mellékhatás nélküli support-lefedettség | Közös tényleges fázisbit; DG/Tide tervezőben olvasó sugárszámítás; Tide-nál külön bizonyított hiány, lefedettség és ismeretlen állapot, az utóbbi visszatartja az új automatikus kiosztást/castot | Két előzetes hibareprodukció; 343 fázismetszet, töltetfoglalás-változatlanság, hiányzó/ismeretlen forrás, valódi totem és négy pulzus; 66 célzott modell-sanitizer, 17 natív/17 sanitizeres kontroll és két World-regresszió. Nem teljes kapacitás vagy autonóm clear. |
@@ -57,22 +58,20 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 ## Legutóbbi elkészült és ellenőrzött lépés
 
-**A kritikus gyógyítás feltételes natív stádiuma elkészült.** A számítás a tényleges taken-stádium után a core egész felezését, az additív kritikus bónuszmódosítókat és a fix tagot, a natív float/kerekítési sorrendet, a pozitív bónusz hozzáadását és az aktuális kritikus-heal auraszorzót követi. A numerikus és bejárási határok ellenőrzöttek; negatív módosító belső nullabónusz-pontjánál sem tekinti elégségesnek a két végpont egyszerű vizsgálatát.
+**Elkészült az aktuális heal-absorb és a feltételes HP/overheal számítása.** A kiosztott healer→tank pár adata most a konkrét címzett pozitív, megfelelő iskolájú elnyelőauráit, az elnyelt és megmaradó tartományt, valamint a változatlan HP-hiány mellett hasznosuló és túlgyógyított részt is tartalmazhatja. A taken és a feltételes kritikus bemenet külön marad. A számítás nem fogyaszt el aurát vagy töltetet, és nem módosít HP-t vagy manát.
 
-**A megfigyelés mellékhatás nélküli.** Nem hívja a teljes natív kritikus/esély-függvényt, nem használ véletlenszámot és nem foglalja le a töltetes módosítót egy másik casttól. A külön kritikus adatok hiánya nem törli a már ismert done/taken értékeket. Az öncélponti adat továbbra sem helyettesíti a kiosztott tankét; mindkettő külön kerül a saját, friss forrásához. Hibás opcionális tartomány nem publikálható.
+A core két köztes signed összeadását is ellenőrzi: az absorbok összegét és a gyógyítás aktuális HP-hoz adását, még a maximumra korlátozás előtt. A 256-os aurahatár, hiányzó adat és veszélyes érték Unknown marad. A másolt adatok saját bemenethez, címzett-HP-hoz és aktuális forráshoz kötöttek; hibás származtatott tartomány nem publikálható.
 
-**800 alapteszt, 74 célzott modell-sanitizer, 18 natív/18 natív sanitizer és két World-regresszió sikeres.** A nyolc új szerződés 16 skalár- és 301 nem monoton natív referenciát, töltetfoglalás-változatlanságot, 256/257-es aurahatárt, numerikus/kontextusvédelmet és öncélponti/tankadat-különbséget vizsgál. Nyolc eredeti healgyökér alacsony és legmagasabb rangja összesen 64 tényleges kritikus gyógyítást ad a megfigyelt tartományban, a nem kritikus felső határ felett. A korábbi 64 nem kritikus cast, DG/DSac/Tide és 10/25 fős mapkontroll is sikeres.
+**808 alapteszt, 82 célzott modell-sanitizer, 19 natív/19 natív sanitizer és két World-kontroll sikeres az aktuális forráson.** Nyolc új szerződés 5020 tartománymintát, 32 valódi core absorb/DealHeal referenciát szintetikus aurákkal, egy biztonságos signed határesetet, ismételt mellékhatás-mentes lekérdezést, aurahatárt és célpont-/adatvédelmet vizsgál. További 64 valódi healcast 16 eredeti alacsony/magas rangon igazolja a hasznosuló HP-t 0/1/25/90000 megadott hiánynál. A korábbi 64 nem kritikus és 64 kritikus cast, DG/DSac/Tide és 10/25 fős mapkontroll is sikeres.
 
-**A fizikai próba kontrollált:** megadott SP1111, 100%-os natív iskolakrit-mezők, nagy HP-hiány, eredeti 49-es modell és köztes World-tick nélküli triggered cast. A triggered flag megkerüli a normál időzítést és költséget. A modell-sanitizer 22, a natív sanitizer 18 saját fordítási egységet és külön a takarítást instrumentálja; a teljes core nincs sanitizerrel újrafordítva.
+A fizikai próba továbbra is kontrollált: megadott SP1111, 100%-os natív iskolakrit-mezők, eredeti 49-es modell, köztes World-tick nélküli triggered cast. A triggered flag megkerüli a normál időzítést és költséget. A modell-sanitizer 23, a natív sanitizer 19 saját fordítási egységet és külön a takarítást instrumentálja; a teljes core nincs sanitizerrel újrafordítva.
 
-A kritikus fizikai próba eleinte a hiányzó előszámított kritikusképességi jelzőnél állt meg. A privát fixture most az éles core eredeti teljes inicializálóját hívja a scriptvalidálás után; nincs kézzel igazra állított jelző vagy módosított DBC. A végső alapteszt és két natív kör aktuális forráson futott. A modell-sanitizer és két World-kontroll saját korábbi binárisával marad érvényes: minden termékkód és végrehajtott teszt egyezik, csak az általuk nem futtatott NativeEncounterTest inicializálása változott.
-
-**A teljes vállalás továbbra sincs kész.** A kritikus stádium feltételes érték, nem a kritikus esemény valószínűsége. A végső scriptek, heal-absorbok, effektív HP/overheal, normál castgeometria/idő/mana és rotáció, majd a teljes harci kapacitás még szükséges. A csoportalakítás előtti provider, pozitív automatikus indulás és teljes dungeon-/raid-clear továbbra sincs kész; mind a 25 profil Declared.
+**Ez még feltételes számítás.** A natív scriptek az absorb előtt megváltoztathatják a bemenetet, az auralevételi és AI-callbackok a későbbi eredményt. Ezeket, a több effektus/proc összhatását, a normál castgeometriát/időt/manát és a harci rotációt még minősíteni kell a teljes kapacitáshoz. A csoportalakítás előtti provider, pozitív automatikus indulás és teljes dungeon-/raid-clear továbbra sincs kész; mind a 25 profil Declared.
 
 ## Mi van hátra a teljes vállalásból?
 
 1. **Teljes automatikus indulás:** tartalomválasztás, valós alkalmasság, kész jelöltkészlet, csapatalakítás és futásindítás összekötése termékkódban.
-2. **Tényleges harci kapacitás:** gear/build, tank/heal/DPS-teljesítmény, szükséges képességek és mechanikai munkakörök tartalomhoz/nehezséghez kötött, mért értékelése. A szerepcímke vagy nyers stat önmagában nem elég.
+2. **Tényleges harci kapacitás:** gear/build, tank/heal/DPS-teljesítmény, szükséges képességek és mechanikai munkakörök tartalomhoz/nehezséghez kötött, mért értékelése. A szerepcímke vagy nyers stat önmagában nem elég. Az első UK-őrpár speciális Heroic Strike/Ringing Slap képességeinek valódi időzítése és hatása is hátravan; a jelenlegi őrprovider csak az alapütési komponenst kezeli.
 3. **Random normal/heroic teljes életciklus:** sor/proposal/utazás, harc, wipe, pótlás, folytatás, befejezés, jutalom, kilépés és következő futás; legitim heroic lockout és bind kezelése.
 4. **Mind a 16 dungeon:** teljes útvonal, trash/pull, veszélyek, bossok, eventek, elakadások és sikeres befejezés.
 5. **Mind a 9 raid, 10/25 fő:** teljes futás-/alcsoportvezérlés; encounterenkénti szerepek, mozgások, stratégiák, váltások, eventek és befejezés. A terv 63 boss/event adapterének teljes kivitelezése és ellenőrzése hátravan.
@@ -89,16 +88,16 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 ## Ellenőrzött állapot és Git
 
-A legfrissebb ellenőrzési pont **1856 C++/header/SQL-fájlján három aktuális sikeres ellenőrzés**, valamint három korábbi, pontos körre érvényes regresszió áll rendelkezésre:
+A legfrissebb ellenőrzési pont **1858 C++/header/SQL-fájlján hat aktuális, teljes forrásegyezésű sikeres ellenőrzés** áll rendelkezésre:
 
-- **800/800 alapteszt**, 0 hiba, 26.742s (source-engine-foundation-20261229T005026859160). Aktuális teljes forrásegyezés.
-- **74/74 kritikus healstádium és kapcsolódó modell ASan/UBSan**, 0 hiba, 0.36s (source-runtime-critical-heal-stage-sanitized-20261229T003752526445). Korábbi saját forrás/bináris; minden termékkód/SQL és végrehajtott teszt egyezik, csak a nem futtatott NativeEncounterTest fixture-inicializálása tér el.
-- **18/18 eredeti spelladatos natív próba**, 0 hiba, 15.787s (source-native-encounter-debug-20261229T005230906228). Aktuális teljes forrásegyezés.
-- **18/18 eredeti spelladatos natív ASan/UBSan**, 0 hiba, 16.157s (source-native-critical-heal-stage-sanitized-20261229T005231682102). Aktuális teljes forrásegyezés.
-- **1/1 kontrollált Keleseth normal és party-feltámasztás**, 0 hiba, 252.496s (native-full-world-integration-20261229T003750241093). Korábbi saját forrás/bináris; minden termékkód/SQL és végrehajtott teszt egyezik, csak a nem futtatott NativeEncounterTest fixture-inicializálása tér el.
-- **1/1 saját RDF-megközelítés**, 0 hiba, 285.065s (native-full-world-integration-20261229T004347079610). Korábbi saját forrás/bináris; minden termékkód/SQL és végrehajtott teszt egyezik, csak a nem futtatott NativeEncounterTest fixture-inicializálása tér el.
+- **808/808 alapteszt**, 0 hiba, 26.97s (source-engine-foundation-20261229T010258414812).
+- **82/82 heal/absorb/HP és kapcsolódó modell ASan/UBSan**, 0 hiba, 0.453s (source-runtime-heal-health-stage-sanitized-20261229T010702136080).
+- **19/19 eredeti spelladatos natív próba**, 0 hiba, 15.839s (source-native-encounter-debug-20261229T010721767214).
+- **19/19 eredeti spelladatos natív ASan/UBSan**, 0 hiba, 16.553s (source-native-heal-health-stage-sanitized-20261229T010722584220).
+- **1/1 kontrollált Keleseth normal és party-feltámasztás**, 0 hiba, 183.986s (native-full-world-integration-20261229T011159371317).
+- **1/1 saját RDF-megközelítés**, 0 hiba, 221.615s (native-full-world-integration-20261229T010659276904).
 
-A célzott modell-sanitizer 22, a natív sanitizer 18 saját fordítási egységet és külön a fixture-takarítást instrumentálja; a core archívumai nem instrumentáltak. A világpróbák kontrollált, privát adatbázisos tesztek, nem éles telepítések és nem teljes autonóm futások. Mindkét World-próba saját szolgáltatásai leálltak. A korábbi ellenőrzések a saját dokumentált forrásállapotukra vonatkoznak.
+A célzott modell-sanitizer 23, a natív sanitizer 19 saját fordítási egységet és külön a fixture-takarítást instrumentálja; a core archívumai nem instrumentáltak. A világpróbák kontrollált, privát adatbázisos tesztek, nem éles telepítések és nem teljes autonóm futások. Mindkét World-próba saját szolgáltatásai leálltak. A korábbi ellenőrzések a saját dokumentált forrásállapotukra vonatkoznak.
 
 Korábbi külön ellenőrzési pontok: passzív harci működés 3 előzetes hibareprodukció/27 célzott sanitizer; mana-/stratégiaadatok 608 alapteszt, 1 natív próba az eredeti tíz kaszttal, 1+2 célzott sanitizer; vegyes 5/10/25 fős célpontválasztás 3 natív/3 sanitizer; szerepkörös felszerelés 1 natív/22 sanitizer; jelöltgyűjtés 85 célzott sanitizer. Mindegyik a saját dokumentált forrásállapotára vonatkozik. Teljes core-/világ-sanitizert nem állítunk.
 

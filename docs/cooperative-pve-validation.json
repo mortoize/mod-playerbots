@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T00:55:29.358315+00:00",
+  "at": "2026-12-29T01:16:55.984480+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_current_conditional_critical_healing_stage",
+  "latest_verified_checkpoint": "native_current_explicit_heal_absorb_health_stages",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -17835,7 +17835,6 @@
   },
   "native_current_conditional_critical_healing_stage": {
     "status": "verified_current_conditional_critical_healing_stage",
-    "current_exact_source_proofs": 3,
     "prior_scoped_regressions": 3,
     "foundation": {
       "receipt": "source-engine-foundation-20261229T005026859160/validation/receipt.json",
@@ -17849,7 +17848,7 @@
         "time": "26.742s"
       },
       "matched_files": 1856,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "model_sanitizer": {
       "receipt": "source-runtime-critical-heal-stage-sanitized-20261229T003752526445/validation/receipt.json",
@@ -17910,7 +17909,7 @@
         "time": "15.787s"
       },
       "matched_files": 1856,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_simple_heal_low_high_rank_cases": 16,
       "native_stage_reference_samples_per_case": 16,
       "original_rank_rows": 222,
@@ -17936,7 +17935,7 @@
         "time": "16.157s"
       },
       "matched_files": 1856,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveHealingTarget.cpp",
         "src/Mgr/Pve/PveRunMapRuntime.cpp",
@@ -18066,6 +18065,213 @@
           "time": "16.302s"
         },
         "scope": "Critical physical control stopped before casting because original635 native cached IsCritCapable was false. Private fixture omitted ObjectMgr::InitializeSpellInfoPrecomputedData, which real World startup calls. Fixture now invokes that original full derivation after script validation; no forced true flag or DBC edits. Product calculation unchanged."
+      }
+    ],
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_current_explicit_heal_absorb_health_stages": {
+    "status": "verified_current_explicit_input_heal_absorb_health_stages",
+    "current_exact_source_proofs": 6,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T010258414812/validation/receipt.json",
+      "receipt_sha256": "12c8a66e40b842b02994a08b6a913444978bb5b3c0c2b83c78c625faf4881d43",
+      "binary_sha256": "980ead5e32d83e91e5f8a18ec0d6439d3027aa408ccbfa36afcf769d1396aca5",
+      "tests": {
+        "tests": 808,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.97s"
+      },
+      "matched_files": 1858,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-heal-health-stage-sanitized-20261229T010702136080/validation/receipt.json",
+      "receipt_sha256": "54720358c2772aea709bc6f25f5a7652d69799ed4e70931459069050a772dac7",
+      "binary_sha256": "f8937b7fbcbaff9a174565dd58a4aa5e74d5241c053c2f2c74decd0f483bdcc5",
+      "tests": {
+        "tests": 82,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.453s"
+      },
+      "matched_files": 1858,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportEffectBaseRange.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "interval_arithmetic_samples": 5020,
+      "native_synthetic_absorb_and_deal_heal_references": 32,
+      "native_signed_boundary_references": 1,
+      "production_capacity_granted": false
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261229T010721767214/validation/receipt.json",
+      "receipt_sha256": "f9d062be9df62e9251441124abc0e58002d443085eafb6e978d00ac8143268ac",
+      "binary_sha256": "980ead5e32d83e91e5f8a18ec0d6439d3027aa408ccbfa36afcf769d1396aca5",
+      "tests": {
+        "tests": 19,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "15.839s"
+      },
+      "matched_files": 1858,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "controlled_native_health_clamp_heal_casts": 64,
+      "original_low_high_rank_cases": 16,
+      "supplied_missing_health_cases": [
+        0,
+        1,
+        25,
+        90000
+      ],
+      "supplied_critical_school_percent": 100,
+      "triggered_timing_power_bypass": true,
+      "full_production_script_qualification": false,
+      "production_capacity_granted": false
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-heal-health-stage-sanitized-20261229T010722584220/validation/receipt.json",
+      "receipt_sha256": "16719191215048f723f4c31bb7dad30a2e3a347b9005ef45146af6b96bd9f755",
+      "binary_sha256": "4f4ef3330381fc610394386d3719536ddfc3e1a64fd23df68531f24b79a2ab14",
+      "tests": {
+        "tests": 19,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "16.553s"
+      },
+      "matched_files": 1858,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "controlled_native_health_clamp_heal_casts": 64,
+      "original_low_high_rank_cases": 16,
+      "supplied_missing_health_cases": [
+        0,
+        1,
+        25,
+        90000
+      ],
+      "supplied_critical_school_percent": 100,
+      "triggered_timing_power_bypass": true,
+      "full_production_script_qualification": false,
+      "production_capacity_granted": false
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261229T011159371317/receipt.json",
+      "receipt_sha256": "312307d8390171779dc1c16add879c3100cb9c69ac8c47d6f77484cfc830d379",
+      "binary_sha256": "980ead5e32d83e91e5f8a18ec0d6439d3027aa408ccbfa36afcf769d1396aca5",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "183.986s"
+      },
+      "matched_files": 1858,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "controlled_original_keleseth_ai_clear": true,
+      "controlled_party_resurrection": true,
+      "post_disband_solo_strategy_preserves_supplied_30000ms_action_delay": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T010659276904/receipt.json",
+      "receipt_sha256": "35c2fc16190eea2d07effc73477e1f9bc39ac1874145f9d4fb9f8707b2e84355",
+      "binary_sha256": "980ead5e32d83e91e5f8a18ec0d6439d3027aa408ccbfa36afcf769d1396aca5",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "221.615s"
+      },
+      "matched_files": 1858,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "native_moved_spline_actors": 5,
+      "opening_actions_rejected": 5,
+      "new_pulls": 0,
+      "pull_ready": false,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "codestyle": {
+      "exit_code": 0,
+      "log": "/mnt/d/WotLK/Analysis/Playerbots-Cooperative-PvE-Implementation-2026-12-22/native-heal-health-stage-codestyle-20261229.log",
+      "log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "whole_module_src": true
+    },
+    "behavior": "Current actual healer/recipient facts include optional explicit-input absorb/health arithmetic for the taken and conditional critical stages. The read-only observer bounds the actual recipient school-heal-absorb list at256, sums positive matching school amounts within int32, and never invokes the mutating CalcHealAbsorb/DealHeal/HealBySpell pipeline. Value-only facts retain input, matching absorb, recipient health/max, absorbed/remaining intervals and conditional unchanged-state health-gain/overheal intervals. Source HP and every derived interval are revalidated before publication; unavailable critical or absorb data does not erase independently known stages. Signed native intermediate checks cover both currentAmount+accumulatedAbsorb and remainingHeal+currentHealth before the max-health clamp. Eight new runtime contracts cover5020 interval samples,32 mutating native CalcHealAbsorb/DealHeal references with synthetic aura inputs, one safe native signed boundary,100 repeated read-only observations with taking/charged modifiers,256/257 aura bounds, overflow/context rejection, actual recipient snapshots and corruption guards. An additional64 actual original triggered critical healcasts across16 low/high ranks of8 roots match health-gain bounds at supplied missing health0/1/25/90000; prior64 noncritical and64 critical casts plus support/raid-map regressions pass. These are explicit-input current-state conditional arithmetic stages. Per-spell/global/unit scripts, aura-removal effects, AI callbacks, multi-effect/proc finalization, normal geometry/time/cost/rotation and future sustain remain unqualified; no full script-finalized effective heal, production capacity, Ready, automatic start or clear grant.\n",
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "pending_research_followups": [
+      {
+        "path": "/mnt/d/WotLK/Analysis/Playerbots-Cooperative-PvE-Implementation-2026-12-22/heal-health-stage-scope-and-next-qualification-20261229.json",
+        "sha256": "f0c2ff01156983726bb6bca56de7e377a9f293adc0feb834cc3050279f0fefd7",
+        "implemented": false
+      },
+      {
+        "path": "/mnt/d/WotLK/Analysis/Playerbots-Cooperative-PvE-Implementation-2026-12-22/simple-heal-original-multieffect-inventory-20261229.json",
+        "sha256": "1b4cde4aa7f9ce50e3ada18e1f0b2b1cacf51a78dc495de00c45f5edf2787f70",
+        "implemented": false
+      },
+      {
+        "path": "/mnt/d/WotLK/Analysis/Playerbots-Cooperative-PvE-Implementation-2026-12-22/uk-entry-guard-special-ability-inventory-20261229.json",
+        "sha256": "50f6a89675739f565122735ea98e5b01c3ccb3d2bfda3b2275fd540c61486303",
+        "implemented": false
       }
     ]
   }
