@@ -5059,6 +5059,27 @@
       "kind": "Original guard next-swing dispatch and isolated actual damage-outcome qualification",
       "license": "GPL-2.0-or-later",
       "behavior": "Controlled original normal/heroic32 HeroicStrike queues/native dispatches and32 triggered RingingSlap requests per mode; actual HP loss, processed/miss/crit and noncrit Taken bounds. Original ShieldWall/zeroarmor and explicit trigger bypass are supplied; no normal-time/mana/AI or full capacity claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/SpellEffects.cpp"
+      ],
+      "symbols": [
+        "Unit::SpellDoneCritChance unowned NPC initial-100",
+        "Unit::SpellTakenCritChance sitting/sleeping player100 native rule",
+        "Unit::GetUnitCriticalChance separate basic melee path",
+        "Spell::GetCurrentContainer and Unit::AttackerStateUpdate next-swing replacement"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Original guard native sitting-recipient critical-hit qualification",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Original normal/heroic sitting-recipient actual critical hits and HP loss;32 next-swing Strike dispatches and32 Slap requests each. Native unchanged IsCritCapable required; no forced crit. Current Done/Taken recaptured with supplied highmaxHP/ShieldWall/zeroarmor and explicit trigger bypass. Not production AI stand-up behavior or full capacity."
     }
   ],
   "external_modules_added": [],

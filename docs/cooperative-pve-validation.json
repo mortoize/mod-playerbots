@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T04:24:43.931478+00:00",
+  "at": "2026-12-29T04:34:04.721373+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_original_guard_isolated_damage_outcomes",
+  "latest_verified_checkpoint": "native_original_guard_sitting_critical_controls",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -20317,7 +20317,6 @@
   },
   "native_original_guard_isolated_damage_outcomes": {
     "status": "verified_original_guard_isolated_damage_outcomes",
-    "current_exact_source_proofs": 3,
     "prior_scoped_regressions": 3,
     "foundation": {
       "receipt": "source-engine-foundation-20261229T041612300641/validation/receipt.json",
@@ -20331,7 +20330,7 @@
         "time": "27.131s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "model_sanitizer": {
       "receipt": "source-runtime-npc-melee-taken-stage-sanitized-20261229T040158771458/validation/receipt.json",
@@ -20394,7 +20393,7 @@
         "time": "66.359s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_isolated_damage_modes": {
         "normal": {
           "supplied_cast_requests": 64,
@@ -20438,7 +20437,7 @@
         "time": "67.408s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportAttackInterval.cpp",
         "src/Mgr/Pve/PveHealingTarget.cpp",
@@ -20540,6 +20539,305 @@
       "socket_only": true
     },
     "behavior": "Two additional controlled original normal/heroic UK guard cases isolate actual Heroic Strike and Ringing Slap outcomes against the assigned tank. Original Heroic Strike ON_NEXT_SWING_NO_DAMAGE0x4 is preserved: provided cast requests queue CURRENT_MELEE_SPELL, no health changes before dispatch, and native Unit::AttackerStateUpdate executes the spell instead of basic melee. Trigger flags bypass cost/cooldown admission but exclude CAST_DIRECTLY for the next-swing path; Ringing Slap uses full trigger flags. No normal timing/mana, actual AI choices, sustained DPS or autonomous pull is inferred. Each mode supplies original Shield Wall871, zero armor/block and restores target health between samples. No rotation/heal/world tick runs between snapshots. Bounded values-only capture records processed/miss/crit; each no-miss hit must reduce actual HP, misses must not, and noncritical Heroic Strike health loss must fit the independently observed Taken range.32 next-swing dispatches plus32 Slap requests per mode. Actual critical counts are observed, never forced. The initial native run observed zero critical hits; no positive NPC critical-damage coverage is claimed. Existing repeated original SmartAI/interrupt/school-lock controls remain. The isolated HP attribution is qualified to these controlled conditions, not arbitrary future script/proc/buff environments. Test-only change:850 foundation and27 native/27 selected native sanitizer with23 own TUs plus cleanup. Prior124 model sanitizer and2 World own checkpoints retain all product/SQL and executed tests; only unused NativeEncounterTest differs. Core archives uninstrumented; full capacity/all25Declared/autonomous-clear acceptance remain open.",
+    "product_source_changed": false,
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_original_guard_sitting_critical_controls": {
+    "status": "verified_original_guard_sitting_critical_controls",
+    "current_exact_source_proofs": 3,
+    "prior_scoped_regressions": 3,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T042535835915/validation/receipt.json",
+      "receipt_sha256": "9f165a093c59e2ce3fcdbc4a1a0acef4f20889fc855faf54a2a7f612ac05a6f5",
+      "binary_sha256": "1b5f28555e6502c907f741860d088207cc0f179ef62dc00fde603e4592f6985e",
+      "tests": {
+        "tests": 850,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.826s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-npc-melee-taken-stage-sanitized-20261229T040158771458/validation/receipt.json",
+      "receipt_sha256": "eee3e3eb8d9030002d1cf481d37db7fee90a29f4654432d9a60393bb89867742",
+      "binary_sha256": "2979d6f3d50c360d3336b59a917a2fd4b16632fba174b4f29a37bdc38b26902a",
+      "tests": {
+        "tests": 124,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.643s"
+      },
+      "matched_files": 1859,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_and_executed_test_sources_match": true,
+      "only_mismatch_unused_native_test_file": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "scope": "Prior own verified binary; all product/SQL and executed test sources match. Only unused NativeEncounterTest differs.",
+      "instrumented_files": [
+        "src/Mgr/Support/SupportAttackInterval.cpp",
+        "tests/PvePullReadinessTest.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportEffectBaseRange.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261229T042738813355/validation/receipt.json",
+      "receipt_sha256": "6a08a81b5e7ab8a45874dd96e60008ee8404e913a06773156da94a6b2a80b715",
+      "binary_sha256": "1b5f28555e6502c907f741860d088207cc0f179ef62dc00fde603e4592f6985e",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "66.534s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_sitting_critical_modes": {
+        "normal": {
+          "supplied_cast_requests": 64,
+          "native_melee_dispatches": 32,
+          "triggered_slap_requests": 32,
+          "strike_hits": 32,
+          "slap_hits": 32,
+          "noncritical_strike_references": 0,
+          "observed_critical_hits": 64,
+          "critical_strike_references": 32,
+          "supplied_sitting_target": 1,
+          "actual_health_loss": 98930,
+          "autonomous_casts": 0,
+          "full_capacity_granted": 0
+        },
+        "heroic": {
+          "supplied_cast_requests": 64,
+          "native_melee_dispatches": 32,
+          "triggered_slap_requests": 32,
+          "strike_hits": 32,
+          "slap_hits": 32,
+          "noncritical_strike_references": 0,
+          "observed_critical_hits": 64,
+          "critical_strike_references": 32,
+          "supplied_sitting_target": 1,
+          "actual_health_loss": 425728,
+          "autonomous_casts": 0,
+          "full_capacity_granted": 0
+        }
+      },
+      "original_isolated_damage_modes": {
+        "normal": {
+          "supplied_cast_requests": 64,
+          "native_melee_dispatches": 32,
+          "triggered_slap_requests": 32,
+          "strike_hits": 32,
+          "slap_hits": 32,
+          "noncritical_strike_references": 32,
+          "observed_critical_hits": 0,
+          "critical_strike_references": 0,
+          "supplied_sitting_target": 0,
+          "actual_health_loss": 49616,
+          "autonomous_casts": 0,
+          "full_capacity_granted": 0
+        },
+        "heroic": {
+          "supplied_cast_requests": 64,
+          "native_melee_dispatches": 32,
+          "triggered_slap_requests": 32,
+          "strike_hits": 32,
+          "slap_hits": 32,
+          "noncritical_strike_references": 32,
+          "observed_critical_hits": 0,
+          "critical_strike_references": 0,
+          "supplied_sitting_target": 0,
+          "actual_health_loss": 213089,
+          "autonomous_casts": 0,
+          "full_capacity_granted": 0
+        }
+      },
+      "supplied_original_shield_wall": 871,
+      "supplied_zero_armor": true,
+      "controlled_trigger_flags": true,
+      "production_capacity_granted": false
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-npc-sitting-critical-sanitized-20261229T042937606678/validation/receipt.json",
+      "receipt_sha256": "24bbd3826b47b526821a2bdcd113e793a1301c87fb525a5b20733286cf71cf06",
+      "binary_sha256": "fe0f5b430d7c77d042503c01ee8067e2b30c2d965df83d1ac52195d2377456c7",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "67.601s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportAttackInterval.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "original_sitting_critical_modes": {
+        "normal": {
+          "supplied_cast_requests": 64,
+          "native_melee_dispatches": 32,
+          "triggered_slap_requests": 32,
+          "strike_hits": 32,
+          "slap_hits": 32,
+          "noncritical_strike_references": 0,
+          "observed_critical_hits": 64,
+          "critical_strike_references": 32,
+          "supplied_sitting_target": 1,
+          "actual_health_loss": 100130,
+          "autonomous_casts": 0,
+          "full_capacity_granted": 0
+        },
+        "heroic": {
+          "supplied_cast_requests": 64,
+          "native_melee_dispatches": 32,
+          "triggered_slap_requests": 32,
+          "strike_hits": 32,
+          "slap_hits": 32,
+          "noncritical_strike_references": 0,
+          "observed_critical_hits": 64,
+          "critical_strike_references": 32,
+          "supplied_sitting_target": 1,
+          "actual_health_loss": 442038,
+          "autonomous_casts": 0,
+          "full_capacity_granted": 0
+        }
+      },
+      "original_isolated_damage_modes": {
+        "normal": {
+          "supplied_cast_requests": 64,
+          "native_melee_dispatches": 32,
+          "triggered_slap_requests": 32,
+          "strike_hits": 32,
+          "slap_hits": 32,
+          "noncritical_strike_references": 32,
+          "observed_critical_hits": 0,
+          "critical_strike_references": 0,
+          "supplied_sitting_target": 0,
+          "actual_health_loss": 49859,
+          "autonomous_casts": 0,
+          "full_capacity_granted": 0
+        },
+        "heroic": {
+          "supplied_cast_requests": 64,
+          "native_melee_dispatches": 32,
+          "triggered_slap_requests": 32,
+          "strike_hits": 32,
+          "slap_hits": 32,
+          "noncritical_strike_references": 32,
+          "observed_critical_hits": 0,
+          "critical_strike_references": 0,
+          "supplied_sitting_target": 0,
+          "actual_health_loss": 209864,
+          "autonomous_casts": 0,
+          "full_capacity_granted": 0
+        }
+      },
+      "supplied_original_shield_wall": 871,
+      "supplied_zero_armor": true,
+      "controlled_trigger_flags": true,
+      "production_capacity_granted": false
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261229T040340154245/receipt.json",
+      "receipt_sha256": "f7db5baf7371cac6ed95ee9d3665ca416ca055f2886fa6a2f6f9d0c27231d322",
+      "binary_sha256": "0c6adf8c037e7cd52ebcc4acbd73d9ab2d49684eac26a5122c6bb26843d5a050",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "218.221s"
+      },
+      "matched_files": 1859,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_and_executed_test_sources_match": true,
+      "only_mismatch_unused_native_test_file": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "scope": "Prior own verified binary; all product/SQL and executed test sources match. Only unused NativeEncounterTest differs.",
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false,
+      "socket_only": true
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T040823333465/receipt.json",
+      "receipt_sha256": "21ef9459abcd1d10b9dd9b492d5141f22d113b719ee6799e54955d51128abc39",
+      "binary_sha256": "0c6adf8c037e7cd52ebcc4acbd73d9ab2d49684eac26a5122c6bb26843d5a050",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "179.74s"
+      },
+      "matched_files": 1859,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_and_executed_test_sources_match": true,
+      "only_mismatch_unused_native_test_file": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "scope": "Prior own verified binary; all product/SQL and executed test sources match. Only unused NativeEncounterTest differs.",
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false,
+      "socket_only": true
+    },
+    "behavior": "Two additional original normal/heroic UK controls supply a sitting tank and preserve unchanged native spell metadata. SpellDoneCritChance starts unowned NPC spells at-100, while native SpellTakenCritChance can return100 for a sitting/sleeping crit-capable melee-spell recipient; this differs from ordinary GetUnitCriticalChance basic melee. Actual original HeroicStrike requests still queue and dispatch through native CURRENT_MELEE_SPELL replacement. Current Done/Taken values are recaptured on the actual sitting tank with supplied100000maxHP to avoid overkill. Original IsCritCapable must be true; no ForcedCritResult, altered critical stat or metadata override is used. Each mode supplies32 next-swing Strike dispatches and32 triggered RingingSlap requests; no-miss outcomes must have native critical flags and actual positive HP loss, with critical Strike loss within2x current Taken bounds under these no-armor/block/extra-crit-modifier conditions. Existing standing controls are retained. Supplied original ShieldWall, target stance/maxHP and trigger-cost/cooldown exceptions are controlled inputs, not production AI standing response, legal cast timing/mana, sustained DPS or complete capacity. Test-only change:850foundation,29native/29selectedsanitizer; prior124model and2World checkpoints retain all product/SQL and executed sources, only unused NativeEncounterTest differs. Native23 ownTUs pluscleanup; core archives uninstrumented. All25profiles Declared; autonomous clear acceptance remains open.",
     "product_source_changed": false,
     "production_capacity_provider": false,
     "full_feature_complete": false,

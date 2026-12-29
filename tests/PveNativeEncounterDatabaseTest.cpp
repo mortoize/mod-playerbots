@@ -3435,7 +3435,7 @@ protected:
         EXPECT_FALSE(DispatchPveCorpseEntrance(*ai, *portal, task->Source));
     }
 
-    void CheckUkNativeMeleeDoneTargets(std::uint8_t difficulty, bool isolateHits = false)
+    void CheckUkNativeMeleeDoneTargets(std::uint8_t difficulty, bool isolateHits = false, bool sittingCritical = false)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
             GTEST_SKIP() << "Requires original smart_scripts guard rows in the private fixture";
@@ -3603,6 +3603,8 @@ protected:
         // Trigger flags bypass cost/cooldown admission; CAST_DIRECTLY is excluded for next-swing queue/dispatch.
         // These supplied requests do not prove normal timing/mana, sustained DPS or AI execution.
         auto* tank = _supportPlayers[0];
+        if (sittingCritical)
+            tank->SetMaxHealth(100000);
         tank->SetArmor(0);
         guard->SetFacingToObject(tank);
         ASSERT_EQ(tank->GetArmor(), 0u);
@@ -3616,6 +3618,7 @@ protected:
         std::uint32_t slapHits = 0;
         std::uint32_t noncriticalStrikeReferences = 0;
         std::uint32_t criticalHits = 0;
+        std::uint32_t criticalStrikeReferences = 0;
         std::uint64_t measuredHealthLoss = 0;
         for (auto id : {difficulty ? 59607u : 57846u, difficulty ? 59606u : 42780u})
         {
@@ -3623,9 +3626,23 @@ protected:
             ASSERT_TRUE(info);
             ASSERT_EQ(info->Speed, 0.0f);
             bool nextSwing = info->HasAttribute(SPELL_ATTR0_ON_NEXT_SWING_NO_DAMAGE);
+            if (sittingCritical)
+                ASSERT_TRUE(info->IsCritCapable());
             for (unsigned sample = 0; sample < 32; ++sample)
             {
                 tank->SetFullHealth();
+                if (sittingCritical)
+                    tank->SetStandState(UNIT_STAND_STATE_SIT);
+                std::optional<PveNpcMeleeTakenStage> criticalTaken;
+                if (sittingCritical && id == (difficulty ? 59607u : 57846u))
+                {
+                    auto raw = ObservePveNpcSpellInput(*guard, *info);
+                    ASSERT_TRUE(raw && raw->WeaponPercentStage);
+                    auto done = ObservePveNpcMeleeDoneStage(*guard, *tank, *info, *raw->WeaponPercentStage);
+                    ASSERT_TRUE(done);
+                    criticalTaken = ObservePveNpcMeleeTakenStage(*guard, *tank, *info, *done);
+                    ASSERT_TRUE(criticalTaken);
+                }
                 ASSERT_TRUE(tank->HasAura(871));
                 auto health = tank->GetHealth();
                 auto count = NativeEncounterCastHook::GuardOutcomes.size();
@@ -3657,10 +3674,19 @@ protected:
                 measuredHealthLoss += loss;
                 if (outcome.Critical)
                     ++criticalHits;
+                if (sittingCritical)
+                    EXPECT_TRUE(outcome.Critical);
                 if (id == (difficulty ? 59607u : 57846u))
                 {
                     ++strikeHits;
-                    if (!outcome.Critical)
+                    if (sittingCritical)
+                    {
+                        ASSERT_TRUE(criticalTaken);
+                        EXPECT_GE(loss, 2u * criticalTaken->Minimum);
+                        EXPECT_LE(loss, 2u * criticalTaken->Maximum);
+                        ++criticalStrikeReferences;
+                    }
+                    else if (!outcome.Critical)
                     {
                         auto fact = std::find_if(observed->NpcMeleeDoneTargets->begin(),
                                                  observed->NpcMeleeDoneTargets->end(), [&](auto const& value)
@@ -3679,7 +3705,15 @@ protected:
         EXPECT_EQ(casts, 64u);
         EXPECT_GT(strikeHits, 0u);
         EXPECT_GT(slapHits, 0u);
-        EXPECT_GT(noncriticalStrikeReferences, 0u);
+        if (sittingCritical)
+        {
+            EXPECT_EQ(noncriticalStrikeReferences, 0u);
+            EXPECT_EQ(criticalStrikeReferences, strikeHits);
+            EXPECT_EQ(criticalHits, strikeHits + slapHits);
+        }
+        else
+            EXPECT_GT(noncriticalStrikeReferences, 0u);
+        tank->SetStandState(UNIT_STAND_STATE_STAND);
         EXPECT_GT(measuredHealthLoss, 0u);
         EXPECT_EQ(meleeDispatches, 32u);
         RecordProperty("native_npc_isolated_supplied_cast_requests", casts);
@@ -3689,6 +3723,8 @@ protected:
         RecordProperty("native_npc_isolated_slap_hits", slapHits);
         RecordProperty("native_npc_isolated_noncritical_strike_references", noncriticalStrikeReferences);
         RecordProperty("native_npc_isolated_observed_critical_hits", criticalHits);
+        RecordProperty("native_npc_isolated_critical_strike_references", criticalStrikeReferences);
+        RecordProperty("native_npc_isolated_supplied_sitting_target", sittingCritical ? 1 : 0);
         RecordProperty("native_npc_isolated_actual_health_loss", measuredHealthLoss);
         RecordProperty("native_npc_isolated_autonomous_casts", 0);
         RecordProperty("native_npc_isolated_full_capacity_granted", 0);
@@ -9742,6 +9778,15 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeSimpleDirectHealCurrentHealthStageB
     RecordProperty("native_simple_heal_health_physical_triggered_timing_power_bypass", 1);
     RecordProperty("native_simple_heal_health_physical_world_ticks_between_casts", 0);
     RecordProperty("native_simple_heal_health_physical_production_capacity_granted", 0);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalSittingTankReceivesOriginalGuardSpellCriticalHits)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeMeleeDoneTargets(DUNGEON_DIFFICULTY_NORMAL, true, true));
+}
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicSittingTankReceivesOriginalGuardSpellCriticalHits)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeMeleeDoneTargets(DUNGEON_DIFFICULTY_HEROIC, true, true));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalOriginalGuardSpellsProduceIsolatedActualHealthLoss)

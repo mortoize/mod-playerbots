@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 04:24 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 04:34 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -31,6 +31,7 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Aktuális heal-absorb és feltételes HP/overheal | A konkrét címzett iskolának megfelelő pozitív elnyelőaurái; külön taken/kritikus bemenet, maradék heal, változatlan állapotra számolt HP-növekedés és túlgyógyítás; signed köztes összeadások védelme és értékadatok konzisztencia-ellenőrzése | 8 új modell-szerződés, 5020 tartományminta, 32 natív absorb/DealHeal referencia és 64 valódi eredeti healcast négy HP-hiánnyal; 808 alapteszt, 82 modell-sanitizer, 19 natív/19 sanitizer és két aktuális World-kontroll. Nem végső script-/auralevétel-/AI-/proc-eredmény vagy teljes kapacitás. |
 | NPC támadói bónuszok a konkrét kijelölt tankra | Aktuális fegyveres bemenet, lénytípus-/AP-/állapotbónuszok; korlátos célponti adat az instance readinessében | Natív összehasonlítás, töltetváltozatlanság, túlcsordulás, forrás/szerep/frissesség és normal/heroic eredeti őrök ötfős keretben. A célpontoldali módosítók már külön sorban szerepelnek; végső sebzés és teljes kapacitás még hátravan. |
 | Elkülönített eredeti őrképesség-találatok | Normal/heroic Heroic Strike natív következő ütéses sor/végrehajtás; Ringing Slap külön kontrollált cast; tényleges HP-veszteség, találat/kritikus állapot | Két új natív eset, módonként 32 ütéses és 32 Slap-kérés; megadott eredeti Shield Wall, nulla armor/block és triggerelt költség-/cooldown-kivétel. Nem normál időzítés/mana, bot AI-rotáció, teljes tartós terhelés vagy autonóm pull. |
+| Ülő tank elleni natív kritikus őrspellek | Eredeti normal/heroic képességadatok, natív ülő állapot és valódi kritikus találat/HP-veszteség; Heroic Strike sorbaállítás és ütéshelyettesítés megmarad | Két új kontroll; módonként 32 ütéses és 32 Slap-kérés. Nincs közvetlen kritikus találat kényszerítése. Megadott Shield Wall, ülő állapot, magasabb maxHP és triggerkivételek; nem a bot harci felállási reakciója vagy teljes kapacitás. |
 | NPC célpontoldali sebzésmódosítók a kijelölt tankon | Iskola-/melee-/caster-/mechanikai százalékok és fix értékek; Cheat Death ratingadat, Shield Wall; natív sorrend és biztonságos konverzió | 13 új runtime-/jelentésteszt; 198 nullás/negatív, 31 összetett módosító-, 31 Cheat Death-referencia és 100 változatlan töltetes megfigyelés; eredeti normal/heroic őrök, megadott eredeti Shield Wall aura és 128 referencia/mód. Nem bot Shield Wall cast vagy végső sebzés/kapacitás. |
 | Aktuális NPC-fegyverszázalékos sebzési köztes érték | A valódi főkézfegyver minimum–maximum adatai és a képesség százaléka; natív lebegőpontos és egészre alakítási sorrend | 1875 teljes kis tartománybeli,57 kerekítési határ-,256 natív véletlen fegyverroll-referencia; eredeti normal/heroic őrök. Nem végső sebzés, kritikus/találati modell vagy teljes bejövő terhelés. |
 | Aktuális iskolazár a support- és pull-readinessben | Külön iskolazár-adat, natív iskola-/tiltástípus-kezelés; azonnal szükséges zárolt képesség kizárása akkor is, ha nincs spellcooldown | Előzetes hibareprodukció,27 natív referenciakombináció/2700 olvasás, snapshot-/policy-kontrollok és eredeti normal/heroic Ringing Slap. Nem silence-aura-, teljes castadmission-, pontos lejárati vagy rotációs modell. |
@@ -66,13 +67,13 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 ## Legutóbbi elkészült és ellenőrzött lépés
 
-**Az eredeti UK-őr normal és heroic képességeinek tényleges találata és HP-vesztesége már elkülönített natív kontrollban is mérhető.** A Heroic Strike az eredeti következő közelharci ütés várólistájára kerül: a kéréskor nincs sebzés, a natív ütésvégrehajtás az alapütés helyén hajtja végre. Ezt a teljes terhelésbecslésben nem szabad két teljes külön ütésként összeadni. A Ringing Slap külön, triggerelt kontrollként fut.
+**Az eredeti UK-őr normal és heroic spelljeinek natív kritikus találata is ellenőrzött ülő tankon.** A célpont ténylegesen ül; az eredeti képességadatok változatlanok, a kritikus találatot nem közvetlen flaggel vagy átírt eséllyel állítjuk be. Az eredeti natív kritikusalkalmasság kötelező feltétel.
 
-Módonként32 Heroic Strike-sorbaállítás/ütésvégrehajtás és 32 Ringing Slap-kérés történik. A találati/kritikus/feldolgozottsági adatok értékként másolódnak; a sikeres találat tényleges HP-veszteséget okoz, a mellément kérés nem. A nem kritikus Heroic Strike HP-vesztesége a külön megfigyelt célpontoldali köztes tartományba esik. Az aktuális natív kontrollban nincs pozitív kritikus találati minta; a kritikus sebzésmodell ebből nem igazolt.
+Módonként 32 Heroic Strike-sorbaállítás/ütésvégrehajtás és 32 Ringing Slap-kérés fut. A sikeres találatok kritikus állapota és tényleges HP-vesztesége ellenőrzött. A Heroic Strike-hoz a konkrét ülő tank aktuális támadói/célpontoldali köztes értékei újra kiolvasódnak; a kritikus HP-veszteség ezek kétszeres tartományába esik a kontrollban. A korábbi álló tankos esetek is megmaradnak.
 
-**A feltételek megadott kontrollbemenetek:** eredeti Shield Wall871 aura, nulla páncél/blokk, minták között visszaállított HP; a triggerflagek költség-/cooldown-ellenőrzéseket kerülnek meg, a Heroic Strike-nál az azonnali végrehajtást tiltva. Nincs köztes rotációs/heal/worldtick. Ez nem normál idő-/manaköltség, saját botdöntés, tartós DPS/HPS, teljes bejövő terhelés vagy automatikus pull bizonyítéka.
+**A feltételek megadott kontrollbemenetek:** eredeti Shield Wall aura, nulla páncél/blokk, ülő állapot, 100000 maxHP az overkill kizárására, minták között feltöltött HP és költség-/cooldown-kivételek. Nincs köztes botrotáció/heal/worldtick. Ez nem igazolja a bot saját harci felállását, a normál castidőt/manaköltséget, tartós DPS/HPS-t vagy a teljes bejövő terhelést.
 
-**850 alapteszt és 27 natív/27 natív sanitizeres eset sikeres a jelenlegi forráson.** A korábbi 124 modell-sanitizer és két World-kontroll saját ellenőrzött binárisával marad érvényes: minden termékkód/SQL és végrehajtott teszt egyezik, csak az általuk nem futtatott NativeEncounterTest változott. A natív sanitizer 23 saját egységet és külön a takarítást instrumentálja; a core archívumai nem instrumentáltak.
+**850 alapteszt és 29 natív/29 natív sanitizeres eset sikeres a jelenlegi forráson.** A korábbi 124 modell-sanitizer és két World-kontroll saját ellenőrzött binárisával marad érvényes: minden termékkód/SQL és végrehajtott teszt egyezik, csak az általuk nem futtatott NativeEncounterTest változott. A natív sanitizer 23 saját egységet és külön a takarítást instrumentálja; a core archívumai nem instrumentáltak.
 
 A teljes harci kapacitás, normál AI-rotáció és automatikus dungeon-/raidfutás továbbra is fejlesztés alatt áll. Mind a 25 profil Declared; a tényleges helyzetet a következő feladatlista részletezi.
 
@@ -98,10 +99,10 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 Három aktuális teljes forrásegyezésű és három korábbi, pontos körre érvényes regresszió áll rendelkezésre az 1860 C++/header/SQL-fájlon:
 
-- **850/850 alapteszt**, 0 hiba, 27.131s (source-engine-foundation-20261229T041612300641). Aktuális teljes forrásegyezés.
+- **850/850 alapteszt**, 0 hiba, 26.826s (source-engine-foundation-20261229T042535835915). Aktuális teljes forrásegyezés.
 - **124/124 célzott modell ASan/UBSan**, 0 hiba, 0.643s (source-runtime-npc-melee-taken-stage-sanitized-20261229T040158771458). Korábbi saját bináris; minden termékkód/SQL és végrehajtott teszt egyezik, csak a nem futtatott NativeEncounterTest tér el.
-- **27/27 eredeti spelladatos natív próba**, 0 hiba, 66.359s (source-native-encounter-debug-20261229T041812224145). Aktuális teljes forrásegyezés.
-- **27/27 eredeti spelladatos natív ASan/UBSan**, 0 hiba, 67.408s (source-native-npc-isolated-outcomes-sanitized-20261229T042009742264). Aktuális teljes forrásegyezés.
+- **29/29 eredeti spelladatos natív próba**, 0 hiba, 66.534s (source-native-encounter-debug-20261229T042738813355). Aktuális teljes forrásegyezés.
+- **29/29 eredeti spelladatos natív ASan/UBSan**, 0 hiba, 67.601s (source-native-npc-sitting-critical-sanitized-20261229T042937606678). Aktuális teljes forrásegyezés.
 - **1/1 kontrollált Keleseth normal/party-feltámasztás**, 0 hiba, 218.221s (native-full-world-integration-20261229T040340154245). Korábbi saját bináris; minden termékkód/SQL és végrehajtott teszt egyezik, csak a nem futtatott NativeEncounterTest tér el.
 - **1/1 saját RDF-megközelítés**, 0 hiba, 179.74s (native-full-world-integration-20261229T040823333465). Korábbi saját bináris; minden termékkód/SQL és végrehajtott teszt egyezik, csak a nem futtatott NativeEncounterTest tér el.
 
