@@ -3673,3 +3673,189 @@ TEST(PveRunControllerTest, NpcBasicMeleeReportsKeepOriginalAgesOnlyForEquivalent
     ASSERT_TRUE(store.Publish(frame, 1002));
     EXPECT_FALSE(store.ReadReadiness(frame.Control, 1002));
 }
+
+namespace
+{
+PveNpcPhysicalTargetStages SuppliedNpcPhysicalStages(std::uint32_t level, PveNpcWeaponPercentStage taken,
+                                                     PveNpcPhysicalCriticalPath path, bool applies = true)
+{
+    PveNpcPhysicalTargetStages result;
+    result.RecipientArmor = 20000;
+    result.Armor = PreviewPveNpcArmorDamageStage(taken, level, result.RecipientArmor, applies);
+    if (result.Armor)
+        result.Critical =
+            PreviewPveNpcPhysicalCriticalStage(path, {result.Armor->Minimum, result.Armor->Maximum}, 0.0f);
+    return result;
+}
+
+PveRunMapReadiness PhysicalNpcReadiness(PveStagedRunFrame const& frame, unsigned kind)
+{
+    auto report = kind == 0   ? NpcBasicMeleeReadiness(frame)
+                  : kind == 1 ? NpcMeleeDoneReadiness(frame)
+                              : NpcDirectSpellReadiness(frame);
+    for (std::size_t index = 0; index < report.OpeningPackSource->Combat.size(); ++index)
+    {
+        auto& npc = report.OpeningPackSource->Combat[index];
+        for (auto& cast : *npc.ScheduledCasts)
+            cast.Input.ArmorApplies = true;
+        if (kind == 0)
+        {
+            auto& fact = (*report.NpcBasicMeleeTargets)[index];
+            fact.Physical = SuppliedNpcPhysicalStages(npc.Level, {fact.Stage->Minimum, fact.Stage->Maximum},
+                                                      PveNpcPhysicalCriticalPath::BasicMelee);
+        }
+        else if (kind == 1)
+        {
+            auto& fact = (*report.NpcMeleeDoneTargets)[index];
+            fact.Physical = SuppliedNpcPhysicalStages(npc.Level, {fact.Taken->Minimum, fact.Taken->Maximum},
+                                                      PveNpcPhysicalCriticalPath::MeleeSpell);
+        }
+        else
+        {
+            auto& fact = (*report.NpcDirectSpellTargets)[index];
+            fact.Physical = SuppliedNpcPhysicalStages(npc.Level, {fact.Stage->Taken[0], fact.Stage->Taken[1]},
+                                                      PveNpcPhysicalCriticalPath::MeleeSpell);
+        }
+    }
+    return report;
+}
+
+PveNpcPhysicalTargetStages& FirstNpcPhysicalStages(PveRunMapReadiness& report, unsigned kind)
+{
+    return kind == 0   ? report.NpcBasicMeleeTargets->front().Physical
+           : kind == 1 ? report.NpcMeleeDoneTargets->front().Physical
+                       : report.NpcDirectSpellTargets->front().Physical;
+}
+
+bool CurrentNpcPhysicalReport(PveRunMapReadiness const& report, PveStagedRunFrame const& frame, unsigned kind,
+                              PlayerbotPve::Milliseconds now)
+{
+    return kind == 0   ? IsPveNpcBasicMeleeTargetsReportCurrent(report, frame, now)
+           : kind == 1 ? IsPveNpcMeleeDoneTargetsReportCurrent(report, frame, now)
+                       : IsPveNpcDirectSpellTargetsReportCurrent(report, frame, now);
+}
+}  // namespace
+
+TEST(PveRunControllerTest, NpcPhysicalTargetReportsRejectBrokenArmorAndCriticalSourceChains)
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    using Mutation = std::function<void(PveNpcPhysicalTargetStages&)>;
+    std::vector<Mutation> changes{[](auto& f) { ++f.RecipientArmor; },
+                                  [](auto& f) { ++f.Armor->Input.Minimum; },
+                                  [](auto& f) { ++f.Armor->AttackerLevel; },
+                                  [](auto& f) { ++f.Armor->Armor; },
+                                  [](auto& f) { f.Armor->ArmorApplied = false; },
+                                  [](auto& f) { ++f.Armor->Minimum; },
+                                  [](auto& f) { ++f.Armor->Maximum; },
+                                  [](auto& f) { f.Armor.reset(); },
+                                  [](auto& f) { ++f.Critical->Input.Minimum; },
+                                  [](auto& f) { ++f.Critical->Minimum; },
+                                  [](auto& f) { ++f.Critical->Maximum; },
+                                  [](auto& f)
+                                  { f.Critical->ModifierPercent = std::numeric_limits<float>::quiet_NaN(); },
+                                  [](auto& f) { f.Critical->Path = static_cast<PveNpcPhysicalCriticalPath>(255); }};
+    for (unsigned kind = 0; kind < 3; ++kind)
+    {
+        auto original = PhysicalNpcReadiness(frame, kind);
+        ASSERT_TRUE(CurrentNpcPhysicalReport(original, frame, kind, 1000)) << kind;
+        for (std::size_t index = 0; index < changes.size(); ++index)
+        {
+            auto changed = original;
+            changes[index](FirstNpcPhysicalStages(changed, kind));
+            EXPECT_FALSE(CurrentNpcPhysicalReport(changed, frame, kind, 1000)) << kind << ":" << index;
+        }
+    }
+}
+
+TEST(PveRunControllerTest, NpcPhysicalTargetReportsKeepUnsupportedArmorAndCriticalUnknown)
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    for (unsigned kind = 0; kind < 3; ++kind)
+    {
+        auto report = PhysicalNpcReadiness(frame, kind);
+        auto& fact = FirstNpcPhysicalStages(report, kind);
+        auto critical = fact.Critical;
+        fact.Armor.reset();
+        fact.Critical.reset();
+        EXPECT_TRUE(CurrentNpcPhysicalReport(report, frame, kind, 1000)) << kind;
+        fact.Critical = critical;
+        EXPECT_FALSE(CurrentNpcPhysicalReport(report, frame, kind, 1000)) << kind;
+        fact.Critical.reset();
+        if (kind == 0)
+            report.NpcBasicMeleeTargets->front().Stage.reset();
+        else if (kind == 1)
+            report.NpcMeleeDoneTargets->front().Taken.reset();
+        else
+            report.NpcDirectSpellTargets->front().Stage.reset();
+        EXPECT_TRUE(CurrentNpcPhysicalReport(report, frame, kind, 1000)) << kind;
+        EXPECT_EQ(report.State, Readiness::Unknown);
+    }
+}
+
+TEST(PveRunControllerTest, NpcPhysicalTargetReportsSeparateKnownSpellArmorBypassFromUnknownEligibility)
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    for (unsigned kind : {1u, 2u})
+    {
+        auto report = PhysicalNpcReadiness(frame, kind);
+        for (std::size_t index = 0; index < report.OpeningPackSource->Combat.size(); ++index)
+        {
+            auto& npc = report.OpeningPackSource->Combat[index];
+            npc.ArmorBaseline = false;
+            for (auto& cast : *npc.ScheduledCasts)
+                cast.Input.ArmorApplies = false;
+            auto& physical = kind == 1 ? (*report.NpcMeleeDoneTargets)[index].Physical
+                                       : (*report.NpcDirectSpellTargets)[index].Physical;
+            physical = SuppliedNpcPhysicalStages(npc.Level, physical.Armor->Input,
+                                                 PveNpcPhysicalCriticalPath::MeleeSpell, false);
+        }
+        EXPECT_TRUE(CurrentNpcPhysicalReport(report, frame, kind, 1000)) << kind;
+        auto& physical = FirstNpcPhysicalStages(report, kind);
+        EXPECT_FALSE(physical.Armor->ArmorApplied);
+        EXPECT_EQ(physical.Armor->Minimum, physical.Armor->Input.Minimum);
+        for (auto& cast : *report.OpeningPackSource->Combat.front().ScheduledCasts)
+            cast.Input.ArmorApplies.reset();
+        EXPECT_FALSE(CurrentNpcPhysicalReport(report, frame, kind, 1000)) << kind;
+        physical.Armor.reset();
+        physical.Critical.reset();
+        EXPECT_TRUE(CurrentNpcPhysicalReport(report, frame, kind, 1000)) << kind;
+    }
+}
+
+TEST(PveRunControllerTest, NpcPhysicalTargetReportsRetainOriginalAgeAndRevokeChangedActorSources)
+{
+    for (unsigned kind = 0; kind < 3; ++kind)
+    {
+        PveRunMapStore store;
+        auto frame = StagedMapFrame();
+        ASSERT_TRUE(store.Publish(frame, 1000));
+        auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+        ASSERT_TRUE(current);
+        auto report = PhysicalNpcReadiness(*current, kind);
+        auto armor = FirstNpcPhysicalStages(report, kind).Armor;
+        auto critical = FirstNpcPhysicalStages(report, kind).Critical;
+        ASSERT_TRUE(store.PublishReadiness(report, 1000)) << kind;
+        frame.PublishedAt = 1001;
+        for (auto& member : frame.Members)
+        {
+            ++member.Actor.Ticket.Sequence;
+            member.Actor.Ticket.SampledAt = 1001;
+        }
+        ASSERT_TRUE(store.Publish(frame, 1001));
+        auto retained = store.ReadReadiness(frame.Control, 1500);
+        ASSERT_TRUE(retained);
+        EXPECT_EQ(FirstNpcPhysicalStages(*retained, kind).Armor, armor);
+        EXPECT_EQ(FirstNpcPhysicalStages(*retained, kind).Critical, critical);
+        EXPECT_EQ(retained->SampledAt, 1000u);
+        EXPECT_EQ(retained->State, Readiness::Unknown);
+        EXPECT_FALSE(store.ReadReadiness(frame.Control, 1501));
+        frame.PublishedAt = 1002;
+        ++frame.Members[0].Actor.AiSpatialEpoch;
+        ASSERT_TRUE(store.Publish(frame, 1002));
+        EXPECT_FALSE(store.ReadReadiness(frame.Control, 1002));
+    }
+    RecordProperty("native_npc_physical_map_production_capacity_granted", 0);
+}

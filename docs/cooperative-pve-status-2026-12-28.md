@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 15:26 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 15:44 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -95,6 +95,17 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**Elkészült a páncél- és feltételes kritikus sebzés mapoldali bekötése.** A fehér ütés, a Heroic Strike és a közvetlen SchoolDamage-spell célpontadatai az aktuális saját tank páncélját és a friss Taken→Armor→Critical láncot hordozzák. A spell eredeti armor-bypass adata külön megfigyelés; hiányzó előzményből nem lehet későbbi stádiumot létrehozni, és a régi adat korát új publikáció nem frissíti.
+
+**962 alapteszt, 81 célzott memóriateszt, 31 eredeti adatos és 31 natív memóriavizsgált eset, valamint egy friss teljes RDF-szerverpróba sikeres; mind az öt bizonyíték 1881 aktuális C++/header/SQL-forrásban pontosan egyezik.** Négy új vezérlőteszt mindhárom úton ellenőrzi a hibás adatkapcsolatokat, az ismeretlen állapotot, a valódi páncélmegkerülést és az elavulást/visszavonást. Nyolc eredeti normal/heroic maphelyzet futásonként 48 célpontadatot és 768 natív páncélreferenciát ellenőriz, megadott 20000 tankpáncéllal/Shield Wallal. A tényleges kritikus HP-vesztés korábbi próbái megmaradtak.
+
+A szerverpróba öt valódi kilépéssel, eredeti csoportfeloszlatással, natív DB-ellenőrzéssel és Released59/Clear1 lezárással sikeres. A bossállapot és a FinishDungeon továbbra is tesztelőfeltétel; önálló bossölést ez nem igazol.
+
+**A következő feladat az időablakos sebzés/gyógyítás/mana és a teljes csapatalkalmasság összeépítése, valamint a bővült gyűjtők ismételt komponensmérése.** A pozitív automatikus indulás és az autonóm dungeon-/raid-clear még hátravan.
+
+## Korábbi ellenőrzött lépés — jelenlegi NPC-páncélstádium
+
 
 **Elkészült a jelenlegi fizikai NPC-páncélstádium.** A meglévő egyszerű NPC-képlet közös, ellenőrzött függvényt használ: natív lebegőpontos sorrend, 75%-os csökkentési plafon és ütésenkénti felfelé kerekítés, majd a feltételes kritikus szorzás. A valódi armor-bypass külön ismert állapot; a nem kezelt armor-ignore módosítók ismeretlenek maradnak.
 

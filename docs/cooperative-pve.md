@@ -3,6 +3,14 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Current NPC armor and conditional critical map target facts
+
+The existing physical basic-swing, melee-spell and direct-school target collectors now carry copied current tank armor and optional armor/conditional-critical stages after their fresh Taken observations. Exact original physical-MELEE spell armor eligibility is copied independently; known bypass stays distinct from unsupported. Shared validation binds level, recipient armor, preceding interval, critical path and derived arithmetic to the existing current source/control/publication/actor/session/AI/role/phase/HP/500ms observation. Missing earlier stages cannot carry later stages; equivalent publication rebind never refreshes source age.
+
+962 foundation, 81 selected ASan/UBSan,31 original-native, 31 native sanitizer and one fresh original RDF World case pass with all 1881 current C++/header/SQL sources exact. Four new controller cases cover broken chains, unknown stages, known bypass and publication/age/source revocation across all three paths. Eight mapped original normal/heroic scenes check 48 current target facts and 768 independent native armor references per native run, with explicit tank armor 20000/Shield Wall. Existing actual isolated critical HP-loss checks remain.
+
+The fresh World regression retains five actual exits, original native group disband, native character-DB before/after qualification and Released14/revision59/Clear1. Supplied boss states/FinishDungeon are protocol preconditions, not autonomous kills. These map facts still do not supply a timed incoming workload, full healing/mana/party capacity or automatic start. Prior component pmon measurements are historical; renewed scoped collector measurement and full-scale performance acceptance remain pending.
+
 ## Current physical NPC armor stage
 
 The existing simple NPC armor arithmetic is now shared with a checked read-only current-actor stage. It follows native float arithmetic, the 75% cap and per-hit ceil before conditional critical expansion. Native known spell bypass remains distinct from unsupported armor-ignore modifiers. Current unowned NPC/player/map/phase/life/original-spell checks precede observation; no gameplay state is changed.

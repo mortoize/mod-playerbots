@@ -88,6 +88,19 @@ std::optional<std::vector<PveHealingTargetFact>> ObserveHealingTargets(PveStaged
     }
     return result.empty() ? std::nullopt : std::optional<std::vector<PveHealingTargetFact>>(std::move(result));
 }
+PveNpcPhysicalTargetStages ObserveNpcPhysicalTargetStages(Creature const& caster, Player const& recipient,
+                                                          PveNpcWeaponPercentStage taken,
+                                                          SpellInfo const* info = nullptr)
+{
+    PveNpcPhysicalTargetStages result;
+    result.RecipientArmor = recipient.GetArmor();
+    result.Armor = ObservePveNpcArmorDamageStage(caster, recipient, taken, info);
+    if (result.Armor)
+        result.Critical =
+            ObservePveNpcPhysicalCriticalStage(caster, recipient, {result.Armor->Minimum, result.Armor->Maximum}, info);
+    return result;
+}
+
 std::optional<std::vector<PveNpcMeleeDoneTargetFact>> ObserveNpcMeleeDoneTargets(
     Map& map, PveStagedRunFrame const& frame, std::span<Player* const> players,
     std::span<PveReadinessSnapshot const> snapshots, std::optional<PveOpeningPackSnapshot> const& opening)
@@ -130,6 +143,10 @@ std::optional<std::vector<PveNpcMeleeDoneTargetFact>> ObserveNpcMeleeDoneTargets
                 fact.Done = ObservePveNpcMeleeDoneStage(*caster, *players[tank], *info, fact.Weapon);
                 if (fact.Done)
                     fact.Taken = ObservePveNpcMeleeTakenStage(*caster, *players[tank], *info, *fact.Done);
+                fact.Physical.RecipientArmor = players[tank]->GetArmor();
+                if (fact.Taken)
+                    fact.Physical = ObserveNpcPhysicalTargetStages(*caster, *players[tank],
+                                                                   {fact.Taken->Minimum, fact.Taken->Maximum}, info);
                 fact.SampledAt = MonotonicNow();
                 result.push_back(std::move(fact));
             }
@@ -167,6 +184,10 @@ std::optional<std::vector<PveNpcBasicMeleeTargetFact>> ObserveNpcBasicMeleeTarge
             fact.RecipientHealth = players[tank]->GetHealth();
             fact.RecipientMaximumHealth = players[tank]->GetMaxHealth();
             fact.Stage = ObservePveNpcBasicMeleeDamageStage(*caster, *players[tank]);
+            fact.Physical.RecipientArmor = players[tank]->GetArmor();
+            if (fact.Stage)
+                fact.Physical =
+                    ObserveNpcPhysicalTargetStages(*caster, *players[tank], {fact.Stage->Minimum, fact.Stage->Maximum});
             fact.SampledAt = MonotonicNow();
             result.push_back(std::move(fact));
         }
@@ -216,6 +237,10 @@ std::optional<std::vector<PveNpcDirectSpellTargetFact>> ObserveNpcDirectSpellTar
                     fact.RecipientMaximumHealth = players[tank]->GetMaxHealth();
                     fact.Base = *base;
                     fact.Stage = ObservePveNpcDirectSpellDamageStage(*caster, *players[tank], *info, effect);
+                    fact.Physical.RecipientArmor = players[tank]->GetArmor();
+                    if (fact.Stage)
+                        fact.Physical = ObserveNpcPhysicalTargetStages(
+                            *caster, *players[tank], {fact.Stage->Taken[0], fact.Stage->Taken[1]}, info);
                     fact.SampledAt = MonotonicNow();
                     result.push_back(std::move(fact));
                 }

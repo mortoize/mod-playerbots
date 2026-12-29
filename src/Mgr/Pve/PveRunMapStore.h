@@ -127,6 +127,14 @@ struct PveRunMemberReadiness
 };
 
 // Values only, for the current ordinary weapon-percent inputs against this assigned tank.
+// Current copied native stages; optional unsupported inputs never imply zero mitigation or damage.
+struct PveNpcPhysicalTargetStages
+{
+    std::uint32_t RecipientArmor = 0;
+    std::optional<PveNpcArmorDamageStage> Armor;
+    std::optional<PveNpcPhysicalCriticalStage> Critical;
+};
+
 struct PveNpcMeleeDoneTargetFact
 {
     static constexpr Milliseconds MaximumAge = 500;
@@ -141,6 +149,7 @@ struct PveNpcMeleeDoneTargetFact
     PveNpcWeaponPercentStage Weapon;
     std::optional<PveNpcMeleeDoneStage> Done;
     std::optional<PveNpcMeleeTakenStage> Taken;
+    PveNpcPhysicalTargetStages Physical;
 };
 
 // Current physical mainhand white-swing input/bonus observation on this exact assigned tank.
@@ -156,6 +165,7 @@ struct PveNpcBasicMeleeTargetFact
     std::uint32_t RecipientMaximumHealth = 0;
     Milliseconds SampledAt = 0;
     std::optional<PveNpcMeleeTakenStage> Stage;
+    PveNpcPhysicalTargetStages Physical;
 };
 
 // Materialized read-only native direct-school observations for this exact assigned tank.
@@ -174,6 +184,7 @@ struct PveNpcDirectSpellTargetFact
     Milliseconds SampledAt = 0;
     SupportEffectBaseRange Base;
     std::optional<PveNpcDirectSpellDamageStage> Stage;
+    PveNpcPhysicalTargetStages Physical;
 };
 
 // Current caster-to-opening-NPC partial damage inputs; no final damage/DPS, future state or action grant.

@@ -3531,6 +3531,7 @@ protected:
         }
         // Supplied original aura is a Taken-stage precondition; this does not prove a bot cast or shield eligibility.
         ASSERT_TRUE(sSpellMgr->GetSpellInfo(871));
+        _supportPlayers[0]->SetArmor(20000);  // Supplied current tank armor, not future gear credit.
         auto* shieldWall = _supportPlayers[0]->AddAura(871, _supportPlayers[0]);
         ASSERT_TRUE(shieldWall);
         PveControlFence owner;
@@ -3589,12 +3590,53 @@ protected:
         ASSERT_TRUE(observed->NpcDirectSpellTargets);
         ASSERT_EQ(observed->NpcDirectSpellTargets->size(), 2u);
         EXPECT_TRUE(IsPveNpcDirectSpellTargetsReportCurrent(*observed, *current, MonotonicNow()));
+        unsigned physicalMapReferences = 0;
+        auto checkPhysical = [&](std::uint64_t casterGuid, PveActorIdentity const& target,
+                                 PveNpcWeaponPercentStage taken, PveNpcPhysicalTargetStages const& physical,
+                                 SpellInfo const* info)
+        {
+            auto* caster = _map->GetCreature(ObjectGuid(casterGuid));
+            auto found = std::find_if(_supportPlayers.begin(), _supportPlayers.end(),
+                                      [&](auto* player) { return player->GetGUID().GetRawValue() == target.Guid; });
+            ASSERT_TRUE(caster && found != _supportPlayers.end());
+            auto* recipient = *found;
+            ASSERT_TRUE(physical.Armor && physical.Critical);
+            EXPECT_EQ(physical.RecipientArmor, 20000u);
+            EXPECT_EQ(physical.RecipientArmor, recipient->GetArmor());
+            EXPECT_EQ(physical.Armor, ObservePveNpcArmorDamageStage(*caster, *recipient, taken, info));
+            EXPECT_EQ(physical.Critical,
+                      ObservePveNpcPhysicalCriticalStage(*caster, *recipient,
+                                                         {physical.Armor->Minimum, physical.Armor->Maximum}, info));
+            EXPECT_TRUE(physical.Armor->IsConsistent());
+            EXPECT_TRUE(physical.Critical->IsConsistent());
+            EXPECT_EQ(physical.Critical->Path,
+                      info ? PveNpcPhysicalCriticalPath::MeleeSpell : PveNpcPhysicalCriticalPath::BasicMelee);
+            for (std::uint64_t reference = 0; reference < 16; ++reference)
+            {
+                auto amount =
+                    taken.Minimum + static_cast<std::uint32_t>((taken.Maximum - taken.Minimum) * reference / 15);
+                auto native = physical.Armor->ArmorApplied
+                                  ? Unit::CalcArmorReducedDamage(caster, recipient, amount, info, 0, BASE_ATTACK)
+                                  : amount;
+                EXPECT_GE(native, physical.Armor->Minimum);
+                EXPECT_LE(native, physical.Armor->Maximum);
+                ++physicalMapReferences;
+            }
+        };
+        for (auto const& fact : *observed->NpcMeleeDoneTargets)
+        {
+            ASSERT_TRUE(fact.Taken);
+            checkPhysical(fact.CasterGuid, fact.Recipient, {fact.Taken->Minimum, fact.Taken->Maximum}, fact.Physical,
+                          sSpellMgr->GetSpellInfo(fact.Spell));
+        }
         unsigned directMapReferences = 0;
         for (auto const& fact : *observed->NpcDirectSpellTargets)
         {
             EXPECT_EQ(fact.Spell, difficulty ? 59606u : 42780u);
             EXPECT_EQ(fact.Effect, 0u);
             ASSERT_TRUE(fact.Stage);
+            checkPhysical(fact.CasterGuid, fact.Recipient, {fact.Stage->Taken[0], fact.Stage->Taken[1]}, fact.Physical,
+                          sSpellMgr->GetSpellInfo(fact.Spell));
             auto* caster = _map->GetCreature(ObjectGuid(fact.CasterGuid));
             auto target = std::find_if(_supportPlayers.begin(), _supportPlayers.end(), [&](auto* player)
                                        { return player->GetGUID().GetRawValue() == fact.Recipient.Guid; });
@@ -3630,6 +3672,7 @@ protected:
             auto stage = ObservePveNpcBasicMeleeDamageStage(*caster, *recipient);
             ASSERT_TRUE(stage && stage->IsConsistent() && fact.Stage);
             EXPECT_EQ(fact.Stage, stage);
+            checkPhysical(fact.CasterGuid, fact.Recipient, {stage->Minimum, stage->Maximum}, fact.Physical, nullptr);
             for (std::uint64_t reference = 0; reference < 16; ++reference)
             {
                 auto const& raw = stage->Input.Input;
@@ -3644,6 +3687,11 @@ protected:
             }
         }
         EXPECT_EQ(basicReferences, 32u);
+        EXPECT_EQ(physicalMapReferences, 96u);
+        RecordProperty("native_npc_physical_original_map_reference_samples", physicalMapReferences);
+        RecordProperty("native_npc_physical_original_map_facts", 6);
+        RecordProperty("native_npc_physical_original_map_supplied_armor", 20000);
+        RecordProperty("native_npc_physical_original_map_capacity_granted", 0);
         RecordProperty("native_npc_basic_melee_original_map_reference_samples", basicReferences);
         RecordProperty("native_npc_basic_melee_original_map_facts", 2);
         RecordProperty("native_npc_basic_melee_original_map_capacity_granted", 0);

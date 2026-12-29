@@ -139,6 +139,8 @@ struct PveNpcSpellInput
     std::array<std::optional<SupportEffectBaseRange>, 3> Effects;
     // Unavailable for unsupported weapon paths; raw spell inputs remain independent.
     std::optional<PveNpcWeaponPercentStage> WeaponPercentStage;
+    // Exact current native physical-melee spell eligibility; absent is unsupported.
+    std::optional<bool> ArmorApplies;
 };
 
 // Current unowned native creature, without player modifiers or required creature-level scaling.

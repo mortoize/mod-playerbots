@@ -533,6 +533,9 @@ std::optional<PveNpcSpellInput> ObservePveNpcSpellInput(Creature const& caster, 
     result.Spell = info.Id;
     result.SchoolMask = info.SchoolMask;
     result.DamageClass = info.DmgClass;
+    if (info.SchoolMask == SPELL_SCHOOL_MASK_NORMAL && info.DmgClass == SPELL_DAMAGE_CLASS_MELEE)
+        result.ArmorApplies = !info.HasAttribute(SPELL_ATTR4_IGNORE_DAMAGE_TAKEN_MODIFIERS) &&
+                              Unit::IsDamageReducedByArmor(SPELL_SCHOOL_MASK_NORMAL, &info);
     bool any = false;
     for (std::uint8_t index = 0; index < MAX_SPELL_EFFECTS; ++index)
     {

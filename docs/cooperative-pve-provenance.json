@@ -5735,6 +5735,31 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Shared native simple-NPC per-hit float/clamp75/ceil formula; existing workload admission gates retained. Current physical NPC/player stage distinguishes known original armor bypass from unknown caster target-resistance or ability-ignore modifiers. Conditional critical stage follows per-hit armor rounding. No future mitigation, attack schedule, full HP loss, throughput or capacity grant."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "upstream_repository": "azerothcore/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "symbols": [
+        "Unit::CalcArmorReducedDamage",
+        "Unit::IsDamageReducedByArmor",
+        "Unit::CalculateMeleeDamage",
+        "Unit::CalculateSpellDamageTaken"
+      ],
+      "kind": "Primary source for current NPC armor/conditional critical target facts; existing checked wrappers composed on the map owner thread without native pointer retention or donor modules",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Existing BasicMelee/MeleeDone/DirectSchool target facts carry copied current recipient armor and optional Taken->Armor->conditional Critical stages. Original physical-MELEE spell armor eligibility is copied independently. Exact source level, armor, intervals, path, derived consistency, native baseline applicability and existing control/publication/identity/phase/age checks qualify present stages. Unsupported earlier stages cannot fabricate later stages. Equivalent frame rebind preserves age."
     }
   ],
   "external_modules_added": [],

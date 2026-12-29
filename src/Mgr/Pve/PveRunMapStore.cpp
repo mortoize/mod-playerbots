@@ -22,6 +22,22 @@ namespace PlayerbotPve
 {
 namespace
 {
+bool ValidNpcPhysicalTargetStages(PveNpcPhysicalTargetStages const& fact, PveOpeningNpcCombatFact const& npc,
+                                  std::optional<PveNpcWeaponPercentStage> taken, std::optional<bool> armorApplies,
+                                  PveNpcPhysicalCriticalPath path)
+{
+    if (!fact.Armor)
+        return !fact.Critical;
+    auto const& armor = *fact.Armor;
+    if (!taken || !armorApplies || armor.Input != *taken || armor.AttackerLevel != npc.Level ||
+        armor.Armor != fact.RecipientArmor || armor.ArmorApplied != *armorApplies ||
+        (armor.ArmorApplied && !npc.ArmorBaseline) || !armor.IsConsistent())
+        return false;
+    return !fact.Critical || (fact.Critical->Path == path &&
+                              fact.Critical->Input == PveNpcWeaponPercentStage{armor.Minimum, armor.Maximum} &&
+                              fact.Critical->IsConsistent());
+}
+
 bool Alive(PveAuthorityWitness const& witness) { return witness && witness->load(std::memory_order_acquire); }
 
 PveContentProfile const* RosterProfile(std::uint32_t id, std::uint32_t version, std::size_t members,
@@ -146,6 +162,14 @@ bool IsPveNpcMeleeDoneTargetsReportCurrent(PveRunMapReadiness const& report, Pve
             (fact.Done && (fact.Done->Input != fact.Weapon || !fact.Done->IsConsistent())) ||
             (fact.Taken && (!fact.Done || fact.Taken->Input != *fact.Done || !fact.Taken->IsConsistent())))
             return false;
+        auto taken = fact.Taken ? std::optional{PveNpcWeaponPercentStage{fact.Taken->Minimum, fact.Taken->Maximum}}
+                                : std::nullopt;
+        auto applies =
+            cast->Input.SchoolMask == SPELL_SCHOOL_MASK_NORMAL && cast->Input.DamageClass == SPELL_DAMAGE_CLASS_MELEE
+                ? cast->Input.ArmorApplies
+                : std::nullopt;
+        if (!ValidNpcPhysicalTargetStages(fact.Physical, *npc, taken, applies, PveNpcPhysicalCriticalPath::MeleeSpell))
+            return false;
     }
     return true;
 }
@@ -234,6 +258,14 @@ bool IsPveNpcDirectSpellTargetsReportCurrent(PveRunMapReadiness const& report, P
                 (!stage.Done[1] && stage.Taken[1]))
                 return false;
         }
+        auto taken = fact.Stage ? std::optional{PveNpcWeaponPercentStage{fact.Stage->Taken[0], fact.Stage->Taken[1]}}
+                                : std::nullopt;
+        auto applies =
+            cast->Input.SchoolMask == SPELL_SCHOOL_MASK_NORMAL && cast->Input.DamageClass == SPELL_DAMAGE_CLASS_MELEE
+                ? cast->Input.ArmorApplies
+                : std::nullopt;
+        if (!ValidNpcPhysicalTargetStages(fact.Physical, *npc, taken, applies, PveNpcPhysicalCriticalPath::MeleeSpell))
+            return false;
     }
     return true;
 }
@@ -299,6 +331,10 @@ bool IsPveNpcBasicMeleeTargetsReportCurrent(PveRunMapReadiness const& report, Pv
                 !fact.Stage->IsConsistent())
                 return false;
         }
+        auto taken = fact.Stage ? std::optional{PveNpcWeaponPercentStage{fact.Stage->Minimum, fact.Stage->Maximum}}
+                                : std::nullopt;
+        if (!ValidNpcPhysicalTargetStages(fact.Physical, *npc, taken, true, PveNpcPhysicalCriticalPath::BasicMelee))
+            return false;
     }
     return true;
 }
