@@ -13,6 +13,7 @@
 #include <tuple>
 #include <vector>
 
+#include "Creature.h"
 #include "Group.h"
 #include "Map.h"
 #include "Player.h"
@@ -84,6 +85,53 @@ std::optional<std::vector<PveHealingTargetFact>> ObserveHealingTargets(PveStaged
         }
     }
     return result.empty() ? std::nullopt : std::optional<std::vector<PveHealingTargetFact>>(std::move(result));
+}
+std::optional<std::vector<PveNpcMeleeDoneTargetFact>> ObserveNpcMeleeDoneTargets(
+    Map& map, PveStagedRunFrame const& frame, std::span<Player* const> players,
+    std::span<PveReadinessSnapshot const> snapshots, std::optional<PveOpeningPackSnapshot> const& opening)
+{
+    auto sources = FindPveOpeningPackMembers(frame.ProfileId, frame.ProfileVersion);
+    if (!opening || opening->Combat.empty() || opening->Combat.size() > sources.size())
+        return std::nullopt;
+    std::vector<PveNpcMeleeDoneTargetFact> result;
+    std::set<std::tuple<std::uint64_t, std::uint64_t, std::uint32_t>> seen;
+    for (auto const& source : opening->Combat)
+    {
+        auto* caster = map.GetCreature(ObjectGuid(source.Guid));
+        if (!caster || !source.ScheduledCasts || source.ScheduledCasts->size() > 128)
+            return std::nullopt;
+        for (auto const& cast : *source.ScheduledCasts)
+        {
+            if (!cast.Input.WeaponPercentStage)
+                continue;
+            auto const* info = sSpellMgr->GetSpellInfo(cast.Input.Spell);
+            if (!info)
+                return std::nullopt;
+            for (std::size_t tank = 0; tank < players.size(); ++tank)
+            {
+                if (frame.Members[tank].Role != Role::Tank)
+                    continue;
+                if (!players[tank]->IsAlive() || !players[tank]->GetHealth() || !players[tank]->GetMaxHealth() ||
+                    players[tank]->GetHealth() > players[tank]->GetMaxHealth())
+                    return std::nullopt;
+                if (result.size() >= PveNpcMeleeDoneTargetFact::MaximumFacts ||
+                    !seen.emplace(source.Guid, snapshots[tank].Ticket.Actor.Guid, info->Id).second)
+                    return std::nullopt;
+                PveNpcMeleeDoneTargetFact fact;
+                fact.CasterGuid = source.Guid;
+                fact.Spell = info->Id;
+                fact.Recipient = snapshots[tank].Ticket.Actor;
+                fact.RecipientPhaseMask = players[tank]->GetPhaseMask();
+                fact.RecipientHealth = players[tank]->GetHealth();
+                fact.RecipientMaximumHealth = players[tank]->GetMaxHealth();
+                fact.Weapon = *cast.Input.WeaponPercentStage;
+                fact.Done = ObservePveNpcMeleeDoneStage(*caster, *players[tank], *info, fact.Weapon);
+                fact.SampledAt = MonotonicNow();
+                result.push_back(std::move(fact));
+            }
+        }
+    }
+    return result.empty() ? std::nullopt : std::optional{std::move(result)};
 }
 }  // namespace
 
@@ -172,6 +220,7 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
                 result.OpeningPackSource = std::move(*opening);
         }
     result.HealingTargets = ObserveHealingTargets(frame, players, snapshots);
+    result.NpcMeleeDoneTargets = ObserveNpcMeleeDoneTargets(map, frame, players, snapshots, result.OpeningPackSource);
     now = std::max(now, MonotonicNow());
     if (!frame.IsCurrent(now))
         return std::nullopt;

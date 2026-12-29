@@ -3414,6 +3414,155 @@ protected:
         EXPECT_FALSE(DispatchPveCorpseEntrance(*ai, *portal, task->Source));
     }
 
+    void CheckUkNativeMeleeDoneTargets(std::uint8_t difficulty)
+    {
+        if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
+            GTEST_SKIP() << "Requires original smart_scripts guard rows in the private fixture";
+        EnableSupport();
+        if (!sCreatureAIRegistry->HasItem("SmartAI"))
+            std::make_unique<CreatureAIFactory<SmartAI>>("SmartAI").release()->RegisterSelf();
+        NativeUkPopulation scene;
+        ASSERT_NO_FATAL_FAILURE(scene.LoadData());
+        sSmartScriptMgr->LoadSmartAIFromDB();
+        _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(574, 984574 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        ASSERT_NO_FATAL_FAILURE(scene.Spawn(*_map));
+        auto* guard = scene.Find(126047);
+        ASSERT_TRUE(guard && guard->IsAlive());
+        for (std::size_t index = 0; index < 5; ++index)
+        {
+            auto* player = CreateTestPlayer(984600 + index);
+            player->RemoveFromWorld();
+            player->ResetMap();
+            player->SetMap(_map.get());
+            player->SetByteValue(UNIT_FIELD_BYTES_0, 1,
+                                 index == 0   ? CLASS_WARRIOR
+                                 : index == 1 ? CLASS_PRIEST
+                                              : CLASS_MAGE);
+            player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            player->SetLevel(80);
+            player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            player->SetObjectScale(1.0f);
+            player->SetMaxHealth(10000);
+            player->SetFullHealth();
+            player->setPowerType(index == 0 ? POWER_RAGE : POWER_MANA);
+            player->SetMaxPower(POWER_MANA, index == 0 ? 0 : 10000);
+            player->SetPower(POWER_MANA, index == 0 ? 0 : 10000);
+            player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+            player->Relocate(guard->GetPositionX() + 1.0f + index, guard->GetPositionY(), guard->GetPositionZ());
+            player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+            _map->InsertFixtureObject<Player>(*player);
+            player->AddToWorld();
+            player->GetMapRef().link(_map.get(), player);
+            ObjectAccessor::AddObject<Player>(player);
+            player->GetMotionMaster()->Initialize();
+            _supportPlayers.push_back(player);
+        }
+        _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers, 984700 + difficulty);
+        _supportGroup->SetDungeonDifficulty(static_cast<Difficulty>(difficulty));
+        for (std::size_t index = 0; index < _supportPlayers.size(); ++index)
+        {
+            auto* player = _supportPlayers[index];
+            player->SetGroup(_supportGroup.get(), 0);
+            sPlayerbotsMgr.AddPlayerbotData(player, true);
+            _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(player));
+            auto* ai = _supportAis.back().get();
+            ASSERT_TRUE(ai);
+            ai->ClearStrategies(BOT_STATE_COMBAT);
+            ai->ChangeStrategy(index == 0 ? "+tank assist" : index == 1 ? "+disc" : "+arcane", BOT_STATE_COMBAT);
+            SupportExecutionPolicy::Refresh(*ai);
+        }
+        PveControlFence owner;
+        owner.Realm = 42;
+        owner.Run.Bytes.back() = static_cast<std::uint8_t>(91 + difficulty);
+        owner.Boot.Bytes.back() = 99;
+        owner.ParticipantRevision = owner.AuthorityEpoch = 1;
+        struct Release
+        {
+            PveControlFence Owner;
+            ~Release()
+            {
+                PveRunMapStore::Instance().Remove(Owner);
+                SharedPveActorClaims()->Release(Owner);
+                PveReadinessStore::Instance().Clear();
+            }
+        } release{owner};
+        PveStagedRunFrame frame;
+        frame.Control = owner;
+        frame.DatabaseRevision = 45;  // Supplied committed boundary, not a native autonomous formation claim.
+        frame.Group = _supportGroup->GetGUID().GetRawValue();
+        frame.ProfileId = 574;
+        frame.ProfileVersion = 1;
+        frame.Instance = _map->GetInstanceId();
+        frame.Difficulty = difficulty;
+        frame.RunAuthority = frame.Policy = frame.GroupAuthority = std::make_shared<std::atomic<bool>>(true);
+        std::vector<std::uint64_t> guids;
+        std::vector<PveClaimedControl> controls;
+        for (std::size_t index = 0; index < _supportAis.size(); ++index)
+        {
+            auto& ai = *_supportAis[index];
+            auto* player = ai.GetBot();
+            auto actor = CapturePveActor(player, &ai);
+            auto& state = ai.GetSupportState();
+            guids.push_back(actor.Guid);
+            controls.push_back(
+                {actor.Guid, actor.SessionEpoch, actor.AiEpoch, state.ControlEpoch(), state.CaptureControlAuthority()});
+            PveReadinessTicket ticket{actor, {574, 1, {}, {}}, 1, 1, MonotonicNow()};
+            auto snapshot = CapturePveReadiness(*player, &ai, ticket);
+            frame.Members.push_back({index == 0   ? Role::Tank
+                                     : index == 1 ? Role::Healer
+                                                  : Role::Damage,
+                                     std::move(snapshot)});
+        }
+        ASSERT_TRUE(SharedPveActorClaims()->Acquire(owner, guids, controls));
+        frame.PublishedAt = MonotonicNow();
+        frame.LeaseDeadline = frame.PublishedAt + 35000;
+        auto& store = PveRunMapStore::Instance();
+        ASSERT_TRUE(store.Publish(frame, frame.PublishedAt));
+        auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, MonotonicNow());
+        ASSERT_TRUE(current);
+        auto observed = ObservePveRunMapReadiness(*_map, *current, MonotonicNow());
+        ASSERT_TRUE(observed && observed->NpcMeleeDoneTargets);
+        ASSERT_EQ(observed->NpcMeleeDoneTargets->size(), 2u);
+        EXPECT_TRUE(IsPveNpcMeleeDoneTargetsReportCurrent(*observed, *current, MonotonicNow()));
+        std::uint32_t references = 0;
+        for (auto const& fact : *observed->NpcMeleeDoneTargets)
+        {
+            EXPECT_EQ(fact.Recipient, current->Members[0].Actor.Ticket.Actor);
+            ASSERT_TRUE(fact.Done);
+            EXPECT_TRUE(fact.Done->IsConsistent());
+            auto* caster = _map->GetCreature(ObjectGuid(fact.CasterGuid));
+            auto const* info = sSpellMgr->GetSpellInfo(fact.Spell);
+            ASSERT_TRUE(caster && info);
+            for (unsigned sample = 0; sample < 64; ++sample)
+            {
+                auto native = static_cast<std::int32_t>(caster->CalculateDamage(BASE_ATTACK, false, true));
+                native = static_cast<std::int32_t>(static_cast<float>(native) * 1.0f);
+                float modifier = 100.0f;
+                ApplyPct(modifier, info->Effects[0].CalcValue(caster));
+                ApplyPct(native, modifier);
+                ApplyPct(native, 100.0f);
+                auto done = caster->MeleeDamageBonusDone(_supportPlayers[0], static_cast<std::uint32_t>(native),
+                                                         BASE_ATTACK, info);
+                EXPECT_GE(done, fact.Done->Minimum);
+                EXPECT_LE(done, fact.Done->Maximum);
+                ++references;
+            }
+        }
+        EXPECT_NE(observed->State, Readiness::Ready);
+        ASSERT_TRUE(store.PublishReadiness(*observed, MonotonicNow()));
+        auto retained = store.ReadReadiness(owner, MonotonicNow());
+        ASSERT_TRUE(retained && retained->NpcMeleeDoneTargets);
+        EXPECT_EQ(references, 128u);
+        RecordProperty("native_npc_melee_done_original_target_facts", 2);
+        RecordProperty("native_npc_melee_done_original_reference_samples", references);
+        RecordProperty("native_npc_melee_done_original_production_capacity_granted", 0);
+    }
+
     void CheckUkNativeScheduledCasts(std::uint8_t difficulty, bool executeSpells = false)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
@@ -9462,6 +9611,15 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeSimpleDirectHealCurrentHealthStageB
     RecordProperty("native_simple_heal_health_physical_triggered_timing_power_bypass", 1);
     RecordProperty("native_simple_heal_health_physical_world_ticks_between_casts", 0);
     RecordProperty("native_simple_heal_health_physical_production_capacity_granted", 0);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalMeleeDoneStagesUseActualAssignedTankAndNativeModifiers)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeMeleeDoneTargets(DUNGEON_DIFFICULTY_NORMAL));
+}
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicMeleeDoneStagesUseActualAssignedTankAndNativeModifiers)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeMeleeDoneTargets(DUNGEON_DIFFICULTY_HEROIC));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalGuardSmartEventsUseOriginalCurrentTimersAndSpellInputs)

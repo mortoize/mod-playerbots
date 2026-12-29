@@ -4958,6 +4958,52 @@
       "kind": "Bounded current raw physical mainhand weapon-percent stage, not final target damage",
       "license": "GPL-2.0-or-later",
       "behavior": "1875 exhaustive small references,57 float-boundary references,256 synthetic native random roll references and64 original current guard references per normal/heroic native input/combat case. No new module or imported donor implementation; full capacity/gameplay/pmon remain open."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Unit/Unit.h",
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp"
+      ],
+      "symbols": [
+        "Unit::MeleeDamageBonusDone target creature/AP and versus/aurastate stages, zero early return and ignore-modifier flags",
+        "Unit::GetTotalAuraModifier and GetTotalAuraMultiplier native same-effect group rules",
+        "Unit::GetAPMultiplier and checked GetAttackTime reconstruction",
+        "SpellInfo::ValidateAttribute6SpellDamageMods",
+        "AuraEffect::IsAffectedOnSpell and SpellInfo::IsAffected"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.h",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Bounded current recipient-specific NPC melee Done stage and partial factual map report",
+      "license": "GPL-2.0-or-later",
+      "behavior": "198 native zero/negative and31 recipient-modifier references,100 read-only charged observations, numeric/aura/role/source/rebind controls and128 original guard references per normal/heroic mode against actual assigned tanks. No Taken/crit/mitigation/final damage/full capacity or autonomous formation."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "7ad4d1063a12e37fd0ce7b9a7dc2d24fd914ddff",
+      "paths": [
+        "src/Mgr/Support/SupportAttackInterval.h",
+        "src/Mgr/Support/SupportAttackInterval.cpp"
+      ],
+      "symbols": [
+        "ObserveSupportAttackInterval validated base interval before native float-to-uint32 access"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp"
+      ],
+      "kind": "Reuse existing checked current base attack-time observation for NPC AP contribution",
+      "license": "GPL-2.0-or-later"
     }
   ],
   "external_modules_added": [],

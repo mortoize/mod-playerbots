@@ -13,6 +13,7 @@
 #include "SupportEffectBaseRange.h"
 
 class Creature;
+class Player;
 
 namespace PlayerbotPve
 {
@@ -29,6 +30,26 @@ struct PveNpcWeaponPercentStage
 // No normalized/offhand/fixed/family-specific weapon path or final damage claim.
 std::optional<PveNpcWeaponPercentStage> PreviewPveNpcWeaponPercentStage(float minimum, float maximum,
                                                                         SupportEffectBaseRange const& percent);
+
+// Current NPC melee done-damage stage for an explicit raw weapon range and recipient.
+// No target taken bonuses, hit/crit, armor/absorb, final health or future throughput claim.
+struct PveNpcMeleeDoneStage
+{
+    PveNpcWeaponPercentStage Input;
+    std::int32_t FlatBenefit = 0;
+    float Multiplier = 1.0f;
+    std::uint32_t Minimum = 0;
+    std::uint32_t Maximum = 0;
+
+    bool IsConsistent() const;
+    bool operator==(PveNpcMeleeDoneStage const&) const = default;
+};
+
+std::optional<PveNpcMeleeDoneStage> PreviewPveNpcMeleeDoneStage(PveNpcWeaponPercentStage input,
+                                                                std::int32_t flatBenefit, float multiplier);
+// Current unowned creature and same-map living player. Unsupported class-script modifiers stay unknown.
+std::optional<PveNpcMeleeDoneStage> ObservePveNpcMeleeDoneStage(Creature const& caster, Player const& recipient,
+                                                                SpellInfo const& info, PveNpcWeaponPercentStage input);
 
 struct PveNpcSpellInput
 {

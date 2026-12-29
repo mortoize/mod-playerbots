@@ -10,6 +10,7 @@
 #include <cmath>
 #include <limits>
 #include <set>
+#include <tuple>
 
 #include "PveContentCatalog.h"
 #include "PveOrderedPackGoals.h"
@@ -73,6 +74,78 @@ bool SameOwnedSource(PveOwnedRunFrame const& first, PveOwnedRunFrame const& seco
 bool IsPveOpeningPackReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame, Milliseconds now)
 {
     return ValidOpeningPackReport(report, frame, now);
+}
+
+bool IsPveNpcMeleeDoneTargetsReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
+                                           Milliseconds now)
+{
+    if (!report.NpcMeleeDoneTargets || report.NpcMeleeDoneTargets->empty() ||
+        report.NpcMeleeDoneTargets->size() > PveNpcMeleeDoneTargetFact::MaximumFacts ||
+        report.Control != frame.Control || report.Publication != frame.Publication || !frame.IsCurrent(now) ||
+        !report.SampledAt || report.SampledAt > now || now - report.SampledAt > PveNpcMeleeDoneTargetFact::MaximumAge ||
+        !report.OpeningPackSource || !ValidOpeningPackReport(report, frame, now))
+        return false;
+    auto const& opening = *report.OpeningPackSource;
+    auto sources = FindPveOpeningPackMembers(frame.ProfileId, frame.ProfileVersion);
+    if (opening.Combat.empty() || opening.Combat.size() > sources.size())
+        return false;
+    using Key = std::tuple<std::uint64_t, std::uint64_t, std::uint32_t>;
+    std::set<Key> expected;
+    std::set<std::uint64_t> sourceGuids;
+    for (auto const& npc : opening.Combat)
+    {
+        auto anchor = std::find_if(opening.Anchors.begin(), opening.Anchors.end(),
+                                   [&](auto const& observed) { return observed.Guid == npc.Guid; });
+        if (anchor == opening.Anchors.end() || !anchor->Alive || npc.SampledAt != anchor->SampledAt ||
+            !sourceGuids.insert(npc.Guid).second || !npc.Level || npc.Level > 255)
+            return false;
+        if (!npc.Guid || !npc.Health || !npc.MaximumHealth || npc.Health > npc.MaximumHealth || !npc.SampledAt ||
+            npc.SampledAt > report.SampledAt || now < npc.SampledAt ||
+            now - npc.SampledAt > PveNpcMeleeDoneTargetFact::MaximumAge || !npc.ScheduledCasts ||
+            npc.ScheduledCasts->size() > 128)
+            return false;
+        for (auto const& cast : *npc.ScheduledCasts)
+            if (cast.Input.WeaponPercentStage)
+            {
+                auto const& weapon = *cast.Input.WeaponPercentStage;
+                if (!cast.Input.Spell || weapon.Maximum < weapon.Minimum ||
+                    weapon.Maximum > static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()))
+                    return false;
+                for (auto const& member : frame.Members)
+                    if (member.Role == Role::Tank)
+                        if (expected.size() >= PveNpcMeleeDoneTargetFact::MaximumFacts ||
+                            !expected.emplace(npc.Guid, member.Actor.Ticket.Actor.Guid, cast.Input.Spell).second)
+                            return false;
+            }
+    }
+    for (auto const& anchor : opening.Anchors)
+        if (anchor.Alive && !sourceGuids.contains(anchor.Guid))
+            return false;
+    if (expected.empty() || expected.size() != report.NpcMeleeDoneTargets->size())
+        return false;
+    std::set<Key> seen;
+    for (auto const& fact : *report.NpcMeleeDoneTargets)
+    {
+        Key key{fact.CasterGuid, fact.Recipient.Guid, fact.Spell};
+        auto recipient = std::find_if(frame.Members.begin(), frame.Members.end(),
+                                      [&](auto const& member) { return member.Actor.Ticket.Actor == fact.Recipient; });
+        auto npc = std::find_if(opening.Combat.begin(), opening.Combat.end(),
+                                [&](auto const& source) { return source.Guid == fact.CasterGuid; });
+        if (!expected.contains(key) || !seen.insert(key).second || recipient == frame.Members.end() ||
+            recipient->Role != Role::Tank || npc == opening.Combat.end() ||
+            !(fact.RecipientPhaseMask & recipient->Actor.PhaseMask & opening.Phase) || !fact.RecipientHealth ||
+            !fact.RecipientMaximumHealth || fact.RecipientHealth > fact.RecipientMaximumHealth || !fact.SampledAt ||
+            fact.SampledAt < npc->SampledAt || fact.SampledAt > report.SampledAt || now < fact.SampledAt ||
+            now - fact.SampledAt > PveNpcMeleeDoneTargetFact::MaximumAge)
+            return false;
+        auto cast = std::find_if(npc->ScheduledCasts->begin(), npc->ScheduledCasts->end(),
+                                 [&](auto const& source) { return source.Input.Spell == fact.Spell; });
+        if (cast == npc->ScheduledCasts->end() || !cast->Input.WeaponPercentStage ||
+            *cast->Input.WeaponPercentStage != fact.Weapon ||
+            (fact.Done && (fact.Done->Input != fact.Weapon || !fact.Done->IsConsistent())))
+            return false;
+    }
+    return true;
 }
 
 bool PveOwnedRunFrame::IsCurrent(Milliseconds now) const
@@ -418,6 +491,11 @@ bool PveRunMapStore::PublishReadiness(PveRunMapReadiness report, Milliseconds no
         return false;
     if (report.HealingTargets && !IsPveHealingTargetsReportCurrent(report, frame, now))
         return false;
+    if (report.NpcMeleeDoneTargets &&
+        (!IsPveNpcMeleeDoneTargetsReportCurrent(report, frame, now) ||
+         std::any_of(report.NpcMeleeDoneTargets->begin(), report.NpcMeleeDoneTargets->end(),
+                     [&](auto const& fact) { return fact.SampledAt < frame.PublishedAt; })))
+        return false;
     auto goals = FindPveDungeonEncounterGoals(frame.ProfileId, frame.ProfileVersion);
     auto goal =
         std::find_if(goals.begin(), goals.end(), [&](auto const& value) { return value.Id == report.Encounter.Goal; });
@@ -535,6 +613,8 @@ std::optional<PveRunMapReadiness> PveRunMapStore::ReadReadiness(PveControlFence 
     // The old publisher still cannot write to this new frame, and source changes erase the report.
     auto result = report->second;
     result.Publication = frame->second.Publication;
+    if (result.NpcMeleeDoneTargets && !IsPveNpcMeleeDoneTargetsReportCurrent(result, frame->second, now))
+        return std::nullopt;
     return result;
 }
 

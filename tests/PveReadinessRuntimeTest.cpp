@@ -3823,6 +3823,80 @@ struct NpcCombatSpellScene
     ~NpcCombatSpellScene() { sSpellMgr->SetSpellInfoForTest(SpellId, nullptr); }
 };
 
+struct NpcMeleeDoneScene
+{
+    Creature& Caster;
+    Player& Recipient;
+    NpcCombatSpellScene Spell;
+    struct OwnedAura
+    {
+        Unit* Owner;
+        std::uint32_t Id;
+        std::int32_t Amount;
+        std::int32_t Misc;
+        AuraType Type;
+    };
+    std::vector<OwnedAura> Auras;
+    std::uint32_t Next = 923700;
+    NpcMeleeDoneScene(Creature& caster, Player& recipient) : Caster(caster), Recipient(recipient), Spell(caster)
+    {
+        Spell.Info->Effects[0].Effect = SPELL_EFFECT_WEAPON_PERCENT_DAMAGE;
+        Spell.Info->Effects[0].BasePoints = 99;
+        Spell.Info->Effects[0].DieSides = 1;
+        Caster.SetFloatValue(UNIT_FIELD_MINDAMAGE, 10.0f);
+        Caster.SetFloatValue(UNIT_FIELD_MAXDAMAGE, 40.0f);
+        Caster.SetAttackTime(BASE_ATTACK, 2000);
+        Recipient.SetMaxHealth(1000);
+        Recipient.SetHealth(1000);
+    }
+    PveNpcWeaponPercentStage Weapon() const
+    {
+        auto current = ObservePveNpcSpellInput(Caster, *Spell.Info);
+        EXPECT_TRUE(current && current->WeaponPercentStage);
+        return current && current->WeaponPercentStage ? *current->WeaponPercentStage : PveNpcWeaponPercentStage{};
+    }
+    Aura* AddAura(Unit& owner, AuraType type, std::int32_t amount, std::int32_t misc = 0, std::uint8_t charges = 0)
+    {
+        auto id = Next++;
+        EXPECT_FALSE(sSpellMgr->GetSpellInfo(id));
+        auto* info = SpellInfoBuilder()
+                         .WithId(id)
+                         .WithProcCharges(charges)
+                         .WithEffect(0, SPELL_EFFECT_APPLY_AURA, type)
+                         .WithEffectBasePoints(0, 0)
+                         .WithEffectMiscValue(0, misc)
+                         .Build();
+        info->_spellSpecific = info->LoadSpellSpecific();
+        info->_auraState = info->LoadAuraState();
+        sSpellMgr->SetSpellInfoForTest(id, info);
+        auto* aura = owner.AddAura(id, &owner);
+        auto* effect = aura ? aura->GetEffect(EFFECT_0) : nullptr;
+        EXPECT_TRUE(effect);
+        Auras.push_back({&owner, id, effect ? effect->GetAmount() : 0, misc, type});
+        if (effect)
+            effect->SetAmount(amount);
+        return aura;
+    }
+    ~NpcMeleeDoneScene()
+    {
+        for (auto const& owned : Auras)
+        {
+            if (auto* info = const_cast<SpellInfo*>(sSpellMgr->GetSpellInfo(owned.Id)))
+            {
+                info->Effects[0].MiscValue = owned.Misc;
+                info->Effects[0].ApplyAuraName = owned.Type;
+            }
+            if (auto* aura = owned.Owner->GetAura(owned.Id))
+                if (auto* effect = aura->GetEffect(EFFECT_0))
+                    effect->SetAmount(owned.Amount);
+        }
+        for (auto const& owned : Auras)
+            owned.Owner->RemoveAurasDueToSpell(owned.Id);
+        for (auto const& owned : Auras)
+            sSpellMgr->SetSpellInfoForTest(owned.Id, nullptr);
+    }
+};
+
 SmartScriptHolder NpcCombatEvent(Creature const& caster, std::uint32_t id = 0)
 {
     SmartScriptHolder event;
@@ -3852,6 +3926,223 @@ SmartAI* SupplyNpcCombatEvents(Creature& caster, SmartAIEventList const& events)
     return ai;
 }
 }  // namespace
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatMeleeDoneArithmeticEnclosesNativeZerosAndNegativeMultipliers)
+{
+    auto* caster = CreateTestCreature(964000, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964001);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    auto* flat = scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE_CREATURE, 0, 1u << (CREATURE_TYPE_HUMANOID - 1));
+    auto* percent = scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE_VERSUS, 0, 1u << (CREATURE_TYPE_HUMANOID - 1));
+    ASSERT_TRUE(flat && percent);
+    std::uint32_t references = 0;
+    for (int fixed : {-20, 0, 20})
+        for (int pct : {-300, -200, -100, -50, 25, 100})
+        {
+            flat->GetEffect(EFFECT_0)->SetAmount(fixed);
+            percent->GetEffect(EFFECT_0)->SetAmount(pct);
+            float multiplier = caster->GetTotalAuraMultiplier(SPELL_AURA_MOD_DAMAGE_DONE_VERSUS);
+            auto stage = PreviewPveNpcMeleeDoneStage({0, 10}, fixed, multiplier);
+            ASSERT_TRUE(stage);
+            EXPECT_TRUE(stage->IsConsistent());
+            for (std::uint32_t amount = 0; amount <= 10; ++amount)
+            {
+                auto native = caster->MeleeDamageBonusDone(recipient, amount, BASE_ATTACK, scene.Spell.Info);
+                EXPECT_GE(native, stage->Minimum);
+                EXPECT_LE(native, stage->Maximum);
+                ++references;
+            }
+            if (fixed == -20 && pct == -300)
+            {
+                EXPECT_EQ(stage->Minimum, 0u);
+                EXPECT_EQ(stage->Maximum, 38u);
+            }
+        }
+    EXPECT_EQ(references, 198u);
+    RecordProperty("native_npc_melee_done_zero_negative_reference_samples", references);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatMeleeDoneUsesCurrentRecipientFlatAttackPowerAndAuraStateBonuses)
+{
+    auto* caster = CreateTestCreature(964002, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964003);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE_CREATURE, 100, 1u << (CREATURE_TYPE_HUMANOID - 1)));
+    ASSERT_TRUE(
+        scene.AddAura(*caster, SPELL_AURA_MOD_MELEE_ATTACK_POWER_VERSUS, 140, 1u << (CREATURE_TYPE_HUMANOID - 1)));
+    ASSERT_TRUE(scene.AddAura(*recipient, SPELL_AURA_MELEE_ATTACK_POWER_ATTACKER_BONUS, 70));
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE_VERSUS, 25, 1u << (CREATURE_TYPE_HUMANOID - 1)));
+    ASSERT_TRUE(
+        scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE_VERSUS_AURASTATE, 10, AURA_STATE_HEALTHLESS_35_PERCENT));
+    recipient->SetHealth(300);
+    recipient->ModifyAuraState(AURA_STATE_HEALTHLESS_35_PERCENT, true);
+    auto stage = ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, scene.Weapon());
+    ASSERT_TRUE(stage);
+    EXPECT_EQ(stage->FlatBenefit, 130);
+    EXPECT_FLOAT_EQ(stage->Multiplier, 1.375f);
+    EXPECT_EQ(stage->Minimum, 192u);
+    EXPECT_EQ(stage->Maximum, 233u);
+    std::uint32_t references = 0;
+    for (std::uint32_t amount = stage->Input.Minimum; amount <= stage->Input.Maximum; ++amount)
+    {
+        auto native = caster->MeleeDamageBonusDone(recipient, amount, BASE_ATTACK, scene.Spell.Info);
+        EXPECT_GE(native, stage->Minimum);
+        EXPECT_LE(native, stage->Maximum);
+        ++references;
+    }
+    EXPECT_EQ(references, 31u);
+    EXPECT_EQ(recipient->GetHealth(), 300u);
+    EXPECT_EQ(caster->GetHealth(), 1000u);
+    EXPECT_FALSE(caster->IsInCombat());
+    RecordProperty("native_npc_melee_done_modifier_reference_samples", references);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatMeleeDoneKeepsNativeIgnoreCasterFlagsAndUnknownClassScriptsDistinct)
+{
+    auto* caster = CreateTestCreature(964004, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964005);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE_CREATURE, 100, 1u << (CREATURE_TYPE_HUMANOID - 1)));
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE_VERSUS, 25, 1u << (CREATURE_TYPE_HUMANOID - 1)));
+    auto before = ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, scene.Weapon());
+    ASSERT_TRUE(before);
+    EXPECT_EQ(before->FlatBenefit, 100);
+    scene.Spell.Info->AttributesEx3 |= SPELL_ATTR3_IGNORE_CASTER_MODIFIERS;
+    auto ignored = ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, scene.Weapon());
+    ASSERT_TRUE(ignored);
+    EXPECT_EQ(ignored->FlatBenefit, 0);
+    EXPECT_FLOAT_EQ(ignored->Multiplier, 1.0f);
+    for (auto amount : {ignored->Input.Minimum, ignored->Input.Maximum})
+        EXPECT_EQ(caster->MeleeDamageBonusDone(recipient, amount, BASE_ATTACK, scene.Spell.Info), amount);
+    scene.Spell.Info->AttributesEx3 &= ~SPELL_ATTR3_IGNORE_CASTER_MODIFIERS;
+    auto* scripts = scene.AddAura(*caster, SPELL_AURA_OVERRIDE_CLASS_SCRIPTS, 10, 7277);
+    ASSERT_TRUE(scripts);
+    EXPECT_FALSE(ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, scene.Weapon()));
+    EXPECT_TRUE(ObservePveNpcSpellInput(*caster, *scene.Spell.Info));
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatMeleeDoneRejectsStaleWeaponPhaseDeathAndRemovedContexts)
+{
+    auto* caster = CreateTestCreature(964006, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964007);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    auto input = scene.Weapon();
+    ASSERT_TRUE(ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, input));
+    caster->SetFloatValue(UNIT_FIELD_MAXDAMAGE, 50.0f);
+    EXPECT_FALSE(ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, input));
+    caster->SetFloatValue(UNIT_FIELD_MAXDAMAGE, 40.0f);
+    recipient->SetPhaseMask(2, false);
+    EXPECT_FALSE(ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, input));
+    recipient->SetPhaseMask(1, false);
+    recipient->SetHealth(0);
+    EXPECT_FALSE(ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, input));
+    recipient->SetHealth(1000);
+    recipient->RemoveFromWorld();
+    EXPECT_FALSE(ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, input));
+    recipient->AddToWorld();
+    EXPECT_TRUE(ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, input));
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatMeleeDoneChecksSignedFlatAndAttackPowerConversionBoundaries)
+{
+    auto* caster = CreateTestCreature(964008, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964009);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    auto* flat = scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE_CREATURE, 0, 1u << (CREATURE_TYPE_HUMANOID - 1));
+    auto* sourceAp =
+        scene.AddAura(*caster, SPELL_AURA_MOD_MELEE_ATTACK_POWER_VERSUS, 0, 1u << (CREATURE_TYPE_HUMANOID - 1));
+    auto* targetAp = scene.AddAura(*recipient, SPELL_AURA_MELEE_ATTACK_POWER_ATTACKER_BONUS, 0);
+    ASSERT_TRUE(flat && sourceAp && targetAp);
+    flat->GetEffect(EFFECT_0)->SetAmount(std::numeric_limits<std::int32_t>::max());
+    EXPECT_FALSE(ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, scene.Weapon()));
+    flat->GetEffect(EFFECT_0)->SetAmount(0);
+    sourceAp->GetEffect(EFFECT_0)->SetAmount(std::numeric_limits<std::int32_t>::max());
+    targetAp->GetEffect(EFFECT_0)->SetAmount(1);
+    EXPECT_FALSE(ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, scene.Weapon()));
+    targetAp->GetEffect(EFFECT_0)->SetAmount(0);
+    caster->SetAttackTime(BASE_ATTACK, std::numeric_limits<std::uint32_t>::max());
+    EXPECT_FALSE(ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, scene.Weapon()));
+    caster->SetAttackTime(BASE_ATTACK, 2000);
+    sourceAp->GetEffect(EFFECT_0)->SetAmount(std::numeric_limits<std::int32_t>::min());
+    EXPECT_FALSE(ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, scene.Weapon()));
+    sourceAp->GetEffect(EFFECT_0)->SetAmount(0);
+    EXPECT_TRUE(ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, scene.Weapon()));
+    EXPECT_FALSE(PreviewPveNpcMeleeDoneStage({40, 10}, 0, 1.0f));
+    EXPECT_FALSE(PreviewPveNpcMeleeDoneStage({1, 2}, 0, std::numeric_limits<float>::infinity()));
+    EXPECT_FALSE(PreviewPveNpcMeleeDoneStage({1, 2}, 0, std::numeric_limits<float>::quiet_NaN()));
+    EXPECT_FALSE(PreviewPveNpcMeleeDoneStage({1, 2}, 0, std::numeric_limits<float>::max()));
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatMeleeDonePreviewDoesNotConsumeChargesOrChangeNativeActors)
+{
+    auto* caster = CreateTestCreature(964010, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964011);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    auto* aura = scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE_VERSUS, 25, 1u << (CREATURE_TYPE_HUMANOID - 1), 1);
+    ASSERT_TRUE(aura);
+    ASSERT_EQ(aura->GetCharges(), 1u);
+    auto input = scene.Weapon();
+    auto expected = ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, input);
+    ASSERT_TRUE(expected);
+    for (unsigned repeat = 0; repeat < 100; ++repeat)
+    {
+        auto stage = ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, input);
+        EXPECT_EQ(stage, expected);
+        EXPECT_EQ(aura->GetCharges(), 1u);
+        EXPECT_EQ(caster->GetHealth(), 1000u);
+        EXPECT_EQ(recipient->GetHealth(), 1000u);
+        EXPECT_EQ(caster->GetFloatValue(UNIT_FIELD_MINDAMAGE), 10.0f);
+        EXPECT_EQ(caster->GetFloatValue(UNIT_FIELD_MAXDAMAGE), 40.0f);
+        EXPECT_FALSE(caster->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+        EXPECT_FALSE(caster->IsInCombat());
+    }
+    RecordProperty("native_npc_melee_done_read_only_observations", 100);
+    RecordProperty("native_npc_melee_done_production_capacity_granted", 0);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatMeleeDoneBoundsNativeAuraTraversalBeforeGrouping)
+{
+    auto* caster = CreateTestCreature(964012, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964013);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    for (unsigned index = 0; index < 256; ++index)
+        ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE_VERSUS, 0, 1u << (CREATURE_TYPE_HUMANOID - 1)));
+    ASSERT_EQ(caster->GetAuraEffectsByType(SPELL_AURA_MOD_DAMAGE_DONE_VERSUS).size(), 256u);
+    ASSERT_TRUE(ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, scene.Weapon()));
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE_VERSUS, 0, 1u << (CREATURE_TYPE_HUMANOID - 1)));
+    ASSERT_EQ(caster->GetAuraEffectsByType(SPELL_AURA_MOD_DAMAGE_DONE_VERSUS).size(), 257u);
+    EXPECT_FALSE(ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, scene.Weapon()));
+    EXPECT_TRUE(ObservePveNpcSpellInput(*caster, *scene.Spell.Info));
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcCombatMeleeDoneRejectsMalformedAuraStateTypeAndDerivedRangeData)
+{
+    auto* caster = CreateTestCreature(964014, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964015);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    auto* aura =
+        scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE_VERSUS_AURASTATE, 10, AURA_STATE_HEALTHLESS_35_PERCENT);
+    ASSERT_TRUE(aura);
+    auto* info = const_cast<SpellInfo*>(aura->GetSpellInfo());
+    for (int misc : {-1, 0, 24, 32, std::numeric_limits<std::int32_t>::max()})
+    {
+        info->Effects[0].MiscValue = misc;
+        EXPECT_FALSE(ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, scene.Weapon()));
+    }
+    info->Effects[0].MiscValue = AURA_STATE_HEALTHLESS_35_PERCENT;
+    info->Effects[0].ApplyAuraName = SPELL_AURA_DUMMY;
+    EXPECT_FALSE(ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, scene.Weapon()));
+    info->Effects[0].ApplyAuraName = SPELL_AURA_MOD_DAMAGE_DONE_VERSUS_AURASTATE;
+    auto stage = ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, scene.Weapon());
+    ASSERT_TRUE(stage);
+    EXPECT_TRUE(stage->IsConsistent());
+    auto changed = *stage;
+    ++changed.Minimum;
+    EXPECT_FALSE(changed.IsConsistent());
+    changed = *stage;
+    changed.Multiplier = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_FALSE(changed.IsConsistent());
+}
 
 TEST_F(PveReadinessRuntimeTest, NpcCombatWeaponPercentStageEnclosesEverySmallNativeRollAndPercent)
 {

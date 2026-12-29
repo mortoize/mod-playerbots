@@ -122,6 +122,22 @@ struct PveRunMemberReadiness
     PveMemberReadinessReport Report;
 };
 
+// Values only, for the current ordinary weapon-percent inputs against this assigned tank.
+struct PveNpcMeleeDoneTargetFact
+{
+    static constexpr Milliseconds MaximumAge = 500;
+    static constexpr std::size_t MaximumFacts = 256;
+    std::uint64_t CasterGuid = 0;
+    std::uint32_t Spell = 0;
+    PveActorIdentity Recipient;
+    std::uint32_t RecipientPhaseMask = 0;
+    std::uint32_t RecipientHealth = 0;
+    std::uint32_t RecipientMaximumHealth = 0;
+    Milliseconds SampledAt = 0;
+    PveNpcWeaponPercentStage Weapon;
+    std::optional<PveNpcMeleeDoneStage> Done;
+};
+
 struct PveRunMapReadiness
 {
     PveControlFence Control;
@@ -142,10 +158,14 @@ struct PveRunMapReadiness
     // Optional bounded, current simple-heal stage facts for actual assigned healer/tank pairs.
     // Absent means unavailable/unsupported; these facts never establish full HPS or pull readiness.
     std::optional<std::vector<PveHealingTargetFact>> HealingTargets;
+    // Partial current NPC done-damage observations; no incoming workload or capacity/action grant.
+    std::optional<std::vector<PveNpcMeleeDoneTargetFact>> NpcMeleeDoneTargets;
 };
 
 // Factual validation only, shared by map publication and an opening-pull planner. No native action grant.
 bool IsPveOpeningPackReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame, Milliseconds now);
+bool IsPveNpcMeleeDoneTargetsReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
+                                           Milliseconds now);
 
 // World publishes committed-stage values after native reconciliation; map readers copy only values
 // and atomic witnesses. Never retain a Group/Player/Map pointer in this store. An entry does not

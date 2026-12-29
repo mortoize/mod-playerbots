@@ -2501,3 +2501,182 @@ TEST(PveRunControllerTest, HealingTargetReportsRequireASharedActualPhaseBit)
     RecordProperty("native_healing_target_phase_intersections", 343);
     RecordProperty("native_healing_target_phase_capacity_granted", 0);
 }
+
+namespace
+{
+PveRunMapReadiness NpcMeleeDoneReadiness(PveStagedRunFrame const& frame)
+{
+    auto report = OpeningReadiness(frame);
+    auto& opening = *report.OpeningPackSource;
+    report.NpcMeleeDoneTargets.emplace();
+    for (auto const& anchor : opening.Anchors)
+    {
+        PveOpeningNpcCombatFact npc;
+        npc.Guid = anchor.Guid;
+        npc.SampledAt = anchor.SampledAt;
+        npc.Level = 80;
+        npc.Health = npc.MaximumHealth = 1000;
+        npc.SchoolMask = 1;
+        npc.MaximumDamage = {200.0f, 0.0f};
+        npc.ArmorBaseline = true;
+        PveNpcScheduledCast cast;
+        cast.Input.Spell = 57846;
+        cast.Input.SchoolMask = 1;
+        cast.Input.DamageClass = 2;
+        cast.Input.Effects[0] = SupportEffectBaseRange{31, 0, 0, 0, 0, 110, 110, 0};
+        cast.Input.WeaponPercentStage = PveNpcWeaponPercentStage{110, 220};
+        npc.ScheduledCasts = std::vector{cast};
+        opening.Combat.push_back(npc);
+        PveNpcMeleeDoneTargetFact fact;
+        fact.CasterGuid = npc.Guid;
+        fact.Spell = cast.Input.Spell;
+        fact.Recipient = frame.Members[0].Actor.Ticket.Actor;
+        fact.RecipientPhaseMask = 1;
+        fact.RecipientHealth = 5000;
+        fact.RecipientMaximumHealth = 10000;
+        fact.SampledAt = report.SampledAt;
+        fact.Weapon = *cast.Input.WeaponPercentStage;
+        fact.Done = PreviewPveNpcMeleeDoneStage(fact.Weapon, 10, 1.25f);
+        report.NpcMeleeDoneTargets->push_back(fact);
+    }
+    return report;
+}
+}  // namespace
+
+TEST(PveRunControllerTest, NpcMeleeDoneReportsRequireExactCurrentSourcesRolesRecipientsAndDerivedStages)
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    auto authority = std::make_shared<std::atomic<bool>>(true);
+    frame.RunAuthority = authority;
+    auto original = NpcMeleeDoneReadiness(frame);
+    ASSERT_TRUE(IsPveNpcMeleeDoneTargetsReportCurrent(original, frame, 1000));
+    using Mutation = std::function<void(PveRunMapReadiness&)>;
+    std::vector<Mutation> changes{[](auto& r) { ++r.Control.AuthorityEpoch; },
+                                  [](auto& r) { ++r.Publication; },
+                                  [](auto& r) { ++r.NpcMeleeDoneTargets->front().CasterGuid; },
+                                  [](auto& r) { ++r.NpcMeleeDoneTargets->front().Spell; },
+                                  [](auto& r) { ++r.NpcMeleeDoneTargets->front().Recipient.SessionEpoch; },
+                                  [](auto& r) { ++r.NpcMeleeDoneTargets->front().Recipient.AiEpoch; },
+                                  [](auto& r) { r.NpcMeleeDoneTargets->front().RecipientPhaseMask = 2; },
+                                  [](auto& r) { r.NpcMeleeDoneTargets->front().RecipientHealth = 0; },
+                                  [](auto& r) { r.NpcMeleeDoneTargets->front().RecipientHealth = 10001; },
+                                  [](auto& r) { r.NpcMeleeDoneTargets->front().SampledAt = 999; },
+                                  [](auto& r) { r.NpcMeleeDoneTargets->front().SampledAt = 1001; },
+                                  [](auto& r) { ++r.NpcMeleeDoneTargets->front().Weapon.Maximum; },
+                                  [](auto& r) { ++r.NpcMeleeDoneTargets->front().Done->Input.Maximum; },
+                                  [](auto& r) { ++r.NpcMeleeDoneTargets->front().Done->Minimum; },
+                                  [](auto& r) { ++r.OpeningPackSource->Instance; },
+                                  [](auto& r) { r.OpeningPackSource->Phase = 2; },
+                                  [](auto& r) { r.OpeningPackSource->Combat.front().SampledAt = 999; },
+                                  [](auto& r) { r.OpeningPackSource->Combat.front().Level = 0; },
+                                  [](auto& r) { r.OpeningPackSource->Combat.front().Health = 1001; },
+                                  [](auto& r)
+                                  {
+                                      r.OpeningPackSource->Combat.front().Guid = 999;
+                                      r.NpcMeleeDoneTargets->front().CasterGuid = 999;
+                                  }};
+    for (std::size_t index = 0; index < changes.size(); ++index)
+    {
+        auto changed = original;
+        changes[index](changed);
+        EXPECT_FALSE(IsPveNpcMeleeDoneTargetsReportCurrent(changed, frame, 1000)) << index;
+    }
+    EXPECT_TRUE(IsPveNpcMeleeDoneTargetsReportCurrent(original, frame, 1500));
+    EXPECT_FALSE(IsPveNpcMeleeDoneTargetsReportCurrent(original, frame, 1501));
+    authority->store(false);
+    EXPECT_FALSE(IsPveNpcMeleeDoneTargetsReportCurrent(original, frame, 1000));
+}
+
+TEST(PveRunControllerTest, NpcMeleeDoneReportsRejectDuplicatesMissingAndOversizeButRetainUnknownDoneStages)
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    auto original = NpcMeleeDoneReadiness(frame);
+    ASSERT_TRUE(IsPveNpcMeleeDoneTargetsReportCurrent(original, frame, 1000));
+    auto changed = original;
+    changed.NpcMeleeDoneTargets.reset();
+    EXPECT_FALSE(IsPveNpcMeleeDoneTargetsReportCurrent(changed, frame, 1000));
+    changed = original;
+    changed.NpcMeleeDoneTargets->clear();
+    EXPECT_FALSE(IsPveNpcMeleeDoneTargetsReportCurrent(changed, frame, 1000));
+    changed = original;
+    changed.NpcMeleeDoneTargets->pop_back();
+    EXPECT_FALSE(IsPveNpcMeleeDoneTargetsReportCurrent(changed, frame, 1000));
+    changed = original;
+    changed.NpcMeleeDoneTargets->back() = changed.NpcMeleeDoneTargets->front();
+    EXPECT_FALSE(IsPveNpcMeleeDoneTargetsReportCurrent(changed, frame, 1000));
+    changed = original;
+    changed.NpcMeleeDoneTargets->resize(PveNpcMeleeDoneTargetFact::MaximumFacts + 1,
+                                        changed.NpcMeleeDoneTargets->front());
+    EXPECT_FALSE(IsPveNpcMeleeDoneTargetsReportCurrent(changed, frame, 1000));
+    changed = original;
+    changed.OpeningPackSource->Combat.front().ScheduledCasts->push_back(
+        changed.OpeningPackSource->Combat.front().ScheduledCasts->front());
+    EXPECT_FALSE(IsPveNpcMeleeDoneTargetsReportCurrent(changed, frame, 1000));
+    changed = original;
+    changed.OpeningPackSource->Combat.pop_back();
+    changed.NpcMeleeDoneTargets->pop_back();
+    EXPECT_FALSE(IsPveNpcMeleeDoneTargetsReportCurrent(changed, frame, 1000));
+    changed = original;
+    for (auto& fact : *changed.NpcMeleeDoneTargets)
+        fact.Done.reset();
+    EXPECT_TRUE(IsPveNpcMeleeDoneTargetsReportCurrent(changed, frame, 1000));
+    EXPECT_EQ(changed.State, Readiness::Unknown);
+}
+
+TEST(PveRunControllerTest, NpcMeleeDoneReportsPublishOnlyAsCurrentFactsWithoutGrantingReadiness)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto report = NpcMeleeDoneReadiness(*current);
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    auto read = store.ReadReadiness(frame.Control, 1000);
+    ASSERT_TRUE(read && read->NpcMeleeDoneTargets);
+    EXPECT_EQ(read->State, Readiness::Unknown);
+    EXPECT_EQ(read->NpcMeleeDoneTargets->size(), 2u);
+    auto wrong = report;
+    wrong.NpcMeleeDoneTargets->front().Recipient = current->Members.back().Actor.Ticket.Actor;
+    EXPECT_FALSE(store.PublishReadiness(wrong, 1000));
+    wrong = report;
+    ++wrong.NpcMeleeDoneTargets->front().Done->Maximum;
+    EXPECT_FALSE(store.PublishReadiness(wrong, 1000));
+    report.NpcMeleeDoneTargets.reset();
+    EXPECT_TRUE(store.PublishReadiness(report, 1000));
+    RecordProperty("native_npc_melee_done_report_production_capacity_granted", 0);
+}
+
+TEST(PveRunControllerTest, NpcMeleeDoneReportsRetainSourceTimesAcrossEquivalentFrameRefreshOnly)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto report = NpcMeleeDoneReadiness(*current);
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    frame.PublishedAt = 1001;
+    for (auto& member : frame.Members)
+    {
+        ++member.Actor.Ticket.Sequence;
+        member.Actor.Ticket.SampledAt = 1001;
+    }
+    ASSERT_TRUE(store.Publish(frame, 1001));
+    current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1001);
+    auto retained = store.ReadReadiness(frame.Control, 1001);
+    ASSERT_TRUE(current && retained && retained->NpcMeleeDoneTargets);
+    EXPECT_EQ(retained->Publication, current->Publication);
+    EXPECT_EQ(retained->SampledAt, 1000u);
+    EXPECT_EQ(retained->NpcMeleeDoneTargets->front().SampledAt, 1000u);
+    EXPECT_TRUE(IsPveNpcMeleeDoneTargetsReportCurrent(*retained, *current, 1001));
+    EXPECT_TRUE(store.ReadReadiness(frame.Control, 1500));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1501));
+    EXPECT_FALSE(store.PublishReadiness(*retained, 1001));
+    frame.PublishedAt = 1002;
+    ++frame.Members[0].Actor.AiSpatialEpoch;
+    ASSERT_TRUE(store.Publish(frame, 1002));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1002));
+}
