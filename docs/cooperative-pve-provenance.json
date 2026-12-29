@@ -5665,6 +5665,29 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Bounded current original NPC-to-assigned-tank source, actor/session/AI, phase/health and original sample-time facts. Native current minimum and maximum weapon values are copied independently from optional checked Done/Taken stages. Exact control/publication, living original source set, raw integer roll source, stage consistency, duplicates/missing/oversize and 500ms ages are validated. Equivalent immutable sources can rebind publication only, without refreshing sample age; changed sources revoke cached data. Existing positional baseline fixture remains compatible. No pointers retained, effect authorization or timed/final-damage/party capacity grant."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "e1da982b6893f3cbc1f5c3f5925287bf976f8d3a",
+      "paths": [
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Bot/Debug/PerfMonitor.h",
+        "src/Bot/Debug/PerfMonitor.cpp"
+      ],
+      "symbols": [
+        "ObservePveRunMapReadiness",
+        "NeedsPveRunRest",
+        "UpdatePveRunMapReadiness",
+        "PerfMonitor::acquire",
+        "PerfMonitorScope"
+      ],
+      "kind": "Archived original collector source with three QA-only symbol renames, combined with current core/ABI/native math in one paired same-cohort component benchmark; no production timing instrumentation",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "docs/cooperative-pve-validation.json",
+        "docs/cooperative-pve-status-2026-12-28.md"
+      ],
+      "behavior": "One original normal UK static five-headless-actor/two-guard scene in one Debug process. Same full native unit/item/spell/aura/control source state before/after; two observers alternate call order. Existing fixture supplies spell power and Shield Wall. Test-local frame timestamps/lease horizon are refreshed; no World/AI ticks, movement, attacks or effects run. Both variants use current core, ABI, native math and the common current opening-source producer including MinimumDamage capture. The measured delta isolates the two added target collectors together, not their individual shares or the extra shared raw minimum-copy cost. No live/full-scale, Release-build, CPU/FPS or map-tick/planner p95 acceptance."
     }
   ],
   "external_modules_added": [],

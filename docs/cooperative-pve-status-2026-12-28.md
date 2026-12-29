@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 14:05 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 14:15 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -95,6 +95,17 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**Elkészült a két új célpontadat-gyűjtő azonos csapatos, natív komponensmérése.** Egy folyamatban, ugyanazzal az öt bottal és két eredeti normál UK-őrrel, 300000 ms alatt 30000 váltakozó sorrendű előtte–utána pár futott. A teljes megfigyelt natív unit-/item-/spell-/aura-/vezérlési állapot előtte és utána pontosan azonos. A külön mérési binárissal 948 alapteszt és az eredeti natív próba is sikeres.
+
+**Mért komponensidő:** előtte átlag 621.209 µs, p95 918.600 µs; utána átlag 646.583 µs, p95 935.222 µs. A párok átlagos különbsége 25.374 µs. A natív pmon-számlálók és a nyers páronkénti időadatok megmaradtak.
+
+**Ez egy normál UK-s, statikus Debug-komponensmérés.** A közös natív számítás és forrásgyűjtés mindkét változatban jelenlegi; a két célpontadat-gyűjtő együttes különbségét méri. A teszt saját megadott spell power-/Shield Wall-állapotot használ; nincs World-/AI-tick vagy harc a mérési ablakban. Nem teljes map-tick-/planner-p95-, Release-, CPU-/FPS- vagy teljes szerverterhelési elfogadás. A két új adatgyűjtő komponensmérése megvan; a teljesítményelfogadás továbbra is nyitott.
+
+**A következő fejlesztési pont a teljes időablakos terhelés és harci alkalmasság.** Az önálló dungeon-/raid-clear és a teljes bot-only/emberes/restart-mátrix még nincs kész.
+
+## Korábbi ellenőrzött lépés — alapütés célpontadat
+
 
 **Az NPC-alapütés célpontadata már a saját csapat aktuális mapoldali megfigyelésének része.** A kiosztott tankhoz és aktuális session-/AI-/fázis-/HP-állapotához kötött eredeti minimum–maximum fegyveradat és külön opcionális Done/Taken stádium készül. A hiányzó stádium ismeretlen marad. Pontatlan forrás, szerep, kerekítési bemenet, hibás köztes érték, hiány/dupla adat, túlméret vagy 500 ms-nál régebbi minta elutasított; az egyenértékű frissítés sem fiatalítja meg a mintát.
 

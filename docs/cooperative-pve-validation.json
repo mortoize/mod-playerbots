@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T14:05:09.362907+00:00",
+  "at": "2026-12-29T14:15:56.473530+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -24395,12 +24395,13 @@
     "timed_incoming_workload_connected": false,
     "performance_budget_ready_granted": false,
     "shared_owned_map_collector_changed": true,
-    "same_cohort_pmon_for_this_collector_pending": true,
+    "same_cohort_pmon_for_this_collector_pending": false,
     "full_scale_performance_acceptance_pending": true,
     "production_capacity_provider": false,
     "native_automatic_start_acceptance": false,
     "full_feature_complete": false,
-    "compile_failure_retained": "source-engine-foundation-20261229T130952945775/validation/receipt.json"
+    "compile_failure_retained": "source-engine-foundation-20261229T130952945775/validation/receipt.json",
+    "same_cohort_collector_component_pmon_reference": "native_owned_map_collectors_same_cohort_component_pmon"
   },
   "native_npc_basic_melee_bonus_stage": {
     "status": "verified_partial_current_physical_mainhand_white_swing_bonus_stage",
@@ -24727,10 +24728,145 @@
     "timed_incoming_workload_connected": false,
     "performance_budget_ready_granted": false,
     "shared_owned_map_collector_changed": true,
-    "same_cohort_pmon_for_this_collector_pending": true,
+    "same_cohort_pmon_for_this_collector_pending": false,
     "full_scale_performance_acceptance_pending": true,
     "production_capacity_provider": false,
     "native_automatic_start_acceptance": false,
-    "full_feature_complete": false
+    "full_feature_complete": false,
+    "same_cohort_collector_component_pmon_reference": "native_owned_map_collectors_same_cohort_component_pmon"
+  },
+  "native_owned_map_collectors_same_cohort_component_pmon": {
+    "status": "observed_same_cohort_five_minute_paired_debug_component_profile",
+    "receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/.qa-pmon/owned-map-collectors-20261229T140606393806/evidence/native-map-collector-pmon-20261229T141031819265/receipt.json",
+    "receipt_sha256": "8f09fc84cefcf113e9bae7f918ce8b31c8e08fc26a90022064290f1495faf780",
+    "qa_build_receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/.qa-pmon/owned-map-collectors-20261229T140606393806/qa-build-attempt2/receipt.json",
+    "qa_build_receipt_sha256": "a72228bfca0add6bef36d76eea77396ddef93e5225a580272042753697ff1b5c",
+    "qa_foundation_tests": 948,
+    "selected_native_tests": 1,
+    "binary_sha256": "26fa743d4df4678faa4c09ddf89dee193a3f04809fb1df439656c1f4c2402048",
+    "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/.qa-pmon/owned-map-collectors-20261229T140606393806/evidence/source-engine-foundation-20261229T140606434531/source-manifest.json",
+    "product_sources_match_except_known_qa_fixture": true,
+    "matched_cpp_headers_sql_files": 1880,
+    "known_qa_only_test_source_difference": [
+      "tests/PveNativeEncounterDatabaseTest.cpp"
+    ],
+    "all_product_sources_match_at_current_checkpoint": true,
+    "current_module_commit": "afdbe82cfef783c3b926a560204d25fd940a26a3",
+    "baseline_commit": "e1da982b6893f3cbc1f5c3f5925287bf976f8d3a",
+    "baseline_source_sha256": "df11f3c82625978c43e2da2be2dce0b7d6335950265202c8c8de6d6feca50ad5",
+    "actor_count": 5,
+    "npc_count": 2,
+    "elapsed_ms": 300000,
+    "pairs": 30000,
+    "same_cohort": true,
+    "cohort_sha256": "d354e705dd854250259070ae9012c0da5581ac5bdaedf5937afcf2c36afeaff5",
+    "before": {
+      "count": 30000,
+      "mean_us": 621.2087964333333,
+      "median_us": 583.9575,
+      "min_us": 442.825,
+      "max_us": 1741.493,
+      "p95_us": 918.6,
+      "p99_us": 1017.695
+    },
+    "after": {
+      "count": 30000,
+      "mean_us": 646.5825447333333,
+      "median_us": 619.624,
+      "min_us": 476.868,
+      "max_us": 1645.856,
+      "p95_us": 935.222,
+      "p99_us": 1035.569
+    },
+    "paired_difference": {
+      "count": 30000,
+      "mean_us": 25.3737483,
+      "median_us": 21.575,
+      "min_us": -807.964,
+      "max_us": 977.27,
+      "p95_us": 377.363,
+      "p99_us": 467.26
+    },
+    "call_order_groups": {
+      "before": {
+        "before": {
+          "count": 15000,
+          "mean_us": 724.0347372666668,
+          "median_us": 669.988,
+          "min_us": 494.482,
+          "max_us": 1741.493,
+          "p95_us": 960.72,
+          "p99_us": 1081.284
+        },
+        "after": {
+          "count": 15000,
+          "mean_us": 561.1611978,
+          "median_us": 550.0845,
+          "min_us": 476.868,
+          "max_us": 1238.266,
+          "p95_us": 664.207,
+          "p99_us": 780.844
+        }
+      },
+      "after": {
+        "before": {
+          "count": 15000,
+          "mean_us": 518.3828556,
+          "median_us": 510.7165,
+          "min_us": 442.825,
+          "max_us": 1266.059,
+          "p95_us": 611.048,
+          "p99_us": 716.334
+        },
+        "after": {
+          "count": 15000,
+          "mean_us": 732.0038916666667,
+          "median_us": 673.6395,
+          "min_us": 501.073,
+          "max_us": 1645.856,
+          "p95_us": 979.694,
+          "p99_us": 1095.991
+        }
+      }
+    },
+    "pmon": [
+      {
+        "label": "before",
+        "count": "30000",
+        "total_us": "18602329",
+        "min_us": "442",
+        "max_us": "1737"
+      },
+      {
+        "label": "after",
+        "count": "30000",
+        "total_us": "19363954",
+        "min_us": "476",
+        "max_us": "1641"
+      }
+    ],
+    "raw_artifacts": {
+      "map-pmon-cohort-start.txt": "d354e705dd854250259070ae9012c0da5581ac5bdaedf5937afcf2c36afeaff5",
+      "map-pmon-cohort-end.txt": "d354e705dd854250259070ae9012c0da5581ac5bdaedf5937afcf2c36afeaff5",
+      "map-pmon-pairs.tsv": "94dc554a154fa0aa6fd129e4dac537b9644e2fca80ff7d21e32db3c8bbec8f3a",
+      "map-pmon-totals.tsv": "987ea9a57b6dd19b493bf77dec6be05da5b325cea4e48d5f43964332287c07b0",
+      "tests.json": "3ccf0c798cac5d8b27cdcaa87a9e2b92fed6322ef3f11d72eda5da8cab05bd96",
+      "native-tests.log": "19f870499ddc7f551e379d6e14eb1804ab4c6e5e8829abb31521c480c947f869"
+    },
+    "world_ticks": 0,
+    "qualification": "One original normal UK static five-headless-actor/two-guard scene in one Debug process. Same full native unit/item/spell/aura/control source state before/after; two observers alternate call order. Existing fixture supplies spell power and Shield Wall. Test-local frame timestamps/lease horizon are refreshed; no World/AI ticks, movement, attacks or effects run. Both variants use current core, ABI, native math and the common current opening-source producer including MinimumDamage capture. The measured delta isolates the two added target collectors together, not their individual shares or the extra shared raw minimum-copy cost. No live/full-scale, Release-build, CPU/FPS or map-tick/planner p95 acceptance.",
+    "owned_services_stopped": true,
+    "private_service_stop_evidence_sha256": "5becb2958c281055aed21f540807a9f11bcb9bb4fea0b7d8106fbfd3001231ec",
+    "live_sql": false,
+    "live_deployment": false,
+    "performance_measured": true,
+    "full_core_sanitized": false,
+    "debug_build": true,
+    "full_scale_performance_acceptance_pending": true,
+    "proof_of_no_full_scale_regression": false,
+    "statistical_equivalence_claim": false,
+    "native_automatic_start_acceptance": false,
+    "full_feature_complete": false,
+    "qa_compile_failure_retained": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/.qa-pmon/owned-map-collectors-20261229T140606393806/qa-build/receipt.json"
   }
 }
