@@ -3,6 +3,12 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native RDF per-actor return with durable intent and ACK
+
+After durable Returning, each exact owned actor gets a committed rdf-exit intent containing its native saved-entry/homebind source kind, map0-capable destination and lossless float bits. Fresh logical instance/control ownership and all unreturned living quiet actors are rechecked before original LFGMgr::TeleportPlayer(out=true), with DPS before tank before healer. A native call is never replayed; actual destination map/instance/position attachment precedes the corresponding rdf-exited DB ACK. Only committed actor exits extend returned recovery ownership, including valid world map0 and later native death; closing gameplay remains suppressed. Native group cleanup/release, unknown/partial result continuation and missing/denied reward settlement remain open.
+
+923 foundation cases,118 selected controller/ownership ASan/UBSan cases,8 real-MySQL cases,8 selected MySQL ASan/UBSan cases and one original World case pass with1877 exact C++/header/SQL sources. The original World case supplies native completion preconditions, then the actual product returns all5 actors to their individual original points without observer teleports. Five committed intent/ACK pairs advance revision47 to57; native group and actor claims remain until separately implemented cleanup/release. Neither a full autonomous clear nor next-run/performance acceptance is claimed.
+
 ## Native terminal observation to durable Completed and Returning
 
 Native terminal observation reuses current original-instance content in independent recovery snapshots after staged gameplay stops. It joins exact current owner/profile/instance/difficulty, canonical cleared finished group/player backend contracts, five original actor/control identities and five original reward notifications. Current native/content ages are checked without extending them through a later observation timestamp; historical reward times remain unchanged. Current source expiry waits for fresh facts while foreign owner identity quarantines. Exact journaled DB acknowledgements drive Staged -> Completed -> Returning, retaining logical recovery/claims and suppressing gameplay. No native per-actor exit, loot/final currency/item settlement, group cleanup or release is dispatched. Initial missing/denied reward branches and completion unknown-ACK resume remain open.

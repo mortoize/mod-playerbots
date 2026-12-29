@@ -265,6 +265,18 @@ bool PveOwnedRunFrame::IsCurrent(Milliseconds now) const
         tanks += member.AssignedRole == Role::Tank;
         healers += member.AssignedRole == Role::Healer;
     }
+    bool active = State == PveRunState::Staging || State == PveRunState::Running || State == PveRunState::Recovering;
+    if ((!active && State != PveRunState::Completed && State != PveRunState::Returning) ||
+        (State != PveRunState::Returning && !ReturnedActors.empty()) || ReturnedActors.size() > Members.size())
+        return false;
+    std::vector<PveActorIdentity> returned;
+    for (auto const& actor : ReturnedActors)
+    {
+        if (std::find(returned.begin(), returned.end(), actor) != returned.end() ||
+            std::none_of(Members.begin(), Members.end(), [&](auto const& member) { return member.Actor == actor; }))
+            return false;
+        returned.push_back(actor);
+    }
     return ValidPveBaseRoleCounts(profile->Raid, Members.size(), tanks, healers);
 }
 
@@ -285,15 +297,18 @@ bool PveRunRecoveryFrame::IsCurrent(Milliseconds now) const
             snapshot.Spells.size() > SupportAbilityDefinitions.size() + 64 || snapshot.Items.size() > 32 ||
             snapshot.Talents.size() > 256 || snapshot.GroupGuid != Owner.Group || snapshot.ControllerGuid ||
             snapshot.Subgroup != member->Subgroup || snapshot.Paused || (snapshot.Alive && snapshot.Ghost) ||
-            !snapshot.PhaseMask || !snapshot.MapId || snapshot.AiControlEpoch != member->ControlEpoch ||
-            snapshot.ControlAuthority != member->ControlAuthority || !snapshot.AiSpatialEpoch ||
-            !Alive(snapshot.Authority) || !Alive(snapshot.ControlAuthority))
+            !snapshot.PhaseMask || snapshot.MapId == std::numeric_limits<std::uint32_t>::max() ||
+            snapshot.AiControlEpoch != member->ControlEpoch || snapshot.ControlAuthority != member->ControlAuthority ||
+            !snapshot.AiSpatialEpoch || !Alive(snapshot.Authority) || !Alive(snapshot.ControlAuthority))
             return false;
         bool const inside = snapshot.MapId == Owner.ProfileId && snapshot.InstanceId == Owner.Instance &&
                             snapshot.Difficulty == Owner.Difficulty;
         bool const exterior = Owner.ProfileId == 574 && snapshot.MapId == 571 && !snapshot.InstanceId &&
                               !snapshot.Alive && snapshot.Ghost;
-        if (!inside && !exterior)
+        bool const returned = Owner.State == PveRunState::Returning && !inside && !snapshot.InstanceId &&
+                              std::find(Owner.ReturnedActors.begin(), Owner.ReturnedActors.end(), ticket.Actor) !=
+                                  Owner.ReturnedActors.end();
+        if (!inside && !exterior && !returned)
             return false;
     }
     return true;
@@ -325,6 +340,16 @@ bool PveRunOwnershipStore::Publish(PveOwnedRunFrame frame, Milliseconds now)
             previous.Policy != frame.Policy || previous.GroupAuthority != frame.GroupAuthority ||
             previous.Members.size() != frame.Members.size())
             return false;
+        if ((previous.State == PveRunState::Returning && frame.State != PveRunState::Returning) ||
+            (previous.State == PveRunState::Completed && frame.State != PveRunState::Completed &&
+             frame.State != PveRunState::Returning) ||
+            ((previous.State != frame.State || previous.ReturnedActors != frame.ReturnedActors) &&
+             previous.DatabaseRevision == frame.DatabaseRevision))
+            return false;
+        for (auto const& actor : previous.ReturnedActors)
+            if (std::find(frame.ReturnedActors.begin(), frame.ReturnedActors.end(), actor) ==
+                frame.ReturnedActors.end())
+                return false;
         for (auto const& member : previous.Members)
             if (std::find(frame.Members.begin(), frame.Members.end(), member) == frame.Members.end())
                 return false;
@@ -351,7 +376,13 @@ bool PveRunOwnershipStore::PublishRecovery(PveRunRecoveryFrame frame, Millisecon
     std::unique_lock lock(_mutex);
     auto found = _frames.find(frame.Owner.Control.Run);
     if (found == _frames.end() || !found->second.IsCurrent(now) ||
-        found->second.DatabaseRevision < frame.Owner.DatabaseRevision || !SameOwnedSource(found->second, frame.Owner))
+        found->second.DatabaseRevision < frame.Owner.DatabaseRevision || !SameOwnedSource(found->second, frame.Owner) ||
+        !std::all_of(frame.Owner.ReturnedActors.begin(), frame.Owner.ReturnedActors.end(),
+                     [&](auto const& actor)
+                     {
+                         return std::find(found->second.ReturnedActors.begin(), found->second.ReturnedActors.end(),
+                                          actor) != found->second.ReturnedActors.end();
+                     }))
         return false;
     auto previous = _recovery.find(frame.Owner.Control.Run);
     if (previous != _recovery.end())

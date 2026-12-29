@@ -48,6 +48,9 @@ struct PveOwnedRunFrame
     PveAuthorityWitness Policy;
     PveAuthorityWitness GroupAuthority;
     std::vector<PveOwnedRunMember> Members;
+    PveRunState State = PveRunState::Staging;
+    // Exact actors whose native exit observation and corresponding durable ACK have committed.
+    std::vector<PveActorIdentity> ReturnedActors;
     bool IsCurrent(Milliseconds now) const;
 };
 

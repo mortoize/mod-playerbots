@@ -2,6 +2,30 @@
   "schema_version": 1,
   "entries": [
     {
+      "repository": "azerothcore/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "symbols": [
+        "LFGMgr::TeleportPlayer",
+        "Player::TeleportToEntryPoint",
+        "Player::GetEntryPoint",
+        "Unit::GetCharm"
+      ],
+      "kind": "Native RDF per-actor return intent and consumed entry-point reconciliation",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRdfReturn.h",
+        "src/Mgr/Pve/PveRdfReturn.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Use original TeleportPlayer(out=true), one native call after committed actor intent. Capture each actor saved-entry/homebind point before the native method consumes joinPos, preserve valid map0 and exact float bits in the journal. Native charm lookup is reproduced as a non-mutating existence observation before dispatch. Current exact owner/control/instance and all unreturned living quiet actors are rechecked; DPS before tank before healer. Actual destination attachment precedes durable native ACK. Completed group cleanup/release, unknown-result resumption and full autonomous clear remain separate open work. No new module or addon dependency."
+    },
+    {
       "repository": "mortoize/mod-playerbots",
       "commit": "bb6b46bdc7ff242fcf07a68ad4adf1106eb0d1d4",
       "paths": [

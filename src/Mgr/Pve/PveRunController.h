@@ -16,6 +16,7 @@
 #include "PveLfgRoleCheck.h"
 #include "PveRdfCompletion.h"
 #include "PveRdfHandoff.h"
+#include "PveRdfReturn.h"
 #include "PveReadinessStore.h"
 #include "PveWriteQueue.h"
 
@@ -143,6 +144,10 @@ enum class PveAdmissionPhase : std::uint8_t
     RdfCompleted,
     WritingRdfReturn,
     RdfReturning,
+    WritingRdfExitIntent,
+    DispatchingRdfExit,
+    AwaitingRdfExit,
+    WritingRdfExitAck,
     Quarantined
 };
 
@@ -248,6 +253,22 @@ public:
     virtual std::optional<PveRdfCompletionObservation> ObserveRdfCompletion(PveRunProposal const&, PveRdfArrival const&,
                                                                             PveRunRecord const&,
                                                                             PveAuthorityWitness const&)
+    {
+        return std::nullopt;
+    }
+    virtual std::optional<PveRdfReturnOperation> PlanRdfReturn(PveRunProposal const&, PveRdfArrival const&,
+                                                               PveRunRecord const&, PveAuthorityWitness const&,
+                                                               std::span<PveActorIdentity const>)
+    {
+        return std::nullopt;
+    }
+    virtual PveRdfReturnDispatch DispatchRdfReturn(PveRunProposal const&, PveRdfArrival const&, PveRunRecord const&,
+                                                   PveRdfReturnOperation const&)
+    {
+        return PveRdfReturnDispatch::Unknown;
+    }
+    virtual std::optional<bool> ObserveRdfReturn(PveRunProposal const&, PveRdfArrival const&, PveRunRecord const&,
+                                                 PveRdfReturnOperation const&)
     {
         return std::nullopt;
     }

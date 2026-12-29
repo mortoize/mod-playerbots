@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 09:48 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 10:24 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -18,6 +18,7 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 | Terület | Elkészült rész | Bizonyítás és határ |
 |---|---|---|
+| Botonkénti natív visszatérés | Saját mentett pont/homebind, tartós exit-szándék, egyszeri natív hívás, tényleges megérkezés után DB-ACK; DPS/tank/healer sorrend | 923 alapteszt, 118 célzott sanitizer, 8 DB/8 DB-sanitizer és friss World: öt valódi visszatérés, revízió57. Csoportfeloszlatás/elengedés és teljes autonóm clear még nincs. |
 | Natív lezárás összekötése | Független aktuális instance-adat + öt befejezett RDF-bot + öt eredeti értesítés → DB-visszaigazolt Completed/Returning | 918 alapteszt,20 megfigyelő-sanitizer,8 DB/8 DB-sanitizer és friss World. A bossállapot tesztelőfeltétel; tényleges exit és teljes autonóm clear nincs igazolva. |
 | Lezárt futás és tartós eredmény | Befejezett RDF esetén harci kontextus leáll, tulajdon/jutalomadat megmarad; típusos Completed-adatbázisművelet | 912 alapteszt,8 natív DB/8 sanitizeres DB és friss RDF World. A natív eredményhez kötött automatikus Completed és a kilépési életciklus még bekötendő. |
 | Natív RDF-jutalom megfigyelése és lezárt tulajdon | Eredeti packet hook, bot-/futás-/instance-azonosság, ismétlésvédelem; eredeti befejezett backend-állapot felismerése | 912 alapteszt,14 célzott sanitizer és friss RDF World öt eredeti értesítéssel. A lezárás tesztelőfeltétel; nincs ebből autonóm clear, végső jutalomdelta vagy kilépés. |
@@ -84,6 +85,14 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**Az öt bot tényleges natív visszatérése is működik, botonként naplózott szándékkal és külön adatbázisos visszaigazolással.** Minden bot a saját eredeti belépési pontjára tér vissza; ha eredetileg nem volt ilyen pont, a natív homebind-visszatérés külön forrásként szerepel. A 0-s térképazonosító érvényes. A core kilépéskor elhasználja a mentett pontot, ezért a natív hívás nem ismétlődik vakon. A DPS-ek, majd a tank, végül a healer távozik.
+
+**923 alapteszt, 118 célzott sanitizeres vezérlő-/tulajdonteszt, 8 natív DB/8 DB-sanitizer és egy friss World-próba sikeres, 1877 egyező C++/header/SQL forrásból.** A szervertesztben öt valódi megérkezés és öt tartós kilépési ACK igazolt, a futás revíziója 47-ről 57-re nőtt. A tesztelő nem teleportálja ki a botokat. Mind az öt World-botnak mentett pontja volt; a homebind- és 0-s map ág külön értéktesztet kapott, tényleges World-esetük még hátravan.
+
+**A teljes életciklus továbbra sem kész.** A bossállapot és a natív dungeonlezárás tesztelőfeltétel; nincs ebből autonóm boss-clear. A termék még megtartja a csoportot és foglalásokat. Következő: a saját natív csoport rendezett feloszlatása és a foglalások felszabadítása. Nyitott marad a hiányzó/elutasított jutalom, a bizonytalan/részleges kilépés és lezárási ACK utáni folytatás, a loot/végső jutalomdelta és a következő normal/heroic futás jogosultsága.
+
+## Korábbi ellenőrzött lépés — natív lezárás és tartós Returning
 
 **A natív lezárási megfigyelő már össze van kötve a vezérlővel: pontos boss-/instance-adat, öt befejezett RDF-játékos és öt eredeti jutalomértesítés alapján, valódi DB-visszaigazolással rögzíti a Completed→Returning folyamatot.** A harci kontextus leáll, a visszatéréshez szükséges logikai tulajdon és foglalások megmaradnak. Elavult aktuális adat frissítést igényel; a régi jutalomértesítés időpontja nem frissül fel.
 

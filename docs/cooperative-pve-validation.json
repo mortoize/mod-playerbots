@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T09:48:32.010369+00:00",
+  "at": "2026-12-29T10:24:52.758359+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1781,
+  "cpp_files": 1783,
   "results": {
     "native": {
       "source_snapshot": "source-engine-foundation-20261226T205526981178",
@@ -21642,7 +21642,7 @@
       "sql_files": 93
     }
   },
-  "source_file_count_checkpoint": "native_rdf_terminal_observation_to_completed_returning",
+  "source_file_count_checkpoint": "native_rdf_per_actor_return_intent_and_ack",
   "native_mage_current_damage_power_and_done_targets": {
     "status": "verified_current_mage_power_and_done_targets_complete_capacity_pending",
     "foundation": {
@@ -22904,5 +22904,161 @@
     "production_capacity_provider": false,
     "native_automatic_start_acceptance": false,
     "full_scale_performance_acceptance_pending": true
+  },
+  "native_rdf_per_actor_return_intent_and_ack": {
+    "status": "verified_five_actual_native_actor_returns_durable_intents_and_acks_group_cleanup_pending",
+    "current_exact_source_proofs": 5,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T101158015351/validation/receipt.json",
+      "receipt_sha256": "abda2347414ecd5d52c78ab4dbd246cc4ea36d2c9aa8fe4b04ae1487d59caf8e",
+      "binary_sha256": "76ae8cb8c12b7fcc19189fea1cb52484cbbdc2433b856195a8620d5426726ff3",
+      "tests": {
+        "tests": 923,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.853s"
+      },
+      "matched_files": 1877,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-native-rdf-return-sanitized-20261229T101530174968/validation/receipt.json",
+      "receipt_sha256": "ba09c1c8ad2dbf7dae14ceb2e50876c62043017a3fb8e097041e958efc0e7605",
+      "binary_sha256": "b158c925f755e895755e3e9959876010f66c77268283ec15e82a19c04802da8c",
+      "tests": {
+        "tests": 118,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.125s"
+      },
+      "matched_files": 1877,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveRdfReturn.cpp",
+        "src/Mgr/Pve/PveRdfCompletion.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveRdfHandoff.cpp",
+        "src/Mgr/Pve/PveNativeLfgState.cpp",
+        "tests/PveRunControllerTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "native_database": {
+      "receipt": "native-typed-rdf-completion-fixture-20261229T101528781947/receipt.json",
+      "receipt_sha256": "d3faa760ac2c9efbf5279b26e5b245cf81bf0fd703a893e9a348d0910fd1e68b",
+      "binary_sha256": "76ae8cb8c12b7fcc19189fea1cb52484cbbdc2433b856195a8620d5426726ff3",
+      "tests": {
+        "tests": 8,
+        "failures": 0,
+        "errors": 0,
+        "disabled": 0,
+        "time": "1.058s"
+      },
+      "matched_files": 1877,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false
+    },
+    "database_sanitizer": {
+      "receipt": "source-typed-rdf-completion-database-sanitized-20261229T101613300128/validation/receipt.json",
+      "receipt_sha256": "b9f1ea7105d3a0fddf839951ab0601ecdcc8ae5043bc059def2887f0ca1ec1d7",
+      "binary_sha256": "3b3f505985abee20e5c6992532f8dfc37755b41ad236c06111499817bff450ac",
+      "tests": {
+        "tests": 8,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.763s"
+      },
+      "matched_files": 1877,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveRdfReturn.cpp",
+        "src/Mgr/Pve/PveRdfCompletion.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Db/PlayerbotsDatabase.cpp",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "private_fixture": "native-typed-rdf-completion-fixture-20261229T101528754212/receipt.json",
+      "private_fixture_sha256": "21df101cd407481db607473b1842c66855f4d9ad0167f36863fcf89158e2772d",
+      "owned_services_stopped": true
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T101527173331/receipt.json",
+      "receipt_sha256": "23e0039c19775ac3c3ff53f46e55d46b18280062132cd99a4ab74e26317df544",
+      "binary_sha256": "76ae8cb8c12b7fcc19189fea1cb52484cbbdc2433b856195a8620d5426726ff3",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "326.709s"
+      },
+      "matched_files": 1877,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false,
+      "controlled_partial_gameplay_only": true,
+      "metrics": {
+        "native_rdf_completion_recorded_state": "13",
+        "native_rdf_completion_recorded_revision": "47",
+        "native_rdf_completion_pending_bosses_blocked": "1",
+        "native_rdf_completion_supplied_boss_states": "3",
+        "native_rdf_completion_independent_recovery_content": "1",
+        "native_rdf_completion_original_notifications": "5",
+        "native_rdf_completion_autonomous_clear": "0",
+        "native_rdf_completion_native_exit_dispatched": "0",
+        "native_rdf_return_actual_outside": "5",
+        "native_rdf_return_durable_revision": "57",
+        "native_rdf_return_saved_points": "5",
+        "native_rdf_return_homebind_points": "0",
+        "native_rdf_return_observer_teleports": "0",
+        "native_rdf_return_cleanup_release": "0"
+      }
+    },
+    "behavior": "After durable Returning, each exact owned actor gets a committed rdf-exit intent containing its native saved-entry/homebind source kind, map0-capable destination and lossless float bits. Fresh logical instance/control ownership and all unreturned living quiet actors are rechecked before original LFGMgr::TeleportPlayer(out=true), with DPS before tank before healer. A native call is never replayed; actual destination map/instance/position attachment precedes the corresponding rdf-exited DB ACK. Only committed actor exits extend returned recovery ownership, including valid world map0 and later native death; closing gameplay remains suppressed. Native group cleanup/release, unknown/partial result continuation and missing/denied reward settlement remain open.",
+    "new_return_cases": 5,
+    "actual_return_exit_implemented": true,
+    "native_call_never_replayed": true,
+    "native_homebind_fallback_recorded": true,
+    "map_zero_supported": true,
+    "native_exit_and_ack_actor_count": 5,
+    "world_original_finish_and_boss_states_supplied": true,
+    "world_actual_autonomous_boss_clear": false,
+    "native_group_cleanup_implemented": false,
+    "native_claim_release_connected": false,
+    "unknown_or_partial_exit_resume_pending": true,
+    "reward_missing_denied_settlement_pending": true,
+    "actual_final_currency_item_delta_qualified": false,
+    "full_feature_complete": false,
+    "production_capacity_provider": false,
+    "native_automatic_start_acceptance": false,
+    "full_scale_performance_acceptance_pending": true,
+    "native_homebind_actual_world_case_pending": true,
+    "native_map_zero_actual_world_case_pending": true
   }
 }

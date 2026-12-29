@@ -181,6 +181,9 @@ struct PveRunController::Entry
     std::optional<PveDestinationResolution> RdfDestination;
     std::optional<PveRdfArrival> RdfArrival;
     std::optional<PveRdfCompletionObservation> RdfCompletion;
+    std::optional<PveRdfReturnOperation> RdfReturn;
+    std::vector<PveActorIdentity> RdfReturned;
+    Milliseconds RdfExitDeadline = 0;
     PveRdfOperation RdfOperation;
     std::set<PveId> OperationIds;
 };
@@ -522,6 +525,24 @@ void PveRunController::ObserveWrite(std::shared_ptr<Entry> const& entry)
             run.State = PveRunState::Returning;
             entry->Progress.Phase = PveAdmissionPhase::RdfReturning;
             break;
+        case PveAdmissionPhase::WritingRdfExitIntent:
+            if (!entry->RdfReturn)
+                return Quarantine(*entry);
+            ++run.Revision;
+            ++run.EventSequence;
+            entry->RdfExitDeadline = std::max(_now, MonotonicNow()) + 60000;
+            entry->Progress.Phase = PveAdmissionPhase::DispatchingRdfExit;
+            break;
+        case PveAdmissionPhase::WritingRdfExitAck:
+            if (!entry->RdfReturn)
+                return Quarantine(*entry);
+            ++run.Revision;
+            ++run.EventSequence;
+            ++entry->Progress.ConfirmedOperations;
+            entry->RdfReturned.push_back(entry->RdfReturn->Actor);
+            entry->RdfReturn.reset();
+            entry->Progress.Phase = PveAdmissionPhase::RdfReturning;
+            break;
         case PveAdmissionPhase::WritingNativeAck:
             ++run.Revision;
             ++run.EventSequence;
@@ -819,7 +840,78 @@ void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shar
         return;
     }
     if (entry->Progress.Phase == PveAdmissionPhase::RdfReturning)
-        return;  // Native per-actor return, cleanup and release require their own intent/ACK path.
+    {
+        if (!entry->RdfArrival || run.State != PveRunState::Returning)
+            return Quarantine(*entry);
+        if (entry->RdfReturned.size() == 5)
+            return;  // Group cleanup/release needs its own native intent and post-effect ownership proof.
+        auto operation = _native.PlanRdfReturn(entry->Proposal, *entry->RdfArrival, run, entry->Authority.Capture(),
+                                               entry->RdfReturned);
+        if (!operation)
+            return;
+        operation->Id = _operationIds();
+        if (!operation->IsValid() || operation->Control != run.Control || operation->DatabaseRevision != run.Revision ||
+            operation->Group != run.GroupGuid || operation->SourceMap != run.Map ||
+            operation->SourceInstance != run.Instance || operation->RunAuthority != entry->Authority.Capture() ||
+            operation->Policy != entry->Proposal.Policy ||
+            operation->GroupAuthority != entry->RdfArrival->GroupAuthority || entry->OperationIds.size() >= 128 ||
+            !entry->OperationIds.insert(operation->Id).second ||
+            std::find(entry->RdfReturned.begin(), entry->RdfReturned.end(), operation->Actor) !=
+                entry->RdfReturned.end())
+            return Quarantine(*entry);
+        auto member = std::find_if(entry->RdfArrival->Actors.begin(), entry->RdfArrival->Actors.end(),
+                                   [&](auto const& value) { return value.Ticket.Actor == operation->Actor; });
+        if (member == entry->RdfArrival->Actors.end() || member->AiControlEpoch != operation->ControlEpoch ||
+            member->ControlAuthority != operation->ControlAuthority)
+            return Quarantine(*entry);
+        PveTransitionRequest request;
+        request.Expected = run;
+        request.Event = {operation->Id, "rdf-exit", operation->Describe(), operation->Actor.Guid, run.Instance};
+        request.Participants = entry->Proposal.Reservation.Participants;
+        request.NextState = PveRunState::Returning;
+        request.NextMode = PveControlMode::Autonomous;
+        request.Map = run.Map;
+        request.Instance = run.Instance;
+        request.Difficulty = run.Difficulty;
+        request.ModeMask = run.ModeMask;
+        entry->RdfReturn = std::move(operation);
+        entry->Progress.Phase = PveAdmissionPhase::WritingRdfExitIntent;
+        if (!SubmitWrite(entry, std::move(request), std::move(permit)))
+            Quarantine(*entry);
+        return;
+    }
+    if (entry->Progress.Phase == PveAdmissionPhase::DispatchingRdfExit)
+    {
+        if (!entry->RdfArrival || !entry->RdfReturn || std::max(_now, MonotonicNow()) >= entry->RdfExitDeadline)
+            return Quarantine(*entry);
+        auto result = _native.DispatchRdfReturn(entry->Proposal, *entry->RdfArrival, run, *entry->RdfReturn);
+        if (result == PveRdfReturnDispatch::BlockedBeforeCall)
+            return;
+        if (result != PveRdfReturnDispatch::NativeCallEntered)
+            return Quarantine(*entry);
+        entry->RdfExitDeadline = std::max(_now, MonotonicNow()) + 60000;
+        entry->Progress.Phase = PveAdmissionPhase::AwaitingRdfExit;
+        return;
+    }
+    if (entry->Progress.Phase == PveAdmissionPhase::AwaitingRdfExit)
+    {
+        if (!entry->RdfArrival || !entry->RdfReturn)
+            return Quarantine(*entry);
+        auto observed = _native.ObserveRdfReturn(entry->Proposal, *entry->RdfArrival, run, *entry->RdfReturn);
+        if (!observed || std::max(_now, MonotonicNow()) >= entry->RdfExitDeadline)
+            return Quarantine(*entry);
+        if (!*observed)
+            return;
+        PveAckRequest request;
+        request.Expected = run;
+        request.Event = {entry->RdfReturn->Id, "rdf-exited", entry->RdfReturn->Describe(), entry->RdfReturn->Actor.Guid,
+                         run.Instance};
+        request.ObservedGroupGuid = run.GroupGuid;
+        entry->Progress.Phase = PveAdmissionPhase::WritingRdfExitAck;
+        if (!SubmitWrite(entry, std::move(request), std::move(permit)))
+            Quarantine(*entry);
+        return;
+    }
     if (entry->Progress.Phase == PveAdmissionPhase::ResolvingRdfDestination)
     {
         if (!entry->RdfHandoff)
@@ -1013,7 +1105,12 @@ void PveRunController::PublishMapFrame(Entry& entry)
         ((entry.Progress.Phase == PveAdmissionPhase::RdfCompleted ||
           entry.Progress.Phase == PveAdmissionPhase::WritingRdfReturn) &&
          run.State == PveRunState::Completed) ||
-        (entry.Progress.Phase == PveAdmissionPhase::RdfReturning && run.State == PveRunState::Returning);
+        ((entry.Progress.Phase == PveAdmissionPhase::RdfReturning ||
+          entry.Progress.Phase == PveAdmissionPhase::WritingRdfExitIntent ||
+          entry.Progress.Phase == PveAdmissionPhase::DispatchingRdfExit ||
+          entry.Progress.Phase == PveAdmissionPhase::AwaitingRdfExit ||
+          entry.Progress.Phase == PveAdmissionPhase::WritingRdfExitAck) &&
+         run.State == PveRunState::Returning);
     if ((!staged && !closing) || run.Mode != PveControlMode::Autonomous || run.HumanControlSeen || !entry.RdfArrival ||
         !deadline)
     {
@@ -1037,6 +1134,8 @@ void PveRunController::PublishMapFrame(Entry& entry)
     owner.RunAuthority = entry.Authority.Capture();
     owner.Policy = entry.Proposal.Policy;
     owner.GroupAuthority = entry.RdfArrival->GroupAuthority;
+    owner.State = run.State;
+    owner.ReturnedActors = entry.RdfReturned;
     for (auto const& member : entry.Proposal.Reservation.Participants)
     {
         auto initial = std::find_if(entry.RdfArrival->Actors.begin(), entry.RdfArrival->Actors.end(),

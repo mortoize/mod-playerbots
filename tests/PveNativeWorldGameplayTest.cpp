@@ -1339,6 +1339,8 @@ protected:
             bool observeCompletion = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_COMPLETION_OBSERVATION");
             if (observeCompletion)
                 ASSERT_NO_FATAL_FAILURE(CheckNativeRdfCompletionObservation(controller, run));
+            if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_NATIVE_RETURN"))
+                ASSERT_NO_FATAL_FAILURE(CheckNativeRdfReturn(controller, run));
             auto current = controller.Inspect(run);
             ASSERT_TRUE(current && current->Phase == (observeCompletion ? PveAdmissionPhase::RdfReturning
                                                                         : PveAdmissionPhase::RdfStaged))
@@ -1710,6 +1712,74 @@ protected:
         RecordProperty("native_rdf_completion_original_notifications", 5);
         RecordProperty("native_rdf_completion_autonomous_clear", 0);
         RecordProperty("native_rdf_completion_native_exit_dispatched", 0);
+    }
+
+    void CheckNativeRdfReturn(PlayerbotPve::PveRunController& controller, PlayerbotPve::PveId const& run)
+    {
+        using namespace PlayerbotPve;
+        auto initial = controller.Inspect(run);
+        ASSERT_TRUE(initial && initial->Phase == PveAdmissionPhase::RdfReturning);
+        std::map<ObjectGuid, WorldLocation> expected;
+        unsigned saved = 0, homebind = 0;
+        for (auto guid : _characters)
+        {
+            auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+            ASSERT_TRUE(player);
+            auto const& entry = player->GetEntryPoint();
+            if (entry.GetMapId() != MAPID_INVALID)
+            {
+                expected.emplace(guid, entry);
+                ++saved;
+            }
+            else
+            {
+                expected.emplace(guid, WorldLocation(player->m_homebindMapId, player->m_homebindX, player->m_homebindY,
+                                                     player->m_homebindZ, player->GetOrientation()));
+                ++homebind;
+            }
+        }
+        bool quarantined = false;
+        ASSERT_TRUE(WaitUntil(
+            [&]
+            {
+                if (!controller.Update(MonotonicNow()))
+                    return false;
+                auto current = controller.Inspect(run);
+                quarantined = !current || current->Phase == PveAdmissionPhase::Quarantined;
+                return quarantined ||
+                       (current->Phase == PveAdmissionPhase::RdfReturning && current->Run.Revision == 57);
+            },
+            std::chrono::seconds(70)))
+            << DescribeNativeParty();
+        ASSERT_FALSE(quarantined) << DescribeNativeParty();
+        auto current = controller.Inspect(run);
+        ASSERT_TRUE(current);
+        EXPECT_EQ(current->Run.Revision, 57u);
+        EXPECT_EQ(current->Run.State, PveRunState::Returning);
+        unsigned outside = 0;
+        for (auto const& [guid, point] : expected)
+        {
+            auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+            ASSERT_TRUE(player);
+            EXPECT_FALSE(player->IsBeingTeleported());
+            EXPECT_EQ(player->GetMapId(), point.GetMapId());
+            EXPECT_EQ(player->GetInstanceId(), 0u);
+            EXPECT_LT(player->GetDistance(point), 1.1f);
+            EXPECT_EQ(player->GetEntryPoint().GetMapId(), MAPID_INVALID);
+            EXPECT_EQ(player->GetGroup() ? player->GetGroup()->GetGUID() : ObjectGuid::Empty, _group);
+            EXPECT_TRUE(controller.Holds(guid.GetRawValue()));
+            auto actor = CapturePveActor(player, sPlayerbotsMgr.GetPlayerbotAI(player));
+            auto owner = PveRunOwnershipStore::Instance().Read(_group.GetRawValue(), actor, MonotonicNow());
+            ASSERT_TRUE(owner);
+            EXPECT_EQ(owner->ReturnedActors.size(), 5u);
+            outside += player->GetMapId() == point.GetMapId() && !player->GetInstanceId();
+        }
+        RecordProperty("native_rdf_return_actual_outside", outside);
+        RecordProperty("native_rdf_return_durable_revision", current->Run.Revision);
+        RecordProperty("native_rdf_return_saved_points", saved);
+        RecordProperty("native_rdf_return_homebind_points", homebind);
+        RecordProperty("native_rdf_return_observer_teleports", 0);
+        RecordProperty("native_rdf_return_cleanup_release", 0);
     }
 
     void CheckNativeWaterPreparation(std::function<bool()> const& updateOwner)

@@ -226,4 +226,26 @@ std::shared_ptr<PveWritePermit> PveNativeRunBridge::ValidateRdfInstanceOwnership
 {
     return ValidateOwnedPveRdfInstanceOwnership(proposal, arrival, run);
 }
+std::optional<PveRdfReturnOperation> PveNativeRunBridge::PlanRdfReturn(PveRunProposal const& proposal,
+                                                                       PveRdfArrival const& arrival,
+                                                                       PveRunRecord const& current,
+                                                                       PveAuthorityWitness const& run,
+                                                                       std::span<PveActorIdentity const> returned)
+{
+    return PlanOwnedPveRdfReturn(proposal, arrival, current, run, returned);
+}
+
+PveRdfReturnDispatch PveNativeRunBridge::DispatchRdfReturn(PveRunProposal const& proposal, PveRdfArrival const& arrival,
+                                                           PveRunRecord const& current,
+                                                           PveRdfReturnOperation const& operation)
+{
+    return DispatchOwnedPveRdfReturn(proposal, arrival, current, operation);
+}
+
+std::optional<bool> PveNativeRunBridge::ObserveRdfReturn(PveRunProposal const& proposal, PveRdfArrival const& arrival,
+                                                         PveRunRecord const& current,
+                                                         PveRdfReturnOperation const& operation)
+{
+    return ObserveOwnedPveRdfReturn(proposal, arrival, current, operation);
+}
 }  // namespace PlayerbotPve

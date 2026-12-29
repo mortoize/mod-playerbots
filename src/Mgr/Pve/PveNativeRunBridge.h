@@ -49,6 +49,14 @@ public:
                                                                     PveRdfArrival const& arrival,
                                                                     PveRunRecord const& current,
                                                                     PveAuthorityWitness const& run) override;
+    std::optional<PveRdfReturnOperation> PlanRdfReturn(PveRunProposal const& proposal, PveRdfArrival const& arrival,
+                                                       PveRunRecord const& current, PveAuthorityWitness const& run,
+                                                       std::span<PveActorIdentity const> returned) override;
+    PveRdfReturnDispatch DispatchRdfReturn(PveRunProposal const& proposal, PveRdfArrival const& arrival,
+                                           PveRunRecord const& current,
+                                           PveRdfReturnOperation const& operation) override;
+    std::optional<bool> ObserveRdfReturn(PveRunProposal const& proposal, PveRdfArrival const& arrival,
+                                         PveRunRecord const& current, PveRdfReturnOperation const& operation) override;
     std::optional<PveNativeEntrance> ObserveRdfEntrance(PveNativeLfgDestination const& destination) override;
     std::optional<PveRdfArrival> ObserveRdfArrival(PveRunProposal const& proposal, PveRdfHandoff const& handoff,
                                                    PveAuthorityWitness const& run,

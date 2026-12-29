@@ -3101,3 +3101,138 @@ TEST(PveRunControllerTest, NpcMeleeTakenReportsRetainOriginalSampleTimesOnlyForE
     ASSERT_TRUE(store.Publish(frame, 1002));
     EXPECT_FALSE(store.ReadReadiness(frame.Control, 1002));
 }
+
+TEST(PveRunControllerTest, RdfReturnPointsKeepMapZeroAndLosslessNativeCoordinates)
+{
+    PveRdfReturnPoint point;
+    point.Map = 0;
+    point.Position = {0.0f, -0.0f, 19.125f, 0.0f};
+    EXPECT_TRUE(point.IsValid());
+    point.Kind = PveRdfReturnPointKind::NativeHomebind;
+    EXPECT_TRUE(point.IsValid());
+    point.Map = std::numeric_limits<std::uint32_t>::max();
+    EXPECT_FALSE(point.IsValid());
+    point.Map = 571;
+    for (std::size_t index = 0; index < point.Position.size(); ++index)
+    {
+        auto invalid = point;
+        invalid.Position[index] = std::numeric_limits<float>::quiet_NaN();
+        EXPECT_FALSE(invalid.IsValid());
+        invalid.Position[index] = std::numeric_limits<float>::infinity();
+        EXPECT_FALSE(invalid.IsValid());
+    }
+    point.Kind = static_cast<PveRdfReturnPointKind>(0);
+    EXPECT_FALSE(point.IsValid());
+}
+
+TEST(PveRunControllerTest, RdfReturnIntentIncludesExactActorIncarnationAndNativePointKind)
+{
+    auto owner = OwnedRunFrame();
+    auto const& actor = owner.Members.front();
+    PveRdfReturnOperation operation;
+    operation.Id = Testing::Id(150);
+    operation.Control = owner.Control;
+    operation.DatabaseRevision = owner.DatabaseRevision;
+    operation.Actor = actor.Actor;
+    operation.Group = owner.Group;
+    operation.SourceMap = owner.ProfileId;
+    operation.SourceInstance = owner.Instance;
+    operation.ControlEpoch = actor.ControlEpoch;
+    operation.SpatialEpoch = 5;
+    operation.PlannedAt = 1000;
+    operation.Point.Map = 0;
+    operation.Point.Position = {1.0f, -0.0f, -2.0f, 0.0f};
+    operation.RunAuthority = owner.RunAuthority;
+    operation.Policy = owner.Policy;
+    operation.GroupAuthority = owner.GroupAuthority;
+    operation.ControlAuthority = actor.ControlAuthority;
+    ASSERT_TRUE(operation.IsValid());
+    auto text = operation.Describe();
+    EXPECT_LT(text.size(), 1024u);
+    EXPECT_NE(text.find(";map=0;"), std::string::npos);
+    EXPECT_NE(text.find(";kind=1;"), std::string::npos);
+    EXPECT_NE(text.find(";f32=1065353216;f32=2147483648;f32=3221225472;f32=0"), std::string::npos);
+    operation.Point.Kind = PveRdfReturnPointKind::NativeHomebind;
+    EXPECT_TRUE(operation.IsValid());
+    EXPECT_NE(operation.Describe().find(";kind=2;"), std::string::npos);
+    operation.Point.Map = operation.SourceMap;
+    EXPECT_FALSE(operation.IsValid());
+    operation.Point.Map = 0;
+    operation.Actor.Human = true;
+    EXPECT_FALSE(operation.IsValid());
+}
+
+TEST(PveRunControllerTest, ReturningOwnershipAdvancesOnlyAfterDurableRevisionsAndNeverLosesCommittedActors)
+{
+    PveRunOwnershipStore store;
+    auto owner = OwnedRunFrame();
+    ASSERT_TRUE(store.Publish(owner, 1000));
+    owner.State = PveRunState::Completed;
+    EXPECT_FALSE(store.Publish(owner, 1000));
+    ++owner.DatabaseRevision;
+    ASSERT_TRUE(store.Publish(owner, 1000));
+    owner.State = PveRunState::Returning;
+    EXPECT_FALSE(store.Publish(owner, 1000));
+    ++owner.DatabaseRevision;
+    ASSERT_TRUE(store.Publish(owner, 1000));
+    owner.ReturnedActors.push_back(owner.Members.front().Actor);
+    EXPECT_FALSE(store.Publish(owner, 1000));
+    ++owner.DatabaseRevision;
+    ASSERT_TRUE(store.Publish(owner, 1000));
+    auto lost = owner;
+    ++lost.DatabaseRevision;
+    lost.ReturnedActors.clear();
+    EXPECT_FALSE(store.Publish(lost, 1000));
+    auto rollback = owner;
+    ++rollback.DatabaseRevision;
+    rollback.State = PveRunState::Staging;
+    rollback.ReturnedActors.clear();
+    EXPECT_FALSE(store.Publish(rollback, 1000));
+    EXPECT_EQ(store.Read(owner.Group, owner.Members.front().Actor, 1000)->ReturnedActors, owner.ReturnedActors);
+}
+
+TEST(PveRunControllerTest, RecoveryAcceptsOnlyCommittedReturnedActorsOutsideIncludingMapZero)
+{
+    PveRunOwnershipStore store;
+    auto frame = RecoveryFrame();
+    frame.Owner.State = PveRunState::Returning;
+    auto actor = frame.Owner.Members.front().Actor;
+    frame.Members.front().MapId = 0;
+    frame.Members.front().InstanceId = 0;
+    frame.Members.front().Difficulty = 0;
+    ASSERT_TRUE(store.Publish(frame.Owner, 1000));
+    EXPECT_FALSE(store.PublishRecovery(frame, 1000));
+    frame.Owner.ReturnedActors.push_back(actor);
+    ++frame.Owner.DatabaseRevision;
+    EXPECT_FALSE(store.PublishRecovery(frame, 1000));
+    ASSERT_TRUE(store.Publish(frame.Owner, 1000));
+    ASSERT_TRUE(store.PublishRecovery(frame, 1000));
+    EXPECT_TRUE(store.ReadRecovery(frame.Owner.Group, actor, 1000));
+    frame.Members.front().Alive = false;
+    EXPECT_TRUE(store.PublishRecovery(frame, 1000));
+    frame.Members.front().Ghost = true;
+    EXPECT_TRUE(store.PublishRecovery(frame, 1000));
+    frame.Members[1].MapId = 0;
+    frame.Members[1].InstanceId = 0;
+    EXPECT_FALSE(store.PublishRecovery(frame, 1000));
+}
+
+TEST(PveRunControllerTest, ReturningOwnershipRejectsForeignDuplicateOrUncommittedActorIdentities)
+{
+    using Mutation = std::function<void(PveOwnedRunFrame&)>;
+    for (auto const& mutate :
+         std::vector<Mutation>{[](auto& value) { value.State = PveRunState::Staging; },
+                               [](auto& value) { value.ReturnedActors.push_back(value.ReturnedActors.front()); },
+                               [](auto& value) { ++value.ReturnedActors.front().SessionEpoch; },
+                               [](auto& value) { ++value.ReturnedActors.front().AiEpoch; },
+                               [](auto& value) { value.ReturnedActors.front().Human = true; },
+                               [](auto& value) { value.State = PveRunState::Released; }})
+    {
+        auto owner = OwnedRunFrame();
+        owner.State = PveRunState::Returning;
+        owner.ReturnedActors.push_back(owner.Members.front().Actor);
+        ASSERT_TRUE(owner.IsCurrent(1000));
+        mutate(owner);
+        EXPECT_FALSE(owner.IsCurrent(1000));
+    }
+}
