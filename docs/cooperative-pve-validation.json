@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T04:34:04.721373+00:00",
+  "at": "2026-12-29T04:54:33.215808+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_original_guard_sitting_critical_controls",
+  "latest_verified_checkpoint": "native_combat_posture_master_sit_fix",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -20547,7 +20547,6 @@
   },
   "native_original_guard_sitting_critical_controls": {
     "status": "verified_original_guard_sitting_critical_controls",
-    "current_exact_source_proofs": 3,
     "prior_scoped_regressions": 3,
     "foundation": {
       "receipt": "source-engine-foundation-20261229T042535835915/validation/receipt.json",
@@ -20561,7 +20560,7 @@
         "time": "26.826s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "model_sanitizer": {
       "receipt": "source-runtime-npc-melee-taken-stage-sanitized-20261229T040158771458/validation/receipt.json",
@@ -20624,7 +20623,7 @@
         "time": "66.534s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_sitting_critical_modes": {
         "normal": {
           "supplied_cast_requests": 64,
@@ -20702,7 +20701,7 @@
         "time": "67.601s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Support/SupportAttackInterval.cpp",
         "src/Mgr/Pve/PveHealingTarget.cpp",
@@ -20841,6 +20840,335 @@
     "product_source_changed": false,
     "production_capacity_provider": false,
     "full_feature_complete": false,
-    "native_automatic_start_acceptance": false
+    "native_automatic_start_acceptance": false,
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_combat_posture_master_sit_fix": {
+    "status": "functionally_verified_native_combat_posture_master_sit_fix_performance_pending",
+    "current_exact_source_proofs": 6,
+    "baseline_failure": {
+      "receipt": "source-engine-foundation-20261229T043824915614/validation/receipt.json",
+      "receipt_sha256": "4694e81abb9a01f59b4f48e961eaac91378713517cd4f2b75d9bccbc45ba3a88",
+      "binary_sha256": "b708cfbc1e2572a38e5b0c7837be21318b4214fbf2ae6b46cf3ce40088ab5c4b",
+      "tests": {
+        "tests": 852,
+        "failures": 1,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.82s"
+      },
+      "failed_test": "MasterSitCombatDoesNotSeatAStandingBot",
+      "failed_native_pose_assertions": 2,
+      "supplied_existing_action_delay_ms": 30000,
+      "peaceful_pose_control_passed": true,
+      "changed_sources_after_baseline": [
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "scope": "Fully initialized level80 live player/master/hostile actors and motion; permitted headless master. Actual DoNextAction and already-combat UpdateAI. No connected-human authorization acceptance.",
+      "preliminary_control": {
+        "receipt": "source-engine-foundation-20261229T043455651301/validation/receipt.json",
+        "receipt_sha256": "dffb87af9c8122423dd01e5359411e99f18fbb87858d007e5d3ac7314f452e14",
+        "tests": {
+          "tests": 852,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "26.945s"
+        },
+        "scope": "Initial2 pose cases before explicit master/hostile health/class/level/motion strengthening and before the delayed UpdateAI assertion; preserved as preliminary, not the final physical actor qualification."
+      }
+    },
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T044136426520/validation/receipt.json",
+      "receipt_sha256": "6a5f0ef9c65a8c5f6e0c0a9ed8208f795a5a498a71c7e70d6191b8dfe4fc28bd",
+      "binary_sha256": "70316eaef7fe0ca382e4dff8b8a2593fff5c072fa50d5e1bcae1f03f9618a5bf",
+      "tests": {
+        "tests": 853,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.103s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-master-sit-combat-sanitized-20261229T044350587843/validation/receipt.json",
+      "receipt_sha256": "71c72f4d40fbe4fff416df4cfcff8da752916b8ab5cd4251d9dd430f9f004848",
+      "binary_sha256": "658b5bfc4c9482cb16c2270d8c6f967bbe8e6a12bab478cec92eccaf09e6e330",
+      "tests": {
+        "tests": 127,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.664s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportAttackInterval.cpp",
+        "tests/PvePullReadinessTest.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportEffectBaseRange.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "native_reference_combinations": 27,
+      "read_only_observations": 2700,
+      "current_and_future_policy_controls": 6,
+      "exhaustive_weapon_percent_references": 1875,
+      "float_boundary_references": 57,
+      "native_random_weapon_roll_references": 256,
+      "production_capacity_granted": false,
+      "native_zero_negative_references": 198,
+      "native_recipient_modifier_references": 31,
+      "read_only_done_observations": 100,
+      "taken_zero_negative_references": 198,
+      "taken_modifier_references": 31,
+      "cheat_death_references": 31,
+      "taken_read_only_observations": 100,
+      "master_pose_runtime_cases": 3,
+      "preserved_pose_contexts": 4,
+      "peaceful_mirroring_controls": 2,
+      "supplied_existing_action_delay_ms": 30000,
+      "automatic_master_changes": 0,
+      "connected_human_authorization_acceptance": false
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261229T044402280227/validation/receipt.json",
+      "receipt_sha256": "378ce7f6e921f9fb16776d6971071bec1d5fe1e830f2e5ec63de2bc002576aa0",
+      "binary_sha256": "70316eaef7fe0ca382e4dff8b8a2593fff5c072fa50d5e1bcae1f03f9618a5bf",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "66.688s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_guard_interrupt_controls": {
+        "normal": {
+          "completed_heroic_strikes": 4,
+          "completed_ringing_slaps": 3,
+          "observed_health_loss": 40972,
+          "supplied_target_maximum_health": 1000000,
+          "nominal_tick_ms": 25,
+          "nominal_ticks": 1000,
+          "elapsed_wall_ms": 25244,
+          "manual_npc_spell_casts": 0,
+          "supplied_target_heal_casts": 3,
+          "eligible_ringing_interrupts": 3,
+          "observed_holy_school_locks": 3,
+          "automatic_pull_authority": 0,
+          "isolated_ability_damage_budget": 0
+        },
+        "heroic": {
+          "completed_heroic_strikes": 4,
+          "completed_ringing_slaps": 3,
+          "observed_health_loss": 136119,
+          "supplied_target_maximum_health": 1000000,
+          "nominal_tick_ms": 25,
+          "nominal_ticks": 1000,
+          "elapsed_wall_ms": 25239,
+          "manual_npc_spell_casts": 0,
+          "supplied_target_heal_casts": 3,
+          "eligible_ringing_interrupts": 3,
+          "observed_holy_school_locks": 3,
+          "automatic_pull_authority": 0,
+          "isolated_ability_damage_budget": 0
+        }
+      },
+      "production_adapter_rejects_locked_original_heal": true,
+      "socket_only": true,
+      "live_sql": false,
+      "original_current_guard_weapon_percent_references_each_case": 64,
+      "weapon_stage_before_done_taken_and_target_mitigation": true,
+      "original_current_npc_tank_done_facts": {
+        "normal": {
+          "target_facts": 2,
+          "reference_samples": 128,
+          "production_capacity_granted": 0
+        },
+        "heroic": {
+          "target_facts": 2,
+          "reference_samples": 128,
+          "production_capacity_granted": 0
+        }
+      },
+      "supplied_five_actor_frame_boundary": true,
+      "autonomous_formation_claim": false,
+      "original_taken_references_per_mode": 128,
+      "original_taken_target_facts_per_mode": 2,
+      "supplied_original_shield_wall_aura": 871,
+      "bot_shield_wall_cast_claim": false,
+      "original_sitting_critical_controls_retained": true
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-master-sit-combat-sanitized-20261229T044550614178/validation/receipt.json",
+      "receipt_sha256": "53eb53e584bef9ffd7c4647308fa6654603ddf2f2ceb5771a46dc6900caead8a",
+      "binary_sha256": "36a308bb28cfe1c7c8415c8c978ea9194f71964bd58dcb9003cd6deeabd5aa7e",
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "67.687s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportAttackInterval.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "original_guard_interrupt_controls": {
+        "normal": {
+          "completed_heroic_strikes": 4,
+          "completed_ringing_slaps": 3,
+          "observed_health_loss": 49990,
+          "supplied_target_maximum_health": 1000000,
+          "nominal_tick_ms": 25,
+          "nominal_ticks": 1000,
+          "elapsed_wall_ms": 25320,
+          "manual_npc_spell_casts": 0,
+          "supplied_target_heal_casts": 3,
+          "eligible_ringing_interrupts": 3,
+          "observed_holy_school_locks": 3,
+          "automatic_pull_authority": 0,
+          "isolated_ability_damage_budget": 0
+        },
+        "heroic": {
+          "completed_heroic_strikes": 4,
+          "completed_ringing_slaps": 3,
+          "observed_health_loss": 150759,
+          "supplied_target_maximum_health": 1000000,
+          "nominal_tick_ms": 25,
+          "nominal_ticks": 1000,
+          "elapsed_wall_ms": 25317,
+          "manual_npc_spell_casts": 0,
+          "supplied_target_heal_casts": 3,
+          "eligible_ringing_interrupts": 3,
+          "observed_holy_school_locks": 3,
+          "automatic_pull_authority": 0,
+          "isolated_ability_damage_budget": 0
+        }
+      },
+      "production_adapter_rejects_locked_original_heal": true,
+      "socket_only": true,
+      "live_sql": false,
+      "original_current_guard_weapon_percent_references_each_case": 64,
+      "weapon_stage_before_done_taken_and_target_mitigation": true,
+      "original_current_npc_tank_done_facts": {
+        "normal": {
+          "target_facts": 2,
+          "reference_samples": 128,
+          "production_capacity_granted": 0
+        },
+        "heroic": {
+          "target_facts": 2,
+          "reference_samples": 128,
+          "production_capacity_granted": 0
+        }
+      },
+      "supplied_five_actor_frame_boundary": true,
+      "autonomous_formation_claim": false,
+      "original_taken_references_per_mode": 128,
+      "original_taken_target_facts_per_mode": 2,
+      "supplied_original_shield_wall_aura": 871,
+      "bot_shield_wall_cast_claim": false,
+      "original_sitting_critical_controls_retained": true
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261229T044534253358/receipt.json",
+      "receipt_sha256": "c556f278937fd920803dce7f580f58513018f32fb08d47cc2cb7768ba7bdc7be",
+      "binary_sha256": "70316eaef7fe0ca382e4dff8b8a2593fff5c072fa50d5e1bcae1f03f9618a5bf",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "202.351s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "socket_only": true,
+      "live_sql": false,
+      "live_deployment": false
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T045002850448/receipt.json",
+      "receipt_sha256": "1f7989f37a38fed0fc2ceb3c3bd03a4fdb828f0bce40969196c46c14e96a6ae7",
+      "binary_sha256": "70316eaef7fe0ca382e4dff8b8a2593fff5c072fa50d5e1bcae1f03f9618a5bf",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "184.424s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "socket_only": true,
+      "live_sql": false,
+      "live_deployment": false
+    },
+    "behavior": "Native combat posture no longer copies a seated master into a seated fighting bot. A private owner-thread helper stands only a living genuinely headless seated combat bot, before the existing action-delay gate and at direct DoNextAction entry; human-origin actors, lost-control, charmed, transported and vehicle contexts are excluded. It performs bounded current self-state checks and native SetStandState only; no cooldown/GCD/action-delay reset, master movement, external roster scan, SQL or run/pull authority is added. Existing peaceful pose mirroring remains. Baseline852 tests had exactly1 failing case with2 actual native pose assertions: standing bot seated after DoNextAction, and already-combat seated bot still seated under a supplied30000ms action delay. Fully initialized actors and peaceful control were checked. After the fix,853 foundation, 127 selectedmodel, 29 native/29 selectednative sanitizer and2 fresh World controls match current1860 C++/header/SQL sources. Four additional actual UpdateAI pose/delay contexts retain stunned, sleeping, HumanClient-origin and quiet-rest poses. The permitted master is headless; this is not connected-human authorization, full aura/vehicle gameplay or general mixed-party acceptance. Model28 and native23 own TUs pluscleanup instrumented; core archives uninstrumented. All25 profiles Declared; full capacity, auto start/clear and live pmon remain open.",
+    "product_source_changed": true,
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "unmeasured_live_pmon": true,
+    "before_after_pmon_measured": false,
+    "performance_acceptance_pending": true
   }
 }

@@ -91,6 +91,16 @@
 
 namespace
 {
+void StandBotInCombat(Player& actor)
+{
+    auto const* session = actor.GetSession();
+    if (!session || session->GetSessionOrigin() != SessionOrigin::Headless || !actor.IsAlive() || !actor.IsInCombat() ||
+        !actor.IsSitState() || actor.HasUnitState(UNIT_STATE_LOST_CONTROL) || actor.GetCharmerGUID() ||
+        actor.GetTransport() || actor.GetVehicle() || actor.GetVehicleKit())
+        return;
+    actor.SetStandState(UNIT_STAND_STATE_STAND);
+}
+
 // Owner-thread scope only: both pointers are restored before the synchronous reset returns.
 // No native object pointer survives a tick or enters a published snapshot.
 thread_local PlayerbotAI const* ActiveGroupStrategyRefresh = nullptr;
@@ -433,6 +443,9 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
 
         inCombat = false;
     }
+
+    // Combat posture cannot wait for an earlier rest/movement action delay.
+    StandBotInCombat(*bot);
 
     PlayerbotPve::WakeCompletedPveRest(*this);
 
@@ -1927,6 +1940,8 @@ void PlayerbotAI::DoNextAction(bool min)
         return;
     }
 
+    StandBotInCombat(*bot);
+
     if (!bot->IsInFlight())
         rpgInfo.InvalidateSpawnTargets(PlayerbotSpawnCatalog::GetRevision());
 
@@ -2008,7 +2023,7 @@ void PlayerbotAI::DoNextAction(bool min)
 
         if (master->IsSitState() && nextAICheckDelay < 1000)
         {
-            if (!bot->isMoving() && distance < 10.0f)
+            if (!bot->IsInCombat() && !bot->isMoving() && distance < 10.0f)
                 bot->SetStandState(UNIT_STAND_STATE_SIT);
         }
         else if (nextAICheckDelay < 1000)

@@ -22,6 +22,7 @@
 #include "InstanceScript.h"
 #include "LFG.h"
 #include "LfgActions.h"
+#include "MotionMaster.h"
 #include "ObjectAccessor.h"
 #include "Opcodes.h"
 #include "PlayerbotAI.h"
@@ -4881,4 +4882,169 @@ TEST_F(PveReadinessRuntimeTest, NpcCombatOpportunitiesDistinguishOneShotFromPrio
     cast.RemainingMs = 2000;
     cast.InitialMinimumMs = 2001;
     EXPECT_FALSE(CountPveNpcScheduledCastOpportunities(cast, 120000));
+}
+
+namespace
+{
+struct MasterSitActivityConfig
+{
+    ReadinessRuntimeConfig Enabled;
+    decltype(sPlayerbotAIConfig.BotActiveAlone) Alone = sPlayerbotAIConfig.BotActiveAlone;
+    decltype(sPlayerbotAIConfig.BotActiveAloneSmartScale) Smart = sPlayerbotAIConfig.BotActiveAloneSmartScale;
+    MasterSitActivityConfig()
+    {
+        sPlayerbotAIConfig.BotActiveAlone = 100;
+        sPlayerbotAIConfig.BotActiveAloneSmartScale = false;
+    }
+    ~MasterSitActivityConfig()
+    {
+        sPlayerbotAIConfig.BotActiveAlone = Alone;
+        sPlayerbotAIConfig.BotActiveAloneSmartScale = Smart;
+    }
+};
+}  // namespace
+
+TEST_F(PveReadinessRuntimeTest, MasterSitCombatDoesNotSeatAStandingBot)
+{
+    MasterSitActivityConfig config;
+    auto* player = CreateTestPlayer(966100);
+    auto* master = CreateTestPlayer(966101);
+    auto* enemy = CreateTestCreature(966102, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    enemy->SetEntry(1);
+    enemy->SetLevel(80);
+    enemy->SetMaxHealth(1000);
+    enemy->SetFullHealth();
+    master->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+    for (auto* actor : {player, master})
+    {
+        actor->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+        actor->SetLevel(80);
+        actor->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        actor->SetMaxHealth(1000);
+        actor->SetFullHealth();
+        actor->GetMotionMaster()->Initialize();
+    }
+    ASSERT_TRUE(PlayerbotAccess::CanUse(master));
+    player->SetMaxHealth(1000);
+    player->SetFullHealth();
+    player->SetStandState(UNIT_STAND_STATE_STAND);
+    master->SetStandState(UNIT_STAND_STATE_SIT);
+    auto ai = CreateAi(player);
+    ai->SetMaster(master);
+    ASSERT_EQ(ai->GetMaster(), master);
+    ai->ClearStrategies(BOT_STATE_NON_COMBAT);
+    ai->ClearStrategies(BOT_STATE_COMBAT);
+    ai->ChangeEngine(BOT_STATE_COMBAT);
+    player->SetInCombatWith(enemy);
+    enemy->SetInCombatWith(player);
+    ASSERT_TRUE(player->IsInCombat());
+    ASSERT_TRUE(ai->AllowActivity(ALL_ACTIVITY, true));
+    ai->SetNextCheckDelay(0);
+    ai->DoNextAction();
+    EXPECT_TRUE(player->IsStandState());
+    EXPECT_TRUE(master->IsSitState());
+    // Establish the internal combat state before supplying an already-running action delay.
+    player->SetStandState(UNIT_STAND_STATE_STAND);
+    ai->UpdateAI(1, false);
+    ai->SetNextCheckDelay(30000);
+    player->SetStandState(UNIT_STAND_STATE_SIT);
+    ASSERT_FALSE(ai->CanUpdateAI());
+    ai->UpdateAI(1, false);
+    EXPECT_TRUE(player->IsStandState());
+    EXPECT_FALSE(ai->CanUpdateAI());
+    EXPECT_TRUE(master->IsSitState());
+    RecordProperty("native_master_sit_combat_supplied_action_delay_ms", 30000);
+    RecordProperty("native_master_sit_combat_automatic_master_changes", 0);
+}
+
+TEST_F(PveReadinessRuntimeTest, MasterSitPeacefulPoseMirroringRemainsAvailable)
+{
+    MasterSitActivityConfig config;
+    auto* player = CreateTestPlayer(966103);
+    auto* master = CreateTestPlayer(966104);
+    master->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+    for (auto* actor : {player, master})
+    {
+        actor->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+        actor->SetLevel(80);
+        actor->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        actor->SetMaxHealth(1000);
+        actor->SetFullHealth();
+        actor->GetMotionMaster()->Initialize();
+    }
+    ASSERT_TRUE(PlayerbotAccess::CanUse(master));
+    player->SetMaxHealth(1000);
+    player->SetFullHealth();
+    player->SetStandState(UNIT_STAND_STATE_STAND);
+    master->SetStandState(UNIT_STAND_STATE_SIT);
+    auto ai = CreateAi(player);
+    ai->SetMaster(master);
+    ASSERT_EQ(ai->GetMaster(), master);
+    ai->ClearStrategies(BOT_STATE_NON_COMBAT);
+    ai->ClearStrategies(BOT_STATE_COMBAT);
+    ai->ChangeEngine(BOT_STATE_NON_COMBAT);
+    ASSERT_FALSE(player->IsInCombat());
+    ASSERT_FALSE(master->IsInCombat());
+    ASSERT_TRUE(ai->AllowActivity(ALL_ACTIVITY, true));
+    ai->SetNextCheckDelay(0);
+    ai->DoNextAction();
+    EXPECT_TRUE(player->IsSitState());
+    master->SetStandState(UNIT_STAND_STATE_STAND);
+    ai->SetNextCheckDelay(0);
+    ai->DoNextAction();
+    EXPECT_TRUE(player->IsStandState());
+    RecordProperty("native_master_sit_peaceful_pose_controls", 2);
+}
+
+TEST_F(PveReadinessRuntimeTest, MasterSitCombatWakePreservesHumanLostControlAndQuietRestPoses)
+{
+    MasterSitActivityConfig config;
+    for (unsigned mode = 0; mode < 4; ++mode)
+    {
+        auto* player = CreateTestPlayer(966200 + mode * 3);
+        auto* master = CreateTestPlayer(966201 + mode * 3);
+        auto* enemy = CreateTestCreature(966202 + mode * 3, 1, TEST_FACTION_HOSTILE_TO_ALL);
+        enemy->SetEntry(1);
+        enemy->SetLevel(80);
+        enemy->SetMaxHealth(1000);
+        enemy->SetFullHealth();
+        master->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        for (auto* actor : {player, master})
+        {
+            actor->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+            actor->SetLevel(80);
+            actor->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            actor->SetMaxHealth(1000);
+            actor->SetFullHealth();
+            actor->GetMotionMaster()->Initialize();
+        }
+        auto ai = CreateAi(player);
+        ai->SetMaster(master);
+        ASSERT_EQ(ai->GetMaster(), master);
+        master->SetStandState(UNIT_STAND_STATE_SIT);
+        ai->ClearStrategies(BOT_STATE_NON_COMBAT);
+        ai->ClearStrategies(BOT_STATE_COMBAT);
+        ai->ChangeEngine(mode == 3 ? BOT_STATE_NON_COMBAT : BOT_STATE_COMBAT);
+        if (mode != 3)
+        {
+            player->SetInCombatWith(enemy);
+            enemy->SetInCombatWith(player);
+        }
+        ASSERT_TRUE(ai->AllowActivity(ALL_ACTIVITY, true));
+        ai->UpdateAI(1, false);
+        if (mode == 0)
+            player->AddUnitState(UNIT_STATE_STUNNED);
+        if (mode == 2)
+            player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        auto pose = mode == 1 ? UNIT_STAND_STATE_SLEEP : UNIT_STAND_STATE_SIT;
+        player->SetStandState(pose);
+        ai->SetNextCheckDelay(30000);
+        ASSERT_FALSE(ai->CanUpdateAI());
+        ai->UpdateAI(1, false);
+        EXPECT_EQ(static_cast<unsigned>(player->getStandState()), static_cast<unsigned>(pose)) << mode;
+        EXPECT_FALSE(ai->CanUpdateAI()) << mode;
+        EXPECT_TRUE(master->IsSitState()) << mode;
+        player->ClearUnitState(UNIT_STATE_STUNNED);
+    }
+    RecordProperty("native_master_sit_preserved_pose_controls", 4);
 }

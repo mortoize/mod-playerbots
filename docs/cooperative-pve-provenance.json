@@ -5080,6 +5080,26 @@
       "kind": "Original guard native sitting-recipient critical-hit qualification",
       "license": "GPL-2.0-or-later",
       "behavior": "Original normal/heroic sitting-recipient actual critical hits and HP loss;32 next-swing Strike dispatches and32 Slap requests each. Native unchanged IsCritCapable required; no forced crit. Current Done/Taken recaptured with supplied highmaxHP/ShieldWall/zeroarmor and explicit trigger bypass. Not production AI stand-up behavior or full capacity."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "a924e4df330c997a8a82480aafe53c41a9c88441",
+      "paths": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Bot/Engine/PlayerbotAIBase.cpp"
+      ],
+      "symbols": [
+        "PlayerbotAI::DoNextAction master sit synchronization",
+        "PlayerbotAI::UpdateAI native combat transition and CanUpdateAI ordering",
+        "PlayerbotAIBase::CanUpdateAI and SetNextCheckDelay"
+      ],
+      "destinations": [
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "kind": "Fix native combat posture before scheduling gates and avoid copying a seated master in combat",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Own existing AI bug, reproduced through actual DoNextAction and UpdateAI with permitted headless master, live hostile combat and30000ms supplied delay. Peaceful mirroring retained; four controls preserve stun/sleep/human-origin/quiet rest. Native SetStandState and current self-state only; no master movement, forced cooldown/action reset, connected-human authorization or full vehicle/CC gameplay claim."
     }
   ],
   "external_modules_added": [],
