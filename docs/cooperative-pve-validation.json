@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T09:23:48.202286+00:00",
+  "at": "2026-12-29T09:48:32.010369+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1779,
+  "cpp_files": 1781,
   "results": {
     "native": {
       "source_snapshot": "source-engine-foundation-20261226T205526981178",
@@ -21642,7 +21642,7 @@
       "sql_files": 93
     }
   },
-  "source_file_count_checkpoint": "native_finished_rdf_gameplay_gate_and_typed_completion_record",
+  "source_file_count_checkpoint": "native_rdf_terminal_observation_to_completed_returning",
   "native_mage_current_damage_power_and_done_targets": {
     "status": "verified_current_mage_power_and_done_targets_complete_capacity_pending",
     "foundation": {
@@ -22718,5 +22718,191 @@
       "reason": "Test used nonexistent TransactionOutcome::Unknown; corrected to actual Indeterminate.",
       "accepted": false
     }
+  },
+  "native_rdf_terminal_observation_to_completed_returning": {
+    "status": "verified_native_terminal_to_durable_completed_returning_actual_exit_pending",
+    "current_exact_source_proofs": 5,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T093327290380/validation/receipt.json",
+      "receipt_sha256": "b2b2036b5e1e7634f629c8b310b12f6a81833b40adad6a727b1477c300d4de93",
+      "binary_sha256": "9845b6768610a62c9d67ff42bbb66d9bc8bdd43d652b08d69cdce8011784d0f5",
+      "tests": {
+        "tests": 918,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "29.851s"
+      },
+      "matched_files": 1875,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "metrics": {
+        "native_lfg_reward_schema_references": "8",
+        "native_lfg_reward_truncation_rejections": "54",
+        "native_lfg_reward_currency_or_item_gain_granted": "0",
+        "native_lfg_reward_completion_or_exit_granted": "0",
+        "native_lfg_reward_source_rejections": "24",
+        "native_lfg_reward_duplicate_new_occurrences": "0",
+        "native_lfg_reward_maximum_facts": "320",
+        "native_lfg_finished_role_contract_references": "24",
+        "native_lfg_finished_group_contract_references": "12",
+        "native_rdf_completion_normal_heroic_independent_content_references": "2",
+        "native_rdf_completion_rejected_nonterminal_encounter_states": "18",
+        "native_rdf_completion_rejected_native_source_domains": "17",
+        "native_rdf_completion_rejected_reward_sources": "14",
+        "native_rdf_completion_revoked_source_families": "5",
+        "native_rdf_completion_historical_reward_timestamp": "1000"
+      }
+    },
+    "observer_sanitizer": {
+      "receipt": "source-native-rdf-completion-observation-sanitized-20261229T093824164003/validation/receipt.json",
+      "receipt_sha256": "46b616edb2b7a50c3b554fa73d911c0161e475efccc999e428414e9d73f992a6",
+      "binary_sha256": "c8d82a72502ca3489cadfc6d1ca88a9afa0e9b8abeb5445e119dc7f02d3fb0c9",
+      "tests": {
+        "tests": 20,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.022s"
+      },
+      "matched_files": 1875,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveRdfCompletion.cpp",
+        "src/Mgr/Pve/PveNativeLfgState.cpp",
+        "src/Mgr/Pve/PveRdfHandoff.cpp",
+        "src/Mgr/Pve/PveLfgReward.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveLfgRewardTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "metrics": {
+        "native_lfg_reward_schema_references": "8",
+        "native_lfg_reward_truncation_rejections": "54",
+        "native_lfg_reward_currency_or_item_gain_granted": "0",
+        "native_lfg_reward_completion_or_exit_granted": "0",
+        "native_lfg_reward_source_rejections": "24",
+        "native_lfg_reward_duplicate_new_occurrences": "0",
+        "native_lfg_reward_maximum_facts": "320",
+        "native_lfg_finished_role_contract_references": "24",
+        "native_lfg_finished_group_contract_references": "12",
+        "native_rdf_completion_normal_heroic_independent_content_references": "2",
+        "native_rdf_completion_rejected_nonterminal_encounter_states": "18",
+        "native_rdf_completion_rejected_native_source_domains": "17",
+        "native_rdf_completion_rejected_reward_sources": "14",
+        "native_rdf_completion_revoked_source_families": "5",
+        "native_rdf_completion_historical_reward_timestamp": "1000"
+      }
+    },
+    "native_database": {
+      "receipt": "native-typed-rdf-completion-fixture-20261229T093822429353/receipt.json",
+      "receipt_sha256": "fc056617e00e604cf25ab7f39f1be11095004914a0a7cc171ae81911cde16ec8",
+      "binary_sha256": "9845b6768610a62c9d67ff42bbb66d9bc8bdd43d652b08d69cdce8011784d0f5",
+      "tests": {
+        "tests": 8,
+        "failures": 0,
+        "errors": 0,
+        "disabled": 0,
+        "time": "0.823s"
+      },
+      "matched_files": 1875,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false
+    },
+    "database_sanitizer": {
+      "receipt": "source-typed-rdf-completion-database-sanitized-20261229T093848701550/validation/receipt.json",
+      "receipt_sha256": "ca00f432598e6a556a33f495b49aa46855a9df98638f93edce326d0dfb33c752",
+      "binary_sha256": "44532e741a024e57a7708c6b78ede64db0700fedd1dfdcc7f783ee6010518914",
+      "tests": {
+        "tests": 8,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.727s"
+      },
+      "matched_files": 1875,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveRdfCompletion.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Db/PlayerbotsDatabase.cpp",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "private_fixture": "native-typed-rdf-completion-fixture-20261229T093822326203/receipt.json",
+      "private_fixture_sha256": "14f4ed13e9fc2bd46e0e39e67222dde4b17a671908cbdc548c49dfb1fe03977a",
+      "owned_services_stopped": true
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T093820249679/receipt.json",
+      "receipt_sha256": "c343c0aaaeed12ef773c518378817dfbe5c0707b1162e3ef1b32b7e4a778198c",
+      "binary_sha256": "9845b6768610a62c9d67ff42bbb66d9bc8bdd43d652b08d69cdce8011784d0f5",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "342.678s"
+      },
+      "matched_files": 1875,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false,
+      "controlled_partial_gameplay_only": true,
+      "metrics": {
+        "native_lfg_reward_post_finish_ownership_trace": "actor=1,run=1,policy=1,group-source=1,control-source=1;actor=2,run=1,policy=1,group-source=1,control-source=1;actor=3,run=1,policy=1,group-source=1,control-source=1;actor=4,run=1,policy=1,group-source=1,control-source=1;actor=5,run=1,policy=1,group-source=1,control-source=1;binding=1,instance=1;bound=1:1;bound=2:1;bound=3:1;bound=4:1;bound=5:1;",
+        "native_lfg_finished_staged_gameplay_context": "0",
+        "native_lfg_finished_recovery_ownership_actors": "5",
+        "native_lfg_reward_original_finish_supplied_precondition": "1",
+        "native_lfg_reward_original_notifications": "5",
+        "native_lfg_reward_foreign_sender_rejections": "5",
+        "native_lfg_reward_autonomous_clear": "0",
+        "native_lfg_reward_final_currency_item_delta_qualified": "0",
+        "native_lfg_reward_exit_dispatched": "0",
+        "native_rdf_completion_recorded_state": "13",
+        "native_rdf_completion_recorded_revision": "47",
+        "native_rdf_completion_pending_bosses_blocked": "1",
+        "native_rdf_completion_supplied_boss_states": "3",
+        "native_rdf_completion_independent_recovery_content": "1",
+        "native_rdf_completion_original_notifications": "5",
+        "native_rdf_completion_autonomous_clear": "0",
+        "native_rdf_completion_native_exit_dispatched": "0"
+      }
+    },
+    "behavior": "Native terminal observation reuses current original-instance content in independent recovery snapshots after staged gameplay stops. It joins exact current owner/profile/instance/difficulty, canonical cleared finished group/player backend contracts, five original actor/control identities and five original reward notifications. Current native/content ages are checked without extending them through a later observation timestamp; historical reward times remain unchanged. Current source expiry waits for fresh facts while foreign owner identity quarantines. Exact journaled DB acknowledgements drive Staged -> Completed -> Returning, retaining logical recovery/claims and suppressing gameplay. No native per-actor exit, loot/final currency/item settlement, group cleanup or release is dispatched. Initial missing/denied reward branches and completion unknown-ACK resume remain open.",
+    "new_terminal_join_cases": 6,
+    "native_terminal_producer_implemented": true,
+    "durable_completed_returning_connected": true,
+    "world_original_finish_supplied": true,
+    "world_native_boss_states_supplied": true,
+    "world_actual_autonomous_boss_clear": false,
+    "actual_return_exit_implemented": false,
+    "reward_missing_denied_settlement_pending": true,
+    "completion_unknown_ack_resume_pending": true,
+    "actual_final_currency_item_delta_qualified": false,
+    "full_feature_complete": false,
+    "production_capacity_provider": false,
+    "native_automatic_start_acceptance": false,
+    "full_scale_performance_acceptance_pending": true
   }
 }

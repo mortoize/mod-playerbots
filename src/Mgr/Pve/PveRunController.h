@@ -14,6 +14,7 @@
 #include "PveBindingBaseline.h"
 #include "PveLfgCategory.h"
 #include "PveLfgRoleCheck.h"
+#include "PveRdfCompletion.h"
 #include "PveRdfHandoff.h"
 #include "PveReadinessStore.h"
 #include "PveWriteQueue.h"
@@ -138,6 +139,10 @@ enum class PveAdmissionPhase : std::uint8_t
     AwaitingRdfArrival,
     WritingRdfArrival,
     RdfStaged,
+    WritingRdfCompletion,
+    RdfCompleted,
+    WritingRdfReturn,
+    RdfReturning,
     Quarantined
 };
 
@@ -240,6 +245,12 @@ public:
     // Current world-owned native activity fact, checked only together with fresh instance ownership.
     // Unknown/finished suppresses staged gameplay publication; logical recovery ownership remains.
     virtual std::optional<bool> ObserveRdfGameplayActive(PveRdfArrival const&) { return std::nullopt; }
+    virtual std::optional<PveRdfCompletionObservation> ObserveRdfCompletion(PveRunProposal const&, PveRdfArrival const&,
+                                                                            PveRunRecord const&,
+                                                                            PveAuthorityWitness const&)
+    {
+        return std::nullopt;
+    }
     virtual std::optional<PveNativeEntrance> ObserveRdfEntrance(PveNativeLfgDestination const&) { return std::nullopt; }
     virtual std::optional<PveRdfArrival> ObserveRdfArrival(PveRunProposal const&, PveRdfHandoff const&,
                                                            PveAuthorityWitness const&,

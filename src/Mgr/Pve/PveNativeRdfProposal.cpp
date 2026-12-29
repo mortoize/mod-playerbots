@@ -174,6 +174,14 @@ std::shared_ptr<PveWritePermit> PveNativeRunBridge::ValidateRdfTransit(PveRunPro
     return ValidateOwnedPveRdfTransit(proposal, handoff, run);
 }
 
+std::optional<PveRdfCompletionObservation> PveNativeRunBridge::ObserveRdfCompletion(PveRunProposal const& proposal,
+                                                                                    PveRdfArrival const& arrival,
+                                                                                    PveRunRecord const& current,
+                                                                                    PveAuthorityWitness const& run)
+{
+    return ObserveOwnedPveRdfCompletion(proposal, arrival, current, run);
+}
+
 std::optional<bool> PveNativeRunBridge::ObserveRdfGameplayActive(PveRdfArrival const& arrival)
 {
     if (!arrival.Control.IsValid() || !arrival.GroupAuthority ||

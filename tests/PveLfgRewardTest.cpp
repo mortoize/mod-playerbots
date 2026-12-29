@@ -4,13 +4,17 @@
  * or (at your option) any later version.
  */
 
+#include <algorithm>
 #include <functional>
 #include <limits>
 
+#include "InstanceScript.h"
 #include "LFGMgr.h"
 #include "Opcodes.h"
+#include "PveDungeonGoals.h"
 #include "PveLfgReward.h"
 #include "PveNativeLfgState.h"
+#include "PveRdfCompletion.h"
 #include "QuestDef.h"
 #include "WorldPacket.h"
 #include "gtest/gtest.h"
@@ -88,6 +92,70 @@ PveLfgRewardObservation Observation(PveOwnedRunFrame const& owner, std::size_t m
     value.Policy = owner.Policy;
     value.GroupAuthority = owner.GroupAuthority;
     return value;
+}
+PveRdfCompletionObservation Completion(PveOwnedRunFrame owner = Owner())
+{
+    PveRdfCompletionObservation result;
+    result.Owner = owner;
+    result.Destination = {owner.Difficulty ? 242u : 202u, owner.ProfileId, owner.Difficulty};
+    result.Leader = owner.Members.front().Actor.Guid;
+    result.Category = owner.Difficulty ? lfg::RANDOM_DUNGEON_HEROIC_WOTLK : lfg::RANDOM_DUNGEON_NORMAL_WOTLK;
+    result.ObservedAt = 1000;
+    auto& source = result.ContentSource;
+    source.Ticket = {owner.Members.front().Actor, {owner.ProfileId, owner.ProfileVersion, {}, {}}, 1, 1, 1000};
+    source.GroupGuid = owner.Group;
+    source.MapId = owner.ProfileId;
+    source.InstanceId = owner.Instance;
+    source.Difficulty = owner.Difficulty;
+    source.PhaseMask = 1;
+    source.Subgroup = owner.Members.front().Subgroup;
+    source.AiControlEpoch = owner.Members.front().ControlEpoch;
+    source.AiSpatialEpoch = 1;
+    source.Authority = std::make_shared<std::atomic<bool>>(true);
+    source.ControlAuthority = owner.Members.front().ControlAuthority;
+    auto const* profile = FindPveContentProfile(owner.ProfileId);
+    source.Content =
+        PveContentObservation{owner.ProfileId, owner.ProfileVersion,
+                              std::vector<std::optional<std::uint32_t>>(profile->Selectors.size(), NOT_STARTED)};
+    for (auto const& goal : FindPveDungeonEncounterGoals(owner.ProfileId, owner.ProfileVersion))
+    {
+        auto selector = std::find_if(profile->Selectors.begin(), profile->Selectors.end(),
+                                     [&](auto const& value) { return value.Symbol == goal.Selector; });
+        source.Content->Values[std::distance(profile->Selectors.begin(), selector)] = DONE;
+    }
+    std::vector<std::uint64_t> members;
+    std::vector<PveAuthorityWitness> witnesses{owner.RunAuthority, owner.Policy, owner.GroupAuthority};
+    for (auto const& member : owner.Members)
+    {
+        members.push_back(member.Actor.Guid);
+        witnesses.push_back(member.ControlAuthority);
+    }
+    std::sort(members.begin(), members.end());
+    result.ObservationPermit = PveWritePermit::ForWitnesses(std::move(witnesses));
+    for (std::size_t index = 0; index < owner.Members.size(); ++index)
+    {
+        auto const& member = owner.Members[index];
+        auto& state = result.Native[index];
+        state.Actor = member.Actor;
+        state.ObservedAt = 1000;
+        state.ControlEpoch = member.ControlEpoch;
+        state.GroupGuid = owner.Group;
+        state.LeaderGuid = result.Leader;
+        state.PlayerState = state.GroupState = lfg::LFG_STATE_FINISHED_DUNGEON;
+        state.GroupDifficulty = owner.Difficulty;
+        state.NativeLfgGroup = true;
+        state.GroupMemberRoles = member.AssignedRole == Role::Tank     ? lfg::PLAYER_ROLE_TANK
+                                 : member.AssignedRole == Role::Healer ? lfg::PLAYER_ROLE_HEALER
+                                                                       : lfg::PLAYER_ROLE_DAMAGE;
+        state.Members = members;
+        state.Destination = result.Destination;
+        state.Map = owner.ProfileId;
+        state.Instance = owner.Instance;
+        state.MapDifficulty = owner.Difficulty;
+        state.InWorld = state.DungeonMap = true;
+        result.Notifications[index] = Observation(owner, index);
+    }
+    return result;
 }
 }  // namespace
 
@@ -419,4 +487,162 @@ TEST(PveLfgRewardTest, OwnedGroupRecognizesOnlyOriginalFinishedBackendFlagCleanu
     value.PlayerState = value.GroupState = lfg::LFG_STATE_QUEUED;
     EXPECT_FALSE(MatchesPveNativeLfgOwnedGroup(value, true));
     RecordProperty("native_lfg_finished_group_contract_references", 12);
+}
+
+TEST(PveLfgRewardTest, RdfCompletionUsesIndependentCurrentContentWithCanonicalFinishedActors)
+{
+    for (bool heroic : {false, true})
+    {
+        auto owner = Owner();
+        owner.Difficulty = heroic ? 1 : 0;
+        auto value = Completion(owner);
+        value.ContentSource.Alive = false;
+        value.ContentSource.InCombat = true;
+        EXPECT_TRUE(value.IsConsistent(1000));  // Terminal facts are independent of living/pull readiness.
+        auto copy = value;
+        value.ContentSource.Content->Values.clear();
+        EXPECT_FALSE(value.IsConsistent(1000));
+        EXPECT_TRUE(copy.IsConsistent(1000));
+        EXPECT_EQ(copy.Notifications[0].ObservedAt, 1000u);
+    }
+    RecordProperty("native_rdf_completion_normal_heroic_independent_content_references", 2);
+}
+
+TEST(PveLfgRewardTest, RdfCompletionRejectsPendingUnknownAndForeignNativeEncounterContent)
+{
+    auto original = Completion();
+    auto const* profile = FindPveContentProfile(574);
+    unsigned rejected = 0;
+    for (auto const& goal : FindPveDungeonEncounterGoals(574, 1))
+    {
+        auto selector = std::find_if(profile->Selectors.begin(), profile->Selectors.end(),
+                                     [&](auto const& value) { return value.Symbol == goal.Selector; });
+        auto index = std::distance(profile->Selectors.begin(), selector);
+        for (auto state : std::vector<std::optional<std::uint32_t>>{NOT_STARTED, IN_PROGRESS, FAIL, SPECIAL,
+                                                                    std::nullopt, SPECIAL + 1})
+        {
+            auto value = original;
+            value.ContentSource.Content->Values[index] = state;
+            EXPECT_FALSE(value.IsConsistent(1000));
+            ++rejected;
+        }
+    }
+    auto value = original;
+    ++value.ContentSource.Content->ProfileVersion;
+    EXPECT_FALSE(value.IsConsistent(1000));
+    value = original;
+    value.ContentSource.InstanceId++;
+    EXPECT_FALSE(value.IsConsistent(1000));
+    value = original;
+    value.ContentSource.Content->Values.pop_back();
+    EXPECT_FALSE(value.IsConsistent(1000));
+    RecordProperty("native_rdf_completion_rejected_nonterminal_encounter_states", rejected);
+}
+
+TEST(PveLfgRewardTest, RdfCompletionRejectsForeignActorCohortDestinationAndUnfinishedNativeStates)
+{
+    using Mutation = std::function<void(PveRdfCompletionObservation&)>;
+    std::vector<Mutation> changes{[](auto& v) { ++v.Native[1].Actor.SessionEpoch; },
+                                  [](auto& v) { ++v.Native[1].Actor.AiEpoch; },
+                                  [](auto& v) { ++v.Native[1].ControlEpoch; },
+                                  [](auto& v) { ++v.Native[1].GroupGuid; },
+                                  [](auto& v) { ++v.Native[1].LeaderGuid; },
+                                  [](auto& v) { v.Native[1].Members.pop_back(); },
+                                  [](auto& v) { v.Native[1] = v.Native[0]; },
+                                  [](auto& v) { v.Native[1].Destination->Id++; },
+                                  [](auto& v) { v.Native[1].BackendLfgGroup = true; },
+                                  [](auto& v) { v.Native[1].NativeLfgGroup = false; },
+                                  [](auto& v) { v.Native[1].GroupMemberRoles = lfg::PLAYER_ROLE_DAMAGE; },
+                                  [](auto& v)
+                                  {
+                                      v.Native[1].PlayerState = lfg::LFG_STATE_DUNGEON;
+                                      v.Native[1].Roles = lfg::PLAYER_ROLE_HEALER;
+                                  },
+                                  [](auto& v) { v.Native[1].GroupState = lfg::LFG_STATE_DUNGEON; },
+                                  [](auto& v) { ++v.Destination.Difficulty; },
+                                  [](auto& v) { ++v.Category; },
+                                  [](auto& v) { ++v.ContentSource.Ticket.Actor.AiEpoch; },
+                                  [](auto& v) { v.ContentSource.Paused = true; }};
+    for (auto const& change : changes)
+    {
+        auto value = Completion();
+        change(value);
+        EXPECT_FALSE(value.IsConsistent(1000));
+    }
+    RecordProperty("native_rdf_completion_rejected_native_source_domains", changes.size());
+}
+
+TEST(PveLfgRewardTest, RdfCompletionRejectsForeignMissingAndChangedRewardProvenance)
+{
+    using Mutation = std::function<void(PveRdfCompletionObservation&)>;
+    std::vector<Mutation> changes{
+        [](auto& v) { v.Notifications[3] = {}; },
+        [](auto& v) { ++v.Notifications[3].Control.AuthorityEpoch; },
+        [](auto& v) { ++v.Notifications[3].Member.Actor.SessionEpoch; },
+        [](auto& v) { ++v.Notifications[3].Member.ControlEpoch; },
+        [](auto& v) { v.Notifications[3].Member.AssignedRole = Role::Tank; },
+        [](auto& v) { ++v.Notifications[3].DatabaseRevision; },
+        [](auto& v) { ++v.Notifications[3].Instance; },
+        [](auto& v) { ++v.Notifications[3].ProfileVersion; },
+        [](auto& v) { ++v.Notifications[3].Notification.RandomEntry; },
+        [](auto& v) { ++v.Notifications[3].Notification.DungeonEntry; },
+        [](auto& v) { v.Notifications[3].SpatialEpoch = 0; },
+        [](auto& v) { v.Notifications[3].ObservedAt = 1001; },
+        [](auto& v) { v.Notifications[3].Policy = std::make_shared<std::atomic<bool>>(true); },
+        [](auto& v) { v.Notifications[3].GroupAuthority = std::make_shared<std::atomic<bool>>(true); }};
+    for (auto const& change : changes)
+    {
+        auto value = Completion();
+        change(value);
+        EXPECT_FALSE(value.IsConsistent(1000));
+    }
+    RecordProperty("native_rdf_completion_rejected_reward_sources", changes.size());
+}
+
+TEST(PveLfgRewardTest, RdfCompletionRevokesLogicalAndContentSourcesWithoutAdoptingNewAuthority)
+{
+    for (unsigned source = 0; source < 5; ++source)
+    {
+        auto owner = Owner();
+        auto flag = std::make_shared<std::atomic<bool>>(true);
+        if (source == 0)
+            owner.RunAuthority = flag;
+        if (source == 1)
+            owner.Policy = flag;
+        if (source == 2)
+            owner.GroupAuthority = flag;
+        if (source == 3)
+            owner.Members[4].ControlAuthority = flag;
+        auto value = Completion(owner);
+        if (source == 4)
+            value.ContentSource.Authority = flag;
+        ASSERT_TRUE(value.IsConsistent(1000));
+        flag->store(false);
+        EXPECT_FALSE(value.IsConsistent(1000));
+    }
+    auto value = Completion();
+    value.ObservationPermit->Revoke();
+    EXPECT_FALSE(value.IsConsistent(1000));
+    RecordProperty("native_rdf_completion_revoked_source_families", 5);
+}
+
+TEST(PveLfgRewardTest, RdfCompletionDoesNotExtendNativeAgesAndKeepsHistoricalRewardTimes)
+{
+    auto value = Completion();
+    value.Owner.PublishedAt = value.ObservedAt = 2500;
+    EXPECT_TRUE(value.IsConsistent(2500));
+    EXPECT_FALSE(value.IsConsistent(2501));
+    value.Owner.PublishedAt = value.ObservedAt = 2501;
+    for (auto& state : value.Native)
+        state.ObservedAt = 2501;
+    EXPECT_FALSE(value.IsConsistent(2501));  // A current native state does not refresh old map content.
+    value.ContentSource.Ticket.SampledAt = 2501;
+    ++value.Owner.DatabaseRevision;
+    EXPECT_TRUE(value.IsConsistent(2501));
+    for (auto const& notification : value.Notifications)
+    {
+        EXPECT_EQ(notification.ObservedAt, 1000u);
+        EXPECT_EQ(notification.DatabaseRevision, 45u);
+    }
+    RecordProperty("native_rdf_completion_historical_reward_timestamp", 1000);
 }

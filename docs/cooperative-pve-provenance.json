@@ -5347,6 +5347,38 @@
         "tests/PveNativeWorldGameplayTest.cpp"
       ],
       "behavior": "Current native RDF group activity is observed on the world owner after exact instance ownership validation. Finished/unknown native activity removes staged route/pull/cast planning context while keeping logical owner/recovery data, claims and historical reward notifications. Added a typed observed-completion repository/write-queue request: exact owned resolved5-actor instance, active durable state, native-completion step/reference, participant generations and revision are fenced; Completed/Clear is a StateTransition and survives Returning/Released. Four new real-MySQL cases cover direct success, committed-but-unacknowledged result, typed async success and indeterminate async quarantine without retry; four existing arrival/outcome regressions also pass. Product terminal observation is not yet connected to the typed request, and no automatic exit/cleanup/release is dispatched."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "3700e107820aef1fb4413138e035f91933979e37",
+      "paths": [
+        "src/Script/PlayerbotPveObserver.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveNativeLfgState.cpp",
+        "src/Mgr/Pve/PveLfgReward.cpp"
+      ],
+      "symbols": [
+        "OnPlayerAfterUpdate",
+        "CapturePveReadiness",
+        "PveRunRecoveryFrame",
+        "PveRunOwnershipStore::ReadRecovery",
+        "PveRunRepository::RecordCompletion",
+        "MatchesPveNativeLfgOwnedGroup",
+        "MatchesPveNativeLfgOwnedRole",
+        "PveLfgRewardStore"
+      ],
+      "kind": "Reuse current native recovery/content/owner and durable observation architecture; no new module/addon",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRdfCompletion.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "tests/PveLfgRewardTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Native terminal observation reuses current original-instance content in independent recovery snapshots after staged gameplay stops. It joins exact current owner/profile/instance/difficulty, canonical cleared finished group/player backend contracts, five original actor/control identities and five original reward notifications. Current native/content ages are checked without extending them through a later observation timestamp; historical reward times remain unchanged. Current source expiry waits for fresh facts while foreign owner identity quarantines. Exact journaled DB acknowledgements drive Staged -> Completed -> Returning, retaining logical recovery/claims and suppressing gameplay. No native per-actor exit, loot/final currency/item settlement, group cleanup or release is dispatched. Initial missing/denied reward branches and completion unknown-ACK resume remain open."
     }
   ],
   "external_modules_added": [],

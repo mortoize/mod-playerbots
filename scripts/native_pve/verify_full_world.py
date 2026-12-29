@@ -41,6 +41,7 @@ parser.add_argument('--controller-rdf-party-defense', action='store_true', help=
 parser.add_argument('--controller-rdf-party-defense-episode', action='store_true', help='Complete the original nearby engagement after native level68 gear/buffs/provisioning and observe postcombat resources; independent of the artificial precombat damage/mana-drain probe')
 parser.add_argument('--controller-rdf-party-defense-native-gear', action='store_true', help='Explicit comparison input: equip the five level68 actors using the original PlayerbotFactory before the owned defense scene; log native item identities, no in-combat grants')
 parser.add_argument('--controller-rdf-route-approach', action='store_true', help='Actual current level68 RDF controller and ordinary AI must move all5 beyond the original UK entry on native safe noncombat steps; no supplied movement or post-arrival placement')
+parser.add_argument('--controller-rdf-completion-observation', action='store_true', help='Owned original RDF reward and independently supplied native UK boss states must drive actual durable Completed/Returning; no autonomous boss-clear or native exit claim')
 parser.add_argument('--controller-rdf-party-wipe', action='store_true', help='Actual current RDF controller with five simultaneous native deaths, automatic release and ground return; no wipe-phase AI delays or support pauses')
 parser.add_argument('--controller-rdf-corpse-transfer-stall', action='store_true', help='Actual current RDF corpse cycle or full-party wipe with a real11s stall on one original return-worldport packet; require fresh native continuation to original instance')
 parser.add_argument('--corpse-transfer-stall', action='store_true', help='One real11s scheduling stall on an automatic native corpse return-worldport; works with unclaimed or current-controller recovery')
@@ -61,6 +62,8 @@ combat.add_argument('--keleseth-heroic', action='store_true', help='Controlled n
 combat.add_argument('--uk-bosses-normal', action='store_true', help='Same native party/instance through all original UK encounters with native resource recovery; placement/pulls supplied')
 combat.add_argument('--uk-bosses-heroic', action='store_true', help='Same native party/instance through all original heroic UK encounters; not autonomous route acceptance')
 args = parser.parse_args()
+if args.controller_rdf_completion_observation:
+    args.controller_rdf_route_approach = True
 if args.controller_rdf_party_defense_episode:
     args.controller_rdf_party_defense_native_gear = True
 if args.controller_rdf_party_defense_native_gear:
@@ -256,6 +259,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_controller_group_requested'] = args.controller_group
         report['native_controller_rdf_corpse_cycle_requested'] = args.controller_rdf_corpse_cycle
         report['native_controller_rdf_route_approach_requested'] = args.controller_rdf_route_approach
+        report['native_controller_rdf_completion_observation_requested'] = args.controller_rdf_completion_observation
         report['native_controller_rdf_party_defense_requested'] = args.controller_rdf_party_defense
         report['native_controller_rdf_party_defense_native_gear_requested'] = args.controller_rdf_party_defense_native_gear
         report['native_controller_rdf_party_defense_episode_requested'] = args.controller_rdf_party_defense_episode
@@ -319,6 +323,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE=1']
         if args.controller_rdf_route_approach:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_ROUTE_APPROACH=1']
+        if args.controller_rdf_completion_observation:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_COMPLETION_OBSERVATION=1']
         if args.controller_rdf_party_defense:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_PARTY_DEFENSE=1']
         if args.controller_rdf_party_defense_native_gear:
@@ -464,6 +470,17 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                                   if test.get('failures')]
             assert result['tests'] > 0 and result['failures'] == 0 and result['errors'] == 0 and not report['skipped'], (
                 'Native test failed before outcome assertions: ' + json.dumps(report['failures'])[:2400])
+            if args.controller_rdf_completion_observation:
+                assert any(test.get('native_rdf_completion_recorded_state') == '13' and
+                           test.get('native_rdf_completion_recorded_revision') == '47' and
+                           test.get('native_rdf_completion_pending_bosses_blocked') == '1' and
+                           test.get('native_rdf_completion_supplied_boss_states') == '3' and
+                           test.get('native_rdf_completion_independent_recovery_content') == '1' and
+                           test.get('native_rdf_completion_original_notifications') == '5' and
+                           test.get('native_rdf_completion_autonomous_clear') == '0' and
+                           test.get('native_rdf_completion_native_exit_dispatched') == '0'
+                           for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
+                    'Actual typed Completed/Returning from current original terminal observations was not observed'
             report['native_recovery_known_group_absence'] = any(
                 test.get('native_recovery_known_group_absence') == '1'
                 for suite in result.get('testsuites', []) for test in suite.get('testsuite', []))

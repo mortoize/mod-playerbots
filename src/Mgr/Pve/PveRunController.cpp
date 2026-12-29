@@ -180,6 +180,7 @@ struct PveRunController::Entry
     std::optional<PveRdfHandoff> RdfHandoff;
     std::optional<PveDestinationResolution> RdfDestination;
     std::optional<PveRdfArrival> RdfArrival;
+    std::optional<PveRdfCompletionObservation> RdfCompletion;
     PveRdfOperation RdfOperation;
     std::set<PveId> OperationIds;
 };
@@ -507,6 +508,20 @@ void PveRunController::ObserveWrite(std::shared_ptr<Entry> const& entry)
             run.State = PveRunState::Staging;
             entry->Progress.Phase = PveAdmissionPhase::RdfStaged;
             break;
+        case PveAdmissionPhase::WritingRdfCompletion:
+            if (!entry->RdfCompletion)
+                return Quarantine(*entry);
+            ++run.Revision;
+            ++run.EventSequence;
+            run.State = PveRunState::Completed;
+            entry->Progress.Phase = PveAdmissionPhase::RdfCompleted;
+            break;
+        case PveAdmissionPhase::WritingRdfReturn:
+            ++run.Revision;
+            ++run.EventSequence;
+            run.State = PveRunState::Returning;
+            entry->Progress.Phase = PveAdmissionPhase::RdfReturning;
+            break;
         case PveAdmissionPhase::WritingNativeAck:
             ++run.Revision;
             ++run.EventSequence;
@@ -739,6 +754,72 @@ std::shared_ptr<PveWritePermit> PveRunController::Permit(Entry& entry)
 void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shared_ptr<PveWritePermit> permit)
 {
     auto& run = entry->Progress.Run;
+    if (entry->Progress.Phase == PveAdmissionPhase::RdfStaged)
+    {
+        if (!entry->RdfArrival)
+            return Quarantine(*entry);
+        auto observation =
+            _native.ObserveRdfCompletion(entry->Proposal, *entry->RdfArrival, run, entry->Authority.Capture());
+        if (!observation)
+            return;
+        auto now = std::max(_now, MonotonicNow());
+        auto const& owner = observation->Owner;
+        if (owner.Control != run.Control || owner.DatabaseRevision != run.Revision || owner.Group != run.GroupGuid ||
+            owner.ProfileId != run.Map || owner.ProfileVersion != run.ProfileVersion ||
+            owner.Instance != run.Instance || owner.Difficulty != run.Difficulty ||
+            owner.RunAuthority != entry->Authority.Capture() || owner.Policy != entry->Proposal.Policy ||
+            owner.GroupAuthority != entry->RdfArrival->GroupAuthority)
+            return Quarantine(*entry);
+        if (!observation->IsConsistent(now))
+            return;  // A current observation may expire between capture and this call; await fresh facts.
+        auto operation = _operationIds();
+        if (!operation.IsValid() || entry->OperationIds.size() >= 128 || !entry->OperationIds.insert(operation).second)
+            return Quarantine(*entry);
+        PveRecordCompletionRequest request;
+        request.Expected = run;
+        request.Participants = entry->Proposal.Reservation.Participants;
+        request.Event.Operation = operation;
+        request.Event.Step = "rdf-native-completed";
+        request.Event.NativeReference = run.Instance;
+        request.Event.Detail = "category=" + std::to_string(observation->Category) +
+                               ";dungeon=" + std::to_string(observation->Destination.Id) +
+                               ";content-actor=" + std::to_string(observation->ContentSource.Ticket.Actor.Guid) +
+                               ";content-sequence=" + std::to_string(observation->ContentSource.Ticket.Sequence) +
+                               ";content-sampled=" + std::to_string(observation->ContentSource.Ticket.SampledAt) +
+                               ";native-finished=5;notifications=5;final-currency-item-delta=unknown";
+        for (auto const& notification : observation->Notifications)
+            request.Event.Detail += ";receipt=" + std::to_string(notification.Member.Actor.Guid) + ":" +
+                                    std::to_string(notification.ObservedAt);
+        entry->RdfCompletion = std::move(*observation);
+        entry->Progress.Phase = PveAdmissionPhase::WritingRdfCompletion;
+        if (!SubmitWrite(entry, std::move(request), entry->RdfCompletion->ObservationPermit))
+            Quarantine(*entry);
+        return;
+    }
+    if (entry->Progress.Phase == PveAdmissionPhase::RdfCompleted)
+    {
+        if (run.State != PveRunState::Completed || !entry->RdfCompletion)
+            return Quarantine(*entry);
+        auto operation = _operationIds();
+        if (!operation.IsValid() || entry->OperationIds.size() >= 128 || !entry->OperationIds.insert(operation).second)
+            return Quarantine(*entry);
+        PveTransitionRequest request;
+        request.Expected = run;
+        request.Event = {operation, "rdf-return-start", "native-return-and-cleanup-pending", 0, run.Instance};
+        request.Participants = entry->Proposal.Reservation.Participants;
+        request.NextState = PveRunState::Returning;
+        request.NextMode = PveControlMode::Autonomous;
+        request.Map = run.Map;
+        request.Instance = run.Instance;
+        request.Difficulty = run.Difficulty;
+        request.ModeMask = run.ModeMask;
+        entry->Progress.Phase = PveAdmissionPhase::WritingRdfReturn;
+        if (!SubmitWrite(entry, std::move(request), std::move(permit)))
+            Quarantine(*entry);
+        return;
+    }
+    if (entry->Progress.Phase == PveAdmissionPhase::RdfReturning)
+        return;  // Native per-actor return, cleanup and release require their own intent/ACK path.
     if (entry->Progress.Phase == PveAdmissionPhase::ResolvingRdfDestination)
     {
         if (!entry->RdfHandoff)
@@ -926,8 +1007,15 @@ void PveRunController::PublishMapFrame(Entry& entry)
     auto const& run = entry.Progress.Run;
     auto now = std::max(_now, MonotonicNow());
     auto deadline = entry.Lease.DispatchDeadline(run.Control, now);
-    if (entry.Progress.Phase != PveAdmissionPhase::RdfStaged || run.State != PveRunState::Staging ||
-        run.Mode != PveControlMode::Autonomous || run.HumanControlSeen || !entry.RdfArrival || !deadline)
+    bool staged = entry.Progress.Phase == PveAdmissionPhase::RdfStaged && run.State == PveRunState::Staging;
+    bool closing =
+        (entry.Progress.Phase == PveAdmissionPhase::WritingRdfCompletion && run.State == PveRunState::Staging) ||
+        ((entry.Progress.Phase == PveAdmissionPhase::RdfCompleted ||
+          entry.Progress.Phase == PveAdmissionPhase::WritingRdfReturn) &&
+         run.State == PveRunState::Completed) ||
+        (entry.Progress.Phase == PveAdmissionPhase::RdfReturning && run.State == PveRunState::Returning);
+    if ((!staged && !closing) || run.Mode != PveControlMode::Autonomous || run.HumanControlSeen || !entry.RdfArrival ||
+        !deadline)
     {
         store.Remove(run.Control);
         _ownershipStore->Remove(run.Control);
@@ -1007,7 +1095,7 @@ void PveRunController::PublishMapFrame(Entry& entry)
     // Original RDF completion retains recovery ownership until actual return/cleanup.
     // It must not continue publishing route/pull/cast planning context.
     auto active = _native.ObserveRdfGameplayActive(*entry.RdfArrival);
-    if (!active || !*active)
+    if (!staged || !active || !*active)
     {
         store.Remove(run.Control);
         return;

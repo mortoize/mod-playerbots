@@ -71,6 +71,7 @@
 #include "PveCorpseEntrance.h"
 #include "PveCorpseReturn.h"
 #include "PveCurrentRunRecovery.h"
+#include "PveDungeonGoals.h"
 #include "PveFormationPlanner.h"
 #include "PveGroundMovement.h"
 #include "PveGroundPath.h"
@@ -1335,8 +1336,13 @@ protected:
                 ASSERT_NO_FATAL_FAILURE(CheckNativeCorpsePortal(true, true, true, updateOwner));
             if (routeApproach)
                 ASSERT_NO_FATAL_FAILURE(CheckNativeLfgRewardNotifications(updateOwner));
+            bool observeCompletion = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_COMPLETION_OBSERVATION");
+            if (observeCompletion)
+                ASSERT_NO_FATAL_FAILURE(CheckNativeRdfCompletionObservation(controller, run));
             auto current = controller.Inspect(run);
-            ASSERT_TRUE(current && current->Phase == PveAdmissionPhase::RdfStaged) << DescribeNativeParty();
+            ASSERT_TRUE(current && current->Phase == (observeCompletion ? PveAdmissionPhase::RdfReturning
+                                                                        : PveAdmissionPhase::RdfStaged))
+                << DescribeNativeParty();
             EXPECT_EQ(current->Run.Instance, originalInstance);
             for (auto guid : _characters)
                 EXPECT_TRUE(controller.Holds(guid.GetRawValue()));
@@ -1629,6 +1635,81 @@ protected:
         RecordProperty("native_lfg_reward_autonomous_clear", 0);
         RecordProperty("native_lfg_reward_final_currency_item_delta_qualified", 0);
         RecordProperty("native_lfg_reward_exit_dispatched", 0);
+    }
+
+    void CheckNativeRdfCompletionObservation(PlayerbotPve::PveRunController& controller, PlayerbotPve::PveId const& run)
+    {
+        using namespace PlayerbotPve;
+        auto initial = controller.Inspect(run);
+        ASSERT_TRUE(initial && initial->Phase == PveAdmissionPhase::RdfStaged);
+        auto negativeUntil = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        bool invalidPending = false;
+        ASSERT_TRUE(WaitUntil(
+            [&]
+            {
+                if (!controller.Update(MonotonicNow()))
+                    invalidPending = true;
+                auto current = controller.Inspect(run);
+                if (!current || current->Phase != PveAdmissionPhase::RdfStaged ||
+                    current->Run.State != PveRunState::Staging ||
+                    PveRunMapStore::Instance().Read(_group.GetRawValue(), 574, initial->Run.Instance, MonotonicNow()))
+                    invalidPending = true;
+                return invalidPending || std::chrono::steady_clock::now() >= negativeUntil;
+            },
+            std::chrono::seconds(4)));
+        ASSERT_FALSE(invalidPending) << DescribeNativeParty();
+        auto actor = [&]
+        {
+            auto* player = ObjectAccessor::FindConnectedPlayer(_characters.front());
+            return CapturePveActor(player, player ? sPlayerbotsMgr.GetPlayerbotAI(player) : nullptr);
+        };
+        auto recovery = PveRunOwnershipStore::Instance().ReadRecovery(_group.GetRawValue(), actor(), MonotonicNow());
+        ASSERT_TRUE(recovery);
+        ASSERT_EQ(recovery->Members.size(), 5u);
+        ASSERT_TRUE(recovery->Members.front().Content);
+        EXPECT_NE(SelectPveDungeonEncounterGoal(*recovery->Members.front().Content, 0).State,
+                  PveObjectiveState::Satisfied);
+        // Supplied protocol preconditions, not original NPC kills or autonomous-clear acceptance.
+        // Match the ORIGINAL UK selectors: Keleseth BossState, paired bosses/Ingvar GetData.
+        auto* player = ObjectAccessor::FindConnectedPlayer(_characters.front());
+        auto* instance = player ? player->GetInstanceScript() : nullptr;
+        ASSERT_TRUE(instance);
+        ASSERT_TRUE(instance->SetBossState(DATA_KELESETH, DONE));
+        instance->SetData(DATA_DALRONN_AND_SKARVALD, DONE);
+        instance->SetData(DATA_INGVAR, DONE);
+        ASSERT_TRUE(WaitUntil(
+            [&]
+            {
+                if (!controller.Update(MonotonicNow()))
+                    return false;
+                auto current = controller.Inspect(run);
+                return current && (current->Phase == PveAdmissionPhase::RdfReturning ||
+                                   current->Phase == PveAdmissionPhase::Quarantined);
+            },
+            std::chrono::seconds(10)));
+        auto current = controller.Inspect(run);
+        ASSERT_TRUE(current);
+        ASSERT_EQ(current->Phase, PveAdmissionPhase::RdfReturning) << DescribeNativeParty();
+        EXPECT_EQ(current->Run.State, PveRunState::Returning);
+        EXPECT_EQ(current->Run.Revision, 47u);
+        EXPECT_EQ(current->Run.Instance, initial->Run.Instance);
+        EXPECT_FALSE(PveRunMapStore::Instance().Read(_group.GetRawValue(), 574, initial->Run.Instance, MonotonicNow()));
+        for (auto guid : _characters)
+        {
+            auto* member = ObjectAccessor::FindConnectedPlayer(guid);
+            ASSERT_TRUE(member);
+            EXPECT_EQ(member->GetMapId(), 574u);
+            EXPECT_EQ(member->GetInstanceId(), initial->Run.Instance);
+            EXPECT_TRUE(controller.Holds(guid.GetRawValue()));
+        }
+        RecordProperty("native_rdf_completion_recorded_state", static_cast<unsigned>(current->Run.State));
+        RecordProperty("native_rdf_completion_recorded_revision", current->Run.Revision);
+        RecordProperty("native_rdf_completion_pending_bosses_blocked", 1);
+        RecordProperty("native_rdf_completion_supplied_boss_states", 3);
+        RecordProperty("native_rdf_completion_independent_recovery_content", 1);
+        RecordProperty("native_rdf_completion_original_notifications", 5);
+        RecordProperty("native_rdf_completion_autonomous_clear", 0);
+        RecordProperty("native_rdf_completion_native_exit_dispatched", 0);
     }
 
     void CheckNativeWaterPreparation(std::function<bool()> const& updateOwner)

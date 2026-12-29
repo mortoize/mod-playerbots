@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 09:42 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 09:48 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -12,18 +12,13 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 - **Következő használható eredmény célja:** az első teljesen önálló dungeon-életciklus, majd normal/heroic lefedettség, a további dungeonok és a raidfutások teljes kivitelezése ugyanebben a fejlesztésben.
 - **Még nincs kész:** teljes autonóm random normal/heroic clear; 10/25 fős önálló raid-clear; minden vállalt mechanika és supportbeosztás; teljes bot-only/emberes/restart- és teljesítményelfogadás.
 
-## Folyamatban — natív Completed/Returning
-
-Bekerült a natív lezárási megfigyelő és a vezérlőhöz kapcsolás: aktuális instance-/bossadat, öt pontosan egyező befejezett RDF-játékos és öt eredeti jutalomértesítés szükséges. A megfigyelés a harci kontextustól független helyreállítási adatokra támaszkodik.
-
-**918 alapteszt,20 célzott ASan/UBSan teszt,8 normál és8 sanitizeres MySQL-teszt sikeres. A natív World-visszaellenőrzés még fut.** A szerverteszt ellenőrzi a hiányzó bossállapot miatti várakozást, majd megadott eredeti natív bossállapotokból a tényleges DB-visszaigazolással rögzített Completed→Returning folyamatot. Ebből nincs önálló boss-clear vagy tényleges visszatérés/elengedés igazolva. A hiányzó/elutasított jutalmak rendezése és a bizonytalan lezárási ACK utáni folytatás még nyitott.
-
 ## Mi van készen, és meddig bizonyított?
 
 A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik. A legfrissebb, pontos forrásállapothoz kötött eredményeket a „Legutóbbi elkészült és ellenőrzött lépés” szakasz tartalmazza.
 
 | Terület | Elkészült rész | Bizonyítás és határ |
 |---|---|---|
+| Natív lezárás összekötése | Független aktuális instance-adat + öt befejezett RDF-bot + öt eredeti értesítés → DB-visszaigazolt Completed/Returning | 918 alapteszt,20 megfigyelő-sanitizer,8 DB/8 DB-sanitizer és friss World. A bossállapot tesztelőfeltétel; tényleges exit és teljes autonóm clear nincs igazolva. |
 | Lezárt futás és tartós eredmény | Befejezett RDF esetén harci kontextus leáll, tulajdon/jutalomadat megmarad; típusos Completed-adatbázisművelet | 912 alapteszt,8 natív DB/8 sanitizeres DB és friss RDF World. A natív eredményhez kötött automatikus Completed és a kilépési életciklus még bekötendő. |
 | Natív RDF-jutalom megfigyelése és lezárt tulajdon | Eredeti packet hook, bot-/futás-/instance-azonosság, ismétlésvédelem; eredeti befejezett backend-állapot felismerése | 912 alapteszt,14 célzott sanitizer és friss RDF World öt eredeti értesítéssel. A lezárás tesztelőfeltétel; nincs ebből autonóm clear, végső jutalomdelta vagy kilépés. |
 | Periodikus statisztika | Dungeon-/raid- és aktivitásadatok a meglévő botnaplózásban; frissesség és szereplőazonosság | Az alap megvan; a teljes üzemi és teljesítményelfogadás hátravan. |
@@ -89,6 +84,14 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**A natív lezárási megfigyelő már össze van kötve a vezérlővel: pontos boss-/instance-adat, öt befejezett RDF-játékos és öt eredeti jutalomértesítés alapján, valódi DB-visszaigazolással rögzíti a Completed→Returning folyamatot.** A harci kontextus leáll, a visszatéréshez szükséges logikai tulajdon és foglalások megmaradnak. Elavult aktuális adat frissítést igényel; a régi jutalomértesítés időpontja nem frissül fel.
+
+**918 alapteszt,20 célzott megfigyelő-sanitizer,8 natív DB/8 DB-sanitizer és egy friss World-próba sikeres,1875 egyező C++/header/SQL forrásból.** A World-próba két másodpercig igazolja, hogy a jutalom és RDF-finish bossállapot nélkül nem elég. Ezután három eredeti natív bossállapotot tesztelőfeltételként megad; a vezérlő maga jut el a tartós Returning állapotig,47-es revízióval.
+
+**Ez továbbra sem önálló boss-clear vagy működő teljes kilépési életciklus.** A bossállapotok és az eredeti lezárás a tesztben megadottak. Tényleges visszatérés, loot/végső jutalomdelta, saját natív csoport rendezése és elengedése még hátravan. A hiányzó/elutasított jutalmak és a bizonytalan lezárási ACK utáni folytatás külön nyitott feladat. A későbbi tesztelői quarantine/disband-takarítás nem a termék visszatérési folyamata.
+
+## Korábbi ellenőrzött lépés — lezárt harci kontextus és tartós API
 
 **Elkészült a lezárt RDF-futás harci/útvonalkövetési kontextusának leállítása, a visszatéréshez szükséges tulajdon megtartásával.** A friss natív World-próba öt megtartott bot-/jutalomadatot és nulla publikált harci kontextust igazol az eredeti lezárás után.
 
