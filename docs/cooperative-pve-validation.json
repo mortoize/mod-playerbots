@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T10:50:28.460166+00:00",
+  "at": "2026-12-29T11:13:59.497920+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1783,
+  "cpp_files": 1785,
   "results": {
     "native": {
       "source_snapshot": "source-engine-foundation-20261226T205526981178",
@@ -21642,7 +21642,7 @@
       "sql_files": 93
     }
   },
-  "source_file_count_checkpoint": "native_rdf_normal_group_cleanup_and_claim_release",
+  "source_file_count_checkpoint": "native_character_group_persistence_async_reader",
   "native_mage_current_damage_power_and_done_targets": {
     "status": "verified_current_mage_power_and_done_targets_complete_capacity_pending",
     "foundation": {
@@ -23247,5 +23247,126 @@
     "retained_failed_world": "native-full-world-integration-20261229T103330480652/receipt.json",
     "failed_world_accepted": false,
     "fixture_correction": "Extend the existing separate role-check fixture branch after actual product cleanup; all product closure assertions retained."
+  },
+  "native_character_group_persistence_async_reader": {
+    "status": "verified_async_native_metadata_reader_runtime_gate_pending",
+    "current_exact_source_proofs": 4,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T110707435114/validation/receipt.json",
+      "receipt_sha256": "64221b7517c2d2c8ea6fc1ae56b171feb117089801fc9be40e6fd1309bb69b13",
+      "binary_sha256": "6d2e2114beeabd5134dc5fb8ad8229716c35c6d34f86e8f36cd9924935518989",
+      "tests": {
+        "tests": 927,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.944s"
+      },
+      "matched_files": 1879,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-native-group-persistence-reader-sanitized-20261229T111002595084/validation/receipt.json",
+      "receipt_sha256": "93dc94b398e6d56e799d6484380a080b682e0eaa4cb8f8f402ed9770d8a3f61d",
+      "binary_sha256": "3e5bb6f9f12c084986811de0d858a25681e1064a940a319eb3e1cbb619fd74ec",
+      "tests": {
+        "tests": 122,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.132s"
+      },
+      "matched_files": 1879,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveNativeGroupPersistence.cpp",
+        "src/Mgr/Pve/PveCurrentRunRecovery.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "src/Mgr/Pve/PveRdfReturn.cpp",
+        "src/Mgr/Pve/PveRdfCompletion.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveRdfHandoff.cpp",
+        "src/Mgr/Pve/PveNativeLfgState.cpp",
+        "tests/PveRunControllerTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "native_database": {
+      "receipt": "native-typed-rdf-completion-fixture-20261229T110847888599/receipt.json",
+      "receipt_sha256": "77466349c3bc5003bf1ed1e89f231aa95f1709d4e889b02928adae404d057f56",
+      "binary_sha256": "6d2e2114beeabd5134dc5fb8ad8229716c35c6d34f86e8f36cd9924935518989",
+      "tests": {
+        "tests": 15,
+        "failures": 0,
+        "errors": 0,
+        "disabled": 0,
+        "time": "0.808s"
+      },
+      "matched_files": 1879,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "live_sql": false
+    },
+    "database_sanitizer": {
+      "receipt": "source-typed-rdf-completion-database-sanitized-20261229T111012738775/validation/receipt.json",
+      "receipt_sha256": "40cec8f622857a60697d5dad0dbb358109bebd6ce042068be9bea847ce6a9878",
+      "binary_sha256": "bf8a7529ea74ea0d77afe45c5aea35bf32e39e7a5f107931046c6d1185f585c5",
+      "tests": {
+        "tests": 15,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.925s"
+      },
+      "matched_files": 1879,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveNativeGroupPersistence.cpp",
+        "src/Mgr/Pve/PveCurrentRunRecovery.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "src/Mgr/Pve/PveRdfReturn.cpp",
+        "src/Mgr/Pve/PveRdfCompletion.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Db/PlayerbotsDatabase.cpp",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "owned_services_stopped": true,
+      "private_fixture": "native-typed-rdf-completion-fixture-20261229T111001121799/receipt.json",
+      "private_fixture_sha256": "745e893e0ee77187bbbafb63f8451c17f2027948192d7e372640bd763781d341"
+    },
+    "behavior": "Module-owned bounded typed asynchronous SELECT of original character groups/group_member/lfg_data metadata. The pool uses one async reader plus its required idle sync connection; no sync query or native mutation exists. Every numeric output is explicitly unsigned64 to match raw Field getters. Full absence is distinct from partial/orphan data, null query result and oversized26-row data remain unknown. At most64 requests and25 members; request-time freshness cannot be extended by delayed completion. Stop inside a callback suppresses later work. This reader grants no native group/control/release authority and is not yet attached to the cleanup gate.",
+    "new_value_lifecycle_cases": 3,
+    "new_native_mysql_cases": 4,
+    "original_native_character_schema_world_case": false,
+    "private_native_schema_read_columns_only": true,
+    "runtime_release_gate_connected": false,
+    "native_character_database_delete_acknowledged": false,
+    "full_feature_complete": false,
+    "live_sql": false,
+    "live_deployment": false,
+    "retained_diagnostics": [
+      "source-engine-foundation-20261229T105709009122/validation/receipt.json",
+      "native-typed-rdf-completion-fixture-20261229T110357481195/receipt.json",
+      "native-typed-rdf-completion-fixture-20261229T110357481223/receipt.json"
+    ],
+    "diagnostic_corrections": "Complete native prepared statement type included; original ModuleDatabasePool requires at least1sync connection. Fixed1async+1idleSync and reran exact native/sanitized cases. SQL widths and delayed-query currentness were corrected before native DB execution."
   }
 }

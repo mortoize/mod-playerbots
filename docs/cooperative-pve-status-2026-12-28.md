@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 10:50 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 11:13 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -18,6 +18,7 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 | Terület | Elkészült rész | Bizonyítás és határ |
 |---|---|---|
+| Natív csoportadatok aszinkron olvasása | Korlátos, típusos olvasó; csoport/tag/RDF adatok; hiány/árva adat/Unknown megkülönböztetése; frissesség és leállítás | 927 alapteszt, 122 célzott sanitizer, 15 DB/15 DB-sanitizer. A törlés előtti/utáni lezárási bekötés és a teljes eredeti karakter-DB World-próba hátravan. |
 | Rendezett natív csoportlezárás | Öt tartós exit-ACK után külön cleanup-szándék, eredeti Disband, tényleges natív hiány és pontos DB-/lease-egyeztetés után modul DB-/RAM-felszabadítás | 924 alapteszt, 119 célzott sanitizer, 11 DB/11 DB-sanitizer és normal World: Released14/revízió59, Clear1, öt felszabadult bot. Natív karakter-DB törlési ACK/restart, heroic teljes út és autonóm clear hátravan. |
 | Botonkénti natív visszatérés | Saját mentett pont/homebind, tartós exit-szándék, egyszeri natív hívás, tényleges megérkezés után DB-ACK; DPS/tank/healer sorrend | 923 alapteszt, 118 célzott sanitizer, 8 DB/8 DB-sanitizer és friss World: öt valódi visszatérés, revízió57. Csoportfeloszlatás/elengedés és teljes autonóm clear még nincs. |
 | Natív lezárás összekötése | Független aktuális instance-adat + öt befejezett RDF-bot + öt eredeti értesítés → DB-visszaigazolt Completed/Returning | 918 alapteszt,20 megfigyelő-sanitizer,8 DB/8 DB-sanitizer és friss World. A bossállapot tesztelőfeltétel; tényleges exit és teljes autonóm clear nincs igazolva. |
@@ -86,6 +87,14 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**Elkészült és ellenőrzött a natív csoportadatok korlátos, aszinkron adatbázisos olvasója.** A csoport-, tagsági és RDF-sorokat olvassa. Külön kezeli a tényleges hiányt, az árva vagy hiányos adatot és az ismeretlen eredményt. Legfeljebb 64 kérés és 25 tag; a késői válasz nem frissíti fel a régi lekérdezést. A kötelező poolkapcsolat mellett minden olvasás aszinkron.
+
+**927 alapteszt, 122 célzott sanitizeres teszt és 15 natív DB/15 DB-sanitizer sikeres, 1879 pontosan egyező C++/header/SQL forrásból.** A négy új tényleges adatbázisos eset az adatolvasást, az árva sorokat, a 25/26 fős határt és a callback közbeni leállítást vizsgálja. A megnyitási hibát a pool eredeti minimumkövetelménye alapján javítottam, és a hibás futásokat megőriztem.
+
+**Ez még alapkomponens, a tartós törlés felszabadítás előtti feltétele nincs bekötve.** Következő: a törlés előtti pontos natív csoportadatok és az utána bizonyított hiány összekötése ugyanazzal a futással/lezárási művelettel, majd a teljes eredeti karakteradatbázisos szerverteszt. A négy új DB-eset külön tesztadatbázisban, az olvasott natív oszlopokkal futott. A már igazolt normal visszatérés/csoportfeloszlatás/modulfoglalás-felszabadítás az előző ellenőrzött lépésben szerepel. A teljes autonóm dungeon-/raid-clear továbbra is nyitott.
+
+## Korábbi ellenőrzött lépés — rendezett natív csoportlezárás
 
 **A visszatérés után a saját botcsoport rendezett natív feloszlatása és a modul foglalásainak felszabadítása is működik.** Öt tartós kilépési visszaigazolás után külön csoportlezárási szándék készül, majd a termék az eredeti Disband műveletet hívja. A normál lezárási állapotban a meglévő egyeztető ellenőrzi a csoport és az öt tag RDF-állapotának megszűnését, a futás pontos adatbázisos állapotát és foglalásait. A Clear eredmény megmarad.
 

@@ -3,6 +3,12 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Bounded asynchronous native group-persistence reader
+
+Module-owned bounded typed asynchronous SELECT of original character groups/group_member/lfg_data metadata. The pool uses one async reader plus its required idle sync connection; no sync query or native mutation exists. Every numeric output is explicitly unsigned64 to match raw Field getters. Full absence is distinct from partial/orphan data, null query result and oversized26-row data remain unknown. At most64 requests and25 members; request-time freshness cannot be extended by delayed completion. Stop inside a callback suppresses later work. This reader grants no native group/control/release authority and is not yet attached to the cleanup gate.
+
+927 foundation,122 selected ASan/UBSan and15 private-MySQL cases in both modes pass with1879 exact C++/header/SQL sources. Four new real-MySQL scenes cover exact sorted native metadata, absent versus orphan data,25 versus26 members and64-request/stop-inside-callback behavior. The private fixture supplies only the original read columns, so it is not the full original character-schema World acceptance. Next: journal a fresh exact native committed preimage before Disband, then qualify actual post-effect native DB absence under the same terminal owner before module claim release.
+
 ## Native completed RDF group cleanup and module claim release
 
 Five committed individual native exit ACKs permit a separate durable group-cleanup intent. Fresh exact headless finished group/control and outside observations precede original Disband. Group authority is then revoked and normal RdfCleanupPending stops all run dispatch. Existing current-boot recovery verifies actual group/player LFG absence plus the exact owned DB snapshot/member/lease state and unchanged Returning/Clear revision before recording rdf-return-released and retiring DB/RAM actor claims. Unknown reads or changed revision/outcome retain the claim. Native CharacterDatabase delete-write acknowledgement and full restart/unknown-outcome acceptance remain pending.

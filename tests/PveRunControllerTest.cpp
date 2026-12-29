@@ -10,6 +10,7 @@
 #include "DBCEnums.h"
 #include "PlayerbotAIConfig.h"
 #include "PveLfgCategory.h"
+#include "PveNativeGroupPersistence.h"
 #include "PveObjectiveProgress.h"
 #include "PveOpeningPull.h"
 #include "PveRunCleanupContext.h"
@@ -3271,4 +3272,79 @@ TEST(PveRunControllerTest, CompletedRdfCleanupContextNeedsExactlyFiveMembersAndC
     EXPECT_TRUE(context.IsCurrent());
     authority->store(false);
     EXPECT_FALSE(context.IsCurrent());
+}
+
+TEST(PveRunControllerTest, NativeGroupPersistenceDistinguishesAbsenceFromPartialNativeRows)
+{
+    PveNativeGroupPersistenceSnapshot value;
+    value.Group = 5;
+    value.RequestedAt = value.ReceivedAt = 1000;
+    ASSERT_TRUE(value.IsConsistent());
+    EXPECT_TRUE(value.IsAbsent());
+    value.Members = {10};
+    EXPECT_TRUE(value.IsConsistent());
+    EXPECT_FALSE(value.IsAbsent());
+    value.Members.clear();
+    value.LfgPresent = true;
+    value.Dungeon = 202;
+    value.LfgState = 6;
+    EXPECT_TRUE(value.IsConsistent());
+    EXPECT_FALSE(value.IsAbsent());
+    value.LfgPresent = false;
+    EXPECT_FALSE(value.IsConsistent());
+    value.Dungeon = value.LfgState = 0;
+    value.GroupPresent = true;
+    EXPECT_FALSE(value.IsConsistent());
+    value.Leader = 10;
+    EXPECT_TRUE(value.IsConsistent());
+    EXPECT_FALSE(value.IsAbsent());
+}
+
+TEST(PveRunControllerTest, NativeGroupPersistenceRejectsInvalidIdsTimesDuplicateAndOversizedNativeRows)
+{
+    PveNativeGroupPersistenceSnapshot value;
+    value.Group = 5;
+    value.RequestedAt = value.ReceivedAt = 1000;
+    value.Members = {1, 2, 3};
+    ASSERT_TRUE(value.IsConsistent());
+    EXPECT_TRUE(value.IsCurrent(2500));
+    EXPECT_FALSE(value.IsCurrent(2501));
+    value.ReceivedAt = 2500;  // A slow query cannot extend its original request's currentness.
+    EXPECT_FALSE(value.IsCurrent(2501));
+    EXPECT_FALSE(value.IsCurrent(2499));
+    value.ReceivedAt = 1000;
+    auto invalid = value;
+    invalid.ReceivedAt = 999;
+    EXPECT_FALSE(invalid.IsConsistent());
+    invalid = value;
+    invalid.Group = 0;
+    EXPECT_FALSE(invalid.IsConsistent());
+    invalid = value;
+    invalid.Members = {1, 1};
+    EXPECT_FALSE(invalid.IsConsistent());
+    invalid.Members = {2, 1};
+    EXPECT_FALSE(invalid.IsConsistent());
+    invalid.Members = {0};
+    EXPECT_FALSE(invalid.IsConsistent());
+    invalid.Members = {std::uint64_t{1} << 32};
+    EXPECT_FALSE(invalid.IsConsistent());
+    invalid = value;
+    invalid.Members.clear();
+    for (std::uint64_t id = 1; id <= 25; ++id)
+        invalid.Members.push_back(id);
+    EXPECT_TRUE(invalid.IsConsistent());
+    invalid.Members.push_back(26);
+    EXPECT_FALSE(invalid.IsConsistent());
+}
+
+TEST(PveRunControllerTest, NativeGroupPersistenceRequiresAnOpenedOwnerAndStopPreventsNewRequests)
+{
+    PveNativeGroupPersistence reader("");
+    EXPECT_FALSE(reader.Open());
+    EXPECT_FALSE(reader.Read(5, [](auto) { FAIL() << "Unconfigured reader cannot deliver a row"; }));
+    EXPECT_EQ(reader.Pending(), 0u);
+    reader.Update();
+    reader.Stop();
+    EXPECT_FALSE(reader.Open());
+    EXPECT_FALSE(reader.Read(5, [](auto) { FAIL() << "Stopped reader cannot deliver a row"; }));
 }

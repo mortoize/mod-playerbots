@@ -17,6 +17,7 @@
 #include "MySQLPreparedStatement.h"
 #include "MySQLThreading.h"
 #include "PveCurrentRunRecovery.h"
+#include "PveNativeGroupPersistence.h"
 #include "PveRunControllerFixture.h"
 #include "PveRunRecovery.h"
 #include "PveRunRepository.h"
@@ -225,6 +226,36 @@ protected:
         do
         {
             recovery.Update(1000);
+            if (done())
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        } while (std::chrono::steady_clock::now() < deadline);
+        return false;
+    }
+
+    void PrepareNativeGroupPersistenceRows()
+    {
+        // Only the original columns read by the adapter are supplied in this private schema.
+        ASSERT_TRUE(
+            Observer->Execute("CREATE TABLE IF NOT EXISTS `groups` "
+                              "(guid INT UNSIGNED PRIMARY KEY,leaderGuid INT UNSIGNED NOT NULL) ENGINE=InnoDB"));
+        ASSERT_TRUE(Observer->Execute(
+            "CREATE TABLE IF NOT EXISTS group_member "
+            "(guid INT UNSIGNED,memberGuid INT UNSIGNED,PRIMARY KEY(guid,memberGuid)) ENGINE=InnoDB"));
+        ASSERT_TRUE(
+            Observer->Execute("CREATE TABLE IF NOT EXISTS lfg_data "
+                              "(guid INT UNSIGNED PRIMARY KEY,dungeon INT UNSIGNED,state INT UNSIGNED) ENGINE=InnoDB"));
+        ASSERT_TRUE(Observer->Execute("DELETE FROM `groups`"));
+        ASSERT_TRUE(Observer->Execute("DELETE FROM group_member"));
+        ASSERT_TRUE(Observer->Execute("DELETE FROM lfg_data"));
+    }
+
+    bool PumpNativeGroupPersistence(PveNativeGroupPersistence& reader, std::function<bool()> const& done)
+    {
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        do
+        {
+            reader.Update();
             if (done())
                 return true;
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -3434,4 +3465,96 @@ TEST_F(PveRunRepositoryTest, CompletedRdfReturnCleanupDefersAChangedPersistedOut
     EXPECT_EQ(Scalar("SELECT outcome FROM playerbots_pve_runs"), 4u);
     EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE run_id IS NOT NULL"), 5u);
     pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, NativeGroupPersistenceReadsOriginalCharacterGroupMetadataAsynchronously)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeGroupPersistenceRows());
+    ASSERT_TRUE(Observer->Execute("INSERT INTO `groups` VALUES(7,11)"));
+    ASSERT_TRUE(Observer->Execute("INSERT INTO group_member VALUES(7,15),(7,11),(7,13),(7,12),(7,14)"));
+    ASSERT_TRUE(Observer->Execute("INSERT INTO lfg_data VALUES(7,202,6)"));
+    PveNativeGroupPersistence reader(std::getenv("PLAYERBOTS_PVE_TEST_DB"));
+    ASSERT_TRUE(reader.Open());
+    std::optional<std::optional<PveNativeGroupPersistenceSnapshot>> result;
+    ASSERT_TRUE(reader.Read(7, [&](auto value) { result.emplace(std::move(value)); }));
+    ASSERT_TRUE(PumpNativeGroupPersistence(reader, [&] { return result.has_value(); }));
+    ASSERT_TRUE(*result);
+    auto const& value = **result;
+    EXPECT_TRUE(value.IsConsistent());
+    EXPECT_FALSE(value.IsAbsent());
+    EXPECT_TRUE(value.GroupPresent && value.LfgPresent);
+    EXPECT_EQ(value.Leader, 11u);
+    EXPECT_EQ(value.Dungeon, 202u);
+    EXPECT_EQ(value.LfgState, 6u);
+    EXPECT_EQ(value.Members, (std::vector<std::uint64_t>{11, 12, 13, 14, 15}));
+    EXPECT_EQ(reader.Pending(), 0u);
+}
+
+TEST_F(PveRunRepositoryTest, NativeGroupPersistenceKeepsOrphanRowsDistinctFromActualAbsence)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeGroupPersistenceRows());
+    PveNativeGroupPersistence reader(std::getenv("PLAYERBOTS_PVE_TEST_DB"));
+    ASSERT_TRUE(reader.Open());
+    auto read = [&]
+    {
+        std::optional<std::optional<PveNativeGroupPersistenceSnapshot>> result;
+        EXPECT_TRUE(reader.Read(7, [&](auto value) { result.emplace(std::move(value)); }));
+        EXPECT_TRUE(PumpNativeGroupPersistence(reader, [&] { return result.has_value(); }));
+        return result.value_or(std::nullopt);
+    };
+    auto absent = read();
+    ASSERT_TRUE(absent);
+    EXPECT_TRUE(absent->IsAbsent());
+    ASSERT_TRUE(Observer->Execute("INSERT INTO group_member VALUES(7,11)"));
+    auto member = read();
+    ASSERT_TRUE(member);
+    EXPECT_FALSE(member->IsAbsent());
+    EXPECT_FALSE(member->GroupPresent);
+    EXPECT_EQ(member->Members.size(), 1u);
+    ASSERT_TRUE(Observer->Execute("DELETE FROM group_member"));
+    ASSERT_TRUE(Observer->Execute("INSERT INTO lfg_data VALUES(7,202,6)"));
+    auto lfg = read();
+    ASSERT_TRUE(lfg);
+    EXPECT_FALSE(lfg->IsAbsent());
+    EXPECT_TRUE(lfg->LfgPresent);
+}
+
+TEST_F(PveRunRepositoryTest, NativeGroupPersistenceAccepts25MembersAndRejectsAnOversizedResultAsUnknown)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeGroupPersistenceRows());
+    for (unsigned id = 1; id <= 25; ++id)
+        ASSERT_TRUE(Observer->Execute("INSERT INTO group_member VALUES(7," + std::to_string(id) + ")"));
+    PveNativeGroupPersistence reader(std::getenv("PLAYERBOTS_PVE_TEST_DB"));
+    ASSERT_TRUE(reader.Open());
+    std::optional<std::optional<PveNativeGroupPersistenceSnapshot>> result;
+    ASSERT_TRUE(reader.Read(7, [&](auto value) { result.emplace(std::move(value)); }));
+    ASSERT_TRUE(PumpNativeGroupPersistence(reader, [&] { return result.has_value(); }));
+    ASSERT_TRUE(*result);
+    EXPECT_EQ((**result).Members.size(), 25u);
+    ASSERT_TRUE(Observer->Execute("INSERT INTO group_member VALUES(7,26)"));
+    result.reset();
+    ASSERT_TRUE(reader.Read(7, [&](auto value) { result.emplace(std::move(value)); }));
+    ASSERT_TRUE(PumpNativeGroupPersistence(reader, [&] { return result.has_value(); }));
+    EXPECT_FALSE(*result);  // Unknown is never an empty/absent group receipt.
+}
+
+TEST_F(PveRunRepositoryTest, NativeGroupPersistenceBoundsPendingWorkAndSupportsStopInsideItsCallback)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareNativeGroupPersistenceRows());
+    PveNativeGroupPersistence reader(std::getenv("PLAYERBOTS_PVE_TEST_DB"));
+    ASSERT_TRUE(reader.Open());
+    unsigned callbacks = 0;
+    for (unsigned index = 0; index < PveNativeGroupPersistence::MaximumPending; ++index)
+        ASSERT_TRUE(reader.Read(7,
+                                [&](auto value)
+                                {
+                                    EXPECT_TRUE(value && value->IsAbsent());
+                                    ++callbacks;
+                                    reader.Stop();
+                                }));
+    EXPECT_FALSE(reader.Read(7, [](auto) { FAIL() << "Work cap exceeded"; }));
+    ASSERT_TRUE(PumpNativeGroupPersistence(reader, [&] { return callbacks > 0; }));
+    EXPECT_EQ(callbacks, 1u);
+    EXPECT_EQ(reader.Pending(), 0u);
+    EXPECT_FALSE(reader.Read(7, [](auto) { FAIL() << "Stopped owner cannot dispatch"; }));
 }

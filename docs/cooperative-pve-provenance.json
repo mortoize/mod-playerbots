@@ -5,6 +5,33 @@
       "repository": "azerothcore/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [
+        "src/server/database/Database/ModuleDatabasePool.h",
+        "src/server/database/Database/ModuleDatabasePool.cpp",
+        "src/server/database/Database/MySQLConnection.h",
+        "src/server/database/Database/Field.cpp",
+        "src/server/database/Database/Implementation/CharacterDatabase.cpp"
+      ],
+      "symbols": [
+        "ModuleDatabasePool::Open",
+        "ModuleDatabasePool::PrepareStatements",
+        "ModuleDatabasePool::AsyncQuery",
+        "Field::GetData",
+        "CHAR_INS_GROUP",
+        "CHAR_REP_GROUP_MEMBER",
+        "CHAR_REP_LFG_DATA"
+      ],
+      "kind": "Use existing module pool/native metadata schema and exact raw numeric field representation",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveNativeGroupPersistence.cpp",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "behavior": "Module-owned bounded typed asynchronous SELECT of original character groups/group_member/lfg_data metadata. The pool uses one async reader plus its required idle sync connection; no sync query or native mutation exists. Every numeric output is explicitly unsigned64 to match raw Field getters. Full absence is distinct from partial/orphan data, null query result and oversized26-row data remain unknown. At most64 requests and25 members; request-time freshness cannot be extended by delayed completion. Stop inside a callback suppresses later work. This reader grants no native group/control/release authority and is not yet attached to the cleanup gate."
+    },
+    {
+      "repository": "azerothcore/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
         "src/server/game/Groups/Group.cpp",
         "src/server/game/DungeonFinding/LFGScripts.cpp"
       ],
