@@ -1613,6 +1613,15 @@ protected:
         bool currentOwner = updateOwner();
         RecordProperty("native_lfg_reward_post_finish_ownership_trace", ownershipTrace.str());
         ASSERT_TRUE(currentOwner) << ownershipTrace.str();
+        EXPECT_FALSE(PveRunMapStore::Instance().Read(_group.GetRawValue(), 574, map->GetInstanceId(), MonotonicNow()));
+        for (auto const& fact : observed)
+        {
+            auto owner = PveRunOwnershipStore::Instance().Read(_group.GetRawValue(), fact.Member.Actor, MonotonicNow());
+            ASSERT_TRUE(owner);
+            EXPECT_TRUE(PveLfgRewardStore::Instance().Read(*owner, fact.Member.Actor, MonotonicNow()));
+        }
+        RecordProperty("native_lfg_finished_staged_gameplay_context", 0);
+        RecordProperty("native_lfg_finished_recovery_ownership_actors", observed.size());
         EXPECT_NE(instance->GetData(DATA_INGVAR), DONE);
         RecordProperty("native_lfg_reward_original_finish_supplied_precondition", 1);
         RecordProperty("native_lfg_reward_original_notifications", observed.size());

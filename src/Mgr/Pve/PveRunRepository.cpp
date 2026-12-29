@@ -370,6 +370,31 @@ PlayerbotsDatabaseTransaction PveRunRepository::RecordArrival(PveRecordArrivalRe
     return batch;
 }
 
+PlayerbotsDatabaseTransaction PveRunRepository::RecordCompletion(PveRecordCompletionRequest const& request,
+                                                                 std::shared_ptr<PveWritePermit> const& permit)
+{
+    auto const& run = request.Expected;
+    auto members = Sorted(request.Participants, false);
+    bool active =
+        run.State == PveRunState::Staging || run.State == PveRunState::Running || run.State == PveRunState::Recovering;
+    if (!Valid(run, true) || !Valid(request.Event) || !members || members->size() != 5 || run.LeaseCount != 5 ||
+        !active || run.Mode != PveControlMode::Autonomous || run.HumanControlSeen || !run.Map || !run.Instance ||
+        !run.GroupGuid || run.Difficulty > 1 || request.Event.Step != "rdf-native-completed" ||
+        request.Event.NativeReference != run.Instance)
+        return nullptr;
+    auto batch = Batch(run, permit);
+    if (!batch)
+        return nullptr;
+    GuardMembers(batch, run, *members, LeaseTime::Unexpired);
+    GuardRun(batch, run, PveControlMode::Autonomous, PveRunState::Completed);
+    batch->Append(Statement<PLAYERBOTS_UPD_PVE_RUN_TRANSITION>(
+        PveRunState::Completed, PveControlMode::Autonomous, PveControlMode::Autonomous, PveRunOutcome::Clear,
+        PveRunOutcome::Clear, run.Profile, run.ProfileVersion, run.Map, run.Instance, run.Difficulty, run.ModeMask,
+        run.Control.Realm, run.Control.Run.Bytes, run.Revision));
+    AppendEvent(batch, run, request.Event, PveRunEventKind::StateTransition);
+    return batch;
+}
+
 PlayerbotsDatabaseTransaction PveRunRepository::Acknowledge(PveRunRecord const& expected, PveRunEvent const& event,
                                                             std::uint64_t observedGroupGuid,
                                                             std::shared_ptr<PveWritePermit> const& permit)

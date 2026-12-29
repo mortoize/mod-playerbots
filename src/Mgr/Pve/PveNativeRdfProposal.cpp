@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <set>
 
+#include "Group.h"
+#include "GroupMgr.h"
 #include "LFGMgr.h"
 #include "ObjectAccessor.h"
 #include "Opcodes.h"
@@ -170,6 +172,25 @@ std::shared_ptr<PveWritePermit> PveNativeRunBridge::ValidateRdfTransit(PveRunPro
                                                                        PveAuthorityWitness const& run)
 {
     return ValidateOwnedPveRdfTransit(proposal, handoff, run);
+}
+
+std::optional<bool> PveNativeRunBridge::ObserveRdfGameplayActive(PveRdfArrival const& arrival)
+{
+    if (!arrival.Control.IsValid() || !arrival.GroupAuthority ||
+        !arrival.GroupAuthority->load(std::memory_order_acquire))
+        return std::nullopt;
+    ObjectGuid guid(arrival.Group);
+    auto* group = guid.IsGroup() ? sGroupMgr->GetGroupByGUID(guid.GetCounter()) : nullptr;
+    if (!group || !group->isLFGGroup())
+        return std::nullopt;
+    // The caller independently revalidated the complete owned cohort. World state cannot
+    // change between these owner-thread calls. This fact never grants independent authority.
+    auto state = sLFGMgr->GetState(guid);
+    if (state == lfg::LFG_STATE_DUNGEON)
+        return true;
+    if (state == lfg::LFG_STATE_FINISHED_DUNGEON)
+        return false;
+    return std::nullopt;
 }
 
 std::optional<PveNativeEntrance> PveNativeRunBridge::ObserveRdfEntrance(PveNativeLfgDestination const& destination)

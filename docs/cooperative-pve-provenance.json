@@ -5320,6 +5320,33 @@
         "src/Mgr/Pve/PveLfgReward.cpp"
       ],
       "behavior": "Reuse the existing outgoing hook, including native headless notifications before socket absence; no core hook, network delivery claim or client addon."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "cc48e641e0e130bdef9ffcc0260b416b2895d11e",
+      "paths": [
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp"
+      ],
+      "symbols": [
+        "PveRunController::PublishMapFrame",
+        "PveRunRepository::RecordArrival",
+        "PveRunRepository::Release",
+        "PveWriteQueue",
+        "PveRunOwnershipStore"
+      ],
+      "kind": "Own existing durable observation, source fence and recovery architecture reuse",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "tests/PveRunRepositoryTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Current native RDF group activity is observed on the world owner after exact instance ownership validation. Finished/unknown native activity removes staged route/pull/cast planning context while keeping logical owner/recovery data, claims and historical reward notifications. Added a typed observed-completion repository/write-queue request: exact owned resolved5-actor instance, active durable state, native-completion step/reference, participant generations and revision are fenced; Completed/Clear is a StateTransition and survives Returning/Released. Four new real-MySQL cases cover direct success, committed-but-unacknowledged result, typed async success and indeterminate async quarantine without retry; four existing arrival/outcome regressions also pass. Product terminal observation is not yet connected to the typed request, and no automatic exit/cleanup/release is dispatched."
     }
   ],
   "external_modules_added": [],

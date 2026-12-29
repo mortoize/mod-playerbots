@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T09:06:41.517982+00:00",
+  "at": "2026-12-29T09:23:48.202286+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -21642,7 +21642,7 @@
       "sql_files": 93
     }
   },
-  "source_file_count_checkpoint": "native_lfg_reward_notification_and_finished_ownership",
+  "source_file_count_checkpoint": "native_finished_rdf_gameplay_gate_and_typed_completion_record",
   "native_mage_current_damage_power_and_done_targets": {
     "status": "verified_current_mage_power_and_done_targets_complete_capacity_pending",
     "foundation": {
@@ -22602,6 +22602,121 @@
       "role_cleanup_contract_passed": true,
       "reason": "Original FINISHED also clears LfgGroupData backend IsLfgGroup; actual Group LFG flag survives.",
       "automatic_bypass": false
+    }
+  },
+  "native_finished_rdf_gameplay_gate_and_typed_completion_record": {
+    "status": "verified_finished_gameplay_suppression_and_typed_db_record_native_consumer_pending",
+    "current_exact_source_proofs": 4,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T091239398550/validation/receipt.json",
+      "receipt_sha256": "d9f611eca6bb059b541e7b6d070cdccf5dcd236d5374d1327ad3433c066ea18b",
+      "binary_sha256": "dca878ba3e26ef20555d542b1da0139927d9a2767e6d683bea8d08c27532f5be",
+      "tests": {
+        "tests": 912,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "28.457s"
+      },
+      "matched_files": 1873,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true
+    },
+    "native_database": {
+      "receipt": "native-typed-rdf-completion-fixture-20261229T091525948426/receipt.json",
+      "receipt_sha256": "1cbc9d73e37aefe4cd28869f862b85fe93dfec2d22fe39332ea7193bdcc34daa",
+      "binary_sha256": "dca878ba3e26ef20555d542b1da0139927d9a2767e6d683bea8d08c27532f5be",
+      "tests": {
+        "tests": 8,
+        "failures": 0,
+        "errors": 0,
+        "disabled": 0,
+        "time": "0.697s"
+      },
+      "matched_files": 1873,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false
+    },
+    "database_sanitizer": {
+      "receipt": "source-typed-rdf-completion-database-sanitized-20261229T091545850620/validation/receipt.json",
+      "receipt_sha256": "6c85d1d4c58eaa5ac0f38435c5edbda1cb0d6cc3aa169f83ee4b8573d7e1595c",
+      "binary_sha256": "367c1b6d3ed1cb1f285c3c7c24f1355137e0d4c200a8f98b4e1c007466f4eca0",
+      "tests": {
+        "tests": 8,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.926s"
+      },
+      "matched_files": 1873,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "private_fixture": "native-typed-rdf-completion-fixture-20261229T091525944058/receipt.json",
+      "private_fixture_sha256": "54f11e22b3092fa58569e97d9d07850455f4d416bab71ad9ecd0674b4f45decc",
+      "owned_services_stopped": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Db/PlayerbotsDatabase.cpp",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T091524013199/receipt.json",
+      "receipt_sha256": "a8a03bc28fbd46a1c624cdd49e031d7c9ca5db1d757e5c34a01674c18dc86903",
+      "binary_sha256": "dca878ba3e26ef20555d542b1da0139927d9a2767e6d683bea8d08c27532f5be",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "283.62s"
+      },
+      "matched_files": 1873,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false,
+      "controlled_partial_gameplay_only": true,
+      "metrics": {
+        "native_lfg_reward_post_finish_ownership_trace": "actor=1,run=1,policy=1,group-source=1,control-source=1;actor=2,run=1,policy=1,group-source=1,control-source=1;actor=3,run=1,policy=1,group-source=1,control-source=1;actor=4,run=1,policy=1,group-source=1,control-source=1;actor=5,run=1,policy=1,group-source=1,control-source=1;binding=1,instance=1;bound=1:1;bound=2:1;bound=3:1;bound=4:1;bound=5:1;",
+        "native_lfg_finished_staged_gameplay_context": "0",
+        "native_lfg_finished_recovery_ownership_actors": "5",
+        "native_lfg_reward_original_finish_supplied_precondition": "1",
+        "native_lfg_reward_original_notifications": "5",
+        "native_lfg_reward_foreign_sender_rejections": "5",
+        "native_lfg_reward_autonomous_clear": "0",
+        "native_lfg_reward_final_currency_item_delta_qualified": "0",
+        "native_lfg_reward_exit_dispatched": "0"
+      }
+    },
+    "behavior": "Current native RDF group activity is observed on the world owner after exact instance ownership validation. Finished/unknown native activity removes staged route/pull/cast planning context while keeping logical owner/recovery data, claims and historical reward notifications. Added a typed observed-completion repository/write-queue request: exact owned resolved5-actor instance, active durable state, native-completion step/reference, participant generations and revision are fenced; Completed/Clear is a StateTransition and survives Returning/Released. Four new real-MySQL cases cover direct success, committed-but-unacknowledged result, typed async success and indeterminate async quarantine without retry; four existing arrival/outcome regressions also pass. Product terminal observation is not yet connected to the typed request, and no automatic exit/cleanup/release is dispatched.",
+    "typed_record_native_precondition_supplied_by_db_fixture": true,
+    "product_terminal_consumer_implemented": false,
+    "actual_return_exit_implemented": false,
+    "full_feature_complete": false,
+    "production_capacity_provider": false,
+    "native_automatic_start_acceptance": false,
+    "full_scale_performance_acceptance_pending": true,
+    "retained_compile_diagnostic": {
+      "receipt": "source-engine-foundation-20261229T091037896021/validation/receipt.json",
+      "tests": null,
+      "reason": "Test used nonexistent TransactionOutcome::Unknown; corrected to actual Indeterminate.",
+      "accepted": false
     }
   }
 }

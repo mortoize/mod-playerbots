@@ -237,6 +237,9 @@ public:
     {
         return {};
     }
+    // Current world-owned native activity fact, checked only together with fresh instance ownership.
+    // Unknown/finished suppresses staged gameplay publication; logical recovery ownership remains.
+    virtual std::optional<bool> ObserveRdfGameplayActive(PveRdfArrival const&) { return std::nullopt; }
     virtual std::optional<PveNativeEntrance> ObserveRdfEntrance(PveNativeLfgDestination const&) { return std::nullopt; }
     virtual std::optional<PveRdfArrival> ObserveRdfArrival(PveRunProposal const&, PveRdfHandoff const&,
                                                            PveAuthorityWitness const&,

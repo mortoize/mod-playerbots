@@ -44,6 +44,7 @@ public:
     std::shared_ptr<PveWritePermit> ValidateRdfInstanceOwnership(PveRunProposal const& proposal,
                                                                  PveRdfArrival const& arrival,
                                                                  PveAuthorityWitness const& run) override;
+    std::optional<bool> ObserveRdfGameplayActive(PveRdfArrival const& arrival) override;
     std::optional<PveNativeEntrance> ObserveRdfEntrance(PveNativeLfgDestination const& destination) override;
     std::optional<PveRdfArrival> ObserveRdfArrival(PveRunProposal const& proposal, PveRdfHandoff const& handoff,
                                                    PveAuthorityWitness const& run,

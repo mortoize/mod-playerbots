@@ -116,8 +116,11 @@ public:
     std::function<void(std::size_t)> OnRdfProposalPlan;
     std::uint32_t ProposalPlans = 0;
     bool AllowRdfArrival = false;
+    std::optional<bool> RdfGameplayActive = true;
     std::function<void()> OnRdfDestination;
     std::function<void()> OnRdfArrival;
+
+    std::optional<bool> ObserveRdfGameplayActive(PveRdfArrival const&) override { return RdfGameplayActive; }
 
     std::optional<PveDestinationResolution> ResolveRdfDestination(PveRunProposal const&, PveRdfHandoff const&,
                                                                   PveAuthorityWitness const&) override

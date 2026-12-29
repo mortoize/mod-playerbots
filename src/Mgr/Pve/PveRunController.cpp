@@ -1004,6 +1004,14 @@ void PveRunController::PublishMapFrame(Entry& entry)
     // They describe native state only; a release decision still needs current map/event prerequisites.
     if (!ownership->IsValid() || !_ownershipStore->PublishRecovery(std::move(recovery), MonotonicNow()))
         _ownershipStore->RemoveRecovery(run.Control);
+    // Original RDF completion retains recovery ownership until actual return/cleanup.
+    // It must not continue publishing route/pull/cast planning context.
+    auto active = _native.ObserveRdfGameplayActive(*entry.RdfArrival);
+    if (!active || !*active)
+    {
+        store.Remove(run.Control);
+        return;
+    }
     // Publishing these facts is not an intent/native effect and grants no gameplay permission.
     auto publishedAt = std::max(now, MonotonicNow());
     frame.PublishedAt = publishedAt;

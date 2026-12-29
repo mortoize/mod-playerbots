@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 09:06 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 09:23 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -18,6 +18,7 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 | Terület | Elkészült rész | Bizonyítás és határ |
 |---|---|---|
+| Lezárt futás és tartós eredmény | Befejezett RDF esetén harci kontextus leáll, tulajdon/jutalomadat megmarad; típusos Completed-adatbázisművelet | 912 alapteszt,8 natív DB/8 sanitizeres DB és friss RDF World. A natív eredményhez kötött automatikus Completed és a kilépési életciklus még bekötendő. |
 | Natív RDF-jutalom megfigyelése és lezárt tulajdon | Eredeti packet hook, bot-/futás-/instance-azonosság, ismétlésvédelem; eredeti befejezett backend-állapot felismerése | 912 alapteszt,14 célzott sanitizer és friss RDF World öt eredeti értesítéssel. A lezárás tesztelőfeltétel; nincs ebből autonóm clear, végső jutalomdelta vagy kilépés. |
 | Periodikus statisztika | Dungeon-/raid- és aktivitásadatok a meglévő botnaplózásban; frissesség és szereplőazonosság | Az alap megvan; a teljes üzemi és teljesítményelfogadás hátravan. |
 | Közös AI-vezérlés | Kiosztott feladatok, erőforrás-/cooldown-foglalások, kézi/vészhelyzeti végrehajtás, elavult feladatok visszavonása | Ellenőrzött alap; az összes vállalt képesség és helyzet még nincs lefedve. |
@@ -82,6 +83,14 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**Elkészült a lezárt RDF-futás harci/útvonalkövetési kontextusának leállítása, a visszatéréshez szükséges tulajdon megtartásával.** A friss natív World-próba öt megtartott bot-/jutalomadatot és nulla publikált harci kontextust igazol az eredeti lezárás után.
+
+**A tartós Completed-rögzítés külön művelete is elkészült és ellenőrzött, de a natív lezárási megfigyelőhöz még nincs bekötve.** A művelet a saját ötfős futást, instance-t, revíziót és lease-generációkat ellenőrzi. A Clear eredmény Returning és Released után is megmarad. Elveszett commit-visszaigazolásnál nincs második írás; a bizonytalan eset egyeztetést igényel.
+
+**912 alapteszt, 8 valódi MySQL-teszt, ugyanez a 8 célzott ASan/UBSan teszt és egy friss RDF World-próba sikeres, 1873 egyező C++/header/SQL forrásból.** A DB-tesztek a natív lezárási előfeltételt megadják; a World-próba eredeti lezárást hív, és az UK bossállapot még nem kész. Nincs ebből teljes autonóm clear vagy automatikus kilépés/elengedés. Következő: a natív bossállapotok és öt befejezett bot megfigyelésének bekötése, majd tényleges visszatérés és rendezett elengedés.
+
+## Korábbi ellenőrzött lépés — RDF-jutalom és lezárt tulajdon
 
 **Elkészült a natív RDF-jutalomértesítés futáshoz és bothoz kötött megfigyelése, valamint a befejezett RDF-futás tulajdonellenőrzésének javítása.** Az eredeti core a lezáráskor törli a backend szerepet, dungeonválasztást és backend LFG-csoportjelzőt; a tényleges csoport LFG-jellege és szerepei megmaradnak. A javítás ezt a natív állapotot a változatlan csoportbeli szereppel ellenőrzi; nem állítja vissza a törölt adatokat és nem ad új pull-/jelentkezési jogot.
 

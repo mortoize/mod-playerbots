@@ -125,6 +125,14 @@ struct PveRecordArrivalRequest
     std::uint32_t Instance = 0;
 };
 
+// A source-proven terminal RDF fact; does not dispatch or replay a native action.
+struct PveRecordCompletionRequest
+{
+    PveRunRecord Expected;
+    PveRunEvent Event;
+    std::vector<PveLeaseParticipant> Participants;
+};
+
 struct PveTransitionRequest
 {
     PveRunRecord Expected;
@@ -226,6 +234,8 @@ public:
                                                             std::shared_ptr<PveWritePermit> const& permit);
     static PlayerbotsDatabaseTransaction RecordArrival(PveRecordArrivalRequest const& request,
                                                        std::shared_ptr<PveWritePermit> const& permit);
+    static PlayerbotsDatabaseTransaction RecordCompletion(PveRecordCompletionRequest const& request,
+                                                          std::shared_ptr<PveWritePermit> const& permit);
     static PlayerbotsDatabaseTransaction Acknowledge(PveRunRecord const& expected, PveRunEvent const& event,
                                                      std::uint64_t observedGroupGuid,
                                                      std::shared_ptr<PveWritePermit> const& permit);

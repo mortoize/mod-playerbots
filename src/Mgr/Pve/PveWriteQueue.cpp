@@ -45,6 +45,8 @@ PlayerbotsDatabaseTransaction Build(PveWriteRequest const& request, std::shared_
                 return PveRunRepository::ResolveDestination(value, permit);
             else if constexpr (std::is_same_v<Request, PveRecordArrivalRequest>)
                 return PveRunRepository::RecordArrival(value, permit);
+            else if constexpr (std::is_same_v<Request, PveRecordCompletionRequest>)
+                return PveRunRepository::RecordCompletion(value, permit);
             else if constexpr (std::is_same_v<Request, PveTransitionRequest>)
                 return PveRunRepository::Advance(value, permit);
             else if constexpr (std::is_same_v<Request, PveRenewRequest>)

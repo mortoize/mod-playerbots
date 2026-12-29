@@ -155,6 +155,32 @@ protected:
         run.Revision = run.EventSequence = 3;
     }
 
+    void PrepareRdfCompletion(PveRecordCompletionRequest& completion)
+    {
+        PveReserveRequest reservation;
+        PveRunRecord run;
+        ASSERT_NO_FATAL_FAILURE(PrepareQueuedDestinationResolution(reservation, run));
+        PveResolveDestinationRequest resolve;
+        resolve.Expected = run;
+        resolve.Event = {Id(91), "rdf-destination", "", 0, 202};
+        resolve.Participants = Owned(reservation);
+        resolve.Destination = {202, 574, 0, "UK", 1};
+        ASSERT_EQ(Execute(PveRunRepository::ResolveDestination(resolve, Permit)).Outcome,
+                  TransactionOutcome::Committed);
+        run.Profile = "UK";
+        run.ProfileVersion = 1;
+        run.Map = 574;
+        run.State = PveRunState::Entering;
+        run.Revision = run.EventSequence = 4;
+        PveRecordArrivalRequest arrival{run, {Id(92), "rdf-arrival", "", 0, 8001}, Owned(reservation), 8001};
+        ASSERT_EQ(Execute(PveRunRepository::RecordArrival(arrival, Permit)).Outcome, TransactionOutcome::Committed);
+        run.State = PveRunState::Staging;
+        run.Instance = 8001;
+        run.Revision = run.EventSequence = 5;
+        completion = {
+            run, {Id(93), "rdf-native-completed", "native-finished=5;notifications=5", 0, 8001}, Owned(reservation)};
+    }
+
     PveReserveRequest Request(std::uint8_t id = 1, std::uint64_t offset = 0)
     {
         PveReserveRequest request;
@@ -2292,6 +2318,140 @@ TEST_F(PveRunRepositoryTest, AnUnknownArrivalObservationCommitRetainsClaimsWitho
     ASSERT_TRUE(controller.Update(100000));
     EXPECT_EQ(native.Creations, 1u);
     EXPECT_EQ(native.RdfApplied.size(), 11u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, NativeCompletionFactIsOneTimePreservesClearThroughReturnAndRelease)
+{
+    PveRecordCompletionRequest completion;
+    ASSERT_NO_FATAL_FAILURE(PrepareRdfCompletion(completion));
+    auto run = completion.Expected;
+    auto invalid = completion;
+    invalid.Event.NativeReference = 8002;
+    EXPECT_FALSE(PveRunRepository::RecordCompletion(invalid, Permit));
+    invalid = completion;
+    invalid.Expected.Instance = 8002;
+    invalid.Event.NativeReference = 8002;
+    EXPECT_EQ(Execute(PveRunRepository::RecordCompletion(invalid, Permit)).Failure, TransactionFailure::GuardRejected);
+    invalid = completion;
+    ++invalid.Participants[2].Generation;
+    EXPECT_EQ(Execute(PveRunRepository::RecordCompletion(invalid, Permit)).Failure, TransactionFailure::GuardRejected);
+    invalid = completion;
+    invalid.Expected.HumanControlSeen = true;
+    EXPECT_FALSE(PveRunRepository::RecordCompletion(invalid, Permit));
+    invalid = completion;
+    invalid.Expected.State = PveRunState::Completed;
+    EXPECT_FALSE(PveRunRepository::RecordCompletion(invalid, Permit));
+
+    // The repository fixture supplies the native observation. It tests durable fencing,
+    // never boss completion, reward delivery or physical cleanup.
+    ASSERT_EQ(Execute(PveRunRepository::RecordCompletion(completion, Permit)).Outcome, TransactionOutcome::Committed);
+    EXPECT_EQ(Execute(PveRunRepository::RecordCompletion(completion, Permit)).Failure,
+              TransactionFailure::GuardRejected);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE state=11 AND outcome=1 "
+                     "AND completed_at IS NOT NULL AND ended_at IS NULL AND active_group_guid=555 "
+                     "AND instance_id=8001 AND revision=6"),
+              1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='rdf-native-completed' "
+                     "AND event_kind=5"),
+              1u);
+    run.State = PveRunState::Completed;
+    run.Revision = run.EventSequence = 6;
+    PveTransitionRequest returning;
+    returning.Expected = run;
+    returning.Participants = completion.Participants;
+    returning.Event = {Id(94), "rdf-return-start", "", 0, 8001};
+    returning.NextState = PveRunState::Returning;
+    returning.NextMode = PveControlMode::Autonomous;
+    returning.Map = run.Map;
+    returning.Instance = run.Instance;
+    returning.Difficulty = run.Difficulty;
+    ASSERT_EQ(Execute(PveRunRepository::Advance(returning, Permit)).Outcome, TransactionOutcome::Committed);
+    run.State = PveRunState::Returning;
+    run.Revision = run.EventSequence = 7;
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE state=13 AND outcome=1 "
+                     "AND completed_at IS NOT NULL AND ended_at IS NULL AND active_group_guid=555"),
+              1u);
+    ASSERT_EQ(Execute(PveRunRepository::Release(run, {Id(95), "rdf-native-cleanup", "", 0, 555},
+                                                completion.Participants, true, Permit))
+                  .Outcome,
+              TransactionOutcome::Committed);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE state=14 AND outcome=1 "
+                     "AND completed_at IS NOT NULL AND ended_at IS NOT NULL AND active_group_guid IS NULL "
+                     "AND revision=8"),
+              1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE run_id IS NULL AND generation=2"), 5u);
+}
+
+TEST_F(PveRunRepositoryTest, NativeCompletionUnknownCommitCannotDuplicateOutcomeOrJournal)
+{
+    PveRecordCompletionRequest completion;
+    ASSERT_NO_FATAL_FAILURE(PrepareRdfCompletion(completion));
+    Writer->LoseCommitAcknowledgement = true;
+    EXPECT_EQ(Execute(PveRunRepository::RecordCompletion(completion, Permit)).Outcome,
+              TransactionOutcome::Indeterminate);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE state=11 AND outcome=1 "
+                     "AND completed_at IS NOT NULL AND ended_at IS NULL AND revision=6"),
+              1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='rdf-native-completed'"), 1u);
+    EXPECT_EQ(Execute(PveRunRepository::RecordCompletion(completion, Permit)).Failure,
+              TransactionFailure::GuardRejected);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='rdf-native-completed'"), 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE run_id IS NOT NULL"), 5u);
+}
+
+TEST_F(PveRunRepositoryTest, NativeCompletionTypedQueueCommitsOneObservedResult)
+{
+    PveRecordCompletionRequest completion;
+    ASSERT_NO_FATAL_FAILURE(PrepareRdfCompletion(completion));
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    PveWriteQueue queue(repository);
+    std::optional<PveWriteResult> result;
+    auto ticket = queue.Submit(
+        completion, Permit, [&](auto const& control) { return control == completion.Expected.Control; },
+        [&](auto const& value) { result = value; });
+    ASSERT_TRUE(ticket);
+    ASSERT_TRUE(Pump(queue, 1000, [&] { return result.has_value(); }));
+    EXPECT_EQ(result->Status, PveWriteStatus::Committed);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE state=11 AND outcome=1 "
+                     "AND revision=6 AND ended_at IS NULL"),
+              1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='rdf-native-completed'"), 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE run_id IS NOT NULL"), 5u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, NativeCompletionTypedQueueQuarantinesUnknownCommitWithoutRetry)
+{
+    PveRecordCompletionRequest completion;
+    ASSERT_NO_FATAL_FAILURE(PrepareRdfCompletion(completion));
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    PveWriteQueue queue(repository);
+    std::optional<PveWriteResult> result;
+    pool.LostCommitNext->store(true);
+    auto ticket = queue.Submit(
+        completion, Permit, [&](auto const& control) { return control == completion.Expected.Control; },
+        [&](auto const& value) { result = value; });
+    ASSERT_TRUE(ticket);
+    ASSERT_TRUE(Pump(queue, 1000, [&] { return result.has_value(); }));
+    EXPECT_EQ(result->Status, PveWriteStatus::ReconcileRequired);
+    auto pending = queue.Inspect(*ticket);
+    ASSERT_TRUE(pending);
+    EXPECT_TRUE(pending->Quarantined);
+    ASSERT_TRUE(queue.Update(50000));
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE state=11 AND outcome=1 "
+                     "AND revision=6 AND ended_at IS NULL"),
+              1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE step_id='rdf-native-completed'"), 1u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE run_id IS NOT NULL"), 5u);
     pool.Close();
 }
 
