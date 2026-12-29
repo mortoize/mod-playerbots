@@ -4881,6 +4881,26 @@
       "kind": "Controlled original normal/heroic guard AI repeated combat spell execution and aggregate native HP-loss reference",
       "license": "GPL-2.0-or-later",
       "behavior": "Test-only controlled target/initial aggro, original guard data and AI, normal native ticks and native cast completion observer. No manual NPC spell cast, direct supplied damage, event timer rewrite, full per-ability damage/interrupt budget or autonomous pull/clear acceptance."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/SpellHistory.cpp"
+      ],
+      "symbols": [
+        "Spell::EffectInterruptCast current cast/prevention/interrupt flags and target school locking",
+        "Native per-target SpellMissInfo and completed cast hooks",
+        "SpellHistory::LockSpellSchool and IsSchoolLocked"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Original NPC SmartAI interruption of supplied normal target heal casts and actual Holy school-lock controls",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Controlled normal/heroic original AI casts, live target2060 casts and captured no-miss results. No synthetic interrupt/silence aura, manual NPC spell cast, hit override or production AI/throughput/capacity grant. Original duration metadata is5000ms; exact future expiry/overlap and bot recovery rotation remain outside this result."
     }
   ],
   "external_modules_added": [],

@@ -407,6 +407,7 @@ public:
     static inline std::vector<std::pair<ObjectGuid, SpellMissInfo>> SmashMisses;
     static inline std::vector<ObjectGuid> MindSearTargets;
     static inline std::vector<std::pair<std::uint64_t, std::uint32_t>> GuardCasts;
+    static inline std::vector<std::tuple<std::uint64_t, std::uint32_t, ObjectGuid, SpellMissInfo>> GuardHits;
 
     bool CanPrepare(Spell* spell, SpellCastTargets const*, AuraEffect const* source) override
     {
@@ -425,7 +426,13 @@ public:
         if (auto* creature = spell->GetCaster() ? spell->GetCaster()->ToCreature() : nullptr)
             if (creature->GetEntry() == 23961 && (id == 57846 || id == 59607 || id == 42780 || id == 59606) &&
                 GuardCasts.size() < 128)
+            {
                 GuardCasts.emplace_back(creature->GetGUID().GetRawValue(), id);
+                for (auto const& target : *spell->GetUniqueTargetInfo())
+                    if (GuardHits.size() < 128)
+                        GuardHits.emplace_back(creature->GetGUID().GetRawValue(), id, target.targetGUID,
+                                               target.missCondition);
+            }
         auto const* firstRank = spell->GetSpellInfo()->GetFirstRankSpell();
         if (firstRank && firstRank->Id == 49821)
             for (auto const& target : *spell->GetUniqueTargetInfo())
@@ -3518,16 +3525,58 @@ protected:
         ASSERT_EQ(ObjectAccessor::GetUnit(*guard, _player->GetGUID()), _player);
         ASSERT_GT(_player->GetCollisionHeight(), 0.0f);
         _player->GetMotionMaster()->Initialize();
+        _player->setPowerType(POWER_MANA);
+        _player->SetMaxPower(POWER_MANA, 1000000);
+        _player->SetPower(POWER_MANA, 1000000);
+        _player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+        _player->addSpell(2060, SPEC_MASK_ALL, true);
+        ASSERT_TRUE(_player->HasActiveSpell(2060));
         NativeEncounterCastHook::GuardCasts.clear();
+        NativeEncounterCastHook::GuardHits.clear();
         // Supply only the target and initial aggro. The original SmartAI chooses and casts its spells.
         guard->AI()->AttackStart(_player);
         ASSERT_EQ(guard->GetVictim(), _player);
         auto health = _player->GetHealth();
+        std::uint32_t suppliedHeals = 0;
+        std::uint32_t eligibleInterrupts = 0;
+        std::uint32_t observedSchoolLocks = 0;
         auto started = std::chrono::steady_clock::now();
         for (unsigned tick = 0; tick < 1000 && _player->IsAlive() && guard->IsAlive(); ++tick)
         {
             GameTime::UpdateGameTimers();
+            auto* smart = dynamic_cast<SmartAI*>(guard->AI());
+            ASSERT_TRUE(smart);
+            auto const& events = smart->GetScript()->GetEvents();
+            auto slap = std::find_if(events.begin(), events.end(), [&](auto const& event)
+                                     { return event.action.cast.spell == (difficulty ? 59606u : 42780u); });
+            ASSERT_NE(slap, events.end());
+            // Supply a normal-time target cast before the original NPC interrupt is due.
+            if (slap->timer && slap->timer <= 1500 && !_player->GetCurrentSpell(CURRENT_GENERIC_SPELL) &&
+                !_player->GetSpellHistory()->IsSchoolLocked(SPELL_SCHOOL_MASK_HOLY))
+                if (_player->CastSpell(_player, 2060, TRIGGERED_NONE) == SPELL_CAST_OK)
+                    ++suppliedHeals;
+            bool targetHealing = false;
+            if (auto* active = _player->GetCurrentSpell(CURRENT_GENERIC_SPELL))
+                targetHealing = active->GetSpellInfo()->Id == 2060 &&
+                                (active->getState() == SPELL_STATE_CASTING ||
+                                 (active->getState() == SPELL_STATE_PREPARING && active->GetCastTime() > 0));
+            auto hitCount = NativeEncounterCastHook::GuardHits.size();
             guard->Update(25);
+            for (std::size_t hit = hitCount; hit < NativeEncounterCastHook::GuardHits.size(); ++hit)
+            {
+                auto const& [caster, spell, recipient, miss] = NativeEncounterCastHook::GuardHits[hit];
+                if (!targetHealing || caster != guard->GetGUID().GetRawValue() ||
+                    spell != (difficulty ? 59606u : 42780u) || recipient != _player->GetGUID() ||
+                    miss != SPELL_MISS_NONE)
+                    continue;
+                ++eligibleInterrupts;
+                auto* active = _player->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+                EXPECT_TRUE(!active || active->getState() == SPELL_STATE_FINISHED);
+                bool locked = _player->GetSpellHistory()->IsSchoolLocked(SPELL_SCHOOL_MASK_HOLY);
+                EXPECT_TRUE(locked);
+                if (locked)
+                    ++observedSchoolLocks;
+            }
             _player->Unit::Update(25);
             std::this_thread::sleep_for(std::chrono::milliseconds(25));
         }
@@ -3545,6 +3594,9 @@ protected:
             }
         EXPECT_GE(strikes, 2u);
         EXPECT_GE(slaps, 2u);
+        EXPECT_GE(suppliedHeals, 1u);
+        EXPECT_GE(eligibleInterrupts, 1u);
+        EXPECT_EQ(observedSchoolLocks, eligibleInterrupts);
         EXPECT_TRUE(_player->IsAlive());
         EXPECT_LT(_player->GetHealth(), health);
         EXPECT_EQ(guard->GetVictim(), _player);
@@ -3555,7 +3607,10 @@ protected:
         RecordProperty("native_npc_ai_nominal_tick_ms", 25);
         RecordProperty("native_npc_ai_nominal_ticks", 1000);
         RecordProperty("native_npc_ai_elapsed_wall_ms", static_cast<std::uint64_t>(elapsed));
-        RecordProperty("native_npc_ai_manual_spell_casts", 0);
+        RecordProperty("native_npc_ai_manual_npc_spell_casts", 0);
+        RecordProperty("native_npc_ai_supplied_target_heal_casts", suppliedHeals);
+        RecordProperty("native_npc_ai_eligible_ringing_interrupts", eligibleInterrupts);
+        RecordProperty("native_npc_ai_observed_holy_school_locks", observedSchoolLocks);
         RecordProperty("native_npc_ai_automatic_pull_authority", 0);
         RecordProperty("native_npc_ai_isolated_ability_damage_budget", 0);
         guard->AttackStop();
