@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 19:08 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 20:32 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -11,6 +11,18 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 - **Aktuális fejlesztési pont:** a friss tank-/gyógyító-/DPS-/terhelésadatok, cast/GCD, manafoglalás és véges auraidő már közös kezdeti UK-becslésbe kerülnek. Következik ennek tényleges küzdelmes kalibrálása és a saját UK-megközelítés/húzás/küzdelem. A normal lezárás hiányzó értesítéssel, adatbázisos hibákkal, mentett 0-s ponttal és külön homebind-visszatéréssel is ellenőrzött.
 - **Következő használható eredmény célja:** az első teljesen önálló dungeon-életciklus, majd normal/heroic lefedettség, a további dungeonok és a raidfutások teljes kivitelezése ugyanebben a fejlesztésben.
 - **Még nincs kész:** teljes autonóm random normal/heroic clear; 10/25 fős önálló raid-clear; minden vállalt mechanika és supportbeosztás; teljes bot-only/emberes/restart- és teljesítményelfogadás.
+
+## Folyamatban — a saját húzás első összekötött változata
+
+A belépőszakasz megkezdhetősége, az aktuális supportfoglalások, a spellhatótáv, az öt szereplő biztonságos helyzete és a tank natív kontaktusútja első változatban összekapcsolódott. A mozgás a saját célponthoz és visszavonható csoport-/vezérlési jogosultsághoz kötött feladat.
+
+Külön nyitóharci World-jelenet figyeli a tényleges megközelítést, az eredeti őrpár halálát és mindhárom mage saját sebzését, külső harci beavatkozás nélkül. A natív RDF-belépés a tesztben 68-as szinten történik; ezután kifejezett harc előtti tesztbemenetként készül elő a 80-as Frost-csapat. Ez nem igazolt 80-as véletlen dungeonválasztás vagy termékkódos karakterfejlesztés. A régi 68-as kontroll megmarad.
+
+**Az aktuális változat 1004 alaptesztje, 123 célzott sanitizeres modelltesztje, 36 eredeti adatos és 36 natív sanitizeres esete sikeres.** Mind a négy kör pontosan egyezik az aktuális 1882 C++/header/SQL-forrással. A korábbi fordítási és tesztbeállítási hibák bizonyítékai is megmaradtak.
+
+A két első World-próba a privát MySQL indulásánál, még a World előtt leállt. A saját konténerek eltávolítása visszaellenőrzött. Az indulási diagnosztika után a négy eredeti alapadatbázis 119 MB-os tömörített exportja elkészült; külön kisebb tesztalap importja fut a munkalemezen. Az összes korábbi névtér és bizonyíték megmarad. A játékbeli feltételek és a World-próba indulási határideje változatlan.
+
+**A tényleges saját húzás és őrpárharc még nincs igazolva.** A nyitóharci és a korábbi lezárási World-próba sikeres lefuttatása, a harci kalibrálás és az új munka teljesítménymérése hátravan. A teljes funkció, az automatikus profilműködés és a dungeon-/raid-clear továbbra sem kész.
 
 ## Mi van készen, és meddig bizonyított?
 
