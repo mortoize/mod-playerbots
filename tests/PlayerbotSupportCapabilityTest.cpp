@@ -6,6 +6,7 @@
 
 #include <limits>
 
+#include "AutomaticManaSupport.h"
 #include "GameTime.h"
 #include "MovementGenerator.h"
 #include "ScriptMgr.h"
@@ -352,6 +353,10 @@ struct NativeRadiusScene
                    .Build();
         Radius.RadiusMin = Radius.RadiusMax = 10.0f;
         Info->Effects[0].RadiusEntry = &Radius;
+        // The native constructor leaves these caches to SpellMgr's startup finalizer.
+        // Match that step before registration/auras; the raw test builder only calls the constructor.
+        Info->_spellSpecific = Info->LoadSpellSpecific();
+        Info->_auraState = Info->LoadAuraState();
         sSpellMgr->SetSpellInfoForTest(id, Info);
         Spells.push_back(id);
     }
@@ -369,6 +374,8 @@ struct NativeRadiusScene
                          .WithEffectBasePoints(0, value)
                          .Build();
         info->Effects[0].SpellClassMask = flag96(1, 0, 0);
+        info->_spellSpecific = info->LoadSpellSpecific();
+        info->_auraState = info->LoadAuraState();
         sSpellMgr->SetSpellInfoForTest(id, info);
         Spells.push_back(id);
         return Owner.AddAura(id, &Owner);
@@ -1273,4 +1280,45 @@ TEST_F(PlayerbotSupportCapabilityTest, ModifierEligibilityCooldownChecksKnownSpe
     EXPECT_FALSE(
         ForecastSupportCooldown(*player, scene.Info->Id));  // Native seconds*1000 overflows before cancellation.
     // Restore both amounts before any native aura cleanup. No unsafe full native reference.
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, TideCoverageObservationNeverRegistersAChargedRadiusOnAnotherCast)
+{
+    auto* player = CreateTestPlayer();
+    player->SetLevel(80);
+    // HasExistingManaTide uses the original outer pulse ID; this fixture supplies only
+    // its radius/matching family and no totem. The query must remain observational.
+    NativeRadiusScene scene(*player, 39610);
+    ASSERT_TRUE(scene.Info);
+    scene.Info->Effects[0].Effect = SPELL_EFFECT_DUMMY;
+    auto* aura = scene.AddModifierAura(920913, SPELL_AURA_ADD_PCT_MODIFIER, 50, 1, SPELLMOD_RADIUS);
+    ASSERT_TRUE(aura && aura->IsUsingCharges());
+    Spell current(player, scene.Info, TRIGGERED_NONE);
+    scene.Taking = &current;
+    player->SetSpellModTakingSpell(&current, true);
+    EXPECT_FALSE(HasExistingManaTide(*player, *player));
+    EXPECT_TRUE(current.m_appliedMods.empty());
+    EXPECT_EQ(aura->GetCharges(), 1u);
+    EXPECT_EQ(player->GetSpellModList(SPELLMOD_RADIUS).size(), 1u);
+    RecordProperty("native_tide_coverage_observation_charged_radius_untouched", current.m_appliedMods.empty() ? 1 : 0);
+    scene.StopTaking();
+}
+
+TEST_F(PlayerbotSupportCapabilityTest, TideCoverageDistinguishesAnAbsentTotemFromAnUnresolvedSource)
+{
+    auto* player = CreateTestPlayer();
+    auto absent = ObserveExistingManaTideCoverage(*player, *player);
+    ASSERT_TRUE(absent.has_value());
+    EXPECT_FALSE(*absent);
+    NativeRadiusScene scene(*player, 39610);
+    ASSERT_TRUE(scene.Info);
+    scene.Info->Effects[0].Effect = SPELL_EFFECT_DUMMY;
+    player->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER] = ObjectGuid::Create<HighGuid::Player>(991234);
+    EXPECT_FALSE(ObserveExistingManaTideCoverage(*player, *player).has_value());
+    EXPECT_FALSE(HasExistingManaTide(*player, *player));  // Compatibility wrapper is positive evidence only.
+    player->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].Clear();
+    auto current = ObserveExistingManaTideCoverage(*player, *player);
+    ASSERT_TRUE(current.has_value());
+    EXPECT_FALSE(*current);
+    RecordProperty("native_tide_coverage_absent_and_unknown_are_distinct", 1);
 }

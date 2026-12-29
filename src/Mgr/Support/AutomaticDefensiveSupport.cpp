@@ -51,9 +51,11 @@ bool CoversRecipients(Player& caster, std::span<Player* const> recipients, Milli
     for (auto const& effect : aura->GetEffects())
         if (effect.Effect == SPELL_EFFECT_APPLY_AREA_AURA_RAID)
         {
-            float value = effect.CalcRadius(&caster);
-            if (value > 0.0f && (!radius || value < radius))
-                radius = value;
+            auto value = ObserveSupportSpellRadius(caster, *aura, effect.EffectIndex);
+            if (!value)
+                return false;
+            if (!radius || *value < radius)
+                radius = *value;
         }
     return radius > 0.0f && std::all_of(recipients.begin(), recipients.end(),
                                         [&](Player* recipient)

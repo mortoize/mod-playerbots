@@ -14,6 +14,7 @@
 
 #include "AcceptResurrectAction.h"
 #include "AiObjectContext.h"
+#include "AutomaticManaSupport.h"
 #include "CellImpl.h"
 #include "CombatAI.h"
 #include "Corpse.h"
@@ -5792,6 +5793,35 @@ TEST_F(PveNativeEncounterDatabaseTest, DemandTideUsesAnActualNativeSummonAndAllF
     EXPECT_EQ(totem->GetUInt32Value(UNIT_CREATED_BY_SPELL), 16190u);
     ASSERT_TRUE(totem->HasAura(16191));
     EXPECT_EQ(totem->GetAura(16191)->GetCasterGUID(), totem->GetGUID());
+    auto coverage = ObserveExistingManaTideCoverage(*ai.GetBot(), *_supportPlayers[1]);
+    ASSERT_TRUE(coverage.has_value());
+    EXPECT_TRUE(*coverage);
+    auto* outer = const_cast<SpellInfo*>(sSpellMgr->GetSpellInfo(39610));
+    ASSERT_TRUE(outer);
+    std::uint8_t radiusEffect = MAX_SPELL_EFFECTS;
+    for (std::uint8_t index = 0; index < MAX_SPELL_EFFECTS; ++index)
+        if (outer->Effects[index].IsEffect(SPELL_EFFECT_DUMMY))
+        {
+            radiusEffect = index;
+            break;
+        }
+    ASSERT_LT(radiusEffect, MAX_SPELL_EFFECTS);
+    {
+        struct RestoreRadius
+        {
+            SpellEffectInfo& Effect;
+            SpellRadiusEntry const* Entry;
+            ~RestoreRadius() { Effect.RadiusEntry = Entry; }
+        } restore{outer->Effects[radiusEffect], outer->Effects[radiusEffect].RadiusEntry};
+        ASSERT_TRUE(restore.Entry);
+        outer->Effects[radiusEffect].RadiusEntry = nullptr;  // Supplied unavailable metadata; no native mutation call.
+        EXPECT_FALSE(ObserveExistingManaTideCoverage(*ai.GetBot(), *_supportPlayers[1]).has_value());
+        EXPECT_FALSE(HasExistingManaTide(*ai.GetBot(), *_supportPlayers[1]));
+        EXPECT_EQ(ai.GetBot()->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER], summon);
+        EXPECT_TRUE(totem->HasAura(16191));
+    }
+    EXPECT_EQ(ObserveExistingManaTideCoverage(*ai.GetBot(), *_supportPlayers[1]), std::optional<bool>(true));
+    RecordProperty("native_tide_live_source_unknown_radius_preserved", 1);
     auto* task = ledger->Find(token);
     ASSERT_TRUE(task);
     ASSERT_NE(task->CastIncarnation, 0u);
@@ -5883,11 +5913,62 @@ TEST_F(PveNativeEncounterDatabaseTest, FinalNativeTideCastWaitsForItsRequiredHea
     EXPECT_EQ(caster->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(16190)), 0u);
     EXPECT_TRUE(caster->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].IsEmpty());
     EXPECT_EQ(ledger->Find(tasks.front().Token)->CastIncarnation, 0u);
+
+    auto manaBeforeUnknown = caster->GetPower(POWER_MANA);
+    {
+        struct RestoreSummon
+        {
+            Player& Owner;
+            ObjectGuid Guid;
+            ~RestoreSummon() { Owner.m_SummonSlot[SUMMON_SLOT_TOTEM_WATER] = Guid; }
+        } restore{*humanShaman, humanShaman->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER]};
+        ASSERT_TRUE(restore.Guid.IsEmpty());
+        humanShaman->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER] = ObjectGuid::Create<HighGuid::Player>(991234);
+        EXPECT_FALSE(ObserveExistingManaTideCoverage(*humanShaman, *healer).has_value());
+        EXPECT_FALSE(cast.Execute(Event{}));
+        EXPECT_EQ(caster->GetPower(POWER_MANA), manaBeforeUnknown);
+        EXPECT_EQ(caster->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(16190)), 0u);
+        EXPECT_TRUE(caster->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].IsEmpty());
+        EXPECT_EQ(ledger->Find(tasks.front().Token)->CastIncarnation, 0u);
+    }
     ASSERT_EQ(humanShaman->CastSpell(humanShaman, 16190, false), SPELL_CAST_OK);
     auto humanSummon = humanShaman->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER];
     auto* humanTotem = ObjectAccessor::GetCreature(*humanShaman, humanSummon);
     ASSERT_TRUE(humanTotem);
     ASSERT_TRUE(humanTotem->HasAura(16191));
+
+    {
+        auto* outer = const_cast<SpellInfo*>(sSpellMgr->GetSpellInfo(39610));
+        ASSERT_TRUE(outer);
+        std::uint8_t index = MAX_SPELL_EFFECTS;
+        for (std::uint8_t effect = 0; effect < MAX_SPELL_EFFECTS; ++effect)
+            if (outer->Effects[effect].IsEffect(SPELL_EFFECT_DUMMY))
+            {
+                index = effect;
+                break;
+            }
+        ASSERT_LT(index, MAX_SPELL_EFFECTS);
+        struct RestoreRadius
+        {
+            SpellEffectInfo& Effect;
+            SpellRadiusEntry const* Entry;
+            ~RestoreRadius() { Effect.RadiusEntry = Entry; }
+        } restore{outer->Effects[index], outer->Effects[index].RadiusEntry};
+        ASSERT_TRUE(restore.Entry);
+        outer->Effects[index].RadiusEntry = nullptr;
+        EXPECT_FALSE(ObserveExistingManaTideCoverage(*humanShaman, *healer).has_value());
+        EXPECT_FALSE(cast.Execute(Event{}));
+        EXPECT_EQ(caster->GetPower(POWER_MANA), manaBeforeUnknown);
+        EXPECT_EQ(caster->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(16190)), 0u);
+        EXPECT_TRUE(caster->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].IsEmpty());
+        EXPECT_EQ(humanShaman->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER], humanSummon);
+        EXPECT_TRUE(humanTotem->HasAura(16191));
+        EXPECT_EQ(ledger->Find(tasks.front().Token)->CastIncarnation, 0u);
+    }
+    EXPECT_EQ(ObserveExistingManaTideCoverage(*humanShaman, *healer), std::optional<bool>(true));
+    RecordProperty("native_tide_final_unknown_source_radius_rejections", 2);
+    RecordProperty("native_tide_final_unknown_mana_spent", 0);
+
     EXPECT_FALSE(cast.Execute(Event{}));
     EXPECT_EQ(caster->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(16190)), 0u);
     EXPECT_TRUE(caster->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].IsEmpty());

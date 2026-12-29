@@ -4700,6 +4700,73 @@
       "kind": "Native value-only target-bound healing-stage observation and owned-map source integration",
       "license": "GPL-2.0-or-later",
       "behavior": "No core patch, new module/addon, product cast/HP/mana/charge mutation or action grant. Current identity/domain/HP-bound done/taken stage inputs only; no final/effective/crit/absorb/geometry/rotation/HPS/capacity or clear claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Entities/Object/Object.cpp"
+      ],
+      "symbols": [
+        "SpellEffectInfo::CalcRadius native modifier application",
+        "Player::ApplySpellMod and applied modifier ownership",
+        "WorldObject current map/phase/distance predicates"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp"
+      ],
+      "kind": "Shared actual phase validation and read-only current support coverage",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Use existing module bounded radius observer; no product native cast/charge/HP/mana mutation or new module/addon. Unknown Tide source/radius is preserved through automatic planning and final demand gate. Two before-fix regressions retained; no full capacity/rotation/automatic-start or clear grant."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "dd0e727a5e90f88950433ceac65fd73e510e9d56",
+      "paths": [
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Bot/Engine/PlayerbotAIBase.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "symbols": [
+        "PlayerbotAI::UpdateAIGroupMaster",
+        "PlayerbotAIBase::CanUpdateAI",
+        "Native world post-disband solo strategy contract"
+      ],
+      "destinations": [
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "kind": "Reconcile changed membership before action-delay and cast returns; preserve stable-group controller polling",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Validity/access guards stay first; O1 native group-GUID change detection triggers early reconciliation, stable membership keeps the normal helper call. Native casts, cooldowns and pending action delay are preserved. Reproduced actual post-disband healer failure, then supplied30s pending action under unchanged15s strategy timeout. No blanket action-duration reset or raised timeout."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/SpellMgr.cpp",
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/test/mocks/SpellInfoTestHelper.h"
+      ],
+      "symbols": [
+        "SpellMgr::LoadSpellSpecificAndAuraState",
+        "SpellInfo::LoadSpellSpecific",
+        "SpellInfo::LoadAuraState",
+        "SpellInfoBuilder::Build"
+      ],
+      "destinations": [
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp"
+      ],
+      "kind": "Match native startup cache finalization in synthetic spell/aura test scenes",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Raw builder invokes constructor only; native startup separately initializes spell-specific/aura-state fields. Initialize both caches on module-owned synthetic roots/auras before use. Preserve256/257 traversal expectations; no product/core change or original DBC edits."
     }
   ],
   "external_modules_added": [],

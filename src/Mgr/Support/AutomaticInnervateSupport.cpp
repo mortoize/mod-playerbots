@@ -106,8 +106,18 @@ void AutomaticInnervateSupportPlanner::Update(std::span<Player* const> players, 
         if (auto* aura = target->GetAura(InnervateRoot))
             existingSource = aura->GetCasterGUID().GetRawValue();
 
-        auto tide = std::find_if(ordered.begin(), ordered.end(), [&](auto* owner)
-                                 { return owner->GetMap() == map && HasExistingManaTide(*owner, *target); });
+        bool unknownTideCoverage = false;
+        auto tide = std::find_if(ordered.begin(), ordered.end(),
+                                 [&](auto* owner)
+                                 {
+                                     if (owner->GetMap() != map)
+                                         return false;
+                                     auto coverage = ObserveExistingManaTideCoverage(*owner, *target);
+                                     unknownTideCoverage |= !coverage.has_value();
+                                     return coverage.value_or(false);
+                                 });
+        if (unknownTideCoverage)
+            continue;
         if (tide != ordered.end())
             existingSource = (*tide)->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].GetRawValue();
 

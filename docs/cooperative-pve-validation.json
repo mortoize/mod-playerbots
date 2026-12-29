@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-28T23:35:55.252157+00:00",
+  "at": "2026-12-29T00:21:26.640710+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_current_healer_target_stage_facts",
+  "latest_verified_checkpoint": "native_shared_phase_support_coverage_and_group_transitions",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -17339,7 +17339,6 @@
   },
   "native_current_healer_target_stage_facts": {
     "status": "verified_current_native_healer_to_tank_stage_facts",
-    "current_exact_source_proofs": 6,
     "foundation": {
       "receipt": "source-engine-foundation-20261228T232031607860/validation/receipt.json",
       "receipt_sha256": "bdfc1022cb90958ea73c4ec379335e7a4370020cfb890cd1eed9971a63f3a7a3",
@@ -17352,7 +17351,7 @@
         "time": "26.739s"
       },
       "matched_files": 1854,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "model_sanitizer": {
       "receipt": "source-runtime-healing-target-facts-sanitized-20261228T232353856753/validation/receipt.json",
@@ -17366,7 +17365,7 @@
         "time": "0.13s"
       },
       "matched_files": 1854,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveHealingTarget.cpp",
         "src/Mgr/Pve/PveRunMapRuntime.cpp",
@@ -17397,7 +17396,7 @@
         "time": "0.85s"
       },
       "matched_files": 1854,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "original_simple_heal_low_high_rank_cases": 16,
       "native_stage_reference_samples_per_case": 16,
       "original_rank_rows": 222,
@@ -17419,7 +17418,7 @@
         "time": "1.145s"
       },
       "matched_files": 1854,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveHealingTarget.cpp",
         "src/Mgr/Pve/PveRunMapRuntime.cpp",
@@ -17455,7 +17454,7 @@
         "time": "288.181s"
       },
       "matched_files": 1854,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "controlled_original_keleseth_ai_clear": true,
       "controlled_party_resurrection": true,
       "keleseth_wall_milliseconds": 36443,
@@ -17475,7 +17474,7 @@
         "time": "215.01s"
       },
       "matched_files": 1854,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "native_moved_spline_actors": 5,
       "opening_actions_rejected": 5,
       "new_pulls": 0,
@@ -17499,6 +17498,339 @@
       "receipt_sha256": "382c121e55c407a00da9cea2f05d9cc31a7e3de41cc12eac4b5055ddb2cd6a70",
       "tests": null,
       "scope": "Product sources compiled. New test lambda used ambiguous core chrono Milliseconds alias and attempted to write through immutable authority witness. Qualified PlayerbotPve::Milliseconds and retained the writable authority owner separately; no product behavior change. Cached earlier binary is not credited for the new source."
+    },
+    "verified_checkpoint_exact_source_proofs": 6
+  },
+  "native_shared_phase_support_coverage_and_group_transitions": {
+    "status": "verified_shared_actual_phase_and_read_only_support_coverage",
+    "current_exact_source_proofs": 6,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T000738496494/validation/receipt.json",
+      "receipt_sha256": "f6a460ea90b05779df6c315f8a646ca31244a9678b188da73dcb0ab0bb0721d1",
+      "binary_sha256": "7be4806caa0ea58835cb3a41ebce4bc5acf2af6f8b29ea53aec65e1fbccc3df3",
+      "tests": {
+        "tests": 792,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.041s"
+      },
+      "matched_files": 1854,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-target-phase-coverage-purity-sanitized-20261229T001012102224/validation/receipt.json",
+      "receipt_sha256": "660e3ebcee2692036e40b5359ca382622cef57d19d202d21e32ed31299ff254c",
+      "binary_sha256": "c8e9f23d3bdffd7c9094bbc700d238767a290a9e7b49134858860651b918794f",
+      "tests": {
+        "tests": 66,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.287s"
+      },
+      "matched_files": 1854,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportEffectBaseRange.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "target_hp_threshold_reference": true,
+      "production_capacity_granted": false,
+      "shared_phase_intersections": 343,
+      "charged_radius_reservation_untouched": true,
+      "absent_and_unknown_tide_distinct": true
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261229T001033435930/validation/receipt.json",
+      "receipt_sha256": "4d7addf73592a9d9141b67861024687487dbdc081af2fbb06534096f38f2eb2c",
+      "binary_sha256": "7be4806caa0ea58835cb3a41ebce4bc5acf2af6f8b29ea53aec65e1fbccc3df3",
+      "tests": {
+        "tests": 17,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "16.049s"
+      },
+      "matched_files": 1854,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_simple_heal_low_high_rank_cases": 16,
+      "native_stage_reference_samples_per_case": 16,
+      "original_rank_rows": 222,
+      "fixture_catalog_scope_note": "The inherited rank-catalog metadata describes observations only. Selected cases also execute the separately verified64 controlled triggered heals, original Guardian/DSac and actual Tide casts/pulses, plus final-cast rejection controls. These are explicit test cases, not a capacity or autonomous-clear grant.",
+      "native_raid_map_target_fact_cases": 4,
+      "ten_member_pair_facts_per_mode": 4,
+      "twentyfive_member_pair_facts_per_mode": 8,
+      "controlled_native_heal_cast_regressions": 64,
+      "production_capacity_granted": false,
+      "original_guardian_dsac_and_tide_controls": 6,
+      "live_native_tide_unknown_radius_preserves_source": true,
+      "final_native_unknown_tide_source_radius_rejections": 2,
+      "unknown_final_native_tide_mana_spent": 0
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-target-phase-coverage-purity-sanitized-20261229T001034360879/validation/receipt.json",
+      "receipt_sha256": "6f1d46a97b1cd69e9dc1c741eeb3f3f8b9dda05b18ba73ca54f692db6823a993",
+      "binary_sha256": "018ce57b2b7aa7fe5afd6ec00c882208d66de173d714c7f2056675712b160375",
+      "tests": {
+        "tests": 17,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "16.671s"
+      },
+      "matched_files": 1854,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "original_simple_heal_low_high_rank_cases": 16,
+      "native_stage_reference_samples_per_case": 16,
+      "original_rank_rows": 222,
+      "fixture_catalog_scope_note": "The inherited rank-catalog metadata describes observations only. Selected cases also execute the separately verified64 controlled triggered heals, original Guardian/DSac and actual Tide casts/pulses, plus final-cast rejection controls. These are explicit test cases, not a capacity or autonomous-clear grant.",
+      "native_raid_map_target_fact_cases": 4,
+      "ten_member_pair_facts_per_mode": 4,
+      "twentyfive_member_pair_facts_per_mode": 8,
+      "controlled_native_heal_cast_regressions": 64,
+      "production_capacity_granted": false,
+      "original_guardian_dsac_and_tide_controls": 6,
+      "live_native_tide_unknown_radius_preserves_source": true,
+      "final_native_unknown_tide_source_radius_rejections": 2,
+      "unknown_final_native_tide_mana_spent": 0
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261229T001009097900/receipt.json",
+      "receipt_sha256": "ac7ce283f98ea2fa977ec2877703815851b016a35e4f4e18e339d043d8496694",
+      "binary_sha256": "7be4806caa0ea58835cb3a41ebce4bc5acf2af6f8b29ea53aec65e1fbccc3df3",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "258.516s"
+      },
+      "matched_files": 1854,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "controlled_original_keleseth_ai_clear": true,
+      "controlled_party_resurrection": true,
+      "keleseth_wall_milliseconds": 33878,
+      "post_disband_solo_strategy_preserves_supplied_30000ms_action_delay": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T001554518387/receipt.json",
+      "receipt_sha256": "1ea44999d9e24de5e8777c5a3484e2b3e0b72ca449a23b235d579431f41618c9",
+      "binary_sha256": "7be4806caa0ea58835cb3a41ebce4bc5acf2af6f8b29ea53aec65e1fbccc3df3",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "210.427s"
+      },
+      "matched_files": 1854,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "native_moved_spline_actors": 5,
+      "opening_actions_rejected": 5,
+      "new_pulls": 0,
+      "pull_ready": false,
+      "startup_mmap_diagnostic": {
+        "tile": "5712732.mmtile",
+        "scope": "Reported during the global startup destination-cache scan on map571. The controlled current-map574 RDF approach still met all5 actual spline/movement and source/goal assertions. This does not certify the complete Northrend navmesh or all routes."
+      },
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "codestyle": {
+      "exit_code": 0,
+      "log": "native-target-phase-coverage-purity-codestyle-20261228.log",
+      "log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "whole_module_src": true
+    },
+    "behavior": "Healing-target fact/report validation now requires one shared actual caster/recipient/allowed phase bit, including multibit masks. Divine Guardian and Mana Tide coverage planning use the existing bounded read-only native radius observer instead of CalcRadius/ApplySpellMod; charged/unsupported radius is unavailable and never reserves another cast's modifiers. Current Tide coverage distinguishes known absence, proven live coverage and unavailable/unresolved summon/radius. Unknown blocks automatic Tide/Innervate planning and the final assigned Tide demand gate; the compatibility bool reports proven coverage only. Two new native model regressions first failed while prior789 passed; after fixes and an additional absent/unknown contract,792 foundation/66 selected model sanitizer/17 native/17 selected native sanitizer/two controlled World checks pass. The original Tide summon test proves known coverage, temporary missing-radius Unknown and restored coverage without summon/aura mutation, then retains all four real native pulses. Existing Guardian/DSac controls,64 actual simple-heal casts and four10/25 map controls remain successful. This is coverage/observation correctness, not a complete capacity/rotation/automatic-start or clear grant; all25 profiles remain Declared.\nThe mixed/cross-map partial rosters still need dedicated native controls; the world roster alone does not provide a remote owner map witness. Current source integration is conservative and no complete mixed lifecycle is claimed.\nNative world also reproduced stale grouped-healer strategy after disband while a drink/rest action was pending. An O1 group-GUID change check now reconciles changed membership after player/session/access validity checks but before reaction, action-delay and preparing-cast returns. Stable groups keep the existing normal-tick master/controller polling. A supplied30s pending action no longer defers the native15s solo-strategy requirement; the action delay remains active. Native spell/GCD/cooldown and resource handling are unchanged. The original failed world and deterministic before-fix reproduction are retained.\nSynthetic module healing/radius scenes now initialize native spell-specific/aura-state caches like the real startup finalizer; the raw builder invokes only the constructor. The prior255/256 aura fixture failure is retained, original256/257 expectations are unchanged, and all8 healing-percent contracts are included in the final66 model sanitizer checks. No core builder or original DBC change.\n",
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "before_fix_reproduction": {
+      "receipt": "source-engine-foundation-20261228T233635448645/validation/receipt.json",
+      "receipt_sha256": "ebfea77a8267fa449f157acc6441cb254950075937b7d3ebd28368ab0e7faed1",
+      "tests": {
+        "tests": 791,
+        "failures": 2,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.627s"
+      },
+      "failed_tests": [
+        "PlayerbotSupportCapabilityTest.TideCoverageObservationNeverRegistersAChargedRadiusOnAnotherCast",
+        "PveRunControllerTest.HealingTargetReportsRequireASharedActualPhaseBit"
+      ],
+      "scope": "Only two new regression contracts failed; prior789 passed. No product mutation was present in the reproduction."
+    },
+    "intermediate_phase_and_radius_fix": {
+      "receipt": "source-engine-foundation-20261228T233835339289/validation/receipt.json",
+      "receipt_sha256": "2a6c8e82003b5de4b11a7e918d76feed13ab457ea9e30acc186db0055a027742",
+      "tests": {
+        "tests": 791,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.913s"
+      },
+      "scope": "Initial phase/radius fix before extending explicit unknown Tide coverage through planners/final gate; own earlier source/binary checkpoint."
+    },
+    "native_test_compile_diagnostic": {
+      "receipt": "source-engine-foundation-20261228T234153568495/validation/receipt.json",
+      "receipt_sha256": "c0020a08e8bd609cd9992418079a7ddb3b42663f1de7b705d88c1ce192b16952",
+      "tests": null,
+      "scope": "Product compiled; new native regression omitted AutomaticManaSupport.h declaration. Corrected explicit include; cached prior binary is not credited as new-source evidence."
+    },
+    "first_post_disband_role_failure": {
+      "receipt": "native-full-world-integration-20261228T234504097217/receipt.json",
+      "receipt_sha256": "ea4518cecf088b03ba4276693d4e915894f7de9ceeda79dc3a676d50e81185cc",
+      "tests": {
+        "tests": 1,
+        "failures": 1,
+        "disabled": 0,
+        "errors": 0,
+        "time": "238.482s"
+      },
+      "diagnosis": "post-disband-role-diagnosis.json",
+      "scope": "Original Keleseth clear/aftermath/party resurrection passed;15s post-disband solo strategy check failed with last healer action drink. Full world remains failed, not credited as passing."
+    },
+    "deterministic_post_disband_role_reproduction": {
+      "receipt": "native-full-world-integration-20261228T235657941213/receipt.json",
+      "receipt_sha256": "e9565915c4b3ef8cb4ed61a421f44c86f6fe56dd61ff5355d396abdf7cb6c8ab",
+      "tests": {
+        "tests": 1,
+        "failures": 1,
+        "disabled": 0,
+        "errors": 0,
+        "time": "209.504s"
+      },
+      "supplied_action_delay_ms": 30000,
+      "unchanged_strategy_wait_seconds": 15,
+      "scope": "Only native test supplied a30s pending action; group reconciliation was still behind CanUpdateAI. Same post-disband role failure before product fix."
+    },
+    "before_group_transition_fix_checks": [
+      {
+        "receipt": "source-engine-foundation-20261228T234322584668/validation/receipt.json",
+        "receipt_sha256": "a16f9ecdfca577eab312eb1d93a878039128e2625f77103ee31fa105df6313e5",
+        "tests": {
+          "tests": 792,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "26.82s"
+        },
+        "binary_sha256": "1da5719de5b3e5a65a59c548a2fb9c0d30bdf6adc35a002f73bcefc6f3166348",
+        "scope": "Own earlier source/binary checkpoint before native group-delay fix and final-cast regression extension; not current exact-source proof."
+      },
+      {
+        "receipt": "source-runtime-target-phase-coverage-purity-sanitized-20261228T234507058242/validation/receipt.json",
+        "receipt_sha256": "7ace902491f1a69f9bf75160ff49536ae2f22486f0a1fd5d85d0f54818507c8e",
+        "tests": {
+          "tests": 58,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.182s"
+        },
+        "binary_sha256": "09410d47fed7b8007a867dee5bec52e0de3b9e75eae9082f1bbe885fb6b48d22",
+        "scope": "Own earlier source/binary checkpoint before native group-delay fix and final-cast regression extension; not current exact-source proof."
+      },
+      {
+        "receipt": "source-native-encounter-debug-20261228T234517801672/validation/receipt.json",
+        "receipt_sha256": "3910eb62d1be41de388076a112c545962612da21d6554a9c5ef2df0c3d06bedf",
+        "tests": {
+          "tests": 17,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "16.105s"
+        },
+        "binary_sha256": "1da5719de5b3e5a65a59c548a2fb9c0d30bdf6adc35a002f73bcefc6f3166348",
+        "scope": "Own earlier source/binary checkpoint before native group-delay fix and final-cast regression extension; not current exact-source proof."
+      },
+      {
+        "receipt": "source-native-target-phase-coverage-purity-sanitized-20261228T234518487169/validation/receipt.json",
+        "receipt_sha256": "c5361b446df958ea7215c66162ab41f8d126dc8b5d09db7c6488854b098c6424",
+        "tests": {
+          "tests": 17,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "16.503s"
+        },
+        "binary_sha256": "c5af48df5f086c77dc6256809c20d1912af739b405e3ceebb2e75eb3af8fe844",
+        "scope": "Own earlier source/binary checkpoint before native group-delay fix and final-cast regression extension; not current exact-source proof."
+      },
+      {
+        "receipt": "native-full-world-integration-20261228T235034646817/receipt.json",
+        "receipt_sha256": "c3bf3a6f78c6c5380aea702963f974f7f4f26abd9adceb4c69ef8e93f0a05509",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "200.845s"
+        },
+        "binary_sha256": "1da5719de5b3e5a65a59c548a2fb9c0d30bdf6adc35a002f73bcefc6f3166348",
+        "scope": "Own earlier source/binary checkpoint before native group-delay fix and final-cast regression extension; not current exact-source proof."
+      }
+    ],
+    "synthetic_aura_fixture_diagnostic": {
+      "receipt": "source-engine-foundation-20261229T000250386061/validation/receipt.json",
+      "receipt_sha256": "5f7f869d641f6452a640302b4d3cc89fa05c13241dfe78694667d699e36ac021",
+      "tests": {
+        "tests": 792,
+        "failures": 1,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.957s"
+      },
+      "scope": "HealingPercentBoundsRelevantNativeAuraTraversal expected256 current auras but native list contained255. Raw SpellInfoBuilder only invokes native constructor; its spell-specific and aura-state caches are initialized by a separate real startup finalizer. Both module synthetic healing/radius scenes now initialize those caches via native LoadSpellSpecific/LoadAuraState before native aura use. The256/257 traversal expectations are unchanged. Extra8 healing-percent contracts are included in final model sanitizer; full core builder is unchanged."
     }
   }
 }

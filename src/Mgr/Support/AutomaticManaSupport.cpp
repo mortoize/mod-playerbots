@@ -84,21 +84,34 @@ float TideRadius(Player& caster, SpellInfo const& outer)
     for (auto const& effect : outer.GetEffects())
         if (effect.Effect == SPELL_EFFECT_DUMMY)
         {
-            float value = effect.CalcRadius(&caster);
-            if (value > 0.0f && (!radius || value < radius))
-                radius = value;
+            auto value = ObserveSupportSpellRadius(caster, outer, effect.EffectIndex);
+            if (!value)
+                return 0.0f;
+            if (!radius || *value < radius)
+                radius = *value;
         }
     return radius;
 }
 
-bool ExistingTide(Player& owner, Player& recipient, SpellInfo const& outer)
+std::optional<bool> ExistingTide(Player& owner, Player& recipient, SpellInfo const& outer)
 {
     auto guid = owner.m_SummonSlot[SUMMON_SLOT_TOTEM_WATER];
-    Unit* source = guid ? ObjectAccessor::GetUnit(owner, guid) : nullptr;
+    if (!guid)
+        return false;
+    if (!owner.GetMap() || !recipient.GetMap())
+        return std::nullopt;
+    if (owner.GetMap() != recipient.GetMap())
+        return false;
+    auto* source = ObjectAccessor::GetUnit(owner, guid);
+    if (!source)
+        return std::nullopt;  // A nonempty summon slot with no current object does not prove absence.
+    if (!source->IsAlive() || !source->HasAura(ManaTidePeriodicAura) || source->GetOwnerGUID() != owner.GetGUID() ||
+        source->GetUInt32Value(UNIT_CREATED_BY_SPELL) != ManaTideRoot || !source->InSamePhase(&recipient))
+        return false;
     float radius = TideRadius(owner, outer);
-    return source && source->IsAlive() && source->HasAura(ManaTidePeriodicAura) &&
-           source->GetOwnerGUID() == owner.GetGUID() && source->GetUInt32Value(UNIT_CREATED_BY_SPELL) == ManaTideRoot &&
-           source->InSamePhase(&recipient) && radius > 0.0f && source->IsWithinDistInMap(&recipient, radius);
+    if (radius <= 0.0f)
+        return std::nullopt;
+    return source->IsWithinDistInMap(&recipient, radius);
 }
 }  // namespace
 
@@ -108,10 +121,17 @@ bool IsAssignedManaHealer(Player& player, GroupRosterSnapshot const& roster)
     return member && AssignedHealer(player, *member);
 }
 
+std::optional<bool> ObserveExistingManaTideCoverage(Player& owner, Player& recipient)
+{
+    if (!owner.m_SummonSlot[SUMMON_SLOT_TOTEM_WATER])
+        return false;
+    auto const* outer = sSpellMgr->GetSpellInfo(ManaTideOuterPulse);
+    return outer ? ExistingTide(owner, recipient, *outer) : std::nullopt;
+}
+
 bool HasExistingManaTide(Player& owner, Player& recipient)
 {
-    auto const* outer = sSpellMgr->GetSpellInfo(ManaTideOuterPulse);
-    return outer && ExistingTide(owner, recipient, *outer);
+    return ObserveExistingManaTideCoverage(owner, recipient).value_or(false);
 }
 
 bool CanReceiveManaTide(Player& caster, Player& recipient, GroupRosterSnapshot const& roster)
@@ -207,13 +227,21 @@ void AutomaticManaSupportPlanner::Update(std::span<Player* const> players, Group
         if (pressure == members.end())
             continue;
         Player* pressured = *pressure;
+        bool unknownCoverage = false;
         auto existing = std::find_if(members.begin(), members.end(),
-                                     [&](auto* owner) { return ExistingTide(*owner, *pressured, *outer); });
+                                     [&](auto* owner)
+                                     {
+                                         auto coverage = ExistingTide(*owner, *pressured, *outer);
+                                         unknownCoverage |= !coverage.has_value();
+                                         return coverage.value_or(false);
+                                     });
         if (existing != members.end())
         {
             _episodes.RecordExistingTotem(subgroup, (*existing)->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].GetRawValue());
             continue;
         }
+        if (unknownCoverage)
+            continue;
         auto tasks = reservations.Snapshot();
         if (std::any_of(tasks.begin(), tasks.end(),
                         [&](auto const& task)

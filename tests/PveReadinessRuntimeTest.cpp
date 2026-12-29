@@ -2460,6 +2460,10 @@ struct HealingPercentScene
             Info->Effects[1].Amplitude = 3000;
         }
         Info->DmgClass = SPELL_DAMAGE_CLASS_MAGIC;
+        // The native constructor leaves these caches to SpellMgr's startup finalizer.
+        // Match that step before registration/auras; the raw test builder only calls the constructor.
+        Info->_spellSpecific = Info->LoadSpellSpecific();
+        Info->_auraState = Info->LoadAuraState();
         sSpellMgr->SetSpellInfoForTest(SpellId, Info);
         EXPECT_TRUE(Owner.addSpell(SpellId, SPEC_MASK_ALL, true));
     }
@@ -2479,6 +2483,8 @@ struct HealingPercentScene
         info->Effects[0].SpellClassMask = flag96(1, 0, 0);
         if (passive)
             info->Attributes |= SPELL_ATTR0_PASSIVE;
+        info->_spellSpecific = info->LoadSpellSpecific();
+        info->_auraState = info->LoadAuraState();
         sSpellMgr->SetSpellInfoForTest(id, info);
         auto* aura = Owner.AddAura(id, &Owner);
         Auras.emplace_back(id, aura && aura->GetEffect(EFFECT_0) ? aura->GetEffect(EFFECT_0)->GetAmount() : 0);

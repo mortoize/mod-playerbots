@@ -371,6 +371,12 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
     if (master && !bot->IsInCombat() && PlayerbotAccess::GetState(master) != PlayerbotAccess::State::Allowed)
         return;
 
+    // Membership changes cannot wait for an old movement/rest action or preparing cast.
+    // Stable groups keep the normal master/controller polling below, without extra group scans.
+    Group* currentGroup = bot->GetGroup();
+    if (_strategyGroupGuid != (currentGroup ? currentGroup->GetGUID() : ObjectGuid::Empty))
+        UpdateAIGroupMaster();
+
     // Wake the normal death transition immediately. A living movement/rest action's scheduling
     // delay no longer applies after physical death; native spell/GCD/cooldown rules remain in force.
     if (!bot->IsAlive() && currentState != BOT_STATE_DEAD)

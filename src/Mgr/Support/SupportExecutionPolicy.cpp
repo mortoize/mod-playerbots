@@ -302,6 +302,7 @@ SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, Exec
                 {
                     auto member = std::find_if(roster->Members.begin(), roster->Members.end(),
                                                [&](auto const& value) { return value.Guid == guid; });
+                    bool unknownCoverage = false;
                     bool covered =
                         member != roster->Members.end() &&
                         std::any_of(roster->Members.begin(), roster->Members.end(),
@@ -311,11 +312,20 @@ SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, Exec
                                             return false;
                                         auto* unit = ObjectAccessor::GetUnit(*bot, ObjectGuid(owner.Guid));
                                         auto* player = unit ? unit->ToPlayer() : nullptr;
-                                        return player && player->GetSession() &&
-                                               player->GetSession()->GetSessionEpoch() == owner.SessionEpoch &&
-                                               player->GetGroup() == bot->GetGroup() &&
-                                               HasExistingManaTide(*player, *recipient->ToPlayer());
+                                        if (!player || !player->GetSession() ||
+                                            player->GetSession()->GetSessionEpoch() != owner.SessionEpoch ||
+                                            player->GetGroup() != bot->GetGroup())
+                                        {
+                                            unknownCoverage = true;
+                                            return false;
+                                        }
+                                        auto coverage =
+                                            ObserveExistingManaTideCoverage(*player, *recipient->ToPlayer());
+                                        unknownCoverage |= !coverage.has_value();
+                                        return coverage.value_or(false);
                                     });
+                    if (unknownCoverage)
+                        return SupportDecision::Reject(SupportReason::UnknownState);
                     demand |= !covered;
                 }
             }

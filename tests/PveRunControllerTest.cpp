@@ -2461,3 +2461,33 @@ TEST(PveRunControllerTest, HealingTargetReportsPublishOnlyAsCurrentFactsWithoutG
     report.HealingTargets.reset();  // Optional data remains unavailable for unsupported/no-heal parties.
     EXPECT_TRUE(store.PublishReadiness(report, 1000));
 }
+
+TEST(PveRunControllerTest, HealingTargetReportsRequireASharedActualPhaseBit)
+{
+    auto frame = StagedMapFrame();
+    frame.Publication = 1;
+    for (auto& member : frame.Members)
+        member.Actor.PhaseMask = 7;
+    ASSERT_TRUE(frame.IsCurrent(1000));
+    auto report = HealingTargetReadiness(frame);
+    auto& fact = report.HealingTargets->front();
+    for (std::uint32_t caster = 1; caster < 8; ++caster)
+        for (std::uint32_t recipient = 1; recipient < 8; ++recipient)
+            for (std::uint32_t common = 1; common < 8; ++common)
+            {
+                fact.CasterPhaseMask = caster;
+                fact.RecipientPhaseMask = recipient;
+                auto expected = (caster & recipient & common) != 0;
+                EXPECT_EQ(
+                    fact.IsCurrent(fact.Source, fact.Group, fact.MapId, fact.InstanceId, fact.Difficulty, common, 1000),
+                    expected)
+                    << caster << '/' << recipient << '/' << common;
+            }
+    fact.CasterPhaseMask = 2;
+    fact.RecipientPhaseMask = 4;
+    EXPECT_FALSE(IsPveHealingTargetsReportCurrent(report, frame, 1000));
+    fact.CasterPhaseMask = 6;
+    EXPECT_TRUE(IsPveHealingTargetsReportCurrent(report, frame, 1000));
+    RecordProperty("native_healing_target_phase_intersections", 343);
+    RecordProperty("native_healing_target_phase_capacity_granted", 0);
+}

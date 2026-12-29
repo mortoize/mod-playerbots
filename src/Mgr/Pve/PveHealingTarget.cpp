@@ -51,8 +51,8 @@ bool PveHealingTargetFact::IsCurrent(PveHealingTargetRequest const& expected, st
                                      Milliseconds now) const
 {
     return Source.IsValid() && Source == expected && CanonicalRoot && group && Group == group && MapId == map &&
-           InstanceId == instance && Difficulty == difficulty && commonPhase && (CasterPhaseMask & commonPhase) &&
-           (RecipientPhaseMask & commonPhase) && CasterHealth && CasterMaximumHealth &&
+           InstanceId == instance && Difficulty == difficulty && commonPhase &&
+           (CasterPhaseMask & RecipientPhaseMask & commonPhase) && CasterHealth && CasterMaximumHealth &&
            CasterHealth <= CasterMaximumHealth && RecipientHealth && RecipientMaximumHealth &&
            RecipientHealth <= RecipientMaximumHealth && SampledAt && now >= SampledAt &&
            now - SampledAt <= MaximumAge && Done.Minimum <= Done.Maximum && Taken.Minimum <= Taken.Maximum &&

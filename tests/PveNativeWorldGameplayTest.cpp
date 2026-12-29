@@ -3307,6 +3307,10 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
     auto cleanupWitness = cleanupPolicy.Capture();
     EXPECT_EQ(PlayerbotPve::CapturePveNativeRecoveryProof(oldGroup, cleanupWitness).State,
               PlayerbotPve::PveRecoveryNativeState::Present);
+    // Supplied ongoing action delay makes the group transition independent of whether the
+    // preceding native fight happened to leave a drink/rest duration active.
+    healerAi->PlayerbotAIBase::SetActionDuration(30000);
+    RecordProperty("native_post_disband_strategy_supplied_action_delay_ms", 30000);
     nativeGroup->Disband();
     _group.Clear();
     EXPECT_EQ(PlayerbotPve::CapturePveNativeRecoveryProof(oldGroup, cleanupWitness).State,
@@ -3326,6 +3330,8 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
                    !healerAi->HasStrategy("avoid aoe", BOT_STATE_COMBAT);
         },
         std::chrono::seconds(15)));
+    EXPECT_TRUE(healerAi->IsActionDurationActive());
+    RecordProperty("native_post_disband_strategy_preserves_action_delay", 1);
     RecordProperty("native_random_healer_returns_to_solo_defaults", 1);
     // Logout remains the real asynchronous persistence fence, before map/DB teardown.
     for (auto guid : _characters)

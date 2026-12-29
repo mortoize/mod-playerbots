@@ -46,6 +46,8 @@ inline bool SameManaPull(GroupContextKey const& left, GroupContextKey const& rig
 }
 
 bool IsAssignedManaHealer(Player& player, GroupRosterSnapshot const& roster);
+// Unknown coverage must block overlapping automatic support; bool wrapper proves only positive coverage.
+std::optional<bool> ObserveExistingManaTideCoverage(Player& owner, Player& recipient);
 bool HasExistingManaTide(Player& owner, Player& recipient);
 bool CanReceiveManaTide(Player& caster, Player& recipient, GroupRosterSnapshot const& roster);
 PlayerbotAI* FindAutomaticManaCaster(Player& player, GroupRosterSnapshot const& roster,
