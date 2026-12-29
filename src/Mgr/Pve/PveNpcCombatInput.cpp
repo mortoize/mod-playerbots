@@ -151,19 +151,19 @@ bool PveNpcMeleeDoneStage::IsConsistent() const
     return expected && *expected == *this;
 }
 
-std::optional<PveNpcMeleeDoneStage> ObservePveNpcMeleeDoneStage(Creature const& caster, Player const& recipient,
-                                                                SpellInfo const& info, PveNpcWeaponPercentStage input)
+namespace
 {
-    auto current = ObservePveNpcSpellInput(caster, info);
-    if (!current || !current->WeaponPercentStage || *current->WeaponPercentStage != input || !recipient.IsInWorld() ||
-        recipient.IsDuringRemoveFromWorld() || recipient.GetMap() != caster.GetMap() ||
-        !caster.InSamePhase(&recipient) || !recipient.IsAlive() || !recipient.GetHealth() ||
-        !recipient.GetMaxHealth() || recipient.GetHealth() > recipient.GetMaxHealth() || recipient.GetCharmerGUID() ||
-        recipient.GetTransport() || recipient.GetVehicle() || recipient.GetVehicleKit() ||
+std::optional<PveNpcMeleeDoneStage> ObserveNpcMeleeDoneStage(Creature const& caster, Player const& recipient,
+                                                             SpellInfo const* info, PveNpcWeaponPercentStage input)
+{
+    if (!CurrentNativeCreature(caster) || !recipient.IsInWorld() || recipient.IsDuringRemoveFromWorld() ||
+        recipient.GetMap() != caster.GetMap() || !caster.InSamePhase(&recipient) || !recipient.IsAlive() ||
+        !recipient.GetHealth() || !recipient.GetMaxHealth() || recipient.GetHealth() > recipient.GetMaxHealth() ||
+        recipient.GetCharmerGUID() || recipient.GetTransport() || recipient.GetVehicle() || recipient.GetVehicleKit() ||
         !caster.GetAuraEffectsByType(SPELL_AURA_OVERRIDE_CLASS_SCRIPTS).empty())
         return std::nullopt;
     auto creatureType = static_cast<std::uint32_t>(recipient.GetCreatureType());
-    if (!creatureType || creatureType > 32)
+    if (!creatureType || creatureType > 31)
         return std::nullopt;
     auto creatureMask = 1u << (creatureType - 1);
     std::int64_t flatBudget = 0;
@@ -193,27 +193,38 @@ std::optional<PveNpcMeleeDoneStage> ObservePveNpcMeleeDoneStage(Creature const& 
         if (flat < std::numeric_limits<std::int32_t>::min() || flat > std::numeric_limits<std::int32_t>::max())
             return std::nullopt;
     }
-    float multiplier =
-        caster.GetTotalAuraMultiplier(SPELL_AURA_MOD_DAMAGE_DONE_VERSUS,
-                                      [&](AuraEffect const* effect) {
-                                          return (creatureMask & effect->GetMiscValue()) &&
-                                                 info.ValidateAttribute6SpellDamageMods(&caster, effect, false);
-                                      });
+    float multiplier = caster.GetTotalAuraMultiplier(
+        SPELL_AURA_MOD_DAMAGE_DONE_VERSUS,
+        [&](AuraEffect const* effect)
+        {
+            return (creatureMask & effect->GetMiscValue()) &&
+                   (!info || info->ValidateAttribute6SpellDamageMods(&caster, effect, false));
+        });
     multiplier *= caster.GetTotalAuraMultiplier(
         SPELL_AURA_MOD_DAMAGE_DONE_VERSUS_AURASTATE,
         [&](AuraEffect const* effect)
         {
             return recipient.HasAuraState(static_cast<AuraStateType>(effect->GetMiscValue())) &&
-                   info.ValidateAttribute6SpellDamageMods(&caster, effect, false);
+                   (!info || info->ValidateAttribute6SpellDamageMods(&caster, effect, false));
         });
     if (!std::isfinite(multiplier))
         return std::nullopt;
-    if (info.HasAttribute(SPELL_ATTR3_IGNORE_CASTER_MODIFIERS))
+    if (info && info->HasAttribute(SPELL_ATTR3_IGNORE_CASTER_MODIFIERS))
     {
         flat = 0;
         multiplier = 1.0f;
     }
     return PreviewPveNpcMeleeDoneStage(input, static_cast<std::int32_t>(flat), multiplier);
+}
+}  // namespace
+
+std::optional<PveNpcMeleeDoneStage> ObservePveNpcMeleeDoneStage(Creature const& caster, Player const& recipient,
+                                                                SpellInfo const& info, PveNpcWeaponPercentStage input)
+{
+    auto current = ObservePveNpcSpellInput(caster, info);
+    if (!current || !current->WeaponPercentStage || *current->WeaponPercentStage != input)
+        return std::nullopt;
+    return ObserveNpcMeleeDoneStage(caster, recipient, &info, input);
 }
 
 std::optional<PveNpcMeleeTakenStage> PreviewPveNpcMeleeTakenStage(PveNpcMeleeDoneStage input, std::int32_t flatBenefit,
@@ -256,21 +267,25 @@ bool PveNpcMeleeTakenStage::IsConsistent() const
     return expected && *expected == *this;
 }
 
-std::optional<PveNpcMeleeTakenStage> ObservePveNpcMeleeTakenStage(Creature const& caster, Player const& recipient,
-                                                                  SpellInfo const& info, PveNpcMeleeDoneStage input)
+namespace
 {
-    auto current = ObservePveNpcMeleeDoneStage(caster, recipient, info, input.Input);
-    if (!current || *current != input || info.Mechanic >= 64)
+std::optional<PveNpcMeleeTakenStage> ObserveNpcMeleeTakenStage(Creature const& caster, Player const& recipient,
+                                                               SpellInfo const* info, PveNpcMeleeDoneStage input)
+{
+    // Both entry points have just recaptured Done on this map thread; do not traverse the same
+    // native aura sets twice. Public spell input still requires exact source/Done recapture.
+    if (!input.IsConsistent() || (info && info->Mechanic >= 64))
         return std::nullopt;
-    for (auto const& effect : info.Effects)
-        if (effect.IsEffect() && static_cast<std::uint32_t>(effect.Mechanic) >= 64)
-            return std::nullopt;
+    if (info)
+        for (auto const& effect : info->Effects)
+            if (effect.IsEffect() && static_cast<std::uint32_t>(effect.Mechanic) >= 64)
+                return std::nullopt;
     std::int64_t flatBudget = 0;
     if (!BoundedDamageStageAuras(recipient, SPELL_AURA_MOD_DAMAGE_TAKEN, &flatBudget) ||
         !BoundedDamageStageAuras(recipient, SPELL_AURA_MOD_MELEE_DAMAGE_TAKEN, &flatBudget) ||
         !BoundedDamageStageAuras(recipient, SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN) ||
-        !BoundedDamageStageAuras(recipient, SPELL_AURA_MOD_DAMAGE_FROM_CASTER) ||
-        !BoundedDamageStageAuras(recipient, SPELL_AURA_MOD_MECHANIC_DAMAGE_TAKEN_PERCENT, nullptr, 0, 63) ||
+        (info && (!BoundedDamageStageAuras(recipient, SPELL_AURA_MOD_DAMAGE_FROM_CASTER) ||
+                  !BoundedDamageStageAuras(recipient, SPELL_AURA_MOD_MECHANIC_DAMAGE_TAKEN_PERCENT, nullptr, 0, 63))) ||
         !BoundedDamageStageAuras(recipient, SPELL_AURA_MOD_MELEE_DAMAGE_TAKEN_PCT) ||
         !BoundedDamageStageAuras(recipient, SPELL_AURA_DUMMY) ||
         !BoundedDamageStageAuras(caster, SPELL_AURA_MOD_IGNORE_TARGET_RESIST_MODIFIERS))
@@ -282,14 +297,17 @@ std::optional<PveNpcMeleeTakenStage> ObservePveNpcMeleeTakenStage(Creature const
         return std::nullopt;
     float multiplier =
         recipient.GetTotalAuraMultiplierByMiscMask(SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, SPELL_SCHOOL_MASK_NORMAL);
-    multiplier *= recipient.GetTotalAuraMultiplier(
-        SPELL_AURA_MOD_DAMAGE_FROM_CASTER, [&](AuraEffect const* effect)
-        { return effect->GetCasterGUID() == caster.GetGUID() && effect->IsAffectedOnSpell(&info); });
-    auto mechanics = info.GetAllEffectsMechanicMask();
-    if (mechanics)
-        multiplier *=
-            recipient.GetTotalAuraMultiplier(SPELL_AURA_MOD_MECHANIC_DAMAGE_TAKEN_PERCENT, [&](AuraEffect const* effect)
-                                             { return (mechanics & (1ULL << effect->GetMiscValue())) != 0; });
+    if (info)
+    {
+        multiplier *= recipient.GetTotalAuraMultiplier(
+            SPELL_AURA_MOD_DAMAGE_FROM_CASTER, [&](AuraEffect const* effect)
+            { return effect->GetCasterGUID() == caster.GetGUID() && effect->IsAffectedOnSpell(info); });
+        auto mechanics = info->GetAllEffectsMechanicMask();
+        if (mechanics)
+            multiplier *= recipient.GetTotalAuraMultiplier(
+                SPELL_AURA_MOD_MECHANIC_DAMAGE_TAKEN_PERCENT,
+                [&](AuraEffect const* effect) { return (mechanics & (1ULL << effect->GetMiscValue())) != 0; });
+    }
     for (auto const* effect : recipient.GetAuraEffectsByType(SPELL_AURA_DUMMY))
         if (effect->GetSpellInfo()->SpellIconID == 2109 && (effect->GetMiscValue() & SPELL_SCHOOL_MASK_NORMAL))
         {
@@ -311,7 +329,7 @@ std::optional<PveNpcMeleeTakenStage> ObservePveNpcMeleeTakenStage(Creature const
             AddPct(multiplier, std::max(-static_cast<float>(reduction), static_cast<float>(effect->GetAmount())));
         }
     multiplier *= recipient.GetTotalAuraMultiplier(SPELL_AURA_MOD_MELEE_DAMAGE_TAKEN_PCT);
-    if (info.HasAttribute(SPELL_ATTR0_CU_NO_POSITIVE_TAKEN_BONUS) && multiplier > 1.0f)
+    if (info && info->HasAttribute(SPELL_ATTR0_CU_NO_POSITIVE_TAKEN_BONUS) && multiplier > 1.0f)
     {
         flat = 0;
         multiplier = 1.0f;
@@ -327,6 +345,37 @@ std::optional<PveNpcMeleeTakenStage> ObservePveNpcMeleeTakenStage(Creature const
     if (!std::isfinite(multiplier))
         return std::nullopt;
     return PreviewPveNpcMeleeTakenStage(input, static_cast<std::int32_t>(flat), multiplier);
+}
+}  // namespace
+
+std::optional<PveNpcMeleeTakenStage> ObservePveNpcMeleeTakenStage(Creature const& caster, Player const& recipient,
+                                                                  SpellInfo const& info, PveNpcMeleeDoneStage input)
+{
+    auto current = ObservePveNpcMeleeDoneStage(caster, recipient, info, input.Input);
+    if (!current || *current != input)
+        return std::nullopt;
+    return ObserveNpcMeleeTakenStage(caster, recipient, &info, input);
+}
+
+std::optional<PveNpcMeleeTakenStage> ObservePveNpcBasicMeleeDamageStage(Creature const& caster, Player const& recipient)
+{
+    if (!CurrentNativeCreature(caster) || !caster.GetCreatureTemplate() ||
+        caster.GetMeleeDamageSchoolMask(BASE_ATTACK) != SPELL_SCHOOL_MASK_NORMAL)
+        return std::nullopt;
+    float minimum = caster.GetFloatValue(UNIT_FIELD_MINDAMAGE);
+    float maximum = caster.GetFloatValue(UNIT_FIELD_MAXDAMAGE);
+    if (!std::isfinite(minimum) || !std::isfinite(maximum))
+        return std::nullopt;
+    minimum = std::max(0.0f, minimum);
+    maximum = std::max(0.0f, maximum);
+    if (minimum > maximum)
+        std::swap(minimum, maximum);
+    if (!FitsEffectAmount(maximum))
+        return std::nullopt;
+    // White swings use the direct inclusive integer roll, without weapon-percent spell arithmetic.
+    PveNpcWeaponPercentStage raw{static_cast<std::uint32_t>(minimum), static_cast<std::uint32_t>(maximum)};
+    auto done = ObserveNpcMeleeDoneStage(caster, recipient, nullptr, raw);
+    return done ? ObserveNpcMeleeTakenStage(caster, recipient, nullptr, *done) : std::nullopt;
 }
 
 std::optional<PveNpcSpellInput> ObservePveNpcSpellInput(Creature const& caster, SpellInfo const& info)

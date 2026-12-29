@@ -6483,3 +6483,172 @@ TEST_F(PveReadinessRuntimeTest, NpcDirectSpellRejectsMalformedMechanicAuraAndChe
     dummyInfo->SpellIconID = icon;
     EXPECT_TRUE(scene.Observe());
 }
+
+namespace
+{
+void CheckNpcBasicMeleeReferences(Creature& caster, Player& recipient, PveNpcMeleeTakenStage const& stage)
+{
+    ASSERT_TRUE(stage.IsConsistent());
+    ASSERT_TRUE(stage.Input.IsConsistent());
+    auto const& raw = stage.Input.Input;
+    for (std::uint64_t sample = 0; sample < 16; ++sample)
+    {
+        auto amount = raw.Minimum + static_cast<std::uint32_t>((raw.Maximum - raw.Minimum) * sample / 15);
+        auto done = caster.MeleeDamageBonusDone(&recipient, amount, BASE_ATTACK, nullptr);
+        auto taken = recipient.MeleeDamageBonusTaken(&caster, done, BASE_ATTACK, nullptr);
+        EXPECT_GE(done, stage.Input.Minimum);
+        EXPECT_LE(done, stage.Input.Maximum);
+        EXPECT_GE(taken, stage.Minimum);
+        EXPECT_LE(taken, stage.Maximum);
+    }
+}
+}  // namespace
+
+TEST_F(PveReadinessRuntimeTest, NpcBasicMeleeUsesDirectNativeRollAndCurrentFlatAttackPowerAndTakenBonuses)
+{
+    auto* caster = CreateTestCreature(964400, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964401);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    caster->SetFloatValue(UNIT_FIELD_MINDAMAGE, 10.25f);
+    caster->SetFloatValue(UNIT_FIELD_MAXDAMAGE, 40.75f);
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE_CREATURE, 100, 1u << (CREATURE_TYPE_HUMANOID - 1)));
+    ASSERT_TRUE(
+        scene.AddAura(*caster, SPELL_AURA_MOD_MELEE_ATTACK_POWER_VERSUS, 140, 1u << (CREATURE_TYPE_HUMANOID - 1)));
+    ASSERT_TRUE(scene.AddAura(*recipient, SPELL_AURA_MELEE_ATTACK_POWER_ATTACKER_BONUS, 70));
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE_VERSUS, 25, 1u << (CREATURE_TYPE_HUMANOID - 1)));
+    ASSERT_TRUE(scene.AddAura(*recipient, SPELL_AURA_MOD_DAMAGE_TAKEN, 4, SPELL_SCHOOL_MASK_NORMAL));
+    ASSERT_TRUE(scene.AddAura(*recipient, SPELL_AURA_MOD_MELEE_DAMAGE_TAKEN, 3));
+    ASSERT_TRUE(scene.AddAura(*recipient, SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, -20, SPELL_SCHOOL_MASK_NORMAL));
+    ASSERT_TRUE(scene.AddAura(*recipient, SPELL_AURA_MOD_MELEE_DAMAGE_TAKEN_PCT, -25));
+    auto observed = ObservePveNpcBasicMeleeDamageStage(*caster, *recipient);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Input.Input, (PveNpcWeaponPercentStage{10, 40}));
+    EXPECT_EQ(observed->Input.FlatBenefit, 130);
+    EXPECT_FLOAT_EQ(observed->Input.Multiplier, 1.25f);
+    EXPECT_EQ(observed->Input.Minimum, 175u);
+    EXPECT_EQ(observed->Input.Maximum, 212u);
+    EXPECT_EQ(observed->FlatBenefit, 7);
+    EXPECT_FLOAT_EQ(observed->Multiplier, 0.6f);
+    EXPECT_EQ(observed->Minimum, 109u);
+    EXPECT_EQ(observed->Maximum, 131u);
+    CheckNpcBasicMeleeReferences(*caster, *recipient, *observed);
+    RecordProperty("native_npc_basic_melee_bonus_reference_samples", 16);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcBasicMeleeKeepsSpellSpecificModifiersSeparateFromWhiteSwings)
+{
+    auto* caster = CreateTestCreature(964402, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964403);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE_VERSUS, 25, 1u << (CREATURE_TYPE_HUMANOID - 1)));
+    auto white = ObservePveNpcBasicMeleeDamageStage(*caster, *recipient);
+    ASSERT_TRUE(white);
+    ASSERT_TRUE(scene.AddAura(*recipient, SPELL_AURA_MOD_DAMAGE_FROM_CASTER, 50, 0, 0, caster));
+    ASSERT_TRUE(scene.AddAura(*recipient, SPELL_AURA_MOD_MECHANIC_DAMAGE_TAKEN_PERCENT, 100, MECHANIC_INTERRUPT));
+    scene.Spell.Info->Mechanic = MECHANIC_INTERRUPT;
+    scene.Spell.Info->AttributesEx3 |= SPELL_ATTR3_IGNORE_CASTER_MODIFIERS;
+    EXPECT_EQ(ObservePveNpcBasicMeleeDamageStage(*caster, *recipient), white);
+    auto spellDone = ObservePveNpcMeleeDoneStage(*caster, *recipient, *scene.Spell.Info, scene.Weapon());
+    ASSERT_TRUE(spellDone);
+    EXPECT_FLOAT_EQ(spellDone->Multiplier, 1.0f);
+    EXPECT_FLOAT_EQ(white->Input.Multiplier, 1.25f);
+    auto spellTaken = ObservePveNpcMeleeTakenStage(*caster, *recipient, *scene.Spell.Info, *spellDone);
+    ASSERT_TRUE(spellTaken);
+    EXPECT_FLOAT_EQ(spellTaken->Multiplier, 3.0f);
+    EXPECT_FLOAT_EQ(white->Multiplier, 1.0f);
+    CheckNpcBasicMeleeReferences(*caster, *recipient, *white);
+    RecordProperty("native_npc_basic_melee_bonus_reference_samples", 16);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcBasicMeleePreservesZeroEarlyReturnsAndDirectLargeWeaponRounding)
+{
+    auto* caster = CreateTestCreature(964404, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964405);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    caster->SetFloatValue(UNIT_FIELD_MINDAMAGE, -1.0f);
+    caster->SetFloatValue(UNIT_FIELD_MAXDAMAGE, 10.75f);
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE_CREATURE, -5, 1u << (CREATURE_TYPE_HUMANOID - 1)));
+    ASSERT_TRUE(scene.AddAura(*recipient, SPELL_AURA_MOD_MELEE_DAMAGE_TAKEN, 7));
+    auto zero = ObservePveNpcBasicMeleeDamageStage(*caster, *recipient);
+    ASSERT_TRUE(zero);
+    EXPECT_EQ(zero->Input.Input, (PveNpcWeaponPercentStage{0, 10}));
+    EXPECT_EQ(zero->Minimum, 0u);
+    EXPECT_EQ(zero->Maximum, 12u);
+    CheckNpcBasicMeleeReferences(*caster, *recipient, *zero);
+    caster->SetFloatValue(UNIT_FIELD_MINDAMAGE, 16777218.0f);
+    caster->SetFloatValue(UNIT_FIELD_MAXDAMAGE, 16777218.0f);
+    auto large = ObservePveNpcBasicMeleeDamageStage(*caster, *recipient);
+    ASSERT_TRUE(large);
+    EXPECT_EQ(large->Input.Input.Minimum, 16777218u);
+    EXPECT_EQ(large->Input.Input.Maximum, 16777218u);
+    CheckNpcBasicMeleeReferences(*caster, *recipient, *large);
+    caster->SetFloatValue(UNIT_FIELD_MINDAMAGE, 40.75f);
+    caster->SetFloatValue(UNIT_FIELD_MAXDAMAGE, 10.25f);
+    auto swapped = ObservePveNpcBasicMeleeDamageStage(*caster, *recipient);
+    ASSERT_TRUE(swapped);
+    EXPECT_EQ(swapped->Input.Input, (PveNpcWeaponPercentStage{10, 40}));
+    CheckNpcBasicMeleeReferences(*caster, *recipient, *swapped);
+    RecordProperty("native_npc_basic_melee_bonus_reference_samples", 48);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcBasicMeleeRejectsUnsafeRawRangesCurrentSourcesAndNativeNumericInputs)
+{
+    auto* caster = CreateTestCreature(964406, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964407);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    ASSERT_TRUE(ObservePveNpcBasicMeleeDamageStage(*caster, *recipient));
+    for (float value : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+                        std::numeric_limits<float>::max(), 2147483648.0f})
+    {
+        caster->SetFloatValue(UNIT_FIELD_MAXDAMAGE, value);
+        EXPECT_FALSE(ObservePveNpcBasicMeleeDamageStage(*caster, *recipient));
+    }
+    caster->SetFloatValue(UNIT_FIELD_MAXDAMAGE, 40.0f);
+    recipient->SetPhaseMask(2, false);
+    EXPECT_FALSE(ObservePveNpcBasicMeleeDamageStage(*caster, *recipient));
+    recipient->SetPhaseMask(1, false);
+    recipient->SetHealth(0);
+    EXPECT_FALSE(ObservePveNpcBasicMeleeDamageStage(*caster, *recipient));
+    recipient->SetHealth(1000);
+    auto* ap = scene.AddAura(*recipient, SPELL_AURA_MELEE_ATTACK_POWER_ATTACKER_BONUS, 140);
+    ASSERT_TRUE(ap);
+    caster->m_modAttackSpeedPct[BASE_ATTACK] = 0.0f;
+    EXPECT_FALSE(ObservePveNpcBasicMeleeDamageStage(*caster, *recipient));
+    caster->m_modAttackSpeedPct[BASE_ATTACK] = 1.0f;
+    auto* flat = scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE_CREATURE, 0, 1u << (CREATURE_TYPE_HUMANOID - 1));
+    ASSERT_TRUE(flat);
+    flat->GetEffect(EFFECT_0)->SetAmount(std::numeric_limits<std::int32_t>::min());
+    EXPECT_FALSE(ObservePveNpcBasicMeleeDamageStage(*caster, *recipient));
+    flat->GetEffect(EFFECT_0)->SetAmount(0);
+    ASSERT_TRUE(ObservePveNpcBasicMeleeDamageStage(*caster, *recipient));
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_OVERRIDE_CLASS_SCRIPTS, 10, 7277));
+    EXPECT_FALSE(ObservePveNpcBasicMeleeDamageStage(*caster, *recipient));
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcBasicMeleeObservationRetainsChargesAttackTimersHealthAndPower)
+{
+    auto* caster = CreateTestCreature(964408, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964409);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    auto* aura = scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE_VERSUS, 25, 1u << (CREATURE_TYPE_HUMANOID - 1), 1);
+    ASSERT_TRUE(aura);
+    caster->resetAttackTimer(BASE_ATTACK);
+    auto timer = caster->getAttackTimer(BASE_ATTACK);
+    auto health = recipient->GetHealth();
+    auto mana = recipient->GetPower(POWER_MANA);
+    auto expected = ObservePveNpcBasicMeleeDamageStage(*caster, *recipient);
+    ASSERT_TRUE(expected);
+    for (unsigned repeat = 0; repeat < 100; ++repeat)
+    {
+        EXPECT_EQ(ObservePveNpcBasicMeleeDamageStage(*caster, *recipient), expected);
+        EXPECT_EQ(aura->GetCharges(), 1u);
+        EXPECT_EQ(caster->getAttackTimer(BASE_ATTACK), timer);
+        EXPECT_EQ(caster->GetHealth(), 1000u);
+        EXPECT_EQ(recipient->GetHealth(), health);
+        EXPECT_EQ(recipient->GetPower(POWER_MANA), mana);
+        EXPECT_FALSE(caster->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+        EXPECT_FALSE(caster->IsInCombat());
+    }
+    RecordProperty("native_npc_basic_melee_read_only_observations", 100);
+    RecordProperty("native_npc_basic_melee_production_capacity_granted", 0);
+}

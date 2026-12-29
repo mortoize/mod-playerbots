@@ -69,6 +69,12 @@ std::optional<PveNpcMeleeTakenStage> PreviewPveNpcMeleeTakenStage(PveNpcMeleeDon
 std::optional<PveNpcMeleeTakenStage> ObservePveNpcMeleeTakenStage(Creature const& caster, Player const& recipient,
                                                                   SpellInfo const& info, PveNpcMeleeDoneStage input);
 
+// Physical mainhand white-swing Done/Taken on the current living recipient, with no spell identity.
+// Direct native weapon roll bounds; spell-only caster/mechanic/ignore flags do not apply.
+// No attack/RNG, scripts, hit/crit, armor/block/absorb, final HP, future state or throughput claim.
+std::optional<PveNpcMeleeTakenStage> ObservePveNpcBasicMeleeDamageStage(Creature const& caster,
+                                                                        Player const& recipient);
+
 struct PveNpcSpellInput
 {
     std::uint32_t Spell = 0;

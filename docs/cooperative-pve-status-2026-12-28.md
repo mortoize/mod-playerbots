@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 13:31 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 13:50 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -18,6 +18,7 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 | Terület | Elkészült rész | Bizonyítás és határ |
 |---|---|---|
+| Fizikai NPC-alapütés bónuszstádium | Közvetlen natív fegyverdobástartomány, majd célpontfüggő Done/Taken; spellágak elkülönítve; változatlan játékállapot | 944 alapteszt, 44 célzott sanitizer, 29 eredeti adatos/29 natív sanitizer és teljes RDF-lezárási regresszió. Új API; mapoldali bekötés, időablakos terhelés és teljes kapacitás még hátravan. |
 | Közvetlen NPC-spell csapat-/célpontadat | Aktuális saját map/NPC/spell/effect/kiosztott tank/fázis/HP; külön ismeretlen stádium; forrás-/publikáció-/500 ms-os korhatár | 939 alapteszt, 39 célzott sanitizer, 29 eredeti adatos/29 natív sanitizer és teljes RDF-lezárási regresszió; 1881 egyező forrás. Időablakos terhelés, teljes kapacitás és teljesítményelfogadás hátravan. |
 | Közvetlen NPC-spell bónuszstádium | Natív generic/physical SchoolDamage Done/Taken; Ringing Slap külön a melee/weapon-úttól; korlátos, állapotot nem módosító megfigyelés | 935 alapteszt, 35 célzott NPC-sanitizer, 29 eredeti adatos/29 natív sanitizer; 64 referencia natív futásonként, normál+heroic adatokkal. Még nincs üzemi map-/időablakos terhelés- vagy kapacitásbekötés. |
 | Natív homebind-visszatérés | Egy megadott hiányzó mentett pont mellett saját homebind; négy további saját mentett pont; öt valódi megérkezés és felszabadítás | 930 alapteszt és eredeti normal World; független naplóban négy SavedEntry és egy NativeHomebind, mind map0. A ponteltűnés keletkezése, heroic és teljes hibamátrix hátravan. |
@@ -93,6 +94,15 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**A fehér közelharci ütés aktuális bónuszainak külön megfigyelése elkészült.** Az NPC főkézfegyverének eredeti egész dobástartományát használja, majd a célponthoz tartozó Done/Taken módosítókat. A Heroic Strike-féle fegyverszázalékos számítás és a csak spellre érvényes módosítók külön maradnak. Nincs támadás vagy RNG, HP-/mana-/auratöltet-/időzítő-módosítás.
+
+**944 alapteszt, 44 célzott memóriateszt, 29 eredeti adatos/29 natív memóriavizsgált eset és egy saját teljes RDF-lezárási szerverpróba sikeres; mind az öt bizonyíték 1881 aktuális C++/header/SQL-forrásban pontosan egyezik.** Az öt új runtime-eset 80 natív referenciát és 100 állapotváltozás nélküli megfigyelést tartalmaz. Hat normál/heroic mapjelenet natív futásonként 192 további alapütés-referenciát ellenőriz. Az öt tényleges kilépés és az adatbázisos lezárás továbbra is működik, Released14/revízió59/Clear1 állapottal.
+
+**A teljes időablakos terhelés és harci alkalmasság még nincs kész.** Az új alapütés-API mapoldali célpontadatként történő bekötése következik, majd az ütéshelyettesítés, a külön spell-találatok, az időzítés, a gyógyítás és az erőforrások együttes értékelése. Ez a részadat nem végső sebzés, DPS/HPS, Ready- vagy pullengedély. A szerverpróba megadott bossállapotokat/FinishDungeont használ; önálló boss-clear nincs ebből igazolva.
+
+## Korábbi ellenőrzött lépés — közvetlen NPC-spell célpontadat
+
 
 **A közvetlen NPC-spell bónuszadata már a saját csapat aktuális mapoldali megfigyelésének része.** Az adat az adott NPC-hez, spell/effecthez, kiosztott tankhoz és annak session-/AI-/fázis-/HP-állapotához kötött. A hiányzó bónuszstádium külön ismeretlen marad. Hibás azonosság, szerep, hiány/dupla adat, túlméret, hibás számtartomány vagy 500 ms-nál régebbi forrás nem publikálható. Az egyenértékű forrású frissítés sem fiatalítja meg a korábbi mintát.
 

@@ -3,6 +3,12 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Current physical NPC white-swing bonus stage
+
+A checked read-only observer now follows the physical NPC mainhand path with a null spell: direct current weapon float clamp/swap and inclusive integer roll bounds, followed by the common Done/Taken arithmetic. It does not apply weapon-percent spell arithmetic or spell-only caster/mechanic/ignore attributes. Existing weapon-percent spell entry points still recapture the exact original spell and current weapon input; their common native aura traversal is performed once. Unsupported or unsafe native inputs remain unknown.
+
+944 foundation and 44 selected ASan/UBSan cases pass, including five new runtime contracts, 80 native references and 100 read-only repetitions. Six original normal/heroic mapped scenes add 192 white-swing references per 29-case native debug/sanitized run. One complete original RDF cleanup regression still returns all five bots and reaches Released14/revision59/Clear1. All five proofs match all 1881 current C++/header/SQL sources. Boss states/FinishDungeon are supplied protocol inputs, not autonomous kills. The new API is not yet a production map fact or a time-window, final-damage, DPS/HPS, readiness or pull grant.
+
 ## Current direct NPC spell facts on owned maps
 
 The direct-school observer is now part of current owned-map readiness observation. Each bounded fact binds its original NPC, spell/effect, assigned tank actor/session/AI, current phase/health and original sample time. Raw school input and optional materialized native endpoints stay independent. Publication/read validation rejects foreign, duplicate, missing, oversized, malformed or older than 500ms data. Equivalent immutable sources can retain facts across publication refresh without refreshing their age; changed sources remove the report. Shape/source validation does not turn native observations into a pure arithmetic certificate or cached effect authority; real actions still require fresh native recapture.

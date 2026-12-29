@@ -5608,6 +5608,32 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Bounded current NPC/spell/effect/assigned-tank actor/session/AI/phase/health and original sample-time facts. Raw school-effect input stays independent from optional native direct bonus stages. Exact control/publication, original alive sources, duplicate/missing/oversize and stage source/numeric shape are validated on publication/read. Equivalent immutable sources may rebind publication only, never sample time; changed sources revoke cached data. Native endpoints are observations, not pure derived math certificates or cached action permission. Later real effects still require fresh native recapture."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "upstream_repository": "azerothcore/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Unit/Unit.h"
+      ],
+      "symbols": [
+        "Unit::CalculateMeleeDamage",
+        "Unit::CalculateDamage",
+        "Unit::MeleeDamageBonusDone",
+        "Unit::MeleeDamageBonusTaken",
+        "Unit::processDummyAuras",
+        "Unit::GetAPMultiplier"
+      ],
+      "kind": "Primary source for native physical white-swing vs spell bonus semantics; reuse own checked NPC melee math rather than invoke mutating attack or RNG preview",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.h",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Current physical mainhand white-swing raw weapon roll bounds with no weapon-percent arithmetic, then checked native-order Done and Taken stages. White swings have no spell identity: spell-only from-caster/mechanic/ignore attributes are excluded. Existing spell-specific source recapture and numeric checks remain; common partial math is reused without duplicate native aura traversal. No RNG, attack, HP/power/charge/timer changes, scripts, hit/crit, armor/block/absorb, final health or sustained capacity claim."
     }
   ],
   "external_modules_added": [],
