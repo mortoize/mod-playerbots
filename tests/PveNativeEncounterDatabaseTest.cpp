@@ -407,6 +407,16 @@ public:
     static inline std::vector<std::pair<ObjectGuid, std::uint8_t>> SmashTargets;
     static inline std::vector<std::pair<ObjectGuid, SpellMissInfo>> SmashMisses;
     static inline std::vector<ObjectGuid> MindSearTargets;
+    struct GuardOutcome
+    {
+        std::uint64_t Caster;
+        std::uint32_t Spell;
+        ObjectGuid Target;
+        SpellMissInfo Miss;
+        bool Processed;
+        bool Critical;
+    };
+    static inline std::vector<GuardOutcome> GuardOutcomes;
     static inline std::vector<std::pair<std::uint64_t, std::uint32_t>> GuardCasts;
     static inline std::vector<std::tuple<std::uint64_t, std::uint32_t, ObjectGuid, SpellMissInfo>> GuardHits;
 
@@ -431,8 +441,13 @@ public:
                 GuardCasts.emplace_back(creature->GetGUID().GetRawValue(), id);
                 for (auto const& target : *spell->GetUniqueTargetInfo())
                     if (GuardHits.size() < 128)
+                    {
                         GuardHits.emplace_back(creature->GetGUID().GetRawValue(), id, target.targetGUID,
                                                target.missCondition);
+                        if (GuardOutcomes.size() < 128)
+                            GuardOutcomes.push_back({creature->GetGUID().GetRawValue(), id, target.targetGUID,
+                                                     target.missCondition, target.processed, target.crit});
+                    }
             }
         auto const* firstRank = spell->GetSpellInfo()->GetFirstRankSpell();
         if (firstRank && firstRank->Id == 49821)
@@ -793,6 +808,9 @@ protected:
         NativeEncounterCastHook::SmashTargets.clear();
         NativeEncounterCastHook::SmashMisses.clear();
         NativeEncounterCastHook::MindSearTargets.clear();
+        NativeEncounterCastHook::GuardCasts.clear();
+        NativeEncounterCastHook::GuardHits.clear();
+        NativeEncounterCastHook::GuardOutcomes.clear();
         NativeAdmissionHook::Allowed = true;
         NativeAdmissionHook::Calls = 0;
         NativeAdmissionHook::OnEnter = {};
@@ -817,6 +835,9 @@ protected:
         NativeEncounterCastHook::SmashTargets.clear();
         NativeEncounterCastHook::SmashMisses.clear();
         NativeEncounterCastHook::MindSearTargets.clear();
+        NativeEncounterCastHook::GuardCasts.clear();
+        NativeEncounterCastHook::GuardHits.clear();
+        NativeEncounterCastHook::GuardOutcomes.clear();
         _base = std::make_unique<Map>(631, 0, REGULAR_DIFFICULTY, nullptr);
         _map = std::make_unique<NativeSupportInstanceMap>(631, 960080 + difficulty, difficulty, _base.get());
         _map->CreateInstanceScript(false, {}, 0);
@@ -3414,7 +3435,7 @@ protected:
         EXPECT_FALSE(DispatchPveCorpseEntrance(*ai, *portal, task->Source));
     }
 
-    void CheckUkNativeMeleeDoneTargets(std::uint8_t difficulty)
+    void CheckUkNativeMeleeDoneTargets(std::uint8_t difficulty, bool isolateHits = false)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
             GTEST_SKIP() << "Requires original smart_scripts guard rows in the private fixture";
@@ -3575,6 +3596,102 @@ protected:
         RecordProperty("native_npc_melee_taken_original_target_facts", 2);
         RecordProperty("native_npc_melee_taken_original_reference_samples", references);
         RecordProperty("native_npc_melee_taken_original_production_capacity_granted", 0);
+
+        if (!isolateHits)
+            return;
+        // Isolate actual outcomes. Native next-swing dispatch replaces basic melee; no rotation/healing tick runs here.
+        // Trigger flags bypass cost/cooldown admission; CAST_DIRECTLY is excluded for next-swing queue/dispatch.
+        // These supplied requests do not prove normal timing/mana, sustained DPS or AI execution.
+        auto* tank = _supportPlayers[0];
+        tank->SetArmor(0);
+        guard->SetFacingToObject(tank);
+        ASSERT_EQ(tank->GetArmor(), 0u);
+        ASSERT_EQ(tank->GetShieldBlockValue(), 0u);
+        NativeEncounterCastHook::GuardCasts.clear();
+        NativeEncounterCastHook::GuardHits.clear();
+        NativeEncounterCastHook::GuardOutcomes.clear();
+        std::uint32_t casts = 0;
+        std::uint32_t meleeDispatches = 0;
+        std::uint32_t strikeHits = 0;
+        std::uint32_t slapHits = 0;
+        std::uint32_t noncriticalStrikeReferences = 0;
+        std::uint32_t criticalHits = 0;
+        std::uint64_t measuredHealthLoss = 0;
+        for (auto id : {difficulty ? 59607u : 57846u, difficulty ? 59606u : 42780u})
+        {
+            auto const* info = sSpellMgr->GetSpellInfo(id);
+            ASSERT_TRUE(info);
+            ASSERT_EQ(info->Speed, 0.0f);
+            bool nextSwing = info->HasAttribute(SPELL_ATTR0_ON_NEXT_SWING_NO_DAMAGE);
+            for (unsigned sample = 0; sample < 32; ++sample)
+            {
+                tank->SetFullHealth();
+                ASSERT_TRUE(tank->HasAura(871));
+                auto health = tank->GetHealth();
+                auto count = NativeEncounterCastHook::GuardOutcomes.size();
+                auto flags =
+                    nextSwing ? TriggerCastFlags(TRIGGERED_FULL_MASK & ~TRIGGERED_CAST_DIRECTLY) : TRIGGERED_FULL_MASK;
+                ASSERT_EQ(guard->CastSpell(tank, id, flags), SPELL_CAST_OK);
+                if (nextSwing)
+                {
+                    ASSERT_TRUE(guard->GetCurrentSpell(CURRENT_MELEE_SPELL));
+                    EXPECT_EQ(tank->GetHealth(), health);
+                    guard->AttackerStateUpdate(tank, BASE_ATTACK);
+                    ++meleeDispatches;
+                }
+                ASSERT_EQ(NativeEncounterCastHook::GuardOutcomes.size(), count + 1);
+                auto const& outcome = NativeEncounterCastHook::GuardOutcomes.back();
+                EXPECT_EQ(outcome.Caster, guard->GetGUID().GetRawValue());
+                EXPECT_EQ(outcome.Spell, id);
+                EXPECT_EQ(outcome.Target, tank->GetGUID());
+                ASSERT_TRUE(outcome.Processed);
+                ASSERT_LE(tank->GetHealth(), health);
+                auto loss = health - tank->GetHealth();
+                ++casts;
+                if (outcome.Miss != SPELL_MISS_NONE)
+                {
+                    EXPECT_EQ(loss, 0u);
+                    continue;
+                }
+                ASSERT_GT(loss, 0u);
+                measuredHealthLoss += loss;
+                if (outcome.Critical)
+                    ++criticalHits;
+                if (id == (difficulty ? 59607u : 57846u))
+                {
+                    ++strikeHits;
+                    if (!outcome.Critical)
+                    {
+                        auto fact = std::find_if(observed->NpcMeleeDoneTargets->begin(),
+                                                 observed->NpcMeleeDoneTargets->end(), [&](auto const& value)
+                                                 { return value.CasterGuid == outcome.Caster && value.Spell == id; });
+                        ASSERT_NE(fact, observed->NpcMeleeDoneTargets->end());
+                        ASSERT_TRUE(fact->Taken);
+                        EXPECT_GE(loss, fact->Taken->Minimum);
+                        EXPECT_LE(loss, fact->Taken->Maximum);
+                        ++noncriticalStrikeReferences;
+                    }
+                }
+                else
+                    ++slapHits;
+            }
+        }
+        EXPECT_EQ(casts, 64u);
+        EXPECT_GT(strikeHits, 0u);
+        EXPECT_GT(slapHits, 0u);
+        EXPECT_GT(noncriticalStrikeReferences, 0u);
+        EXPECT_GT(measuredHealthLoss, 0u);
+        EXPECT_EQ(meleeDispatches, 32u);
+        RecordProperty("native_npc_isolated_supplied_cast_requests", casts);
+        RecordProperty("native_npc_isolated_native_melee_dispatches", meleeDispatches);
+        RecordProperty("native_npc_isolated_triggered_slap_requests", 32);
+        RecordProperty("native_npc_isolated_strike_hits", strikeHits);
+        RecordProperty("native_npc_isolated_slap_hits", slapHits);
+        RecordProperty("native_npc_isolated_noncritical_strike_references", noncriticalStrikeReferences);
+        RecordProperty("native_npc_isolated_observed_critical_hits", criticalHits);
+        RecordProperty("native_npc_isolated_actual_health_loss", measuredHealthLoss);
+        RecordProperty("native_npc_isolated_autonomous_casts", 0);
+        RecordProperty("native_npc_isolated_full_capacity_granted", 0);
     }
 
     void CheckUkNativeScheduledCasts(std::uint8_t difficulty, bool executeSpells = false)
@@ -9625,6 +9742,15 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeSimpleDirectHealCurrentHealthStageB
     RecordProperty("native_simple_heal_health_physical_triggered_timing_power_bypass", 1);
     RecordProperty("native_simple_heal_health_physical_world_ticks_between_casts", 0);
     RecordProperty("native_simple_heal_health_physical_production_capacity_granted", 0);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalOriginalGuardSpellsProduceIsolatedActualHealthLoss)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeMeleeDoneTargets(DUNGEON_DIFFICULTY_NORMAL, true));
+}
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicOriginalGuardSpellsProduceIsolatedActualHealthLoss)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeMeleeDoneTargets(DUNGEON_DIFFICULTY_HEROIC, true));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalMeleeDoneStagesUseActualAssignedTankAndNativeModifiers)

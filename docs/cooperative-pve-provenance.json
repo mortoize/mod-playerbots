@@ -5036,6 +5036,29 @@
       "kind": "Bounded current recipient-specific conditional NPC melee Taken stage",
       "license": "GPL-2.0-or-later",
       "behavior": "198 native zero/negative,31 modifier and31 Cheat Death references,100 charged read-only observations,13 new runtime/report cases and128 original guard/ShieldWall references per normal/heroic mode. No final damage/capacity or native bot Shield Wall cast claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/shared/SharedDefines.h"
+      ],
+      "symbols": [
+        "Unit::AttackerStateUpdate CURRENT_MELEE_SPELL replacement branch",
+        "Spell::prepare and TRIGGERED_CAST_DIRECTLY",
+        "Spell::IsNextMeleeSwingSpell",
+        "Spell::EffectWeaponDmg and actual damage/HP path",
+        "SPELL_ATTR0_ON_NEXT_SWING_NO_DAMAGE"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Original guard next-swing dispatch and isolated actual damage-outcome qualification",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Controlled original normal/heroic32 HeroicStrike queues/native dispatches and32 triggered RingingSlap requests per mode; actual HP loss, processed/miss/crit and noncrit Taken bounds. Original ShieldWall/zeroarmor and explicit trigger bypass are supplied; no normal-time/mana/AI or full capacity claim."
     }
   ],
   "external_modules_added": [],
