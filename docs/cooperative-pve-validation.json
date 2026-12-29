@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T01:57:48.312639+00:00",
+  "at": "2026-12-29T02:14:12.934463+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_current_npc_smart_combat_inputs",
+  "latest_verified_checkpoint": "native_original_guard_smart_ai_execution",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -18277,7 +18277,6 @@
   },
   "native_current_npc_smart_combat_inputs": {
     "status": "verified_current_native_npc_scheduled_spell_inputs",
-    "current_exact_source_proofs": 3,
     "prior_scoped_regressions": 3,
     "foundation": {
       "receipt": "source-engine-foundation-20261229T015119813272/validation/receipt.json",
@@ -18291,7 +18290,7 @@
         "time": "26.763s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "model_sanitizer": {
       "receipt": "source-runtime-npc-combat-input-sanitized-20261229T013401369497/validation/receipt.json",
@@ -18359,7 +18358,7 @@
         "time": "15.781s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "controlled_native_health_clamp_heal_casts": 64,
       "original_low_high_rank_cases": 16,
       "supplied_missing_health_cases": [
@@ -18400,7 +18399,7 @@
         "time": "16.557s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveHealingTarget.cpp",
         "src/Mgr/Pve/PveRunMapRuntime.cpp",
@@ -18612,6 +18611,313 @@
         "time": "15.766s"
       },
       "scope": "Both new guard controls stop at missing original SpellInfo57846. Fixture loads a selected original-DBC catalogue; four guard IDs were omitted. Native original57846/59607/42780/59606 records are now included before native corrections/precomputation. No synthetic effects or weakened expected ranges. The earlier empty hero event set is also consistent with loader rejecting missing spell records; registry ordering explains normal AI absence."
+    },
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_original_guard_smart_ai_execution": {
+    "status": "verified_controlled_original_guard_smart_ai_execution",
+    "current_exact_source_proofs": 3,
+    "prior_scoped_regressions": 3,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T020639988851/validation/receipt.json",
+      "receipt_sha256": "7bed4021461d3df90a950cb15b9f22948a79a0d27153cbaae1fbf488a6e4c528",
+      "binary_sha256": "1342189963418e300ebe67525e5755938a2bf9babe3b49a42ff8336319770459",
+      "tests": {
+        "tests": 816,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.885s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-npc-combat-input-sanitized-20261229T013401369497/validation/receipt.json",
+      "receipt_sha256": "acc6c79d33abe960032af6a33a0b6ea409c665781fbd2fe948b04ef1b0c5893c",
+      "binary_sha256": "2d9322c0d1326ea60409b40c6201597e992e1d8492a53b065c3b084040601797",
+      "tests": {
+        "tests": 90,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.452s"
+      },
+      "matched_files": 1859,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_and_executed_test_sources_match": true,
+      "only_mismatch_unused_native_test_file": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "scope": "Verified own binary checkpoint. All product/SQL and executed test sources match; only the unexecuted NativeEncounterTest additional controlled AI cases differ.",
+      "instrumented_files": [
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportEffectBaseRange.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "interval_arithmetic_samples": 5020,
+      "native_synthetic_absorb_and_deal_heal_references": 32,
+      "native_signed_boundary_references": 1,
+      "production_capacity_granted": false,
+      "native_npc_base_reference_samples": 192,
+      "new_npc_contracts": 8,
+      "actual_ability_casts": 0
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261229T020828082090/validation/receipt.json",
+      "receipt_sha256": "b2528c8c0b6acf581c31e4226d9c137262ec642513de594e407a54e168416cb8",
+      "binary_sha256": "1342189963418e300ebe67525e5755938a2bf9babe3b49a42ff8336319770459",
+      "tests": {
+        "tests": 23,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "65.969s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "controlled_native_health_clamp_heal_casts": 64,
+      "original_low_high_rank_cases": 16,
+      "supplied_missing_health_cases": [
+        0,
+        1,
+        25,
+        90000
+      ],
+      "supplied_critical_school_percent": 100,
+      "triggered_timing_power_bypass": true,
+      "full_production_script_qualification": false,
+      "production_capacity_granted": false,
+      "native_prepared_world_schema_reference": {
+        "receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/native-world-schema-reference-20261229T013742583092/receipt.json",
+        "schema_sha256": "08ba66649034abdb4a8d4d64712b5182fbd3db34aa0ed7f7d1fcee26962fbe24",
+        "reference_receipt_sha256": "7d854ebb6729680884c6c42ab37cb88b4f3a553823053e812e50b9e9bef6df6d",
+        "source_completed_receipt_sha256": "530eaef9797dc115d8dd22baa9d087ca76c759ee2f418959df44436999794201",
+        "missing_schema_count": 282,
+        "no_data": true,
+        "live_sql": false
+      },
+      "original_guard_smart_input_modes": 2,
+      "guards_per_mode": 2,
+      "scheduled_inputs_per_mode": 4,
+      "native_base_references_per_mode": 64,
+      "complete_capacity_granted": false,
+      "input_controls_actual_ability_casts": 0,
+      "observed_completed_npc_spells": 14,
+      "original_smart_ai_execution": {
+        "normal": {
+          "completed_heroic_strikes": 4,
+          "completed_ringing_slaps": 3,
+          "observed_health_loss": 45852,
+          "supplied_target_maximum_health": 1000000,
+          "nominal_tick_ms": 25,
+          "nominal_ticks": 1000,
+          "elapsed_wall_ms": 25205,
+          "manual_spell_casts": 0,
+          "automatic_pull_authority": 0,
+          "isolated_ability_damage_budget": 0
+        },
+        "heroic": {
+          "completed_heroic_strikes": 4,
+          "completed_ringing_slaps": 3,
+          "observed_health_loss": 130703,
+          "supplied_target_maximum_health": 1000000,
+          "nominal_tick_ms": 25,
+          "nominal_ticks": 1000,
+          "elapsed_wall_ms": 25193,
+          "manual_spell_casts": 0,
+          "automatic_pull_authority": 0,
+          "isolated_ability_damage_budget": 0
+        }
+      },
+      "provided_initial_aggro": true,
+      "no_manual_npc_spell_casts": true,
+      "aggregate_health_loss_only": true,
+      "no_complete_capacity_grant": true
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-npc-ai-combat-casts-sanitized-20261229T021017512622/validation/receipt.json",
+      "receipt_sha256": "7a41658780981214a727315f8cd3778e8e40f97e32ab72e56b0888994b62bed8",
+      "binary_sha256": "2fd0c58d50dc2a09e54bbf04777ec6fb532e887df15e002bc1104bfe528f1e81",
+      "tests": {
+        "tests": 23,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "67.005s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "controlled_native_health_clamp_heal_casts": 64,
+      "original_low_high_rank_cases": 16,
+      "supplied_missing_health_cases": [
+        0,
+        1,
+        25,
+        90000
+      ],
+      "supplied_critical_school_percent": 100,
+      "triggered_timing_power_bypass": true,
+      "full_production_script_qualification": false,
+      "production_capacity_granted": false,
+      "native_prepared_world_schema_reference": {
+        "receipt": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/native-world-schema-reference-20261229T013742583092/receipt.json",
+        "schema_sha256": "08ba66649034abdb4a8d4d64712b5182fbd3db34aa0ed7f7d1fcee26962fbe24",
+        "reference_receipt_sha256": "7d854ebb6729680884c6c42ab37cb88b4f3a553823053e812e50b9e9bef6df6d",
+        "source_completed_receipt_sha256": "530eaef9797dc115d8dd22baa9d087ca76c759ee2f418959df44436999794201",
+        "missing_schema_count": 282,
+        "no_data": true,
+        "live_sql": false
+      },
+      "original_guard_smart_input_modes": 2,
+      "guards_per_mode": 2,
+      "scheduled_inputs_per_mode": 4,
+      "native_base_references_per_mode": 64,
+      "complete_capacity_granted": false,
+      "input_controls_actual_ability_casts": 0,
+      "observed_completed_npc_spells": 14,
+      "original_smart_ai_execution": {
+        "normal": {
+          "completed_heroic_strikes": 4,
+          "completed_ringing_slaps": 3,
+          "observed_health_loss": 39183,
+          "supplied_target_maximum_health": 1000000,
+          "nominal_tick_ms": 25,
+          "nominal_ticks": 1000,
+          "elapsed_wall_ms": 25287,
+          "manual_spell_casts": 0,
+          "automatic_pull_authority": 0,
+          "isolated_ability_damage_budget": 0
+        },
+        "heroic": {
+          "completed_heroic_strikes": 4,
+          "completed_ringing_slaps": 3,
+          "observed_health_loss": 127528,
+          "supplied_target_maximum_health": 1000000,
+          "nominal_tick_ms": 25,
+          "nominal_ticks": 1000,
+          "elapsed_wall_ms": 25308,
+          "manual_spell_casts": 0,
+          "automatic_pull_authority": 0,
+          "isolated_ability_damage_budget": 0
+        }
+      },
+      "provided_initial_aggro": true,
+      "no_manual_npc_spell_casts": true,
+      "aggregate_health_loss_only": true,
+      "no_complete_capacity_grant": true
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261229T013914863727/receipt.json",
+      "receipt_sha256": "d116814445accf9b26675885b4ec7fcd94b9fd22b0fd014d9fea3af94b06aac0",
+      "binary_sha256": "e30eb4877d6b3c10c6c2e6e4bd91754efaf4fcd1162cced1bc400aaad3a2d225",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "187.081s"
+      },
+      "matched_files": 1859,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_and_executed_test_sources_match": true,
+      "only_mismatch_unused_native_test_file": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "scope": "Verified own binary checkpoint. All product/SQL and executed test sources match; only the unexecuted NativeEncounterTest additional controlled AI cases differ.",
+      "controlled_original_keleseth_ai_clear": true,
+      "controlled_party_resurrection": true,
+      "post_disband_solo_strategy_preserves_supplied_30000ms_action_delay": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T013358902105/receipt.json",
+      "receipt_sha256": "530eaef9797dc115d8dd22baa9d087ca76c759ee2f418959df44436999794201",
+      "binary_sha256": "e30eb4877d6b3c10c6c2e6e4bd91754efaf4fcd1162cced1bc400aaad3a2d225",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "233.228s"
+      },
+      "matched_files": 1859,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
+      "all_product_and_executed_test_sources_match": true,
+      "only_mismatch_unused_native_test_file": "tests/PveNativeEncounterDatabaseTest.cpp",
+      "scope": "Verified own binary checkpoint. All product/SQL and executed test sources match; only the unexecuted NativeEncounterTest additional controlled AI cases differ.",
+      "native_moved_spline_actors": 5,
+      "opening_actions_rejected": 5,
+      "new_pulls": 0,
+      "pull_ready": false,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "socket_only": true
+    },
+    "codestyle": {
+      "exit_code": 0,
+      "log": "/mnt/d/WotLK/Analysis/Playerbots-Cooperative-PvE-Implementation-2026-12-22/native-npc-combat-input-codestyle-20261229-v3.log",
+      "log_sha256": "207d36145d43c24a310733f9d6a16b1c08c938f5c2bdb472ef6d0e3df134b18e",
+      "whole_module_src": true
+    },
+    "behavior": "Two additional controlled native cases now execute the original UK normal/heroic guard SmartAI through full Creature.Update ticks with native spell/event processing. Only the target, original map/position and initial aggro are supplied; no manual NPC spell cast, synthetic spell, altered event timer, direct supplied damage or automatic pull authority. One original126047 guard per mode updates1000 times at25ms with a real25ms sleep; a native registered model49 same-level target has supplied1000000 maximum health. The native OnSpellCast hook copies only original guard caster GUID/spell ID. Both original Heroic Strike and Ringing Slap complete at least twice and the surviving target loses actual aggregate HP. This proves controlled original AI timed spell execution; aggregate HP includes native base attacks and abilities and is not isolated per-ability damage, chance/crit/interrupt-cost, gear/HPS calibration, complete capacity, autonomous opening or clear acceptance. Current selected sanitizer instruments22 own TUs plus cleanup; native core archives remain uninstrumented. Product source/SQL are unchanged in this test-only step. The initial new combat control aborted in MotionMaster::UpdateMotion because the supplied TestPlayer movement stack was uninitialized; native GetMotionMaster()->Initialize after real map/accessor registration fixes that fixture startup and retains all cast/health criteria. Final foundation/native/native-sanitizer are exact current1860-file source. Prior90-model sanitizer and two World own binaries retain all product/SQL and executed test sources; only their unexecuted NativeEncounterTest differs.\n",
+    "product_source_changed": false,
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "initial_native_actor_movement_startup_diagnostic": {
+      "receipt": "source-native-encounter-debug-20261229T020515192047/validation/receipt.json",
+      "receipt_sha256": "974dca116296f45bc0ece7a099c7a87d1df011ad4c7af3992e7a0695752b941e",
+      "scope": "21 earlier native cases complete in the log, then first new full combat control aborts at MotionMaster::UpdateMotion !empty(). Supplied TestPlayer had no movement generator. Fixture now calls original native MotionMaster.Initialize after actual map/accessor registration before full Unit.Update ticks. No aggregate successful23-case result exists for the failed binary; product and new execution expectations unchanged."
     }
   }
 }

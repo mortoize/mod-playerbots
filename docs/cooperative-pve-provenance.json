@@ -4859,6 +4859,28 @@
       "kind": "Bounded current native NPC SmartAI event and raw spell input observations; original normal/heroic guard controls",
       "license": "GPL-2.0-or-later",
       "behavior": "No RNG/native CalcValue/cast/timer/AI/resource mutation in product observation. Raw effect identifiers retain weapon percentage and interrupt meanings. Unsupported scaling/events/targets/links/phases remain Unknown. Original4 source rows loaded only in private native tests; no new module or production SQL. Fixed-source opportunity upper bounds are not exact scheduled casts, full damage, control-effect cost, future state or complete performance/capacity/Ready/clear authority."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/AI/SmartScripts/SmartAI.cpp",
+        "src/server/game/AI/SmartScripts/SmartScript.cpp",
+        "src/server/game/Movement/MotionMaster.cpp"
+      ],
+      "symbols": [
+        "Creature::Update native unit/event/AI update order",
+        "SmartAI::UpdateAI actual event-driven spell execution",
+        "SmartScript original per-difficulty timers and spell actions",
+        "Native MotionMaster initialization for supplied actor full unit ticks"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Controlled original normal/heroic guard AI repeated combat spell execution and aggregate native HP-loss reference",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Test-only controlled target/initial aggro, original guard data and AI, normal native ticks and native cast completion observer. No manual NPC spell cast, direct supplied damage, event timer rewrite, full per-ability damage/interrupt budget or autonomous pull/clear acceptance."
     }
   ],
   "external_modules_added": [],

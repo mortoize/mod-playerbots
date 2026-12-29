@@ -406,6 +406,7 @@ public:
     static inline std::vector<std::pair<ObjectGuid, std::uint8_t>> SmashTargets;
     static inline std::vector<std::pair<ObjectGuid, SpellMissInfo>> SmashMisses;
     static inline std::vector<ObjectGuid> MindSearTargets;
+    static inline std::vector<std::pair<std::uint64_t, std::uint32_t>> GuardCasts;
 
     bool CanPrepare(Spell* spell, SpellCastTargets const*, AuraEffect const* source) override
     {
@@ -421,6 +422,10 @@ public:
     {
         CaptureTide(spell, nullptr, "execute");
         auto id = spell->GetSpellInfo()->Id;
+        if (auto* creature = spell->GetCaster() ? spell->GetCaster()->ToCreature() : nullptr)
+            if (creature->GetEntry() == 23961 && (id == 57846 || id == 59607 || id == 42780 || id == 59606) &&
+                GuardCasts.size() < 128)
+                GuardCasts.emplace_back(creature->GetGUID().GetRawValue(), id);
         auto const* firstRank = spell->GetSpellInfo()->GetFirstRankSpell();
         if (firstRank && firstRank->Id == 49821)
             for (auto const& target : *spell->GetUniqueTargetInfo())
@@ -3401,7 +3406,7 @@ protected:
         EXPECT_FALSE(DispatchPveCorpseEntrance(*ai, *portal, task->Source));
     }
 
-    void CheckUkNativeScheduledCasts(std::uint8_t difficulty)
+    void CheckUkNativeScheduledCasts(std::uint8_t difficulty, bool executeSpells = false)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
             GTEST_SKIP() << "Requires original smart_scripts guard rows in the private fixture";
@@ -3488,6 +3493,74 @@ protected:
         RecordProperty("native_npc_combat_original_base_reference_samples", 64);
         RecordProperty("native_npc_combat_actual_ability_casts", 0);
         RecordProperty("native_npc_combat_complete_capacity_granted", 0);
+        if (!executeSpells)
+            return;
+        auto* guard = scene.Find(126047);
+        ASSERT_TRUE(guard && guard->IsAlive() && guard->AI());
+        _player = CreateTestPlayer(983590 + difficulty);
+        _player->RemoveFromWorld();
+        _player->ResetMap();
+        _player->SetMap(_map.get());
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+        _player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        _player->SetLevel(guard->GetLevel());
+        _player->SetMaxHealth(1000000);
+        _player->SetHealth(1000000);
+        _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        _player->SetObjectScale(1.0f);
+        _player->Relocate(guard->GetPositionX() + 1.0f, guard->GetPositionY(), guard->GetPositionZ(), 0.0f);
+        _map->InsertFixtureObject<Player>(*_player);
+        _player->AddToWorld();
+        _player->GetMapRef().link(_map.get(), _player);
+        ObjectAccessor::AddObject<Player>(_player);
+        ASSERT_EQ(ObjectAccessor::GetUnit(*guard, _player->GetGUID()), _player);
+        ASSERT_GT(_player->GetCollisionHeight(), 0.0f);
+        _player->GetMotionMaster()->Initialize();
+        NativeEncounterCastHook::GuardCasts.clear();
+        // Supply only the target and initial aggro. The original SmartAI chooses and casts its spells.
+        guard->AI()->AttackStart(_player);
+        ASSERT_EQ(guard->GetVictim(), _player);
+        auto health = _player->GetHealth();
+        auto started = std::chrono::steady_clock::now();
+        for (unsigned tick = 0; tick < 1000 && _player->IsAlive() && guard->IsAlive(); ++tick)
+        {
+            GameTime::UpdateGameTimers();
+            guard->Update(25);
+            _player->Unit::Update(25);
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        }
+        auto elapsed =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+        std::uint32_t strikes = 0;
+        std::uint32_t slaps = 0;
+        for (auto const& [caster, spell] : NativeEncounterCastHook::GuardCasts)
+            if (caster == guard->GetGUID().GetRawValue())
+            {
+                if (spell == (difficulty ? 59607u : 57846u))
+                    ++strikes;
+                if (spell == (difficulty ? 59606u : 42780u))
+                    ++slaps;
+            }
+        EXPECT_GE(strikes, 2u);
+        EXPECT_GE(slaps, 2u);
+        EXPECT_TRUE(_player->IsAlive());
+        EXPECT_LT(_player->GetHealth(), health);
+        EXPECT_EQ(guard->GetVictim(), _player);
+        RecordProperty("native_npc_ai_completed_heroic_strikes", strikes);
+        RecordProperty("native_npc_ai_completed_ringing_slaps", slaps);
+        RecordProperty("native_npc_ai_observed_health_loss", health - _player->GetHealth());
+        RecordProperty("native_npc_ai_supplied_target_maximum_health", 1000000);
+        RecordProperty("native_npc_ai_nominal_tick_ms", 25);
+        RecordProperty("native_npc_ai_nominal_ticks", 1000);
+        RecordProperty("native_npc_ai_elapsed_wall_ms", static_cast<std::uint64_t>(elapsed));
+        RecordProperty("native_npc_ai_manual_spell_casts", 0);
+        RecordProperty("native_npc_ai_automatic_pull_authority", 0);
+        RecordProperty("native_npc_ai_isolated_ability_damage_budget", 0);
+        guard->AttackStop();
+        guard->GetCombatManager().EndAllCombat();
+        _player->GetCombatManager().EndAllCombat();
     }
 
     void CheckUkOpeningPack(std::uint8_t difficulty)
@@ -9322,4 +9395,14 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalGuardSmartEventsUseOriginal
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicGuardSmartEventsUseOriginalCurrentTimersAndSpellInputs)
 {
     CheckUkNativeScheduledCasts(1);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalGuardSmartAIExecutesOriginalRepeatedCombatSpells)
+{
+    CheckUkNativeScheduledCasts(0, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicGuardSmartAIExecutesOriginalRepeatedCombatSpells)
+{
+    CheckUkNativeScheduledCasts(1, true);
 }
