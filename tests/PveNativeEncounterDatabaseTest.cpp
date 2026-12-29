@@ -3519,13 +3519,14 @@ protected:
             EXPECT_FLOAT_EQ(player->GetPositionZ(), position.GetPositionZ());
         }
         RecordProperty("native_instance_random_teleport_entry_controls", relocationControls);
-        ASSERT_TRUE(sSpellMgr->GetSpellInfo(116));
+        ASSERT_TRUE(sSpellMgr->GetSpellInfo(42842));
         for (std::size_t index = 2; index < _supportPlayers.size(); ++index)
         {
             auto* player = _supportPlayers[index];
-            if (!player->HasActiveSpell(116))
-                ASSERT_TRUE(player->addSpell(116, SPEC_MASK_ALL, true));
-            ASSERT_TRUE(player->HasActiveSpell(116));
+            if (!player->HasActiveSpell(42842))
+                ASSERT_TRUE(player->addSpell(42842, SPEC_MASK_ALL, true));
+            ASSERT_TRUE(player->HasActiveSpell(42842));
+            player->ApplySpellPowerBonus(1111, true);  // Supplied current build, never future buff/gear credit.
         }
         // Supplied original aura is a Taken-stage precondition; this does not prove a bot cast or shield eligibility.
         ASSERT_TRUE(sSpellMgr->GetSpellInfo(871));
@@ -3588,6 +3589,7 @@ protected:
         ASSERT_EQ(observed->MageDamagePercentTargets->size(), 6u);
         EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(*observed, *current, MonotonicNow()));
         unsigned mageReferences = 0;
+        unsigned mageDoneReferences = 0;
         for (auto const& fact : *observed->MageDamagePercentTargets)
         {
             auto caster = std::find_if(_supportPlayers.begin(), _supportPlayers.end(), [&](auto* player)
@@ -3597,11 +3599,38 @@ protected:
             ASSERT_NE(caster, _supportPlayers.end());
             ASSERT_TRUE(recipient && info && fact.Percent);
             EXPECT_EQ(fact.RequestedSpell, 116u);
+            EXPECT_EQ(fact.LearnedSpell, 42842u);
             EXPECT_EQ(info->GetFirstRankSpell()->Id, 116u);
             EXPECT_FLOAT_EQ(*fact.Percent, (*caster)->SpellPctDamageModsDone(recipient, info, SPELL_DIRECT_DAMAGE));
+            ASSERT_TRUE(fact.NativePower);
+            EXPECT_EQ(*fact.NativePower, 1111);
+            EXPECT_EQ(*fact.NativePower, (*caster)->SpellBaseDamageBonusDone(info->GetSchoolMask()));
+            // Original Frostbolt places its slow aura in effect0 and direct damage in effect1.
+            ASSERT_TRUE(info->Effects[1].IsEffect(SPELL_EFFECT_SCHOOL_DAMAGE));
+            ASSERT_TRUE(fact.Done[1]);
+            EXPECT_TRUE(fact.Done[1]->IsConsistent());
+            EXPECT_FALSE(fact.Done[0]);
+            EXPECT_FALSE(fact.Done[2]);
+            auto health = (*caster)->GetHealth();
+            auto mana = (*caster)->GetPower(POWER_MANA);
+            for (unsigned sample = 0; sample < 32; ++sample)
+            {
+                auto base = info->Effects[1].CalcValue(*caster);
+                ASSERT_GE(base, 0);
+                auto native = (*caster)->SpellDamageBonusDone(recipient, info, static_cast<std::uint32_t>(base),
+                                                              SPELL_DIRECT_DAMAGE, 1);
+                EXPECT_GE(native, fact.Done[1]->Minimum);
+                EXPECT_LE(native, fact.Done[1]->Maximum);
+                ++mageDoneReferences;
+            }
+            EXPECT_EQ((*caster)->GetHealth(), health);
+            EXPECT_EQ((*caster)->GetPower(POWER_MANA), mana);
             ++mageReferences;
         }
         RecordProperty("native_mage_percent_original_target_references", mageReferences);
+        RecordProperty("native_mage_done_original_rank", 42842);
+        RecordProperty("native_mage_done_original_power", 1111);
+        RecordProperty("native_mage_done_original_target_references", mageDoneReferences);
         RecordProperty("native_mage_percent_original_production_capacity_granted", 0);
         std::uint32_t references = 0;
         for (auto const& fact : *observed->NpcMeleeDoneTargets)

@@ -2733,6 +2733,84 @@ TEST(PveRunControllerTest, MageDamagePercentReportsPublishWithoutReadyAndRetainS
     RecordProperty("native_mage_percent_production_capacity_granted", 0);
 }
 
+TEST(PveRunControllerTest, MageDamagePercentReportsKeepPartialPowerAndDoneKnowledgeIndependent)
+{
+    auto frame = StagedMapFrame();
+    SupplyMagePercentSpell(frame);
+    frame.Publication = 1;
+    auto report = MagePercentReadiness(frame);
+    auto& fact = report.MageDamagePercentTargets->front();
+    fact.NativePower = -200;
+    EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(report, frame, 1000));
+    fact.Done[0] = SupportMageDamageDoneStageRange{0, 3000000000u};
+    EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(report, frame, 1000));
+    fact.NativePower.reset();  // Native IGNORE_CASTER_MODIFIERS can retain Done without raw power.
+    EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(report, frame, 1000));
+    fact.Done[0].reset();
+    fact.Percent.reset();
+    fact.NativePower = 1111;
+    EXPECT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(report, frame, 1000));
+    EXPECT_EQ(report.State, Readiness::Unknown);
+}
+
+TEST(PveRunControllerTest, MageDamagePercentReportsRejectInconsistentDoneEffectAndMissingPercent)
+{
+    auto frame = StagedMapFrame();
+    SupplyMagePercentSpell(frame);
+    frame.Publication = 1;
+    auto original = MagePercentReadiness(frame);
+    original.MageDamagePercentTargets->front().Done[0] = SupportMageDamageDoneStageRange{100, 200};
+    ASSERT_TRUE(IsPveMageDamagePercentTargetsReportCurrent(original, frame, 1000));
+    auto changed = original;
+    changed.MageDamagePercentTargets->front().Done[0]->Minimum = 201;
+    EXPECT_FALSE(IsPveMageDamagePercentTargetsReportCurrent(changed, frame, 1000));
+    changed = original;
+    changed.MageDamagePercentTargets->front().Done[1] = SupportMageDamageDoneStageRange{100, 200};
+    EXPECT_FALSE(IsPveMageDamagePercentTargetsReportCurrent(changed, frame, 1000));
+    changed = original;
+    changed.MageDamagePercentTargets->front().Done[2] = SupportMageDamageDoneStageRange{100, 200};
+    EXPECT_FALSE(IsPveMageDamagePercentTargetsReportCurrent(changed, frame, 1000));
+    changed = original;
+    changed.MageDamagePercentTargets->front().Percent.reset();
+    EXPECT_FALSE(IsPveMageDamagePercentTargetsReportCurrent(changed, frame, 1000));
+}
+
+TEST(PveRunControllerTest, MageDamagePercentReportsCopyDoneValuesAndNeverRefreshTheirAge)
+{
+    PveRunMapStore store;
+    auto frame = StagedMapFrame();
+    SupplyMagePercentSpell(frame);
+    ASSERT_TRUE(store.Publish(frame, 1000));
+    auto current = store.Read(frame.Group, frame.ProfileId, frame.Instance, 1000);
+    ASSERT_TRUE(current);
+    auto report = MagePercentReadiness(*current);
+    auto& fact = report.MageDamagePercentTargets->front();
+    fact.NativePower = 1111;
+    fact.Done[0] = SupportMageDamageDoneStageRange{1000, 1200};
+    ASSERT_TRUE(store.PublishReadiness(report, 1000));
+    fact.NativePower = 5;
+    fact.Done[0]->Maximum = 9999;
+    auto read = store.ReadReadiness(frame.Control, 1000);
+    ASSERT_TRUE(read && read->MageDamagePercentTargets);
+    EXPECT_EQ(read->MageDamagePercentTargets->front().NativePower, 1111);
+    EXPECT_EQ(read->MageDamagePercentTargets->front().Done[0]->Maximum, 1200u);
+    EXPECT_EQ(read->State, Readiness::Unknown);
+    frame.PublishedAt = 1001;
+    for (auto& member : frame.Members)
+    {
+        ++member.Actor.Ticket.Sequence;
+        member.Actor.Ticket.SampledAt = 1001;
+    }
+    ASSERT_TRUE(store.Publish(frame, 1001));
+    read = store.ReadReadiness(frame.Control, 1001);
+    ASSERT_TRUE(read && read->MageDamagePercentTargets);
+    EXPECT_EQ(read->MageDamagePercentTargets->front().SampledAt, 1000u);
+    EXPECT_EQ(read->MageDamagePercentTargets->front().Done[0]->Maximum, 1200u);
+    EXPECT_TRUE(store.ReadReadiness(frame.Control, 1500));
+    EXPECT_FALSE(store.ReadReadiness(frame.Control, 1501));
+    RecordProperty("native_mage_done_production_capacity_granted", 0);
+}
+
 TEST(PveRunControllerTest, NpcMeleeDoneReportsRequireExactCurrentSourcesRolesRecipientsAndDerivedStages)
 {
     auto frame = StagedMapFrame();

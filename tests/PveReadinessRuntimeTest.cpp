@@ -54,7 +54,9 @@
 #include "SupportExecutionPolicy.h"
 #include "SupportHealHealthStage.h"
 #include "SupportHealingPercent.h"
+#include "SupportMageDamageDoneStage.h"
 #include "SupportMageDamagePercent.h"
+#include "SupportNativeDamagePower.h"
 #include "SupportNativeHealingPower.h"
 #include "TargetlessHealing.h"
 #include "Util.h"
@@ -4058,6 +4060,36 @@ struct MageDamagePercentScene
             const_cast<SpellInfo*>(aura->GetSpellInfo())->EquippedItemClass = -1;
         return aura;
     }
+    Aura* AddOutputAura(AuraType type, SpellModOp operation, std::int32_t amount, std::uint8_t charges = 0)
+    {
+        auto id = Auras.Next++;
+        EXPECT_FALSE(sSpellMgr->GetSpellInfo(id));
+        auto* info = SpellInfoBuilder()
+                         .WithId(id)
+                         .WithSpellFamilyName(SPELLFAMILY_MAGE)
+                         .WithProcCharges(charges)
+                         .WithEffect(0, SPELL_EFFECT_APPLY_AURA, type)
+                         .WithEffectBasePoints(0, amount)
+                         .WithEffectMiscValue(0, operation)
+                         .Build();
+        info->EquippedItemClass = -1;
+        info->Effects[0].SpellClassMask = Info.SpellFamilyFlags;
+        info->_spellSpecific = info->LoadSpellSpecific();
+        info->_auraState = info->LoadAuraState();
+        sSpellMgr->SetSpellInfoForTest(id, info);
+        auto* aura = Caster.AddAura(id, &Caster);
+        auto* effect = aura ? aura->GetEffect(EFFECT_0) : nullptr;
+        EXPECT_TRUE(effect);
+        Auras.Auras.push_back({&Caster, id, effect ? effect->GetAmount() : 0, operation, type});
+        return aura;
+    }
+    void DirectDamageFixture()
+    {
+        Info.SpellLevel = Info.BaseLevel = Info.MaxLevel = 80;
+        Info.Effects[0].BonusMultiplier = 0.5f;
+        Info.Effects[0].BasePoints = 99;
+        Info.Effects[0].DieSides = 1;
+    }
     std::optional<float> Observe() { return ObserveSupportMageDamagePercentDone(Caster, Recipient, Info); }
     float Native() { return Caster.SpellPctDamageModsDone(&Recipient, &Info, SPELL_DIRECT_DAMAGE); }
 };
@@ -4091,6 +4123,361 @@ SmartAI* SupplyNpcCombatEvents(Creature& caster, SmartAIEventList const& events)
     return ai;
 }
 }  // namespace
+
+TEST_F(PveReadinessRuntimeTest, MageDamageDoneStageEnclosesNativeRollsAndPreservesFloatBeforeUnsignedConversion)
+{
+    auto* caster = CreateTestPlayer(973000);
+    auto* target = CreateTestCreature(973001, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    scene.DirectDamageFixture();
+    caster->ApplySpellPowerBonus(1000, true);
+    auto observed = ObserveSupportMageDamageDoneStage(*caster, *target, scene.Info, 0);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, 600u);
+    EXPECT_EQ(observed->Maximum, 600u);
+    scene.Info.Effects[0].DieSides = 101;
+    observed = ObserveSupportMageDamageDoneStage(*caster, *target, scene.Info, 0);
+    ASSERT_TRUE(observed);
+    unsigned references = 0;
+    for (unsigned index = 0; index < 64; ++index)
+    {
+        auto base = scene.Info.Effects[0].CalcValue(caster);
+        ASSERT_GE(base, 0);
+        auto native = caster->SpellDamageBonusDone(target, &scene.Info, base, SPELL_DIRECT_DAMAGE, 0);
+        EXPECT_GE(native, observed->Minimum);
+        EXPECT_LE(native, observed->Maximum);
+        ++references;
+    }
+    caster->ApplySpellPowerBonus(1000, false);
+    caster->ApplySpellPowerBonus(2000000000, true);
+    scene.Info.Effects[0].BasePoints = 1999999999;
+    scene.Info.Effects[0].DieSides = 1;
+    observed = ObserveSupportMageDamageDoneStage(*caster, *target, scene.Info, 0);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, 3000000000u);
+    EXPECT_EQ(observed->Maximum, 3000000000u);
+    auto native = caster->SpellDamageBonusDone(target, &scene.Info, 2000000000u, SPELL_DIRECT_DAMAGE, 0);
+    EXPECT_EQ(native, 3000000000u);
+    RecordProperty("native_mage_done_roll_references", references);
+    RecordProperty("native_mage_done_large_unsigned_reference", std::to_string(native));
+}
+
+TEST_F(PveReadinessRuntimeTest, MageDamageDoneStageMatchesCoefficientOutputModsAndNativeEarlyGuards)
+{
+    auto* caster = CreateTestPlayer(973010);
+    auto* target = CreateTestCreature(973011, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    scene.DirectDamageFixture();
+    caster->ApplySpellPowerBonus(1000, true);
+    ASSERT_TRUE(scene.AddOutputAura(SPELL_AURA_ADD_FLAT_MODIFIER, SPELLMOD_BONUS_MULTIPLIER, 25));
+    ASSERT_TRUE(scene.AddOutputAura(SPELL_AURA_ADD_PCT_MODIFIER, SPELLMOD_DAMAGE, 20));
+    ASSERT_TRUE(scene.AddOutputAura(SPELL_AURA_ADD_FLAT_MODIFIER, SPELLMOD_DAMAGE, 50));
+    auto check = [&](std::uint32_t expected)
+    {
+        auto observed = ObserveSupportMageDamageDoneStage(*caster, *target, scene.Info, 0);
+        ASSERT_TRUE(observed);
+        EXPECT_EQ(observed->Minimum, expected);
+        EXPECT_EQ(observed->Maximum, expected);
+        EXPECT_EQ(caster->SpellDamageBonusDone(target, &scene.Info, 100, SPELL_DIRECT_DAMAGE, 0), expected);
+    };
+    check(1070);
+    scene.Info.Effects[0].BonusMultiplier = 0;  // A native zero coefficient bypasses even the flat coefficient mod.
+    check(170);
+    scene.Info.AttributesEx3 |= SPELL_ATTR3_IGNORE_CASTER_MODIFIERS;
+    check(100);  // Native early return precedes direct output transforms.
+    scene.Info.AttributesEx3 &= ~SPELL_ATTR3_IGNORE_CASTER_MODIFIERS;
+    RecordProperty("native_mage_done_modifier_early_guard_references", 3);
+}
+
+TEST_F(PveReadinessRuntimeTest, MageDamageDoneStageKeepsNativeCurrentPercentAndZeroBaseContributionOrder)
+{
+    auto* caster = CreateTestPlayer(973020);
+    auto* target = CreateTestCreature(973021, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    scene.DirectDamageFixture();
+    caster->ApplySpellPowerBonus(1000, true);
+    scene.Info.SpellIconID = 186;
+    target->ModifyAuraState(AURA_STATE_FROZEN, true);
+    auto observed = ObserveSupportMageDamageDoneStage(*caster, *target, scene.Info, 0);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, 1800u);
+    EXPECT_EQ(caster->SpellDamageBonusDone(target, &scene.Info, 100, SPELL_DIRECT_DAMAGE, 0), 1800u);
+    target->ModifyAuraState(AURA_STATE_FROZEN, false);
+    scene.Info.Effects[0].BasePoints = -1;  // Native die1 yields base0; magic Done still adds the SP contribution.
+    observed = ObserveSupportMageDamageDoneStage(*caster, *target, scene.Info, 0);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, 500u);
+    EXPECT_EQ(caster->SpellDamageBonusDone(target, &scene.Info, 0, SPELL_DIRECT_DAMAGE, 0), 500u);
+    auto* percent = scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_PERCENT_DONE, -200, SPELL_SCHOOL_MASK_FROST);
+    ASSERT_TRUE(percent);
+    observed = ObserveSupportMageDamageDoneStage(*caster, *target, scene.Info, 0);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, 0u);
+    EXPECT_EQ(observed->Maximum, 0u);
+    EXPECT_EQ(caster->SpellDamageBonusDone(target, &scene.Info, 0, SPELL_DIRECT_DAMAGE, 0), 0u);
+    RecordProperty("native_mage_done_percent_zero_base_references", 3);
+}
+
+TEST_F(PveReadinessRuntimeTest, MageDamageDoneStageIncludesNativeAffectedAdvertisedClassScriptBenefit)
+{
+    auto* caster = CreateTestPlayer(973030);
+    auto* target = CreateTestCreature(973031, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    scene.DirectDamageFixture();
+    caster->ApplySpellPowerBonus(1000, true);
+    auto* script = scene.AddAura(*caster, SPELL_AURA_OVERRIDE_CLASS_SCRIPTS, 100, 4418);
+    ASSERT_TRUE(script);
+    auto* info = const_cast<SpellInfo*>(script->GetSpellInfo());
+    info->SpellFamilyName = SPELLFAMILY_MAGE;
+    info->Effects[0].SpellClassMask = scene.Info.SpellFamilyFlags;
+    ASSERT_TRUE(script->GetEffect(EFFECT_0)->IsAffectedOnSpell(&scene.Info));
+    auto observed = ObserveSupportMageDamageDoneStage(*caster, *target, scene.Info, 0);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, 650u);
+    EXPECT_EQ(caster->SpellDamageBonusDone(target, &scene.Info, 100, SPELL_DIRECT_DAMAGE, 0), 650u);
+    info->Effects[0].SpellClassMask = flag96(0x40, 0, 0);
+    observed = ObserveSupportMageDamageDoneStage(*caster, *target, scene.Info, 0);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(observed->Minimum, 600u);
+    EXPECT_EQ(caster->SpellDamageBonusDone(target, &scene.Info, 100, SPELL_DIRECT_DAMAGE, 0), 600u);
+    RecordProperty("native_mage_done_advertised_script_references", 2);
+}
+
+TEST_F(PveReadinessRuntimeTest, MageDamageDoneStageRejectsUnsafeConversionsButKeepsIgnoredNativeInputsIndependent)
+{
+    auto* caster = CreateTestPlayer(973040);
+    auto* target = CreateTestCreature(973041, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    scene.DirectDamageFixture();
+    caster->ApplySpellPowerBonus(1000, true);
+    EXPECT_FALSE(ObserveSupportMageDamageDoneStage(*caster, *target, scene.Info, 3));
+    EXPECT_FALSE(ObserveSupportMageDamageDoneStage(*caster, *target, scene.Info, 1));
+    scene.Info.Effects[0].BonusMultiplier = std::numeric_limits<float>::quiet_NaN();
+    auto unknown = ObserveSupportMageDamageDoneStage(*caster, *target, scene.Info, 0);
+    scene.Info.Effects[0].BonusMultiplier = 0.5f;
+    EXPECT_FALSE(unknown);
+    caster->ApplySpellPowerBonus(1000, false);
+    caster->ApplySpellPowerBonus(2000000000, true);
+    scene.Info.Effects[0].BonusMultiplier = 2.0f;
+    unknown = ObserveSupportMageDamageDoneStage(*caster, *target, scene.Info, 0);
+    scene.Info.Effects[0].BonusMultiplier = 0.5f;
+    EXPECT_FALSE(unknown);
+    caster->ApplySpellPowerBonus(2000000000, false);
+    caster->ApplySpellPowerBonus(1000, true);
+    auto* percent = scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_PERCENT_DONE, 0, SPELL_SCHOOL_MASK_FROST);
+    ASSERT_TRUE(percent);
+    percent->GetEffect(EFFECT_0)->SetAmount(std::numeric_limits<std::int32_t>::max());
+    unknown = ObserveSupportMageDamageDoneStage(*caster, *target, scene.Info, 0);
+    percent->GetEffect(EFFECT_0)->SetAmount(0);
+    EXPECT_FALSE(unknown);
+    scene.Info.AttributesEx3 |= SPELL_ATTR3_IGNORE_CASTER_MODIFIERS;
+    caster->SetInt32Value(UNIT_FIELD_ATTACK_POWER, std::numeric_limits<std::int32_t>::max());
+    caster->SetInt16Value(UNIT_FIELD_ATTACK_POWER_MODS, 0, 1);
+    auto ignored = ObserveSupportMageDamageDoneStage(*caster, *target, scene.Info, 0);
+    caster->SetInt32Value(UNIT_FIELD_ATTACK_POWER, 0);
+    caster->SetInt16Value(UNIT_FIELD_ATTACK_POWER_MODS, 0, 0);
+    scene.Info.AttributesEx3 &= ~SPELL_ATTR3_IGNORE_CASTER_MODIFIERS;
+    ASSERT_TRUE(ignored);
+    EXPECT_EQ(ignored->Minimum, 100u);
+    target->SetPhaseMask(2, false);
+    EXPECT_FALSE(ObserveSupportMageDamageDoneStage(*caster, *target, scene.Info, 0));
+    target->SetPhaseMask(1, false);
+}
+
+TEST_F(PveReadinessRuntimeTest, MageDamageDoneStageLeavesChargedOutputUnknownWithoutConsumingItOrResources)
+{
+    auto* caster = CreateTestPlayer(973050);
+    auto* target = CreateTestCreature(973051, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    scene.DirectDamageFixture();
+    caster->ApplySpellPowerBonus(1000, true);
+    auto* charged = scene.AddOutputAura(SPELL_AURA_ADD_PCT_MODIFIER, SPELLMOD_DAMAGE, 10, 2);
+    ASSERT_TRUE(charged);
+    ASSERT_EQ(charged->GetCharges(), 2);
+    auto mana = caster->GetPower(POWER_MANA);
+    auto health = target->GetHealth();
+    for (unsigned index = 0; index < 100; ++index)
+    {
+        EXPECT_FALSE(ObserveSupportMageDamageDoneStage(*caster, *target, scene.Info, 0));
+        EXPECT_TRUE(scene.Observe());
+        EXPECT_EQ(ObserveSupportNativeDamagePower(*caster, scene.Info), 1000);
+        EXPECT_EQ(charged->GetCharges(), 2);
+        EXPECT_EQ(caster->GetPower(POWER_MANA), mana);
+        EXPECT_EQ(target->GetHealth(), health);
+    }
+    RecordProperty("native_mage_done_unknown_charged_read_only_observations", 100);
+}
+
+TEST_F(PveReadinessRuntimeTest, NativeDamagePowerUsesNativeBaseSchoolAndItemFiltersWithoutDoubleCountingSchools)
+{
+    auto* caster = CreateTestPlayer(972000);
+    auto* target = CreateTestCreature(972001, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    caster->ApplySpellPowerBonus(900, true);
+    caster->ApplySpellDamageBonus(100, true);
+    caster->ApplySpellHealingBonus(700, true);  // Damage excludes the separate base-healing contribution.
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE, 100, SPELL_SCHOOL_MASK_FROST));
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE, 50, SPELL_SCHOOL_MASK_FIRE));
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE, 999, 0));  // No universal zero-mask damage bonus.
+    auto* item = scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE, 40, SPELL_SCHOOL_MASK_FROST);
+    ASSERT_TRUE(item);
+    auto* itemInfo = const_cast<SpellInfo*>(item->GetSpellInfo());
+    itemInfo->EquippedItemClass = ITEM_CLASS_WEAPON;
+    auto check = [&](std::uint32_t school, std::int32_t expected)
+    {
+        scene.Info.SchoolMask = school;
+        auto observed = ObserveSupportNativeDamagePower(*caster, scene.Info);
+        ASSERT_TRUE(observed);
+        EXPECT_EQ(*observed, expected);
+        EXPECT_EQ(*observed, caster->SpellBaseDamageBonusDone(scene.Info.GetSchoolMask()));
+    };
+    check(SPELL_SCHOOL_MASK_FROST, 1100);
+    check(SPELL_SCHOOL_MASK_FIRE, 1050);
+    check(SPELL_SCHOOL_MASK_FROST | SPELL_SCHOOL_MASK_FIRE, 1150);
+    itemInfo->EquippedItemClass = -1;
+    itemInfo->EquippedItemInventoryTypeMask = 1;
+    check(SPELL_SCHOOL_MASK_FROST, 1100);
+    itemInfo->EquippedItemInventoryTypeMask = 0;
+    ASSERT_TRUE(
+        scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE, 30, SPELL_SCHOOL_MASK_FROST | SPELL_SCHOOL_MASK_FIRE));
+    check(SPELL_SCHOOL_MASK_FROST, 1170);
+    check(SPELL_SCHOOL_MASK_FIRE, 1080);
+    check(SPELL_SCHOOL_MASK_FROST | SPELL_SCHOOL_MASK_FIRE, 1220);
+    RecordProperty("native_damage_power_school_item_references", 7);
+}
+
+TEST_F(PveReadinessRuntimeTest, NativeDamagePowerUsesDamageStatMiscValueBAndPreservesSignedNativeResults)
+{
+    auto* caster = CreateTestPlayer(972010);
+    auto* target = CreateTestCreature(972011, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    caster->ApplySpellPowerBonus(100, true);
+    caster->SetStat(STAT_INTELLECT, 1000);
+    auto* stat = scene.AddAura(*caster, SPELL_AURA_MOD_SPELL_DAMAGE_OF_STAT_PERCENT, 30, SPELL_SCHOOL_MASK_FROST);
+    ASSERT_TRUE(stat);
+    auto* info = const_cast<SpellInfo*>(stat->GetSpellInfo());
+    info->Effects[0].MiscValueB = STAT_INTELLECT;
+    auto observed = ObserveSupportNativeDamagePower(*caster, scene.Info);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(*observed, 400);
+    EXPECT_EQ(*observed, caster->SpellBaseDamageBonusDone(scene.Info.GetSchoolMask()));
+    auto* other = scene.AddAura(*caster, SPELL_AURA_MOD_SPELL_DAMAGE_OF_STAT_PERCENT, 900, SPELL_SCHOOL_MASK_FIRE);
+    ASSERT_TRUE(other);
+    auto* otherInfo = const_cast<SpellInfo*>(other->GetSpellInfo());
+    otherInfo->Effects[0].MiscValueB = MAX_STATS;  // Unmatched school is not indexed by the native getter.
+    observed = ObserveSupportNativeDamagePower(*caster, scene.Info);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(*observed, caster->SpellBaseDamageBonusDone(scene.Info.GetSchoolMask()));
+    otherInfo->Effects[0].MiscValueB = 0;
+    info->Effects[0].MiscValueB = MAX_STATS;
+    auto unknown = ObserveSupportNativeDamagePower(*caster, scene.Info);
+    info->Effects[0].MiscValueB = STAT_INTELLECT;
+    EXPECT_FALSE(unknown);
+    stat->GetEffect(EFFECT_0)->SetAmount(-30);
+    observed = ObserveSupportNativeDamagePower(*caster, scene.Info);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(*observed, -200);
+    EXPECT_EQ(*observed, caster->SpellBaseDamageBonusDone(scene.Info.GetSchoolMask()));
+    RecordProperty("native_damage_power_stat_and_signed_references", 3);
+}
+
+TEST_F(PveReadinessRuntimeTest, NativeDamagePowerChecksNativeAttackPowerPrefixesBeforeEvenZeroPercentConversion)
+{
+    auto* caster = CreateTestPlayer(972020);
+    auto* target = CreateTestCreature(972021, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    caster->ApplySpellPowerBonus(100, true);
+    caster->SetInt32Value(UNIT_FIELD_ATTACK_POWER, 1400);
+    caster->SetInt16Value(UNIT_FIELD_ATTACK_POWER_MODS, 0, 0);
+    caster->SetInt16Value(UNIT_FIELD_ATTACK_POWER_MODS, 1, 0);
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_SPELL_DAMAGE_OF_ATTACK_POWER, 20, SPELL_SCHOOL_MASK_FROST));
+    auto observed = ObserveSupportNativeDamagePower(*caster, scene.Info);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(*observed, 380);
+    EXPECT_EQ(*observed, caster->SpellBaseDamageBonusDone(scene.Info.GetSchoolMask()));
+    for (bool positive : {false, true})
+    {
+        scene.Info.SchoolMask = SPELL_SCHOOL_MASK_FIRE;  // No matched AP-percent effect; AP getter still runs natively.
+        caster->SetInt32Value(UNIT_FIELD_ATTACK_POWER, positive ? std::numeric_limits<std::int32_t>::max()
+                                                                : std::numeric_limits<std::int32_t>::min());
+        caster->SetInt16Value(UNIT_FIELD_ATTACK_POWER_MODS, 0, positive ? 1 : -1);
+        caster->SetInt16Value(UNIT_FIELD_ATTACK_POWER_MODS, 1, positive ? -1 : 1);
+        auto unknown = ObserveSupportNativeDamagePower(*caster, scene.Info);
+        caster->SetInt32Value(UNIT_FIELD_ATTACK_POWER, 1400);
+        caster->SetInt16Value(UNIT_FIELD_ATTACK_POWER_MODS, 0, 0);
+        caster->SetInt16Value(UNIT_FIELD_ATTACK_POWER_MODS, 1, 0);
+        scene.Info.SchoolMask = SPELL_SCHOOL_MASK_FROST;
+        EXPECT_FALSE(unknown);
+    }
+    caster->SetFloatValue(UNIT_FIELD_ATTACK_POWER_MULTIPLIER, std::numeric_limits<float>::quiet_NaN());
+    auto unknown = ObserveSupportNativeDamagePower(*caster, scene.Info);
+    caster->SetFloatValue(UNIT_FIELD_ATTACK_POWER_MULTIPLIER, 0);
+    EXPECT_FALSE(unknown);
+    caster->SetInt16Value(UNIT_FIELD_ATTACK_POWER_MODS, 0, -10);
+    caster->SetInt16Value(UNIT_FIELD_ATTACK_POWER_MODS, 1, 30);
+    caster->SetFloatValue(UNIT_FIELD_ATTACK_POWER_MULTIPLIER, 0.5f);
+    observed = ObserveSupportNativeDamagePower(*caster, scene.Info);
+    ASSERT_TRUE(observed);
+    EXPECT_EQ(*observed, 526);
+    EXPECT_EQ(*observed, caster->SpellBaseDamageBonusDone(scene.Info.GetSchoolMask()));
+    RecordProperty("native_damage_power_attack_references", 2);
+    RecordProperty("native_damage_power_unsafe_native_attack_contexts", 3);
+}
+
+TEST_F(PveReadinessRuntimeTest, NativeDamagePowerRepeatedNativeReadsPreserveChargesHealthAndMana)
+{
+    auto* caster = CreateTestPlayer(972030);
+    auto* target = CreateTestCreature(972031, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    caster->ApplySpellPowerBonus(300, true);
+    caster->ApplySpellDamageBonus(50, true);
+    caster->ApplySpellHealingBonus(700, true);
+    caster->SetStat(STAT_INTELLECT, 100);
+    caster->SetInt32Value(UNIT_FIELD_ATTACK_POWER, 1400);
+    auto* charged = scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE, 123, SPELL_SCHOOL_MASK_FROST, 2);
+    auto* stat = scene.AddAura(*caster, SPELL_AURA_MOD_SPELL_DAMAGE_OF_STAT_PERCENT, 20, SPELL_SCHOOL_MASK_FROST);
+    ASSERT_TRUE(charged && stat);
+    const_cast<SpellInfo*>(stat->GetSpellInfo())->Effects[0].MiscValueB = STAT_INTELLECT;
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_SPELL_DAMAGE_OF_ATTACK_POWER, 10, SPELL_SCHOOL_MASK_FROST));
+    auto health = caster->GetHealth();
+    auto mana = caster->GetPower(POWER_MANA);
+    for (unsigned index = 0; index < 100; ++index)
+    {
+        auto observed = ObserveSupportNativeDamagePower(*caster, scene.Info);
+        ASSERT_TRUE(observed);
+        EXPECT_EQ(*observed, 633);
+        EXPECT_EQ(*observed, caster->SpellBaseDamageBonusDone(scene.Info.GetSchoolMask()));
+        EXPECT_EQ(charged->GetCharges(), 2);
+        EXPECT_EQ(caster->GetHealth(), health);
+        EXPECT_EQ(caster->GetPower(POWER_MANA), mana);
+    }
+    RecordProperty("native_damage_power_read_only_observations", 100);
+}
+
+TEST_F(PveReadinessRuntimeTest, NativeDamagePowerRejectsUnsafeSignedBudgetsAndBoundsNativeTraversal)
+{
+    auto* caster = CreateTestPlayer(972040);
+    auto* target = CreateTestCreature(972041, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    MageDamagePercentScene scene(*caster, *target);
+    auto* first = scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE, 0, SPELL_SCHOOL_MASK_FROST);
+    auto* second = scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE, 0, SPELL_SCHOOL_MASK_FROST);
+    ASSERT_TRUE(first && second);
+    first->GetEffect(EFFECT_0)->SetAmount(std::numeric_limits<std::int32_t>::max());
+    second->GetEffect(EFFECT_0)->SetAmount(1);
+    auto unknown = ObserveSupportNativeDamagePower(*caster, scene.Info);
+    first->GetEffect(EFFECT_0)->SetAmount(0);
+    second->GetEffect(EFFECT_0)->SetAmount(0);
+    EXPECT_FALSE(unknown);
+    first->GetEffect(EFFECT_0)->SetAmount(std::numeric_limits<std::int32_t>::min());
+    unknown = ObserveSupportNativeDamagePower(*caster, scene.Info);
+    first->GetEffect(EFFECT_0)->SetAmount(0);
+    EXPECT_FALSE(unknown);
+    for (unsigned index = 2; index < 256; ++index)
+        ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE, 0, SPELL_SCHOOL_MASK_FROST));
+    EXPECT_TRUE(ObserveSupportNativeDamagePower(*caster, scene.Info));
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_DAMAGE_DONE, 0, SPELL_SCHOOL_MASK_FROST));
+    EXPECT_FALSE(ObserveSupportNativeDamagePower(*caster, scene.Info));
+}
 
 TEST_F(PveReadinessRuntimeTest, MageDamagePercentFollowsNativeFrozenGlyphAndTargetLevelConditions)
 {

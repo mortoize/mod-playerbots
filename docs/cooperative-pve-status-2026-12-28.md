@@ -1,12 +1,20 @@
-# Playerbots fejlesztési állapot — 2026-12-29 06:37 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 07:22 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
 Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature részeként készül. Nincs új kötelező modul vagy addon. A RaidCoolDowns és a vizsgált külső megoldások tanulási/hivatkozási források.
 
+## Hol tartunk most?
+
+- **Kész, ellenőrzött alapok:** szerepalapú 5/10/25 fős összeállítás; futás-/tulajdonkezelés; dungeon-/raid-statisztika; több közös AI-javítás és natív support-részfolyamat.
+- **Működő játékbeli részletek:** többek között MD/Tricks tankra, Infest→Divine Guardian, Mana Tide/Innervate, evés/ivás, halál-visszatérés, UK- és PoS-részmechanikák. Ezek ellenőrzött helyzetek, teljes tartalomelfogadásuk még hátravan.
+- **Aktuális fejlesztési pont:** a valós harci alkalmassághoz szükséges, natív adatokon ellenőrzött sebzés-/gyógyítás-/terhelésadatok és ezek csoportszintű összekötése.
+- **Következő használható eredmény célja:** az első teljesen önálló dungeon-életciklus, majd normal/heroic lefedettség, a további dungeonok és a raidfutások teljes kivitelezése ugyanebben a fejlesztésben.
+- **Még nincs kész:** teljes autonóm random normal/heroic clear; 10/25 fős önálló raid-clear; minden vállalt mechanika és supportbeosztás; teljes bot-only/emberes/restart- és teljesítményelfogadás.
+
 ## Mi van készen, és meddig bizonyított?
 
-A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik. A legfrissebb, teljes forrásegyezésű eredményeket a „Legutóbbi elkészült és ellenőrzött lépés” szakasz tartalmazza.
+A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik. A legfrissebb, pontos forrásállapothoz kötött eredményeket a „Legutóbbi elkészült és ellenőrzött lépés” szakasz tartalmazza.
 
 | Terület | Elkészült rész | Bizonyítás és határ |
 |---|---|---|
@@ -23,6 +31,7 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Mind Sear és sugármegfigyelés | Natív csatornacélpont és saját aura, ranghelyes sebzési segédspell sugara, elsődleges célpont kihagyása; állapotot nem módosító sugárszámítás | Három tiszta hibareprodukció, majd 29 natív kontroll/négy sugárteszt, külön sanitizer és kontrollált Keleseth. Töltetes sugármódosító vagy hiányzó adat Unknown; nem teljes Shadow-rotáció vagy friss támadófelderítés. |
 | Csatornázott földi AoE | Blizzard, Rain of Fire, Volley és Hurricane közös natív rang-/saját aktuális földi effektuskezelése; map/caster/phase és érvényes geometria; kötött megszakítás | 23 natív/23 célzott sanitizeres eset és kontrollált Keleseth normal. A másik három kasztnál az eredeti cast és a típusos megszakítás igazolt, teljes automatikus harci rotáció nincs. A Mind Sear külön célpontközpontú adaptert használ; teljes rotáció/felderítés/kapacitás még nincs. |
 | Aktuális mage-sebzésszázalék konkrét NPC-re | Natív fagyott/glyph/szint-, Torment the Weak és Molten Fury feltételek; szerephez, tanult spellhez és belépőőrhöz kötött rövid életű adat | 7 szintetikus natív/4 jelentésteszt; módonként 6 eredeti Frostbolt/őr-referencia. Nem tényleges talent/glyph-cast, végső sebzés, rotáció vagy DPS-/kapacitásmodell. |
+| Aktuális sebző spell power és mage Done-tartomány | Natív iskola/item/stat/AP, tanult rangú együttható, százalék/spellmod-sorrend; célponthoz és effecthez kötött adat | 5 új power-/6 Done-/3 jelentésteszt; eredeti 42842 Frostbolt és két UK-őr, 192 natív referencia/kontroll. Nem végső sebzés, tényleges mage-cast, rotáció vagy DPS-/kapacitásmodell. |
 | Natív játékos fegyversebzés-bemenet | Külön első/AP- és második sebzésrész, iskola és natív egész dobástartomány az aktuális readiness-mintában | 768 natív dobás, három új modellteszt; World-módonként 480 felszerelt szereplős kontroll. Nem végső sebzés, támadási jogosultság, DPS/HPS vagy teljes kapacitás. |
 | Instance-csapat megőrzése véletlen teleportnál | A szintlépéses/közvetlen és végső véletlen áthelyezési utak is használják a meglévő aktuális instance-/corpse-csapatvédelmet | Valódi UK→Dalaran hibás futás megőrizve; módonként 15 közvetlen natív belépési kontroll; World-helyzet/csoport/gear/HP/power/homebind ellenőrzés. Nem teljes raid/restart/emberes életciklus vagy új utazási jogosultság. |
 | Natív belépőőr-alapterhelés | UK eredeti őrpárjából származó aktuális szint/élet/sebzés/iskola/fegyveradat; élő forrásonként egy nem kritikus alapütés a saját tank map-readinessében | 8 forrásmodell-szerződés, normal/heroic eredeti őrök és két map-oldali 1 HP-s határeset, 8 natív/8 sanitizeres regresszió, két World-próba. Ez az első tartalomból képzett aktuális alapkomponens; nem teljes boss-/crit-/extraattack-/rotáció-/kapacitásmodell vagy csoportalakítás előtti provider. |
@@ -71,15 +80,15 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 ## Legutóbbi elkészült és ellenőrzött lépés
 
-**Elkészült a mage spellek aktuális, konkrét NPC-re érvényes százalékos sebzésmódosítóinak megfigyelése és térképi bekötése.** A natív sorrend szerinti fagyott állapot/glyph/szint, Torment the Weak és Molten Fury feltételeket kezeli. A gyűjtés nem dob alapsebzést és nem fogyaszt spellmodot, aura-töltetet, HP-t vagy manát.
+**Elkészült az aktuális sebző spell power és a mage casteroldali sebzésszakasz tartományának megfigyelése, valamint térképi bekötése.** Követi a natív iskola-/item-/stat-/AP-szűréseket, a tanult rang együtthatóját, a szintkorrekciót, a százalékos és spellmod-sorrendet. A gyűjtés nem dob alapsebzést és nem fogyaszt aura-töltetet, HP-t vagy manát.
 
-A tanult rang natív spellcsaládja és effecttípusai külön metaadatként kerülnek a meglévő mintába. A mage→belépőőr adatok a konkrét szereplőhöz, spellhez, célponthoz és állapothoz kötöttek; legfeljebb 256 bejegyzés/500 ms, az aliasok nem kettőzik meg őket. Az ismeretlen érték megmarad, az elavult/hibás/hiányzó adat elutasított; egy publikációfrissítés nem fiatalítja meg a mintát.
+A százalék, a nyers spell power és az effectenkénti Done-tartomány külön ismeret marad. A legfeljebb 256 bejegyzés/500 ms továbbra is szereplőhöz, aktuális spellhez és konkrét NPC-hez kötött. A hibás effect/tartomány, hiányzó szükséges százalék vagy elavult forrás elutasított; publikációfrissítés nem fiatalítja meg a mintát.
 
-**867 alapteszt, 141 célzott modell-sanitizer, 29 natív/29 natív sanitizer és két friss World-próba sikeres a jelenlegi 1862 C++/header/SQL-fájllal.** Hét szintetikus natív összevetés és négy jelentésteszt készült; 5 fagyott/glyph/szint-, 4 lassítási, 3 Molten Fury/attribútum-kontroll és 100 töltetváltozatlan olvasás igazolt. Az eredeti normal/heroic UK-környezetben megadott három mage és két eredeti őr között, az eredeti tanult Frostbolt 116-tal, módonként 6 százalékos referencia egyezik.
+**881 alapteszt, 155 célzott modell-sanitizer, 29 natív/29 natív sanitizer és két friss World-próba sikeres azonos termékkóddal. Az új natív és alaptesztek mind az 1866 forrásfájllal egyeznek; a korábbi modell-/World-minták csak az azokban nem futtatott natív Frostbolt-teszt effectindex-javításában térnek el.** Öt új spell-power-, hat mage Done- és három új jelentésteszt készült. Eredeti normal/heroic UK-kontrollban három megadott mage az eredeti 42842-es Frostbolt-rangot ismeri, 1111 megadott aktuális spell powerrel, két eredeti őr ellen: kontrollonként 192 natív Done-referencia egyezik.
 
-Ez nem az eredeti Ice Lance/glyph/Torment/Molten talentek tényleges castja, teljes mage-rotáció, végső célponti sebzés, tartós DPS/HPS vagy teljes kapacitás. A korábbi véletlen teleport és harci felállás javítása, a supportok, a healer/NPC-részek és a két World-kontroll sikeres maradt.
+Ez a casteroldali sebzésszakasz, nem a teljes végső sebzés vagy tényleges mage-cast. A célpontoldali Taken, hit/crit/resist/immunitás/absorb/script és HP-veszteség, teljes rotáció, tartós DPS/HPS és kapacitás további feladat. A pozitív direkt AP-együtthatós ág egyelőre Unknown. A korábbi teleport-/felállásjavítások és support-részfolyamatok ellenőrzése sikeres maradt.
 
-A korábbi harci felállási javítás két ötbotós, egyenként 300 s Debug pmon-mintája 140,788 µs és 143,655 µs teljes UpdateAI-átlagot adott. Az induló profession/spellkészlet, egy tanktrinket és a HP-adatok eltértek; ez nem kontrollált regresszió-összehasonlítás. A teljesítményelfogadás és a p95 map-tick mérés nyitott.
+A harci felállási javítás korábbi két ötbotós, egyenként 300 s Debug pmon-mintája 140,788 µs és 143,655 µs teljes UpdateAI-átlagot adott. Az induló profession/spellkészlet, egy tanktrinket és a HP-adatok eltértek; ez nem kontrollált regresszió-összehasonlítás. A teljesítményelfogadás és a p95 map-tick mérés nyitott.
 
 Mind a 25 profil továbbra is Declared; teljes autonóm indulás és dungeon-/raid-clear még nincs.
 
@@ -103,16 +112,16 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 ## Ellenőrzött állapot és Git
 
-A legfrissebb ellenőrzési pont mind a 1862 C++/header/SQL-fájljával hat sikeres ellenőrzés egyezik:
+Hat sikeres próba termékkódja és ténylegesen végrehajtott tesztforrása egyezik. Az alap-, natív- és natív sanitizer-próbában mind az 1866 C++/header/SQL-forrás azonos; a modell-/World-próbákban csak egy ott nem futtatott natív teszt effectindex-javítása tér el:
 
-- **867/867 alapteszt**, 0 hiba, 26.976s (source-engine-foundation-20261229T062416666169).
-- **141/141 célzott modell ASan/UBSan**, 0 hiba, 0.759s (source-runtime-mage-damage-percent-sanitized-20261229T062716570320).
-- **29/29 eredeti spelladatos natív próba**, 0 hiba, 66.822s (source-native-encounter-debug-20261229T062736221860).
-- **29/29 eredeti spelladatos natív ASan/UBSan**, 0 hiba, 67.998s (source-native-mage-percent-targets-sanitized-20261229T062958005595).
-- **1/1 kontrollált Keleseth normal és party-feltámasztás**, 0 hiba, 244.211s (native-full-world-integration-20261229T062714036801).
-- **1/1 saját RDF-megközelítés**, 0 hiba, 218.707s (native-full-world-integration-20261229T063248493969).
+- **881/881 alapteszt**, 0 hiba, 27.212s (source-engine-foundation-20261229T071503544125).
+- **155/155 célzott modell ASan/UBSan**, 0 hiba, 0.787s (source-runtime-mage-done-stage-sanitized-20261229T070926234786).
+- **29/29 eredeti spelladatos natív próba**, 0 hiba, 66.702s (source-native-encounter-debug-20261229T071649197784).
+- **29/29 eredeti spelladatos natív ASan/UBSan**, 0 hiba, 68.269s (source-native-mage-done-targets-sanitized-20261229T071649783971).
+- **1/1 kontrollált Keleseth normal és party-feltámasztás**, 0 hiba, 238.622s (native-full-world-integration-20261229T070923688905).
+- **1/1 saját RDF-megközelítés**, 0 hiba, 251.242s (native-full-world-integration-20261229T071633614111).
 
-Mindkét World-próba saját szolgáltatásai leálltak; nincs éles SQL/telepítés. A célzott modell 30, a natív sanitizer 27 saját egységet és külön a takarítást instrumentálja, nem a teljes core-t. A világpróbák kontrollált részfolyamatok, nem teljes autonóm futások. Korábbi bizonyítékok a saját forrásállapotukra érvényesek.
+Mindkét World-próba saját szolgáltatásai leálltak; nincs éles SQL/telepítés. A célzott modell 32, a natív sanitizer 29 saját egységet és külön a takarítást instrumentálja, nem a teljes core-t. A világpróbák kontrollált részfolyamatok, nem teljes autonóm futások. Korábbi bizonyítékok a saját forrásállapotukra érvényesek.
 
 Korábbi külön ellenőrzési pontok: passzív harci működés 3 előzetes hibareprodukció/27 célzott sanitizer; mana-/stratégiaadatok 608 alapteszt, 1 natív próba az eredeti tíz kaszttal, 1+2 célzott sanitizer; vegyes 5/10/25 fős célpontválasztás 3 natív/3 sanitizer; szerepkörös felszerelés 1 natív/22 sanitizer; jelöltgyűjtés 85 célzott sanitizer. Mindegyik a saját dokumentált forrásállapotára vonatkozik. Teljes core-/világ-sanitizert nem állítunk.
 

@@ -5176,6 +5176,39 @@
       "kind": "Checked read-only current native Mage percent-stage observation and bounded target-specific readiness facts; no new module or client addon",
       "license": "GPL-2.0-or-later",
       "behavior": "Current Mage direct-school-damage percent is observed against an explicit current NPC through the pinned native percent-only path, without base rolls, ApplySpellMod, damage hooks, casts or charge/resource use. Native Ice Lance frozen/glyph/level, Torment the Weak current slow mechanics and Molten Fury before the affected-spell check retain the original core order. Relevant aura/application traversal is bounded to 256; malformed aura-state/mechanic/amount and unsupported foreign Soul Siphon/Dirty Deeds paths remain unknown. Native learned-rank spell family and three effect types are copied independently from optional amount/output previews. Damage-role Mage-to-opening-NPC facts carry actual caster identity, requested/learned spell, phase/level/HP, recipient identity/phase/level/HP, finite signed optional percent and original sample time. At most 256 facts/500ms; aliases dedup by actual learned spell. Publication/read reject stale/future/foreign/duplicate/missing/malformed facts, preserve unknown percent and never rejuvenate samples through equivalent source refresh. Seven synthetic native-reference cases cover 5 frozen/glyph/level, 4 slow, 3 Molten Fury/attribute controls and 100 charge/HP/mana-preserving reads; 4 report contracts cover classification, source/currentness, aliases and publication. Original normal/heroic UK frames have 3 supplied Mages x2 original guards and actual learned Frostbolt 116, 6 current percent references per mode. These do not prove original Ice Lance/glyph/Torment/Molten talent casts, all ranks, target taken/final damage, rotation, future buffs, DPS/HPS, capacity or automatic pull."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Player/Player.h",
+        "src/server/game/Spells/SpellInfo.cpp",
+        "data/sql/base/db_world/spell_bonus_data.sql",
+        "data/sql/base/db_world/spell_ranks.sql"
+      ],
+      "symbols": [
+        "Unit::SpellBaseDamageBonusDone",
+        "Unit::SpellDamageBonusDone",
+        "Unit::GetTotalAttackPowerValue",
+        "Unit::GetTotalAuraModifier",
+        "Unit::GetTotalAuraModifierByMiscMask",
+        "SpellEffectInfo::CalcValue",
+        "SpellMgr::GetSpellBonusData"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportNativeDamagePower.cpp",
+        "src/Mgr/Support/SupportMageDamageDoneStage.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Readonly current native power and Mage Done-stage adapter; no new module or client addon",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Checked readonly native damage power follows current school/item filters, damage-stat MiscValueB, signed AP prefix validation and bounded sum/conversion budgets. Mage direct-school-damage Done ranges retain current percent, original learned-rank coefficient/level penalty, affected advertised class scripts, native grouping-aware getters, coefficient-before-spellmod guard and float-before-unsigned addition. IGNORE_CASTER_MODIFIERS retains its early base return; positive direct AP coefficient paths remain unknown. Product observation uses no base roll, ApplySpellMod, cast, charge, health or mana mutation. Independent optional power/percent/per-effect Done facts retain bounded source/freshness/copy validation and do not grant Ready. Five power, six Done and three new report cases cover native references, overflow/nonfinite values, 3-billion unsigned damage, early guards and 100 charged-output unknown observations. Original normal/heroic UK controls use 3 supplied Mages, root116/learned42842, supplied current spell power1111 and 2 original guards, comparing192 native Done samples per control. This is not an actual mage cast, target Taken/hit/crit/resist/immunity/absorb/script/final health-loss model, rotation, future buffs, sustained DPS/HPS, capacity or autonomous pull."
     }
   ],
   "external_modules_added": [],

@@ -37,6 +37,7 @@
 #include "Strategy.h"
 #include "SupportExecutionPolicy.h"
 #include "SupportMageDamagePercent.h"
+#include "SupportNativeDamagePower.h"
 #include "WorldSession.h"
 
 namespace PlayerbotPve
@@ -179,6 +180,11 @@ std::optional<std::vector<PveMageDamagePercentTargetFact>> ObserveMageDamagePerc
                 fact.RecipientHealth = recipient->GetHealth();
                 fact.RecipientMaximumHealth = recipient->GetMaxHealth();
                 fact.Percent = ObserveSupportMageDamagePercentDone(*players[caster], *recipient, *info);
+                fact.NativePower = ObserveSupportNativeDamagePower(*players[caster], *info);
+                for (std::uint8_t effect = 0; effect < MAX_SPELL_EFFECTS; ++effect)
+                    if (info->Effects[effect].IsEffect(SPELL_EFFECT_SCHOOL_DAMAGE))
+                        fact.Done[effect] =
+                            ObserveSupportMageDamageDoneStage(*players[caster], *recipient, *info, effect);
                 fact.SampledAt = MonotonicNow();
                 result.push_back(std::move(fact));
             }

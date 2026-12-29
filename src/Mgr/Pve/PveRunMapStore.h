@@ -17,6 +17,7 @@
 #include "PveOrderedPackGoals.h"
 #include "PvePullReadiness.h"
 #include "PveRunModel.h"
+#include "SupportMageDamageDoneStage.h"
 
 namespace PlayerbotPve
 {
@@ -139,7 +140,7 @@ struct PveNpcMeleeDoneTargetFact
     std::optional<PveNpcMeleeTakenStage> Taken;
 };
 
-// Current caster-to-opening-NPC percent input only; no full amount/DPS, future state or action grant.
+// Current caster-to-opening-NPC partial damage inputs; no final damage/DPS, future state or action grant.
 struct PveMageDamagePercentTargetFact
 {
     static constexpr Milliseconds MaximumAge = 500;
@@ -159,6 +160,9 @@ struct PveMageDamagePercentTargetFact
     Milliseconds SampledAt = 0;
     // Unavailable/unsupported percent remains unknown; signed native values are observations.
     std::optional<float> Percent;
+    // Independent checked raw spell power and per-effect caster Done ranges. Unknown stages stay absent.
+    std::optional<std::int32_t> NativePower;
+    std::array<std::optional<SupportMageDamageDoneStageRange>, 3> Done;
 };
 
 bool IsPveMageDirectSpellFact(PveSpellFact const& spell);
