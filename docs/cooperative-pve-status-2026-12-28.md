@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 02:27 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 02:49 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -29,6 +29,7 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Spellidő és periódusköltség | GCD, castfoglaltság, csatorna-/idézési idő és általános másodpercenkénti auraköltség a readiness-adatban; túlcsordulás helyett Unknown | Natív Evocation-csatorna és Gargoyle-runicdrain, plusz DG/Tide/MD/Tricks regresszió. Health Funnel külön költségadaptere és a teljes tartós kapacitás még hiányzik. |
 | Spell-erőforrásigény | Külön pillanatnyi és aktuális kedvezmények nélküli natív castköltség a readiness-adatban; a felárak megmaradnak | Öt új szintetikus szerződés, 10 kaszt és az eredeti Power Infusion aurájának megfigyelése ellenőrzött. Ez nem tartós DPS/HPS-, regeneráció- vagy mana-kapacitásmodell. |
 | Aktuális heal-absorb és feltételes HP/overheal | A konkrét címzett iskolának megfelelő pozitív elnyelőaurái; külön taken/kritikus bemenet, maradék heal, változatlan állapotra számolt HP-növekedés és túlgyógyítás; signed köztes összeadások védelme és értékadatok konzisztencia-ellenőrzése | 8 új modell-szerződés, 5020 tartományminta, 32 natív absorb/DealHeal referencia és 64 valódi eredeti healcast négy HP-hiánnyal; 808 alapteszt, 82 modell-sanitizer, 19 natív/19 sanitizer és két aktuális World-kontroll. Nem végső script-/auralevétel-/AI-/proc-eredmény vagy teljes kapacitás. |
+| Aktuális iskolazár a support- és pull-readinessben | Külön iskolazár-adat, natív iskola-/tiltástípus-kezelés; azonnal szükséges zárolt képesség kizárása akkor is, ha nincs spellcooldown | Előzetes hibareprodukció,27 natív referenciakombináció/2700 olvasás, snapshot-/policy-kontrollok és eredeti normal/heroic Ringing Slap. Nem silence-aura-, teljes castadmission-, pontos lejárati vagy rotációs modell. |
 | Natív castmegszakítás és Holy school lock | Az eredeti normal/heroic őr saját ütemezett Ringing Slapje megszakítja a célpont megadott, normál idő-/manaköltségű Greater Heal castját; találati állapot és valódi iskolazár ellenőrzése | Mindkét módban kötelező pozitív megszakítási és school-lock eredmény; 23 natív/23 célzott sanitizer, 816 alapteszt és korábbi pontos körű 90 modell-sanitizer/két World. Nem pontos lejárati/időablak-modell, bot-healrotációs helyreállás vagy teljes kapacitás. |
 | Eredeti őr-AI tényleges spellvégrehajtása | Normal és heroic UK-őr eredeti SmartAI-ja, teljes natív tickek és ismétlődő Heroic Strike/Ringing Slap; megadott célpont és kezdő aggro mellett saját spellválasztás, valódi összesített HP-veszteség | 2 új kontroll, módonként 1000×25ms natív tick és valós várakozás; nincs kézi NPC-cast vagy megadott sebzés. 23 natív/23 célzott sanitizer, 816 alapteszt és korábbi pontos körű 90 modell-sanitizer/két World. Nem automatikus pull, elkülönített abilitysebzés, interrupt-/kapacitásmodell vagy clear. |
 | Aktuális NPC SmartAI-spellforrás | Az adott NPC natív, nehézség szerint szűrt eseményei és tényleges időzítői; külön fegyversebzés-százalék, sebzési alap és interrupt effektus; korlátos, csak olvasó forrás és feltételes ütemezési felső korlát | 8 új modell-szerződés/192 natív alapreferencia; eredeti normal/heroic UK-őrök 2/2 forrással, módonként 4 ütemezett adattal és 64 natív alapreferenciával; 816 alapteszt, 90 modell-sanitizer, 21 natív/21 sanitizer és két World-kontroll. Nem tényleges abilitycast, végső sebzés/megszakítás vagy teljes kapacitás; a meglévő baseline továbbra is csak alapütés. |
@@ -61,15 +62,13 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 ## Legutóbbi elkészült és ellenőrzött lépés
 
-**Az eredeti UK-őr normal és heroic SmartAI-ja tényleges gyógyítócastot is megszakít a kontrollban, és natív Holy school lockot alkalmaz.** A célpont normál időzítéssel és manaköltséggel indít Greater Healt a Ringing Slap esedékessége előtt. A támadó NPC továbbra is az eredeti AI-jával ütemez és castol; nincs kézi NPC-cast, módosított találati eredmény, mesterséges interrupt vagy silence aura.
+**Az aktív iskolazár most már önálló tény a supporttervezésben és a pull előtti readinessben.** Korábban a rendelkezésre álló supportbudget zárolt iskolájú képességet is elérhetőnek minősíthetett, ha ahhoz nem tartozott külön cooldown. A reprodukció a megszakítás után megtanult spell helyzetét követi: a core iskolazára él, a per-spell cooldown nulla, a natív IsReady hamis. Az 817-es előzetes körben kizárólag ez az új próba bukott el. A könnyű fixture órája ekkor még inicializálatlan volt, ezért ez önmagában nem tiszta unlocked→locked átmenetbizonyíték. Az első 821-es kör három új órakontroll-hibáját is megőrizzük; a végső próbák valódi UpdateGameTimers inicializálással és a zárolás előtti/utáni pozitív-negatív kontrollokkal futnak.
 
-A kontroll csak a megfelelő, nem mellément Ringing Slap esetén vár megszakítást, amikor a célponton az adott tick előtt valóban aktív gyógyítócast futott. Ellenőrzi a cast megszűnését és a Holy iskola tényleges zárolását. Mindkét módban kötelező pozitív eredmény; nem elég az interrupt effektus puszta jelenléte. A megadott célponti castok külön számlálódnak a nulla kézi NPC-casttól.
+A javítás a core iskola- és megszakíthatósági szabályát követi. A zárolt iskolához tartozó, silence által tiltható képesség nem elérhető; a más iskolájú és más tiltástípusú képességek külön maradnak. Hibás vagy idegen spelladat esetén az állapot ismeretlen. A megfigyelés külön őrzi a képességismeretet, a cooldownidőt és az iskolazár szerinti elérhetőséget; azonnal kötelező képességhez igazolt elérhetőség kell. Ha a terv csak a későbbi képességismeretet kéri, azt az ismert pillanatnyi zárolás nem blokkolja.
 
-**816 alapteszt és 23 natív/23 natív sanitizeres eset sikeres a jelenlegi forráson.** A korábbi 90 modell-sanitizer és két World-kontroll saját ellenőrzött binárisával marad érvényes: minden termékkód/SQL és végrehajtott teszt azonos, csak az általuk nem futtatott NativeEncounterTest változott. A natív sanitizer 22 saját fordítási egységet és külön a takarítást instrumentálja; a teljes core nincs sanitizerrel újrafordítva.
+**821 alapteszt, 95 célzott modell-sanitizer, 23 natív/23 natív sanitizeres eset és két privát World-kontroll sikeres, mind a jelenlegi 1860 C++/header/SQL-fájllal.** A modell 27, a natív sanitizer 22 saját fordítási egységet és külön a fixture-takarítást instrumentálja; a core archívumai nem instrumentáltak. Az eredeti UK-őr normal/heroic Ringing Slapje után a termékkód új adaptere is tiltja a ténylegesen megszakított Holy healt.
 
-Az eredeti Ringing Slap időtartamadata 5000ms. Ez a próba a sikeres megszakítást és aktuális iskolazárat igazolja; a pontos lejárati/átfedési idővonal, a bot gyógyítási rotációjának helyreállása és a tartós HPS-kiesés külön feladat. A korábbi ismétlődő NPC-cast- és összesített HP-veszteség-kontrollok is megmaradnak.
-
-**A teljes vállalás továbbra sincs kész.** Az elkülönített NPC-abilitysebzés, teljes bejövő terhelés, a gyógyítás végső script/AI/auralevétel/proc-minősítése és normál rotációja, majd a teljes kapacitás és automatikus indulás még szükséges. A baseline-damage fogyasztó továbbra is csak alapütést kezel. Mind a 25 profil Declared; teljes önálló dungeon-/raid-clear továbbra sincs.
+Ez aktuális iskolazár-kezelés: nem a silence aurák teljes kezelése, nem pontos jövőbeli lejárati modell, gyógyítórotációs helyreállás vagy tartós HPS-kapacitás. A változás korlátos natív lekérdezést ad; éles pmon-mérés még nincs. Mind a 25 profil Declared; teljes önálló dungeon-/raid-clear továbbra sincs.
 
 ## Mi van hátra a teljes vállalásból?
 
@@ -91,16 +90,16 @@ Készültségi százalékot nem adunk: a katalógusok és alaptesztek száma nem
 
 ## Ellenőrzött állapot és Git
 
-A legfrissebb ellenőrzési pont **1860 C++/header/SQL-fájlján három aktuális sikeres ellenőrzés**, valamint három korábbi, pontos körre érvényes regresszió áll rendelkezésre:
+A legfrissebb ellenőrzési pont mind a 1860 C++/header/SQL-fájljával hat sikeres ellenőrzés egyezik:
 
-- **816/816 alapteszt**, 0 hiba, 27.079s (source-engine-foundation-20261229T021851229864). Aktuális teljes forrásegyezés.
-- **90/90 NPC/SmartAI és kapcsolódó modell ASan/UBSan**, 0 hiba, 0.452s (source-runtime-npc-combat-input-sanitized-20261229T013401369497). Korábbi saját bináris; minden termékkód/SQL és végrehajtott teszt egyezik, csak a nem futtatott NativeEncounterTest tér el.
-- **23/23 eredeti spelladatos natív próba és őr-AI harc**, 0 hiba, 66.331s (source-native-encounter-debug-20261229T022130868485). Aktuális teljes forrásegyezés.
-- **23/23 eredeti spelladatos natív ASan/UBSan és őr-AI harc**, 0 hiba, 67.018s (source-native-npc-ai-interrupt-controls-sanitized-20261229T022333353716). Aktuális teljes forrásegyezés.
-- **1/1 kontrollált Keleseth normal és party-feltámasztás**, 0 hiba, 187.081s (native-full-world-integration-20261229T013914863727). Korábbi saját bináris; minden termékkód/SQL és végrehajtott teszt egyezik, csak a nem futtatott NativeEncounterTest tér el.
-- **1/1 saját RDF-megközelítés**, 0 hiba, 233.228s (native-full-world-integration-20261229T013358902105). Korábbi saját bináris; minden termékkód/SQL és végrehajtott teszt egyezik, csak a nem futtatott NativeEncounterTest tér el.
+- **821/821 alapteszt**, 0 hiba, 27.11s (source-engine-foundation-20261229T023700868207).
+- **95/95 célzott modell ASan/UBSan**, 0 hiba, 0.425s (source-runtime-support-school-lock-sanitized-20261229T023845470696).
+- **23/23 eredeti spelladatos natív próba**, 0 hiba, 66.175s (source-native-encounter-debug-20261229T023856663739).
+- **23/23 eredeti spelladatos natív ASan/UBSan**, 0 hiba, 67.345s (source-native-support-school-lock-sanitized-20261229T024034090656).
+- **1/1 kontrollált Keleseth normal és party-feltámasztás**, 0 hiba, 239.532s (native-full-world-integration-20261229T023842884954).
+- **1/1 saját RDF-megközelítés**, 0 hiba, 208.565s (native-full-world-integration-20261229T024448002126).
 
-A célzott modell-sanitizer 26, a natív sanitizer 22 saját fordítási egységet és külön a fixture-takarítást instrumentálja; a core archívumai nem instrumentáltak. A világpróbák kontrollált, privát adatbázisos tesztek, nem éles telepítések és nem teljes autonóm futások. Mindkét World-próba saját szolgáltatásai leálltak. A korábbi ellenőrzések a saját dokumentált forrásállapotukra vonatkoznak.
+Mindkét World-próba saját szolgáltatásai leálltak; nincs éles SQL/telepítés. A célzott modell 27, a natív sanitizer 22 saját egységet és külön a takarítást instrumentálja, nem a teljes core-t. A világpróbák kontrollált részfolyamatok, nem teljes autonóm futások. Korábbi bizonyítékok a saját forrásállapotukra érvényesek.
 
 Korábbi külön ellenőrzési pontok: passzív harci működés 3 előzetes hibareprodukció/27 célzott sanitizer; mana-/stratégiaadatok 608 alapteszt, 1 natív próba az eredeti tíz kaszttal, 1+2 célzott sanitizer; vegyes 5/10/25 fős célpontválasztás 3 natív/3 sanitizer; szerepkörös felszerelés 1 natív/22 sanitizer; jelöltgyűjtés 85 célzott sanitizer. Mindegyik a saját dokumentált forrásállapotára vonatkozik. Teljes core-/világ-sanitizert nem állítunk.
 

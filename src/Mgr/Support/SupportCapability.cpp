@@ -220,10 +220,21 @@ std::optional<bool> ObserveSupportForm(Player const& player, SpellInfo const& in
            (!info.HasAttribute(SPELL_ATTR0_ONLY_STEALTHED) || player.HasStealthAura());
 }
 
+std::optional<bool> ObserveSupportSchoolAvailability(Player const& player, SpellInfo const& info)
+{
+    if (!info.Id || sSpellMgr->GetSpellInfo(info.Id) != &info || !info.SchoolMask ||
+        (info.SchoolMask & ~static_cast<std::uint32_t>(SPELL_SCHOOL_MASK_ALL)) ||
+        info.PreventionType > SPELL_PREVENTION_TYPE_PACIFY)
+        return std::nullopt;
+    return info.PreventionType != SPELL_PREVENTION_TYPE_SILENCE ||
+           !player.GetSpellHistory()->IsSchoolLocked(info.GetSchoolMask());
+}
+
 std::optional<SupportSpellBudget> ForecastAvailableSupportBudget(Player const& player, std::uint32_t spellId)
 {
     auto const* info = sSpellMgr->GetSpellInfo(spellId);
-    if (!info || !ObserveSupportItems(player, *info).IsReady() || !ObserveSupportForm(player, *info).value_or(false))
+    if (!info || !ObserveSupportItems(player, *info).IsReady() || !ObserveSupportForm(player, *info).value_or(false) ||
+        !ObserveSupportSchoolAvailability(player, *info).value_or(false))
         return std::nullopt;
     auto power = ForecastSupportPower(player, *info);
     return power && power->IsAffordable() ? ForecastSupportBudget(player, *info) : std::nullopt;

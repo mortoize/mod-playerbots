@@ -51,7 +51,8 @@ enum class PveReadinessReason : std::uint8_t
     CooldownSchedule,
     HumanReady,
     ManaWorkload,
-    DamageWorkload
+    DamageWorkload,
+    SpellSchoolLock
 };
 
 struct PveReadinessIssue
@@ -260,6 +261,10 @@ inline PveMemberReadinessReport EvaluatePveMember(std::optional<PveReadinessSnap
             !found->Power || !found->Power->IsValid()               ? Readiness::Unknown
             : requirement.ReadyNow && !found->Power->IsAffordable() ? Readiness::NotReady
                                                                     : Readiness::Ready,
+            detail);
+        add(PveReadinessReason::SpellSchoolLock,
+            found->SchoolAvailability == Readiness::Unknown || requirement.ReadyNow ? found->SchoolAvailability
+                                                                                    : Readiness::Ready,
             detail);
         if (requirement.ReadyNow)
             add(PveReadinessReason::SpellCooldown,

@@ -4901,6 +4901,35 @@
       "kind": "Original NPC SmartAI interruption of supplied normal target heal casts and actual Holy school-lock controls",
       "license": "GPL-2.0-or-later",
       "behavior": "Controlled normal/heroic original AI casts, live target2060 casts and captured no-miss results. No synthetic interrupt/silence aura, manual NPC spell cast, hit override or production AI/throughput/capacity grant. Original duration metadata is5000ms; exact future expiry/overlap and bot recovery rotation remain outside this result."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/SpellHistory.cpp",
+        "src/server/game/Spells/SpellHistory.h",
+        "src/server/shared/SharedDefines.h",
+        "src/server/game/Time/GameTime.cpp"
+      ],
+      "symbols": [
+        "SpellHistory::IsReady school/prevention gate",
+        "SpellHistory::LockSpellSchool independent school storage and current spellbook cooldown scan",
+        "SpellHistory::IsSchoolLocked and ResetSchoolLockouts",
+        "SpellPreventionType",
+        "GameTime::UpdateGameTimers initialization required before native school-history fixture queries"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveReadinessStore.h",
+        "src/Mgr/Pve/PvePullReadiness.h",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PvePullReadinessTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "kind": "Read-only native school-lock observation and independent current support/pull eligibility",
+      "license": "GPL-2.0-or-later",
+      "behavior": "Native public queries and bounded metadata checks; no imported third-party module, cast or core mutation. Twenty-seven mask/prevention combinations,2700 repeated reads, current/future/unknown policy and actual original RingingSlap controls. Full feature/performance/gameplay acceptance remains open."
     }
   ],
   "external_modules_added": [],

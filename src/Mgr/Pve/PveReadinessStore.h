@@ -122,6 +122,8 @@ struct PveSpellFact
     std::array<std::optional<SupportDirectHealStageRange>, 3> SelfDirectHealTakenStage{};
     // Conditional on a crit; no probability, actual cast outcome or effective-HPS claim.
     std::array<std::optional<SupportDirectHealStageRange>, 3> SelfIfCriticalHealStage{};
+    // Independent of cooldowns: native school locks also block newly learned silence-prevented spells.
+    Readiness SchoolAvailability = Readiness::Unknown;
 };
 
 struct PveReadinessSnapshot

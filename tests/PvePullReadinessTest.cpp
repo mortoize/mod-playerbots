@@ -188,6 +188,7 @@ TEST(PvePullReadinessTest, MissingUnknownHeldAndDelayedSpellsRemainDifferentCase
     EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::NotReady);
     auto& spell = snapshot.Spells[0];
     spell.Knowledge = Readiness::Ready;
+    spell.SchoolAvailability = Readiness::Ready;
     spell.Reagents = Readiness::Ready;
     spell.Power.emplace();
     spell.Power->Type = 0;
@@ -278,11 +279,13 @@ TEST(PvePullReadinessTest, SpellEquipmentAndToolsAreRequiredEvenWhenConsumableRe
     spell.Family = AbilityFamily::ManaTide;
     spell.LearnedSpell = 16190;
     spell.Knowledge = Readiness::Ready;
+    spell.SchoolAvailability = Readiness::Ready;
     spell.CooldownRemaining = 0;
     spell.Reagents = Readiness::NotReady;
     spell.Power.emplace();
     spell.Power->Type = 0;
     spell.Tools = spell.Form = Readiness::Ready;
+    spell.SchoolAvailability = Readiness::Ready;
     snapshot.Spells.push_back(spell);
     auto report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
     EXPECT_EQ(report.State, Readiness::Unknown);
@@ -310,6 +313,7 @@ TEST(PvePullReadinessTest, RequiredSpellPowerDistinguishesCurrentFundingFromUnkn
     spell.LearnedSpell = 16190;
     spell.Knowledge = spell.Reagents = spell.Equipment = spell.Tools = spell.Form = Readiness::Ready;
     spell.CooldownRemaining = 0;
+    spell.SchoolAvailability = Readiness::Ready;
     snapshot.Spells.push_back(spell);
     auto report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
     EXPECT_EQ(report.State, Readiness::Unknown);
@@ -328,6 +332,38 @@ TEST(PvePullReadinessTest, RequiredSpellPowerDistinguishesCurrentFundingFromUnkn
     EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Unknown);
 }
 
+TEST(PvePullReadinessTest, RequiredSpellSchoolAvailabilityRemainsIndependentFromCooldownsAndFutureKnowledge)
+{
+    auto policy = Policy();
+    policy.RequiredSpells = {{AbilityFamily::Unknown, 2060, true, true}};
+    auto snapshot = Snapshot(policy);
+    PveSpellFact spell;
+    spell.RequestedSpell = spell.LearnedSpell = 2060;
+    spell.Knowledge = spell.Reagents = spell.Equipment = spell.Tools = spell.Form = Readiness::Ready;
+    spell.CooldownRemaining = 0;
+    spell.Power.emplace();
+    spell.Power->Type = 0;
+    snapshot.Spells.push_back(spell);
+    auto report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(report.State, Readiness::Unknown);
+    EXPECT_TRUE(Has(report, PveReadinessReason::SpellSchoolLock));
+    snapshot.Spells[0].SchoolAvailability = Readiness::NotReady;
+    report = EvaluatePveMember(snapshot, policy, NativeReady(), 100);
+    EXPECT_EQ(report.State, Readiness::NotReady);
+    EXPECT_TRUE(Has(report, PveReadinessReason::SpellSchoolLock));
+    EXPECT_FALSE(Has(report, PveReadinessReason::SpellCooldown));
+    policy.RequiredSpells[0].ReadyNow = false;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+    snapshot.Spells[0].SchoolAvailability = Readiness::Unknown;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Unknown);
+    policy.RequiredSpells[0].ReadyNow = true;
+    snapshot.Spells[0].SchoolAvailability = Readiness::Ready;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Ready);
+    snapshot.Spells[0].CooldownRemaining = 5000;
+    EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::NotReady);
+    RecordProperty("native_school_pull_policy_current_and_future_controls", 6);
+}
+
 TEST(PvePullReadinessTest, RequiredSpellFormNeedsKnownMetadataAndCurrentEligibilityForImmediateUse)
 {
     auto policy = Policy();
@@ -339,6 +375,7 @@ TEST(PvePullReadinessTest, RequiredSpellFormNeedsKnownMetadataAndCurrentEligibil
     spell.Power.emplace();
     spell.Power->Type = 0;
     spell.CooldownRemaining = 0;
+    spell.SchoolAvailability = Readiness::Ready;
     snapshot.Spells.push_back(spell);
     EXPECT_TRUE(Has(EvaluatePveMember(snapshot, policy, NativeReady(), 100), PveReadinessReason::SpellForm));
     EXPECT_EQ(EvaluatePveMember(snapshot, policy, NativeReady(), 100).State, Readiness::Unknown);

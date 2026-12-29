@@ -3574,6 +3574,10 @@ protected:
                 EXPECT_TRUE(!active || active->getState() == SPELL_STATE_FINISHED);
                 bool locked = _player->GetSpellHistory()->IsSchoolLocked(SPELL_SCHOOL_MASK_HOLY);
                 EXPECT_TRUE(locked);
+                auto const* healInfo = sSpellMgr->GetSpellInfo(2060);
+                ASSERT_TRUE(healInfo);
+                EXPECT_EQ(ObserveSupportSchoolAvailability(*_player, *healInfo), false);
+                EXPECT_FALSE(ForecastAvailableSupportBudget(*_player, 2060));
                 if (locked)
                     ++observedSchoolLocks;
             }

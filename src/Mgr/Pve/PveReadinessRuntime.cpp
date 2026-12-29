@@ -211,6 +211,8 @@ PveSpellFact CaptureSpell(Player& player, AbilityFamily family, std::uint32_t re
     if (auto const* info = sSpellMgr->GetSpellInfo(learned))
     {
         fact.CooldownRemaining = ObserveSupportCooldown(player, *info);
+        auto school = ObserveSupportSchoolAvailability(player, *info);
+        fact.SchoolAvailability = !school ? Readiness::Unknown : *school ? Readiness::Ready : Readiness::NotReady;
         fact.CastTime = PreviewSupportCastTime(player, *info);
         auto items = ObserveSupportItems(player, *info);
         fact.Reagents = items.Reagents ? Readiness::Ready : Readiness::NotReady;

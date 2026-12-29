@@ -16,6 +16,7 @@
 #include "ChooseTargetActions.h"
 #include "DBCStores.h"
 #include "Engine.h"
+#include "GameTime.h"
 #include "GenericTriggers.h"
 #include "Group.h"
 #include "InstanceScript.h"
@@ -613,6 +614,148 @@ TEST_F(PveReadinessRuntimeTest, DifferentSessionOrPlayerCannotFillAnIssuedTicket
     EXPECT_FALSE(CapturePveReadiness(*player, ai.get(), ticket).Ticket.Actor.IsValid());
     auto* other = CreateTestPlayer(2);
     EXPECT_FALSE(CapturePveReadiness(*other, ai.get(), Ticket(player, ai.get())).Ticket.Actor.IsValid());
+}
+
+TEST_F(PveReadinessRuntimeTest, AvailableSupportBudgetRejectsAnActiveSchoolLockWithoutASpellCooldown)
+{
+    GameTime::UpdateGameTimers();
+    constexpr std::uint32_t spellId = 900122;
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(spellId));
+    auto* info = SpellInfoBuilder()
+                     .WithId(spellId)
+                     .WithSchoolMask(SPELL_SCHOOL_MASK_HOLY)
+                     .WithDmgClass(SPELL_DAMAGE_CLASS_MAGIC)
+                     .Build();
+    info->PreventionType = SPELL_PREVENTION_TYPE_SILENCE;
+    sSpellMgr->SetSpellInfoForTest(spellId, info);
+    struct ReleaseSpell
+    {
+        ~ReleaseSpell() { sSpellMgr->SetSpellInfoForTest(spellId, nullptr); }
+    } cleanup;
+    auto* player = CreateTestPlayer();
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+    player->SetLevel(80);
+    player->setPowerType(POWER_MANA);
+    player->SetCreateMana(1000);
+    player->SetMaxPower(POWER_MANA, 1000);
+    player->SetPower(POWER_MANA, 1000);
+    player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+    ASSERT_TRUE(ForecastAvailableSupportBudget(*player, spellId));
+    auto* history = player->GetSpellHistory();
+    ASSERT_TRUE(history->IsReady(info));
+    ASSERT_FALSE(history->IsSchoolLocked(SPELL_SCHOOL_MASK_HOLY));
+    // The core school lock exists independently of a per-spell cooldown. A spell
+    // learned after the interruption is not in LockSpellSchool's original spellbook scan.
+    history->LockSpellSchool(SPELL_SCHOOL_MASK_HOLY, 5000);
+    ASSERT_TRUE(player->addSpell(spellId, SPEC_MASK_ALL, true));
+    ASSERT_TRUE(history->IsSchoolLocked(SPELL_SCHOOL_MASK_HOLY));
+    ASSERT_FALSE(history->HasCooldown(spellId));
+    ASSERT_FALSE(history->IsReady(info));
+    EXPECT_FALSE(ForecastAvailableSupportBudget(*player, spellId));
+    EXPECT_EQ(ObserveSupportCooldown(*player, *info), 0u);
+    EXPECT_TRUE(history->GetSpellCooldowns().empty());
+    history->ResetSchoolLockouts();
+    EXPECT_TRUE(ForecastAvailableSupportBudget(*player, spellId));
+}
+
+TEST_F(PveReadinessRuntimeTest, NativeSchoolObservationMatchesMasksPreventionAndIndependentRelease)
+{
+    GameTime::UpdateGameTimers();
+    constexpr std::uint32_t spellId = 900123;
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(spellId));
+    auto* info = SpellInfoBuilder().WithId(spellId).WithSchoolMask(SPELL_SCHOOL_MASK_HOLY).Build();
+    info->PreventionType = SPELL_PREVENTION_TYPE_SILENCE;
+    sSpellMgr->SetSpellInfoForTest(spellId, info);
+    struct ReleaseSpell
+    {
+        ~ReleaseSpell() { sSpellMgr->SetSpellInfoForTest(spellId, nullptr); }
+    } cleanup;
+    auto* player = CreateTestPlayer();
+    auto* history = player->GetSpellHistory();
+    history->LockSpellSchool(SPELL_SCHOOL_MASK_HOLY, 5000);
+    std::uint32_t references = 0;
+    for (auto mask : {SPELL_SCHOOL_MASK_NORMAL, SPELL_SCHOOL_MASK_HOLY, SPELL_SCHOOL_MASK_FIRE,
+                      SPELL_SCHOOL_MASK_NATURE, SPELL_SCHOOL_MASK_FROST, SPELL_SCHOOL_MASK_SHADOW,
+                      SPELL_SCHOOL_MASK_ARCANE, SPELL_SCHOOL_MASK_MAGIC, SPELL_SCHOOL_MASK_ALL})
+        for (auto prevention :
+             {SPELL_PREVENTION_TYPE_NONE, SPELL_PREVENTION_TYPE_SILENCE, SPELL_PREVENTION_TYPE_PACIFY})
+        {
+            info->SchoolMask = mask;
+            info->PreventionType = prevention;
+            for (unsigned repeat = 0; repeat < 100; ++repeat)
+                EXPECT_EQ(ObserveSupportSchoolAvailability(*player, *info), history->IsReady(info));
+            ++references;
+        }
+    EXPECT_TRUE(history->IsSchoolLocked(SPELL_SCHOOL_MASK_HOLY));
+    EXPECT_TRUE(history->GetSpellCooldowns().empty());
+    info->SchoolMask = SPELL_SCHOOL_MASK_HOLY;
+    info->PreventionType = SPELL_PREVENTION_TYPE_SILENCE;
+    EXPECT_EQ(ObserveSupportSchoolAvailability(*player, *info), false);
+    history->ResetSchoolLockouts();
+    EXPECT_EQ(ObserveSupportSchoolAvailability(*player, *info), true);
+    RecordProperty("native_school_reference_combinations", references);
+    RecordProperty("native_school_read_only_observations", references * 100);
+}
+
+TEST_F(PveReadinessRuntimeTest, NativeSchoolObservationKeepsMalformedOrForeignMetadataUnknown)
+{
+    GameTime::UpdateGameTimers();
+    constexpr std::uint32_t spellId = 900124;
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(spellId));
+    auto* info = SpellInfoBuilder().WithId(spellId).WithSchoolMask(SPELL_SCHOOL_MASK_HOLY).Build();
+    sSpellMgr->SetSpellInfoForTest(spellId, info);
+    struct ReleaseSpell
+    {
+        ~ReleaseSpell() { sSpellMgr->SetSpellInfoForTest(spellId, nullptr); }
+    } cleanup;
+    auto* player = CreateTestPlayer();
+    auto foreign = SpellInfoBuilder().WithId(spellId).WithSchoolMask(SPELL_SCHOOL_MASK_HOLY).BuildUnique();
+    EXPECT_FALSE(ObserveSupportSchoolAvailability(*player, *foreign));
+    info->SchoolMask = 0;
+    EXPECT_FALSE(ObserveSupportSchoolAvailability(*player, *info));
+    info->SchoolMask = 0x80;
+    EXPECT_FALSE(ObserveSupportSchoolAvailability(*player, *info));
+    info->SchoolMask = SPELL_SCHOOL_MASK_ALL | 0x80;
+    EXPECT_FALSE(ObserveSupportSchoolAvailability(*player, *info));
+    info->SchoolMask = SPELL_SCHOOL_MASK_HOLY;
+    info->PreventionType = SPELL_PREVENTION_TYPE_PACIFY + 1;
+    EXPECT_FALSE(ObserveSupportSchoolAvailability(*player, *info));
+    info->PreventionType = SPELL_PREVENTION_TYPE_NONE;
+    EXPECT_EQ(ObserveSupportSchoolAvailability(*player, *info), true);
+}
+
+TEST_F(PveReadinessRuntimeTest, NativeSchoolLockSnapshotKeepsCooldownAndKnowledgeIndependent)
+{
+    GameTime::UpdateGameTimers();
+    constexpr std::uint32_t spellId = 900125;
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(spellId));
+    auto* info = SpellInfoBuilder().WithId(spellId).WithSchoolMask(SPELL_SCHOOL_MASK_HOLY).Build();
+    info->PreventionType = SPELL_PREVENTION_TYPE_SILENCE;
+    sSpellMgr->SetSpellInfoForTest(spellId, info);
+    struct ReleaseSpell
+    {
+        ~ReleaseSpell() { sSpellMgr->SetSpellInfoForTest(spellId, nullptr); }
+    } cleanup;
+    auto* player = CreateTestPlayer();
+    auto ai = CreateAi(player);
+    auto* history = player->GetSpellHistory();
+    history->LockSpellSchool(SPELL_SCHOOL_MASK_HOLY, 5000);
+    ASSERT_TRUE(player->addSpell(spellId, SPEC_MASK_ALL, true));
+    auto ticket = Ticket(player, ai.get());
+    ticket.Query.Spells = {spellId};
+    auto snapshot = CapturePveReadiness(*player, ai.get(), ticket);
+    ASSERT_FALSE(snapshot.Spells.empty());
+    auto const& fact = snapshot.Spells.back();
+    ASSERT_EQ(fact.RequestedSpell, spellId);
+    EXPECT_EQ(fact.Knowledge, Readiness::Ready);
+    EXPECT_EQ(fact.CooldownRemaining, 0u);
+    EXPECT_EQ(fact.SchoolAvailability, Readiness::NotReady);
+    history->ResetSchoolLockouts();
+    auto released = CapturePveReadiness(*player, ai.get(), ticket);
+    EXPECT_EQ(released.Spells.back().SchoolAvailability, Readiness::Ready);
+    EXPECT_EQ(fact.SchoolAvailability, Readiness::NotReady);
+    EXPECT_TRUE(history->GetSpellCooldowns().empty());
+    RecordProperty("native_school_snapshot_independent_cooldown_controls", 1);
 }
 
 TEST_F(PveReadinessRuntimeTest, NativeLearnedSpellCooldownAndMissingReagentRemainSeparateFacts)

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T02:27:34.445499+00:00",
+  "at": "2026-12-29T02:49:21.026527+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6392,7 +6392,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_original_guard_cast_interrupt_controls",
+  "latest_verified_checkpoint": "native_current_support_school_availability",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -18922,7 +18922,6 @@
   },
   "native_original_guard_cast_interrupt_controls": {
     "status": "verified_native_guard_interrupt_and_school_lock_controls",
-    "current_exact_source_proofs": 3,
     "prior_scoped_regressions": 3,
     "foundation": {
       "receipt": "source-engine-foundation-20261229T021851229864/validation/receipt.json",
@@ -18936,7 +18935,7 @@
         "time": "27.079s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true
+      "full_cpp_headers_sql_match_at_current_checkpoint": false
     },
     "model_sanitizer": {
       "receipt": "source-runtime-npc-combat-input-sanitized-20261229T013401369497/validation/receipt.json",
@@ -19004,7 +19003,7 @@
         "time": "66.331s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "controlled_native_health_clamp_heal_casts": 64,
       "original_low_high_rank_cases": 16,
       "supplied_missing_health_cases": [
@@ -19082,7 +19081,7 @@
         "time": "67.018s"
       },
       "matched_files": 1860,
-      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "full_cpp_headers_sql_match_at_current_checkpoint": false,
       "instrumented_files": [
         "src/Mgr/Pve/PveHealingTarget.cpp",
         "src/Mgr/Pve/PveRunMapRuntime.cpp",
@@ -19231,6 +19230,272 @@
     "product_source_changed": false,
     "production_capacity_provider": false,
     "full_feature_complete": false,
-    "native_automatic_start_acceptance": false
+    "native_automatic_start_acceptance": false,
+    "verified_checkpoint_exact_source_proofs": 3
+  },
+  "native_current_support_school_availability": {
+    "status": "verified_current_native_school_availability",
+    "current_exact_source_proofs": 6,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T023700868207/validation/receipt.json",
+      "receipt_sha256": "6af25d340c61af141b2825b462af32a3ffc61275d0065ca357fe2cf9c2fe14e6",
+      "binary_sha256": "54aed860ebee678cdafedd62ede8e78c6419627ca4228facd7924cfd700ee237",
+      "tests": {
+        "tests": 821,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.11s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-runtime-support-school-lock-sanitized-20261229T023845470696/validation/receipt.json",
+      "receipt_sha256": "38f45ec6e68b4fe59bc08a6410cb634c0106c503aaca77cfb09ae1497f43c714",
+      "binary_sha256": "34d197460c7dbf74e50f1176af5f8d35d5ce7c0099ce739ff10d05090e397671",
+      "tests": {
+        "tests": 95,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.425s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "tests/PvePullReadinessTest.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/SupportEffectBaseRange.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportPower.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "native_reference_combinations": 27,
+      "read_only_observations": 2700,
+      "current_and_future_policy_controls": 6
+    },
+    "native": {
+      "receipt": "source-native-encounter-debug-20261229T023856663739/validation/receipt.json",
+      "receipt_sha256": "e16b7916742f495174e30afa8d2d3e8f4e3d9e72b9252959bba7222c546ebfd8",
+      "binary_sha256": "54aed860ebee678cdafedd62ede8e78c6419627ca4228facd7924cfd700ee237",
+      "tests": {
+        "tests": 23,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "66.175s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "original_guard_interrupt_controls": {
+        "normal": {
+          "completed_heroic_strikes": 4,
+          "completed_ringing_slaps": 3,
+          "observed_health_loss": 47227,
+          "supplied_target_maximum_health": 1000000,
+          "nominal_tick_ms": 25,
+          "nominal_ticks": 1000,
+          "elapsed_wall_ms": 25239,
+          "manual_npc_spell_casts": 0,
+          "supplied_target_heal_casts": 3,
+          "eligible_ringing_interrupts": 3,
+          "observed_holy_school_locks": 3,
+          "automatic_pull_authority": 0,
+          "isolated_ability_damage_budget": 0
+        },
+        "heroic": {
+          "completed_heroic_strikes": 4,
+          "completed_ringing_slaps": 3,
+          "observed_health_loss": 122455,
+          "supplied_target_maximum_health": 1000000,
+          "nominal_tick_ms": 25,
+          "nominal_ticks": 1000,
+          "elapsed_wall_ms": 25244,
+          "manual_npc_spell_casts": 0,
+          "supplied_target_heal_casts": 3,
+          "eligible_ringing_interrupts": 3,
+          "observed_holy_school_locks": 3,
+          "automatic_pull_authority": 0,
+          "isolated_ability_damage_budget": 0
+        }
+      },
+      "production_adapter_rejects_locked_original_heal": true,
+      "socket_only": true,
+      "live_sql": false
+    },
+    "native_sanitizer": {
+      "receipt": "source-native-support-school-lock-sanitized-20261229T024034090656/validation/receipt.json",
+      "receipt_sha256": "67052ba138dcdf13b927bc115d4b40b29187b48126888b66919b8f5452b8c191",
+      "binary_sha256": "27bb4a993b5978268c25f9c93356a98900fdb2b11bdbd1d06f9f889a7da14436",
+      "tests": {
+        "tests": 23,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "67.345s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Support/SupportDirectHealStage.cpp",
+        "src/Mgr/Support/SupportDirectHealTakenStage.cpp",
+        "src/Mgr/Support/SupportHealingPercent.cpp",
+        "src/Mgr/Support/SupportNativeHealingPower.cpp",
+        "src/Mgr/Support/SupportSpellModifierEligibility.cpp",
+        "src/Mgr/Support/SupportCapability.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/AutomaticInnervateSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "src/Mgr/Support/SupportCriticalHealStage.cpp",
+        "src/Mgr/Support/SupportOutputSpellModifiers.cpp",
+        "src/Mgr/Support/SupportHealHealthStage.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveDungeonGoalRuntime.cpp",
+        "src/Mgr/Pve/PveOpeningPackGoals.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "original_guard_interrupt_controls": {
+        "normal": {
+          "completed_heroic_strikes": 4,
+          "completed_ringing_slaps": 3,
+          "observed_health_loss": 39664,
+          "supplied_target_maximum_health": 1000000,
+          "nominal_tick_ms": 25,
+          "nominal_ticks": 1000,
+          "elapsed_wall_ms": 25315,
+          "manual_npc_spell_casts": 0,
+          "supplied_target_heal_casts": 3,
+          "eligible_ringing_interrupts": 3,
+          "observed_holy_school_locks": 3,
+          "automatic_pull_authority": 0,
+          "isolated_ability_damage_budget": 0
+        },
+        "heroic": {
+          "completed_heroic_strikes": 4,
+          "completed_ringing_slaps": 3,
+          "observed_health_loss": 133494,
+          "supplied_target_maximum_health": 1000000,
+          "nominal_tick_ms": 25,
+          "nominal_ticks": 1000,
+          "elapsed_wall_ms": 25294,
+          "manual_npc_spell_casts": 0,
+          "supplied_target_heal_casts": 3,
+          "eligible_ringing_interrupts": 3,
+          "observed_holy_school_locks": 3,
+          "automatic_pull_authority": 0,
+          "isolated_ability_damage_budget": 0
+        }
+      },
+      "production_adapter_rejects_locked_original_heal": true,
+      "socket_only": true,
+      "live_sql": false
+    },
+    "normal_world": {
+      "receipt": "native-full-world-integration-20261229T023842884954/receipt.json",
+      "receipt_sha256": "e92451b627afecdf6bd3cc92c1e4d92ffa0ae63069fdfca466834cbbb7ddf8b3",
+      "binary_sha256": "54aed860ebee678cdafedd62ede8e78c6419627ca4228facd7924cfd700ee237",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "239.532s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "socket_only": true,
+      "live_sql": false,
+      "live_deployment": false
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T024448002126/receipt.json",
+      "receipt_sha256": "1df784b455b4e67e5a8793b62a56fb1338f75b8fafae1871ee7e3b1fe38f4c14",
+      "binary_sha256": "54aed860ebee678cdafedd62ede8e78c6419627ca4228facd7924cfd700ee237",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "208.565s"
+      },
+      "matched_files": 1860,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "socket_only": true,
+      "live_sql": false,
+      "live_deployment": false
+    },
+    "baseline_failure": {
+      "receipt": "source-engine-foundation-20261229T022937952071/validation/receipt.json",
+      "receipt_sha256": "cd8ba65bb2b79f6ef03467245c10f67b0246a98d382e3eb618ec00d2e002622a",
+      "binary_sha256": "2543f7801624b382bbd7bb61922ee175104312b537393f8e06dcdba694788c62",
+      "tests": {
+        "tests": 817,
+        "failures": 1,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.793s"
+      },
+      "only_failed_new_regression": "AvailableSupportBudgetRejectsAnActiveSchoolLockWithoutASpellCooldown",
+      "scope": "Preliminary old-budget mismatch. The lightweight fixture had not initialized native GameTime; it is not a clean unlocked-to-locked transition proof. Current final cases initialize the real clock and assert both native unlocked/locked states."
+    },
+    "initial_clock_fixture_failure": {
+      "receipt": "source-engine-foundation-20261229T023302491527/validation/receipt.json",
+      "receipt_sha256": "e0b90894edb4d0186b6f2ca8ed093332cda6363e781944cd7d9b5f63d963a7d1",
+      "binary_sha256": "0c276a4cb89a4bb43e505f82d5c5324f7a448d5694d74cee22d4ccececf50381",
+      "tests": {
+        "tests": 821,
+        "failures": 3,
+        "disabled": 0,
+        "errors": 0,
+        "time": "26.849s"
+      },
+      "failed": [
+        "AvailableSupportBudgetRejectsAnActiveSchoolLockWithoutASpellCooldown",
+        "NativeSchoolObservationMatchesMasksPreventionAndIndependentRelease",
+        "NativeSchoolLockSnapshotKeepsCooldownAndKnowledgeIndependent"
+      ],
+      "corrected_with_real_UpdateGameTimers": true,
+      "product_gate_unchanged": true
+    },
+    "behavior": "Current native school availability is an independent optional observation. Canonical nonzero spell/school and known PreventionType are required. The native SpellHistory school lock only blocks SILENCE-prevented matching-school spells; NONE/PACIFY and unrelated schools remain independent. The helper is read only, does not scan cooldowns or cast, and exposes no invented expiry. Existing general AI CanCastSpell already reaches native Spell::CheckCast/SpellHistory::IsReady; this change repairs planning facts and current support budgets rather than claiming native casting previously bypassed its lock. ForecastAvailableSupportBudget now rejects blocked/unknown school state. Current PveSpellFact.SchoolAvailability is copied separately from Knowledge/CooldownRemaining and required immediate pull spells need a known Ready school. Known current locks do not block knowledge-only future requirements; unknown metadata remains Unknown. The baseline regression demonstrated a learned-after-lock spell with no per-spell cooldown: native IsReady false but old available support budget true. Original normal/heroic SmartAI RingingSlap controls now verify the adapter and available budget reject the actually interrupted Holy heal. This is not silence-aura/full cast admission, exact future lock duration, healing rotation recovery, effective HPS or complete capacity. No SQL, core or live deployment changes.",
+    "product_source_changed": true,
+    "production_capacity_provider": false,
+    "full_feature_complete": false,
+    "native_automatic_start_acceptance": false,
+    "unmeasured_live_pmon": true
   }
 }
