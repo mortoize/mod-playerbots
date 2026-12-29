@@ -28,6 +28,25 @@ struct PveHealingTargetRequest
     bool operator==(PveHealingTargetRequest const&) const = default;
 };
 
+// Values copied from the same owner-map readiness sample as the target heal observation.
+// Availability covers current spell requirements; this is not native cast admission or future HPS.
+struct PveHealingCastInput
+{
+    std::uint64_t Generation = 0;
+    Milliseconds SampledAt = 0;
+    std::uint32_t Mana = 0;
+    std::uint32_t MaximumMana = 0;
+    Readiness Availability = Readiness::Unknown;
+    std::optional<std::uint64_t> SingleCastMana;
+    std::optional<std::uint32_t> CastOccupancyMs;
+    std::optional<std::uint32_t> GlobalCooldownMs;
+    bool IsValid() const;
+    bool operator==(PveHealingCastInput const&) const = default;
+};
+
+std::optional<PveHealingCastInput> BuildPveHealingCastInput(PveReadinessSnapshot const& snapshot,
+                                                            PveSpellFact const& spell);
+
 // Current native heal stages for this exact group/caster/recipient witness.
 // No script-finalized outcome, cast geometry, future state, rotation, capacity or action grant.
 struct PveHealingTargetFact
@@ -53,6 +72,7 @@ struct PveHealingTargetFact
     std::optional<SupportDirectHealStageRange> IfCritical;
     std::optional<SupportHealHealthStage> IfTakenUnchanged;
     std::optional<SupportHealHealthStage> IfCriticalUnchanged;
+    std::optional<PveHealingCastInput> CastInput;
     bool IsCurrent(PveHealingTargetRequest const& expected, std::uint64_t group, std::uint32_t map,
                    std::uint32_t instance, std::uint8_t difficulty, std::uint32_t commonPhase, Milliseconds now) const;
 };

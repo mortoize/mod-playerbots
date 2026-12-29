@@ -3,6 +3,16 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Connected current healer and UK opening support window
+
+Fresh assigned-healer input now accompanies the same owner-map target-heal observation: native learned-rank requirements/school lock, current mana, existing conservative mana-workload cost and ordinary cast/GCD timing. The opening forecast combines current absorb-adjusted noncritical heal potential, affordable timed casts with a 20 percent mana reserve, and the separate nominal incoming window. It records margins before the first heal and at window end; current full-health overheal does not erase potential healing. Victim-only Ringing Slap is not incorrectly applied to the separate healer.
+
+984 foundation, 103 selected ASan/UBSan, 31 original-native, 31 native sanitizer and one fresh original RDF World case pass with all 1881 current C++/header/SQL sources exact. Eight original normal/heroic map scenes compare actual original Greater Heal 48063 cost/cast-time and combined estimates with supplied base mana 5000, SP1111 and existing tank armor/Shield Wall. Three runtime and five controller cases cover requirements, unsupported drains/timing, completion/mana edges, full-health/absorb, unknown data, tampering and source rebind/replay. The first 983-test archive with four failures is retained; fixture registration and source-origin binding were corrected without weakening checks.
+
+A retained sanitizer failure exposed the pinned core Field::GetData raw SQL alignment through an interposed reference-taking optional constructor. Module timing copies now materialize values before optional assignment; no sanitizer checks were disabled. This does not fix the core raw-field alignment issue, which remains open, and these selected tests are not full-core sanitization. The preliminary World was cancelled and its owned services removed before changing source.
+
+This estimate assumes a free initial casting slot; current actor cast/channel occupancy and remaining global cooldown still need their own start-delay observation before a capacity grant. This is conditional potential under current inputs. It does not model actual overheal/scripts, future modifiers/target changes, interrupts during play, rotation, full HPS/DPS/calibration, survival or party capacity. No Ready/pull or automatic start is granted. New publication still requires fresh facts; equivalent source publication preserves original timestamps and the 500ms limit. Added observer/forecast/publication performance remains pending. Original World completion/boss states are supplied, not autonomous kills.
+
 ## Current native critical chance and distinct nominal stage work
 
 Read-only current chance observations now follow separate native white-swing and generic/ordinaryWarrior physical-MELEE spell paths. Checked rating ratios/bonus values, defense sums and bounded aura sums precede native getters. White posture/NO_CRIT/crushing state is explicit; physical spells retain the original unowned-NPC negative done chance and native taken/sitting/CANT_CRIT rules. This chance input is separate from the conditional critical damage multiplier. It does not roll outcomes, cast, deal damage or consume modifiers.

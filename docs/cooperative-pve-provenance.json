@@ -5843,6 +5843,29 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Checked read-only current unowned NPC white critical raw chance and generic/ordinaryWarrior physical-MELEE native SpellDone/SpellTaken chance, with rating/defense/auras preflight. Basic chance upper handles posture and native NO_CRIT; possible crushing stays explicit. Optional critical-weighted current-reset stage work is separate from unchanged parry-floor/all-hit envelope, with unknown/crushing/mixed posture kept unavailable. Three current target paths and all existing source/publication/identity/freshness checks retained."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "upstream_repository": "azerothcore/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/AI/SmartScripts/SmartScript.cpp"
+      ],
+      "kind": "Original cast-time/power and victim-targeted interrupt semantics verified; reuses existing module native observations and mana-workload arithmetic, no donor module",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveHealingTarget.cpp",
+        "src/Mgr/Pve/PveHealingTarget.h",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveRunControllerTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Current assigned healer input is copied from the exact same map-local sample as its heal target fact: learned-rank availability, school lock/cooldown/items/form, current pools, conservative single-cast mana and ordinary timing. Conditional current-window alternatives combine completed/affordable casts, 20percent reserve, current absorb-adjusted heal potential and nominal incoming work, including margin before first heal and at window end. Current full-health overheal is not mistaken for zero future potential. Original victim-only Ringing Slap does not disable a distinct healer. Store-owned unchanged-cohort source origin permits receipt rebinding without extending native sample age; new publication rejects old facts."
     }
   ],
   "external_modules_added": [],

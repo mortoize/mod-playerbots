@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 17:07 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 17:34 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -95,6 +95,17 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**Összekapcsolódott a friss gyógyítói cast-/manabecslés és a UK-nyitó terhelés.** Ugyanabból a mapoldali megfigyelésből érkezik az aktuális rang, a spellfeltétel/iskolazár, a mana és a cast/GCD. A számítás külön mutatja az időbe beleférő és a 20% manatatartalék mellett kifizethető castokat, a jelenlegi absorb utáni gyógyítási lehetőséget, valamint a tank névleges HP-tartalékát az első heal előtt és az ablak végén. A tank pillanatnyi teljes HP-ja nem jelent nulla gyógyítói kapacitást. A Ringing Slap áldozatot célzó megszakítása nem tiltja le automatikusan a külön gyógyítót.
+
+**984 alapteszt, 103 célzott memóriateszt, 31 eredeti adatos és 31 natív memóriavizsgált eset, valamint egy friss teljes RDF-szerverpróba sikeres; mind az öt bizonyíték 1881 aktuális C++/header/SQL-forrásban pontosan egyezik.** Nyolc eredeti normal/heroic maphelyzet a 48063-as Greater Heal natív manaköltségét/castidejét és az összekötött becslést is ellenőrzi. Az első tesztkör négy hibája javítva; a sikertelen bizonyíték megmaradt. Az eredeti 500 ms-os korhatár és az új publikáció frissességi követelménye nem változott.
+
+A natív memóriavizsgálat egy core-oldali nyers SQL-mező igazítási problémáját is feltárta egy közös sablonhíváson keresztül. A modul időzítési értékei érték szerinti másolást kaptak; ellenőrzést nem kapcsoltunk ki. **A [core nyersmező-olvasásának](https://github.com/mortoize/azerothcore-wotlk/blob/0f6350f552cd8d99d011cc7df4dc2b5d05556c29/src/server/database/Database/Field.cpp#L195) javítása külön nyitott tétel**, a célzott vizsgálat nem teljes core-memóriaelfogadás. A javítás miatt megszakított előzetes World-próba és az eredeti hibalista megmaradt.
+
+**Ez még részbecslés, nem teljes HPS-/DPS-/csapatkapacitás.** Szabad kezdő casthelyzetet feltételez; az aktuális cast/csatornázás és a GCD hátralévő idejének kezdőkésleltetése még bekötendő. A tényleges jövőbeli overheal, script/módosító-/célpontváltozás, teljes rotáció és harci kalibrálás még hiányzik. A saját húzás és küzdelem nincs ettől engedélyezve. A teljes autonóm normal/heroic dungeon és 10/25 fős raid-clear továbbra sincs kész. A friss lezárási regresszió öt valódi visszatérést, natív feloszlatást és DB-ellenőrzött felszabadítást igazol; a bossállapot és a FinishDungeon itt tesztelőfeltétel.
+
+## Korábbi ellenőrzött lépés — aktuális kritikus esély és névleges terhelés
+
 
 **Elkészült az aktuális natív kritikus esély megfigyelése és a külön névleges számítás.** A fehér ütés és a fizikai közelharci spell saját natív útja külön marad; a rating-/defense-/auradatok ellenőrzése megelőzi a getterhívásokat. Az ülő/alvó célpont, a kritikus találatot tiltó jelző és a crushing lehetősége külön adat. A megfigyelés nem sorsol találatot, nem varázsol, nem sebez és nem fogyaszt módosítót.
 
@@ -300,6 +311,12 @@ Ez biztonságos aktuális adatgyűjtés, nem teljes felszerelésminőség-, rot�
 A korábbi harci felállási javítás két ötbotós, egyenként 300 s Debug pmon-mintája 140,788 µs és 143,655 µs teljes UpdateAI-átlagot adott. Az induló profession/spellkészlet, egy tanktrinket és a HP-adatok eltértek; ez nem kontrollált regresszió-összehasonlítás. A teljesítményelfogadás és a p95 map-tick mérés nyitott.
 
 Mind a 25 profil továbbra is Declared; teljes autonóm indulás és dungeon-/raid-clear még nincs.
+
+## Meglévő raid-AI és a hiányzó integráció
+
+A modulban már regisztrált stratégia van **Naxxramas, Ulduar, Obsidian Sanctum, Eye of Eternity, Onyxia, Vault of Archavon, ICC és Ruby Sanctum** tartalomhoz. Ezek meglévő kódok; az önálló futásvezérléshez való összekötésük, a tényleges szerep-/alcsoport-/cooldown-feladatok és a teljes 10/25 fős natív elfogadás még hátravan. A stratégia puszta jelenléte nem igazol teljes bossműködést vagy cleart.
+
+A **Trial of the Crusader raidhez nincs külön regisztrált raidstratégia** a jelenlegi RaidStrategyContextben. A meglévő **wotlk-toc** a külön ötfős Trial of the Champion dungeon stratégiája. Ez a raidoldali hiány is a teljes fejlesztés része marad.
 
 ## Mi van hátra a teljes vállalásból?
 

@@ -7148,3 +7148,103 @@ TEST_F(PveReadinessRuntimeTest, NpcPhysicalCriticalChanceObservationRetainsCharg
     RecordProperty("native_npc_critical_chance_read_only_observations", 100);
     RecordProperty("native_npc_critical_chance_full_capacity_granted", 0);
 }
+
+namespace
+{
+PveReadinessSnapshot HealingBudgetSample()
+{
+    PveReadinessSnapshot snapshot;
+    snapshot.Ticket.Actor = {123, 1, 1, false};
+    snapshot.Ticket.Generation = 7;
+    snapshot.Ticket.SampledAt = 1000;
+    snapshot.Mana = 5000;
+    snapshot.MaximumMana = 10000;
+    PveSpellFact spell;
+    spell.RequestedSpell = 2060;
+    spell.LearnedSpell = 48063;
+    spell.Knowledge = spell.Reagents = spell.Equipment = spell.Tools = spell.Form = spell.SchoolAvailability =
+        Readiness::Ready;
+    spell.CooldownRemaining = 0;
+    spell.PowerWithoutDiscounts = SupportPowerBudget{0, 500, snapshot.Mana, snapshot.MaximumMana};
+    spell.AuraPowerRate = SupportAuraPowerRate{0, 0};
+    spell.Timing = SupportSpellBudget{2500, 1500};
+    snapshot.Spells.push_back(spell);
+    return snapshot;
+}
+}  // namespace
+
+TEST_F(PveReadinessRuntimeTest, HealingCastInputsCopyOneCurrentSampleWithoutBorrowingOtherSpellFacts)
+{
+    auto snapshot = HealingBudgetSample();
+    auto input = BuildPveHealingCastInput(snapshot, snapshot.Spells.front());
+    ASSERT_TRUE(input);
+    EXPECT_EQ(input->Generation, 7u);
+    EXPECT_EQ(input->SampledAt, 1000u);
+    EXPECT_EQ(input->Availability, Readiness::Ready);
+    EXPECT_EQ(input->SingleCastMana, 500u);
+    EXPECT_EQ(input->CastOccupancyMs, 2500u);
+    EXPECT_EQ(input->GlobalCooldownMs, 1500u);
+    auto copiedSpell = snapshot.Spells.front();
+    EXPECT_FALSE(BuildPveHealingCastInput(snapshot, copiedSpell));
+    snapshot.Spells.front().PowerWithoutDiscounts->Current -= 1;
+    input = BuildPveHealingCastInput(snapshot, snapshot.Spells.front());
+    ASSERT_TRUE(input);
+    EXPECT_FALSE(input->SingleCastMana);
+    snapshot.MaximumMana = 2147483648u;
+    EXPECT_FALSE(BuildPveHealingCastInput(snapshot, snapshot.Spells.front()));
+}
+
+TEST_F(PveReadinessRuntimeTest, HealingCastInputsKeepActualSchoolLocksAndAllSpellRequirements)
+{
+    using Field = Readiness PveSpellFact::*;
+    for (auto field :
+         {Field(&PveSpellFact::Knowledge), Field(&PveSpellFact::Reagents), Field(&PveSpellFact::Equipment),
+          Field(&PveSpellFact::Tools), Field(&PveSpellFact::Form), Field(&PveSpellFact::SchoolAvailability)})
+        for (auto state : {Readiness::Unknown, Readiness::NotReady})
+        {
+            auto snapshot = HealingBudgetSample();
+            snapshot.Spells.front().*field = state;
+            auto input = BuildPveHealingCastInput(snapshot, snapshot.Spells.front());
+            ASSERT_TRUE(input);
+            EXPECT_EQ(input->Availability, state);
+        }
+    auto snapshot = HealingBudgetSample();
+    snapshot.Spells.front().CooldownRemaining.reset();
+    EXPECT_EQ(BuildPveHealingCastInput(snapshot, snapshot.Spells.front())->Availability, Readiness::Unknown);
+    snapshot.Spells.front().CooldownRemaining = 5000;
+    snapshot.Spells.front().SchoolAvailability = Readiness::Unknown;
+    EXPECT_EQ(BuildPveHealingCastInput(snapshot, snapshot.Spells.front())->Availability, Readiness::NotReady);
+    snapshot.Spells.front().Form = static_cast<Readiness>(99);
+    EXPECT_FALSE(BuildPveHealingCastInput(snapshot, snapshot.Spells.front()));
+}
+
+TEST_F(PveReadinessRuntimeTest, HealingCastInputsDoNotInventChannelPetPeriodicOrMalformedBudgets)
+{
+    for (unsigned kind = 0; kind < 5; ++kind)
+    {
+        auto snapshot = HealingBudgetSample();
+        auto& spell = snapshot.Spells.front();
+        if (kind == 0)
+            spell.Timing->ChannelDuration = 8000;
+        if (kind == 1)
+            spell.Timing->SummonDuration = 10000;
+        if (kind == 2)
+            spell.Timing->TotemSlotCount = 1;
+        if (kind == 3)
+            spell.Timing->ExclusivePet = true;
+        if (kind == 4)
+            spell.Timing.reset();
+        auto input = BuildPveHealingCastInput(snapshot, spell);
+        ASSERT_TRUE(input);
+        EXPECT_FALSE(input->CastOccupancyMs);
+        EXPECT_FALSE(input->GlobalCooldownMs);
+        EXPECT_EQ(input->SingleCastMana, 500u);
+    }
+    auto snapshot = HealingBudgetSample();
+    snapshot.Spells.front().AuraPowerRate->PerSecond = 10;
+    auto input = BuildPveHealingCastInput(snapshot, snapshot.Spells.front());
+    ASSERT_TRUE(input);
+    EXPECT_FALSE(input->SingleCastMana);
+    snapshot.Spells.front().Timing->CastOccupancy = 120001;
+    EXPECT_FALSE(BuildPveHealingCastInput(snapshot, snapshot.Spells.front()));
+}

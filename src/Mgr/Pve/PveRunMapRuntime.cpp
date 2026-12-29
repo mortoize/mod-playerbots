@@ -81,6 +81,7 @@ std::optional<std::vector<PveHealingTargetFact>> ObserveHealingTargets(PveStaged
                                                 *players[tank], sPlayerbotsMgr.GetLifecycleAI(players[tank]), request);
                     if (!fact)
                         return std::nullopt;
+                    fact->CastInput = BuildPveHealingCastInput(snapshots[healer], spell);
                     result.push_back(std::move(*fact));
                 }
             }
@@ -461,6 +462,7 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
     }
     result.SampledAt = now;
     result.OpeningDamageForecast = ForecastPveUkOpeningDamage(result, frame, now);
+    result.OpeningSupportForecast = ForecastPveUkOpeningSupport(result, frame, now);
     return result;
 }
 

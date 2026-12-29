@@ -110,6 +110,8 @@ struct PveStagedRunFrame
     PveAuthorityWitness Policy;
     PveAuthorityWitness GroupAuthority;
     std::vector<PveRunMapMember> Members;
+    // Store-owned origin of this unchanged source cohort; publication refresh never ages facts anew.
+    Milliseconds SourcePublishedAt = 0;
 
     // Factual ownership/readiness observation only. No move, spell, pull, ready or clear permission.
     bool IsCurrent(Milliseconds now) const;
@@ -251,6 +253,40 @@ struct PveUkOpeningDamageForecast
     bool operator==(PveUkOpeningDamageForecast const&) const = default;
 };
 
+// Conditional first-window resources for the distinct assigned healer and tank.
+// Potential heal is after current absorb, before future overheal/scripts or target changes.
+struct PveUkOpeningHealingWindow
+{
+    PveActorIdentity Caster;
+    std::uint32_t RequestedSpell = 0;
+    std::uint32_t LearnedSpell = 0;
+    std::uint8_t Effect = 0;
+    std::uint32_t FirstHealAtMs = 0;
+    std::uint32_t IntervalMs = 0;
+    std::uint32_t TimedCasts = 0;
+    std::uint32_t AffordableCasts = 0;
+    std::uint64_t ManaPerCast = 0;
+    std::uint64_t ReservedMana = 0;
+    std::uint64_t ManaSpent = 0;
+    std::uint64_t PotentialHealingMinimum = 0;
+    std::uint64_t PotentialHealingMaximum = 0;
+    std::optional<double> NominalHealthMarginBeforeFirstHeal;
+    std::optional<double> NominalHealthMarginAtEnd;
+    bool operator==(PveUkOpeningHealingWindow const&) const = default;
+};
+
+struct PveUkOpeningSupportForecast
+{
+    std::uint32_t HorizonMs = 0;
+    Milliseconds SampledAt = 0;
+    PveActorIdentity Recipient;
+    std::uint8_t RemainingManaPercent = 0;
+    std::vector<PveUkOpeningHealingWindow> Alternatives;
+    std::size_t Selected = 0;
+    // These are estimates under the recorded current inputs, not survival or pull authority.
+    bool operator==(PveUkOpeningSupportForecast const&) const = default;
+};
+
 struct PveRunMapReadiness
 {
     PveControlFence Control;
@@ -277,6 +313,7 @@ struct PveRunMapReadiness
     std::optional<std::vector<PveNpcBasicMeleeTargetFact>> NpcBasicMeleeTargets;
     std::optional<std::vector<PveMageDamagePercentTargetFact>> MageDamagePercentTargets;
     std::optional<PveUkOpeningDamageForecast> OpeningDamageForecast;
+    std::optional<PveUkOpeningSupportForecast> OpeningSupportForecast;
 };
 
 // Factual validation only, shared by map publication and an opening-pull planner. No native action grant.
@@ -295,6 +332,12 @@ std::optional<PveUkOpeningDamageForecast> ForecastPveUkOpeningDamage(PveRunMapRe
                                                                      std::uint32_t horizonMs = 5000);
 bool IsPveUkOpeningDamageForecastCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
                                          Milliseconds now);
+
+std::optional<PveUkOpeningSupportForecast> ForecastPveUkOpeningSupport(PveRunMapReadiness const& report,
+                                                                       PveStagedRunFrame const& frame, Milliseconds now,
+                                                                       std::uint8_t remainingManaPercent = 20);
+bool IsPveUkOpeningSupportForecastCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame,
+                                          Milliseconds now);
 
 // World publishes committed-stage values after native reconciliation; map readers copy only values
 // and atomic witnesses. Never retain a Group/Player/Map pointer in this store. An entry does not

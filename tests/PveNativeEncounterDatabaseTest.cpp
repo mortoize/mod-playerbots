@@ -3530,6 +3530,11 @@ protected:
             ASSERT_TRUE(player->HasActiveSpell(42842));
             player->ApplySpellPowerBonus(1111, true);  // Supplied current build, never future buff/gear credit.
         }
+        // Supplied learned original heal and base mana qualify this current estimate, not healer AI throughput.
+        ASSERT_TRUE(sSpellMgr->GetSpellInfo(48063));
+        ASSERT_TRUE(_supportPlayers[1]->addSpell(48063, SPEC_MASK_ALL, true));
+        _supportPlayers[1]->SetCreateMana(5000);
+        _supportPlayers[1]->ApplySpellPowerBonus(1111, true);
         // Supplied original aura is a Taken-stage precondition; this does not prove a bot cast or shield eligibility.
         ASSERT_TRUE(sSpellMgr->GetSpellInfo(871));
         _supportPlayers[0]->SetArmor(20000);  // Supplied current tank armor, not future gear credit.
@@ -3570,7 +3575,8 @@ protected:
             guids.push_back(actor.Guid);
             controls.push_back(
                 {actor.Guid, actor.SessionEpoch, actor.AiEpoch, state.ControlEpoch(), state.CaptureControlAuthority()});
-            PveReadinessTicket ticket{actor, {574, 1, {116}, {}}, 1, 1, MonotonicNow()};
+            PveReadinessQuery query{574, 1, {index == 1 ? 2060u : 116u}, {}};
+            PveReadinessTicket ticket{actor, query, 1, 1, MonotonicNow()};
             auto snapshot = CapturePveReadiness(*player, &ai, ticket);
             frame.Members.push_back({index == 0   ? Role::Tank
                                      : index == 1 ? Role::Healer
@@ -3704,6 +3710,35 @@ protected:
         RecordProperty("native_uk_opening_damage_forecast_window_ms", 5000);
         RecordProperty("native_uk_opening_damage_forecast_stage_work", std::to_string(conditionalWork));
         RecordProperty("native_uk_opening_damage_forecast_capacity_granted", 0);
+        ASSERT_TRUE(observed->HealingTargets && !observed->HealingTargets->empty());
+        auto const& heal = observed->HealingTargets->front();
+        ASSERT_TRUE(heal.CastInput && heal.CastInput->SingleCastMana && heal.CastInput->CastOccupancyMs);
+        auto const* healInfo = sSpellMgr->GetSpellInfo(heal.Source.LearnedSpell);
+        ASSERT_TRUE(healInfo);
+        EXPECT_EQ(heal.Source.LearnedSpell, 48063u);
+        EXPECT_EQ(heal.CastInput->Mana, _supportPlayers[1]->GetPower(POWER_MANA));
+        EXPECT_EQ(heal.CastInput->MaximumMana, _supportPlayers[1]->GetMaxPower(POWER_MANA));
+        EXPECT_EQ(*heal.CastInput->SingleCastMana,
+                  static_cast<std::uint32_t>(healInfo->CalcPowerCost(_supportPlayers[1], healInfo->GetSchoolMask())));
+        EXPECT_EQ(*heal.CastInput->CastOccupancyMs, healInfo->CalcCastTime(_supportPlayers[1]));
+        EXPECT_EQ(heal.CastInput->Availability, Readiness::Ready);
+        ASSERT_TRUE(observed->OpeningSupportForecast);
+        EXPECT_TRUE(IsPveUkOpeningSupportForecastCurrent(*observed, *current, MonotonicNow()));
+        auto const& support = *observed->OpeningSupportForecast;
+        ASSERT_EQ(support.Alternatives.size(), 1u);
+        auto const& plannedHeal = support.Alternatives.front();
+        EXPECT_EQ(plannedHeal.TimedCasts, 1u);
+        EXPECT_EQ(plannedHeal.AffordableCasts, 1u);
+        EXPECT_EQ(plannedHeal.PotentialHealingMinimum, heal.IfTakenUnchanged->AfterAbsorb.Minimum);
+        EXPECT_EQ(plannedHeal.PotentialHealingMaximum, heal.IfTakenUnchanged->AfterAbsorb.Maximum);
+        EXPECT_EQ(heal.IfTakenUnchanged->HealthGainIfUnchanged.Maximum, 0u);
+        EXPECT_GT(plannedHeal.PotentialHealingMinimum, 0u);
+        ASSERT_TRUE(plannedHeal.NominalHealthMarginBeforeFirstHeal && plannedHeal.NominalHealthMarginAtEnd);
+        RecordProperty("native_uk_opening_support_current_original_heal", heal.Source.LearnedSpell);
+        RecordProperty("native_uk_opening_support_affordable_casts", plannedHeal.AffordableCasts);
+        RecordProperty("native_uk_opening_support_potential_minimum",
+                       std::to_string(plannedHeal.PotentialHealingMinimum));
+        RecordProperty("native_uk_opening_support_full_capacity_granted", 0);
         unsigned basicReferences = 0;
         for (auto const& fact : *observed->NpcBasicMeleeTargets)
         {
