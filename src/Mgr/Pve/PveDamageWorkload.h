@@ -45,6 +45,11 @@ struct PveDamageWorkloadCost
     std::uint64_t IncomingDamage = 0;
 };
 
+// Checked simple NPC baseline, with the native per-hit float/clamp/ceil order.
+// Caller establishes armor eligibility; no armor-ignore, future mitigation or capacity credit.
+std::optional<std::uint32_t> PreviewPveArmorReducedDamage(std::uint32_t damage, std::uint32_t attackerLevel,
+                                                          std::uint32_t armor);
+
 // Explicit workload arithmetic at copied current armor. Per-hit damage/count and mitigation eligibility
 // belong to the caller; no boss attack model, crit distribution, swing timing, healing, cooldown,
 // avoidance, future armor/buff stability or complete performance capacity is inferred.

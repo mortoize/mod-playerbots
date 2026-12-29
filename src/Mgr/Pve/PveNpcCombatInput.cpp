@@ -15,6 +15,7 @@
 #include "DBCStores.h"
 #include "Map.h"
 #include "Player.h"
+#include "PveDamageWorkload.h"
 #include "SmartAI.h"
 #include "SmartScript.h"
 #include "SpellAuraEffects.h"
@@ -381,6 +382,54 @@ std::optional<PveNpcMeleeTakenStage> ObservePveNpcBasicMeleeDamageStage(Creature
         return std::nullopt;
     auto done = ObserveNpcMeleeDoneStage(caster, recipient, nullptr, *raw);
     return done ? ObserveNpcMeleeTakenStage(caster, recipient, nullptr, *done) : std::nullopt;
+}
+
+std::optional<PveNpcArmorDamageStage> PreviewPveNpcArmorDamageStage(PveNpcWeaponPercentStage input,
+                                                                    std::uint32_t attackerLevel, std::uint32_t armor,
+                                                                    bool armorApplied)
+{
+    if (!attackerLevel || attackerLevel > 255 || input.Maximum < input.Minimum ||
+        input.Maximum > static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()))
+        return std::nullopt;
+    PveNpcArmorDamageStage result{input, attackerLevel, armor, armorApplied, input.Minimum, input.Maximum};
+    if (armorApplied)
+    {
+        auto first = PreviewPveArmorReducedDamage(input.Minimum, attackerLevel, armor);
+        auto last = PreviewPveArmorReducedDamage(input.Maximum, attackerLevel, armor);
+        if (!first || !last || *last > static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()))
+            return std::nullopt;
+        result.Minimum = *first;
+        result.Maximum = *last;
+    }
+    return result;
+}
+
+bool PveNpcArmorDamageStage::IsConsistent() const
+{
+    auto expected = PreviewPveNpcArmorDamageStage(Input, AttackerLevel, Armor, ArmorApplied);
+    return expected && *expected == *this;
+}
+
+std::optional<PveNpcArmorDamageStage> ObservePveNpcArmorDamageStage(Creature const& caster, Player const& recipient,
+                                                                    PveNpcWeaponPercentStage input,
+                                                                    SpellInfo const* info)
+{
+    if (!CurrentNativeCreature(caster) || !caster.GetCreatureTemplate() || !recipient.IsInWorld() ||
+        recipient.IsDuringRemoveFromWorld() || recipient.GetMap() != caster.GetMap() ||
+        !caster.InSamePhase(&recipient) || !recipient.IsAlive() || !recipient.GetHealth() ||
+        !recipient.GetMaxHealth() || recipient.GetHealth() > recipient.GetMaxHealth() || recipient.GetCharmerGUID() ||
+        recipient.GetTransport() || recipient.GetVehicle() || recipient.GetVehicleKit())
+        return std::nullopt;
+    if (info ? (!info->Id || sSpellMgr->GetSpellInfo(info->Id) != info ||
+                info->SchoolMask != SPELL_SCHOOL_MASK_NORMAL || info->DmgClass != SPELL_DAMAGE_CLASS_MELEE)
+             : caster.GetMeleeDamageSchoolMask(BASE_ATTACK) != SPELL_SCHOOL_MASK_NORMAL)
+        return std::nullopt;
+    bool applied = !info || (!info->HasAttribute(SPELL_ATTR4_IGNORE_DAMAGE_TAKEN_MODIFIERS) &&
+                             Unit::IsDamageReducedByArmor(SPELL_SCHOOL_MASK_NORMAL, info));
+    if (applied && (!caster.GetAuraEffectsByType(SPELL_AURA_MOD_TARGET_RESISTANCE).empty() ||
+                    !caster.GetAuraEffectsByType(SPELL_AURA_MOD_ABILITY_IGNORE_TARGET_RESIST).empty()))
+        return std::nullopt;
+    return PreviewPveNpcArmorDamageStage(input, caster.GetLevel(), recipient.GetArmor(), applied);
 }
 
 std::optional<PveNpcPhysicalCriticalStage> PreviewPveNpcPhysicalCriticalStage(PveNpcPhysicalCriticalPath path,

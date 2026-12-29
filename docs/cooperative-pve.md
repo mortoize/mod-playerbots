@@ -3,6 +3,14 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Current physical NPC armor stage
+
+The existing simple NPC armor arithmetic is now shared with a checked read-only current-actor stage. It follows native float arithmetic, the 75% cap and per-hit ceil before conditional critical expansion. Native known spell bypass remains distinct from unsupported armor-ignore modifiers. Current unowned NPC/player/map/phase/life/original-spell checks precede observation; no gameplay state is changed.
+
+958 foundation, 70 selected ASan/UBSan, 31 original-native debug, 31 native sanitizer and one fresh original RDF World case pass with all 1881 current C++/header/SQL sources exact. Five new runtime cases cover 4242 native integer references and 100 read-only repetitions. Six isolated original normal/heroic hit scenes provide 6144 armor references per native run; two explicitly supply armor20000 and compare actual critical HP loss to armor-then-critical bounds. Shield Wall, sitting, trigger flags and HP refresh are supplied controls. The ten existing explicit workload cases also run under the selected sanitizer.
+
+The fresh World regression confirms five actual exits, original native group disband, native character-DB before/after qualification and Released14/revision59/Clear1. The first attempt timed out during private MySQL startup before World began; the unchanged driver/deadline passes on the sequential retry and the failed evidence is retained. Boss states/FinishDungeon remain supplied, so this is not an autonomous clear. Map target consumers, time-window damage/healing/mana capacity and automatic native start remain pending.
+
 ## Conditional physical NPC critical stages
 
 A bounded read-only conditional stage now follows the distinct native white-swing and physical melee-spell critical arithmetic on explicit post-armor per-hit input. White school bonuses use a multiplier; spell school bonuses use summed amounts. CalculatePct is truncated separately before integer addition. Original Warrior-family Heroic Strike is supported; exact Hunter Explosive Trap flags, unsupported classes/schools, unsafe conversions and invalid sources stay unknown. Negative unsigned white conversion is unsupported. Negative signed intervals are checked completely up to 256 values because float cancellation is not generally monotone.

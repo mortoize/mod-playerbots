@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 14:59 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 15:26 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -95,6 +95,17 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**Elkészült a jelenlegi fizikai NPC-páncélstádium.** A meglévő egyszerű NPC-képlet közös, ellenőrzött függvényt használ: natív lebegőpontos sorrend, 75%-os csökkentési plafon és ütésenkénti felfelé kerekítés, majd a feltételes kritikus szorzás. A valódi armor-bypass külön ismert állapot; a nem kezelt armor-ignore módosítók ismeretlenek maradnak.
+
+**958 alapteszt, 70 célzott memóriateszt, 31 eredeti adatos és 31 natív memóriavizsgált eset, valamint egy friss teljes RDF-szerverpróba sikeres; mind az öt bizonyíték 1881 aktuális C++/header/SQL-forrásban pontosan egyezik.** Az öt új runtime-eset 4242 natív egész referenciát és 100 állapotváltozás nélküli megfigyelést tartalmaz. Hat normal/heroic izolált helyzet futásonként 6144 páncélreferenciát ellenőriz; két új esetben megadott 20000 armor mellett a tényleges kritikus HP-vesztés is a számolt tartományban van. A tíz korábbi explicit terhelési teszt is memóriavizsgálattal futott.
+
+A teljes szerverpróba öt valódi kilépést, eredeti csoportfeloszlatást, natív karakter-DB előtti/utáni ellenőrzést és Released59/Clear1 lezárást igazolt. Az első próbánál a privát adatbázis indulása időtúllépett, még a World előtt; változatlan eszközzel és határidővel, külön futtatva sikeres lett. A hibás próba naplója megmaradt.
+
+**A következő fejlesztés az új páncél- és kritikus stádium mapoldali bekötése, majd az időablakos sebzés/gyógyítás/mana és a teljes csapatalkalmasság összeépítése.** A szerverpróba megadott bossállapotból/FinishDungeon-hívásból indul; ez továbbra sem önálló bossölés vagy teljes dungeon-/raid-clear.
+
+## Korábbi ellenőrzött lépés — feltételes NPC-kritikus sebzés
+
 
 **Elkészült a feltételes fizikai NPC-kritikus sebzésstádium.** Külön kezeli a fehér ütés és a közelharci spell bónuszait, a natív egész/százalékos kerekítési sorrenddel. Az eredeti Warrior-családos Heroic Strike támogatott; az eltérő Explosive Trap-út külön kizárt. A negatív előjeles tartomány legfeljebb 256 értéke teljesen ellenőrzött, az előjel nélküli veszélyes konverzió ismeretlen marad.
 

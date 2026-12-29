@@ -5713,6 +5713,28 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Conditional critical arithmetic on explicit post-armor per-hit input: white swing uses school-aura multiplier percent and unsigned separately truncated AddPct; physical melee spells use additive school amounts and signed AddPct. Original NPC Warrior-family Heroic Strike is eligible; exact Hunter Explosive Trap flags stay unsupported. Original spell identity/class/school and current NPC/player/aura numeric inputs are checked. Unsafe negative unsigned conversion stays unknown. Signed negative intervals are fully checked up to256 values, larger intervals remain unknown. No attack, random draw, script, armor eligibility, crit chance, block/resilience/absorb, final HP, future throughput or capacity grant."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "upstream_repository": "azerothcore/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "symbols": [
+        "Unit::CalcArmorReducedDamage",
+        "Unit::IsDamageReducedByArmor",
+        "Unit::CalculateSpellDamageTaken"
+      ],
+      "kind": "Primary source for checked simple-NPC armor arithmetic, current eligibility and native per-hit order; shared existing workload arithmetic without donor module dependency",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveDamageWorkload.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "tests/PveReadinessRuntimeTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Shared native simple-NPC per-hit float/clamp75/ceil formula; existing workload admission gates retained. Current physical NPC/player stage distinguishes known original armor bypass from unknown caster target-resistance or ability-ignore modifiers. Conditional critical stage follows per-hit armor rounding. No future mitigation, attack schedule, full HP loss, throughput or capacity grant."
     }
   ],
   "external_modules_added": [],

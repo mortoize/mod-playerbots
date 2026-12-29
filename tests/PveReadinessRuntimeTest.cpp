@@ -6850,3 +6850,149 @@ TEST_F(PveReadinessRuntimeTest, NpcPhysicalCriticalObservationRetainsChargesTime
     RecordProperty("native_npc_physical_critical_read_only_observations", 100);
     RecordProperty("native_npc_physical_critical_production_capacity_granted", 0);
 }
+
+TEST_F(PveReadinessRuntimeTest, NpcArmorStageMatchesEveryCurrentNativeIntegerInputAndComposesCriticalAfterCeil)
+{
+    auto* caster = CreateTestCreature(964600, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964601);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    unsigned references = 0;
+    for (unsigned level : {1u, 59u, 60u, 70u, 80u, 83u, 255u})
+        for (unsigned armor : {0u, 1u, 1000u, 10000u, 50000u, 2147483647u})
+        {
+            caster->SetLevel(level);
+            recipient->SetArmor(armor);
+            auto stage = ObservePveNpcArmorDamageStage(*caster, *recipient, {0, 100});
+            ASSERT_TRUE(stage && stage->IsConsistent() && stage->ArmorApplied);
+            EXPECT_EQ(stage->AttackerLevel, level);
+            EXPECT_EQ(stage->Armor, armor);
+            auto critical = ObservePveNpcPhysicalCriticalStage(*caster, *recipient, {stage->Minimum, stage->Maximum});
+            ASSERT_TRUE(critical && critical->IsConsistent());
+            for (std::uint32_t amount = 0; amount <= 100; ++amount)
+            {
+                auto native = Unit::CalcArmorReducedDamage(caster, recipient, amount, nullptr, 0, BASE_ATTACK);
+                EXPECT_EQ(PreviewPveArmorReducedDamage(amount, level, armor), native);
+                EXPECT_GE(native, stage->Minimum);
+                EXPECT_LE(native, stage->Maximum);
+                EXPECT_GE(native * 2u, critical->Minimum);
+                EXPECT_LE(native * 2u, critical->Maximum);
+                ++references;
+            }
+        }
+    EXPECT_EQ(references, 4242u);
+    EXPECT_EQ(recipient->GetHealth(), 1000u);
+    EXPECT_EQ(caster->GetHealth(), 1000u);
+    RecordProperty("native_npc_armor_integer_reference_samples", references);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcArmorStageKeepsKnownNativeBypassSeparateFromUnsupportedIgnoreModifiers)
+{
+    auto* caster = CreateTestCreature(964602, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964603);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    scene.Spell.Info->SpellFamilyName = SPELLFAMILY_WARRIOR;
+    recipient->SetArmor(20000);
+    auto applied = ObservePveNpcArmorDamageStage(*caster, *recipient, {100, 200}, scene.Spell.Info);
+    ASSERT_TRUE(applied && applied->ArmorApplied);
+    auto* unsupported = scene.AddAura(*caster, SPELL_AURA_MOD_TARGET_RESISTANCE, -1000, SPELL_SCHOOL_MASK_NORMAL);
+    ASSERT_TRUE(unsupported);
+    EXPECT_FALSE(ObservePveNpcArmorDamageStage(*caster, *recipient, {100, 200}, scene.Spell.Info));
+    scene.Spell.Info->AttributesCu |= SPELL_ATTR0_CU_IGNORE_ARMOR;
+    auto bypass = ObservePveNpcArmorDamageStage(*caster, *recipient, {100, 200}, scene.Spell.Info);
+    ASSERT_TRUE(bypass && bypass->IsConsistent());
+    EXPECT_FALSE(bypass->ArmorApplied);
+    EXPECT_EQ(bypass->Minimum, 100u);
+    EXPECT_EQ(bypass->Maximum, 200u);
+    scene.Spell.Info->AttributesCu &= ~SPELL_ATTR0_CU_IGNORE_ARMOR;
+    scene.Spell.Info->AttributesEx4 |= SPELL_ATTR4_IGNORE_DAMAGE_TAKEN_MODIFIERS;
+    bypass = ObservePveNpcArmorDamageStage(*caster, *recipient, {100, 200}, scene.Spell.Info);
+    ASSERT_TRUE(bypass);
+    EXPECT_FALSE(bypass->ArmorApplied);
+    scene.Spell.Info->AttributesEx4 &= ~SPELL_ATTR4_IGNORE_DAMAGE_TAKEN_MODIFIERS;
+    caster->RemoveAurasDueToSpell(unsupported->GetId());
+    ASSERT_TRUE(scene.AddAura(*caster, SPELL_AURA_MOD_ABILITY_IGNORE_TARGET_RESIST, 50, SPELL_SCHOOL_MASK_NORMAL));
+    EXPECT_FALSE(ObservePveNpcArmorDamageStage(*caster, *recipient, {100, 200}, scene.Spell.Info));
+    RecordProperty("native_npc_armor_unknown_not_zero_or_bypass", 1);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcArmorStageRejectsWrongActorContextAndUnsafeDerivedData)
+{
+    EXPECT_FALSE(PreviewPveArmorReducedDamage(100, 0, 1000));
+    EXPECT_FALSE(PreviewPveArmorReducedDamage(100, 256, 1000));
+    EXPECT_FALSE(PreviewPveArmorReducedDamage(UINT32_MAX, 80, 1000));
+    EXPECT_FALSE(PreviewPveArmorReducedDamage(100, 80, UINT32_MAX));
+    EXPECT_EQ(PreviewPveArmorReducedDamage(0, 80, 20000), 0u);
+    EXPECT_EQ(PreviewPveArmorReducedDamage(INT32_MAX, 80, 0), 2147483648u);
+    EXPECT_FALSE(PreviewPveNpcArmorDamageStage({INT32_MAX, INT32_MAX}, 80, 0, true));
+    EXPECT_FALSE(PreviewPveNpcArmorDamageStage({200, 100}, 80, 0, false));
+    auto* caster = CreateTestCreature(964604, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964605);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    recipient->SetArmor(20000);
+    auto stage = ObservePveNpcArmorDamageStage(*caster, *recipient, {100, 200}, scene.Spell.Info);
+    ASSERT_TRUE(stage && stage->IsConsistent());
+    auto changed = *stage;
+    ++changed.Minimum;
+    EXPECT_FALSE(changed.IsConsistent());
+    changed = *stage;
+    changed.ArmorApplied = false;
+    EXPECT_FALSE(changed.IsConsistent());
+    recipient->SetPhaseMask(2, false);
+    EXPECT_FALSE(ObservePveNpcArmorDamageStage(*caster, *recipient, {100, 200}, scene.Spell.Info));
+    recipient->SetPhaseMask(1, false);
+    ++scene.Spell.Info->Id;
+    EXPECT_FALSE(ObservePveNpcArmorDamageStage(*caster, *recipient, {100, 200}, scene.Spell.Info));
+    --scene.Spell.Info->Id;
+    scene.Spell.Info->SchoolMask = SPELL_SCHOOL_MASK_FIRE;
+    EXPECT_FALSE(ObservePveNpcArmorDamageStage(*caster, *recipient, {100, 200}, scene.Spell.Info));
+    scene.Spell.Info->SchoolMask = SPELL_SCHOOL_MASK_NORMAL;
+    recipient->SetHealth(0);
+    EXPECT_FALSE(ObservePveNpcArmorDamageStage(*caster, *recipient, {100, 200}, scene.Spell.Info));
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcArmorStageRetainsChargesTimersHealthAndPowerDuringReadOnlyObservation)
+{
+    auto* caster = CreateTestCreature(964606, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964607);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    recipient->SetArmor(20000);
+    auto* aura = scene.AddAura(*recipient, SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, -10, SPELL_SCHOOL_MASK_NORMAL, 1);
+    ASSERT_TRUE(aura);
+    caster->resetAttackTimer(BASE_ATTACK);
+    auto timer = caster->getAttackTimer(BASE_ATTACK);
+    auto mana = recipient->GetPower(POWER_MANA);
+    auto expected = ObservePveNpcArmorDamageStage(*caster, *recipient, {100, 200});
+    ASSERT_TRUE(expected && expected->IsConsistent());
+    for (unsigned repeat = 0; repeat < 100; ++repeat)
+    {
+        EXPECT_EQ(ObservePveNpcArmorDamageStage(*caster, *recipient, {100, 200}), expected);
+        EXPECT_EQ(aura->GetCharges(), 1u);
+        EXPECT_EQ(caster->getAttackTimer(BASE_ATTACK), timer);
+        EXPECT_EQ(caster->GetHealth(), 1000u);
+        EXPECT_EQ(recipient->GetHealth(), 1000u);
+        EXPECT_EQ(recipient->GetPower(POWER_MANA), mana);
+        EXPECT_FALSE(caster->IsInCombat());
+    }
+    RecordProperty("native_npc_armor_read_only_observations", 100);
+    RecordProperty("native_npc_armor_production_capacity_granted", 0);
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcArmorStageRoundsEachHitBeforeConditionalCriticalExpansion)
+{
+    auto* caster = CreateTestCreature(964608, 1, TEST_FACTION_HOSTILE_TO_ALL);
+    auto* recipient = CreateTestPlayer(964609);
+    NpcMeleeDoneScene scene(*caster, *recipient);
+    caster->SetLevel(83);
+    recipient->SetArmor(20000);
+    auto armor = ObservePveNpcArmorDamageStage(*caster, *recipient, {1, 1});
+    ASSERT_TRUE(armor && armor->IsConsistent());
+    EXPECT_EQ(armor->Minimum, 1u);
+    auto critical = ObservePveNpcPhysicalCriticalStage(*caster, *recipient, {armor->Minimum, armor->Maximum});
+    ASSERT_TRUE(critical && critical->IsConsistent());
+    EXPECT_EQ(critical->Minimum, 2u);
+    auto reversed = Unit::CalcArmorReducedDamage(caster, recipient, 2u, nullptr, 0, BASE_ATTACK);
+    EXPECT_EQ(reversed, 1u);
+    EXPECT_NE(critical->Minimum, reversed);
+    EXPECT_EQ(PreviewPveArmorReducedDamage(1, 83, INT32_MAX), 1u);
+    RecordProperty("native_npc_armor_then_critical_rounding_order_preserved", 1);
+}

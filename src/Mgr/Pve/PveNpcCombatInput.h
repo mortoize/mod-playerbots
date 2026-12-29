@@ -78,6 +78,28 @@ std::optional<PveNpcWeaponPercentStage> PreviewPveNpcBasicMeleeWeaponRange(float
 std::optional<PveNpcMeleeTakenStage> ObservePveNpcBasicMeleeDamageStage(Creature const& caster,
                                                                         Player const& recipient);
 
+// Current simple physical NPC armor baseline, between Taken and conditional critical arithmetic.
+// A known native bypass is distinct from an unavailable stage; no future mitigation or effect authority.
+struct PveNpcArmorDamageStage
+{
+    PveNpcWeaponPercentStage Input;
+    std::uint32_t AttackerLevel = 0;
+    std::uint32_t Armor = 0;
+    bool ArmorApplied = false;
+    std::uint32_t Minimum = 0;
+    std::uint32_t Maximum = 0;
+
+    bool IsConsistent() const;
+    bool operator==(PveNpcArmorDamageStage const&) const = default;
+};
+
+std::optional<PveNpcArmorDamageStage> PreviewPveNpcArmorDamageStage(PveNpcWeaponPercentStage input,
+                                                                    std::uint32_t attackerLevel, std::uint32_t armor,
+                                                                    bool armorApplied);
+std::optional<PveNpcArmorDamageStage> ObservePveNpcArmorDamageStage(Creature const& caster, Player const& recipient,
+                                                                    PveNpcWeaponPercentStage input,
+                                                                    SpellInfo const* info = nullptr);
+
 enum class PveNpcPhysicalCriticalPath : std::uint8_t
 {
     BasicMelee,

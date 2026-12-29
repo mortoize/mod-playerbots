@@ -3436,7 +3436,8 @@ protected:
         EXPECT_FALSE(DispatchPveCorpseEntrance(*ai, *portal, task->Source));
     }
 
-    void CheckUkNativeMeleeDoneTargets(std::uint8_t difficulty, bool isolateHits = false, bool sittingCritical = false)
+    void CheckUkNativeMeleeDoneTargets(std::uint8_t difficulty, bool isolateHits = false, bool sittingCritical = false,
+                                       std::uint32_t armorControl = 0)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
             GTEST_SKIP() << "Requires original smart_scripts guard rows in the private fixture";
@@ -3759,9 +3760,9 @@ protected:
         auto* tank = _supportPlayers[0];
         if (sittingCritical)
             tank->SetMaxHealth(100000);
-        tank->SetArmor(0);
+        tank->SetArmor(armorControl);
         guard->SetFacingToObject(tank);
-        ASSERT_EQ(tank->GetArmor(), 0u);
+        ASSERT_EQ(tank->GetArmor(), armorControl);
         ASSERT_EQ(tank->GetShieldBlockValue(), 0u);
         NativeEncounterCastHook::GuardCasts.clear();
         NativeEncounterCastHook::GuardHits.clear();
@@ -3776,6 +3777,7 @@ protected:
         std::uint64_t measuredHealthLoss = 0;
         std::uint32_t directSpellReferences = 0;
         std::uint32_t conditionalCriticalReferences = 0;
+        std::uint32_t armorReferences = 0;
         for (auto id : {difficulty ? 59607u : 57846u, difficulty ? 59606u : 42780u})
         {
             auto const* info = sSpellMgr->GetSpellInfo(id);
@@ -3819,7 +3821,7 @@ protected:
                     criticalTaken = ObservePveNpcMeleeTakenStage(*guard, *tank, *info, *done);
                     ASSERT_TRUE(criticalTaken);
                 }
-                std::optional<PveNpcPhysicalCriticalStage> conditionalCritical;
+                PveNpcWeaponPercentStage beforeArmor;
                 if (nextSwing)
                 {
                     auto raw = ObservePveNpcSpellInput(*guard, *info);
@@ -3828,19 +3830,34 @@ protected:
                     ASSERT_TRUE(done);
                     auto taken = ObservePveNpcMeleeTakenStage(*guard, *tank, *info, *done);
                     ASSERT_TRUE(taken);
-                    conditionalCritical =
-                        ObservePveNpcPhysicalCriticalStage(*guard, *tank, {taken->Minimum, taken->Maximum}, info);
+                    beforeArmor = {taken->Minimum, taken->Maximum};
                 }
                 else
                 {
                     auto stage = ObservePveNpcDirectSpellDamageStage(*guard, *tank, *info, 0);
                     ASSERT_TRUE(stage);
-                    conditionalCritical =
-                        ObservePveNpcPhysicalCriticalStage(*guard, *tank, {stage->Taken[0], stage->Taken[1]}, info);
+                    beforeArmor = {stage->Taken[0], stage->Taken[1]};
                 }
+                auto armored = ObservePveNpcArmorDamageStage(*guard, *tank, beforeArmor, info);
+                ASSERT_TRUE(armored && armored->IsConsistent());
+                EXPECT_EQ(armored->Armor, armorControl);
+                for (std::uint64_t reference = 0; reference < 16; ++reference)
+                {
+                    auto amount =
+                        beforeArmor.Minimum +
+                        static_cast<std::uint32_t>((beforeArmor.Maximum - beforeArmor.Minimum) * reference / 15);
+                    auto native = armored->ArmorApplied
+                                      ? Unit::CalcArmorReducedDamage(guard, tank, amount, info, 0, BASE_ATTACK)
+                                      : amount;
+                    EXPECT_GE(native, armored->Minimum);
+                    EXPECT_LE(native, armored->Maximum);
+                    ++armorReferences;
+                }
+                auto conditionalCritical =
+                    ObservePveNpcPhysicalCriticalStage(*guard, *tank, {armored->Minimum, armored->Maximum}, info);
                 ASSERT_TRUE(conditionalCritical && conditionalCritical->IsConsistent());
                 ASSERT_FALSE(guard->CanApplyResilience());
-                ASSERT_EQ(tank->GetArmor(), 0u);
+                ASSERT_EQ(tank->GetArmor(), armorControl);
                 ASSERT_TRUE(tank->HasAura(871));
                 auto health = tank->GetHealth();
                 auto count = NativeEncounterCastHook::GuardOutcomes.size();
@@ -3885,8 +3902,11 @@ protected:
                     if (sittingCritical)
                     {
                         ASSERT_TRUE(criticalTaken);
-                        EXPECT_GE(loss, 2u * criticalTaken->Minimum);
-                        EXPECT_LE(loss, 2u * criticalTaken->Maximum);
+                        if (!armorControl)
+                        {
+                            EXPECT_GE(loss, 2u * criticalTaken->Minimum);
+                            EXPECT_LE(loss, 2u * criticalTaken->Maximum);
+                        }
                         ++criticalStrikeReferences;
                     }
                     else if (!outcome.Critical)
@@ -3930,6 +3950,9 @@ protected:
         RecordProperty("native_npc_physical_conditional_critical_actual_hit_references", conditionalCriticalReferences);
         RecordProperty("native_npc_isolated_critical_strike_references", criticalStrikeReferences);
         RecordProperty("native_npc_isolated_supplied_sitting_target", sittingCritical ? 1 : 0);
+        EXPECT_EQ(armorReferences, 1024u);
+        RecordProperty("native_npc_armor_original_source_references", armorReferences);
+        RecordProperty("native_npc_isolated_supplied_armor", armorControl);
         RecordProperty("native_npc_isolated_actual_health_loss", measuredHealthLoss);
         EXPECT_EQ(directSpellReferences, 16u);
         RecordProperty("native_npc_direct_spell_done_taken_original_references", directSpellReferences);
@@ -10032,4 +10055,14 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalGuardSmartAIExecutesOrigina
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicGuardSmartAIExecutesOriginalRepeatedCombatSpells)
 {
     CheckUkNativeScheduledCasts(1, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalArmoredTankReceivesOriginalGuardCriticalHits)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeMeleeDoneTargets(DUNGEON_DIFFICULTY_NORMAL, true, true, 20000));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicArmoredTankReceivesOriginalGuardCriticalHits)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeMeleeDoneTargets(DUNGEON_DIFFICULTY_HEROIC, true, true, 20000));
 }
