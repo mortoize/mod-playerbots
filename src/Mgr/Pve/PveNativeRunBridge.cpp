@@ -8,6 +8,7 @@
 
 #include <limits>
 
+#include "Config.h"
 #include "DatabaseEnv.h"
 #include "Group.h"
 #include "GroupMgr.h"
@@ -24,7 +25,9 @@
 #include "PlayerbotMgr.h"
 #include "PveNativeAdmission.h"
 #include "PveNativeBindings.h"
+#include "PveNativeCleanupPersistence.h"
 #include "PveNativeLfgState.h"
+#include "PveRunRecovery.h"
 #include "RandomPlayerbotMgr.h"
 #include "Strategy.h"
 #include "World.h"
@@ -531,5 +534,38 @@ bool PveNativeRunBridge::ObserveGroupOperation(PveRunProposal const& proposal, P
            member != proposal.Reservation.Participants.end() && slot->roles == NativeRole(member->Role) &&
            slot->group == member->Subgroup &&
            (!group->isRaidGroup() || bool(slot->flags & MEMBER_FLAG_MAINTANK) == PrimaryTank(proposal, member->Guid));
+}
+PveNativeRunBridge::~PveNativeRunBridge() = default;
+
+PveNativeCleanupPersistence& PveNativeRunBridge::Persistence()
+{
+    if (!_persistence)
+        _persistence = std::make_unique<PveNativeCleanupPersistence>(
+            sConfigMgr->GetOption<std::string>("CharacterDatabaseInfo", ""));
+    return *_persistence;
+}
+
+void PveNativeRunBridge::Update(Milliseconds now)
+{
+    if (_persistence)
+        _persistence->Update(now);
+}
+
+void PveNativeRunBridge::Retire(PveControlFence const& control)
+{
+    if (_persistence)
+        _persistence->Retire(control);
+}
+
+void PveNativeRunBridge::StopPersistence()
+{
+    if (_persistence)
+        _persistence->Stop();
+}
+
+PveRecoveryNativeProof PveNativeRunBridge::ObserveCleanupDatabaseAfter(PveStoredRun const& stopped,
+                                                                       PveAuthorityWitness const& policy)
+{
+    return _persistence ? _persistence->After(stopped, policy) : PveRecoveryNativeProof{};
 }
 }  // namespace PlayerbotPve

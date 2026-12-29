@@ -3253,7 +3253,19 @@ TEST(PveRunControllerTest, CompletedRdfCleanupContextNeedsExactlyFiveMembersAndC
     context.Authority = std::make_shared<std::atomic<bool>>(true);
     context.CompletedRdfReturn = true;
     context.ExpectedRevision = 58;
+    context.NativeCleanupOperation = Testing::Id(151);
+    context.NativeCleanupBefore =
+        PveNativeGroupPersistenceSnapshot{555, true, 1, true, 202, 6, {1, 2, 3, 4, 5}, 1000, 1000};
     ASSERT_TRUE(context.IsCurrent());
+    auto noPersistence = context;
+    noPersistence.NativeCleanupBefore.reset();
+    EXPECT_FALSE(noPersistence.IsCurrent());
+    noPersistence = context;
+    noPersistence.NativeCleanupOperation = {};
+    EXPECT_FALSE(noPersistence.IsCurrent());
+    noPersistence = context;
+    ++noPersistence.NativeCleanupBefore->Group;
+    EXPECT_FALSE(noPersistence.IsCurrent());
     auto missing = context;
     missing.Participants.pop_back();
     EXPECT_FALSE(missing.IsCurrent());
@@ -3347,4 +3359,25 @@ TEST(PveRunControllerTest, NativeGroupPersistenceRequiresAnOpenedOwnerAndStopPre
     reader.Stop();
     EXPECT_FALSE(reader.Open());
     EXPECT_FALSE(reader.Read(5, [](auto) { FAIL() << "Stopped reader cannot deliver a row"; }));
+}
+
+TEST(PveRunControllerTest, NativeGroupPersistenceJournalPreimageIsVersionedExactAndBounded)
+{
+    PveNativeGroupPersistenceSnapshot value;
+    value.Group = std::numeric_limits<std::uint32_t>::max();
+    value.GroupPresent = value.LfgPresent = true;
+    value.Leader = value.Dungeon = std::numeric_limits<std::uint32_t>::max();
+    value.LfgState = std::numeric_limits<std::uint8_t>::max();
+    value.RequestedAt = value.ReceivedAt = std::numeric_limits<std::uint64_t>::max();
+    for (std::uint64_t index = 0; index < 25; ++index)
+        value.Members.push_back(std::numeric_limits<std::uint32_t>::max() - 24u + index);
+    ASSERT_EQ(value.Members.size(), 25u);
+    ASSERT_TRUE(value.IsConsistent());
+    auto original = value;
+    auto detail = value.Describe();
+    EXPECT_LT(detail.size(), 1024u);
+    EXPECT_EQ(detail.find("native-db-v1;group=4294967295;"), 0u);
+    EXPECT_NE(detail.find(";group-present=1;lfg-present=1;"), std::string::npos);
+    EXPECT_NE(detail.find(";member=4294967295"), std::string::npos);
+    EXPECT_EQ(value, original);
 }

@@ -13,12 +13,21 @@ class Player;
 
 namespace PlayerbotPve
 {
+class PveNativeCleanupPersistence;
+struct PveRecoveryNativeProof;
+
 class PveNativeRunBridge : public PveRunNativeApi
 {
 public:
     using Eligibility = std::function<bool(Player*)>;
     using FormationPolicy = std::function<bool(PveRunProposal const&)>;
     explicit PveNativeRunBridge(Eligibility eligibility = {}, FormationPolicy formation = {});
+    ~PveNativeRunBridge() override;
+    void Update(Milliseconds now) override;
+    void Retire(PveControlFence const& control) override;
+    void StopPersistence();
+    PveRecoveryNativeProof ObserveCleanupDatabaseAfter(PveStoredRun const& stopped, PveAuthorityWitness const& policy);
+
     std::shared_ptr<PveWritePermit> ValidateFormationOwner(PveRunProposal const& proposal, std::uint64_t ownedGroup,
                                                            PveAuthorityWitness const& run, std::uint64_t now) override;
     std::optional<std::vector<PveReadinessSnapshot>> RefreshFormationActors(PveRunProposal const& proposal,
@@ -59,8 +68,12 @@ public:
                                          PveRunRecord const& current, PveRdfReturnOperation const& operation) override;
     bool CanCleanupRdf(PveRunProposal const& proposal, PveRdfArrival const& arrival, PveRunRecord const& current,
                        PveAuthorityWitness const& run, std::span<PveActorIdentity const> returned) override;
+    std::optional<PveNativeGroupPersistenceSnapshot> ObserveCleanupDatabaseBefore(
+        PveRunProposal const& proposal, PveRdfArrival const& arrival, PveRunRecord const& current,
+        PveAuthorityWitness const& run, std::span<PveActorIdentity const> returned) override;
     bool CleanupRdf(PveRunProposal const& proposal, PveRdfArrival const& arrival, PveRunRecord const& current,
-                    PveAuthorityWitness const& run, std::span<PveActorIdentity const> returned) override;
+                    PveAuthorityWitness const& run, std::span<PveActorIdentity const> returned,
+                    PveId const& operation) override;
     std::optional<PveNativeEntrance> ObserveRdfEntrance(PveNativeLfgDestination const& destination) override;
     std::optional<PveRdfArrival> ObserveRdfArrival(PveRunProposal const& proposal, PveRdfHandoff const& handoff,
                                                    PveAuthorityWitness const& run,
@@ -84,6 +97,8 @@ private:
                                                  std::uint64_t now);
     std::shared_ptr<PveWritePermit> ValidateImpl(PveRunProposal const& proposal, std::uint64_t ownedGroup,
                                                  PveAuthorityWitness const& run, std::uint64_t now, bool rdfStarted);
+    std::unique_ptr<PveNativeCleanupPersistence> _persistence;
+    PveNativeCleanupPersistence& Persistence();
     Eligibility _eligible;
     FormationPolicy _formation;
 };

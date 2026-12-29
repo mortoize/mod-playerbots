@@ -14,6 +14,7 @@
 #include "PveBindingBaseline.h"
 #include "PveLfgCategory.h"
 #include "PveLfgRoleCheck.h"
+#include "PveNativeGroupPersistence.h"
 #include "PveRdfCompletion.h"
 #include "PveRdfHandoff.h"
 #include "PveRdfReturn.h"
@@ -183,6 +184,8 @@ class PveRunNativeApi
 {
 public:
     virtual ~PveRunNativeApi() = default;
+    virtual void Update(Milliseconds) {}
+    virtual void Retire(PveControlFence const&) {}
     virtual std::shared_ptr<PveWritePermit> Validate(PveRunProposal const& proposal, std::uint64_t ownedGroup,
                                                      PveAuthorityWitness const& run, std::uint64_t now) = 0;
     // Formation intents/ACKs retain logical ownership; native effects still need fresh Validate proof.
@@ -280,9 +283,15 @@ public:
     {
         return false;
     }
+    virtual std::optional<PveNativeGroupPersistenceSnapshot> ObserveCleanupDatabaseBefore(
+        PveRunProposal const&, PveRdfArrival const&, PveRunRecord const&, PveAuthorityWitness const&,
+        std::span<PveActorIdentity const>)
+    {
+        return std::nullopt;
+    }
     // False proves the native call was not entered. A successful call is never repeated.
     virtual bool CleanupRdf(PveRunProposal const&, PveRdfArrival const&, PveRunRecord const&,
-                            PveAuthorityWitness const&, std::span<PveActorIdentity const>)
+                            PveAuthorityWitness const&, std::span<PveActorIdentity const>, PveId const&)
     {
         return false;
     }

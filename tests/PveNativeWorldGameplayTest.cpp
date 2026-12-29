@@ -1342,7 +1342,7 @@ protected:
             if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_NATIVE_RETURN"))
                 ASSERT_NO_FATAL_FAILURE(CheckNativeRdfReturn(controller, run));
             if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_COMPLETE_CLEANUP"))
-                ASSERT_NO_FATAL_FAILURE(CheckNativeRdfCleanup(controller, repository, run, boot, claims));
+                ASSERT_NO_FATAL_FAILURE(CheckNativeRdfCleanup(controller, repository, native, run, boot, claims));
             else
             {
                 auto current = controller.Inspect(run);
@@ -1788,7 +1788,8 @@ protected:
     }
 
     void CheckNativeRdfCleanup(PlayerbotPve::PveRunController& controller, PlayerbotPve::PveRunRepository& repository,
-                               PlayerbotPve::PveId const& run, PlayerbotPve::PveId const& boot,
+                               PlayerbotPve::PveNativeRunBridge& bridge, PlayerbotPve::PveId const& run,
+                               PlayerbotPve::PveId const& boot,
                                std::shared_ptr<PlayerbotPve::PveActorClaims> const& claims)
     {
         using namespace PlayerbotPve;
@@ -1798,12 +1799,19 @@ protected:
         auto group = _group;
         PveAuthoritySource recoveryPolicy;
         unsigned probes = 0, pending = 0;
+        bool nativeDatabaseBefore = false, nativeDatabaseAfter = false;
         PveCurrentRunRecovery recovery(
             repository, 42, boot,
             [&](PveStoredRun const& stored)
             {
                 ++probes;
-                return CapturePveNativeRecoveryProof(stored, recoveryPolicy.Capture());
+                auto policy = recoveryPolicy.Capture();
+                auto memory = CapturePveNativeRecoveryProof(stored, policy);
+                if (memory.State != PveRecoveryNativeState::Cleared)
+                    return memory;
+                auto proof = bridge.ObserveCleanupDatabaseAfter(stored, policy);
+                nativeDatabaseAfter |= proof.State == PveRecoveryNativeState::Cleared && proof.NativeDatabaseAbsent;
+                return proof;
             },
             GeneratePveId,
             PveCurrentRecoveryHooks{[&] { return controller.CleanupRuns(); }, [&](PveId const& id)
@@ -1824,6 +1832,15 @@ protected:
                         EXPECT_EQ(current->Run.Revision, 58u);
                         auto context = controller.CaptureCleanup(run);
                         EXPECT_TRUE(context && context->IsCurrent() && context->CompletedRdfReturn);
+                        if (context && context->NativeCleanupBefore)
+                        {
+                            nativeDatabaseBefore = true;
+                            auto const& before = *context->NativeCleanupBefore;
+                            EXPECT_TRUE(before.GroupPresent && before.LfgPresent);
+                            EXPECT_EQ(before.Group, group.GetCounter());
+                            EXPECT_EQ(before.Members.size(), 5u);
+                            EXPECT_EQ(before.LfgState, lfg::LFG_STATE_FINISHED_DUNGEON);
+                        }
                         EXPECT_FALSE(sGroupMgr->GetGroupByGUID(group.GetCounter()));
                     }
                 }
@@ -1866,6 +1883,10 @@ protected:
         EXPECT_EQ(stored->Snapshot->Run.Revision, 59u);
         EXPECT_EQ(stored->Snapshot->Outcome, static_cast<unsigned>(PveRunOutcome::Clear));
         _group.Clear();  // Observation only: the product already disbanded the original group.
+        EXPECT_TRUE(nativeDatabaseBefore);
+        EXPECT_TRUE(nativeDatabaseAfter);
+        RecordProperty("native_rdf_cleanup_native_database_before", nativeDatabaseBefore ? 1 : 0);
+        RecordProperty("native_rdf_cleanup_native_database_absent", nativeDatabaseAfter ? 1 : 0);
         RecordProperty("native_rdf_cleanup_original_group_absent", 1);
         RecordProperty("native_rdf_cleanup_normal_pending_observed", pending > 0 ? 1 : 0);
         RecordProperty("native_rdf_cleanup_actor_claims_released", 5);

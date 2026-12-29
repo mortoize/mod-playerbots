@@ -160,6 +160,18 @@ bool PveNativeGroupPersistenceSnapshot::IsAbsent() const
     return IsConsistent() && !GroupPresent && !LfgPresent && Members.empty();
 }
 
+std::string PveNativeGroupPersistenceSnapshot::Describe() const
+{
+    std::string text = "native-db-v1;group=" + std::to_string(Group) +
+                       ";group-present=" + std::to_string(GroupPresent) + ";lfg-present=" + std::to_string(LfgPresent) +
+                       ";leader=" + std::to_string(Leader) + ";dungeon=" + std::to_string(Dungeon) +
+                       ";state=" + std::to_string(LfgState) + ";requested=" + std::to_string(RequestedAt) +
+                       ";received=" + std::to_string(ReceivedAt);
+    for (auto member : Members)
+        text += ";member=" + std::to_string(member);
+    return text;
+}
+
 PveNativeGroupPersistence::PveNativeGroupPersistence(std::string connection)
     : _state(std::make_shared<State>(connection))
 {

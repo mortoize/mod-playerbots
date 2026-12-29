@@ -217,6 +217,9 @@ protected:
         context->Authority = std::make_shared<std::atomic<bool>>(true);
         context->CompletedRdfReturn = true;
         context->ExpectedRevision = 8;
+        context->NativeCleanupOperation = Id(95);
+        context->NativeCleanupBefore =
+            PveNativeGroupPersistenceSnapshot{555, true, 1, true, 202, 6, {1, 2, 3, 4, 5}, 1000, 1000};
         ASSERT_TRUE(context->IsCurrent());
     }
 
@@ -3389,7 +3392,8 @@ TEST_F(PveRunRepositoryTest, CompletedRdfReturnCleanupPreservesClearAndRetiresOn
     bool acknowledged = false;
     PveCurrentRunRecovery recovery(
         repository, 42, Id(99), [&](PveStoredRun const&)
-        { return PveRecoveryNativeProof{PveRecoveryNativeState::Cleared, context->Authority}; }, [] { return Id(240); },
+        { return PveRecoveryNativeProof{PveRecoveryNativeState::Cleared, context->Authority, true}; },
+        [] { return Id(240); },
         PveCurrentRecoveryHooks{[&] { return std::vector<PveId>{context->Control.Run}; },
                                 [&](PveId const&) { return context; },
                                 [&](PveControlFence const& fence)
@@ -3422,7 +3426,8 @@ TEST_F(PveRunRepositoryTest, CompletedRdfReturnCleanupDefersAChangedDatabaseRevi
     bool acknowledged = false;
     PveCurrentRunRecovery recovery(
         repository, 42, Id(99), [&](PveStoredRun const&)
-        { return PveRecoveryNativeProof{PveRecoveryNativeState::Cleared, context->Authority}; }, [] { return Id(240); },
+        { return PveRecoveryNativeProof{PveRecoveryNativeState::Cleared, context->Authority, true}; },
+        [] { return Id(240); },
         PveCurrentRecoveryHooks{[&] { return std::vector<PveId>{context->Control.Run}; },
                                 [&](PveId const&) { return context; },
                                 [&](PveControlFence const&)
@@ -3451,7 +3456,8 @@ TEST_F(PveRunRepositoryTest, CompletedRdfReturnCleanupDefersAChangedPersistedOut
     bool acknowledged = false;
     PveCurrentRunRecovery recovery(
         repository, 42, Id(99), [&](PveStoredRun const&)
-        { return PveRecoveryNativeProof{PveRecoveryNativeState::Cleared, context->Authority}; }, [] { return Id(240); },
+        { return PveRecoveryNativeProof{PveRecoveryNativeState::Cleared, context->Authority, true}; },
+        [] { return Id(240); },
         PveCurrentRecoveryHooks{[&] { return std::vector<PveId>{context->Control.Run}; },
                                 [&](PveId const&) { return context; },
                                 [&](PveControlFence const&)
@@ -3557,4 +3563,38 @@ TEST_F(PveRunRepositoryTest, NativeGroupPersistenceBoundsPendingWorkAndSupportsS
     EXPECT_EQ(callbacks, 1u);
     EXPECT_EQ(reader.Pending(), 0u);
     EXPECT_FALSE(reader.Read(7, [](auto) { FAIL() << "Stopped owner cannot dispatch"; }));
+}
+
+TEST_F(PveRunRepositoryTest, CompletedRdfReturnCleanupRejectsMemoryOnlyNativeAbsenceWithoutDatabaseProof)
+{
+    std::shared_ptr<PveRunCleanupContext> context;
+    ASSERT_NO_FATAL_FAILURE(PrepareCompletedRdfCleanup(context));
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    bool acknowledged = false;
+    PveCurrentRunRecovery recovery(
+        repository, 42, Id(99),
+        [&](PveStoredRun const& stopped)
+        {
+            EXPECT_EQ(stopped.NativeCleanupOperation, context->NativeCleanupOperation);
+            EXPECT_EQ(stopped.NativeCleanupAuthority, context->Authority);
+            return PveRecoveryNativeProof{PveRecoveryNativeState::Cleared, context->Authority, false};
+        },
+        [] { return Id(240); },
+        PveCurrentRecoveryHooks{[&] { return std::vector<PveId>{context->Control.Run}; },
+                                [&](PveId const&) { return context; },
+                                [&](PveControlFence const&)
+                                {
+                                    acknowledged = true;
+                                    return true;
+                                }});
+    ASSERT_TRUE(PumpCompletedRdfCleanup(recovery, [&] { return recovery.Statistics().Deferred > 0; }));
+    EXPECT_FALSE(acknowledged);
+    EXPECT_EQ(recovery.Statistics().Released, 0u);
+    EXPECT_EQ(Scalar("SELECT state FROM playerbots_pve_runs"), 13u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE run_id IS NOT NULL"), 5u);
+    pool.Close();
 }

@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_PVE_RUN_CLEANUP_CONTEXT_H
 #define PLAYERBOTS_PVE_RUN_CLEANUP_CONTEXT_H
 
+#include "PveNativeGroupPersistence.h"
 #include "PveRunRepository.h"
 
 namespace PlayerbotPve
@@ -33,6 +34,8 @@ struct PveRunCleanupContext
     PveAuthorityWitness Authority;
     bool CompletedRdfReturn = false;
     std::uint64_t ExpectedRevision = 0;
+    PveId NativeCleanupOperation;
+    std::optional<PveNativeGroupPersistenceSnapshot> NativeCleanupBefore;
 
     bool IsCurrent() const
     {
@@ -44,8 +47,14 @@ struct PveRunCleanupContext
         bool const completed =
             !CompletedRdfReturn || (ReservationAcknowledged && Native == PveCleanupNativeDisposition::KnownGroup &&
                                     Participants.size() == 5 && ExpectedRevision);
-        return completed && Control.IsValid() && reservation && native && !Participants.empty() &&
-               Participants.size() <= 25 && Authority && Authority->load(std::memory_order_acquire);
+        bool const persistence =
+            !NativeCleanupOperation.IsValid() ||
+            (NativeCleanupBefore && NativeCleanupBefore->IsConsistent() && NativeCleanupBefore->GroupPresent &&
+             NativeCleanupBefore->LfgPresent && NativeCleanupBefore->Members.size() == Participants.size() &&
+             NativeCleanupBefore->Group == (NativeGroup & 0xffffffffu));
+        return completed && persistence && (!CompletedRdfReturn || NativeCleanupOperation.IsValid()) &&
+               Control.IsValid() && reservation && native && !Participants.empty() && Participants.size() <= 25 &&
+               Authority && Authority->load(std::memory_order_acquire);
     }
 };
 }  // namespace PlayerbotPve

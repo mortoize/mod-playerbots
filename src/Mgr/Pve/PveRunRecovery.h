@@ -22,6 +22,7 @@ struct PveRecoveryNativeProof
 {
     PveRecoveryNativeState State = PveRecoveryNativeState::Unknown;
     PveAuthorityWitness Authority;
+    bool NativeDatabaseAbsent = false;
 };
 
 struct PveRecoveryStatistics

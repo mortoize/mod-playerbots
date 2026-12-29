@@ -3,6 +3,12 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native character database before/after gate for owned cleanup
+
+Native cleanup now requires a fresh exact committed character-DB group/leader/five-member/finished-LFG preimage and independent current native owner/control proofs before its journaled intent and the one original Disband. A bounded coordinator correlates control/run/group/operation; current stopped RAM cleanup facts alone carry the operation and terminal authority into recovery, never a DB parser. Actual memory and successful post-effect native DB absence qualify a one-way fact before module DB/RAM claim release. Unknown/partial/stale/orphan/foreign data retain ownership; memory-only absence is insufficient. Callback processing qualifies fresh observations independently of the longer recovery poll; exact final retirement revokes correlation. No native pointers, new addon/module, core hook or direct native SQL mutation.
+
+928 foundation,123 selected ASan/UBSan,16 private-MySQL cases in both modes and a fresh original normal RDF World pass with1881 exact C++/header/SQL sources. The original full character schema exposes the correct finished native group before Disband and complete native group/member/LFG absence after it; all5 actors reach module Released14/revision59 with Clear1 and DB/RAM claims released. The tests retain the negative memory-only absence scene. These are native committed-state observations and reconciliation, not a new core COMMIT hook. Completion/boss inputs remain supplied, so no autonomous clear is claimed. Remaining fault/restart/heroic and missing-reward matrices remain explicit.
+
 ## Bounded asynchronous native group-persistence reader
 
 Module-owned bounded typed asynchronous SELECT of original character groups/group_member/lfg_data metadata. The pool uses one async reader plus its required idle sync connection; no sync query or native mutation exists. Every numeric output is explicitly unsigned64 to match raw Field getters. Full absence is distinct from partial/orphan data, null query result and oversized26-row data remain unknown. At most64 requests and25 members; request-time freshness cannot be extended by delayed completion. Stop inside a callback suppresses later work. This reader grants no native group/control/release authority and is not yet attached to the cleanup gate.

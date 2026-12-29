@@ -32,6 +32,8 @@ struct PveNativeGroupPersistenceSnapshot
     bool IsConsistent() const;
     bool IsCurrent(Milliseconds now) const;
     bool IsAbsent() const;
+    bool operator==(PveNativeGroupPersistenceSnapshot const&) const = default;
+    std::string Describe() const;
 };
 
 // World-owner only: one async reader plus the pool-required idle sync connection; at most64 requests.

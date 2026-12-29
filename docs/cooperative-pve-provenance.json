@@ -2,6 +2,33 @@
   "schema_version": 1,
   "entries": [
     {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "c66e0a9cbf8774734b65149cb2699ccd6ff8fc84",
+      "paths": [
+        "src/Mgr/Pve/PveNativeGroupPersistence.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunCleanupContext.h",
+        "src/Mgr/Pve/PveCurrentRunRecovery.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp"
+      ],
+      "symbols": [
+        "PveNativeGroupPersistence",
+        "PveOwnedRunFrame",
+        "PveRunController::CaptureCleanup",
+        "PveCurrentRunRecovery::NativeCleanupConfirmed"
+      ],
+      "kind": "Correlate native character-persistence observations with the exact current stopped cleanup owner",
+      "license": "GPL-2.0-or-later",
+      "destinations": [
+        "src/Mgr/Pve/PveNativeCleanupPersistence.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveCurrentRunRecovery.cpp"
+      ],
+      "behavior": "Reuse the existing typed bounded async native-character reader, owned committed return frame and terminal RAM reconciliation. Require a fresh exact original committed group/leader/members/finished-LFG preimage before native Disband; journal versioned native data and correlate the one actual effect with control/run/group/operation. Qualify actual native memory and database absence under that same stopped owner before release. Completed DB absence is a one-way fact, not actor/group control. Callback processing qualifies fresh post-effect observations before the longer recovery poll can age them out. Exact claim retirement revokes the correlation. No new external module, addon, core hook or core SQL mutation."
+    },
+    {
       "repository": "azerothcore/azerothcore-wotlk",
       "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
       "paths": [

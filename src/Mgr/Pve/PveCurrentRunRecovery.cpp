@@ -52,6 +52,8 @@ PveStoredRun NativeFacts(PveRunCleanupContext const& owner)
     PveStoredRun facts;
     facts.Run.Control = owner.Control;
     facts.Run.GroupGuid = owner.NativeGroup;
+    facts.NativeCleanupOperation = owner.NativeCleanupOperation;
+    facts.NativeCleanupAuthority = owner.Authority;
     for (auto const& participant : owner.Participants)
     {
         PveStoredMember member;
@@ -142,6 +144,8 @@ bool PveCurrentRunRecovery::RefreshOwner()
         current->ReservationAcknowledged != state.Owner->ReservationAcknowledged ||
         current->CompletedRdfReturn != state.Owner->CompletedRdfReturn ||
         current->ExpectedRevision != state.Owner->ExpectedRevision ||
+        current->NativeCleanupOperation != state.Owner->NativeCleanupOperation ||
+        current->NativeCleanupBefore != state.Owner->NativeCleanupBefore ||
         current->ReservationOperation != state.Owner->ReservationOperation ||
         current->ReservationStep != state.Owner->ReservationStep ||
         current->Participants.size() != state.Owner->Participants.size())
@@ -164,14 +168,16 @@ bool PveCurrentRunRecovery::NativeCleanupConfirmed()
     if (state.Owner->Native != PveCleanupNativeDisposition::KnownGroup)
         return false;
     if (state.Native.State == PveRecoveryNativeState::Cleared && state.Native.Authority &&
-        state.Native.Authority->load())
+        state.Native.Authority->load() &&
+        (!state.Owner->NativeCleanupOperation.IsValid() || state.Native.NativeDatabaseAbsent))
         return true;
     state.Native = _probe(NativeFacts(*state.Owner));
     // This is the one-way disappearance of this known incarnation, not a physical
     // readiness sample or permission to operate on a later reused numeric GUID.
     return !state.Statistics.Stopped && state.Owner->IsCurrent() &&
            state.Native.State == PveRecoveryNativeState::Cleared && state.Native.Authority &&
-           state.Native.Authority->load();
+           state.Native.Authority->load() &&
+           (!state.Owner->NativeCleanupOperation.IsValid() || state.Native.NativeDatabaseAbsent);
 }
 
 void PveCurrentRunRecovery::Update(std::uint64_t now)

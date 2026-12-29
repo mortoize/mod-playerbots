@@ -13,6 +13,7 @@
 #include "ObjectAccessor.h"
 #include "Opcodes.h"
 #include "Player.h"
+#include "PveNativeCleanupPersistence.h"
 #include "PveNativeLfgState.h"
 #include "PveNativeRunBridge.h"
 #include "WorldPacket.h"
@@ -252,13 +253,31 @@ bool PveNativeRunBridge::CanCleanupRdf(PveRunProposal const& proposal, PveRdfArr
                                        PveRunRecord const& current, PveAuthorityWitness const& run,
                                        std::span<PveActorIdentity const> returned)
 {
-    return CanCleanupOwnedPveRdfGroup(proposal, arrival, current, run, returned);
+    return ObserveCleanupDatabaseBefore(proposal, arrival, current, run, returned).has_value();
+}
+
+std::optional<PveNativeGroupPersistenceSnapshot> PveNativeRunBridge::ObserveCleanupDatabaseBefore(
+    PveRunProposal const& proposal, PveRdfArrival const& arrival, PveRunRecord const& current,
+    PveAuthorityWitness const& run, std::span<PveActorIdentity const> returned)
+{
+    if (!CanCleanupOwnedPveRdfGroup(proposal, arrival, current, run, returned))
+        return std::nullopt;
+    auto owner = PveRunOwnershipStore::Instance().Read(current.GroupGuid, returned.front(), MonotonicNow());
+    if (!owner || owner->Control != current.Control || owner->DatabaseRevision != current.Revision)
+        return std::nullopt;
+    return Persistence().Before(*owner, proposal.LeaderGuid, arrival.Destination.Id);
 }
 
 bool PveNativeRunBridge::CleanupRdf(PveRunProposal const& proposal, PveRdfArrival const& arrival,
                                     PveRunRecord const& current, PveAuthorityWitness const& run,
-                                    std::span<PveActorIdentity const> returned)
+                                    std::span<PveActorIdentity const> returned, PveId const& operation)
 {
-    return CleanupOwnedPveRdfGroup(proposal, arrival, current, run, returned);
+    if (!operation.IsValid() || !CanCleanupRdf(proposal, arrival, current, run, returned))
+        return false;
+    if (!CleanupOwnedPveRdfGroup(proposal, arrival, current, run, returned))
+        return false;
+    // This original native call was entered. Never return a pre-call rejection or replay it.
+    Persistence().Dispatched(current.Control, current.GroupGuid, operation);
+    return true;
 }
 }  // namespace PlayerbotPve

@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 11:13 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 11:41 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -8,7 +8,7 @@ Minden fejlesztés a Playerbots modulban, egyetlen összetartozó feature része
 
 - **Kész, ellenőrzött alapok:** szerepalapú 5/10/25 fős összeállítás; futás-/tulajdonkezelés; dungeon-/raid-statisztika; több közös AI-javítás és natív support-részfolyamat.
 - **Működő játékbeli részletek:** többek között MD/Tricks tankra, Infest→Divine Guardian, Mana Tide/Innervate, evés/ivás, halál-visszatérés, UK- és PoS-részmechanikák. Ezek ellenőrzött helyzetek, teljes tartalomelfogadásuk még hátravan.
-- **Aktuális fejlesztési pont:** a dungeon natív lezárása, a karakterenkénti RDF-jutalom megfigyelése, majd a kilépés és következő futás összekötése. A harci kapacitás teljes üzemi szolgáltatója továbbra is hiányzik.
+- **Aktuális fejlesztési pont:** a hiányzó/elutasított RDF-jutalomértesítések, a lezárási hiba-/restartágak és a következő normal/heroic futás kezelése. A normal natív visszatérés/csoportfeloszlatás és adatbázisos felszabadítás pozitív útja már ellenőrzött. A harci kapacitás teljes üzemi szolgáltatója továbbra is hiányzik.
 - **Következő használható eredmény célja:** az első teljesen önálló dungeon-életciklus, majd normal/heroic lefedettség, a további dungeonok és a raidfutások teljes kivitelezése ugyanebben a fejlesztésben.
 - **Még nincs kész:** teljes autonóm random normal/heroic clear; 10/25 fős önálló raid-clear; minden vállalt mechanika és supportbeosztás; teljes bot-only/emberes/restart- és teljesítményelfogadás.
 
@@ -18,6 +18,7 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 
 | Terület | Elkészült rész | Bizonyítás és határ |
 |---|---|---|
+| Natív törlés előtti/utáni lezárási ellenőrzés | Pontos natív DB-csoport/tag/RDF adatok a Disband előtt, ugyanahhoz a futáshoz/művelethez kötött tényleges DB-hiány utána; memóriabeli hiány önmagában elégtelen | 928 alapteszt, 123 célzott sanitizer, 16 DB/16 DB-sanitizer és eredeti normal World: öt bot felszabadul, Released14/revízió59, Clear1. Teljes hiba-/restart-/heroic mátrix hátravan. |
 | Natív csoportadatok aszinkron olvasása | Korlátos, típusos olvasó; csoport/tag/RDF adatok; hiány/árva adat/Unknown megkülönböztetése; frissesség és leállítás | 927 alapteszt, 122 célzott sanitizer, 15 DB/15 DB-sanitizer. A törlés előtti/utáni lezárási bekötés és a teljes eredeti karakter-DB World-próba hátravan. |
 | Rendezett natív csoportlezárás | Öt tartós exit-ACK után külön cleanup-szándék, eredeti Disband, tényleges natív hiány és pontos DB-/lease-egyeztetés után modul DB-/RAM-felszabadítás | 924 alapteszt, 119 célzott sanitizer, 11 DB/11 DB-sanitizer és normal World: Released14/revízió59, Clear1, öt felszabadult bot. Natív karakter-DB törlési ACK/restart, heroic teljes út és autonóm clear hátravan. |
 | Botonkénti natív visszatérés | Saját mentett pont/homebind, tartós exit-szándék, egyszeri natív hívás, tényleges megérkezés után DB-ACK; DPS/tank/healer sorrend | 923 alapteszt, 118 célzott sanitizer, 8 DB/8 DB-sanitizer és friss World: öt valódi visszatérés, revízió57. Csoportfeloszlatás/elengedés és teljes autonóm clear még nincs. |
@@ -87,6 +88,14 @@ A táblázat egyes sorai a saját ellenőrzési pontjuk bizonyítékait jelölik
 | Saját csapat védelme | Saját 5/10/25 fős csapatban a bot célzottan segíthet a ténylegesen megtámadott tagnak akkor is, ha ő még nincs harcban; tag/alcsoport/jogosultság egyezése kell | 2 natív UK és 4 raidmód Engine-próba; nyugodt célpont/AoE/taghiány/hibás alcsoport/visszavont jogosultság védett. A raidellenfél és tulajdonhatár tesztbemenet; nincs autonóm raidpull vagy clear. Korábbi külön ötfős World-epizód eredeti ellenfelekkel igazolt. |
 
 ## Legutóbbi elkészült és ellenőrzött lépés
+
+**A natív karakteradatbázisos ellenőrzés már a rendezett csoportlezárás része.** A vezérlő előbb megfigyeli a pontos, befejezett csoportot, vezetőt és öt tagot a natív adatbázisban. Ezt a konkrét futáshoz és cleanup-művelethez naplózza. Az eredeti Disband után a csoport-, tagsági és RDF-sorok sikeresen megfigyelt hiánya és a natív állapot megszűnése is szükséges a modulfoglalások elengedéséhez. A memóriabeli csoporthiány önmagában nem elég.
+
+**928 alapteszt, 123 célzott sanitizeres teszt, 16 natív DB/16 DB-sanitizer és a friss normal RDF World-próba sikeres, 1881 pontosan egyező C++/header/SQL forrásból.** A World az eredeti teljes karakteradatbázis-sémát használta. Igazolt a törlés előtti pontos natív adat és a törlés utáni adatbázisos hiány; az öt bot a Released állapotig jutott, 59-es revízióval, megőrzött Clear eredménnyel és felszabadult DB-/RAM-foglalásokkal. Ez megfigyelésen és egyeztetésen alapuló ellenőrzés, nem új core COMMIT-hook.
+
+**A teljes vállalás továbbra sem kész.** A dungeon-/bossbefejezés tesztelőfeltétel. Hátravan a hiányzó/elutasított jutalom kezelése; a késleltetett, árva, visszavont és idegen forrású lezárási hibák teljes natív mátrixa; a bizonytalan/részleges visszatérés és restart; a heroic teljes visszatérési/lezárási próba és a következő normal/heroic futás jogosultsága. A teljes autonóm clear, harci kapacitás, dungeon-/raid-mechanikák és emberes/teljesítményelfogadás továbbra is nyitott.
+
+## Korábbi ellenőrzött lépés — natív adatbázisos olvasó
 
 **Elkészült és ellenőrzött a natív csoportadatok korlátos, aszinkron adatbázisos olvasója.** A csoport-, tagsági és RDF-sorokat olvassa. Külön kezeli a tényleges hiányt, az árva vagy hiányos adatot és az ismeretlen eredményt. Legfeljebb 64 kérés és 25 tag; a késői válasz nem frissíti fel a régi lekérdezést. A kötelező poolkapcsolat mellett minden olvasás aszinkron.
 

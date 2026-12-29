@@ -509,6 +509,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                            test.get('native_rdf_cleanup_durable_state') == '14' and
                            test.get('native_rdf_cleanup_durable_revision') == '59' and
                            test.get('native_rdf_cleanup_preserved_clear') == '1' and
+                           test.get('native_rdf_cleanup_native_database_before') == '1' and
+                           test.get('native_rdf_cleanup_native_database_absent') == '1' and
                            test.get('native_rdf_cleanup_observer_disbands') == '0'
                            for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])), \
                     'Actual product group disband and normal durable/RAM release were not observed'

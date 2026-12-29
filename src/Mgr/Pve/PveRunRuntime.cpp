@@ -88,7 +88,11 @@ PveId RecoveryId()
 
 PveRecoveryNativeProof RecoveryProof(PveStoredRun const& stored)
 {
-    return CapturePveNativeRecoveryProof(stored, State->RecoveryPolicy.Capture());
+    auto policy = State->RecoveryPolicy.Capture();
+    auto native = CapturePveNativeRecoveryProof(stored, policy);
+    if (native.State != PveRecoveryNativeState::Cleared || !stored.NativeCleanupOperation.IsValid())
+        return native;
+    return State->Native.ObserveCleanupDatabaseAfter(stored, policy);
 }
 
 bool EnsureBase(std::uint64_t now)
@@ -387,6 +391,7 @@ void StopAutonomousPveRuns()
     if (State)
     {
         State->RecoveryPolicy.Revoke();
+        State->Native.StopPersistence();
         if (State->Recovery)
             State->Recovery->Stop();
         if (State->CurrentRecovery)

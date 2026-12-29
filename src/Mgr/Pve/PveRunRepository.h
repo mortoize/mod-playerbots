@@ -187,6 +187,9 @@ struct PveStoredRun
     // This journal evidence can exclude an unrecorded native dispatch, never grant AI control.
     std::optional<PveId> InitialReservationOperation;
     std::vector<PveStoredMember> Members;
+    // Current stopped RAM owner only; never reconstructed by the database snapshot parser.
+    PveId NativeCleanupOperation;
+    PveAuthorityWitness NativeCleanupAuthority;
 };
 
 struct PveSnapshotRead

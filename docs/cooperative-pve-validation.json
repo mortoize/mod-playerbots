@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T11:13:59.497920+00:00",
+  "at": "2026-12-29T11:41:50.601388+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1785,
+  "cpp_files": 1787,
   "results": {
     "native": {
       "source_snapshot": "source-engine-foundation-20261226T205526981178",
@@ -21642,7 +21642,7 @@
       "sql_files": 93
     }
   },
-  "source_file_count_checkpoint": "native_character_group_persistence_async_reader",
+  "source_file_count_checkpoint": "native_cleanup_character_database_before_after_gate",
   "native_mage_current_damage_power_and_done_targets": {
     "status": "verified_current_mage_power_and_done_targets_complete_capacity_pending",
     "foundation": {
@@ -23368,5 +23368,176 @@
       "native-typed-rdf-completion-fixture-20261229T110357481223/receipt.json"
     ],
     "diagnostic_corrections": "Complete native prepared statement type included; original ModuleDatabasePool requires at least1sync connection. Fixed1async+1idleSync and reran exact native/sanitized cases. SQL widths and delayed-query currentness were corrected before native DB execution."
+  },
+  "native_cleanup_character_database_before_after_gate": {
+    "status": "verified_original_normal_native_character_db_before_after_cleanup_gate",
+    "current_exact_source_proofs": 5,
+    "foundation": {
+      "receipt": "source-engine-foundation-20261229T112814089324/validation/receipt.json",
+      "receipt_sha256": "d1821fc11836eb05021c9c5849bb92da8c1a53a63973c6c9756a8b8aa0a0b9ba",
+      "binary_sha256": "67a3d5c70cf5ba194848b493c1449b56065cfa3ce53d609f936260ed4deb50b2",
+      "tests": {
+        "tests": 928,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "27.254s"
+      },
+      "matched_files": 1881,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true
+    },
+    "model_sanitizer": {
+      "receipt": "source-native-cleanup-persistence-gate-sanitized-20261229T113300437750/validation/receipt.json",
+      "receipt_sha256": "1c966e965da1ed8d81c489cbdf6c5711c08c69497fed0f24c1e03f38446742ec",
+      "binary_sha256": "0c26b08d9bc4691f7066569cace08459dda42c82e163bc01381ed9c4a96f428f",
+      "tests": {
+        "tests": 123,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.115s"
+      },
+      "matched_files": 1881,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveNativeCleanupPersistence.cpp",
+        "src/Mgr/Pve/PveNativeGroupPersistence.cpp",
+        "src/Mgr/Pve/PveCurrentRunRecovery.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "src/Mgr/Pve/PveRdfReturn.cpp",
+        "src/Mgr/Pve/PveRdfCompletion.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveRdfHandoff.cpp",
+        "src/Mgr/Pve/PveNativeLfgState.cpp",
+        "tests/PveRunControllerTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false
+    },
+    "native_database": {
+      "receipt": "native-typed-rdf-completion-fixture-20261229T113204096133/receipt.json",
+      "receipt_sha256": "5eaeccc2b83aa20756fed023a004a309e2237c987579076fffd71955180c6bf0",
+      "binary_sha256": "67a3d5c70cf5ba194848b493c1449b56065cfa3ce53d609f936260ed4deb50b2",
+      "tests": {
+        "tests": 16,
+        "failures": 0,
+        "errors": 0,
+        "disabled": 0,
+        "time": "0.821s"
+      },
+      "matched_files": 1881,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "live_sql": false
+    },
+    "database_sanitizer": {
+      "receipt": "source-typed-rdf-completion-database-sanitized-20261229T113310856714/validation/receipt.json",
+      "receipt_sha256": "7172f855720b82492dbbd47b46a11e50632ccf491d7abfd1741a45e2f74475e6",
+      "binary_sha256": "4a705165a9f06632410b2a65eb292dcb8d7ce1090fc9a8d3cf1e2f513a8186f6",
+      "tests": {
+        "tests": 16,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "0.946s"
+      },
+      "matched_files": 1881,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "instrumented_files": [
+        "src/Mgr/Pve/PveNativeCleanupPersistence.cpp",
+        "src/Mgr/Pve/PveNativeGroupPersistence.cpp",
+        "src/Mgr/Pve/PveCurrentRunRecovery.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "src/Mgr/Pve/PveRdfReturn.cpp",
+        "src/Mgr/Pve/PveRdfCompletion.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp",
+        "src/Mgr/Pve/PveWriteQueue.cpp",
+        "src/Mgr/Pve/PveRunController.cpp",
+        "src/Mgr/Pve/PveNativeRdfProposal.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveDungeonGoals.cpp",
+        "src/Db/PlayerbotsDatabase.cpp",
+        "tests/PveRunRepositoryTest.cpp"
+      ],
+      "additional_fixture_cleanup_instrumented": true,
+      "core_archives_instrumented": false,
+      "owned_services_stopped": true,
+      "private_fixture": "native-typed-rdf-completion-fixture-20261229T113259058872/receipt.json",
+      "private_fixture_sha256": "7b248bc9970f7a17575ca57ef1df72f59f32659ac3e5d24fd85c8a3969eda94f"
+    },
+    "rdf_world": {
+      "receipt": "native-full-world-integration-20261229T113257672776/receipt.json",
+      "receipt_sha256": "d7ada169ebad2c97bf9df146be49ad6fa64bfc79fd1d3a4d8fa2553b3b451ae5",
+      "binary_sha256": "67a3d5c70cf5ba194848b493c1449b56065cfa3ce53d609f936260ed4deb50b2",
+      "tests": {
+        "tests": 1,
+        "failures": 0,
+        "disabled": 0,
+        "errors": 0,
+        "time": "284.669s"
+      },
+      "matched_files": 1881,
+      "full_cpp_headers_sql_match_at_current_checkpoint": true,
+      "source_differences": [],
+      "all_product_sources_match_at_current_checkpoint": true,
+      "owned_services_stopped": true,
+      "live_sql": false,
+      "live_deployment": false,
+      "controlled_partial_gameplay_only": true,
+      "metrics": {
+        "native_rdf_completion_recorded_state": "13",
+        "native_rdf_completion_recorded_revision": "47",
+        "native_rdf_completion_pending_bosses_blocked": "1",
+        "native_rdf_completion_supplied_boss_states": "3",
+        "native_rdf_completion_independent_recovery_content": "1",
+        "native_rdf_completion_original_notifications": "5",
+        "native_rdf_completion_autonomous_clear": "0",
+        "native_rdf_completion_native_exit_dispatched": "0",
+        "native_rdf_return_actual_outside": "5",
+        "native_rdf_return_durable_revision": "57",
+        "native_rdf_return_saved_points": "5",
+        "native_rdf_return_homebind_points": "0",
+        "native_rdf_return_observer_teleports": "0",
+        "native_rdf_return_cleanup_release": "0",
+        "native_rdf_cleanup_native_database_before": "1",
+        "native_rdf_cleanup_native_database_absent": "1",
+        "native_rdf_cleanup_original_group_absent": "1",
+        "native_rdf_cleanup_normal_pending_observed": "1",
+        "native_rdf_cleanup_actor_claims_released": "5",
+        "native_rdf_cleanup_durable_state": "14",
+        "native_rdf_cleanup_durable_revision": "59",
+        "native_rdf_cleanup_preserved_clear": "1",
+        "native_rdf_cleanup_observer_disbands": "0"
+      }
+    },
+    "behavior": "Native cleanup now requires a fresh exact committed character-DB group/leader/five-member/finished-LFG preimage and independent current native owner/control proofs before its journaled intent and the one original Disband. A bounded coordinator correlates control/run/group/operation; current stopped RAM cleanup facts alone carry the operation and terminal authority into recovery, never a DB parser. Actual memory and successful post-effect native DB absence qualify a one-way fact before module DB/RAM claim release. Unknown/partial/stale/orphan/foreign data retain ownership; memory-only absence is insufficient. Callback processing qualifies fresh observations independently of the longer recovery poll; exact final retirement revokes correlation. No native pointers, new addon/module, core hook or direct native SQL mutation.",
+    "original_native_character_schema_world_case": true,
+    "runtime_release_gate_connected": true,
+    "native_character_database_absence_qualified": true,
+    "direct_core_delete_transaction_ack_hook": false,
+    "native_group_cleanup_implemented": true,
+    "native_claim_release_connected": true,
+    "native_memory_only_absence_rejected": true,
+    "native_orphan_delayed_revoked_foreign_gate_fault_matrix_pending": true,
+    "unknown_or_partial_exit_restart_pending": true,
+    "heroic_full_return_cleanup_world_case_pending": true,
+    "reward_missing_denied_settlement_pending": true,
+    "actual_final_currency_item_delta_qualified": false,
+    "world_original_finish_and_boss_states_supplied": true,
+    "world_actual_autonomous_boss_clear": false,
+    "production_capacity_provider": false,
+    "native_automatic_start_acceptance": false,
+    "full_scale_performance_acceptance_pending": true,
+    "full_feature_complete": false
   }
 }

@@ -10,6 +10,7 @@
 #include <set>
 
 #include "DBCEnums.h"
+#include "LFG.h"
 #include "PveRosterConstraints.h"
 #include "PveRunCleanupContext.h"
 #include "PveRunMapStore.h"
@@ -185,6 +186,8 @@ struct PveRunController::Entry
     std::vector<PveActorIdentity> RdfReturned;
     Milliseconds RdfExitDeadline = 0;
     PveId RdfCleanupOperation;
+    bool RdfCleanupDispatched = false;
+    std::optional<PveNativeGroupPersistenceSnapshot> RdfCleanupBefore;
     PveRdfOperation RdfOperation;
     std::set<PveId> OperationIds;
 };
@@ -386,6 +389,7 @@ void PveRunController::Drop(PveId const& run)
     auto found = _runs.find(run);
     if (found == _runs.end())
         return;
+    _native.Retire(found->second->Progress.Run.Control);
     found->second->Authority.Revoke();
     found->second->CleanupAuthority.Revoke();
     _mapStore->Remove(found->second->Progress.Run.Control);
@@ -859,12 +863,26 @@ void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shar
             if (!_native.CanCleanupRdf(entry->Proposal, *entry->RdfArrival, run, entry->Authority.Capture(),
                                        entry->RdfReturned))
                 return;
+            auto before = _native.ObserveCleanupDatabaseBefore(entry->Proposal, *entry->RdfArrival, run,
+                                                               entry->Authority.Capture(), entry->RdfReturned);
+            if (!before || !before->IsCurrent(std::max(_now, MonotonicNow())))
+                return;
+            std::vector<std::uint64_t> expectedMembers;
+            for (auto const& member : entry->Proposal.Reservation.Participants)
+                expectedMembers.push_back(member.Guid & 0xffffffffu);
+            std::sort(expectedMembers.begin(), expectedMembers.end());
+            if (!before->GroupPresent || !before->LfgPresent || before->Members != expectedMembers ||
+                before->Group != (run.GroupGuid & 0xffffffffu) ||
+                before->Leader != (entry->Proposal.LeaderGuid & 0xffffffffu) ||
+                (before->Dungeon & 0x00ffffffu) != entry->RdfArrival->Destination.Id ||
+                before->LfgState != lfg::LFG_STATE_FINISHED_DUNGEON)
+                return Quarantine(*entry);
             auto id = _operationIds();
             if (!id.IsValid() || entry->OperationIds.size() >= 128 || !entry->OperationIds.insert(id).second)
                 return Quarantine(*entry);
             PveTransitionRequest request;
             request.Expected = run;
-            request.Event = {id, "rdf-group-cleanup", "five-native-exit-acks-committed", 0, run.GroupGuid};
+            request.Event = {id, "rdf-group-cleanup", before->Describe(), 0, run.GroupGuid};
             request.Participants = entry->Proposal.Reservation.Participants;
             request.NextState = PveRunState::Returning;
             request.NextMode = PveControlMode::Autonomous;
@@ -873,6 +891,7 @@ void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shar
             request.Difficulty = run.Difficulty;
             request.ModeMask = run.ModeMask;
             entry->RdfCleanupOperation = id;
+            entry->RdfCleanupBefore = std::move(before);
             entry->Progress.Phase = PveAdmissionPhase::WritingRdfCleanupIntent;
             if (!SubmitWrite(entry, std::move(request), std::move(permit)))
                 Quarantine(*entry);
@@ -951,8 +970,9 @@ void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shar
             std::max(_now, MonotonicNow()) >= entry->RdfExitDeadline)
             return Quarantine(*entry);
         if (!_native.CleanupRdf(entry->Proposal, *entry->RdfArrival, run, entry->Authority.Capture(),
-                                entry->RdfReturned))
+                                entry->RdfReturned, entry->RdfCleanupOperation))
             return;
+        entry->RdfCleanupDispatched = true;
         entry->Authority.Revoke();
         entry->CleanupAuthority.Revoke();
         entry->Lease.Quarantine();
@@ -1263,6 +1283,7 @@ bool PveRunController::Update(std::uint64_t now)
         return false;
     _updating = true;
     _now = now;
+    _native.Update(now);
     _writes.Update(now);
     std::vector<std::shared_ptr<Entry>> entries;
     for (auto const& [id, entry] : _runs)
@@ -1322,7 +1343,7 @@ std::shared_ptr<PveRunCleanupContext const> PveRunController::CaptureCleanup(Pve
     auto const& control = entry.Progress.Run.Control;
     bool completed = entry.Progress.Phase == PveAdmissionPhase::RdfCleanupPending &&
                      entry.Progress.Run.State == PveRunState::Returning && entry.RdfReturned.size() == 5 &&
-                     entry.RdfCleanupOperation.IsValid();
+                     entry.RdfCleanupOperation.IsValid() && entry.RdfCleanupDispatched && entry.RdfCleanupBefore;
     if ((!completed && entry.Progress.Phase != PveAdmissionPhase::Quarantined) || !entry.Progress.DatabaseMayOwn ||
         (!entry.Progress.NativeGroup && entry.Progress.NativeMayExist) ||
         (!entry.Progress.Run.Revision && (entry.Progress.NativeGroup || entry.Progress.NativeMayExist)) ||
@@ -1337,6 +1358,11 @@ std::shared_ptr<PveRunCleanupContext const> PveRunController::CaptureCleanup(Pve
     context->Control = control;
     context->CompletedRdfReturn = completed;
     context->ExpectedRevision = completed ? entry.Progress.Run.Revision : 0;
+    if (entry.RdfCleanupDispatched)
+    {
+        context->NativeCleanupOperation = entry.RdfCleanupOperation;
+        context->NativeCleanupBefore = entry.RdfCleanupBefore;
+    }
     context->ReservationOperation = entry.Proposal.Reservation.Event.Operation;
     context->ReservationStep = entry.Proposal.Reservation.Event.Step;
     context->ReservationAcknowledged = entry.Progress.Run.Revision != 0;
