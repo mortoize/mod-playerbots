@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-29 21:31 UTC
+# Playerbots fejlesztési állapot — 2026-12-29 21:58 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. A munka folytatódik.** A közös alapok és több valódi natív AI-/harci részfolyamat működik; teljesen önálló random normal/heroic dungeon-életciklus vagy 10/25 fős raid-clear még nincs.
 
@@ -22,7 +22,9 @@ A részletesebb World-nyomkövetés szerint a Frostbolt sebzés-, mana-, cast-, 
 
 A hiányt normal és heroic módban is natívan reprodukáltuk. A javítás előtti célzott 36 esetből 34 átment, a két kiterjesztett őrpárteszt a várt célpont-minősítésen bukott el. Az eredeti gyógyító spellből négy külön öttickes natív referencia működött, kritikus gyógyulás nélkül. A korábbi tesztadat-/API-hiányok bizonyítékai is megmaradtak.
 
-**A javítás első változata 1009 alapteszten átment.** Most az eredeti aura-/scriptforrást külön minősítő megfigyelő és a lehetséges gyógyulást is beszámító korlátos becslés ellenőrzése folyik. Az őrök alap-HP-ja és lehetséges gyógyulása külön adat; a hosszabb harci ablakhoz újraszámolódik a mana, tank-/healerterhelés és az auratartalék. Hiányos, idegen vagy módosított forrás továbbra is ismeretlen. Az első 1009-es futás után egy formázott tesztfájl és célzott szigorítás miatt a végleges forrás újrafordítása szükséges; aktuális natív/sanitizeres és World-sikert még nem állítunk.
+**A Second Wind-javítás és a részletes talajút-diagnosztika azonos forráson 1009 alapteszten, 128 célzott sanitizeres modellteszten, 36 eredeti adatos és 36 natív sanitizeres eseten átment.** Az eredeti aura-/scriptforrást külön minősítő megfigyelő és a lehetséges gyógyulást is beszámító korlátos becslés működik a vizsgált őrpárnál. Az őrök alap-HP-ja és lehetséges gyógyulása külön adat; a hosszabb harci ablakhoz újraszámolódik a mana, tank-/healerterhelés és az auratartalék. Hiányos, idegen vagy módosított forrás továbbra is ismeretlen.
+
+**A legutóbbi World-próba még a harc előtt elakadt.** A csapat saját útvonalfeladatokkal a lépcsőig jutott, együtt és életben maradt. A kezdeti kapacitásbecslés már ismert: 71 856 alap-HP, 28 080 lehetséges gyógyulás, 38 020 ms tervezett ablak. Ez továbbra is kezdeti becslés, nem bizonyított tartós DPS/HPS vagy sikeres harc. Most a támogató tagok helyzet-/hatótáv-/rálátás-ellenőrzése tilt; a talajút minősítéséig ez a kör nem jutott el. A következő diagnosztikai változat külön megadja az elutasított tagot, célpontot és az ellenőrzés okát. Saját húzás vagy őrhalál még nem történt.
 
 A World-próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Kivárja a natív castok végét, azonos buildnél megtartja az aktív stratégiákat, és ellenőrzi a vezérlési jogosultság változatlanságát. Ez nem igazolt 80-as random dungeonválasztás vagy termékkódos karakterfejlesztés. A megfigyelő nem ad támadást, castot, sebzést, gyógyítást, mozgást, harci/threat-engedélyt vagy harc közbeni erőforrás-visszatöltést.
 
