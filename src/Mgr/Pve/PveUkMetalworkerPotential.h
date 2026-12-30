@@ -11,12 +11,14 @@
 
 namespace PlayerbotPve
 {
-// Source-qualified current Metalworker plus its own possible full-time Enrage state.
+// Source-qualified current stored weapon and a recalculated full-time own-Enrage alternative.
 // This is a fixed-snapshot weapon/cadence alternative, not a cast schedule or full damage/capacity proof.
 struct PveUkMetalworkerEnragePotential
 {
     PveNpcMainhandWeaponInput CurrentWeapon;
     std::array<float, 2> EnragedWeapon{};
+    std::array<float, 2> StoredWeapon{};
+    float MaximumWeaponDamage = 0.0f;
     std::uint32_t EnragedResetIntervalMs = 0;
     bool EnrageActive = false;
 };

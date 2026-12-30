@@ -6,6 +6,7 @@
 
 #include "PveUkMetalworkerPotential.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -21,7 +22,8 @@ std::optional<PveUkMetalworkerEnragePotential> ObservePveUkMetalworkerEnragePote
                                                                                       std::uint32_t phase)
 {
     auto events = ObservePveUkMetalworkerCombatEvents(caster, phase);
-    auto weapon = ObservePveNpcMainhandWeaponInput(caster);
+    auto observed = ObservePveNpcMainhandWeaponObservation(caster);
+    auto weapon = observed ? std::optional{observed->Calculated} : std::nullopt;
     auto proc = ObservePveNpcSimpleProcAuraInput(caster, 43929);
     auto const* info = sSpellMgr->GetSpellInfo(8599);
     auto const* nativeTemplate = caster.GetCreatureTemplate();
@@ -84,8 +86,7 @@ std::optional<PveUkMetalworkerEnragePotential> ObservePveUkMetalworkerEnragePote
     float physicalMultiplier = 1.0f + static_cast<float>(damage.Minimum) / 100.0f;
     float hasteMultiplier = 100.0f / (100.0f + static_cast<float>(haste.Minimum));
     if (weapon->TotalPercentMultiplier != (active ? physicalMultiplier : 1.0f) ||
-        weapon->Interval.SpeedMultiplier != (active ? hasteMultiplier : 1.0f) ||
-        weapon->Interval.BaseIntervalMs != nativeTemplate->BaseAttackTime)
+        weapon->Interval.SpeedMultiplier != (active ? hasteMultiplier : 1.0f))
         return std::nullopt;
     // Simulate only native positive-haste float fields. A changed reconstructed base/AP path is unsupported.
     float field =
@@ -98,6 +99,7 @@ std::optional<PveUkMetalworkerEnragePotential> ObservePveUkMetalworkerEnragePote
         return std::nullopt;
     PveUkMetalworkerEnragePotential result;
     result.CurrentWeapon = *weapon;
+    result.StoredWeapon = observed->Stored;
     result.EnrageActive = active;
     result.EnragedResetIntervalMs = static_cast<std::uint32_t>(reset);
     for (std::size_t edge = 0; edge < 2; ++edge)
@@ -107,6 +109,8 @@ std::optional<PveUkMetalworkerEnragePotential> ObservePveUkMetalworkerEnragePote
             return std::nullopt;  // Reject the native clamp domain instead of treating it as an invertible baseline.
         result.EnragedWeapon[edge] = amount;
     }
+    // Ordinary white swings may still use the cache preceding the last haste removal.
+    result.MaximumWeaponDamage = std::max(result.StoredWeapon[1], result.EnragedWeapon[1]);
     return result;
 }
 }  // namespace PlayerbotPve

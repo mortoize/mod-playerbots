@@ -3,6 +3,32 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native weapon cache, recalculation and Metalworker expiry support
+
+Ordinary native non-normalized/addTotalPct white swings read stored MIN/MAXDAMAGE. Native positive
+haste removal can leave field1999.9998779/base1999 while cached damage precedes that change. A separate
+read-only observation now carries stored endpoints and recalculated current/pre-total-percent stages.
+The old input remains strict. Its numeric/preflight/calculation prefix is byte-identical after extraction;
+the wrapper still requires equality, with no change to previously accepted/rejected native inputs.
+
+The qualified Metalworker component uses both stages and the actual reconstructed base, requiring
+the simulated positive-haste base to match it. Stored and recalculated Enrage ranges remain distinct;
+the maximum covers both. Original source/effect/aura/identity/phase gates remain. No NPC field, aura,
+stat, attack timer or AI command is changed by either product observer.
+
+All eight original forge variants compare actual post-haste states, unchanged HP/mana/attacktimer,
+an explicit stored127.75/native white roll127 reference and a supplied postfight native own-aura
+reference matching base1999/reset1537. A shortened1ms fixture aura expires through native Unit.Update25;
+both observation and potential remain available after actual expiry. The test shortens duration;
+it does not wait a full original aura lifetime. Old REDs and actual drift diagnostics remain preserved.
+
+1,011foundation,51native and4targeted native sanitizer cases pass on identical1,884sources. Instrumented
+units are NPC combat input, attack interval, Metalworker potential and the native test. The prior
+post-haste limit is addressed only for this qualified current input/conditional alternative. Generic
+future lifetimes, Sunder/proc/target-window composition, full NPC workload, cohort and pull remain open.
+No new World/runtime/performance run or planner integration is claimed.
+See native_cached_recomputed_mainhand_and_enrage_expiry in cooperative-pve-validation.json.
+
 ## Conditional original Metalworker own-Enrage alternative
 
 A separate internal component accepts only the current original unowned SmartAI Metalworker,

@@ -53,6 +53,16 @@ struct PveNpcMainhandWeaponInput
     bool Disarmed = false;
 };
 
+// Stored fields are the ordinary white-swing source; recalculation may differ after native haste removal.
+// Both stages are current observations, not an inverse modifier baseline or a future projection.
+struct PveNpcMainhandWeaponObservation
+{
+    PveNpcMainhandWeaponInput Calculated;
+    std::array<float, 2> Stored{};
+};
+
+std::optional<PveNpcMainhandWeaponObservation> ObservePveNpcMainhandWeaponObservation(Creature& caster);
+// Strict legacy input remains unavailable when stored and recalculated fields differ.
 std::optional<PveNpcMainhandWeaponInput> ObservePveNpcMainhandWeaponInput(Creature& caster);
 
 // Native clamp/swap, inclusive integer weapon roll support and ordered float/truncation steps.

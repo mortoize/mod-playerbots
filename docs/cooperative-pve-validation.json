@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T04:28:46.378101+00:00",
+  "at": "2026-12-30T04:43:09.803419+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_uk_metalworker_enrage_weapon_alternative",
+  "latest_verified_checkpoint": "native_cached_recomputed_mainhand_and_enrage_expiry",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -29116,6 +29116,215 @@
       "Weaponsmith capability controls",
       "Exact moving/patrol/assistance cohort",
       "Owned next forge pull and full normal/heroic UK clear",
+      "Whole dungeon/raid feature"
+    ],
+    "full_feature_complete": false,
+    "planner_integration": false,
+    "new_pull_permission": false,
+    "unintended_combat_resolved": false,
+    "full_core_sanitized": false,
+    "live_sql": false,
+    "pr": false,
+    "merge": false,
+    "release": false,
+    "deployment": false
+  },
+  "native_cached_recomputed_mainhand_and_enrage_expiry": {
+    "at": "2026-12-30T04:43:09.803419+00:00",
+    "status": "verified_separate_native_weapon_cache_and_recalculation_with_qualified_enrage_post_haste_support",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T043707062833/validation/receipt.json",
+        "receipt_sha256": "c5b916e10bc0501e125103aa6dc1e7ec58dfb96d86cf9b42b78b0c1b0b4570d9",
+        "tests": {
+          "tests": 1011,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "28.126s"
+        },
+        "binary_sha256": "bda106f10a618449bb234d407d4aca149c31994b29e5d27c769acc074b6bf8b0",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T043945269229/validation/receipt.json",
+        "receipt_sha256": "0337175cacdadcf7442f5fd67e9e82e7b6c35302888b167537a9f0464afe0732",
+        "tests": {
+          "tests": 51,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "180.785s"
+        },
+        "binary_sha256": "bda106f10a618449bb234d407d4aca149c31994b29e5d27c769acc074b6bf8b0",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "targeted_native_sanitized",
+        "receipt": "source-native-mainhand-cache-smoke-sanitized-20261230T043946043459/validation/receipt.json",
+        "receipt_sha256": "e74a0f5fd47d889c56c670b4401d05de59b92b9490f7c34cd40ca57b49b83255",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "29.181s"
+        },
+        "binary_sha256": "f5859e33217818e2e3ae5579ce517b8ebc51c060db1cfe76a2bee44d8175e3d1",
+        "different_cpp_header_sql_files": []
+      }
+    ],
+    "native_outcomes": [
+      {
+        "name": "NativeUkNormalOriginalMetalworkerFieryWeaponProcDealsActualDamage",
+        "native_forge_weapon_cache_matches_recalculated": "0",
+        "native_forge_weapon_cache_distinct_current_inputs_observed": "1",
+        "native_forge_weapon_cache_explicit_constant_roll_reference": "1",
+        "native_forge_weapon_cache_observer_mutates_npc": "0",
+        "native_forge_enrage_cache_state_base_ms": "1999",
+        "native_forge_enrage_cache_state_reset_prediction_ms": "1537",
+        "native_forge_enrage_cache_state_native_reapply_reference": "1",
+        "native_forge_enrage_cache_state_npc_stat_mutations_by_product": "0",
+        "native_forge_enrage_cache_native_unit_expiry_observed": "1",
+        "native_forge_enrage_cache_expiry_duration_supplied_ms": "1",
+        "native_forge_enrage_cache_expired_base_ms": "1999"
+      },
+      {
+        "name": "NativeUkHeroicOriginalMetalworkerFieryWeaponProcDealsActualDamage",
+        "native_forge_weapon_cache_matches_recalculated": "0",
+        "native_forge_weapon_cache_distinct_current_inputs_observed": "1",
+        "native_forge_weapon_cache_explicit_constant_roll_reference": "1",
+        "native_forge_weapon_cache_observer_mutates_npc": "0",
+        "native_forge_enrage_cache_state_base_ms": "1999",
+        "native_forge_enrage_cache_state_reset_prediction_ms": "1537",
+        "native_forge_enrage_cache_state_native_reapply_reference": "1",
+        "native_forge_enrage_cache_state_npc_stat_mutations_by_product": "0",
+        "native_forge_enrage_cache_native_unit_expiry_observed": "1",
+        "native_forge_enrage_cache_expiry_duration_supplied_ms": "1",
+        "native_forge_enrage_cache_expired_base_ms": "1999"
+      },
+      {
+        "name": "NativeUkNormalMetalworkerSmartSunderChangesActualTankArmor",
+        "native_forge_weapon_cache_matches_recalculated": "0",
+        "native_forge_weapon_cache_distinct_current_inputs_observed": "1",
+        "native_forge_weapon_cache_explicit_constant_roll_reference": "1",
+        "native_forge_weapon_cache_observer_mutates_npc": "0",
+        "native_forge_enrage_cache_state_base_ms": "1999",
+        "native_forge_enrage_cache_state_reset_prediction_ms": "1537",
+        "native_forge_enrage_cache_state_native_reapply_reference": "1",
+        "native_forge_enrage_cache_state_npc_stat_mutations_by_product": "0",
+        "native_forge_enrage_cache_native_unit_expiry_observed": "1",
+        "native_forge_enrage_cache_expiry_duration_supplied_ms": "1",
+        "native_forge_enrage_cache_expired_base_ms": "1999"
+      },
+      {
+        "name": "NativeUkHeroicMetalworkerSmartSunderChangesActualTankArmor",
+        "native_forge_weapon_cache_matches_recalculated": "0",
+        "native_forge_weapon_cache_distinct_current_inputs_observed": "1",
+        "native_forge_weapon_cache_explicit_constant_roll_reference": "1",
+        "native_forge_weapon_cache_observer_mutates_npc": "0",
+        "native_forge_enrage_cache_state_base_ms": "1999",
+        "native_forge_enrage_cache_state_reset_prediction_ms": "1537",
+        "native_forge_enrage_cache_state_native_reapply_reference": "1",
+        "native_forge_enrage_cache_state_npc_stat_mutations_by_product": "0",
+        "native_forge_enrage_cache_native_unit_expiry_observed": "1",
+        "native_forge_enrage_cache_expiry_duration_supplied_ms": "1",
+        "native_forge_enrage_cache_expired_base_ms": "1999"
+      },
+      {
+        "name": "NativeUkNormalMetalworkerEnrageKeepsItsFireDamageStage",
+        "native_forge_weapon_cache_matches_recalculated": "1",
+        "native_forge_weapon_cache_distinct_current_inputs_observed": "1",
+        "native_forge_weapon_cache_explicit_constant_roll_reference": "1",
+        "native_forge_weapon_cache_observer_mutates_npc": "0",
+        "native_forge_enrage_cache_state_base_ms": "1999",
+        "native_forge_enrage_cache_state_reset_prediction_ms": "1537",
+        "native_forge_enrage_cache_state_native_reapply_reference": "1",
+        "native_forge_enrage_cache_state_npc_stat_mutations_by_product": "0",
+        "native_forge_enrage_cache_native_unit_expiry_observed": "1",
+        "native_forge_enrage_cache_expiry_duration_supplied_ms": "1",
+        "native_forge_enrage_cache_expired_base_ms": "1999"
+      },
+      {
+        "name": "NativeUkHeroicMetalworkerEnrageKeepsItsFireDamageStage",
+        "native_forge_weapon_cache_matches_recalculated": "1",
+        "native_forge_weapon_cache_distinct_current_inputs_observed": "1",
+        "native_forge_weapon_cache_explicit_constant_roll_reference": "1",
+        "native_forge_weapon_cache_observer_mutates_npc": "0",
+        "native_forge_enrage_cache_state_base_ms": "1999",
+        "native_forge_enrage_cache_state_reset_prediction_ms": "1537",
+        "native_forge_enrage_cache_state_native_reapply_reference": "1",
+        "native_forge_enrage_cache_state_npc_stat_mutations_by_product": "0",
+        "native_forge_enrage_cache_native_unit_expiry_observed": "1",
+        "native_forge_enrage_cache_expiry_duration_supplied_ms": "1",
+        "native_forge_enrage_cache_expired_base_ms": "1999"
+      },
+      {
+        "name": "NativeUkNormalMetalworkerFireStageMatchesShieldWallHealthLoss",
+        "native_forge_weapon_cache_matches_recalculated": "0",
+        "native_forge_weapon_cache_distinct_current_inputs_observed": "1",
+        "native_forge_weapon_cache_explicit_constant_roll_reference": "1",
+        "native_forge_weapon_cache_observer_mutates_npc": "0",
+        "native_forge_enrage_cache_state_base_ms": "1999",
+        "native_forge_enrage_cache_state_reset_prediction_ms": "1537",
+        "native_forge_enrage_cache_state_native_reapply_reference": "1",
+        "native_forge_enrage_cache_state_npc_stat_mutations_by_product": "0",
+        "native_forge_enrage_cache_native_unit_expiry_observed": "1",
+        "native_forge_enrage_cache_expiry_duration_supplied_ms": "1",
+        "native_forge_enrage_cache_expired_base_ms": "1999"
+      },
+      {
+        "name": "NativeUkHeroicMetalworkerFireStageMatchesShieldWallHealthLoss",
+        "native_forge_weapon_cache_matches_recalculated": "0",
+        "native_forge_weapon_cache_distinct_current_inputs_observed": "1",
+        "native_forge_weapon_cache_explicit_constant_roll_reference": "1",
+        "native_forge_weapon_cache_observer_mutates_npc": "0",
+        "native_forge_enrage_cache_state_base_ms": "1999",
+        "native_forge_enrage_cache_state_reset_prediction_ms": "1537",
+        "native_forge_enrage_cache_state_native_reapply_reference": "1",
+        "native_forge_enrage_cache_state_npc_stat_mutations_by_product": "0",
+        "native_forge_enrage_cache_native_unit_expiry_observed": "1",
+        "native_forge_enrage_cache_expiry_duration_supplied_ms": "1",
+        "native_forge_enrage_cache_expired_base_ms": "1999"
+      }
+    ],
+    "source_files": 1884,
+    "cpp_header_sql_snapshot_sha256": "9818a989081c51dd780662b6ab045f4f0a870b212985152fa21dfa1007b839d6",
+    "api": "ObservePveNpcMainhandWeaponObservation; ObservePveUkMetalworkerEnragePotential",
+    "scope": "Separate actual stored white-swing endpoints from current native recalculated current/pre-total-percent stages. Strict legacy input still requires equality. Qualified Metalworker alternative accepts supported native current reconstructed base, retains stored/recalculated ranges and maximum covering both; no NPC normalization or mutation.",
+    "native_controls": "Eight original Fiery/Sunder/Enrage/ShieldWall cases read actual post-haste fields/reference and unchanged HP/mana/attacktimer. Explicit127.75stored fixture gives native ordinary roll127. At currentbase1999, postfight supplied own aura exactly matches predicted range/reset1537. Explicit shortened1ms own-aura duration expires through native Unit.Update25; new observation/potential remain available after actual expiry. Source controls retained.",
+    "sanitizer_instrumented_files": [
+      "src/Mgr/Pve/PveUkMetalworkerPotential.cpp",
+      "src/Mgr/Pve/PveNpcCombatInput.cpp",
+      "src/Mgr/Support/SupportAttackInterval.cpp",
+      "tests/PveNativeEncounterDatabaseTest.cpp"
+    ],
+    "native_smoke": "source-native-encounter-debug-20261230T043844816025/validation/receipt.json",
+    "extraction_review": {
+      "at": "2026-12-30T04:31:03.639131+00:00",
+      "kind": "Read-only cached/recalculated mainhand input extraction review",
+      "base_commit": "9d2131f56780caa93b39403d49ef3ae25b9a251a",
+      "old_numeric_preflight_and_native_calculation_prefix_byte_identical": true,
+      "strict_wrapper": "Stored == Calculated.Current required as before. Extra stored finite/nonnegative/ordered/<=1e9 checks are implied for every previously accepted match to the checked calculated range.",
+      "new_api": "Copies actual stored endpoints separately from validated native calculations; no RNG, native stat write, timer reset or correction.",
+      "tests": "Actual post-haste fields plus independently calculated reference and HP/mana/attacktimer nonmutation. Explicit127.75constant native stored-field fixture gives ordinary CalculateDamage127; RNG use is test-only and labeled. Restore explicit supplied test fields afterward.",
+      "future_potential_cache_support": "Not integrated yet; existing strict Enrage component still rejects unsupported reconstructed-base/cache state.",
+      "source_files_expected": 1884,
+      "proofs_pending": true,
+      "full_feature_complete": false
+    },
+    "prior_red": "source-native-encounter-debug-20261230T041719684860/validation/receipt.json",
+    "prior_actual_diagnostic": "source-native-encounter-debug-20261230T042013545422/validation/receipt.json",
+    "prior_limit_addressed_scope": "Qualified current Metalworker stored/recalculated input and conditional own-Enrage alternative after native haste remove/expiry. No generic arbitrary haste/aura/lifetime/whole-window projection claimed.",
+    "historical_scope": "No new World/runtime/performance execution: strict wrapper source contract retained and component has no planner caller. Previous evidence keeps historical source scope.",
+    "remaining": [
+      "Sunder future armor and Fiery proc opportunities",
+      "Complete target modifier/lifetime and incoming window composition",
+      "Weaponsmith capability controls",
+      "Exact moving/patrol/assistance cohort",
+      "Owned next forge pull and full UK normal/heroic clear",
       "Whole dungeon/raid feature"
     ],
     "full_feature_complete": false,

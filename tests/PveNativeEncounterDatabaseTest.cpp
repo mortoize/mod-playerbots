@@ -4041,16 +4041,83 @@ protected:
         ASSERT_TRUE(_player->AddAura(8599, caster));
         EXPECT_FALSE(PlayerbotPve::ObservePveUkMetalworkerEnragePotential(*caster, caster->GetPhaseMask()));
         caster->RemoveAurasDueToSpell(8599);
-        // Native haste removal can leave a fractional field/base truncation and stale damage cache.
-        // This unsupported state remains unknown; restore only the explicitly supplied post-fight fixture.
-        auto beforeRestorePotential =
-            PlayerbotPve::ObservePveUkMetalworkerEnragePotential(*caster, caster->GetPhaseMask());
-        if (!beforeRestorePotential)
+        auto cacheHealth = caster->GetHealth();
+        auto cacheMana = caster->GetPower(POWER_MANA);
+        auto cacheTimer = caster->getAttackTimer(BASE_ATTACK);
+        auto cachedWeapon = PlayerbotPve::ObservePveNpcMainhandWeaponObservation(*caster);
+        ASSERT_TRUE(cachedWeapon);
+        if (!enraged)
         {
-            RecordProperty("native_forge_enrage_restore_unsupported_base_ms", caster->GetAttackTime(BASE_ATTACK));
-            RecordProperty("native_forge_enrage_restore_unsupported_field_ms",
-                           caster->GetFloatValue(UNIT_FIELD_BASEATTACKTIME));
+            EXPECT_NE(cachedWeapon->Stored, cachedWeapon->Calculated.Current);
+            EXPECT_FALSE(PlayerbotPve::ObservePveNpcMainhandWeaponInput(*caster));
         }
+        RecordProperty("native_forge_weapon_cache_matches_recalculated",
+                       cachedWeapon->Stored == cachedWeapon->Calculated.Current ? 1 : 0);
+        EXPECT_FLOAT_EQ(cachedWeapon->Stored[0], caster->GetFloatValue(UNIT_FIELD_MINDAMAGE));
+        EXPECT_FLOAT_EQ(cachedWeapon->Stored[1], caster->GetFloatValue(UNIT_FIELD_MAXDAMAGE));
+        std::array<float, 2> recalculated{};
+        caster->CalculateMinMaxDamage(BASE_ATTACK, false, true, recalculated[0], recalculated[1], 0);
+        EXPECT_EQ(cachedWeapon->Calculated.Current, recalculated);
+        EXPECT_EQ(caster->GetHealth(), cacheHealth);
+        EXPECT_EQ(caster->GetPower(POWER_MANA), cacheMana);
+        EXPECT_EQ(caster->getAttackTimer(BASE_ATTACK), cacheTimer);
+        RecordProperty("native_forge_weapon_cache_distinct_current_inputs_observed", 1);
+        // Explicit stored-field fixture proves ordinary native swings use the cache, not recalculation.
+        caster->SetFloatValue(UNIT_FIELD_MINDAMAGE, 127.75f);
+        caster->SetFloatValue(UNIT_FIELD_MAXDAMAGE, 127.75f);
+        auto constantCache = PlayerbotPve::ObservePveNpcMainhandWeaponObservation(*caster);
+        ASSERT_TRUE(constantCache);
+        EXPECT_FLOAT_EQ(constantCache->Stored[0], 127.75f);
+        EXPECT_EQ(constantCache->Calculated.Current, recalculated);
+        EXPECT_EQ(caster->CalculateDamage(BASE_ATTACK, false, true, 0), 127u);
+        EXPECT_FALSE(PlayerbotPve::ObservePveNpcMainhandWeaponInput(*caster));
+        caster->SetFloatValue(UNIT_FIELD_MINDAMAGE, cachedWeapon->Stored[0]);
+        caster->SetFloatValue(UNIT_FIELD_MAXDAMAGE, cachedWeapon->Stored[1]);
+        RecordProperty("native_forge_weapon_cache_explicit_constant_roll_reference", 1);
+        RecordProperty("native_forge_weapon_cache_observer_mutates_npc", 0);
+        auto afterForeignPotential =
+            PlayerbotPve::ObservePveUkMetalworkerEnragePotential(*caster, caster->GetPhaseMask());
+        ASSERT_TRUE(afterForeignPotential);
+        EXPECT_FALSE(afterForeignPotential->EnrageActive);
+        EXPECT_EQ(afterForeignPotential->StoredWeapon, cachedWeapon->Stored);
+        EXPECT_EQ(afterForeignPotential->CurrentWeapon.Current, cachedWeapon->Calculated.Current);
+        EXPECT_GE(afterForeignPotential->MaximumWeaponDamage, cachedWeapon->Stored[1]);
+        EXPECT_GE(afterForeignPotential->MaximumWeaponDamage, afterForeignPotential->EnragedWeapon[1]);
+        // Explicit post-fight native aura reference, not a second automatic SmartAI cast.
+        ASSERT_TRUE(caster->AddAura(8599, caster));
+        EXPECT_FLOAT_EQ(caster->GetFloatValue(UNIT_FIELD_MINDAMAGE), afterForeignPotential->EnragedWeapon[0]);
+        EXPECT_FLOAT_EQ(caster->GetFloatValue(UNIT_FIELD_MAXDAMAGE), afterForeignPotential->EnragedWeapon[1]);
+        auto actualAfterForeignInterval = PlayerbotPve::ObserveSupportAttackInterval(*caster, BASE_ATTACK);
+        ASSERT_TRUE(actualAfterForeignInterval);
+        EXPECT_EQ(actualAfterForeignInterval->ResetIntervalMs, afterForeignPotential->EnragedResetIntervalMs);
+        auto activeAfterForeign = PlayerbotPve::ObservePveUkMetalworkerEnragePotential(*caster, caster->GetPhaseMask());
+        ASSERT_TRUE(activeAfterForeign);
+        EXPECT_TRUE(activeAfterForeign->EnrageActive);
+        EXPECT_EQ(activeAfterForeign->StoredWeapon[1], caster->GetFloatValue(UNIT_FIELD_MAXDAMAGE));
+        EXPECT_GE(activeAfterForeign->MaximumWeaponDamage, caster->GetFloatValue(UNIT_FIELD_MAXDAMAGE));
+        RecordProperty("native_forge_enrage_cache_state_base_ms", cachedWeapon->Calculated.Interval.BaseIntervalMs);
+        RecordProperty("native_forge_enrage_cache_state_reset_prediction_ms",
+                       afterForeignPotential->EnragedResetIntervalMs);
+        RecordProperty("native_forge_enrage_cache_state_native_reapply_reference", 1);
+        RecordProperty("native_forge_enrage_cache_state_npc_stat_mutations_by_product", 0);
+        auto* expiringEnrage = caster->GetAura(8599, caster->GetGUID());
+        ASSERT_TRUE(expiringEnrage);
+        expiringEnrage->SetDuration(1);  // Explicit shortened fixture duration; native Unit update performs expiry.
+        GameTime::UpdateGameTimers();
+        caster->Unit::Update(25);
+        ASSERT_FALSE(caster->HasAura(8599));
+        auto expiredWeapon = PlayerbotPve::ObservePveNpcMainhandWeaponObservation(*caster);
+        auto expiredPotential = PlayerbotPve::ObservePveUkMetalworkerEnragePotential(*caster, caster->GetPhaseMask());
+        ASSERT_TRUE(expiredWeapon);
+        ASSERT_TRUE(expiredPotential);
+        EXPECT_FALSE(expiredPotential->EnrageActive);
+        EXPECT_EQ(expiredPotential->StoredWeapon, expiredWeapon->Stored);
+        EXPECT_EQ(expiredPotential->CurrentWeapon.Current, expiredWeapon->Calculated.Current);
+        EXPECT_GE(expiredPotential->MaximumWeaponDamage, expiredWeapon->Stored[1]);
+        RecordProperty("native_forge_enrage_cache_native_unit_expiry_observed", 1);
+        RecordProperty("native_forge_enrage_cache_expiry_duration_supplied_ms", 1);
+        RecordProperty("native_forge_enrage_cache_expired_base_ms", expiredWeapon->Calculated.Interval.BaseIntervalMs);
+        // Restore only the explicitly supplied post-fight fixture for the remaining old controls.
         caster->SetAttackTime(BASE_ATTACK, initialWeapon->Interval.BaseIntervalMs);
         caster->UpdateDamagePhysical(BASE_ATTACK);
         if (hadOwnEnrage)

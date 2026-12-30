@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 04:28 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 04:43 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -14,7 +14,15 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
 
-## Metalworker: ellenőrzött Enrage-alternatíva, nyitott haste-lejárati korláttal
+## Metalworker: kezelt natív haste/cache-eltérés
+
+Az előző ellenőrzőpontban azonosított haste/cache-eltérést a szűken minősített Metalworker-bemenet és Enrage-alternatíva már kezeli. Külön megfigyelés őrzi a fehér ütéshez ténylegesen használt tárolt sebzést és a natívan újraszámolt értékeket; a korábbi szigorú API szerződése megmarad. A termékkód nem állítja át az NPC időzítését vagy statjait.
+
+A natív kontrollokban az 1999 ms-ra rekonstruált állapotból előre számolt következő Enrage mindkét sebzéshatára és az 1537 ms-os visszaállási idő is egyezett a natív eredménnyel. Külön fehérütés-kontroll igazolja a cache használatát. Egy kifejezetten rövidített, 1 ms-os tesztaurát a natív Unit-frissítés járat le; az utána maradó állapotban is működik az új bemenet. Ez a lejárati út ellenőrzése, nem a teljes eredeti auraidőtartam kivárása.
+
+Az 1011 alap-, 51 natív és négy célzott natív sanitizeres eset sikeres, azonos 1884 forrással. A régi sikertelen próbák és a pontos natív diagnózis megmaradtak. A teljes időablakos, célpontmódosítós Sunder/Fiery-becslés és a futásvezérlőbe kötés továbbra is hátravan.
+
+## Metalworker: ellenőrzött Enrage-alternatíva, nyitott haste-lejárati korláttal (korábbi ellenőrzőpont)
 
 Elkészült az eredeti Metalworker saját Enrage-jének külön, aktuális állapotból képzett fegyversebzés-/támadásiütem-alternatívája. Normal és heroic módban az Enrage előtt számolt mindkét sebzéshatár és a támadási idő pontosan egyezett a későbbi tényleges SmartAI-Enrage állapotával, az aktív hatás ismételt felszorzása nélkül. Öt külön forráskontroll utasítja el a hiányzó, idegen vagy véges Fiery aurát, a nem várt saját aurát és az idegen Enrage-et.
 
@@ -118,7 +126,7 @@ A sanitizeres bizonyítékok célzott modul-/tesztfordításokra vonatkoznak; a 
 
 ## Mi van még hátra?
 
-1. **Teljes UK-pilot:** következő trash-csoportok, mozgó patrolok és natív segítséghívás; natív haste-lejárat/cache-eltérés kezelése; Sunder Armor/Enrage és Fiery Weapon becslési integráció, Cleave/stun/disarm; forge-események; valamennyi boss; normal és heroic teljes útvonal, wipe és újrapróbálás.
+1. **Teljes UK-pilot:** következő trash-csoportok, mozgó patrolok és natív segítséghívás; Sunder Armor/Enrage és Fiery Weapon becslési integráció, Cleave/stun/disarm; forge-események; valamennyi boss; normal és heroic teljes útvonal, wipe és újrapróbálás.
 2. **Általános harci kapacitás:** további tank/healer/DPS kasztok és összeállítások, teljes rotáció és valódi harci kalibrálás, erőforrások és mechanikai munkakörök. A mostani három-Frost-mage kezdeti becslés részhalmaz.
 3. **Teljes automatikus random szervezés:** jelöltkapacitás és pontos csapat-/tartalomlefedettség; aktuális gear/build, nehézség, bind/lockout; tényleges pozitív natív beadási ág.
 4. **A teljes 16 dungeon és 9 raid végrehajtása:** route-ok, mechanikák, események, readiness és completion, 10/25 fős helyes szerepek és beosztások.

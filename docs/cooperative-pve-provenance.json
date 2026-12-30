@@ -6181,6 +6181,25 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Separate fixed-snapshot mainhand damage/cadence alternative, one native physical factor and positive-haste float/integer order. OwnSmartAI before/after matches;5source negatives. Native post-haste base1999/cache mismatch is retained as unsupported, not silently normalized by product code."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Native stored white-swing weapon source versus recalculation and positive-haste expiry",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Unit/StatSystem.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.h",
+        "src/Mgr/Pve/PveUkMetalworkerPotential.cpp",
+        "src/Mgr/Pve/PveUkMetalworkerPotential.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Separate stored/recalculated native inputs; legacy equality contract retained. Current Metalworker reconstructed base accepted when projected haste base matches; retain both ranges and covering maximum. Native post-drift aura/cadence1537 and actual Unit expiry with explicit1msfixture verified, no product NPC stat correction."
     }
   ],
   "external_modules_added": [],

@@ -163,7 +163,7 @@ std::optional<PveNpcSecondWindStage> ObservePveUkGuardSecondWindStage(Creature c
     return foundPassive ? PreviewPveUkSecondWindStage(guard.GetMaxHealth(), true) : std::nullopt;
 }
 
-std::optional<PveNpcMainhandWeaponInput> ObservePveNpcMainhandWeaponInput(Creature& caster)
+std::optional<PveNpcMainhandWeaponObservation> ObservePveNpcMainhandWeaponObservation(Creature& caster)
 {
     auto const* nativeTemplate = caster.GetCreatureTemplate();
     if (!CurrentNativeCreature(caster) || !nativeTemplate)
@@ -201,10 +201,18 @@ std::optional<PveNpcMainhandWeaponInput> ObservePveNpcMainhandWeaponInput(Creatu
         if (!std::isfinite(range[0]) || !std::isfinite(range[1]) || range[0] < 0.0f || range[1] < range[0] ||
             range[1] > 1000000000.0f)
             return std::nullopt;
-    if (result.TotalPercentMultiplier < 0.0f || result.Current[0] != caster.GetFloatValue(UNIT_FIELD_MINDAMAGE) ||
-        result.Current[1] != caster.GetFloatValue(UNIT_FIELD_MAXDAMAGE))
+    std::array stored{caster.GetFloatValue(UNIT_FIELD_MINDAMAGE), caster.GetFloatValue(UNIT_FIELD_MAXDAMAGE)};
+    if (result.TotalPercentMultiplier < 0.0f || !std::isfinite(stored[0]) || !std::isfinite(stored[1]) ||
+        stored[0] < 0.0f || stored[1] < stored[0] || stored[1] > 1000000000.0f)
         return std::nullopt;
-    return result;
+    return PveNpcMainhandWeaponObservation{result, stored};
+}
+
+std::optional<PveNpcMainhandWeaponInput> ObservePveNpcMainhandWeaponInput(Creature& caster)
+{
+    auto observed = ObservePveNpcMainhandWeaponObservation(caster);
+    return observed && observed->Stored == observed->Calculated.Current ? std::optional{observed->Calculated}
+                                                                        : std::nullopt;
 }
 
 std::optional<PveNpcWeaponPercentStage> PreviewPveNpcWeaponPercentStage(float minimum, float maximum,
