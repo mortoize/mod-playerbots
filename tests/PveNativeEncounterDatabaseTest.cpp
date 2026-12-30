@@ -35,6 +35,8 @@
 #include "Engine.h"
 #include "FoodActions.h"
 #include "GameGraveyard.h"
+#include "GameObject.h"
+#include "GameObjectAIFactory.h"
 #include "GameTime.h"
 #include "GenericTriggers.h"
 #include "Group.h"
@@ -99,6 +101,7 @@
 #include "PveNativeBindings.h"
 #include "PveNativeLfgState.h"
 #include "PveNativeRunBridge.h"
+#include "PveNexusSpheres.h"
 #include "PveNpcCombatInput.h"
 #include "PveOnyxiaRoute.h"
 #include "PveOnyxiaWarderContact.h"
@@ -182,6 +185,8 @@ void AddSC_instance_utgarde_keep();
 void AddSC_instance_trial_of_the_crusader();
 void AddSC_boss_northrend_beasts();
 void AddSC_instance_halls_of_reflection();
+void AddSC_instance_nexus();
+void AddSC_boss_keristrasza();
 void AddSC_boss_falric();
 void AddSC_boss_marwyn();
 void AddSC_instance_pit_of_saron();
@@ -804,6 +809,8 @@ public:
             std::getenv("PLAYERBOTS_NATIVE_BQL_TEST"))
             ASSERT_TRUE(load(sVehicleStore, "Vehicle.dbc"));
         ASSERT_TRUE(load(sAchievementStore, "Achievement.dbc"));
+        if (std::getenv("PLAYERBOTS_NATIVE_NEXUS_TEST"))
+            ASSERT_TRUE(load(sGameObjectDisplayInfoStore, "GameObjectDisplayInfo.dbc"));
         ASSERT_TRUE(load(sLockStore, "Lock.dbc"));
         ASSERT_TRUE(load(sAreaTableStore, "AreaTable.dbc"));
         ASSERT_TRUE(load(sFactionTemplateStore, "FactionTemplate.dbc"));
@@ -818,7 +825,8 @@ public:
         // Initialize native hook vectors after the real map DBC is present; no synthetic map row is inserted.
         TestMap::EnsureDBC();
         ScriptRegistry<DatabaseScript>::InitEnabledHooksIfNeeded(DATABASEHOOK_END);
-        if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST") || std::getenv("PLAYERBOTS_NATIVE_ONYXIA_WARDERS"))
+        if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST") || std::getenv("PLAYERBOTS_NATIVE_ONYXIA_WARDERS") ||
+            std::getenv("PLAYERBOTS_NATIVE_NEXUS_TEST"))
             ASSERT_TRUE(WorldDatabase.PrepareStatements());
         std::vector<std::uint32_t> ids(InfestVariants.begin(), InfestVariants.end());
         if (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_TRIAL"))
@@ -939,6 +947,8 @@ public:
             catalogSpells.insert({48063, 42842});
         // Original paired SpellDifficulty rows, including both modes. Indexing
         // is performed only for these loaded entries and reset by TearDownTestSuite.
+        if (std::getenv("PLAYERBOTS_NATIVE_NEXUS_TEST"))
+            catalogSpells.insert({3365, 47854});
         std::set<std::uint32_t> horSpells;
         if (std::getenv("PLAYERBOTS_NATIVE_HOR_TEST"))
         {
@@ -1035,6 +1045,10 @@ public:
         if (std::getenv("PLAYERBOTS_NATIVE_TOCR_TEST"))
             for (auto name : {"instance_trial_of_the_crusader", "boss_icehowl"})
                 names.push_back(name);
+        if (std::getenv("PLAYERBOTS_NATIVE_NEXUS_TEST"))
+            for (auto name :
+                 {"instance_nexus", "boss_keristrasza", "achievement_intense_cold", "npc_crystalline_frayer"})
+                names.push_back(name);
         std::sort(names.begin(), names.end());  // Native GetScriptId uses sorted names, before any registration.
         sObjectMgr->LoadInstanceTemplate();
         ASSERT_TRUE(sObjectMgr->GetInstanceTemplate(631));
@@ -1043,6 +1057,12 @@ public:
         {
             ASSERT_TRUE(sObjectMgr->GetInstanceTemplate(249));
             AddSC_instance_onyxias_lair();
+        }
+        if (std::getenv("PLAYERBOTS_NATIVE_NEXUS_TEST"))
+        {
+            ASSERT_TRUE(sObjectMgr->GetInstanceTemplate(576));
+            AddSC_instance_nexus();
+            AddSC_boss_keristrasza();
         }
         AddSC_instance_utgarde_keep();
         AddSC_utgarde_keep();
@@ -3890,7 +3910,10 @@ protected:
                 for (auto const& a : positions)
                     for (auto const& b : positions)
                         EXPECT_TRUE(los(a, b));
-                EXPECT_EQ(steps, expected);
+                if (expected)
+                    EXPECT_EQ(steps, expected);
+                else
+                    EXPECT_GT(steps, 0u);
                 RecordProperty(property, steps);
             };
             ASSERT_NO_FATAL_FAILURE(replay(party, "native_uk_post_patrol_regroup_steps", 1));
@@ -3901,6 +3924,15 @@ protected:
                                          {376.057f, -37.6098f, 24.6481f},
                                          {372.262f, -39.89f, 24.6341f}}};
             ASSERT_NO_FATAL_FAILURE(replay(second, "native_uk_second_forge_regroup_steps", 2));
+            // Five actual positions after the third original forge death.
+            std::array<Point, 5> third{{{359.976f, 3.5047f, 24.6786f},
+                                        {369.44f, 6.00585f, 24.6786f},
+                                        {380.668f, 6.71209f, 23.1702f},
+                                        {368.957f, 5.97546f, 24.6786f},
+                                        {380.668f, 6.71209f, 23.1702f}}};
+            ASSERT_GT(distance(third[0], third[2]), 16.0f);
+            ASSERT_LT(distance(third[0], third[2]), 25.0f);
+            ASSERT_NO_FATAL_FAILURE(replay(third, "native_uk_post_forge_regroup_steps", 0));
             // The smoothed path to a point less than a yard away went 7.11 yards
             // around the second portal. Replay from the measured position toward 125905.
             Point secondMaster{385.775f, -16.2345f, 24.7641f};
@@ -10429,6 +10461,212 @@ protected:
         EXPECT_EQ(_instance->GetBossState(0), IN_PROGRESS);
     }
 
+    void CheckNativeNexus(std::uint8_t difficulty)
+    {
+        ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_NEXUS_TEST"));
+        if (!sCreatureAIRegistry->HasItem("AggressorAI"))
+            std::make_unique<CreatureAIFactory<AggressorAI>>("AggressorAI").release()->RegisterSelf();
+        if (!sCreatureAIRegistry->HasItem("NullCreatureAI"))
+            std::make_unique<CreatureAIFactory<NullCreatureAI>>("NullCreatureAI").release()->RegisterSelf();
+        if (!sCreatureAIRegistry->HasItem("SmartAI"))
+            std::make_unique<CreatureAIFactory<SmartAI>>("SmartAI").release()->RegisterSelf();
+        if (!sGameObjectAIRegistry->HasItem("SmartGameObjectAI"))
+            std::make_unique<GameObjectAIFactory<SmartGameObjectAI>>("SmartGameObjectAI").release()->RegisterSelf();
+        if (!sMovementGeneratorRegistry->HasItem(IDLE_MOTION_TYPE))
+            std::make_unique<IdleMovementFactory>().release()->RegisterSelf();
+        if (!sMovementGeneratorRegistry->HasItem(RANDOM_MOTION_TYPE))
+            std::make_unique<MovementGeneratorFactory<RandomMovementGenerator<Creature>>>(RANDOM_MOTION_TYPE)
+                .release()
+                ->RegisterSelf();
+        sObjectMgr->LoadCreatureModelInfo();
+        sObjectMgr->LoadCreatureClassLevelStats();
+        sObjectMgr->LoadCreatureTemplates();
+        sObjectMgr->LoadEquipmentTemplates();
+        sObjectMgr->LoadGameObjectTemplate();
+        sObjectMgr->LoadGameObjectTemplateAddons();
+        ASSERT_TRUE(sObjectMgr->GetAllCreatureData().empty());
+        ASSERT_TRUE(sObjectMgr->GetAllGOData().empty());
+        sObjectMgr->LoadCreatures();
+        NativeUkPopulation scene;
+        for (auto const& [spawn, data] : sObjectMgr->GetAllCreatureData())
+            scene.Spawns.push_back(spawn);
+        struct Spheres
+        {
+            std::vector<std::unique_ptr<GameObject>> Objects;
+            std::vector<std::uint32_t> Spawns;
+            ~Spheres()
+            {
+                for (auto& go : Objects)
+                {
+                    go->CleanupsBeforeDelete();
+                    if (go->IsInWorld())
+                        go->RemoveFromWorld();
+                    if (go->IsInGrid())
+                        go->RemoveFromGrid();
+                    go->ResetMap();
+                }
+                Objects.clear();
+                for (auto spawn : Spawns)
+                    sObjectMgr->DeleteGOData(spawn);
+            }
+        } spheres;
+        sObjectMgr->LoadGameobjects();
+        for (auto const& [spawn, data] : sObjectMgr->GetAllGOData())
+            spheres.Spawns.push_back(spawn);
+        ASSERT_EQ(spheres.Spawns.size(), 3u);
+        sSmartScriptMgr->LoadSmartAIFromDB();
+        _base = std::make_unique<Map>(576, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(576, 975760 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        ASSERT_EQ(_map->GetScriptName(), "instance_nexus");
+        ASSERT_EQ(_map->IsHeroic(), difficulty == DUNGEON_DIFFICULTY_HEROIC);
+        auto owned = std::make_unique<Creature>();
+        ASSERT_TRUE(owned->LoadCreatureFromDB(126453, _map.get(), false, true));
+        auto* boss = owned.get();
+        scene.Creatures.push_back(std::move(owned));
+        _map->InsertFixtureObject<Creature>(*boss);
+        boss->AddToWorld();
+        ASSERT_EQ(boss->GetEntry(), 26723u);
+        ASSERT_EQ(boss->GetScriptName(), "boss_keristrasza");
+        ASSERT_TRUE(boss->AI());
+        ASSERT_TRUE(boss->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE));
+        ASSERT_TRUE(boss->HasAura(47854));
+        ASSERT_EQ(_instance->GetBossState(3), NOT_STARTED);
+        for (std::uint32_t i = 0; i < 3; ++i)
+        {
+            auto object = std::make_unique<GameObject>();
+            ASSERT_TRUE(object->LoadGameObjectFromDB(65547 + i, _map.get(), false));
+            auto* go = object.get();
+            spheres.Objects.push_back(std::move(object));
+            _map->InsertFixtureObject<GameObject>(*go);
+            go->AddToWorld();
+            go->Update(1);
+            ASSERT_TRUE(dynamic_cast<SmartGameObjectAI*>(go->AI()));
+            ASSERT_EQ(go->GetEntry(), 188526u + i);
+            ASSERT_EQ(go->GetGoType(), GAMEOBJECT_TYPE_GOOBER);
+            ASSERT_TRUE(go->HasGameObjectFlag(GO_FLAG_NOT_SELECTABLE));
+            ASSERT_TRUE(go->HasGameObjectFlag(GO_FLAG_NODESPAWN));
+            ASSERT_FLOAT_EQ(go->GetGOInfo()->size, 4.0f);
+            ASSERT_EQ(go->GetGOInfo()->GetLockId(), 0u);
+            ASSERT_EQ(go->FindNearestCreature(26723, 100.0f), boss);
+            ASSERT_NE(_instance->GetBossState(5 + i), DONE);
+        }
+
+        // Supply a human session and positions only. No bot authority or path completion is inferred.
+        _player = CreateTestPlayer(975770 + difficulty);
+        _player->RemoveFromWorld();
+        _player->ResetMap();
+        _player->SetMap(_map.get());
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+        _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        _player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        _player->SetUnitFlag(UNIT_FLAG_PLAYER_CONTROLLED);
+        _player->SetLevel(80);
+        _player->SetMaxHealth(100000);
+        _player->SetHealth(100000);
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        auto position = [&](GameObject& go)
+        {
+            if (_player->IsInGrid())
+                _player->RemoveFromGrid();
+            _player->Relocate(go.GetPositionX() + 1, go.GetPositionY(), go.GetPositionZ(), 0);
+            _map->InsertFixtureObject<Player>(*_player);
+        };
+        position(*spheres.Objects.front());
+        _player->AddToWorld();
+        _player->GetMapRef().link(_map.get(), _player);
+        ObjectAccessor::AddObject<Player>(_player);
+        _player->GetMotionMaster()->Initialize();
+        ASSERT_EQ(_player->GetSession()->GetPlayer(), _player);
+        auto click = [&](GameObject& go)
+        {
+            WorldPacket packet(CMSG_GAMEOBJ_USE, sizeof(std::uint64_t));
+            packet << go.GetGUID();
+            _player->GetSession()->HandleGameObjectUseOpcode(packet);
+        };
+        ASSERT_FALSE(spheres.Objects.front()->CanBeUsedDirectlyBy(_player));
+        click(*spheres.Objects.front());
+        ASSERT_NE(_instance->GetBossState(5), DONE);
+
+        // Only prerequisite boss states are fixture inputs. The GO flags, three orb states and prison
+        // come from instance_nexus.cpp, the original SmartAI links and boss_keristrasza.cpp.
+        for (std::uint32_t i = 0; i < 3; ++i)
+        {
+            _instance->SetBossState(i, NOT_STARTED);
+            ASSERT_TRUE(_instance->SetBossState(i, DONE));
+            for (std::uint32_t j = 0; j < 3; ++j)
+                ASSERT_EQ(spheres.Objects[j]->HasGameObjectFlag(GO_FLAG_NOT_SELECTABLE), j > i);
+        }
+        auto const* opening = sSpellMgr->GetSpellInfo(3365);
+        ASSERT_TRUE(opening);
+        ASSERT_EQ(opening->Effects[0].Effect, SPELL_EFFECT_OPEN_LOCK);
+        ASSERT_EQ(opening->Effects[0].TargetA.GetTarget(), TARGET_GAMEOBJECT_TARGET);
+        ASSERT_TRUE(_player->addSpell(3365, SPEC_MASK_ALL, true));
+        ASSERT_TRUE(_player->HasActiveSpell(3365));
+        for (std::uint16_t i = 0; i < 3; ++i)
+        {
+            auto* go = spheres.Objects[i].get();
+            auto content = CapturePveContent(*_instance);
+            ASSERT_TRUE(content);
+            auto goal = static_cast<std::uint16_t>(4 + i);
+            auto expected = SelectPveNexusSphere(*content, difficulty, goal);
+            ASSERT_TRUE(expected);
+            ASSERT_EQ(expected->Entry, go->GetEntry());
+            ASSERT_EQ(expected->Spawn, go->GetSpawnId());
+            if (i)
+            {
+                ASSERT_FALSE(go->IsWithinDistInMap(_player, go->GetInteractionDistance()));
+                click(*go);
+                ASSERT_NE(_instance->GetBossState(5 + i), DONE);
+                position(*go);
+            }
+            ASSERT_TRUE(_player->CanUseGameObjectNow());
+            ASSERT_TRUE(go->IsWithinDistInMap(_player, go->GetInteractionDistance()));
+            ASSERT_TRUE(go->CanBeUsedDirectlyBy(_player));
+            ASSERT_EQ(go->GetGoState(), GO_STATE_READY);
+            ASSERT_EQ(go->getLootState(), GO_READY);
+            PveNexusSphereObservation sample{goal,
+                                             *expected,
+                                             go->GetGUID().GetRawValue(),
+                                             _player->GetGUID().GetRawValue(),
+                                             _map->GetInstanceId(),
+                                             MonotonicNow()};
+            PveNexusSphereFacts facts;
+            facts.OriginalSelectableGoober = go->isSpawned() && !go->HasGameObjectFlag(GO_FLAG_NOT_SELECTABLE);
+            facts.FrozenKeristrasza = boss->HasAura(47854) && boss->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE);
+            facts.DirectUseAvailable = go->CanBeUsedDirectlyBy(_player);
+            facts.InReach = go->IsWithinDistInMap(_player, go->GetInteractionDistance());
+            ASSERT_FALSE(MatchesPveNexusSphere(*content, difficulty, sample, facts));  // Human session.
+            ASSERT_TRUE(facts.OriginalSelectableGoober && facts.FrozenKeristrasza && facts.DirectUseAvailable);
+            if (!i)
+            {
+                // Spell::CheckCast rejects OPEN_LOCK because Data0 is zero.
+                ASSERT_EQ(_player->CastSpell(go, 3365, false), SPELL_FAILED_BAD_TARGETS);
+                _player->m_Events.Update(25);
+                NativeSupportSpellTick::Update(*_player, 25);
+                ASSERT_NE(_instance->GetBossState(5), DONE);
+                ASSERT_TRUE(boss->HasAura(47854));
+            }
+            click(*go);
+            ASSERT_EQ(_instance->GetBossState(5 + i), DONE);
+            EXPECT_EQ(go->GetGoState(), GO_STATE_ACTIVE);
+            EXPECT_TRUE(go->HasGameObjectFlag(GO_FLAG_IN_USE));
+            EXPECT_FALSE(go->CanBeUsedDirectlyBy(_player));
+            EXPECT_EQ(boss->HasAura(47854), i != 2);
+            EXPECT_EQ(boss->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE), i != 2);
+            click(*go);
+            auto after = CapturePveContent(*_instance);
+            ASSERT_TRUE(after);
+            EXPECT_FALSE(SelectPveNexusSphere(*after, difficulty, goal));
+            EXPECT_EQ(SelectPveDungeonEncounterGoal(*after, difficulty).Goal, goal + 1u);
+        }
+        EXPECT_TRUE(boss->IsAlive());
+        EXPECT_EQ(_instance->GetBossState(3), NOT_STARTED);
+    }
+
     void CheckNativeHor(std::uint8_t difficulty)
     {
         ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_HOR_TEST"));
@@ -13480,6 +13718,20 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeTocrIcehowl25Heroic)
     if (!std::getenv("PLAYERBOTS_NATIVE_TOCR_TEST"))
         GTEST_SKIP() << "Requires the isolated Trial of the Crusader fixture";
     CheckNativeTocr(3);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNexusNormalSphereInteractions)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_NEXUS_TEST"))
+        GTEST_SKIP();
+    CheckNativeNexus(DUNGEON_DIFFICULTY_NORMAL);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNexusHeroicSphereInteractions)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_NEXUS_TEST"))
+        GTEST_SKIP();
+    CheckNativeNexus(DUNGEON_DIFFICULTY_HEROIC);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeHorNormalBossSourcesAndDispelResponse)

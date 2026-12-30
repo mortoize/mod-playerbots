@@ -8190,6 +8190,26 @@
         "tests/PveDungeonGoalsTest.cpp"
       ],
       "behavior": "A rescued player can be selected again. Bound repeated damage on each member separately from healer interruptions, using the normal-mode spell values only."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Post-forge visibility and native Nexus interaction replay",
+      "paths": [
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp",
+        "src/server/scripts/Northrend/Nexus/Nexus/boss_keristrasza.cpp",
+        "src/server/scripts/Northrend/Nexus/Nexus/instance_nexus.cpp",
+        "src/server/game/Handlers/ItemHandler.cpp",
+        "data/sql/base/db_world/gameobject.sql",
+        "data/sql/base/db_world/smart_scripts.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Replay measured positions after the third native forge kill. Require native ground and sight for regrouping. Exercise three real sphere activations and Keristrasza thaw in each difficulty."
     }
   ],
   "external_modules_added": [],

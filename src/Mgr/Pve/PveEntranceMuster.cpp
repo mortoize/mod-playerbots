@@ -555,11 +555,14 @@ void UpdatePveEntranceMuster(Map& map)
             }
             bool const retry = !observation && progress.Destination && !progress.ForgeTarget &&
                                frame.ProfileId == 574 && frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL &&
-                               IsPveForgeGoal(progress.Goal) && board->Actors.empty();
+                               (IsPveForgeGoal(progress.Goal) || progress.Goal == 1) && board->Actors.empty();
             // On an interrupted formation step there is no single blocked actor. Re-evaluate the whole
             // party without the old destination, accepting only a fresh single-member regroup.
             bool const lostSight = retry && capture.Report && capture.Report->Cohesion == Readiness::NotReady &&
-                                   capture.Report->OrderedPacks.Goal == progress.Goal &&
+                                   (capture.Report->OrderedPacks.Goal == progress.Goal ||
+                                    ((progress.Goal == 6 || progress.Goal == 1) &&
+                                     capture.Report->OrderedPacks.State == PveObjectiveState::Satisfied &&
+                                     capture.Report->Encounter.Goal == 1)) &&
                                    stop.Reason == "cohort-or-native-goal";
             if (lostSight ||
                 progress.RegroupProbe.Due(MonotonicNow(), progress.Goal, stop.Actor, stop.Blocker, stop.Reason, retry))

@@ -1,8 +1,8 @@
-# Playerbots fejlesztési állapot — 2026-12-30 23:09 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 23:17 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1400 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba, nyolc Onyxia-próba, két HoR-próba, négy Icehowl-próba és négy Heroism/Bloodlust-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1400 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba, nyolc Onyxia-próba, két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba és két Nexus-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -169,6 +169,14 @@ A második utgarde-i kanyarnál a szerver simított útjának túl hosszú kerü
 Az eredeti sámánscriptek négy próbáján a két alcsoportban ténylegesen ellenőriztük a gyorsítást, a tízperces kizárást és az ember által megelőzött botfeladatot. A teljes Onyxia-csapatoknál 40 és 100 játékos–őr párost vizsgáltunk meg. A dobás helyén mindhárom, illetve mind a hat gyógyító elérte a tankot. A két lépéssel hátrébb maradt mágusok közül egyik sem érte el az őrt. Ez az elhelyezkedés további felzárkózást igényel.
 
 Külön normál szerverpróbán az előkészített ötös végigment a három műhelyen. A három eredeti Forge Master sorrendben 125904, 125905 és 125903 volt. Tizenegy harc után mind az öt tag életben maradt. A Keleseth felé tartó szakaszon két mágus a tank mögött maradt.
+
+## A harmadik műhely és a Nexus gömbjei
+
+A teljes szerverpróbán a bejárati harc után 412,939, 551,605 és 752,634 másodpercnél esett el a három eredeti Forge Master. Mind az öt bot életben maradt. A harmadik műhely után a tank és két mágus között közel 21 yard maradt. A csapat 150 másodpercig nem mozdult, ezért az elkülönített tesztet leállítottuk. A 137-es kilépés sikertelen futásnak számít.
+
+A javítás a három műhely tényleges befejezése után, a kijárat környékén egyenként engedi felzárkózni a lemaradókat. A mért öt pozícióból a natív térképen két rövid lépés állította helyre a kölcsönös rálátást. Keleseth eléréséhez még teljes szerverpróba kell.
+
+A Nexus normál és heroic próbáján a szerver mindhárom eredeti gömb használatát visszaigazolta, az ismételt használat nem léptette előre a célt. Keristrasza a harmadik után olvadt ki. A 3365-ös zárnyitást a szerver elutasította. A próba előkészített előfeltételekkel és tesztjátékossal futott.
 
 ## Ötfős és raidcsapatok
 

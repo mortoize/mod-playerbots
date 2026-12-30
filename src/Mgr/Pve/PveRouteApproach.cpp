@@ -3236,9 +3236,14 @@ bool CanContinuePveForgeRegroup(Map& map, PveStagedRunFrame const& frame, PveEnt
         !map.ToInstanceMap()->GetInstanceScript() || map.ToInstanceMap()->GetInstanceScript()->IsEncounterInProgress())
         return false;
     auto report = ObservePveRunMapReadiness(map, frame, now);
-    if (!report || report->OpeningPack.State != PveObjectiveState::Satisfied ||
-        report->OrderedPacks.State != PveObjectiveState::Pending || !IsPveForgeGoal(report->OrderedPacks.Goal) ||
-        report->OrderedPacks.InProgress || report->Encounter.Goal != 1 || report->Encounter.InProgress)
+    if (!report || report->OpeningPack.State != PveObjectiveState::Satisfied || report->OrderedPacks.InProgress ||
+        report->Encounter.Goal != 1 || report->Encounter.InProgress ||
+        report->Encounter.State != PveObjectiveState::Pending)
+        return false;
+    bool postForge = report->OrderedPacks.State == PveObjectiveState::Satisfied;
+    if (postForge
+            ? (!FirstFloorMastersDown(map, *report, MonotonicNow()) || !PveUkPrinceDestination(*report, MonotonicNow()))
+            : (report->OrderedPacks.State != PveObjectiveState::Pending || !IsPveForgeGoal(report->OrderedPacks.Goal)))
         return false;
     Player* actor = nullptr;
     uint32 phases = std::numeric_limits<uint32>::max();
@@ -3301,13 +3306,14 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     // A fight can end with two nearby casters on opposite sides of a forge.
     // Only the single-member regroup below may run without all pairwise sight lines.
     bool const repair = readiness->Cohesion != Readiness::Ready;
-    if (repair &&
-        (readiness->Cohesion != Readiness::NotReady || fixedDestination ||
-         frame.Difficulty != DUNGEON_DIFFICULTY_NORMAL ||
-         readiness->OpeningPack.State != PveObjectiveState::Satisfied ||
-         readiness->OrderedPacks.State != PveObjectiveState::Pending || readiness->OrderedPacks.InProgress ||
-         !IsPveForgeGoal(readiness->OrderedPacks.Goal) || readiness->Encounter.State != PveObjectiveState::Pending ||
-         readiness->Encounter.Goal != 1 || readiness->Encounter.InProgress))
+    if (repair && (readiness->Cohesion != Readiness::NotReady || fixedDestination ||
+                   frame.Difficulty != DUNGEON_DIFFICULTY_NORMAL ||
+                   readiness->OpeningPack.State != PveObjectiveState::Satisfied ||
+                   (readiness->OrderedPacks.State != PveObjectiveState::Satisfied &&
+                    (readiness->OrderedPacks.State != PveObjectiveState::Pending ||
+                     !IsPveForgeGoal(readiness->OrderedPacks.Goal))) ||
+                   readiness->OrderedPacks.InProgress || readiness->Encounter.State != PveObjectiveState::Pending ||
+                   readiness->Encounter.Goal != 1 || readiness->Encounter.InProgress))
         return fail("cohort-or-native-goal");
     std::uint16_t routeGoal = 0;
     std::optional<std::array<float, 3>> targetPosition;
@@ -3387,10 +3393,17 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
         return fail("tank-missing");
     // A ranged bot can remain at its last casting position after combat. Resume
     // only its own ground movement, with full hostile clearance and no pull target.
-    if (!fixedDestination && IsPveForgeGoal(routeGoal) && frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL &&
-        readiness->Encounter.State == PveObjectiveState::Pending && readiness->Encounter.Goal == 1 &&
-        !readiness->Encounter.InProgress && tank->IsStopped() && tank->IsAlive() && !tank->IsInCombat() &&
-        targetPosition && players.size() == frame.Members.size())
+    // After 125903, two casters can remain behind the last corner while the goal
+    // has already changed to Keleseth. Require native kill/respawn checks above
+    // and confine the wider rescue radius to this cleared part of the workshop.
+    auto inLastForge = [](auto const& pos)
+    { return pos[0] >= 340 && pos[0] <= 390 && pos[1] >= -18 && pos[1] <= 18 && pos[2] >= 21 && pos[2] <= 27; };
+    bool const postForge = routeGoal == 1 && readiness->OrderedPacks.State == PveObjectiveState::Satisfied &&
+                           inLastForge(std::array{tank->GetPositionX(), tank->GetPositionY(), tank->GetPositionZ()});
+    if (!fixedDestination && (IsPveForgeGoal(routeGoal) || postForge) &&
+        frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL && readiness->Encounter.State == PveObjectiveState::Pending &&
+        readiness->Encounter.Goal == 1 && !readiness->Encounter.InProgress && tank->IsStopped() && tank->IsAlive() &&
+        !tank->IsInCombat() && targetPosition && players.size() == frame.Members.size())
     {
         auto const& goal = *targetPosition;
         auto distance = [&](Player& p) { return p.GetExactDist(goal[0], goal[1], goal[2]); };
@@ -3407,9 +3420,9 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
             uint32 phases = tank->GetPhaseMask();
             for (auto* p : players)
             {
-                if (!p || !p->IsStopped() || p->GetExactDist(tank) > 16 || !p->InSamePhase(tank) || !p->IsAlive() ||
-                    p->IsInCombat() || p->GetVictim() || p->GetTransport() || p->GetVehicle() ||
-                    p->IsBeingTeleported() || p->IsFlying() || p->IsInFlight())
+                if (!p || !p->IsStopped() || p->GetExactDist(tank) > (postForge ? 25.0f : 16.0f) ||
+                    !p->InSamePhase(tank) || !p->IsAlive() || p->IsInCombat() || p->GetVictim() || p->GetTransport() ||
+                    p->GetVehicle() || p->IsBeingTeleported() || p->IsFlying() || p->IsInFlight())
                     return fail("regroup-party");
                 phases &= p->GetPhaseMask();
             }
@@ -3450,6 +3463,8 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
                 return fail("regroup-state");
             auto step = ObservePveLivingRouteStep(member, rally);
             if (step && step->Length > 1 && step->Length <= 6 && inside(step->Start) && inside(step->Destination) &&
+                (!postForge || (inLastForge(step->Start) && inLastForge(step->Destination) &&
+                                std::all_of(step->Points.begin(), step->Points.end(), inLastForge))) &&
                 std::all_of(step->Points.begin(), step->Points.end(), inside) &&
                 tank->GetExactDist(step->Destination[0], step->Destination[1], step->Destination[2]) + 0.25f <
                     farthest &&
