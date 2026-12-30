@@ -36,6 +36,12 @@ struct PveUkMetalworkerWindow
     // Current noncritical Done/Taken stage only; no crit/resist/absorb or final HP envelope.
     std::uint64_t ConditionalFireStageDamage = 0;
     std::uint64_t NominalFireStageDamage = 0;
+    float NativeFireDoneCritPercent = 0.0f;
+    float NativeFireTakenCritPercent = 0.0f;
+    float FireCriticalChanceUpperPercent = 0.0f;
+    std::uint32_t FireCriticalStagePerProc = 0;
+    std::uint64_t ConditionalFireStageDamageWithCritical = 0;
+    double NominalFireStageDamageWithCritical = 0.0;
 };
 
 std::optional<PveUkMetalworkerWindow> ObservePveUkMetalworkerWindow(Creature& caster, Player& target,

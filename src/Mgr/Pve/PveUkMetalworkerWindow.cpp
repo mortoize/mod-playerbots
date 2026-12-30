@@ -15,6 +15,7 @@
 #include "Player.h"
 #include "PveUkMetalworkerPotential.h"
 #include "PveUkSunderArmorPotential.h"
+#include "SpellAuraEffects.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 
@@ -56,6 +57,44 @@ std::optional<PveUkMetalworkerWindow> ObservePveUkMetalworkerWindow(Creature& ca
     auto sunderCasts = CountPveNpcScheduledCastOpportunities(events->Sunder, horizonMs);
     auto fireStage = ObservePveNpcFireSpellDamageStage(caster, target, *fire, EFFECT_0);
     if (!sunderCasts || !fireStage)
+        return std::nullopt;
+    if (fire->SpellFamilyName != SPELLFAMILY_GENERIC || caster.GetSpellModOwner() ||
+        !caster.GetAuraEffectsByType(SPELL_AURA_OVERRIDE_CLASS_SCRIPTS).empty() ||
+        !caster.GetAuraEffectsByType(SPELL_AURA_MOD_CRIT_DAMAGE_BONUS).empty() ||
+        !caster.GetAuraEffectsByType(SPELL_AURA_MOD_CRIT_PERCENT_VERSUS).empty())
+        return std::nullopt;
+    std::int64_t criticalBudget = 0;
+    for (auto type : {SPELL_AURA_MOD_ATTACKER_SPELL_CRIT_CHANCE, SPELL_AURA_MOD_CRIT_CHANCE_FOR_CASTER,
+                      SPELL_AURA_MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE})
+    {
+        auto const& effects = target.GetAuraEffectsByType(type);
+        if (effects.size() > 256)
+            return std::nullopt;
+        for (auto const* effect : effects)
+        {
+            if (!effect || !effect->GetBase() || !effect->GetSpellInfo() ||
+                effect->GetEffIndex() >= MAX_SPELL_EFFECTS || effect->GetAuraType() != type ||
+                effect->GetAmount() == std::numeric_limits<std::int32_t>::min())
+                return std::nullopt;
+            criticalBudget += std::abs(static_cast<std::int64_t>(effect->GetAmount()));
+            if (criticalBudget > std::numeric_limits<std::int32_t>::max())
+                return std::nullopt;
+        }
+    }
+    float reduction = target.GetSpellCritChanceReduction();
+    if (!std::isfinite(reduction) || reduction < 0.0f)
+        return std::nullopt;
+    // Unowned NPC Done exits before player spellmods; Generic Taken has no class-specific override.
+    float doneCrit = caster.SpellDoneCritChance(&target, fire, fire->GetSchoolMask(), BASE_ATTACK, false);
+    float takenCrit = target.SpellTakenCritChance(&caster, fire, fire->GetSchoolMask(), doneCrit, BASE_ATTACK, false);
+    if (!std::isfinite(doneCrit) || doneCrit != -100.0f || !std::isfinite(takenCrit))
+        return std::nullopt;
+    auto fireMaximum = std::max(fireStage->Bonus.Taken[0], fireStage->Bonus.Taken[1]);
+    std::uint64_t expectedCritical = std::uint64_t{fireMaximum} + fireMaximum / 2u;
+    if (expectedCritical > std::numeric_limits<std::int32_t>::max())
+        return std::nullopt;
+    auto fireCritical = Unit::SpellCriticalDamageBonus(&caster, fire, fireMaximum, &target);
+    if (fireCritical != expectedCritical)
         return std::nullopt;
     auto interval = std::min(weapon->CurrentWeapon.Interval.ResetIntervalMs, weapon->EnragedResetIntervalMs);
     auto nominalInterval = interval;
@@ -128,6 +167,18 @@ std::optional<PveUkMetalworkerWindow> ObservePveUkMetalworkerWindow(Creature& ca
                                         std::max(fireStage->Bonus.Taken[0], fireStage->Bonus.Taken[1]);
     result.NominalFireStageDamage = static_cast<std::uint64_t>(result.NominalFieryProcOpportunities) *
                                     std::max(fireStage->Bonus.Taken[0], fireStage->Bonus.Taken[1]);
+    result.NativeFireDoneCritPercent = doneCrit;
+    result.NativeFireTakenCritPercent = takenCrit;
+    result.FireCriticalChanceUpperPercent = std::clamp(takenCrit, 0.0f, 100.0f);
+    result.FireCriticalStagePerProc = fireCritical;
+    auto firePerProcUpper =
+        result.FireCriticalChanceUpperPercent > 0.0f ? std::max(fireMaximum, fireCritical) : fireMaximum;
+    result.ConditionalFireStageDamageWithCritical =
+        static_cast<std::uint64_t>(result.MaximumFieryProcOpportunities) * firePerProcUpper;
+    result.NominalFireStageDamageWithCritical =
+        (static_cast<double>(fireMaximum) +
+         (std::max(fireMaximum, fireCritical) - fireMaximum) * result.FireCriticalChanceUpperPercent / 100.0) *
+        result.NominalFieryProcOpportunities;
     return result;
 }
 }  // namespace PlayerbotPve

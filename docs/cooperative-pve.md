@@ -3,6 +3,29 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native Generic fire critical window
+
+The conditional Metalworker window now includes bounded native fire Done/Taken critical chance,
+current clamped chance, native critical per-proc bonus and critical-inclusive/reset-only weighted
+stage windows. Unowned NPC Done returns-100 before player spellmods; target modifiers may still
+raise Taken. Generic-family/no-caster-override/bonus gates, bounded crit aura budgets, nonnegative
+finite resilience reduction and signed critical arithmetic preflight keep the native calls read-only.
+
+Two new original NPC controls supply original22959target aura amount200. NativeDone-100/Taken100
+produces actual critical300HP/proc, or118HP/proc with ShieldWall:79+integer(79/2). No NPC cast,
+crit result or damage is supplied. RawINTMIN modifier rejects/restores before the fight; explicit
+HP/mana/attacktimer checks qualify observation nonmutation.
+
+The initial2case RED exposed an old fixture metric: native target.damage200/79 precedes critical,
+while actual HP is300/118. Only the old equality failed; the new model/critical flag already agreed.
+Field PreCriticalDamage now preserves rawTaken checks and actualHP/native-critical comparison.
+The RED and diagnostics remain, rather than relabeling a failed receipt.
+
+1,011foundation,55native and2targeted native sanitizer cases pass on identical1,888sources.
+Prior World/runtime/performance evidence keeps historical scope. Future modifier lifetimes,
+Weaponsmith, exact cohort, full workload/capacity and planner/pull integration remain open.
+See native_uk_metalworker_fire_critical_window in cooperative-pve-validation.json.
+
 ## Conditional original Metalworker physical/fire window
 
 The native own-Enrage, Sunder armor, repeated Sunder and one-effect Fiery source inputs now feed one

@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 05:13 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 05:28 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,14 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Metalworker: a tűz kritikus szakasza is ellenőrzött
+
+A kapcsolt időablak már a natív done/taken kritikus esélyt és a tűz kritikus bónuszát is kezeli, korlátos forrás-/értékellenőrzéssel. Az NPC natív −100-as spell-kiindulóértéke nem jelenti automatikusan a kritikus lehetetlenségét: célpontoldali módosító növelheti azt. A két új, megadott kritikus sérülékenységgel végzett kontrollban az eredeti NPC ténylegesen kritikus procokat okozott: normal módban 300, heroic Shield Wall mellett 118 HP/találat. A teszt nem ad NPC-castot, kritikus eredményt vagy sebzést.
+
+A régi hookmező kritikus előtti200/79-es értékét korábban végső sebzésként kezelő assertet pontosítottam; a sikertelen futás megmaradt. Az új modell és a tényleges300/118 HP már abban a futásban is egyezett. A hibás kritikus módosító visszautasítása/visszaállítása és a megfigyelés HP-/mana-/időzítő-mellékhatás-mentessége is ellenőrzött.
+
+Az 1011 alap-, 55 natív és két célzott natív sanitizeres eset sikeres, azonos 1888 forrással. A többi módosító jövőbeli élettartama, a Weaponsmith, a teljes becsatlakozó ellenfélcsoport és a futásvezérlőbe kötés még hátravan; a következő saját forge-húzás nem történt meg.
 
 ## Metalworker: kapcsolt feltételes fizikai-/tűzsebzési időablak
 

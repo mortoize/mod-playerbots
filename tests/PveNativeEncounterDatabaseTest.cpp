@@ -438,7 +438,7 @@ public:
         ObjectGuid AuraCaster;
         std::uint32_t HealthBefore = 0;
         std::uint32_t HealthAfter = 0;
-        std::int32_t Damage = 0;
+        std::int32_t PreCriticalDamage = 0;
         SpellMissInfo Miss = SPELL_MISS_NONE;
         bool Processed = false;
         bool Critical = false;
@@ -509,7 +509,7 @@ public:
                         }
                         auto* recipient = ObjectAccessor::GetUnit(*creature, target.targetGUID);
                         found->HealthAfter = recipient ? recipient->GetHealth() : 0;
-                        found->Damage = target.damage;
+                        found->PreCriticalDamage = target.damage;
                         found->Miss = target.missCondition;
                         found->Processed = target.processed;
                         found->Critical = target.crit;
@@ -733,8 +733,8 @@ public:
             while (ranks->NextRow());
         }
         if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
-            for (auto id : {57846u, 59607u, 42780u, 59606u, 871u, 42770u, 42771u, 15572u, 59608u, 8599u, 42724u, 22427u,
-                            6713u, 43928u, 43929u, 31687u, 31707u, 33395u, 70907u})
+            for (auto id : {57846u, 59607u, 42780u, 59606u, 871u,   42770u, 42771u, 15572u, 59608u, 8599u,
+                            42724u, 22427u, 6713u,  43928u, 43929u, 31687u, 31707u, 33395u, 70907u, 22959u})
                 catalogSpells.insert(id);
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
@@ -3640,7 +3640,8 @@ protected:
     }
 
     void CheckUkNativeFieryWeaponProc(std::uint8_t difficulty, bool enraged = false, bool shieldWall = false,
-                                      bool sunderArmor = false, bool scaledArmor = false)
+                                      bool sunderArmor = false, bool scaledArmor = false,
+                                      bool criticalVulnerability = false)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
             GTEST_SKIP() << "Requires original forge SmartAI and spell metadata in the private fixture";
@@ -3803,6 +3804,16 @@ protected:
         ASSERT_EQ(_player->GetResistance(SPELL_SCHOOL_FIRE), 0);
         if (shieldWall)
             ASSERT_TRUE(_player->AddAura(871, _player));  // Supplied original target modifier, not cast authority.
+        if (criticalVulnerability)
+        {
+            auto* vulnerability = caster->AddAura(22959, _player);
+            ASSERT_TRUE(vulnerability && vulnerability->GetEffect(EFFECT_0));
+            auto* effect = vulnerability->GetEffect(EFFECT_0);
+            ASSERT_TRUE(effect->GetAuraType() == SPELL_AURA_MOD_ATTACKER_SPELL_CRIT_CHANCE ||
+                        effect->GetAuraType() == SPELL_AURA_MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE)
+                << "original22959 auraType=" << effect->GetAuraType();
+            effect->ChangeAmount(200);  // Explicit target vulnerability input, not an NPC cast/damage result.
+        }
         if (enraged)
             caster->SetHealth(std::max(1u, caster->GetMaxHealth() * 30u / 100u));  // Original health event selects8599.
         auto targetHealth = _player->GetHealth();
@@ -3828,6 +3839,9 @@ protected:
         EXPECT_EQ(_player->GetHealth(), targetHealth);
         EXPECT_EQ(_player->GetPower(POWER_MANA), targetMana);
 
+        auto beforeWindowCasterHealth = caster->GetHealth();
+        auto beforeWindowCasterMana = caster->GetPower(POWER_MANA);
+        auto beforeWindowCasterTimer = caster->getAttackTimer(BASE_ATTACK);
         auto initialWindow =
             PlayerbotPve::ObservePveUkMetalworkerWindow(*caster, *_player, caster->GetPhaseMask(), 60000);
         ASSERT_TRUE(initialWindow)
@@ -3836,10 +3850,31 @@ protected:
             << " sunderTarget=" << sSpellMgr->GetSpellInfo(difficulty ? 59608 : 15572)->Effects[0].TargetA.GetTarget()
             << " sunderExtra1=" << sSpellMgr->GetSpellInfo(difficulty ? 59608 : 15572)->Effects[1].Effect
             << " sunderExtra2=" << sSpellMgr->GetSpellInfo(difficulty ? 59608 : 15572)->Effects[2].Effect;
+        EXPECT_EQ(caster->GetHealth(), beforeWindowCasterHealth);
+        EXPECT_EQ(caster->GetPower(POWER_MANA), beforeWindowCasterMana);
+        EXPECT_EQ(caster->getAttackTimer(BASE_ATTACK), beforeWindowCasterTimer);
+        EXPECT_EQ(_player->GetHealth(), targetHealth);
+        EXPECT_EQ(_player->GetPower(POWER_MANA), targetMana);
         EXPECT_EQ(initialWindow->HorizonMs, 60000u);
         EXPECT_EQ(initialWindow->SunderCastOpportunities, 9u);
         EXPECT_EQ(initialWindow->MaximumSunderStacks, 5u);
         EXPECT_EQ(initialWindow->CurrentFireStage.Bonus, stage->Bonus);
+        EXPECT_FLOAT_EQ(initialWindow->NativeFireDoneCritPercent, -100.0f);
+        EXPECT_FLOAT_EQ(
+            initialWindow->NativeFireTakenCritPercent,
+            _player->SpellTakenCritChance(caster, fire, fire->GetSchoolMask(), -100.0f, BASE_ATTACK, false));
+        auto expectedCritical = criticalVulnerability && initialWindow->FireCriticalChanceUpperPercent >= 100.0f;
+        auto expectedFireMinimum = expectedCritical
+                                       ? Unit::SpellCriticalDamageBonus(caster, fire, stage->Bonus.Taken[0], _player)
+                                       : stage->Bonus.Taken[0];
+        auto expectedFireMaximum = expectedCritical
+                                       ? Unit::SpellCriticalDamageBonus(caster, fire, stage->Bonus.Taken[1], _player)
+                                       : stage->Bonus.Taken[1];
+        if (!criticalVulnerability)
+            EXPECT_FLOAT_EQ(initialWindow->FireCriticalChanceUpperPercent, 0.0f);
+        else if (fire->DmgClass == SPELL_DAMAGE_CLASS_MAGIC && fire->IsCritCapable() &&
+                 !fire->HasAttribute(SPELL_ATTR2_CANT_CRIT))
+            EXPECT_TRUE(expectedCritical);
         auto zeroWindow = PlayerbotPve::ObservePveUkMetalworkerWindow(*caster, *_player, caster->GetPhaseMask(), 0);
         ASSERT_TRUE(zeroWindow);
         EXPECT_EQ(zeroWindow->MainhandOpportunities, 1u);
@@ -3852,6 +3887,22 @@ protected:
         EXPECT_EQ(zeroWindow->MinimumConditionalArmor, _player->GetArmor());
         EXPECT_FALSE(PlayerbotPve::ObservePveUkMetalworkerWindow(*caster, *_player, caster->GetPhaseMask(), 120001));
         EXPECT_FALSE(PlayerbotPve::ObservePveUkMetalworkerWindow(*caster, *_player, 0, 1000));
+
+        if (criticalVulnerability)
+        {
+            auto* vulnerability = _player->GetAura(22959, caster->GetGUID());
+            ASSERT_TRUE(vulnerability && vulnerability->GetEffect(EFFECT_0));
+            auto* effect = vulnerability->GetEffect(EFFECT_0);
+            auto savedAmount = effect->GetAmount();
+            effect->SetAmount(std::numeric_limits<std::int32_t>::min());  // Explicit raw invalid modifier input.
+            EXPECT_FALSE(PlayerbotPve::ObservePveUkMetalworkerWindow(*caster, *_player, caster->GetPhaseMask(), 1000));
+            effect->SetAmount(savedAmount);
+            ASSERT_TRUE(PlayerbotPve::ObservePveUkMetalworkerWindow(*caster, *_player, caster->GetPhaseMask(), 1000));
+            EXPECT_EQ(_player->GetHealth(), targetHealth);
+            EXPECT_EQ(_player->GetPower(POWER_MANA), targetMana);
+            EXPECT_EQ(caster->getAttackTimer(BASE_ATTACK), beforeWindowCasterTimer);
+            RecordProperty("native_forge_window_invalid_crit_modifier_rejected_and_restored", 1);
+        }
 
         struct CaptureScope
         {
@@ -4002,13 +4053,20 @@ protected:
             EXPECT_EQ(value.AuraCaster, caster->GetGUID());
             if (!value.Completed || !value.Processed || value.Miss != SPELL_MISS_NONE)
                 continue;
-            EXPECT_FALSE(value.Critical);
+            EXPECT_EQ(value.Critical, expectedCritical);
             ASSERT_GE(value.HealthBefore, value.HealthAfter);
             auto loss = value.HealthBefore - value.HealthAfter;
             EXPECT_GT(loss, 0u);
-            EXPECT_EQ(static_cast<std::int64_t>(loss), value.Damage);
-            EXPECT_GE(loss, stage->Bonus.Taken[0]);
-            EXPECT_LE(loss, stage->Bonus.Taken[1]);
+            ASSERT_GE(value.PreCriticalDamage, 0);
+            EXPECT_GE(static_cast<std::uint32_t>(value.PreCriticalDamage), stage->Bonus.Taken[0]);
+            EXPECT_LE(static_cast<std::uint32_t>(value.PreCriticalDamage), stage->Bonus.Taken[1]);
+            auto criticalReference =
+                value.Critical ? Unit::SpellCriticalDamageBonus(
+                                     caster, fire, static_cast<std::uint32_t>(value.PreCriticalDamage), _player)
+                               : static_cast<std::uint32_t>(value.PreCriticalDamage);
+            EXPECT_EQ(loss, criticalReference);
+            EXPECT_GE(loss, expectedFireMinimum);
+            EXPECT_LE(loss, expectedFireMaximum);
             fireHealthLoss += loss;
         }
         if (enraged)
@@ -4060,6 +4118,17 @@ protected:
                   1);
         EXPECT_LE(NativeEncounterCastHook::ForgeProcs.size(), initialWindow->MaximumFieryProcOpportunities);
         EXPECT_LE(fireHealthLoss, initialWindow->ConditionalFireStageDamage);
+        EXPECT_LE(fireHealthLoss, initialWindow->ConditionalFireStageDamageWithCritical);
+        RecordProperty("native_forge_window_native_fire_done_crit_percent", initialWindow->NativeFireDoneCritPercent);
+        RecordProperty("native_forge_window_native_fire_taken_crit_percent", initialWindow->NativeFireTakenCritPercent);
+        RecordProperty("native_forge_window_fire_critical_chance_upper_percent",
+                       initialWindow->FireCriticalChanceUpperPercent);
+        RecordProperty("native_forge_window_fire_critical_per_proc", initialWindow->FireCriticalStagePerProc);
+        RecordProperty("native_forge_window_expected_current_proc_crit", expectedCritical ? 1 : 0);
+        RecordProperty("native_forge_window_supplied_target_crit_vulnerability", criticalVulnerability ? 1 : 0);
+        RecordProperty("native_forge_window_expected_current_proc_damage", expectedFireMaximum);
+        RecordProperty("native_forge_window_conditional_fire_with_critical",
+                       initialWindow->ConditionalFireStageDamageWithCritical);
         auto totalHealthLoss = static_cast<std::uint64_t>(targetHealth) - _player->GetHealth();
         ASSERT_GE(totalHealthLoss, fireHealthLoss);
         auto physicalHealthLoss = totalHealthLoss - fireHealthLoss;
@@ -11452,6 +11521,16 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalMetalworkerSunderPredictsNa
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicMetalworkerSunderPredictsNativeScaledArmor)
 {
     CheckUkNativeFieryWeaponProc(DUNGEON_DIFFICULTY_HEROIC, false, false, true, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalMetalworkerFieryWeaponUsesNativeCritVulnerability)
+{
+    CheckUkNativeFieryWeaponProc(DUNGEON_DIFFICULTY_NORMAL, false, false, false, false, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicMetalworkerFireCritMatchesShieldWallDamage)
+{
+    CheckUkNativeFieryWeaponProc(DUNGEON_DIFFICULTY_HEROIC, false, true, false, false, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalMetalworkerEnrageKeepsItsFireDamageStage)
