@@ -29,6 +29,30 @@ inline bool GuardianOrderConflicts(SupportTask const& task, SupportTrigger const
            !task.Trigger.SourceExecutedAt || !task.CastIncarnation;
 }
 
+// The class strategies can also spend 64205. A pending group order owns this cast window.
+inline bool PendingGuardianOrder(SupportTask const& task, Milliseconds now)
+{
+    if ((task.Family != AbilityFamily::DivineGuardian && task.Family != AbilityFamily::DivineSacrifice) ||
+        IsTerminal(task.State) || !task.Trigger.IsCurrent())
+        return false;
+
+    if (task.CastIncarnation)
+        return false;
+
+    return (task.PreparedIncarnation && task.EffectWindow.Contains(now)) ||
+           (!task.AssignmentRevoked && task.Trigger.CanStart() && task.CastWindow.Contains(now));
+}
+
+// A human Guardian may have covered the impact after scheduling. Its aura is not a bot cooldown spend.
+inline bool UntouchedEncounterGuardian(SupportTask const& task)
+{
+    return task.Family == AbilityFamily::DivineGuardian && !task.AssignmentAuthority && task.Trigger.SourceExecutedAt &&
+           task.Trigger.Authority && task.Trigger.CanStart() && task.TargetGuid == task.Token.Actor.Guid &&
+           task.CoverageWindow.IsValid() && !task.PreparedIncarnation && !task.PreparedAt && !task.CastIncarnation &&
+           !task.CastAt && !task.NativeSourceGuid && !task.NativeSourceEndedAt && !task.ObservedEvidence &&
+           task.Effects.empty() && task.ObservedRecipients.empty();
+}
+
 constexpr bool GuardianLastsThroughImpact(int amount, int schoolMask, int duration, Milliseconds remaining)
 {
     // Spell.dbc 70940, effect 0, all seven WotLK schools.

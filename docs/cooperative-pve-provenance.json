@@ -7756,6 +7756,117 @@
         "tests/HoRWavePolicyTest.cpp"
       ],
       "behavior": "Wave number 8 data key, original spawn IDs 1971985 through 1972018 and native spells from paired Spell, SpellCastTimes and SpellDifficulty (2134, 2139-2141, 2144, 2157, 2159, 2161-2162) inform interrupt, healing and target selection for waves 1-4 and 6-9."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Falric and Marwyn defensive reactions",
+      "paths": [
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/instance_halls_of_reflection.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/boss_falric.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/boss_marwyn.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp",
+        "data/sql/base/db_world/spell_script_names.sql"
+      ],
+      "destinations": [
+        "src/Ai/Dungeon/HoRWaveStrategy.cpp",
+        "src/Ai/Dungeon/HoRWavePolicy.h",
+        "tests/HoRWavePolicyTest.cpp"
+      ],
+      "behavior": "Recognize DB 1971983/4 and original boss identity during waves 5/10. Use SpellDifficulty 2164,2167,2168,2173-2175 for Despair, proactive shielding, Well movement and avoiding early removal of Shared Suffering in automatic actions."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Gormok successor and Icehowl charge corridor",
+      "paths": [
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/boss_northrend_beasts.cpp",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/trial_of_the_crusader.h",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Raid/TocrStrategy.cpp",
+        "src/Ai/Raid/TocrStrategy.h",
+        "tests/TocrBeastsTest.cpp"
+      ],
+      "behavior": "Observe actual Impale caster and stack (SpellDifficulty 541), alternative tanks and Icehowl stalker 35062 from boss script and arena center. Verify geometry against actual paths before dodge."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Late human Guardian handoff and class sacrifice exclusion",
+      "paths": [
+        "src/server/scripts/Spells/spell_paladin.cpp",
+        "src/server/game/Spells/Auras/SpellAuras.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/GuardianCoveragePolicy.h",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Mgr/Support/SupportReservations.cpp",
+        "tests/AutomaticDefensiveSupportTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Compare ordinary bot 64205 with pending allocation and original 53530 trigger of 70940. Release projected cost only on expiration of untouched encounter order."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Halls of Reflection escort and ice wall summons",
+      "paths": [
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/instance_halls_of_reflection.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/halls_of_reflection.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/halls_of_reflection.h",
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Entities/Object/Object.cpp",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "destinations": [
+        "src/Ai/Dungeon/HoRWaveStrategy.cpp",
+        "src/Ai/Dungeon/HoRWavePolicy.h",
+        "tests/HoRWavePolicyTest.cpp"
+      ],
+      "behavior": "Observe active escape, actual faction escort, original four wall homes, TempSummon wild summons and SpellDifficulty 1582-1585. No gossip, server events or completion changes."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Acidmaw and Dreadscale coordination",
+      "paths": [
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/boss_northrend_beasts.cpp",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/trial_of_the_crusader.h",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp",
+        "data/sql/base/db_world/spell_linked_spell.sql"
+      ],
+      "destinations": [
+        "src/Ai/Raid/TocrStrategy.cpp",
+        "src/Ai/Raid/TocrStrategy.h",
+        "tests/TocrWormsTest.cpp"
+      ],
+      "behavior": "SpellDifficulty 605/606 and linked toxin removal by actual bile pulse. Observe movement, paralysis and pools, maintain separate tank targets."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Mana Tide reservation expiry and control transfer",
+      "paths": [
+        "src/server/scripts/Spells/spell_hunter.cpp",
+        "src/server/scripts/Spells/spell_rogue.cpp",
+        "src/server/game/Entities/Totem/Totem.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Mgr/Support/SupportReservations.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Track real summoned water totem and native redirect procs, expire unspent reservation, reject old bot casts after session handover."
     }
   ],
   "external_modules_added": [],

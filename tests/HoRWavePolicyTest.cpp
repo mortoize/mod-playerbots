@@ -105,4 +105,144 @@ TEST(HoRWavePolicyTest, RankThenRemainingTimeOrHealthThenStableGuid)
     second = {1, 0, 0};
     EXPECT_FALSE(second.Better({}));
 }
+
+TEST(HoRWavePolicyTest, BossIdentityIncludesActualEngagementAndPredecessor)
+{
+    EXPECT_TRUE(BossWindow(5, 38112, 1971983, true, false));
+    EXPECT_TRUE(BossWindow(10, 38113, 1971984, true, true));
+    EXPECT_FALSE(BossWindow(5, 38112, 1971983, false, false));
+    EXPECT_FALSE(BossWindow(5, 38112, 1971983, true, true));
+    EXPECT_FALSE(BossWindow(10, 38113, 1971984, true, false));
+    EXPECT_FALSE(BossWindow(10, 38113, 1971983, true, true));
+    EXPECT_FALSE(BossWindow(9, 38113, 1971984, true, true));
+    EXPECT_FALSE(BossWindow(10, 36954, 1971984, true, true));
+}
+
+TEST(HoRWavePolicyTest, OnlyAutomaticMagicDispelThatCanReachSharedIsHeld)
+{
+    EXPECT_TRUE(ProtectShared(true, false, true, true));
+    EXPECT_TRUE(ProtectShared(true, true, false, true));
+    EXPECT_FALSE(ProtectShared(false, false, true, true));
+    EXPECT_FALSE(ProtectShared(true, false, false, true));
+    EXPECT_FALSE(ProtectShared(true, true, false, false));
+}
+
+TEST(HoRWavePolicyTest, DespairPrioritizesHealerAndCursePrioritizesSuffering)
+{
+    auto victim = CleanseRank(true, false, true, false, 3000, false, false);
+    EXPECT_GT(CleanseRank(true, true, false, false, 3000, false, false), victim);
+    EXPECT_GT(CleanseRank(false, false, false, true, 3000, false, false), victim);
+    EXPECT_GT(victim, CleanseRank(false, true, false, false, 3000, false, false));
+    EXPECT_EQ(0u, CleanseRank(true, true, false, false, 0, false, false));
+    EXPECT_EQ(0u, CleanseRank(true, true, false, false, 1000, true, false));
+    EXPECT_EQ(0u, CleanseRank(false, false, false, true, 3000, false, true));
+}
+
+TEST(HoRWavePolicyTest, DoNotChaseExpiredOrDifferentFloorWell)
+{
+    EXPECT_TRUE(NeedsWellExit(3, 0, 0, 8000));
+    EXPECT_TRUE(NeedsWellExit(3, 3.5f, 0, 1));
+    EXPECT_FALSE(NeedsWellExit(3, 0, 0, 0));
+    EXPECT_FALSE(NeedsWellExit(3, 3.6f, 0, 8000));
+    EXPECT_FALSE(NeedsWellExit(3, 0, 4, 8000));
+    EXPECT_FALSE(NeedsWellExit(std::numeric_limits<float>::quiet_NaN(), 0, 0, 8000));
+    EXPECT_TRUE(SafeExit(3, 0, 5, 5, 0.1f));
+    EXPECT_FALSE(SafeExit(3, 0, 3.2f, 5, 0));
+    EXPECT_FALSE(SafeExit(3, 0, 5, 9, 0));
+    EXPECT_FALSE(SafeExit(3, 0, 5, 5, 3));
+    EXPECT_FALSE(SafeExit(3, 0, 5, std::numeric_limits<float>::quiet_NaN(), 0));
+}
+
+TEST(HoRWavePolicyTest, BossPressureTracksCurrentDebuffsAndPendingDirectHeals)
+{
+    EXPECT_EQ(0u, BossHealRank(70, false, false, false, false, false, 1, false));
+    EXPECT_EQ(2u, BossHealRank(70, false, false, false, false, false, 2, false));
+    EXPECT_EQ(4u, BossHealRank(60, false, false, false, false, true, 1, false));
+    EXPECT_EQ(4u, BossHealRank(75, true, false, true, false, false, 0, false));
+    EXPECT_EQ(4u, BossHealRank(85, false, true, true, false, false, 0, false));
+    EXPECT_EQ(3u, BossHealRank(70, true, false, false, true, false, 0, false));
+    EXPECT_EQ(0u, BossHealRank(75, false, true, true, false, false, 0, true));
+    EXPECT_EQ(5u, BossHealRank(25, true, false, true, false, false, 0, true));
+    EXPECT_EQ(0u, BossHealRank(0, true, true, true, true, true, 3, false));
+}
+
+TEST(HoRWavePolicyTest, ActiveEscapeNeedsLivingTeamEscortAndNeverStartsGossip)
+{
+    EXPECT_TRUE(EscapeWindow(true, true, 0, true, false));
+    EXPECT_FALSE(EscapeWindow(false, true, 0, true, false));
+    EXPECT_FALSE(EscapeWindow(true, false, 0, true, false));
+    EXPECT_FALSE(EscapeWindow(true, true, 10, true, false));
+    EXPECT_FALSE(EscapeWindow(true, true, 0, false, false));
+    EXPECT_FALSE(EscapeWindow(true, true, 0, true, true));
+    EXPECT_TRUE(OriginalEscort(36955, 1972026, true));
+    EXPECT_TRUE(OriginalEscort(37554, 1972026, false));
+    EXPECT_FALSE(OriginalEscort(37554, 1972026, true));
+    EXPECT_FALSE(OriginalEscort(36955, 1972025, true));
+    EXPECT_FALSE(OriginalEscort(37221, 1972026, true));
+}
+
+TEST(HoRWavePolicyTest, WildSummonsAreNotGuardiansAndUseOriginalWallHomes)
+{
+    EXPECT_EQ("npc_hor_raging_ghoul", EscapeSummon(36940, 0, 7, 7));
+    EXPECT_EQ("npc_hor_risen_witch_doctor", EscapeSummon(36941, 0, 7, 7));
+    EXPECT_EQ("npc_hor_lumbering_abomination", EscapeSummon(37069, 0, 7, 7));
+    EXPECT_TRUE(EscapeSummon(36941, 69836, 7, 7).empty());
+    EXPECT_TRUE(EscapeSummon(36941, 0, 6, 7).empty());
+    EXPECT_TRUE(EscapeSummon(36941, 0, 0, 0).empty());
+    EXPECT_TRUE(EscapeSummon(36954, 0, 7, 7).empty());
+    EXPECT_TRUE(WallHome(5558.18f, 2103.95f, 731.26f));
+    EXPECT_TRUE(WallHome(5513.57f, 1996.61f, 735.12f));
+    EXPECT_TRUE(WallHome(5456.63f, 1902.8f, 747.22f));
+    EXPECT_TRUE(WallHome(5340.56f, 1772.79f, 766.48f));
+    EXPECT_FALSE(WallHome(5262.77f, 1669.98f, 784.3f));
+    EXPECT_FALSE(WallHome(5340.56f, 1772.79f, 763.48f));
+}
+
+TEST(HoRWavePolicyTest, CaptureZapAndPulseAreDistinct)
+{
+    EXPECT_TRUE(CaptureRisk(true, 5500, 12.5f));
+    EXPECT_FALSE(CaptureRisk(true, 5575, 10));
+    EXPECT_FALSE(CaptureRisk(false, 5500, 10));
+    EXPECT_FALSE(CaptureRisk(true, 5500, 12.6f));
+    EXPECT_FALSE(ZapRisk(50, -30));
+    EXPECT_TRUE(ZapRisk(51, -30));
+    EXPECT_FALSE(ZapRisk(-100, -100));
+    EXPECT_FALSE(SafeSummonPosition(true, 12, -12, 0));
+    EXPECT_FALSE(SafeSummonPosition(true, 34, 30, 16));
+    EXPECT_TRUE(SafeSummonPosition(true, 30, -30, 0));
+    EXPECT_TRUE(SafeSummonPosition(false, 6, 6, 0));
+}
+
+TEST(HoRWavePolicyTest, EscortRespectsStayHumanAndWinterCorridor)
+{
+    EXPECT_FALSE(EscortMove(20, true, true, true, true));
+    EXPECT_FALSE(EscortMove(20, true, true, false, false));
+    EXPECT_TRUE(EscortMove(20, false, true, true, false));
+    EXPECT_TRUE(EscortMove(20, false, false, false, false));
+    EXPECT_TRUE(EscortMove(5, true, false, false, false));
+    EXPECT_FALSE(EscortMove(5, false, false, false, false));
+    EXPECT_FALSE(EscapeSegment(-14, 0, 14, 0));
+    EXPECT_FALSE(EscapeSegment(-8, 0, -6, 0));
+    EXPECT_TRUE(EscapeSegment(-8, 0, -14, 0));
+    EXPECT_TRUE(EscapeSegment(-14, 0, -18, 0));
+    EXPECT_FALSE(EscapeSegment(14, 0, 17, 0));
+    EXPECT_FALSE(EscapeSegment(std::numeric_limits<float>::quiet_NaN(), 1, 2, 3));
+}
+
+TEST(HoRWavePolicyTest, WitchDoctorVolleyBeforeBoltAndTankPeelsHealerFirst)
+{
+    for (bool heroic : {false, true})
+    {
+        auto volley = InterruptRank(36941, heroic ? 70184 : 70145, heroic);
+        auto bolt = InterruptRank(36941, heroic ? 70182 : 70080, heroic);
+        EXPECT_GT(volley, bolt);
+        EXPECT_GT(bolt, 0u);
+        EXPECT_EQ(0u, InterruptRank(36941, heroic ? 70183 : 70144, heroic));
+        EXPECT_EQ(0u, InterruptRank(36941, heroic ? 70145 : 70184, heroic));
+        EXPECT_EQ(0u, InterruptRank(37069, heroic ? 70181 : 70176, heroic));
+    }
+    EXPECT_GT(EscapePriority(36940, true, true, true, false), EscapePriority(36941, false, true, false, true));
+    EXPECT_GT(EscapePriority(36941, false, false, false, true), EscapePriority(37069, true, false, false, false));
+    EXPECT_EQ(0u, EscapePriority(36954, true, true, true, true));
+}
 }  // namespace

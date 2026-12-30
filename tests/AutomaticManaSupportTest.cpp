@@ -7,6 +7,7 @@
 #include <limits>
 
 #include "AutomaticManaSupport.h"
+#include "SupportReservations.h"
 #include "gtest/gtest.h"
 
 using namespace PlayerbotPve;
@@ -280,4 +281,45 @@ TEST(AutomaticManaSupportTest, RetainedTideReceiptsOnlyReleaseKnownUnspentOrEnde
     EXPECT_TRUE(BlocksManaTideReplacement(task, 2499));
     EXPECT_FALSE(BlocksManaTideReplacement(task, 2500));
     EXPECT_FALSE(BlocksManaTideReplacement(task, 16000));
+}
+
+TEST(AutomaticManaSupportTest, ExpiredDemandReleasesBothTideAndWaterSlotOnlyWhenUnspent)
+{
+    SupportTask task;
+    task.Family = AbilityFamily::ManaTide;
+    task.Token = ManaToken();
+    task.TargetGuid = task.Token.Actor.Guid;
+    task.TargetSessionEpoch = task.Token.Actor.SessionEpoch;
+    task.Recipients = {20};
+    task.CastWindow = {1000, 2500};
+    task.EffectWindow = {1000, 17500};
+    ResourceKey const cooldown{10, ResourceKind::SpellCooldown, 16190, 0};
+    ResourceKey const water{10, ResourceKind::TotemSlot, 3, 0};
+    task.Claims = {{cooldown, {1000, 302500}}, {water, {1000, 14500}}};
+    SupportReservations ledger;
+    ledger.SetContext(ManaContext());
+    ASSERT_TRUE(ledger.Reserve(task, 1000).Allowed);
+    ledger.Expire(2499);
+    EXPECT_TRUE(ledger.HasResource(cooldown));
+    EXPECT_TRUE(ledger.HasResource(water));
+    ledger.Expire(2500);
+    EXPECT_FALSE(ledger.HasResource(cooldown));
+    EXPECT_FALSE(ledger.HasResource(water));
+    ASSERT_TRUE(ledger.Find(task.Token));
+    EXPECT_EQ(ledger.Find(task.Token)->State, TaskState::Expired);
+    EXPECT_FALSE(ledger.RecordCast(task.Token, 1, 2500));
+    task.AssignmentAuthority = std::make_shared<ExecutionIntent>();
+    EXPECT_FALSE(UnspentDemandTide(task));
+    task.AssignmentAuthority.reset();
+    task.PreparedIncarnation = 1;
+    EXPECT_FALSE(UnspentDemandTide(task));
+    task.PreparedIncarnation = 0;
+    task.NativeSourceGuid = 99;
+    EXPECT_FALSE(UnspentDemandTide(task));
+    task.NativeSourceGuid = 0;
+    task.ObservedEvidence = EVIDENCE_SUMMON;
+    EXPECT_FALSE(UnspentDemandTide(task));
+    task.ObservedEvidence = 0;
+    task.Recipients.clear();
+    EXPECT_FALSE(UnspentDemandTide(task));
 }

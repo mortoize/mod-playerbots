@@ -525,6 +525,20 @@ TEST_F(AutomaticThreatSupportNativeTest, MapUpdateAssignsOneBotToTheActualHumanT
     EXPECT_EQ(UpdateAndTasks().size(), 1u);
 }
 
+TEST_F(AutomaticThreatSupportNativeTest, OrdinaryHunterStopsOnClientAttachmentEvenWithNoPendingOrder)
+{
+    _players.front()->AttackStop();
+    _players[1]->AttackStop();
+    ASSERT_TRUE(UpdateAndTasks().empty());
+    auto& ai = *_ais.front();
+    auto* tank = _players.back();
+    ASSERT_TRUE(ai.GetSupportState().Reservations());
+    ASSERT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 34477, tank));
+    ai.GetBot()->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 34477, tank));
+    EXPECT_EQ(ai.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(34477)), 0u);
+}
+
 TEST_F(AutomaticThreatSupportNativeTest, OrdinaryHunterYieldsToTheAssignedOpenerWithoutSpending)
 {
     auto tasks = UpdateAndTasks();
@@ -833,6 +847,19 @@ TEST_F(AutomaticTricksSupportNativeTest, LoneRogueCanReassignUnusedTricksAfterHu
     EXPECT_EQ(next->OpenerEnemyGuid, first.OpenerEnemyGuid);
     EXPECT_TRUE(ledger->HasResource(cooldown));
     EXPECT_EQ(_players.front()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(57934)), 0u);
+}
+
+TEST_F(AutomaticTricksSupportNativeTest, OrdinaryRogueStopsOnClientAttachmentEvenWithNoPendingOrder)
+{
+    _players.front()->AttackStop();
+    ASSERT_TRUE(UpdateAndTasks().empty());
+    auto& ai = *_ais.front();
+    auto* tank = _players.back();
+    ASSERT_TRUE(ai.GetSupportState().Reservations());
+    ASSERT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 57934, tank));
+    ai.GetBot()->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 57934, tank));
+    EXPECT_EQ(ai.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(57934)), 0u);
 }
 
 TEST_F(AutomaticTricksSupportNativeTest, HumanRecipientBuffSuppressesOnlyTricksBeforeAndAfterQueueing)
@@ -1221,6 +1248,18 @@ TEST_F(AutomaticManaSupportNativeTest, AnOutOfRangeHealerDoesNotWasteTheSubgroup
 {
     _players.back()->Relocate(100.0f, 0.0f, 0.0f);
     EXPECT_TRUE(ManaTasks().empty());
+}
+
+TEST_F(AutomaticManaSupportNativeTest, OrdinaryShamanStopsOnClientAttachmentEvenWithNoPendingOrder)
+{
+    _players.back()->SetPower(POWER_MANA, 100);
+    ASSERT_TRUE(ManaTasks().empty());
+    auto& ai = *_ais.front();
+    ASSERT_TRUE(ai.GetSupportState().Reservations());
+    ASSERT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 16190, ai.GetBot()));
+    ai.GetBot()->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 16190, ai.GetBot()));
+    EXPECT_TRUE(ai.GetBot()->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].IsEmpty());
 }
 
 TEST_F(AutomaticManaSupportNativeTest, AHealthyManaPoolDoesNotCreateAnAutomaticAssignment)

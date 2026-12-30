@@ -96,6 +96,18 @@ private:
     bool Consume(std::uint8_t subgroup);
 };
 
+// Match the automatic demand order in SupportExecutionPolicy::CheckNativeContext.
+// A real summon or even a pending native preparation still owns its water slot and cooldown.
+inline bool UnspentDemandTide(SupportTask const& task)
+{
+    return task.Family == AbilityFamily::ManaTide && !task.AssignmentAuthority && !task.Recipients.empty() &&
+           !task.Trigger.Authority && task.Trigger.IsCurrent() && task.TargetGuid == task.Token.Actor.Guid &&
+           task.TargetSessionEpoch == task.Token.Actor.SessionEpoch && !task.PreparedIncarnation && !task.PreparedAt &&
+           !task.CastIncarnation && !task.CastAt && !task.NativeSourceGuid && !task.NativeSourceEndedAt &&
+           !task.ObservedEvidence && task.Effects.empty() && task.ObservedRecipients.empty() &&
+           task.ManaObservations.empty();
+}
+
 bool BlocksManaTideReplacement(SupportTask const& task, Milliseconds now);
 bool HasConflictingTideOrder(Player& bot, GroupRosterSnapshot const& roster, std::span<SupportTask const> tasks,
                              Milliseconds now, TaskToken const* own = nullptr);

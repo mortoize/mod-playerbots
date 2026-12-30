@@ -57,7 +57,8 @@ bool AssignedHealer(Player& player, GroupRosterMember const& member)
     auto const assigned = member.Roles & (lfg::PLAYER_ROLE_TANK | lfg::PLAYER_ROLE_HEALER | lfg::PLAYER_ROLE_DAMAGE);
     if (assigned == lfg::PLAYER_ROLE_HEALER)
         return true;
-    if (assigned)
+    if (assigned || member.Kind != RosterMemberKind::Bot ||
+        player.GetSession()->GetSessionOrigin() != SessionOrigin::Headless)
         return false;
     auto* ai = sPlayerbotsMgr.GetLifecycleAI(&player);
     return ai && SelectPveCombatRole(ai->ContainsStrategy(STRATEGY_TYPE_TANK, BOT_STATE_COMBAT),
@@ -284,12 +285,13 @@ void AutomaticManaSupportPlanner::Update(std::span<Player* const> players, Group
         if (auto assignment = _episodes.AssignedTask(subgroup))
             _episodes.ReconcileAssignment(subgroup, reservations.FindObservation(*assignment), now);
 
+        bool priorTideEnded = false;
         if (auto guid = _episodes.ExistingTotemGuid(subgroup))
         {
             auto* source = ObjectAccessor::GetUnit(*members.front(), ObjectGuid(guid));
             bool active = source && source->IsAlive() && source->HasAura(ManaTidePeriodicAura) &&
                           source->GetUInt32Value(UNIT_CREATED_BY_SPELL) == ManaTideRoot;
-            _episodes.ReconcileExistingTotem(subgroup, guid, active);
+            priorTideEnded = _episodes.ReconcileExistingTotem(subgroup, guid, active);
         }
         std::vector<ManaDemandMember> demandMembers;
         for (auto* player : members)
@@ -349,8 +351,18 @@ void AutomaticManaSupportPlanner::Update(std::span<Player* const> players, Group
         auto tasks = reservations.Snapshot();
         std::set<std::uint64_t> failedActors;
         for (auto const& task : tasks)
-            if (task.Family == AbilityFamily::ManaTide && now < task.EffectWindow.End && FailedBeforeSupportCast(task))
-                failedActors.insert(task.Token.Actor.Guid);
+        {
+            if (task.Family != AbilityFamily::ManaTide || now >= task.EffectWindow.End ||
+                !FailedBeforeSupportCast(task))
+                continue;
+
+            // One fresh attempt after the exact passive source ends. Live slots and overlap are still checked below.
+            if (priorTideEnded && task.State == TaskState::Expired && task.Token.Context == reservations.Context() &&
+                UnspentDemandTide(task))
+                continue;
+
+            failedActors.insert(task.Token.Actor.Guid);
+        }
 
         struct Candidate
         {

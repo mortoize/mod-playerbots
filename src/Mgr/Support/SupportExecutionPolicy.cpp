@@ -17,6 +17,7 @@
 #include "Group.h"
 #include "GroupRosterStore.h"
 #include "GroupSupportMgr.h"
+#include "GuardianCoveragePolicy.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
@@ -40,6 +41,68 @@ namespace PlayerbotPve
 {
 namespace
 {
+// A client can attach between roster publication and a queued class action.
+// The assigned path has its own live checks. A stale automatic action must not run on the client session.
+bool LostAutomaticCaster(PlayerbotAI& ai, std::uint32_t spell)
+{
+    if ((spell != 16190 && spell != 34477 && spell != 57934 && spell != 64205) ||
+        !sPlayerbotAIConfig.GroupSupportEnabled)
+        return false;
+
+    auto const& state = ai.GetSupportState();
+    if (!state.Reservations() || (state.Intent() && state.Intent()->Origin != ExecutionOrigin::Automatic))
+        return false;
+
+    auto* bot = ai.GetBot();
+    return !bot || !bot->GetSession() || bot->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
+           bot->GetSession()->GetSessionEpoch() != state.Identity().SessionEpoch;
+}
+
+bool ConflictingClassGuardian(PlayerbotAI& ai, std::uint32_t spell)
+{
+    if (spell != 64205 || !sPlayerbotAIConfig.GroupSupportEnabled)
+        return false;
+
+    auto const& state = ai.GetSupportState();
+    auto const& ledger = state.Reservations();
+    auto* bot = ai.GetBot();
+    if (!ledger || !bot || !bot->GetGroup() || !bot->GetCombatManager().HasPvECombat() ||
+        bot->GetCombatManager().HasPvPCombat() ||
+        (state.Intent() && state.Intent()->Origin != ExecutionOrigin::Automatic))
+        return false;
+
+    // This guard only runs inside the bot AI. Never issue an ordinary cast after client attachment.
+    if (!bot->GetSession() || bot->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
+        bot->GetGroup()->GetGUID().GetRawValue() != ledger->Context().GroupGuid)
+        return true;
+
+    auto const now = MonotonicNow();
+    auto roster = GroupRosterStore::Instance().Snapshot(ledger->Context().GroupGuid, now);
+    if (!roster || roster->Revision != ledger->Context().WorldRosterRevision || !roster->Authority ||
+        !roster->Authority->load(std::memory_order_acquire))
+        return true;
+
+    if (ReceivesDivineGuardian(*bot, *roster))
+        return true;
+
+    for (auto const& task : ledger->Snapshot())
+    {
+        if (!PendingGuardianOrder(task, now))
+            continue;
+
+        if (task.Family == AbilityFamily::DivineGuardian)
+            return true;
+
+        // A redirect alone protects the party. A different subgroup may have its own DSac.
+        auto* owner = ObjectAccessor::GetPlayer(*bot, ObjectGuid(task.Token.Actor.Guid));
+        if (!owner || !owner->GetSession() || owner->GetSession()->GetSessionEpoch() != task.Token.Actor.SessionEpoch ||
+            owner->GetGroup() != bot->GetGroup() || owner->GetSubGroup() == bot->GetSubGroup() ||
+            KnownSupportSpell(*owner, AbilityFamily::DivineGuardian))
+            return true;
+    }
+    return false;
+}
+
 bool ConflictingClassTide(PlayerbotAI& ai, std::uint32_t spell)
 {
     if (spell != 16190 || !sPlayerbotAIConfig.GroupSupportEnabled)
@@ -558,7 +621,8 @@ bool SupportExecutionPolicy::AllowResources(PlayerbotAI& ai, std::uint32_t spell
 
 bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target, Item const* castItem)
 {
-    if (!CheckScope(ai).Allowed || !AllowBrandedSpell(ai, spell) || ConflictingClassTide(ai, spell))
+    if (!CheckScope(ai).Allowed || !AllowBrandedSpell(ai, spell) || LostAutomaticCaster(ai, spell) ||
+        ConflictingClassTide(ai, spell) || ConflictingClassGuardian(ai, spell))
         return false;
     if (SupportResourceForSpell(spell) == 48477 && UsesAutomaticRebirth(ai))
     {
@@ -614,7 +678,8 @@ bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Un
 
 bool SupportExecutionPolicy::AllowLocationSpell(PlayerbotAI& ai, std::uint32_t spell)
 {
-    if (!CheckScope(ai).Allowed || !AllowBrandedSpell(ai, spell) || ConflictingClassTide(ai, spell) ||
+    if (!CheckScope(ai).Allowed || !AllowBrandedSpell(ai, spell) || LostAutomaticCaster(ai, spell) ||
+        ConflictingClassTide(ai, spell) || ConflictingClassGuardian(ai, spell) ||
         !AllowPveRunWaitingSpell(ai, spell, nullptr))
         return false;
     if (!ai.GetSupportState().Intent() && !ai.GetSupportState().HasReservations())

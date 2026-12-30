@@ -1823,6 +1823,50 @@ protected:
             _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(player));
             auto* ai = _supportAis.back().get();
             ASSERT_TRUE(ai);
+            if (_supportAis.size() == 1)
+            {
+                // Exercise both engines in the exterior fixture. No encounter may fire on this map.
+                auto verify = [&](uint32 map, std::string const& selected)
+                {
+                    ai->ApplyInstanceStrategies(map);
+                    for (auto state : {BOT_STATE_COMBAT, BOT_STATE_NON_COMBAT})
+                        for (auto name : {"wotlk-tocr", "wotlk-toc", "wotlk-hor"})
+                            EXPECT_EQ(ai->HasStrategy(name, state), selected == name) << map << " " << name;
+                };
+                struct RestoreInstanceConfig
+                {
+                    bool Previous = sPlayerbotAIConfig.ApplyInstanceStrategies;
+                    ~RestoreInstanceConfig() { sPlayerbotAIConfig.ApplyInstanceStrategies = Previous; }
+                } restoreConfig;
+                sPlayerbotAIConfig.ApplyInstanceStrategies = false;
+                verify(649, "");
+                sPlayerbotAIConfig.ApplyInstanceStrategies = true;
+                verify(649, "wotlk-tocr");
+                auto* context = ai->GetAiObjectContext();
+                ASSERT_TRUE(context->GetAction("tocr rescue carrier"));
+                ASSERT_TRUE(context->GetTrigger("tocr snobold"));
+                EXPECT_FALSE(context->GetTrigger("tocr snobold")->IsActive());
+                EXPECT_FALSE(context->GetAction("tocr rescue carrier")->isUseful());
+                ASSERT_TRUE(context->GetAction("tocr swap gormok"));
+                ASSERT_TRUE(context->GetAction("tocr dodge icehowl"));
+                ASSERT_TRUE(context->GetAction("tocr worm target"));
+                ASSERT_TRUE(context->GetAction("tocr worm positioning"));
+                for (auto name : {"tocr impale", "tocr charge", "tocr worms", "tocr worm hazard"})
+                {
+                    ASSERT_TRUE(context->GetTrigger(name));
+                    EXPECT_FALSE(context->GetTrigger(name)->IsActive());
+                }
+                verify(650, "wotlk-toc");
+                verify(668, "wotlk-hor");
+                for (auto name : {"hor wave heal", "hor wave interrupt", "hor wave focus", "hor marwyn well",
+                                  "hor boss cleanse", "hor falric shield", "hor escort regroup"})
+                {
+                    ASSERT_TRUE(context->GetAction(name));
+                    ASSERT_TRUE(context->GetTrigger(name));
+                    EXPECT_FALSE(context->GetTrigger(name)->IsActive());
+                }
+                verify(player->GetMapId(), "");
+            }
             SupportExecutionPolicy::Refresh(*ai);
             auto actor = CapturePveActor(player, ai);
             ASSERT_TRUE(actor.IsValid());
@@ -11274,7 +11318,8 @@ protected:
             GroupSupportMgr::Instance().UpdateMap(_map.get());
     }
 
-    void CheckNativeDivineGuardian(bool suppressApply, bool festergut = false, bool mixedArea = false)
+    void CheckNativeDivineGuardian(bool suppressApply, bool festergut = false, bool mixedArea = false,
+                                   bool lateHuman = false)
     {
         ASSERT_NO_FATAL_FAILURE(CreateEncounter(0, festergut));
         EnableSupport();
@@ -11317,6 +11362,9 @@ protected:
             // Human and one other member form a remote wing beyond the other three paladins' 30-yard area.
             _player->Relocate(45.0f, 0.0f, 0.0f);
             _supportPlayers.back()->Relocate(41.0f, 0.0f, 0.0f);
+        }
+        if (mixedArea || lateHuman)
+        {
             _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PALADIN);
             _player->setPowerType(POWER_MANA);
             _player->SetMaxPower(POWER_MANA, 100000);
@@ -11384,6 +11432,39 @@ protected:
         auto& ai = **actor;
         auto due = ai.GetSupportState().DueIntent();
         ASSERT_TRUE(due);
+        if (lateHuman)
+        {
+            auto spare = std::find_if(_supportAis.begin(), _supportAis.end(),
+                                      [&](auto const& other) { return other.get() != &ai; });
+            ASSERT_NE(spare, _supportAis.end());
+            auto& backup = **spare;
+            EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backup, 64205, backup.GetBot()));
+            ASSERT_EQ(_player->GetSession()->GetSessionOrigin(), SessionOrigin::HumanClient);
+            ASSERT_EQ(_player->CastSpell(_player, 53530, true), SPELL_CAST_OK);
+            ASSERT_EQ(_player->CastSpell(_player, 64205, false), SPELL_CAST_OK);
+            for (auto* recipient : _supportPlayers)
+                ASSERT_TRUE(recipient->HasAura(70940, _player->GetGUID()));
+
+            {
+                SupportExecutionScope scope(ai.GetSupportState(), due);
+                AssignedSupportCastAction cast(&ai);
+                EXPECT_FALSE(cast.Execute(Event{}));
+            }
+            ResourceKey const cooldown{token.Actor.Guid, ResourceKind::SpellCooldown, 64205, 0};
+            ASSERT_TRUE(ledger->HasResource(cooldown));
+            ledger->Expire(tasks.front().CastWindow.End);
+            EXPECT_FALSE(ledger->HasResource(cooldown));
+            auto const* expired = ledger->Find(token);
+            ASSERT_TRUE(expired);
+            EXPECT_EQ(expired->State, TaskState::Expired);
+            EXPECT_EQ(expired->CastIncarnation, 0u);
+            EXPECT_EQ(expired->ObservedEvidence, 0u);
+            EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backup, 64205, backup.GetBot()));
+            EXPECT_TRUE(_player->HasAura(64205, _player->GetGUID()));
+            for (auto const& other : _supportAis)
+                EXPECT_EQ(other->GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(64205)), 0u);
+            return;
+        }
         {
             ScopedPveAuraApplySuppression suppressed(suppressApply);
             ASSERT_EQ(suppressed.IsSuppressed(), suppressApply);
@@ -11762,6 +11843,21 @@ protected:
         human->SetMaxPower(power, playerClass == CLASS_ROGUE ? 100 : 100000);
         human->SetPower(power, human->GetMaxPower(power));
         ASSERT_TRUE(human->addSpell(root, SPEC_MASK_ALL, true));
+        for (auto const& actor : _supportAis)
+            actor->GetBot()->removeSpell(16190, SPEC_MASK_ALL, false);
+
+        auto& ai = *_supportAis.front();
+        ASSERT_EQ(candidate, ai.GetBot());
+        candidate->SetByteValue(UNIT_FIELD_BYTES_0, 0, playerClass == CLASS_HUNTER ? RACE_NIGHTELF : RACE_HUMAN);
+        candidate->SetByteValue(UNIT_FIELD_BYTES_0, 1, playerClass);
+        candidate->setPowerType(power);
+        candidate->SetMaxPower(power, playerClass == CLASS_ROGUE ? 100 : 100000);
+        candidate->SetPower(power, candidate->GetMaxPower(power));
+        ASSERT_TRUE(candidate->addSpell(root, SPEC_MASK_ALL, true));
+        tank->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        _supportGroup->SetLfgRoles(candidate->GetGUID(), lfg::PLAYER_ROLE_DAMAGE);
+        ASSERT_TRUE(_source->Attack(tank, true));
+        ai.GetAiObjectContext()->GetValue<Unit*>("current target")->Set(_source);
         _supportGroup->SetLfgRoles(human->GetGUID(), lfg::PLAYER_ROLE_DAMAGE);
         _supportGroup->SetLfgRoles(tank->GetGUID(), lfg::PLAYER_ROLE_TANK);
         ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
@@ -11769,12 +11865,37 @@ protected:
         auto observer = GroupSupportMgr::Instance().Observer(_map.get());
         ASSERT_TRUE(observer);
         ASSERT_TRUE(ThreatOpenerAvailable(*candidate, *tank, family));
+        auto due = ai.GetSupportState().DueIntent();
+        ASSERT_TRUE(due);
+        auto ledger = ai.GetSupportState().Reservations();
+        ASSERT_TRUE(ledger);
+        auto const* task = ledger->Find(due->Token);
+        ASSERT_TRUE(task);
+        ASSERT_EQ(task->Family, family);
+        ASSERT_EQ(task->OpenerEnemyGuid, _source->GetGUID().GetRawValue());
+        ASSERT_EQ(task->TargetGuid, tank->GetGUID().GetRawValue());
+        auto yields = [&]()
+        {
+            SupportExecutionScope scope(ai.GetSupportState(), due);
+            AssignedSupportCastAction cast(&ai);
+            EXPECT_FALSE(cast.Execute(Event{}));
+            EXPECT_EQ(task->CastIncarnation, 0u);
+            EXPECT_FALSE(candidate->GetThreatMgr().HasRedirects());
+            EXPECT_EQ(candidate->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(root)), 0u);
+        };
+        {
+            SupportExecutionScope scope(ai.GetSupportState(), due);
+            AssignedSupportCastAction cast(&ai);
+            ASSERT_TRUE(cast.isUseful());
+            ASSERT_TRUE(cast.isPossible());
+        }
         // Simulate human input through a normal native cast. No assignment or AI action is issued to this session.
         ASSERT_EQ(human->CastSpell(tank, root, false), SPELL_CAST_OK);
         ASSERT_TRUE(human->GetThreatMgr().HasRedirects());
         ASSERT_TRUE(human->HasAura(root, human->GetGUID()));
         ASSERT_FALSE(tank->HasAura(57933));
         EXPECT_TRUE(observer->ActiveRedirect(*tank, root));
+        yields();
         EXPECT_FALSE(ThreatOpenerAvailable(*candidate, *tank, family));
         EXPECT_TRUE(ThreatOpenerAvailable(*candidate, *other, family));
         EXPECT_TRUE(ThreatOpenerAvailable(
@@ -11789,11 +11910,14 @@ protected:
         ASSERT_TRUE(human->HasAura(proc, human->GetGUID()));
         EXPECT_FALSE(human->HasAura(root));
         EXPECT_TRUE(observer->ActiveRedirect(*tank, root));
+        yields();
         EXPECT_FALSE(ThreatOpenerAvailable(*candidate, *tank, family));
         human->RemoveAurasDueToSpell(proc);
         EXPECT_FALSE(observer->ActiveRedirect(*tank, root));
         EXPECT_FALSE(human->GetThreatMgr().HasRedirects());
         EXPECT_EQ(ThreatOpenerAvailable(*candidate, *tank, family), !tank->HasAura(57933));
+        ai.GetAiObjectContext()->GetValue<Unit*>("current target")->Set(nullptr);
+        _source->AttackStop();
     }
 
     void CheckNativeThreatTransfer(AbilityFamily family, std::uint32_t root, std::uint32_t proc,
@@ -12357,6 +12481,11 @@ TEST_F(PveNativeEncounterDatabaseTest, ActualNativeExecutionRetainsTheEffectObse
     EXPECT_FALSE(first.front().Trigger.IsCurrent());
 }
 
+TEST_F(PveNativeEncounterDatabaseTest, NativeInfestLateHumanGuardianLeavesBothAssignedAndBackupCooldownsUnused)
+{
+    CheckNativeDivineGuardian(false, false, false, true);
+}
+
 TEST_F(PveNativeEncounterDatabaseTest, NativeInfestGuardianComplementsHumanAreaWithoutClaimingItsRecipients)
 {
     CheckNativeDivineGuardian(false, false, true);
@@ -12559,6 +12688,63 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHumanTideKeepsItsHealerWhileTheRemo
     EXPECT_NE(task->CastIncarnation, 0u);
     EXPECT_EQ(task->Outcome, TaskOutcome::Pending);
     EXPECT_EQ(task->MinimumPulses, 4u);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeLoneShamanResumesAfterLateHumanTideOutlastsItsQueuedOrder)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+    auto* healer = _supportPlayers[1];
+    auto* human = _supportPlayers[2];
+    healer->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    human->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    _supportPlayers[4]->removeSpell(16190, SPEC_MASK_ALL, false);
+    auto& ai = *_supportAis[2];
+    auto* bot = ai.GetBot();
+    ASSERT_EQ(bot, _supportPlayers[3]);
+    auto refresh = [&]()
+    {
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        GroupSupportMgr::Instance().UpdateMap(_map.get());
+    };
+    ASSERT_NO_FATAL_FAILURE(refresh());
+    auto ledger = ai.GetSupportState().Reservations();
+    ASSERT_TRUE(ledger);
+    auto first = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(first);
+    auto const* task = ledger->Find(first->Token);
+    ASSERT_TRUE(task);
+    ASSERT_EQ(task->Family, AbilityFamily::ManaTide);
+    ASSERT_EQ(human->CastSpell(human, 16190, false), SPELL_CAST_OK);
+    ASSERT_TRUE(HasExistingManaTide(*human, *healer));
+    {
+        SupportExecutionScope scope(ai.GetSupportState(), first);
+        AssignedSupportCastAction cast(&ai);
+        EXPECT_FALSE(cast.Execute(Event{}));
+    }
+    ledger->Expire(task->CastWindow.End);
+    EXPECT_FALSE(ledger->HasResource({first->Token.Actor.Guid, ResourceKind::SpellCooldown, 16190, 0}));
+    EXPECT_FALSE(ledger->HasResource({first->Token.Actor.Guid, ResourceKind::TotemSlot, SUMMON_SLOT_TOTEM_WATER, 0}));
+    std::this_thread::sleep_for(std::chrono::milliseconds(260));
+    ASSERT_NO_FATAL_FAILURE(refresh());
+    EXPECT_FALSE(ai.GetSupportState().DueIntent());
+    ASSERT_TRUE(HasExistingManaTide(*human, *healer));
+    human->UnsummonAllTotems();
+    std::this_thread::sleep_for(std::chrono::milliseconds(260));
+    ASSERT_NO_FATAL_FAILURE(refresh());
+    auto next = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(next);
+    EXPECT_NE(next->Token, first->Token);
+    EXPECT_EQ(next->Token.Actor, first->Token.Actor);
+    EXPECT_EQ(task->State, TaskState::Expired);
+    EXPECT_EQ(task->CastIncarnation, 0u);
+    EXPECT_TRUE(task->ManaObservations.empty());
+    {
+        SupportExecutionScope scope(ai.GetSupportState(), next);
+        AssignedSupportCastAction cast(&ai);
+        ASSERT_TRUE(cast.Execute(Event{}));
+    }
+    EXPECT_TRUE(HasExistingManaTide(*bot, *healer));
+    EXPECT_GT(bot->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(16190)), 0u);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, FinalNativeTideCastWaitsForItsRequiredHealerWithoutSpendingTheCooldown)

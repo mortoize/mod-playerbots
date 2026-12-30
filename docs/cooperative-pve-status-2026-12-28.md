@@ -1,8 +1,8 @@
-# Playerbots fejlesztési állapot — 2026-12-30 21:49 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 22:02 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1312 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 50 célzott harci teszt, három külön útvonal- és képességpróba és négy Onyxia-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1340 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba és négy Onyxia-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -117,6 +117,14 @@ A 15555bd teljes szerverpróbáján mind az öt bot túlélte a nyitóharcot és
 - Utgarde Keepben az ötös öt ellenfelet legyőzött, majd a 125895-ös munkás takarásban maradt. Az utolsó 150 másodpercben 365 sikertelen rálátási vizsgálat után leállítottuk a próbát. A normál fokozatú kerülő szakaszonként távolodik az álló munkástól, közben a tank közelebb jut a kohómesterhez. A pályateszt ellenőrizte a megfigyelt elakadási pontot. A három kohó teljesítése külön bizonyítást igényel.
 - Onyxia termében négy eredeti őrt vizsgáltunk mindkét létszámmal. Három járőrözik, egy helyben áll. A teszt adott fenyegetésértékekkel igazolta a célpontváltást. Az őrök tényleges legyőzése még nyitott.
 - A Halls of Reflection 1–4. és 6–9. hullámához megszakítás, gyógyítás, célpontválasztás és a kontrollált ellenfelek védelme készült. A Trial of the Crusader alatt a sebző botok a Snoboldot a hordozó, az ülés és a hozzá tartozó aura alapján azonosítják. A két új stratégia harci működését még szerveren is igazolni kell.
+
+## Falric, Marwyn, a menekülés és a Northrend Beasts
+
+- Az automatikus stratégiaváltás próbája mindkét AI-állapotban ellenőrzi a 649-es raid, a 650-es dungeon és a 668-as HoR szétválasztását. Külön vizsgáljuk a kikapcsolt beállítást és a kilépést. A próba térképazonosítókat vált egy külső helyszínen, ahol a harci reakcióknak inaktívnak kell maradniuk.
+- Falricnál a botok az Impending Despair eltávolítására és pajzsolásra készülnek. Marwynnál kerülik a Well területét, az átkot eltávolítják, a Shared Suffering idő előtti levételét a támogatott osztályakciókban gátolják. Az elindított menekülésnél a kísérőhöz igazodnak, figyelik a vezetőt és a stay utasítást. Az esemény önálló indítása és teljes útvonalpróbája még hiányzik.
+- Gormoknál két saját Impale után tiszta váltótankot keresnek, Icehowlnál a roham rögzített irányából térnek ki. Acidmaw és Dreadscale esetében a botok külön tankot keresnek, a mérgezett játékoshoz epét hordozó társat párosítanak, és ellenőrzik az útvonalat a növekvő tócsák mellett. Az eredeti raidben még harci ellenőrzés kell.
+- A késői emberi védelem esetén az el sem indult Divine Guardian és Mana Tide kiosztása lejáratkor felszabadul. A ténylegesen megkezdett varázslásra ez nem vonatkozik. A teszt a lejárati időt előrelépteti, az aurákat és totemeket a szerver kezeli.
+- Az ötödik műhelyharc után hat eredeti ellenfél halott, mind az öt bot életben maradt. A 150 másodperces megfigyelésben 508 csapatellenőrzés akadályozta a továbbhaladást. A próbát leállítottuk, a visszarendeződés javítása folyamatban van.
 
 ## Ötfős és raidcsapatok
 

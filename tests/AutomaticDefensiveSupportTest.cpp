@@ -5,6 +5,7 @@
  */
 
 #include "AutomaticDefensiveSupport.h"
+#include "GuardianCoveragePolicy.h"
 #include "SupportReservations.h"
 #include "gtest/gtest.h"
 
@@ -228,4 +229,77 @@ TEST(AutomaticDefensiveSupportTest, AnExecutedGuardianCannotBeReplacedAfterContr
     ASSERT_EQ(ledger.CancelActor(task.Token.Actor, SupportReason::StaleControl), 1u);
     assignments.Reconcile(signal, ledger);
     EXPECT_FALSE(assignments.MayAssign(signal));
+}
+
+TEST(AutomaticDefensiveSupportTest, ClassSacrificeWaitsForGuardianOrExplicitRedirectButNotForObservation)
+{
+    PveAuthoritySource authority;
+    SupportTask task;
+    task.Family = AbilityFamily::DivineGuardian;
+    task.Trigger = DefensiveSignal(authority).Trigger;
+    task.CastWindow = {1000, 2750};
+    task.EffectWindow = {1000, 10000};
+    task.State = TaskState::Reserved;
+    EXPECT_FALSE(PendingGuardianOrder(task, 999));
+    EXPECT_TRUE(PendingGuardianOrder(task, 1000));
+    EXPECT_FALSE(PendingGuardianOrder(task, 2750));
+    task.PreparedIncarnation = 17;
+    EXPECT_TRUE(PendingGuardianOrder(task, 2800));
+    task.CastIncarnation = 17;
+    EXPECT_FALSE(PendingGuardianOrder(task, 2800));
+    task.PreparedIncarnation = task.CastIncarnation = 0;
+    task.Family = AbilityFamily::DivineSacrifice;
+    task.Trigger = {};
+    task.AssignmentAuthority = std::make_shared<ExecutionIntent>();
+    EXPECT_TRUE(PendingGuardianOrder(task, 2000));
+    task.State = TaskState::Cancelled;
+    EXPECT_FALSE(PendingGuardianOrder(task, 2000));
+}
+
+TEST(AutomaticDefensiveSupportTest, ExpiredUnusedGuardianReleasesItsCooldownForTheNextImpactOnly)
+{
+    SupportReservations ledger;
+    ledger.SetContext(DefensiveContext());
+    PveAuthoritySource authority;
+    SupportTask task;
+    task.Token = DefensiveToken();
+    task.Family = AbilityFamily::DivineGuardian;
+    task.TargetGuid = task.Token.Actor.Guid;
+    task.Trigger = DefensiveSignal(authority).Trigger;
+    task.Trigger.SourceExecutedAt = std::make_shared<std::atomic<std::uint64_t>>(0);
+    task.CastWindow = {1000, 2750};
+    task.CoverageWindow = {3000, 3001};
+    task.EffectWindow = {1000, 10000};
+    ResourceKey const cooldown{10, ResourceKind::SpellCooldown, 64205, 0};
+    task.Claims = {{cooldown, {1000, 122750}}};
+    ASSERT_TRUE(ledger.Reserve(task, 1000).Allowed);
+    ledger.Expire(2749);
+    EXPECT_TRUE(ledger.HasResource(cooldown));
+    ledger.Expire(2750);
+    auto const* old = ledger.Find(task.Token);
+    ASSERT_TRUE(old);
+    EXPECT_EQ(old->State, TaskState::Expired);
+    EXPECT_EQ(old->Outcome, TaskOutcome::Failed);
+    EXPECT_FALSE(ledger.HasResource(cooldown));
+    EXPECT_FALSE(ledger.RecordCast(task.Token, 1, 2750));
+
+    PveAuthoritySource next;
+    task.Token = DefensiveToken(DefensiveContext(), 2);
+    task.Trigger = DefensiveSignal(next, 2).Trigger;
+    task.Trigger.SourceExecutedAt = std::make_shared<std::atomic<std::uint64_t>>(0);
+    task.CastWindow = {15000, 16750};
+    task.CoverageWindow = {17000, 17001};
+    task.EffectWindow = {15000, 24000};
+    task.Claims = {{cooldown, {15000, 136750}}};
+    ASSERT_TRUE(ledger.Reserve(task, 15000).Allowed);
+    ASSERT_TRUE(ledger.RecordPreparation(task.Token, 2, 15001));
+    ledger.Expire(16750);
+    EXPECT_TRUE(ledger.HasResource(cooldown));
+    ledger.Expire(24000);
+    EXPECT_TRUE(ledger.HasResource(cooldown));
+    task.AssignmentAuthority = std::make_shared<ExecutionIntent>();
+    EXPECT_FALSE(UntouchedEncounterGuardian(task));
+    task.AssignmentAuthority.reset();
+    task.ObservedEvidence = EVIDENCE_AURA;
+    EXPECT_FALSE(UntouchedEncounterGuardian(task));
 }

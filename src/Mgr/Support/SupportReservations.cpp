@@ -8,6 +8,8 @@
 
 #include <iterator>
 
+#include "AutomaticManaSupport.h"
+#include "GuardianCoveragePolicy.h"
 #include "ThreatRedirectWitness.h"
 
 namespace PlayerbotPve
@@ -527,8 +529,9 @@ void SupportReservations::Expire(Milliseconds now)
         else if (!IsTerminal(task.State) && !task.CastIncarnation &&
                  (task.PreparedIncarnation ? now >= task.EffectWindow.End : now >= task.CastWindow.End))
         {
-            // Release just this unused offer or opener. A tank swap can require the same caster again.
-            if ((task.Family == AbilityFamily::Rebirth && !task.PreparedIncarnation) || UnspentThreatOpener(task))
+            // Release only this task's unused forecasts when no native spend was possible.
+            if ((task.Family == AbilityFamily::Rebirth && !task.PreparedIncarnation) || UnspentThreatOpener(task) ||
+                UntouchedEncounterGuardian(task) || UnspentDemandTide(task))
                 CancelSource(task, SupportReason::Expired);
 
             task.State = TaskState::Expired;

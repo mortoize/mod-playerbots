@@ -134,6 +134,11 @@ std::vector<std::uint64_t> MissingGuardianRecipients(Player& caster, std::span<s
 }
 }  // namespace
 
+bool ReceivesDivineGuardian(Player& player, GroupRosterSnapshot const& roster)
+{
+    return ProtectedThroughImpact(player, roster, 0);
+}
+
 bool NeedsDivineGuardian(Player& caster, std::span<std::uint64_t const> recipients, GroupRosterSnapshot const& roster,
                          Milliseconds remaining)
 {
