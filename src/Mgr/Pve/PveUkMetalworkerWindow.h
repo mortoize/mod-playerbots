@@ -50,6 +50,7 @@ struct PveUkMetalworkerWindow
 std::optional<PveUkMetalworkerWindow> ObservePveUkMetalworkerWindow(Creature& caster, Player& target,
                                                                     std::uint32_t phase, std::uint32_t horizonMs);
 // Supplied shared-Sunder source set is recaptured for this horizon; this is not exact encounter coverage.
+// All supplied sources must have no pending native spell; no pending work is forecast here.
 std::optional<PveUkMetalworkerWindow> ObservePveUkMetalworkerCohortWindow(Creature& caster, Player& target,
                                                                           std::span<Creature* const> armorSources,
                                                                           std::uint32_t phase, std::uint32_t horizonMs);

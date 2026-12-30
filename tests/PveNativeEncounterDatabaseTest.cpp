@@ -4178,16 +4178,18 @@ protected:
         std::array<Creature*, 2> duplicate{casters[0], casters[0]};
         EXPECT_FALSE(
             PlayerbotPve::ObservePveUkSunderArmorCohortPotential(duplicate, *_player, _player->GetPhaseMask(), 1000));
-        for (auto* caster : casters)
-            caster->AI()->AttackStart(_player);  // Explicit initial aggro; NPC2 owns its native chase/casts.
+        casters[0]->AI()->AttackStart(_player);  // Explicit initial aggro; NPC2 starts one native tick later.
         ObjectGuid originalAuraCaster;
         std::uint32_t maximumStacks = 0, observedChanges = 0;
         std::uint32_t lastStacks = 0;
         bool foreignSingleCasterRejected = false;
         std::uint32_t lastWindowStacks = 0, windowSamples = 0, pendingWindowSamples = 0;
+        std::uint32_t crossSourcePendingRejections = 0;
         for (std::uint32_t tick = 0; tick < 1400 && _player->IsAlive(); ++tick)
         {
             GameTime::UpdateGameTimers();
+            if (tick == 1)
+                casters[1]->AI()->AttackStart(_player);  // Supplied staggered initial aggro, no cast/timer writes.
             for (auto* caster : casters)
                 caster->Update(25);
             _player->Unit::Update(25);
@@ -4251,14 +4253,17 @@ protected:
                            caster->GetCurrentSpell(CURRENT_CHANNELED_SPELL) ||
                            caster->GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL);
                 };
-                bool anyPending = false;
-                for (auto* caster : casters)
-                    if (pending(caster))
+                bool anyPending = std::any_of(casters.begin(), casters.end(), pending);
+                if (anyPending)
+                    for (auto* caster : casters)
                     {
-                        anyPending = true;
                         ++pendingWindowSamples;
-                        EXPECT_FALSE(PlayerbotPve::ObservePveUkMetalworkerCohortWindow(*caster, *_player, casters,
-                                                                                       _player->GetPhaseMask(), 1000));
+                        if (!pending(caster))
+                            ++crossSourcePendingRejections;
+                        ASSERT_FALSE(PlayerbotPve::ObservePveUkMetalworkerCohortWindow(*caster, *_player, casters,
+                                                                                       _player->GetPhaseMask(), 1000))
+                            << "pending shared source with observed spawn=" << caster->GetSpawnId()
+                            << " ownPending=" << pending(caster);
                     }
                 if (!anyPending && stacks != lastWindowStacks)
                 {
@@ -4298,9 +4303,11 @@ protected:
         EXPECT_TRUE(foreignSingleCasterRejected);
         EXPECT_GT(windowSamples, 1u);
         EXPECT_GT(pendingWindowSamples, 0u);
+        EXPECT_GT(crossSourcePendingRejections, 0u);
         EXPECT_EQ(lastWindowStacks, 5u);
         RecordProperty("native_shared_sunder_quiescent_window_samples", windowSamples);
         RecordProperty("native_shared_sunder_pending_window_rejections", pendingWindowSamples);
+        RecordProperty("native_shared_sunder_other_caster_pending_window_rejections", crossSourcePendingRejections);
         for (auto* caster : casters)
         {
             auto casts =

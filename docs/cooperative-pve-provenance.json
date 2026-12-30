@@ -6368,6 +6368,22 @@
         "tests/PveReadinessRuntimeTest.cpp"
       ],
       "behavior": "Native ordered stages and harmful duration reductions observed readonly; constrained one-melee-slot replacement allocation; shared original Sunder stack/armor opportunities. No copied external module, no full capacity/geometry/pull claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Shared-Sunder all-source quiescent boundary",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkMetalworkerWindow.cpp",
+        "src/Mgr/Pve/PveUkMetalworkerWindow.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Retain pending-spell refusal across every supplied source of shared armor envelope. Original native staggered aggro demonstrates missing gate; no NPC casts/timers or original single-source behavior changed."
     }
   ],
   "external_modules_added": [],

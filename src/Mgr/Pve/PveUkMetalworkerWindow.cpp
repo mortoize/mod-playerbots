@@ -224,6 +224,17 @@ std::optional<PveUkMetalworkerWindow> ObservePveUkMetalworkerCohortWindow(Creatu
     if (armorSources.empty() || armorSources.size() > PveUkSunderArmorCohortPotential::MaximumCasters ||
         std::find(armorSources.begin(), armorSources.end(), &caster) == armorSources.end())
         return std::nullopt;
+    // Every supplied source contributes to the same armor envelope. A pending spell on a
+    // different source is outside the quiescent-input contract just as it is on this NPC.
+    if (std::any_of(armorSources.begin(), armorSources.end(),
+                    [](auto* source)
+                    {
+                        return !source || source->GetCurrentSpell(CURRENT_MELEE_SPELL) ||
+                               source->GetCurrentSpell(CURRENT_GENERIC_SPELL) ||
+                               source->GetCurrentSpell(CURRENT_CHANNELED_SPELL) ||
+                               source->GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL);
+                    }))
+        return std::nullopt;
     return ObserveMetalworkerWindow(caster, target, phase, horizonMs, armorSources);
 }
 

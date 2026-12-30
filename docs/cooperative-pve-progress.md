@@ -1,6 +1,6 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve: 2026-12-30 07:51 UTC
+Frissítve: 2026-12-30 08:00 UTC
 
 **A teljes vállalt fejlesztés nincs kész.** Az önálló dungeonfutás első tényleges harca és az azt követő rendezett mozgás már működött ellenőrzött környezetben. Teljes önálló normal/heroic dungeon- vagy raid-clear még nincs igazolva. A munka folytatódik, egyetlen összetartozó fejlesztésként a Playerbots modulban.
 
@@ -20,15 +20,15 @@ Frissítve: 2026-12-30 07:51 UTC
 
 Az UK következő ellenfélcsoportjának harci felmérésén: Metalworker Sunder/Enrage/Fiery Weapon és Weaponsmith Cleave/Concussion Blow/Disarm.
 
-Az eredeti NPC-k saját normal/heroic AI-harca, sebzési szakaszai, közös Sunder-stackjei és a Weaponsmith másodlagos Cleave-célpontja már külön ellenőrzött. Az új feltételes közös becslés 1014 alaptesztet, a teljes 63 esetből álló natív regressziót, 133 célzott közös AI-/modell-sanitizeres és négy célzott natív sanitizeres esetet teljesített. A négy bizonyíték azonos 1890 C++-, header- és SQL-forráshoz tartozik. Az új időtartamcsökkentő kontrollokban a tényleges stun 4000 ms, a disarm 2500 ms.
+Az eredeti NPC-k saját normal/heroic AI-harca, sebzési szakaszai, közös Sunder-stackjei és a Weaponsmith másodlagos Cleave-célpontja már külön ellenőrzött. A c22b3de ellenőrzőpont feltételes közös becslése 1014 alaptesztet, a teljes 63 esetből álló natív regressziót, 133 célzott közös AI-/modell-sanitizeres és négy célzott natív sanitizeres esetet teljesített, azonos 1890 forrással. Az új időtartamcsökkentő kontrollokban a tényleges stun 4000 ms, a disarm 2500 ms.
 
-Kódellenőrzés közben felmerült egy további ellenőrzendő feltétel: közös Sunder-becslésnél bármelyik megadott forrás folyamatban lévő varázslata számíthat, nem csak az éppen vizsgált NPC-é. A következő célzott regresszió ezt eltolt kezdeti aggróval fogja ellenőrizni.
+Az eltolt kezdeti aggrós próba azóta kimutatta a másik Sunder-forrás pending castja melletti hiányzó elutasítást. A javítás minden megadott forrás spell-slotját ellenőrzi. A korábban elbukó két eset most sikeres; 1014 alapteszt, két érintett natív és két érintett natív sanitizeres eset azonos 1890 forrással ellenőrzött. Az előző teljes sorozatok történeti határa megmarad.
 
 Ez még nincs a futásvezérlőbe kötve. A teljes mozgó patrol-/segítséghívási ellenfélcsoport, a további módosítók és aktív kontrollok, valamint a csapat tényleges kapacitása még szükséges a saját következő harc előtt.
 
 ## Következő feladatok
 
-1. A mostani közös becslés és a másik Sunder-forrás folyamatban lévő castjának ellenőrzése.
+1. Mindhárom eredeti Weaponsmith teljes natív járőrmozgásának ellenőrzése.
 2. Mindhárom eredeti Weaponsmith-járőr és a teljes segítséghívási csoport meghatározása; sebzés és CC összekapcsolása a csapatkapacitással.
 3. Saját következő UK-harc, majd teljes normal/heroic pilot, bossokkal és helyreállással.
 4. Általános kaszt-/rotáció-/összeállítás-lefedettség és tényleges automatikus random szervezés.

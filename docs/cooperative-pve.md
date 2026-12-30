@@ -3,6 +3,21 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Shared-window all-source quiescent boundary
+
+The shared Metalworker entry now requires every supplied source to have no pending native
+spell in any of4slots. A25ms stagger of original second-NPC initial aggro exposed that the
+previous API accepted the quiet NPC while its shared source was still completing Sunder.
+Both native modes reproduce the missing gate; both pass after the bounded all-source check.
+The control still reaches5stacks and recaptures multiple quiescent windows without NPC
+cast/timer/stat changes. This is not a measured damage-underprediction or old World-combat fix.
+
+1,014foundation,2affected native and2affected native sanitizer cases pass on identical1,890sources.
+Compared with c22, source changes are exactly the shared-entry gate, its header comment and
+shared-Sunder native helper. Removing those restores byte identity. Prior c22full63native/
+133runtime proofs retain historical scope; no new whole-suite, World/performance or pull claim.
+See native_uk_shared_window_all_source_pending_fence in validation JSON.
+
 ## Conditional joint forge windows
 
 Weaponsmith window observes current original primary physical stages, Cleave AoE/chain and

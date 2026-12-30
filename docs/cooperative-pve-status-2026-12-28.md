@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 07:50 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 08:00 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,14 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Friss javítás: minden közös Sunder-forrás nyugalmi állapota
+
+Az eltolt kezdeti aggróval végzett normal/heroic kontroll kimutatta, hogy a nyugalomban lévő NPC-re még kaptunk közös becslést, miközben a társa Sunder-castot zárt le. A közös API most minden megadott forrás mind a négy natív spell-slotját ellenőrzi. Az eredeti egycasteres út változatlan; NPC-castot, statot vagy időzítőt nem módosítunk.
+
+A korábban elbukó két eset sikeres, a nyugalmi újramérések több stackállapoton és az ötös stacken is működnek. **1014 alapteszt, két érintett natív és két érintett natív sanitizeres eset sikeres**, azonos 1890 forrással. A régi 63-as natív és 133-as AI-/modell-sorozat a c22b3de történeti ellenőrzőpontjához tartozik; az érintetlen részek forrásazonosságát külön ellenőriztem. Új World-/teljesítménypróba és saját forge-kihúzás nem történt.
+
+A sikertelen próba megmaradt. Ez a hiányzó közös forrásellenőrzést igazolja; tényleges sebzés-alulbecslést vagy a korábbi váratlan World-harc megoldását nem bizonyítja. Következik a három eredeti Weaponsmith natív járőrköre és a teljes segítséghívási csoport.
 
 ## Friss eredmény: összekapcsolt forge-becslések és CC-időtartam
 
