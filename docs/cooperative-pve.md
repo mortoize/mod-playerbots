@@ -3,6 +3,22 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Direct player-owned guardian proximity input
+
+The initial proximity observer accepts players and uncharmed direct player-owned creatures,
+and copies the owner GUID and recipient kind without granting group/control authority.
+Two original Water Elemental510/spell70907 native SummonProperties controls keep the level-80
+human mage at native UK entrance metadata and supply a separate guardian position near125894.
+The owner has no original-forge candidates; the guardian has 2 normal and 3 heroic native candidates.
+The actual main guardian exists while GetPet is null. Player inputs retain zero owner and
+player-kind. Unowned NPC recipients remain unsupported.
+
+All 1,014 foundation, twelve native and twelve targeted native sanitizer cases match 1,892 sources.
+These are explicit summon/placement controls without a bot cast, following arrival or complete
+controlled-unit roster claim. The earlier unexpected World combat remains causally unresolved.
+The observer is unconsumed by the run controller and grants no pull, capacity or World acceptance.
+See native_uk_owned_guardian_proximity_input in validation JSON.
+
 ## Bounded live initial proximity input
 
 ObservePveUkForgeInitialProximity copies all 16 original quiet, living forge sources from the

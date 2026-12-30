@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T10:15:28.308772+00:00",
+  "at": "2026-12-30T10:30:45.097409+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_uk_bounded_live_initial_proximity_input",
+  "latest_verified_checkpoint": "native_uk_owned_guardian_proximity_input",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -33143,6 +33143,120 @@
     "full_feature_complete": false,
     "new_pull_permission": false,
     "observer_bound_to_controller": false,
+    "full_core_sanitized": false,
+    "live_sql": false,
+    "pr": false,
+    "merge": false,
+    "release": false,
+    "deployment": false
+  },
+  "native_uk_owned_guardian_proximity_input": {
+    "at": "2026-12-30T10:30:45.097409+00:00",
+    "status": "verified_separate_direct_player_owned_guardian_proximity_input",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T102349023152/validation/receipt.json",
+        "receipt_sha256": "90f969ffa2fc0e4ddf35bc2c802048f616c29451bd64ae2901459ca9cfa2d20e",
+        "tests": {
+          "tests": 1014,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.392s"
+        },
+        "binary_sha256": "e264d6f1ebaaa362edbb4ab9a5a8cf94faf8ef3c72cb909f0e7423c5be105a92"
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T102655413626/validation/receipt.json",
+        "receipt_sha256": "594d7ba324a6d4a53d35ea0aeab4dce7006822b745b43bcc12d8e9d60e59fefc",
+        "tests": {
+          "tests": 12,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.32s"
+        },
+        "binary_sha256": "e264d6f1ebaaa362edbb4ab9a5a8cf94faf8ef3c72cb909f0e7423c5be105a92"
+      },
+      {
+        "kind": "targeted_native_sanitized",
+        "receipt": "source-native-forge-guardian-proximity-sanitized-20261230T102741278163/validation/receipt.json",
+        "receipt_sha256": "8e1fbfe8174158204b4d6e434f05423f9a6f01b5a03f88857b5ffce5bf4adffc",
+        "tests": {
+          "tests": 12,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "6.812s"
+        },
+        "binary_sha256": "ba71d50890f88787f2ecf00abb7421e2701cd4bd137df907159cbc851ffc4b76"
+      }
+    ],
+    "outcomes": {
+      "native": [
+        {
+          "name": "NativeUkNormalOwnedGuardianHasItsOwnNativeProximityInput",
+          "native_forge_guardian_proximity_sources": "16",
+          "native_forge_guardian_proximity_candidates": "2",
+          "native_forge_guardian_proximity_level": "80",
+          "native_forge_guardian_owner_proximity_candidates": "0",
+          "native_forge_guardian_native_main_guardian_without_pet_pointer": "1",
+          "native_forge_guardian_proximity_supplied_summon_and_position": "1",
+          "native_forge_guardian_proximity_supplied_attacks_or_casts": "0",
+          "native_forge_guardian_proximity_actual_follow_arrival": "0"
+        },
+        {
+          "name": "NativeUkHeroicOwnedGuardianHasItsOwnNativeProximityInput",
+          "native_forge_guardian_proximity_sources": "16",
+          "native_forge_guardian_proximity_candidates": "3",
+          "native_forge_guardian_proximity_level": "80",
+          "native_forge_guardian_owner_proximity_candidates": "0",
+          "native_forge_guardian_native_main_guardian_without_pet_pointer": "1",
+          "native_forge_guardian_proximity_supplied_summon_and_position": "1",
+          "native_forge_guardian_proximity_supplied_attacks_or_casts": "0",
+          "native_forge_guardian_proximity_actual_follow_arrival": "0"
+        }
+      ],
+      "targeted_native_sanitized": [
+        {
+          "name": "NativeUkNormalOwnedGuardianHasItsOwnNativeProximityInput",
+          "native_forge_guardian_proximity_sources": "16",
+          "native_forge_guardian_proximity_candidates": "2",
+          "native_forge_guardian_proximity_level": "80",
+          "native_forge_guardian_owner_proximity_candidates": "0",
+          "native_forge_guardian_native_main_guardian_without_pet_pointer": "1",
+          "native_forge_guardian_proximity_supplied_summon_and_position": "1",
+          "native_forge_guardian_proximity_supplied_attacks_or_casts": "0",
+          "native_forge_guardian_proximity_actual_follow_arrival": "0"
+        },
+        {
+          "name": "NativeUkHeroicOwnedGuardianHasItsOwnNativeProximityInput",
+          "native_forge_guardian_proximity_sources": "16",
+          "native_forge_guardian_proximity_candidates": "3",
+          "native_forge_guardian_proximity_level": "80",
+          "native_forge_guardian_owner_proximity_candidates": "0",
+          "native_forge_guardian_native_main_guardian_without_pet_pointer": "1",
+          "native_forge_guardian_proximity_supplied_summon_and_position": "1",
+          "native_forge_guardian_proximity_supplied_attacks_or_casts": "0",
+          "native_forge_guardian_proximity_actual_follow_arrival": "0"
+        }
+      ]
+    },
+    "source_files": 1892,
+    "implementation": "The current proximity observer accepts a quiet player or an uncharmed creature with a direct player owner. It copies recipient owner GUID and player-kind without granting group/control authority. Unowned NPC recipients and charmed actors remain unsupported. Existing player inputs retain zero owner and player-kind.",
+    "scope": "Original native Water Elemental entry510, original spell70907 SummonProperties and explicit Map::SummonCreature input. A supplied level80 human mage stands at native UK LFG entrance metadata; the guardian has a separately supplied position one yard from original Metalworker125894. Owner has no original-forge proximity candidates; guardian has native candidates matching aggressive CanStartAttack. The actual main guardian exists while GetPet is null. Health, mana, attack timer and quiet state remain observations. Ten previous native controls also pass.",
+    "limits": [
+      "Explicit isolated summon and placement, not a bot cast, actual summon-location policy, follow arrival, cooldown, duration or mana-cost proof.",
+      "One qualified guardian type, not a complete controlled-unit roster or all secondary summons.",
+      "The earlier unexpected World combat has no established causal diagnosis; this input test does not resolve it.",
+      "The observer remains unconsumed by the run controller. Foreign/future/full-map cohort, capacity, pull permission, World and performance acceptance remain open."
+    ],
+    "full_feature_complete": false,
+    "new_pull_permission": false,
+    "observer_bound_to_controller": false,
+    "unintended_combat_resolved": false,
     "full_core_sanitized": false,
     "live_sql": false,
     "pr": false,

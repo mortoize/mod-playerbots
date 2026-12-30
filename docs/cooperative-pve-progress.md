@@ -1,6 +1,6 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve: 2026-12-30 10:15 UTC
+Frissítve: 2026-12-30 10:30 UTC
 
 **A teljes vállalt fejlesztés nincs kész.** Az önálló dungeonfutás első tényleges harca és az azt követő rendezett mozgás már működött ellenőrzött környezetben. Teljes önálló normal/heroic dungeon- vagy raid-clear még nincs igazolva. A munka folytatódik, egyetlen összetartozó fejlesztésként a Playerbots modulban.
 
@@ -11,7 +11,7 @@ Frissítve: 2026-12-30 10:15 UTC
 | Support képességek | Natív MD/Tricks tankra; Infest→Divine Guardian; DSac/DG-átirányítási kontrollok; Mana Tide és Innervate részfolyamatok | Teljes képességkészlet, közös beosztás, cooldown-rotáció, helyettesítés |
 | Csoport és dungeonbelépés | Tartós futás/foglalás; natív ötfős group/LFG, proposal és érkezés; visszavonható vezérlés | Pozitív automatikus jelöltkapacitás/csapatlefedettség, teljes restart-/bind-/útvonalfolyamat |
 | Saját botcsapatos harc | Normal UK eredeti két belépőőre legyőzve; öt túlélő saját mozgással együtt megáll a következő ellenfelek előtt | Következő trash-csoportok, forge-események, bossok, teljes normal és heroic pilot |
-| Pet-AI | Védekező/passzív állás engedése saját futásban; a fő Guardian követési parancsának javítása | Tényleges követési megérkezés, további idézések és teljes petvezérlés |
+| Pet-AI | Védekező/passzív állás engedése saját futásban; a fő Guardian követési parancsának javítása; külön guardian-aggróbemenet | Tényleges követési megérkezés, további idézések és teljes petvezérlés |
 | Helyreállás és lezárás | Evés/ivás, készlet/trade; halál–temető–visszafutás; öt natív kilépés és DB-ellenőrzött csoportbontás | Teljes saját clearhez kapcsolás, wipe/restart/crash elfogadás |
 | Random normal/heroic | Random kérésépítés és szervezési kódút részletei | Tényleges automatikus indulás, teljes 16 dungeon és nehézségeik |
 | 10/25 fős raidek | Szerepkiosztási alapok, meglévő raid-AI-k feltérképezése, közös részfolyamatok | Saját szervezés/belépés, végrehajtható profilok, stratégiák és teljes clear mind a 9 raidre |
@@ -37,6 +37,10 @@ Az előző, közelségi kontrollokat bővítő ellenőrzőpont termékkódja vá
 Elkészült az eredeti 16 műhely-NPC korlátos, élő közelségiaggró-felmérése is. Értékadatként másolja a térkép-, instance-, fázis-, címzett- és forrásazonosságot, pozíciót, aktuális szintet és életerőt, az aggrósugarat, a külön harci távolságot, a reakcióállapotot és az agresszív natív támadáskezdési jelöltséget. A segítséghívási konfigurációtól független; hibás szorzó, fázis, kettős vagy hiányzó eredeti forrás és aktív harc esetén ismeretlen. Az aktuális jelöltek egyeznek a natív kontroll kezdeti jelöltjeivel.
 
 Azonos 1892 forrással 1014 alapteszt, tíz natív és tíz célzott natív sanitizeres eset sikeres. A korábbi minimális rácstesztből hiányzó játékosmodell okozta leállás diagnózisa külön megmaradt; a tesztben a natív geometriai bemenetet javítottuk. A felmérés teljes, élő és nyugodt eredeti műhelyállományt igényel, legfeljebb 100 méteres effektív aggrótávolságot támogat. Idegen NPC-ket, jövőbeli mozgást, teljes térképet vagy csapatkapacitást nem igazol, és továbbra sincs a futásvezérlőbe kötve. Saját új kihúzás még nincs.
+
+Az élő közelségi bemenet a játékos mellett a közvetlenül játékoshoz tartozó, nem charmolt egységet is kezeli; a tulajdonos GUID-ját és a játékos/egység típust külön másolja. A natív Water Elemental (510, eredeti 70907-idézési tulajdonságok) kontrolljában a gazda a valódi UK-belépési metaadat pozícióján nulla eredeti műhelyjelöltet kapott. A guardian külön megadott, Metalworker melletti tesztpozícióján 2 normal és 3 heroic jelöltet kapott, a natív feltétellel egyezően. Ez valódi fő guardian, miközben a GetPet mutató üres.
+
+Azonos 1892 forrással 1014 alapteszt, tizenkét natív és tizenkét célzott natív sanitizeres eset sikeres. A két új eset explicit natív idézési és elhelyezési bemenet; nem bot-cast, követési megérkezés vagy teljes idézés-/erőforrásfolyamat. A teljes kontrollált-egység-roster és a további idézések még hátravannak. A korábbi egyszeri váratlan World-harc oka továbbra sincs bizonyítva, és ez a felmérés még nincs a futásvezérlőbe kötve.
 
 ## Következő feladatok
 

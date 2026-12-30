@@ -4260,6 +4260,110 @@ protected:
         RecordProperty("native_forge_assistance_grid_probe_supplied_attacks_or_casts", 0);
     }
 
+    void CheckUkNativeGuardianProximity(NativeUkPopulation& scene, std::uint8_t difficulty)
+    {
+        auto* first = scene.Find(125894);
+        ASSERT_TRUE(first);
+        std::optional<PlayerbotPve::PveNativeEntrance> entrance;
+        for (auto const* row : sLFGDungeonStore)
+            if (auto const* native = sLFGMgr->GetLFGDungeon(row->ID))
+                if (native->map == 574 && native->difficulty == difficulty &&
+                    (native->type == lfg::LFG_TYPE_DUNGEON || native->type == lfg::LFG_TYPE_HEROIC))
+                {
+                    ASSERT_FALSE(entrance);
+                    entrance = PlayerbotPve::CapturePveNativeEntrance({native->id, 574, difficulty});
+                }
+        ASSERT_TRUE(entrance);
+        _player = CreateTestPlayer(989710 + difficulty);
+        _player->RemoveFromWorld();
+        _player->ResetMap();
+        _player->SetMap(_map.get());
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        _player->SetRaceForTest(RACE_HUMAN);
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+        _player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        _player->SetUnitFlag(UNIT_FLAG_PLAYER_CONTROLLED);
+        _player->SetLevel(80);
+        _player->SetMaxHealth(100000);
+        _player->SetHealth(100000);
+        _player->setPowerType(POWER_MANA);
+        _player->SetMaxPower(POWER_MANA, 20000);
+        _player->SetPower(POWER_MANA, 20000);
+        _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        _player->SetObjectScale(1.0f);
+        auto const& entry = entrance->Position;
+        _player->Relocate(entry[0], entry[1], entry[2], entry[3]);
+        _map->InsertFixtureObject<Player>(*_player);
+        _player->AddToWorld();
+        _player->GetMapRef().link(_map.get(), _player);
+        ObjectAccessor::AddObject<Player>(_player);
+        auto ownerInput = PlayerbotPve::ObservePveUkForgeInitialProximity(*_player, 1);
+        ASSERT_TRUE(ownerInput);
+        EXPECT_TRUE(ownerInput->RecipientIsPlayer);
+        EXPECT_EQ(ownerInput->RecipientOwner, 0u);
+        EXPECT_TRUE(std::none_of(ownerInput->OriginalForge.begin(), ownerInput->OriginalForge.end(),
+                                 [](auto const& member) { return member.NativeProximityCandidate; }));
+        ScriptRegistry<PetScript>::InitEnabledHooksIfNeeded(PETHOOK_END);
+        if (!sCreatureAIRegistry->HasItem("PetAI"))
+            std::make_unique<CreatureAIFactory<PetAI>>("PetAI").release()->RegisterSelf();
+        auto const* original = sSpellStore.LookupEntry(70907);
+        ASSERT_TRUE(original);
+        ASSERT_EQ(original->Effect[0], SPELL_EFFECT_SUMMON);
+        ASSERT_EQ(original->EffectMiscValue[0], 510);
+        auto const* properties = sSummonPropertiesStore.LookupEntry(original->EffectMiscValueB[0]);
+        ASSERT_TRUE(properties);
+        ASSERT_EQ(properties->Category, SUMMON_CATEGORY_PET);
+        Position supplied(first->GetPositionX() + 1.0f, first->GetPositionY(), first->GetPositionZ(), 0.0f);
+        // Explicit native summon and separate position input, not a bot cast or following proof.
+        auto* summon = _map->SummonCreature(510, supplied, properties, 30000, _player, 70907);
+        ASSERT_TRUE(summon);
+        _ownedSummons.push_back(summon->GetGUID());
+        auto* guardian = _player->GetGuardianPet();
+        ASSERT_TRUE(guardian);
+        ASSERT_EQ(guardian, summon);
+        ASSERT_FALSE(_player->GetPet());
+        ASSERT_EQ(guardian->GetOwnerGUID(), _player->GetGUID());
+        ASSERT_FALSE(guardian->IsInCombat());
+        ASSERT_FALSE(_player->IsInCombat());
+        auto ownerHealth = _player->GetHealth();
+        auto ownerMana = _player->GetPower(POWER_MANA);
+        auto guardianHealth = guardian->GetHealth();
+        auto guardianTimer = guardian->getAttackTimer(BASE_ATTACK);
+        auto observed = PlayerbotPve::ObservePveUkForgeInitialProximity(*guardian, 1);
+        ASSERT_TRUE(observed);
+        EXPECT_FALSE(observed->RecipientIsPlayer);
+        EXPECT_EQ(observed->Recipient, guardian->GetGUID().GetRawValue());
+        EXPECT_EQ(observed->RecipientOwner, _player->GetGUID().GetRawValue());
+        EXPECT_EQ(observed->RecipientLevel, guardian->GetLevel());
+        std::size_t candidates = 0;
+        for (auto const& member : observed->OriginalForge)
+        {
+            auto* source = scene.Find(member.Source.Spawn);
+            ASSERT_TRUE(source);
+            EXPECT_EQ(member.NativeProximityCandidate,
+                      source->HasReactState(REACT_AGGRESSIVE) && source->CanStartAttack(guardian));
+            candidates += member.NativeProximityCandidate ? 1u : 0u;
+        }
+        EXPECT_GT(candidates, 0u);
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkForgeInitialProximity(*first, 1));  // Unowned NPC is not a recipient.
+        EXPECT_EQ(_player->GetHealth(), ownerHealth);
+        EXPECT_EQ(_player->GetPower(POWER_MANA), ownerMana);
+        EXPECT_EQ(guardian->GetHealth(), guardianHealth);
+        EXPECT_EQ(guardian->getAttackTimer(BASE_ATTACK), guardianTimer);
+        EXPECT_FALSE(guardian->IsInCombat());
+        EXPECT_FALSE(guardian->GetVictim());
+        EXPECT_FALSE(_player->IsInCombat());
+        RecordProperty("native_forge_guardian_proximity_sources", observed->OriginalForge.size());
+        RecordProperty("native_forge_guardian_proximity_candidates", candidates);
+        RecordProperty("native_forge_guardian_proximity_level", observed->RecipientLevel);
+        RecordProperty("native_forge_guardian_owner_proximity_candidates", 0);
+        RecordProperty("native_forge_guardian_native_main_guardian_without_pet_pointer", 1);
+        RecordProperty("native_forge_guardian_proximity_supplied_summon_and_position", 1);
+        RecordProperty("native_forge_guardian_proximity_supplied_attacks_or_casts", 0);
+        RecordProperty("native_forge_guardian_proximity_actual_follow_arrival", 0);
+    }
+
     void CheckUkNativeForgeAssistanceScene(NativeUkPopulation& scene, std::uint8_t difficulty, bool disabled,
                                            bool proximity = false)
     {
@@ -4331,6 +4435,8 @@ protected:
             ASSERT_EQ(observed->OriginalForge.size(), 16u);
             EXPECT_EQ(observed->Recipient, _player->GetGUID().GetRawValue());
             EXPECT_EQ(observed->RecipientLevel, 80u);
+            EXPECT_TRUE(observed->RecipientIsPlayer);
+            EXPECT_EQ(observed->RecipientOwner, 0u);
             EXPECT_EQ(observed->Instance, _map->GetInstanceId());
             for (auto const& member : observed->OriginalForge)
             {
@@ -4597,6 +4703,11 @@ protected:
         ASSERT_TRUE(_map->GetMapCollisionData().GetMMapData().GetNavMesh());
         ASSERT_TRUE(_map->GetMapCollisionData().GetStaticTreeSharedPtr());
         ASSERT_NO_FATAL_FAILURE(scene.Spawn(*_map));
+        if (assistance == 5)
+        {
+            ASSERT_NO_FATAL_FAILURE(CheckUkNativeGuardianProximity(scene, difficulty));
+            return;
+        }
         if (assistance)
         {
             ASSERT_NO_FATAL_FAILURE(CheckUkNativeForgeAssistanceScene(
@@ -12950,6 +13061,16 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicUsesNativeProximityAndAssis
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicNativeProximityStillEngagesWithAssistanceDisabled)
 {
     CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_HEROIC, 4);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalOwnedGuardianHasItsOwnNativeProximityInput)
+{
+    CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_NORMAL, 5);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicOwnedGuardianHasItsOwnNativeProximityInput)
+{
+    CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_HEROIC, 5);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalDisabledAssistanceDoesNotRecruitOriginalPatrols)

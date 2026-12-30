@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 10:15 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 10:30 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,12 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Friss élő bemenet: a gazda és a guardian külön aggrója
+
+Az élő közelségi bemenet a játékos mellett a közvetlenül játékoshoz tartozó, nem charmolt egységet is kezeli; a tulajdonos GUID-ját és a játékos/egység típust külön másolja. A natív Water Elemental (510, eredeti 70907-idézési tulajdonságok) kontrolljában a gazda a valódi UK-belépési metaadat pozícióján nulla eredeti műhelyjelöltet kapott. A guardian külön megadott, Metalworker melletti tesztpozícióján 2 normal és 3 heroic jelöltet kapott, a natív feltétellel egyezően. Ez valódi fő guardian, miközben a GetPet mutató üres.
+
+Azonos 1892 forrással 1014 alapteszt, tizenkét natív és tizenkét célzott natív sanitizeres eset sikeres. A két új eset explicit natív idézési és elhelyezési bemenet; nem bot-cast, követési megérkezés vagy teljes idézés-/erőforrásfolyamat. A teljes kontrollált-egység-roster és a további idézések még hátravannak. A korábbi egyszeri váratlan World-harc oka továbbra sincs bizonyítva, és ez a felmérés még nincs a futásvezérlőbe kötve.
 
 ## Friss élő bemenet: az eredeti műhely-NPC-k közelségi aggrója
 

@@ -14,6 +14,7 @@
 
 class Creature;
 class Player;
+class Unit;
 
 namespace PlayerbotPve
 {
@@ -71,6 +72,8 @@ struct PveUkForgeProximityInput
     std::uint32_t Phase = 0;
     std::uint8_t Difficulty = 0;
     std::uint64_t Recipient = 0;
+    std::uint64_t RecipientOwner = 0;
+    bool RecipientIsPlayer = false;
     std::uint32_t RecipientLevel = 0;
     std::uint32_t RecipientPhase = 0;
     std::array<float, 3> RecipientPosition{};
@@ -79,10 +82,12 @@ struct PveUkForgeProximityInput
 };
 
 // Owner-thread, value-only observation of the original 16 quiet, living forge sources.
+// Recipient is a quiet player or an uncharmed direct player-owned creature; copied ownership
+// is input data, not group/control authority or a complete controlled-unit roster.
 // Missing/ambiguous/active original sources are Unknown. Candidates use aggressive native
 // CanStartAttack, not a guarantee of scripted engagement or foreign/future/complete-map coverage.
 // This does not grant a pull or load grids, and is independent of family assistance settings.
-std::optional<PveUkForgeProximityInput> ObservePveUkForgeInitialProximity(Player& recipient, std::uint32_t phase);
+std::optional<PveUkForgeProximityInput> ObservePveUkForgeInitialProximity(Unit& recipient, std::uint32_t phase);
 
 // Instance-owner-thread observation before an initial pull, with quiet caller/recipient.
 // Positive-radius searches require loaded native object grids; terrain alone is insufficient.

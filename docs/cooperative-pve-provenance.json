@@ -6523,6 +6523,23 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Use native GetAggroRange, combat distance and CanStartAttack alongside existing original-source identity checks. Reuse the module assistance value-copy pattern and the qualified native proximity fixture. Native collision-height/LOS invariants explain the retained missing-display fixture failure. No external module or core edit is introduced."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Observe direct player-owned guardian proximity separately from the owner",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Maps/Map.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkForgeAssistance.cpp",
+        "src/Mgr/Pve/PveUkForgeAssistance.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Use native unit owner/charmer identity and CanStartAttack. Reuse the already qualified module guardian510/spell70907 native SummonProperties fixture and the live proximity adapter; keep owner and body position/level separate. No external module or core edit is introduced."
     }
   ],
   "external_modules_added": [],

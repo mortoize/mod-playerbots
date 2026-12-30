@@ -125,7 +125,7 @@ struct AssistanceVisitor
 };
 }  // namespace
 
-std::optional<PveUkForgeProximityInput> ObservePveUkForgeInitialProximity(Player& recipient, std::uint32_t phase)
+std::optional<PveUkForgeProximityInput> ObservePveUkForgeInitialProximity(Unit& recipient, std::uint32_t phase)
 {
     auto* map = recipient.FindMap();
     if (!IsPveContentCoreCurrent() || !map || map->GetId() != 574 || !map->GetInstanceId() ||
@@ -133,8 +133,12 @@ std::optional<PveUkForgeProximityInput> ObservePveUkForgeInitialProximity(Player
         recipient.IsDuringRemoveFromWorld() || !recipient.IsAlive() || !recipient.GetLevel() ||
         !recipient.GetHealth() || !recipient.GetMaxHealth() || recipient.GetHealth() > recipient.GetMaxHealth() ||
         recipient.IsInCombat() || recipient.GetVictim() || !recipient.GetThreatMgr().GetThreatenedByMeList().empty() ||
-        recipient.GetCharmerOrOwnerGUID() || recipient.GetTransport() || recipient.GetVehicle() ||
-        recipient.GetVehicleKit() || !FinitePosition(recipient))
+        recipient.GetTransport() || recipient.GetVehicle() || recipient.GetVehicleKit() || !FinitePosition(recipient))
+        return std::nullopt;
+    bool isPlayer = recipient.IsPlayer();
+    auto recipientOwner = recipient.GetOwnerGUID();
+    if (recipient.GetCharmerGUID() || (isPlayer && recipientOwner) ||
+        (!isPlayer && (!recipient.IsCreature() || !recipientOwner.IsPlayer())))
         return std::nullopt;
     float rate = sWorld->getRate(RATE_CREATURE_AGGRO);
     if (!std::isfinite(rate) || rate < 0.0f)
@@ -146,6 +150,8 @@ std::optional<PveUkForgeProximityInput> ObservePveUkForgeInitialProximity(Player
     result.Phase = phase;
     result.Difficulty = map->GetDifficulty();
     result.Recipient = recipient.GetGUID().GetRawValue();
+    result.RecipientOwner = recipientOwner.GetRawValue();
+    result.RecipientIsPlayer = isPlayer;
     result.RecipientLevel = recipient.GetLevel();
     result.RecipientPhase = recipient.GetPhaseMask();
     result.RecipientPosition = {recipient.GetPositionX(), recipient.GetPositionY(), recipient.GetPositionZ()};
