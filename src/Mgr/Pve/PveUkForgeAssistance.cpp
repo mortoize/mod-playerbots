@@ -1,0 +1,183 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include "PveUkForgeAssistance.h"
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+
+#include "BotActivityStore.h"
+#include "CellImpl.h"
+#include "Creature.h"
+#include "GridNotifiers.h"
+#include "Map.h"
+#include "ObjectMgr.h"
+#include "Player.h"
+#include "PveContent.h"
+#include "World.h"
+
+namespace PlayerbotPve
+{
+namespace
+{
+std::uint32_t OriginalEntry(std::uint32_t spawn)
+{
+    if (spawn >= 125894 && spawn <= 125902)
+        return 24078;
+    if (spawn >= 125903 && spawn <= 125905)
+        return 24079;
+    return spawn >= 125906 && spawn <= 125909 ? 24080u : 0u;
+}
+
+bool FinitePosition(WorldObject const& unit)
+{
+    return std::isfinite(unit.GetPositionX()) && std::isfinite(unit.GetPositionY()) &&
+           std::isfinite(unit.GetPositionZ());
+}
+
+std::optional<PveUkForgeAssistanceMember> CurrentMember(Creature& creature, std::uint32_t phase)
+{
+    auto entry = OriginalEntry(creature.GetSpawnId());
+    auto const* data = sObjectMgr->GetCreatureData(creature.GetSpawnId());
+    auto* map = creature.FindMap();
+    if (!entry || creature.GetEntry() != entry || !creature.IsInWorld() || creature.IsDuringRemoveFromWorld() || !map ||
+        map->GetId() != 574 || !map->GetInstanceId() || map->GetDifficulty() > 1 || !phase ||
+        !(creature.GetPhaseMask() & phase) || !creature.IsAlive() || !creature.GetHealth() ||
+        !creature.GetMaxHealth() || creature.GetHealth() > creature.GetMaxHealth() || !creature.GetLevel() ||
+        creature.IsControlledByPlayer() || creature.GetCharmerOrOwnerGUID() || creature.GetSpellModOwner() ||
+        creature.GetTransport() || creature.GetVehicle() || creature.GetVehicleKit() || !creature.IsAIEnabled ||
+        !creature.AI() || !creature.GetCreatureTemplate() || !FinitePosition(creature) || !data || !data->dbData ||
+        data->id != entry || data->mapid != 574 || creature.GetCreatureData() != data || !(data->phaseMask & phase) ||
+        !(data->spawnMask & (1u << map->GetDifficulty())))
+        return std::nullopt;
+    if ((entry == 24079 && creature.GetScriptName() != "npc_dragonflayer_forge_master") ||
+        (entry != 24079 && creature.GetAIName() != "SmartAI"))
+        return std::nullopt;
+    auto range = map->GetCreatureBySpawnIdStore().equal_range(creature.GetSpawnId());
+    std::size_t visited = 0, matches = 0;
+    for (auto it = range.first; it != range.second; ++it)
+    {
+        if (++visited > 8 || !it->second)
+            return std::nullopt;
+        auto* current = it->second;
+        if (!current->IsInWorld() || current->FindMap() != map || !(current->GetPhaseMask() & phase))
+            continue;
+        if (current != &creature || ++matches > 1)
+            return std::nullopt;
+    }
+    if (matches != 1)
+        return std::nullopt;
+    return PveUkForgeAssistanceMember{creature.GetGUID().GetRawValue(),
+                                      creature.GetSpawnId(),
+                                      entry,
+                                      creature.GetPhaseMask(),
+                                      creature.GetLevel(),
+                                      creature.GetHealth(),
+                                      creature.GetMaxHealth(),
+                                      {creature.GetPositionX(), creature.GetPositionY(), creature.GetPositionZ()}};
+}
+
+struct AssistanceVisitor
+{
+    Creature& Caller;
+    Acore::AnyAssistCreatureInRangeCheck Native;
+    std::uint16_t Visited = 0;
+    bool Unknown = false;
+    std::vector<Creature*> Matches;
+
+    void Visit(CreatureMapType& objects)
+    {
+        for (auto it = objects.begin(); it != objects.end() && !Unknown; ++it)
+        {
+            if (++Visited > PveUkForgeAssistanceInput::MaximumVisited)
+            {
+                Unknown = true;
+                return;
+            }
+            auto* candidate = it->GetSource();
+            if (!candidate || !candidate->IsInWorld() || candidate->FindMap() != Caller.FindMap() ||
+                !FinitePosition(*candidate))
+            {
+                Unknown = true;
+                return;
+            }
+            if (candidate->InSamePhase(Caller.GetPhaseMask()) && Native(candidate))
+            {
+                if (Matches.size() == PveUkForgeAssistanceInput::MaximumCandidates)
+                {
+                    Unknown = true;
+                    return;
+                }
+                Matches.push_back(candidate);
+            }
+        }
+    }
+
+    template <class Ignored>
+    void Visit(GridRefMgr<Ignored>&)
+    {
+    }
+};
+}  // namespace
+
+std::optional<PveUkForgeAssistanceInput> ObservePveUkForgeInitialAssistance(Creature& caller, Player& recipient,
+                                                                            std::uint32_t phase)
+{
+    auto source = CurrentMember(caller, phase);
+    if (!IsPveContentCoreCurrent() || !source || caller.IsInCombat() || caller.IsEngaged() || caller.IsInEvadeMode() ||
+        !caller.isTargetableForAttack() || !caller.IsHostileTo(&recipient) ||
+        caller.GetCurrentSpell(CURRENT_MELEE_SPELL) || caller.GetCurrentSpell(CURRENT_GENERIC_SPELL) ||
+        caller.GetCurrentSpell(CURRENT_CHANNELED_SPELL) || caller.GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL) ||
+        !recipient.IsInWorld() || recipient.IsDuringRemoveFromWorld() || !recipient.IsAlive() ||
+        !recipient.GetHealth() || !recipient.GetMaxHealth() || recipient.GetHealth() > recipient.GetMaxHealth() ||
+        !recipient.GetLevel() || recipient.IsInCombat() || recipient.GetCharmerOrOwnerGUID() ||
+        recipient.GetTransport() || recipient.GetVehicle() || recipient.GetVehicleKit() ||
+        recipient.FindMap() != caller.FindMap() || !(recipient.GetPhaseMask() & phase) ||
+        !caller.InSamePhase(&recipient) || !FinitePosition(recipient))
+        return std::nullopt;
+    float radius = sWorld->getFloatConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_RADIUS);
+    auto delay = sWorld->getIntConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_DELAY);
+    auto period = sWorld->getIntConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_PERIOD);
+    if (!std::isfinite(radius) || radius < 0.0f || radius > 100.0f || delay > 120000 || period > 120000)
+        return std::nullopt;
+    PveUkForgeAssistanceInput result;
+    result.SampledAt = MonotonicNow();
+    result.Map = caller.GetMapId();
+    result.Instance = caller.GetInstanceId();
+    result.Phase = phase;
+    result.Difficulty = caller.GetMap()->GetDifficulty();
+    result.Caller = *source;
+    result.Recipient = recipient.GetGUID().GetRawValue();
+    result.RecipientLevel = recipient.GetLevel();
+    result.RecipientPhase = recipient.GetPhaseMask();
+    result.RecipientPosition = {recipient.GetPositionX(), recipient.GetPositionY(), recipient.GetPositionZ()};
+    result.Radius = radius;
+    result.DelayMs = delay;
+    result.PeriodMs = period;
+    result.CallerExtraFlags = caller.GetCreatureTemplate()->flags_extra;
+    if (radius == 0.0f)
+        return result;
+    AssistanceVisitor visitor{caller, Acore::AnyAssistCreatureInRangeCheck(&caller, &recipient, radius)};
+    Cell::VisitObjects(&caller, visitor, radius);
+    if (visitor.Unknown)
+        return std::nullopt;
+    result.Visited = visitor.Visited;
+    std::set<std::uint64_t> guids;
+    std::set<std::uint32_t> spawns;
+    for (auto* candidate : visitor.Matches)
+    {
+        auto copied = CurrentMember(*candidate, phase);
+        if (!copied || copied->Spawn == source->Spawn || !guids.insert(copied->Guid).second ||
+            !spawns.insert(copied->Spawn).second)
+            return std::nullopt;
+        result.CurrentEligible.push_back(*copied);
+    }
+    std::sort(result.CurrentEligible.begin(), result.CurrentEligible.end(),
+              [](auto const& left, auto const& right) { return left.Guid < right.Guid; });
+    return result;
+}
+}  // namespace PlayerbotPve

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T08:34:39.027202+00:00",
+  "at": "2026-12-30T08:45:39.866993+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_original_forge_delayed_periodic_assistance_and_disabled_controls",
+  "latest_verified_checkpoint": "native_uk_bounded_live_initial_assistance_input",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -31747,5 +31747,166 @@
     "release": false,
     "deployment": false,
     "fixture_isolation": "Pinned core src/test/mocks/IntegrationTestFixture.h41..58 creates fresh WorldMock eachtest and resets all config defaults. Supplied assistance config overrides do not leak into following fixtures."
+  },
+  "native_uk_bounded_live_initial_assistance_input": {
+    "at": "2026-12-30T08:45:39.866993+00:00",
+    "status": "verified_bounded_live_initial_assistance_current_eligible_input",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T083936032708/validation/receipt.json",
+        "receipt_sha256": "94f7050b9b5f0422231245dbea37b8e72b60fddd5ec534730e132d5c891485e1",
+        "tests": {
+          "tests": 1014,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "29.216s"
+        },
+        "binary_sha256": "0ffd480b0ec6ceb4c515ff1665e15eec87b70a27dc7e1c87947e4fbf5a5b47a3"
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T084215691239/validation/receipt.json",
+        "receipt_sha256": "980b4069a0a716f7ada57c39bb512f3f851e1121413b6d8796dc08fe78c2a251",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.487s"
+        },
+        "binary_sha256": "0ffd480b0ec6ceb4c515ff1665e15eec87b70a27dc7e1c87947e4fbf5a5b47a3"
+      },
+      {
+        "kind": "targeted_native_sanitized",
+        "receipt": "source-native-live-forge-assistance-sanitized-20261230T084306220314/validation/receipt.json",
+        "receipt_sha256": "83831114eb46568fbf940fb8f0f944408926cd5290a0efe8378118ad115a78e7",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.075s"
+        },
+        "binary_sha256": "c9b7d2aef64e6e17c7e57122cb9afa829a78bf579b017d063becf46757172b97"
+      }
+    ],
+    "native_outcomes": [
+      {
+        "name": "NativeUkNormalDisabledAssistanceDoesNotRecruitOriginalPatrols",
+        "native_forge_assistance_live_input_candidates": "0",
+        "native_forge_assistance_live_input_visited": "0",
+        "native_forge_assistance_live_invalid_config_rejected": "1",
+        "native_forge_assistance_live_ambiguous_source_rejected_and_restored": "1",
+        "native_forge_assistance_spawn_125894_first_contact_ms": "0",
+        "native_forge_assistance_original_sources_observed": "16",
+        "native_forge_assistance_initial_candidates": "0",
+        "native_forge_assistance_actual_engaged_sources": "1",
+        "native_forge_assistance_later_recruits": "0",
+        "native_forge_assistance_supplied_radius": "0",
+        "native_forge_assistance_disabled_control": "1",
+        "native_forge_assistance_supplied_delay_ms": "2000",
+        "native_forge_assistance_supplied_period_ms": "3000",
+        "native_forge_assistance_supplied_initial_aggro": "1",
+        "native_forge_assistance_manual_npc_casts_or_movement": "0",
+        "native_forge_assistance_simulated_ms": "60000",
+        "native_forge_assistance_full_map_npc_update": "0",
+        "native_forge_assistance_exact_future_cohort": "0",
+        "native_forge_assistance_pull_permission": "0"
+      },
+      {
+        "name": "NativeUkHeroicDisabledAssistanceDoesNotRecruitOriginalPatrols",
+        "native_forge_assistance_live_input_candidates": "0",
+        "native_forge_assistance_live_input_visited": "0",
+        "native_forge_assistance_live_invalid_config_rejected": "1",
+        "native_forge_assistance_live_ambiguous_source_rejected_and_restored": "1",
+        "native_forge_assistance_spawn_125894_first_contact_ms": "0",
+        "native_forge_assistance_original_sources_observed": "16",
+        "native_forge_assistance_initial_candidates": "0",
+        "native_forge_assistance_actual_engaged_sources": "1",
+        "native_forge_assistance_later_recruits": "0",
+        "native_forge_assistance_supplied_radius": "0",
+        "native_forge_assistance_disabled_control": "1",
+        "native_forge_assistance_supplied_delay_ms": "2000",
+        "native_forge_assistance_supplied_period_ms": "3000",
+        "native_forge_assistance_supplied_initial_aggro": "1",
+        "native_forge_assistance_manual_npc_casts_or_movement": "0",
+        "native_forge_assistance_simulated_ms": "60000",
+        "native_forge_assistance_full_map_npc_update": "0",
+        "native_forge_assistance_exact_future_cohort": "0",
+        "native_forge_assistance_pull_permission": "0"
+      },
+      {
+        "name": "NativeUkNormalForgeUsesNativeDelayedAndPeriodicAssistance",
+        "native_forge_assistance_live_input_candidates": "1",
+        "native_forge_assistance_live_input_visited": "8",
+        "native_forge_assistance_live_invalid_config_rejected": "1",
+        "native_forge_assistance_live_ambiguous_source_rejected_and_restored": "1",
+        "native_forge_assistance_spawn_125894_first_contact_ms": "0",
+        "native_forge_assistance_spawn_125906_first_contact_ms": "11000",
+        "native_forge_assistance_spawn_125908_first_contact_ms": "2000",
+        "native_forge_assistance_original_sources_observed": "16",
+        "native_forge_assistance_initial_candidates": "1",
+        "native_forge_assistance_actual_engaged_sources": "3",
+        "native_forge_assistance_later_recruits": "1",
+        "native_forge_assistance_supplied_radius": "10",
+        "native_forge_assistance_disabled_control": "0",
+        "native_forge_assistance_supplied_delay_ms": "2000",
+        "native_forge_assistance_supplied_period_ms": "3000",
+        "native_forge_assistance_supplied_initial_aggro": "1",
+        "native_forge_assistance_manual_npc_casts_or_movement": "0",
+        "native_forge_assistance_simulated_ms": "60000",
+        "native_forge_assistance_full_map_npc_update": "0",
+        "native_forge_assistance_exact_future_cohort": "0",
+        "native_forge_assistance_pull_permission": "0"
+      },
+      {
+        "name": "NativeUkHeroicForgeUsesNativeDelayedAndPeriodicAssistance",
+        "native_forge_assistance_live_input_candidates": "1",
+        "native_forge_assistance_live_input_visited": "8",
+        "native_forge_assistance_live_invalid_config_rejected": "1",
+        "native_forge_assistance_live_ambiguous_source_rejected_and_restored": "1",
+        "native_forge_assistance_spawn_125894_first_contact_ms": "0",
+        "native_forge_assistance_spawn_125906_first_contact_ms": "11000",
+        "native_forge_assistance_spawn_125908_first_contact_ms": "2000",
+        "native_forge_assistance_original_sources_observed": "16",
+        "native_forge_assistance_initial_candidates": "1",
+        "native_forge_assistance_actual_engaged_sources": "3",
+        "native_forge_assistance_later_recruits": "1",
+        "native_forge_assistance_supplied_radius": "10",
+        "native_forge_assistance_disabled_control": "0",
+        "native_forge_assistance_supplied_delay_ms": "2000",
+        "native_forge_assistance_supplied_period_ms": "3000",
+        "native_forge_assistance_supplied_initial_aggro": "1",
+        "native_forge_assistance_manual_npc_casts_or_movement": "0",
+        "native_forge_assistance_simulated_ms": "60000",
+        "native_forge_assistance_full_map_npc_update": "0",
+        "native_forge_assistance_exact_future_cohort": "0",
+        "native_forge_assistance_pull_permission": "0"
+      }
+    ],
+    "source_files": 1892,
+    "api": "ObservePveUkForgeInitialAssistance",
+    "scope": "Instanceowner-thread quiet caller/recipient observation for original16forgeNPC identities onmap574normal/heroic and pinnedcore. Copies caller/recipientGUID/phase/position, callerHP/level, actualradius/delay/period/extraFlags and native current eligibility/center-distance/LOS candidate values. Bounded256visited/16candidates, radius<=100,delay/period<=120s. Phase/map/dbData/spawn/difficulty/AI/script/ownership/vehicle/health/position/unique current spawn checks; no pointers escape. Radius0knownempty.",
+    "native_controls": "All4original positive/disabled cases compare copied candidate set to actualnative initialcheck. Invalidphase/radius(-1/101/NaN)/delay/period reject andrestore. ExistingNPCduplicate caller makes source ambiguous; after nativecleanup worksagain. HP/mana/armor/all16attacktimers unchanged. Active caller rejected. Existing actual2000/11000ms/disabled recruitment controls remain successful.",
+    "legacy_contract": "Only2newproduct files and native test changed from7dc; existing productCPP/header/SQL unchanged. API not wired into planner, no pull authority.",
+    "limits": "Current hypothetical native eligibility only; private alreadycalled/pendingevents, timed patrol/chase/directaggro, allmapNPC/World ticks, future source/modifier stability, capacity and exact encounter coverage remain open. No new World/performance or wholecoreSAN claim.",
+    "remaining": [
+      "Timed patrol/chase plus delayed/periodic assistance/directaggro coverage",
+      "Source-fenced full workload/CC and party capacity integration",
+      "Owned next forge pull and full dungeon/raid feature"
+    ],
+    "private_services_running": [],
+    "full_feature_complete": false,
+    "planner_integration": false,
+    "new_pull_permission": false,
+    "unintended_combat_resolved": false,
+    "full_core_sanitized": false,
+    "live_sql": false,
+    "pr": false,
+    "merge": false,
+    "release": false,
+    "deployment": false
   }
 }

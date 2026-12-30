@@ -3,6 +3,26 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Bounded live initial-assistance input
+
+ObservePveUkForgeInitialAssistance copies current native eligible helpers for quiet original
+forge caller/recipient onmap574normal/heroic. The instanceowner-thread visitor bounds256objects/
+16candidates, uses native phase/CanAssist/center-distance/LOS and copies source/target identities,
+positions, phase, callerHP/level and actualradius/delay/period/extraFlags. No pointers escape.
+OriginalDB/spawn/difficulty/AI/script/control/vehicle/health/position/unique-spawn checks reject
+unsupported or ambiguous sources. Radius0is knownempty; invalid config or incomplete scan unknown.
+
+All4native positive/disabled controls match the actual currentcandidate set. Invalidphase/radius/
+delay/period reject andrestore. A real duplicate originalspawn rejects; after nativecleanup
+observation worksagain. HP/mana/armor/all16attacktimers unchanged; active caller rejects.
+1,014foundation/4native/4targeted nativeSAN pass on identical1,892sources. NewobserverCPP is
+explicitly instrumented. Existing productCPP/header/SQL unchanged from7dc;2newfiles/native test only.
+
+This observes current hypothetical call eligibility. Private alreadycalled/pendingevents,
+timed patrol/chase/directaggro, future stability, capacity and exact encounter remain open.
+The API is not wired into planner/pull authority. No new World/performance/wholecoreSAN claim.
+See native_uk_bounded_live_initial_assistance_input in validation JSON.
+
 ## Original forge delayed/periodic assistance control
 
 One original Metalworker125894 receives supplied initial aggro. Native eligibility/center

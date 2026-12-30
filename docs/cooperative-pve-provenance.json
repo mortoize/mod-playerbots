@@ -6421,6 +6421,24 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "One original initialaggro, original eligibility/center-distance/LOS, native delayedGUIDrevalidation and periodic recruitment. Radius0comparison isolates assistance in supplied scene. No copiedmodule or complete directaggro/cohort/pull claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Bounded copied live initial-assistance inputs",
+      "paths": [
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Grids/Notifiers/GridNotifiers.h",
+        "src/server/game/Grids/Notifiers/GridNotifiersImpl.h",
+        "src/server/game/World/WorldConfig.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkForgeAssistance.cpp",
+        "src/Mgr/Pve/PveUkForgeAssistance.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Use native CanAssist/center-distance/LOS in bounded phase-aware cellvisitor and copy source-qualified values. Doesnot call native assistance or infer private queue/state/future encounter."
     }
   ],
   "external_modules_added": [],

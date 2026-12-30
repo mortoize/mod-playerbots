@@ -97,6 +97,7 @@
 #include "PveRunMapRuntime.h"
 #include "PveRunMapStore.h"
 #include "PveRunRuntime.h"
+#include "PveUkForgeAssistance.h"
 #include "PveUkMetalworkerPotential.h"
 #include "PveUkMetalworkerWindow.h"
 #include "PveUkSunderArmorPotential.h"
@@ -4128,10 +4129,71 @@ protected:
             ASSERT_TRUE(initialCandidates.empty());
         else
             ASSERT_EQ(initialCandidates, (std::set<std::uint32_t>{125908}));
+        auto observedHealth = _player->GetHealth();
+        auto observedMana = _player->GetPower(POWER_MANA);
+        auto observedArmor = _player->GetArmor();
+        std::vector<std::int32_t> observedTimers;
+        for (auto* creature : forge)
+            observedTimers.push_back(creature->getAttackTimer(BASE_ATTACK));
+        auto input = PlayerbotPve::ObservePveUkForgeInitialAssistance(*first, *_player, _player->GetPhaseMask());
+        ASSERT_TRUE(input);
+        EXPECT_EQ(input->Caller.Guid, first->GetGUID().GetRawValue());
+        EXPECT_EQ(input->Caller.Spawn, 125894u);
+        EXPECT_EQ(input->Recipient, _player->GetGUID().GetRawValue());
+        EXPECT_EQ(input->Instance, _map->GetInstanceId());
+        EXPECT_EQ(input->Radius, radius);
+        EXPECT_EQ(input->DelayMs, 2000u);
+        EXPECT_EQ(input->PeriodMs, 3000u);
+        EXPECT_LE(input->Visited, PlayerbotPve::PveUkForgeAssistanceInput::MaximumVisited);
+        std::set<std::uint32_t> copiedCandidates;
+        for (auto const& candidate : input->CurrentEligible)
+            copiedCandidates.insert(candidate.Spawn);
+        EXPECT_EQ(copiedCandidates, initialCandidates);
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkForgeInitialAssistance(*first, *_player, 0));
+        for (float invalid : {-1.0f, 101.0f, std::numeric_limits<float>::quiet_NaN()})
+        {
+            ON_CALL(*GetWorldMock(), getFloatConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_RADIUS))
+                .WillByDefault(::testing::Return(invalid));
+            EXPECT_FALSE(PlayerbotPve::ObservePveUkForgeInitialAssistance(*first, *_player, _player->GetPhaseMask()));
+        }
+        ON_CALL(*GetWorldMock(), getFloatConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_RADIUS))
+            .WillByDefault(::testing::Return(radius));
+        ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_DELAY))
+            .WillByDefault(::testing::Return(120001u));
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkForgeInitialAssistance(*first, *_player, _player->GetPhaseMask()));
+        ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_DELAY))
+            .WillByDefault(::testing::Return(2000u));
+        ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_PERIOD))
+            .WillByDefault(::testing::Return(120001u));
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkForgeInitialAssistance(*first, *_player, _player->GetPhaseMask()));
+        ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_PERIOD))
+            .WillByDefault(::testing::Return(3000u));
+        ASSERT_TRUE(PlayerbotPve::ObservePveUkForgeInitialAssistance(*first, *_player, _player->GetPhaseMask()));
+        EXPECT_EQ(_player->GetHealth(), observedHealth);
+        EXPECT_EQ(_player->GetPower(POWER_MANA), observedMana);
+        EXPECT_EQ(_player->GetArmor(), observedArmor);
+        for (std::size_t index = 0; index < forge.size(); ++index)
+            EXPECT_EQ(forge[index]->getAttackTimer(BASE_ATTACK), observedTimers[index]);
+        RecordProperty("native_forge_assistance_live_input_candidates", input->CurrentEligible.size());
+        RecordProperty("native_forge_assistance_live_input_visited", input->Visited);
+        RecordProperty("native_forge_assistance_live_invalid_config_rejected", 1);
+        {
+            NativeUkPopulation ambiguous;
+            auto duplicate = std::make_unique<Creature>();
+            ASSERT_TRUE(duplicate->LoadCreatureFromDB(125894, _map.get(), false, true));
+            _map->InsertFixtureObject<Creature>(*duplicate);
+            duplicate->AddToWorld();
+            ASSERT_NE(duplicate->GetGUID(), first->GetGUID());
+            ambiguous.Creatures.push_back(std::move(duplicate));
+            EXPECT_FALSE(PlayerbotPve::ObservePveUkForgeInitialAssistance(*first, *_player, _player->GetPhaseMask()));
+        }
+        ASSERT_TRUE(PlayerbotPve::ObservePveUkForgeInitialAssistance(*first, *_player, _player->GetPhaseMask()));
+        RecordProperty("native_forge_assistance_live_ambiguous_source_rejected_and_restored", 1);
         std::map<std::uint32_t, std::uint32_t> firstContact;
         firstContact.emplace(125894, 0);
         first->AI()->AttackStart(_player);  // Only supplied initial aggro.
         ASSERT_TRUE(first->IsEngaged());
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkForgeInitialAssistance(*first, *_player, _player->GetPhaseMask()));
         for (std::uint32_t tick = 0; tick < 2400 && _player->IsAlive(); ++tick)
         {
             auto elapsed = (tick + 1u) * 25u;
