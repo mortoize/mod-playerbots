@@ -16,6 +16,7 @@
 #include "PveOrderedPackGoals.h"
 #include "SpellAuraEffects.h"
 #include "SupportAttackInterval.h"
+#include "TemporarySummon.h"
 
 namespace PlayerbotPve
 {
@@ -23,7 +24,8 @@ namespace
 {
 std::optional<std::vector<PveNativeAnchorObservation>> ObserveAnchors(Map& map,
                                                                       std::span<PveNativeSpawnAnchor const> anchors,
-                                                                      std::uint32_t phase)
+                                                                      std::uint32_t phase,
+                                                                      std::uint32_t transformedEntry = 0)
 {
     if (!map.GetInstanceId() || !phase || anchors.empty() || anchors.size() > 8)
         return std::nullopt;
@@ -46,7 +48,8 @@ std::optional<std::vector<PveNativeAnchorObservation>> ObserveAnchors(Map& map,
                 !(creature->GetPhaseMask() & phase))
                 continue;
             if (found || creature->GetSpawnId() != anchor.Spawn || creature->GetCreatureData() != data ||
-                creature->GetEntry() != anchor.Entry)
+                (creature->GetEntry() != anchor.Entry &&
+                 (!transformedEntry || creature->GetEntry() != transformedEntry)))
                 return std::nullopt;
             found = creature;
         }
@@ -63,6 +66,37 @@ std::optional<std::vector<PveNativeAnchorObservation>> ObserveAnchors(Map& map,
     }
     return result;
 }
+
+// Paired pit_of_saron.h and instance_pit_of_saron.cpp register Rimefang (14)
+// and Tyrannus (15). vehicle_template_accessory.sql and Vehicle::InstallAccessory
+// establish the actual summoner. The RP actor and an unrelated 36658 both fail.
+std::optional<std::vector<PveNativeAnchorObservation>> ObserveTyrannus(Map& map, InstanceScript& instance,
+                                                                       std::uint32_t phase)
+{
+    constexpr std::array<PveNativeSpawnAnchor, 1> rimefang{{{36661, 202135}}};
+    auto mount = ObserveAnchors(map, rimefang, phase);
+    if (!mount || !mount->front().Alive || instance.GetGuidData(14).GetRawValue() != mount->front().Guid)
+        return std::nullopt;
+    auto* boss = map.GetCreature(instance.GetGuidData(15));
+    auto* summon = boss ? boss->ToTempSummon() : nullptr;
+    if (!summon || summon->GetSummonerGUID().GetRawValue() != mount->front().Guid || boss->GetEntry() != 36658 ||
+        boss->GetSpawnId() || boss->FindMap() != &map || !boss->IsInWorld() || boss->IsDuringRemoveFromWorld() ||
+        !(boss->GetPhaseMask() & mount->front().Phase & phase) || boss->GetScriptName() != "boss_tyrannus" ||
+        !boss->IsAIEnabled || !boss->AI() || boss->IsControlledByPlayer() || boss->GetCharmerGUID() ||
+        !std::isfinite(boss->GetPositionX()) || !std::isfinite(boss->GetPositionY()) ||
+        !std::isfinite(boss->GetPositionZ()))
+        return std::nullopt;
+    // No DB spawn ID for the accessory. A seated or hidden actor is not a pull target.
+    bool targetable = boss->IsAlive() && boss->IsVisible() && !boss->GetVehicle() && !boss->IsImmuneToPC() &&
+                      boss->isTargetableForAttack();
+    return std::vector<PveNativeAnchorObservation>{{{36658, 0},
+                                                    boss->GetGUID().GetRawValue(),
+                                                    boss->GetPhaseMask(),
+                                                    {boss->GetPositionX(), boss->GetPositionY(), boss->GetPositionZ()},
+                                                    MonotonicNow(),
+                                                    boss->IsAlive(),
+                                                    targetable}};
+}
 }  // namespace
 
 std::optional<std::vector<PveNativeAnchorObservation>> ObservePveDungeonGoalAnchors(Map& map,
@@ -78,7 +112,24 @@ std::optional<std::vector<PveNativeAnchorObservation>> ObservePveDungeonGoalAnch
     if (!content || content->ProfileVersion != profileVersion || selected == goals.end() ||
         selected->Anchors.size() > 2)
         return std::nullopt;
-    return ObserveAnchors(map, selected->Anchors, phase);
+    if (selected->Source == PveDungeonGoalSource::Tyrannus)
+        return ObserveTyrannus(map, *instance, phase);
+    bool svala = map.GetId() == 575 && selected->Selector == "DATA_SVALA_SORROWGRAVE";
+    auto anchors = ObserveAnchors(map, selected->Anchors, phase, svala ? 26668u : 0u);
+    if (!anchors || map.GetId() == 574)
+        return anchors;
+    for (auto& observed : *anchors)
+    {
+        auto* creature = map.GetCreature(ObjectGuid(observed.Guid));
+        if (!creature || creature->IsDuringRemoveFromWorld() || creature->IsControlledByPlayer() ||
+            creature->GetCharmerGUID() || creature->GetOwnerGUID())
+            return std::nullopt;
+        observed.Targetable = observed.Targetable && observed.Alive &&
+                              selected->Source == PveDungeonGoalSource::Spawn && creature->IsVisible() &&
+                              !creature->IsImmuneToPC() && !creature->GetVehicle() &&
+                              (!svala || creature->GetEntry() == 26668);
+    }
+    return anchors;
 }
 
 std::optional<PveOrderedPackSnapshot> ObservePveOrderedPackGoals(Map& map, std::uint32_t version, std::uint32_t phase)

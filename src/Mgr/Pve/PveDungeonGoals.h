@@ -20,11 +20,20 @@ struct PveNativeSpawnAnchor
     std::uint32_t Spawn = 0;
 };
 
+// Event anchors are landmarks only. Tyrannus is an accessory summoned by Rimefang.
+enum class PveDungeonGoalSource : std::uint8_t
+{
+    Spawn,
+    Event,
+    Tyrannus
+};
+
 struct PveDungeonEncounterGoal
 {
     std::uint16_t Id = 0;
     std::string_view Selector;
     std::span<PveNativeSpawnAnchor const> Anchors;
+    PveDungeonGoalSource Source = PveDungeonGoalSource::Spawn;
 };
 
 struct PveDungeonGoalDecision
@@ -46,10 +55,10 @@ struct PveNativeAnchorObservation
 };
 
 // Encounter goals are one part of a route, not a complete trash/event/movement graph or permission
-// to pull/advance/clear. Only UK has an adapter here; every production profile remains Declared.
+// to pull/advance/clear. All production profiles remain Declared.
 std::span<PveDungeonEncounterGoal const> FindPveDungeonEncounterGoals(std::uint32_t profile, std::uint32_t version);
 PveDungeonGoalDecision SelectPveDungeonEncounterGoal(PveContentObservation const& observed, std::uint8_t difficulty);
-// Owner-map read only: exact registered native spawn identities, never a nearest-entry search.
+// Owner-map read only: exact native DB spawns or instance-registered summons, never a nearest-entry search.
 std::optional<std::vector<PveNativeAnchorObservation>> ObservePveDungeonGoalAnchors(Map& map,
                                                                                     std::uint32_t profileVersion,
                                                                                     std::uint16_t goal,

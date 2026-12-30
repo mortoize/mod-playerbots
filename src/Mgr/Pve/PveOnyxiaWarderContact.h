@@ -17,6 +17,20 @@ namespace PlayerbotPve
 // Current original movement only. Caller still owns encounter, frame and party validation.
 bool IsPveOnyxiaWarderMotion(Creature& unit, unsigned mode);
 
+// Owner-map physical evidence, shared with the isolated original warder
+// trial. Neither observation grants movement, an opening or a role.
+struct PveWarderThrowObservation
+{
+    float Range = 0;
+    bool InRange = false;
+    bool Available = false;
+    bool Facing = false;
+};
+
+PveWarderThrowObservation ObservePveWarderThrow(Player& tank, Creature& target);
+std::optional<PveGroundPathObservation> ObservePveWarderStep(Player& tank, Creature& target,
+                                                             PveGroundPathDiagnostic* diagnostic = nullptr);
+
 struct PveWarderExposure
 {
     std::uint64_t Guid = 0;

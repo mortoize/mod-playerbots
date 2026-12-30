@@ -32,6 +32,16 @@ struct PveObjectiveProgress
 // Optional objectives are explicit selector symbols; they never become mandatory merely by being declared.
 PveObjectiveProgress EvaluatePveObjectives(PveContentObservation const& observed, std::uint8_t difficulty,
                                            std::span<std::string_view const> optional = {});
+// Preferred order for the mandatory raid objectives. An active fight overrides wing preference.
+// Neither a pending objective nor a completed list authorizes movement, combat or a clear.
+struct PveRaidGoal
+{
+    PveObjectiveState State = PveObjectiveState::Unknown;
+    std::string_view Symbol;
+    PveObjectiveKind Kind = PveObjectiveKind::Encounter;
+    bool InProgress = false;
+};
+PveRaidGoal SelectPveRaidGoal(PveContentObservation const& observed, std::uint8_t difficulty);
 }  // namespace PlayerbotPve
 
 #endif

@@ -110,7 +110,7 @@ inline constexpr std::array<PveNativeSelector, 5> PveOCSelectors =
 {{
     {"DATA_CC_COUNT", PveNativeSelectorKind::Data, 5, false},
     {"DATA_DRAKOS", PveNativeSelectorKind::Data, 0, true},
-    {"DATA_EREGOS", PveNativeSelectorKind::BossState, 3, true},
+    {"DATA_EREGOS", PveNativeSelectorKind::Data, 3, true},
     {"DATA_UROM", PveNativeSelectorKind::Data, 2, true},
     {"DATA_VAROS", PveNativeSelectorKind::Data, 1, true},
 }};

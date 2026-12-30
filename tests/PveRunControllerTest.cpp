@@ -448,6 +448,38 @@ TEST(PveRunControllerTest, VioletHoldNeedsTwoSelectedBossSlotsCyanigosaAndEventW
     EXPECT_EQ(EvaluatePveObjectives(observed, 1).State, PveObjectiveState::Pending);
 }
 
+TEST(PveRunControllerTest, ObsidianDrakesAreOptionalIndependentPrekillsAndCannotReplaceSartharion)
+{
+    // boss_sartharion.cpp marks a drake DONE separately only outside the linked battle.
+    // Sartharion despawns surviving drakes. Neither event guarantees a drake DONE slot.
+    constexpr std::array<std::string_view, 3> drakes{"DATA_SHADRON", "DATA_TENEBRON", "DATA_VESPERON"};
+    for (std::uint8_t mode : {0, 1})
+    {
+        auto observed = ObjectiveObservation(615);
+        for (auto drake : drakes)
+            SetObjective(observed, drake, std::nullopt);
+        auto linked = EvaluatePveObjectives(observed, mode);
+        EXPECT_EQ(linked.Required, 1u);
+        EXPECT_EQ(linked.State, PveObjectiveState::Satisfied);
+        EXPECT_EQ(EvaluatePveObjectives(observed, mode, drakes).State, PveObjectiveState::Unknown);
+        for (auto drake : drakes)
+            SetObjective(observed, drake, NOT_STARTED);
+        EXPECT_EQ(EvaluatePveObjectives(observed, mode).State, PveObjectiveState::Satisfied);
+        for (auto drake : drakes)
+        {
+            auto separate = EvaluatePveObjectives(observed, mode, drakes);
+            EXPECT_EQ(separate.Required, 4u);
+            EXPECT_EQ(separate.State, PveObjectiveState::Pending);
+            SetObjective(observed, drake, DONE);
+        }
+        EXPECT_EQ(EvaluatePveObjectives(observed, mode, drakes).State, PveObjectiveState::Satisfied);
+        SetObjective(observed, "DATA_SARTHARION", IN_PROGRESS);
+        EXPECT_EQ(EvaluatePveObjectives(observed, mode, drakes).State, PveObjectiveState::Pending);
+        SetObjective(observed, "DATA_SARTHARION", std::nullopt);
+        EXPECT_EQ(EvaluatePveObjectives(observed, mode).State, PveObjectiveState::Unknown);
+    }
+}
+
 TEST(PveRunControllerTest, IcecrownRouteGatesAndRubySanctumIntroSlotsKeepTheirNativeMeanings)
 {
     auto icecrown = ObjectiveObservation(631);
@@ -5152,6 +5184,95 @@ struct RaidCompletionFixture
     PveRaidCompletionTracker Tracker;
 };
 }  // namespace
+
+TEST(PveRunControllerTest, EveryMandatoryRaidObjectiveCanBeSelectedInEverySupportedMode)
+{
+    unsigned modes = 0;
+    for (auto const& profile : PveContentProfiles)
+    {
+        if (!profile.Raid)
+            continue;
+        for (std::uint8_t mode = 0; mode < 4; ++mode)
+        {
+            if (!(profile.DifficultyMask & (1u << mode)))
+                continue;
+            ++modes;
+            auto observation = ObjectiveObservation(profile.Id);
+            for (auto const& rule : FindPveObjectiveSet(profile.Id)->Rules)
+            {
+                if (rule.Optional || !(rule.DifficultyMask & (1u << mode)))
+                    continue;
+                auto& slot = observation.Values[rule.Selector];
+                slot = FAIL;
+                auto goal = SelectPveRaidGoal(observation, mode);
+                EXPECT_EQ(goal.State, PveObjectiveState::Pending);
+                EXPECT_EQ(goal.Symbol, profile.Selectors[rule.Selector].Symbol);
+                EXPECT_EQ(goal.Kind, rule.Kind);
+                EXPECT_FALSE(goal.InProgress);
+                slot.reset();
+                EXPECT_EQ(SelectPveRaidGoal(observation, mode).State, PveObjectiveState::Unknown);
+                slot = DONE;
+            }
+            EXPECT_EQ(SelectPveRaidGoal(observation, mode).State, PveObjectiveState::Satisfied);
+        }
+    }
+    EXPECT_EQ(modes, 24u);
+    EXPECT_EQ(SelectPveRaidGoal(ObjectiveObservation(574), 0).State, PveObjectiveState::Unknown);
+    EXPECT_EQ(SelectPveRaidGoal(ObjectiveObservation(249), 2).State, PveObjectiveState::Unknown);
+}
+
+TEST(PveRunControllerTest, RaidWingPreferenceYieldsToActiveFightAndRejectsConflictingSignals)
+{
+    auto obs = ObjectiveObservation(631);
+    SetObjective(obs, "DATA_BLOOD_PRINCE_TRASH", NOT_STARTED);
+    SetObjective(obs, "DATA_BLOOD_PRINCE_COUNCIL", NOT_STARTED);
+    SetObjective(obs, "DATA_FESTERGUT", FAIL);
+    EXPECT_EQ(SelectPveRaidGoal(obs, 3).Symbol, "DATA_FESTERGUT");
+    SetObjective(obs, "DATA_FESTERGUT", DONE);
+    EXPECT_EQ(SelectPveRaidGoal(obs, 3).Symbol, "DATA_BLOOD_PRINCE_TRASH");
+    SetObjective(obs, "DATA_ROTFACE", IN_PROGRESS);
+    EXPECT_EQ(SelectPveRaidGoal(obs, 3).Symbol, "DATA_ROTFACE");
+    EXPECT_TRUE(SelectPveRaidGoal(obs, 3).InProgress);
+    SetObjective(obs, "DATA_FESTERGUT", IN_PROGRESS);
+    EXPECT_EQ(SelectPveRaidGoal(obs, 3).State, PveObjectiveState::Unknown);
+}
+
+TEST(PveRunControllerTest, UntouchedRaidSlotsArePendingWithoutProvingANewKill)
+{
+    RaidCompletionFixture fixture(0);
+    fixture.Sample(1000, TO_BE_DECIDED);
+    auto& first = *fixture.Frame.Members.front().Actor.Content;
+    auto goal = SelectPveRaidGoal(first, 0);
+    EXPECT_EQ(goal.State, PveObjectiveState::Pending);
+    EXPECT_EQ(goal.Symbol, "DATA_LORD_MARROWGAR");
+    EXPECT_FALSE(fixture.Observe());
+    EXPECT_EQ(fixture.Tracker.PendingAt(), 0u);
+    SetObjective(first, "DATA_THE_LICH_KING", TO_BE_DECIDED + 1);
+    EXPECT_EQ(SelectPveRaidGoal(first, 0).State, PveObjectiveState::Unknown);
+    auto vault = ObjectiveObservation(624);
+    SetObjective(vault, "EVENT_TORAVON", TO_BE_DECIDED);
+    EXPECT_EQ(SelectPveRaidGoal(vault, 0).State, PveObjectiveState::Unknown);
+}
+
+TEST(PveRunControllerTest, RaidBaselineRequiresAgreementBeyondFirstPendingBoss)
+{
+    RaidCompletionFixture fixture(1);
+    auto& last = *fixture.Frame.Members.back().Actor.Content;
+    for (auto value : {DONE, IN_PROGRESS, FAIL})
+    {
+        SetObjective(last, "DATA_THE_LICH_KING", value);
+        EXPECT_FALSE(fixture.Observe());
+        EXPECT_EQ(fixture.Tracker.PendingAt(), 0u);
+    }
+    fixture.Sample(1100, NOT_STARTED);
+    for (auto& member : fixture.Frame.Members)
+        SetObjective(*member.Actor.Content, "DATA_ROTFACE", IN_PROGRESS);
+    EXPECT_FALSE(fixture.Observe());
+    EXPECT_EQ(fixture.Tracker.PendingAt(), 0u);
+    fixture.Sample(1200, FAIL);
+    EXPECT_FALSE(fixture.Observe());
+    EXPECT_EQ(fixture.Tracker.PendingAt(), 1200u);
+}
 
 TEST(PveRunControllerTest, RaidClearNeedsNewKillAndPermanentBindsOnEveryDifficulty)
 {

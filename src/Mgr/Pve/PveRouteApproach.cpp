@@ -2308,6 +2308,51 @@ bool IsPveOnyxiaWarderMotion(Creature& unit, unsigned mode)
     return DistanceToPath({unit.GetPositionX(), unit.GetPositionY(), unit.GetPositionZ()}, loop) <= 3;
 }
 
+std::optional<PveGroundPathObservation> ObservePveWarderStep(Player& tank, Creature& target,
+                                                             PveGroundPathDiagnostic* diagnostic)
+{
+    if (!tank.IsInWorld() || tank.IsDuringRemoveFromWorld() || tank.IsBeingTeleported() || !tank.IsAlive() ||
+        !tank.FindMap() || tank.GetMapId() != 249 || tank.FindMap() != target.FindMap() || !tank.InSamePhase(&target) ||
+        !target.IsAlive() || target.IsInCombat() || target.IsEngaged() || target.GetCharmerOrOwnerGUID() ||
+        target.IsInEvadeMode() || !IsPveOnyxiaWarderMotion(target, tank.GetMap()->GetSpawnMode()))
+        return {};
+    std::array goal{target.GetPositionX(), target.GetPositionY(), target.GetPositionZ()};
+    if (!WithinOnyxiaRoute(goal) || !WithinOnyxiaRoute({tank.GetPositionX(), tank.GetPositionY(), tank.GetPositionZ()}))
+        return {};
+    // Never use the static spawn home when the original patrol is loaded.
+    auto step = ObservePveLivingRouteStep(tank, goal, diagnostic);
+    if (!step || step->Length < 1 || step->Length > 6 || !WithinOnyxiaRoute(step->Destination) ||
+        !std::all_of(step->Points.begin(), step->Points.end(), WithinOnyxiaRoute))
+        return {};
+    return step;
+}
+
+PveWarderThrowObservation ObservePveWarderThrow(Player& tank, Creature& target)
+{
+    PveWarderThrowObservation sample;
+    auto const* info = sSpellMgr->GetSpellInfo(PveHeroicThrow);
+    if (!info || tank.getClass() != CLASS_WARRIOR || !tank.IsAlive() || !tank.IsInWorld() ||
+        tank.IsDuringRemoveFromWorld() || tank.IsBeingTeleported() || !tank.FindMap() || tank.GetMapId() != 249 ||
+        tank.FindMap() != target.FindMap() || !tank.InSamePhase(&target) || !target.IsAlive() ||
+        !IsPveOnyxiaWarderMotion(target, tank.GetMap()->GetSpawnMode()))
+        return sample;
+    sample.Facing = tank.HasInArc(float(M_PI), &target);
+    auto range = ObserveSupportSpellMaximumRange(tank, target, *info);
+    if (range && std::isfinite(*range) && *range > 0.5f)
+    {
+        sample.Range = *range;
+        sample.InRange = !tank.IsWithinMeleeRange(&target) && tank.IsWithinCombatRange(&target, *range - 0.5f) &&
+                         tank.IsWithinLOSInMap(&target);
+    }
+    sample.Available = tank.HasActiveSpell(info->Id) && tank.GetSpellHistory()->IsReady(info) &&
+                       !tank.GetSpellHistory()->HasGlobalCooldown(info) && tank.IsValidAttackTarget(&target, info) &&
+                       !tank.HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_DISARMED) && tank.HasMainhandWeaponForAttack() &&
+                       ObserveSupportItems(tank, *info).IsReady() &&
+                       !static_cast<Unit&>(target).IsImmunedToSpell(info, &tank) &&
+                       !target.IsImmunedToDamage(&tank, info);
+    return sample;
+}
+
 namespace
 {
 bool WarderSpellAvailable(Player& actor, SpellInfo const& spell)
@@ -2381,22 +2426,11 @@ void WarderLoad(Player& tank, Creature& target, std::array<Creature*, 2> const& 
     load.Health = tank.GetHealth();
     load.MaximumHealth = tank.GetMaxHealth();
     load.TargetHealth = target.GetHealth();
-    load.Facing = tank.HasInArc(float(M_PI), &target);
-    auto const* opening = sSpellMgr->GetSpellInfo(PveHeroicThrow);
-    if (opening && tank.getClass() == CLASS_WARRIOR)
-    {
-        auto range = ObserveSupportSpellMaximumRange(tank, target, *opening);
-        if (range && std::isfinite(*range) && *range > 0.5f)
-        {
-            load.Range = *range;
-            load.InRange = !tank.IsWithinMeleeRange(&target) && tank.IsWithinCombatRange(&target, *range - 0.5f) &&
-                           tank.IsWithinLOSInMap(&target);
-        }
-        load.ThrowAvailable = WarderSpellAvailable(tank, *opening) && tank.IsValidAttackTarget(&target, opening) &&
-                              !tank.HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_DISARMED) &&
-                              !static_cast<Unit&>(target).IsImmunedToSpell(opening, &tank) &&
-                              !target.IsImmunedToDamage(&tank, opening);
-    }
+    auto const shot = ObservePveWarderThrow(tank, target);
+    load.Range = shot.Range;
+    load.InRange = shot.InRange;
+    load.ThrowAvailable = shot.Available;
+    load.Facing = shot.Facing;
     auto speed = target.m_modAttackSpeedPct[BASE_ATTACK];
     auto field = target.GetFloatValue(UNIT_FIELD_BASEATTACKTIME);
     if (std::isfinite(speed) && speed > 0 && std::isfinite(field) && field >= 1 && field <= 60000 &&
@@ -3014,6 +3048,7 @@ std::optional<PveEntranceMusterObservation> ObserveOnyxiaStage(Map& map, PveStag
     PveEntranceMusterObservation result;
     result.Source = frame;
     std::array<float, 3> destination{};
+    Creature* activeWarder = nullptr;
     for (std::size_t i = 0; i < OnyxiaRoute.size(); ++i)
     {
         auto const& row = OnyxiaRoute[i];
@@ -3053,6 +3088,8 @@ std::optional<PveEntranceMusterObservation> ObserveOnyxiaStage(Map& map, PveStag
                 return std::nullopt;
             destination = {enemy->GetPositionX(), enemy->GetPositionY(), enemy->GetPositionZ()};
         }
+        if (row.Entry == 12129)
+            activeWarder = enemy;
         result.RouteGoal = FirstOnyxiaRouteGoal + i;
         break;
     }
@@ -3060,7 +3097,8 @@ std::optional<PveEntranceMusterObservation> ObserveOnyxiaStage(Map& map, PveStag
         return std::nullopt;
     if (fixed)
         destination = *fixed;
-    else if (auto step = ObservePveLivingRouteStep(*tank, destination))
+    else if (auto step = activeWarder ? ObservePveWarderStep(*tank, *activeWarder)
+                                      : ObservePveLivingRouteStep(*tank, destination))
         destination = step->Destination;
     else
         return std::nullopt;

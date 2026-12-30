@@ -1,8 +1,8 @@
-# Playerbots fejlesztési állapot — 2026-12-30 22:32 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 22:45 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1375 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba és négy Onyxia-próba, két HoR-próba és négy Icehowl-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1386 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba és hat Onyxia-próba, két HoR-próba és négy Icehowl-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -145,6 +145,14 @@ A 15555bd teljes szerverpróbáján mind az öt bot túlélte a nyitóharcot és
 Az első műhely utáni járőrnél és a második kanyarnál a megszakadt felzárkózást újra ellenőrizzük. A helyi próbák mind az öt karakter eredeti magasságát használják. A teljes szerverpróba külön fut. A három műhely után opcionálisan Kelesethig is követhető az ötös.
 
 Az Icehowl-próbákban az eredeti boss és a roham célpontját jelző lény szerepel. Két szereplővel, előkészített harcállapotból ellenőriztük a döntést normál és heroic 10 és 25 fős módban. A helyben maradás, a mozgásképtelenség, a vezérlésváltás és a többértelmű jelölés is számít. A tényleges kitérés és a teljes harc ellenőrzése hátravan.
+
+## Az instance állapotának felismerése
+
+Mind a 16 dungeon és mind a kilenc raid kötelező céljaihoz van sorrend és eredeti állapotforrás. A 24 támogatott raidmód próbája egyenként ellenőrzi a kötelező célokat. A kilenc raidben összesen 59 kötelező cél van. Algalon és Sartharion három drake-je választható. A Sartharionnal együtt megölt vagy eltűnő drake-ekhez a szerver nem garantál külön sikerjelzést. Egy aktív kötelező harc elsőbbséget kap a szárnyak ajánlott sorrendjével szemben. Az eltérő csapattag-adatok és a párhuzamos aktív jelzések megakadályozzák a közös állapot elfogadását.
+
+A dungeonökben az eredeti állapotokat és ahol elérhető, az eredeti lényazonosítókat használjuk. Az Oculus végbossához a szerver GetData értéke tartozik. A dinamikusan induló eseményeknél az állapot felismerése önmagában nem indít párbeszédet vagy mozgást. A teljes automatikus végigjátszást továbbra is pályánként kell igazolni.
+
+Onyxiánál mindkét méretben egy tank az eredeti őrök mellett haladt, majd normál Heroic Throw-t indított. Mindkét dobás 40 lépés után 181 sebzést és 271,5 fenyegetést okozott. A próba ellenőrizte a képesség újratöltését és a szerver reakcióját. Az utgarde-i szerverpróbán az ötös hét csoportot győzött le, benne az első Forge Masterrel. A második kanyarnál 150 másodpercig egyik bot sem mozdult. A 457 azonos útvonalhiba után leállított próbát sikertelennek számoljuk.
 
 ## Ötfős és raidcsapatok
 

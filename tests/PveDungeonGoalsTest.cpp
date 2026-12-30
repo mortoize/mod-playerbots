@@ -92,9 +92,112 @@ TEST(PveDungeonGoalsTest, SourceVersionUnsupportedMapsAndWrongDifficultiesCannot
     EXPECT_EQ(SelectPveDungeonEncounterGoal(observed, 0).State, PveObjectiveState::Unknown);
     observed = Uk();
     EXPECT_EQ(SelectPveDungeonEncounterGoal(observed, 2).State, PveObjectiveState::Unknown);
-    observed.ProfileId = 575;
+    observed.ProfileId = 99999;
     EXPECT_EQ(SelectPveDungeonEncounterGoal(observed, 0).State, PveObjectiveState::Unknown);
-    EXPECT_TRUE(FindPveDungeonEncounterGoals(575, 1).empty());
+    EXPECT_TRUE(FindPveDungeonEncounterGoals(99999, 1).empty());
+}
+
+TEST(PveDungeonGoalsTest, AdditionalDungeonGoalsRequireEveryNativeGateInBothModes)
+{
+    struct Expected
+    {
+        std::uint32_t Map;
+        std::vector<std::uint32_t> Spawns;
+    };
+    for (Expected const& row : std::array{
+             Expected{575, {126115, 126102, 126103, 126255}}, Expected{576, {126480, 126599, 126663, 0, 0, 0, 126453}},
+             Expected{599, {126790, 126789, 126801, 126792}}, Expected{602, {126981, 126982, 126873, 126985}},
+             Expected{632, {201707, 201736}}, Expected{658, {201992, 202042, 0}},
+             Expected{668, {1971983, 1971984, 1972025}}})
+    {
+        SCOPED_TRACE(row.Map);
+        auto const* profile = FindPveContentProfile(row.Map);
+        ASSERT_TRUE(profile);
+        auto goals = FindPveDungeonEncounterGoals(row.Map, 1);
+        ASSERT_EQ(goals.size(), row.Spawns.size());
+        EXPECT_TRUE(FindPveDungeonEncounterGoals(row.Map, 2).empty());
+        for (std::uint8_t mode : {0, 1})
+        {
+            PveContentObservation observed{
+                row.Map, 1, std::vector<std::optional<std::uint32_t>>(profile->Selectors.size(), std::nullopt)};
+            for (auto const& goal : goals)
+                Set(observed, goal.Selector, NOT_STARTED);
+            for (std::size_t i = 0; i < goals.size(); ++i)
+            {
+                auto const& goal = goals[i];
+                ASSERT_EQ(goal.Id, i + 1);
+                ASSERT_EQ(goal.Anchors.size(), row.Spawns[i] ? 1u : 0u);
+                if (row.Spawns[i])
+                    EXPECT_EQ(goal.Anchors.front().Spawn, row.Spawns[i]);
+                for (auto state : {NOT_STARTED, IN_PROGRESS, FAIL, SPECIAL})
+                {
+                    Set(observed, goal.Selector, state);
+                    auto decision = SelectPveDungeonEncounterGoal(observed, mode);
+                    EXPECT_EQ(decision.State, PveObjectiveState::Pending);
+                    EXPECT_EQ(decision.Goal, goal.Id);
+                    EXPECT_EQ(decision.InProgress, state == IN_PROGRESS);
+                }
+                Set(observed, goal.Selector, TO_BE_DECIDED);
+                auto deferred = SelectPveDungeonEncounterGoal(observed, mode);
+                EXPECT_EQ(deferred.State, goal.Source == PveDungeonGoalSource::Event ? PveObjectiveState::Pending
+                                                                                     : PveObjectiveState::Unknown);
+                Set(observed, goal.Selector, std::nullopt);
+                EXPECT_EQ(SelectPveDungeonEncounterGoal(observed, mode).State, PveObjectiveState::Unknown);
+                Set(observed, goal.Selector, DONE);
+            }
+            EXPECT_EQ(SelectPveDungeonEncounterGoal(observed, mode).State, PveObjectiveState::Satisfied);
+            EXPECT_EQ(EvaluatePveObjectives(observed, mode, {}).State, PveObjectiveState::Satisfied);
+            EXPECT_EQ(SelectPveDungeonEncounterGoal(observed, 2).State, PveObjectiveState::Unknown);
+        }
+    }
+}
+
+TEST(PveDungeonGoalsTest, PrisonSpheresTribunalAndEscapeAreEventStatesEvenWhenEveryBossIsDead)
+{
+    for (auto map : {576u, 599u, 668u})
+    {
+        auto const* profile = FindPveContentProfile(map);
+        ASSERT_TRUE(profile);
+        auto goals = FindPveDungeonEncounterGoals(map, 1);
+        unsigned events = 0;
+        for (auto const& goal : goals)
+        {
+            if (goal.Source != PveDungeonGoalSource::Event)
+                continue;
+            ++events;
+            PveContentObservation observed{map, 1,
+                                           std::vector<std::optional<std::uint32_t>>(profile->Selectors.size(), DONE)};
+            Set(observed, goal.Selector, TO_BE_DECIDED);
+            auto decision = SelectPveDungeonEncounterGoal(observed, 1);
+            EXPECT_EQ(decision.State, PveObjectiveState::Pending);
+            EXPECT_EQ(decision.Goal, goal.Id);
+            EXPECT_FALSE(decision.InProgress);
+            Set(observed, goal.Selector, IN_PROGRESS);
+            EXPECT_TRUE(SelectPveDungeonEncounterGoal(observed, 1).InProgress);
+            Set(observed, goal.Selector, TO_BE_DECIDED + 1);
+            EXPECT_EQ(SelectPveDungeonEncounterGoal(observed, 1).State, PveObjectiveState::Unknown);
+            Set(observed, goals.front().Selector, NOT_STARTED);
+            Set(observed, goal.Selector, std::nullopt);
+            EXPECT_EQ(SelectPveDungeonEncounterGoal(observed, 1).State, PveObjectiveState::Unknown);
+        }
+        EXPECT_EQ(events, map == 576 ? 3u : 1u);
+    }
+}
+
+TEST(PveDungeonGoalsTest, PitIntroAndStoryActorDoNotSubstituteForTheNativeTyrannusEncounter)
+{
+    auto goals = FindPveDungeonEncounterGoals(658, 1);
+    ASSERT_EQ(goals.size(), 3u);
+    EXPECT_TRUE(goals.back().Anchors.empty());
+    EXPECT_EQ(goals.back().Source, PveDungeonGoalSource::Tyrannus);
+    PveContentObservation observed{658, 1, std::vector<std::optional<std::uint32_t>>(5, DONE)};
+    Set(observed, "DATA_INSTANCE_PROGRESS", 6);  // INSTANCE_PROGRESS_TYRANNUS_INTRO
+    Set(observed, "DATA_TYRANNUS", NOT_STARTED);
+    auto decision = SelectPveDungeonEncounterGoal(observed, 0);
+    EXPECT_EQ(decision.State, PveObjectiveState::Pending);
+    EXPECT_EQ(decision.Goal, 3u);
+    Set(observed, "DATA_TYRANNUS", DONE);
+    EXPECT_EQ(SelectPveDungeonEncounterGoal(observed, 0).State, PveObjectiveState::Satisfied);
 }
 
 TEST(PveDungeonGoalsTest, ForgeBitFlagsAreNotInterpretedAsEncounterDoneOrMandatoryBossGates)
@@ -794,4 +897,122 @@ TEST(PveDungeonGoalsTest, OnyxiaInteriorIncludesOriginalWarderHomesButNotTheExte
     EXPECT_TRUE(IsOnyxiaRouteGoal(105));
     EXPECT_FALSE(IsOnyxiaRouteGoal(106));
     EXPECT_FALSE(IsOnyxiaRouteGoal(4));
+}
+
+TEST(PveDungeonGoalsTest, EightRemainingDungeonOrdersMatchNativeSlotsAndBothMandatoryObjectiveSets)
+{
+    struct Order
+    {
+        std::uint32_t Map;
+        std::array<std::uint32_t, 4> Spawns;
+        unsigned Count;
+    };
+    constexpr std::array<Order, 8> orders{{
+        {578, {100172, 100235, 100220, 1971378}, 4},
+        {595, {}, 4},
+        {600, {127422, 127424, 127507, 200143}, 4},
+        {601, {127214, 127401, 132273}, 3},
+        {604, {127042, 127043, 127046, 127044}, 4},
+        {608, {}, 4},
+        {619, {131952, 131951, 131953, 132298}, 4},
+        {650, {}, 3},
+    }};
+    for (auto const& row : orders)
+    {
+        SCOPED_TRACE(row.Map);
+        auto const* profile = FindPveContentProfile(row.Map);
+        ASSERT_TRUE(profile);
+        EXPECT_EQ(profile->Status, PveContentStatus::Declared);
+        auto goals = FindPveDungeonEncounterGoals(row.Map, 1);
+        ASSERT_EQ(goals.size(), row.Count);
+        EXPECT_TRUE(FindPveDungeonEncounterGoals(row.Map, 2).empty());
+        for (std::uint8_t mode : {0, 1})
+        {
+            PveContentObservation observation{
+                row.Map, 1, std::vector<std::optional<std::uint32_t>>(profile->Selectors.size(), std::nullopt)};
+            for (auto const& goal : goals)
+                Set(observation, goal.Selector, NOT_STARTED);
+
+            for (std::size_t i = 0; i < goals.size(); ++i)
+            {
+                auto const& goal = goals[i];
+                auto selector = std::find_if(profile->Selectors.begin(), profile->Selectors.end(),
+                                             [&](auto const& entry) { return entry.Symbol == goal.Selector; });
+                ASSERT_NE(selector, profile->Selectors.end());
+                EXPECT_EQ(goal.Id, i + 1);
+                bool const gate = row.Map == 608 && i == 3;
+                bool const data = row.Map == 578 || gate;
+                EXPECT_EQ(selector->Kind, data ? PveNativeSelectorKind::Data : PveNativeSelectorKind::BossState);
+                EXPECT_EQ(selector->Value, gate ? 30u : i + (row.Map == 600 && i >= 2 ? 1u : 0u));
+                if (auto spawn = row.Spawns[i])
+                {
+                    EXPECT_EQ(goal.Source, PveDungeonGoalSource::Spawn);
+                    ASSERT_EQ(goal.Anchors.size(), 1u);
+                    EXPECT_EQ(goal.Anchors.front().Spawn, spawn);
+                }
+                else
+                {
+                    EXPECT_EQ(goal.Source, PveDungeonGoalSource::Event);
+                    EXPECT_TRUE(goal.Anchors.empty());
+                }
+                for (auto state : {NOT_STARTED, FAIL, IN_PROGRESS, SPECIAL})
+                {
+                    Set(observation, goal.Selector, state);
+                    auto decision = SelectPveDungeonEncounterGoal(observation, mode);
+                    EXPECT_EQ(decision.State, PveObjectiveState::Pending);
+                    EXPECT_EQ(decision.Goal, goal.Id);
+                    EXPECT_EQ(decision.InProgress, state == IN_PROGRESS);
+                }
+                Set(observation, goal.Selector, std::nullopt);
+                EXPECT_EQ(SelectPveDungeonEncounterGoal(observation, mode).State, PveObjectiveState::Unknown);
+                Set(observation, goal.Selector, DONE);
+            }
+            EXPECT_EQ(SelectPveDungeonEncounterGoal(observation, mode).State, PveObjectiveState::Satisfied);
+            EXPECT_EQ(EvaluatePveObjectives(observation, mode, {}).State, PveObjectiveState::Satisfied);
+        }
+    }
+}
+
+TEST(PveDungeonGoalsTest, NativeWaveCounterAndSelectedPrisonersCannotCompleteTheVioletHold)
+{
+    auto const* profile = FindPveContentProfile(608);
+    ASSERT_TRUE(profile);
+    PveContentObservation observation{608, 1,
+                                      std::vector<std::optional<std::uint32_t>>(profile->Selectors.size(), DONE)};
+    Set(observation, "DATA_WAVE_COUNT", 18);
+    Set(observation, "DATA_1ST_BOSS", TO_BE_DECIDED);
+    auto first = SelectPveDungeonEncounterGoal(observation, 1);
+    EXPECT_EQ(first.State, PveObjectiveState::Pending);
+    EXPECT_EQ(first.Goal, 1u);
+    Set(observation, "DATA_1ST_BOSS", DONE);
+    Set(observation, "DATA_2ND_BOSS", NOT_STARTED);
+    EXPECT_EQ(SelectPveDungeonEncounterGoal(observation, 1).Goal, 2u);
+    Set(observation, "DATA_2ND_BOSS", DONE);
+    Set(observation, "DATA_ENCOUNTER_STATUS", IN_PROGRESS);
+    EXPECT_EQ(SelectPveDungeonEncounterGoal(observation, 1).Goal, 4u);
+    Set(observation, "DATA_ENCOUNTER_STATUS", TO_BE_DECIDED);
+    EXPECT_EQ(SelectPveDungeonEncounterGoal(observation, 1).State, PveObjectiveState::Unknown);
+}
+
+TEST(PveDungeonGoalsTest, DynamicProgressAndNativeCountersNeverReplaceTheFinalEncounter)
+{
+    for (auto map : {578u, 595u, 600u, 650u})
+    {
+        auto const* profile = FindPveContentProfile(map);
+        ASSERT_TRUE(profile);
+        PveContentObservation observation{map, 1,
+                                          std::vector<std::optional<std::uint32_t>>(profile->Selectors.size(), DONE)};
+        if (map == 578)
+            Set(observation, "DATA_CC_COUNT", 10);
+
+        auto goals = FindPveDungeonEncounterGoals(map, 1);
+        ASSERT_FALSE(goals.empty());
+        Set(observation, goals.back().Selector, IN_PROGRESS);
+        auto last = SelectPveDungeonEncounterGoal(observation, 0);
+        EXPECT_EQ(last.State, PveObjectiveState::Pending);
+        EXPECT_EQ(last.Goal, goals.back().Id);
+        Set(observation, goals.front().Selector, NOT_STARTED);
+        Set(observation, goals.back().Selector, std::nullopt);
+        EXPECT_EQ(SelectPveDungeonEncounterGoal(observation, 0).State, PveObjectiveState::Unknown);
+    }
 }

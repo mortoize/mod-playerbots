@@ -172,9 +172,9 @@ inline constexpr std::array<PveObjectiveRule, 4> PveVHObjectives =
 inline constexpr std::array<PveObjectiveRule, 4> PveOSObjectives =
 {{
     {0, 3, false, PveObjectiveKind::Encounter},
-    {1, 3, false, PveObjectiveKind::Encounter},
-    {2, 3, false, PveObjectiveKind::Encounter},
-    {3, 3, false, PveObjectiveKind::Encounter},
+    {1, 3, true, PveObjectiveKind::Encounter},
+    {2, 3, true, PveObjectiveKind::Encounter},
+    {3, 3, true, PveObjectiveKind::Encounter},
 }};
 
 inline constexpr std::array<PveObjectiveRule, 1> PveEOEObjectives =

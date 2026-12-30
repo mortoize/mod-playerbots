@@ -58,6 +58,7 @@
 #include "MapMgr.h"
 #include "MotionMaster.h"
 #include "MoveSpline.h"
+#include "MoveSplineInit.h"
 #include "MovementGenerator.h"
 #include "MySQLThreading.h"
 #include "NativeMapParty.h"
@@ -469,6 +470,16 @@ public:
         bool Processed;
         bool Critical;
     };
+    struct ThrowLaunch
+    {
+        ObjectGuid Caster;
+        ObjectGuid Recipient;
+        SpellMissInfo Roll;
+        std::uint64_t Delay;
+        bool Processed;
+        bool Triggered;
+    };
+    static inline std::vector<ThrowLaunch> WarderLaunches;
     static inline std::vector<GuardOutcome> GuardOutcomes;
     struct ForgeProcOutcome
     {
@@ -587,6 +598,13 @@ public:
     }
     void OnSpellCast(Spell* spell, Unit*, SpellInfo const*, bool) override
     {
+        // Spell::cast publishes this hook after SPELL_STATE_DELAYED,
+        // before the missile impact. Never infer damage from the roll.
+        if (spell && spell->GetSpellInfo()->Id == PveHeroicThrow && spell->GetCaster() &&
+            spell->GetCaster()->GetMapId() == 249 && WarderLaunches.size() < 8)
+            for (auto const& hit : *spell->GetUniqueTargetInfo())
+                WarderLaunches.push_back({spell->GetCaster()->GetGUID(), hit.targetGUID, hit.missCondition,
+                                          hit.timeDelay, hit.processed, spell->IsTriggered()});
         CaptureTide(spell, nullptr, "execute");
         auto id = spell->GetSpellInfo()->Id;
         if (auto* creature = spell->GetCaster() ? spell->GetCaster()->ToCreature() : nullptr)
@@ -1528,7 +1546,7 @@ protected:
         }
     }
 
-    void CheckOriginalOnyxiaWarders(std::uint8_t difficulty)
+    void CheckOriginalOnyxiaWarders(std::uint8_t difficulty, bool approach = false)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_ONYXIA_WARDERS"))
             GTEST_SKIP() << "Requires the isolated original Onyxia warder data";
@@ -1555,6 +1573,25 @@ protected:
                 .release()
                 ->RegisterSelf();
 
+        if (approach)
+        {
+            ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_WARDER_THROW"));
+            ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_EXPANSION)).WillByDefault(::testing::Return(2));
+            ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_START_PLAYER_LEVEL)).WillByDefault(::testing::Return(1));
+            ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_START_HEROIC_PLAYER_LEVEL))
+                .WillByDefault(::testing::Return(55));
+            ON_CALL(*GetWorldMock(), getRate(RATE_CREATURE_ELITE_ELITE_HP)).WillByDefault(::testing::Return(1.0f));
+            ON_CALL(*GetWorldMock(), getRate(RATE_CREATURE_AGGRO)).WillByDefault(::testing::Return(1.0f));
+            ON_CALL(*GetWorldMock(), getFloatConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_RADIUS))
+                .WillByDefault(::testing::Return(10.0f));
+            ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_DELAY))
+                .WillByDefault(::testing::Return(2000));
+            sRaceMgr->LoadRaces();
+            sObjectMgr->LoadPlayerInfo();
+            sObjectMgr->LoadItemTemplates();
+            sSpellMgr->LoadSpellBonuses();
+            ASSERT_TRUE(sObjectMgr->GetItemTemplate(25));
+        }
         // Reuse only the shared RAII destruction of map-owned objects and spawn data.
         // The socket fixture also contains UK templates, none of those actors enter 249.
         NativeUkPopulation scene;
@@ -1661,6 +1698,12 @@ protected:
         for (auto const& actor : scene.Creatures)
             ASSERT_TRUE(IsPveOnyxiaWarderMotion(*actor, difficulty)) << actor->GetSpawnId();
 
+        if (approach)
+        {
+            ASSERT_NO_FATAL_FAILURE(CheckOriginalWarderThrow(scene, difficulty));
+            return;
+        }
+
         // Supply two adjacent recipients and explicit threat amounts. No spell hit or
         // attack is simulated. The native threat manager handles modifiers and selection.
         auto* enemy = scene.Find(12550);
@@ -1720,6 +1763,191 @@ protected:
         EXPECT_FALSE(_instance->GetCreature(0));
         EXPECT_EQ(_instance->GetBossState(0), TO_BE_DECIDED);
         RecordProperty("native_warder_patrol_count", static_cast<int>(moved.size()));
+    }
+
+    void CheckOriginalWarderThrow(NativeUkPopulation& scene, std::uint8_t difficulty)
+    {
+        auto const* landing = sObjectMgr->GetAreaTriggerTeleport(2848);
+        ASSERT_TRUE(landing);
+        ASSERT_EQ(landing->target_mapId, 249u);
+        auto* enemy = scene.Find(12550);
+        ASSERT_TRUE(enemy);
+        ASSERT_GT(enemy->GetHealth(), 1000u);
+        auto* tank = CreateTestPlayer(974582 + difficulty, "WarderThrow");
+        tank->RemoveFromWorld();
+        tank->ResetMap();
+        tank->SetMap(_map.get());
+        tank->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        tank->SetRaceForTest(RACE_HUMAN);
+        tank->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+        tank->InitRunes();
+        tank->SetLevel(80);
+        tank->setPowerType(POWER_RAGE);
+        tank->InitStatsForLevel();
+        tank->SetCanModifyStats(true);
+        ASSERT_TRUE(tank->UpdateAllStats());
+        EXPECT_EQ(tank->GetCreateHealth(), 8121u);
+        EXPECT_EQ(tank->GetCreateStat(STAT_STRENGTH), 174);
+        tank->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        tank->SetFullHealth();
+        tank->SetRaidDifficulty(static_cast<Difficulty>(difficulty));
+        tank->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        tank->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        tank->SetObjectScale(1.0f);
+        tank->SetSkill(SKILL_SWORDS, 0, 400, 400);
+        std::uint16_t dest = 0;
+        ASSERT_EQ(tank->CanEquipNewItem(EQUIPMENT_SLOT_MAINHAND, dest, 25, false), EQUIP_ERR_OK);
+        ASSERT_TRUE(tank->EquipNewItem(dest, 25, true));
+        ASSERT_TRUE(tank->HasMainhandWeaponForAttack());
+        // Single supplied entry position. After this point only the core
+        // advances actors. No group, raid grant or scripted boss state.
+        tank->Relocate(landing->target_X, landing->target_Y, landing->target_Z, landing->target_Orientation);
+        _map->InsertFixtureObject<Player>(*tank);
+        tank->AddToWorld();
+        tank->GetMapRef().link(_map.get(), tank);
+        ObjectAccessor::AddObject<Player>(tank);
+        tank->GetMotionMaster()->Initialize();
+        _supportPlayers.push_back(tank);
+        ASSERT_FALSE(tank->GetGroup());
+        ASSERT_GT(tank->GetTotalAttackPowerValue(BASE_ATTACK), 0.0f);
+        ASSERT_FALSE(ObservePveWarderThrow(*tank, *enemy).Available);
+        tank->learnSpell(PveHeroicThrow, false);
+        ASSERT_TRUE(tank->HasActiveSpell(PveHeroicThrow));
+        auto const* spell = sSpellMgr->GetSpellInfo(PveHeroicThrow);
+        auto const* coeff = sSpellMgr->GetSpellBonusData(PveHeroicThrow);
+        auto const* threat = sSpellMgr->GetSpellThreatEntry(PveHeroicThrow);
+        ASSERT_TRUE(spell && coeff && threat);
+        ASSERT_EQ(spell->Effects[EFFECT_0].Effect, SPELL_EFFECT_SCHOOL_DAMAGE);
+        ASSERT_FLOAT_EQ(coeff->ap_bonus, 0.5f);
+        ASSERT_FLOAT_EQ(threat->pctMod, 1.5f);
+        ASSERT_GT(spell->Speed, 0.0f);
+        auto start = ObservePveWarderThrow(*tank, *enemy);
+        ASSERT_GT(start.Range, 0);
+        ASSERT_FALSE(start.InRange);
+        ASSERT_GT(tank->GetExactDist(enemy), 80.0f);
+        auto advance = [&]
+        {
+            GameTime::UpdateGameTimers();
+            tank->Unit::Update(25);
+            for (auto const& npc : scene.Creatures)
+                npc->Update(25);
+            _map->MoveAllCreaturesInMoveList();
+        };
+
+        // This isolated scout exercises the same physical path and
+        // movement spline as PveGroundMovement.cpp. It intentionally
+        // has no legitimate 10/25-person authorization to execute a run.
+        unsigned steps = 0;
+        float travelled = 0;
+        auto initial = enemy->GetPositionX();
+        while (!ObservePveWarderThrow(*tank, *enemy).InRange)
+        {
+            ASSERT_LT(steps++, 96u);
+            ASSERT_FALSE(tank->IsInCombat());
+            ASSERT_TRUE(tank->IsStopped());
+            PveGroundPathDiagnostic diag;
+            auto next = ObservePveWarderStep(*tank, *enemy, &diag);
+            ASSERT_TRUE(next) << "step=" << steps << " reason=" << diag.Reason << " type=" << diag.PathType
+                              << " actor=" << tank->GetPositionX() << "/" << tank->GetPositionY() << "/"
+                              << tank->GetPositionZ() << " enemy=" << enemy->GetPositionX() << "/"
+                              << enemy->GetPositionY() << "/" << enemy->GetPositionZ()
+                              << " floor=" << diag.ObservedHeight;
+            ASSERT_EQ(next->Actor, tank->GetGUID().GetRawValue());
+            ASSERT_EQ(next->Instance, _map->GetInstanceId());
+            ASSERT_GE(next->Length, 1.0f);
+            ASSERT_LE(next->Length, 6.0f);
+            auto checked = ObservePveGroundPath(*tank, next->Destination, &diag);
+            ASSERT_TRUE(checked) << diag.Reason;
+            ASSERT_EQ(checked->Points, next->Points);
+            ::Movement::PointsArray points;
+            for (auto const& point : checked->Points)
+                points.emplace_back(point[0], point[1], point[2]);
+            ::Movement::MoveSplineInit movement(tank);
+            movement.MovebyPath(points);
+            movement.SetWalk(false);
+            ASSERT_GT(movement.Launch(), 0);
+            ASSERT_FALSE(tank->movespline->Finalized());
+            for (unsigned tick = 0; tick < 100 && !tank->movespline->Finalized(); ++tick)
+            {
+                advance();
+                ASSERT_FALSE(tank->IsBeingTeleported());
+                ASSERT_FALSE(tank->IsInCombat());
+                ASSERT_TRUE(WithinOnyxiaRoute({tank->GetPositionX(), tank->GetPositionY(), tank->GetPositionZ()}));
+                for (auto const& npc : scene.Creatures)
+                    ASSERT_FALSE(npc->CanStartAttack(tank))
+                        << npc->GetSpawnId() << " range=" << npc->GetExactDist(tank);
+            }
+            ASSERT_TRUE(tank->movespline->Finalized());
+            ASSERT_LE(tank->GetExactDist(next->Destination[0], next->Destination[1], next->Destination[2]), 1.0f);
+            travelled += next->Length;
+        }
+        EXPECT_GT(travelled, 40.0f);
+        EXPECT_GT(std::abs(enemy->GetPositionX() - initial), 1.0f);
+        tank->SetFacingToObject(enemy);
+        advance();
+        auto sample = ObservePveWarderThrow(*tank, *enemy);
+        ASSERT_TRUE(sample.Available && sample.Facing && sample.InRange)
+            << "available=" << sample.Available << " face=" << sample.Facing
+            << " distance=" << tank->GetExactDist(enemy);
+        ASSERT_TRUE(enemy->GetThreatMgr().IsThreatListEmpty(true));
+        ASSERT_FALSE(tank->IsInCombat());
+        ASSERT_FALSE(enemy->CanStartAttack(tank));
+        ASSERT_FALSE(tank->IsWithinMeleeRange(enemy));
+        auto health = enemy->GetHealth();
+        NativeEncounterCastHook::WarderLaunches.clear();
+        auto result = tank->CastSpell(enemy, PveHeroicThrow, TRIGGERED_NONE);
+        ASSERT_EQ(static_cast<unsigned>(result), static_cast<unsigned>(SPELL_CAST_OK));
+        for (unsigned tick = 0; tick < 10 && NativeEncounterCastHook::WarderLaunches.empty(); ++tick)
+            advance();
+        ASSERT_EQ(NativeEncounterCastHook::WarderLaunches.size(), 1u);
+        auto const launch = NativeEncounterCastHook::WarderLaunches.front();
+        ASSERT_EQ(launch.Caster, tank->GetGUID());
+        ASSERT_EQ(launch.Recipient, enemy->GetGUID());
+        EXPECT_FALSE(launch.Triggered);
+        EXPECT_FALSE(launch.Processed);
+        ASSERT_GT(launch.Delay, 0u);
+        ASSERT_LT(launch.Delay, 3000u);
+        EXPECT_EQ(enemy->GetHealth(), health);
+        ASSERT_TRUE(tank->GetSpellHistory()->HasCooldown(PveHeroicThrow));
+        // Let SpellEvent process the actual missile, including any
+        // native miss. Do not retry, clear cooldowns or inject threat.
+        for (unsigned ms = 0; ms < launch.Delay + 150; ms += 25)
+            advance();
+        auto& ledger = enemy->GetThreatMgr();
+        ledger.Update(ThreatManager::THREAT_UPDATE_INTERVAL);
+        ASSERT_LE(enemy->GetHealth(), health);
+        auto damage = health - enemy->GetHealth();
+        auto amount = ledger.GetThreat(tank);
+        ASSERT_TRUE(std::isfinite(amount));
+        ASSERT_GE(amount, 0);
+        RecordProperty("native_warder_route_steps", static_cast<int>(steps));
+        RecordProperty("native_warder_throw_delay_ms", static_cast<int>(launch.Delay));
+        RecordProperty("native_warder_throw_roll", static_cast<int>(launch.Roll));
+        RecordProperty("native_warder_throw_damage", static_cast<int>(damage));
+        RecordProperty("native_warder_throw_threat", std::to_string(amount));
+        if (launch.Roll == SPELL_MISS_NONE)
+        {
+            ASSERT_GT(damage, 0u);
+            ASSERT_GT(amount, 0);
+            EXPECT_NEAR(amount, static_cast<float>(damage) * threat->pctMod, 0.5f);
+            EXPECT_EQ(ledger.GetLastVictim(), tank);
+            EXPECT_TRUE(enemy->IsInCombatWith(tank));
+            RecordProperty("native_warder_throw_hit", 1);
+        }
+        else
+        {
+            EXPECT_TRUE(launch.Roll == SPELL_MISS_MISS || launch.Roll == SPELL_MISS_DODGE ||
+                        launch.Roll == SPELL_MISS_PARRY || launch.Roll == SPELL_MISS_BLOCK ||
+                        launch.Roll == SPELL_MISS_RESIST || launch.Roll == SPELL_MISS_DEFLECT)
+                << static_cast<unsigned>(launch.Roll);
+            EXPECT_EQ(damage, 0u);
+            RecordProperty("native_warder_throw_hit", 0);
+        }
+        EXPECT_EQ(NativeEncounterCastHook::WarderLaunches.size(), 1u);
+        EXPECT_FALSE(ObservePveWarderThrow(*tank, *enemy).Available);
+        EXPECT_FALSE(ObservePveWarderStep(*tank, *enemy).has_value() && enemy->IsInCombat());
+        EXPECT_FALSE(_instance->GetCreature(0));
+        EXPECT_EQ(_instance->GetBossState(0), TO_BE_DECIDED);
     }
 
     void CheckOnyxiaEntry(std::uint8_t difficulty)
@@ -9801,6 +10029,13 @@ protected:
         auto* ai = _supportAis.front().get();
         ASSERT_TRUE(ai);
 
+        auto initialContent = PlayerbotPve::CapturePveContent(*_instance);
+        ASSERT_TRUE(initialContent);
+        auto firstGoal = PlayerbotPve::SelectPveRaidGoal(*initialContent, difficulty);
+        EXPECT_EQ(firstGoal.State, PlayerbotPve::PveObjectiveState::Pending);
+        EXPECT_EQ(firstGoal.Symbol, "BOSS_NORTHREND_BEASTS");
+        EXPECT_FALSE(firstGoal.InProgress);
+
         // instance_trial_of_the_crusader.cpp releases Icehowl by summon. Supply the encounter
         // position and state explicitly, without playing Tirion's timed introduction.
         Position const center(Tocr::CenterX, Tocr::CenterY, Tocr::CenterZ, 0.0f);
@@ -9932,6 +10167,21 @@ protected:
             EXPECT_FALSE(boss->IsVisible());
             EXPECT_TRUE(boss->IsImmuneToPC());
         }
+        auto content = CapturePveContent(*_instance);
+        ASSERT_TRUE(content);
+        // No escape has run. The untouched but registered LK slot must not hide a known Falric.
+        ASSERT_EQ(_instance->GetBossState(2), TO_BE_DECIDED);
+        EXPECT_EQ(SelectPveDungeonEncounterGoal(*content, difficulty).Goal, 1u);
+        for (std::uint16_t goal : {1, 2})
+        {
+            auto anchors = ObservePveDungeonGoalAnchors(*_map, 1, goal, 1);
+            ASSERT_TRUE(anchors);
+            ASSERT_EQ(anchors->size(), 1u);
+            EXPECT_EQ(anchors->front().Guid, _instance->GetGuidData(goal - 1).GetRawValue());
+            EXPECT_FALSE(anchors->front().Targetable);  // Hidden and immune until the original wave.
+            EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, goal, 2));
+        }
+        EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 3, 1));  // No escape actor in this fixture.
         auto* falric = scene.Find(1971983);
         auto* marwyn = scene.Find(1971984);
         ASSERT_TRUE(falric && marwyn);
@@ -10126,6 +10376,11 @@ protected:
         _map->InsertFixtureObject<Creature>(*ick);
         ick->AddToWorld();
         ASSERT_EQ(ick->GetScriptName(), "boss_ick");
+        auto anchors = ObservePveDungeonGoalAnchors(*_map, 1, 2, 1);
+        ASSERT_TRUE(anchors);
+        ASSERT_EQ(anchors->size(), 1u);
+        EXPECT_EQ(anchors->front().Guid, ick->GetGUID().GetRawValue());
+        EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 2, 2));
         ASSERT_TRUE(ick->GetVehicleKit());  // Actual native Vehicle522 and its original DBC seats.
         EXPECT_FALSE(ickTrigger.IsActive());
         ick->GetThreatMgr().AddThreat(_player, 100.0f);  // Explicit native threat input, not autonomous engagement.
@@ -10147,6 +10402,9 @@ protected:
         _map->InsertFixtureObject<Creature>(*tyrannus);
         tyrannus->AddToWorld();  // Original OnCreatureCreate registers the actual instance GUID15.
         ASSERT_EQ(tyrannus->GetScriptName(), "boss_tyrannus");
+        // The script GUID alone cannot turn the fixture's directly placed actor into a
+        // vehicle accessory. Rimefang and its native summoner relationship are absent.
+        EXPECT_FALSE(ObservePveDungeonGoalAnchors(*_map, 1, 3, 1));
         ASSERT_EQ(_instance->GetGuidData(15), tyrannus->GetGUID());
         ASSERT_TRUE(tyrannus->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE));
         tyrannus->GetThreatMgr().AddThreat(_player, 100.0f);
@@ -15379,6 +15637,20 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodHealerBelowNinety)
 TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodHealerAtNinety)
 {
     CheckNativeAutomaticQuietRest(9, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTenOriginalWarderApproachAndHeroicThrow)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_WARDER_THROW"))
+        GTEST_SKIP() << "Requires original weapon and Heroic Throw coefficient";
+    CheckOriginalOnyxiaWarders(RAID_DIFFICULTY_10MAN_NORMAL, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTwentyFiveOriginalWarderApproachAndHeroicThrow)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_WARDER_THROW"))
+        GTEST_SKIP() << "Requires original weapon and Heroic Throw coefficient";
+    CheckOriginalOnyxiaWarders(RAID_DIFFICULTY_25MAN_NORMAL, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTenOriginalWarderPatrolAndThreat)

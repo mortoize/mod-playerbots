@@ -670,6 +670,15 @@ std::shared_ptr<PveWritePermit> PveRaidCompletionTracker::Observe(PveRaidStage c
 
     // Use InstanceScript observations captured by each actor's map owner. Never query a map from here.
     std::vector<PveAuthorityWitness> witnesses{owner.RunAuthority, owner.Policy, owner.GroupAuthority};
+    if (frame.Members.empty())
+        return {};
+    auto const& first = frame.Members.front().Actor.Content;
+    if (!first || first->ProfileId != run.Map || first->ProfileVersion != run.ProfileVersion)
+        return {};
+    auto goal = SelectPveRaidGoal(*first, run.Difficulty);
+    if (goal.State == PveObjectiveState::Unknown || goal.InProgress ||
+        (_pendingAt && goal.State != PveObjectiveState::Satisfied))
+        return {};
     for (auto const& member : frame.Members)
     {
         auto const& actor = member.Actor;
@@ -682,8 +691,11 @@ std::shared_ptr<PveWritePermit> PveRaidCompletionTracker::Observe(PveRaidStage c
             actor.Content->ProfileVersion != run.ProfileVersion ||
             actor.Content->Values.size() != profile->Selectors.size())
             return {};
-        if (_pendingAt && (!saved->Permanent || ticket.SampledAt <= _pendingAt ||
-                           EvaluatePveObjectives(*actor.Content, run.Difficulty).State != PveObjectiveState::Satisfied))
+        for (auto const& rule : objectives->Rules)
+            if (!rule.Optional && (rule.DifficultyMask & (1u << run.Difficulty)) &&
+                actor.Content->Values[rule.Selector] != first->Values[rule.Selector])
+                return {};
+        if (_pendingAt && (!saved->Permanent || ticket.SampledAt <= _pendingAt))
             return {};
         witnesses.push_back(actor.ControlAuthority);
         witnesses.push_back(actor.Authority);

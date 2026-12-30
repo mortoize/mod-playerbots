@@ -542,7 +542,7 @@
         },
         {
           "symbol": "DATA_EREGOS",
-          "kind": "BossState",
+          "kind": "Data",
           "value": 3,
           "required_state": true
         },

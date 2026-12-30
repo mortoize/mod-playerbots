@@ -882,7 +882,7 @@
             0,
             1
           ],
-          "optional": false,
+          "optional": true,
           "expected": "Done",
           "kind": "Encounter"
         },
@@ -892,7 +892,7 @@
             0,
             1
           ],
-          "optional": false,
+          "optional": true,
           "expected": "Done",
           "kind": "Encounter"
         },
@@ -902,7 +902,7 @@
             0,
             1
           ],
-          "optional": false,
+          "optional": true,
           "expected": "Done",
           "kind": "Encounter"
         }

@@ -15,6 +15,7 @@
 #include "Map.h"
 #include "ObjectMgr.h"
 #include "PveContentCatalog.h"
+#include "PveDungeonGoals.h"
 
 namespace PlayerbotPve
 {
@@ -86,6 +87,7 @@ std::optional<PveContentObservation> CapturePveContent(InstanceScript& instance)
     if (std::any_of(profile->Selectors.begin(), profile->Selectors.end(),
                     [](auto const& selector) { return selector.Kind == PveNativeSelectorKind::SaveState; }))
         saved = ParsePveVaultSave(instance.GetSaveData());
+    auto goals = FindPveDungeonEncounterGoals(profile->Id, profile->Version);
     PveContentObservation result{profile->Id, profile->Version, {}};
     result.Values.reserve(profile->Selectors.size());
     for (auto const& selector : profile->Selectors)
@@ -96,7 +98,17 @@ std::optional<PveContentObservation> CapturePveContent(InstanceScript& instance)
             case PveNativeSelectorKind::BossState:
             {
                 auto state = instance.GetBossState(selector.Value);
-                if (state <= SPECIAL)
+                // InstanceScript::GetBossState returns TO_BE_DECIDED for both an untouched
+                // BossInfo and a missing index. GetBossBoundary returns a non-null address
+                // for a registered slot even when its boundary set is empty. Preserve this
+                // distinction for raid slots and scripted dungeon events (e.g. Nexus prison spheres).
+                bool deferred = state == TO_BE_DECIDED && instance.GetBossBoundary(selector.Value) &&
+                                (profile->Raid || std::any_of(goals.begin(), goals.end(),
+                                                              [&](auto const& goal) {
+                                                                  return goal.Source == PveDungeonGoalSource::Event &&
+                                                                         goal.Selector == selector.Symbol;
+                                                              }));
+                if (state <= SPECIAL || deferred)
                     value = state;
                 break;
             }
