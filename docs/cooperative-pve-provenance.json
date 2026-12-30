@@ -6218,6 +6218,25 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Follow Player.UpdateArmor float order and bounded dynamicstat terms, native remove-old/add-new Sunder totalFlat order and Object.SetStatInt32Value0clamp. Exact own aura/currentarmor checks;4original native0..5stack controls including2scaled/clamp cases. Conditional fixed-otherstats only, not future eligibility/lifetime/opportunity or readiness."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Conditional original Metalworker opportunity and physical/noncritical fire window composition",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Unit/Unit.h",
+        "src/server/game/Spells/Auras/SpellAuras.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkMetalworkerWindow.cpp",
+        "src/Mgr/Pve/PveUkMetalworkerWindow.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Follow native meleeclass and non-damage HIT proc event paths, single-effect generic target/trigger dispatch and native parry floor. Reuse qualified ownEnrage/Sunder/fire and checked physical previews. Reset-only/critical-upper weighting distinct from parry-floor upper envelope; current noncritical fire only, not future lifetime or full HP/capacity authority."
     }
   ],
   "external_modules_added": [],

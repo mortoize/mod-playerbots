@@ -3,6 +3,31 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Conditional original Metalworker physical/fire window
+
+The native own-Enrage, Sunder armor, repeated Sunder and one-effect Fiery source inputs now feed one
+fixed-modifier continuous-engagement0..120s window. It reports white/Sunder/proc opportunities,
+maximum stacks and conditional minimum armor. Native parry-floor upper counts remain separate from
+reset-only cadence. Original melee-class Sunder also reaches the native non-damage HIT proc path;
+the generic one-effect own-aura handler casts its configured fire spell once for that event.
+
+Qualified weapon maximum/current Done/Taken factors, future conditional armor and existing checked
+physical critical/crushing arithmetic form a conditional physical stage envelope. Reset-only
+current-critical-upper weighting is separate and unavailable for unsupported crushing branches.
+Fire uses current noncritical Done/Taken stages only. These are not probabilities, future aura
+lifetime proofs, fire critical/resist/absorb/finalHP envelopes or complete encounter capacity.
+
+Ten original normal/heroic base/Enrage/Sunder/scaledSunder/ShieldWall variants compare actual ownNPC
+physical HP loss and isolated Fire HP against these conditional stage envelopes.0/60s and invalid
+phase/horizon controls remain. No NPC cast is supplied. The initial60s example has9Sunder casts,
+151parry-floor white/160proc upper opportunities versus40reset-only white/49proc alternatives.
+
+1,011foundation,53native and4targeted native sanitizer cases pass on identical1,888sources.
+Existing product sources are unchanged;2new internal files have no planner caller. Earlier World,
+runtime/performance evidence retains historical scope. Fire critical/future modifier lifetimes,
+Weaponsmith, exact cohort, full workload/capacity and owned next pull remain open.
+See native_uk_metalworker_conditional_physical_fire_window in cooperative-pve-validation.json.
+
 ## Conditional original Sunder armor alternatives
 
 A separate internal read-only component accepts current original normal/heroic Metalworker Sunder

@@ -97,6 +97,7 @@
 #include "PveRunMapStore.h"
 #include "PveRunRuntime.h"
 #include "PveUkMetalworkerPotential.h"
+#include "PveUkMetalworkerWindow.h"
 #include "PveUkSunderArmorPotential.h"
 #include "PveWaterPreparation.h"
 #include "RaceMgr.h"
@@ -3827,6 +3828,31 @@ protected:
         EXPECT_EQ(_player->GetHealth(), targetHealth);
         EXPECT_EQ(_player->GetPower(POWER_MANA), targetMana);
 
+        auto initialWindow =
+            PlayerbotPve::ObservePveUkMetalworkerWindow(*caster, *_player, caster->GetPhaseMask(), 60000);
+        ASSERT_TRUE(initialWindow)
+            << "fireClass=" << unsigned(fire->DmgClass) << " fireTarget=" << fire->Effects[0].TargetA.GetTarget()
+            << " sunderClass=" << unsigned(sSpellMgr->GetSpellInfo(difficulty ? 59608 : 15572)->DmgClass)
+            << " sunderTarget=" << sSpellMgr->GetSpellInfo(difficulty ? 59608 : 15572)->Effects[0].TargetA.GetTarget()
+            << " sunderExtra1=" << sSpellMgr->GetSpellInfo(difficulty ? 59608 : 15572)->Effects[1].Effect
+            << " sunderExtra2=" << sSpellMgr->GetSpellInfo(difficulty ? 59608 : 15572)->Effects[2].Effect;
+        EXPECT_EQ(initialWindow->HorizonMs, 60000u);
+        EXPECT_EQ(initialWindow->SunderCastOpportunities, 9u);
+        EXPECT_EQ(initialWindow->MaximumSunderStacks, 5u);
+        EXPECT_EQ(initialWindow->CurrentFireStage.Bonus, stage->Bonus);
+        auto zeroWindow = PlayerbotPve::ObservePveUkMetalworkerWindow(*caster, *_player, caster->GetPhaseMask(), 0);
+        ASSERT_TRUE(zeroWindow);
+        EXPECT_EQ(zeroWindow->MainhandOpportunities, 1u);
+        EXPECT_EQ(zeroWindow->NominalMainhandOpportunities, 1u);
+        EXPECT_GE(initialWindow->MainhandOpportunities, initialWindow->NominalMainhandOpportunities);
+        EXPECT_GE(initialWindow->MaximumFieryProcOpportunities, initialWindow->NominalFieryProcOpportunities);
+        EXPECT_GT(initialWindow->PhysicalStagePerSwingUpper, 0u);
+        EXPECT_EQ(zeroWindow->SunderCastOpportunities, 0u);
+        EXPECT_EQ(zeroWindow->MaximumFieryProcOpportunities, 1u);
+        EXPECT_EQ(zeroWindow->MinimumConditionalArmor, _player->GetArmor());
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkMetalworkerWindow(*caster, *_player, caster->GetPhaseMask(), 120001));
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkMetalworkerWindow(*caster, *_player, 0, 1000));
+
         struct CaptureScope
         {
             CaptureScope() { NativeEncounterCastHook::CaptureForge = true; }
@@ -4032,6 +4058,29 @@ protected:
         EXPECT_GE(std::count_if(NativeEncounterCastHook::ForgeCasts.begin(), NativeEncounterCastHook::ForgeCasts.end(),
                                 [&](auto const& value) { return value.second == sunder; }),
                   1);
+        EXPECT_LE(NativeEncounterCastHook::ForgeProcs.size(), initialWindow->MaximumFieryProcOpportunities);
+        EXPECT_LE(fireHealthLoss, initialWindow->ConditionalFireStageDamage);
+        auto totalHealthLoss = static_cast<std::uint64_t>(targetHealth) - _player->GetHealth();
+        ASSERT_GE(totalHealthLoss, fireHealthLoss);
+        auto physicalHealthLoss = totalHealthLoss - fireHealthLoss;
+        EXPECT_LE(physicalHealthLoss, initialWindow->ConditionalPhysicalStageDamage);
+        RecordProperty("native_forge_window_observed_physical_health_loss", physicalHealthLoss);
+        RecordProperty("native_forge_window_conditional_physical_stage_damage",
+                       initialWindow->ConditionalPhysicalStageDamage);
+        RecordProperty("native_forge_window_nominal_mainhand_opportunities",
+                       initialWindow->NominalMainhandOpportunities);
+        RecordProperty("native_forge_window_nominal_fiery_opportunities", initialWindow->NominalFieryProcOpportunities);
+        RecordProperty("native_forge_window_nominal_fire_stage_damage", initialWindow->NominalFireStageDamage);
+        RecordProperty("native_forge_window_horizon_ms", initialWindow->HorizonMs);
+        RecordProperty("native_forge_window_minimum_mainhand_interval_ms", initialWindow->MinimumMainhandIntervalMs);
+        RecordProperty("native_forge_window_mainhand_opportunities", initialWindow->MainhandOpportunities);
+        RecordProperty("native_forge_window_sunder_cast_opportunities", initialWindow->SunderCastOpportunities);
+        RecordProperty("native_forge_window_sunder_proc_opportunities", initialWindow->SunderProcOpportunities);
+        RecordProperty("native_forge_window_maximum_fiery_procs", initialWindow->MaximumFieryProcOpportunities);
+        RecordProperty("native_forge_window_conditional_fire_stage_damage", initialWindow->ConditionalFireStageDamage);
+        RecordProperty("native_forge_window_observed_fire_health_loss", fireHealthLoss);
+        RecordProperty("native_forge_window_full_npc_workload", 0);
+        RecordProperty("native_forge_window_pull_permission", 0);
         auto procs = NativeEncounterCastHook::ForgeProcs.size();
         auto health = _player->GetHealth();
         caster->RemoveAurasDueToSpell(43929);  // Explicit negative control; ordinary NPC AI remains active.

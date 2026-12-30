@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 04:57 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 05:13 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,14 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Metalworker: kapcsolt feltételes fizikai-/tűzsebzési időablak
+
+Az Enrage, Sunder és Fiery Weapon eddigi bemenetei már egy közös, legfeljebb 120 másodperces, aktuális más módosítókra feltételes időablakba kapcsolódnak. Külön kezeli az ütés-/Sunder-/proc-lehetőségeket, a feltételes páncélt, a fizikai kritikus/crushing szakaszt, valamint az aktuális nem kritikus tűzsebzési bónuszszakaszt. A támadási visszaállásokból számolt ütem és a parry haste felső korlátja külön marad.
+
+Tíz eredeti normal/heroic kontrollban a külön mért fizikai HP-vesztés és Fiery-veszteség is a feltételes szakaszkorlátokon belül maradt, beleértve a Sunder-/szorzós-/Enrage-/Shield Wall-eseteket. A teszt nem ad NPC-castot. Az 1011 alap-, 53 natív és négy célzott natív sanitizeres eset sikeres, azonos 1888 forrással.
+
+Ez még nem teljes bejövő HP-modell vagy csoportkapacitás: a tűz kritikus szakasza, a többi módosító jövőbeli élettartama, a Weaponsmith, a teljes becsatlakozó ellenfélcsoport és a futásvezérlőbe kötés hátravan. A következő saját forge-húzás továbbra sem történt meg.
 
 ## Sunder: ellenőrzött feltételes páncélértékek nulla–öt stackre
 
