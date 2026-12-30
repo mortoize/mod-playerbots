@@ -3,6 +3,30 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Conditional joint forge windows
+
+Weaponsmith window observes current original primary physical stages, Cleave AoE/chain and
+zero-bonus Concussion. Cleave/Concussion consume a single white-swing slot rather than adding
+three independent attacks. The bounded two-type allocation matches15,000 exhaustive references.
+Reset-only weighted nominal work remains separate from the parry-floor upper envelope.
+
+Original stun/disarm reduction observers bound native mechanic/dispel arithmetic before DR.
+Supplied original reduction auras produce actual4second stun and2.5second disarm on native AI
+casts. New scheduled-control budgets retain conservative original5second durations; this is
+not complete existing-control, cast/rotation or party DPS/HPS capacity.
+
+Metalworker cohort window sums shared source Sunder opportunities for one stack/armor envelope,
+while retaining each NPC's own physical/fire work. Original single-source API remains strict.
+Active native spell slots reject. Tests now assert that transition and recapture after native
+cleanup, across multiple actual stack states through5, without mutating NPC casts or timers.
+Initial rejected native/sanitizer runs and the measured15572/59608 diagnostic are preserved.
+
+1,014foundation,63native,4targeted native sanitizer and133targeted runtime sanitizer cases pass
+on identical1,890C++/header/SQLsources. This remains conditional fixed-modifier input: no complete
+patrol/assistance cohort, secondary Cleave geometry, future modifier/active CC stability,
+planner integration or own next forge pull. No new World/performance or full-core sanitizer claim.
+See native_uk_conditional_joint_forge_windows_and_control_durations in validation JSON.
+
 ## Conditional shared-Sunder cohort potential
 
 ObservePveUkSunderArmorCohortPotential accepts at most16unique original current source GUID/spawn/

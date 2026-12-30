@@ -1,6 +1,6 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve: 2026-12-30 07:46 UTC
+Frissítve: 2026-12-30 07:51 UTC
 
 **A teljes vállalt fejlesztés nincs kész.** Az önálló dungeonfutás első tényleges harca és az azt követő rendezett mozgás már működött ellenőrzött környezetben. Teljes önálló normal/heroic dungeon- vagy raid-clear még nincs igazolva. A munka folytatódik, egyetlen összetartozó fejlesztésként a Playerbots modulban.
 
@@ -20,7 +20,7 @@ Frissítve: 2026-12-30 07:46 UTC
 
 Az UK következő ellenfélcsoportjának harci felmérésén: Metalworker Sunder/Enrage/Fiery Weapon és Weaponsmith Cleave/Concussion Blow/Disarm.
 
-Az eredeti NPC-k saját normal/heroic AI-harca, sebzési szakaszai, közös Sunder-stackjei és a Weaponsmith másodlagos Cleave-célpontja már külön ellenőrzött. Az új feltételes közös becslés 1014 alaptesztet, 133 célzott közös AI-/modell-sanitizeres és négy célzott natív sanitizeres esetet teljesített; a teljes 63 esetből álló natív regresszió még fut. Az új időtartamcsökkentő kontrollokban a tényleges stun 4000 ms, a disarm 2500 ms.
+Az eredeti NPC-k saját normal/heroic AI-harca, sebzési szakaszai, közös Sunder-stackjei és a Weaponsmith másodlagos Cleave-célpontja már külön ellenőrzött. Az új feltételes közös becslés 1014 alaptesztet, a teljes 63 esetből álló natív regressziót, 133 célzott közös AI-/modell-sanitizeres és négy célzott natív sanitizeres esetet teljesített. A négy bizonyíték azonos 1890 C++-, header- és SQL-forráshoz tartozik. Az új időtartamcsökkentő kontrollokban a tényleges stun 4000 ms, a disarm 2500 ms.
 
 Kódellenőrzés közben felmerült egy további ellenőrzendő feltétel: közös Sunder-becslésnél bármelyik megadott forrás folyamatban lévő varázslata számíthat, nem csak az éppen vizsgált NPC-é. A következő célzott regresszió ezt eltolt kezdeti aggróval fogja ellenőrizni.
 

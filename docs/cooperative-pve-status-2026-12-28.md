@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 07:11 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 07:50 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,18 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Friss eredmény: összekapcsolt forge-becslések és CC-időtartam
+
+Elkészült a Weaponsmith egy megadott célpontra, aktuális más módosítókra feltételes fizikai időablaka. A Cleave és Concussion Blow ugyanazt a fehérütés-helyet használja, ezért a becslés nem adja össze őket három külön támadásként. A korlátos elosztás 15 000 teljesen felsorolt referenciaesettel egyezik. A Cleave további célpontjainak lehetősége külön szám; a teljes célpontgeometria még nincs megoldva.
+
+Két eredeti időtartamcsökkentő aurával a natív NPC-AI ténylegesen 4000 ms-os stunt és 2500 ms-os disarmot okozott. A jelenlegi módosítókat külön megfigyelő kezeli; az új, ütemezett kontrollveszteség becslése konzervatívan az eredeti öt másodpercet tartja. A már aktív kontrollok és a teljes csapat DPS-/HPS-vesztesége további feladat.
+
+A Metalworker időablak az összes megadott Sunder-forrás lehetőségeiből egy közös stack-/páncélhatást számol. A két kezdeti sikertelen esetben a próba még a natív Sunder generic spell lezárása közben kérte a becslést. A csak olvasó diagnózis ezt normal/heroic módban is kimérte. A termékkód elutasítása megmaradt; a javított próba ellenőrzi azt, majd a natív takarítás után újramér, több stackállapotban az ötös stackig. NPC-castot vagy időzítőt nem módosítunk. A sikertelen bizonyítékok is megmaradtak.
+
+**1014 alapteszt, 63 natív, négy célzott natív sanitizeres és 133 célzott közös AI-/modell-sanitizeres eset sikeres**, azonos 1890 C++-, header- és SQL-forrással. A pontos mozgó segítséghívási ellenfélcsoport, a további módosítók/aktív kontrollok minősítése, a csapatkapacitás és a futásvezérlőbe kötés következik. A saját következő forge-harc még nem történt meg; új World-/teljesítménypróba sem készült.
+
+Az alábbi részletes komponensszakaszok korábbi ellenőrzőpontokat dokumentálnak; az ott még hiányzó részek közül több az újabb szakaszokban már elkészült. A lentebbi összesített hátralévő feladatok továbbra is nyitottak.
 
 ## Sunder: feltételes csoportos bemenet is elkészült
 

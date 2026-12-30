@@ -6345,6 +6345,29 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "SharedSunder native refresh retains originalcaster. Bounded suppliedsource observer chooses strongest newcaster only withoutaura; withaura requires owner and horizon-coveredremainingduration then reuses unchanged native-order conditional armor alternatives. No fullfuturemodifier/cohort/capacity/pull claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Conditional Weaponsmith replacement-swing/control and shared Metalworker windows",
+      "paths": [
+        "src/server/game/Entities/Object/Object.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/Auras/SpellAuras.cpp",
+        "data/sql/base/db_world/smart_scripts.sql",
+        "data/sql/base/db_world/spell_custom_attr.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkWeaponsmithWindow.cpp",
+        "src/Mgr/Pve/PveUkWeaponsmithWindow.h",
+        "src/Mgr/Pve/PveUkMetalworkerWindow.cpp",
+        "src/Mgr/Pve/PveUkMetalworkerWindow.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "behavior": "Native ordered stages and harmful duration reductions observed readonly; constrained one-melee-slot replacement allocation; shared original Sunder stack/armor opportunities. No copied external module, no full capacity/geometry/pull claim."
     }
   ],
   "external_modules_added": [],

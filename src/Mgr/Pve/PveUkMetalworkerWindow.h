@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 
 #include "PveNpcCombatInput.h"
 
@@ -28,6 +29,8 @@ struct PveUkMetalworkerWindow
     std::uint64_t ConditionalPhysicalStageDamage = 0;
     std::optional<double> NominalPhysicalStageDamage;
     std::uint32_t SunderCastOpportunities = 0;
+    std::uint32_t SharedSunderCastOpportunities = 0;
+    std::uint8_t ArmorSourceCasters = 1;
     std::uint32_t SunderProcOpportunities = 0;
     std::uint32_t MaximumFieryProcOpportunities = 0;
     std::uint8_t MaximumSunderStacks = 0;
@@ -46,6 +49,11 @@ struct PveUkMetalworkerWindow
 
 std::optional<PveUkMetalworkerWindow> ObservePveUkMetalworkerWindow(Creature& caster, Player& target,
                                                                     std::uint32_t phase, std::uint32_t horizonMs);
+// Supplied shared-Sunder source set is recaptured for this horizon; this is not exact encounter coverage.
+std::optional<PveUkMetalworkerWindow> ObservePveUkMetalworkerCohortWindow(Creature& caster, Player& target,
+                                                                          std::span<Creature* const> armorSources,
+                                                                          std::uint32_t phase, std::uint32_t horizonMs);
+
 }  // namespace PlayerbotPve
 
 #endif

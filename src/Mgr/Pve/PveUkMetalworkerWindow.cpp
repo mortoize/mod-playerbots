@@ -21,15 +21,23 @@
 
 namespace PlayerbotPve
 {
-std::optional<PveUkMetalworkerWindow> ObservePveUkMetalworkerWindow(Creature& caster, Player& target,
-                                                                    std::uint32_t phase, std::uint32_t horizonMs)
+namespace
+{
+std::optional<PveUkMetalworkerWindow> ObserveMetalworkerWindow(Creature& caster, Player& target, std::uint32_t phase,
+                                                               std::uint32_t horizonMs,
+                                                               std::span<Creature* const> armorSources)
 {
     if (horizonMs > 120000 || caster.GetCurrentSpell(CURRENT_MELEE_SPELL) ||
         caster.GetCurrentSpell(CURRENT_GENERIC_SPELL) || caster.GetCurrentSpell(CURRENT_CHANNELED_SPELL) ||
         caster.GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL))
         return std::nullopt;
     auto weapon = ObservePveUkMetalworkerEnragePotential(caster, phase);
-    auto armor = ObservePveUkSunderArmorPotential(caster, target, phase);
+    auto sharedArmor = armorSources.empty()
+                           ? std::optional<PveUkSunderArmorCohortPotential>{}
+                           : ObservePveUkSunderArmorCohortPotential(armorSources, target, phase, horizonMs);
+    auto armor = armorSources.empty() ? ObservePveUkSunderArmorPotential(caster, target, phase)
+                 : sharedArmor        ? std::optional{sharedArmor->Armor}
+                                      : std::nullopt;
     auto events = ObservePveUkMetalworkerCombatEvents(caster, phase);
     auto proc = ObservePveNpcSimpleProcAuraInput(caster, 43929);
     auto const* fire = sSpellMgr->GetSpellInfo(43928);
@@ -108,18 +116,38 @@ std::optional<PveUkMetalworkerWindow> ObservePveUkMetalworkerWindow(Creature& ca
     }
     if (!interval)
         return std::nullopt;
+    std::uint32_t armorCasts = *sunderCasts;
+    if (!armorSources.empty())
+    {
+        std::uint64_t total = 0;
+        for (auto* source : armorSources)
+        {
+            auto current = source ? ObservePveUkMetalworkerCombatEvents(*source, phase) : std::nullopt;
+            if (!current || current->Sunder.Input.Spell != armor->Spell)
+                return std::nullopt;
+            auto count = CountPveNpcScheduledCastOpportunities(current->Sunder, horizonMs);
+            if (!count)
+                return std::nullopt;
+            total += *count;
+        }
+        if (total > std::numeric_limits<std::uint32_t>::max())
+            return std::nullopt;
+        armorCasts = static_cast<std::uint32_t>(total);
+    }
     PveUkMetalworkerWindow result;
     result.HorizonMs = horizonMs;
     result.MinimumMainhandIntervalMs = interval;
     result.MainhandOpportunities = 1u + horizonMs / interval;
     result.NominalMainhandOpportunities = 1u + horizonMs / nominalInterval;
     result.SunderCastOpportunities = *sunderCasts;
+    result.SharedSunderCastOpportunities = armorCasts;
+    result.ArmorSourceCasters = armorSources.empty() ? 1 : static_cast<std::uint8_t>(armorSources.size());
     // NONE/MAGIC/RANGED hits do not carry the original own aura's melee-class proc flag.
     result.SunderProcOpportunities = sunder->DmgClass == SPELL_DAMAGE_CLASS_MELEE ? *sunderCasts : 0u;
     result.MaximumFieryProcOpportunities = result.MainhandOpportunities + result.SunderProcOpportunities;
     result.NominalFieryProcOpportunities = result.NominalMainhandOpportunities + result.SunderProcOpportunities;
     result.MaximumSunderStacks =
-        static_cast<std::uint8_t>(std::min(5u, static_cast<std::uint32_t>(armor->CurrentStacks) + *sunderCasts));
+        static_cast<std::uint8_t>(std::min(5u, static_cast<std::uint32_t>(armor->CurrentStacks) + armorCasts));
     result.MinimumConditionalArmor = armor->ArmorByStacks[0];
     for (std::size_t stack = 1; stack <= result.MaximumSunderStacks; ++stack)
         result.MinimumConditionalArmor = std::min(result.MinimumConditionalArmor, armor->ArmorByStacks[stack]);
@@ -181,4 +209,22 @@ std::optional<PveUkMetalworkerWindow> ObservePveUkMetalworkerWindow(Creature& ca
         result.NominalFieryProcOpportunities;
     return result;
 }
+}  // namespace
+
+std::optional<PveUkMetalworkerWindow> ObservePveUkMetalworkerWindow(Creature& caster, Player& target,
+                                                                    std::uint32_t phase, std::uint32_t horizonMs)
+{
+    return ObserveMetalworkerWindow(caster, target, phase, horizonMs, {});
+}
+
+std::optional<PveUkMetalworkerWindow> ObservePveUkMetalworkerCohortWindow(Creature& caster, Player& target,
+                                                                          std::span<Creature* const> armorSources,
+                                                                          std::uint32_t phase, std::uint32_t horizonMs)
+{
+    if (armorSources.empty() || armorSources.size() > PveUkSunderArmorCohortPotential::MaximumCasters ||
+        std::find(armorSources.begin(), armorSources.end(), &caster) == armorSources.end())
+        return std::nullopt;
+    return ObserveMetalworkerWindow(caster, target, phase, horizonMs, armorSources);
+}
+
 }  // namespace PlayerbotPve

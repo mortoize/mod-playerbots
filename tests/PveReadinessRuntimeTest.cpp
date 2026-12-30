@@ -38,6 +38,7 @@
 #include "PveReadinessRuntime.h"
 #include "PveRunRepository.h"
 #include "PveRunRuntime.h"
+#include "PveUkWeaponsmithWindow.h"
 #include "ScriptMgr.h"
 #include "SmartAI.h"
 #include "SmartScript.h"
@@ -5776,6 +5777,31 @@ TEST_F(PveReadinessRuntimeTest, NpcCombatMeleeDoneRejectsMalformedAuraStateTypeA
     changed = *stage;
     changed.Multiplier = std::numeric_limits<float>::quiet_NaN();
     EXPECT_FALSE(changed.IsConsistent());
+}
+
+TEST_F(PveReadinessRuntimeTest, NpcReplacementSlotsMatchExhaustiveTwoTypeAllocation)
+{
+    std::uint32_t references = 0;
+    for (std::uint32_t slots = 0; slots <= 5; ++slots)
+        for (std::uint32_t first = 0; first <= 4; ++first)
+            for (std::uint32_t second = 0; second <= 4; ++second)
+                for (std::uint32_t white = 0; white <= 3; ++white)
+                    for (std::uint32_t a = 0; a <= 4; ++a)
+                        for (std::uint32_t b = 0; b <= 4; ++b)
+                        {
+                            std::uint64_t expected = 0;
+                            for (std::uint32_t x = 0; x <= std::min(first, slots); ++x)
+                                for (std::uint32_t y = 0; y <= std::min(second, slots - x); ++y)
+                                    expected = std::max(expected, std::uint64_t{slots - x - y} * white +
+                                                                      std::uint64_t{x} * a + std::uint64_t{y} * b);
+                            EXPECT_EQ(PreviewPveWeaponReplacementWork(slots, white, {first, second}, {a, b}), expected);
+                            ++references;
+                        }
+    EXPECT_EQ(references, 15000u);
+    auto maximum = std::numeric_limits<std::uint32_t>::max();
+    EXPECT_EQ(PreviewPveWeaponReplacementWork(maximum, 0, {maximum, maximum}, {maximum, maximum}),
+              std::uint64_t{maximum} * maximum);
+    RecordProperty("native_two_replacement_slot_allocation_references", references);
 }
 
 TEST_F(PveReadinessRuntimeTest, NpcMeleeChainStagePreservesOrderedNativeAoeAndChainTruncations)

@@ -99,6 +99,7 @@
 #include "PveUkMetalworkerPotential.h"
 #include "PveUkMetalworkerWindow.h"
 #include "PveUkSunderArmorPotential.h"
+#include "PveUkWeaponsmithWindow.h"
 #include "PveWaterPreparation.h"
 #include "RaceMgr.h"
 #include "RandomMovementGenerator.h"
@@ -824,8 +825,9 @@ public:
             while (ranks->NextRow());
         }
         if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
-            for (auto id : {57846u, 59607u, 42780u, 59606u, 871u,   42770u, 42771u, 15572u, 59608u, 8599u,  42724u,
-                            22427u, 6713u,  43928u, 43929u, 31687u, 31707u, 33395u, 70907u, 22959u, 31213u, 32233u})
+            for (auto id :
+                 {57846u, 59607u, 42780u, 59606u, 871u,   42770u, 42771u, 15572u, 59608u, 8599u,  42724u, 22427u,
+                  6713u,  43928u, 43929u, 31687u, 31707u, 33395u, 70907u, 22959u, 31213u, 32233u, 12960u, 43588u})
                 catalogSpells.insert(id);
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
@@ -3730,7 +3732,8 @@ protected:
         RecordProperty("native_uk_forge_reference_actual_forge_ai", 0);
     }
 
-    void CheckUkNativeWeaponsmithCombat(std::uint8_t difficulty, bool multiTargetAvoidance = false)
+    void CheckUkNativeWeaponsmithCombat(std::uint8_t difficulty, bool multiTargetAvoidance = false,
+                                        bool durationReduction = false)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
             GTEST_SKIP() << "Requires original private native forge fixtures";
@@ -3792,6 +3795,45 @@ protected:
         _player->GetMapRef().link(_map.get(), _player);
         ObjectAccessor::AddObject<Player>(_player);
         _player->GetMotionMaster()->Initialize();
+        bool invalidDurationRejected = false;
+        if (durationReduction)
+        {
+            auto* ironWill = _player->AddAura(12960, _player);
+            auto* weaponChain = _player->AddAura(43588, _player);
+            ASSERT_TRUE(ironWill && ironWill->GetEffect(EFFECT_1) && weaponChain && weaponChain->GetEffect(EFFECT_0));
+            EXPECT_EQ(ironWill->GetEffect(EFFECT_1)->GetAmount(), -20);
+            EXPECT_EQ(weaponChain->GetEffect(EFFECT_0)->GetAmount(), -50);
+            auto* effect = ironWill->GetEffect(EFFECT_1);
+            auto amount = effect->GetAmount();
+            effect->SetAmount(-101);
+            invalidDurationRejected =
+                !PlayerbotPve::ObservePveUkWeaponsmithControlDurations(*caster, *_player, caster->GetPhaseMask());
+            EXPECT_TRUE(invalidDurationRejected);
+            effect->SetAmount(std::numeric_limits<std::int32_t>::min());
+            EXPECT_FALSE(
+                PlayerbotPve::ObservePveUkWeaponsmithControlDurations(*caster, *_player, caster->GetPhaseMask()));
+            effect->SetAmount(amount);
+        }
+        auto durationInputs =
+            PlayerbotPve::ObservePveUkWeaponsmithControlDurations(*caster, *_player, caster->GetPhaseMask());
+        ASSERT_TRUE(durationInputs);
+        EXPECT_EQ((*durationInputs)[0].CurrentPreDiminishingMaximumMs, durationReduction ? 4000u : 5000u);
+        EXPECT_EQ((*durationInputs)[1].CurrentPreDiminishingMaximumMs, durationReduction ? 2500u : 5000u);
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkWeaponsmithControlDurations(*caster, *_player, 0));
+        auto initialHealth = _player->GetHealth();
+        auto initialMana = _player->GetPower(POWER_MANA);
+        auto initialTimer = caster->getAttackTimer(BASE_ATTACK);
+        auto window = PlayerbotPve::ObservePveUkWeaponsmithWindow(*caster, *_player, caster->GetPhaseMask(), 35000,
+                                                                  _player->GetArmor());
+        ASSERT_TRUE(window);
+        EXPECT_EQ(_player->GetHealth(), initialHealth);
+        EXPECT_EQ(_player->GetPower(POWER_MANA), initialMana);
+        EXPECT_EQ(caster->getAttackTimer(BASE_ATTACK), initialTimer);
+        EXPECT_LE(window->MaximumActionLostMs, 35000u);
+        EXPECT_LE(window->MaximumMainhandLostMs, 35000u);
+        EXPECT_GE(window->MaximumMainhandLostMs, window->MaximumActionLostMs);
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkWeaponsmithWindow(*caster, *_player, caster->GetPhaseMask(), 120001,
+                                                                 _player->GetArmor()));
         std::array<Player*, 3> otherPlayers{};
         bool invalidAoeModifierRejected = false;
         if (multiTargetAvoidance)
@@ -3885,7 +3927,7 @@ protected:
                 stunSeen = true;
                 EXPECT_TRUE(_player->HasUnitState(UNIT_STATE_STUNNED));
                 EXPECT_GT(aura->GetDuration(), 0);
-                EXPECT_LE(aura->GetMaxDuration(), 5000);
+                EXPECT_LE(aura->GetMaxDuration(), (*durationInputs)[0].CurrentPreDiminishingMaximumMs);
                 maximumStunMs = std::max(maximumStunMs, static_cast<std::uint32_t>(aura->GetMaxDuration()));
             }
             else if (stunSeen)
@@ -3896,7 +3938,7 @@ protected:
                 EXPECT_TRUE(_player->HasUnitFlag(UNIT_FLAG_DISARMED));
                 EXPECT_FALSE(_player->HasMainhandWeaponForAttack());
                 EXPECT_GT(aura->GetDuration(), 0);
-                EXPECT_LE(aura->GetMaxDuration(), 5000);
+                EXPECT_LE(aura->GetMaxDuration(), (*durationInputs)[1].CurrentPreDiminishingMaximumMs);
                 maximumDisarmMs = std::max(maximumDisarmMs, static_cast<std::uint32_t>(aura->GetMaxDuration()));
             }
             else if (disarmSeen && _player->HasMainhandWeaponForAttack())
@@ -3904,12 +3946,15 @@ protected:
             std::this_thread::sleep_for(std::chrono::milliseconds(25));
         }
         EXPECT_TRUE(_player->IsAlive());
+        if (!multiTargetAvoidance)
+            EXPECT_LE(initialHealth - _player->GetHealth(), window->ConditionalPhysicalStageDamage);
+
         EXPECT_TRUE(stunSeen);
         EXPECT_TRUE(stunRecovered);
         EXPECT_TRUE(disarmSeen);
         EXPECT_TRUE(disarmRecovered);
-        EXPECT_EQ(maximumStunMs, 5000u);
-        EXPECT_EQ(maximumDisarmMs, 5000u);
+        EXPECT_EQ(maximumStunMs, (*durationInputs)[0].CurrentPreDiminishingMaximumMs);
+        EXPECT_EQ(maximumDisarmMs, (*durationInputs)[1].CurrentPreDiminishingMaximumMs);
         for (std::size_t index = 0; index < spells.size(); ++index)
         {
             auto attempts =
@@ -4013,6 +4058,13 @@ protected:
         RecordProperty("native_weaponsmith_invalid_aoe_modifier_rejected_and_restored",
                        invalidAoeModifierRejected ? 1 : 0);
         RecordProperty("native_weaponsmith_manual_npc_casts", 0);
+        RecordProperty("native_weaponsmith_supplied_duration_reduction", durationReduction ? 1 : 0);
+        RecordProperty("native_weaponsmith_invalid_duration_rejected_and_restored", invalidDurationRejected ? 1 : 0);
+        RecordProperty("native_weaponsmith_window_mainhand_slots", window->MainhandOpportunities);
+        RecordProperty("native_weaponsmith_window_nominal_mainhand_slots", window->NominalMainhandOpportunities);
+        RecordProperty("native_weaponsmith_window_physical_stage_upper", window->ConditionalPhysicalStageDamage);
+        RecordProperty("native_weaponsmith_window_action_lost_ms", window->MaximumActionLostMs);
+        RecordProperty("native_weaponsmith_window_mainhand_lost_ms", window->MaximumMainhandLostMs);
         RecordProperty("native_weaponsmith_supplied_initial_aggro", 1);
         RecordProperty("native_weaponsmith_full_workload", 0);
         RecordProperty("native_weaponsmith_pull_permission", 0);
@@ -4093,6 +4145,18 @@ protected:
         auto initialCohort =
             PlayerbotPve::ObservePveUkSunderArmorCohortPotential(casters, *_player, _player->GetPhaseMask(), 35000);
         ASSERT_TRUE(initialCohort);
+        for (auto* caster : casters)
+        {
+            auto window = PlayerbotPve::ObservePveUkMetalworkerCohortWindow(*caster, *_player, casters,
+                                                                            _player->GetPhaseMask(), 35000);
+            ASSERT_TRUE(window);
+            EXPECT_EQ(window->ArmorSourceCasters, 2u);
+            EXPECT_GE(window->SharedSunderCastOpportunities, window->SunderCastOpportunities);
+            EXPECT_EQ(window->MaximumSunderStacks, 5u);
+            EXPECT_EQ(window->MinimumConditionalArmor, *std::min_element(initialCohort->Armor.ArmorByStacks.begin(),
+                                                                         initialCohort->Armor.ArmorByStacks.end()));
+        }
+
         EXPECT_TRUE(initialCohort->UsesWorstNewAuraCaster);
         EXPECT_EQ(initialCohort->CasterCount, 2u);
         EXPECT_EQ(initialCohort->ActiveAuraCaster, 0u);
@@ -4120,6 +4184,7 @@ protected:
         std::uint32_t maximumStacks = 0, observedChanges = 0;
         std::uint32_t lastStacks = 0;
         bool foreignSingleCasterRejected = false;
+        std::uint32_t lastWindowStacks = 0, windowSamples = 0, pendingWindowSamples = 0;
         for (std::uint32_t tick = 0; tick < 1400 && _player->IsAlive(); ++tick)
         {
             GameTime::UpdateGameTimers();
@@ -4169,12 +4234,57 @@ protected:
                     EXPECT_EQ(cohort->ActiveAuraCaster, originalAuraCaster.GetRawValue());
                     EXPECT_EQ(cohort->ReferenceCaster, originalAuraCaster.GetRawValue());
                     EXPECT_EQ(cohort->Armor.ArmorByStacks, owned->ArmorByStacks);
+
                     EXPECT_GE(_player->GetArmor(), initialCohort->Armor.ArmorByStacks[stacks]);
                     std::array<Creature*, 1> foreignOnly{other};
                     EXPECT_FALSE(PlayerbotPve::ObservePveUkSunderArmorCohortPotential(foreignOnly, *_player,
                                                                                       _player->GetPhaseMask(), 1000));
                     EXPECT_FALSE(PlayerbotPve::ObservePveUkSunderArmorCohortPotential(casters, *_player,
                                                                                       _player->GetPhaseMask(), 120000));
+                }
+                // Aura application occurs before native spell-container cleanup. Do not treat that
+                // transition as a quiescent forecast input or cancel the NPC's own spell.
+                auto pending = [](Creature* caster)
+                {
+                    return caster->GetCurrentSpell(CURRENT_MELEE_SPELL) ||
+                           caster->GetCurrentSpell(CURRENT_GENERIC_SPELL) ||
+                           caster->GetCurrentSpell(CURRENT_CHANNELED_SPELL) ||
+                           caster->GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL);
+                };
+                bool anyPending = false;
+                for (auto* caster : casters)
+                    if (pending(caster))
+                    {
+                        anyPending = true;
+                        ++pendingWindowSamples;
+                        EXPECT_FALSE(PlayerbotPve::ObservePveUkMetalworkerCohortWindow(*caster, *_player, casters,
+                                                                                       _player->GetPhaseMask(), 1000));
+                    }
+                if (!anyPending && stacks != lastWindowStacks)
+                {
+                    auto health = _player->GetHealth();
+                    auto mana = _player->GetPower(POWER_MANA);
+                    auto armor = _player->GetArmor();
+                    std::array<std::int32_t, 2> timers{casters[0]->getAttackTimer(BASE_ATTACK),
+                                                       casters[1]->getAttackTimer(BASE_ATTACK)};
+                    for (auto* caster : casters)
+                    {
+                        auto window = PlayerbotPve::ObservePveUkMetalworkerCohortWindow(*caster, *_player, casters,
+                                                                                        _player->GetPhaseMask(), 1000);
+                        ASSERT_TRUE(window) << "quiescent spawn=" << caster->GetSpawnId();
+                        EXPECT_EQ(window->ArmorSourceCasters, 2u);
+                        EXPECT_LE(window->MinimumConditionalArmor, _player->GetArmor());
+                        std::array<Creature*, 1> missing{caster == casters[0] ? casters[1] : casters[0]};
+                        EXPECT_FALSE(PlayerbotPve::ObservePveUkMetalworkerCohortWindow(*caster, *_player, missing,
+                                                                                       _player->GetPhaseMask(), 1000));
+                    }
+                    EXPECT_EQ(_player->GetHealth(), health);
+                    EXPECT_EQ(_player->GetPower(POWER_MANA), mana);
+                    EXPECT_EQ(_player->GetArmor(), armor);
+                    for (std::size_t index = 0; index < casters.size(); ++index)
+                        EXPECT_EQ(casters[index]->getAttackTimer(BASE_ATTACK), timers[index]);
+                    lastWindowStacks = stacks;
+                    ++windowSamples;
                 }
                 maximumStacks = std::max(maximumStacks, static_cast<std::uint32_t>(stacks));
                 lastStacks = stacks;
@@ -4186,6 +4296,11 @@ protected:
         EXPECT_EQ(maximumStacks, 5u);
         EXPECT_GT(observedChanges, 1u);
         EXPECT_TRUE(foreignSingleCasterRejected);
+        EXPECT_GT(windowSamples, 1u);
+        EXPECT_GT(pendingWindowSamples, 0u);
+        EXPECT_EQ(lastWindowStacks, 5u);
+        RecordProperty("native_shared_sunder_quiescent_window_samples", windowSamples);
+        RecordProperty("native_shared_sunder_pending_window_rejections", pendingWindowSamples);
         for (auto* caster : casters)
         {
             auto casts =
@@ -12105,6 +12220,16 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalOriginalWeaponsmithSmartAIE
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicOriginalWeaponsmithSmartAIExecutesDamageStunAndDisarm)
 {
     CheckUkNativeWeaponsmithCombat(DUNGEON_DIFFICULTY_HEROIC);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalWeaponsmithDurationModifiersReduceActualStunAndDisarm)
+{
+    CheckUkNativeWeaponsmithCombat(DUNGEON_DIFFICULTY_NORMAL, false, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicWeaponsmithDurationModifiersReduceActualStunAndDisarm)
+{
+    CheckUkNativeWeaponsmithCombat(DUNGEON_DIFFICULTY_HEROIC, false, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalTwoOriginalMetalworkersShareOneSunderStackAura)
