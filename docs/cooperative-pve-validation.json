@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T06:03:23.318288+00:00",
+  "at": "2026-12-30T06:37:20.059675+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_uk_weaponsmith_zero_bonus_weapon_damage_stages",
+  "latest_verified_checkpoint": "native_uk_weaponsmith_cleave_chain_aoe_stage_and_selection",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -30396,6 +30396,265 @@
       "Cleave actual secondary target/chain/AoE reduction stage and formation",
       "CC capacity impact",
       "Future modifier lifetime qualification",
+      "Exact moving/patrol/assistance cohort including all3originalWeaponsmiths",
+      "Source-fenced full workload/planner integration",
+      "Owned next forge pull and full UK normal/heroic clear",
+      "Whole dungeon/raid feature"
+    ],
+    "private_services_running": [],
+    "full_feature_complete": false,
+    "planner_integration": false,
+    "new_pull_permission": false,
+    "unintended_combat_resolved": false,
+    "full_core_sanitized": false,
+    "live_sql": false,
+    "pr": false,
+    "merge": false,
+    "release": false,
+    "deployment": false
+  },
+  "native_uk_weaponsmith_cleave_chain_aoe_stage_and_selection": {
+    "at": "2026-12-30T06:37:20.059675+00:00",
+    "status": "verified_current_original_weaponsmith_cleave_ordered_aoe_chain_stage_and_actual_secondary_selection",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T062540415825/validation/receipt.json",
+        "receipt_sha256": "30ba1d17188f84af679af092d7fcc4d0d8d3156aa2b4b9b7968110ea8f562fb4",
+        "tests": {
+          "tests": 1013,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "31.911s"
+        },
+        "binary_sha256": "2b3d2ebcb9acc3203a9d97f4e1f9fbcd9dc6121a280f35b8d1e78a0bd041ec5c",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T063005105093/validation/receipt.json",
+        "receipt_sha256": "9ca2eab7e07d009d33dc1ebd9699f46f3647d881ad9a688efc1c5f8fe34d58a2",
+        "tests": {
+          "tests": 59,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "411.733s"
+        },
+        "binary_sha256": "2b3d2ebcb9acc3203a9d97f4e1f9fbcd9dc6121a280f35b8d1e78a0bd041ec5c",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "targeted_native_sanitized",
+        "receipt": "source-native-weaponsmith-cleave-chain-smoke-sanitized-20261230T062822499900/validation/receipt.json",
+        "receipt_sha256": "303dae2352595c83f1de419156c28b8d3aeadb03e890c8e03a76dcb61a8bfb20",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "72.251s"
+        },
+        "binary_sha256": "b2839e15bb833233499a80ce12ac576c9eff2039521b1c465b2db611904e9ea7",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "targeted_runtime_sanitized",
+        "receipt": "source-runtime-weaponsmith-cleave-chain-sanitized-20261230T062803486358/validation/receipt.json",
+        "receipt_sha256": "79544b6bdab39294b88b00157316ac38ff012ff6578b57bccac6ef37b09dcb91",
+        "tests": {
+          "tests": 132,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.844s"
+        },
+        "binary_sha256": "6cdef8bd4e21802fdaff3ce375dce7b4d302221f323a59ece00bca4638946cba",
+        "different_cpp_header_sql_files": []
+      }
+    ],
+    "native_outcomes": [
+      {
+        "name": "NativeUkNormalOriginalWeaponsmithSmartAIExecutesDamageStunAndDisarm",
+        "native_weaponsmith_spell_42724_attempts": "4",
+        "native_weaponsmith_spell_42724_hits": "3",
+        "native_weaponsmith_spell_22427_attempts": "3",
+        "native_weaponsmith_spell_22427_hits": "3",
+        "native_weaponsmith_spell_6713_attempts": "3",
+        "native_weaponsmith_spell_6713_hits": "3",
+        "native_weaponsmith_original_spawn": "125906",
+        "native_weaponsmith_caster_level": "70",
+        "native_weaponsmith_cleave_isolated_hp": "12198",
+        "native_weaponsmith_concussion_isolated_hp": "7654",
+        "native_weaponsmith_maximum_stun_ms": "5000",
+        "native_weaponsmith_maximum_disarm_ms": "5000",
+        "native_weaponsmith_actual_native_weapon_input": "25",
+        "native_weaponsmith_modeled_actual_spell_hits": "6",
+        "native_weaponsmith_supplied_multi_target_avoidance": "0",
+        "native_weaponsmith_actual_secondary_cleave_hits": "0",
+        "native_weaponsmith_actual_secondary_cleave_selections": "0",
+        "native_weaponsmith_tracked_native_control_players": "0",
+        "native_weaponsmith_invalid_aoe_modifier_rejected_and_restored": "0",
+        "native_weaponsmith_manual_npc_casts": "0",
+        "native_weaponsmith_supplied_initial_aggro": "1",
+        "native_weaponsmith_full_workload": "0",
+        "native_weaponsmith_pull_permission": "0"
+      },
+      {
+        "name": "NativeUkHeroicOriginalWeaponsmithSmartAIExecutesDamageStunAndDisarm",
+        "native_weaponsmith_spell_42724_attempts": "4",
+        "native_weaponsmith_spell_42724_hits": "3",
+        "native_weaponsmith_spell_22427_attempts": "3",
+        "native_weaponsmith_spell_22427_hits": "3",
+        "native_weaponsmith_spell_6713_attempts": "3",
+        "native_weaponsmith_spell_6713_hits": "3",
+        "native_weaponsmith_original_spawn": "125906",
+        "native_weaponsmith_caster_level": "81",
+        "native_weaponsmith_cleave_isolated_hp": "32417",
+        "native_weaponsmith_concussion_isolated_hp": "19316",
+        "native_weaponsmith_maximum_stun_ms": "5000",
+        "native_weaponsmith_maximum_disarm_ms": "5000",
+        "native_weaponsmith_actual_native_weapon_input": "25",
+        "native_weaponsmith_modeled_actual_spell_hits": "6",
+        "native_weaponsmith_supplied_multi_target_avoidance": "0",
+        "native_weaponsmith_actual_secondary_cleave_hits": "0",
+        "native_weaponsmith_actual_secondary_cleave_selections": "0",
+        "native_weaponsmith_tracked_native_control_players": "0",
+        "native_weaponsmith_invalid_aoe_modifier_rejected_and_restored": "0",
+        "native_weaponsmith_manual_npc_casts": "0",
+        "native_weaponsmith_supplied_initial_aggro": "1",
+        "native_weaponsmith_full_workload": "0",
+        "native_weaponsmith_pull_permission": "0"
+      },
+      {
+        "name": "NativeUkNormalWeaponsmithCleaveUsesNativeAoeModifiersAndFrontChainTarget",
+        "native_weaponsmith_spell_42724_attempts": "4",
+        "native_weaponsmith_spell_42724_hits": "3",
+        "native_weaponsmith_spell_22427_attempts": "2",
+        "native_weaponsmith_spell_22427_hits": "2",
+        "native_weaponsmith_spell_6713_attempts": "3",
+        "native_weaponsmith_spell_6713_hits": "3",
+        "native_weaponsmith_original_spawn": "125906",
+        "native_weaponsmith_caster_level": "70",
+        "native_weaponsmith_cleave_isolated_hp": "13309",
+        "native_weaponsmith_concussion_isolated_hp": "5132",
+        "native_weaponsmith_maximum_stun_ms": "5000",
+        "native_weaponsmith_maximum_disarm_ms": "5000",
+        "native_weaponsmith_actual_native_weapon_input": "25",
+        "native_weaponsmith_modeled_actual_spell_hits": "8",
+        "native_weaponsmith_supplied_multi_target_avoidance": "1",
+        "native_weaponsmith_actual_secondary_cleave_hits": "3",
+        "native_weaponsmith_actual_secondary_cleave_selections": "3",
+        "native_weaponsmith_tracked_native_control_players": "4",
+        "native_weaponsmith_invalid_aoe_modifier_rejected_and_restored": "1",
+        "native_weaponsmith_manual_npc_casts": "0",
+        "native_weaponsmith_supplied_initial_aggro": "1",
+        "native_weaponsmith_full_workload": "0",
+        "native_weaponsmith_pull_permission": "0"
+      },
+      {
+        "name": "NativeUkHeroicWeaponsmithCleaveUsesNativeAoeModifiersAndFrontChainTarget",
+        "native_weaponsmith_spell_42724_attempts": "4",
+        "native_weaponsmith_spell_42724_hits": "3",
+        "native_weaponsmith_spell_22427_attempts": "3",
+        "native_weaponsmith_spell_22427_hits": "3",
+        "native_weaponsmith_spell_6713_attempts": "3",
+        "native_weaponsmith_spell_6713_hits": "3",
+        "native_weaponsmith_original_spawn": "125906",
+        "native_weaponsmith_caster_level": "80",
+        "native_weaponsmith_cleave_isolated_hp": "33537",
+        "native_weaponsmith_concussion_isolated_hp": "19653",
+        "native_weaponsmith_maximum_stun_ms": "5000",
+        "native_weaponsmith_maximum_disarm_ms": "5000",
+        "native_weaponsmith_actual_native_weapon_input": "25",
+        "native_weaponsmith_modeled_actual_spell_hits": "9",
+        "native_weaponsmith_supplied_multi_target_avoidance": "1",
+        "native_weaponsmith_actual_secondary_cleave_hits": "3",
+        "native_weaponsmith_actual_secondary_cleave_selections": "3",
+        "native_weaponsmith_tracked_native_control_players": "4",
+        "native_weaponsmith_invalid_aoe_modifier_rejected_and_restored": "1",
+        "native_weaponsmith_manual_npc_casts": "0",
+        "native_weaponsmith_supplied_initial_aggro": "1",
+        "native_weaponsmith_full_workload": "0",
+        "native_weaponsmith_pull_permission": "0"
+      }
+    ],
+    "source_files": 1888,
+    "cpp_header_sql_snapshot_sha256": "68b784c0d05a90541d6d91cee63fa50633db9e5efc87aa0bd9170d5b1cd87fda",
+    "api": "PveNpcMeleeChainStage / PreviewPveNpcMeleeChainStage / ObservePveUkWeaponsmithCleaveStage",
+    "scope": "Original current unowned map574 spawn24080 Generic physicalMELEE42724 with single weaponPercent effect, targetEnemy/chain2/damageMultiplier1/noSHARE_DAMAGE. Recapture exact current Taken; bounded229/310 aura getters and ordered allAoE/NPC-AoE/chainFactor1 int32 float conversions.",
+    "numeric_guards": "Ordered nonnegative input range <=signedINT32 and finite nonnegative multipliers; each intermediate float-to-signed conversion preflight. Unknown for negative/NaN/infinite/overflow/unsupported shape; no actor writes or RNG.",
+    "native_controls": "Four35s originalAI cases: previous single-target normal/heroic and new4actor normal/heroic. New primary original31213(-30allAoE) and32233(-90NPC-AoE) explicitaurainput; frontsecondary, rear and far controls plus initialfacing/aggro supplied. ActualAI selects2-target cleave; actualprecritical and isolatedHP agree with chain/armor/critical stages. Selected-target allowedset checked even for miss; rear/far untouched, no nonprimarystun/disarm. No NPCcast/hit/damage/selection result supplied.",
+    "math_controls": "588 exhaustive small and2^24-border native reference calculations with zero/reducing/unit/amplifying factors, ordered truncation and invalid conversion guards; included in1013foundation/132targetedruntimeSAN.",
+    "retained_reds": [
+      {
+        "kind": "Original retained native failure and unavailable diagnostic executable; no functional pass inferred",
+        "runs": [
+          {
+            "receipt": "source-native-encounter-debug-20261230T061115588999/validation/receipt.json",
+            "exit_code": 1,
+            "process_return_code": 135,
+            "tests": null,
+            "binary_sha256": "7a39aff835ffd15a1bffc2f6336bc5cd476a947f4f18679e81940c874ecda4a9"
+          },
+          {
+            "receipt": "source-native-encounter-gdb-20261230T061313833116/validation/receipt.json",
+            "exit_code": 1,
+            "process_return_code": 127,
+            "tests": null,
+            "binary_sha256": "7a39aff835ffd15a1bffc2f6336bc5cd476a947f4f18679e81940c874ecda4a9"
+          }
+        ],
+        "diagnostic_sanitizer_running": true
+      },
+      {
+        "at": "2026-12-30T06:17:31.632492+00:00",
+        "kind": "Retained actual native and targeted-ASan BUS diagnosis; fixture-only correction",
+        "first_native_red": "source-native-encounter-debug-20261230T061115588999/validation/receipt.json",
+        "gdb_unavailable": "source-native-encounter-gdb-20261230T061313833116/validation/receipt.json",
+        "asan_red": "source-native-weaponsmith-cleave-chain-smoke-sanitized-20261230T061354625157/validation/receipt.json",
+        "asan_binary_sha256": "fac6610e2e197f862c98d01081c290c9c0b39222f0b41a0604b101dbde07f156",
+        "symbolized_stack": "source-native-weaponsmith-cleave-chain-smoke-sanitized-20261230T061354625157/validation/symbolized-crash.txt",
+        "root": "Native Player.GetMissPercentageFromDefence -> uint32 pclass=getClass()-1, invalid0class yieldsUINT_MAX, out-of-bounds miss_cap/m_diminishing_k access while selecting actual secondary chain target.",
+        "source": "Pinned core src/server/game/Entities/Unit/StatSystem.cpp:752-776",
+        "fixture_correction": "Each3newcontrolplayers explicitly HumanWarrior like primary before native encounter; product AoE code unchanged.",
+        "added_controls": "Native selected target allowed-set checked even for miss; rawINTMINAoE modifier rejected/restored before fight.",
+        "proofs_pending": true,
+        "old_failed_runs_relabelled": false,
+        "core_modified": false
+      },
+      {
+        "at": "2026-12-30T06:22:18.283991+00:00",
+        "kind": "Second retained native crash after class initialization, first normal case printsOK but whole run failed",
+        "receipt": "source-native-encounter-debug-20261230T062012022530/validation/receipt.json",
+        "binary_sha256": "ca7c6b909e827e779630a659b5da0c7bd53ffee58d84f5190fdc1ec53ee42571",
+        "process_return_code": 139,
+        "tests": null,
+        "source_audit": "Three extra control players were not added to _supportPlayers. ClearEncounter resets _map before PlayerbotOwnedFixture.TearDown; only _player or listed support players detach first, leaving extras with map references. Registration fix required. Sanitizer reproduction running before correction; no new cause/pass yet asserted.",
+        "full_run_pass": false,
+        "product_aoe_algorithm_changed_since_first_red": false
+      },
+      {
+        "at": "2026-12-30T06:25:32.088201+00:00",
+        "kind": "Confirmed native control fixture cleanup failure and registration correction",
+        "retained_receipt": "source-native-weaponsmith-cleave-chain-smoke-sanitized-20261230T062159786230/validation/receipt.json",
+        "retained_binary_sha256": "ab5ca32e44e54871f231ad3789f1dc5b8c940e069e3f6b5a2a43176171716c57",
+        "symbolized_stack": "source-native-weaponsmith-cleave-chain-smoke-sanitized-20261230T062159786230/validation/symbolized-crash.txt",
+        "root": "Map.RemoveUpdateObject -> WorldObject.RemoveFromObjectUpdate -> Object.RemoveFromWorld -> Unit/Player.CleanupsBeforeDelete -> PlayerbotOwnedFixture.TearDown. Extra actors still reference the map already destroyed by ClearEncounter.",
+        "correction": "Primary and3additional native controlplayers registered in existing _supportPlayers list; all4 now detached by existing ClearEncounter before _map.reset.",
+        "product_aoe_changed": false,
+        "proofs_pending": true,
+        "old_failed_runs_relabelled": false
+      }
+    ],
+    "fixture_corrections": "Missing class causedNative GetMissPercentageFromDefence UINTMAX array index;3extra actors now explicitHumanWarrior. Missing _supportPlayers registration caused cleanup access to already destroyedMap; primary+3actors now use existing4actor cleanup before _map.reset. Both native and targeted-ASan failures retained and offlineaddr2line-symbolized; GDB absent in pinned image, not installed. Product AoE arithmetic unchanged through fixture corrections.",
+    "sanitizer_scope": "Native6 units and runtime22 units instrumented; native core uninstrumented, full_core_sanitized=false.",
+    "historical_scope": "No new World/performance execution or planner use. Old World/AI/performance proofs keep historical source scope. Current originalAI control targets/auras/facing/aggro are explicit inputs, not owned party combat.",
+    "remaining": [
+      "CC capacity impact and conditional Weaponsmith workload window",
+      "Future modifier lifetime qualification",
+      "Native shared Sunder multi-original-caster behavior and cohort potential",
       "Exact moving/patrol/assistance cohort including all3originalWeaponsmiths",
       "Source-fenced full workload/planner integration",
       "Owned next forge pull and full UK normal/heroic clear",

@@ -3,6 +3,29 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Original Cleave chain and AoE launch stage
+
+A distinct current physical chain stage preserves native all-AoE, NPC-only AoE and chain-factor1
+float-to-int32 steps, after Done/Taken and before target armor/critical. The observer qualifies
+original42724 Generic physicalMELEE chain2/damageMultiplier1/singleweaponPercent/noSHARE_DAMAGE,
+recaptures current Taken and bounds both aura sets and every signed conversion.
+
+588small/2^24-border reference calculations cover zero/reduction/unit/amplification and invalid
+ranges/conversions. Two new35s originalAI controls add primary original31213/32233AoE auras plus
+frontsecondary/rear/far native players. Actual secondary selections and damage, allowed targets
+including misses, rear/far untouched state and current observer nonmutation all pass. No NPCcast,
+hit/damage/selection result is supplied. RawINTMINAoE modifier rejects/restores before the fight.
+
+The first BUS exposed uninitialized controlplayer class; native GetMissPercentageFromDefence
+indexedUINTMAX. A second SEGV exposed missing4actor map cleanup registration. Both native and
+targeted-ASan failures remain with symbolized stacks; fixture HumanWarrior initialization and
+existing_supportPlayers registration fix them. Product AoE arithmetic was unchanged by these fixes.
+
+1,013foundation,59native,2targeted native sanitizer and132targeted runtime sanitizer cases pass
+on identical1,888sources. No new World/performance/planner/pull authority. CC capacity, future
+modifiers, shared multi-caster Sunder and exact moving assistance cohort remain open.
+See native_uk_weaponsmith_cleave_chain_aoe_stage_and_selection in cooperative-pve-validation.json.
+
 ## Original Concussion zero fixed-bonus weapon stage
 
 The new separately qualified original22427 path follows native EffectWeaponDmg: physical mainhand

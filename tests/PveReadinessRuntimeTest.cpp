@@ -5778,6 +5778,34 @@ TEST_F(PveReadinessRuntimeTest, NpcCombatMeleeDoneRejectsMalformedAuraStateTypeA
     EXPECT_FALSE(changed.IsConsistent());
 }
 
+TEST_F(PveReadinessRuntimeTest, NpcMeleeChainStagePreservesOrderedNativeAoeAndChainTruncations)
+{
+    std::uint32_t references = 0;
+    for (auto input : {PveNpcWeaponStageRange{0, 29}, PveNpcWeaponStageRange{16777210, 16777228}})
+        for (float all : {0.0f, 0.7f, 1.0f, 1.3f})
+            for (float npc : {0.1f, 1.0f, 1.9f})
+            {
+                auto stage = PreviewPveNpcMeleeChainStage(input, all, npc);
+                ASSERT_TRUE(stage && stage->IsConsistent());
+                for (auto roll = input.Minimum; roll <= input.Maximum; ++roll)
+                {
+                    auto native = static_cast<std::int32_t>(static_cast<float>(roll) * all);
+                    native = static_cast<std::int32_t>(static_cast<float>(native) * npc);
+                    native = static_cast<std::int32_t>(static_cast<float>(native) * 1.0f);
+                    EXPECT_GE(native, stage->Minimum);
+                    EXPECT_LE(native, stage->Maximum);
+                    ++references;
+                }
+            }
+    EXPECT_EQ(references, 588u);
+    EXPECT_FALSE(PreviewPveNpcMeleeChainStage({2, 1}, 1.0f, 1.0f));
+    EXPECT_FALSE(PreviewPveNpcMeleeChainStage({0, 1}, -0.1f, 1.0f));
+    EXPECT_FALSE(PreviewPveNpcMeleeChainStage({0, 1}, 1.0f, std::numeric_limits<float>::quiet_NaN()));
+    EXPECT_FALSE(PreviewPveNpcMeleeChainStage({0, 2147483648u}, 1.0f, 1.0f));
+    EXPECT_FALSE(PreviewPveNpcMeleeChainStage({0, 1000000000u}, 3.0f, 1.0f));
+    RecordProperty("native_npc_melee_chain_ordered_arithmetic_references", references);
+}
+
 TEST_F(PveReadinessRuntimeTest, NpcZeroBonusWeaponStagePreservesNativeRollAndFinalFloatOrder)
 {
     std::uint32_t references = 0;

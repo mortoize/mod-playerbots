@@ -115,6 +115,26 @@ std::optional<PveNpcMeleeTakenStage> PreviewPveNpcMeleeTakenStage(PveNpcMeleeDon
 std::optional<PveNpcMeleeTakenStage> ObservePveNpcMeleeTakenStage(Creature const& caster, Player const& recipient,
                                                                   SpellInfo const& info, PveNpcMeleeDoneStage input);
 
+// Native non-magic chain launch stage: all-AoE, NPC-only AoE, then chain factor1 float conversions.
+// This stage is after Done/Taken and before target armor/critical/absorb.
+struct PveNpcMeleeChainStage
+{
+    PveNpcWeaponStageRange Input;
+    float AllAoeMultiplier = 1.0f;
+    float NpcAoeMultiplier = 1.0f;
+    std::uint32_t Minimum = 0;
+    std::uint32_t Maximum = 0;
+
+    bool IsConsistent() const;
+    bool operator==(PveNpcMeleeChainStage const&) const = default;
+};
+
+std::optional<PveNpcMeleeChainStage> PreviewPveNpcMeleeChainStage(PveNpcWeaponStageRange input, float allAoeMultiplier,
+                                                                  float npcAoeMultiplier);
+// Original42724 Generic physical two-target chain with damage multiplier1; recaptures current Taken.
+std::optional<PveNpcMeleeChainStage> ObservePveUkWeaponsmithCleaveStage(Creature const& caster, Player const& recipient,
+                                                                        PveNpcMeleeTakenStage input);
+
 // Direct current physical white-swing integer roll support, without spell-percent arithmetic.
 std::optional<PveNpcWeaponPercentStage> PreviewPveNpcBasicMeleeWeaponRange(float minimum, float maximum);
 

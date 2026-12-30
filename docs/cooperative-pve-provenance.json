@@ -6292,6 +6292,26 @@
         "tests/PveReadinessRuntimeTest.cpp"
       ],
       "behavior": "EffectWeaponDmg nonnormalized physical mainhand zero fixed-bonus order with float/truncation guards; current22427 source shape plus shared Done/Taken. Native original AI outcomes agree with precritical and isolatedHP/armor/critical stages. Fixed current tested target inputs, no chain/AoE future coverage or complete encounter authority."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Native physical chain launch AoE arithmetic, actual Cleave chain selection and fixture actor lifetime",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Unit/StatSystem.cpp",
+        "src/test/mocks/TestPlayer.h"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "behavior": "DoAllEffectOnLaunchTarget nonMAGIC ChainTarget>1 applies ordered CalculateAOEDamageReduction and chain factors before target.damage. Current unowned original42724 chain2/multiplier1 observation; actual originalAI frontsecondary/rear/far controls plus original31213/32233aura inputs. Native4actor class/map lifetime REDs preserved/corrected. No arbitrary chain or future/full encounter authority."
     }
   ],
   "external_modules_added": [],

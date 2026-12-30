@@ -456,11 +456,13 @@ public:
         std::optional<PlayerbotPve::PveNpcMeleeTakenStage> Taken;
         std::optional<PlayerbotPve::PveNpcArmorDamageStage> Armor;
         std::optional<PlayerbotPve::PveNpcPhysicalCriticalStage> Critical;
+        std::optional<PlayerbotPve::PveNpcMeleeChainStage> Chain;
         std::uint32_t PreCriticalDamage = 0;
         bool CriticalHit = false;
         bool ObservationUnchanged = false;
     };
     static inline bool CaptureWeaponsmith = false;
+    static inline bool CaptureWeaponsmithCandidates = false;
     static inline std::vector<WeaponsmithOutcome> WeaponsmithOutcomes;
     static inline bool CaptureForge = false;
     static inline std::vector<ForgeProcOutcome> ForgeProcs;
@@ -479,29 +481,53 @@ public:
              spell->GetSpellInfo()->Id == 6713) &&
             WeaponsmithOutcomes.size() < 128)
         {
-            WeaponsmithOutcomes.push_back({spell->GetSpellInfo()->Id, target->GetGUID(), target->GetHealth()});
-            auto& captured = WeaponsmithOutcomes.back();
-            if (auto* player = target->ToPlayer(); player && captured.Spell != 6713)
+            auto captureRecipient = [&](Unit* recipient)
             {
-                auto health = player->GetHealth();
-                auto mana = player->GetPower(POWER_MANA);
-                auto timer = caster->getAttackTimer(BASE_ATTACK);
-                auto const& info = *spell->GetSpellInfo();
-                auto raw = PlayerbotPve::ObservePveNpcSpellInput(*caster, info);
-                auto stage = raw ? (raw->WeaponPercentStage ? raw->WeaponPercentStage : raw->ZeroBonusWeaponStage)
-                                 : std::nullopt;
-                if (stage)
-                    if (auto done = PlayerbotPve::ObservePveNpcMeleeDoneStage(*caster, *player, info, *stage))
-                        captured.Taken = PlayerbotPve::ObservePveNpcMeleeTakenStage(*caster, *player, info, *done);
-                if (captured.Taken)
-                    captured.Armor = PlayerbotPve::ObservePveNpcArmorDamageStage(
-                        *caster, *player, {captured.Taken->Minimum, captured.Taken->Maximum}, &info);
-                if (captured.Armor)
-                    captured.Critical = PlayerbotPve::ObservePveNpcPhysicalCriticalStage(
-                        *caster, *player, {captured.Armor->Minimum, captured.Armor->Maximum}, &info);
-                captured.ObservationUnchanged = player->GetHealth() == health && player->GetPower(POWER_MANA) == mana &&
-                                                caster->getAttackTimer(BASE_ATTACK) == timer;
+                if (!recipient || WeaponsmithOutcomes.size() >= 128)
+                    return;
+                WeaponsmithOutcomes.push_back(
+                    {spell->GetSpellInfo()->Id, recipient->GetGUID(), recipient->GetHealth()});
+                auto& captured = WeaponsmithOutcomes.back();
+                if (auto* player = recipient->ToPlayer(); player && captured.Spell != 6713)
+                {
+                    auto health = player->GetHealth();
+                    auto mana = player->GetPower(POWER_MANA);
+                    auto timer = caster->getAttackTimer(BASE_ATTACK);
+                    auto const& info = *spell->GetSpellInfo();
+                    auto raw = PlayerbotPve::ObservePveNpcSpellInput(*caster, info);
+                    auto stage = raw ? (raw->WeaponPercentStage ? raw->WeaponPercentStage : raw->ZeroBonusWeaponStage)
+                                     : std::nullopt;
+                    if (stage)
+                        if (auto done = PlayerbotPve::ObservePveNpcMeleeDoneStage(*caster, *player, info, *stage))
+                            captured.Taken = PlayerbotPve::ObservePveNpcMeleeTakenStage(*caster, *player, info, *done);
+                    if (captured.Taken && captured.Spell == 42724)
+                        captured.Chain =
+                            PlayerbotPve::ObservePveUkWeaponsmithCleaveStage(*caster, *player, *captured.Taken);
+                    auto postLaunch =
+                        captured.Chain
+                            ? PlayerbotPve::PveNpcWeaponStageRange{captured.Chain->Minimum, captured.Chain->Maximum}
+                        : captured.Taken
+                            ? PlayerbotPve::PveNpcWeaponStageRange{captured.Taken->Minimum, captured.Taken->Maximum}
+                            : PlayerbotPve::PveNpcWeaponStageRange{};
+                    if (captured.Taken)
+                        captured.Armor =
+                            PlayerbotPve::ObservePveNpcArmorDamageStage(*caster, *player, postLaunch, &info);
+                    if (captured.Armor)
+                        captured.Critical = PlayerbotPve::ObservePveNpcPhysicalCriticalStage(
+                            *caster, *player, {captured.Armor->Minimum, captured.Armor->Maximum}, &info);
+                    captured.ObservationUnchanged = player->GetHealth() == health &&
+                                                    player->GetPower(POWER_MANA) == mana &&
+                                                    caster->getAttackTimer(BASE_ATTACK) == timer;
+                }
+            };
+            if (CaptureWeaponsmithCandidates && spell->GetSpellInfo()->Id == 42724)
+            {
+                for (auto const& reference : caster->GetMap()->GetPlayers())
+                    if (auto* candidate = reference.GetSource())
+                        captureRecipient(candidate);
             }
+            else
+                captureRecipient(target);
         }
         if (CaptureForge && caster && caster->GetEntry() == 24078 && spell->GetSpellInfo()->Id == 43928 && target &&
             ForgeProcs.size() < 128)
@@ -798,8 +824,8 @@ public:
             while (ranks->NextRow());
         }
         if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
-            for (auto id : {57846u, 59607u, 42780u, 59606u, 871u,   42770u, 42771u, 15572u, 59608u, 8599u,
-                            42724u, 22427u, 6713u,  43928u, 43929u, 31687u, 31707u, 33395u, 70907u, 22959u})
+            for (auto id : {57846u, 59607u, 42780u, 59606u, 871u,   42770u, 42771u, 15572u, 59608u, 8599u,  42724u,
+                            22427u, 6713u,  43928u, 43929u, 31687u, 31707u, 33395u, 70907u, 22959u, 31213u, 32233u})
                 catalogSpells.insert(id);
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
@@ -3704,7 +3730,7 @@ protected:
         RecordProperty("native_uk_forge_reference_actual_forge_ai", 0);
     }
 
-    void CheckUkNativeWeaponsmithCombat(std::uint8_t difficulty)
+    void CheckUkNativeWeaponsmithCombat(std::uint8_t difficulty, bool multiTargetAvoidance = false)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
             GTEST_SKIP() << "Requires original private native forge fixtures";
@@ -3766,13 +3792,78 @@ protected:
         _player->GetMapRef().link(_map.get(), _player);
         ObjectAccessor::AddObject<Player>(_player);
         _player->GetMotionMaster()->Initialize();
+        std::array<Player*, 3> otherPlayers{};
+        bool invalidAoeModifierRejected = false;
+        if (multiTargetAvoidance)
+        {
+            _supportPlayers.push_back(_player);
+            auto* all = _player->AddAura(31213, _player);
+            auto* npc = _player->AddAura(32233, _player);
+            ASSERT_TRUE(all && npc && all->GetEffect(EFFECT_0) && npc->GetEffect(EFFECT_0));
+            EXPECT_EQ(all->GetEffect(EFFECT_0)->GetAmount(), -30);
+            EXPECT_EQ(npc->GetEffect(EFFECT_0)->GetAmount(), -90);
+            auto const* info = sSpellMgr->GetSpellInfo(42724);
+            ASSERT_TRUE(info);
+            auto raw = PlayerbotPve::ObservePveNpcSpellInput(*caster, *info);
+            ASSERT_TRUE(raw && raw->WeaponPercentStage);
+            auto done = PlayerbotPve::ObservePveNpcMeleeDoneStage(*caster, *_player, *info, *raw->WeaponPercentStage);
+            ASSERT_TRUE(done);
+            auto taken = PlayerbotPve::ObservePveNpcMeleeTakenStage(*caster, *_player, *info, *done);
+            ASSERT_TRUE(taken);
+            auto observed = PlayerbotPve::ObservePveUkWeaponsmithCleaveStage(*caster, *_player, *taken);
+            ASSERT_TRUE(observed);
+            auto* effect = all->GetEffect(EFFECT_0);
+            auto amount = effect->GetAmount();
+            effect->SetAmount(std::numeric_limits<std::int32_t>::min());
+            invalidAoeModifierRejected = !PlayerbotPve::ObservePveUkWeaponsmithCleaveStage(*caster, *_player, *taken);
+            effect->SetAmount(amount);
+            EXPECT_TRUE(invalidAoeModifierRejected);
+            EXPECT_EQ(PlayerbotPve::ObservePveUkWeaponsmithCleaveStage(*caster, *_player, *taken), observed);
+
+            std::array<std::array<float, 2>, 3> offsets{{{2.5f, 0.5f}, {-2.5f, 0.0f}, {25.0f, 0.0f}}};
+            for (std::size_t index = 0; index < offsets.size(); ++index)
+            {
+                auto* player = CreateTestPlayer(987700 + difficulty * 10 + index);
+                otherPlayers[index] = player;
+                player->RemoveFromWorld();
+                player->ResetMap();
+                player->SetMap(_map.get());
+                player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+                player->SetRaceForTest(RACE_HUMAN);
+                player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+                player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+                player->SetLevel(level);
+                player->SetMaxHealth(1000000);
+                player->SetHealth(1000000);
+                player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+                player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+                player->SetObjectScale(1.0f);
+                player->Relocate(caster->GetPositionX() + offsets[index][0], caster->GetPositionY() + offsets[index][1],
+                                 caster->GetPositionZ(), 0.0f);
+                _map->InsertFixtureObject<Player>(*player);
+                player->AddToWorld();
+                player->GetMapRef().link(_map.get(), player);
+                ObjectAccessor::AddObject<Player>(player);
+                player->GetMotionMaster()->Initialize();
+                _supportPlayers.push_back(player);
+            }
+        }
         struct CaptureScope
         {
-            CaptureScope() { NativeEncounterCastHook::CaptureWeaponsmith = true; }
-            ~CaptureScope() { NativeEncounterCastHook::CaptureWeaponsmith = false; }
-        } capture;
+            explicit CaptureScope(bool candidates)
+            {
+                NativeEncounterCastHook::CaptureWeaponsmith = true;
+                NativeEncounterCastHook::CaptureWeaponsmithCandidates = candidates;
+            }
+            ~CaptureScope()
+            {
+                NativeEncounterCastHook::CaptureWeaponsmith = false;
+                NativeEncounterCastHook::CaptureWeaponsmithCandidates = false;
+            }
+        } capture(multiTargetAvoidance);
         NativeEncounterCastHook::WeaponsmithOutcomes.clear();
         // Supplied target placement/level/health/native weapon and initial aggro isolate original NPC AI.
+        caster->SetFacingToObject(_player);  // Explicit initial formation input; AI owns later facing.
         caster->AI()->AttackStart(_player);
         ASSERT_EQ(caster->GetVictim(), _player);
         bool stunSeen = false, stunRecovered = false, disarmSeen = false, disarmRecovered = false;
@@ -3782,6 +3873,13 @@ protected:
             GameTime::UpdateGameTimers();
             caster->Update(25);
             _player->Unit::Update(25);
+            for (auto* player : otherPlayers)
+                if (player)
+                {
+                    player->Unit::Update(25);
+                    EXPECT_FALSE(player->HasAura(22427, caster->GetGUID()));
+                    EXPECT_FALSE(player->HasAura(6713, caster->GetGUID()));
+                }
             if (auto* aura = _player->GetAura(22427, caster->GetGUID()))
             {
                 stunSeen = true;
@@ -3814,14 +3912,16 @@ protected:
         EXPECT_EQ(maximumDisarmMs, 5000u);
         for (std::size_t index = 0; index < spells.size(); ++index)
         {
-            auto attempts = std::count_if(NativeEncounterCastHook::WeaponsmithOutcomes.begin(),
-                                          NativeEncounterCastHook::WeaponsmithOutcomes.end(),
-                                          [&](auto const& value) { return value.Spell == spells[index]; });
+            auto attempts =
+                std::count_if(NativeEncounterCastHook::WeaponsmithOutcomes.begin(),
+                              NativeEncounterCastHook::WeaponsmithOutcomes.end(), [&](auto const& value)
+                              { return value.Spell == spells[index] && value.Target == _player->GetGUID(); });
             auto hits = std::count_if(NativeEncounterCastHook::WeaponsmithOutcomes.begin(),
                                       NativeEncounterCastHook::WeaponsmithOutcomes.end(),
-                                      [&](auto const& value) {
-                                          return value.Spell == spells[index] && value.Completed && value.Processed &&
-                                                 value.Miss == SPELL_MISS_NONE;
+                                      [&](auto const& value)
+                                      {
+                                          return value.Spell == spells[index] && value.Target == _player->GetGUID() &&
+                                                 value.Completed && value.Processed && value.Miss == SPELL_MISS_NONE;
                                       });
             EXPECT_GE(attempts, 2);
             EXPECT_GE(hits, 1);
@@ -3830,10 +3930,18 @@ protected:
             RecordProperty("native_weaponsmith_spell_" + std::to_string(spells[index]) + "_hits", hits);
         }
         std::uint64_t cleaveDamage = 0, concussionDamage = 0;
-        std::uint32_t modeledHits = 0;
+        std::uint32_t modeledHits = 0, secondaryHits = 0, secondarySelections = 0;
         for (auto const& hit : NativeEncounterCastHook::WeaponsmithOutcomes)
         {
-            EXPECT_EQ(hit.Target, _player->GetGUID());
+            if (!multiTargetAvoidance)
+                EXPECT_EQ(hit.Target, _player->GetGUID());
+            if (multiTargetAvoidance && hit.Spell == 42724 && hit.Completed)
+            {
+                EXPECT_TRUE(hit.Target == _player->GetGUID() || hit.Target == otherPlayers[0]->GetGUID());
+                if (hit.Target == otherPlayers[0]->GetGUID())
+                    ++secondarySelections;
+            }
+
             if (!hit.Completed || !hit.Processed || hit.Miss != SPELL_MISS_NONE)
                 continue;
             ASSERT_GE(hit.HealthBefore, hit.HealthAfter);
@@ -3842,8 +3950,24 @@ protected:
             {
                 ASSERT_TRUE(hit.Taken && hit.Armor && hit.Critical) << hit.Spell;
                 EXPECT_TRUE(hit.ObservationUnchanged);
-                EXPECT_GE(hit.PreCriticalDamage, hit.Taken->Minimum);
-                EXPECT_LE(hit.PreCriticalDamage, hit.Taken->Maximum);
+                auto preMinimum = hit.Chain ? hit.Chain->Minimum : hit.Taken->Minimum;
+                auto preMaximum = hit.Chain ? hit.Chain->Maximum : hit.Taken->Maximum;
+                EXPECT_GE(hit.PreCriticalDamage, preMinimum);
+                EXPECT_LE(hit.PreCriticalDamage, preMaximum);
+                if (hit.Spell == 42724)
+                {
+                    ASSERT_TRUE(hit.Chain && hit.Chain->IsConsistent());
+                    if (multiTargetAvoidance && hit.Target != _player->GetGUID())
+                    {
+                        EXPECT_EQ(hit.Target, otherPlayers[0]->GetGUID());
+                        ++secondaryHits;
+                    }
+                    if (multiTargetAvoidance && hit.Target == _player->GetGUID())
+                    {
+                        EXPECT_FLOAT_EQ(hit.Chain->AllAoeMultiplier, 0.7f);
+                        EXPECT_NEAR(hit.Chain->NpcAoeMultiplier, 0.1f, 0.00001f);
+                    }
+                }
                 auto minimum = hit.CriticalHit ? hit.Critical->Minimum : hit.Armor->Minimum;
                 auto maximum = hit.CriticalHit ? hit.Critical->Maximum : hit.Armor->Maximum;
                 EXPECT_GE(damage, minimum) << hit.Spell;
@@ -3861,6 +3985,17 @@ protected:
                 concussionDamage += damage;
             }
         }
+        if (multiTargetAvoidance)
+        {
+            EXPECT_GT(secondaryHits, 0u);
+            EXPECT_EQ(otherPlayers[1]->GetHealth(), otherPlayers[1]->GetMaxHealth());
+            EXPECT_EQ(otherPlayers[2]->GetHealth(), otherPlayers[2]->GetMaxHealth());
+            for (auto* player : otherPlayers)
+            {
+                EXPECT_TRUE(player->IsAlive());
+                player->GetCombatManager().EndAllCombat();
+            }
+        }
         EXPECT_GT(cleaveDamage, 0u);
         EXPECT_GT(concussionDamage, 0u);
         RecordProperty("native_weaponsmith_original_spawn", 125906);
@@ -3871,6 +4006,12 @@ protected:
         RecordProperty("native_weaponsmith_maximum_disarm_ms", maximumDisarmMs);
         RecordProperty("native_weaponsmith_actual_native_weapon_input", 25);
         RecordProperty("native_weaponsmith_modeled_actual_spell_hits", modeledHits);
+        RecordProperty("native_weaponsmith_supplied_multi_target_avoidance", multiTargetAvoidance ? 1 : 0);
+        RecordProperty("native_weaponsmith_actual_secondary_cleave_hits", secondaryHits);
+        RecordProperty("native_weaponsmith_actual_secondary_cleave_selections", secondarySelections);
+        RecordProperty("native_weaponsmith_tracked_native_control_players", _supportPlayers.size());
+        RecordProperty("native_weaponsmith_invalid_aoe_modifier_rejected_and_restored",
+                       invalidAoeModifierRejected ? 1 : 0);
         RecordProperty("native_weaponsmith_manual_npc_casts", 0);
         RecordProperty("native_weaponsmith_supplied_initial_aggro", 1);
         RecordProperty("native_weaponsmith_full_workload", 0);
@@ -11772,6 +11913,16 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalOriginalWeaponsmithSmartAIE
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicOriginalWeaponsmithSmartAIExecutesDamageStunAndDisarm)
 {
     CheckUkNativeWeaponsmithCombat(DUNGEON_DIFFICULTY_HEROIC);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalWeaponsmithCleaveUsesNativeAoeModifiersAndFrontChainTarget)
+{
+    CheckUkNativeWeaponsmithCombat(DUNGEON_DIFFICULTY_NORMAL, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicWeaponsmithCleaveUsesNativeAoeModifiersAndFrontChainTarget)
+{
+    CheckUkNativeWeaponsmithCombat(DUNGEON_DIFFICULTY_HEROIC, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalMetalworkerFieryWeaponUsesNativeCritVulnerability)

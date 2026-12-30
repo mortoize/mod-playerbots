@@ -529,6 +529,62 @@ std::optional<PveNpcMeleeTakenStage> ObservePveNpcMeleeTakenStage(Creature const
     return ObserveNpcMeleeTakenStage(caster, recipient, &info, input);
 }
 
+std::optional<PveNpcMeleeChainStage> PreviewPveNpcMeleeChainStage(PveNpcWeaponStageRange input, float allAoeMultiplier,
+                                                                  float npcAoeMultiplier)
+{
+    if (input.Minimum > input.Maximum || input.Maximum > std::numeric_limits<std::int32_t>::max() ||
+        !std::isfinite(allAoeMultiplier) || allAoeMultiplier < 0 || !std::isfinite(npcAoeMultiplier) ||
+        npcAoeMultiplier < 0)
+        return std::nullopt;
+    auto endpoint = [&](std::uint32_t amount) -> std::optional<std::uint32_t>
+    {
+        auto native = static_cast<std::int32_t>(amount);
+        // Keep both native int32 truncations and the subsequent chain factor1 conversion.
+        for (auto multiplier : {allAoeMultiplier, npcAoeMultiplier, 1.0f})
+        {
+            float value = static_cast<float>(native) * multiplier;
+            if (!FitsEffectAmount(value))
+                return std::nullopt;
+            native = static_cast<std::int32_t>(value);
+        }
+        return static_cast<std::uint32_t>(native);
+    };
+    auto first = endpoint(input.Minimum);
+    auto last = endpoint(input.Maximum);
+    return first && last
+               ? std::optional{PveNpcMeleeChainStage{input, allAoeMultiplier, npcAoeMultiplier, *first, *last}}
+               : std::nullopt;
+}
+
+bool PveNpcMeleeChainStage::IsConsistent() const
+{
+    auto expected = PreviewPveNpcMeleeChainStage(Input, AllAoeMultiplier, NpcAoeMultiplier);
+    return expected && *expected == *this;
+}
+
+std::optional<PveNpcMeleeChainStage> ObservePveUkWeaponsmithCleaveStage(Creature const& caster, Player const& recipient,
+                                                                        PveNpcMeleeTakenStage input)
+{
+    auto const* info = sSpellMgr->GetSpellInfo(42724);
+    if (!CurrentNativeCreature(caster) || caster.GetMapId() != 574 || caster.GetMap()->GetDifficulty() > 1 ||
+        caster.GetEntry() != 24080 || !caster.GetSpawnId() || !info || info->SpellFamilyName != SPELLFAMILY_GENERIC ||
+        info->DmgClass != SPELL_DAMAGE_CLASS_MELEE || info->SchoolMask != SPELL_SCHOOL_MASK_NORMAL ||
+        info->Effects[0].Effect != SPELL_EFFECT_WEAPON_PERCENT_DAMAGE ||
+        info->Effects[0].TargetA.GetTarget() != TARGET_UNIT_TARGET_ENEMY || info->Effects[0].TargetB.GetTarget() ||
+        info->Effects[0].ChainTarget != 2 || info->Effects[0].DamageMultiplier != 1.0f || info->Effects[1].IsEffect() ||
+        info->Effects[2].IsEffect() || info->HasAttribute(SPELL_ATTR0_CU_SHARE_DAMAGE))
+        return std::nullopt;
+    auto current = ObservePveNpcMeleeTakenStage(caster, recipient, *info, input.Input);
+    if (!current || *current != input || !BoundedDamageStageAuras(recipient, SPELL_AURA_MOD_AOE_DAMAGE_AVOIDANCE) ||
+        !BoundedDamageStageAuras(recipient, SPELL_AURA_MOD_CREATURE_AOE_DAMAGE_AVOIDANCE))
+        return std::nullopt;
+    auto all =
+        recipient.GetTotalAuraMultiplierByMiscMask(SPELL_AURA_MOD_AOE_DAMAGE_AVOIDANCE, SPELL_SCHOOL_MASK_NORMAL);
+    auto npc = recipient.GetTotalAuraMultiplierByMiscMask(SPELL_AURA_MOD_CREATURE_AOE_DAMAGE_AVOIDANCE,
+                                                          SPELL_SCHOOL_MASK_NORMAL);
+    return PreviewPveNpcMeleeChainStage({input.Minimum, input.Maximum}, all, npc);
+}
+
 std::optional<PveNpcWeaponPercentStage> PreviewPveNpcBasicMeleeWeaponRange(float minimum, float maximum)
 {
     if (!std::isfinite(minimum) || !std::isfinite(maximum))

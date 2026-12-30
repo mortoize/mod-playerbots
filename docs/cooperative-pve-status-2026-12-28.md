@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 06:03 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 06:37 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,16 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Weaponsmith: a Cleave másodlagos célpontja és AoE-szakasza ellenőrzött
+
+Külön aktuális szakasz őrzi az általános és NPC-k elleni AoE-szorzót, majd a láncolás egyszeres faktorát, mindhárom natív egészre alakítással. Az eredeti kétcélpontos 42724-es Cleave szűk forrás-/alakellenőrzést és friss done/taken-visszaellenőrzést kap; hibás auraérték vagy konverzió nem ad becslést.
+
+Az új normal/heroic, négy játékosos kontrollban az eredeti AI választotta ki a közeli elülső másodlagos célpontot; a hátul és távol álló kontroll érintetlen maradt. A kiválasztott célpontot sikertelen találatnál is ellenőrizzük. Az elsődleges célponton két eredeti, megadott AoE-csökkentő aura szerepel; az aktuális sebzési szakaszok a tényleges HP-veszteséggel is egyeznek. A hibás módosító elutasítása/visszaállítása és a HP-/mana-/időzítő-mellékhatás-mentesség is ellenőrzött.
+
+Két tesztkörnyezet-hiba közben megszakadt próbákat okozott: az új kontrollok kasztja nem volt beállítva, majd a térkép takarítási listájából is kimaradtak. A szimbolizált natív/sanitizeres hibák megmaradtak; a kontrollok előkészítését és közös takarítását javítottam. Az AoE-termékkód e két javítás alatt változatlan volt.
+
+Az 1013 alap-, 59 natív, két célzott natív sanitizeres és 132 célzott közös AI-/modell-sanitizeres eset sikeres, azonos 1888 forrással. A három eredeti Weaponsmith-járőr, a közös többcasteres Sunder, a teljes segítséghívási csoport, a CC csapatkapacitás-hatása és a saját forge-harc még hátravan. Új World-/teljesítménypróba és új kihúzás nem történt.
 
 ## Weaponsmith: a fegyversebzési szakaszok is ellenőrzöttek
 
