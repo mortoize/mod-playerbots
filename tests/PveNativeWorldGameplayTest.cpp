@@ -2125,6 +2125,7 @@ protected:
         std::uint64_t nextSample = 0;
         std::uint32_t blockerSpawn = 0, blockerEntry = 0;
         bool failed = false, scanComplete = true;
+        std::optional<PveForgeContactEstimate> contact;
         bool observed = WaitUntil(
             [&]
             {
@@ -2211,11 +2212,16 @@ protected:
                 {
                     if (!heldAt)
                         heldAt = elapsed;
+                    if (stored && stored->Forge && stored->Forge->Blocker == diagnostic.Blocker)
+                        contact = stored->Forge;
                     blockerSpawn = blocker->GetSpawnId();
                     blockerEntry = blocker->GetEntry();
                 }
                 else
+                {
                     heldAt.reset();
+                    contact.reset();
+                }
                 if (sample)
                 {
                     std::size_t visited = 0;
@@ -2266,6 +2272,17 @@ protected:
         RecordProperty("native_owned_forge_frontier_first_guard_clear_preserved", 1);
         RecordProperty("native_owned_forge_frontier_actual_new_pull", 0);
         ASSERT_TRUE(observed && !failed && scanComplete) << DescribeNativeParty();
+        ASSERT_TRUE(contact);
+        EXPECT_GE(contact->Bodies, 5u);
+        EXPECT_LE(contact->Bodies, 10u);
+        EXPECT_GE(contact->Spawns.size(), contact->Helpers + 1);
+        EXPECT_LE(contact->Spawns.size(), contact->Helpers + contact->Direct + contact->MovingPatrols + 1);
+        EXPECT_TRUE(std::binary_search(contact->Spawns.begin(), contact->Spawns.end(), blockerSpawn));
+        RecordProperty("native_owned_forge_contact_bodies", contact->Bodies);
+        RecordProperty("native_owned_forge_contact_direct", contact->Direct);
+        RecordProperty("native_owned_forge_contact_helpers", contact->Helpers);
+        RecordProperty("native_owned_forge_contact_moving_patrols", contact->MovingPatrols);
+        RecordProperty("native_owned_forge_contact_union", contact->Spawns.size());
     }
 
     void CheckNativeOwnedOpening(std::function<bool()> const& updateOwner)

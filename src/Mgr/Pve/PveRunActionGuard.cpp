@@ -20,7 +20,6 @@
 #include "MovementActions.h"
 #include "NativeMapParty.h"
 #include "NativeResurrectRequest.h"
-#include "Pet.h"
 #include "PetsAction.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
@@ -110,11 +109,8 @@ bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit* target)
         };
         if (hasNativeSource(member))
             engaged = true;
-        auto* guardian = member->GetGuardianPet();
-        if (guardian && guardian->IsInWorld() && !guardian->IsDuringRemoveFromWorld() && guardian->IsAlive() &&
-            guardian->FindMap() == map && guardian->InSamePhase(player) &&
-            guardian->GetOwnerGUID() == member->GetGUID() && guardian->GetCharmerGUID().IsEmpty() &&
-            hasNativeSource(guardian))
+        auto* guardian = EncounterHelpers::FindNativeMainGuardian(*member);
+        if (guardian && guardian->InSamePhase(player) && hasNativeSource(guardian))
             engaged = true;
     }
     return engaged;

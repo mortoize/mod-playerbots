@@ -39,7 +39,10 @@ bool ManaPressureEpisodes::Begin(GroupContextKey const& context, bool inCombat, 
     if (!context.IsValid() || !now || now < _now)
         return false;
     if (!SameManaPull(_context, context) || !inCombat)
+    {
         _episodes = {};
+        _rotations = {};
+    }
     _context = context;
     _now = now;
     _inCombat = inCombat;
@@ -66,6 +69,7 @@ bool ManaPressureEpisodes::Record(std::uint8_t subgroup, TaskToken const& token)
         return false;
 
     _episodes[subgroup].Assignment = token;
+    _rotations[subgroup].Record(token.Actor.Guid);
     return true;
 }
 
@@ -97,19 +101,35 @@ std::uint64_t ManaPressureEpisodes::ExistingTotemGuid(std::uint8_t subgroup) con
     return subgroup < _episodes.size() ? _episodes[subgroup].TotemGuid : 0;
 }
 
+SupportCasterRotation ManaPressureEpisodes::Rotation(std::uint8_t subgroup) const
+{
+    return subgroup < _rotations.size() ? _rotations[subgroup] : SupportCasterRotation{};
+}
+
+namespace
+{
+bool TideSourceEnded(SupportTask const& task, Milliseconds now)
+{
+    return task.CastIncarnation && task.NativeSourceGuid && task.NativeSourceEndedAt &&
+           task.NativeSourceEndedAt >= task.CastAt && task.NativeSourceEndedAt <= now;
+}
+}  // namespace
+
+bool BlocksManaTideReplacement(SupportTask const& task, Milliseconds now)
+{
+    return task.Family == AbilityFamily::ManaTide && now < task.EffectWindow.End && !FailedBeforeSupportCast(task) &&
+           !TideSourceEnded(task, now);
+}
+
 bool ManaPressureEpisodes::ReconcileAssignment(std::uint8_t subgroup, SupportTask const* observed, Milliseconds now)
 {
     if (!_inCombat || subgroup >= _episodes.size() || !_episodes[subgroup].Assignment || !observed ||
         observed->Token != *_episodes[subgroup].Assignment || !SameManaPull(observed->Token.Context, _context))
         return false;
 
-    bool unstarted = IsTerminal(observed->State) && observed->Outcome == TaskOutcome::Failed &&
-                     !observed->CastIncarnation && !observed->PreparedIncarnation;
     bool finished = observed->State == TaskState::Completed && observed->Outcome == TaskOutcome::Success &&
                     observed->CastIncarnation && observed->EffectWindow.IsValid() && now >= observed->EffectWindow.End;
-    bool sourceEnded = observed->CastIncarnation && observed->NativeSourceGuid && observed->NativeSourceEndedAt &&
-                       observed->NativeSourceEndedAt >= observed->CastAt && observed->NativeSourceEndedAt <= now;
-    if (!unstarted && !finished && !sourceEnded)
+    if (!FailedBeforeSupportCast(*observed) && !finished && !TideSourceEnded(*observed, now))
         return false;
 
     auto& episode = _episodes[subgroup];

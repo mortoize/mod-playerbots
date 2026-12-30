@@ -6556,6 +6556,71 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Use GetGuardianPet, direct owner/charmer identity, exact threatened-by reference and actual native combat engagement; reuse existing module ObserveCurrentMapParty and owned control validation. No external module or core edit."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK first forge contact forecast",
+      "paths": [
+        "src/server/game/Movement/Spline/MoveSpline.cpp",
+        "src/server/game/Movement/Spline/Spline.h",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Creature/Creature.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkForgePatrol.h",
+        "src/Mgr/Pve/PveUkForgeAssistance.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "src/Util/NativeMapParty.cpp"
+      ],
+      "behavior": "Read current native linear spline and main guardian identities without changing movement or stale pet slots. Compute geometric contacts, immediate helpers and party proximity as a candidate set only."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "RDF candidate level intersection",
+      "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/Entities/Player/Player.h"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveLfgCategory.cpp",
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp"
+      ],
+      "behavior": "Use InitializeLockedDungeons level bounds including configured access overrides while preserving native lock checks."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "e150adf70e84cf613b4e676652bc414b12a2615e",
+      "license": "GPL-2.0-or-later",
+      "kind": "Raid roster and encounter role plans",
+      "paths": [
+        "src/Mgr/Pve/PveContentCatalog.h",
+        "src/Mgr/Support/PveReadiness.h"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRaidAssignments.h",
+        "src/Mgr/Pve/PveFormationPlanner.cpp"
+      ],
+      "behavior": "Accepted 2026-12-22 raids.json SHA256 b1b77118531a92841b0dd82e0d1e646127931362175bb21ab25f53c7f072d430. Role counts for 63 encounter selectors, separate Razuvious controllers and Dreamwalker healer assignments. No encounter activation."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "e150adf70e84cf613b4e676652bc414b12a2615e",
+      "license": "GPL-2.0-or-later",
+      "kind": "Divine Guardian and Mana Tide caster rotation",
+      "paths": [
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportCasterRotation.h",
+        "src/Mgr/Support/ManaPressureEpisodes.cpp"
+      ],
+      "behavior": "Existing assignment ledger and native evidence gate replacement. New deterministic per-pull or subgroup ordering within qualified bots."
     }
   ],
   "external_modules_added": [],

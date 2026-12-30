@@ -907,3 +907,202 @@ TEST(PveFormationPlannerTest, RandomReservationSourcesRejectAChangedParticipantO
                                             baseline.Proposal->Reservation.Participants, 2, 1000),
               Readiness::Ready);
 }
+
+namespace
+{
+std::vector<PveFormationCandidate> LevelCandidates(PveFormationRequest const& request)
+{
+    auto candidates = Candidates(request);
+    for (auto& candidate : candidates)
+    {
+        candidate.Actor.Level = 80;
+        candidate.Actor.FormationAvailability = Readiness::Ready;
+    }
+    return candidates;
+}
+
+constexpr std::array LevelWindows{PveRandomLevelWindow{136, 68, 72}, PveRandomLevelWindow{137, 78, 80}};
+}  // namespace
+
+TEST(PveFormationPlannerTest, LevelCohortNeedsOneSharedDestinationAndKeepsFullCoverage)
+{
+    auto category = RandomFormationCategory();
+    auto request = BuildPveRandomFormationRequest(category, SuppliedRandomCohort(category));
+    ASSERT_TRUE(request);
+    auto candidates = LevelCandidates(*request);
+    candidates.front().Actor.Level = 68;
+    EXPECT_TRUE(SelectPveRandomLevelCohort(*request, candidates, LevelWindows, 1000).empty());
+    auto secondTank = candidates.front();
+    secondTank.Actor.Ticket.Actor.Guid = 9;
+    secondTank.Actor.Level = 78;
+    candidates.push_back(secondTank);
+    auto party = SelectPveRandomLevelCohort(*request, candidates, LevelWindows, 1000);
+    ASSERT_EQ(party.size(), 5u);
+    EXPECT_EQ(party.front().Actor.Ticket.Actor.Guid, 9u);
+    EXPECT_FALSE(PlanPveFormation(*request, party, 1000).Proposal);
+    SupplyRandomCohortSource(*request, party);
+    auto plan = PlanPveFormation(*request, party, 1000);
+    ASSERT_TRUE(plan.Proposal);
+    ASSERT_TRUE(plan.Proposal->Random);
+    EXPECT_EQ(plan.Proposal->Random->Category, category);
+    EXPECT_EQ(plan.Proposal->Random->Coverage.size(), 2u);
+    request->Random->Coverage.front().Cohort = Readiness::NotReady;
+    EXPECT_FALSE(PlanPveFormation(*request, party, 1000).Proposal);
+}
+
+TEST(PveFormationPlannerTest, LevelCohortKeepsUnknownCapacityAndPrefersReadyActorsWithoutBorrowedCoverage)
+{
+    auto category = RandomFormationCategory(true);
+    auto request = BuildPveRandomFormationRequest(category, SuppliedRandomCohort(category));
+    ASSERT_TRUE(request);
+    auto candidates = LevelCandidates(*request);
+    candidates.front().Capacity = Readiness::Unknown;
+    auto unresolved = SelectPveRandomLevelCohort(*request, candidates, LevelWindows, 1000);
+    ASSERT_EQ(unresolved.size(), 5u);
+    EXPECT_EQ(unresolved.front().Capacity, Readiness::Unknown);
+    SupplyRandomCohortSource(*request, unresolved);
+    EXPECT_FALSE(PlanPveFormation(*request, unresolved, 1000).Proposal);
+    auto replacement = candidates.front();
+    replacement.Actor.Ticket.Actor.Guid = 17;
+    replacement.Capacity = Readiness::Ready;
+    candidates.push_back(replacement);
+    auto assessed = SelectPveRandomLevelCohort(*request, candidates, LevelWindows, 1000);
+    ASSERT_EQ(assessed.size(), 5u);
+    EXPECT_EQ(assessed.front().Actor.Ticket.Actor.Guid, 1u);
+    request->Random->Cohort.clear();
+    auto fresh = SelectPveRandomLevelCohort(*request, candidates, LevelWindows, 1000);
+    ASSERT_EQ(fresh.size(), 5u);
+    EXPECT_EQ(fresh.front().Actor.Ticket.Actor.Guid, 17u);
+}
+
+TEST(PveFormationPlannerTest, LevelCohortRejectsPartialMismatchedAndInvalidLevelData)
+{
+    auto request = BuildPveRandomFormationRequest(RandomFormationCategory());
+    ASSERT_TRUE(request);
+    auto candidates = LevelCandidates(*request);
+    auto windows = LevelWindows;
+    EXPECT_TRUE(SelectPveRandomLevelCohort(*request, candidates, std::span(windows).first(1), 1000).empty());
+    std::swap(windows[0], windows[1]);
+    EXPECT_TRUE(SelectPveRandomLevelCohort(*request, candidates, windows, 1000).empty());
+    windows = LevelWindows;
+    windows[0].Minimum = 73;
+    EXPECT_TRUE(SelectPveRandomLevelCohort(*request, candidates, windows, 1000).empty());
+    windows[0] = {136, 0, 255};
+    candidates.front().Actor.Level = 1;
+    EXPECT_EQ(SelectPveRandomLevelCohort(*request, candidates, windows, 1000).size(), 5u);
+    for (auto invalid : {0u, 256u})
+    {
+        candidates.front().Actor.Level = invalid;
+        EXPECT_TRUE(SelectPveRandomLevelCohort(*request, candidates, windows, 1000).empty());
+    }
+}
+
+TEST(PveFormationPlannerTest, LevelCohortExcludesStaleUnavailableAndDuplicateMembers)
+{
+    auto request = BuildPveRandomFormationRequest(RandomFormationCategory());
+    ASSERT_TRUE(request);
+    auto candidates = LevelCandidates(*request);
+    std::reverse(candidates.begin(), candidates.end());
+    EXPECT_TRUE(SelectPveRandomLevelCohort(*request, candidates, LevelWindows, 2501).empty());
+    candidates.front().Actor.FormationAvailability = Readiness::Unknown;
+    EXPECT_TRUE(SelectPveRandomLevelCohort(*request, candidates, LevelWindows, 1000).empty());
+    candidates.front().Actor.FormationAvailability = Readiness::Ready;
+    candidates.front().Capacity = Readiness::NotReady;
+    EXPECT_TRUE(SelectPveRandomLevelCohort(*request, candidates, LevelWindows, 1000).empty());
+    candidates.front().Capacity = Readiness::Ready;
+    auto party = SelectPveRandomLevelCohort(*request, candidates, LevelWindows, 1000);
+    ASSERT_EQ(party.size(), 5u);
+    EXPECT_EQ(party[2].Actor.Ticket.Actor.Guid, 3u);
+    candidates.push_back(party[2]);
+    EXPECT_TRUE(SelectPveRandomLevelCohort(*request, candidates, LevelWindows, 1000).empty());
+}
+
+TEST(PveFormationPlannerTest, RaidTemplatesRotateOnlySupportedModesAndDistributeEveryRole)
+{
+    for (auto map : {249u, 533u, 603u, 615u, 616u, 624u, 631u, 649u, 724u})
+    {
+        std::uint8_t cursor = 0;
+        auto modes = map == 631 || map == 649 || map == 724 ? 4u : 2u;
+        for (unsigned index = 0; index < modes * 2; ++index)
+        {
+            auto request = NextPveRaidFormationRequest(map, 1, cursor);
+            ASSERT_TRUE(request) << map;
+            EXPECT_TRUE(request->Raid);
+            EXPECT_FALSE(request->Random);
+            EXPECT_EQ(request->ProfileId, map);
+            EXPECT_EQ(request->Map, map);
+            EXPECT_EQ(request->Difficulty, index % modes);
+            bool large = index % 2;
+            auto groups = large ? 5u : 2u;
+            ASSERT_EQ(request->Roles.size(), groups * 5);
+            std::array<unsigned, 5> members{}, tanks{}, healers{};
+            for (auto const& slot : request->Roles)
+            {
+                ASSERT_TRUE(slot.Subgroup);
+                ASSERT_LT(*slot.Subgroup, groups);
+                ++members[*slot.Subgroup];
+                tanks[*slot.Subgroup] += slot.AssignedRole == Role::Tank;
+                healers[*slot.Subgroup] += slot.AssignedRole == Role::Healer;
+            }
+            unsigned totalTanks = 0, totalHealers = 0;
+            for (unsigned group = 0; group < groups; ++group)
+            {
+                EXPECT_EQ(members[group], 5u);
+                EXPECT_LE(tanks[group], 1u);
+                EXPECT_GE(healers[group], 1u);
+                EXPECT_LE(healers[group], 2u);
+                totalTanks += tanks[group];
+                totalHealers += healers[group];
+            }
+            EXPECT_EQ(totalTanks, large && (map == 533 || map == 631 || map == 649) ? 3u : 2u);
+            EXPECT_EQ(totalHealers, large ? 6u : 3u);
+        }
+    }
+}
+
+TEST(PveFormationPlannerTest, RaidDiscoveryCursorsStayIndependentAndRejectInvalidSources)
+{
+    std::uint8_t icc = 0, naxx = 0;
+    ASSERT_TRUE(NextPveRaidFormationRequest(631, 1, icc));
+    ASSERT_TRUE(NextPveRaidFormationRequest(631, 1, icc));
+    ASSERT_TRUE(NextPveRaidFormationRequest(533, 1, naxx));
+    EXPECT_EQ(icc, 2u);
+    EXPECT_EQ(naxx, 1u);
+    EXPECT_FALSE(NextPveRaidFormationRequest(574, 1, icc));
+    EXPECT_FALSE(NextPveRaidFormationRequest(631, 2, icc));
+    EXPECT_FALSE(NextPveRaidFormationRequest(0, 1, icc));
+    EXPECT_EQ(icc, 2u);
+    std::uint8_t invalid = 4;
+    EXPECT_FALSE(NextPveRaidFormationRequest(631, 1, invalid));
+    EXPECT_EQ(invalid, 4u);
+}
+
+TEST(PveFormationPlannerTest, RaidTemplatesRequireIndependentContentAndCapacityBeforeAProposal)
+{
+    std::uint8_t cursor = 0;
+    for (unsigned mode = 0; mode < 4; ++mode)
+    {
+        auto request = NextPveRaidFormationRequest(631, 1, cursor);
+        ASSERT_TRUE(request);
+        auto candidates = Candidates(*request);
+        EXPECT_EQ(request->Content, Readiness::NotReady);
+        EXPECT_FALSE(PlanPveFormation(*request, candidates, 1000).Proposal);
+        request->Content = Readiness::Ready;  // Supplied test content only.
+        candidates.back().Capacity = Readiness::Unknown;
+        EXPECT_FALSE(PlanPveFormation(*request, candidates, 1000).Proposal);
+        candidates.back().Capacity = Readiness::Ready;
+        auto plan = PlanPveFormation(*request, candidates, 1000);
+        ASSERT_TRUE(plan.Proposal);
+        EXPECT_TRUE(plan.Proposal->Raid);
+        EXPECT_FALSE(plan.Proposal->Reservation.Run.Control.IsValid());
+        EXPECT_EQ(plan.Proposal->Reservation.Run.Difficulty, mode);
+        std::array<unsigned, 5> subgroups{};
+        for (auto const& member : plan.Proposal->Reservation.Participants)
+        {
+            ASSERT_LT(member.Subgroup, subgroups.size());
+            ++subgroups[member.Subgroup];
+        }
+        auto groups = mode % 2 ? 5u : 2u;
+        EXPECT_EQ(std::count(subgroups.begin(), subgroups.end(), 5u), groups);
+    }
+}

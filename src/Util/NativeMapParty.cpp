@@ -8,15 +8,33 @@
 
 #include <algorithm>
 
+#include "Creature.h"
 #include "Group.h"
 #include "GroupRosterStore.h"
 #include "Map.h"
+#include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "WorldSession.h"
 
 namespace EncounterHelpers
 {
+Creature* FindNativeMainGuardian(Player const& owner)
+{
+    auto pet = owner.GetPetGUID();
+    if (!pet || !owner.FindMap() || !owner.IsInWorld() || owner.IsDuringRemoveFromWorld() || owner.IsBeingTeleported())
+        return nullptr;
+    // Unit::GetGuardianPet clears an unresolved slot. Observation must preserve the slot.
+    auto* guardian = ObjectAccessor::GetCreatureOrPetOrVehicle(owner, pet);
+    if (!guardian || guardian->GetGUID() != pet || !guardian->HasUnitTypeMask(UNIT_MASK_GUARDIAN) ||
+        !guardian->IsInWorld() || guardian->IsDuringRemoveFromWorld() || !guardian->IsAlive() ||
+        guardian->FindMap() != owner.FindMap() || !guardian->InSamePhase(&owner) ||
+        guardian->GetOwnerGUID() != owner.GetGUID() || guardian->GetCharmerGUID() ||
+        !owner.m_Controlled.contains(guardian))
+        return nullptr;
+    return guardian;
+}
+
 std::optional<std::vector<Player*>> ObserveCurrentMapParty(Player* observer, std::uint8_t maximumMembers)
 {
     auto* map = observer ? observer->FindMap() : nullptr;

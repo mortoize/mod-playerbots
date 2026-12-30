@@ -1,14 +1,23 @@
-# Playerbots fejlesztési állapot — 2026-12-30 13:31 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 14:13 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
 ## Mit tud most egy botcsapat?
 
-Az ellenőrzött ötfős csapat a normal Utgarde Keepben saját AI-val legyőzte a két eredeti belépőőrt. A legutóbbi harc 16,266 másodpercig tartott. Mind az öten túléltek, felmentek a lépcsőn és együtt megálltak a műhely előtt. A próba 68-as RDF-belépés után előkészített 80-as warrior, priest és három Frost mage karakterrel futott.
+Az ellenőrzött ötfős csapat a normal Utgarde Keepben saját AI-val legyőzte a két eredeti belépőőrt. A legutóbbi harc 17,850 másodpercig tartott. Mind az öten túléltek, felmentek a lépcsőn és együtt megálltak a műhely előtt. A próba 68-as RDF-belépés után előkészített 80-as warrior, priest és három Frost mage karakterrel futott.
 
 **Önállóan végigjátszható tartalom jelenleg 0/16 dungeon és 0/9 raid.** Mind a 25 profil kezdeti állapotban van. Az automatikus indulás alapból ki van kapcsolva. A 10 és 25 fős tesztek a szerepkiosztás és a közös AI egyes döntéseit ellenőrzik. A teljes raid összeállítása, beléptetése és vezetése még hátravan.
 
-## Legutóbbi javítás
+## Összeállítás, képességbeosztás és műhelyharc
+
+- Az RDF-szervező egy tankot, egy gyógyítót és három sebzőt keres, akiknek legalább egy közös, szint alapján elérhető dungeonjuk van. A teljes kategória és a natív belépési feltételek ellenőrzése továbbra is szükséges.
+- A 9 raid 24 támogatott változatához elkészült az első csapatkiosztás ötfős alcsoportokkal. A 63 boss és esemény szerepigénye külön számolható. Razuvious 25 fős változatában két Mind Controlra képes sebzőt jelölünk ki, Valithriánál külön portálos és kint maradó gyógyítókat. A tényleges portálhasználat, a kristályok, a szerepváltások és a teljes raidre szóló alkalmasság még nincs igazolva.
+- Az Infesthez rendelt Divine Guardian és az alcsoportonkénti Mana Tide feladatai váltakoznak az alkalmas botok között. A helyettesítés a korábbi feladat megfigyelt állapotától függ. A többi képesség teljes közös beosztása hátravan.
+- A műhely előtti megállásnál a vezérlő öt játékost és négy járőr útvonalát vizsgálta. Az utolsó mintában már egyik Water Elemental sem volt jelen. Az útvonalat elzáró NPC-vel együtt 2 különböző ellenfelet azonosított. Az aktuális egyenes szakaszokból álló járőrút végét követő mozgást, az üldözést és a későbbi segítséghívásokat még nem fedi le.
+
+A közös forrásváltozaton 1034 alapteszt, 16 natív eset, ugyanez a 16 eset célzott sanitizeres ellenőrzéssel és egy World-próba sikerült. A következő harcot a botok még nem kezdték meg.
+
+## Korábbi guardian-javítás
 
 Ha egy NPC csak a csapattárs Water Elementalját támadta, a bot korábban nem találta meg a támadót, és a futásvezérlő sem engedte a védekezést. A javítás után a bot felismeri a fő guardian tényleges támadóját. Eltérő fázis vagy visszavont vezérlés esetén a védekezéshez nem kap engedélyt.
 

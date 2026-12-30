@@ -1,6 +1,6 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2026-12-30 13:31 UTC
+Frissítve 2026-12-30 14:13 UTC
 
 **A teljes vállalt fejlesztés nincs kész.** Az önálló dungeonfutás első tényleges harca és az azt követő rendezett mozgás már működött ellenőrzött környezetben. Teljes önálló normal/heroic dungeon- vagy raid-clear még nincs igazolva. A munka folytatódik, egyetlen összetartozó fejlesztésként a Playerbots modulban.
 
@@ -13,26 +13,35 @@ Frissítve 2026-12-30 13:31 UTC
 | Saját botcsapatos harc | Normal UK eredeti két belépőőre legyőzve; öt túlélő saját mozgással együtt megáll a következő ellenfelek előtt | Következő trash-csoportok, forge-események, bossok, teljes normal és heroic pilot |
 | Pet-AI | Védekező/passzív állás engedése saját futásban; a fő Guardian követési parancsának javítása; a fő guardian támadójának felismerése | Az idézések lejárata, pótlása és a további petek vezérlése |
 | Helyreállás és lezárás | Evés/ivás, készlet/trade; halál–temető–visszafutás; öt natív kilépés és DB-ellenőrzött csoportbontás | Teljes saját clearhez kapcsolás, wipe/restart/crash elfogadás |
-| Random normal/heroic | Random kérésépítés és szervezési kódút részletei | Tényleges automatikus indulás, teljes 16 dungeon és nehézségeik |
-| 10/25 fős raidek | Szerepkiosztási alapok, meglévő raid-AI-k feltérképezése, közös részfolyamatok | Saját szervezés/belépés, végrehajtható profilok, stratégiák és teljes clear mind a 9 raidre |
+| Random normal/heroic | Random kérésépítés és közös szinttartományú ötfős jelöltek | Tényleges automatikus indulás, teljes 16 dungeon és nehézségeik |
+| 10/25 fős raidek | 24 kezdő összeállítás, 63 boss- vagy eseményspecifikus szerepigény | Saját szervezés/belépés, végrehajtható profilok, stratégiák és teljes clear mind a 9 raidre |
 
 ## Mit tud most egy botcsapat?
 
-Az ellenőrzött ötfős csapat a normal Utgarde Keepben saját AI-val legyőzte a két eredeti belépőőrt. A legutóbbi harc 16,266 másodpercig tartott. Mind az öten túléltek, felmentek a lépcsőn és együtt megálltak a műhely előtt. A próba 68-as RDF-belépés után előkészített 80-as warrior, priest és három Frost mage karakterrel futott.
+Az ellenőrzött ötfős csapat a normal Utgarde Keepben saját AI-val legyőzte a két eredeti belépőőrt. A legutóbbi harc 17,850 másodpercig tartott. Mind az öten túléltek, felmentek a lépcsőn és együtt megálltak a műhely előtt. A próba 68-as RDF-belépés után előkészített 80-as warrior, priest és három Frost mage karakterrel futott.
 
 **Önállóan végigjátszható tartalom jelenleg 0/16 dungeon és 0/9 raid.** Mind a 25 profil kezdeti állapotban van. Az automatikus indulás alapból ki van kapcsolva. A 10 és 25 fős tesztek a szerepkiosztás és a közös AI egyes döntéseit ellenőrzik. A teljes raid összeállítása, beléptetése és vezetése még hátravan.
 
-## Legutóbbi javítás
+## Összeállítás, képességbeosztás és műhelyharc
+
+- Az RDF-szervező egy tankot, egy gyógyítót és három sebzőt keres, akiknek legalább egy közös, szint alapján elérhető dungeonjuk van. A teljes kategória és a natív belépési feltételek ellenőrzése továbbra is szükséges.
+- A 9 raid 24 támogatott változatához elkészült az első csapatkiosztás ötfős alcsoportokkal. A 63 boss és esemény szerepigénye külön számolható. Razuvious 25 fős változatában két Mind Controlra képes sebzőt jelölünk ki, Valithriánál külön portálos és kint maradó gyógyítókat. A tényleges portálhasználat, a kristályok, a szerepváltások és a teljes raidre szóló alkalmasság még nincs igazolva.
+- Az Infesthez rendelt Divine Guardian és az alcsoportonkénti Mana Tide feladatai váltakoznak az alkalmas botok között. A helyettesítés a korábbi feladat megfigyelt állapotától függ. A többi képesség teljes közös beosztása hátravan.
+- A műhely előtti megállásnál a vezérlő öt játékost és négy járőr útvonalát vizsgálta. Az utolsó mintában már egyik Water Elemental sem volt jelen. Az útvonalat elzáró NPC-vel együtt 2 különböző ellenfelet azonosított. Az aktuális egyenes szakaszokból álló járőrút végét követő mozgást, az üldözést és a későbbi segítséghívásokat még nem fedi le.
+
+A közös forrásváltozaton 1034 alapteszt, 16 natív eset, ugyanez a 16 eset célzott sanitizeres ellenőrzéssel és egy World-próba sikerült. A következő harcot a botok még nem kezdték meg.
+
+## Korábbi guardian-javítás
 
 Ha egy NPC csak a csapattárs Water Elementalját támadta, a bot korábban nem találta meg a támadót, és a futásvezérlő sem engedte a védekezést. A javítás után a bot felismeri a fő guardian tényleges támadóját. Eltérő fázis vagy visszavont vezérlés esetén a védekezéshez nem kap engedélyt.
 
 Mind a hat 5, 10 és 25 fős normal és heroic eset átment. Ezekben a próbákban a teszt indította el a harci kapcsolatot. A célpontfelismerést és az engedélyezést ellenőriztük. A tényleges önálló mentőakció és a többi idézett lény kezelése még nyitott.
 
-Azonos forrásverzión 1014 alapteszt, 83 natív regresszió, két célzott sanitizeres vizsgálat (6 és 151 eset), valamint egy World-próba sikerült. A hat guardian-eset a 83 között is szerepel.
+A korábbi guardian-javítás forrásverzióján 1014 alapteszt, 83 natív regresszió, két célzott sanitizeres vizsgálat (6 és 151 eset), valamint egy World-próba sikerült. A hat guardian-eset a 83 között is szerepel.
 
 ## Eljutottak-e a petek a csapattal a műhelyig?
 
-A legutóbbi World-próba 51,135 másodperces szakaszán mindhárom Water Elemental mind a 96 mintában azonosítható volt. Egyikük sem harcolt a mintavételek idején. A kezdőpontjuktól 54,57–55,26 yardra jutottak, végül mindhárman 2,85 yardra álltak a gazdájuktól.
+A 20261230T105238538861 World-próba 51,135 másodperces szakaszán mindhárom Water Elemental mind a 96 mintában azonosítható volt. Egyikük sem harcolt a mintavételek idején. A kezdőpontjuktól 54,57–55,26 yardra jutottak, végül mindhárman 2,85 yardra álltak a gazdájuktól.
 
 Egy korábbi sikeres próbában a három közül csak egy volt jelen az utolsó mintában. A másik kettő eltűnésének oka a pozíciókból nem állapítható meg. A döntéshez az aktuális idézéseket újra fel kell mérni. A napló a megérkezést igazolja az adott futásban, a követési parancs és a mozgás közötti oksági kapcsolatot nem.
 
@@ -40,7 +49,7 @@ A [naplóelemző](../scripts/native_pve/guardian_arrival.py) a 20261230T10523853
 
 ## Következő játékmeneti cél
 
-A csapatnak meg kell ítélnie, mely ellenfelek csatlakozhatnak a műhelyharcba, kibírja-e a tank a várható sebzést, és elegendő-e a gyógyítás és a kontroll. A 16 eredeti NPC közelségi aggróját, a segítséghívást és négy járőr útvonalát külön már vizsgáltuk. A futásvezérlő még nem használja együtt ezeket az adatokat.
+A csapatnak meg kell ítélnie, mely ellenfelek csatlakozhatnak a műhelyharcba, kibírja-e a tank a várható sebzést, és elegendő-e a gyógyítás és a kontroll. A 16 eredeti NPC közelségi aggróját, a segítséghívást és négy járőr útvonalát külön már vizsgáltuk. A futásvezérlő a kezdeti kockázatokat már együtt vizsgálja. A későbbi csatlakozók és a csapat kapacitásának összevetése még hiányzik.
 
 ## Következő feladatok
 

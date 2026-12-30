@@ -39,6 +39,16 @@ struct PveRandomMapReadiness
     Readiness Cohort = Readiness::Unknown;
 };
 
+struct PveRandomLevelWindow
+{
+    std::uint32_t DungeonId = 0;
+    std::uint32_t Minimum = 0;
+    std::uint32_t Maximum = 0;
+};
+
+// World thread only. The native LFG level override differs from direct map admission.
+std::optional<std::vector<PveRandomLevelWindow>> CapturePveRandomLevelWindows(PveRandomCategory const& category);
+
 // Invoke only on the world thread. This is a conservative category superset, not native eligibility or queue ACK.
 std::optional<PveRandomCategory> CapturePveRandomCategory(std::uint32_t category);
 // Every possible slot needs content coverage and a current role/gear/mechanics plan for this exact cohort.

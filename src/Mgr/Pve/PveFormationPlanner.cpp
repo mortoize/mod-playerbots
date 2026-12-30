@@ -6,11 +6,14 @@
 
 #include "PveFormationPlanner.h"
 
+#include <algorithm>
+#include <array>
 #include <map>
 #include <set>
 
 #include "LFG.h"
 #include "PveCombatStrategyConstraints.h"
+#include "PveRaidAssignments.h"
 #include "PveRoleEquipmentConstraints.h"
 #include "PveRosterConstraints.h"
 
@@ -36,6 +39,58 @@ Readiness Observation(PveReadinessSnapshot const& actor, PveFormationRequest con
     return behavior == Readiness::Ready ? EvaluatePveRoleEquipmentConstraints(actor, actor.CandidateRole) : behavior;
 }
 }  // namespace
+
+std::optional<PveFormationRequest> NextPveRaidFormationRequest(std::uint32_t map, std::uint32_t version,
+                                                               std::uint8_t& nextDifficulty)
+{
+    auto const* profile = FindPveContentProfile(map);
+    constexpr std::uint8_t modes = 4;
+    if (!profile || !profile->Raid || profile->Version != version || nextDifficulty >= modes)
+        return std::nullopt;
+    // The catalog sorts selectors by name. Use encounter order from the raid role plan.
+    auto first =
+        std::find_if(RaidRoles.begin(), RaidRoles.end(),
+                     [&](auto const& encounter)
+                     {
+                         return encounter.Map == map && std::any_of(profile->Selectors.begin(),
+                                                                    profile->Selectors.end(), [&](auto const& selector)
+                                                                    { return selector.Symbol == encounter.Selector; });
+                     });
+    if (first == RaidRoles.end())
+        return std::nullopt;
+    for (std::uint8_t offset = 0; offset < modes; ++offset)
+    {
+        auto difficulty = static_cast<std::uint8_t>((nextDifficulty + offset) % modes);
+        if (!(profile->DifficultyMask & (1u << difficulty)))
+            continue;
+        bool large = difficulty == 1 || difficulty == 3;
+        auto count = large ? 25u : 10u;
+        auto roles = large ? first->TwentyFive : first->Ten;
+        if (!ValidPveRunDifficulty(true, count, difficulty) ||
+            !ValidPveBaseRoleCounts(true, count, roles.Tanks, roles.Healers))
+            return std::nullopt;
+        PveFormationRequest request;
+        request.ProfileId = map;
+        request.ProfileVersion = version;
+        request.Profile = profile->Code;
+        request.Map = static_cast<std::uint16_t>(map);
+        request.Difficulty = difficulty;
+        request.Raid = true;
+        request.Content = profile->Status == PveContentStatus::Ready ? Readiness::Ready : Readiness::NotReady;
+        request.Roles.reserve(count);
+        auto groups = count / 5;
+        auto firstDamage = static_cast<unsigned>(roles.Tanks + roles.Healers);
+        for (unsigned index = 0; index < count; ++index)
+        {
+            auto role = index < roles.Tanks ? Role::Tank : index < firstDamage ? Role::Healer : Role::Damage;
+            request.Roles.push_back(
+                {static_cast<std::uint16_t>(index + 1), role, {}, static_cast<std::uint8_t>(index % groups)});
+        }
+        nextDifficulty = static_cast<std::uint8_t>((difficulty + 1) % modes);
+        return request;
+    }
+    return std::nullopt;
+}
 
 std::optional<PveFormationRequest> BuildPveRandomFormationRequest(PveRandomCategory category,
                                                                   std::vector<PveRandomMapReadiness> coverage)
@@ -87,6 +142,95 @@ std::optional<PveFormationRequest> BuildPveRandomFormationRequest(PveRandomCateg
         request.Roles.push_back({slot, slot == 1 ? Role::Tank : slot == 2 ? Role::Healer : Role::Damage, {}, 0});
     request.Random = PveRdfPlan{std::move(category), std::move(coverage)};
     return request;
+}
+
+std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationRequest const& request,
+                                                              std::span<PveFormationCandidate const> candidates,
+                                                              std::span<PveRandomLevelWindow const> windows,
+                                                              Milliseconds now)
+{
+    if (!request.Random || request.Raid || request.Content != Readiness::Ready || candidates.size() < 5 ||
+        candidates.size() > 128 || windows.empty() || windows.size() > 64 ||
+        windows.size() != request.Random->Category.Slots.size() || !now)
+        return {};
+    auto const& cohort = request.Random->Cohort;
+    if (!cohort.empty() && cohort.size() != 5)
+        return {};
+    for (std::size_t i = 0; i < windows.size(); ++i)
+        if (!windows[i].DungeonId || windows[i].DungeonId != request.Random->Category.Slots[i].DungeonId ||
+            windows[i].Minimum > windows[i].Maximum || windows[i].Maximum > 255)
+            return {};
+
+    std::vector<PveFormationCandidate const*> eligible;
+    std::set<std::uint64_t> seen;
+    for (auto const& candidate : candidates)
+    {
+        auto const& actor = candidate.Actor;
+        if (!actor.Ticket.Actor.Guid || !seen.insert(actor.Ticket.Actor.Guid).second || actor.Spells.size() > 128 ||
+            actor.Talents.size() > 128 || actor.Items.size() > 32 ||
+            (actor.Content && actor.Content->Values.size() > 128))
+            return {};
+        if (!actor.Level || actor.Level > 255 || actor.FormationAvailability != Readiness::Ready ||
+            candidate.Capacity == Readiness::NotReady || Observation(actor, request, now) != Readiness::Ready)
+            continue;
+        if (!cohort.empty() && std::none_of(cohort.begin(), cohort.end(),
+                                            [&](auto const& source) {
+                                                return source.Ticket.Actor == actor.Ticket.Actor &&
+                                                       source.AssignedRole == actor.CandidateRole;
+                                            }))
+            continue;
+        eligible.push_back(&candidate);
+    }
+    std::sort(eligible.begin(), eligible.end(),
+              [](auto* left, auto* right)
+              {
+                  if (left->Capacity != right->Capacity)
+                      return left->Capacity == Readiness::Ready;
+                  return left->Actor.Ticket.Actor.Guid < right->Actor.Ticket.Actor.Guid;
+              });
+
+    // Each actor has one active role. Count complete parties per destination without a search over actor tuples.
+    std::array<PveFormationCandidate const*, 5> best{};
+    std::size_t bestUnknown = best.size() + 1;
+    for (auto const& window : windows)
+    {
+        std::array<PveFormationCandidate const*, 5> party{};
+        std::size_t damage = 0, unknown = 0;
+        for (auto* candidate : eligible)
+        {
+            auto const& actor = candidate->Actor;
+            if (actor.Level < window.Minimum || actor.Level > window.Maximum)
+                continue;
+            if (actor.CandidateRole == Role::Tank && !party[0])
+                party[0] = candidate;
+            else if (actor.CandidateRole == Role::Healer && !party[1])
+                party[1] = candidate;
+            else if (actor.CandidateRole == Role::Damage && damage < 3)
+                party[2 + damage++] = candidate;
+            else
+                continue;
+            unknown += candidate->Capacity != Readiness::Ready;
+            if (party[0] && party[1] && damage == 3)
+            {
+                if (unknown < bestUnknown)
+                {
+                    best = party;
+                    bestUnknown = unknown;
+                }
+                break;
+            }
+        }
+        if (!bestUnknown)
+            break;
+    }
+    std::vector<PveFormationCandidate> selected;
+    if (best[0])
+    {
+        selected.reserve(best.size());
+        for (auto* candidate : best)
+            selected.push_back(*candidate);
+    }
+    return selected;
 }
 
 Readiness EvaluatePveRandomCohortSource(PveRdfPlan const& plan, std::span<PveReadinessSnapshot const> actors,

@@ -13,10 +13,15 @@
 
 #include "ObjectGuid.h"
 
+class Creature;
 class Player;
 
 namespace EncounterHelpers
 {
+// Map thread only. Return the current live main guardian without clearing an unresolved pet slot.
+// Other controlled units may coexist. This pointer is valid only for the current observation.
+Creature* FindNativeMainGuardian(Player const& owner);
+
 // Owner-map-thread observation only: complete bounded local group/phase membership, not
 // world roster/ownership or action permission. Nullopt means unknown, never a solo fallback.
 // Returned native pointers live only within the caller's current map-owned action; do not retain.

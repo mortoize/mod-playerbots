@@ -9,12 +9,16 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <utility>
 
 #include "BotActivityStore.h"
 #include "CellImpl.h"
 #include "Creature.h"
 #include "GridNotifiers.h"
+#include "Group.h"
 #include "Map.h"
+#include "MoveSpline.h"
+#include "NativeMapParty.h"
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "PveContent.h"
@@ -125,6 +129,39 @@ struct AssistanceVisitor
 };
 }  // namespace
 
+std::optional<std::vector<PveUkForgePatrolPoint>> ObservePveUkForgePatrolLeg(Creature const& creature)
+{
+    auto const* motion = creature.movespline;
+    if (!creature.IsInWorld() || creature.IsDuringRemoveFromWorld() || !creature.IsAlive() ||
+        creature.GetMapId() != 574 || creature.GetEntry() != 24080 || OriginalEntry(creature.GetSpawnId()) != 24080 ||
+        creature.IsInCombat() || creature.IsEngaged() || !motion || !motion->Initialized() || motion->Finalized() ||
+        motion->onTransport || motion->isCyclic() || motion->isFalling() || motion->isParabolic() ||
+        motion->isBoarding() || motion->HasAnimation())
+        return std::nullopt;
+    auto const& spline = motion->_Spline();
+    auto elapsed = motion->timePassed();
+    if (spline.mode() != Movement::SplineBase::ModeLinear || spline.first() < 0 || spline.last() <= spline.first() ||
+        spline.last() > 256 || elapsed < 0 || elapsed >= motion->Duration())
+        return std::nullopt;
+    auto start = motion->ComputePosition();
+    std::vector<PveUkForgePatrolPoint> points{{{start.x, start.y, start.z}, 0, 0}};
+    for (auto index = spline.first() + 1; index <= spline.last(); ++index)
+    {
+        auto arrival = spline.length(index);
+        if (arrival <= elapsed)
+            continue;
+        auto at = static_cast<std::uint32_t>(arrival - elapsed);
+        if (at <= points.back().DepartureMs || points.size() >= PveUkForgePatrolContact::MaximumPoints ||
+            at > PveUkForgePatrolContact::MaximumHorizonMs)
+            return std::nullopt;
+        auto const& node = spline.getPoint(index);
+        points.push_back({{node.x, node.y, node.z}, at, at});
+    }
+    if (points.size() < 2 || !UkForgePatrolDetail::Covers(points, points.back().ArrivalMs))
+        return std::nullopt;
+    return points;
+}
+
 std::optional<PveUkForgeProximityInput> ObservePveUkForgeInitialProximity(Unit& recipient, std::uint32_t phase)
 {
     auto* map = recipient.FindMap();
@@ -191,6 +228,64 @@ std::optional<PveUkForgeProximityInput> ObservePveUkForgeInitialProximity(Unit& 
     // Keep the copied rate consistent with all native per-source calculations.
     if (sWorld->getRate(RATE_CREATURE_AGGRO) != rate)
         return std::nullopt;
+    return result;
+}
+
+std::optional<PveUkForgePartyProximityInput> ObservePveUkForgePartyProximity(Player& observer, std::uint32_t phase)
+{
+    constexpr auto size = PveUkForgePartyProximityInput::PartySize;
+    if (!phase || !observer.FindMap() || observer.GetMapId() != 574 || !observer.GetGroup())
+        return std::nullopt;
+    PveUkForgePartyProximityInput result;
+    result.SampledAt = MonotonicNow();
+    result.Group = observer.GetGroup()->GetGUID().GetRawValue();
+    auto party = EncounterHelpers::ObserveCurrentMapParty(&observer, size);
+    if (!result.Group || !party || party->size() != size)
+        return std::nullopt;
+    std::sort(party->begin(), party->end(), [](auto* a, auto* b) { return a->GetGUID() < b->GetGUID(); });
+    result.Recipients.reserve(2 * size);
+    std::array<bool, PveUkForgeProximityInput::MaximumSources> candidates{};
+    auto observe = [&](Unit& body)
+    {
+        if (body.FindMap() != observer.FindMap() || !body.InSamePhase(&observer) || !body.GetGUID() ||
+            std::any_of(result.Recipients.begin(), result.Recipients.end(),
+                        [&](auto const& input) { return input.Recipient == body.GetGUID().GetRawValue(); }))
+            return false;
+        auto input = ObservePveUkForgeInitialProximity(body, phase);
+        if (!input || input->OriginalForge.size() != candidates.size())
+            return false;
+        auto const& baseline = result.Recipients.empty() ? *input : result.Recipients.front();
+        if (input->AggroRate != baseline.AggroRate)
+            return false;
+        for (std::size_t i = 0; i < candidates.size(); ++i)
+        {
+            auto const& member = input->OriginalForge[i];
+            auto const& original = baseline.OriginalForge[i].Source;
+            if (member.Source.Guid != original.Guid || member.Source.Spawn != original.Spawn ||
+                !(body.GetPhaseMask() & member.Source.Phase & phase))
+                return false;
+            candidates[i] |= member.NativeProximityCandidate;
+        }
+        result.Recipients.push_back(std::move(*input));
+        return true;
+    };
+    for (auto* member : *party)
+    {
+        auto pet = member->GetPetGUID();
+        auto const& controlled = member->m_Controlled;
+        if (controlled.size() != (pet ? 1u : 0u) || !observe(*member))
+            return std::nullopt;
+        if (!pet)
+            continue;
+        auto* guardian = EncounterHelpers::FindNativeMainGuardian(*member);
+        if (!guardian || !guardian->m_Controlled.empty() || !observe(*guardian))
+            return std::nullopt;
+    }
+    if (MonotonicNow() - result.SampledAt > PveUkForgeProximityInput::MaximumAgeMs)
+        return std::nullopt;
+    for (std::size_t i = 0; i < candidates.size(); ++i)
+        if (candidates[i])
+            result.CurrentCandidates.push_back(result.Recipients.front().OriginalForge[i].Source);
     return result;
 }
 

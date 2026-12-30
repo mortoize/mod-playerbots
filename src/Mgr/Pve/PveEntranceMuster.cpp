@@ -11,6 +11,7 @@
 #include <mutex>
 #include <set>
 
+#include "Creature.h"
 #include "Group.h"
 #include "InstanceScript.h"
 #include "Log.h"
@@ -25,6 +26,7 @@
 #include "PveMusterClearance.h"
 #include "PveRouteApproach.h"
 #include "PveRunMapRuntime.h"
+#include "PveUkForgeAssistance.h"
 
 namespace PlayerbotPve
 {
@@ -103,7 +105,97 @@ struct RouteProgress
     std::optional<std::array<float, 3>> Destination;
     std::uint16_t Goal = 0;
     bool ResumedClearedOpening = false;
+    std::optional<PveForgeContactEstimate> Forge = std::nullopt;
 };
+
+std::optional<PveForgeContactEstimate> ObserveForgeContact(Map& map, PveStagedRunFrame const& frame,
+                                                           PveRouteApproachDiagnostic const& stop)
+{
+    if (stop.Goal != 4 || stop.Reason != "native-aggro-clearance" || !stop.Blocker || frame.Members.size() != 5)
+        return std::nullopt;
+    auto* caller = map.GetCreature(ObjectGuid(stop.Blocker));
+    if (!caller)
+        return std::nullopt;
+    Player* tank = nullptr;
+    auto phase = caller->GetPhaseMask();
+    std::size_t visited = 0;
+    for (auto const& ref : map.GetPlayers())
+    {
+        if (++visited > 128)
+            return std::nullopt;
+        auto* player = ref.GetSource();
+        if (!player || !player->GetGroup() || player->GetGroup()->GetGUID().GetRawValue() != frame.Group)
+            continue;
+        auto member = std::find_if(frame.Members.begin(), frame.Members.end(), [&](auto const& value)
+                                   { return value.Actor.Ticket.Actor.Guid == player->GetGUID().GetRawValue(); });
+        if (member == frame.Members.end())
+            return std::nullopt;
+        phase &= player->GetPhaseMask();
+        if (member->Role == Role::Tank)
+            tank = player;
+    }
+    if (!tank || !phase)
+        return std::nullopt;
+    auto assistance = ObservePveUkForgeInitialAssistance(*caller, *tank, phase);
+    if (!assistance)
+        return std::nullopt;
+    auto party = ObservePveUkForgePartyProximity(*tank, phase);
+    if (!party || party->Group != frame.Group)
+        return std::nullopt;
+    auto now = MonotonicNow();
+    auto sampled = std::min(assistance->SampledAt, party->SampledAt);
+    if (!frame.IsCurrent(now) || now < sampled || now - sampled > PveUkForgeProximityInput::MaximumAgeMs)
+        return std::nullopt;
+    std::set<std::uint32_t> spawns{assistance->Caller.Spawn};
+    for (auto const& helper : assistance->CurrentEligible)
+        spawns.insert(helper.Spawn);
+    for (auto const& direct : party->CurrentCandidates)
+        spawns.insert(direct.Spawn);
+    PveForgeContactEstimate estimate;
+    estimate.SampledAt = sampled;
+    estimate.Blocker = stop.Blocker;
+    estimate.DelayMs = assistance->DelayMs;
+    estimate.PeriodMs = assistance->PeriodMs;
+    estimate.Bodies = party->Recipients.size();
+    estimate.Direct = party->CurrentCandidates.size();
+    estimate.Helpers = assistance->CurrentEligible.size();
+    // Only extrapolate the current linear leg against stationary body positions. A missing
+    // future leg is not evidence that the route is safe.
+    auto const& sources = party->Recipients.front().OriginalForge;
+    for (std::size_t i = 0; i < sources.size(); ++i)
+    {
+        auto const& source = sources[i].Source;
+        if (source.Entry != 24080)
+            continue;
+        auto* patrol = map.GetCreature(ObjectGuid(source.Guid));
+        if (!patrol || patrol->GetSpawnId() != source.Spawn)
+            return std::nullopt;
+        auto leg = ObservePveUkForgePatrolLeg(*patrol);
+        if (!leg)
+            continue;
+        ++estimate.MovingPatrols;
+        auto horizon = leg->back().ArrivalMs;
+        for (auto const& body : party->Recipients)
+        {
+            auto const& enemy = body.OriginalForge[i];
+            if (!enemy.Aggressive)
+                continue;
+            PveUkForgePatrolPoint fixed{body.RecipientPosition, 0, horizon};
+            auto proximity = ForecastPveUkForgePatrolContact(*leg, std::span{&fixed, 1}, horizon,
+                                                             enemy.NativeAggroRadius + enemy.CombatDistance);
+            if (!proximity)
+                return std::nullopt;
+            if (proximity->FirstContactMs)
+            {
+                spawns.insert(source.Spawn);
+                if (!estimate.FirstPatrolContactMs || *proximity->FirstContactMs < *estimate.FirstPatrolContactMs)
+                    estimate.FirstPatrolContactMs = proximity->FirstContactMs;
+            }
+        }
+    }
+    estimate.Spawns.assign(spawns.begin(), spawns.end());
+    return estimate;
+}
 
 struct MusterBoard
 {
@@ -217,6 +309,11 @@ std::optional<PveRouteProgressDiagnostic> ReadPveRouteProgressDiagnostic(Map& ma
         return std::nullopt;
     PveRouteProgressDiagnostic result;
     result.Goal = route->second.Goal;
+    auto now = MonotonicNow();
+    auto const& forge = route->second.Forge;
+    if (forge && route->second.Source.IsCurrent(now) && now >= forge->SampledAt &&
+        now - forge->SampledAt <= PveUkForgeProximityInput::MaximumAgeMs)
+        result.Forge = forge;
     result.ResumedClearedOpening = route->second.ResumedClearedOpening;
     result.Destination = route->second.Destination;
     auto task = board->Actors.find(actor);
@@ -280,25 +377,27 @@ void UpdatePveEntranceMuster(Map& map)
         if (route != board->Routes.end())
         {
             auto& progress = route->second;
-            observation = ObservePveRouteApproach(map, frame, progress.Destination);
+            PveRouteApproachDiagnostic stop;
+            observation = ObservePveRouteApproach(map, frame, progress.Destination, &stop);
             if (observation && progress.Goal && observation->RouteGoal != progress.Goal)
             {
                 progress.Destination.reset();
                 progress.Goal = 0;
-                observation = ObservePveRouteApproach(map, frame);
+                observation = ObservePveRouteApproach(map, frame, std::nullopt, &stop);
             }
             if (observation && progress.Destination && observation->Members.empty())
             {
                 // All five physically reached this step. Pending-task expiry alone cannot advance it.
                 progress.Destination.reset();
                 progress.Goal = 0;
-                observation = ObservePveRouteApproach(map, frame);
+                observation = ObservePveRouteApproach(map, frame, std::nullopt, &stop);
             }
             if (observation && !progress.Destination && !observation->Members.empty())
             {
                 progress.Destination = observation->Members.front().Path.Destination;
                 progress.Goal = observation->RouteGoal;
             }
+            progress.Forge = observation ? std::nullopt : ObserveForgeContact(map, frame, stop);
             progress.Source = frame;
             // A blocked approach holds its place. It must not oscillate back to the entrance.
         }

@@ -1,0 +1,166 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#ifndef PLAYERBOTS_PVE_UK_FORGE_PATROL_H
+#define PLAYERBOTS_PVE_UK_FORGE_PATROL_H
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <span>
+
+namespace PlayerbotPve
+{
+// Use one time origin for both paths. A point holds its position from arrival through departure.
+// Supply all native linear spline positions, including any turns between waypoint nodes.
+struct PveUkForgePatrolPoint
+{
+    std::array<float, 3> Position{};
+    std::uint32_t ArrivalMs = 0;
+    std::uint32_t DepartureMs = 0;
+};
+
+struct PveUkForgePatrolContact
+{
+    static constexpr std::uint32_t MaximumHorizonMs = 120000;
+    static constexpr std::size_t MaximumPoints = 256;
+    static constexpr float MaximumCoordinate = 17066.0f;  // Within the native map bounds on all axes.
+    static constexpr float MaximumRadius = 100.0f;
+
+    std::optional<double> FirstContactMs;
+    double MinimumDistance = std::numeric_limits<double>::infinity();
+    double ClosestMs = 0.0;
+};
+
+namespace UkForgePatrolDetail
+{
+using Path = std::span<PveUkForgePatrolPoint const>;
+using Position = std::array<double, 3>;
+
+inline bool Covers(Path path, std::uint32_t horizonMs)
+{
+    if (path.empty() || path.size() > PveUkForgePatrolContact::MaximumPoints || path.front().ArrivalMs != 0 ||
+        path.back().DepartureMs < horizonMs)
+        return false;
+    for (std::size_t i = 0; i < path.size(); ++i)
+    {
+        auto const& point = path[i];
+        if (point.ArrivalMs > point.DepartureMs || (i && point.ArrivalMs <= path[i - 1].DepartureMs))
+            return false;
+        for (auto coordinate : point.Position)
+            if (!std::isfinite(coordinate) || std::abs(coordinate) > PveUkForgePatrolContact::MaximumCoordinate)
+                return false;
+    }
+    return true;
+}
+
+// The next change in velocity is either the end of a pause or the next arrival.
+inline std::uint32_t NextBoundary(Path& path, std::uint32_t now)
+{
+    if (path.size() > 1 && path[1].ArrivalMs == now)
+        path = path.subspan(1);
+    return path.size() == 1 || now < path.front().DepartureMs ? path.front().DepartureMs : path[1].ArrivalMs;
+}
+
+inline Position At(Path path, std::uint32_t now)
+{
+    auto const& from = path.front();
+    Position result{from.Position[0], from.Position[1], from.Position[2]};
+    if (now > from.DepartureMs)
+    {
+        auto const& to = path[1];
+        double fraction = static_cast<double>(now - from.DepartureMs) / (to.ArrivalMs - from.DepartureMs);
+        for (std::size_t i = 0; i < result.size(); ++i)
+            result[i] = std::lerp(result[i], static_cast<double>(to.Position[i]), fraction);
+    }
+    return result;
+}
+
+inline Position Difference(Position a, Position const& b)
+{
+    for (std::size_t i = 0; i < a.size(); ++i)
+        a[i] -= b[i];
+    return a;
+}
+
+inline double Dot(Position const& a, Position const& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+inline void EvaluateInterval(PveUkForgePatrolContact& result, Position const& start, Position const& end,
+                             std::uint32_t beginMs, std::uint32_t endMs, double radius)
+{
+    auto delta = Difference(end, start);
+    auto lengthSquared = Dot(delta, delta);
+    double closest = lengthSquared > 0.0 ? std::clamp(-Dot(start, delta) / lengthSquared, 0.0, 1.0) : 0.0;
+    auto distanceSquared = [&](double t)
+    {
+        Position p;
+        for (std::size_t i = 0; i < p.size(); ++i)
+            p[i] = std::lerp(start[i], end[i], t);
+        return Dot(p, p);
+    };
+    auto timeAt = [&](double t) { return beginMs + (endMs - beginMs) * t; };
+    double distance = std::sqrt(distanceSquared(closest));
+    if (distance < result.MinimumDistance)
+    {
+        result.MinimumDistance = distance;
+        result.ClosestMs = timeAt(closest);
+    }
+    // Count roundoff at tangency as possible contact. Resolve only the first entry on the monotone approach.
+    constexpr double tolerance = 1.0e-9;
+    if (result.FirstContactMs || distance > radius + tolerance)
+        return;
+    if (Dot(start, start) <= radius * radius)
+    {
+        result.FirstContactMs = beginMs;
+        return;
+    }
+    double low = 0.0, high = closest;
+    constexpr unsigned iterations = 40;
+    for (unsigned i = 0; i < iterations; ++i)
+    {
+        double middle = (low + high) * 0.5;
+        if (distanceSquared(middle) <= radius * radius)
+            high = middle;
+        else
+            low = middle;
+    }
+    result.FirstContactMs = timeAt(high);
+}
+}  // namespace UkForgePatrolDetail
+
+// Closed 3-D distance threshold for the supplied linear motion only. A single stationary point
+// must cover the full horizon. No implicit repeats, LOS, threat, assistance or pull permission.
+inline std::optional<PveUkForgePatrolContact> ForecastPveUkForgePatrolContact(
+    std::span<PveUkForgePatrolPoint const> source, std::span<PveUkForgePatrolPoint const> recipient,
+    std::uint32_t horizonMs, float radius)
+{
+    namespace motion = UkForgePatrolDetail;
+    if (!horizonMs || horizonMs > PveUkForgePatrolContact::MaximumHorizonMs || !std::isfinite(radius) ||
+        radius < 0.0f || radius > PveUkForgePatrolContact::MaximumRadius || !motion::Covers(source, horizonMs) ||
+        !motion::Covers(recipient, horizonMs))
+        return std::nullopt;
+
+    PveUkForgePatrolContact result;
+    auto relative = [&](std::uint32_t t)
+    { return motion::Difference(motion::At(source, t), motion::At(recipient, t)); };
+    auto start = relative(0);
+    std::uint32_t now = 0;
+    while (now < horizonMs)
+    {
+        auto next = std::min({horizonMs, motion::NextBoundary(source, now), motion::NextBoundary(recipient, now)});
+        auto end = relative(next);
+        motion::EvaluateInterval(result, start, end, now, next, radius);
+        start = end;
+        now = next;
+    }
+    return result;
+}
+}  // namespace PlayerbotPve
+
+#endif

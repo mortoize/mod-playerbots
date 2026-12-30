@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include "PveRaidAssignments.h"
 #include "PveReadiness.h"
 
 using namespace PlayerbotPve;
@@ -114,4 +115,85 @@ TEST(PveRosterCapacityTest, AnInactiveLoadoutDoesNotHideMissingReagentsOrGear)
     auto actor = Candidate(1, Role::Healer);
     actor.Observation = Readiness::NotReady;
     EXPECT_EQ(PlanRoles({actor}, {Slot(1, Role::Healer)}, false, true).State, Readiness::NotReady);
+}
+
+namespace
+{
+std::vector<RosterCandidate> RaidMembers(unsigned size, unsigned tanks, unsigned healers)
+{
+    std::vector<RosterCandidate> roster;
+    for (unsigned i = 0; i < size; ++i)
+        roster.push_back(Candidate(i + 1, i < tanks ? Role::Tank : i < tanks + healers ? Role::Healer : Role::Damage));
+    return roster;
+}
+}  // namespace
+
+TEST(PveRosterCapacityTest, EveryRaidScheduleUsesUniqueNativeSelectorsAndDistinctActorsForBothSizes)
+{
+    std::set<std::pair<std::uint32_t, std::string_view>> keys;
+    std::set<std::uint32_t> raids;
+    for (auto const& row : RaidRoles)
+    {
+        ASSERT_TRUE(keys.emplace(row.Map, row.Selector).second);
+        raids.insert(row.Map);
+        for (auto difficulty : {0u, 1u, 2u, 3u})
+        {
+            bool large = difficulty % 2;
+            auto size = large ? 25u : 10u;
+            auto counts = large ? row.TwentyFive : row.Ten;
+            auto roster = RaidMembers(size, counts.Tanks, counts.Healers);
+            for (auto& actor : roster)
+                actor.Loadouts.front().Capabilities.insert({CapabilityKind::KnownSpell, 605});
+            auto plan = PlanRaidEncounterRoles(row.Map, 1, difficulty, row.Selector, roster);
+            auto const* profile = FindPveContentProfile(row.Map);
+            ASSERT_TRUE(profile);
+            if (!(profile->DifficultyMask & (1u << difficulty)))
+            {
+                EXPECT_TRUE(plan.Composition.Assignments.empty());
+                continue;
+            }
+            ASSERT_EQ(plan.Composition.State, Readiness::Ready) << row.Selector;
+            std::set<std::uint64_t> actors;
+            for (auto const& assignment : plan.Composition.Assignments)
+                actors.insert(assignment.Guid);
+            EXPECT_EQ(actors.size(), size);
+        }
+    }
+    EXPECT_EQ(raids.size(), 9u);
+    EXPECT_EQ(keys.size(), 63u);
+}
+
+TEST(PveRosterCapacityTest, RazuviousCannotSpendHealersTwiceOnMindControl)
+{
+    auto roster = RaidMembers(25, 2, 6);
+    for (auto index : {2, 3, 8})
+        roster[index].Loadouts.front().Capabilities.insert({CapabilityKind::KnownSpell, 605});
+    auto plan = [&] { return PlanRaidEncounterRoles(533, 1, 1, "BOSS_RAZUVIOUS", roster); };
+    EXPECT_EQ(plan().Composition.State, Readiness::NotReady);
+    roster[9].Loadouts.front().Capabilities.insert({CapabilityKind::KnownSpell, 605});
+    auto result = plan();
+    ASSERT_EQ(result.Controllers.size(), 2u);
+    for (auto guid : result.Controllers)
+        EXPECT_TRUE(guid == 9 || guid == 10);
+    roster[9].Human = true;
+    EXPECT_EQ(plan().Composition.State, Readiness::Unknown);
+}
+
+TEST(PveRosterCapacityTest, CouncilAndDreamwalkerRequireDifferentActualLoadouts)
+{
+    auto roster = RaidMembers(10, 3, 3);
+    auto plan = [&] { return PlanRaidEncounterRoles(631, 1, 2, "DATA_VALITHRIA_DREAMWALKER", roster); };
+    EXPECT_EQ(PlanRaidEncounterRoles(631, 1, 2, "DATA_BLOOD_PRINCE_COUNCIL", roster).Composition.State,
+              Readiness::Ready);
+    EXPECT_EQ(plan().Composition.State, Readiness::NotReady);
+    roster[2].Loadouts.push_back({1, Role::Healer, {}, false, true, Readiness::Ready});
+    EXPECT_EQ(plan().Composition.Reason, SupportReason::NativeUnavailable);
+    roster[2].Loadouts.front().Active = false;
+    roster[2].Loadouts.back().Active = true;
+    auto ready = plan();
+    ASSERT_EQ(ready.PortalHealers.size(), 2u);
+    ASSERT_EQ(ready.OutsideHealers.size(), 2u);
+    std::set<std::uint64_t> healers(ready.PortalHealers.begin(), ready.PortalHealers.end());
+    healers.insert(ready.OutsideHealers.begin(), ready.OutsideHealers.end());
+    EXPECT_EQ(healers.size(), 4u);
 }

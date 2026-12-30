@@ -12,12 +12,17 @@
 #include <optional>
 #include <vector>
 
+#include "PveUkForgePatrol.h"
+
 class Creature;
 class Player;
 class Unit;
 
 namespace PlayerbotPve
 {
+// Remaining native linear leg, relative to the current spline clock. No next waypoint inferred.
+std::optional<std::vector<PveUkForgePatrolPoint>> ObservePveUkForgePatrolLeg(Creature const& creature);
+
 struct PveUkForgeAssistanceMember
 {
     std::uint64_t Guid = 0;
@@ -88,6 +93,19 @@ struct PveUkForgeProximityInput
 // CanStartAttack, not a guarantee of scripted engagement or foreign/future/complete-map coverage.
 // This does not grant a pull or load grids, and is independent of family assistance settings.
 std::optional<PveUkForgeProximityInput> ObservePveUkForgeInitialProximity(Unit& recipient, std::uint32_t phase);
+
+struct PveUkForgePartyProximityInput
+{
+    static constexpr std::uint8_t PartySize = 5;
+    std::uint64_t SampledAt = 0;
+    std::uint64_t Group = 0;
+    std::vector<PveUkForgeProximityInput> Recipients;
+    std::vector<PveUkForgeAssistanceMember> CurrentCandidates;
+};
+
+// Map thread only. Each player precedes its optional main guardian. Other controlled units
+// make this observation incomplete. The unique spawn list covers direct proximity only.
+std::optional<PveUkForgePartyProximityInput> ObservePveUkForgePartyProximity(Player& observer, std::uint32_t phase);
 
 // Instance-owner-thread observation before an initial pull, with quiet caller/recipient.
 // Positive-radius searches require loaded native object grids; terrain alone is insufficient.

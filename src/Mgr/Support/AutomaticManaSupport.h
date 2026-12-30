@@ -12,6 +12,7 @@
 #include <span>
 
 #include "GroupSupportModel.h"
+#include "SupportCasterRotation.h"
 
 class Player;
 class PlayerbotAI;
@@ -63,6 +64,7 @@ public:
     bool RecordExistingTotem(std::uint8_t subgroup, std::uint64_t sourceGuid);
     std::optional<TaskToken> AssignedTask(std::uint8_t subgroup) const;
     std::uint64_t ExistingTotemGuid(std::uint8_t subgroup) const;
+    SupportCasterRotation Rotation(std::uint8_t subgroup) const;
     bool ReconcileAssignment(std::uint8_t subgroup, SupportTask const* observed, Milliseconds now);
     bool ReconcileExistingTotem(std::uint8_t subgroup, std::uint64_t sourceGuid, bool active);
 
@@ -78,8 +80,11 @@ private:
     Milliseconds _now = 0;
     bool _inCombat = false;
     std::array<Episode, 8> _episodes{};
+    std::array<SupportCasterRotation, 8> _rotations{};
     bool Consume(std::uint8_t subgroup);
 };
+
+bool BlocksManaTideReplacement(SupportTask const& task, Milliseconds now);
 
 class AutomaticManaSupportPlanner
 {

@@ -12,8 +12,11 @@
 
 #include "DBCStores.h"
 #include "LFGMgr.h"
+#include "ObjectMgr.h"
+#include "Player.h"
 #include "PveContent.h"
 #include "PveContentCatalog.h"
+#include "World.h"
 
 namespace PlayerbotPve
 {
@@ -66,4 +69,30 @@ std::optional<PveRandomCategory> CapturePveRandomCategory(std::uint32_t category
     return result;
 }
 
+std::optional<std::vector<PveRandomLevelWindow>> CapturePveRandomLevelWindows(PveRandomCategory const& category)
+{
+    if (!ValidCategory(category.CategoryId, category.Difficulty) || category.Slots.empty() ||
+        category.Slots.size() > 64)
+        return std::nullopt;
+    // Match LFGMgr::InitializeLockedDungeons without a write to the native per-player lock cache.
+    bool const useAccess = sWorld->getBoolConfig(CONFIG_DUNGEON_ACCESS_REQUIREMENTS_LFG_DBC_LEVEL_OVERRIDE);
+    std::vector<PveRandomLevelWindow> result;
+    result.reserve(category.Slots.size());
+    for (auto const& slot : category.Slots)
+    {
+        auto const* native = sLFGMgr->GetLFGDungeon(slot.DungeonId);
+        if (!native || native->id != slot.DungeonId || native->map != slot.MapId ||
+            native->difficulty != category.Difficulty || slot.Difficulty != category.Difficulty)
+            return std::nullopt;
+        PveRandomLevelWindow window{slot.DungeonId, native->minlevel, native->maxlevel};
+        if (useAccess)
+        {
+            auto const* access = sObjectMgr->GetAccessRequirement(native->map, native->difficulty);
+            window.Minimum = access ? access->levelMin : 0;
+            window.Maximum = access && access->levelMax ? access->levelMax : 255;
+        }
+        result.push_back(window);
+    }
+    return result;
+}
 }  // namespace PlayerbotPve

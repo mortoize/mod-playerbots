@@ -593,6 +593,13 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     PveEntranceMusterObservation result;
     result.Source = frame;
     result.RouteGoal = routeGoal;
+    auto clearStep = [&](Player& member, PveGroundPathObservation const& path)
+    {
+        bool clear = Clear(member, path, frame.Group, diagnostic);
+        if (diagnostic)
+            diagnostic->Goal = routeGoal;
+        return clear;
+    };
     for (std::size_t index = 0; index < players.size(); ++index)
     {
         auto* player = players[index];
@@ -614,14 +621,14 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
             PveGroundPathObservation point;
             point.Start = {player->GetPositionX(), player->GetPositionY(), player->GetPositionZ()};
             point.Points.push_back(point.Start);
-            if (!Clear(*player, point, frame.Group, diagnostic))
+            if (!clearStep(*player, point))
                 return std::nullopt;
             continue;
         }
         auto path = ObservePveGroundPath(*player, center, diagnostic ? &diagnostic->Ground : nullptr);
         if (!path || path->Length > 40)
             return fail("ground-path", member.Actor.Ticket.Actor.Guid);
-        if (!Clear(*player, *path, frame.Group, diagnostic))
+        if (!clearStep(*player, *path))
             return std::nullopt;
         result.Members.push_back({member.Actor.Ticket.Actor, std::move(*path)});
     }

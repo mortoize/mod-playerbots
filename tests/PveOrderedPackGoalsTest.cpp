@@ -6,7 +6,10 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
+
 #include "PveOrderedPackGoals.h"
+#include "PveUkForgePatrol.h"
 
 using namespace PlayerbotPve;
 
@@ -161,4 +164,103 @@ TEST(PveOrderedPackGoalsTest, ARespawnRecordCannotHideAnExistingActorOrInventANa
     EXPECT_EQ(SelectPveOrderedPackGoal(snapshot, 1000).Goal, 5u);
     EXPECT_EQ(snapshot.Anchors.size(), 2u);
     EXPECT_EQ(snapshot.Respawns.size(), 1u);
+}
+
+TEST(PveOrderedPackGoalsTest, ForgePatrolCrossesBetweenUpdatesAndChecksTheFullHorizon)
+{
+    using Point = PveUkForgePatrolPoint;
+    std::array patrol{Point{{-10, 0, 0}, 0, 0}, Point{{10, 0, 0}, 20, 20}};
+    std::array player{Point{{0, 0, 0}, 0, 20}};
+    auto shortWindow = ForecastPveUkForgePatrolContact(patrol, player, 7, 2.0f);
+    ASSERT_TRUE(shortWindow);
+    EXPECT_FALSE(shortWindow->FirstContactMs);
+    EXPECT_DOUBLE_EQ(shortWindow->MinimumDistance, 3.0);
+    auto boundary = ForecastPveUkForgePatrolContact(patrol, player, 8, 2.0f);
+    ASSERT_TRUE(boundary && boundary->FirstContactMs);
+    EXPECT_NEAR(*boundary->FirstContactMs, 8.0, 1.0e-6);
+    auto full = ForecastPveUkForgePatrolContact(patrol, player, 20, 2.0f);
+    ASSERT_TRUE(full && full->FirstContactMs);
+    EXPECT_NEAR(*full->FirstContactMs, 8.0, 1.0e-6);
+    EXPECT_DOUBLE_EQ(full->MinimumDistance, 0.0);
+    EXPECT_DOUBLE_EQ(full->ClosestMs, 10.0);
+}
+
+TEST(PveOrderedPackGoalsTest, ForgePatrolNativePauseChangesContactWithAMovingRecipient)
+{
+    using Point = PveUkForgePatrolPoint;
+    // Original path 1259060 node 6 has a 15 s delay. The approach and departure speeds are test inputs.
+    std::array patrol{Point{{258.235f, -66.0759f, 24.9286f}, 0, 15000},
+                      Point{{258.235f, -56.0759f, 24.9286f}, 17000, 17000}};
+    std::array recipient{Point{{248.235f, -66.0759f, 24.9286f}, 0, 9000},
+                         Point{{268.235f, -66.0759f, 24.9286f}, 11000, 17000}};
+    auto paused = ForecastPveUkForgePatrolContact(patrol, recipient, 17000, 1.0f);
+    ASSERT_TRUE(paused && paused->FirstContactMs);
+    EXPECT_NEAR(*paused->FirstContactMs, 9900.0, 0.01);
+    EXPECT_NEAR(paused->ClosestMs, 10000.0, 0.01);
+    patrol.front().DepartureMs = 0;
+    patrol.back().ArrivalMs = 2000;
+    auto departed = ForecastPveUkForgePatrolContact(patrol, recipient, 17000, 1.0f);
+    ASSERT_TRUE(departed);
+    EXPECT_FALSE(departed->FirstContactMs);
+    EXPECT_NEAR(departed->MinimumDistance, 10.0, 0.001);
+}
+
+TEST(PveOrderedPackGoalsTest, ForgePatrolContactUsesSimultaneousThreeDimensionalPositions)
+{
+    using Point = PveUkForgePatrolPoint;
+    std::array patrol{Point{{-10, 0, 0}, 0, 0}, Point{{10, 0, 0}, 2000, 4000}};
+    std::array guardian{Point{{0, -10, 3}, 0, 2000}, Point{{0, 10, 3}, 4000, 4000}};
+    auto separated = ForecastPveUkForgePatrolContact(patrol, guardian, 4000, 3.0f);
+    ASSERT_TRUE(separated);
+    EXPECT_FALSE(separated->FirstContactMs);
+    guardian.front().DepartureMs = 0;
+    guardian.back().ArrivalMs = 2000;
+    auto tangent = ForecastPveUkForgePatrolContact(patrol, guardian, 4000, 3.0f);
+    ASSERT_TRUE(tangent && tangent->FirstContactMs);
+    EXPECT_NEAR(*tangent->FirstContactMs, 1000.0, 0.001);
+    EXPECT_DOUBLE_EQ(tangent->MinimumDistance, 3.0);
+    EXPECT_DOUBLE_EQ(tangent->ClosestMs, 1000.0);
+    auto below = ForecastPveUkForgePatrolContact(patrol, guardian, 4000, 2.99f);
+    ASSERT_TRUE(below);
+    EXPECT_FALSE(below->FirstContactMs);
+}
+
+TEST(PveOrderedPackGoalsTest, ForgePatrolKeepsFirstEntryWhenALaterPassIsCloser)
+{
+    using Point = PveUkForgePatrolPoint;
+    std::array patrol{Point{{0, 0, 0}, 0, 0}, Point{{10, 0, 0}, 1000, 1500}, Point{{0, 0, 0}, 2500, 2500}};
+    std::array player{Point{{0, 1, 0}, 0, 0}, Point{{10, 1, 0}, 1000, 1000}, Point{{10, 0, 0}, 1400, 2500}};
+    auto result = ForecastPveUkForgePatrolContact(patrol, player, 2500, 1.0f);
+    ASSERT_TRUE(result && result->FirstContactMs);
+    EXPECT_DOUBLE_EQ(*result->FirstContactMs, 0.0);
+    EXPECT_DOUBLE_EQ(result->ClosestMs, 1400.0);
+    EXPECT_DOUBLE_EQ(result->MinimumDistance, 0.0);
+}
+
+TEST(PveOrderedPackGoalsTest, ForgePatrolRejectsMissingCoverageInvalidTimeAndUnboundedInputs)
+{
+    using Point = PveUkForgePatrolPoint;
+    std::array player{Point{{0, 0, 0}, 0, 120000}};
+    std::array patrol{Point{{0, 0, 0}, 0, 50}, Point{{2, 0, 0}, 100, 120000}};
+    EXPECT_FALSE(ForecastPveUkForgePatrolContact({}, player, 10, 1.0f));
+    EXPECT_FALSE(ForecastPveUkForgePatrolContact(patrol, player, 0, 1.0f));
+    EXPECT_FALSE(ForecastPveUkForgePatrolContact(patrol, player, 120001, 1.0f));
+    EXPECT_TRUE(ForecastPveUkForgePatrolContact(patrol, player, 120000, 100.0f));
+    for (float radius : {-1.0f, 101.0f, std::numeric_limits<float>::quiet_NaN()})
+        EXPECT_FALSE(ForecastPveUkForgePatrolContact(patrol, player, 10, radius));
+    player.front().DepartureMs = 99;
+    EXPECT_FALSE(ForecastPveUkForgePatrolContact(patrol, player, 100, 1.0f));
+    player.front().DepartureMs = 100;
+    for (auto invalid : {Point{{}, 50, 100}, Point{{}, 49, 100}, Point{{}, 101, 100},
+                         Point{{0, std::numeric_limits<float>::infinity(), 0}, 100, 100}})
+    {
+        patrol.back() = invalid;
+        EXPECT_FALSE(ForecastPveUkForgePatrolContact(patrol, player, 100, 1.0f));
+    }
+    std::vector<Point> longPath;
+    for (std::uint32_t i = 0; i <= PveUkForgePatrolContact::MaximumPoints; ++i)
+        longPath.push_back({{}, i, i});
+    EXPECT_FALSE(ForecastPveUkForgePatrolContact(longPath, player, 100, 1.0f));
+    longPath.pop_back();
+    EXPECT_TRUE(ForecastPveUkForgePatrolContact(longPath, player, 100, 1.0f));
 }

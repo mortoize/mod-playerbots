@@ -7,6 +7,7 @@
 #include "AutomaticManaSupport.h"
 
 #include <limits>
+#include <set>
 
 #include "AiObjectContext.h"
 #include "GroupRosterStore.h"
@@ -242,21 +243,38 @@ void AutomaticManaSupportPlanner::Update(std::span<Player* const> players, Group
         }
         if (unknownCoverage)
             continue;
-        auto tasks = reservations.Snapshot();
-        if (std::any_of(tasks.begin(), tasks.end(),
-                        [&](auto const& task)
-                        {
-                            auto caster = std::find_if(
-                                roster.Members.begin(), roster.Members.end(), [&](auto const& member)
-                                { return member.Guid == task.Token.Actor.Guid && member.Subgroup == subgroup; });
-                            return task.Family == AbilityFamily::ManaTide && caster != roster.Members.end() &&
-                                   now < task.EffectWindow.End;
-                        }))
+        std::set<std::uint64_t> failedActors;
+        bool covered = false;
+        for (auto const& task : reservations.Snapshot())
+        {
+            if (task.Family != AbilityFamily::ManaTide || now >= task.EffectWindow.End)
+                continue;
+
+            if (FailedBeforeSupportCast(task))
+            {
+                failedActors.insert(task.Token.Actor.Guid);
+                continue;
+            }
+
+            if (BlocksManaTideReplacement(task, now) &&
+                std::any_of(roster.Members.begin(), roster.Members.end(), [&](auto const& member)
+                            { return member.Guid == task.Token.Actor.Guid && member.Subgroup == subgroup; }))
+            {
+                covered = true;
+                break;
+            }
+        }
+        if (covered)
             continue;
-        std::sort(members.begin(), members.end(),
-                  [](auto* left, auto* right) { return left->GetGUID() < right->GetGUID(); });
+
+        auto rotation = _episodes.Rotation(subgroup);
+        std::sort(members.begin(), members.end(), [rotation](auto* left, auto* right)
+                  { return rotation.Before(left->GetGUID().GetRawValue(), right->GetGUID().GetRawValue()); });
         for (auto* bot : members)
         {
+            if (failedActors.contains(bot->GetGUID().GetRawValue()))
+                continue;
+
             auto* ai = FindAutomaticManaCaster(*bot, roster, reservations);
             if (!ai)
                 continue;

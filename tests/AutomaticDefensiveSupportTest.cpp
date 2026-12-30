@@ -5,6 +5,7 @@
  */
 
 #include "AutomaticDefensiveSupport.h"
+#include "SupportReservations.h"
 #include "gtest/gtest.h"
 
 using namespace PlayerbotPve;
@@ -144,4 +145,87 @@ TEST(AutomaticDefensiveSupportTest, BoundedMemoryDoesNotEvictAProtectionWhoseOut
         ASSERT_TRUE(assignments.Record(DefensiveSignal(authority, index), DefensiveToken(DefensiveContext(), index)));
     EXPECT_FALSE(assignments.MayAssign(DefensiveSignal(authority, EncounterCastSignals::MaximumSignals + 1)));
     EXPECT_FALSE(assignments.MayAssign(DefensiveSignal(authority)));
+}
+
+TEST(AutomaticDefensiveSupportTest, NextInfestStartsAfterTheLastAssignmentEvenAfterItsReceiptExpires)
+{
+    PveAuthoritySource authority;
+    EncounterSupportAssignments assignments;
+    auto context = DefensiveContext();
+    ASSERT_TRUE(assignments.Begin(context, 1000));
+    ASSERT_TRUE(assignments.Record(DefensiveSignal(authority), DefensiveToken()));
+    ++context.RosterRevision;
+    ASSERT_TRUE(assignments.Begin(context, 14000));
+    std::vector<std::uint64_t> actors{10, 4, 18, 12};
+    auto sort = [&]
+    {
+        std::sort(actors.begin(), actors.end(),
+                  [&](auto left, auto right) { return assignments.Rotation().Before(left, right); });
+    };
+    sort();
+    EXPECT_EQ(actors, (std::vector<std::uint64_t>{12, 18, 4, 10}));
+    ++context.PullEpoch;
+    ASSERT_TRUE(assignments.Begin(context, 15000));
+    sort();
+    EXPECT_EQ(actors, (std::vector<std::uint64_t>{4, 10, 12, 18}));
+}
+
+TEST(AutomaticDefensiveSupportTest, OnlyAnExactUnstartedCancellationCanReleaseTheCurrentInfest)
+{
+    PveAuthoritySource authority;
+    auto signal = DefensiveSignal(authority);
+    EncounterSupportAssignments assignments;
+    SupportReservations ledger;
+    auto context = DefensiveContext();
+    ledger.SetContext(context);
+    ASSERT_TRUE(assignments.Begin(context, 1000));
+    SupportTask task;
+    task.Family = AbilityFamily::DivineGuardian;
+    task.Token = DefensiveToken();
+    task.Trigger = signal.Trigger;
+    task.CastWindow = {1000, 2750};
+    task.EffectWindow = {1000, 10000};
+    task.Claims = {{{10, ResourceKind::SpellCooldown, 64205, 0}, {1000, 130000}}};
+    ASSERT_TRUE(ledger.Reserve(task, 1000).Allowed);
+    ASSERT_TRUE(assignments.Record(signal, task.Token));
+    assignments.Reconcile(signal, ledger);
+    EXPECT_FALSE(assignments.MayAssign(signal));
+    ASSERT_TRUE(ledger.RecordPreparation(task.Token, 77, 1100));
+    ASSERT_EQ(ledger.CancelActor(task.Token.Actor, SupportReason::StaleControl), 1u);
+    assignments.Reconcile(signal, ledger);
+    EXPECT_FALSE(assignments.MayAssign(signal));
+    ASSERT_TRUE(ledger.CancelPreparation(task.Token, 77));
+    PveAuthoritySource foreign;
+    assignments.Reconcile(DefensiveSignal(foreign), ledger);
+    EXPECT_FALSE(assignments.MayAssign(signal));
+    assignments.Reconcile(signal, ledger);
+    ASSERT_TRUE(assignments.MayAssign(signal));
+    auto backup = DefensiveToken(context, 2);
+    backup.Actor.Guid = 20;
+    ASSERT_TRUE(assignments.Record(signal, backup));
+    assignments.Reconcile(signal, ledger);
+    EXPECT_FALSE(assignments.MayAssign(signal));
+}
+
+TEST(AutomaticDefensiveSupportTest, AnExecutedGuardianCannotBeReplacedAfterControlLoss)
+{
+    PveAuthoritySource authority;
+    auto signal = DefensiveSignal(authority);
+    EncounterSupportAssignments assignments;
+    SupportReservations ledger;
+    ledger.SetContext(DefensiveContext());
+    ASSERT_TRUE(assignments.Begin(DefensiveContext(), 1000));
+    SupportTask task;
+    task.Family = AbilityFamily::DivineGuardian;
+    task.Token = DefensiveToken();
+    task.Trigger = signal.Trigger;
+    task.CastWindow = {1000, 2750};
+    task.EffectWindow = {1000, 10000};
+    task.Claims = {{{10, ResourceKind::SpellCooldown, 64205, 0}, {1000, 130000}}};
+    ASSERT_TRUE(ledger.Reserve(task, 1000).Allowed);
+    ASSERT_TRUE(assignments.Record(signal, task.Token));
+    ASSERT_TRUE(ledger.RecordCast(task.Token, 77, 1100));
+    ASSERT_EQ(ledger.CancelActor(task.Token.Actor, SupportReason::StaleControl), 1u);
+    assignments.Reconcile(signal, ledger);
+    EXPECT_FALSE(assignments.MayAssign(signal));
 }

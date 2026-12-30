@@ -237,3 +237,47 @@ TEST(AutomaticManaSupportTest, ASourceEndReceiptCannotReleaseAnotherAssignmentOr
     EXPECT_FALSE(episodes.ReconcileAssignment(0, &task, 7000));
     EXPECT_FALSE(episodes.Observe(0, {true, true, false}));
 }
+
+TEST(AutomaticManaSupportTest, TideRotationSurvivesRecoveryButDoesNotCrossSubgroupsOrPulls)
+{
+    ManaPressureEpisodes episodes;
+    auto context = ManaContext();
+    ASSERT_TRUE(episodes.Begin(context, true, 1000));
+    ASSERT_TRUE(episodes.Observe(2, {true, true, false}));
+    ASSERT_TRUE(episodes.Record(2, ManaToken()));
+    ASSERT_FALSE(episodes.Observe(2, {true, false, true}));
+    ASSERT_TRUE(episodes.Observe(2, {true, true, false}));
+    EXPECT_TRUE(episodes.Rotation(2).Before(20, 10));
+    EXPECT_FALSE(episodes.Rotation(1).Before(20, 10));
+    auto backup = ManaToken();
+    ++backup.Id;
+    backup.Actor.Guid = 20;
+    ASSERT_TRUE(episodes.Record(2, backup));
+    EXPECT_TRUE(episodes.Rotation(2).Before(10, 20));
+    ++context.PullEpoch;
+    ASSERT_TRUE(episodes.Begin(context, true, 2000));
+    EXPECT_TRUE(episodes.Rotation(2).Before(10, 30));
+}
+
+TEST(AutomaticManaSupportTest, RetainedTideReceiptsOnlyReleaseKnownUnspentOrEndedSourcesBeforeTheForecastEnds)
+{
+    SupportTask task;
+    task.Family = AbilityFamily::ManaTide;
+    task.State = TaskState::Cancelled;
+    task.Outcome = TaskOutcome::Failed;
+    task.EffectWindow = {1000, 16000};
+    EXPECT_FALSE(BlocksManaTideReplacement(task, 2000));
+    task.PreparedIncarnation = 123;
+    EXPECT_TRUE(BlocksManaTideReplacement(task, 2000));
+    task.PreparedIncarnation = 0;
+    task.CastIncarnation = 123;
+    task.CastAt = 1200;
+    task.NativeSourceGuid = 99;
+    EXPECT_TRUE(BlocksManaTideReplacement(task, 2000));
+    task.NativeSourceEndedAt = 1100;
+    EXPECT_TRUE(BlocksManaTideReplacement(task, 2000));
+    task.NativeSourceEndedAt = 2500;
+    EXPECT_TRUE(BlocksManaTideReplacement(task, 2499));
+    EXPECT_FALSE(BlocksManaTideReplacement(task, 2500));
+    EXPECT_FALSE(BlocksManaTideReplacement(task, 16000));
+}

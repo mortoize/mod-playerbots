@@ -42,6 +42,7 @@ struct PveRouteApproachDiagnostic
     std::string_view Reason = "unknown";
     std::uint64_t Actor = 0;
     std::uint64_t Blocker = 0;
+    std::uint16_t Goal = 0;
     PveGroundPathDiagnostic Ground;
 };
 

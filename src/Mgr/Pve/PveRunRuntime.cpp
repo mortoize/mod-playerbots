@@ -51,6 +51,7 @@ struct Runtime
     Milliseconds NextDiscoveryScan = 0;
     Milliseconds NextDiscoveryProfile = 0;
     std::size_t DiscoveryProfile = 0;
+    std::array<std::uint8_t, PveContentProfiles.size()> NextRaidDifficulty{};
     ObjectGuid DiscoveryCursor;
 };
 
@@ -205,6 +206,16 @@ void DiscoverCandidates(Milliseconds now)
                 auto const& profile = PveContentProfiles[target];
                 if (profile.Status != PveContentStatus::Ready)
                     continue;
+                if (profile.Raid)
+                {
+                    if (!State->Limits.Raids)
+                        continue;
+                    auto request =
+                        NextPveRaidFormationRequest(profile.Id, profile.Version, State->NextRaidDifficulty[target]);
+                    if (!request || request->Content != Readiness::Ready)
+                        continue;
+                    State->DiscoveryRequest = std::move(request);
+                }
                 State->DiscoveryQuery = PveReadinessQuery{profile.Id, profile.Version, {}, {}};
             }
             else
@@ -221,6 +232,15 @@ void DiscoverCandidates(Milliseconds now)
     }
     if (!State->DiscoveryQuery)
         return;  // Declared profiles do not start native sampling or organize groups.
+    auto discover = [](Player* player)
+    {
+        auto actor = DiscoverableActor(player);
+        // Keep the native raid difficulty. A map snapshot describes the current map, not the player's raid preference.
+        if (actor.IsValid() && State->DiscoveryRequest && State->DiscoveryRequest->Raid &&
+            player->GetRaidDifficulty() != State->DiscoveryRequest->Difficulty)
+            return PveActorIdentity{};
+        return actor;
+    };
     auto& bots = sRandomPlayerbotMgr;
     auto end = bots.GetPlayerBotsEnd();
     auto next = bots.GetPlayerBotsAfter(State->DiscoveryCursor);
@@ -231,31 +251,52 @@ void DiscoverCandidates(Milliseconds now)
     {
         auto const& [guid, player] = *next;
         State->DiscoveryCursor = guid;
-        auto actor = DiscoverableActor(player);
+        auto actor = discover(player);
         if (!actor.IsValid() || actor.Human ||
             std::any_of(State->DiscoveryActors.begin(), State->DiscoveryActors.end(),
                         [&](auto const& current) { return current.Guid == actor.Guid; }))
             continue;
         State->DiscoveryActors.push_back(actor);
     }
-    std::erase_if(State->DiscoveryActors, [&](auto const& actor)
-                  { return DiscoverableActor(bots.GetPlayerBot(ObjectGuid(actor.Guid))) != actor; });
+    std::erase_if(State->DiscoveryActors,
+                  [&](auto const& actor) { return discover(bots.GetPlayerBot(ObjectGuid(actor.Guid))) != actor; });
     State->Discovery = DiscoverPveFormationCandidates(PveReadinessStore::Instance(), *State->DiscoveryQuery,
                                                       State->DiscoveryActors, now);
     if (!State->DiscoveryRequest || !State->Discovery.Valid)
         return;
-    auto category = CapturePveRandomCategory(State->DiscoveryRequest->ProfileId);
-    if (!category || !State->DiscoveryRequest->Random || *category != State->DiscoveryRequest->Random->Category)
+    auto const& request = *State->DiscoveryRequest;
+    PveFormationDecision decision;
+    if (request.Raid)
     {
-        State->DiscoveryRequest.reset();
-        State->DiscoveryQuery.reset();
-        State->DiscoveryActors.clear();
-        State->Discovery = {};
-        State->NextDiscoveryProfile = now;
-        return;
+        if (!State->Limits.Raids || State->Discovery.Candidates.size() < request.Roles.size() ||
+            !IsPveProfileReady(request.ProfileId, request.ProfileVersion, true, request.Difficulty))
+            return;
+        // The initial roster supplies no encounter schedule, capacity or native entry permission.
+        decision = PlanPveFormation(request, State->Discovery.Candidates, now);
     }
-    // Capacity and complete exact-cohort coverage need their own evaluators. Missing data stays Unknown.
-    auto decision = PlanPveFormation(*State->DiscoveryRequest, State->Discovery.Candidates, now);
+    else
+    {
+        auto category = CapturePveRandomCategory(request.ProfileId);
+        if (!category || !request.Random || *category != request.Random->Category)
+        {
+            State->DiscoveryRequest.reset();
+            State->DiscoveryQuery.reset();
+            State->DiscoveryActors.clear();
+            State->Discovery = {};
+            State->NextDiscoveryProfile = now;
+            return;
+        }
+        if (State->Discovery.Candidates.size() < 5)
+            return;
+        auto windows = CapturePveRandomLevelWindows(*category);
+        if (!windows)
+            return;
+        auto selected = SelectPveRandomLevelCohort(request, State->Discovery.Candidates, *windows, now);
+        if (selected.empty())
+            return;
+        // Keep the full category. A common level window cannot establish capacity or exact cohort coverage.
+        decision = PlanPveFormation(request, selected, now);
+    }
     if (decision.Proposal && ProposeAutonomousPveRun(std::move(*decision.Proposal)))
     {
         State->DiscoveryRequest.reset();

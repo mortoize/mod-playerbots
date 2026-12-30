@@ -11,7 +11,6 @@
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
 #include "NativeMapParty.h"
-#include "Pet.h"
 #include "Playerbots.h"
 #include "ReputationMgr.h"
 #include "ServerFacade.h"
@@ -111,10 +110,8 @@ void AttackersValue::AddAttackersOf(Player* player, std::unordered_set<Unit*>& t
         }
     };
     collect(player, false);
-    auto* guardian = player->GetGuardianPet();
-    if (guardian && guardian->IsInWorld() && !guardian->IsDuringRemoveFromWorld() && guardian->IsAlive() &&
-        guardian->IsInCombat() && guardian->FindMap() == bot->FindMap() && guardian->InSamePhase(bot) &&
-        guardian->GetOwnerGUID() == player->GetGUID() && guardian->GetCharmerGUID().IsEmpty())
+    auto* guardian = EncounterHelpers::FindNativeMainGuardian(*player);
+    if (guardian && guardian->IsInCombat() && guardian->InSamePhase(bot))
         collect(guardian, true);
 }
 

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T13:30:58.197492+00:00",
+  "at": "2026-12-30T14:13:45.588865+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_owned_main_guardian_party_defense",
+  "latest_verified_checkpoint": "party_forge_contact_raid_roles_rdf_and_caster_rotation",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -33614,5 +33614,117 @@
     "merge": false,
     "release": false,
     "deployment": false
+  },
+  "party_forge_contact_raid_roles_rdf_and_caster_rotation": {
+    "at": "2026-12-30T14:13:45.588865+00:00",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T140215536813/validation/receipt.json",
+        "receipt_sha256": "9400378b20faf71694867acb4d381447d0e1dc54651ab91bcde01edd998d4f8b",
+        "tests": {
+          "tests": 1034,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "31.456s"
+        },
+        "binary_sha256": "05b4ce263c29a7954bcc023ecfa929cb9734c5dd5c66c4986390baeee24d425b"
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T140521810719/validation/receipt.json",
+        "receipt_sha256": "39db4a75b9ed5e5a7b41646d22e49687c8863a0065e87fbf62e3b6915c8eb608",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "19.29s"
+        },
+        "binary_sha256": "05b4ce263c29a7954bcc023ecfa929cb9734c5dd5c66c4986390baeee24d425b",
+        "observations": {
+          "NativeUkNormalOwnedGuardianHasItsOwnNativeProximityInput": {
+            "native_forge_party_proximity_recipients": "7",
+            "native_forge_party_proximity_unique_candidates": "2",
+            "native_forge_party_proximity_incomplete_rejected": "1"
+          },
+          "NativeUkHeroicOwnedGuardianHasItsOwnNativeProximityInput": {
+            "native_forge_party_proximity_recipients": "7",
+            "native_forge_party_proximity_unique_candidates": "3",
+            "native_forge_party_proximity_incomplete_rejected": "1"
+          },
+          "NativeUkNormalFourOriginalWeaponsmithsFollowTheirNativePatrols": {
+            "native_forge_patrol_linear_samples": "5109"
+          },
+          "NativeUkHeroicFourOriginalWeaponsmithsFollowTheirNativePatrols": {
+            "native_forge_patrol_linear_samples": "5109"
+          }
+        }
+      },
+      {
+        "kind": "targeted_sanitized",
+        "receipt": "source-native-party-contact-and-rotation-sanitized-20261230T140523720755/validation/receipt.json",
+        "receipt_sha256": "0e0a0d854897689a99dd2b7261ec91b395d46f4e90e9f97739e6693577f491cb",
+        "tests": {
+          "tests": 16,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "17.837s"
+        },
+        "binary_sha256": "0993176a2b2ee9e667474aeadab41b948d212b8d0252431060d432b88fd55b5e",
+        "observations": {
+          "NativeUkNormalOwnedGuardianHasItsOwnNativeProximityInput": {
+            "native_forge_party_proximity_recipients": "7",
+            "native_forge_party_proximity_unique_candidates": "2",
+            "native_forge_party_proximity_incomplete_rejected": "1"
+          },
+          "NativeUkHeroicOwnedGuardianHasItsOwnNativeProximityInput": {
+            "native_forge_party_proximity_recipients": "7",
+            "native_forge_party_proximity_unique_candidates": "3",
+            "native_forge_party_proximity_incomplete_rejected": "1"
+          },
+          "NativeUkNormalFourOriginalWeaponsmithsFollowTheirNativePatrols": {
+            "native_forge_patrol_linear_samples": "5109"
+          },
+          "NativeUkHeroicFourOriginalWeaponsmithsFollowTheirNativePatrols": {
+            "native_forge_patrol_linear_samples": "5109"
+          }
+        }
+      },
+      {
+        "kind": "world",
+        "receipt": "native-full-world-integration-20261230T140444900252/receipt.json",
+        "receipt_sha256": "a051005fe320b6ab50bce724aff5f9767836cc9938cf549183b330c2dca46304",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "356.032s"
+        },
+        "binary_sha256": "05b4ce263c29a7954bcc023ecfa929cb9734c5dd5c66c4986390baeee24d425b",
+        "observations": {
+          "FiveHeadlessCharactersUseNativeCreationIdentityAndLogin": {
+            "native_owned_opening_actual_combat_window_ms": "17850",
+            "native_owned_forge_frontier_actual_new_pull": "0",
+            "native_owned_forge_contact_bodies": "5",
+            "native_owned_forge_contact_direct": "0",
+            "native_owned_forge_contact_helpers": "1",
+            "native_owned_forge_contact_moving_patrols": "4",
+            "native_owned_forge_contact_union": "2"
+          }
+        }
+      }
+    ],
+    "source_files": 1895,
+    "scope": "UK current party and guardian contact, current linear patrol legs, RDF shared level selection, 63 raid role rows, 24 initial variants, Infest and Tide rotation",
+    "limits": [
+      "No complete future cohort, active chase, capacity or second pull grant.",
+      "No executable raid profile or automatic RDF start. Role plans do not activate offspecs.",
+      "Native sanitizer covers selected translation units only."
+    ],
+    "full_feature_complete": false
   }
 }

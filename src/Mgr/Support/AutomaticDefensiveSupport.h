@@ -10,6 +10,7 @@
 #include <span>
 
 #include "EncounterCastSignals.h"
+#include "SupportCasterRotation.h"
 
 class Player;
 
@@ -22,6 +23,8 @@ class EncounterSupportAssignments
 {
 public:
     bool Begin(GroupContextKey const& context, Milliseconds now);
+    void Reconcile(EncounterCastSignal const& signal, SupportReservations const& reservations);
+    SupportCasterRotation const& Rotation() const { return _rotation; }
     bool MayAssign(EncounterCastSignal const& signal) const;
     bool Record(EncounterCastSignal const& signal, TaskToken const& token);
 
@@ -32,6 +35,7 @@ private:
         Milliseconds ExpiresAt;
         TaskToken Token;
     };
+    SupportCasterRotation _rotation;
     GroupContextKey _context;
     Milliseconds _now = 0;
     std::map<std::uint64_t, Assignment> _assignments;

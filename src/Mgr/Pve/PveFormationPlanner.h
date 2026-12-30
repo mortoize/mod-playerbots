@@ -37,10 +37,21 @@ struct PveFormationDecision
     std::optional<PveRunProposal> Proposal;
 };
 
+// One cursor per raid map. A declared profile yields a blocked template for diagnostics only.
+std::optional<PveFormationRequest> NextPveRaidFormationRequest(std::uint32_t map, std::uint32_t version,
+                                                               std::uint8_t& nextDifficulty);
+
 // Native Wrath random categories only. Missing cohort coverage stays Unknown.
 // This creates a request template, not capacity, actor ownership or native queue permission.
 std::optional<PveFormationRequest> BuildPveRandomFormationRequest(PveRandomCategory category,
                                                                   std::vector<PveRandomMapReadiness> coverage = {});
+
+// Select a prospective 1/1/3 party with a common native level window. Keep all category slots,
+// capacity states and assessment requirements. A level match never grants queue admission.
+std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationRequest const& request,
+                                                              std::span<PveFormationCandidate const> candidates,
+                                                              std::span<PveRandomLevelWindow const> windows,
+                                                              Milliseconds now);
 
 // Initial formation/reservation only. Map-level Ready flags do not identify their assessed cohort.
 Readiness EvaluatePveRandomCohortSource(PveRdfPlan const& plan, std::span<PveReadinessSnapshot const> actors,

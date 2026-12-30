@@ -6,6 +6,8 @@
 
 #include "AutomaticDefensiveSupport.h"
 
+#include <set>
+
 #include "Creature.h"
 #include "GroupRosterStore.h"
 #include "GroupSupportMgr.h"
@@ -75,11 +77,31 @@ bool EncounterSupportAssignments::Begin(GroupContextKey const& context, Millisec
                            _context.MapIncarnation == context.MapIncarnation;
     if (!sameOwner)
         _assignments.clear();
+    if (!sameOwner || _context.PullEpoch != context.PullEpoch)
+        _rotation = {};
+
     _context = context;
     _now = now;
     std::erase_if(_assignments,
                   [&](auto const& item) { return !item.second.Trigger.IsCurrent() || now >= item.second.ExpiresAt; });
     return true;
+}
+
+void EncounterSupportAssignments::Reconcile(EncounterCastSignal const& signal, SupportReservations const& reservations)
+{
+    auto found = _assignments.find(signal.Trigger.Occurrence);
+    if (found == _assignments.end() || reservations.Context() != _context ||
+        found->second.Token.Context.PullEpoch != _context.PullEpoch ||
+        found->second.Trigger.Authority != signal.Trigger.Authority ||
+        found->second.Trigger.SourceGuid != signal.Trigger.SourceGuid || !signal.Trigger.CanStart() ||
+        signal.Executed || _now >= signal.ImpactAt)
+        return;
+
+    auto const* task = reservations.FindObservation(found->second.Token);
+    if (task && task->Family == AbilityFamily::DivineGuardian && task->Trigger.Authority == signal.Trigger.Authority &&
+        task->Trigger.Occurrence == signal.Trigger.Occurrence &&
+        task->Trigger.SourceGuid == signal.Trigger.SourceGuid && FailedBeforeSupportCast(*task))
+        _assignments.erase(found);
 }
 
 bool EncounterSupportAssignments::MayAssign(EncounterCastSignal const& signal) const
@@ -96,7 +118,9 @@ bool EncounterSupportAssignments::Record(EncounterCastSignal const& signal, Task
 {
     if (!MayAssign(signal) || !token.IsValid() || token.Context != _context)
         return false;
-    return _assignments.emplace(signal.Trigger.Occurrence, Assignment{signal.Trigger, signal.ExpiresAt, token}).second;
+    _assignments.emplace(signal.Trigger.Occurrence, Assignment{signal.Trigger, signal.ExpiresAt, token});
+    _rotation.Record(token.Actor.Guid);
+    return true;
 }
 
 void AutomaticDefensiveSupportPlanner::Update(std::span<Player* const> players, GroupRosterSnapshot const& roster,
@@ -109,10 +133,10 @@ void AutomaticDefensiveSupportPlanner::Update(std::span<Player* const> players, 
         std::any_of(players.begin(), players.end(), [](auto* player) { return !player; }))
         return;
     std::vector<Player*> ordered(players.begin(), players.end());
-    std::sort(ordered.begin(), ordered.end(),
-              [](auto* left, auto* right) { return left->GetGUID() < right->GetGUID(); });
+
     for (auto const& signal : signals)
     {
+        _assignments.Reconcile(signal, reservations);
         if (!_assignments.MayAssign(signal) || signal.CanonicalSpell != InfestSpell ||
             signal.SourceEntry != LichKingEntry || signal.ImpactAt - now <= CastSafetyMargin)
             continue;
@@ -136,17 +160,38 @@ void AutomaticDefensiveSupportPlanner::Update(std::span<Player* const> players, 
             }
         if (recipients.empty())
             continue;
-        auto tasks = reservations.Snapshot();
-        if (std::any_of(tasks.begin(), tasks.end(),
-                        [&](auto const& task)
-                        {
-                            return task.Family == AbilityFamily::DivineGuardian && task.Trigger.IsCurrent() &&
-                                   (task.Trigger.Authority == signal.Trigger.Authority ||
-                                    task.EffectWindow.Contains(signal.ImpactAt));
-                        }))
+        std::set<std::uint64_t> failedActors;
+        bool covered = false;
+        for (auto const& task : reservations.Snapshot())
+        {
+            if (task.Family != AbilityFamily::DivineGuardian || !task.Trigger.IsCurrent())
+                continue;
+
+            bool sameSignal = task.Trigger.Authority == signal.Trigger.Authority;
+            if (FailedBeforeSupportCast(task))
+            {
+                if (sameSignal)
+                    failedActors.insert(task.Token.Actor.Guid);
+                continue;
+            }
+
+            if (sameSignal || task.EffectWindow.Contains(signal.ImpactAt))
+            {
+                covered = true;
+                break;
+            }
+        }
+        if (covered)
             continue;
+
+        auto const& rotation = _assignments.Rotation();
+        std::sort(ordered.begin(), ordered.end(), [&](auto* left, auto* right)
+                  { return rotation.Before(left->GetGUID().GetRawValue(), right->GetGUID().GetRawValue()); });
         for (auto* bot : ordered)
         {
+            if (failedActors.contains(bot->GetGUID().GetRawValue()))
+                continue;
+
             auto* ai = sPlayerbotsMgr.GetLifecycleAI(bot);
             auto const* member = CurrentMember(*bot, roster);
             if (!ai || !member || member->Kind != RosterMemberKind::Bot ||

@@ -33,6 +33,22 @@ struct PveEntranceMusterObservation
 
 enum class PveGroundMovementStatus : std::uint8_t;
 
+// The union includes the route blocker, its immediate helpers and direct proximity risks.
+// This is a lower bound on possible participants, never a complete pull or capacity grant.
+struct PveForgeContactEstimate
+{
+    Milliseconds SampledAt = 0;
+    std::uint64_t Blocker = 0;
+    std::uint32_t DelayMs = 0;
+    std::uint32_t PeriodMs = 0;
+    std::size_t Bodies = 0;
+    std::size_t Direct = 0;
+    std::size_t Helpers = 0;
+    std::size_t MovingPatrols = 0;
+    std::optional<double> FirstPatrolContactMs;
+    std::vector<std::uint32_t> Spawns;
+};
+
 // Copied owner-map diagnostics only; never refreshes, creates, authorizes or executes a task.
 struct PveRouteProgressDiagnostic
 {
@@ -46,6 +62,7 @@ struct PveRouteProgressDiagnostic
     Milliseconds TaskRefreshedAt = 0;
     bool TaskOpeningPull = false;
     bool TaskAuthorized = false;
+    std::optional<PveForgeContactEstimate> Forge;
 };
 
 std::optional<PveRouteProgressDiagnostic> ReadPveRouteProgressDiagnostic(Map& map, PveId const& run,

@@ -4492,6 +4492,87 @@ protected:
         EXPECT_FALSE(guardian->IsInCombat());
         EXPECT_FALSE(guardian->GetVictim());
         EXPECT_FALSE(_player->IsInCombat());
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkForgePartyProximity(*_player, 1));
+        _supportPlayers.push_back(_player);
+        for (std::uint32_t index = 1; index < 5; ++index)
+        {
+            auto* peer = CreateTestPlayer(989720 + index);
+            peer->RemoveFromWorld();
+            peer->ResetMap();
+            peer->SetMap(_map.get());
+            peer->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+            peer->SetRaceForTest(RACE_HUMAN);
+            peer->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+            peer->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            peer->SetUnitFlag(UNIT_FLAG_PLAYER_CONTROLLED);
+            peer->SetLevel(80);
+            peer->SetMaxHealth(100000);
+            peer->SetHealth(100000);
+            peer->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            peer->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            peer->SetObjectScale(1.0f);
+            peer->Relocate(entry[0], entry[1], entry[2], entry[3]);
+            _map->InsertFixtureObject<Player>(*peer);
+            peer->AddToWorld();
+            peer->GetMapRef().link(_map.get(), peer);
+            ObjectAccessor::AddObject<Player>(peer);
+            _supportPlayers.push_back(peer);
+        }
+        _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
+        for (auto* peer : _supportPlayers)
+            peer->SetGroup(_supportGroup.get(), 0);
+        auto* observer = _supportPlayers.back();
+        auto sample = [&] { return PlayerbotPve::ObservePveUkForgePartyProximity(*observer, 1); };
+        auto party = sample();
+        ASSERT_TRUE(party);
+        ASSERT_EQ(party->Recipients.size(), 6u);
+        EXPECT_EQ(party->Group, _supportGroup->GetGUID().GetRawValue());
+        EXPECT_EQ(party->Recipients[1].RecipientOwner, _player->GetGUID().GetRawValue());
+        EXPECT_EQ(party->Recipients[1].Recipient, guardian->GetGUID().GetRawValue());
+        ASSERT_EQ(party->CurrentCandidates.size(), candidates);
+        std::vector<std::uint32_t> expected;
+        for (auto const& member : observed->OriginalForge)
+            if (member.NativeProximityCandidate)
+                expected.push_back(member.Source.Spawn);
+        auto* second = _map->SummonCreature(510, supplied, properties, 30000, observer, 70907);
+        ASSERT_TRUE(second);
+        _ownedSummons.push_back(second->GetGUID());
+        auto combined = sample();
+        ASSERT_TRUE(combined);
+        ASSERT_EQ(combined->Recipients.size(), 7u);
+        EXPECT_EQ(combined->Recipients.back().Recipient, second->GetGUID().GetRawValue());
+        ASSERT_EQ(combined->CurrentCandidates.size(), expected.size());
+        for (std::size_t index = 0; index < expected.size(); ++index)
+            EXPECT_EQ(combined->CurrentCandidates[index].Spawn, expected[index]);
+        EXPECT_EQ(std::count_if(combined->Recipients.back().OriginalForge.begin(),
+                                combined->Recipients.back().OriginalForge.end(),
+                                [](auto const& member) { return member.NativeProximityCandidate; }),
+                  candidates);
+        guardian->SetPhaseMask(2, false);
+        EXPECT_FALSE(sample());
+        guardian->SetPhaseMask(1, false);
+        _supportPlayers[2]->GetMapRef().unlink();
+        EXPECT_FALSE(sample());
+        _supportPlayers[2]->GetMapRef().link(_map.get(), _supportPlayers[2]);
+        auto pet = _player->GetPetGUID();
+        _player->SetPetGUID(ObjectGuid::Empty);
+        EXPECT_FALSE(sample());
+        auto stale = ObjectGuid::Create<HighGuid::Unit>(510, 990000);
+        _player->SetPetGUID(stale);
+        EXPECT_FALSE(EncounterHelpers::FindNativeMainGuardian(*_player));
+        EXPECT_FALSE(sample());
+        EXPECT_EQ(_player->GetPetGUID(), stale);
+        _player->SetPetGUID(second->GetGUID());
+        EXPECT_FALSE(EncounterHelpers::FindNativeMainGuardian(*_player));
+        EXPECT_FALSE(sample());
+        _player->SetPetGUID(pet);
+        EXPECT_EQ(EncounterHelpers::FindNativeMainGuardian(*_player), guardian);
+        ASSERT_TRUE(sample());
+        EXPECT_FALSE(guardian->IsInCombat());
+        EXPECT_FALSE(second->IsInCombat());
+        RecordProperty("native_forge_party_proximity_recipients", combined->Recipients.size());
+        RecordProperty("native_forge_party_proximity_unique_candidates", combined->CurrentCandidates.size());
+        RecordProperty("native_forge_party_proximity_incomplete_rejected", 1);
         RecordProperty("native_forge_guardian_proximity_sources", observed->OriginalForge.size());
         RecordProperty("native_forge_guardian_proximity_candidates", candidates);
         RecordProperty("native_forge_guardian_proximity_level", observed->RecipientLevel);
@@ -4962,6 +5043,17 @@ protected:
                     EXPECT_FALSE(creature->movespline->isFalling());
                     EXPECT_FALSE(creature->movespline->isParabolic());
                     splines[index].insert(creature->movespline->GetId());
+                    auto leg = PlayerbotPve::ObservePveUkForgePatrolLeg(*creature);
+                    ASSERT_TRUE(leg);
+                    auto horizon = leg->back().ArrivalMs;
+                    ASSERT_EQ(horizon, static_cast<std::uint32_t>(creature->movespline->timeElapsed()));
+                    auto end = creature->movespline->FinalDestination();
+                    PlayerbotPve::PveUkForgePatrolPoint destination{{end.x, end.y, end.z}, 0, horizon};
+                    auto forecast =
+                        PlayerbotPve::ForecastPveUkForgePatrolContact(*leg, std::span{&destination, 1}, horizon, 0.01f);
+                    ASSERT_TRUE(forecast && forecast->FirstContactMs);
+                    EXPECT_LE(*forecast->FirstContactMs, horizon);
+                    EXPECT_NEAR(forecast->MinimumDistance, 0.0, 0.001);
                     ++linearSamples;
                 }
             }
