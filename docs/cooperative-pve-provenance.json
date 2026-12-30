@@ -6274,6 +6274,24 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Exact current four-row shape parser, original35s native normal/heroic AI controls with explicit target sword25 and actual stun/disarm recovery. AGGRO Talk actionparam1=0 is textgroup0 despite SQL comment SayLine1. No NPCcast/outcome supplied or whole encounter authority."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Native zero fixed-bonus weapon arithmetic and actual Weaponsmith spell stage references",
+      "paths": [
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveReadinessRuntimeTest.cpp"
+      ],
+      "behavior": "EffectWeaponDmg nonnormalized physical mainhand zero fixed-bonus order with float/truncation guards; current22427 source shape plus shared Done/Taken. Native original AI outcomes agree with precritical and isolatedHP/armor/critical stages. Fixed current tested target inputs, no chain/AoE future coverage or complete encounter authority."
     }
   ],
   "external_modules_added": [],

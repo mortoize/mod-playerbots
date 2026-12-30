@@ -3,6 +3,24 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Original Concussion zero fixed-bonus weapon stage
+
+The new separately qualified original22427 path follows native EffectWeaponDmg: physical mainhand
+stored integer roll, nonphysical factor1, zero fixed/spell bonus and final100percent float/truncation.
+It does not fabricate percent metadata. The generic range type is PveNpcWeaponStageRange; the
+legacy name remains a source-compatible alias. Existing percent results remain unchanged.
+
+Current source shape and raw range are recaptured before shared Done/Taken stages. New exhaustive
+44roll small/float-boundary/negative/reversed/unsafe-conversion controls pass. Actual original35s
+normal/heroic SmartAI fights now compare each successful Cleave/Concussion precritical amount and
+isolatedHP with current Done/Taken/Armor/Critical stages, preserving HP/mana/attacktimer.
+
+1,012foundation,57native,2targeted native sanitizer and131targeted runtime sanitizer cases pass
+on identical1,888sources. Current tested targets have no extra AoE avoidance. Cleave chain/AoE
+selection and reductions, CC capacity impact, future modifiers, exact moving assistance cohort
+and owned forge execution remain open. No new World/performance/planner/pull authority.
+See native_uk_weaponsmith_zero_bonus_weapon_damage_stages in cooperative-pve-validation.json.
+
 ## Original Weaponsmith AI and current event inputs
 
 ObservePveUkWeaponsmithCombatEvents qualifies the current original unowned24080 map574 SmartAI:

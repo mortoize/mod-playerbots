@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T05:48:32.020608+00:00",
+  "at": "2026-12-30T06:03:23.318288+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_uk_weaponsmith_original_smartai_events_stun_disarm",
+  "latest_verified_checkpoint": "native_uk_weaponsmith_zero_bonus_weapon_damage_stages",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -30262,6 +30262,141 @@
       "Weaponsmith damage stage and CC impact in party capacity",
       "Future modifier lifetime qualification",
       "Exact moving/patrol/assistance cohort",
+      "Source-fenced full workload/planner integration",
+      "Owned next forge pull and full UK normal/heroic clear",
+      "Whole dungeon/raid feature"
+    ],
+    "private_services_running": [],
+    "full_feature_complete": false,
+    "planner_integration": false,
+    "new_pull_permission": false,
+    "unintended_combat_resolved": false,
+    "full_core_sanitized": false,
+    "live_sql": false,
+    "pr": false,
+    "merge": false,
+    "release": false,
+    "deployment": false
+  },
+  "native_uk_weaponsmith_zero_bonus_weapon_damage_stages": {
+    "at": "2026-12-30T06:03:23.318288+00:00",
+    "status": "verified_current_original_weaponsmith_zero_fixed_bonus_weapon_and_actual_native_damage_stages",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T055147174968/validation/receipt.json",
+        "receipt_sha256": "9f69bf7c38ea92da1cd903bc0a201dcf0e9fd7df4e2fc39ad4f9e4b1c46ae630",
+        "tests": {
+          "tests": 1012,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.349s"
+        },
+        "binary_sha256": "07a58046bc54e68ab2cb8be5f7c748314f208254b20efc50bca734923bec5640",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T055732961295/validation/receipt.json",
+        "receipt_sha256": "dba4c2c01c854869af423e48b22def383c6c05c71af14c80d996200e9ad445e4",
+        "tests": {
+          "tests": 57,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "339.074s"
+        },
+        "binary_sha256": "07a58046bc54e68ab2cb8be5f7c748314f208254b20efc50bca734923bec5640",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "targeted_native_sanitized",
+        "receipt": "source-native-weaponsmith-weapon-stage-smoke-sanitized-20261230T055733853448/validation/receipt.json",
+        "receipt_sha256": "4fd51a5596300f387132ca2256811cdf4db1a173418c41cb4991000ec3b7a951",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "71.851s"
+        },
+        "binary_sha256": "2a3750a7d1f9397b7a2a30304637aa2ab39b9a3ebbe06bc34b527c5a1716dbbb",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "targeted_runtime_sanitized",
+        "receipt": "source-runtime-weaponsmith-zero-bonus-sanitized-20261230T055717017856/validation/receipt.json",
+        "receipt_sha256": "5dc32b2b1e73d79867a59eaf5113da5078a601f9a36a47e64984842742e85ed1",
+        "tests": {
+          "tests": 131,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.505s"
+        },
+        "binary_sha256": "c6649f700554aae5c85fbad61eed9b4d27e25cff4f6168b3d35f5c05d8841aa4",
+        "different_cpp_header_sql_files": []
+      }
+    ],
+    "native_outcomes": [
+      {
+        "name": "NativeUkNormalOriginalWeaponsmithSmartAIExecutesDamageStunAndDisarm",
+        "native_weaponsmith_spell_42724_attempts": "4",
+        "native_weaponsmith_spell_42724_hits": "3",
+        "native_weaponsmith_spell_22427_attempts": "3",
+        "native_weaponsmith_spell_22427_hits": "3",
+        "native_weaponsmith_spell_6713_attempts": "3",
+        "native_weaponsmith_spell_6713_hits": "3",
+        "native_weaponsmith_original_spawn": "125906",
+        "native_weaponsmith_caster_level": "70",
+        "native_weaponsmith_cleave_isolated_hp": "11426",
+        "native_weaponsmith_concussion_isolated_hp": "8303",
+        "native_weaponsmith_maximum_stun_ms": "5000",
+        "native_weaponsmith_maximum_disarm_ms": "5000",
+        "native_weaponsmith_actual_native_weapon_input": "25",
+        "native_weaponsmith_modeled_actual_spell_hits": "6",
+        "native_weaponsmith_manual_npc_casts": "0",
+        "native_weaponsmith_supplied_initial_aggro": "1",
+        "native_weaponsmith_full_workload": "0",
+        "native_weaponsmith_pull_permission": "0"
+      },
+      {
+        "name": "NativeUkHeroicOriginalWeaponsmithSmartAIExecutesDamageStunAndDisarm",
+        "native_weaponsmith_spell_42724_attempts": "4",
+        "native_weaponsmith_spell_42724_hits": "3",
+        "native_weaponsmith_spell_22427_attempts": "3",
+        "native_weaponsmith_spell_22427_hits": "3",
+        "native_weaponsmith_spell_6713_attempts": "3",
+        "native_weaponsmith_spell_6713_hits": "3",
+        "native_weaponsmith_original_spawn": "125906",
+        "native_weaponsmith_caster_level": "81",
+        "native_weaponsmith_cleave_isolated_hp": "26938",
+        "native_weaponsmith_concussion_isolated_hp": "20345",
+        "native_weaponsmith_maximum_stun_ms": "5000",
+        "native_weaponsmith_maximum_disarm_ms": "5000",
+        "native_weaponsmith_actual_native_weapon_input": "25",
+        "native_weaponsmith_modeled_actual_spell_hits": "6",
+        "native_weaponsmith_manual_npc_casts": "0",
+        "native_weaponsmith_supplied_initial_aggro": "1",
+        "native_weaponsmith_full_workload": "0",
+        "native_weaponsmith_pull_permission": "0"
+      }
+    ],
+    "source_files": 1888,
+    "cpp_header_sql_snapshot_sha256": "c9b2bbd3ebad57b0da71c8ddd31b60e97fc55dc7f49f9bea7db038f88dd60661",
+    "api": "PreviewPveNpcZeroBonusWeaponStage; PveNpcSpellInput.ZeroBonusWeaponStage; current native MeleeDone/Taken/Armor/Critical observers",
+    "scope": "Original22427 ordinary physical MELEE/mainhand shape: effect0WEAPON_DAMAGE raw0, effect1APPLY_AURA/STUN no periodic/trigger, no effect2. Separate optional zero fixed-bonus range, not invented percent metadata. PveNpcWeaponStageRange is the primary integer range type; old name remains a source-compatible alias. Existing percent paths remain unchanged.",
+    "qualification": "Finite native stored roll bounds and ordered float/truncation steps, signedINT32 conversion guards, current source/shape recapture in shared Done/Taken. Zero-bonus native order follows EffectWeaponDmg, no RNG/stat/timer/action writes.",
+    "native_controls": "Existing original35s normal/heroic SmartAI controls now recapture actual cast-time Done/Taken/Armor/Critical observations. Actual precritical target.damage and isolatedHP agree for each successful original Cleave/Concussion hit. HP/mana/attacktimer observation nonmutation checked. Explicit initialaggro and warrior target inputs retained; no NPCcast/hit/damage/CC outcome supplied.",
+    "math_controls": "New runtime test exhausts44 native small/float-boundary rolls including2^24, negative clamp, reversed endpoints and NaN/infinity/signed-overflow rejection. Included in1012 foundation and131 targeted sanitizer cases.",
+    "sanitizer_scope": "Native6 units and runtime22 units instrumented, native core uninstrumented; full_core_sanitized=false.",
+    "historical_scope": "No new World/performance execution, no planner use. Earlier proofs retain historical source scope. Current control targets have no extra AoE avoidance; future Cleave chain/AoE target effects require explicit coverage.",
+    "remaining": [
+      "Cleave actual secondary target/chain/AoE reduction stage and formation",
+      "CC capacity impact",
+      "Future modifier lifetime qualification",
+      "Exact moving/patrol/assistance cohort including all3originalWeaponsmiths",
       "Source-fenced full workload/planner integration",
       "Owned next forge pull and full UK normal/heroic clear",
       "Whole dungeon/raid feature"

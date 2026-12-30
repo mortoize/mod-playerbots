@@ -250,6 +250,33 @@ std::optional<PveNpcWeaponPercentStage> PreviewPveNpcWeaponPercentStage(float mi
     return first && last ? std::optional{PveNpcWeaponPercentStage{*first, *last}} : std::nullopt;
 }
 
+std::optional<PveNpcWeaponStageRange> PreviewPveNpcZeroBonusWeaponStage(float minimum, float maximum)
+{
+    if (!std::isfinite(minimum) || !std::isfinite(maximum))
+        return std::nullopt;
+    minimum = std::max(0.0f, minimum);
+    maximum = std::max(0.0f, maximum);
+    if (minimum > maximum)
+        std::swap(minimum, maximum);
+    if (!FitsEffectAmount(maximum))
+        return std::nullopt;
+    auto endpoint = [](std::uint32_t weapon) -> std::optional<std::uint32_t>
+    {
+        // EffectWeaponDmg: nonphysical-offhand factor1, zero fixed/spell bonus, final100percent.
+        float value = static_cast<float>(static_cast<std::int32_t>(weapon)) * 1.0f;
+        if (!FitsEffectAmount(value))
+            return std::nullopt;
+        auto native = static_cast<std::int32_t>(value);
+        value = static_cast<float>(native) * 100.0f / 100.0f;
+        if (!FitsEffectAmount(value))
+            return std::nullopt;
+        return static_cast<std::uint32_t>(static_cast<std::int32_t>(value));
+    };
+    auto first = endpoint(static_cast<std::uint32_t>(minimum));
+    auto last = endpoint(static_cast<std::uint32_t>(maximum));
+    return first && last ? std::optional{PveNpcWeaponStageRange{*first, *last}} : std::nullopt;
+}
+
 std::optional<PveNpcMeleeDoneStage> PreviewPveNpcMeleeDoneStage(PveNpcWeaponPercentStage input,
                                                                 std::int32_t flatBenefit, float multiplier)
 {
@@ -366,7 +393,8 @@ std::optional<PveNpcMeleeDoneStage> ObservePveNpcMeleeDoneStage(Creature const& 
                                                                 SpellInfo const& info, PveNpcWeaponPercentStage input)
 {
     auto current = ObservePveNpcSpellInput(caster, info);
-    if (!current || !current->WeaponPercentStage || *current->WeaponPercentStage != input)
+    if (!current || ((!current->WeaponPercentStage || *current->WeaponPercentStage != input) &&
+                     (!current->ZeroBonusWeaponStage || *current->ZeroBonusWeaponStage != input)))
         return std::nullopt;
     return ObserveNpcMeleeDoneStage(caster, recipient, &info, input);
 }
@@ -887,6 +915,15 @@ std::optional<PveNpcSpellInput> ObservePveNpcSpellInput(Creature const& caster, 
                 result.WeaponPercentStage =
                     PreviewPveNpcWeaponPercentStage(caster.GetFloatValue(UNIT_FIELD_MINDAMAGE),
                                                     caster.GetFloatValue(UNIT_FIELD_MAXDAMAGE), *result.Effects[index]);
+    if (ordinaryFamily && info.Id == 22427 && info.DmgClass == SPELL_DAMAGE_CLASS_MELEE &&
+        info.SchoolMask == SPELL_SCHOOL_MASK_NORMAL && !info.HasAttribute(SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON) &&
+        result.Effects[0] && result.Effects[0]->Effect == SPELL_EFFECT_WEAPON_DAMAGE && !result.Effects[0]->Aura &&
+        !result.Effects[0]->BasePeriod && !result.Effects[0]->TriggerSpell && !result.Effects[0]->ComboPoints &&
+        !result.Effects[0]->Minimum && !result.Effects[0]->Maximum && result.Effects[1] &&
+        result.Effects[1]->Effect == SPELL_EFFECT_APPLY_AURA && result.Effects[1]->Aura == SPELL_AURA_MOD_STUN &&
+        !result.Effects[1]->BasePeriod && !result.Effects[1]->TriggerSpell && !result.Effects[2])
+        result.ZeroBonusWeaponStage = PreviewPveNpcZeroBonusWeaponStage(caster.GetFloatValue(UNIT_FIELD_MINDAMAGE),
+                                                                        caster.GetFloatValue(UNIT_FIELD_MAXDAMAGE));
     return any ? std::optional{result} : std::nullopt;
 }
 

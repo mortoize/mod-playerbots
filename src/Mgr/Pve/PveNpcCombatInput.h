@@ -32,14 +32,17 @@ struct PveNpcSecondWindStage
 std::optional<PveNpcSecondWindStage> PreviewPveUkSecondWindStage(std::uint32_t maximumHealth, bool present);
 std::optional<PveNpcSecondWindStage> ObservePveUkGuardSecondWindStage(Creature const& guard);
 
-// Current physical mainhand weapon-percent stage, before done/taken bonuses, hit/crit and target mitigation.
-struct PveNpcWeaponPercentStage
+// Current physical mainhand integer weapon stage, before done/taken bonuses, hit/crit and target mitigation.
+struct PveNpcWeaponStageRange
 {
     std::uint32_t Minimum = 0;
     std::uint32_t Maximum = 0;
 
-    bool operator==(PveNpcWeaponPercentStage const&) const = default;
+    bool operator==(PveNpcWeaponStageRange const&) const = default;
 };
+
+// Compatibility name for existing percent and white-swing stage consumers.
+using PveNpcWeaponPercentStage = PveNpcWeaponStageRange;
 
 // Current native mainhand calculation with and without TOTAL_PCT, each after native disarm/clamp/swap.
 // BeforeTotalPercent is not an invertible baseline or a future modifier/lifetime projection.
@@ -69,6 +72,10 @@ std::optional<PveNpcMainhandWeaponInput> ObservePveNpcMainhandWeaponInput(Creatu
 // No normalized/offhand/fixed/family-specific weapon path or final damage claim.
 std::optional<PveNpcWeaponPercentStage> PreviewPveNpcWeaponPercentStage(float minimum, float maximum,
                                                                         SupportEffectBaseRange const& percent);
+
+// Physical mainhand zero fixed-bonus path, including native final float/truncation steps.
+// This does not substitute a fictitious percent effect for SPELL_EFFECT_WEAPON_DAMAGE.
+std::optional<PveNpcWeaponStageRange> PreviewPveNpcZeroBonusWeaponStage(float minimum, float maximum);
 
 // Current NPC melee done-damage stage for an explicit raw weapon range and recipient.
 // No target taken bonuses, hit/crit, armor/absorb, final health or future throughput claim.
@@ -202,6 +209,8 @@ struct PveNpcSpellInput
     std::array<std::optional<SupportEffectBaseRange>, 3> Effects;
     // Unavailable for unsupported weapon paths; raw spell inputs remain independent.
     std::optional<PveNpcWeaponPercentStage> WeaponPercentStage;
+    // Separately qualified original22427 zero fixed-bonus plus stun shape; not a percent path.
+    std::optional<PveNpcWeaponStageRange> ZeroBonusWeaponStage;
     // Exact current native physical-melee spell eligibility; absent is unsupported.
     std::optional<bool> ArmorApplies;
 };

@@ -5778,6 +5778,32 @@ TEST_F(PveReadinessRuntimeTest, NpcCombatMeleeDoneRejectsMalformedAuraStateTypeA
     EXPECT_FALSE(changed.IsConsistent());
 }
 
+TEST_F(PveReadinessRuntimeTest, NpcZeroBonusWeaponStagePreservesNativeRollAndFinalFloatOrder)
+{
+    std::uint32_t references = 0;
+    for (auto [minimum, maximum] : {std::pair{0.25f, 4.75f}, std::pair{12.25f, 1.75f}, std::pair{-9.0f, 6.99f},
+                                    std::pair{-2.0f, -1.0f}, std::pair{16777210.0f, 16777228.0f}})
+    {
+        auto stage = PreviewPveNpcZeroBonusWeaponStage(minimum, maximum);
+        ASSERT_TRUE(stage);
+        auto first = static_cast<std::uint32_t>(std::max(0.0f, std::min(minimum, maximum)));
+        auto last = static_cast<std::uint32_t>(std::max(0.0f, std::max(minimum, maximum)));
+        for (auto roll = first; roll <= last; ++roll)
+        {
+            auto native = static_cast<std::int32_t>(static_cast<float>(roll) * 1.0f);
+            ApplyPct(native, 100.0f);
+            EXPECT_GE(native, stage->Minimum);
+            EXPECT_LE(native, stage->Maximum);
+            ++references;
+        }
+    }
+    EXPECT_GT(references, 40u);
+    EXPECT_FALSE(PreviewPveNpcZeroBonusWeaponStage(std::numeric_limits<float>::quiet_NaN(), 10.0f));
+    EXPECT_FALSE(PreviewPveNpcZeroBonusWeaponStage(1.0f, std::numeric_limits<float>::infinity()));
+    EXPECT_FALSE(PreviewPveNpcZeroBonusWeaponStage(1.0f, 2147483648.0f));
+    RecordProperty("native_npc_zero_bonus_weapon_roll_references", references);
+}
+
 TEST_F(PveReadinessRuntimeTest, NpcCombatWeaponPercentStageEnclosesEverySmallNativeRollAndPercent)
 {
     SupportEffectBaseRange percent;

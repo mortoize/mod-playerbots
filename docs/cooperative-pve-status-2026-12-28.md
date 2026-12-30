@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 05:48 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 06:03 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,14 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Weaponsmith: a fegyversebzési szakaszok is ellenőrzöttek
+
+A Concussion Blow nulla lapos bónuszú fegyversebzését külön kezeli az új bemenet, a natív float-/egészre alakítási sorrenddel. Nem százalékos sebzésnek tekinti. A korábbi százalékos út megmarad; az általános egész fegyverszakasz új neve mellett a régi név forráskompatibilis alias.
+
+Az eredeti NPC saját normal/heroic AI-harcában most már a sikeres Cleave-/Concussion-találatok kritikus előtti értékét és külön HP-veszteségét is az aktuális done/taken/páncél/kritikus szakaszokhoz hasonlítjuk. A megfigyelés HP-t, manát és támadási időzítőt nem módosít. Az új aritmetikai próba 44 kis- és float-határértékű natív számítást, negatív/fordított tartományt és hibás konverziókat fed le.
+
+Az 1012 alap-, 57 natív, két célzott natív sanitizeres és 131 célzott közös AI-/modell-sanitizeres eset sikeres, azonos 1888 forrással. A mostani célpontokon nincs külön AoE-elkerülés. A Cleave másodlagos célpontja és AoE-szakasza, a CC csapatkapacitás-hatása, a három eredeti Weaponsmith-járőrrel együtt számolt segítséghívási csoport és a saját forge-harc még hátravan. Új World-/teljesítménypróba és új kihúzás nem történt.
 
 ## Weaponsmith: az eredeti AI, a stun és a disarm ellenőrzött
 
