@@ -292,6 +292,13 @@ public:
     bool Execute(Event event) override;
 };
 
+class MimironCoreAction : public Action
+{
+public:
+    MimironCoreAction(PlayerbotAI* botAI) : Action(botAI, "mimiron core action") {}
+    bool Execute(Event event) override;
+};
+
 class MimironFocusAction : public AttackAction
 {
 public:

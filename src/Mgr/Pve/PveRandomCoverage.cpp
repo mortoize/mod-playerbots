@@ -256,9 +256,43 @@ std::optional<PveUkCastFloor> MeasurePveUkCastFloor(PveReadinessSnapshot const& 
 
     // EstimatePveUkOpeningParty and ForecastPveUkForgeHealing both retain ceil(20%).
     // No target scaling, regeneration, proc or future cost stability is assumed.
-    return PveUkCastFloor{*work->StartDelayMs + *work->CastOccupancyMs, work->Mana - *work->PendingMana,
-                          (std::uint64_t{work->MaximumMana} * 20 + 99) / 100, *work->SingleCastMana,
-                          std::max(*work->CastOccupancyMs, *work->GlobalCooldownMs)};
+    return PveUkCastFloor{*work->StartDelayMs + *work->CastOccupancyMs,
+                          work->Mana - *work->PendingMana,
+                          (std::uint64_t{work->MaximumMana} * 20 + 99) / 100,
+                          *work->SingleCastMana,
+                          std::max(*work->CastOccupancyMs, *work->GlobalCooldownMs),
+                          spell.LearnedSpell,
+                          static_cast<std::uint64_t>(effect->Minimum)};
+}
+
+std::optional<PveRandomUkFirstCycle> MeasurePveUkFirstCycle(std::array<PveUkCastFloor, 3> const& damage,
+                                                            PveUkCastFloor const& heal)
+{
+    // Match EstimatePveUkOpeningParty's startup, boundary inclusion and extra in-flight cast.
+    auto const startup = PveUkOpeningPartyEstimate{}.DamageStartupMs;
+    auto valid = [](PveUkCastFloor const& floor)
+    {
+        return floor.Learned && floor.BaseMinimum && floor.IntervalMs && floor.IntervalMs <= 120000 &&
+               floor.FirstCompletionMs && floor.FirstCompletionMs <= 120000;
+    };
+    if (!valid(heal))
+        return std::nullopt;
+    PveRandomUkFirstCycle cycle;
+    cycle.CompletionMs = heal.FirstCompletionMs;
+    cycle.HealManaFits = heal.Fits(1);
+    for (auto const& floor : damage)
+    {
+        if (!valid(floor) || startup + floor.FirstCompletionMs > 120000)
+            return std::nullopt;
+        cycle.CompletionMs = std::max(cycle.CompletionMs, startup + floor.FirstCompletionMs);
+    }
+    for (std::size_t i = 0; i < damage.size(); ++i)
+    {
+        auto const& floor = damage[i];
+        cycle.Bolts[i] = 1u + (cycle.CompletionMs - startup - floor.FirstCompletionMs) / floor.IntervalMs;
+        cycle.BoltManaFits[i] = floor.Fits(cycle.Bolts[i] + 1);
+    }
+    return cycle;
 }
 
 namespace
@@ -271,11 +305,13 @@ PveRandomUkManaWindow MeasureUkManaWindow(std::array<std::optional<PveUkCastFloo
 {
     PveRandomUkManaWindow window;
     auto const startup = PveUkOpeningPartyEstimate{}.DamageStartupMs;
+    if (heal)
+        window.FirstCycle = MeasurePveUkFirstCycle({*floors[0], *floors[1], *floors[2]}, *heal);
     std::uint64_t horizon = 120000;
     for (auto const& floor : floors)
     {
         if (!floor->Fits(1))
-            return {};
+            return window;
 
         if (!floor->Cost)
             continue;
@@ -286,15 +322,16 @@ PveRandomUkManaWindow MeasureUkManaWindow(std::array<std::optional<PveUkCastFloo
     }
 
     window.HorizonMs = static_cast<std::uint32_t>(horizon);
-    auto timed = [&](PveUkCastFloor const& floor, std::uint32_t delay)
+    auto timed = [](PveUkCastFloor const& floor, std::uint32_t delay, std::uint32_t until)
     {
         auto first = delay + floor.FirstCompletionMs;
-        return window.HorizonMs < first ? 0u : 1u + (window.HorizonMs - first) / floor.IntervalMs;
+        return until < first ? 0u : 1u + (until - first) / floor.IntervalMs;
     };
     for (std::size_t i = 0; i < floors.size(); ++i)
     {
         auto const& floor = *floors[i];
-        window.TimedBolts[i] = timed(floor, startup);
+        window.TimedBolts[i] = timed(floor, startup, window.HorizonMs);
+        window.PreSlapBoltBase += timed(floor, startup, std::min(window.HorizonMs, 4499u)) * floor.BaseMinimum;
         window.CommittedMana[i] = (1u + window.TimedBolts[i]) * floor.Cost;
     }
 
@@ -304,7 +341,7 @@ PveRandomUkManaWindow MeasureUkManaWindow(std::array<std::optional<PveUkCastFloo
         window.DirectHeals = 0;
         if (heal->Fits(1))
         {
-            auto count = timed(*heal, 0);
+            auto count = timed(*heal, 0, window.HorizonMs);
             if (heal->Cost)
                 count = std::min(count, static_cast<std::uint32_t>((heal->Available - heal->Reserve) / heal->Cost));
 

@@ -246,6 +246,14 @@ inline std::optional<PveUkForgePatrolContact> ForecastPveUkForgePatrolContact(
     }
     return result;
 }
+// creature.sql / waypoint_data: 125906-09 walk and pause, 125910 is stationary.
+// ObservePveUkForgePatrolLeg also returns no leg for a moving unsupported
+// spline. Do not equate that with an observed stop or a completed walk.
+inline bool PveForgeWeaponsmithAtRest(std::uint32_t spawn, bool stopped, bool finalized)
+{
+    return spawn >= 125906 && spawn <= 125910 && stopped && finalized;
+}
+
 // Compare a stationary actor against the entire next second of a known
 // linear patrol. A short leg, a turn into range, or no spline cannot grant clearance.
 inline bool PveForgePatrolMissesStationary(std::span<PveUkForgePatrolPoint const> leg,

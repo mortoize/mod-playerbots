@@ -59,6 +59,18 @@ struct PveRandomActionWork
     std::uint64_t DirectBaseMinimum = 0;
 };
 
+// One direct heal and every mage's first completed Frostbolt, including all intervening
+// bolts at the copied cadence and one further cast each. No hits or effective healing implied.
+struct PveRandomUkFirstCycle
+{
+    std::uint32_t CompletionMs = 0;
+    std::array<std::uint32_t, 3> Bolts{};
+    std::array<bool, 3> BoltManaFits{};
+    bool HealManaFits = false;
+
+    bool Funded() const { return HealManaFits && BoltManaFits[0] && BoltManaFits[1] && BoltManaFits[2]; }
+};
+
 // Shared mana horizon for the opening model at the copied costs. Timed bolts are not hits.
 // Entries correspond to party members 2..4. Each committed amount includes one extra cast.
 struct PveRandomUkManaWindow
@@ -67,6 +79,9 @@ struct PveRandomUkManaWindow
     std::array<std::uint32_t, 3> TimedBolts{};
     std::array<std::uint64_t, 3> CommittedMana{};
     std::optional<std::uint32_t> DirectHeals;
+    std::optional<PveRandomUkFirstCycle> FirstCycle;
+    // At most the common mana horizon. The raw per-member isolated work has no startup or reserve.
+    std::uint64_t PreSlapBoltBase = 0;
 };
 
 struct PveRandomPartyWork
@@ -92,12 +107,17 @@ struct PveUkCastFloor
     std::uint64_t Cost = 0;
     std::uint32_t IntervalMs = 0;
 
+    std::uint32_t Learned = 0;
+    std::uint64_t BaseMinimum = 0;
+
     bool Fits(std::uint32_t casts) const
     {
         return Available >= Reserve && (!Cost || casts <= (Available - Reserve) / Cost);
     }
 };
 
+std::optional<PveRandomUkFirstCycle> MeasurePveUkFirstCycle(std::array<PveUkCastFloor, 3> const& damage,
+                                                            PveUkCastFloor const& heal);
 std::optional<PveUkCastFloor> MeasurePveUkCastFloor(PveReadinessSnapshot const& actor);
 
 // Match only the supported opening plan. No capacity or mechanics claim.

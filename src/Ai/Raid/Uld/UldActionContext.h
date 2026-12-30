@@ -56,6 +56,7 @@ public:
         creators["thorim phase 2 positioning action"] = &RaidUlduarActionContext::thorim_phase2_positioning_action;
         creators["mimiron fire resistance action"] = &RaidUlduarActionContext::mimiron_fire_resistance_action;
         creators["mimiron avoidance action"] = &RaidUlduarActionContext::mimiron_avoidance_action;
+        creators["mimiron core action"] = &RaidUlduarActionContext::mimiron_core_action;
         creators["mimiron focus action"] = &RaidUlduarActionContext::mimiron_focus_action;
         creators["mimiron spacing action"] = &RaidUlduarActionContext::mimiron_spacing_action;
         creators["vezax vapor action"] = &RaidUlduarActionContext::vezax_vapor_action;
@@ -119,6 +120,7 @@ private:
     static Action* thorim_phase2_positioning_action(PlayerbotAI* botAI) { return new ThorimPhase2PositioningAction(botAI); }
     static Action* mimiron_fire_resistance_action(PlayerbotAI* botAI) { return new BossFireResistanceAction(botAI, "mimiron"); }
     static Action* mimiron_avoidance_action(PlayerbotAI* botAI) { return new MimironAvoidanceAction(botAI); }
+    static Action* mimiron_core_action(PlayerbotAI* botAI) { return new MimironCoreAction(botAI); }
     static Action* mimiron_focus_action(PlayerbotAI* botAI) { return new MimironFocusAction(botAI); }
     static Action* mimiron_spacing_action(PlayerbotAI* botAI) { return new MimironSpacingAction(botAI); }
     static Action* vezax_vapor_action(PlayerbotAI* botAI) { return new VezaxVaporAction(botAI); }

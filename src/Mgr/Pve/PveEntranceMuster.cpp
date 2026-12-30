@@ -16,6 +16,7 @@
 #include "InstanceScript.h"
 #include "Log.h"
 #include "Map.h"
+#include "MoveSpline.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
@@ -214,7 +215,12 @@ std::optional<PveForgeContactEstimate> ObserveForgeContact(Map& map, PveStagedRu
             return std::nullopt;
         auto leg = ObservePveUkForgePatrolLeg(*patrol);
         if (!leg)
+        {
+            if (!PveForgeWeaponsmithAtRest(source.Spawn, patrol->IsStopped(),
+                                           patrol->movespline && patrol->movespline->Finalized()))
+                return std::nullopt;
             continue;
+        }
         ++estimate.MovingPatrols;
         auto horizon = leg->back().ArrivalMs;
         for (auto const& body : party->Recipients)

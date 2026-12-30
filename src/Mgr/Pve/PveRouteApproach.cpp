@@ -142,6 +142,7 @@ struct Clearance
     std::span<std::uint64_t const> IntendedGuards;
     bool ForgeMotion = false;
     bool Regroup = false;
+    bool ForgeExit = false;
     std::size_t Visited = 0;
     bool Blocked = false;
     bool Unknown = false;
@@ -218,9 +219,20 @@ struct Clearance
                              {creature->GetPositionX(), creature->GetPositionY(), creature->GetPositionZ()}, aggro,
                              Path.Start, Path.Points))
                     return;
-                else if (distance <= margin || (distance <= margin + motionMargin &&
-                                                (!ForgeMotion || !ForgeMotionClear(Observer, *creature, Path, margin))))
+                else if (distance <= margin)
                     Stop("native-aggro-clearance", object);
+                else if (distance <= margin + motionMargin)
+                {
+                    // After 125903 dies the route goal becomes Keleseth. Keep the
+                    // same native idle proof for the four remaining exit workers.
+                    // Neither the aggro margin above nor a moving patrol can be waived.
+                    bool exitWorker =
+                        ForgeExit && PveForgeExitWorker(creature->GetEntry(), creature->GetSpawnId(),
+                                                        {creature->GetPositionX(), creature->GetPositionY(),
+                                                         creature->GetPositionZ()});
+                    if ((!ForgeMotion && !exitWorker) || !ForgeMotionClear(Observer, *creature, Path, margin))
+                        Stop("native-aggro-clearance", object);
+                }
             }
             else if (creature && !entryNpc && creature->GetScriptId() && distance <= 50.0)
                 Stop("friendly-scripted-actor", object);
@@ -272,7 +284,7 @@ struct Clearance
 
 bool Clear(Player& player, PveGroundPathObservation const& path, std::uint64_t group,
            PveRouteApproachDiagnostic* diagnostic, std::span<std::uint64_t const> intendedGuards = {},
-           bool forgeMotion = false, bool regroup = false)
+           bool forgeMotion = false, bool regroup = false, bool forgeExit = false)
 {
     auto fail = [&](std::string_view reason, std::uint64_t blocker = 0)
     {
@@ -304,7 +316,7 @@ bool Clear(Player& player, PveGroundPathObservation const& path, std::uint64_t g
             DistanceToPath({trigger->x, trigger->y, trigger->z}, path) <= radius + 3.0)
             return fail("scripted-area-trigger");
     }
-    Clearance clearance{player, path, group, intendedGuards, forgeMotion, regroup};
+    Clearance clearance{player, path, group, intendedGuards, forgeMotion, regroup, forgeExit};
     Cell::VisitObjects(path.Start[0], path.Start[1], map, clearance, 80.0f);
     if (clearance.Blocked || clearance.Unknown)
         return fail(clearance.Reason, clearance.Blocker);
@@ -3558,7 +3570,11 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
                 std::hypot(path.Destination[0] - (*targetPosition)[0], path.Destination[1] - (*targetPosition)[1],
                            path.Destination[2] - (*targetPosition)[2]) +
                     0.5f;
-        bool clear = Clear(member, path, frame.Group, stop, {}, IsPveForgeGoal(routeGoal), exitStep);
+        // Use the member's own start, including when a fixed step is replayed
+        // after the tank has already left the last forge. Goal 1 above requires
+        // fresh native proof of all three deaths and a live Keleseth anchor.
+        bool forgeExit = routeGoal == 1 && inLastForge(path.Start);
+        bool clear = Clear(member, path, frame.Group, stop, {}, IsPveForgeGoal(routeGoal), exitStep, forgeExit);
         stop->Goal = routeGoal;
         if (!clear && capture && routeGoal == 1 && stop->Reason == "native-aggro-clearance")
             capture->Drake = ObserveDrakeContact(map, frame, *capture, players, *tank, *stop, path, moving);

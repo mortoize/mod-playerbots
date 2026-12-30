@@ -44,6 +44,30 @@ inline bool PveForgeTrailingSupport(float separation, float tankToGoal, float me
            std::isfinite(tankToGoal) && std::isfinite(memberToGoal) && tankToGoal > 0 && memberToGoal > tankToGoal;
 }
 
+// creature.sql, normal Utgarde Keep, metalworkers flanking the last forge.
+// Select only the original exit workers eligible for the same stationary
+// validation as before the third kill. Never identify an intended pull.
+inline bool PveForgeExitWorker(std::uint32_t entry, std::uint32_t spawn, std::array<float, 3> const& position)
+{
+    if (entry != 24078 || !std::isfinite(position[0]) || !std::isfinite(position[1]) || !std::isfinite(position[2]))
+        return false;
+    auto home = [&](float x, float y, float z)
+    { return std::hypot(position[0] - x, position[1] - y, position[2] - z) <= 0.1f; };
+    switch (spawn)
+    {
+        case 125896:
+            return home(334.303f, 18.5946f, 22.8404f);
+        case 125897:
+            return home(331.563f, 0.776747f, 22.8404f);
+        case 125901:
+            return home(396.622f, -6.05642f, 22.8404f);
+        case 125902:
+            return home(389.558f, 2.44944f, 22.8409f);
+        default:
+            return false;
+    }
+}
+
 // Creature::CanStartAttack tests centre distance without either combat reach.
 // A trailing member already inside our extra margin may only move outward,
 // beyond the native radius plus two yards on every segment, never toward the worker.

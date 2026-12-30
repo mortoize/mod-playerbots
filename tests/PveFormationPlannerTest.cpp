@@ -1367,6 +1367,109 @@ TEST(PveFormationPlannerTest, RandomUkManaWindowSeparatesUnknownUnfundedAndFreeC
     EXPECT_FALSE(work->UkManaWindow);
 }
 
+TEST(PveFormationPlannerTest, FirstSharedUkCycleCountsEarlierBoltsAndOneExtraAtTheExactBoundary)
+{
+    for (bool heroic : {false, true})
+    {
+        auto party = RandomPartyFixture(heroic);
+        auto slot = RandomFormationCategory(heroic).Slots.front();
+        auto& first = party[2].Actor;
+        first.Spells.front().PowerWithoutDiscounts->CostUpperBound = 2000;
+        first.PendingCastMana = 2000;
+        party.back().Actor.Spells.front().CastStartDelay = 2000;
+        auto report = [&]() { return MeasurePveRandomParty(slot, party, 1000, RandomUkFixture(heroic)); };
+        auto work = report();
+        ASSERT_TRUE(work && work->UkManaWindow && work->UkManaWindow->FirstCycle);
+        auto const cycle = *work->UkManaWindow->FirstCycle;
+        EXPECT_EQ(cycle.CompletionMs, 7000u);
+        EXPECT_EQ(cycle.Bolts, (std::array<std::uint32_t, 3>{2, 2, 1}));
+        EXPECT_TRUE(cycle.Funded());
+        EXPECT_EQ(work->UkManaWindow->PreSlapBoltBase, 0u);
+        EXPECT_EQ(work->Assessment.Mechanics, Readiness::Unknown);
+        for (auto state : work->Assessment.Capacity)
+            EXPECT_EQ(state, Readiness::Unknown);
+
+        first.PendingCastMana = 2001;
+        work = report();
+        ASSERT_TRUE(work && work->UkManaWindow && work->UkManaWindow->FirstCycle);
+        EXPECT_FALSE(work->UkManaWindow->FirstCycle->Funded());
+        EXPECT_FALSE(work->UkManaWindow->FirstCycle->BoltManaFits[0]);
+        EXPECT_EQ(work->Assessment.Capacity[2], Readiness::Unknown);
+        party.back().Actor.Spells.front().CastStartDelay = 1999;
+        work = report();
+        ASSERT_TRUE(work && work->UkManaWindow && work->UkManaWindow->FirstCycle);
+        EXPECT_TRUE(work->UkManaWindow->FirstCycle->Funded());
+
+        auto& heal = party[1].Actor;
+        heal.PendingCastMana = 7501;
+        work = report();
+        ASSERT_TRUE(work && work->UkManaWindow && work->UkManaWindow->FirstCycle);
+        EXPECT_FALSE(work->UkManaWindow->FirstCycle->HealManaFits);
+        heal.Spells.front().Scaling->Spell = 999;
+        work = report();
+        ASSERT_TRUE(work && work->UkManaWindow);
+        EXPECT_FALSE(work->UkManaWindow->FirstCycle);
+        first.Spells.front().Scaling->Spell = 999;
+        work = report();
+        ASSERT_TRUE(work);
+        EXPECT_FALSE(work->UkManaWindow);
+    }
+}
+
+TEST(PveFormationPlannerTest, BudgetedPreSlapWorkExcludesTheTriggerBoundaryAndUnfundedFinalCast)
+{
+    auto party = RandomPartyFixture(false);
+    auto slot = RandomFormationCategory(false).Slots.front();
+    auto& spell = party[2].Actor.Spells.front();
+    spell.Timing->CastOccupancy = 1499;
+    party[3].Actor.Spells.front().Timing->CastOccupancy = 1500;
+    auto work = MeasurePveRandomParty(slot, party, 1000, RandomUkFixture(false));
+    ASSERT_TRUE(work && work->UkManaWindow);
+    EXPECT_EQ(work->UkManaWindow->PreSlapBoltBase, 1000u);
+    spell.PowerWithoutDiscounts->CostUpperBound = 4001;
+    work = MeasurePveRandomParty(slot, party, 1000, RandomUkFixture(false));
+    ASSERT_TRUE(work && work->UkManaWindow);
+    EXPECT_EQ(work->UkManaWindow->HorizonMs, 4498u);
+    EXPECT_EQ(work->UkManaWindow->PreSlapBoltBase, 0u);
+}
+
+TEST(PveFormationPlannerTest, UkCycleUpgradePreservesAccessRoleCadenceAndUnknownCapacity)
+{
+    for (bool heroic : {false, true})
+    {
+        auto request = BuildPveRandomFormationRequest(RandomFormationCategory(heroic));
+        ASSERT_TRUE(request);
+        auto party = RandomPartyFixture(heroic);
+        for (auto& actor : party)
+            actor.Capacity = Readiness::Unknown;
+        party[4].Actor.Spells.front().CastStartDelay = 2000;
+        auto replacement = party[2];
+        party[2].Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 3000;
+        for (auto guid : {6u, 7u, 8u})
+        {
+            replacement.Actor.Ticket.Actor.Guid = guid;
+            replacement.Applicant->Actor = replacement.Actor.Ticket.Actor;
+            party.push_back(replacement);
+        }
+        party[6].Actor.Spells.front().CastStartDelay = 1;
+        auto access = [](PveRandomDungeonSlot const&, PveFormationCandidate const& actor)
+        { return actor.Actor.Ticket.Actor.Guid == 6 ? Readiness::NotReady : Readiness::Ready; };
+        auto selected = SelectPveRandomLevelCohort(*request, party, LevelWindows, 1000, false, access);
+        ASSERT_EQ(selected.size(), 5u);
+        EXPECT_EQ(selected[2].Actor.Ticket.Actor.Guid, 8u);
+        auto work = MeasurePveRandomParty(request->Random->Category.Slots.front(), selected, 1000);
+        ASSERT_TRUE(work && work->UkManaWindow && work->UkManaWindow->FirstCycle);
+        EXPECT_TRUE(work->UkManaWindow->FirstCycle->Funded());
+        EXPECT_EQ(selected[2].Capacity, Readiness::Unknown);
+        EXPECT_FALSE(PlanPveFormation(*request, selected, 1000).Proposal);
+
+        party.back().Actor.ControlAuthority = std::make_shared<std::atomic<bool>>(false);
+        selected = SelectPveRandomLevelCohort(*request, party, LevelWindows, 1000, false, access);
+        ASSERT_EQ(selected.size(), 5u);
+        EXPECT_EQ(selected[2].Actor.Ticket.Actor.Guid, 3u);
+    }
+}
+
 TEST(PveFormationPlannerTest, RandomUkUsesBothHeroicLevelsAndOnlyCastsCompletedBeforeSlap)
 {
     for (bool heroic : {false, true})

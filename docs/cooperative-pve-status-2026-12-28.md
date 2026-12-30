@@ -1,8 +1,8 @@
-# Playerbots fejlesztési állapot — 2026-12-30 23:17 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 23:26 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1400 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba, nyolc Onyxia-próba, két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba és két Nexus-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1408 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba, nyolc Onyxia-próba, két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba és két Nexus-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -177,6 +177,16 @@ A teljes szerverpróbán a bejárati harc után 412,939, 551,605 és 752,634 má
 A javítás a három műhely tényleges befejezése után, a kijárat környékén egyenként engedi felzárkózni a lemaradókat. A mért öt pozícióból a natív térképen két rövid lépés állította helyre a kölcsönös rálátást. Keleseth eléréséhez még teljes szerverpróba kell.
 
 A Nexus normál és heroic próbáján a szerver mindhárom eredeti gömb használatát visszaigazolta, az ismételt használat nem léptette előre a célt. Keristrasza a harmadik után olvadt ki. A 3365-ös zárnyitást a szerver elutasította. A próba előkészített előfeltételekkel és tesztjátékossal futott.
+
+## Az első varázslások, a járőr és Onyxia első őre
+
+A kiválasztás megvizsgálja, jut-e mana a három mágus és a gyógyító első közös varázslási időszakára. A sebzés három másodperc késéssel indul. Az összegzés a tartalékon felül számol még egy folyamatban lévő Frostbolttal. Egyetlen alulfedezett mágus helyére azonos varázslatszintű, időzítésű és alapértékű alkalmas társ kerülhet. A teljes dungeonra az első ciklus nem ad harci alkalmassági igazolást.
+
+A műhely kijáratánál négy eredeti Metalworkerhez kötjük a helyhez kötött mozgás ellenőrzését. A hibás koordinátát a távolságszámítás előtt kizárjuk. Ismeretlen mozgású Weaponsmith mellett a modul nem feltételez szabad utat.
+
+Az első lehetséges tankdobásnál a 10 és a 25 fős Onyxia-próbán egyetlen mágus sem tudott volna lőni. Két felzárkózó lépés és a járőrt követő három további tanklépés után mind az 5, illetve 17 mágus elérte a célpontot és felé nézett, a 3, illetve 6 gyógyító elérte a tankot. A legtávolabbi mágus távolsága 27,13 yard volt. A mozgást itt a teszt vezérelte.
+
+A Mimiron-stratégia a kizárólag botokból álló raidben ellenőrzi a mágneses mag zsákmányjogát, a szabad táskahelyet, az eredeti zsákmányablakot és a már aktív magot. A hordozó a légi egység alatt kezdeményezheti a tárgy használatát. Az eredeti tárgyból kiváltott hatás és a teljes harc ellenőrzése külön feladat.
 
 ## Ötfős és raidcsapatok
 

@@ -19,7 +19,9 @@
 #include "GameObject.h"
 #include "Group.h"
 #include "InstanceScript.h"
+#include "Item.h"
 #include "LastMovementValue.h"
+#include "LootMgr.h"
 #include "Map.h"
 #include "NativeMapParty.h"
 #include "ObjectGuid.h"
@@ -43,10 +45,13 @@
 #include "UldMimironPolicy.h"
 #include "UldScripts.h"
 #include "UldTankPolicy.h"
+#include "UldTriggers.h"
 #include "UldVaporPolicy.h"
 #include "UldYoggPolicy.h"
 #include "Unit.h"
 #include "Vehicle.h"
+#include "WorldPacket.h"
+#include "WorldSession.h"
 
 const std::string ADD_STRATEGY_CHAR = "+";
 const std::string REMOVE_STRATEGY_CHAR = "-";
@@ -2452,6 +2457,128 @@ bool MimironSpacingAction::Execute(Event /*event*/)
     auto step = MimironStep(botAI, true);
     return step && MoveTo(bot->GetMapId(), (*step)[0], (*step)[1], (*step)[2], false, false, true, true,
                           MovementPriority::MOVEMENT_COMBAT, true);
+}
+
+namespace
+{
+constexpr uint32 MagneticCoreItem = 46029;
+
+std::optional<uint8> MagneticSlot(Player& player, Creature& body)
+{
+    if (body.GetEntry() != NPC_ASSAULT_BOT || body.IsAlive() || !body.IsInWorld() || !body.InSamePhase(&player) ||
+        !body.IsWithinDistInMap(&player, INTERACTION_DISTANCE) || !player.IsWithinLOSInMap(&body) ||
+        !player.isAllowedToLoot(&body) || body.GetLootRecipientGroup() != player.GetGroup() ||
+        body.loot.loot_type == LOOT_SKINNING)
+        return std::nullopt;
+    auto& loot = body.loot;
+    for (std::size_t i = 0; i < loot.items.size() && i < MAX_NR_LOOT_ITEMS; ++i)
+    {
+        auto const& item = loot.items[i];
+        if (item.itemid == MagneticCoreItem &&
+            UldMimiron::CoreRights(item.AllowedForPlayer(&player, body.GetGUID()), item.is_blocked, item.is_looted,
+                                   loot.roundRobinPlayer && loot.roundRobinPlayer != player.GetGUID(),
+                                   player.GetGroup()->GetLootMethod() == MASTER_LOOT))
+            return static_cast<uint8>(i);
+    }
+    return std::nullopt;
+}
+
+struct CorePlan
+{
+    Item* Carried = nullptr;
+    Creature* Body = nullptr;
+};
+
+CorePlan ObserveCore(PlayerbotAI* ai)
+{
+    auto* player = ai->GetBot();
+    auto room = ObserveMimiron(player);
+    if (!room || !room->Head || room->Head->GetVehicleBase() || !MimironCanAttack(*player, room->Head) ||
+        player->GetLootGUID() || player->GetTradeData() || player->IsNonMeleeSpellCast(false) || player->IsFalling() ||
+        player->IsCrowdControlled() || player->isMoving() || ai->GetSupportState().IsPaused() ||
+        ai->GetSupportState().DueIntent() || !EncounterHelpers::MayMarkEncounter(*player))
+        return {};
+    auto risks = ObserveMimironThreats(*player, *room);
+    if (!risks || risks->Urgent)
+        return {};
+    std::list<Creature*> cores;
+    player->GetCreatureListWithEntryInGrid(cores, 34068, 85.0f);
+    auto* carried = player->GetItemByEntry(MagneticCoreItem);
+    Creature* corpse = nullptr;
+    if (!carried)
+    {
+        std::list<Creature*> bodies;
+        player->GetDeadCreatureListInGrid(bodies, INTERACTION_DISTANCE);
+        if (bodies.size() > 32)
+            return {};
+        for (auto* body : bodies)
+            if (body && MagneticSlot(*player, *body) && (!corpse || body->GetGUID() < corpse->GetGUID()))
+                corpse = body;
+    }
+    auto task = UldMimiron::DecideCore(!room->Combined(), room->Head->HasAura(64436), !cores.empty(),
+                                       carried != nullptr, corpse != nullptr, player->GetExactDist2d(room->Head));
+    if (task == UldMimiron::CoreTask::Collect)
+    {
+        ItemPosCountVec dest;
+        if (player->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, MagneticCoreItem, 1) == EQUIP_ERR_OK)
+            return {nullptr, corpse};
+    }
+    if (task == UldMimiron::CoreTask::Deploy && carried->GetTemplate()->Spells[0].SpellId == 64444 &&
+        player->CanUseItem(carried) == EQUIP_ERR_OK && player->IsWithinLOSInMap(room->Head))
+    {
+        // Serialize simultaneous carriers by GUID at the actual drop site.
+        auto party = EncounterHelpers::ObserveCurrentMapParty(player, 25);
+        if (!party)
+            return {};
+        for (auto* other : *party)
+            if (other->IsAlive() && other->GetGUID() < player->GetGUID() && other->GetItemByEntry(MagneticCoreItem) &&
+                other->GetExactDist2d(room->Head) <= 6.0f && other->IsWithinLOSInMap(room->Head))
+                return {};
+        return {carried, nullptr};
+    }
+    return {};
+}
+}  // namespace
+
+bool MimironCoreTrigger::IsActive()
+{
+    auto plan = ObserveCore(botAI);
+    return plan.Carried || plan.Body;
+}
+
+bool MimironCoreAction::Execute(Event)
+{
+    if (!PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *this))
+        return false;
+    auto plan = ObserveCore(botAI);
+    if (plan.Carried)
+    {
+        botAI->ImbueItem(plan.Carried);
+        return true;
+    }
+    if (!plan.Body)
+        return false;
+    auto guid = plan.Body->GetGUID();
+    auto* session = bot->GetSession();
+    WorldPacket open(CMSG_LOOT);
+    open << guid;
+    session->HandleLootOpcode(open);
+    if (bot->GetLootGUID() != guid)
+        return false;
+    // Opening the window can change round-robin ownership and start rolls.
+    if (auto slot = MagneticSlot(*bot, *plan.Body))
+    {
+        WorldPacket take(CMSG_AUTOSTORE_LOOT_ITEM);
+        take << *slot;
+        session->HandleAutostoreLootItemOpcode(take);
+    }
+    if (bot->GetLootGUID() == guid)
+    {
+        WorldPacket close(CMSG_LOOT_RELEASE);
+        close << guid;
+        session->HandleLootReleaseOpcode(close);
+    }
+    return bot->HasItemCount(MagneticCoreItem, 1);
 }
 
 Unit* MimironFocus(PlayerbotAI* ai)

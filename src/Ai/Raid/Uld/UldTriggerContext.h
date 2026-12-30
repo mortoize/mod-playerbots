@@ -57,6 +57,7 @@ public:
         creators["thorim phase 2 positioning trigger"] = &RaidUlduarTriggerContext::thorim_phase2_positioning_trigger;
         creators["mimiron fire resistance trigger"] = &RaidUlduarTriggerContext::mimiron_fire_resistance_trigger;
         creators["mimiron avoidance trigger"] = &RaidUlduarTriggerContext::mimiron_avoidance_trigger;
+        creators["mimiron core trigger"] = &RaidUlduarTriggerContext::mimiron_core_trigger;
         creators["mimiron focus trigger"] = &RaidUlduarTriggerContext::mimiron_focus_trigger;
         creators["mimiron spacing trigger"] = &RaidUlduarTriggerContext::mimiron_spacing_trigger;
         creators["vezax vapor trigger"] = &RaidUlduarTriggerContext::vezax_vapor_trigger;
@@ -122,6 +123,7 @@ private:
     static Trigger* thorim_phase2_positioning_trigger(PlayerbotAI* botAI) { return new ThorimPhase2PositioningTrigger(botAI); }
     static Trigger* mimiron_fire_resistance_trigger(PlayerbotAI* botAI) { return new BossFireResistanceTrigger(botAI, "mimiron"); }
     static Trigger* mimiron_avoidance_trigger(PlayerbotAI* botAI) { return new MimironAvoidanceTrigger(botAI); }
+    static Trigger* mimiron_core_trigger(PlayerbotAI* botAI) { return new MimironCoreTrigger(botAI); }
     static Trigger* mimiron_focus_trigger(PlayerbotAI* botAI) { return new MimironFocusTrigger(botAI); }
     static Trigger* mimiron_spacing_trigger(PlayerbotAI* botAI) { return new MimironSpacingTrigger(botAI); }
     static Trigger* vezax_vapor_trigger(PlayerbotAI* botAI) { return new VezaxVaporTrigger(botAI); }

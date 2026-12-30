@@ -1880,6 +1880,21 @@ protected:
         EXPECT_EQ(_supportGroup->GetRaidDifficulty(), difficulty);
     }
 
+    // Match WarderBolt's exact centre-to-centre gate. The Heroic Throw
+    // combat-reach check alone does not put a following mage in spell range.
+    static bool WarderBoltGeometry(Player& mage, Creature& enemy, float margin, bool facing)
+    {
+        auto const* info = sSpellMgr->GetSpellInfo(42842);
+        if (!info || mage.getClass() != CLASS_MAGE || !mage.IsWithinLOSInMap(&enemy) ||
+            (facing && !mage.HasInArc(float(M_PI), &enemy)))
+            return false;
+        auto range = ObserveSupportSpellMaximumRange(mage, enemy, *info);
+        auto distance = mage.GetExactDist(&enemy);
+        return range && std::isfinite(distance) && distance >= mage.GetSpellMinRangeForTarget(&enemy, info) &&
+               distance + margin <= std::min(*range, mage.GetSpellMaxRangeForTarget(&enemy, info)) &&
+               mage.IsWithinDistInMap(&enemy, *range);
+    }
+
     void CheckWarderSpacing(NativeUkPopulation& scene, Creature& enemy, bool final)
     {
         auto* tank = _supportPlayers.front();
@@ -1896,7 +1911,8 @@ protected:
         }
         ASSERT_EQ(scene.Creatures.size(), 4u);
         std::size_t pairs = 0, proximity = 0, visible = 0, bolts = 0, heals = 0;
-        float maxSeparation = 0;
+        float maxSeparation = 0, farthestBolt = 0;
+        std::size_t readyBolts = 0;
         for (auto const& npc : scene.Creatures)
         {
             auto sample = ObservePveWarderExposure(*tank, *npc, _supportPlayers, delay);
@@ -1977,7 +1993,11 @@ protected:
                 if (healer)
                     heals += inRange;
                 else
+                {
                     bolts += inRange;
+                    farthestBolt = std::max(farthestBolt, row.EnemyDistance);
+                    readyBolts += WarderBoltGeometry(*member, enemy, 0, true);
+                }
             }
             proximity += sample->PatrolProximity.size();
         }
@@ -1988,6 +2008,11 @@ protected:
         EXPECT_GT(visible, 0u);
         EXPECT_GT(proximity, 0u);
         EXPECT_EQ(heals, count == 25 ? 6u : 3u);
+        auto expectedMages = count == 25 ? 17u : 5u;
+        ASSERT_EQ(bolts, expectedMages) << "farthest=" << farthestBolt;
+        ASSERT_EQ(readyBolts, expectedMages) << "farthest=" << farthestBolt;
+        RecordProperty("native_warder_party_frostbolt_facing_range_los", static_cast<int>(readyBolts));
+        RecordProperty("native_warder_party_farthest_frostbolt", std::to_string(farthestBolt));
         EXPECT_TRUE(ObservePveWarderThrow(*_supportPlayers[1], enemy).InRange);
         RecordProperty("native_warder_party_pairs", static_cast<int>(pairs));
         RecordProperty("native_warder_party_visible", static_cast<int>(visible));
@@ -2082,44 +2107,82 @@ protected:
 
         // This isolated formation exercises the same physical path and
         // movement spline as PveGroundMovement.cpp, without any raid grant.
-        // Supplied trailing positions keep the two tanks together, with
-        // healers one validated step behind and casters two steps behind.
+        // Move at the original 0/1/2-step offsets until the first throw
+        // opportunity. Then close only the rear gap, using the same two
+        // independently observed breadcrumb paths. The patrol keeps moving.
+        // Re-evaluate the exact party geometry after every completed spline.
         unsigned steps = 0;
         float travelled = 0;
         auto initial = enemy->GetPositionX();
-        while (!ObservePveWarderThrow(*tank, *enemy).InRange)
+        unsigned mageLag = 2, mageSplines = 0, closingSteps = 0, closingTicks = 0;
+        bool closing = false;
+        auto countBolts = [&](float margin)
         {
-            ASSERT_LT(steps++, 96u);
+            return std::count_if(_supportPlayers.begin(), _supportPlayers.end(),
+                                 [&](Player* p) { return WarderBoltGeometry(*p, *enemy, margin, false); });
+        };
+        auto mageCount = std::count_if(_supportPlayers.begin(), _supportPlayers.end(),
+                                       [](Player* p) { return p->getClass() == CLASS_MAGE; });
+        while (true)
+        {
+            auto shot = ObservePveWarderThrow(*tank, *enemy);
+            if (shot.InRange && !raid)
+                break;
+            if (shot.InRange && !closing)
+            {
+                closing = true;
+                ASSERT_EQ(mageCount, difficulty ? 17 : 5);
+                ASSERT_GE(trail.size(), 3u);
+                RecordProperty("native_warder_first_throw_mages", static_cast<int>(countBolts(0)));
+                RecordProperty("native_warder_first_throw_range", std::to_string(tank->GetExactDist(enemy)));
+                RecordProperty("native_warder_first_throw_rear",
+                               std::to_string(_supportPlayers.back()->GetExactDist(enemy)));
+            }
+            // Leave half a yard for the 25ms final facing update. Never use
+            // this margin to extend the actual spell or throw range.
+            if (closing && !mageLag && shot.InRange && countBolts(0.5f) == mageCount &&
+                ObservePveWarderThrow(*_supportPlayers[1], *enemy).InRange)
+                break;
             ASSERT_FALSE(tank->IsInCombat());
             ASSERT_TRUE(tank->IsStopped());
             PveGroundPathDiagnostic diag;
-            auto next = ObservePveWarderStep(*tank, *enemy, &diag);
-            ASSERT_TRUE(next) << "step=" << steps << " reason=" << diag.Reason << " type=" << diag.PathType
-                              << " actor=" << tank->GetPositionX() << "/" << tank->GetPositionY() << "/"
-                              << tank->GetPositionZ() << " enemy=" << enemy->GetPositionX() << "/"
-                              << enemy->GetPositionY() << "/" << enemy->GetPositionZ()
-                              << " floor=" << diag.ObservedHeight;
-            ASSERT_EQ(next->Actor, tank->GetGUID().GetRawValue());
-            ASSERT_EQ(next->Instance, _map->GetInstanceId());
-            ASSERT_GE(next->Length, 1.0f);
-            ASSERT_LE(next->Length, 6.0f);
-            auto checked = ObservePveGroundPath(*tank, next->Destination, &diag);
-            ASSERT_TRUE(checked) << diag.Reason;
-            ASSERT_EQ(checked->Points, next->Points);
-            ::Movement::PointsArray points;
-            for (auto const& point : checked->Points)
-                points.emplace_back(point[0], point[1], point[2]);
-            ::Movement::MoveSplineInit movement(tank);
-            movement.MovebyPath(points);
-            movement.SetWalk(false);
-            ASSERT_GT(movement.Launch(), 0);
-            ASSERT_FALSE(tank->movespline->Finalized());
-            trail.push_back(next->Destination);
-            std::vector<std::array<float, 3>> goals{next->Destination};
+            std::optional<PveGroundPathObservation> next;
+            if (closing && mageLag)
+                --mageLag;  // Tanks and healers hold while lagging mages move one trail point at a time.
+            else
+            {
+                ASSERT_LT(steps++, 96u);
+                if (closing)
+                    ASSERT_LT(closingSteps++, 12u)
+                        << "tank=" << tank->GetExactDist(enemy) << " bolts=" << countBolts(0);
+                next = ObservePveWarderStep(*tank, *enemy, &diag);
+                ASSERT_TRUE(next) << "step=" << steps << " reason=" << diag.Reason << " type=" << diag.PathType
+                                  << " actor=" << tank->GetPositionX() << "/" << tank->GetPositionY() << "/"
+                                  << tank->GetPositionZ() << " enemy=" << enemy->GetPositionX() << "/"
+                                  << enemy->GetPositionY() << "/" << enemy->GetPositionZ()
+                                  << " floor=" << diag.ObservedHeight;
+                ASSERT_EQ(next->Actor, tank->GetGUID().GetRawValue());
+                ASSERT_EQ(next->Instance, _map->GetInstanceId());
+                ASSERT_GE(next->Length, 1.0f);
+                ASSERT_LE(next->Length, 6.0f);
+                auto checked = ObservePveGroundPath(*tank, next->Destination, &diag);
+                ASSERT_TRUE(checked) << diag.Reason;
+                ASSERT_EQ(checked->Points, next->Points);
+                ::Movement::PointsArray points;
+                for (auto const& point : checked->Points)
+                    points.emplace_back(point[0], point[1], point[2]);
+                ::Movement::MoveSplineInit movement(tank);
+                movement.MovebyPath(points);
+                movement.SetWalk(false);
+                ASSERT_GT(movement.Launch(), 0);
+                ASSERT_FALSE(tank->movespline->Finalized());
+                trail.push_back(next->Destination);
+            }
+            std::vector<std::array<float, 3>> goals{trail.back()};
             for (std::size_t index = 1; index < _supportPlayers.size(); ++index)
             {
                 auto* member = _supportPlayers[index];
-                std::size_t lag = index == 1 ? 0u : member->getClass() == CLASS_PRIEST ? 1u : 2u;
+                std::size_t lag = index == 1 ? 0u : member->getClass() == CLASS_PRIEST ? 1u : mageLag;
                 auto const& goal = trail[trail.size() - 1 - std::min(lag, trail.size() - 1)];
                 goals.push_back(goal);
                 ASSERT_TRUE(member->IsStopped());
@@ -2137,6 +2200,8 @@ protected:
                 ::Movement::MoveSplineInit follow(member);
                 follow.MovebyPath(line);
                 follow.SetWalk(false);
+                if (closing && !next && member->getClass() == CLASS_MAGE)
+                    ++mageSplines;
                 ASSERT_GT(follow.Launch(), 0);
             }
             auto moving = [&]
@@ -2146,6 +2211,8 @@ protected:
             };
             for (unsigned tick = 0; tick < 100 && moving(); ++tick)
             {
+                if (closing)
+                    ++closingTicks;
                 advance();
                 for (auto* actor : _supportPlayers)
                 {
@@ -2160,7 +2227,6 @@ protected:
                 }
             }
             ASSERT_TRUE(tank->movespline->Finalized());
-            ASSERT_LE(tank->GetExactDist(next->Destination[0], next->Destination[1], next->Destination[2]), 1.0f);
             ASSERT_FALSE(moving());
             for (std::size_t i = 0; i < goals.size(); ++i)
             {
@@ -2169,10 +2235,22 @@ protected:
             }
             if (raid)
                 ASSERT_NO_FATAL_FAILURE(CheckWarderSpacing(scene, *enemy, false));
-            travelled += next->Length;
+            if (next)
+                travelled += next->Length;
         }
         EXPECT_GT(travelled, 40.0f);
         EXPECT_GT(std::abs(enemy->GetPositionX() - initial), 1.0f);
+        if (raid)
+        {
+            ASSERT_GE(mageSplines, static_cast<unsigned>(mageCount));
+            ASSERT_GT(closingTicks, 0u);
+            RecordProperty("native_warder_mage_catchup_splines", static_cast<int>(mageSplines));
+            RecordProperty("native_warder_extra_tank_steps", static_cast<int>(closingSteps));
+            RecordProperty("native_warder_formation_elapsed_ms", static_cast<int>(closingTicks * 25));
+            for (auto* actor : _supportPlayers)
+                if (actor->getClass() == CLASS_MAGE || actor == _supportPlayers[1])
+                    actor->SetFacingToObject(enemy);
+        }
         tank->SetFacingToObject(enemy);
         advance();
         auto sample = ObservePveWarderThrow(*tank, *enemy);
@@ -2184,7 +2262,10 @@ protected:
         ASSERT_FALSE(enemy->CanStartAttack(tank));
         ASSERT_FALSE(tank->IsWithinMeleeRange(enemy));
         if (raid)
+        {
+            ASSERT_TRUE(ObservePveWarderThrow(*_supportPlayers[1], *enemy).Facing);
             ASSERT_NO_FATAL_FAILURE(CheckWarderSpacing(scene, *enemy, true));
+        }
         auto health = enemy->GetHealth();
         NativeEncounterCastHook::WarderLaunches.clear();
         auto result = tank->CastSpell(enemy, PveHeroicThrow, TRIGGERED_NONE);

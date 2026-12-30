@@ -8210,6 +8210,65 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Replay measured positions after the third native forge kill. Require native ground and sight for regrouping. Exercise three real sphere activations and Keristrasza thaw in each difficulty."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Mimiron assault bot loot and magnetic core",
+      "paths": [
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_mimiron.cpp",
+        "src/server/game/Handlers/LootHandler.cpp",
+        "src/server/game/Entities/Player/PlayerStorage.cpp",
+        "data/sql/base/db_world/item_template.sql",
+        "data/sql/base/db_world/creature_loot_template.sql",
+        "data/sql/base/db_world/smart_scripts.sql",
+        "data/sql/base/db_world/conditions.sql"
+      ],
+      "destinations": [
+        "src/Ai/Raid/Uld/UldActions.cpp",
+        "src/Ai/Raid/Uld/UldMimironPolicy.h",
+        "tests/UldMimironPolicyTest.cpp"
+      ],
+      "behavior": "Use normal loot and item packets for 46029. Native 64444 summons 34068 and its SmartAI supplies 64436. The six yard deployment policy and carrier ordering are original choices."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Workshop exit source identity and cast funding",
+      "paths": [
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/waypoint_data.sql",
+        "src/server/game/Movement/Spline/MoveSpline.cpp",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkForgeBudget.h",
+        "src/Mgr/Pve/PveUkForgePatrol.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "src/Mgr/Pve/PveRandomCoverage.cpp",
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "tests/PveOrderedPackGoalsTest.cpp",
+        "tests/PveFormationPlannerTest.cpp"
+      ],
+      "behavior": "Validate four stationary original Metalworkers near the last exit and exclude unknown moving patrols. Group reservation of an extra cast and a three second DPS delay are planning assumptions."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Onyxia full party casting geometry before throwing",
+      "paths": [
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/waypoint_data.sql",
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Measure raid regrouping using movement splines against moving warders before the native tank cast."
     }
   ],
   "external_modules_added": [],

@@ -268,6 +268,13 @@ public:
     bool IsActive() override;
 };
 
+class MimironCoreTrigger : public Trigger
+{
+public:
+    MimironCoreTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mimiron core trigger") {}
+    bool IsActive() override;
+};
+
 class MimironFocusTrigger : public Trigger
 {
 public:

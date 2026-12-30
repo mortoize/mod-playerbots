@@ -367,6 +367,48 @@ std::optional<PveFormationRequest> BuildPveRandomFormationRequest(PveRandomCateg
     return request;
 }
 
+namespace
+{
+// Keep the selected spell, base floor, timing, slot and faction/access checks intact.
+// Scan unused candidates once, replacing only a single measured bottleneck. If the
+// cycle cannot be funded, leave the original party available for later map evidence.
+template <class Iterator, class Accessible>
+void PreferFundedUkCycle(std::array<PveFormationCandidate const*, 5>& party, PveUkCastFloor const& heal,
+                         std::map<std::uint64_t, PveUkCastFloor> const& floors, Iterator begin, Iterator end,
+                         Accessible accessible)
+{
+    std::array<PveUkCastFloor, 3> damage;
+    for (std::size_t i = 0; i < damage.size(); ++i)
+    {
+        auto it = floors.find(party[i + 2]->Actor.Ticket.Actor.Guid);
+        if (it == floors.end())
+            return;
+        damage[i] = it->second;
+    }
+    auto cycle = MeasurePveUkFirstCycle(damage, heal);
+    if (!cycle || !cycle->HealManaFits ||
+        std::count(cycle->BoltManaFits.begin(), cycle->BoltManaFits.end(), false) != 1)
+        return;
+    auto index = static_cast<std::size_t>(std::find(cycle->BoltManaFits.begin(), cycle->BoltManaFits.end(), false) -
+                                          cycle->BoltManaFits.begin());
+    auto const& old = damage[index];
+    for (; begin != end; ++begin)
+    {
+        auto* candidate = *begin;
+        auto it = floors.find(candidate->Actor.Ticket.Actor.Guid);
+        if (it == floors.end())
+            continue;
+        auto const& other = it->second;
+        if (other.Learned != old.Learned || other.BaseMinimum != old.BaseMinimum ||
+            other.FirstCompletionMs != old.FirstCompletionMs || other.IntervalMs != old.IntervalMs ||
+            !other.Fits(cycle->Bolts[index] + 1) || !accessible(candidate))
+            continue;
+        party[index + 2] = candidate;
+        return;
+    }
+}
+}  // namespace
+
 std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationRequest const& request,
                                                               std::span<PveFormationCandidate const> candidates,
                                                               std::span<PveRandomLevelWindow const> windows,
@@ -513,6 +555,7 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
                 // stronger peers yet finish first and invalidate the entire opening.
                 // Repair only a measured deficit with an accessible later caster.
                 // Keep the original tuple for diagnosis when no complete repair exists.
+                auto const originalParty = party;
                 bool deficit = false;
                 if (!damageFloors.empty())
                 {
@@ -574,6 +617,23 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
                             party = repaired;
                         else
                             deficit = true;
+                    }
+                }
+                // Only an unmodified, measured party can take this optional upgrade. Keep capacity
+                // Unknown. A shorter fight might never require all three first completions.
+                if (!deficit && party == originalParty && !damageFloors.empty())
+                {
+                    auto heal = MeasurePveUkCastFloor(party[1]->Actor);
+                    if (heal && heal->Fits(1))
+                    {
+                        auto next = std::find(eligible.begin(), current + 1, party[4]) + 1;
+                        PreferFundedUkCycle(party, *heal, damageFloors, next, eligible.end(),
+                                            [&](auto* other)
+                                            {
+                                                return (allowCrossFaction || other->Applicant->Team == team) &&
+                                                       matches(*other) &&
+                                                       (!access || access(slot, *other) == Readiness::Ready);
+                                            });
                     }
                 }
                 if (std::tie(deficit, unknown) < std::tie(bestDeficit, bestUnknown))

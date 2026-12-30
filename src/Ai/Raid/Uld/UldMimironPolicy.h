@@ -16,6 +16,30 @@
 
 namespace UldMimiron
 {
+enum class CoreTask
+{
+    None,
+    Collect,
+    Deploy
+};
+
+// Aerial Command Unit only. Keep the summon close to the projection on
+// the floor and leave an already active Magnetic Core undisturbed.
+inline CoreTask DecideCore(bool aerialOnly, bool alreadyGrounded, bool existingCore, bool hasItem, bool canLoot,
+                           float horizontal)
+{
+    if (!aerialOnly || alreadyGrounded || existingCore || !std::isfinite(horizontal) || horizontal < 0)
+        return CoreTask::None;
+    if (hasItem)
+        return horizontal <= 6.0f ? CoreTask::Deploy : CoreTask::None;
+    return canLoot ? CoreTask::Collect : CoreTask::None;
+}
+
+inline bool CoreRights(bool allowed, bool blocked, bool taken, bool assignedElsewhere, bool manualLoot)
+{
+    return allowed && !blocked && !taken && !assignedElsewhere && !manualLoot;
+}
+
 struct Point
 {
     float X;

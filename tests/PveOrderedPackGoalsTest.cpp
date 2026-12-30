@@ -63,6 +63,29 @@ TEST(PveOrderedPackGoalsTest, ReturningWeaponsmithCannotMeetHealerOnTheNextParty
     EXPECT_FALSE(PveForgeWalkSeparated(walk, step, 18));
 }
 
+TEST(PveOrderedPackGoalsTest, LastForgeMotionEvidenceIsLimitedToFourOriginalExitWorkers)
+{
+    EXPECT_TRUE(PveForgeExitWorker(24078, 125896, {334.303f, 18.5946f, 22.8404f}));
+    EXPECT_TRUE(PveForgeExitWorker(24078, 125897, {331.563f, 0.776747f, 22.8404f}));
+    EXPECT_TRUE(PveForgeExitWorker(24078, 125901, {396.622f, -6.05642f, 22.8404f}));
+    EXPECT_TRUE(PveForgeExitWorker(24078, 125902, {389.558f, 2.44944f, 22.8409f}));
+    EXPECT_FALSE(IsPveForgePullTarget(1, 24078, 125896, false));
+    EXPECT_FALSE(IsPveForgePullTarget(1, 24078, 125902, false));
+}
+
+TEST(PveOrderedPackGoalsTest, LastForgeMotionEvidenceRejectsMovedSwappedOrPatrollingSources)
+{
+    std::array<float, 3> home{334.303f, 18.5946f, 22.8404f};
+    EXPECT_FALSE(PveForgeExitWorker(24080, 125896, home));
+    EXPECT_FALSE(PveForgeExitWorker(24078, 125897, home));
+    EXPECT_FALSE(PveForgeExitWorker(24078, 125898, {362.32f, -52.5641f, 22.8409f}));
+    EXPECT_FALSE(PveForgeExitWorker(24080, 125909, {344.52f, -55.2984f, 23.0049f}));
+    home[1] += 0.2f;
+    EXPECT_FALSE(PveForgeExitWorker(24078, 125896, home));
+    home[1] = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_FALSE(PveForgeExitWorker(24078, 125896, home));
+}
+
 TEST(PveOrderedPackGoalsTest, RegroupRequiresSameIdleObstructionAndBacksOffAfterEachProbe)
 {
     PveForgeRegroupProbe probe;
@@ -381,6 +404,19 @@ TEST(PveOrderedPackGoalsTest, ARespawnRecordCannotHideAnExistingActorOrInventANa
     EXPECT_EQ(SelectPveOrderedPackGoal(snapshot, 1000).Goal, 5u);
     EXPECT_EQ(snapshot.Anchors.size(), 2u);
     EXPECT_EQ(snapshot.Respawns.size(), 1u);
+}
+
+TEST(PveOrderedPackGoalsTest, MissingWeaponsmithLegRequiresBothNativeStopAndCompletedSpline)
+{
+    for (auto spawn : {125906u, 125907u, 125908u, 125909u, 125910u})
+    {
+        EXPECT_TRUE(PveForgeWeaponsmithAtRest(spawn, true, true));
+        EXPECT_FALSE(PveForgeWeaponsmithAtRest(spawn, true, false));
+        EXPECT_FALSE(PveForgeWeaponsmithAtRest(spawn, false, true));
+        EXPECT_FALSE(PveForgeWeaponsmithAtRest(spawn, false, false));
+    }
+    EXPECT_FALSE(PveForgeWeaponsmithAtRest(125905, true, true));
+    EXPECT_FALSE(PveForgeWeaponsmithAtRest(125911, true, true));
 }
 
 TEST(PveOrderedPackGoalsTest, ForgePatrolCrossesBetweenUpdatesAndChecksTheFullHorizon)
