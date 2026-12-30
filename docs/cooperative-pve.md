@@ -3,6 +3,22 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Original SmartAI Sunder changes actual current player armor
+
+Two original Metalworker125895 normal/heroic cases let native15572/59608casts produce every actual
+0..5stack state. A supplied20knativebasearmor/AGI0/pct1player reaches15860normal70or12500heroicarmor.
+At each state,four current damage amounts match Unit.CalcArmorReducedDamage:24references percase.
+Existing Fire-stage actualHP and aura-removal negative controls remain active in the longer fight.
+No NPCcast/timer/hit/stacks/damage is supplied. Targetstats/health/position/level and initialaggro are
+explicit inputs; this is not futurearmor/throughput/capacity or autonomousforgepull acceptance.
+
+1,011foundation,51native and51selected native sanitizer cases pass on current1,882sources. Production
+code is unchanged. Prior5f67c5cWorld/runtime proofs differ only in their unexecuted NativeEncounter
+testfile and are not relabeled new exact-all-source reruns. New51suites reexecute currentnativecases.
+FutureSunder/Enrage/proc opportunity composition, Weaponsmith controls and exactassistance/patrol
+membership remain open, as do earlier unexpected frontiercombat and fullfeature acceptance.
+See native_original_sunder_current_player_armor_controls in cooperative-pve-validation.json.
+
 ## Main Guardian follow uses native control instead of returning early
 
 Common PlayerbotAI.PetFollow now reads Unit.GetGuardianPet, covering the real main water elemental

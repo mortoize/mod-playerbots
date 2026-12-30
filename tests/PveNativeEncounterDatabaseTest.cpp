@@ -3636,7 +3636,8 @@ protected:
         RecordProperty("native_uk_forge_reference_actual_forge_ai", 0);
     }
 
-    void CheckUkNativeFieryWeaponProc(std::uint8_t difficulty, bool enraged = false, bool shieldWall = false)
+    void CheckUkNativeFieryWeaponProc(std::uint8_t difficulty, bool enraged = false, bool shieldWall = false,
+                                      bool sunderArmor = false)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
             GTEST_SKIP() << "Requires original forge SmartAI and spell metadata in the private fixture";
@@ -3679,7 +3680,7 @@ protected:
         _player->ResetMap();
         _player->SetMap(_map.get());
         _player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
-        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, sunderArmor ? CLASS_WARRIOR : CLASS_PRIEST);
         _player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
         _player->SetLevel(std::min<std::uint32_t>(80, caster->GetLevel()));
         _player->SetMaxHealth(1000000);
@@ -3693,6 +3694,18 @@ protected:
         _player->GetMapRef().link(_map.get(), _player);
         ObjectAccessor::AddObject<Player>(_player);
         _player->GetMotionMaster()->Initialize();
+        if (sunderArmor)
+        {
+            // Supplied native stat inputs, not a raw armor field that the next aura would overwrite.
+            _player->SetCanModifyStats(true);
+            _player->SetStat(STAT_AGILITY, 0.0f);
+            _player->SetStatFlatModifier(UNIT_MOD_ARMOR, BASE_VALUE, 20000.0f);
+            _player->SetStatFlatModifier(UNIT_MOD_ARMOR, TOTAL_VALUE, 0.0f);
+            _player->SetStatPctModifier(UNIT_MOD_ARMOR, BASE_PCT, 1.0f);
+            _player->SetStatPctModifier(UNIT_MOD_ARMOR, TOTAL_PCT, 1.0f);
+            _player->UpdateArmor();
+            ASSERT_EQ(_player->GetArmor(), 20000u);
+        }
         ASSERT_EQ(_player->GetResistance(SPELL_SCHOOL_FIRE), 0);
         if (shieldWall)
             ASSERT_TRUE(_player->AddAura(871, _player));  // Supplied original target modifier, not cast authority.
@@ -3739,14 +3752,72 @@ protected:
                                  [](auto const& value)
                                  { return value.Completed && value.Processed && value.Miss == SPELL_MISS_NONE; });
         };
-        for (std::uint32_t tick = 0; tick < 800 && successful() < 3 && _player->IsAlive(); ++tick)
+        auto sunder = difficulty ? 59608u : 15572u;
+        auto const* sunderInfo = sSpellMgr->GetSpellInfo(sunder);
+        ASSERT_TRUE(sunderInfo);
+        std::set<std::uint32_t> sunderStacks;
+        std::uint32_t armorReferences = 0;
+        auto observeArmor = [&]
+        {
+            if (!sunderArmor)
+                return;
+            auto* active = _player->GetAura(sunder, caster->GetGUID());
+            auto stacks = active ? static_cast<std::uint32_t>(active->GetStackAmount()) : 0u;
+            if (!sunderStacks.insert(stacks).second)
+                return;
+            ASSERT_LE(stacks, 5u);
+            auto perStack = difficulty ? -1500 : -12 * (static_cast<std::int32_t>(caster->GetLevel()) - 1);
+            EXPECT_EQ(sunderInfo->Effects[0].CalcValue(caster), perStack);
+            if (active)
+            {
+                ASSERT_TRUE(active->GetEffect(EFFECT_0));
+                EXPECT_EQ(active->GetEffect(EFFECT_0)->GetAmount(), perStack * static_cast<std::int32_t>(stacks));
+            }
+            auto expectedArmor = static_cast<std::uint32_t>(20000 + perStack * static_cast<std::int32_t>(stacks));
+            EXPECT_EQ(_player->GetArmor(), expectedArmor);
+            auto health = _player->GetHealth();
+            auto mana = _player->GetPower(POWER_MANA);
+            for (auto amount : {1u, 127u, 1000u, 10000u})
+            {
+                auto armor = PlayerbotPve::ObservePveNpcArmorDamageStage(*caster, *_player, {amount, amount});
+                ASSERT_TRUE(armor);
+                EXPECT_EQ(armor->Armor, expectedArmor);
+                EXPECT_TRUE(armor->ArmorApplied);
+                EXPECT_TRUE(armor->IsConsistent());
+                auto reference =
+                    Unit::CalcArmorReducedDamage(caster, _player, amount, nullptr, caster->GetLevel(), BASE_ATTACK);
+                EXPECT_EQ(armor->Minimum, reference);
+                EXPECT_EQ(armor->Maximum, reference);
+                ++armorReferences;
+            }
+            EXPECT_EQ(_player->GetHealth(), health);
+            EXPECT_EQ(_player->GetPower(POWER_MANA), mana);
+        };
+        observeArmor();
+        auto maximumTicks = sunderArmor ? 2000u : 800u;
+        for (std::uint32_t tick = 0;
+             tick < maximumTicks && (successful() < 3 || (sunderArmor && !sunderStacks.contains(5))) &&
+             _player->IsAlive();
+             ++tick)
         {
             GameTime::UpdateGameTimers();
             caster->Update(25);
             _player->Unit::Update(25);
+            observeArmor();
             std::this_thread::sleep_for(std::chrono::milliseconds(25));
         }
         ASSERT_GE(successful(), 3);
+        if (sunderArmor)
+        {
+            EXPECT_EQ(sunderStacks, (std::set<std::uint32_t>{0, 1, 2, 3, 4, 5}));
+            EXPECT_EQ(armorReferences, 24u);
+            RecordProperty("native_forge_sunder_actual_stack_states", sunderStacks.size());
+            RecordProperty("native_forge_sunder_native_armor_references", armorReferences);
+            RecordProperty("native_forge_sunder_original_npc_casts_supplied", 0);
+            RecordProperty("native_forge_sunder_supplied_native_base_armor", 20000);
+            RecordProperty("native_forge_sunder_final_current_armor", _player->GetArmor());
+            RecordProperty("native_forge_sunder_future_capacity_granted", 0);
+        }
         EXPECT_EQ(NativeEncounterCastHook::ForgeUnmatched, 0u);
         std::uint64_t fireHealthLoss = 0;
         for (auto const& value : NativeEncounterCastHook::ForgeProcs)
@@ -3774,7 +3845,7 @@ protected:
             ASSERT_TRUE(current);
             EXPECT_EQ(current->Bonus, stage->Bonus);  // Physical Enrage must not amplify the fire component.
         }
-        auto sunder = difficulty ? 59608u : 15572u;
+
         EXPECT_GE(std::count_if(NativeEncounterCastHook::ForgeCasts.begin(), NativeEncounterCastHook::ForgeCasts.end(),
                                 [&](auto const& value) { return value.second == sunder; }),
                   1);
@@ -10989,6 +11060,16 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalOriginalMetalworkerFieryWea
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicOriginalMetalworkerFieryWeaponProcDealsActualDamage)
 {
     CheckUkNativeFieryWeaponProc(DUNGEON_DIFFICULTY_HEROIC);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalMetalworkerSmartSunderChangesActualTankArmor)
+{
+    CheckUkNativeFieryWeaponProc(DUNGEON_DIFFICULTY_NORMAL, false, false, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicMetalworkerSmartSunderChangesActualTankArmor)
+{
+    CheckUkNativeFieryWeaponProc(DUNGEON_DIFFICULTY_HEROIC, false, false, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalMetalworkerEnrageKeepsItsFireDamageStage)

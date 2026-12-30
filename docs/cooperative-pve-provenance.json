@@ -6088,6 +6088,22 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "GetGuardianPet covers actual native main Guardian and Pet. Existing PetFollow now reaches original temporary water elemental510; nine native command/FOLLOW-generator assertions turn RED->GREEN. Actual Pet-only cast queue cleanup remains conditional. No secondary-summon, actualarrival, fullcapacity or oldunexpectedcombatfix claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Original Metalworker SmartAI Sunder, live player armor stacking and current armor-stage arithmetic",
+      "paths": [
+        "data/sql/base/db_world/smart_scripts.sql",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp",
+        "src/server/game/Entities/Unit/StatSystem.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Original15572normal/59608heroic from actualMetalworker125895SmartAI produce0..5stackstates on supplied native20kbase-armorplayer. 24per-casecurrentarmor arithmetic references match core; finalnormal15860/heroic12500. Existing native fire-health controls remain active. No NPCspell/timer/stacks/damage supplied; no futurearmor/capacity or nextpull grant."
     }
   ],
   "external_modules_added": [],

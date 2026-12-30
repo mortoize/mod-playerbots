@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T02:59:26.953951+00:00",
+  "at": "2026-12-30T03:13:25.060428+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_main_guardian_follow_command",
+  "latest_verified_checkpoint": "native_original_sunder_current_player_armor_controls",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -28153,6 +28153,133 @@
     "secondary_summons_qualified": false,
     "old_unintended_combat_resolved": false,
     "new_pull_permission": false,
+    "full_feature_complete": false
+  },
+  "native_original_sunder_current_player_armor_controls": {
+    "at": "2026-12-30T03:13:25.060428+00:00",
+    "status": "verified_original_smart_sunder_actual_current_player_armor_not_future_forecast",
+    "source_files": 1882,
+    "cpp_header_sql_snapshot_sha256": "225f9e2e1735fbbe09334fc005b695f9b3af5043e203dc071f51a436baae3ee0",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T030121896876/validation/receipt.json",
+        "tests": {
+          "tests": 1011,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.571s"
+        },
+        "binary_sha256": "3c60e014f9a897749dcb1da37ce683d172fc02a8b9557da2f7f7645f70d563b3",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261230T030121896876/source-manifest.json",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T030518935419/validation/receipt.json",
+        "tests": {
+          "tests": 51,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "180.91s"
+        },
+        "binary_sha256": "3c60e014f9a897749dcb1da37ce683d172fc02a8b9557da2f7f7645f70d563b3",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261230T030518935419/source-manifest.json",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "native_sanitized",
+        "receipt": "source-native-sunder-armor-sanitized-20261230T030519733301/validation/receipt.json",
+        "tests": {
+          "tests": 51,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "183.747s"
+        },
+        "binary_sha256": "c79b8c647be8afb7c02661022dadcf92010cd66ca117ec71bc1b303a8350159d",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-sunder-armor-sanitized-20261230T030519733301/source-manifest.json",
+        "different_cpp_header_sql_files": []
+      }
+    ],
+    "cases": [
+      {
+        "name": "NativeUkNormalMetalworkerSmartSunderChangesActualTankArmor",
+        "native_forge_sunder_actual_stack_states": "6",
+        "native_forge_sunder_native_armor_references": "24",
+        "native_forge_sunder_original_npc_casts_supplied": "0",
+        "native_forge_sunder_supplied_native_base_armor": "20000",
+        "native_forge_sunder_final_current_armor": "15860",
+        "native_forge_sunder_future_capacity_granted": "0",
+        "native_forge_proc_original_spawn": "125895",
+        "native_forge_proc_caster_level": "70",
+        "native_forge_proc_supplied_target_level": "70",
+        "native_forge_proc_successful_triggered_hits": "21",
+        "native_forge_proc_isolated_trigger_health_loss": "4200",
+        "native_forge_proc_aura_removed_control": "1",
+        "native_forge_proc_manual_npc_spell_casts": "0",
+        "native_forge_proc_supplied_initial_aggro": "1",
+        "native_forge_proc_automatic_pull_authority": "0",
+        "native_forge_proc_native_enrage_observed": "0",
+        "native_forge_proc_supplied_caster_health": "0",
+        "native_forge_proc_supplied_target_shield_wall": "0",
+        "native_forge_proc_observed_taken_stage": "200"
+      },
+      {
+        "name": "NativeUkHeroicMetalworkerSmartSunderChangesActualTankArmor",
+        "native_forge_sunder_actual_stack_states": "6",
+        "native_forge_sunder_native_armor_references": "24",
+        "native_forge_sunder_original_npc_casts_supplied": "0",
+        "native_forge_sunder_supplied_native_base_armor": "20000",
+        "native_forge_sunder_final_current_armor": "12500",
+        "native_forge_sunder_future_capacity_granted": "0",
+        "native_forge_proc_original_spawn": "125895",
+        "native_forge_proc_caster_level": "80",
+        "native_forge_proc_supplied_target_level": "80",
+        "native_forge_proc_successful_triggered_hits": "20",
+        "native_forge_proc_isolated_trigger_health_loss": "4000",
+        "native_forge_proc_aura_removed_control": "1",
+        "native_forge_proc_manual_npc_spell_casts": "0",
+        "native_forge_proc_supplied_initial_aggro": "1",
+        "native_forge_proc_automatic_pull_authority": "0",
+        "native_forge_proc_native_enrage_observed": "0",
+        "native_forge_proc_supplied_caster_health": "0",
+        "native_forge_proc_supplied_target_shield_wall": "0",
+        "native_forge_proc_observed_taken_stage": "200"
+      }
+    ],
+    "source_differences_from_5f67c5c": [
+      "tests/PveNativeEncounterDatabaseTest.cpp"
+    ],
+    "prior_world_runtime_scope": [
+      {
+        "receipt": "source-runtime-guardian-follow-sanitized-20261230T025047886179/validation/receipt.json",
+        "different_cpp_header_sql_files": [
+          "tests/PveNativeEncounterDatabaseTest.cpp"
+        ],
+        "scope": "Only unexecuted native test-file difference; product source exact. Not relabeled new exact-all-source World/runtime rerun."
+      },
+      {
+        "receipt": "native-full-world-integration-20261230T025044718089/receipt.json",
+        "different_cpp_header_sql_files": [
+          "tests/PveNativeEncounterDatabaseTest.cpp"
+        ],
+        "scope": "Only unexecuted native test-file difference; product source exact. Not relabeled new exact-all-source World/runtime rerun."
+      }
+    ],
+    "scope": "Original Metalworker125895 normal/heroic SmartAI independently casts15572/59608 and reaches actual0..5stacks. Per-case24read-only current armor-stage amounts match Unit.CalcArmorReducedDamage, including actual Player.UpdateArmor after nativeSunder. No supplied NPCcast/timer/hit/stacks/damage. Existing Fire-stage HP controls and aura-removal negative control remain active during longer fight.",
+    "fixture_inputs": "Targetwarrior class, levelmin(80,nativeNPClevel), HP1M, 20knativeBASEarmor, AGI0, flatTOTAL0 and BASE/TOTALpct1, position and initialaggro supplied. Correct native stat basis needed; rawSetArmor alone would be overwritten by aura update.",
+    "observed_reference": "Normal70:perstack-828,armor15860at5. Heroicnative80/81:perstack-1500,armor12500at5. Exact runtime case levels/proc totals recorded separately; no fixed future proc count inferred.",
+    "product_behavior_changed": false,
+    "future_armor_forecast": false,
+    "proc_opportunity_forecast": false,
+    "new_pull_permission": false,
+    "limits": "Not a bot tank AI, actual fullfight incomingHP attribution, maximumfuturearmor state under arbitrary recipientmodifiers, completeNPCworkload, assistance/cohort qualification or autonomousforgepull. Native49/SAN49 proofs historical; new51suites reexecute allcurrentnativecases. Prior5f67c5cWorld/runtime retain one knownunexecutedNativeTestdifference.",
+    "all_private_services_stopped": true,
+    "full_core_sanitized": false,
+    "old_unintended_combat_resolved": false,
     "full_feature_complete": false
   }
 }

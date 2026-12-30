@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 02:59 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 03:13 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,12 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Ellenőrzött natív Sunder Armor referencia
+
+Az eredeti Metalworker normal/heroic SmartAI-ja önállóan felrakta a Sunder mind az öt stackjét az előkészített játékosra. A két célzott próba sikeres: a nulla–öt stack minden állapotában a tényleges játékospáncél és esetenként 24 aktuális sebzéscsökkentési összehasonlítás egyezik a natív core-ral. A teszt nem ad NPC-castot, stackeket, támadási időzítést vagy sebzést; a kezdeti aggró, a célpont helye/szintje/életereje és a 20 000-es natív alappáncél kifejezett tesztbemenet.
+
+A 1011 alapteszt és a két célzott, összesen 71,440 másodperces próba sikeres. A teljes 51-es natív sorozat és az 51-es natív sanitizeres ellenőrzés is sikeres. A három új bizonyíték azonos 1882 C++-, header- és SQL-forráshoz tartozik. A termékkód ebben a lépésben változatlan; a korábbi 5f67c5c gameplay-/AI-bizonyítékok az egy ismert, általuk nem futtatott natív tesztfájl eltérésével maradnak meg. Jövőbeli kapacitást vagy új forge-kihúzást ez még nem engedélyez.
 
 ## Ellenőrzött fő-Guardian követési javítás
 
