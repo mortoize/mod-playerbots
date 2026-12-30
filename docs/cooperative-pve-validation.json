@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T03:27:50.976790+00:00",
+  "at": "2026-12-30T03:50:22.278681+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_current_simple_proc_aura_input",
+  "latest_verified_checkpoint": "native_current_uk_metalworker_base_events",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -28569,6 +28569,214 @@
     "new_pull_permission": false,
     "all_private_services_stopped": true,
     "full_core_sanitized": false,
+    "old_unintended_combat_resolved": false,
+    "full_feature_complete": false
+  },
+  "native_current_uk_metalworker_base_events": {
+    "at": "2026-12-30T03:50:22.278681+00:00",
+    "status": "verified_current_metalworker_base_event_metadata_not_complete_npc_workload",
+    "source_files": 1882,
+    "cpp_header_sql_snapshot_sha256": "c68226c0f1e1db423ed087886761407cc58daa21247f4b9b038ca822ea42fc44",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T033854786355/validation/receipt.json",
+        "tests": {
+          "tests": 1011,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "28.379s"
+        },
+        "binary_sha256": "b25c230dab6be8560e08d04c55ed5e8f69fbab1d44330727f9db09308278307b",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261230T033854786355/source-manifest.json",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T034156413441/validation/receipt.json",
+        "tests": {
+          "tests": 51,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "184.254s"
+        },
+        "binary_sha256": "b25c230dab6be8560e08d04c55ed5e8f69fbab1d44330727f9db09308278307b",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261230T034156413441/source-manifest.json",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "native_sanitized",
+        "receipt": "source-native-metalworker-events-sanitized-20261230T034157295027/validation/receipt.json",
+        "tests": {
+          "tests": 51,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "185.987s"
+        },
+        "binary_sha256": "b5ed61e140fe4865d0cc6e3e2eab5284a43e9e7f9dd3a8cb1bb54993b3669978",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-metalworker-events-sanitized-20261230T034157295027/source-manifest.json",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "world",
+        "receipt": "native-full-world-integration-20261230T034140247098/receipt.json",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "297.885s"
+        },
+        "binary_sha256": "b25c230dab6be8560e08d04c55ed5e8f69fbab1d44330727f9db09308278307b",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261230T033854786355/source-manifest.json",
+        "different_cpp_header_sql_files": []
+      }
+    ],
+    "native_outcomes": [
+      {
+        "name": "NativeUkNormalOriginalMetalworkerFieryWeaponProcDealsActualDamage",
+        "native_forge_current_sunder_initial_ms": "2000",
+        "native_forge_current_sunder_repeat_ms": "7000",
+        "native_forge_current_sunder_opportunities_30s": "5",
+        "native_forge_current_enrage_hp_max_percent": "30",
+        "native_forge_current_enrage_linked_talk_event": "3"
+      },
+      {
+        "name": "NativeUkHeroicOriginalMetalworkerFieryWeaponProcDealsActualDamage",
+        "native_forge_current_sunder_initial_ms": "2000",
+        "native_forge_current_sunder_repeat_ms": "7000",
+        "native_forge_current_sunder_opportunities_30s": "5",
+        "native_forge_current_enrage_hp_max_percent": "30",
+        "native_forge_current_enrage_linked_talk_event": "3"
+      },
+      {
+        "name": "NativeUkNormalMetalworkerSmartSunderChangesActualTankArmor",
+        "native_forge_current_sunder_initial_ms": "2000",
+        "native_forge_current_sunder_repeat_ms": "7000",
+        "native_forge_current_sunder_opportunities_30s": "5",
+        "native_forge_current_enrage_hp_max_percent": "30",
+        "native_forge_current_enrage_linked_talk_event": "3"
+      },
+      {
+        "name": "NativeUkHeroicMetalworkerSmartSunderChangesActualTankArmor",
+        "native_forge_current_sunder_initial_ms": "2000",
+        "native_forge_current_sunder_repeat_ms": "7000",
+        "native_forge_current_sunder_opportunities_30s": "5",
+        "native_forge_current_enrage_hp_max_percent": "30",
+        "native_forge_current_enrage_linked_talk_event": "3"
+      },
+      {
+        "name": "NativeUkNormalMetalworkerEnrageKeepsItsFireDamageStage",
+        "native_forge_current_sunder_initial_ms": "2000",
+        "native_forge_current_sunder_repeat_ms": "7000",
+        "native_forge_current_sunder_opportunities_30s": "5",
+        "native_forge_current_enrage_hp_max_percent": "30",
+        "native_forge_current_enrage_linked_talk_event": "3"
+      },
+      {
+        "name": "NativeUkHeroicMetalworkerEnrageKeepsItsFireDamageStage",
+        "native_forge_current_sunder_initial_ms": "2000",
+        "native_forge_current_sunder_repeat_ms": "7000",
+        "native_forge_current_sunder_opportunities_30s": "5",
+        "native_forge_current_enrage_hp_max_percent": "30",
+        "native_forge_current_enrage_linked_talk_event": "3"
+      },
+      {
+        "name": "NativeUkNormalMetalworkerFireStageMatchesShieldWallHealthLoss",
+        "native_forge_current_sunder_initial_ms": "2000",
+        "native_forge_current_sunder_repeat_ms": "7000",
+        "native_forge_current_sunder_opportunities_30s": "5",
+        "native_forge_current_enrage_hp_max_percent": "30",
+        "native_forge_current_enrage_linked_talk_event": "3"
+      },
+      {
+        "name": "NativeUkHeroicMetalworkerFireStageMatchesShieldWallHealthLoss",
+        "native_forge_current_sunder_initial_ms": "2000",
+        "native_forge_current_sunder_repeat_ms": "7000",
+        "native_forge_current_sunder_opportunities_30s": "5",
+        "native_forge_current_enrage_hp_max_percent": "30",
+        "native_forge_current_enrage_linked_talk_event": "3"
+      }
+    ],
+    "world_outcomes": {
+      "name": "FiveHeadlessCharactersUseNativeCreationIdentityAndLogin",
+      "native_owned_opening_precombat_quiet_observed": "5",
+      "native_owned_opening_precombat_control_preserved": "5",
+      "native_owned_opening_native_admission_level": "68",
+      "native_owned_opening_precombat_level68_to80_input": "5",
+      "native_owned_opening_actor_level": "80",
+      "native_owned_opening_actual_frost_mages": "3",
+      "native_owned_opening_current_ready_before_combat": "1",
+      "native_owned_opening_owned_tank_contact_spline": "1",
+      "native_owned_opening_route_progress_before_contact": "1",
+      "native_owned_opening_native_combat": "1",
+      "native_owned_opening_original_native_deaths": "2",
+      "native_owned_opening_predicted_window_ms": "38020",
+      "native_owned_opening_actual_combat_window_ms": "15819",
+      "native_owned_opening_guard_guid_0": "17379391364021616702",
+      "native_owned_opening_guard_spawn_0": "126047",
+      "native_owned_opening_guard_guid_1": "17379391364021616703",
+      "native_owned_opening_guard_spawn_1": "126048",
+      "native_owned_opening_actor_guid_0": "1",
+      "native_owned_opening_actor_guid_1": "2",
+      "native_owned_opening_actor_guid_2": "3",
+      "native_owned_opening_actor_guid_3": "4",
+      "native_owned_opening_actor_guid_4": "5",
+      "native_owned_opening_supplied_attacks": "0",
+      "native_owned_opening_supplied_casts": "0",
+      "native_owned_opening_supplied_damage": "0",
+      "native_owned_opening_supplied_heals": "0",
+      "native_owned_opening_supplied_movement": "0",
+      "native_owned_opening_supplied_post_arrival_placement": "0",
+      "native_owned_opening_supplied_in_combat_resource_changes": "0",
+      "native_owned_opening_supplied_combat_or_threat_grants": "0",
+      "native_owned_opening_full_dungeon_clear": "0",
+      "native_owned_opening_completed": "1",
+      "native_owned_forge_frontier_observed": "1",
+      "native_owned_forge_frontier_scan_complete": "1",
+      "native_owned_forge_frontier_first_blocker_spawn": "125906",
+      "native_owned_forge_frontier_first_blocker_entry": "24080",
+      "native_owned_forge_frontier_first_guard_clear_preserved": "1",
+      "native_owned_forge_frontier_actual_new_pull": "0"
+    },
+    "api": "ObservePveUkMetalworkerCombatEvents",
+    "scope": "Current native unowned map574/spawnedentry24078/activeSmartAI normal-or-heroic and phase; exactly3baseevents: repeatedvictimoriginalSunder, one-shothealth-self8599 with boundedinclusiveintegerHPthreshold and validatedzero-parameterlinkedTalk. Duplicate/source/flags/difficulty/phase/target/action/unsupportedshape checks retained. No fullNPCworkload/eventcondition/phase execution or futureEnrage damage/haste/readiness/permission.",
+    "native_reference": "2sinitial/7srepeatSunder, initialtimer2s, fixedsnapshot30suppercount5. Health0..30integerpolicy and link3. Existinggeneral scheduledobserver still rejects mixedscript; actualnormal/heroicEnrage controls verify runOnce after real8599.",
+    "health_policy": "Core casts GetHealthPct to uint32 before inclusive min/max; copied0..30 is nativeinteger policy, not directfloat<=30.",
+    "shared_parser_review": {
+      "at": "2026-12-30T03:34:56.856691+00:00",
+      "kind": "Mechanical shared victim-cast validation review",
+      "base": "151a09542614f0e22ec9e1d25bef701b85f43514",
+      "per_row_source_flags_target_timing_and_input_body_identical_ignoring_whitespace": true,
+      "unique_event_id_check": "Moved to parent loop; remains before accepting each result and rejects duplicates",
+      "general_caster_phase_AI_max128_preflight": "Retained in general observer",
+      "new_metalworker_scope": "Separate API; exact3currentbaseevents, currentoriginalSunder, boundedoncehealth-selfEnrage and zero-parameter linkedTalk shape. No completeworkload or futuredamage/castpermission.",
+      "pending": "Foundation and original native control qualification"
+    },
+    "retained_red_receipts": [
+      {
+        "receipt": "source-native-encounter-debug-20261230T033753494569/validation/receipt.json",
+        "tests": 4,
+        "failures": 2,
+        "time": "15.868s",
+        "reason": "Bothnormal cases pass; bothheroic rejected before combat at observerpreflight. Originalheroic31661 has emptyAIName, while nativeCreature.GetAIName usesbase24078SmartAI. Corrected getter, no template/gate relaxation."
+      }
+    ],
+    "corrected_smoke": {
+      "receipt": "source-native-encounter-debug-20261230T034052602945/validation/receipt.json",
+      "tests": 4,
+      "failures": 0,
+      "time": "28.865s"
+    },
+    "world_scope": "Fresh own normalguardfight and cohesive quietforge-frontier regression exercises existing general scheduledobserver after sharedhelper extraction. Suppliednative68RDFadmission->80warrior/priest/3Frost/item preconditions remain; no newforgepull/fullclear/productioncapacity. Exactcase outcomes recorded.",
+    "prior_proofs_scope": "Earlier runtime/cleanup/corpse/performance proofs retain historicalsource scope; not currentwhole-source reruns. Fullcore sanitizer false.",
+    "all_private_services_stopped": true,
+    "full_core_sanitized": false,
+    "planner_integration": false,
+    "new_pull_permission": false,
     "old_unintended_combat_resolved": false,
     "full_feature_complete": false
   }

@@ -3669,6 +3669,26 @@ protected:
         ASSERT_TRUE(aura->GetEffect(EFFECT_0));
         EXPECT_EQ(passive->Effects[0].ApplyAuraName, SPELL_AURA_PROC_TRIGGER_SPELL);
         EXPECT_EQ(passive->Effects[0].TriggerSpell, 43928u);
+        auto combatEvents = PlayerbotPve::ObservePveUkMetalworkerCombatEvents(*caster, caster->GetPhaseMask());
+        ASSERT_TRUE(combatEvents);
+        EXPECT_FALSE(PlayerbotPve::ObservePveNpcScheduledCasts(*caster, caster->GetPhaseMask()));
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkMetalworkerCombatEvents(*caster, 0));
+        EXPECT_EQ(combatEvents->Sunder.Input.Spell, difficulty ? 59608u : 15572u);
+        EXPECT_EQ(combatEvents->Sunder.InitialMinimumMs, 2000u);
+        EXPECT_EQ(combatEvents->Sunder.InitialMaximumMs, 2000u);
+        EXPECT_EQ(combatEvents->Sunder.RepeatMinimumMs, 7000u);
+        EXPECT_EQ(combatEvents->Sunder.RepeatMaximumMs, 7000u);
+        EXPECT_EQ(combatEvents->Sunder.RemainingMs, 2000u);
+        EXPECT_FALSE(combatEvents->Sunder.OneShot);
+        EXPECT_EQ(combatEvents->Enrage.Input.Spell, 8599u);
+        EXPECT_EQ(combatEvents->Enrage.MinimumHealthPercent, 0u);
+        EXPECT_EQ(combatEvents->Enrage.MaximumHealthPercent, 30u);
+        EXPECT_EQ(combatEvents->Enrage.ChancePercent, 100u);
+        EXPECT_FALSE(combatEvents->Enrage.AlreadyProcessed);
+        EXPECT_EQ(combatEvents->Enrage.LinkEvent, combatEvents->EnrageTalkEvent);
+        auto sunderOpportunities = PlayerbotPve::CountPveNpcScheduledCastOpportunities(combatEvents->Sunder, 30000);
+        ASSERT_TRUE(sunderOpportunities);
+        EXPECT_EQ(*sunderOpportunities, 5u);
         EXPECT_EQ(passive->ProcFlags, PROC_FLAG_DONE_MELEE_AUTO_ATTACK | PROC_FLAG_DONE_SPELL_MELEE_DMG_CLASS);
         EXPECT_FLOAT_EQ(passive->ProcChance, 100.0f);
         auto const* nativeRule = sSpellMgr->GetSpellProcEntry(43929);
@@ -3872,6 +3892,9 @@ protected:
         if (enraged)
         {
             EXPECT_TRUE(caster->HasAura(8599));
+            auto events = PlayerbotPve::ObservePveUkMetalworkerCombatEvents(*caster, caster->GetPhaseMask());
+            ASSERT_TRUE(events);
+            EXPECT_TRUE(events->Enrage.AlreadyProcessed);
             auto current = PlayerbotPve::ObservePveNpcFireSpellDamageStage(*caster, *_player, *fire, EFFECT_0);
             ASSERT_TRUE(current);
             EXPECT_EQ(current->Bonus, stage->Bonus);  // Physical Enrage must not amplify the fire component.
@@ -3908,6 +3931,12 @@ protected:
         RecordProperty("native_forge_proc_supplied_caster_health", enraged ? 1 : 0);
         RecordProperty("native_forge_proc_supplied_target_shield_wall", shieldWall ? 1 : 0);
         RecordProperty("native_forge_proc_observed_taken_stage", stage->Bonus.Taken[1]);
+        RecordProperty("native_forge_current_sunder_initial_ms", combatEvents->Sunder.RemainingMs);
+        RecordProperty("native_forge_current_sunder_repeat_ms", combatEvents->Sunder.RepeatMinimumMs);
+        RecordProperty("native_forge_current_sunder_opportunities_30s", *sunderOpportunities);
+        RecordProperty("native_forge_current_enrage_hp_max_percent", combatEvents->Enrage.MaximumHealthPercent);
+        RecordProperty("native_forge_current_enrage_linked_talk_event", combatEvents->EnrageTalkEvent);
+        RecordProperty("native_forge_combat_event_input_planner_permission", 0);
         RecordProperty("native_forge_proc_current_rule_flags", procSource->ProcFlags);
         RecordProperty("native_forge_proc_current_rule_types", procSource->SpellTypeMask);
         RecordProperty("native_forge_proc_current_rule_phases", procSource->SpellPhaseMask);

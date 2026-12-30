@@ -6123,6 +6123,26 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Read currentown canonical singlePROC_TRIGGER_SPELL source and mergedSpellProcEntry includingDBoverride/generateddefaults, masks/chance/PPM/configuredcooldown and sourceinfo triggered-proc attribute. Original43929/43928actual8combat variants and5negativeSourcecontrols qualify copied data and no observation sideeffects. No event eligibility/remainingcooldown/futurecount/capacity or cast permission."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Current Metalworker SmartAI base events, native health threshold and base-entry AI identity",
+      "paths": [
+        "data/sql/base/db_world/smart_scripts.sql",
+        "data/sql/base/db_world/creature_template.sql",
+        "src/server/game/AI/SmartScripts/SmartScriptMgr.h",
+        "src/server/game/AI/SmartScripts/SmartScript.cpp",
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/AI/CreatureAISelector.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Separate current3baseevent input:originalSunderrepeat, onceHP0..30selfEnrage and neutralzero-parameterlinkedTalk. NativeGetAIName usesbaseentry even when heroicstattemplateAINameempty. Sharedvictim-castrowbody unchanged apart from parentduplicatecheck; normal/heroic controls and realEnrage runOnce verified. No completeworkload/futureEnragedamagehaste/permission."
     }
   ],
   "external_modules_added": [],

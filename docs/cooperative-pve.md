@@ -3,6 +3,27 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Current Metalworker base event metadata
+
+A separate native UK Metalworker input covers exactly three current base SmartAI events: repeated
+victim Sunder, one-shot health/self Enrage and its validated zero-parameter linked Talk row. The
+existing general scheduled-cast observer remains strict. Its per-row validation/timing/input body
+was moved to a shared helper; whitespace-normalized equality and parent duplicate rejection are
+verified. Current 2s/7s Sunder metadata gives five opportunities as a fixed-snapshot 30s upper bound.
+Real normal/heroic Enrage controls verify the native runOnce state after actual8599.
+
+The heroic RED used the raw difficulty stat-template AIName; original31661 leaves it empty. Native
+Creature.GetAIName and AI selection use base24078, so the observer now uses that native getter.
+Both failed cases and the corrected four-case smoke remain recorded. Health thresholds use native
+uint32(GetHealthPct()) and inclusive bounds. This is base event metadata, not complete NPC workload,
+condition/phase execution, future Enrage damage/haste, encounter readiness or permission.
+
+1,011foundation,51native,51selected native sanitizer and the fresh own-opening/frontier World case
+pass on identical current1,882sources. The World case exercises old guard scheduling after helper
+extraction; it does not pull the forge group. Earlier runtime/cleanup/corpse/performance proofs keep
+their historical scope. Wholefeature and the earlier unexpected frontiercombat remain unresolved.
+See native_current_uk_metalworker_base_events in cooperative-pve-validation.json.
+
 ## Current simple proc aura and merged native rule input
 
 A separate read-only input copies a canonical unownedNPC's single-effect permanent,uncharged,

@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 03:27 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 03:50 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,14 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Ellenőrzött Metalworker-eseménybemenet
+
+Elkészült a külön aktuális eseményleírás a Sunder ismétlődő castjához, az egyszeri, health-triggerelt Enrage-hez és a kapcsolt Talk sorhoz. A meglévő általános cast-megfigyelő szigorú marad; a közös soronkénti ellenőrzés forrását külön összevetettük. A négy célzott normal/heroic kontroll és az 1011 alapteszt sikeres: 2 másodperces első Sunder, 7 másodperces ismétlés, 30 másodpercre öt lehetőség felső korlátja, 30%-os egészre alakított HP-küszöb, valamint a tényleges Enrage után jelzett egyszeri állapot.
+
+Az első próbában két heroic eset elbukott, mert az új megfigyelő a heroic stattemplate üres AIName mezőjét kérte számon. A javítás a core AI-választójával azonos GetAIName lekérést használja; a template-adatok változatlanok, a sikertelen bizonyíték megmarad. A teljes 51-es natív, 51-es natív sanitizeres és a friss dungeonregresszió is sikeres. A négy bizonyíték azonos 1882 C++-, header- és SQL-forráshoz tartozik; a friss dungeonpróba a közös cast-segédfüggvény mellett is saját őrharcot és rendezett továbbhaladást igazol.
+
+Ez base-eseményadat, nem teljes NPC-workload, eseményjogosultság, jövőbeli Enrage-sebzés/haste vagy támadási engedély. A futásvezérlő még nem használja.
 
 ## Ellenőrzött aktuális procforrás-bemenet
 

@@ -257,6 +257,29 @@ struct PveNpcScheduledCast
     bool AlreadyProcessed = false;
 };
 
+// Current base SmartAI event metadata for one native UK Metalworker, not complete NPC workload,
+// condition/phase execution, future Enrage damage/haste, cast permission or encounter readiness.
+struct PveNpcHealthSelfCastInput
+{
+    std::uint32_t Event = 0;
+    PveNpcSpellInput Input;
+    std::uint32_t MinimumHealthPercent = 0;
+    std::uint32_t MaximumHealthPercent = 0;
+    std::uint32_t ChancePercent = 0;
+    std::uint32_t CastFlags = 0;
+    std::uint32_t LinkEvent = 0;
+    bool AlreadyProcessed = false;
+};
+
+struct PveUkMetalworkerCombatEvents
+{
+    PveNpcScheduledCast Sunder;
+    PveNpcHealthSelfCastInput Enrage;
+    std::uint32_t EnrageTalkEvent = 0;
+};
+
+std::optional<PveUkMetalworkerCombatEvents> ObservePveUkMetalworkerCombatEvents(Creature& caster, std::uint32_t phase);
+
 // Only current UPDATE_IC/victim/cast events without links or script phases, at most128 native rows.
 // Empty means the current native SmartAI has no events; unavailable means unsupported/missing input.
 std::optional<std::vector<PveNpcScheduledCast>> ObservePveNpcScheduledCasts(Creature& caster, std::uint32_t phase);

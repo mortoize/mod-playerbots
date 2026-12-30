@@ -1005,6 +1005,48 @@ std::optional<PveNpcSimpleProcAuraInput> ObservePveNpcSimpleProcAuraInput(Creatu
     return result;
 }
 
+namespace
+{
+std::optional<PveNpcScheduledCast> ObserveNpcScheduledVictimCast(Creature& caster, SmartScriptHolder const& event)
+{
+    constexpr auto allowedFlags = SMART_EVENT_FLAG_NOT_REPEATABLE | SMART_EVENT_FLAG_DIFFICULTY_ALL;
+    bool source = (event.entryOrGuid > 0 && static_cast<std::uint32_t>(event.entryOrGuid) == caster.GetEntry()) ||
+                  (event.entryOrGuid < 0 && -static_cast<std::int64_t>(event.entryOrGuid) == caster.GetSpawnId());
+    if (!source || event.source_type != SMART_SCRIPT_TYPE_CREATURE || event.link ||
+        event.event.type != SMART_EVENT_UPDATE_IC || event.event.event_phase_mask || !event.event.event_chance ||
+        event.event.event_chance > 100 || (event.event.event_flags & ~allowedFlags) ||
+        event.action.type != SMART_ACTION_CAST || event.target.type != SMART_TARGET_VICTIM ||
+        event.action.cast.triggerFlags || event.action.cast.targetsLimit || event.action.raw.param5 ||
+        event.action.raw.param6 || (event.action.cast.castFlags & ~SMARTCAST_INTERRUPT_PREVIOUS) ||
+        event.target.raw.param1 || event.target.raw.param2 || event.target.raw.param3 || event.target.raw.param4 ||
+        event.target.x || event.target.y || event.target.z || event.target.o)
+        return std::nullopt;
+    auto difficultyFlags = event.event.event_flags & SMART_EVENT_FLAG_DIFFICULTY_ALL;
+    if (difficultyFlags && (!caster.GetMap()->IsDungeon() || caster.GetMap()->GetSpawnMode() > 3 ||
+                            !(difficultyFlags & (1u << (caster.GetMap()->GetSpawnMode() + 1)))))
+        return std::nullopt;
+    auto const* info = sSpellMgr->GetSpellInfo(event.action.cast.spell);
+    auto input = info ? ObservePveNpcSpellInput(caster, *info) : std::nullopt;
+    if (!input)
+        return std::nullopt;
+    PveNpcScheduledCast fact;
+    fact.Event = event.event_id;
+    fact.Input = std::move(*input);
+    fact.InitialMinimumMs = event.event.minMaxRepeat.min;
+    fact.InitialMaximumMs = event.event.minMaxRepeat.max;
+    fact.RepeatMinimumMs = event.event.minMaxRepeat.repeatMin;
+    fact.RepeatMaximumMs = event.event.minMaxRepeat.repeatMax;
+    fact.RemainingMs = event.timer;
+    fact.ChancePercent = event.event.event_chance;
+    fact.CastFlags = event.action.cast.castFlags;
+    fact.OneShot = event.event.event_flags & SMART_EVENT_FLAG_NOT_REPEATABLE;
+    fact.AlreadyProcessed = event.runOnce;
+    if (!CountPveNpcScheduledCastOpportunities(fact, 0))
+        return std::nullopt;
+    return fact;
+}
+}  // namespace
+
 std::optional<std::vector<PveNpcScheduledCast>> ObservePveNpcScheduledCasts(Creature& caster, std::uint32_t phase)
 {
     if (!CurrentNativeCreature(caster) || !phase || !(caster.GetPhaseMask() & phase) || !caster.IsAIEnabled)
@@ -1015,44 +1057,96 @@ std::optional<std::vector<PveNpcScheduledCast>> ObservePveNpcScheduledCasts(Crea
         return std::nullopt;
     std::vector<PveNpcScheduledCast> result;
     std::set<std::uint32_t> ids;
+    for (auto const& event : script->GetEvents())
+    {
+        if (!ids.insert(event.event_id).second)
+            return std::nullopt;
+        auto fact = ObserveNpcScheduledVictimCast(caster, event);
+        if (!fact)
+            return std::nullopt;
+        result.push_back(std::move(*fact));
+    }
+    return result;
+}
+
+std::optional<PveUkMetalworkerCombatEvents> ObservePveUkMetalworkerCombatEvents(Creature& caster, std::uint32_t phase)
+{
+    if (!CurrentNativeCreature(caster) || caster.GetMapId() != 574 || caster.GetEntry() != 24078 ||
+        !caster.GetSpawnId() || !caster.GetCreatureTemplate() || caster.GetAIName() != "SmartAI" ||
+        !caster.IsAIEnabled || !phase || !(caster.GetPhaseMask() & phase) || !caster.GetMap()->IsDungeon() ||
+        caster.GetMap()->GetSpawnMode() > 1)
+        return std::nullopt;
+    auto* ai = dynamic_cast<SmartAI*>(caster.AI());
+    auto const* script = ai ? ai->GetScript() : nullptr;
+    if (!script || script->GetEvents().size() != 3)
+        return std::nullopt;
+    PveUkMetalworkerCombatEvents result;
+    bool sunder = false, enrage = false, talk = false;
+    std::set<std::uint32_t> ids;
     constexpr auto allowedFlags = SMART_EVENT_FLAG_NOT_REPEATABLE | SMART_EVENT_FLAG_DIFFICULTY_ALL;
     for (auto const& event : script->GetEvents())
     {
         bool source = (event.entryOrGuid > 0 && static_cast<std::uint32_t>(event.entryOrGuid) == caster.GetEntry()) ||
                       (event.entryOrGuid < 0 && -static_cast<std::int64_t>(event.entryOrGuid) == caster.GetSpawnId());
-        if (!source || event.source_type != SMART_SCRIPT_TYPE_CREATURE || !ids.insert(event.event_id).second ||
-            event.link || event.event.type != SMART_EVENT_UPDATE_IC || event.event.event_phase_mask ||
-            !event.event.event_chance || event.event.event_chance > 100 || (event.event.event_flags & ~allowedFlags) ||
-            event.action.type != SMART_ACTION_CAST || event.target.type != SMART_TARGET_VICTIM ||
-            event.action.cast.triggerFlags || event.action.cast.targetsLimit || event.action.raw.param5 ||
-            event.action.raw.param6 || (event.action.cast.castFlags & ~SMARTCAST_INTERRUPT_PREVIOUS) ||
-            event.target.raw.param1 || event.target.raw.param2 || event.target.raw.param3 || event.target.raw.param4 ||
-            event.target.x || event.target.y || event.target.z || event.target.o)
-            return std::nullopt;
         auto difficultyFlags = event.event.event_flags & SMART_EVENT_FLAG_DIFFICULTY_ALL;
-        if (difficultyFlags && (!caster.GetMap()->IsDungeon() || caster.GetMap()->GetSpawnMode() > 3 ||
-                                !(difficultyFlags & (1u << (caster.GetMap()->GetSpawnMode() + 1)))))
+        if (!source || event.source_type != SMART_SCRIPT_TYPE_CREATURE || !ids.insert(event.event_id).second ||
+            event.event.event_phase_mask || !event.event.event_chance || event.event.event_chance > 100 ||
+            (event.event.event_flags & ~allowedFlags) ||
+            (difficultyFlags && !(difficultyFlags & (1u << (caster.GetMap()->GetSpawnMode() + 1)))) ||
+            event.event.minMaxRepeat.rangeMin || event.event.minMaxRepeat.rangeMax || event.target.raw.param1 ||
+            event.target.raw.param2 || event.target.raw.param3 || event.target.raw.param4 || event.target.x ||
+            event.target.y || event.target.z || event.target.o)
             return std::nullopt;
-        auto const* info = sSpellMgr->GetSpellInfo(event.action.cast.spell);
-        auto input = info ? ObservePveNpcSpellInput(caster, *info) : std::nullopt;
-        if (!input)
+        if (event.event.type == SMART_EVENT_UPDATE_IC)
+        {
+            auto current = ObserveNpcScheduledVictimCast(caster, event);
+            auto spell = caster.GetMap()->GetSpawnMode() ? 59608u : 15572u;
+            if (sunder || !current || current->Input.Spell != spell || current->OneShot)
+                return std::nullopt;
+            result.Sunder = std::move(*current);
+            sunder = true;
+        }
+        else if (event.event.type == SMART_EVENT_HEALTH_PCT)
+        {
+            if (enrage || !event.link || event.action.type != SMART_ACTION_CAST || event.action.cast.spell != 8599 ||
+                event.target.type != SMART_TARGET_SELF ||
+                !(event.event.event_flags & SMART_EVENT_FLAG_NOT_REPEATABLE) ||
+                event.event.minMaxRepeat.min > event.event.minMaxRepeat.max || event.event.minMaxRepeat.max > 100 ||
+                event.event.minMaxRepeat.repeatMin || event.event.minMaxRepeat.repeatMax ||
+                event.action.cast.triggerFlags || event.action.cast.targetsLimit || event.action.raw.param5 ||
+                event.action.raw.param6 || (event.action.cast.castFlags & ~SMARTCAST_INTERRUPT_PREVIOUS))
+                return std::nullopt;
+            auto const* info = sSpellMgr->GetSpellInfo(8599);
+            auto input = info ? ObservePveNpcSpellInput(caster, *info) : std::nullopt;
+            if (!input)
+                return std::nullopt;
+            result.Enrage = {event.event_id,
+                             std::move(*input),
+                             event.event.minMaxRepeat.min,
+                             event.event.minMaxRepeat.max,
+                             event.event.event_chance,
+                             event.action.cast.castFlags,
+                             event.link,
+                             event.runOnce};
+            enrage = true;
+        }
+        else if (event.event.type == SMART_EVENT_LINK)
+        {
+            if (talk || !event.event_id || event.link || event.event.event_flags || event.event.event_chance != 100 ||
+                event.event.minMaxRepeat.min || event.event.minMaxRepeat.max || event.event.minMaxRepeat.repeatMin ||
+                event.event.minMaxRepeat.repeatMax || event.action.type != SMART_ACTION_TALK ||
+                event.target.type != SMART_TARGET_SELF || event.action.raw.param1 || event.action.raw.param2 ||
+                event.action.raw.param3 || event.action.raw.param4 || event.action.raw.param5 ||
+                event.action.raw.param6)
+                return std::nullopt;
+            result.EnrageTalkEvent = event.event_id;
+            talk = true;
+        }
+        else
             return std::nullopt;
-        PveNpcScheduledCast fact;
-        fact.Event = event.event_id;
-        fact.Input = std::move(*input);
-        fact.InitialMinimumMs = event.event.minMaxRepeat.min;
-        fact.InitialMaximumMs = event.event.minMaxRepeat.max;
-        fact.RepeatMinimumMs = event.event.minMaxRepeat.repeatMin;
-        fact.RepeatMaximumMs = event.event.minMaxRepeat.repeatMax;
-        fact.RemainingMs = event.timer;
-        fact.ChancePercent = event.event.event_chance;
-        fact.CastFlags = event.action.cast.castFlags;
-        fact.OneShot = event.event.event_flags & SMART_EVENT_FLAG_NOT_REPEATABLE;
-        fact.AlreadyProcessed = event.runOnce;
-        if (!CountPveNpcScheduledCastOpportunities(fact, 0))
-            return std::nullopt;
-        result.push_back(std::move(fact));
     }
+    if (!sunder || !enrage || !talk || result.Enrage.LinkEvent != result.EnrageTalkEvent)
+        return std::nullopt;
     return result;
 }
 
