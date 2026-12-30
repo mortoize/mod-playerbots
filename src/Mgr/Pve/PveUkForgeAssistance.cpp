@@ -18,6 +18,7 @@
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "PveContent.h"
+#include "ThreatManager.h"
 #include "World.h"
 
 namespace PlayerbotPve
@@ -123,6 +124,69 @@ struct AssistanceVisitor
     }
 };
 }  // namespace
+
+std::optional<PveUkForgeProximityInput> ObservePveUkForgeInitialProximity(Player& recipient, std::uint32_t phase)
+{
+    auto* map = recipient.FindMap();
+    if (!IsPveContentCoreCurrent() || !map || map->GetId() != 574 || !map->GetInstanceId() ||
+        map->GetDifficulty() > 1 || !phase || !(recipient.GetPhaseMask() & phase) || !recipient.IsInWorld() ||
+        recipient.IsDuringRemoveFromWorld() || !recipient.IsAlive() || !recipient.GetLevel() ||
+        !recipient.GetHealth() || !recipient.GetMaxHealth() || recipient.GetHealth() > recipient.GetMaxHealth() ||
+        recipient.IsInCombat() || recipient.GetVictim() || !recipient.GetThreatMgr().GetThreatenedByMeList().empty() ||
+        recipient.GetCharmerOrOwnerGUID() || recipient.GetTransport() || recipient.GetVehicle() ||
+        recipient.GetVehicleKit() || !FinitePosition(recipient))
+        return std::nullopt;
+    float rate = sWorld->getRate(RATE_CREATURE_AGGRO);
+    if (!std::isfinite(rate) || rate < 0.0f)
+        return std::nullopt;
+    PveUkForgeProximityInput result;
+    result.SampledAt = MonotonicNow();
+    result.Map = map->GetId();
+    result.Instance = map->GetInstanceId();
+    result.Phase = phase;
+    result.Difficulty = map->GetDifficulty();
+    result.Recipient = recipient.GetGUID().GetRawValue();
+    result.RecipientLevel = recipient.GetLevel();
+    result.RecipientPhase = recipient.GetPhaseMask();
+    result.RecipientPosition = {recipient.GetPositionX(), recipient.GetPositionY(), recipient.GetPositionZ()};
+    result.AggroRate = rate;
+    result.OriginalForge.reserve(PveUkForgeProximityInput::MaximumSources);
+    for (std::uint32_t spawn = 125894; spawn <= 125909; ++spawn)
+    {
+        auto range = map->GetCreatureBySpawnIdStore().equal_range(spawn);
+        Creature* creature = nullptr;
+        std::size_t visited = 0;
+        for (auto it = range.first; it != range.second; ++it)
+        {
+            if (++visited > 8 || !it->second)
+                return std::nullopt;
+            auto* candidate = it->second;
+            if (!candidate->IsInWorld() || candidate->FindMap() != map || !(candidate->GetPhaseMask() & phase))
+                continue;
+            if (creature)
+                return std::nullopt;
+            creature = candidate;
+        }
+        auto copied = creature ? CurrentMember(*creature, phase) : std::nullopt;
+        if (!copied || creature->IsInCombat() || creature->IsEngaged() || creature->GetVictim() ||
+            creature->IsInEvadeMode() || creature->GetCurrentSpell(CURRENT_MELEE_SPELL) ||
+            creature->GetCurrentSpell(CURRENT_GENERIC_SPELL) || creature->GetCurrentSpell(CURRENT_CHANNELED_SPELL) ||
+            creature->GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL))
+            return std::nullopt;
+        float radius = creature->GetAggroRange(&recipient);
+        float combatDistance = creature->m_CombatDistance;
+        if (!std::isfinite(radius) || radius < 0.0f || !std::isfinite(combatDistance) || combatDistance < 0.0f ||
+            radius + combatDistance > 100.0f)
+            return std::nullopt;
+        bool aggressive = creature->HasReactState(REACT_AGGRESSIVE);
+        result.OriginalForge.push_back(
+            {*copied, radius, combatDistance, aggressive, aggressive && creature->CanStartAttack(&recipient)});
+    }
+    // Keep the copied rate consistent with all native per-source calculations.
+    if (sWorld->getRate(RATE_CREATURE_AGGRO) != rate)
+        return std::nullopt;
+    return result;
+}
 
 std::optional<PveUkForgeAssistanceInput> ObservePveUkForgeInitialAssistance(Creature& caller, Player& recipient,
                                                                             std::uint32_t phase)

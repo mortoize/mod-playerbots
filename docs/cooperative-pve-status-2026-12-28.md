@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 10:01 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 10:15 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,12 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Friss élő bemenet: az eredeti műhely-NPC-k közelségi aggrója
+
+Elkészült az eredeti 16 műhely-NPC korlátos, élő közelségiaggró-felmérése is. Értékadatként másolja a térkép-, instance-, fázis-, címzett- és forrásazonosságot, pozíciót, aktuális szintet és életerőt, az aggrósugarat, a külön harci távolságot, a reakcióállapotot és az agresszív natív támadáskezdési jelöltséget. A segítséghívási konfigurációtól független; hibás szorzó, fázis, kettős vagy hiányzó eredeti forrás és aktív harc esetén ismeretlen. Az aktuális jelöltek egyeznek a natív kontroll kezdeti jelöltjeivel.
+
+Azonos 1892 forrással 1014 alapteszt, tíz natív és tíz célzott natív sanitizeres eset sikeres. A korábbi minimális rácstesztből hiányzó játékosmodell okozta leállás diagnózisa külön megmaradt; a tesztben a natív geometriai bemenetet javítottuk. A felmérés teljes, élő és nyugodt eredeti műhelyállományt igényel, legfeljebb 100 méteres effektív aggrótávolságot támogat. Idegen NPC-ket, jövőbeli mozgást, teljes térképet vagy csapatkapacitást nem igazol, és továbbra sincs a futásvezérlőbe kötve. Saját új kihúzás még nincs.
 
 ## Friss natív kontroll: közelségi aggró, szintek és segítséghívás
 

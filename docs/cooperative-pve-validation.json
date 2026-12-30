@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T10:01:12.452747+00:00",
+  "at": "2026-12-30T10:15:28.308772+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_uk_proximity_and_assistance_controls",
+  "latest_verified_checkpoint": "native_uk_bounded_live_initial_proximity_input",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -32975,6 +32975,171 @@
       "The earlier unexpected World combat still has no established causal diagnosis."
     ],
     "historical_proofs": "native-forge-proximity-pre-metadata-refinement-proofs-20261230.json",
+    "full_feature_complete": false,
+    "new_pull_permission": false,
+    "observer_bound_to_controller": false,
+    "full_core_sanitized": false,
+    "live_sql": false,
+    "pr": false,
+    "merge": false,
+    "release": false,
+    "deployment": false
+  },
+  "native_uk_bounded_live_initial_proximity_input": {
+    "at": "2026-12-30T10:15:28.308772+00:00",
+    "status": "verified_bounded_original_forge_initial_native_proximity_observation",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T101127016041/validation/receipt.json",
+        "receipt_sha256": "0996251b9b77345aa24221af482a2ea1c1dbdace7f07708dc74d943b4b030e43",
+        "tests": {
+          "tests": 1014,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.408s"
+        },
+        "binary_sha256": "eacc588c3fc8b4085bafc74c3b343afc4ed0b1291608027da3a5c001fc757b25"
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T101324836112/validation/receipt.json",
+        "receipt_sha256": "e2a4b19100b57d496efa4ebc6f929ed0f5fb46fce63f486791891e96fd5166f0",
+        "tests": {
+          "tests": 10,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.712s"
+        },
+        "binary_sha256": "eacc588c3fc8b4085bafc74c3b343afc4ed0b1291608027da3a5c001fc757b25"
+      },
+      {
+        "kind": "targeted_native_sanitized",
+        "receipt": "source-native-live-forge-proximity-sanitized-20261230T101325562586/validation/receipt.json",
+        "receipt_sha256": "64431eb5b14e9be51352ba6073e9012220f3d9c835526b2999e41ffd84ad0612",
+        "tests": {
+          "tests": 10,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "6.548s"
+        },
+        "binary_sha256": "a5f81f69e07dedf675f157c7ea102fb863f9e0a0ad2ab7eef7f8e81e58aebdb1"
+      }
+    ],
+    "outcomes": {
+      "native": [
+        {
+          "name": "NativeUkNormalForgeAssistanceRejectsUnloadedObjectGrids",
+          "native_forge_live_proximity_missing_original_sources_rejected": "1"
+        },
+        {
+          "name": "NativeUkHeroicForgeAssistanceRejectsUnloadedObjectGrids",
+          "native_forge_live_proximity_missing_original_sources_rejected": "1"
+        },
+        {
+          "name": "NativeUkNormalUsesNativeProximityAndAssistance",
+          "native_forge_live_proximity_sources": "16",
+          "native_forge_live_proximity_candidates": "2",
+          "native_forge_live_proximity_invalid_rate_phase_rejected": "1",
+          "native_forge_live_proximity_disabled_rate_known_empty": "1"
+        },
+        {
+          "name": "NativeUkNormalNativeProximityStillEngagesWithAssistanceDisabled",
+          "native_forge_live_proximity_sources": "16",
+          "native_forge_live_proximity_candidates": "2",
+          "native_forge_live_proximity_invalid_rate_phase_rejected": "1",
+          "native_forge_live_proximity_disabled_rate_known_empty": "1"
+        },
+        {
+          "name": "NativeUkHeroicUsesNativeProximityAndAssistance",
+          "native_forge_live_proximity_sources": "16",
+          "native_forge_live_proximity_candidates": "4",
+          "native_forge_live_proximity_invalid_rate_phase_rejected": "1",
+          "native_forge_live_proximity_disabled_rate_known_empty": "1"
+        },
+        {
+          "name": "NativeUkHeroicNativeProximityStillEngagesWithAssistanceDisabled",
+          "native_forge_live_proximity_sources": "16",
+          "native_forge_live_proximity_candidates": "3",
+          "native_forge_live_proximity_invalid_rate_phase_rejected": "1",
+          "native_forge_live_proximity_disabled_rate_known_empty": "1"
+        }
+      ],
+      "targeted_native_sanitized": [
+        {
+          "name": "NativeUkNormalForgeAssistanceRejectsUnloadedObjectGrids",
+          "native_forge_live_proximity_missing_original_sources_rejected": "1"
+        },
+        {
+          "name": "NativeUkHeroicForgeAssistanceRejectsUnloadedObjectGrids",
+          "native_forge_live_proximity_missing_original_sources_rejected": "1"
+        },
+        {
+          "name": "NativeUkNormalUsesNativeProximityAndAssistance",
+          "native_forge_live_proximity_sources": "16",
+          "native_forge_live_proximity_candidates": "2",
+          "native_forge_live_proximity_invalid_rate_phase_rejected": "1",
+          "native_forge_live_proximity_disabled_rate_known_empty": "1"
+        },
+        {
+          "name": "NativeUkNormalNativeProximityStillEngagesWithAssistanceDisabled",
+          "native_forge_live_proximity_sources": "16",
+          "native_forge_live_proximity_candidates": "2",
+          "native_forge_live_proximity_invalid_rate_phase_rejected": "1",
+          "native_forge_live_proximity_disabled_rate_known_empty": "1"
+        },
+        {
+          "name": "NativeUkHeroicUsesNativeProximityAndAssistance",
+          "native_forge_live_proximity_sources": "16",
+          "native_forge_live_proximity_candidates": "3",
+          "native_forge_live_proximity_invalid_rate_phase_rejected": "1",
+          "native_forge_live_proximity_disabled_rate_known_empty": "1"
+        },
+        {
+          "name": "NativeUkHeroicNativeProximityStillEngagesWithAssistanceDisabled",
+          "native_forge_live_proximity_sources": "16",
+          "native_forge_live_proximity_candidates": "4",
+          "native_forge_live_proximity_invalid_rate_phase_rejected": "1",
+          "native_forge_live_proximity_disabled_rate_known_empty": "1"
+        }
+      ]
+    },
+    "source_files": 1892,
+    "fixture_red": {
+      "proofs": [
+        {
+          "receipt": "source-native-encounter-debug-20261230T100838758168/validation/receipt.json",
+          "sha256": "d85ce11c5e2ab6ee32ce020054c5583c09f2b50720d9794e23d84004ae94eb8c",
+          "tests": null
+        },
+        {
+          "receipt": "source-native-live-forge-proximity-sanitized-20261230T100839590836/validation/receipt.json",
+          "sha256": "e22d3615fa87beab3670d2fc761fb80837a452c72aca47765f28a3260edd282a",
+          "tests": null
+        }
+      ],
+      "diagnosis": "Missing native/display player model in the minimal grid fixture. Symbolized stack: CreatureDisplayInfo AssertEntry -> Unit::GetCollisionHeight -> WorldObject::IsWithinLOSInMap -> Creature::CanStartAttack -> ObservePveUkForgeInitialProximity. Supply original display 49 and scale 1, as in the full forge fixture. Production adapter and NPC data unchanged.",
+      "symbolized_offsets": [
+        "0x57f0bf3",
+        "0x57d050f",
+        "0x57bd466",
+        "0x5627939",
+        "0x55c07d3",
+        "0x250d81a",
+        "0x28993af"
+      ]
+    },
+    "implementation": "ObservePveUkForgeInitialProximity independently observes all original 16 quiet, living forge sources from the current native map spawn store. It copies recipient/map/instance/phase/difficulty/level/position/rate and per-source identity, health, level, position, native aggro radius, combat distance, reaction and aggressive CanStartAttack candidate. Each spawn lookup and the existing identity recheck are bounded to eight entries. Effective native radius is supported through 100m. No pointers escape, synchronous query, forced object-grid load or attack dispatch is added.",
+    "scope": "Four native normal/heroic controls match all 16 copied sources and the initial aggressive native predicate candidate set, then retain actual native visibility engagement controls. Invalid rate/phase, ambiguous source, missing originals and active combat are rejected. Zero aggro rate remains a known empty candidate result for these originals. Health, mana, armor and original attack timers remain observations. Existing assistance and object-grid controls pass.",
+    "limits": [
+      "Original forge sources only; foreign enemies, future movement, pending assistance and the complete encounter cohort are not established.",
+      "All 16 originals must be alive, quiet and unambiguous. This is an initial-forge input, not a later-clear/dead-source coverage provider.",
+      "The adapter remains unconsumed by the run controller. It grants no readiness, pull, complete-map, party-capacity, World or performance acceptance.",
+      "Targeted sanitizer scope is the changed adapter and native test fixture; the paired core is not fully sanitized."
+    ],
     "full_feature_complete": false,
     "new_pull_permission": false,
     "observer_bound_to_controller": false,

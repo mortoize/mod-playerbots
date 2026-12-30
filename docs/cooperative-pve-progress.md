@@ -1,6 +1,6 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve: 2026-12-30 10:01 UTC
+Frissítve: 2026-12-30 10:15 UTC
 
 **A teljes vállalt fejlesztés nincs kész.** Az önálló dungeonfutás első tényleges harca és az azt követő rendezett mozgás már működött ellenőrzött környezetben. Teljes önálló normal/heroic dungeon- vagy raid-clear még nincs igazolva. A munka folytatódik, egyetlen összetartozó fejlesztésként a Playerbots modulban.
 
@@ -32,7 +32,11 @@ Ez a felmérés továbbra sincs a futásvezérlőbe kötve. Ehhez a változásho
 
 A közvetlen közelségi aggró és a járőrözés új kontrolljai is elkészültek. 80-as, nagy életerejű tesztcélpont mellett, eredeti 16 műhely-NPC-vel, 60 másodperc szimulált frissítés és natív látótér-értesítések során kikapcsolt segítséghívás mellett is 3 NPC lépett harcba normal, 5 heroic módban. A négy új esetben kezdeti támadási parancs nincs; a natív AI kezeli az aggrót. Az aktuálisan sorsolt NPC-szint, az aggrósugár, a szorzó és a belépési idő rögzített bemenet/eredmény. A szintsorsolás miatt a bekapcsolt/kikapcsolt esetek nem azonos szintű párosított kísérletek.
 
-A termékkód ebben az ellenőrzőpontban változatlan. Azonos 1892 forrással 1014 alapteszt, tíz natív és tíz célzott natív sanitizeres eset sikeres; ebben a hat korábbi rács-/segítséghívási kontroll is benne van. Ez 16 NPC és előkészített célpont vizsgálata, nem teljes World-látótérütemezés, csapatkapacitás vagy saját új kihúzás. A teljes időbeli ellenfélcsoport és a futásvezérlőbe kötés továbbra is hátravan.
+Az előző, közelségi kontrollokat bővítő ellenőrzőpont termékkódja változatlan volt. Azonos 1892 forrással 1014 alapteszt, tíz natív és tíz célzott natív sanitizeres eset sikeres; ebben a hat korábbi rács-/segítséghívási kontroll is benne van. Ez 16 NPC és előkészített célpont vizsgálata, nem teljes World-látótérütemezés, csapatkapacitás vagy saját új kihúzás. A teljes időbeli ellenfélcsoport és a futásvezérlőbe kötés továbbra is hátravan.
+
+Elkészült az eredeti 16 műhely-NPC korlátos, élő közelségiaggró-felmérése is. Értékadatként másolja a térkép-, instance-, fázis-, címzett- és forrásazonosságot, pozíciót, aktuális szintet és életerőt, az aggrósugarat, a külön harci távolságot, a reakcióállapotot és az agresszív natív támadáskezdési jelöltséget. A segítséghívási konfigurációtól független; hibás szorzó, fázis, kettős vagy hiányzó eredeti forrás és aktív harc esetén ismeretlen. Az aktuális jelöltek egyeznek a natív kontroll kezdeti jelöltjeivel.
+
+Azonos 1892 forrással 1014 alapteszt, tíz natív és tíz célzott natív sanitizeres eset sikeres. A korábbi minimális rácstesztből hiányzó játékosmodell okozta leállás diagnózisa külön megmaradt; a tesztben a natív geometriai bemenetet javítottuk. A felmérés teljes, élő és nyugodt eredeti műhelyállományt igényel, legfeljebb 100 méteres effektív aggrótávolságot támogat. Idegen NPC-ket, jövőbeli mozgást, teljes térképet vagy csapatkapacitást nem igazol, és továbbra sincs a futásvezérlőbe kötve. Saját új kihúzás még nincs.
 
 ## Következő feladatok
 

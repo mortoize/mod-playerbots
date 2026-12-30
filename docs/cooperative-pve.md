@@ -3,6 +3,24 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Bounded live initial proximity input
+
+ObservePveUkForgeInitialProximity copies all 16 original quiet, living forge sources from the
+native map spawn store. Per-source identity rechecks are bounded to eight entries. Returned
+values include current source/recipient identity, position, level, health, phase, map context,
+native aggro rate/radius, combat distance, reaction and aggressive CanStartAttack candidate.
+It is independent of family assistance settings and supports effective radii through 100m.
+Missing, ambiguous, phased or active sources and invalid rates are Unknown. No pointer escapes,
+synchronous query, forced object-grid load or attack dispatch is introduced.
+
+All 1,014 foundation, ten native and ten targeted native sanitizer cases match 1,892 sources.
+Four controls match the copied native initial candidate set; two partial-population controls
+remain Unknown. The retained aborted fixture omitted the player's native display: the symbolized
+stack enters collision height through native LOS. Only that fixture's geometry was corrected.
+The observer requires all originals alive/quiet and does not establish foreign/future/complete-map
+coverage, capacity or a pull. It remains unconsumed by the run controller; no new World claim.
+See native_uk_bounded_live_initial_proximity_input in validation JSON.
+
 ## Native proximity joins remain possible with assistance disabled
 
 Four additional normal/heroic controls deliver native visibility notifications to the original

@@ -4201,6 +4201,9 @@ protected:
         _player->SetLevel(80);
         _player->SetMaxHealth(1000);
         _player->SetHealth(1000);
+        _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        _player->SetObjectScale(1.0f);
         _player->Relocate(caller->GetPositionX() + 1.0f, caller->GetPositionY(), caller->GetPositionZ());
         _map->InsertFixtureObject<Player>(*_player);
         _player->AddToWorld();
@@ -4241,6 +4244,8 @@ protected:
         auto observed = PlayerbotPve::ObservePveUkForgeInitialAssistance(*caller, *_player, 1);
         ASSERT_TRUE(observed);
         EXPECT_TRUE(observed->CurrentEligible.empty());
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkForgeInitialProximity(*_player, 1));
+        RecordProperty("native_forge_live_proximity_missing_original_sources_rejected", 1);
         EXPECT_EQ(caller->GetHealth(), health);
         EXPECT_EQ(caller->getAttackTimer(BASE_ATTACK), timer);
         EXPECT_EQ(_player->GetHealth(), 1000u);
@@ -4318,6 +4323,48 @@ protected:
             observedTimers.push_back(creature->getAttackTimer(BASE_ATTACK));
         auto input = PlayerbotPve::ObservePveUkForgeInitialAssistance(*first, *_player, _player->GetPhaseMask());
         ASSERT_TRUE(input);
+        std::set<std::uint32_t> observedProximity;
+        if (proximity)
+        {
+            auto observed = PlayerbotPve::ObservePveUkForgeInitialProximity(*_player, 1);
+            ASSERT_TRUE(observed);
+            ASSERT_EQ(observed->OriginalForge.size(), 16u);
+            EXPECT_EQ(observed->Recipient, _player->GetGUID().GetRawValue());
+            EXPECT_EQ(observed->RecipientLevel, 80u);
+            EXPECT_EQ(observed->Instance, _map->GetInstanceId());
+            for (auto const& member : observed->OriginalForge)
+            {
+                auto* source = scene.Find(member.Source.Spawn);
+                ASSERT_TRUE(source);
+                EXPECT_EQ(member.Source.Guid, source->GetGUID().GetRawValue());
+                EXPECT_EQ(member.Source.Level, source->GetLevel());
+                EXPECT_FLOAT_EQ(member.NativeAggroRadius, source->GetAggroRange(_player));
+                EXPECT_FLOAT_EQ(member.CombatDistance, source->m_CombatDistance);
+                if (member.NativeProximityCandidate)
+                    observedProximity.insert(member.Source.Spawn);
+            }
+            EXPECT_FALSE(PlayerbotPve::ObservePveUkForgeInitialProximity(*_player, 0));
+            for (float invalid : {-1.0f, std::numeric_limits<float>::quiet_NaN()})
+            {
+                ON_CALL(*GetWorldMock(), getRate(RATE_CREATURE_AGGRO)).WillByDefault(::testing::Return(invalid));
+                EXPECT_FALSE(PlayerbotPve::ObservePveUkForgeInitialProximity(*_player, 1));
+            }
+            ON_CALL(*GetWorldMock(), getRate(RATE_CREATURE_AGGRO)).WillByDefault(::testing::Return(0.0f));
+            auto disabledProximity = PlayerbotPve::ObservePveUkForgeInitialProximity(*_player, 1);
+            ASSERT_TRUE(disabledProximity);
+            EXPECT_TRUE(std::none_of(disabledProximity->OriginalForge.begin(), disabledProximity->OriginalForge.end(),
+                                     [](auto const& member) { return member.NativeProximityCandidate; }));
+            ON_CALL(*GetWorldMock(), getRate(RATE_CREATURE_AGGRO)).WillByDefault(::testing::Return(1.0f));
+            auto originalPhase = forge.back()->GetPhaseMask();
+            forge.back()->SetPhaseMask(2, false);
+            EXPECT_FALSE(PlayerbotPve::ObservePveUkForgeInitialProximity(*_player, 1));
+            forge.back()->SetPhaseMask(originalPhase, false);
+            ASSERT_TRUE(PlayerbotPve::ObservePveUkForgeInitialProximity(*_player, 1));
+            RecordProperty("native_forge_live_proximity_sources", observed->OriginalForge.size());
+            RecordProperty("native_forge_live_proximity_candidates", observedProximity.size());
+            RecordProperty("native_forge_live_proximity_invalid_rate_phase_rejected", 1);
+            RecordProperty("native_forge_live_proximity_disabled_rate_known_empty", 1);
+        }
         EXPECT_EQ(input->Caller.Guid, first->GetGUID().GetRawValue());
         EXPECT_EQ(input->Caller.Spawn, 125894u);
         EXPECT_EQ(input->Recipient, _player->GetGUID().GetRawValue());
@@ -4367,6 +4414,8 @@ protected:
             ASSERT_NE(duplicate->GetGUID(), first->GetGUID());
             ambiguous.Creatures.push_back(std::move(duplicate));
             EXPECT_FALSE(PlayerbotPve::ObservePveUkForgeInitialAssistance(*first, *_player, _player->GetPhaseMask()));
+            if (proximity)
+                EXPECT_FALSE(PlayerbotPve::ObservePveUkForgeInitialProximity(*_player, 1));
         }
         ASSERT_TRUE(PlayerbotPve::ObservePveUkForgeInitialAssistance(*first, *_player, _player->GetPhaseMask()));
         RecordProperty("native_forge_assistance_live_ambiguous_source_rejected_and_restored", 1);
@@ -4393,6 +4442,7 @@ protected:
                 if (creature->HasReactState(REACT_AGGRESSIVE) && creature->CanStartAttack(_player))
                     initialDirect.insert(creature->GetSpawnId());
             ASSERT_GE(initialDirect.size(), 2u);
+            EXPECT_EQ(observedProximity, initialDirect);
             RecordProperty("native_forge_proximity_native_aggro_rate",
                            std::to_string(sWorld->getRate(RATE_CREATURE_AGGRO)));
             for (auto* creature : forge)
@@ -4413,6 +4463,8 @@ protected:
             first->AI()->AttackStart(_player);  // Only supplied initial aggro in the assistance-only controls.
         }
         ASSERT_TRUE(first->IsEngaged());
+        if (proximity)
+            EXPECT_FALSE(PlayerbotPve::ObservePveUkForgeInitialProximity(*_player, 1));
         EXPECT_FALSE(PlayerbotPve::ObservePveUkForgeInitialAssistance(*first, *_player, _player->GetPhaseMask()));
         for (std::uint32_t tick = 0; tick < 2400 && _player->IsAlive(); ++tick)
         {

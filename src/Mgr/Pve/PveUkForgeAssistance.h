@@ -52,6 +52,38 @@ struct PveUkForgeAssistanceInput
     std::vector<PveUkForgeAssistanceMember> CurrentEligible;
 };
 
+struct PveUkForgeProximityMember
+{
+    PveUkForgeAssistanceMember Source;
+    float NativeAggroRadius = 0.0f;
+    float CombatDistance = 0.0f;
+    bool Aggressive = false;
+    bool NativeProximityCandidate = false;
+};
+
+struct PveUkForgeProximityInput
+{
+    static constexpr std::uint8_t MaximumSources = 16;
+    static constexpr std::uint32_t MaximumAgeMs = 500;
+    std::uint64_t SampledAt = 0;
+    std::uint32_t Map = 0;
+    std::uint32_t Instance = 0;
+    std::uint32_t Phase = 0;
+    std::uint8_t Difficulty = 0;
+    std::uint64_t Recipient = 0;
+    std::uint32_t RecipientLevel = 0;
+    std::uint32_t RecipientPhase = 0;
+    std::array<float, 3> RecipientPosition{};
+    float AggroRate = 0.0f;
+    std::vector<PveUkForgeProximityMember> OriginalForge;
+};
+
+// Owner-thread, value-only observation of the original 16 quiet, living forge sources.
+// Missing/ambiguous/active original sources are Unknown. Candidates use aggressive native
+// CanStartAttack, not a guarantee of scripted engagement or foreign/future/complete-map coverage.
+// This does not grant a pull or load grids, and is independent of family assistance settings.
+std::optional<PveUkForgeProximityInput> ObservePveUkForgeInitialProximity(Player& recipient, std::uint32_t phase);
+
 // Instance-owner-thread observation before an initial pull, with quiet caller/recipient.
 // Positive-radius searches require loaded native object grids; terrain alone is insufficient.
 // Native current eligibility/center-distance/LOS only. Private already-called/pending-event state,
