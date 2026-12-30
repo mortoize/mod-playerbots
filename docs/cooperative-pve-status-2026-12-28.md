@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 09:50 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 10:01 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,12 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Friss natív kontroll: közelségi aggró, szintek és segítséghívás
+
+A közvetlen közelségi aggró és a járőrözés új kontrolljai is elkészültek. 80-as, nagy életerejű tesztcélpont mellett, eredeti 16 műhely-NPC-vel, 60 másodperc szimulált frissítés és natív látótér-értesítések során kikapcsolt segítséghívás mellett is 3 NPC lépett harcba normal, 5 heroic módban. A négy új esetben kezdeti támadási parancs nincs; a natív AI kezeli az aggrót. Az aktuálisan sorsolt NPC-szint, az aggrósugár, a szorzó és a belépési idő rögzített bemenet/eredmény. A szintsorsolás miatt a bekapcsolt/kikapcsolt esetek nem azonos szintű párosított kísérletek.
+
+A termékkód ebben az ellenőrzőpontban változatlan. Azonos 1892 forrással 1014 alapteszt, tíz natív és tíz célzott natív sanitizeres eset sikeres; ebben a hat korábbi rács-/segítséghívási kontroll is benne van. Ez 16 NPC és előkészített célpont vizsgálata, nem teljes World-látótérütemezés, csapatkapacitás vagy saját új kihúzás. A teljes időbeli ellenfélcsoport és a futásvezérlőbe kötés továbbra is hátravan.
 
 ## Friss javítás: segítséghívás és betöltött objektumrácsok
 

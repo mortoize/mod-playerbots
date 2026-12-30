@@ -1,6 +1,6 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve: 2026-12-30 09:50 UTC
+Frissítve: 2026-12-30 10:01 UTC
 
 **A teljes vállalt fejlesztés nincs kész.** Az önálló dungeonfutás első tényleges harca és az azt követő rendezett mozgás már működött ellenőrzött környezetben. Teljes önálló normal/heroic dungeon- vagy raid-clear még nincs igazolva. A munka folytatódik, egyetlen összetartozó fejlesztésként a Playerbots modulban.
 
@@ -29,6 +29,10 @@ A koordinátás varázslás előző ellenőrzőpontján, azonos 1892 forrással 
 A segítséghívási felmérés már nem tekinti ismert eredménynek a be nem töltött objektumrácsok kihagyását. A legfeljebb 100 méteres keresés legfeljebb négy rácsának natív betöltöttségét olvasással ellenőrzi; a terepadat önmagában nem elég. Nem tölt be rácsot, és nem módosít NPC-t vagy konfigurációt. A kikapcsolt sugár továbbra is ismert üres eredményt ad. Normal/heroic módban két korábban elbukó rácskontroll, a négy meglévő segítséghívási kontroll, valamint 1014 alapteszt és hat célzott natív sanitizeres eset sikeres, azonos 1892 forrással.
 
 Ez a felmérés továbbra sincs a futásvezérlőbe kötve. Ehhez a változáshoz nem futott új World-próba; az előző, 16,734 másodperces saját őrpárharc és rendezett megállás bizonyítéka az előző ellenőrzőpont forrásához tartozik. A teljes időbeli ellenfélcsoport és a következő saját műhelyharc még hátravan.
+
+A közvetlen közelségi aggró és a járőrözés új kontrolljai is elkészültek. 80-as, nagy életerejű tesztcélpont mellett, eredeti 16 műhely-NPC-vel, 60 másodperc szimulált frissítés és natív látótér-értesítések során kikapcsolt segítséghívás mellett is 3 NPC lépett harcba normal, 5 heroic módban. A négy új esetben kezdeti támadási parancs nincs; a natív AI kezeli az aggrót. Az aktuálisan sorsolt NPC-szint, az aggrósugár, a szorzó és a belépési idő rögzített bemenet/eredmény. A szintsorsolás miatt a bekapcsolt/kikapcsolt esetek nem azonos szintű párosított kísérletek.
+
+A termékkód ebben az ellenőrzőpontban változatlan. Azonos 1892 forrással 1014 alapteszt, tíz natív és tíz célzott natív sanitizeres eset sikeres; ebben a hat korábbi rács-/segítséghívási kontroll is benne van. Ez 16 NPC és előkészített célpont vizsgálata, nem teljes World-látótérütemezés, csapatkapacitás vagy saját új kihúzás. A teljes időbeli ellenfélcsoport és a futásvezérlőbe kötés továbbra is hátravan.
 
 ## Következő feladatok
 

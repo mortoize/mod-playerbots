@@ -6489,6 +6489,22 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Map::Visit skips unloaded object grids; Map::IsGridLoaded distinguishes terrain creation from loaded object data. Reuse that read-only native check. Original core source and existing module muster-clearance pattern informed the guard; no external module or core edit is introduced."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Qualify original proximity aggro alongside delayed and periodic assistance",
+      "paths": [
+        "src/server/game/AI/CreatureAI.cpp",
+        "src/server/game/AI/SmartScripts/SmartAI.cpp",
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/World/WorldConfig.cpp"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Deliver native MoveInLineOfSight_Safe notifications and compare CanStartAttack with actual initial engagement. Keep original NPC level rolls, paths, own spells and AI. Rate.Creature.Aggro=1 follows the pinned core default. No external module or core edit is introduced."
     }
   ],
   "external_modules_added": [],

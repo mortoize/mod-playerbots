@@ -3,6 +3,23 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Native proximity joins remain possible with assistance disabled
+
+Four additional normal/heroic controls deliver native visibility notifications to the original
+16 forge NPCs for 60 seconds of simulated 25ms updates. They use an explicitly placed level-80
+human warrior with ten-million health and 20,000 base armor; no initial AttackStart, spell or
+movement command is supplied. Native CanStartAttack candidates match initial actual entries.
+With assistance disabled, the functional run still engaged 3 NPCs in normal and 5 in heroic.
+Native rolled levels, initial radii, aggro rate and actual entry times are recorded per case;
+positive and disabled cases are not paired identical-level experiments. Existing source NPCs
+keep their own AI, spells, paths and stats. The recipient level is explicitly numeric in reports.
+
+All 1,014 foundation, ten native and ten targeted native sanitizer cases match 1,892 sources.
+Production code is unchanged in this checkpoint. The six previous grid/assistance controls
+remain covered. This is not full-map updating, real World visibility scheduling, a complete
+future cohort, party capacity, pull permission or performance acceptance.
+See native_uk_proximity_and_assistance_controls in validation JSON.
+
 ## Assistance observations require loaded object grids
 
 The positive-radius forge assistance observer now checks native object-grid completeness
