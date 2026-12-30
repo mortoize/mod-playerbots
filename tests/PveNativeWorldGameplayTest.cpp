@@ -1338,7 +1338,11 @@ protected:
                 return current && current->Phase == PveAdmissionPhase::RdfStaged;
             };
             if (ownedOpening)
+            {
                 ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedOpening(updateOwner));
+                if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_FRONTIER"))
+                    ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedForgeFrontier(updateOwner));
+            }
             else if (routeApproach)
             {
                 ASSERT_NO_FATAL_FAILURE(CheckNativeRouteApproach(updateOwner));
@@ -2072,6 +2076,159 @@ protected:
         }
     }
 
+    void CheckNativeOwnedForgeFrontier(std::function<bool()> const& updateOwner)
+    {
+        using namespace PlayerbotPve;
+        auto started = std::chrono::steady_clock::now();
+        std::ofstream party("/pve-runtime/forge-frontier-party.tsv");
+        std::ofstream npcs("/pve-runtime/forge-frontier-npcs.tsv");
+        ASSERT_TRUE(party && npcs);
+        party << "ms\tactor\thealth\tmana\tcombat\tx\ty\tz\treason\tblocker\tdiagnostic_actor"
+                 "\tground_reason\tground_length\tground_previous_x\tground_previous_y\tground_previous_z"
+                 "\tground_point_x\tground_point_y\tground_point_z\tai\ttask_present\ttask_due\ttask_goal"
+                 "\ttask_status\ttask_id\ttask_deadline\ttask_refreshed\ttask_authorized\ttask_opening"
+                 "\tprogress_present\tprogress_resumed\tprogress_goal\tprogress_x\tprogress_y\tprogress_z\tprogress_"
+                 "reason\tprogress_"
+                 "ground_reason\n";
+        npcs << "ms\tspawn\tguid\tentry\tlevel\thealth\tcombat\tx\ty\tz\tfaction\tmovement\tspeed"
+                "\tassist_radius\tcan_assist\twithin_radius\tblocker_distance\tauras\n";
+        std::optional<std::uint64_t> heldAt;
+        std::uint64_t nextSample = 0;
+        std::uint32_t blockerSpawn = 0, blockerEntry = 0;
+        bool failed = false, scanComplete = true;
+        bool observed = WaitUntil(
+            [&]
+            {
+                if (!updateOwner())
+                {
+                    failed = true;
+                    return true;
+                }
+                auto* tank = ObjectAccessor::FindConnectedPlayer(_characters.front());
+                auto* map = tank ? tank->FindMap() : nullptr;
+                if (!tank || !map || map->GetId() != 574 || !map->GetInstanceId())
+                    return false;
+                auto elapsed = static_cast<std::uint64_t>(
+                    std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started)
+                        .count());
+                auto frame =
+                    PveRunMapStore::Instance().Read(_group.GetRawValue(), 574, map->GetInstanceId(), MonotonicNow());
+                auto report = frame ? ObservePveRunMapReadiness(*map, *frame, MonotonicNow()) : std::nullopt;
+                PveRouteApproachDiagnostic diagnostic;
+                auto route = frame ? ObservePveRouteApproach(*map, *frame, std::nullopt, &diagnostic) : std::nullopt;
+                auto* blocker = diagnostic.Blocker ? map->GetCreature(ObjectGuid(diagnostic.Blocker)) : nullptr;
+                PveRouteApproachDiagnostic storedDiagnostic;
+                auto stored =
+                    frame ? ReadPveRouteProgressDiagnostic(*map, frame->Control.Run, tank->GetGUID().GetRawValue())
+                          : std::nullopt;
+                if (elapsed >= nextSample && frame && stored && stored->Destination)
+                    ObservePveRouteApproach(*map, *frame, stored->Destination, &storedDiagnostic);
+                bool quiet = true, cohesive = true;
+                for (auto guid : _characters)
+                {
+                    auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+                    if (!player || !player->IsAlive() || player->FindMap() != map || !player->GetGroup() ||
+                        player->GetGroup()->GetGUID() != _group || !IsPveActorClaimed(guid.GetRawValue()))
+                    {
+                        failed = true;
+                        return true;
+                    }
+                    quiet = quiet && !player->IsInCombat() && player->IsStopped();
+                    cohesive = cohesive && player->GetExactDist(tank) <= 6.0f && player->IsWithinLOSInMap(tank);
+                    if (player->IsInCombat())
+                        failed = true;
+                    if (elapsed >= nextSample)
+                    {
+                        auto progress =
+                            frame ? ReadPveRouteProgressDiagnostic(*map, frame->Control.Run, guid.GetRawValue())
+                                  : std::nullopt;
+                        auto* ai = sPlayerbotsMgr.GetLifecycleAI(player);
+                        party << elapsed << '\t' << guid.GetRawValue() << '\t' << player->GetHealth() << '\t'
+                              << player->GetPower(POWER_MANA) << '\t' << player->IsInCombat() << '\t'
+                              << player->GetPositionX() << '\t' << player->GetPositionY() << '\t'
+                              << player->GetPositionZ() << '\t' << diagnostic.Reason << '\t' << diagnostic.Blocker
+                              << '\t' << diagnostic.Actor << '\t' << diagnostic.Ground.Reason << '\t'
+                              << diagnostic.Ground.Length << '\t' << diagnostic.Ground.Previous[0] << '\t'
+                              << diagnostic.Ground.Previous[1] << '\t' << diagnostic.Ground.Previous[2] << '\t'
+                              << diagnostic.Ground.Point[0] << '\t' << diagnostic.Ground.Point[1] << '\t'
+                              << diagnostic.Ground.Point[2] << '\t' << (ai ? int(ai->GetState()) : -1) << '\t'
+                              << bool(progress && progress->TaskStatus) << '\t' << (ai && HasPveRouteApproachTask(*ai))
+                              << '\t' << (progress ? progress->TaskGoal : 0) << '\t'
+                              << (progress && progress->TaskStatus ? int(*progress->TaskStatus) : -1) << '\t'
+                              << (progress ? progress->TaskId : 0) << '\t' << (progress ? progress->TaskDeadline : 0)
+                              << '\t' << (progress ? progress->TaskRefreshedAt : 0) << '\t'
+                              << (progress && progress->TaskAuthorized) << '\t'
+                              << (progress && progress->TaskOpeningPull) << '\t' << bool(stored) << '\t'
+                              << (stored && stored->ResumedClearedOpening) << '\t' << (stored ? stored->Goal : 0);
+                        for (std::size_t axis = 0; axis < 3; ++axis)
+                            party << '\t' << (stored && stored->Destination ? (*stored->Destination)[axis] : 0.0f);
+                        party << '\t' << storedDiagnostic.Reason << '\t' << storedDiagnostic.Ground.Reason << '\n';
+                    }
+                }
+                bool held = quiet && cohesive && report && report->OpeningPack.State == PveObjectiveState::Satisfied &&
+                            report->OrderedPacks.State == PveObjectiveState::Pending &&
+                            report->OrderedPacks.Goal == 4 && !report->OrderedPacks.InProgress && !route &&
+                            diagnostic.Reason == "native-aggro-clearance" && blocker &&
+                            (blocker->GetEntry() == 24078 || blocker->GetEntry() == 24080);
+                if (held)
+                {
+                    if (!heldAt)
+                        heldAt = elapsed;
+                    blockerSpawn = blocker->GetSpawnId();
+                    blockerEntry = blocker->GetEntry();
+                }
+                else
+                    heldAt.reset();
+                if (elapsed >= nextSample)
+                {
+                    std::size_t visited = 0;
+                    auto radius = sWorld->getFloatConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_RADIUS);
+                    for (auto const& [spawn, npc] : map->GetCreatureBySpawnIdStore())
+                    {
+                        if (++visited > 256)
+                        {
+                            scanComplete = false;
+                            break;
+                        }
+                        if (!npc || !npc->IsInWorld() || !npc->IsAlive() || !npc->InSamePhase(tank) ||
+                            npc->GetExactDist(tank) > 80.0f)
+                            continue;
+                        npcs << elapsed << '\t' << spawn << '\t' << npc->GetGUID().GetRawValue() << '\t'
+                             << npc->GetEntry() << '\t' << unsigned(npc->GetLevel()) << '\t' << npc->GetHealth() << '\t'
+                             << npc->IsInCombat() << '\t' << npc->GetPositionX() << '\t' << npc->GetPositionY() << '\t'
+                             << npc->GetPositionZ() << '\t' << npc->GetFaction() << '\t'
+                             << unsigned(npc->GetDefaultMovementType()) << '\t' << npc->GetSpeed(MOVE_RUN) << '\t'
+                             << radius << '\t' << (blocker && npc != blocker && npc->CanAssistTo(blocker, tank)) << '\t'
+                             << (blocker && npc->IsWithinDistInMap(blocker, radius)) << '\t'
+                             << (blocker ? npc->GetExactDist(blocker) : -1.0f) << '\t';
+                        std::size_t auras = 0;
+                        for (auto const& [spell, application] : npc->GetAppliedAuras())
+                        {
+                            if (++auras > 32)
+                            {
+                                npcs << "limit";
+                                break;
+                            }
+                            npcs << spell << ',';
+                        }
+                        npcs << '\n';
+                    }
+                    party.flush();
+                    npcs.flush();
+                    nextSample = elapsed + 500;
+                }
+                return failed || (heldAt && elapsed - *heldAt >= 5000);
+            },
+            std::chrono::seconds(90));
+        RecordProperty("native_owned_forge_frontier_observed", observed && !failed ? 1 : 0);
+        RecordProperty("native_owned_forge_frontier_scan_complete", scanComplete ? 1 : 0);
+        RecordProperty("native_owned_forge_frontier_first_blocker_spawn", blockerSpawn);
+        RecordProperty("native_owned_forge_frontier_first_blocker_entry", blockerEntry);
+        RecordProperty("native_owned_forge_frontier_first_guard_clear_preserved", 1);
+        RecordProperty("native_owned_forge_frontier_actual_new_pull", 0);
+        ASSERT_TRUE(observed && !failed && scanComplete) << DescribeNativeParty();
+    }
+
     void CheckNativeOwnedOpening(std::function<bool()> const& updateOwner)
     {
         using namespace PlayerbotPve;
@@ -2137,6 +2294,7 @@ protected:
         std::set<ObjectGuid> deaths;
         std::uint32_t instance = 0, predictedWindow = 0;
         bool failed = false, readySeen = false, contactSeen = false, combatSeen = false;
+        bool contactRouteSeen = false;
         std::optional<std::chrono::steady_clock::time_point> combatAt;
         std::uint64_t nextSample = 0, nextRouteDiagnostic = 0;
         PveRouteApproachDiagnostic routeDiagnostic;
@@ -2198,7 +2356,12 @@ protected:
                 }
                 auto* tankAi = sPlayerbotsMgr.GetLifecycleAI(tank);
                 if (tankAi && IsPveOpeningContactMoving(*tankAi) && tank->movespline && !tank->movespline->Finalized())
+                {
                     contactSeen = true;
+                    contactRouteSeen =
+                        contactRouteSeen || bool(frame && ReadPveRouteProgressDiagnostic(
+                                                              *map, frame->Control.Run, tank->GetGUID().GetRawValue()));
+                }
                 for (std::size_t index = 0; index < guards.size(); ++index)
                 {
                     if (!guards[index])
@@ -2384,6 +2547,7 @@ protected:
         samples.flush();
         RecordProperty("native_owned_opening_current_ready_before_combat", readySeen ? 1 : 0);
         RecordProperty("native_owned_opening_owned_tank_contact_spline", contactSeen ? 1 : 0);
+        RecordProperty("native_owned_opening_route_progress_before_contact", contactRouteSeen ? 1 : 0);
         RecordProperty("native_owned_opening_native_combat", combatSeen ? 1 : 0);
         RecordProperty("native_owned_opening_original_native_deaths", static_cast<int>(deaths.size()));
         RecordProperty("native_owned_opening_predicted_window_ms", predictedWindow);

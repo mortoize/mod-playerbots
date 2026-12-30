@@ -34,6 +34,22 @@ recorded before nonempty packet validation, so an earlier preparation/ownership 
 directly. A successful opening does not prove production candidate discovery/capacity,
 full rotation calibration, profile Ready, a complete dungeon or a raid clear.
 
+## Post-opening forge frontier probe
+
+The optional --controller-rdf-owned-forge-frontier mode includes the same supplied precombat
+cohort and owned original guard fight, then observes ordinary World/AI updates for up to90 seconds.
+It adds no second engagement. Success requires five living, quiet, still-claimed members and a
+five-second stable hold on current native aggro clearance from an original Metalworker or Weaponsmith
+while the first forge objective remains pending. All five members must be within six yards of the tank,
+with native LOS, alive, stopped and out of combat.
+
+The bounded forge-frontier-party.tsv trace records member positions, nested ground-path failures and
+copied owner-map route/task diagnostics, including actual reconstruction from a native cleared opening.
+The forge-frontier-npcs.tsv trace records nearby original spawns, live patrol positions, auras and
+assistance inputs. These assistance fields are observations, not qualified pull membership:
+native assistance also requires centre-to-centre distance without combat reach and native LOS.
+Reaching this frontier does not grant another pull, defeat forge trash or complete the route.
+
 ## Prerequisites
 
 - Linux/WSL, Python 3.11 or newer and Docker.

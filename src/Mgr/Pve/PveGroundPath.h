@@ -23,6 +23,7 @@ struct PveGroundPathDiagnostic
     std::uint32_t PointCount = 0;
     float Length = 0;
     float ObservedHeight = 0;
+    std::uint32_t ClimbSubdivisions = 0;
     bool StartRebased = false;
     std::array<float, 3> NativeStart{};
     std::array<float, 3> Destination{};

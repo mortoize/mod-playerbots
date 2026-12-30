@@ -106,6 +106,7 @@ std::optional<PveGroundPathObservation> ObserveGroundPath(Player& player, std::a
     result.Start = start;
     result.Destination = destination;
     auto previous = start;
+    std::uint32_t climbSubdivisions = 0;
     for (auto const& point : path.GetPath())
     {
         auto current = std::array{point.x, point.y, point.z};
@@ -133,14 +134,43 @@ std::optional<PveGroundPathObservation> ObserveGroundPath(Player& player, std::a
                 diagnostic->StartRebased = current != start;
             current = start;
         }
+        auto segmentLength = std::hypot(current[0] - previous[0], current[1] - previous[1], current[2] - previous[2]);
+        if (!std::isfinite(segmentLength) || result.Length + segmentLength > maximumLength)
+            return fail("ground-length");
         if (current != previous &&
             !path.IsWalkableClimb(previous[0], previous[1], previous[2], current[0], current[1], current[2]))
-            return fail("ground-climb");
+        {
+            // PathGenerator documents this predicate for short distances. A smoothed native
+            // stair segment can span several yards and fail only its unit-height limit.
+            // Retain the complete native path and full-segment LOS; independently check
+            // at most one-yard pieces with the same native ground and climb predicates.
+            if (segmentLength <= 1.0f)
+                return fail("ground-climb");
+            auto pieces = static_cast<std::uint32_t>(std::ceil(segmentLength));
+            if (pieces > 128 - climbSubdivisions)
+                return fail("ground-climb-limit");
+            auto from = previous;
+            for (std::uint32_t piece = 1; piece <= pieces; ++piece)
+            {
+                auto fraction = static_cast<float>(piece) / pieces;
+                std::array<float, 3> to{};
+                for (std::size_t axis = 0; axis < to.size(); ++axis)
+                    to[axis] = previous[axis] + (current[axis] - previous[axis]) * fraction;
+                ++climbSubdivisions;
+                if (diagnostic)
+                    diagnostic->ClimbSubdivisions = climbSubdivisions;
+                if (!ground(to, "ground-climb-height"))
+                    return std::nullopt;
+                if (!path.IsWalkableClimb(from[0], from[1], from[2], to[0], to[1], to[2]))
+                    return fail("ground-climb");
+                from = to;
+            }
+        }
         if (!map->isInLineOfSight(previous[0], previous[1], previous[2] + player.GetCollisionHeight(), current[0],
                                   current[1], current[2] + player.GetCollisionHeight(), result.Phase,
                                   LINEOFSIGHT_ALL_CHECKS, VMAP::ModelIgnoreFlags::Nothing))
             return fail("ground-los");
-        result.Length += std::hypot(current[0] - previous[0], current[1] - previous[1], current[2] - previous[2]);
+        result.Length += segmentLength;
         if (diagnostic)
             diagnostic->Length = result.Length;
         if (!std::isfinite(result.Length) || result.Length > maximumLength)

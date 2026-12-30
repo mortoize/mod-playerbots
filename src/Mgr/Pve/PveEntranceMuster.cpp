@@ -102,6 +102,7 @@ struct RouteProgress
     PveStagedRunFrame Source;
     std::optional<std::array<float, 3>> Destination;
     std::uint16_t Goal = 0;
+    bool ResumedClearedOpening = false;
 };
 
 struct MusterBoard
@@ -205,6 +206,35 @@ std::shared_ptr<MusterTask> Due(PlayerbotAI& ai, bool route = false, bool openin
 }
 }  // namespace
 
+std::optional<PveRouteProgressDiagnostic> ReadPveRouteProgressDiagnostic(Map& map, PveId const& run,
+                                                                         std::uint64_t actor)
+{
+    auto board = MusterPlans().Find(map);
+    if (!board)
+        return std::nullopt;
+    auto route = board->Routes.find(run);
+    if (route == board->Routes.end())
+        return std::nullopt;
+    PveRouteProgressDiagnostic result;
+    result.Goal = route->second.Goal;
+    result.ResumedClearedOpening = route->second.ResumedClearedOpening;
+    result.Destination = route->second.Destination;
+    auto task = board->Actors.find(actor);
+    if (task != board->Actors.end() && task->second->Source.Control.Run == run)
+    {
+        auto const& value = *task->second;
+        result.TaskStatus = value.Movement->Status;
+        result.TaskGoal = value.RouteGoal;
+        result.TaskId = value.Movement->Source.TaskId;
+        result.TaskDeadline = value.Movement->Source.Deadline;
+        result.TaskRefreshedAt = value.RefreshedAt;
+        result.TaskOpeningPull = value.OpeningPull;
+        result.TaskAuthorized = value.Movement->Source.Authorization &&
+                                value.Movement->Source.Authorization->load(std::memory_order_acquire);
+    }
+    return result;
+}
+
 void UpdatePveEntranceMuster(Map& map)
 {
     auto now = MonotonicNow();
@@ -233,8 +263,19 @@ void UpdatePveEntranceMuster(Map& map)
         if (route == board->Routes.end())
         {
             observation = ObservePveEntranceMuster(map, frame);
-            if (sPlayerbotAIConfig.AutonomousPveEnabled && board->Routes.size() < 64 && AtNativeEntry(map, frame))
-                route = board->Routes.emplace(frame.Control.Run, RouteProgress{frame, std::nullopt, 0}).first;
+            if (sPlayerbotAIConfig.AutonomousPveEnabled && board->Routes.size() < 64)
+            {
+                if (AtNativeEntry(map, frame))
+                    route = board->Routes.emplace(frame.Control.Run, RouteProgress{frame, std::nullopt, 0}).first;
+                else if (auto forward = ObservePveRouteApproach(map, frame);
+                         forward && !forward->OpeningPull && forward->RouteGoal >= 4 && forward->RouteGoal <= 6)
+                {
+                    // Reconstruct only this owned first-floor continuation from a fresh native
+                    // cleared-opening/forge objective and complete currently cleared cohort paths.
+                    // A missing progress record cannot send the party back to the entry or start a pull.
+                    route = board->Routes.emplace(frame.Control.Run, RouteProgress{frame, std::nullopt, 0, true}).first;
+                }
+            }
         }
         if (route != board->Routes.end())
         {

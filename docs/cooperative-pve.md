@@ -3,6 +3,27 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Owned normal UK opening and cohesive forge-frontier continuation
+
+The same prepared warrior/priest/three-Frost cohort now defeats the two original normal entry guards and
+continues with ordinary World/AI updates to original Weaponsmith125906/24080 clearance. All five remain
+alive, stopped, out of combat, within6yd of the tank and nativeLOS for five seconds; the final maximum
+distance is0.997yd. The opening fight took13.934s against the initial38.020s estimate. No new forge pull
+or full dungeon/heroic/raid clear is claimed. Native68admission and supplied precombat80build/item inputs
+remain explicit fixture inputs.
+
+Failed long native stair segments receive bounded <=1yd ground/climb checks while complete path,
+height, LOS and length gates remain. Existing typed DropTarget cleanup can leave combat without releasing
+the owned run. A fresh cleared-opening original first-floor forge objective can reconstruct RAM route
+progress after old source invalidation; readiness/control fences and old-grant revocation remain.
+
+Seven proofs bind the same1882C++/header/SQL files:1010foundation,129selected sanitizer cases,
+41native and41selected native sanitizer cases, plus own opening/frontier206.694s,
+native RDF cleanup137.670s and controlled corpse return210.170s. The cleanup scene supplies boss/Finish
+state; corpse death is controlled. Private services are stopped. Whole-feature performance, production
+candidate capacity/exact coverage, full routes/profiles and original forge NPC combat remain open.
+See native_owned_uk_forge_frontier_continuation in cooperative-pve-validation.json.
+
 ## Native forge-trash spell and aura references
 
 Two original-data cases extend the native regression to 38, also passing with selected sanitizers; the 1009 foundation cases pass on the same 1882 C++/header/SQL files. Controlled original guard actors are the caster/recipient fixture. They do not execute forge NPC SmartAI or measure weapon damage HP outcomes.

@@ -222,6 +222,10 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
         // unrelated movement remain held; native release retains its own wait/handler checks.
         return dynamic_cast<FindCorpseAction*>(&action) && IsPveOwnedCorpseReturnCandidate(ai);
     }
+    // Existing target cleanup must still leave the combat engine after native combat ends.
+    // It stops attacks and clears selection; it cannot start a pull or grant movement.
+    if (dynamic_cast<DropTargetAction*>(&action))
+        return true;
     if ((dynamic_cast<MeleeAction*>(&action) || dynamic_cast<DpsAssistAction*>(&action) ||
          dynamic_cast<TankAssistAction*>(&action)) &&
         IsOwnedPartyCombatTarget(ai, action.GetTarget()))

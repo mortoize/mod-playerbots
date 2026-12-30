@@ -31,6 +31,26 @@ struct PveEntranceMusterObservation
     PveAuthorityWitness OpeningRosterAuthority;
 };
 
+enum class PveGroundMovementStatus : std::uint8_t;
+
+// Copied owner-map diagnostics only; never refreshes, creates, authorizes or executes a task.
+struct PveRouteProgressDiagnostic
+{
+    std::uint16_t Goal = 0;
+    bool ResumedClearedOpening = false;
+    std::optional<std::array<float, 3>> Destination;
+    std::optional<PveGroundMovementStatus> TaskStatus;
+    std::uint16_t TaskGoal = 0;
+    std::uint64_t TaskId = 0;
+    Milliseconds TaskDeadline = 0;
+    Milliseconds TaskRefreshedAt = 0;
+    bool TaskOpeningPull = false;
+    bool TaskAuthorized = false;
+};
+
+std::optional<PveRouteProgressDiagnostic> ReadPveRouteProgressDiagnostic(Map& map, PveId const& run,
+                                                                         std::uint64_t actor);
+
 // Current committed UK Staging cohort, bounded native entrance recovery volume, original native
 // instance source, loaded native object grids and full geometry. This is not encounter/pull readiness.
 std::optional<PveEntranceMusterObservation> ObservePveEntranceMuster(Map& map, PveStagedRunFrame const& frame);

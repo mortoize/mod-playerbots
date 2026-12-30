@@ -5971,6 +5971,41 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Controlled original native guard actors provide caster/recipient references for the spells used by later UK forge trash. Native CalcValue, applied Enrage effects and attack timer, seven Sunder applications capped at five with live armor, Cleave/Concussion weapon metadata and actual stun/disarm flags are checked. Actual forge NPC SmartAI, weapon damage HP outcomes, future-state forecast and a new pull are not claimed."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Native short-distance climb contract and original forge-frontier geometry/assistance references",
+      "paths": [
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp",
+        "src/server/game/Movement/Spline/MoveSplineInit.cpp",
+        "src/server/game/Grids/Notifiers/GridNotifiers.h",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Retain complete native paths and full-segment LOS; subdivide only failed long climb segments into bounded native ground/climb checks. Native assistance requires centre distance without reach plus LOS; recorded inputs do not grant pull membership."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "a5403438862dd47cee834472cd314f9cbccd39d2",
+      "license": "GPL-2.0-or-later",
+      "kind": "Existing typed postcombat target cleanup and staged-run source fence",
+      "paths": [
+        "src/Ai/Base/Actions/ChooseTargetActions.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "tests/PlayerbotSupportEngineTest.cpp"
+      ],
+      "behavior": "Permit existing nonattacking DropTarget cleanup while preserving current run/control claim. Readiness generation/query and native ownership changes still revoke old source; a new currently cleared original first-floor objective may reconstruct movement progress, without restoring an old grant or authorizing a pull."
     }
   ],
   "external_modules_added": [],

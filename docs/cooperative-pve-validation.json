@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-29T23:32:26.334562+00:00",
+  "at": "2026-12-30T01:04:16.163809+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -137,7 +137,8 @@
         "src/Ai/Dungeon/UK/UKMultipliers.cpp",
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ]
-    }
+    },
+    "native_owned_forge_frontier": "verified component scope only;1010foundation/129selectedSAN/41native/41selectedNativeSAN/3World"
   },
   "selected_instrumented_module_test_units": 48,
   "additional_cleanup_unit": true,
@@ -27262,5 +27263,205 @@
     "native_services_stopped": true,
     "new_pull_permission": false,
     "full_feature_complete": false
+  },
+  "native_owned_uk_forge_frontier_continuation": {
+    "status": "verified_owned_normal_opening_and_cohesive_native_forge_frontier_only",
+    "at": "2026-12-30T01:04:16.163809+00:00",
+    "source_files": 1882,
+    "cpp_header_files": 1788,
+    "cpp_header_sql_snapshot_sha256": "1cb1d9faf1e070460616d5c0e3d396f61ed8719af649937e273e10eb613a7f48",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T004711406017/validation/receipt.json",
+        "tests": {
+          "tests": 1010,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.867s"
+        },
+        "binary_sha256": "b3297f52e5cedc8e8d3c7423686aad7109879385bb53b77b3bd90fdaaf1462d0",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261230T004711406017/source-manifest.json"
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T005441492853/validation/receipt.json",
+        "tests": {
+          "tests": 41,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "67.271s"
+        },
+        "binary_sha256": "b3297f52e5cedc8e8d3c7423686aad7109879385bb53b77b3bd90fdaaf1462d0",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261230T005441492853/source-manifest.json"
+      },
+      {
+        "kind": "runtime_sanitized",
+        "receipt": "source-runtime-postcombat-cleanup-sanitized-20261230T005428701220/validation/receipt.json",
+        "tests": {
+          "tests": 129,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.554s"
+        },
+        "binary_sha256": "71d1a8162cbac84123bcc46d400a7165e47784d6e1d1a51bf36bedcaf9052727",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-runtime-postcombat-cleanup-sanitized-20261230T005428701220/source-manifest.json"
+      },
+      {
+        "kind": "world_frontier",
+        "receipt": "native-full-world-integration-20261230T004850429976/receipt.json",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "206.694s"
+        },
+        "binary_sha256": "b3297f52e5cedc8e8d3c7423686aad7109879385bb53b77b3bd90fdaaf1462d0",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261230T004711406017/source-manifest.json"
+      },
+      {
+        "kind": "world_cleanup",
+        "receipt": "native-full-world-integration-20261230T005425597944/receipt.json",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "137.67s"
+        },
+        "binary_sha256": "b3297f52e5cedc8e8d3c7423686aad7109879385bb53b77b3bd90fdaaf1462d0",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261230T004711406017/source-manifest.json"
+      },
+      {
+        "kind": "world_corpse",
+        "receipt": "native-full-world-integration-20261230T005802430237/receipt.json",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "210.17s"
+        },
+        "binary_sha256": "b3297f52e5cedc8e8d3c7423686aad7109879385bb53b77b3bd90fdaaf1462d0",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261230T004711406017/source-manifest.json"
+      },
+      {
+        "kind": "native_sanitized",
+        "receipt": "source-native-stair-catch-up-sanitized-20261230T005705735753/validation/receipt.json",
+        "tests": {
+          "tests": 41,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "69.205s"
+        },
+        "binary_sha256": "53bcd48a822b9c0c668af2eb7a3222714aade7de818e7e3175ab73473014c184",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-stair-catch-up-sanitized-20261230T005705735753/source-manifest.json"
+      }
+    ],
+    "native_outcomes": {
+      "opening": {
+        "native_owned_opening_precombat_quiet_observed": "5",
+        "native_owned_opening_precombat_control_preserved": "5",
+        "native_owned_opening_native_admission_level": "68",
+        "native_owned_opening_precombat_level68_to80_input": "5",
+        "native_owned_opening_actor_level": "80",
+        "native_owned_opening_actual_frost_mages": "3",
+        "native_owned_opening_current_ready_before_combat": "1",
+        "native_owned_opening_owned_tank_contact_spline": "1",
+        "native_owned_opening_route_progress_before_contact": "1",
+        "native_owned_opening_native_combat": "1",
+        "native_owned_opening_original_native_deaths": "2",
+        "native_owned_opening_predicted_window_ms": "38020",
+        "native_owned_opening_actual_combat_window_ms": "13934",
+        "native_owned_opening_guard_guid_0": "17379391364021616702",
+        "native_owned_opening_guard_spawn_0": "126047",
+        "native_owned_opening_guard_guid_1": "17379391364021616703",
+        "native_owned_opening_guard_spawn_1": "126048",
+        "native_owned_opening_actor_guid_0": "1",
+        "native_owned_opening_actor_guid_1": "2",
+        "native_owned_opening_actor_guid_2": "3",
+        "native_owned_opening_actor_guid_3": "4",
+        "native_owned_opening_actor_guid_4": "5",
+        "native_owned_opening_supplied_attacks": "0",
+        "native_owned_opening_supplied_casts": "0",
+        "native_owned_opening_supplied_damage": "0",
+        "native_owned_opening_supplied_heals": "0",
+        "native_owned_opening_supplied_movement": "0",
+        "native_owned_opening_supplied_post_arrival_placement": "0",
+        "native_owned_opening_supplied_in_combat_resource_changes": "0",
+        "native_owned_opening_supplied_combat_or_threat_grants": "0",
+        "native_owned_opening_full_dungeon_clear": "0",
+        "native_owned_opening_completed": "1",
+        "native_owned_forge_frontier_observed": "1",
+        "native_owned_forge_frontier_scan_complete": "1",
+        "native_owned_forge_frontier_first_blocker_spawn": "125906",
+        "native_owned_forge_frontier_first_blocker_entry": "24080",
+        "native_owned_forge_frontier_first_guard_clear_preserved": "1",
+        "native_owned_forge_frontier_actual_new_pull": "0"
+      },
+      "cleanup": {
+        "native_rdf_return_actual_outside": "5",
+        "native_rdf_return_durable_revision": "57",
+        "native_rdf_return_saved_points": "5",
+        "native_rdf_return_homebind_points": "0",
+        "native_rdf_return_observer_teleports": "0",
+        "native_rdf_return_cleanup_release": "0",
+        "native_rdf_cleanup_native_database_before": "1",
+        "native_rdf_cleanup_native_database_absent": "1",
+        "native_rdf_cleanup_original_group_absent": "1",
+        "native_rdf_cleanup_normal_pending_observed": "1",
+        "native_rdf_cleanup_actor_claims_released": "5",
+        "native_rdf_cleanup_durable_state": "14",
+        "native_rdf_cleanup_durable_revision": "59",
+        "native_rdf_cleanup_preserved_clear": "1",
+        "native_rdf_cleanup_observer_disbands": "0"
+      },
+      "corpse": {
+        "native_corpse_return_automatic_release": "1",
+        "native_corpse_return_random_activities_disabled": "1",
+        "native_corpse_return_party_wait_ms": "122464",
+        "native_corpse_return_transfer_stall_ms": "0",
+        "native_corpse_return_automatic": "1",
+        "native_corpse_return_ground_moved": "1",
+        "native_corpse_return_original_instance": "1",
+        "native_corpse_return_supplied_release": "0",
+        "native_corpse_return_other_party_support_paused": "0",
+        "native_corpse_return_owned_controller": "1",
+        "native_corpse_return_other_party_action_delayed": "1",
+        "native_corpse_return_supplied_portal_placement": "0",
+        "native_corpse_return_supplied_issuer": "0",
+        "native_corpse_return_controlled_ram_hold": "0",
+        "native_controller_rdf_corpse_cycle": "1"
+      }
+    },
+    "max_final_tank_distance": 0.9967729129546145,
+    "scope": "Own original normal UK entry guard fight, then five living quiet headless actors within6yd/nativeLOS at original Weaponsmith aggro clearance. Fresh cleared-opening route reconstruction, bounded native stair validation and typed existing postcombat cleanup. No new forge pull, full dungeon/heroic/raid clear or production admission/capacity proof.",
+    "all_private_services_stopped": true,
+    "implementation": [
+      "Native complete ground paths keep full segment LOS and bounded <=1yd native ground/climb fallback, max128subdivisions",
+      "Existing typed DropTarget cleanup permitted only through current ordinary policy under alive/OOC owned hold; run/control claim preserved",
+      "A fresh cleared-opening first-floor forge-goal4..6 observation may reconstruct RAM route progress; no source fence relaxed or old task authorization restored",
+      "Copied owner-map progress/task diagnostics and optional read-only continuation fixture"
+    ],
+    "retained_red_receipts": [
+      "native-full-world-integration-20261229T234516448359/receipt.json",
+      "native-full-world-integration-20261229T235930597709/receipt.json",
+      "native-full-world-integration-20261230T001208282163/receipt.json",
+      "native-full-world-integration-20261230T002251178752/receipt.json",
+      "native-full-world-integration-20261230T003429805201/receipt.json"
+    ],
+    "limits": [
+      "Supplied precombat80 warrior/priest/threeFrost after native68admission",
+      "Original forge assistance/patrol inputs observed, not qualified pull membership",
+      "Fiery Weapon43929/43928, Sunder future armor, Enrage future damage/haste and control effects still need actual forge AI and forecast integration",
+      "Controlled corpse scene and supplied completion scene; no automatic wipe/restart or autonomous boss-clear acceptance",
+      "No current whole-feature performance acceptance; previous b594collector component measurement remains historical",
+      "All25profiles Declared, production capacity/exact-coverage providers missing, autonomous defaultoff"
+    ]
   }
 }

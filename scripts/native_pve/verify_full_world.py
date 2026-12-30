@@ -42,6 +42,7 @@ parser.add_argument('--controller-rdf-party-defense-episode', action='store_true
 parser.add_argument('--controller-rdf-party-defense-native-gear', action='store_true', help='Explicit comparison input: equip the five level68 actors using the original PlayerbotFactory before the owned defense scene; log native item identities, no in-combat grants')
 parser.add_argument('--controller-rdf-route-approach', action='store_true', help='Actual current level68 RDF controller and ordinary AI must move all5 beyond the original UK entry on native safe noncombat steps; no supplied movement or post-arrival placement')
 parser.add_argument('--controller-rdf-owned-opening', action='store_true', help='Actual level80 warrior/priest/three Frost mage controller cohort must own its native contact movement and defeat the exact original UK guard pair; no supplied engagement, damage/heal or in-combat resource changes')
+parser.add_argument('--controller-rdf-owned-forge-frontier', action='store_true', help='Read-only continuation after own original guards: observe the next held forge approach and current native assistance candidates; no supplied next pull')
 parser.add_argument('--controller-rdf-homebind-return', action='store_true', help='Supply one absent saved entry point in the private fixture; require four original saved returns and one original native homebind return through actual cleanup')
 parser.add_argument('--controller-rdf-database-faults', action='store_true', help='Supply a private native DB leader mismatch before cleanup and an orphan after original deletion; require held group/claims until each repair, then original release')
 parser.add_argument('--controller-rdf-missing-reward', action='store_true', help='Supply original NO_PLAY_TIME for one actor at FinishDungeon, then require native completion/return/cleanup despite its genuinely missing notification; no reward replay')
@@ -86,6 +87,8 @@ if args.controller_rdf_party_defense_native_gear:
     args.controller_rdf_party_defense = True
 if args.controller_rdf_party_defense:
     args.controller_rdf_route_approach = True
+if args.controller_rdf_owned_forge_frontier:
+    args.controller_rdf_owned_opening = True
 if args.controller_rdf_owned_opening:
     if any([args.controller_rdf_route_approach, args.controller_rdf_party_wipe, args.controller_rdf_party_defense,
             args.controller_rdf_completion_observation, args.controller_rdf_corpse_transfer_stall,
@@ -282,6 +285,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_controller_rdf_corpse_cycle_requested'] = args.controller_rdf_corpse_cycle
         report['native_controller_rdf_route_approach_requested'] = args.controller_rdf_route_approach
         report['native_controller_rdf_owned_opening_requested'] = args.controller_rdf_owned_opening
+        report['native_controller_rdf_owned_forge_frontier_requested'] = args.controller_rdf_owned_forge_frontier
         report['native_controller_rdf_completion_observation_requested'] = args.controller_rdf_completion_observation
         report['native_controller_rdf_native_return_requested'] = args.controller_rdf_native_return
         report['native_controller_rdf_complete_cleanup_requested'] = args.controller_rdf_complete_cleanup
@@ -354,6 +358,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_ROUTE_APPROACH=1']
         if args.controller_rdf_owned_opening:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_OPENING=1']
+        if args.controller_rdf_owned_forge_frontier:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_FRONTIER=1']
         if args.controller_rdf_homebind_return:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_HOMEBIND_RETURN=1']
         if args.controller_rdf_database_faults:
@@ -662,6 +668,19 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                     'Actual typed owned tank approach and ordinary native original guard fight from a supplied '
                     'level80/Frost talent/item/composition cohort explicitly prepared after actual level68 UK RDF admission. Not level80 RDF eligibility or production pregroup discovery/capacity, '
                     'full rotation/calibration, profile Ready, full dungeon or raid clear acceptance.')
+                if args.controller_rdf_owned_forge_frontier:
+                    for key in ['observed', 'scan_complete', 'first_guard_clear_preserved']:
+                        assert case.get('native_owned_forge_frontier_' + key) == '1', key
+                    assert case.get('native_owned_forge_frontier_actual_new_pull') == '0'
+                    assert int(case['native_owned_forge_frontier_first_blocker_entry']) in (24078, 24080)
+                    files = ['forge-frontier-party.tsv', 'forge-frontier-npcs.tsv']
+                    for name in files:
+                        assert (run / name).is_file() and (run / name).stat().st_size > 100
+                    report['native_owned_forge_frontier'] = {
+                        'blocker_spawn': int(case['native_owned_forge_frontier_first_blocker_spawn']),
+                        'blocker_entry': int(case['native_owned_forge_frontier_first_blocker_entry']),
+                        'trace_sha256': {name: sha(run / name) for name in files},
+                        'scope': 'Read-only held next approach after own original normal guards; no next pull or full route/forge clear acceptance'}
             if args.controller_rdf_route_approach:
                 def recovery_observed(test):
                     if args.controller_rdf_party_defense_episode:

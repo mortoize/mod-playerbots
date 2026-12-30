@@ -827,6 +827,35 @@ TEST_F(PlayerbotSupportEngineTest, StagedRestTriggersHaveStableOwnedLifetimeAcro
         delete node;
 }
 
+TEST_F(PlayerbotSupportEngineTest, OwnedPostcombatTargetCleanupReturnsToNoncombatWithoutReleasingTheRun)
+{
+    ASSERT_NO_FATAL_FAILURE(HoldForOwnedRun());
+    ASSERT_TRUE(_bot->IsAlive());
+    ASSERT_FALSE(_bot->IsInCombat());
+    _ai->ChangeEngine(BOT_STATE_COMBAT);
+    ASSERT_EQ(_ai->GetState(), BOT_STATE_COMBAT);
+    auto authority = _ai->GetSupportState().CaptureControlAuthority();
+    auto controlEpoch = _ai->GetSupportState().ControlEpoch();
+    auto* cleanup = _ai->GetAiObjectContext()->GetAction("drop target");
+    ASSERT_TRUE(cleanup);
+    EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*_ai, *cleanup));
+    ::Action impostor(_ai.get(), "drop target");
+    EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*_ai, impostor));
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("drop target"), ACTION_RESULT_OK);
+    EXPECT_EQ(_ai->GetState(), BOT_STATE_NON_COMBAT);
+    EXPECT_FALSE(_bot->IsInCombat());
+    EXPECT_FALSE(_bot->GetVictim());
+    EXPECT_TRUE(IsPveRunWaiting(*_ai));
+    EXPECT_TRUE(SharedPveActorClaims()->Owns(_waitingOwner, _bot->GetGUID().GetRawValue()));
+    EXPECT_EQ(_ai->GetSupportState().ControlEpoch(), controlEpoch);
+    EXPECT_EQ(_ai->GetSupportState().CaptureControlAuthority(), authority);
+    EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe"), ACTION_RESULT_IMPOSSIBLE);
+    EXPECT_EQ(_receipt.Executions, 0u);
+    _bot->setDeathState(DeathState::Corpse);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*_ai, *cleanup));
+    _bot->setDeathState(DeathState::Alive);
+}
+
 TEST_F(PlayerbotSupportEngineTest, WaitingResolvesOnlyNativeCasterOnlyPreparationWithoutAnExplicitTarget)
 {
     ASSERT_NO_FATAL_FAILURE(HoldForOwnedRun());

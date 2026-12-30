@@ -1860,7 +1860,7 @@ protected:
         RecordProperty("native_healing_selection_casts_or_capacity_proven", 0);
     }
 
-    void CheckUkNativeGroundGeometry(bool executeMovement)
+    void CheckUkNativeGroundGeometry(bool executeMovement, bool stairValidation = false)
     {
         auto* assets = std::getenv("PLAYERBOTS_NATIVE_ENCOUNTER_TEST_DATA");
         ASSERT_TRUE(assets);
@@ -1899,6 +1899,34 @@ protected:
         _player->AddToWorld();
         _player->GetMapRef().link(_map.get(), _player);
         ObjectAccessor::AddObject<Player>(_player);
+        if (stairValidation)
+        {
+            // Supplied positions reproduce the native post-guard catch-up failure. No NPC,
+            // movement command, route clearance or pull permission is introduced.
+            _player->Relocate(187.098f, -73.2074f, 17.3232f, 0.0f);
+            auto const start = std::array{_player->GetPositionX(), _player->GetPositionY(), _player->GetPositionZ()};
+            auto const destination = std::array{209.336f, -66.7284f, 24.6786f};
+            PveGroundPathDiagnostic diagnostic;
+            auto observed = ObservePveGroundPath(*_player, destination, &diagnostic);
+            ASSERT_TRUE(observed) << diagnostic.Reason << " length=" << diagnostic.Length;
+            EXPECT_GT(diagnostic.ClimbSubdivisions, 0u);
+            EXPECT_LE(diagnostic.ClimbSubdivisions, 128u);
+            EXPECT_LE(observed->Points.size(), 32u);
+            EXPECT_LE(observed->Length, 40.0f);
+            EXPECT_EQ(observed->Start, start);
+            EXPECT_EQ((std::array{_player->GetPositionX(), _player->GetPositionY(), _player->GetPositionZ()}), start);
+            EXPECT_TRUE(_player->IsStopped());
+            EXPECT_FALSE(ObservePveGroundPath(*_player, {start[0], start[1], start[2] + 30.0f}));
+            EXPECT_FALSE(ObservePveGroundPath(*_player, {start[0] + 1000.0f, start[1], start[2]}));
+            EXPECT_FALSE(ObservePveGroundPath(*_player, {std::numeric_limits<float>::quiet_NaN(), start[1], start[2]}));
+            _player->AddUnitState(UNIT_STATE_IGNORE_PATHFINDING);
+            EXPECT_FALSE(ObservePveGroundPath(*_player, destination));
+            _player->ClearUnitState(UNIT_STATE_IGNORE_PATHFINDING);
+            RecordProperty("native_uk_stair_climb_subdivisions", diagnostic.ClimbSubdivisions);
+            RecordProperty("native_uk_stair_supplied_positions", 1);
+            RecordProperty("native_uk_stair_observer_movement_or_pull_grants", 0);
+            return;
+        }
         auto start = std::array{_player->GetPositionX(), _player->GetPositionY(), _player->GetPositionZ()};
         std::optional<PveGroundPathObservation> observed;
         std::ostringstream diagnostics;
@@ -7812,6 +7840,11 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkUsesActualDifficultyRoarsAn
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkGroundPathRequiresActualGeometryWithoutShortcutOrMovement)
 {
     ASSERT_NO_FATAL_FAILURE(CheckUkNativeGroundGeometry(false));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkStairCatchUpUsesBoundedShortClimbChecks)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckUkNativeGroundGeometry(false, true));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedGroundMotionRequiresRealArrivalAndPreservesForeignCommands)
