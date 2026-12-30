@@ -4021,6 +4021,152 @@ protected:
         _player->GetCombatManager().EndAllCombat();
     }
 
+    void CheckUkNativeSharedSunderCombat(std::uint8_t difficulty)
+    {
+        if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
+            GTEST_SKIP() << "Requires original private native forge fixtures";
+        EnableSupport();
+        if (!sCreatureAIRegistry->HasItem("SmartAI"))
+            std::make_unique<CreatureAIFactory<SmartAI>>("SmartAI").release()->RegisterSelf();
+        NativeUkPopulation scene;
+        ASSERT_NO_FATAL_FAILURE(scene.LoadData());
+        sObjectMgr->LoadCreatureAddons();
+        sCreatureTextMgr->LoadCreatureTexts();
+        sSmartScriptMgr->LoadSmartAIFromDB();
+        _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(574, 988574 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        ASSERT_NO_FATAL_FAILURE(scene.Spawn(*_map));
+        std::array<Creature*, 2> casters{scene.Find(125894), scene.Find(125895)};
+        auto spell = difficulty ? 59608u : 15572u;
+        auto const* info = sSpellMgr->GetSpellInfo(spell);
+        ASSERT_TRUE(info && info->HasAttribute(SPELL_ATTR0_CU_SINGLE_AURA_STACK));
+        ASSERT_EQ(info->StackAmount, 5u);
+        for (auto* caster : casters)
+        {
+            ASSERT_TRUE(caster && caster->GetEntry() == 24078 && dynamic_cast<SmartAI*>(caster->AI()));
+            auto events = PlayerbotPve::ObservePveUkMetalworkerCombatEvents(*caster, caster->GetPhaseMask());
+            ASSERT_TRUE(events && events->Sunder.Input.Spell == spell);
+        }
+        _player = CreateTestPlayer(988590 + difficulty);
+        _player->RemoveFromWorld();
+        _player->ResetMap();
+        _player->SetMap(_map.get());
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        _player->SetRaceForTest(RACE_HUMAN);
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+        _player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        _player->SetLevel(std::min<std::uint32_t>(80, casters[0]->GetLevel()));
+        _player->SetMaxHealth(1000000);
+        _player->SetHealth(1000000);
+        _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        _player->SetObjectScale(1.0f);
+        _player->SetCanModifyStats(true);
+        _player->SetStatFlatModifier(UNIT_MOD_ARMOR, BASE_VALUE, 20000.0f);
+        _player->SetStatFlatModifier(UNIT_MOD_ARMOR, TOTAL_VALUE, 0.0f);
+        _player->SetStatPctModifier(UNIT_MOD_ARMOR, BASE_PCT, 1.0f);
+        _player->SetStatPctModifier(UNIT_MOD_ARMOR, TOTAL_PCT, 1.0f);
+        _player->UpdateArmor();
+        ASSERT_EQ(_player->GetArmor(), 20000u);
+        _player->Relocate(casters[0]->GetPositionX() + 1.0f, casters[0]->GetPositionY(), casters[0]->GetPositionZ(),
+                          0.0f);
+        _map->InsertFixtureObject<Player>(*_player);
+        _player->AddToWorld();
+        _player->GetMapRef().link(_map.get(), _player);
+        ObjectAccessor::AddObject<Player>(_player);
+        _player->GetMotionMaster()->Initialize();
+        struct CaptureScope
+        {
+            CaptureScope() { NativeEncounterCastHook::CaptureForge = true; }
+            ~CaptureScope() { NativeEncounterCastHook::CaptureForge = false; }
+        } capture;
+        NativeEncounterCastHook::ForgeCasts.clear();
+        NativeEncounterCastHook::ForgeProcs.clear();
+        for (auto* caster : casters)
+            caster->AI()->AttackStart(_player);  // Explicit initial aggro; NPC2 owns its native chase/casts.
+        ObjectGuid originalAuraCaster;
+        std::uint32_t maximumStacks = 0, observedChanges = 0;
+        std::uint32_t lastStacks = 0;
+        bool foreignSingleCasterRejected = false;
+        for (std::uint32_t tick = 0; tick < 1400 && _player->IsAlive(); ++tick)
+        {
+            GameTime::UpdateGameTimers();
+            for (auto* caster : casters)
+                caster->Update(25);
+            _player->Unit::Update(25);
+            if (auto* aura = _player->GetAura(spell))
+            {
+                auto source = std::find_if(casters.begin(), casters.end(),
+                                           [&](auto* caster) { return caster->GetGUID() == aura->GetCasterGUID(); });
+                ASSERT_NE(source, casters.end());
+                if (!originalAuraCaster)
+                    originalAuraCaster = aura->GetCasterGUID();
+                EXPECT_EQ(aura->GetCasterGUID(), originalAuraCaster);
+                EXPECT_EQ(aura->GetOwner(), _player);
+                ASSERT_TRUE(aura->GetEffect(EFFECT_0));
+                std::uint32_t instances = 0;
+                for (auto const& [id, application] : _player->GetAppliedAuras())
+                    if (application && application->GetBase()->GetId() == spell)
+                        ++instances;
+                EXPECT_EQ(instances, 1u);
+                auto stacks = aura->GetStackAmount();
+                EXPECT_GE(stacks, 1u);
+                EXPECT_LE(stacks, 5u);
+                EXPECT_GE(stacks, lastStacks);
+                auto perStack = info->Effects[0].CalcValue(*source);
+                EXPECT_EQ(aura->GetEffect(EFFECT_0)->GetAmount(), perStack * static_cast<std::int32_t>(stacks));
+                EXPECT_EQ(_player->GetArmor(),
+                          static_cast<std::uint32_t>(20000 + perStack * static_cast<std::int32_t>(stacks)));
+                if (stacks != lastStacks)
+                {
+                    ++observedChanges;
+                    auto owned =
+                        PlayerbotPve::ObservePveUkSunderArmorPotential(**source, *_player, (*source)->GetPhaseMask());
+                    ASSERT_TRUE(owned);
+                    EXPECT_EQ(owned->CurrentStacks, stacks);
+                    EXPECT_EQ(owned->CurrentArmor, _player->GetArmor());
+                    EXPECT_EQ(owned->ArmorByStacks[stacks], _player->GetArmor());
+                    auto* other = casters[source == casters.begin() ? 1 : 0];
+                    foreignSingleCasterRejected =
+                        !PlayerbotPve::ObservePveUkSunderArmorPotential(*other, *_player, other->GetPhaseMask());
+                    EXPECT_TRUE(foreignSingleCasterRejected);
+                }
+                maximumStacks = std::max(maximumStacks, static_cast<std::uint32_t>(stacks));
+                lastStacks = stacks;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        }
+        EXPECT_TRUE(_player->IsAlive());
+        EXPECT_TRUE(originalAuraCaster);
+        EXPECT_EQ(maximumStacks, 5u);
+        EXPECT_GT(observedChanges, 1u);
+        EXPECT_TRUE(foreignSingleCasterRejected);
+        for (auto* caster : casters)
+        {
+            auto casts =
+                std::count_if(NativeEncounterCastHook::ForgeCasts.begin(), NativeEncounterCastHook::ForgeCasts.end(),
+                              [&](auto const& value)
+                              { return value.first == caster->GetGUID().GetRawValue() && value.second == spell; });
+            EXPECT_GE(casts, 2);
+            RecordProperty("native_shared_sunder_spawn_" + std::to_string(caster->GetSpawnId()) + "_casts", casts);
+            caster->AttackStop();
+            caster->GetCombatManager().EndAllCombat();
+        }
+        _player->GetCombatManager().EndAllCombat();
+        RecordProperty("native_shared_sunder_spell", spell);
+        RecordProperty("native_shared_sunder_original_aura_caster", originalAuraCaster.GetRawValue());
+        RecordProperty("native_shared_sunder_maximum_stacks", maximumStacks);
+        RecordProperty("native_shared_sunder_observed_stack_changes", observedChanges);
+        RecordProperty("native_shared_sunder_foreign_single_caster_rejected", foreignSingleCasterRejected ? 1 : 0);
+        RecordProperty("native_shared_sunder_supplied_initial_aggro_casters", 2);
+        RecordProperty("native_shared_sunder_manual_npc_casts", 0);
+        RecordProperty("native_shared_sunder_full_workload", 0);
+        RecordProperty("native_shared_sunder_pull_permission", 0);
+    }
+
     void CheckUkNativeFieryWeaponProc(std::uint8_t difficulty, bool enraged = false, bool shieldWall = false,
                                       bool sunderArmor = false, bool scaledArmor = false,
                                       bool criticalVulnerability = false)
@@ -11913,6 +12059,16 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalOriginalWeaponsmithSmartAIE
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicOriginalWeaponsmithSmartAIExecutesDamageStunAndDisarm)
 {
     CheckUkNativeWeaponsmithCombat(DUNGEON_DIFFICULTY_HEROIC);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalTwoOriginalMetalworkersShareOneSunderStackAura)
+{
+    CheckUkNativeSharedSunderCombat(DUNGEON_DIFFICULTY_NORMAL);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicTwoOriginalMetalworkersShareOneSunderStackAura)
+{
+    CheckUkNativeSharedSunderCombat(DUNGEON_DIFFICULTY_HEROIC);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalWeaponsmithCleaveUsesNativeAoeModifiersAndFrontChainTarget)

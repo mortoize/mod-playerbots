@@ -3,6 +3,26 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Original two-caster shared Sunder control
+
+Two original24078 spawns125894/125895 execute their own normal/heroic SmartAI on one native warrior.
+Original15572/59608 custom rows4194304=CU_SINGLE_AURA_STACK are now loaded in the owned private
+fixture. The native refresh lookup ignores the new casterGUID and keeps the original aura identity.
+
+Both35s controls observe one sameSpell aura, stack progression/max5, stable original aura caster,
+that caster's native per-stack amount and actual target armor. Both original casters executeSunder
+at least twice. Existing owner potential matches armor; foreign single-caster potential still rejects.
+Initial targetposition/level/HP/armor and2aggros are explicit inputs; no NPCcast/stack/hit outcome.
+
+A private SQL preparation column typo(entry vs original spell_id) failed before native execution;
+the failure remains, then preparation was corrected. Product CPP/header/SQL remain unchanged.
+
+1,013foundation,61native and2targeted native sanitizer cases pass on identical1,888sources.
+Prior World/runtime/performance evidence keeps its historical scope with the one nonexecuted native
+test file difference. Conditional cohort potential, full workload, future modifiers, exact moving
+assistance cohort and owned forge fight remain open. No planner/pull authority.
+See native_original_two_metalworkers_shared_sunder_aura in cooperative-pve-validation.json.
+
 ## Original Cleave chain and AoE launch stage
 
 A distinct current physical chain stage preserves native all-AoE, NPC-only AoE and chain-factor1

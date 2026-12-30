@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T06:37:20.059675+00:00",
+  "at": "2026-12-30T06:54:46.390888+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_uk_weaponsmith_cleave_chain_aoe_stage_and_selection",
+  "latest_verified_checkpoint": "native_original_two_metalworkers_shared_sunder_aura",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -30661,6 +30661,131 @@
       "Whole dungeon/raid feature"
     ],
     "private_services_running": [],
+    "full_feature_complete": false,
+    "planner_integration": false,
+    "new_pull_permission": false,
+    "unintended_combat_resolved": false,
+    "full_core_sanitized": false,
+    "live_sql": false,
+    "pr": false,
+    "merge": false,
+    "release": false,
+    "deployment": false
+  },
+  "native_original_two_metalworkers_shared_sunder_aura": {
+    "at": "2026-12-30T06:54:46.390888+00:00",
+    "status": "verified_native_original_two_metalworkers_shared_sunder_single_aura_stack_identity_and_armor",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T064036717323/validation/receipt.json",
+        "receipt_sha256": "f8cd5ea7316d384c09faf3d9e896d3ebe80f154fef92e3538ea07373e0d8b60e",
+        "tests": {
+          "tests": 1013,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "34.371s"
+        },
+        "binary_sha256": "eb28543a24bf03c13a1ee935e6b211998420509220777e0ee4c1589e5a7985e1",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T064618589256/validation/receipt.json",
+        "receipt_sha256": "ea563589c918d5e2ee76ee5e475b613748c6f9b8d93fa4813e4c1e0847b18d59",
+        "tests": {
+          "tests": 61,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "480.494s"
+        },
+        "binary_sha256": "eb28543a24bf03c13a1ee935e6b211998420509220777e0ee4c1589e5a7985e1",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "targeted_native_sanitized",
+        "receipt": "source-native-shared-sunder-smoke-sanitized-20261230T064619647952/validation/receipt.json",
+        "receipt_sha256": "380d90ad06b50ce01f3f12121f48e45e8a129982c487e06e11d36116e8b9ec63",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "72.22s"
+        },
+        "binary_sha256": "d789ff2f0d09abbd92766443d9598205ba7dc3c9e97346614f8b4bd1e110d744",
+        "different_cpp_header_sql_files": []
+      }
+    ],
+    "native_outcomes": [
+      {
+        "name": "NativeUkNormalTwoOriginalMetalworkersShareOneSunderStackAura",
+        "native_shared_sunder_spawn_125894_casts": "5",
+        "native_shared_sunder_spawn_125895_casts": "5",
+        "native_shared_sunder_spell": "15572",
+        "native_shared_sunder_original_aura_caster": "17379391365984550933",
+        "native_shared_sunder_maximum_stacks": "5",
+        "native_shared_sunder_observed_stack_changes": "3",
+        "native_shared_sunder_foreign_single_caster_rejected": "1",
+        "native_shared_sunder_supplied_initial_aggro_casters": "2",
+        "native_shared_sunder_manual_npc_casts": "0",
+        "native_shared_sunder_full_workload": "0",
+        "native_shared_sunder_pull_permission": "0"
+      },
+      {
+        "name": "NativeUkHeroicTwoOriginalMetalworkersShareOneSunderStackAura",
+        "native_shared_sunder_spawn_125894_casts": "5",
+        "native_shared_sunder_spawn_125895_casts": "5",
+        "native_shared_sunder_spell": "59608",
+        "native_shared_sunder_original_aura_caster": "17379391365984550933",
+        "native_shared_sunder_maximum_stacks": "5",
+        "native_shared_sunder_observed_stack_changes": "3",
+        "native_shared_sunder_foreign_single_caster_rejected": "1",
+        "native_shared_sunder_supplied_initial_aggro_casters": "2",
+        "native_shared_sunder_manual_npc_casts": "0",
+        "native_shared_sunder_full_workload": "0",
+        "native_shared_sunder_pull_permission": "0"
+      }
+    ],
+    "source_files": 1888,
+    "cpp_header_sql_snapshot_sha256": "e500ffe5472c8ccec5223c7df7db567edea684e7858236e8c5b78c95224caa17",
+    "api": "Native two-original-caster SmartAI controls; product APIs unchanged",
+    "scope": "Original24078 spawns125894/125895 execute normal15572 or heroic59608 on common nativeHumanWarrior target. Native SINGLE_AURA_STACK custom flag loaded from original2privateDBrows. Exactlyone sameSpell aura, max5stack, stable originalAuraCaster and that caster's per-stack native effect amount/target armor across stack changes.",
+    "native_controls": "Explicit initial targetposition/level/1MHP/20karmor and two initialaggros; NPC2 owns native chase/casts. Both originalAI casters execute at least2Sunders in35s. No NPCcast/hit/stack/damage result supplied. Current auraowner's single-caster potential matches actualarmor; other caster's strict single-caster potential remains unavailable.",
+    "private_fixture": "Original spell_custom_attr15572/59608 rows4194304=CU_SINGLE_AURA_STACK added to owned privateDB only. Earlier isolated fixture had schema without these2NPCrows, so earlier single-caster controls do not establish multi-caster semantics. Current full61 regression uses originals. Module SQL unchanged.",
+    "retained_preparation_failure": {
+      "at": "2026-12-30T06:44:10.634298+00:00",
+      "kind": "Private fixture preparation failed before native test execution",
+      "directory": "native-shared-sunder-smoke-service-debug-20261230T064259514369",
+      "error": "Unknown column entry; original spell_custom_attr primary key is spell_id",
+      "correction": "Both owned private wrappers use source schema spell_id; original2rows unchanged",
+      "native_tests_executed": false,
+      "product_changed": false,
+      "old_run_relabelled": false
+    },
+    "historical_scope": "Only tests/PveNativeEncounterDatabaseTest.cpp differs from01b9815; product CPP/header/SQL unchanged. Previous World/runtime/performance proofs retain historical scope with that one known nonexecuted native test file delta.",
+    "sanitizer_instrumented_files": [
+      "src/Mgr/Pve/PveUkMetalworkerWindow.cpp",
+      "src/Mgr/Pve/PveUkSunderArmorPotential.cpp",
+      "src/Mgr/Pve/PveUkMetalworkerPotential.cpp",
+      "src/Mgr/Pve/PveNpcCombatInput.cpp",
+      "src/Mgr/Support/SupportAttackInterval.cpp",
+      "tests/PveNativeEncounterDatabaseTest.cpp"
+    ],
+    "remaining": [
+      "Bounded conditional shared-Sunder cohort potential",
+      "Conditional Weaponsmith workload and CC capacity integration",
+      "Future modifier lifetime qualification",
+      "Exact moving/patrol/assistance cohort including all3originalWeaponsmiths",
+      "Source-fenced full workload/planner integration",
+      "Owned next forge pull and full UK normal/heroic clear",
+      "Whole dungeon/raid feature"
+    ],
+    "private_services_running": [],
+    "product_cpp_changed": false,
+    "product_sql_changed": false,
     "full_feature_complete": false,
     "planner_integration": false,
     "new_pull_permission": false,

@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 06:37 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 06:54 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,16 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Sunder: két eredeti NPC közös aurája ellenőrzött
+
+Két eredeti Metalworker saját normal/heroic SmartAI-ja támadott egy közös natív warrior célpontot. Az eredeti adatbázis közös aura-beállításával egyetlen Sunder-aura épült legfeljebb öt stackre; az eredeti caster azonossága megmaradt. Az ahhoz tartozó natív stackenkénti érték és a tényleges páncél egyezett minden megfigyelt stackváltozásnál. Mindkét NPC legalább kétszer ténylegesen végrehajtotta a Sundert.
+
+A célpont kezdeti helye/szintje/HP-ja/20 000-es páncélja és a két kezdeti aggró tesztbemenet. NPC-castot, találati vagy stackeredményt nem adunk. A jelenlegi auratulajdonos egycasteres bemenete működik; a másik NPC-re kérdezett szigorú egycasteres megfigyelő helyesen elutasít. A termékkód ebben a lépésben változatlan.
+
+Az izolált tesztadatbázisba bekerült a két eredeti spell_custom_attr sor; a korábbi egycasteres kontrollok nem igazoltak többcasteres viselkedést. Egy kezdeti oszlopnévhiba még a harci próba előtt megállította az adatbetöltést; ezt javítottam, a sikertelen előkészítés megmaradt.
+
+Az 1013 alap-, 61 natív és két célzott natív sanitizeres eset sikeres, azonos 1888 forrással. A korábbi World-/AI-/teljesítménybizonyítékok az egy ismert, általuk nem futtatott natív tesztfájl eltérésével maradnak meg. A feltételes csoportos Sunder-bemenet, a teljes harci becslés és a következő saját forge-harc még hátravan.
 
 ## Weaponsmith: a Cleave másodlagos célpontja és AoE-szakasza ellenőrzött
 

@@ -6312,6 +6312,22 @@
         "tests/PveReadinessRuntimeTest.cpp"
       ],
       "behavior": "DoAllEffectOnLaunchTarget nonMAGIC ChainTarget>1 applies ordered CalculateAOEDamageReduction and chain factors before target.damage. Current unowned original42724 chain2/multiplier1 observation; actual originalAI frontsecondary/rear/far controls plus original31213/32233aura inputs. Native4actor class/map lifetime REDs preserved/corrected. No arbitrary chain or future/full encounter authority."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Original two-caster shared Sunder aura refresh identity, coefficient and armor",
+      "paths": [
+        "data/sql/base/db_world/spell_custom_attr.sql",
+        "src/server/game/Spells/SpellInfo.h",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Auras/SpellAuras.cpp"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Original15572/59608flag4194304=CU_SINGLE_AURA_STACK: sameSpell aura lookup ignores newcasterGUID, refreshes/ModStackAmount existing aura and recalculates through originalAura.GetCaster. Two originalAI controls verify one aura/max5/stable caster/effect/armor, preserving strict foreign single-caster rejection. No product behavior/pull authority changed."
     }
   ],
   "external_modules_added": [],
