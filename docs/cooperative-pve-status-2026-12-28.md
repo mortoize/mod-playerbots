@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 17:46 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 17:51 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -18,6 +18,10 @@ Azonos fordítással 1105 alapteszt, 98 elkülönített MySQL-teszt és 35 natí
 - A megszakítás kiosztásához elsődleges és tartalék bot tartozik. Onyxia leszállása után külön MD és Tricks alkalom nyílhat. A kiosztást teszteltük, a teljes Onyxia-harc még hátravan.
 
 Az első két egymást követő harcot vizsgáló műhelypróbán a 125906-os fegyverkovács és a 125894-es fémmunkás ugyanabban a harcban halt meg. A csapat 480 másodperc alatt sem indította el a következő harcot. Az új változat elveszett útvonalállapotnál újra felméri a tényleges akadályt. A szerveres ismétlés eredménye külön kerül a riportba.
+
+## Két külön műhelyharc az Utgarde Keepben
+
+A teljes szerverpróba 305,306 másodperc alatt sikerült. A 68-as normál RDF-belépés után előkészített 80-as csapat az őrök után a 125906-os fegyverkovácsot, majd külön harcban a 125900-as fémmunkást is legyőzte. Az első harc lezárásától a következő kontaktusig 59,939 másodperc telt el. Mind az öt karakter túlélte a harcokat, a megfigyelő nulla játékparancsot adott. Az első kovácsmester, a teljes dungeon és a 80-as automatikus RDF még ellenőrizendő.
 
 ## Ötfős és raidcsapatok
 

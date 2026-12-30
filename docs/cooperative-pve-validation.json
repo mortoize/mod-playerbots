@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T17:45:32.678411+00:00",
+  "at": "2026-12-30T17:51:32.932372+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -34455,6 +34455,31 @@
       "Supplied native combat inputs do not prove full encounters or end-to-end entry.",
       "Onyxia phase policy and raid travel require full native trials.",
       "Subsequent clang-format whitespace in test source only. No automatic release of readiness."
+    ],
+    "full_feature_complete": false
+  },
+  "uk_two_independent_workshop_fights": {
+    "at": "2026-12-30T17:51:32.932372+00:00",
+    "proofs": [
+      {
+        "kind": "world10",
+        "receipt": "native-full-world-integration-20261230T174327614794/receipt.json",
+        "receipt_sha256": "e51f6d15c4642db4836ebda4c42a79cc50dd539becd939f3c27c6ec2a77a788d",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "305.306s"
+        },
+        "binary_sha256": "1ac613e1f0f5ca1bcb5fd36ca06a726c7a97498201b884791a156062c44ce821",
+        "exit_code": 0,
+        "process_return_code": null
+      }
+    ],
+    "notes": [
+      "Prepared 80 cohort following level 68 normal UK RDF admission. Original 125906 died at 57513 ms, quiet boundary 58593 ms. Second contact 125900 at 118532 ms, died 127444 ms, quiet 128455 ms. All five survived and no observer commands were issued.",
+      "No forge master or dungeon completion established."
     ],
     "full_feature_complete": false
   }
