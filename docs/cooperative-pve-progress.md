@@ -1,6 +1,6 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve: 2026-12-30 08:46 UTC
+Frissítve: 2026-12-30 09:20 UTC
 
 **A teljes vállalt fejlesztés nincs kész.** Az önálló dungeonfutás első tényleges harca és az azt követő rendezett mozgás már működött ellenőrzött környezetben. Teljes önálló normal/heroic dungeon- vagy raid-clear még nincs igazolva. A munka folytatódik, egyetlen összetartozó fejlesztésként a Playerbots modulban.
 
@@ -30,7 +30,9 @@ Az új segítséghívási kontrollban egyetlen kezdeti Metalworker-aggró után 
 
 Elkészült a korlátos, csak olvasó élő segítséghívási bemenet is: natív aktuális jelöltek, másolt forrásadatok és konfiguráció, legfeljebb 256 vizsgált objektum/16 jelölt. A hibás konfiguráció és kétértelmű spawn-forrás elutasítása, a mellékhatás-mentesség és a négy natív esettel való egyezés ellenőrzött. 1014 alapteszt, négy natív és négy célzott natív sanitizeres eset sikeres, azonos 1892 forrással.
 
-Ez még nincs a futásvezérlőbe kötve. A teljes mozgó patrol-/segítséghívási ellenfélcsoport, a további módosítók és aktív kontrollok, valamint a csapat tényleges kapacitása még szükséges a saját következő harc előtt.
+A forge-becslések és az élő segítséghívási bemenet még nincsenek a futásvezérlőbe kötve. A teljes mozgó patrol-/segítséghívási ellenfélcsoport, a további módosítók és aktív kontrollok, valamint a csapat tényleges kapacitása még szükséges a saját következő harc előtt.
+
+Új közös AI-javítás is készült: birtokolt instance-harcban egy új, még harcon kívüli NPC közvetlen megtámadását nem engedélyezi pusztán a bot harci állapota. A natív ön-/csapatvédekezés működik. A korábban elbukó hat 5/10/25 fős normal/heroic eset sikeres; 1014 alapteszt, 75 natív, hat natív sanitizeres, 133 közös AI-/modell-sanitizeres eset és egy friss World-próba azonos 1892 forrással sikeres. A saját UK-őrpárharc 16.403 másodperc, öt túlélővel és rendezett továbbhaladással. A teljes területi/láncoló/pet/célpontválasztási/mozgási lefedés, a következő saját forge-harc és a teljes fejlesztés továbbra is hátravan.
 
 ## Következő feladatok
 

@@ -3065,6 +3065,54 @@ protected:
         ASSERT_EQ(ai->GetCurrentEngine()->ExecuteAction("melee"), ACTION_RESULT_OK);
         EXPECT_EQ(responder->GetVictim(), enemy);
         EXPECT_TRUE(responder->HasUnitState(UNIT_STATE_MELEE_ATTACKING));
+        enemy->EngageWithTarget(responder);  // Supplied native contact with the already owned combat source.
+        ASSERT_TRUE(responder->IsInCombat());
+        {
+            auto* untouched =
+                CreateTestCreature(969810 + _map->GetDifficulty(), enemy->GetEntry(), TEST_FACTION_HOSTILE_TO_ALL);
+            untouched->SetEntry(enemy->GetEntry());
+            untouched->SetInWorld(false);
+            untouched->ResetMap();
+            untouched->SetTestMap(_map.get());
+            untouched->SetInWorld(true);
+            untouched->Relocate(responder->GetPositionX() + 3.0f, responder->GetPositionY(), responder->GetPositionZ());
+            _map->GetObjectsStore().Insert<Creature>(untouched->GetGUID(), untouched);
+            struct RestoreUntouched
+            {
+                TestCreature* Probe;
+                Unit* Original;
+                PlayerbotAI* Ai;
+                Map* NativeMap;
+                Map* FixtureMap;
+                ~RestoreUntouched()
+                {
+                    Ai->GetAiObjectContext()->GetValue<Unit*>("current target")->Set(Original);
+                    Probe->AttackStop();
+                    Probe->GetCombatManager().EndAllCombat();
+                    NativeMap->GetObjectsStore().Remove<Creature>(Probe->GetGUID());
+                    Probe->SetInWorld(false);
+                    Probe->ResetMap();
+                    Probe->SetTestMap(FixtureMap);
+                }
+            } restore{untouched, enemy, ai, _map.get(), GetTestMap()};
+            ASSERT_TRUE(responder->IsValidAttackTarget(untouched));
+            ASSERT_FALSE(untouched->IsInCombat());
+            ASSERT_FALSE(untouched->IsEngaged());
+            ai->GetAiObjectContext()->GetValue<Unit*>("current target")->Set(untouched);
+            bool spellRejected = !SupportExecutionPolicy::AllowSpell(*ai, 5143, untouched);
+            bool meleeRejected = !SupportExecutionPolicy::AllowAction(*ai, melee);
+            EXPECT_TRUE(spellRejected);
+            EXPECT_TRUE(meleeRejected);
+            EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*ai, 5143, enemy));
+            EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*ai, 2812, enemy));  // AoE remains a separate policy.
+            EXPECT_FALSE(untouched->IsInCombat());
+            RecordProperty("native_owned_combat_unengaged_npc_spell_rejected", spellRejected ? 1 : 0);
+            RecordProperty("native_owned_combat_unengaged_npc_melee_rejected", meleeRejected ? 1 : 0);
+            RecordProperty("native_owned_combat_supplied_contact_to_existing_enemy", 1);
+            RecordProperty("native_owned_combat_supplied_unengaged_probe", 1);
+            RecordProperty("native_owned_combat_probe_casts_or_attacks", 0);
+        }
+
         responder->CombatStop();
         ASSERT_FALSE(responder->IsInCombat());
         policy->store(false, std::memory_order_release);

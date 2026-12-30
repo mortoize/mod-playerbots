@@ -3,6 +3,31 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Owned-instance direct NPC combat-start guard
+
+The old combat early return admitted AttackAction and direct hostile spells against a quiet,
+living NPC merely because the held actor was already in combat. Six native defense controls
+cover five, ten and twenty-five actors in normal and heroic modes. They reproduced the bug
+without attacking or casting on the probe. An earlier failed fixture wrongly assumed that a
+melee command immediately enters combat; the actual bug receipt uses explicit native contact
+with the already permitted enemy and remains separate from that fixture failure.
+
+For held actors in an instance, AttackAction and negative explicit-unit spells with no area
+effect or chaining now require actual native self-threat or current owned-party combat when
+targeting a living, uncontrolled NPC. Self-defense covers control and arrival transitions.
+Authorized manual and emergency commands, support, area and chain spells, players, pets,
+corpses and outdoor policies retain their existing scope. Full offensive area footprints,
+guardian commands, target selection and tactical movement remain open work.
+
+All 1,014 foundation, 75 native, six targeted native sanitizer and 133 targeted runtime sanitizer
+tests pass. A fresh World run also passes: the controller enters through RDF, the explicitly
+prepared level-80 warrior, priest and three Frost mages defeat the original entrance guards,
+and all five hold together before the forge. All proofs match 1,892 source files. The World
+test still uses level-68 admission followed by explicit level-80 preparation and makes no
+next-forge-pull, full-clear, general capacity, automatic-start, whole-core sanitizer or
+performance claim. It does not establish the cause of the earlier unexpected combat.
+See owned_instance_direct_npc_combat_target_guard in validation JSON.
+
 ## Bounded live initial-assistance input
 
 ObservePveUkForgeInitialAssistance copies current native eligible helpers for quiet original

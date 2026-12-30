@@ -107,6 +107,37 @@ bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit* target)
     return engaged;
 }
 
+// Existing self-defense remains valid during arrival/control transitions. New hostile NPC
+// targets need the current owned-party native combat source; combat alone is not a pull grant.
+bool CanContinueInstanceNpcCombat(PlayerbotAI& ai, Unit* target)
+{
+    auto* player = ai.GetBot();
+    if (!player || !target)
+        return false;
+    if (!target->IsCreature() || target->IsControlledByPlayer() || !target->IsAlive())
+        return true;  // Preserve the existing player/pet/corpse policies.
+    if (!target->IsInWorld() || target->FindMap() != player->FindMap() || !target->InSamePhase(player) ||
+        !target->isTargetableForAttack() || !player->IsValidAttackTarget(target))
+        return false;
+    if (player->IsAlive() && player->IsInCombat() && target->IsEngagedBy(player))
+    {
+        auto const& threatened = player->GetThreatMgr().GetThreatenedByMeList();
+        auto source = threatened.find(target->GetGUID());
+        if (source != threatened.end() && source->second && source->second->GetOwner() == target)
+            return true;
+    }
+    return IsOwnedPartyCombatTarget(ai, target);
+}
+
+bool IsDirectHostileNpcSpell(Player& player, SpellInfo const& info, Unit* target)
+{
+    return target && target->IsCreature() && !target->IsControlledByPlayer() && target->IsAlive() &&
+           !info.IsPositive() && !info.IsTargetingArea() && (info.GetExplicitTargetMask() & TARGET_FLAG_UNIT_MASK) &&
+           !player.IsFriendlyTo(target) &&
+           std::all_of(std::begin(info.Effects), std::end(info.Effects),
+                       [](auto const& effect) { return !effect.Effect || effect.ChainTarget <= 1; });
+}
+
 bool PreparationEffect(SpellEffectInfo const& effect, bool supportTotem)
 {
     if (!effect.Effect)
@@ -166,9 +197,13 @@ bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
     if (!HasPveAutomaticRunHold(ai) || HasDirectControl(ai))
         return true;
     auto* player = ai.GetBot();
-    if (player->IsAlive() && player->IsInCombat())
-        return true;  // Existing combat/survival policy still applies; this restriction prevents new pulls.
     auto const* info = sSpellMgr->GetSpellInfo(spell);
+    if (player->IsAlive() && player->IsInCombat())
+    {
+        if (player->FindMap() && player->GetInstanceId() && info && IsDirectHostileNpcSpell(*player, *info, target))
+            return CanContinueInstanceNpcCombat(ai, target);
+        return true;  // Area/chain, self/support, player/pet/corpse and outdoor policies remain separate.
+    }
     if (info && target && (info->GetExplicitTargetMask() & TARGET_FLAG_UNIT_MASK) && !info->IsTargetingArea() &&
         std::all_of(std::begin(info->Effects), std::end(info->Effects),
                     [](auto const& effect) { return !effect.Effect || effect.ChainTarget <= 1; }) &&
@@ -211,7 +246,17 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
         return true;
     auto* player = ai.GetBot();
     if (player->IsAlive() && player->IsInCombat())
+    {
+        if (player->FindMap() && player->GetInstanceId())
+        {
+            if (dynamic_cast<AttackAction*>(&action))
+                return CanContinueInstanceNpcCombat(ai, action.GetTarget());
+            auto spell = action.GetSupportSpellId();
+            if (spell)
+                return AllowPveRunWaitingSpell(ai, spell, action.GetTarget());
+        }
         return true;
+    }
     if (!player->IsAlive())
     {
         if (dynamic_cast<DeclineStaleResurrectAction*>(&action))

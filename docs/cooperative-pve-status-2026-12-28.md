@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 08:46 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 09:20 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,16 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Friss közös AI-javítás: új NPC közvetlen kihúzása harc közben
+
+A korábbi általános harci engedő ág miatt a birtokolt bot egy már folyó instance-harcban új, még harcon kívüli NPC ellen is kapott melee-/közvetlen varázslati engedélyt. Mind a hat 5/10/25 fős normal/heroic kontroll kimutatta; a tesztben az új NPC-t nem támadtuk és nem castoltunk rá. A meglévő, engedélyezett harci célpont működött. Az első külön sikertelen próba még a melee-parancs és a tényleges natív harci kontaktus közti különbséget hibázta ki; ez és a tényleges hat hibás eset külön megmaradt.
+
+A javítás birtokolt instance-harcban tényleges natív önvédelmi vagy a birtokolt csapathoz tartozó harci/threat-forrást kér a támadó műveletekhez és az élő NPC elleni közvetlen, nem területi/nem láncoló ellenséges varázslatokhoz. Az önvédekezési ág az érkezési/vezérlési átmeneteket is kezeli. A kézi/vészhelyzeti, saját/támogató, területi/láncoló, játékos/pet/holttest és kültéri esetek meglévő határa megmarad. A teljes AoE-/guardian-/célpontválasztási/mozgási lefedés további munka.
+
+**1014 alapteszt, 75 natív, hat célzott natív sanitizeres, 133 célzott közös AI-/modell-sanitizeres eset és egy friss World-próba sikeres**, azonos 1892 forrással. A World-próba saját csapata 16.403 másodperc alatt legyőzte a két eredeti UK-belépőőrt, öt túlélővel közösen megállt az eredeti Weaponsmith előtt. Új forge-kihúzás nem történt. A 68-as natív RDF-belépés utáni kifejezett 80-as warrior/priest/három-Frost tesztbemenet határa megmarad; ez továbbra sem általános kapacitás, teljes clear vagy automatikus random indulás.
+
+A javítás a meglévő közös művelet-/varázslatellenőrzési kódútban működik; a forge-becslés futásvezérlőbe kötése ettől még hátravan. A korábbi egyszeri váratlan műhely előtti harc oka nincs bizonyítva, ezt nem nevezzük annak igazolt megoldásának.
 
 ## Friss komponens: korlátos élő segítséghívási bemenet
 

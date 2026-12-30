@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T08:45:39.866993+00:00",
+  "at": "2026-12-30T09:19:54.186916+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_uk_bounded_live_initial_assistance_input",
+  "latest_verified_checkpoint": "owned_instance_direct_npc_combat_target_guard",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -31900,6 +31900,215 @@
     "private_services_running": [],
     "full_feature_complete": false,
     "planner_integration": false,
+    "new_pull_permission": false,
+    "unintended_combat_resolved": false,
+    "full_core_sanitized": false,
+    "live_sql": false,
+    "pr": false,
+    "merge": false,
+    "release": false,
+    "deployment": false
+  },
+  "owned_instance_direct_npc_combat_target_guard": {
+    "at": "2026-12-30T09:19:54.186916+00:00",
+    "status": "verified_owned_instance_new_direct_living_npc_targets_rejected_during_combat",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T090410517999/validation/receipt.json",
+        "receipt_sha256": "635a28df8aaedb242f4dacc32699ae8a621fca266976fb4e16ccf4e26b7dde74",
+        "tests": {
+          "tests": 1014,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "28.298s"
+        },
+        "binary_sha256": "b532b33042f1a72dc954c68f4468a50a162bf7a0bf5f65fbee03b9fd803cb577"
+      },
+      {
+        "kind": "affected_native",
+        "receipt": "source-native-encounter-debug-20261230T090725778791/validation/receipt.json",
+        "receipt_sha256": "703a4dc120a1e350a1166c211b21862485de24bea31793ab49e8a0cc96e29cdb",
+        "tests": {
+          "tests": 6,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.652s"
+        },
+        "binary_sha256": "b532b33042f1a72dc954c68f4468a50a162bf7a0bf5f65fbee03b9fd803cb577"
+      },
+      {
+        "kind": "native_regression",
+        "receipt": "source-native-encounter-debug-20261230T090809369926/validation/receipt.json",
+        "receipt_sha256": "e07cd7626bc5138528b5b81a697f616246e696c0ac230d55908f37a7ccd99df0",
+        "tests": {
+          "tests": 75,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "552.714s"
+        },
+        "binary_sha256": "b532b33042f1a72dc954c68f4468a50a162bf7a0bf5f65fbee03b9fd803cb577"
+      },
+      {
+        "kind": "targeted_native_sanitized",
+        "receipt": "source-native-owned-combat-start-gate-sanitized-20261230T090810090129/validation/receipt.json",
+        "receipt_sha256": "5c5ae62980c92b15a3e7e1f1beb506bec6283ca659ce6de78c0a431972f8c9a4",
+        "tests": {
+          "tests": 6,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.321s"
+        },
+        "binary_sha256": "7b2450df468bb36573099416be41be677f9a69fe9dfaf8d72b5f5f7f7f4bab14"
+      },
+      {
+        "kind": "targeted_runtime_sanitized",
+        "receipt": "source-runtime-owned-combat-start-gate-sanitized-20261230T090753902359/validation/receipt.json",
+        "receipt_sha256": "0815e4dd6151dbc8b76729e7e90eb6c432b1067d52c257e2df2b4ad2df7c6723",
+        "tests": {
+          "tests": 133,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.557s"
+        },
+        "binary_sha256": "c512e4370d575345cd0dd58c69120ed77869c09a3754416cc109a8c5250b9d13"
+      },
+      {
+        "kind": "owned_world",
+        "receipt": "native-full-world-integration-20261230T090750581529/receipt.json",
+        "receipt_sha256": "e5861ce0ea6cfded22eaa2360e54e44cc3d6169dafd71c21e0f67f7825baf66a",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "326.394s"
+        },
+        "binary_sha256": "b532b33042f1a72dc954c68f4468a50a162bf7a0bf5f65fbee03b9fd803cb577"
+      }
+    ],
+    "native_outcomes": [
+      {
+        "name": "NativeNormalOwnedBotDefendsItsActuallyEngagedPartyWithoutPullingAQuietBoss",
+        "native_owned_combat_unengaged_npc_spell_rejected": "1",
+        "native_owned_combat_unengaged_npc_melee_rejected": "1",
+        "native_owned_combat_supplied_contact_to_existing_enemy": "1",
+        "native_owned_combat_supplied_unengaged_probe": "1",
+        "native_owned_combat_probe_casts_or_attacks": "0"
+      },
+      {
+        "name": "NativeHeroicOwnedBotDefendsItsActuallyEngagedPartyWithoutPullingAQuietBoss",
+        "native_owned_combat_unengaged_npc_spell_rejected": "1",
+        "native_owned_combat_unengaged_npc_melee_rejected": "1",
+        "native_owned_combat_supplied_contact_to_existing_enemy": "1",
+        "native_owned_combat_supplied_unengaged_probe": "1",
+        "native_owned_combat_probe_casts_or_attacks": "0"
+      },
+      {
+        "name": "NativeRaidOwnedPartyDefenseTenNormal",
+        "native_owned_combat_unengaged_npc_spell_rejected": "1",
+        "native_owned_combat_unengaged_npc_melee_rejected": "1",
+        "native_owned_combat_supplied_contact_to_existing_enemy": "1",
+        "native_owned_combat_supplied_unengaged_probe": "1",
+        "native_owned_combat_probe_casts_or_attacks": "0"
+      },
+      {
+        "name": "NativeRaidOwnedPartyDefenseTwentyFiveNormal",
+        "native_owned_combat_unengaged_npc_spell_rejected": "1",
+        "native_owned_combat_unengaged_npc_melee_rejected": "1",
+        "native_owned_combat_supplied_contact_to_existing_enemy": "1",
+        "native_owned_combat_supplied_unengaged_probe": "1",
+        "native_owned_combat_probe_casts_or_attacks": "0"
+      },
+      {
+        "name": "NativeRaidOwnedPartyDefenseTenHeroic",
+        "native_owned_combat_unengaged_npc_spell_rejected": "1",
+        "native_owned_combat_unengaged_npc_melee_rejected": "1",
+        "native_owned_combat_supplied_contact_to_existing_enemy": "1",
+        "native_owned_combat_supplied_unengaged_probe": "1",
+        "native_owned_combat_probe_casts_or_attacks": "0"
+      },
+      {
+        "name": "NativeRaidOwnedPartyDefenseTwentyFiveHeroic",
+        "native_owned_combat_unengaged_npc_spell_rejected": "1",
+        "native_owned_combat_unengaged_npc_melee_rejected": "1",
+        "native_owned_combat_supplied_contact_to_existing_enemy": "1",
+        "native_owned_combat_supplied_unengaged_probe": "1",
+        "native_owned_combat_probe_casts_or_attacks": "0"
+      }
+    ],
+    "owned_world_outcome": {
+      "name": "FiveHeadlessCharactersUseNativeCreationIdentityAndLogin",
+      "native_owned_opening_precombat_quiet_observed": "5",
+      "native_owned_opening_precombat_control_preserved": "5",
+      "native_owned_opening_native_admission_level": "68",
+      "native_owned_opening_precombat_level68_to80_input": "5",
+      "native_owned_opening_actor_level": "80",
+      "native_owned_opening_actual_frost_mages": "3",
+      "native_owned_opening_current_ready_before_combat": "1",
+      "native_owned_opening_owned_tank_contact_spline": "1",
+      "native_owned_opening_route_progress_before_contact": "1",
+      "native_owned_opening_native_combat": "1",
+      "native_owned_opening_original_native_deaths": "2",
+      "native_owned_opening_predicted_window_ms": "38020",
+      "native_owned_opening_actual_combat_window_ms": "16403",
+      "native_owned_opening_guard_guid_0": "17379391364021616702",
+      "native_owned_opening_guard_spawn_0": "126047",
+      "native_owned_opening_guard_guid_1": "17379391364021616703",
+      "native_owned_opening_guard_spawn_1": "126048",
+      "native_owned_opening_actor_guid_0": "1",
+      "native_owned_opening_actor_guid_1": "2",
+      "native_owned_opening_actor_guid_2": "3",
+      "native_owned_opening_actor_guid_3": "4",
+      "native_owned_opening_actor_guid_4": "5",
+      "native_owned_opening_supplied_attacks": "0",
+      "native_owned_opening_supplied_casts": "0",
+      "native_owned_opening_supplied_damage": "0",
+      "native_owned_opening_supplied_heals": "0",
+      "native_owned_opening_supplied_movement": "0",
+      "native_owned_opening_supplied_post_arrival_placement": "0",
+      "native_owned_opening_supplied_in_combat_resource_changes": "0",
+      "native_owned_opening_supplied_combat_or_threat_grants": "0",
+      "native_owned_opening_full_dungeon_clear": "0",
+      "native_owned_opening_completed": "1",
+      "native_owned_forge_frontier_observed": "1",
+      "native_owned_forge_frontier_scan_complete": "1",
+      "native_owned_forge_frontier_first_blocker_spawn": "125906",
+      "native_owned_forge_frontier_first_blocker_entry": "24080",
+      "native_owned_forge_frontier_first_guard_clear_preserved": "1",
+      "native_owned_forge_frontier_actual_new_pull": "0"
+    },
+    "source_files": 1892,
+    "red_receipt": "source-native-encounter-debug-20261230T090302070566/validation/receipt.json",
+    "red_receipt_sha256": "5c5d78e08c28658bed1abf8d7d83a5be1ab5dee3b345691d812e0d8a8e642cf4",
+    "fixture_red_receipt": "source-native-encounter-debug-20261230T085940263972/validation/receipt.json",
+    "red_diagnosis": "The initial fixture wrongly assumed that a melee command immediately enters combat. After explicit native contact with the already permitted enemy, all six five/ten/twenty-five actor normal/heroic controls reproduced the actual bug: the blanket combat grant admitted spell 5143 and melee against a supplied quiet, living NPC. No attack, cast or damage was supplied against the probe; the existing enemy and separate area-spell controls passed.",
+    "fix": "For held actors in instance combat, AttackAction and direct negative explicit-unit spells without area effects or chaining against living, uncontrolled NPCs require an actual native self-threat source or current owned-party combat. Self-defense preserves arrival and control transitions. Existing authorized manual, emergency, support, area, chain, player, pet, corpse and outdoor policies retain their scope.",
+    "world_limits": "Actual typed owned tank approach and ordinary native original guard fight from a supplied level80/Frost talent/item/composition cohort explicitly prepared after actual level68 UK RDF admission. Not level80 RDF eligibility or production pregroup discovery/capacity, full rotation/calibration, profile Ready, full dungeon or raid clear acceptance.",
+    "world_frontier": {
+      "blocker_spawn": 125906,
+      "blocker_entry": 24080,
+      "trace_sha256": {
+        "forge-frontier-party.tsv": "dd91ecf7efa230fe89db72316e59861d15290d40539692d78fabc29e63c90d4b",
+        "forge-frontier-npcs.tsv": "85073390a53b940821536c78f087c7e34f5b62858b9cb080d378a3e66c625837",
+        "forge-frontier-units.tsv": "b0f36db31912c12d9400c9a5a3dd2c17407f5e39762a3c1938c22e7fdc68200a"
+      },
+      "scope": "Read-only held next approach after own original normal guards; no next pull or full route/forge clear acceptance"
+    },
+    "scope": "Six affected native and six targeted native sanitizer controls preserve permitted existing combat and the separate area-spell path; 133 targeted runtime sanitizer and 75 native regression cases pass. A fresh World run passes controller/RDF entry, explicitly prepared level-80 warrior/priest/three-Frost entrance-guard combat, and a quiet, cohesive hold before the forge. No next forge pull, full clear or positive automatic start is established.",
+    "remaining": [
+      "Full offensive area, chain, guardian, target-selection and tactical-movement coverage",
+      "Timed patrol, chase, direct aggro and assistance cohort, workload and crowd-control capacity integration",
+      "Owned next forge pull and full normal/heroic UK",
+      "Remaining dungeon and raid scope, restart, mixed groups and performance acceptance"
+    ],
+    "private_services_running": [],
+    "full_feature_complete": false,
     "new_pull_permission": false,
     "unintended_combat_resolved": false,
     "full_core_sanitized": false,

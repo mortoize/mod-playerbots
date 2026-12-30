@@ -6439,6 +6439,21 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Use native CanAssist/center-distance/LOS in bounded phase-aware cellvisitor and copy source-qualified values. Doesnot call native assistance or infer private queue/state/future encounter."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "4d37c70a8b5e700cd70d152d51544e4b420d8f12",
+      "license": "GPL-2.0-or-later",
+      "kind": "Extend existing owned-party native combat defense to direct instance starts while the actor is already in combat",
+      "paths": [
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Require native self or owned-party threat sources for AttackAction and direct single-target hostile NPC spells instead of a blanket combat grant. Uses existing core Unit/Creature combat and threat APIs and the module's five/ten/twenty-five actor controls."
     }
   ],
   "external_modules_added": [],
