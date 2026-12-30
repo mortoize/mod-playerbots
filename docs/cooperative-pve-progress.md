@@ -1,0 +1,49 @@
+# Playerbots — aktuális fejlesztési riport
+
+Frissítve: 2026-12-30 07:46 UTC
+
+**A teljes vállalt fejlesztés nincs kész.** Az önálló dungeonfutás első tényleges harca és az azt követő rendezett mozgás már működött ellenőrzött környezetben. Teljes önálló normal/heroic dungeon- vagy raid-clear még nincs igazolva. A munka folytatódik, egyetlen összetartozó fejlesztésként a Playerbots modulban.
+
+| Terület | Elkészült és ellenőrzött | Hátralévő munka |
+|---|---|---|
+| Statisztika | Dungeon-/raid-/mapállapot a periodikus Playerbots-statisztikában | Teljes futási és teljesítményelfogadás |
+| Szerepek, közös AI | 5/10/25 fős szerepkiosztás; több MT/OT-, célpont-, heal-, mozgás-, pihenés- és AoE-javítás | Minden vállalt mechanika és régi választó bot-only/emberes lefedettsége |
+| Support képességek | Natív MD/Tricks tankra; Infest→Divine Guardian; DSac/DG-átirányítási kontrollok; Mana Tide és Innervate részfolyamatok | Teljes képességkészlet, közös beosztás, cooldown-rotáció, helyettesítés |
+| Csoport és dungeonbelépés | Tartós futás/foglalás; natív ötfős group/LFG, proposal és érkezés; visszavonható vezérlés | Pozitív automatikus jelöltkapacitás/csapatlefedettség, teljes restart-/bind-/útvonalfolyamat |
+| Saját botcsapatos harc | Normal UK eredeti két belépőőre legyőzve; öt túlélő saját mozgással együtt megáll a következő ellenfelek előtt | Következő trash-csoportok, forge-események, bossok, teljes normal és heroic pilot |
+| Pet-AI | Védekező/passzív állás engedése saját futásban; a fő Guardian követési parancsának javítása | Tényleges követési megérkezés, további idézések és teljes petvezérlés |
+| Helyreállás és lezárás | Evés/ivás, készlet/trade; halál–temető–visszafutás; öt natív kilépés és DB-ellenőrzött csoportbontás | Teljes saját clearhez kapcsolás, wipe/restart/crash elfogadás |
+| Random normal/heroic | Random kérésépítés és szervezési kódút részletei | Tényleges automatikus indulás, teljes 16 dungeon és nehézségeik |
+| 10/25 fős raidek | Szerepkiosztási alapok, meglévő raid-AI-k feltérképezése, közös részfolyamatok | Saját szervezés/belépés, végrehajtható profilok, stratégiák és teljes clear mind a 9 raidre |
+
+## Amin most dolgozom
+
+Az UK következő ellenfélcsoportjának harci felmérésén: Metalworker Sunder/Enrage/Fiery Weapon és Weaponsmith Cleave/Concussion Blow/Disarm.
+
+Az eredeti NPC-k saját normal/heroic AI-harca, sebzési szakaszai, közös Sunder-stackjei és a Weaponsmith másodlagos Cleave-célpontja már külön ellenőrzött. Az új feltételes közös becslés 1014 alaptesztet, 133 célzott közös AI-/modell-sanitizeres és négy célzott natív sanitizeres esetet teljesített; a teljes 63 esetből álló natív regresszió még fut. Az új időtartamcsökkentő kontrollokban a tényleges stun 4000 ms, a disarm 2500 ms.
+
+Kódellenőrzés közben felmerült egy további ellenőrzendő feltétel: közös Sunder-becslésnél bármelyik megadott forrás folyamatban lévő varázslata számíthat, nem csak az éppen vizsgált NPC-é. A következő célzott regresszió ezt eltolt kezdeti aggróval fogja ellenőrizni.
+
+Ez még nincs a futásvezérlőbe kötve. A teljes mozgó patrol-/segítséghívási ellenfélcsoport, a további módosítók és aktív kontrollok, valamint a csapat tényleges kapacitása még szükséges a saját következő harc előtt.
+
+## Következő feladatok
+
+1. A mostani közös becslés és a másik Sunder-forrás folyamatban lévő castjának ellenőrzése.
+2. Mindhárom eredeti Weaponsmith-járőr és a teljes segítséghívási csoport meghatározása; sebzés és CC összekapcsolása a csapatkapacitással.
+3. Saját következő UK-harc, majd teljes normal/heroic pilot, bossokkal és helyreállással.
+4. Általános kaszt-/rotáció-/összeállítás-lefedettség és tényleges automatikus random szervezés.
+5. Mind a 25 tartalom végrehajtható profiljai, 10/25 fős raidmechanikák és beosztások.
+6. Teljes közös AI/support, emberes csapatok, restart/crash/wipe és nagy létszámú teljesítményelfogadás.
+
+**Mind a 25 tartalomprofil továbbra is Declared.** A végrehajtható route-/mechanika-listák, readiness policy-k és completion definíciók még nincsenek teljes profilokba integrálva. Az autonóm funkció alapértelmezésben ki van kapcsolva.
+
+## Nyitott hibák és a bizonyíték határa
+
+- A korábbi egyszeri műhely előtti váratlan harc oka nincs bizonyítva. Későbbi sikeres ismétlések és két külön igazolt petjavítás nem bizonyítják ennek megoldását.
+- A saját első harc próbája 68-as natív RDF-belépés után kifejezett 80-as warrior/priest/három-Frost tesztcsapatot készít elő. Ez még nem általános gear-/build-/DPS-/HPS-kapacitás vagy 80-as automatikus dungeonválasztás.
+- A célzott sanitizeres ellenőrzések nem a teljes core ellenőrzései. A párosított core nyers SQL-mező igazítási problémája külön nyitott tétel.
+- A korábbi komponensmérések nem a teljes fejlesztés teljesítményelfogadásai.
+
+A korábbi modulok és a RaidCoolDowns tanulási/hivatkozási források; nem vezetünk be új kötelező modult vagy addont. A munkából nem hagytunk el vállalt területet; a készültség részleges. Feature ágban dolgozunk, nincs PR, merge, Release vagy éles telepítés.
+
+Részletes bizonyítékok és előzmények: [állapotnapló](cooperative-pve-status-2026-12-28.md), [validáció](cooperative-pve-validation.json), [forráshivatkozások](cooperative-pve-provenance.json).
