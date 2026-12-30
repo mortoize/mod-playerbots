@@ -132,4 +132,68 @@ std::optional<PveUkSunderArmorPotential> ObservePveUkSunderArmorPotential(Creatu
     }
     return result;
 }
+std::optional<PveUkSunderArmorCohortPotential> ObservePveUkSunderArmorCohortPotential(
+    std::span<Creature* const> casters, Player const& target, std::uint32_t phase, std::uint32_t horizonMs)
+{
+    if (casters.empty() || casters.size() > PveUkSunderArmorCohortPotential::MaximumCasters || horizonMs > 120000 ||
+        !target.IsInWorld() || target.IsDuringRemoveFromWorld())
+        return std::nullopt;
+    PveUkSunderArmorCohortPotential result;
+    result.HorizonMs = horizonMs;
+    std::uint32_t spell = 0;
+    std::size_t reference = 0;
+    for (std::size_t index = 0; index < casters.size(); ++index)
+    {
+        auto* caster = casters[index];
+        if (!caster)
+            return std::nullopt;
+        auto events = ObservePveUkMetalworkerCombatEvents(*caster, phase);
+        if (!events || !events->Sunder.Input.Effects[0] || caster->GetMap() != target.GetMap() ||
+            !caster->InSamePhase(&target))
+            return std::nullopt;
+        auto const& input = events->Sunder.Input;
+        auto const* info = sSpellMgr->GetSpellInfo(input.Spell);
+        auto const& effect = *input.Effects[0];
+        auto expected = input.Spell == 15572 ? -12 * (static_cast<std::int32_t>(caster->GetLevel()) - 1) : -1500;
+        if ((input.Spell != 15572 && input.Spell != 59608) || !info ||
+            !info->HasAttribute(SPELL_ATTR0_CU_SINGLE_AURA_STACK) || (spell && spell != input.Spell) ||
+            effect.Effect != SPELL_EFFECT_APPLY_AURA || effect.Aura != SPELL_AURA_MOD_RESISTANCE ||
+            effect.MiscValue != SPELL_SCHOOL_MASK_NORMAL || effect.Minimum != expected || effect.Maximum != expected ||
+            effect.BasePeriod || effect.TriggerSpell || effect.ComboPoints)
+            return std::nullopt;
+        spell = input.Spell;
+        auto guid = caster->GetGUID().GetRawValue();
+        if (!guid || !caster->GetSpawnId())
+            return std::nullopt;
+        for (std::size_t previous = 0; previous < index; ++previous)
+            if (result.Casters[previous].Guid == guid || result.Casters[previous].Spawn == caster->GetSpawnId())
+                return std::nullopt;
+        result.Casters[index] = {guid, caster->GetSpawnId(), expected};
+        if (index && expected < result.Casters[reference].PerStack)
+            reference = index;
+    }
+    result.CasterCount = static_cast<std::uint8_t>(casters.size());
+    if (auto const* aura = target.GetAura(spell))
+    {
+        auto duration = aura->GetDuration();
+        if (duration <= 0 || static_cast<std::uint32_t>(duration) < horizonMs)
+            return std::nullopt;
+        auto guid = aura->GetCasterGUID().GetRawValue();
+        auto source = std::find_if(result.Casters.begin(), result.Casters.begin() + result.CasterCount,
+                                   [&](auto const& value) { return value.Guid == guid; });
+        if (source == result.Casters.begin() + result.CasterCount)
+            return std::nullopt;
+        reference = static_cast<std::size_t>(source - result.Casters.begin());
+        result.ActiveAuraCaster = guid;
+    }
+    else
+        result.UsesWorstNewAuraCaster = true;
+    auto observed = ObservePveUkSunderArmorPotential(*casters[reference], target, phase);
+    if (!observed || observed->Spell != spell || observed->PerStack != result.Casters[reference].PerStack)
+        return std::nullopt;
+    result.ReferenceCaster = result.Casters[reference].Guid;
+    result.Armor = *observed;
+    return result;
+}
+
 }  // namespace PlayerbotPve

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T06:54:46.390888+00:00",
+  "at": "2026-12-30T07:11:24.480550+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_original_two_metalworkers_shared_sunder_aura",
+  "latest_verified_checkpoint": "native_uk_shared_sunder_conditional_cohort_potential",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -30786,6 +30786,124 @@
     "private_services_running": [],
     "product_cpp_changed": false,
     "product_sql_changed": false,
+    "full_feature_complete": false,
+    "planner_integration": false,
+    "new_pull_permission": false,
+    "unintended_combat_resolved": false,
+    "full_core_sanitized": false,
+    "live_sql": false,
+    "pr": false,
+    "merge": false,
+    "release": false,
+    "deployment": false
+  },
+  "native_uk_shared_sunder_conditional_cohort_potential": {
+    "at": "2026-12-30T07:11:24.480550+00:00",
+    "status": "verified_conditional_shared_sunder_cohort_potential_original_source_and_horizon",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T065837263130/validation/receipt.json",
+        "receipt_sha256": "7944776d5c5de5530aa2afdf20fa78de0a08c0c3e48f0071fdefff867e7a9a3f",
+        "tests": {
+          "tests": 1013,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "31.445s"
+        },
+        "binary_sha256": "61c6e6b1a2b1fb8f9d0f9c1940fe29403f47b4cca9cd62606f4ab04e0c9abb7a",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T070301975860/validation/receipt.json",
+        "receipt_sha256": "7721a4686191b2024c8802292755e1006b7686afe1b83b1f55256688b13099d4",
+        "tests": {
+          "tests": 61,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "483.34s"
+        },
+        "binary_sha256": "61c6e6b1a2b1fb8f9d0f9c1940fe29403f47b4cca9cd62606f4ab04e0c9abb7a",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "targeted_native_sanitized",
+        "receipt": "source-native-shared-sunder-cohort-smoke-sanitized-20261230T070112533380/validation/receipt.json",
+        "receipt_sha256": "db8658ef3b973ab467a432ffefd75f34eebf4b376c4f20662b6b35d6048f3b7b",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "72.215s"
+        },
+        "binary_sha256": "51f804b114aa4de400173f6bef607e69d284172636c9b1c363ce6aa73e02398f",
+        "different_cpp_header_sql_files": []
+      }
+    ],
+    "native_outcomes": [
+      {
+        "name": "NativeUkNormalTwoOriginalMetalworkersShareOneSunderStackAura",
+        "native_shared_sunder_spawn_125894_casts": "5",
+        "native_shared_sunder_spawn_125895_casts": "5",
+        "native_shared_sunder_spell": "15572",
+        "native_shared_sunder_original_aura_caster": "17379391365984550933",
+        "native_shared_sunder_maximum_stacks": "5",
+        "native_shared_sunder_observed_stack_changes": "3",
+        "native_shared_sunder_foreign_single_caster_rejected": "1",
+        "native_shared_sunder_supplied_initial_aggro_casters": "2",
+        "native_shared_sunder_manual_npc_casts": "0",
+        "native_shared_sunder_full_workload": "0",
+        "native_shared_sunder_pull_permission": "0",
+        "native_shared_sunder_cohort_initial_uses_worst_source": "1",
+        "native_shared_sunder_cohort_initial_reference_caster": "17379391365984550933",
+        "native_shared_sunder_cohort_stack_snapshot_controls": "3"
+      },
+      {
+        "name": "NativeUkHeroicTwoOriginalMetalworkersShareOneSunderStackAura",
+        "native_shared_sunder_spawn_125894_casts": "5",
+        "native_shared_sunder_spawn_125895_casts": "5",
+        "native_shared_sunder_spell": "59608",
+        "native_shared_sunder_original_aura_caster": "17379391365984550933",
+        "native_shared_sunder_maximum_stacks": "5",
+        "native_shared_sunder_observed_stack_changes": "3",
+        "native_shared_sunder_foreign_single_caster_rejected": "1",
+        "native_shared_sunder_supplied_initial_aggro_casters": "2",
+        "native_shared_sunder_manual_npc_casts": "0",
+        "native_shared_sunder_full_workload": "0",
+        "native_shared_sunder_pull_permission": "0",
+        "native_shared_sunder_cohort_initial_uses_worst_source": "1",
+        "native_shared_sunder_cohort_initial_reference_caster": "17379391365984550933",
+        "native_shared_sunder_cohort_stack_snapshot_controls": "3"
+      }
+    ],
+    "source_files": 1888,
+    "cpp_header_sql_snapshot_sha256": "a71207c07fe21f248fc4bbd8c23d56219072c00211a42924682060a2568e600c",
+    "api": "ObservePveUkSunderArmorCohortPotential",
+    "scope": "At most16unique copied original caster GUID/spawn/per-stack inputs on same map/phase/originalsharedspell. No activeaura selects most negative current possible newcaster coefficient. Existing aura requires originalsource in suppliedset and remainingduration>=requestedhorizon<=120000, then reuses that owner's unchanged conditional armor alternatives. Fixed current otherstats and supplied sources, not exactfuturecohort/capacity.",
+    "native_controls": "Original normal/heroic twoNPC35s controls now call cohort API beforefight and at actual native stackchanges. Initial mostnegative source coefficient verified; actual armor>=initial conditional worst-source array. Active short-horizon array equals originalowner legacy result. Empty/duplicate/oversized/phase0/foreignowner/longhorizon reject. Initial observer HP/mana/armor/bothNPCattacktimers unchanged.",
+    "legacy_contract": "Original ObservePveUkSunderArmorPotential CPP prefix/function byte-identical to8572c26; other-source rejection preserved. No stat/aura mutation or independent perNPC5stack sums.",
+    "historical_scope": "No new World/runtime/performance execution for currently unconsumed cohort API. Earlier proofs retain historical scope; no planner/pull authority.",
+    "sanitizer_instrumented_files": [
+      "src/Mgr/Pve/PveUkMetalworkerWindow.cpp",
+      "src/Mgr/Pve/PveUkSunderArmorPotential.cpp",
+      "src/Mgr/Pve/PveUkMetalworkerPotential.cpp",
+      "src/Mgr/Pve/PveNpcCombatInput.cpp",
+      "src/Mgr/Support/SupportAttackInterval.cpp",
+      "tests/PveNativeEncounterDatabaseTest.cpp"
+    ],
+    "remaining": [
+      "Conditional Weaponsmith workload and CC capacity integration",
+      "Future other modifier lifetime qualification",
+      "Exact moving/patrol/assistance cohort including all3originalWeaponsmiths",
+      "Source-fenced full workload/planner integration",
+      "Owned next forge pull and full UK normal/heroic clear",
+      "Whole dungeon/raid feature"
+    ],
+    "private_services_running": [],
     "full_feature_complete": false,
     "planner_integration": false,
     "new_pull_permission": false,

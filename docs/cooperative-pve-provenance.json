@@ -6328,6 +6328,23 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Original15572/59608flag4194304=CU_SINGLE_AURA_STACK: sameSpell aura lookup ignores newcasterGUID, refreshes/ModStackAmount existing aura and recalculates through originalAura.GetCaster. Two originalAI controls verify one aura/max5/stable caster/effect/armor, preserving strict foreign single-caster rejection. No product behavior/pull authority changed."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Conditional shared-Sunder cohort source choice at fixed current otherstats",
+      "paths": [
+        "data/sql/base/db_world/spell_custom_attr.sql",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Auras/SpellAuras.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkSunderArmorPotential.cpp",
+        "src/Mgr/Pve/PveUkSunderArmorPotential.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "SharedSunder native refresh retains originalcaster. Bounded suppliedsource observer chooses strongest newcaster only withoutaura; withaura requires owner and horizon-coveredremainingduration then reuses unchanged native-order conditional armor alternatives. No fullfuturemodifier/cohort/capacity/pull claim."
     }
   ],
   "external_modules_added": [],

@@ -3,6 +3,24 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Conditional shared-Sunder cohort potential
+
+ObservePveUkSunderArmorCohortPotential accepts at most16unique original current source GUID/spawn/
+per-stack inputs on the same map/phase/sharedspell. Without aura it selects the most negative
+possible new-source coefficient. With aura it requires that original owner and remainingduration
+covering the requested<=120second horizon; otherwise unknown. It reuses unchanged legacy armor
+alternatives at fixed current other targetstats. No source pointers escape the map owner.
+
+Original normal/heroic twoNPC controls verify initial strongestsource and currentowner alternatives
+against actual native shared stack/armor changes. Empty/duplicate/oversized/phase0/foreignowner/
+beyond-duration requests reject. Initial HP/mana/armor/bothNPCattacktimers remain unchanged.
+The legacy single-caster CPP body and its strict foreign-source contract remain unchanged.
+
+1,013foundation,61native and2targeted native sanitizer cases pass on identical1,888sources.
+Othermodifier stability, complete moving assistance cohort, workload/CC capacity and planner/own
+forge execution remain open. No new World/runtime/performance or pull authority.
+See native_uk_shared_sunder_conditional_cohort_potential in cooperative-pve-validation.json.
+
 ## Original two-caster shared Sunder control
 
 Two original24078 spawns125894/125895 execute their own normal/heroic SmartAI on one native warrior.

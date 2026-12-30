@@ -4085,6 +4085,35 @@ protected:
         } capture;
         NativeEncounterCastHook::ForgeCasts.clear();
         NativeEncounterCastHook::ForgeProcs.clear();
+        auto cohortHealth = _player->GetHealth();
+        auto cohortMana = _player->GetPower(POWER_MANA);
+        auto cohortArmor = _player->GetArmor();
+        std::array<std::int32_t, 2> cohortTimers{casters[0]->getAttackTimer(BASE_ATTACK),
+                                                 casters[1]->getAttackTimer(BASE_ATTACK)};
+        auto initialCohort =
+            PlayerbotPve::ObservePveUkSunderArmorCohortPotential(casters, *_player, _player->GetPhaseMask(), 35000);
+        ASSERT_TRUE(initialCohort);
+        EXPECT_TRUE(initialCohort->UsesWorstNewAuraCaster);
+        EXPECT_EQ(initialCohort->CasterCount, 2u);
+        EXPECT_EQ(initialCohort->ActiveAuraCaster, 0u);
+        EXPECT_EQ(initialCohort->Armor.PerStack,
+                  std::min(info->Effects[0].CalcValue(casters[0]), info->Effects[0].CalcValue(casters[1])));
+        EXPECT_EQ(_player->GetHealth(), cohortHealth);
+        EXPECT_EQ(_player->GetPower(POWER_MANA), cohortMana);
+        EXPECT_EQ(_player->GetArmor(), cohortArmor);
+        for (std::size_t index = 0; index < casters.size(); ++index)
+            EXPECT_EQ(casters[index]->getAttackTimer(BASE_ATTACK), cohortTimers[index]);
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkSunderArmorCohortPotential(casters, *_player, 0, 1000));
+        std::array<Creature*, 17> oversized{};
+        oversized.fill(casters[0]);
+        EXPECT_FALSE(
+            PlayerbotPve::ObservePveUkSunderArmorCohortPotential(oversized, *_player, _player->GetPhaseMask(), 1000));
+
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkSunderArmorCohortPotential(std::span<Creature* const>{}, *_player,
+                                                                          _player->GetPhaseMask(), 1000));
+        std::array<Creature*, 2> duplicate{casters[0], casters[0]};
+        EXPECT_FALSE(
+            PlayerbotPve::ObservePveUkSunderArmorCohortPotential(duplicate, *_player, _player->GetPhaseMask(), 1000));
         for (auto* caster : casters)
             caster->AI()->AttackStart(_player);  // Explicit initial aggro; NPC2 owns its native chase/casts.
         ObjectGuid originalAuraCaster;
@@ -4133,6 +4162,19 @@ protected:
                     foreignSingleCasterRejected =
                         !PlayerbotPve::ObservePveUkSunderArmorPotential(*other, *_player, other->GetPhaseMask());
                     EXPECT_TRUE(foreignSingleCasterRejected);
+                    auto cohort = PlayerbotPve::ObservePveUkSunderArmorCohortPotential(casters, *_player,
+                                                                                       _player->GetPhaseMask(), 1000);
+                    ASSERT_TRUE(cohort);
+                    EXPECT_FALSE(cohort->UsesWorstNewAuraCaster);
+                    EXPECT_EQ(cohort->ActiveAuraCaster, originalAuraCaster.GetRawValue());
+                    EXPECT_EQ(cohort->ReferenceCaster, originalAuraCaster.GetRawValue());
+                    EXPECT_EQ(cohort->Armor.ArmorByStacks, owned->ArmorByStacks);
+                    EXPECT_GE(_player->GetArmor(), initialCohort->Armor.ArmorByStacks[stacks]);
+                    std::array<Creature*, 1> foreignOnly{other};
+                    EXPECT_FALSE(PlayerbotPve::ObservePveUkSunderArmorCohortPotential(foreignOnly, *_player,
+                                                                                      _player->GetPhaseMask(), 1000));
+                    EXPECT_FALSE(PlayerbotPve::ObservePveUkSunderArmorCohortPotential(casters, *_player,
+                                                                                      _player->GetPhaseMask(), 120000));
                 }
                 maximumStacks = std::max(maximumStacks, static_cast<std::uint32_t>(stacks));
                 lastStacks = stacks;
@@ -4165,6 +4207,10 @@ protected:
         RecordProperty("native_shared_sunder_manual_npc_casts", 0);
         RecordProperty("native_shared_sunder_full_workload", 0);
         RecordProperty("native_shared_sunder_pull_permission", 0);
+        RecordProperty("native_shared_sunder_cohort_initial_uses_worst_source",
+                       initialCohort->UsesWorstNewAuraCaster ? 1 : 0);
+        RecordProperty("native_shared_sunder_cohort_initial_reference_caster", initialCohort->ReferenceCaster);
+        RecordProperty("native_shared_sunder_cohort_stack_snapshot_controls", observedChanges);
     }
 
     void CheckUkNativeFieryWeaponProc(std::uint8_t difficulty, bool enraged = false, bool shieldWall = false,
