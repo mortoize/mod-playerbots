@@ -10,6 +10,7 @@
 #include <array>
 #include <vector>
 
+#include "SupportAttackInterval.h"
 #include "SupportEffectBaseRange.h"
 
 class Creature;
@@ -39,6 +40,20 @@ struct PveNpcWeaponPercentStage
 
     bool operator==(PveNpcWeaponPercentStage const&) const = default;
 };
+
+// Current native mainhand calculation with and without TOTAL_PCT, each after native disarm/clamp/swap.
+// BeforeTotalPercent is not an invertible baseline or a future modifier/lifetime projection.
+// No RNG, timer reset, target bonus, attack/cast permission or capacity is produced.
+struct PveNpcMainhandWeaponInput
+{
+    std::array<float, 2> BeforeTotalPercent{};
+    std::array<float, 2> Current{};
+    float TotalPercentMultiplier = 0.0f;
+    SupportAttackInterval Interval;
+    bool Disarmed = false;
+};
+
+std::optional<PveNpcMainhandWeaponInput> ObservePveNpcMainhandWeaponInput(Creature& caster);
 
 // Native clamp/swap, inclusive integer weapon roll support and ordered float/truncation steps.
 // No normalized/offhand/fixed/family-specific weapon path or final damage claim.

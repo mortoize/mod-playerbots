@@ -6143,6 +6143,25 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Separate current3baseevent input:originalSunderrepeat, onceHP0..30selfEnrage and neutralzero-parameterlinkedTalk. NativeGetAIName usesbaseentry even when heroicstattemplateAINameempty. Sharedvictim-castrowbody unchanged apart from parentduplicatecheck; normal/heroic controls and realEnrage runOnce verified. No completeworkload/futureEnragedamagehaste/permission."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Current native Creature mainhand calculation, total-percent stage and attack interval",
+      "paths": [
+        "src/server/game/Entities/Unit/StatSystem.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Unit/Unit.h",
+        "src/server/game/Entities/Creature/Creature.h",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Calls original Creature calculation with and withoutTOTAL_PCT and explicitdamageIndex0; validatescurrentfields, interval and signedAPsum. Native actualSmartAIEnrage references prevent duplicating currentphysicalpercent; no futurelifetime/projection or plannerpermission."
     }
   ],
   "external_modules_added": [],

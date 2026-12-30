@@ -163,6 +163,50 @@ std::optional<PveNpcSecondWindStage> ObservePveUkGuardSecondWindStage(Creature c
     return foundPassive ? PreviewPveUkSecondWindStage(guard.GetMaxHealth(), true) : std::nullopt;
 }
 
+std::optional<PveNpcMainhandWeaponInput> ObservePveNpcMainhandWeaponInput(Creature& caster)
+{
+    auto const* nativeTemplate = caster.GetCreatureTemplate();
+    if (!CurrentNativeCreature(caster) || !nativeTemplate)
+        return std::nullopt;
+    auto interval = ObserveSupportAttackInterval(caster, BASE_ATTACK);
+    if (!interval)
+        return std::nullopt;
+    // The native AP getter adds signed fields before converting to float.
+    std::int64_t rawPower = caster.GetInt32Value(UNIT_FIELD_ATTACK_POWER);
+    rawPower += static_cast<std::int16_t>(caster.GetUInt16Value(UNIT_FIELD_ATTACK_POWER_MODS, 0));
+    rawPower += static_cast<std::int16_t>(caster.GetUInt16Value(UNIT_FIELD_ATTACK_POWER_MODS, 1));
+    if (rawPower < std::numeric_limits<std::int32_t>::min() || rawPower > std::numeric_limits<std::int32_t>::max())
+        return std::nullopt;
+    std::array values{caster.GetWeaponDamageRange(BASE_ATTACK, MINDAMAGE),
+                      caster.GetWeaponDamageRange(BASE_ATTACK, MAXDAMAGE),
+                      caster.GetFloatValue(UNIT_FIELD_ATTACK_POWER_MULTIPLIER),
+                      caster.GetFlatModifierValue(UNIT_MOD_DAMAGE_MAINHAND, BASE_VALUE),
+                      caster.GetPctModifierValue(UNIT_MOD_DAMAGE_MAINHAND, BASE_PCT),
+                      caster.GetFlatModifierValue(UNIT_MOD_DAMAGE_MAINHAND, TOTAL_VALUE),
+                      caster.GetPctModifierValue(UNIT_MOD_DAMAGE_MAINHAND, TOTAL_PCT),
+                      nativeTemplate->BaseVariance,
+                      nativeTemplate->DamageModifier};
+    if (std::any_of(values.begin(), values.end(), [](float value) { return !std::isfinite(value); }))
+        return std::nullopt;
+    PveNpcMainhandWeaponInput result;
+    result.Interval = *interval;
+    result.TotalPercentMultiplier = values[6];
+    result.Disarmed = caster.HasWeapon(BASE_ATTACK) && !caster.HasWeaponForAttack(BASE_ATTACK);
+    // Pinned Creature::CalculateMinMaxDamage reads stats and writes these output references only.
+    // Qualify the base implementation explicitly; no Guardian override or spell script is entered.
+    caster.Creature::CalculateMinMaxDamage(BASE_ATTACK, false, false, result.BeforeTotalPercent[0],
+                                           result.BeforeTotalPercent[1], 0);
+    caster.Creature::CalculateMinMaxDamage(BASE_ATTACK, false, true, result.Current[0], result.Current[1], 0);
+    for (auto const& range : {result.BeforeTotalPercent, result.Current})
+        if (!std::isfinite(range[0]) || !std::isfinite(range[1]) || range[0] < 0.0f || range[1] < range[0] ||
+            range[1] > 1000000000.0f)
+            return std::nullopt;
+    if (result.TotalPercentMultiplier < 0.0f || result.Current[0] != caster.GetFloatValue(UNIT_FIELD_MINDAMAGE) ||
+        result.Current[1] != caster.GetFloatValue(UNIT_FIELD_MAXDAMAGE))
+        return std::nullopt;
+    return result;
+}
+
 std::optional<PveNpcWeaponPercentStage> PreviewPveNpcWeaponPercentStage(float minimum, float maximum,
                                                                         SupportEffectBaseRange const& percent)
 {

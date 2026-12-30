@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 03:50 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 04:10 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,14 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Ellenőrzött aktuális fegyversebzés és Enrage-referencia
+
+Elkészült az aktuális natív mainhand sebzés külön megfigyelése a teljes százalékos módosítóval és anélkül, a tényleges támadási idővel együtt. Az eredménynek egyeznie kell a natív sebzésmezőkkel; hibás számértéknél vagy elavult mezőnél nincs minősített bemenet. A megfigyelés nem változtat HP-t, manát, támadási időzítőt vagy sebzésmezőt.
+
+Az eredeti normal/heroic SmartAI tényleges Enrage-je igazolta a szintfüggő fizikai szorzót és a 2000-ről 1538 ms-ra rövidülő visszaállási időt; a külön tűzsebzési rész 200 maradt. Mind az 1011 alap-, 51 natív és 51 kiválasztott natív sanitizeres teszt sikeres, azonos 1882 forrással. A régi termékkód az új API eltávolítása után bájtra változatlan. Az első fordítás hiányzó hatodik natív paraméterét javítottam, a sikertelen bizonyíték megmaradt.
+
+Ez még aktuális állapotadat: a jövőbeli Enrage/Sunder/proc hatások becslési összerakása és a futásvezérlőbe kötés hátravan. A korábbi dungeon-/modellbizonyítékok történeti határa megmarad; ez a külön adatkiolvasó új húzást nem engedélyez.
 
 ## Ellenőrzött Metalworker-eseménybemenet
 

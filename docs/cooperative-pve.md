@@ -3,6 +3,26 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Current native mainhand weapon input
+
+A separate read-only input calls pinned Creature.CalculateMinMaxDamage for mainhand, non-normalized,
+damageIndex0 with and without TOTAL_PCT. Both native calculations retain disarm/clamp/swap; the
+omitted-percent result is not an invertible baseline or a future modifier/lifetime projection.
+The current recalculation must match native MIN/MAXDAMAGE fields. Finite scalar inputs, signed AP
+addition and native interval conversions are checked before entering native arithmetic.
+
+Eight original normal/heroic Fiery/Sunder/Enrage/ShieldWall variants compare native outputs and
+unchanged HP/mana/attack timer/damage fields. Actual SmartAI8599 verifies casterLevel+9physical
+percent and30haste, reset2000->1538ms, with current fire200 unchanged. Invalid numeric and stale
+field controls reject. The initial missing sixth Creature argument is retained as a compile RED;
+explicit damageIndex0 corrects the native interface call.
+
+1,011foundation,51native and51selected native sanitizer tests pass on identical current1,882sources.
+Existing product CPP/header are byte-identical after stripping the additive API/include. It has no
+production caller. Previous World/runtime/performance evidence retains historical source scope.
+Future Enrage/Sunder/proc composition, Weaponsmith, exact cohort and next owned pull remain open.
+See native_current_mainhand_weapon_input in cooperative-pve-validation.json.
+
 ## Current Metalworker base event metadata
 
 A separate native UK Metalworker input covers exactly three current base SmartAI events: repeated

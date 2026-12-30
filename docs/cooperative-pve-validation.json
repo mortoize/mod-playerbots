@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T03:50:22.278681+00:00",
+  "at": "2026-12-30T04:10:11.168143+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_current_uk_metalworker_base_events",
+  "latest_verified_checkpoint": "native_current_mainhand_weapon_input",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -28779,5 +28779,161 @@
     "new_pull_permission": false,
     "old_unintended_combat_resolved": false,
     "full_feature_complete": false
+  },
+  "native_current_mainhand_weapon_input": {
+    "at": "2026-12-30T04:10:11.168143+00:00",
+    "status": "verified_current_native_mainhand_input_not_future_enrage_projection",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T035734494412/validation/receipt.json",
+        "receipt_sha256": "6cd07a0600aeae8e22b6021b76f16f37747ece3cd8b9eed76baecd8fe260a56d",
+        "tests": {
+          "tests": 1011,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.68s"
+        },
+        "binary_sha256": "862a04955b1b79ed1c0ea673fecbf5ec87ab567065cfb5eeb12d06859f214135",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T040210337895/validation/receipt.json",
+        "receipt_sha256": "888b3cf53d376e1bc150733870288370082b4bce2a687f0653ef11e36c19e5f6",
+        "tests": {
+          "tests": 51,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "181.913s"
+        },
+        "binary_sha256": "862a04955b1b79ed1c0ea673fecbf5ec87ab567065cfb5eeb12d06859f214135",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "native_sanitized",
+        "receipt": "source-native-weapon-input-sanitized-20261230T040211157647/validation/receipt.json",
+        "receipt_sha256": "399a001d401092416069d05d54cd27a599ed45e8f02f4189a85f6ed14f086635",
+        "tests": {
+          "tests": 51,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "186.78s"
+        },
+        "binary_sha256": "074d979fb8104e851a530b999e566181dfceaf33d07d68d0e241c5f08a6d0c1a",
+        "different_cpp_header_sql_files": []
+      }
+    ],
+    "native_outcomes": [
+      {
+        "name": "NativeUkNormalOriginalMetalworkerFieryWeaponProcDealsActualDamage",
+        "native_forge_weapon_read_only_references": "1",
+        "native_forge_weapon_numeric_stale_negative_controls": "2",
+        "native_forge_weapon_future_projection_granted": "0"
+      },
+      {
+        "name": "NativeUkHeroicOriginalMetalworkerFieryWeaponProcDealsActualDamage",
+        "native_forge_weapon_read_only_references": "1",
+        "native_forge_weapon_numeric_stale_negative_controls": "2",
+        "native_forge_weapon_future_projection_granted": "0"
+      },
+      {
+        "name": "NativeUkNormalMetalworkerSmartSunderChangesActualTankArmor",
+        "native_forge_weapon_read_only_references": "1",
+        "native_forge_weapon_numeric_stale_negative_controls": "2",
+        "native_forge_weapon_future_projection_granted": "0"
+      },
+      {
+        "name": "NativeUkHeroicMetalworkerSmartSunderChangesActualTankArmor",
+        "native_forge_weapon_read_only_references": "1",
+        "native_forge_weapon_numeric_stale_negative_controls": "2",
+        "native_forge_weapon_future_projection_granted": "0"
+      },
+      {
+        "name": "NativeUkNormalMetalworkerEnrageKeepsItsFireDamageStage",
+        "native_forge_weapon_before_total_pct_min": "2182.3994140625",
+        "native_forge_weapon_current_min": "3906.494873046875",
+        "native_forge_weapon_current_total_pct": "1.7899999618530273",
+        "native_forge_weapon_initial_reset_ms": "2000",
+        "native_forge_weapon_enraged_reset_ms": "1538",
+        "native_forge_weapon_initial_base_ms": "2000",
+        "native_forge_weapon_enraged_base_ms": "2000",
+        "native_forge_weapon_read_only_references": "1",
+        "native_forge_weapon_numeric_stale_negative_controls": "2",
+        "native_forge_weapon_future_projection_granted": "0"
+      },
+      {
+        "name": "NativeUkHeroicMetalworkerEnrageKeepsItsFireDamageStage",
+        "native_forge_weapon_before_total_pct_min": "5708.18115234375",
+        "native_forge_weapon_current_min": "10845.5439453125",
+        "native_forge_weapon_current_total_pct": "1.8999999761581421",
+        "native_forge_weapon_initial_reset_ms": "2000",
+        "native_forge_weapon_enraged_reset_ms": "1538",
+        "native_forge_weapon_initial_base_ms": "2000",
+        "native_forge_weapon_enraged_base_ms": "2000",
+        "native_forge_weapon_read_only_references": "1",
+        "native_forge_weapon_numeric_stale_negative_controls": "2",
+        "native_forge_weapon_future_projection_granted": "0"
+      },
+      {
+        "name": "NativeUkNormalMetalworkerFireStageMatchesShieldWallHealthLoss",
+        "native_forge_weapon_read_only_references": "1",
+        "native_forge_weapon_numeric_stale_negative_controls": "2",
+        "native_forge_weapon_future_projection_granted": "0"
+      },
+      {
+        "name": "NativeUkHeroicMetalworkerFireStageMatchesShieldWallHealthLoss",
+        "native_forge_weapon_read_only_references": "1",
+        "native_forge_weapon_numeric_stale_negative_controls": "2",
+        "native_forge_weapon_future_projection_granted": "0"
+      }
+    ],
+    "source_files": 1882,
+    "cpp_header_sql_snapshot_sha256": "ddcccbd1c83f11d1808594dc73aa70c4bff42bdede797e39fea41b09d828a750",
+    "api": "ObservePveNpcMainhandWeaponInput",
+    "scope": "Current unowned native living NPC mainhand BASE_ATTACK/non-normalized/damageIndex0. Bounded finite inputs and signed-AP preflight; native current and TOTAL_PCT-omitted calculations each after disarm/clamp/swap, current factor and validated native attack interval. Recomputed current endpoints must match native MIN/MAXDAMAGE fields. No RNG, timer reset, target bonus, future modifier/lifetime projection or readiness/pull/capacity grant.",
+    "native_controls": "Eight original normal/heroic Fiery/Sunder/Enrage/ShieldWall cases compare native outputs and unchanged HP/mana/attacktimer/damagefields; invalidnumeric and stalefield controls reject. Actual SmartAI8599 verifies physical percent casterLevel+9 and30haste, reset2000->1538ms; fire200 unchanged. Initial position/aggro/target and Enrage-health are supplied fixture inputs.",
+    "production_review": {
+      "at": "2026-12-30T04:01:46.114676+00:00",
+      "base_commit": "f27f657f74919a5ab075607f18e1b4b6763f56ef",
+      "additive_api": true,
+      "old_product_cpp_byte_identical_after_removing_new_function": true,
+      "old_header_byte_identical_after_removing_new_type_function_include": true,
+      "production_call_sites_excluding_declaration_and_definition": 0,
+      "no_planner_integration": true,
+      "no_new_pull_permission": true,
+      "historical_world_runtime_performance_proofs": "Keep historical scope; no new World/runtime run for this currently unused API.",
+      "full_feature_complete": false
+    },
+    "compile_red": {
+      "at": "2026-12-30T03:57:21.705412+00:00",
+      "receipt": "source-engine-foundation-20261230T035538037308/validation/receipt.json",
+      "status": "compile_failed",
+      "cause": "Creature override declares all6parameters; damageIndex default exists onUnit interface only.",
+      "correction": "Explicit mainhand damageIndex0 on both product calls and both native references; no arithmetic or gate weakened.",
+      "full_feature_complete": false
+    },
+    "historical_scope": "Existing product CPP/header retained exactly after stripping new API/include. No production caller. Previous World/runtime/performance proofs keep historical source scope; no new World/runtime run for currently unused API.",
+    "remaining": [
+      "Source-qualified future Enrage damage/haste composition",
+      "Future Sunder armor and proc opportunities",
+      "Weaponsmith current event and target controls",
+      "Exact moving/patrol/assistance encounter cohort",
+      "Owned next forge pull and full UK normal/heroic clear",
+      "Complete dungeon/raid feature"
+    ],
+    "full_feature_complete": false,
+    "planner_integration": false,
+    "new_pull_permission": false,
+    "unintended_combat_resolved": false,
+    "full_core_sanitized": false,
+    "live_sql": false,
+    "pr": false,
+    "merge": false,
+    "release": false,
+    "deployment": false
   }
 }

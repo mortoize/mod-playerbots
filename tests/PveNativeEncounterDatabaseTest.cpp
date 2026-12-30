@@ -3693,6 +3693,38 @@ protected:
         EXPECT_FLOAT_EQ(passive->ProcChance, 100.0f);
         auto const* nativeRule = sSpellMgr->GetSpellProcEntry(43929);
         ASSERT_TRUE(nativeRule);
+        auto observeWeapon = [&]() -> std::optional<PlayerbotPve::PveNpcMainhandWeaponInput>
+        {
+            auto health = caster->GetHealth();
+            auto mana = caster->GetPower(POWER_MANA);
+            auto timer = caster->getAttackTimer(BASE_ATTACK);
+            auto fieldMinimum = caster->GetFloatValue(UNIT_FIELD_MINDAMAGE);
+            auto fieldMaximum = caster->GetFloatValue(UNIT_FIELD_MAXDAMAGE);
+            auto observed = PlayerbotPve::ObservePveNpcMainhandWeaponInput(*caster);
+            EXPECT_EQ(caster->GetHealth(), health);
+            EXPECT_EQ(caster->GetPower(POWER_MANA), mana);
+            EXPECT_EQ(caster->getAttackTimer(BASE_ATTACK), timer);
+            EXPECT_FLOAT_EQ(caster->GetFloatValue(UNIT_FIELD_MINDAMAGE), fieldMinimum);
+            EXPECT_FLOAT_EQ(caster->GetFloatValue(UNIT_FIELD_MAXDAMAGE), fieldMaximum);
+            if (observed)
+            {
+                std::array<float, 2> reference{};
+                caster->CalculateMinMaxDamage(BASE_ATTACK, false, false, reference[0], reference[1], 0);
+                EXPECT_EQ(observed->BeforeTotalPercent, reference);
+                caster->CalculateMinMaxDamage(BASE_ATTACK, false, true, reference[0], reference[1], 0);
+                EXPECT_EQ(observed->Current, reference);
+                EXPECT_FLOAT_EQ(observed->Current[0], fieldMinimum);
+                EXPECT_FLOAT_EQ(observed->Current[1], fieldMaximum);
+                EXPECT_EQ(observed->Interval.BaseIntervalMs, caster->GetAttackTime(BASE_ATTACK));
+                EXPECT_FLOAT_EQ(observed->Interval.SpeedMultiplier, caster->m_modAttackSpeedPct[BASE_ATTACK]);
+            }
+            return observed;
+        };
+        auto initialWeapon = observeWeapon();
+        ASSERT_TRUE(initialWeapon);
+        EXPECT_FLOAT_EQ(initialWeapon->TotalPercentMultiplier, 1.0f);
+        EXPECT_FALSE(initialWeapon->Disarmed);
+        EXPECT_GT(initialWeapon->Current[0], 0.0f);
         auto beforeSourceHealth = caster->GetHealth();
         auto beforeSourceMana = caster->GetPower(POWER_MANA);
         auto beforeSourceTimer = caster->getAttackTimer(BASE_ATTACK);
@@ -3898,6 +3930,29 @@ protected:
             auto current = PlayerbotPve::ObservePveNpcFireSpellDamageStage(*caster, *_player, *fire, EFFECT_0);
             ASSERT_TRUE(current);
             EXPECT_EQ(current->Bonus, stage->Bonus);  // Physical Enrage must not amplify the fire component.
+            auto enragedWeapon = observeWeapon();
+            ASSERT_TRUE(enragedWeapon);
+            auto* enrage = caster->GetAura(8599, caster->GetGUID());
+            ASSERT_TRUE(enrage && enrage->GetEffect(EFFECT_0) && enrage->GetEffect(EFFECT_1));
+            EXPECT_EQ(enrage->GetEffect(EFFECT_0)->GetAuraType(), SPELL_AURA_MOD_DAMAGE_PERCENT_DONE);
+            EXPECT_EQ(enrage->GetEffect(EFFECT_1)->GetAuraType(), SPELL_AURA_MOD_MELEE_HASTE);
+            EXPECT_EQ(enrage->GetEffect(EFFECT_0)->GetAmount(), static_cast<std::int32_t>(caster->GetLevel()) + 9);
+            EXPECT_EQ(enrage->GetEffect(EFFECT_1)->GetAmount(), 30);
+            float percent = 1.0f;
+            AddPct(percent, enrage->GetEffect(EFFECT_0)->GetAmount());
+            EXPECT_FLOAT_EQ(enragedWeapon->TotalPercentMultiplier, percent);
+            for (std::size_t edge = 0; edge < 2; ++edge)
+                EXPECT_FLOAT_EQ(enragedWeapon->Current[edge], enragedWeapon->BeforeTotalPercent[edge] * percent);
+            EXPECT_GT(enragedWeapon->Current[0], initialWeapon->Current[0]);
+            EXPECT_LT(enragedWeapon->Interval.ResetIntervalMs, initialWeapon->Interval.ResetIntervalMs);
+            EXPECT_FLOAT_EQ(enragedWeapon->Interval.SpeedMultiplier, initialWeapon->Interval.SpeedMultiplier / 1.3f);
+            RecordProperty("native_forge_weapon_before_total_pct_min", enragedWeapon->BeforeTotalPercent[0]);
+            RecordProperty("native_forge_weapon_current_min", enragedWeapon->Current[0]);
+            RecordProperty("native_forge_weapon_current_total_pct", enragedWeapon->TotalPercentMultiplier);
+            RecordProperty("native_forge_weapon_initial_reset_ms", initialWeapon->Interval.ResetIntervalMs);
+            RecordProperty("native_forge_weapon_enraged_reset_ms", enragedWeapon->Interval.ResetIntervalMs);
+            RecordProperty("native_forge_weapon_initial_base_ms", initialWeapon->Interval.BaseIntervalMs);
+            RecordProperty("native_forge_weapon_enraged_base_ms", enragedWeapon->Interval.BaseIntervalMs);
         }
 
         EXPECT_GE(std::count_if(NativeEncounterCastHook::ForgeCasts.begin(), NativeEncounterCastHook::ForgeCasts.end(),
@@ -3954,6 +4009,19 @@ protected:
         finite->SetDuration(1000);
         EXPECT_FALSE(PlayerbotPve::ObservePveNpcSimpleProcAuraInput(*caster, 43929));
         caster->RemoveAurasDueToSpell(43929);
+        // Explicit post-fight invalid numeric and stale-field controls; restore every supplied field.
+        auto savedMultiplier = caster->GetPctModifierValue(UNIT_MOD_DAMAGE_MAINHAND, TOTAL_PCT);
+        caster->SetStatPctModifier(UNIT_MOD_DAMAGE_MAINHAND, TOTAL_PCT, std::numeric_limits<float>::quiet_NaN());
+        EXPECT_FALSE(PlayerbotPve::ObservePveNpcMainhandWeaponInput(*caster));
+        caster->SetStatPctModifier(UNIT_MOD_DAMAGE_MAINHAND, TOTAL_PCT, savedMultiplier);
+        auto savedMinimum = caster->GetFloatValue(UNIT_FIELD_MINDAMAGE);
+        caster->SetFloatValue(UNIT_FIELD_MINDAMAGE, savedMinimum + 1.0f);
+        EXPECT_FALSE(PlayerbotPve::ObservePveNpcMainhandWeaponInput(*caster));
+        caster->SetFloatValue(UNIT_FIELD_MINDAMAGE, savedMinimum);
+        ASSERT_TRUE(observeWeapon());
+        RecordProperty("native_forge_weapon_read_only_references", 1);
+        RecordProperty("native_forge_weapon_numeric_stale_negative_controls", 2);
+        RecordProperty("native_forge_weapon_future_projection_granted", 0);
         RecordProperty("native_forge_proc_current_source_negative_controls", 5);
         RecordProperty("native_forge_proc_future_opportunity_granted", 0);
         caster->AttackStop();
