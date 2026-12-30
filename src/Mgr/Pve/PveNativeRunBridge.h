@@ -23,6 +23,12 @@ public:
     using FormationPolicy = std::function<bool(PveRunProposal const&)>;
     explicit PveNativeRunBridge(Eligibility eligibility = {}, FormationPolicy formation = {});
     ~PveNativeRunBridge() override;
+    std::optional<PveRaidReturn> PlanRaidReturn(PveRunProposal const&, PveRaidStage const&, Milliseconds) override;
+    bool DispatchRaidExit(PveRaidStage const&, PveRaidReturn&, Milliseconds) override;
+    bool ObserveRaidExit(PveRaidStage const&, PveRaidReturn const&) override;
+    std::optional<PveNativeGroupPersistenceSnapshot> BeforeRaidCleanup(PveRaidStage const&, PveRaidReturn const&,
+                                                                       PveOwnedRunFrame const&) override;
+    bool CleanupRaid(PveRaidStage const&, PveRaidReturn const&, PveOwnedRunFrame const&, PveId const&) override;
     void Update(Milliseconds now) override;
     void Retire(PveControlFence const& control) override;
     void StopPersistence();
@@ -78,6 +84,14 @@ public:
     std::optional<PveRdfArrival> ObserveRdfArrival(PveRunProposal const& proposal, PveRdfHandoff const& handoff,
                                                    PveAuthorityWitness const& run,
                                                    PveDestinationResolution const* resolution = nullptr) override;
+    std::shared_ptr<PveWritePermit> ValidateRaidOwnership(PveRunProposal const& proposal, PveRaidStage& stage,
+                                                          PveAuthorityWitness const& run, Milliseconds now) override;
+    std::shared_ptr<PveWritePermit> ValidateRaidTransit(PveRunProposal const& proposal, PveRaidTransit const& transit,
+                                                        PveAuthorityWitness const& run, Milliseconds now) override;
+    std::optional<bool> DispatchRaidPortal(PveRunProposal const& proposal, PveRaidTransit& transit,
+                                           PveAuthorityWitness const& run, Milliseconds leaseDeadline) override;
+    std::optional<PveRaidArrivalProof> ObserveRaidArrival(PveRunProposal const& proposal, PveRaidTransit const& transit,
+                                                          PveAuthorityWitness const& run, Milliseconds now) override;
     std::optional<bool> CanTravel(PveRunProposal const& proposal, std::uint64_t ownedGroup,
                                   PveAuthorityWitness const& run, std::uint64_t now) override;
     std::shared_ptr<PveWritePermit> Validate(PveRunProposal const& proposal, std::uint64_t ownedGroup,

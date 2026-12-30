@@ -9,6 +9,7 @@
 #include <set>
 
 #include "Creature.h"
+#include "EncounterCastObserver.h"
 #include "Group.h"
 #include "GroupRosterStore.h"
 #include "GroupSupportMgr.h"
@@ -29,8 +30,6 @@ namespace PlayerbotPve
 {
 namespace
 {
-constexpr std::uint32_t InfestSpell = 70541;
-constexpr std::uint32_t LichKingEntry = 36597;
 constexpr std::uint32_t DivineGuardianAura = 70940;
 constexpr Milliseconds CastSafetyMargin = 250;
 constexpr Milliseconds EffectAfterImpact = 7000;
@@ -177,8 +176,9 @@ void AutomaticDefensiveSupportPlanner::Update(std::span<Player* const> players, 
     for (auto const& signal : signals)
     {
         _assignments.Reconcile(signal, reservations);
-        if (!_assignments.MayAssign(signal) || signal.CanonicalSpell != InfestSpell ||
-            signal.SourceEntry != LichKingEntry || signal.ImpactAt - now <= CastSafetyMargin)
+        auto const* cast = FindIccMitigationCast(signal.SourceEntry);
+        if (!cast || !_assignments.MayAssign(signal) || signal.CanonicalSpell != cast->Root || signal.ImpactAt <= now ||
+            signal.ImpactAt - now <= CastSafetyMargin)
             continue;
         auto* map = ordered.front()->GetMap();
         auto* source = map ? map->GetCreature(ObjectGuid(signal.Trigger.SourceGuid)) : nullptr;

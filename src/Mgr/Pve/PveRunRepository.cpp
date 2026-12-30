@@ -10,6 +10,7 @@
 #include <limits>
 #include <set>
 
+#include "PveContentCatalog.h"
 #include "PveRunStatements.h"
 #include "PveTransaction.h"
 #include "QueryResult.h"
@@ -352,9 +353,11 @@ PlayerbotsDatabaseTransaction PveRunRepository::RecordArrival(PveRecordArrivalRe
 {
     auto const& run = request.Expected;
     auto members = Sorted(request.Participants, false);
-    if (!Valid(run, true) || !Valid(request.Event) || !members || members->size() != 5 || run.LeaseCount != 5 ||
+    bool const raid = request.Event.Step == "raid-arrival";
+    auto count = raid ? (run.Difficulty % 2 ? 25u : 10u) : 5u;
+    if (!Valid(run, true) || !Valid(request.Event) || !members || members->size() != count || run.LeaseCount != count ||
         run.State != PveRunState::Entering || run.Mode != PveControlMode::Autonomous || run.HumanControlSeen ||
-        !run.Map || run.Instance || !run.GroupGuid || run.Difficulty > 1 || !request.Instance ||
+        !run.Map || run.Instance || !run.GroupGuid || (!raid && run.Difficulty > 1) || !request.Instance ||
         request.Event.NativeReference != request.Instance)
         return nullptr;
     auto batch = Batch(run, permit);
@@ -377,9 +380,16 @@ PlayerbotsDatabaseTransaction PveRunRepository::RecordCompletion(PveRecordComple
     auto members = Sorted(request.Participants, false);
     bool active =
         run.State == PveRunState::Staging || run.State == PveRunState::Running || run.State == PveRunState::Recovering;
-    if (!Valid(run, true) || !Valid(request.Event) || !members || members->size() != 5 || run.LeaseCount != 5 ||
+    bool const raid = request.Event.Step == "raid-native-completed";
+    auto count = raid ? (run.Difficulty % 2 ? 25u : 10u) : 5u;
+    auto const* profile = FindPveContentProfile(run.Map);
+    if (raid && (!profile || !profile->Raid || profile->Version != run.ProfileVersion || profile->Code != run.Profile ||
+                 run.Difficulty > 3 || !(profile->DifficultyMask & (1u << run.Difficulty))))
+        return nullptr;
+    if (!Valid(run, true) || !Valid(request.Event) || !members || members->size() != count || run.LeaseCount != count ||
         !active || run.Mode != PveControlMode::Autonomous || run.HumanControlSeen || !run.Map || !run.Instance ||
-        !run.GroupGuid || run.Difficulty > 1 || request.Event.Step != "rdf-native-completed" ||
+        !run.GroupGuid ||
+        (!raid && (run.Difficulty > 1 || request.Event.Step != "rdf-native-completed" || (profile && profile->Raid))) ||
         request.Event.NativeReference != run.Instance)
         return nullptr;
     auto batch = Batch(run, permit);

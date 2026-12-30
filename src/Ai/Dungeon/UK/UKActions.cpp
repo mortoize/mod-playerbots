@@ -11,18 +11,40 @@
 #include "ThreatHelpers.h"
 #include "UKTriggers.h"
 
+Unit* UkSkeletonPickupAction::GetTarget() { return SelectUkSkeletonPickup(botAI); }
+uint32 UkSkeletonPickupAction::GetSupportSpellId() { return UkSkeletonTauntSpell(bot); }
+bool UkSkeletonPickupAction::isUseful() { return GetTarget() != nullptr; }
+bool UkSkeletonPickupAction::isPossible()
+{
+    auto* skeleton = GetTarget();
+    return skeleton && botAI->CanCastSpell(GetSupportSpellId(), skeleton);
+}
+
+bool UkSkeletonPickupAction::Execute(Event /*event*/)
+{
+    auto* skeleton = GetTarget();
+    auto spell = GetSupportSpellId();
+    if (!skeleton || !spell || !botAI->CanCastSpell(spell, skeleton))
+        return false;
+    auto selected = bot->GetTarget();
+    bool cast = botAI->CastSpell(spell, skeleton);
+    if (bot->GetTarget() == skeleton->GetGUID() && selected != bot->GetTarget())
+        bot->SetSelection(selected);
+    return cast;
+}
+
+Unit* AttackFrostTombAction::GetTarget() { return SelectUtgardeKeepRescueTarget(botAI); }
+
 bool AttackFrostTombAction::isUseful()
 {
-    auto* tomb = FindUtgardeKeepFrostTomb(bot);
-    return !PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsHeal(bot) && tomb && AI_VALUE(Unit*, "current target") != tomb;
+    auto* tomb = GetTarget();
+    return tomb && (AI_VALUE(Unit*, "current target") != tomb || bot->GetVictim() != tomb);
 }
 
 bool AttackFrostTombAction::Execute(Event /*event*/)
 {
-    if (PlayerbotAI::IsTank(bot) || PlayerbotAI::IsHeal(bot))
-        return false;
-    auto* tomb = FindUtgardeKeepFrostTomb(bot);
-    if (!tomb || AI_VALUE(Unit*, "current target") == tomb || !Attack(tomb))
+    auto* tomb = GetTarget();
+    if (!tomb || (AI_VALUE(Unit*, "current target") == tomb && bot->GetVictim() == tomb) || !Attack(tomb))
         return false;
 
     // Changing selection does not retarget a spell already in flight or being channeled.
@@ -34,18 +56,30 @@ bool AttackFrostTombAction::Execute(Event /*event*/)
     return true;
 }
 
+// Preserve the existing action key used by UK strategies and command bindings.
+Unit* AttackDalronnAction::GetTarget() { return SelectUtgardeKeepPairTarget(botAI); }
+
+bool AttackDalronnAction::isUseful()
+{
+    auto* boss = GetTarget();
+    return boss && (AI_VALUE(Unit*, "current target") != boss || bot->GetVictim() != boss);
+}
+
 bool AttackDalronnAction::Execute(Event /*event*/)
 {
-    if (PlayerbotAI::IsTank(bot) || PlayerbotAI::IsHeal(bot))
+    auto* boss = GetTarget();
+    if (!boss || (AI_VALUE(Unit*, "current target") == boss && bot->GetVictim() == boss))
         return false;
-    Unit* boss = FindUtgardeKeepThreatTarget(bot, 24201);
-    if (!boss) { return false; }
 
-    if (AI_VALUE(Unit*, "current target") == boss)
-    {
-        return false;
-    }
     return Attack(boss);
+}
+
+bool IngvarEscapeAction::isUseful() { return ObserveIngvarEscape(bot).has_value(); }
+
+bool IngvarEscapeAction::Execute(Event /*event*/)
+{
+    auto escape = ObserveIngvarEscape(bot);
+    return escape && Move(escape->Angle, escape->Distance);
 }
 
 bool IngvarDodgeSmashAction::isUseful() { return NeedsIngvarTankDodge(botAI); }

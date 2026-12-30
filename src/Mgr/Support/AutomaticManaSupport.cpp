@@ -101,7 +101,8 @@ std::optional<bool> ExistingTide(Player& owner, Player& recipient, SpellInfo con
         return false;
     if (!owner.GetMap() || !recipient.GetMap())
         return std::nullopt;
-    if (owner.GetMap() != recipient.GetMap())
+    if (owner.GetMap() != recipient.GetMap() || owner.GetGroup() != recipient.GetGroup() ||
+        (owner.GetGroup() && owner.GetSubGroup() != recipient.GetSubGroup()))
         return false;
     auto* source = ObjectAccessor::GetUnit(owner, guid);
     if (!source)
@@ -135,6 +136,32 @@ bool HasExistingManaTide(Player& owner, Player& recipient)
     return ObserveExistingManaTideCoverage(owner, recipient).value_or(false);
 }
 
+bool HasConflictingTideOrder(Player& bot, GroupRosterSnapshot const& roster, std::span<SupportTask const> tasks,
+                             Milliseconds now, TaskToken const* own)
+{
+    auto const* actor = CurrentMember(bot, roster);
+    if (!actor || actor->Subgroup != bot.GetSubGroup())
+        return true;
+
+    for (auto const& task : tasks)
+    {
+        if ((own && task.Token == *own) || now >= task.EffectWindow.End || FailedBeforeSupportCast(task))
+            continue;
+
+        if (task.AssignmentAuthority && task.Token.Actor.Guid == actor->Guid && !IsTerminal(task.State))
+            return true;
+
+        if (!BlocksManaTideReplacement(task, now))
+            continue;
+
+        auto member = std::find_if(roster.Members.begin(), roster.Members.end(),
+                                   [&](auto const& entry) { return entry.Guid == task.Token.Actor.Guid; });
+        if (member != roster.Members.end() && member->Subgroup == actor->Subgroup)
+            return true;
+    }
+    return false;
+}
+
 bool CanReceiveManaTide(Player& caster, Player& recipient, GroupRosterSnapshot const& roster)
 {
     auto const* actor = CurrentMember(caster, roster);
@@ -142,8 +169,11 @@ bool CanReceiveManaTide(Player& caster, Player& recipient, GroupRosterSnapshot c
     auto const* outer = sSpellMgr->GetSpellInfo(ManaTideOuterPulse);
     auto const* inner = sSpellMgr->GetSpellInfo(ManaTideInnerPulse);
     if (!actor || !target || actor->Kind == RosterMemberKind::Unknown || target->Kind == RosterMemberKind::Unknown ||
-        actor->Subgroup != target->Subgroup || !caster.GetGroup() || caster.GetGroup() != recipient.GetGroup() ||
-        !outer || !inner || !EligibleManaRecipient(caster, recipient, *inner))
+        actor->Subgroup != target->Subgroup || actor->Subgroup != caster.GetSubGroup() ||
+        target->Subgroup != recipient.GetSubGroup() || !caster.GetGroup() ||
+        caster.GetGroup() != recipient.GetGroup() || !caster.IsInWorld() || caster.IsDuringRemoveFromWorld() ||
+        caster.IsBeingTeleported() || recipient.IsDuringRemoveFromWorld() || recipient.IsBeingTeleported() || !outer ||
+        !inner || !EligibleManaRecipient(caster, recipient, *inner))
         return false;
     float radius = TideRadius(caster, *outer);
     return radius > 0.0f && caster.IsWithinDistInMap(&recipient, radius);
@@ -186,7 +216,7 @@ void AutomaticManaSupportPlanner::Update(std::span<Player* const> players, Group
     {
         auto const* member = CurrentMember(*player, roster);
         if (!member || member->Kind == RosterMemberKind::Unknown || member->Subgroup >= subgroups.size() ||
-            player->GetMap() != map)
+            player->GetMap() != map || member->Subgroup != player->GetSubGroup())
             return;
         subgroups[member->Subgroup].push_back(player);
     }
@@ -215,69 +245,88 @@ void AutomaticManaSupportPlanner::Update(std::span<Player* const> players, Group
         auto demand = EvaluateManaDemand(demandMembers, sPlayerbotAIConfig.MediumMana, sPlayerbotAIConfig.HighMana);
         if (!_episodes.Observe(subgroup, demand))
             continue;
-        auto pressure = std::find_if(
-            members.begin(), members.end(),
-            [&](auto* player)
-            {
-                auto const* member = CurrentMember(*player, roster);
-                return player->IsAlive() && member && AssignedHealer(*player, *member) &&
-                       player->HasActivePowerType(POWER_MANA) && player->GetMaxPower(POWER_MANA) &&
-                       static_cast<std::uint64_t>(player->GetPower(POWER_MANA)) * 100 <=
-                           static_cast<std::uint64_t>(player->GetMaxPower(POWER_MANA)) * sPlayerbotAIConfig.MediumMana;
-            });
-        if (pressure == members.end())
-            continue;
-        Player* pressured = *pressure;
-        bool unknownCoverage = false;
-        auto existing = std::find_if(members.begin(), members.end(),
-                                     [&](auto* owner)
-                                     {
-                                         auto coverage = ExistingTide(*owner, *pressured, *outer);
-                                         unknownCoverage |= !coverage.has_value();
-                                         return coverage.value_or(false);
-                                     });
-        if (existing != members.end())
-        {
-            _episodes.RecordExistingTotem(subgroup, (*existing)->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].GetRawValue());
-            continue;
-        }
-        if (unknownCoverage)
-            continue;
-        std::set<std::uint64_t> failedActors;
-        bool covered = false;
-        for (auto const& task : reservations.Snapshot())
-        {
-            if (task.Family != AbilityFamily::ManaTide || now >= task.EffectWindow.End)
-                continue;
+        // A map's first low healer may be immune or on the other side of the room.
+        // Count actual reachable pressured healers before using the per-subgroup rotation.
+        std::vector<Player*> pressured;
+        for (auto* player : members)
+            if (IsAssignedManaHealer(*player, roster) && player->IsAlive() && player->HasActivePowerType(POWER_MANA) &&
+                player->GetMaxPower(POWER_MANA) &&
+                static_cast<std::uint64_t>(player->GetPower(POWER_MANA)) * 100 <=
+                    static_cast<std::uint64_t>(player->GetMaxPower(POWER_MANA)) * sPlayerbotAIConfig.MediumMana &&
+                std::any_of(members.begin(), members.end(),
+                            [&](auto* caster) { return CanReceiveManaTide(*caster, *player, roster); }))
+                pressured.push_back(player);
 
-            if (FailedBeforeSupportCast(task))
-            {
-                failedActors.insert(task.Token.Actor.Guid);
-                continue;
-            }
+        if (pressured.empty())
+            continue;
 
-            if (BlocksManaTideReplacement(task, now) &&
-                std::any_of(roster.Members.begin(), roster.Members.end(), [&](auto const& member)
-                            { return member.Guid == task.Token.Actor.Guid && member.Subgroup == subgroup; }))
+        bool blocked = false;
+        for (auto* owner : members)
+        {
+            for (auto* healer : pressured)
             {
-                covered = true;
+                auto coverage = ExistingTide(*owner, *healer, *outer);
+                if (coverage && !*coverage)
+                    continue;
+
+                if (coverage)
+                    _episodes.RecordExistingTotem(subgroup, owner->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].GetRawValue());
+                blocked = true;
                 break;
             }
+            if (blocked)
+                break;
         }
-        if (covered)
+        if (blocked)
             continue;
 
-        auto rotation = _episodes.Rotation(subgroup);
-        std::sort(members.begin(), members.end(), [rotation](auto* left, auto* right)
-                  { return rotation.Before(left->GetGUID().GetRawValue(), right->GetGUID().GetRawValue()); });
+        auto tasks = reservations.Snapshot();
+        std::set<std::uint64_t> failedActors;
+        for (auto const& task : tasks)
+            if (task.Family == AbilityFamily::ManaTide && now < task.EffectWindow.End && FailedBeforeSupportCast(task))
+                failedActors.insert(task.Token.Actor.Guid);
+
+        struct Candidate
+        {
+            Player* Actor;
+            std::size_t Coverage;
+        };
+        std::vector<Candidate> candidates;
         for (auto* bot : members)
         {
-            if (failedActors.contains(bot->GetGUID().GetRawValue()))
+            if (failedActors.contains(bot->GetGUID().GetRawValue()) ||
+                HasConflictingTideOrder(*bot, roster, tasks, now))
                 continue;
 
             auto* ai = FindAutomaticManaCaster(*bot, roster, reservations);
+            if (!ai || ai->GetSupportState().Intent() || ai->GetSupportState().DueIntent() ||
+                KnownSupportSpell(*bot, AbilityFamily::ManaTide) != ManaTideRoot)
+                continue;
+
+            std::size_t coverage = 0;
+            for (auto* healer : pressured)
+                if (CanReceiveManaTide(*bot, *healer, roster))
+                    ++coverage;
+
+            if (coverage)
+                candidates.push_back({bot, coverage});
+        }
+        auto rotation = _episodes.Rotation(subgroup);
+        std::sort(candidates.begin(), candidates.end(),
+                  [rotation](auto const& left, auto const& right)
+                  {
+                      if (left.Coverage != right.Coverage)
+                          return left.Coverage > right.Coverage;
+
+                      return rotation.Before(left.Actor->GetGUID().GetRawValue(), right.Actor->GetGUID().GetRawValue());
+                  });
+        for (auto const& candidate : candidates)
+        {
+            auto* bot = candidate.Actor;
+            auto* ai = FindAutomaticManaCaster(*bot, roster, reservations);
             if (!ai)
                 continue;
+
             auto spell = KnownSupportSpell(*bot, AbilityFamily::ManaTide);
             auto const* info = spell ? sSpellMgr->GetSpellInfo(spell) : nullptr;
             auto cooldown = info ? ObserveSupportCooldown(*bot, *info) : std::nullopt;
@@ -288,18 +337,19 @@ void AutomaticManaSupportPlanner::Update(std::span<Player* const> players, Group
                 std::find(budget->TotemSlots.begin(), budget->TotemSlots.begin() + budget->TotemSlotCount,
                           SUMMON_SLOT_TOTEM_WATER) == budget->TotemSlots.begin() + budget->TotemSlotCount)
                 continue;
-            if (!CanReceiveManaTide(*bot, *pressured, roster))
-                continue;
             SupportExecutionScope automatic(ai->GetSupportState(), {});
             if (!ai->CanCastSpell(spell, bot))
                 continue;
             SupportRequest request;
             request.Family = AbilityFamily::ManaTide;
             request.TargetGuid = bot->GetGUID().GetRawValue();
-            for (auto* recipient : members)
-                if (CanReceiveManaTide(*bot, *recipient, roster) &&
-                    recipient->GetPower(POWER_MANA) < recipient->GetMaxPower(POWER_MANA))
+            // Only pressured healers are mandatory. Native pulses still report other eligible members.
+            for (auto* recipient : pressured)
+                if (CanReceiveManaTide(*bot, *recipient, roster))
                     request.Recipients.push_back(recipient->GetGUID().GetRawValue());
+            if (request.Recipients.empty())
+                continue;
+
             request.CastWindow = {now, now + ManaCastWindow};
             request.EffectWindow = {now, request.CastWindow.End + budget->SummonDuration + PulseObservationGrace};
             auto result = GroupSupportMgr::Instance().Schedule(*ai, request);

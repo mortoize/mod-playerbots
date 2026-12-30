@@ -8,6 +8,7 @@
 #include <future>
 
 #include "DBCEnums.h"
+#include "InstanceScript.h"
 #include "PlayerbotAIConfig.h"
 #include "PveLfgCategory.h"
 #include "PveNativeGroupPersistence.h"
@@ -4897,5 +4898,456 @@ TEST(PveRunControllerTest, UkOpeningEncounterGateDoesNotReuseEntryRulesForEngage
         report.OpeningPack = SelectPveOpeningPackGoal(*report.OpeningPackSource, 1000);
         report.Encounter = SelectPveDungeonEncounterGoal(report.OpeningPackSource->Content, frame.Difficulty);
         EXPECT_NE(EvaluatePveUkOpeningEncounterGate(report, frame, 1000), Readiness::Ready);
+    }
+}
+
+namespace
+{
+PveRaidTransit TransitFixture(std::uint8_t mode)
+{
+    PveRaidTransit transit;
+    transit.Owner = {42, Testing::Id(1), Testing::Id(2), 1, 1};
+    transit.Group = 555;
+    transit.Portal.Trigger = 77;
+    transit.Portal.Map = 571;
+    transit.Portal.Destination = 631;
+    transit.Portal.Difficulty = mode;
+    transit.Deadline = 180000;
+    for (unsigned index = 0; index < (mode % 2 ? 25u : 10u); ++index)
+        transit.Order.push_back(index + 1);
+    return transit;
+}
+
+PveNativeBindingSnapshot RaidTransitBaseline(PveRaidTransit const& transit)
+{
+    PveNativeBindingSnapshot baseline;
+    baseline.Map = transit.Portal.Destination;
+    baseline.Leader = transit.Order.front();
+    baseline.RequestedDifficulty = transit.Portal.Difficulty;
+    baseline.BindDifficulty = baseline.RequestedDifficulty % 2;
+    for (auto guid : transit.Order)
+        baseline.Members.push_back({guid, 1});
+    return baseline;
+}
+}  // namespace
+
+TEST(PveRunControllerTest, RaidEntryConsumesEachLeaderFirstIntentOnceAndConfirmsOneInstance)
+{
+    for (std::uint8_t mode = 0; mode < 4; ++mode)
+    {
+        auto transit = TransitFixture(mode);
+        auto baseline = RaidTransitBaseline(transit);
+        auto current = baseline;
+        for (auto& member : current.Members)
+        {
+            ASSERT_TRUE(transit.Accepts(baseline, current));
+            EXPECT_EQ(transit.Next(), member.Guid);
+            EXPECT_FALSE(transit.Consume(1000));
+            ASSERT_TRUE(transit.Arm(Testing::Id(static_cast<std::uint8_t>(member.Guid)), 1000));
+            EXPECT_FALSE(transit.Acknowledge(90));
+            ASSERT_TRUE(transit.Consume(1001));
+            EXPECT_FALSE(transit.Consume(1002));
+            current.DestinationInstance = member.Instance = 90;
+            member.ResetAt = 99999;
+            EXPECT_TRUE(transit.Accepts(baseline, current));
+            if (transit.Confirmed)
+                EXPECT_FALSE(transit.Acknowledge(91));
+            ASSERT_TRUE(transit.Acknowledge(90));
+            EXPECT_FALSE(transit.Acknowledge(90));
+        }
+        EXPECT_TRUE(transit.Accepts(baseline, current));
+        EXPECT_FALSE(transit.Next());
+        EXPECT_FALSE(transit.Arm(Testing::Id(99), 2000));
+    }
+}
+
+TEST(PveRunControllerTest, RaidEntryRefusesUnexpectedOrMissingSavesAndChangedIdentity)
+{
+    auto transit = TransitFixture(3);
+    auto baseline = RaidTransitBaseline(transit);
+    auto current = baseline;
+    current.Members[0].Instance = current.DestinationInstance = 90;
+    current.Members[0].ResetAt = 99999;
+    EXPECT_FALSE(transit.Accepts(baseline, current));
+    ASSERT_TRUE(transit.Arm(Testing::Id(20), 1000));
+    ASSERT_TRUE(transit.Consume(1001));
+    ASSERT_TRUE(transit.Accepts(baseline, current));
+    current.Members[1].Instance = 90;
+    current.Members[1].ResetAt = 99999;
+    EXPECT_FALSE(transit.Accepts(baseline, current));
+    current.Members[1] = baseline.Members[1];
+    ++current.Members.back().SessionEpoch;
+    EXPECT_FALSE(transit.Accepts(baseline, current));
+    current.Members.back() = baseline.Members.back();
+    current.Members[0].Permanent = true;
+    EXPECT_FALSE(transit.Accepts(baseline, current));
+    current.Members[0].Permanent = false;
+    ASSERT_TRUE(transit.Acknowledge(90));
+    EXPECT_FALSE(transit.Accepts(baseline, baseline));
+    EXPECT_TRUE(transit.Accepts(baseline, current));
+}
+
+TEST(PveRunControllerTest, RaidEntryRetainsOriginalPermanentSaveAndSharedDifficulty)
+{
+    auto transit = TransitFixture(2);
+    auto baseline = RaidTransitBaseline(transit);
+    baseline.Members[0] = {1, 1, 90, 99999, true, true};
+    baseline.DestinationInstance = 90;
+    ASSERT_TRUE(transit.Accepts(baseline, baseline));
+    auto changed = baseline;
+    changed.Members[0].Extended = false;
+    EXPECT_FALSE(transit.Accepts(baseline, changed));
+    changed = baseline;
+    changed.BindDifficulty = 2;
+    EXPECT_FALSE(transit.Accepts(baseline, changed));
+    changed = baseline;
+    changed.Members[0].Instance = changed.DestinationInstance = 91;
+    EXPECT_FALSE(transit.Accepts(baseline, changed));
+}
+
+TEST(PveRunControllerTest, RaidEntryNeverRetriesAmbiguousDispatchAfterDeadline)
+{
+    auto transit = TransitFixture(0);
+    ASSERT_TRUE(transit.Arm(Testing::Id(1), 1000));
+    EXPECT_TRUE(transit.InTime(15999));
+    EXPECT_FALSE(transit.Consume(16000));
+    EXPECT_FALSE(transit.Arm(Testing::Id(2), 16001));
+    transit = TransitFixture(0);
+    ASSERT_TRUE(transit.Arm(Testing::Id(1), 179000));
+    ASSERT_TRUE(transit.Consume(179001));
+    EXPECT_FALSE(transit.InTime(180000));
+    EXPECT_FALSE(transit.Consume(180001));
+    EXPECT_FALSE(transit.Arm(Testing::Id(2), 180001));
+}
+
+TEST(PveRunControllerTest, CommittedRaidStageConsumesTransitOnceAndKeepsOwnershipAfterPortalDeadline)
+{
+    for (std::uint8_t mode = 0; mode < 4; ++mode)
+    {
+        std::optional<PveRaidTransit> transit = TransitFixture(mode);
+        transit->Confirmed = transit->Order.size();
+        transit->Instance = 67;
+        auto arrival = RaidTransitBaseline(*transit);
+        arrival.DestinationInstance = 67;
+        for (auto& member : arrival.Members)
+        {
+            member.Instance = 67;
+            member.ResetAt = 99999;
+        }
+        PveAuthoritySource roster;
+        PveRaidStage stage{transit->Owner, transit->Group, 1, roster.Capture(), arrival};
+        PveRunRecord run;
+        run.Control = transit->Owner;
+        run.GroupGuid = transit->Group;
+        run.Map = 631;
+        run.ProfileVersion = 1;
+        run.Instance = 67;
+        run.LeaseCount = static_cast<std::uint8_t>(transit->Confirmed);
+        run.Revision = 42;
+        run.Difficulty = mode;
+        run.State = PveRunState::Entering;
+        EXPECT_FALSE(stage.Enter(transit, run));
+        ASSERT_TRUE(transit);
+        run.State = PveRunState::Staging;
+        auto incomplete = transit;
+        --incomplete->Confirmed;
+        EXPECT_FALSE(stage.Enter(incomplete, run));
+        ASSERT_TRUE(stage.Enter(transit, run));
+        EXPECT_FALSE(transit);
+        run.State = PveRunState::Running;
+        for (unsigned tick = 0; tick < 100; ++tick)
+        {
+            EXPECT_TRUE(stage.Matches(run));
+            EXPECT_FALSE(stage.Enter(transit, run));
+        }
+        roster.Revoke();
+        EXPECT_FALSE(stage.Matches(run));
+    }
+}
+
+TEST(PveRunControllerTest, RaidStageAllowsSameInstancePermanentProgressOnly)
+{
+    auto transit = TransitFixture(3);
+    auto arrival = RaidTransitBaseline(transit);
+    arrival.DestinationInstance = 77;
+    for (auto& member : arrival.Members)
+    {
+        member.Instance = 77;
+        member.ResetAt = 99999;
+    }
+    PveAuthoritySource roster;
+    PveRaidStage stage{transit.Owner, transit.Group, 1, roster.Capture(), arrival};
+    auto progress = arrival;
+    progress.Members.back().Permanent = true;
+    EXPECT_TRUE(stage.Accepts(progress));
+    ASSERT_TRUE(stage.ObserveProgress(progress));
+    EXPECT_FALSE(stage.Accepts(arrival));
+    ++progress.Members.front().SessionEpoch;
+    EXPECT_FALSE(stage.Accepts(progress));
+    progress = stage.Arrival;
+    ++progress.Members.front().ResetAt;
+    EXPECT_FALSE(stage.Accepts(progress));
+    progress = stage.Arrival;
+    ++progress.DestinationInstance;
+    EXPECT_FALSE(stage.Accepts(progress));
+}
+
+namespace
+{
+struct RaidCompletionFixture
+{
+    explicit RaidCompletionFixture(std::uint8_t mode) : Frame(RaidMapFrame(mode % 2 ? 25 : 10, mode))
+    {
+        Run.Control = Frame.Control;
+        Run.Profile = "ICC";
+        Run.Map = Frame.ProfileId;
+        Run.ProfileVersion = Frame.ProfileVersion;
+        Run.State = PveRunState::Staging;
+        Run.Revision = Frame.DatabaseRevision;
+        Run.GroupGuid = Frame.Group;
+        Run.Instance = Frame.Instance;
+        Run.Difficulty = mode;
+        Run.LeaseCount = static_cast<std::uint8_t>(Frame.Members.size());
+        Stage.Owner = Frame.Control;
+        Stage.Group = Frame.Group;
+        Stage.GroupAuthority = Frame.GroupAuthority;
+        Stage.ProfileVersion = Frame.ProfileVersion;
+        Stage.Arrival = {Frame.ProfileId, mode, mode, Frame.Members.front().Actor.Ticket.Actor.Guid,
+                         Frame.Instance,  {}};
+        for (auto& member : Frame.Members)
+        {
+            member.Actor.CandidateRole = member.Role;
+            auto const& actor = member.Actor.Ticket.Actor;
+            Stage.Arrival.Members.push_back({actor.Guid, actor.SessionEpoch, Frame.Instance, 99999, false, false});
+        }
+        Owner = OwnerForMapFrame(Frame);
+        Owner.RunAuthority = Frame.RunAuthority;
+        Owner.GroupAuthority = Frame.GroupAuthority;
+        Owner.Policy = Frame.Policy;
+        Sample(1000, NOT_STARTED);
+    }
+
+    void Sample(PlayerbotPve::Milliseconds now, std::uint32_t status)
+    {
+        ++Frame.Publication;
+        Frame.PublishedAt = Owner.PublishedAt = now;
+        for (auto& member : Frame.Members)
+        {
+            member.Actor.Ticket.SampledAt = now;
+            ++member.Actor.Ticket.Sequence;
+            member.Actor.Content =
+                PveContentObservation{Frame.ProfileId, Frame.ProfileVersion,
+                                      std::vector<std::optional<std::uint32_t>>(
+                                          FindPveContentProfile(Frame.ProfileId)->Selectors.size(), status)};
+        }
+    }
+
+    auto Observe() { return Tracker.Observe(Stage, Run, Owner, Frame, Frame.PublishedAt); }
+
+    PveStagedRunFrame Frame;
+    PveOwnedRunFrame Owner;
+    PveRaidStage Stage;
+    PveRunRecord Run;
+    PveRaidCompletionTracker Tracker;
+};
+}  // namespace
+
+TEST(PveRunControllerTest, RaidClearNeedsNewKillAndPermanentBindsOnEveryDifficulty)
+{
+    for (std::uint8_t mode = 0; mode < 4; ++mode)
+    {
+        RaidCompletionFixture fixture(mode);
+        fixture.Sample(1000, DONE);
+        EXPECT_FALSE(fixture.Observe());
+        EXPECT_EQ(fixture.Tracker.PendingAt(), 0u);
+        fixture.Sample(1100, NOT_STARTED);
+        EXPECT_FALSE(fixture.Observe());
+        ASSERT_EQ(fixture.Tracker.PendingAt(), 1100u);
+        fixture.Sample(1200, DONE);
+        EXPECT_FALSE(fixture.Observe());
+        for (auto& bind : fixture.Stage.Arrival.Members)
+            bind.Permanent = true;
+        PveAuthoritySource spatial;
+        fixture.Frame.Members.back().Actor.Authority = spatial.Capture();
+        auto proof = fixture.Observe();
+        ASSERT_TRUE(proof);
+        EXPECT_TRUE(proof->IsValid());
+        fixture.Run.State = PveRunState::Completed;
+        EXPECT_TRUE(fixture.Stage.Matches(fixture.Run));
+        EXPECT_FALSE(fixture.Observe());
+        spatial.Revoke();
+        EXPECT_FALSE(proof->IsValid());
+    }
+}
+
+TEST(PveRunControllerTest, RaidClearRejectsAnyMissingGateWrongProfileOrStaleCohortMember)
+{
+    RaidCompletionFixture fixture(3);
+    EXPECT_FALSE(fixture.Observe());
+    fixture.Sample(1200, DONE);
+    for (auto& bind : fixture.Stage.Arrival.Members)
+        bind.Permanent = true;
+    ASSERT_TRUE(fixture.Observe());
+    auto& last = fixture.Frame.Members.back().Actor;
+    for (auto const& rule : FindPveObjectiveSet(631)->Rules)
+    {
+        if (rule.Optional || !(rule.DifficultyMask & 8))
+            continue;
+        auto& value = last.Content->Values[rule.Selector];
+        value.reset();
+        EXPECT_FALSE(fixture.Observe());
+        value = NOT_STARTED;
+        EXPECT_FALSE(fixture.Observe());
+        value = DONE;
+    }
+    last.Ticket.SampledAt = 1000;
+    EXPECT_FALSE(fixture.Observe());
+    last.Ticket.SampledAt = 1200;
+    last.InCombat = true;
+    EXPECT_FALSE(fixture.Observe());
+    last.InCombat = false;
+    ++last.Content->ProfileVersion;
+    EXPECT_FALSE(fixture.Observe());
+    --last.Content->ProfileVersion;
+    ++fixture.Stage.Arrival.Members.back().SessionEpoch;
+    EXPECT_FALSE(fixture.Observe());
+    --fixture.Stage.Arrival.Members.back().SessionEpoch;
+    ++fixture.Stage.Arrival.Members.back().Instance;
+    EXPECT_FALSE(fixture.Observe());
+    --fixture.Stage.Arrival.Members.back().Instance;
+    ASSERT_TRUE(fixture.Observe());
+    fixture.Run.Profile = "NAXX";
+    EXPECT_FALSE(fixture.Observe());
+}
+
+TEST(PveRunControllerTest, RaidReturnPinsLeaderLastPermanentCohortAndConsumesEachIntentOnce)
+{
+    for (std::uint8_t mode = 0; mode < 4; ++mode)
+    {
+        RaidCompletionFixture fixture(mode);
+        fixture.Run.State = PveRunState::Returning;
+        ASSERT_TRUE(fixture.Stage.Matches(fixture.Run));
+        PveRaidReturn plan;
+        plan.Deadline = 100000;
+        for (auto const& member : fixture.Frame.Members)
+        {
+            auto actor = member.Actor.Ticket.Actor;
+            plan.Order.push_back({actor, actor.Guid + 100, 0, {1, 2, 3}});
+        }
+        for (auto& saved : fixture.Stage.Arrival.Members)
+            saved.Permanent = true;
+        EXPECT_FALSE(plan.Matches(fixture.Stage, 1000));
+        std::reverse(plan.Order.begin(), plan.Order.end());
+        ASSERT_TRUE(plan.Matches(fixture.Stage, 1000));
+        EXPECT_FALSE(plan.Matches(fixture.Stage, plan.Deadline));
+        fixture.Stage.Arrival.Members.back().Permanent = false;
+        EXPECT_FALSE(plan.Matches(fixture.Stage, 1000));
+        fixture.Stage.Arrival.Members.back().Permanent = true;
+        auto stale = plan;
+        ++stale.Order.front().Actor.SessionEpoch;
+        EXPECT_FALSE(stale.Matches(fixture.Stage, 1000));
+        stale = plan;
+        stale.Order.front().Item = stale.Order.back().Item;
+        EXPECT_FALSE(stale.Matches(fixture.Stage, 1000));
+        stale = plan;
+        stale.Order.front().Map = fixture.Run.Map;
+        EXPECT_FALSE(stale.Matches(fixture.Stage, 1000));
+        for (std::size_t i = 0; i < plan.Order.size(); ++i)
+        {
+            EXPECT_FALSE(plan.Consume(1000));
+            PveId id;
+            id.Bytes[0] = static_cast<std::uint8_t>(i + 1);
+            plan.Operation = id;
+            plan.ActorDeadline = 2000;
+            EXPECT_FALSE(plan.Consume(2000));
+            EXPECT_FALSE(plan.Acknowledge(id));
+            ASSERT_TRUE(plan.Consume(1000));
+            EXPECT_FALSE(plan.Consume(1001));
+            EXPECT_FALSE(plan.Acknowledge({}));
+            ASSERT_TRUE(plan.Acknowledge(id));
+            EXPECT_FALSE(plan.Acknowledge(id));
+            ASSERT_TRUE(plan.Matches(fixture.Stage, 1002));
+            EXPECT_EQ(plan.Confirmed, i + 1);
+        }
+        EXPECT_FALSE(plan.Consume(1003));
+    }
+}
+
+TEST(PveRunControllerTest, RaidReturnCleanupRequiresNonLfgGroupAndFullPersistenceProof)
+{
+    for (std::uint8_t mode = 0; mode < 4; ++mode)
+    {
+        RaidCompletionFixture fixture(mode);
+        PveRunCleanupContext context;
+        context.Control = fixture.Run.Control;
+        context.Native = PveCleanupNativeDisposition::KnownGroup;
+        context.NativeGroup = fixture.Run.GroupGuid;
+        context.ReservationAcknowledged = true;
+        context.ReservationStep = "group-created";
+        context.ReservationOperation.Bytes[0] = 1;
+        context.Authority = fixture.Frame.RunAuthority;
+        context.CompletedRaidReturn = true;
+        context.ExpectedRevision = 42;
+        context.NativeCleanupOperation.Bytes[0] = 2;
+        auto& snapshot = context.NativeCleanupBefore.emplace();
+        snapshot.Group = static_cast<std::uint32_t>(context.NativeGroup);
+        snapshot.GroupPresent = true;
+        snapshot.Leader = fixture.Stage.Arrival.Leader;
+        snapshot.RequestedAt = snapshot.ReceivedAt = 1000;
+        for (auto const& saved : fixture.Stage.Arrival.Members)
+        {
+            context.Participants.emplace_back().Guid = saved.Guid;
+            snapshot.Members.push_back(saved.Guid);
+        }
+        ASSERT_TRUE(context.IsCurrent());
+        context.CompletedRdfReturn = true;
+        EXPECT_FALSE(context.IsCurrent());
+        context.CompletedRdfReturn = false;
+        snapshot.LfgPresent = true;
+        EXPECT_FALSE(context.IsCurrent());
+        snapshot.LfgPresent = false;
+        context.ExpectedRevision = 0;
+        EXPECT_FALSE(context.IsCurrent());
+        context.ExpectedRevision = 42;
+        context.NativeCleanupOperation = {};
+        EXPECT_FALSE(context.IsCurrent());
+        context.NativeCleanupOperation.Bytes[0] = 2;
+        snapshot.Members.pop_back();
+        EXPECT_FALSE(context.IsCurrent());
+    }
+}
+
+TEST(PveRunControllerTest, ExactRaidMapOwnerRequiresSameAuthorityRolesSubgroupsAndPhase)
+{
+    for (std::uint8_t mode = 0; mode < 4; ++mode)
+    {
+        auto frame = RaidMapFrame(mode % 2 ? 25 : 10, mode);
+        for (auto& member : frame.Members)
+            member.Actor.CandidateRole = member.Role;
+        auto owner = OwnerForMapFrame(frame);
+        owner.RunAuthority = frame.RunAuthority;
+        owner.GroupAuthority = frame.GroupAuthority;
+        owner.Policy = frame.Policy;
+        EXPECT_TRUE(MatchesPveRaidMapOwner(owner, frame, 1000));
+        auto other = frame;
+        std::reverse(other.Members.begin(), other.Members.end());
+        EXPECT_TRUE(MatchesPveRaidMapOwner(owner, other, 1000));
+        other = frame;
+        std::swap(other.Members.front().Actor.Subgroup, other.Members.back().Actor.Subgroup);
+        EXPECT_FALSE(MatchesPveRaidMapOwner(owner, other, 1000));
+        other = frame;
+        other.Members[1].Actor.PhaseMask = 2;
+        EXPECT_FALSE(MatchesPveRaidMapOwner(owner, other, 1000));
+        other = frame;
+        other.Members.front().Actor.Alive = false;
+        EXPECT_FALSE(MatchesPveRaidMapOwner(owner, other, 1000));
+        other = frame;
+        other.Members.front().Actor.CandidateRole = Role::Damage;
+        EXPECT_FALSE(MatchesPveRaidMapOwner(owner, other, 1000));
+        other = frame;
+        other.GroupAuthority = std::make_shared<std::atomic<bool>>(true);
+        EXPECT_FALSE(MatchesPveRaidMapOwner(owner, other, 1000));
+        ++owner.DatabaseRevision;
+        EXPECT_FALSE(MatchesPveRaidMapOwner(owner, frame, 1000));
     }
 }

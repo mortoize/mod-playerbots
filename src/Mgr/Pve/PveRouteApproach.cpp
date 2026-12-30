@@ -31,6 +31,7 @@
 #include "PveReadinessRuntime.h"
 #include "PveRoleEquipmentConstraints.h"
 #include "PveRunMapRuntime.h"
+#include "PveUkFirstFloor.h"
 #include "SpellHistory.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
@@ -594,7 +595,8 @@ bool ForgeSupportReady(Player& player, PveRunMapMember const& member, Player& ta
 std::optional<PveEntranceMusterObservation> ObservePveForgeStep(Map& map, PveStagedRunFrame const& frame,
                                                                 std::uint64_t blocker,
                                                                 std::optional<std::array<float, 3>> destination,
-                                                                PveForgeContactEstimate& estimate)
+                                                                PveForgeContactEstimate& estimate,
+                                                                PveRouteCapture const& capture)
 {
     auto fail = [&](std::string_view reason) -> std::optional<PveEntranceMusterObservation>
     {
@@ -615,26 +617,26 @@ std::optional<PveEntranceMusterObservation> ObservePveForgeStep(Map& map, PveSta
     auto* native = map.ToInstanceMap();
     auto* instance = native ? native->GetInstanceScript() : nullptr;
     auto* target = map.GetCreature(ObjectGuid(blocker));
-    if (!instance || instance->IsEncounterInProgress() || !target || target->GetEntry() != 24080 ||
-        target->GetSpawnId() != estimate.Spawns.front() || target->GetHealth() != estimate.Damage->EnemyHealth ||
-        target->IsInCombat() || target->IsEngaged() || target->GetVictim() || target->IsEvadingAttacks() ||
-        target->IsCrowdControlled() || target->HasBreakableByDamageCrowdControlAura() ||
-        !target->HasReactState(REACT_AGGRESSIVE))
+    if (!instance || instance->IsEncounterInProgress() || !target || target->GetSpawnId() != estimate.Spawns.front() ||
+        target->GetHealth() != estimate.Damage->EnemyHealth || target->IsInCombat() || target->IsEngaged() ||
+        target->GetVictim() || target->IsEvadingAttacks() || target->IsCrowdControlled() ||
+        target->HasBreakableByDamageCrowdControlAura() || !target->HasReactState(REACT_AGGRESSIVE))
         return fail("source");
 
     // Recheck headless sessions, group membership, claims and AI epochs on every execution.
     // The tank may have left its original staging point since the first blocked group path.
-    std::vector<PveReadinessSnapshot> snapshots;
-    auto report = ObservePveRunMapReadiness(map, frame, now, nullptr, std::nullopt, &snapshots);
+    auto const& snapshots = capture.Members;
+    auto const& report = capture.Report;
     if (!report || report->Cohesion != Readiness::Ready || report->OpeningActorControl != Readiness::Ready ||
         report->Members.size() != 5 || snapshots.size() != 5 || !report->OpeningPackSource ||
         report->OpeningPack.State != PveObjectiveState::Satisfied ||
         report->Encounter.State != PveObjectiveState::Pending || report->Encounter.Goal != 1 ||
         report->Encounter.InProgress || report->OrderedPacks.State != PveObjectiveState::Pending ||
-        report->OrderedPacks.Goal != 4 || report->OrderedPacks.InProgress ||
-        !IsPveUkForgeMember(*target, report->OpeningPackSource->Phase) ||
-        std::any_of(report->OpeningPackSource->Content.Values.begin(), report->OpeningPackSource->Content.Values.end(),
-                    [](auto const& value) { return !value || *value != 0; }))
+        report->OrderedPacks.InProgress || !IsPveOpeningPackReportCurrent(*report, frame, now) ||
+        !IsPveForgePullTarget(report->OrderedPacks.Goal, target->GetEntry(), target->GetSpawnId(),
+                              estimate.FirstPatrolAlive) ||
+        !IsPveUkForgeDamageSource(*target, report->OpeningPackSource->Phase) ||
+        ObservePveUkQuietForgeGoal(map, report->OpeningPackSource->Phase) != report->OrderedPacks.Goal)
         return fail("objective");
     std::array<Player*, 5> players{};
     Player* tank = nullptr;
@@ -753,7 +755,7 @@ std::optional<PveEntranceMusterObservation> ObservePveForgeStep(Map& map, PveSta
     PveEntranceMusterObservation result;
     result.Source = frame;
     result.SampledAt = estimate.SampledAt;
-    result.RouteGoal = 4;
+    result.RouteGoal = report->OrderedPacks.Goal;
     result.OpeningPull = true;
     result.OpeningRosterAuthority = roster->Authority;
     result.Members.push_back({estimate.Healing->Recipient, std::move(*path)});
@@ -809,6 +811,16 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
         routeGoal = readiness->OpeningPack.Goal;
         targetPosition = target->Position;
     }
+    else if (readiness->OpeningPack.State == PveObjectiveState::Satisfied &&
+             readiness->OrderedPacks.State == PveObjectiveState::Satisfied)
+    {
+        if (frame.Difficulty != DUNGEON_DIFFICULTY_NORMAL)
+            return fail("prince-mode");
+        targetPosition = PveUkPrinceDestination(*readiness, MonotonicNow());
+        if (!targetPosition)
+            return fail("prince-anchor");
+        routeGoal = 1;
+    }
     else if (readiness->OpeningPack.State == PveObjectiveState::Satisfied)
     {
         if (readiness->OrderedPacks.State != PveObjectiveState::Pending || readiness->OrderedPacks.InProgress)
@@ -849,16 +861,27 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     else
         return fail("long-corridor-or-ground-step");
     auto const& entry = frame.Entrance->Position;
-    // This adapter covers only the original first-floor forge approach. Upper-floor travel and
-    // encounter/event movement need their own executable route gates.
+    // After the third forge the route turns north through the drake hall. Preserve
+    // the floor boundary, and keep every native clearance check on the new corridor.
+    auto inHall = [](auto const& point) {
+        return point[0] >= 120 && point[0] <= 425 && point[1] >= -90 && point[1] <= 280 && point[2] >= 0 &&
+               point[2] <= 45;
+    };
     if (!Acore::IsValidMapCoord(center[0], center[1], center[2]) || center[2] < 0 || center[2] > 45 ||
-        std::hypot(center[0] - entry[0], center[1] - entry[1], center[2] - entry[2]) > 300)
+        (routeGoal == 1 ? !inHall(center)
+                        : std::hypot(center[0] - entry[0], center[1] - entry[1], center[2] - entry[2]) > 300))
         return fail("first-floor-volume");
     PveEntranceMusterObservation result;
     result.Source = frame;
     result.RouteGoal = routeGoal;
     auto clearStep = [&](Player& member, PveGroundPathObservation const& path)
     {
+        if (routeGoal == 1 && (!inHall(path.Start) || !std::all_of(path.Points.begin(), path.Points.end(), inHall)))
+        {
+            if (diagnostic)
+                *diagnostic = {"drake-hall-volume", member.GetGUID().GetRawValue(), 0, routeGoal};
+            return false;
+        }
         bool clear = Clear(member, path, frame.Group, diagnostic);
         if (diagnostic)
             diagnostic->Goal = routeGoal;

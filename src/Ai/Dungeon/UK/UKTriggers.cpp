@@ -6,15 +6,29 @@
 
 #include "UKTriggers.h"
 
+#include <cmath>
+
+#include "CellImpl.h"
 #include "Group.h"
+#include "GroupRosterStore.h"
 #include "InstanceScript.h"
+#include "LFG.h"
 #include "NativeMapParty.h"
+#include "ObjectAccessor.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
 #include "Playerbots.h"
 #include "PveDungeonGoals.h"
+#include "PveReadinessRuntime.h"
+#include "PveRunActionGuard.h"
+#include "PveRunMapStore.h"
 #include "Spell.h"
 #include "SpellAuras.h"
+#include "SpellHistory.h"
 #include "TemporarySummon.h"
 #include "ThreatHelpers.h"
+#include "UKDrake.h"
+#include "WorldSession.h"
 
 Unit* FindUtgardeKeepThreatTarget(Player* bot, uint32 entry)
 {
@@ -43,6 +57,48 @@ Unit* FindUtgardeKeepThreatTarget(Player* bot, uint32 entry)
         }
     return nullptr;
 }
+
+namespace
+{
+enum class UkPartyRole : uint8
+{
+    Unknown,
+    Damage,
+    Tank,
+    Healer
+};
+
+UkPartyRole UkAssignedRole(Player* player, PlayerbotPve::GroupRosterSnapshot const* roster)
+{
+    if (roster)
+    {
+        auto* session = player->GetSession();
+        auto member = std::find_if(roster->Members.begin(), roster->Members.end(),
+                                   [&](auto const& entry) { return entry.Guid == player->GetGUID().GetRawValue(); });
+        if (!session || member == roster->Members.end() || member->SessionEpoch != session->GetSessionEpoch() ||
+            !roster->Authority || !roster->Authority->load(std::memory_order_acquire))
+            return UkPartyRole::Unknown;
+
+        if (member->Flags & MEMBER_FLAG_MAINTANK)
+            return UkPartyRole::Tank;
+
+        auto roles = member->Roles & (lfg::PLAYER_ROLE_TANK | lfg::PLAYER_ROLE_HEALER | lfg::PLAYER_ROLE_DAMAGE);
+        if (roles == lfg::PLAYER_ROLE_HEALER)
+            return UkPartyRole::Healer;
+        if (roles == lfg::PLAYER_ROLE_TANK)
+            return UkPartyRole::Tank;
+        if (roles == lfg::PLAYER_ROLE_DAMAGE)
+            return UkPartyRole::Damage;
+        if (roles)
+            return UkPartyRole::Unknown;
+    }
+
+    // Ordinary parties without a published assignment still have their active class strategies.
+    return PlayerbotAI::IsHeal(player)   ? UkPartyRole::Healer
+           : PlayerbotAI::IsTank(player) ? UkPartyRole::Tank
+                                         : UkPartyRole::Damage;
+}
+}  // namespace
 
 Unit* FindUtgardeKeepFrostTomb(Player* bot)
 {
@@ -96,8 +152,10 @@ Unit* FindUtgardeKeepFrostTomb(Player* bot)
         if (!boss)
             return nullptr;
     }
+    auto roster = PlayerbotPve::GroupRosterStore::Instance().Snapshot(group->GetGUID().GetRawValue(),
+                                                                      PlayerbotPve::MonotonicNow());
     Unit* selected = nullptr;
-    unsigned selectedPriority = 0;
+    auto selectedPriority = UkPartyRole::Unknown;
     for (auto* member : *party)
     {
         if (!member || member->GetGroup() != group || !member->IsInWorld() || !member->IsAlive() ||
@@ -111,7 +169,7 @@ Unit* FindUtgardeKeepFrostTomb(Player* bot)
             !summon->InSamePhase(bot) || summon->GetSummonerGUID() != member->GetGUID() ||
             !summon->isTargetableForAttack() || !bot->IsValidAttackTarget(summon))
             continue;
-        unsigned priority = PlayerbotAI::IsHeal(member) ? 3 : PlayerbotAI::IsTank(member) ? 2 : 1;
+        auto priority = UkAssignedRole(member, roster ? &*roster : nullptr);
         if (!selected || priority > selectedPriority ||
             (priority == selectedPriority && summon->GetGUID() < selected->GetGUID()))
         {
@@ -120,6 +178,299 @@ Unit* FindUtgardeKeepFrostTomb(Player* bot)
         }
     }
     return selected;
+}
+
+Unit* SelectUtgardeKeepRescueTarget(PlayerbotAI* ai)
+{
+    auto* bot = ai ? ai->GetBot() : nullptr;
+    auto* group = bot ? bot->GetGroup() : nullptr;
+    if (!group || !bot->GetSession() || bot->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
+        !bot->IsInWorld() || !bot->IsAlive() || bot->IsBeingTeleported() || bot->IsDuringRemoveFromWorld() ||
+        bot->GetMapId() != 574 || !bot->GetInstanceId() || bot->GetCharmerGUID() || bot->GetVehicle() ||
+        bot->HasAura(SPELL_FROST_TOMB) || PlayerbotAI::IsTank(bot) || PlayerbotAI::IsHeal(bot) ||
+        ai->GetSupportState().IsPaused() || PlayerbotAdmin::IsBlocked(bot->GetGUID()) ||
+        PlayerbotAdmin::IsHeld(bot->GetGUID()) || PlayerbotAdmin::IsSaving(bot->GetGUID()))
+        return nullptr;
+
+    auto roster = PlayerbotPve::GroupRosterStore::Instance().Snapshot(group->GetGUID().GetRawValue(),
+                                                                      PlayerbotPve::MonotonicNow());
+    if (UkAssignedRole(bot, roster ? &*roster : nullptr) != UkPartyRole::Damage)
+        return nullptr;
+
+    auto* tomb = FindUtgardeKeepFrostTomb(bot);
+    if (!tomb)
+        return nullptr;
+
+    // AttackMyTargetAction and AttackRtiTargetAction publish explicit focus orders here.
+    // Leave the order intact, including while its target is in a different phase.
+    auto priorities = ai->GetAiObjectContext()->GetValue<GuidVector>("prioritized targets")->Get();
+    for (auto guid : priorities)
+        if (guid && guid != tomb->GetGUID())
+            if (auto* focus = ObjectAccessor::GetUnit(*bot, guid); focus && focus->IsAlive())
+                return nullptr;
+
+    return tomb;
+}
+
+namespace
+{
+// Paired utgarde_keep.h selectors. Only the original DB spawns can receive a damage assignment.
+// The summoned ghosts (27389/27390) are separate actors even when they inherit a boss AI.
+constexpr uint32 UkPairState = 1;
+constexpr uint32 UkDalronnGuid = 5;
+constexpr uint32 UkSkarvaldGuid = 6;
+constexpr float PairHealthGap = 12.0f;
+
+bool UkPairSurvival(Player* player)
+{
+    return player->GetHealthPct() <= std::max(15.0f, static_cast<float>(sPlayerbotAIConfig.CriticalHealth)) ||
+           player->HasUnitState(UNIT_STATE_STUNNED | UNIT_STATE_FLEEING | UNIT_STATE_CONFUSED) ||
+           player->GetVehicle() || player->GetCharmerGUID() || player->HasAura(SPELL_FROST_TOMB);
+}
+
+bool UkPairEngaged(Player* observer, Creature* boss, std::span<Player* const> party)
+{
+    if (!boss->IsAlive() || !boss->IsInCombat() || !boss->isTargetableForAttack() ||
+        !observer->IsValidAttackTarget(boss) || observer->GetExactDist(boss) > 100.0f)
+        return false;
+
+    for (auto* member : party)
+    {
+        if (!member->IsAlive() || !member->IsInCombatWith(boss) || !boss->IsEngagedBy(member))
+            continue;
+
+        auto const& sources = member->GetThreatMgr().GetThreatenedByMeList();
+        auto source = sources.find(boss->GetGUID());
+        if (source != sources.end() && source->second && source->second->GetOwner() == boss)
+            return true;
+    }
+    return false;
+}
+
+Unit* UkPairOrder(PlayerbotAI* ai)
+{
+    auto* context = ai->GetAiObjectContext();
+    for (auto guid : context->GetValue<GuidVector>("prioritized targets")->Get())
+        if (guid)
+            if (auto* ordered = ObjectAccessor::GetUnit(*ai->GetBot(), guid); ordered && ordered->IsAlive())
+                return ordered;
+
+    return context->GetValue<Unit*>("rti target")->Get();
+}
+
+bool AllowUkRoleResponse(PlayerbotAI* ai, UkPartyRole role)
+{
+    auto* bot = ai ? ai->GetBot() : nullptr;
+    auto* map = bot ? bot->FindMap() : nullptr;
+    if (!map || map->GetId() != 574 || !map->GetInstanceId() || !bot->GetGroup() || !bot->GetSession() ||
+        bot->GetSession()->GetSessionOrigin() != SessionOrigin::Headless || !bot->IsInWorld() || !bot->IsAlive() ||
+        !bot->IsInCombat() || bot->IsBeingTeleported() || bot->IsDuringRemoveFromWorld() || UkPairSurvival(bot) ||
+        bot->GetTransport() || PlayerbotAI::IsHeal(bot) || (role == UkPartyRole::Damage && PlayerbotAI::IsTank(bot)) ||
+        ai->GetSupportState().IsPaused() || PlayerbotAdmin::IsBlocked(bot->GetGUID()) ||
+        PlayerbotAdmin::IsHeld(bot->GetGUID()) || PlayerbotAdmin::IsSaving(bot->GetGUID()))
+        return false;
+    auto now = PlayerbotPve::MonotonicNow();
+    auto group = bot->GetGroup()->GetGUID().GetRawValue();
+    auto roster = PlayerbotPve::GroupRosterStore::Instance().Snapshot(group, now);
+    if (!roster || UkAssignedRole(bot, &*roster) != role || !EncounterHelpers::ObserveCurrentMapParty(bot, 5) ||
+        UkPairOrder(ai))
+        return false;
+    if (!PlayerbotPve::HasPveAutomaticRunHold(*ai))
+        return true;
+    auto actor = PlayerbotPve::CapturePveActor(bot, ai);
+    auto owner = PlayerbotPve::PveRunOwnershipStore::Instance().Read(group, actor, now);
+    auto expected = role == UkPartyRole::Tank ? PlayerbotPve::Role::Tank : PlayerbotPve::Role::Damage;
+    return owner && owner->ProfileId == map->GetId() && owner->Instance == map->GetInstanceId() &&
+           owner->Difficulty == map->GetDifficulty() && PlayerbotPve::IsPveRunWaiting(*ai) &&
+           std::any_of(owner->Members.begin(), owner->Members.end(),
+                       [&](auto const& member) { return member.Actor == actor && member.AssignedRole == expected; });
+}
+
+}  // namespace
+
+bool AllowUkDrakeResponse(PlayerbotAI* ai) { return AllowUkRoleResponse(ai, UkPartyRole::Damage); }
+
+uint32 UkSkeletonTauntSpell(Player* bot)
+{
+    if (!bot)
+        return 0;
+    switch (bot->getClass())
+    {
+        case CLASS_WARRIOR:
+            return 355;  // Taunt
+        case CLASS_DEATH_KNIGHT:
+            return 56222;  // Dark Command
+        case CLASS_PALADIN:
+            return 62124;  // Hand of Reckoning
+        case CLASS_DRUID:
+            return bot->GetShapeshiftForm() == FORM_BEAR || bot->GetShapeshiftForm() == FORM_DIREBEAR ? 6795 : 0;
+        default:
+            return 0;
+    }
+}
+
+Unit* SelectUkSkeletonPickup(PlayerbotAI* ai)
+{
+    auto* bot = ai ? ai->GetBot() : nullptr;
+    auto spell = UkSkeletonTauntSpell(bot);
+    if (!spell || !bot->HasActiveSpell(spell) || !AllowUkRoleResponse(ai, UkPartyRole::Tank) ||
+        bot->IsNonMeleeSpellCast(false) || bot->GetSpellHistory()->HasCooldown(spell))
+        return nullptr;
+    auto* map = bot->GetMap();
+    auto* instance = bot->GetInstanceScript();
+    auto const* info = sSpellMgr->GetSpellInfo(spell);
+    auto* boss = FindUtgardeKeepThreatTarget(bot, 23953);
+    if (!instance || instance->GetBossState(0) != IN_PROGRESS || !boss || !boss->IsInCombatWith(bot) || !info ||
+        !info->HasEffect(SPELL_EFFECT_ATTACK_ME) || !info->HasAura(SPELL_AURA_MOD_TAUNT))
+        return nullptr;
+    auto party = EncounterHelpers::ObserveCurrentMapParty(bot, 5);
+    auto roster = PlayerbotPve::GroupRosterStore::Instance().Snapshot(bot->GetGroup()->GetGUID().GetRawValue(),
+                                                                      PlayerbotPve::MonotonicNow());
+    if (!party || !roster)
+        return nullptr;
+
+    // Paired boss_keleseth.cpp summons five 23970s once. DamageTaken fakes death, then
+    // EVENT_RESURRECT clears feign but EVENT_RESURRECT_2 restores attackability later.
+    // Read both live flags on every decision, including after subsequent knockdowns.
+    Unit* chosen = nullptr;
+    auto priority = UkPartyRole::Unknown;
+    for (auto* victim : *party)
+    {
+        if (victim == bot || !victim->IsAlive() || !victim->IsInCombat())
+            continue;
+        auto role = UkAssignedRole(victim, &*roster);
+        if (role != UkPartyRole::Healer && role != UkPartyRole::Damage)
+            continue;
+        auto const& sources = victim->GetThreatMgr().GetThreatenedByMeList();
+        if (sources.size() > 64)
+            return nullptr;
+        for (auto const& [guid, source] : sources)
+        {
+            auto* add = map->GetCreature(guid);
+            if (!add || add->GetEntry() != 23970 || !source || source->GetOwner() != add || !add->ToTempSummon() ||
+                add->ToTempSummon()->GetSummonerGUID() != boss->GetGUID() || !add->IsAIEnabled || !add->AI() ||
+                add->GetScriptName() != "npc_vrykul_skeleton" || add->IsDuringRemoveFromWorld() ||
+                add->IsInEvadeMode() || add->IsControlledByPlayer() || add->GetCharmerGUID() ||
+                add->GetVictim() != victim || !add->IsEngagedBy(victim) || !add->IsInCombatWith(victim) ||
+                !add->IsAlive() || !add->InSamePhase(bot) || add->HasUnitFlag2(UNIT_FLAG2_FEIGN_DEATH) ||
+                add->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE) || !add->isTargetableForAttack() ||
+                !bot->IsValidAttackTarget(add) || !bot->IsWithinDistInMap(add, info->GetMaxRange(false)) ||
+                !bot->IsWithinLOSInMap(add) || !PlayerbotPve::AllowPveRunWaitingSpell(*ai, spell, add))
+                continue;
+            if (!chosen || role > priority || (role == priority && guid < chosen->GetGUID()))
+            {
+                chosen = add;
+                priority = role;
+            }
+        }
+    }
+    return chosen;
+}
+
+bool UkSkeletonLooseTrigger::IsActive() { return SelectUkSkeletonPickup(botAI) != nullptr; }
+
+Unit* SelectUtgardeKeepPairTarget(PlayerbotAI* ai)
+{
+    auto* bot = ai ? ai->GetBot() : nullptr;
+    auto* map = bot ? bot->FindMap() : nullptr;
+    if (!map || map->GetId() != 574 || !map->GetInstanceId() || !bot->GetGroup() || !bot->GetSession() ||
+        bot->GetSession()->GetSessionOrigin() != SessionOrigin::Headless || !bot->IsInWorld() || !bot->IsAlive() ||
+        bot->IsBeingTeleported() || bot->IsDuringRemoveFromWorld() || UkPairSurvival(bot) || PlayerbotAI::IsHeal(bot) ||
+        PlayerbotAI::IsTank(bot) || ai->GetSupportState().IsPaused() || PlayerbotAdmin::IsBlocked(bot->GetGUID()) ||
+        PlayerbotAdmin::IsHeld(bot->GetGUID()) || PlayerbotAdmin::IsSaving(bot->GetGUID()))
+        return nullptr;
+
+    auto* native = map->ToInstanceMap();
+    auto* instance = native ? native->GetInstanceScript() : nullptr;
+    if (!instance || instance->GetData(UkPairState) != IN_PROGRESS)
+        return nullptr;
+
+    auto const now = PlayerbotPve::MonotonicNow();
+    auto group = bot->GetGroup()->GetGUID().GetRawValue();
+    auto roster = PlayerbotPve::GroupRosterStore::Instance().Snapshot(group, now);
+    auto party = EncounterHelpers::ObserveCurrentMapParty(bot, 5);
+    if (!party || !roster || UkAssignedRole(bot, &*roster) != UkPartyRole::Damage || UkPairOrder(ai))
+        return nullptr;
+
+    if (PlayerbotPve::HasPveAutomaticRunHold(*ai))
+    {
+        auto actor = PlayerbotPve::CapturePveActor(bot, ai);
+        auto owner = PlayerbotPve::PveRunOwnershipStore::Instance().Read(group, actor, now);
+        if (!owner || owner->ProfileId != map->GetId() || owner->Instance != map->GetInstanceId() ||
+            owner->Difficulty != map->GetDifficulty() || !PlayerbotPve::IsPveRunWaiting(*ai) ||
+            std::none_of(owner->Members.begin(), owner->Members.end(), [&](auto const& member)
+                         { return member.Actor == actor && member.AssignedRole == PlayerbotPve::Role::Damage; }))
+            return nullptr;
+    }
+
+    auto anchors = PlayerbotPve::ObservePveDungeonGoalAnchors(*map, 1, 2, bot->GetPhaseMask());
+    if (!anchors || anchors->size() != 2)
+        return nullptr;
+
+    auto original = [&](uint32 entry, uint32 key) -> Creature*
+    {
+        auto guid = instance->GetGuidData(key);
+        for (auto const& anchor : *anchors)
+            if (anchor.Source.Entry == entry && anchor.Guid == guid.GetRawValue())
+                return map->GetCreature(guid);
+
+        return nullptr;
+    };
+    auto* skarvald = original(24200, UkSkarvaldGuid);
+    auto* dalronn = original(24201, UkDalronnGuid);
+    if (!skarvald || !dalronn)
+        return nullptr;
+
+    // Do not divert a player handling a live add. A first-death ghost can be abandoned immediately.
+    if (auto* victim = bot->GetVictim(); victim && victim->IsAlive() && victim != skarvald && victim != dalronn &&
+                                         victim->GetGUID() != instance->GetGuidData(7) &&
+                                         victim->GetGUID() != instance->GetGuidData(8))
+        return nullptr;
+
+    bool const skarvaldActive = UkPairEngaged(bot, skarvald, *party);
+    bool const dalronnActive = UkPairEngaged(bot, dalronn, *party);
+    if (!skarvald->IsAlive())
+        return dalronnActive ? dalronn : nullptr;
+    if (!dalronn->IsAlive())
+        return skarvaldActive ? skarvald : nullptr;
+    if (!skarvaldActive || !dalronnActive)
+        return nullptr;
+
+    // Correct a large health lead together. Near parity use stable slots instead of chasing each hit.
+    float const gap = skarvald->GetHealthPct() - dalronn->GetHealthPct();
+    if (gap > PairHealthGap)
+        return skarvald;
+    if (gap < -PairHealthGap)
+        return dalronn;
+
+    std::size_t fixedSkarvald = 0, fixedDalronn = 0, available = 0, slot = 0;
+    for (auto* member : *party)
+    {
+        if (!member->IsAlive() || UkAssignedRole(member, &*roster) != UkPartyRole::Damage || UkPairSurvival(member))
+            continue;
+
+        auto* peer = member->GetSession()->GetSessionOrigin() == SessionOrigin::Headless
+                         ? sPlayerbotsMgr.GetLifecycleAI(member)
+                         : nullptr;
+        auto* order = peer ? UkPairOrder(peer) : nullptr;
+        if (!peer || order || peer->GetSupportState().IsPaused() || PlayerbotAI::IsTank(member) ||
+            PlayerbotAI::IsHeal(member))
+        {
+            auto* committed = order ? order : member->GetVictim();
+            fixedSkarvald += committed == skarvald;
+            fixedDalronn += committed == dalronn;
+            continue;
+        }
+
+        ++available;
+        slot += member->GetGUID() < bot->GetGUID();
+    }
+    if (!available)
+        return nullptr;
+
+    // Odd free slot favors Dalronn, leaving room for tank damage on Skarvald.
+    auto const skarvaldSlots = (available + fixedSkarvald + fixedDalronn) / 2;
+    return slot + fixedSkarvald < skarvaldSlots ? skarvald : dalronn;
 }
 
 std::optional<uint32> IngvarRoarCastRemaining(Player* bot)
@@ -187,18 +538,99 @@ bool NeedsIngvarCastStop(Player* bot)
     return false;
 }
 
-bool KelesethFrostTombTrigger::IsActive()
+bool KelesethFrostTombTrigger::IsActive() { return SelectUtgardeKeepRescueTarget(botAI) != nullptr; }
+
+bool DalronnDpsTrigger::IsActive() { return SelectUtgardeKeepPairTarget(botAI) != nullptr; }
+
+namespace
 {
-    return !PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsHeal(bot) && FindUtgardeKeepFrostTomb(bot);
+// Paired UtgardeKeep/boss_ingvar_the_plunderer.cpp: ThrowGUID is a moving, boss-owned
+// 23997. db_world creature_template_addon 23997/31835 applies the periodic aura.
+// Inspect only loaded cells, and use the actual damage pulse radius rather than its summon point.
+struct IngvarAxeVisitor
+{
+    Player* Bot;
+    Unit* Boss;
+    unsigned Visited = 0;
+    bool Unknown = false;
+    std::optional<IngvarEscape> Escape = std::nullopt;
+
+    void Visit(CreatureMapType& objects)
+    {
+        for (auto it = objects.begin(); it != objects.end() && !Unknown; ++it)
+        {
+            if (++Visited > 128)
+            {
+                Unknown = true;
+                return;
+            }
+            auto* axe = it->GetSource();
+            if (!axe || axe->GetEntry() != 23997 || !axe->IsInWorld() || axe->IsDuringRemoveFromWorld() ||
+                !axe->IsAlive() || axe->FindMap() != Bot->FindMap() || !axe->InSamePhase(Bot) || !axe->ToTempSummon() ||
+                axe->ToTempSummon()->GetSummonerGUID() != Boss->GetGUID())
+                continue;
+            bool heroic = Bot->GetMap()->GetDifficulty() == DUNGEON_DIFFICULTY_HEROIC;
+            auto* aura = axe->GetAura(heroic ? 59719 : 42750, axe->GetGUID());
+            auto* pulse =
+                aura ? sSpellMgr->GetSpellInfo(aura->GetSpellInfo()->Effects[EFFECT_0].TriggerSpell) : nullptr;
+            if (!pulse || pulse->Id != (heroic ? 59720u : 42751u) ||
+                !pulse->Effects[EFFECT_0].IsEffect(SPELL_EFFECT_SCHOOL_DAMAGE))
+                continue;
+            float radius = pulse->Effects[EFFECT_0].CalcRadius(axe);
+            float distance = axe->GetExactDist2d(Bot->GetPosition());
+            if (!std::isfinite(radius) || radius <= 0.0f || radius > 10.0f || !std::isfinite(distance) ||
+                distance > radius + 1.0f || std::abs(axe->GetPositionZ() - Bot->GetPositionZ()) > radius)
+                continue;
+            if (Escape)
+            {
+                Unknown = true;  // A single native throw is active at a time.
+                return;
+            }
+            float angle = distance > 0.1f ? axe->GetAngle(Bot) : Boss->GetAngle(Bot);
+            Escape = IngvarEscape{angle, radius + 3.0f - distance};
+        }
+    }
+
+    template <class Ignored>
+    void Visit(GridRefMgr<Ignored>&)
+    {
+    }
+};
+}  // namespace
+
+std::optional<IngvarEscape> ObserveIngvarEscape(Player* bot)
+{
+    auto* boss = FindUtgardeKeepThreatTarget(bot, 23954);
+    if (!boss || bot->IsDuringRemoveFromWorld() || bot->GetCharmerGUID() || bot->GetVehicle() || bot->GetTransport() ||
+        boss->HasUnitFlag2(UNIT_FLAG2_FEIGN_DEATH))
+        return std::nullopt;
+    // The existing tank move crosses the boss while its facing is locked. Other roles
+    // step beyond the damaging cone without approaching the boss or changing targets.
+    // Dark Smash also has a separate raid-wide effect which a frontal dodge cannot prevent.
+    if (!PlayerbotAI::IsTank(bot) && IngvarSmashCastRemaining(bot) && boss->HasInArc(static_cast<float>(M_PI), bot))
+    {
+        auto* spell = boss->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        auto const& effect = spell->GetSpellInfo()->Effects[EFFECT_0];
+        float radius = effect.CalcRadius(boss);
+        float distance = boss->GetExactDist2d(bot->GetPosition());
+        if (effect.IsEffect(SPELL_EFFECT_SCHOOL_DAMAGE) && std::isfinite(radius) && radius > 0.0f && radius <= 15.0f &&
+            std::isfinite(distance) && distance <= radius + 1.0f)
+        {
+            // At melee distance crossing the locked source is shorter than backing out.
+            if (bot->IsWithinMeleeRange(boss) && distance < radius * 0.5f)
+                return IngvarEscape{bot->GetAngle(boss), distance + 2.0f};
+            return IngvarEscape{boss->GetAngle(bot), radius + 3.0f - distance};
+        }
+    }
+    // Phase two changes the display on the same living NPC. The throw removes its main hand.
+    if (boss->GetDisplayId() != 26351 || boss->GetUInt32Value(UNIT_VIRTUAL_ITEM_SLOT_ID) != 0)
+        return std::nullopt;
+    IngvarAxeVisitor visitor{bot, boss};
+    Cell::VisitObjects(bot, visitor, 12.0f);
+    return visitor.Unknown ? std::nullopt : visitor.Escape;
 }
 
-bool DalronnDpsTrigger::IsActive()
-{
-    Unit* boss = FindUtgardeKeepThreatTarget(bot, 24201);
-    if (!boss || !boss->isTargetableForAttack()) { return false; }
-
-    return !PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsHeal(bot);
-}
+bool IngvarEscapeTrigger::IsActive() { return ObserveIngvarEscape(bot).has_value(); }
 
 bool IngvarDreadfulRoarTrigger::IsActive() { return NeedsIngvarCastStop(bot); }
 

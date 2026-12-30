@@ -14,23 +14,16 @@
 
 float PrinceKelesethMultiplier::GetValue(Action* action)
 {
-    if (!PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsHeal(bot) && dynamic_cast<DpsAssistAction*>(action) &&
-        FindUtgardeKeepFrostTomb(bot))
+    if (dynamic_cast<DpsAssistAction*>(action) && SelectUtgardeKeepRescueTarget(botAI))
         return 0.0f;
     return 1.0f;
 }
 
 float SkarvaldAndDalronnMultiplier::GetValue(Action* action)
 {
-    // Only need to deal with Dalronn here. If he's dead, just fall back to normal dps strat
-    Unit* dalronn = FindUtgardeKeepThreatTarget(bot, 24201);
-    if (!dalronn) { return 1.0f; }
-
-    // Only suppress DpsAssistAction if Dalronn is alive
-    if (dalronn->isTargetableForAttack() && dynamic_cast<DpsAssistAction*>(action))
-    {
+    if (dynamic_cast<DpsAssistAction*>(action) && SelectUtgardeKeepPairTarget(botAI))
         return 0.0f;
-    }
+
     return 1.0f;
 }
 
@@ -44,30 +37,25 @@ float IngvarThePlundererMultiplier::GetValue(Action* action)
     // native smash constrains ordinary movement; survival movement retains its priority.
     if (isTank && AI_VALUE(Unit*, "current target") == boss && IngvarSmashCastRemaining(bot) &&
         dynamic_cast<MovementAction*>(action) && !dynamic_cast<IngvarDodgeSmashAction*>(action) &&
-        !dynamic_cast<AvoidAoeAction*>(action) && !dynamic_cast<FleeAction*>(action) &&
-        !dynamic_cast<FleeWithPetAction*>(action))
+        !dynamic_cast<IngvarEscapeAction*>(action) && !dynamic_cast<AvoidAoeAction*>(action) &&
+        !dynamic_cast<FleeAction*>(action) && !dynamic_cast<FleeWithPetAction*>(action))
         return 0.0f;
 
-    // If boss is casting a roar, do not allow beginning a spell cast that is non-instant
-    if (boss->HasUnitState(UNIT_STATE_CASTING))
-    {
-        if (boss->FindCurrentSpellBySpellId(SPELL_STAGGERING_ROAR) ||
-            boss->FindCurrentSpellBySpellId(SPELL_DREADFUL_ROAR))
-        {
-            if (dynamic_cast<CastSpellAction*>(action))
+    // A channel can have zero preparation time but still overlap the native interrupt.
+    // Resolve the action's actual spell, including actions whose names differ from the spell.
+    if (auto* cast = dynamic_cast<CastSpellAction*>(action))
+        if (auto incoming = IngvarRoarCastRemaining(bot))
+            if (auto const* info = sSpellMgr->GetSpellInfo(cast->GetSupportSpellId()))
             {
-                uint32 spellId = AI_VALUE2(uint32, "spell id", action->getName());
-                SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
-                if (!spellInfo) { return 1.0f; }
-
-                uint32 castTime = spellInfo->CalcCastTime(bot);
-                auto incoming = IngvarRoarCastRemaining(bot);
-                if (castTime && incoming && std::uint64_t(castTime) + IngvarCastStopMargin >= *incoming)
+                std::uint64_t duration = info->CalcCastTime(bot);
+                if (info->IsChanneled())
+                {
+                    if (info->GetMaxDuration() <= 0)
+                        return 0.0f;
+                    duration += static_cast<std::uint32_t>(info->GetMaxDuration());
+                }
+                if (duration && duration + IngvarCastStopMargin >= *incoming)
                     return 0.0f;
             }
-        }
-        // Done with non-tank logic
-        if (!isTank) { return 1.0f; }
-    }
     return 1.0f;
 }

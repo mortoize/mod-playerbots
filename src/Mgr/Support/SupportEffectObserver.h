@@ -22,6 +22,7 @@ class Unit;
 
 namespace PlayerbotPve
 {
+class PveInterruptAssignments;
 bool IsDirectSupportAura(std::uint32_t spell);
 
 struct HealPulseTicket
@@ -52,6 +53,7 @@ class SupportEffectObserver
 public:
     SupportEffectObserver();
     ~SupportEffectObserver();
+    PveInterruptAssignments& Interrupts();
     void Prepared(Player* caster, Spell* spell);
     void Beginning(Player* caster, Spell* spell);
     bool CheckCast(Player* caster, Spell* spell, bool strict);

@@ -49,6 +49,7 @@ struct PveForgeContactEstimate
 {
     Milliseconds SampledAt = 0;
     std::uint64_t Blocker = 0;
+    bool FirstPatrolAlive = true;
     std::uint32_t DelayMs = 0;
     std::uint32_t PeriodMs = 0;
     std::size_t Bodies = 0;

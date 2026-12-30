@@ -9,15 +9,19 @@
 
 void WotlkDungeonUKStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
+    triggers.push_back(new TriggerNode("uk drake rage", {NextAction("uk drake tranquilize", ACTION_RAID + 1)}));
+    triggers.push_back(new TriggerNode("uk drake frontal", {NextAction("uk drake flank", ACTION_MOVE + 1)}));
+
     // Prince Keleseth
+    triggers.push_back(new TriggerNode("uk loose skeleton", {NextAction("uk skeleton pickup", ACTION_RAID)}));
     triggers.push_back(new TriggerNode("keleseth frost tomb",
              { NextAction("attack frost tomb", ACTION_RAID + 1) }));
 
     // Skarvald the Constructor & Dalronn the Controller
-    triggers.push_back(new TriggerNode("dalronn priority",
-             { NextAction("attack dalronn", ACTION_RAID + 1) }));
+    triggers.push_back(new TriggerNode("dalronn priority", {NextAction("attack dalronn", ACTION_MOVE - 1)}));
 
     // Ingvar the Plunderer
+    triggers.push_back(new TriggerNode("ingvar escape", {NextAction("ingvar escape", ACTION_EMERGENCY + 2)}));
     triggers.push_back(
         new TriggerNode("ingvar dreadful roar", {NextAction("ingvar stop casting", ACTION_EMERGENCY + 1)}));
     triggers.push_back(new TriggerNode("ingvar smash tank",

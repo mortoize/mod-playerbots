@@ -21,6 +21,7 @@
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
 #include "PositionValue.h"
+#include "PveInterruptAssignments.h"
 #include "SharedDefines.h"
 #include "TargetValue.h"
 #include "TargetlessHealing.h"
@@ -385,7 +386,16 @@ bool ItemCountTrigger::IsActive() { return AI_VALUE2(uint32, "item count", item)
 
 bool InterruptSpellTrigger::IsActive()
 {
-    return SpellTrigger::IsActive() && botAI->IsInterruptableSpellCasting(GetTarget(), getName());
+    if (!SpellTrigger::IsActive())
+        return false;
+
+    auto* target = GetTarget();
+    if (PlayerbotPve::IsInterruptClassSpell(spell))
+        if (auto result = PlayerbotPve::CoordinatePveInterrupt(*botAI, target, spell,
+                                                               AI_VALUE2(uint32, "spell id", spell), false))
+            return *result;
+
+    return botAI->IsInterruptableSpellCasting(target, getName());
 }
 
 bool DeflectSpellTrigger::IsActive()

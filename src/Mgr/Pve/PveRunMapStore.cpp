@@ -1191,6 +1191,33 @@ bool PveStagedRunFrame::IsCurrent(Milliseconds now) const
     return ValidPveBaseRoleCounts(profile->Raid, Members.size(), tanks, healers);
 }
 
+bool MatchesPveRaidMapOwner(PveOwnedRunFrame const& owner, PveStagedRunFrame const& frame, Milliseconds now)
+{
+    if (!ValidPveRunDifficulty(true, frame.Members.size(), frame.Difficulty) || !owner.IsCurrent(now) ||
+        !frame.IsCurrent(now) || owner.Control != frame.Control || owner.DatabaseRevision != frame.DatabaseRevision ||
+        owner.Group != frame.Group || owner.ProfileId != frame.ProfileId ||
+        owner.ProfileVersion != frame.ProfileVersion || owner.Instance != frame.Instance ||
+        owner.Difficulty != frame.Difficulty || owner.LeaseDeadline != frame.LeaseDeadline ||
+        owner.RunAuthority != frame.RunAuthority || owner.Policy != frame.Policy ||
+        owner.GroupAuthority != frame.GroupAuthority || owner.Members.size() != frame.Members.size() ||
+        frame.Entrance || (owner.State != PveRunState::Staging && owner.State != PveRunState::Running))
+        return false;
+    std::uint32_t commonPhase = ~0u;
+    for (auto const& member : frame.Members)
+    {
+        auto const& actor = member.Actor;
+        auto found = std::find_if(owner.Members.begin(), owner.Members.end(),
+                                  [&](auto const& source) { return source.Actor == actor.Ticket.Actor; });
+        if (found == owner.Members.end() || found->AssignedRole != member.Role ||
+            found->ControlEpoch != actor.AiControlEpoch || found->ControlAuthority != actor.ControlAuthority ||
+            found->Subgroup != actor.Subgroup || actor.CandidateRole != member.Role || actor.Paused ||
+            actor.NativeBlocked || !actor.Alive || actor.Ghost)
+            return false;
+        commonPhase &= actor.PhaseMask;
+    }
+    return commonPhase != 0;
+}
+
 bool HasSamePveStagedRunSource(PveStagedRunFrame const& original, PveStagedRunFrame const& current)
 {
     if (original.Control != current.Control || original.Group != current.Group ||

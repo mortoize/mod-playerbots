@@ -12,6 +12,7 @@
 #include "AutomaticThreatSupport.h"
 #include "DBCStores.h"
 #include "Event.h"
+#include "GameTime.h"
 #include "Group.h"
 #include "GroupRosterRuntime.h"
 #include "GroupRosterStore.h"
@@ -21,6 +22,7 @@
 #include "ObjectAccessor.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
+#include "PveInterruptAssignments.h"
 #include "SpellHistory.h"
 #include "SpellInfoTestHelper.h"
 #include "SpellMgr.h"
@@ -40,6 +42,140 @@ GroupContextKey OpenerContext() { return {1, 631, 7, 9, 1, 1, 1, 1, 1}; }
 TaskToken OpenerToken(GroupContextKey context = OpenerContext(), std::uint64_t id = 1)
 {
     return {context, {10, 1, 1}, id, 1, 1, 1};
+}
+
+TEST(PveInterruptAssignmentsTest, OnlyOnePrimaryAndOneDistinctBackupForTheLiveCast)
+{
+    PveInterruptAssignments plan;
+    InterruptSource source{9, 123, 1234, 1};
+    InterruptVolunteer rogue{1, 1, 1, 1, 1766};
+    InterruptVolunteer mage{2, 1, 1, 1, 2139};
+    InterruptVolunteer shaman{3, 1, 1, 1, 57994};
+    EXPECT_TRUE(plan.Offer(source, rogue, 4, 1, 100, false, false));
+    EXPECT_FALSE(plan.Offer(source, mage, 4, 1, 101, false, false));
+    EXPECT_FALSE(plan.Offer(source, shaman, 4, 1, 102, true, false));
+    EXPECT_TRUE(plan.Offer(source, rogue, 4, 1, 103, false, true));
+    EXPECT_FALSE(plan.Offer(source, rogue, 4, 1, 104, false, true));
+    EXPECT_FALSE(plan.Offer(source, mage, 4, 1, 105, false, true));
+    plan.Failed(source, rogue);
+    EXPECT_TRUE(plan.Offer(source, mage, 4, 1, 106, false, true));
+    EXPECT_FALSE(plan.Offer(source, mage, 4, 1, 107, true, true));
+}
+
+TEST(PveInterruptAssignmentsTest, LateBackupRequiresTheSameNativeCastAndControlEpoch)
+{
+    PveInterruptAssignments plan;
+    InterruptSource source{9, 123, 1234, 1};
+    InterruptVolunteer first{1, 1, 1, 1, 1766};
+    InterruptVolunteer second{2, 1, 1, 1, 2139};
+    ASSERT_TRUE(plan.Offer(source, first, 4, 1, 100, false, false));
+    EXPECT_FALSE(plan.Offer(source, second, 4, 1, 101, false, false));
+    auto other = source;
+    ++other.Cookie;
+    EXPECT_FALSE(plan.Offer(other, second, 4, 1, 102, true, true));
+    auto changed = second;
+    ++changed.Control;
+    EXPECT_FALSE(plan.Offer(source, changed, 4, 1, 103, true, true));
+    EXPECT_FALSE(plan.Offer(source, second, 4, 2, 104, true, true));
+    EXPECT_TRUE(plan.Offer(source, second, 4, 1, 105, true, true));
+    EXPECT_FALSE(plan.Offer(source, first, 4, 1, 106, true, true));
+    plan.Retire(source.Guid, source.Slot);
+    EXPECT_FALSE(plan.Offer(source, first, 4, 1, 107, true, true));
+    EXPECT_TRUE(plan.Offer(source, first, 4, 1, 108, false, false));
+    plan.Expire(130000);
+    EXPECT_FALSE(plan.Offer(source, first, 4, 1, 130001, true, true));
+}
+
+TEST(PveInterruptAssignmentsTest, NativeVictimFlagsDistinguishGenericAndChannelInterrupts)
+{
+    std::unique_ptr<SpellInfo> enemy(SpellInfoBuilder()
+                                         .WithId(940090)
+                                         .WithSchoolMask(SPELL_SCHOOL_MASK_FROST)
+                                         .WithEffect(0, SPELL_EFFECT_DUMMY)
+                                         .Build());
+    enemy->PreventionType = SPELL_PREVENTION_TYPE_SILENCE;
+    enemy->InterruptFlags = SPELL_INTERRUPT_FLAG_INTERRUPT;
+    enemy->ChannelInterruptFlags = 0;
+    EXPECT_TRUE(InterruptibleCreatureSpell(*enemy, false));
+    EXPECT_FALSE(InterruptibleCreatureSpell(*enemy, true));
+    enemy->InterruptFlags = 0;
+    enemy->ChannelInterruptFlags = CHANNEL_INTERRUPT_FLAG_INTERRUPT;
+    EXPECT_FALSE(InterruptibleCreatureSpell(*enemy, false));
+    EXPECT_TRUE(InterruptibleCreatureSpell(*enemy, true));
+    enemy->PreventionType = SPELL_PREVENTION_TYPE_NONE;
+    EXPECT_FALSE(InterruptibleCreatureSpell(*enemy, true));
+    EXPECT_FALSE(IsInterruptClassSpell("hammer of justice"));
+    EXPECT_FALSE(IsInterruptClassSpell("strangulate"));
+    EXPECT_TRUE(IsInterruptClassSpell("wind shear"));
+}
+
+TEST(AutomaticThreatSupportTest, OnyxiaRearmsEachThreatFamilyOnlyOnceForTheSameBossAfterFlight)
+{
+    using namespace OnyxiaHelpers;
+    ThreatOpenerAssignments assignments;
+    auto context = OpenerContext();
+    context.MapId = 249;
+    ASSERT_TRUE(assignments.Begin(context, true, 1000, {101, Stage::Opening}));
+    ASSERT_TRUE(assignments.Record(AbilityFamily::Misdirection, 20, OpenerToken(context)));
+    ASSERT_FALSE(assignments.Begin(context, true, 6100, {101, Stage::Resumed}));
+    EXPECT_FALSE(assignments.Begin(context, true, 8000, {101, Stage::Flight}));
+    EXPECT_FALSE(assignments.Begin(context, true, 9000));
+    EXPECT_FALSE(assignments.Begin(context, true, 17000, {101, Stage::Landing}));
+    ASSERT_TRUE(assignments.Begin(context, true, 19000, {101, Stage::Resumed}));
+    EXPECT_EQ(assignments.LandingBoss(), 101u);
+    EXPECT_TRUE(assignments.Record(AbilityFamily::Misdirection, 20, OpenerToken(context, 2)));
+    EXPECT_TRUE(assignments.Record(AbilityFamily::TricksOfTheTrade, 20, OpenerToken(context, 3)));
+    ++context.PlanRevision;
+    ASSERT_TRUE(assignments.Begin(context, true, 20000, {101, Stage::Resumed}));
+    EXPECT_FALSE(assignments.MayAssign(AbilityFamily::Misdirection, 20));
+    EXPECT_FALSE(assignments.MayAssign(AbilityFamily::TricksOfTheTrade, 20));
+    EXPECT_FALSE(assignments.Begin(context, true, 24000, {101, Stage::Flight}));
+    EXPECT_FALSE(assignments.Begin(context, true, 25000, {101, Stage::Resumed}));
+    ++context.PullEpoch;
+    ASSERT_TRUE(assignments.Begin(context, true, 26000, {101, Stage::Opening}));
+    EXPECT_EQ(assignments.LandingBoss(), 0u);
+}
+
+TEST(AutomaticThreatSupportTest, OnyxiaRejectsForeignInstanceBossAndStaleClock)
+{
+    using namespace OnyxiaHelpers;
+    for (auto map : {249u, 631u})
+    {
+        ThreatOpenerAssignments assignments;
+        auto context = OpenerContext();
+        context.MapId = map;
+        ASSERT_TRUE(assignments.Begin(context, true, 1000, {111, Stage::Flight}));
+        EXPECT_FALSE(assignments.Begin(context, true, 900, {111, Stage::Resumed}));
+        EXPECT_FALSE(assignments.Begin(context, true, 9000, {map == 249 ? 112u : 111u, Stage::Resumed}));
+        EXPECT_FALSE(assignments.Begin(context, true, 10000, {111, Stage::Resumed}));
+        EXPECT_EQ(assignments.LandingBoss(), 0u);
+    }
+}
+
+TEST(AutomaticThreatSupportTest, OnyxiaSplitsAddsAndReturnsMainTankAtTouchdownInBothRaidSizes)
+{
+    using namespace OnyxiaHelpers;
+    auto flying = ClassifyStage(true, true, false, 39.5f);
+    auto landing = ClassifyStage(false, true, false, 39.5f);
+    auto resumed = ClassifyStage(false, false, true, 38.0f);
+    ASSERT_EQ(flying, Stage::Flight);
+    ASSERT_EQ(landing, Stage::Landing);
+    ASSERT_EQ(resumed, Stage::Resumed);
+    EXPECT_EQ(ClassifyStage(false, true, false, 60), Stage::Unknown);
+    EXPECT_EQ(ChooseObjective(flying, Assignment::MainTank, true, true, true), Objective::Whelp);
+    EXPECT_EQ(ChooseObjective(flying, Assignment::OffTank, true, true, true), Objective::Guard);
+    EXPECT_EQ(ChooseObjective(flying, Assignment::Melee, false, true, false), Objective::Whelp);
+    EXPECT_EQ(ChooseObjective(flying, Assignment::Ranged, true, true, false), Objective::None);
+    EXPECT_EQ(ChooseObjective(flying, Assignment::Ranged, true, false, true), Objective::Guard);
+    EXPECT_EQ(ChooseObjective(landing, Assignment::MainTank, true, true, true), Objective::Boss);
+    EXPECT_EQ(ChooseObjective(resumed, Assignment::MainTank, false, false, false), Objective::Boss);
+    EXPECT_EQ(ChooseObjective(resumed, Assignment::Healer, true, true, true), Objective::None);
+    EXPECT_TRUE(Fireball(18392, 0));
+    EXPECT_TRUE(Fireball(68926, 1));
+    EXPECT_FALSE(Fireball(18392, 1));
+    EXPECT_TRUE(IgniteWeapon(68959, 0));
+    EXPECT_TRUE(IgniteWeapon(68964, 1));
+    EXPECT_FALSE(IgniteWeapon(68964, 0));
 }
 
 TEST(AutomaticThreatSupportTest, OnePrimaryPerFamilyAndTankDoesNotConsumeAnotherTanksAssignment)
@@ -699,6 +835,58 @@ protected:
     std::vector<std::uint32_t> _manaSpells;
 };
 
+TEST_F(AutomaticManaSupportNativeTest, NativeEnemyCastSelectsOnlyOneBotAndRejectsLateActionsAfterCancellation)
+{
+    _players.back()->SetPower(POWER_MANA, 100);
+    ASSERT_TRUE(UpdateAndTasks().empty());
+    ASSERT_TRUE(_ais.front()->GetSupportState().Reservations());
+    auto* interrupt = SpellInfoBuilder()
+                          .WithId(2139)
+                          .WithEffect(0, SPELL_EFFECT_INTERRUPT_CAST)
+                          .WithEffectImplicitTargets(0, TARGET_UNIT_TARGET_ENEMY)
+                          .Build();
+    interrupt->RangeEntry = &_range;
+    interrupt->RecoveryTime = 24000;
+    RegisterManaSpell(interrupt);
+    for (auto const& ai : _ais)
+        ASSERT_TRUE(ai->GetBot()->addSpell(2139, SPEC_MASK_ALL, true));
+
+    auto* cast = SpellInfoBuilder()
+                     .WithId(940090)
+                     .WithSchoolMask(SPELL_SCHOOL_MASK_FROST)
+                     .WithEffect(0, SPELL_EFFECT_DUMMY)
+                     .WithEffectImplicitTargets(0, TARGET_UNIT_CASTER)
+                     .Build();
+    SpellCastTimesEntry timing{};
+    timing.CastTime = 3000;
+    cast->CastTimeEntry = &timing;
+    cast->PreventionType = SPELL_PREVENTION_TYPE_SILENCE;
+    cast->InterruptFlags = SPELL_INTERRUPT_FLAG_INTERRUPT;
+    RegisterManaSpell(cast);
+    _enemy->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+    GameTime::UpdateGameTimers();
+    _enemy->GetSpellHistory()->ResetSchoolLockouts();
+    ASSERT_FALSE(_enemy->GetSpellHistory()->IsSchoolLocked(cast->GetSchoolMask()));
+    ASSERT_FALSE(_enemy->GetSpellHistory()->HasGlobalCooldown(cast));
+    ASSERT_FALSE(_enemy->GetSpellHistory()->HasCooldown(940090));
+    ASSERT_EQ(static_cast<int>(_enemy->CastSpell(_enemy, 940090, false)), static_cast<int>(SPELL_CAST_OK));
+    ASSERT_TRUE(_enemy->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+    auto check = [&](PlayerbotAI& ai, bool execute = false)
+    { return CoordinatePveInterrupt(ai, _enemy, "counterspell", 2139, execute); };
+    _enemy->ApplySpellImmune(940090, IMMUNITY_EFFECT, SPELL_EFFECT_INTERRUPT_CAST, true);
+    EXPECT_EQ(check(*_ais.front()), std::optional<bool>(false));
+    _enemy->ApplySpellImmune(940090, IMMUNITY_EFFECT, SPELL_EFFECT_INTERRUPT_CAST, false);
+    EXPECT_EQ(check(*_ais.front()), std::optional<bool>(true));
+    EXPECT_EQ(check(*_ais.back()), std::optional<bool>(false));
+    _enemy->InterruptSpell(CURRENT_GENERIC_SPELL, false);
+    EXPECT_EQ(check(*_ais.front(), true), std::optional<bool>(false));
+    EXPECT_EQ(check(*_ais.back(), true), std::optional<bool>(false));
+    EXPECT_FALSE(_players.front()->GetSpellHistory()->HasCooldown(2139));
+    EXPECT_FALSE(_players[1]->GetSpellHistory()->HasCooldown(2139));
+    _enemy->m_Events.KillAllEvents(true);
+    cast->CastTimeEntry = nullptr;
+}
+
 TEST_F(AutomaticManaSupportNativeTest, MapUpdateAssignsOneShamanAndRequiresFourNativePulsesForTheHumanHealer)
 {
     auto tasks = ManaTasks();
@@ -712,6 +900,64 @@ TEST_F(AutomaticManaSupportNativeTest, MapUpdateAssignsOneShamanAndRequiresFourN
     EXPECT_EQ(task.CastIncarnation, 0u);
     EXPECT_EQ(task.Outcome, TaskOutcome::Pending);
     EXPECT_EQ(ManaTasks().size(), 1u);
+}
+
+TEST_F(AutomaticManaSupportNativeTest, PrefersTheShamanWhoCanReachBothTheBotAndHumanHealer)
+{
+    auto& store = GroupRosterStore::Instance();
+    auto guid = _group->GetGUID().GetRawValue();
+    auto now = MonotonicNow();
+    auto roster = store.Snapshot(guid, now);
+    ASSERT_TRUE(roster);
+    roster->Members.front().Roles = lfg::PLAYER_ROLE_HEALER;
+    store.MarkDirty(guid);
+    ASSERT_TRUE(store.Publish(std::move(*roster), store.Ensure(guid), now));
+    _players.front()->Relocate(0.0f, 0.0f, 0.0f);
+    _players[1]->Relocate(25.0f, 0.0f, 0.0f);
+    _players.back()->Relocate(50.0f, 0.0f, 0.0f);
+    auto tasks = ManaTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    EXPECT_EQ(tasks.front().Token.Actor.Guid, _players[1]->GetGUID().GetRawValue());
+    EXPECT_EQ(tasks.front().Recipients.size(), 2u);
+}
+
+TEST_F(AutomaticManaSupportNativeTest, AShamanInAnotherRaidSubgroupCannotServeTheHumanHealer)
+{
+    auto& store = GroupRosterStore::Instance();
+    auto guid = _group->GetGUID().GetRawValue();
+    auto now = MonotonicNow();
+    auto roster = store.Snapshot(guid, now);
+    ASSERT_TRUE(roster);
+    roster->Members.front().Subgroup = 1;
+    _players.front()->GetGroupRef().setSubGroup(1);
+    store.MarkDirty(guid);
+    ASSERT_TRUE(store.Publish(std::move(*roster), store.Ensure(guid), now));
+    auto tasks = ManaTasks();
+    _players.front()->GetGroupRef().setSubGroup(0);
+    ASSERT_EQ(tasks.size(), 1u);
+    EXPECT_EQ(tasks.front().Token.Actor.Guid, _players[1]->GetGUID().GetRawValue());
+    ASSERT_EQ(tasks.front().Recipients.size(), 1u);
+    EXPECT_EQ(tasks.front().Recipients.front(), _players.back()->GetGUID().GetRawValue());
+}
+
+TEST_F(AutomaticManaSupportNativeTest, ASecondLiveOrderConflictsOnlyInsideTheSameSubgroup)
+{
+    auto tasks = ManaTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    auto roster = GroupRosterStore::Instance().Snapshot(_group->GetGUID().GetRawValue(), MonotonicNow());
+    ASSERT_TRUE(roster);
+    auto own = tasks.front().Token;
+    auto now = MonotonicNow();
+    EXPECT_FALSE(HasConflictingTideOrder(*_players.front(), *roster, tasks, now, &own));
+    tasks.front().Token.Id += 1;
+    tasks.front().Family = AbilityFamily::Innervate;
+    tasks.front().AssignmentAuthority = std::make_shared<ExecutionIntent>();
+    EXPECT_TRUE(HasConflictingTideOrder(*_players.front(), *roster, tasks, now, &own));
+    tasks.front().Family = AbilityFamily::ManaTide;
+    tasks.front().Token.Actor.Guid = _players[1]->GetGUID().GetRawValue();
+    EXPECT_TRUE(HasConflictingTideOrder(*_players.front(), *roster, tasks, now, &own));
+    roster->Members[1].Subgroup = 1;
+    EXPECT_FALSE(HasConflictingTideOrder(*_players.front(), *roster, tasks, now, &own));
 }
 
 TEST_F(AutomaticManaSupportNativeTest, HumanClientAiNeverBecomesTheAutomaticManaCaster)
@@ -752,6 +998,12 @@ TEST_F(AutomaticManaSupportNativeTest, TheFinalAssignedTideGuardRechecksRangePha
     auto* healer = _players.back();
     auto* caster = ai.GetBot();
     ASSERT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 16190, caster));
+    healer->GetGroupRef().setSubGroup(1);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 16190, caster));
+    healer->GetGroupRef().setSubGroup(0);
+    _players[1]->Relocate(100.0f, 0.0f, 0.0f);
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 16190, caster));
+    _players[1]->Relocate(0.0f, 0.0f, 0.0f);
     healer->Relocate(100.0f, 0.0f, 0.0f);
     EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 16190, caster));
     healer->Relocate(0.0f, 0.0f, 0.0f);

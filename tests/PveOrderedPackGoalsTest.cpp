@@ -9,6 +9,7 @@
 #include <limits>
 
 #include "PveOrderedPackGoals.h"
+#include "PveUkForgeAssistance.h"
 #include "PveUkForgeBudget.h"
 #include "PveUkForgePatrol.h"
 
@@ -63,6 +64,55 @@ TEST(PveOrderedPackGoalsTest, SameEntryForgeMastersFollowTheirExactNativeSpawnOr
         snapshot.Anchors[index].Alive = false;
     }
     EXPECT_EQ(SelectPveOrderedPackGoal(snapshot, 1000).State, PveObjectiveState::Satisfied);
+}
+
+TEST(PveOrderedPackGoalsTest, QuietNormalRouteRequiresAnExactCompletedPrefixAndNoFutureEngagement)
+{
+    auto snapshot = Snapshot();
+    auto goals = FindPveOrderedPackGoals(574, 1);
+    ASSERT_EQ(goals.size(), 3u);
+    for (std::size_t i = 0; i < goals.size(); ++i)
+    {
+        ASSERT_EQ(SelectPveUkQuietForgeGoal(snapshot, 1000), goals[i].Id);
+        auto changed = snapshot;
+        changed.Difficulty = 1;
+        EXPECT_FALSE(SelectPveUkQuietForgeGoal(changed, 1000));
+        changed = snapshot;
+        changed.Anchors[i].Targetable = false;
+        EXPECT_FALSE(SelectPveUkQuietForgeGoal(changed, 1000));
+        changed = snapshot;
+        SetMask(changed, 2, 4);
+        EXPECT_FALSE(SelectPveUkQuietForgeGoal(changed, 1000));
+        changed.Anchors[2].Alive = false;
+        EXPECT_FALSE(SelectPveUkQuietForgeGoal(changed, 1000));
+        SetMask(snapshot, i, goals[i].ActiveMask);
+        EXPECT_FALSE(SelectPveUkQuietForgeGoal(snapshot, 1000));
+        snapshot.Anchors[i].Alive = false;
+    }
+    EXPECT_FALSE(SelectPveUkQuietForgeGoal(snapshot, 1000));
+}
+
+TEST(PveOrderedPackGoalsTest, ThirdMasterRequiresBothDistinctPriorRespawnsAndMasksWhenCorpsesAreGone)
+{
+    auto snapshot = Snapshot();
+    for (unsigned i = 0; i < 2; ++i)
+    {
+        SetMask(snapshot, i, 1u << i);
+        snapshot.Respawns.push_back({snapshot.Anchors.front().Source, 1, 1000, 100000, 100100});
+        snapshot.Anchors.erase(snapshot.Anchors.begin());
+    }
+    EXPECT_EQ(SelectPveUkQuietForgeGoal(snapshot, 1000), 6u);
+    for (unsigned i = 0; i < 2; ++i)
+    {
+        auto stale = snapshot;
+        stale.Respawns[i].RespawnAtSeconds = 100002;
+        EXPECT_FALSE(SelectPveUkQuietForgeGoal(stale, 1000));
+        auto reset = snapshot;
+        SetMask(reset, i, 0);
+        EXPECT_FALSE(SelectPveUkQuietForgeGoal(reset, 1000));
+    }
+    snapshot.Respawns.front() = snapshot.Respawns.back();
+    EXPECT_FALSE(SelectPveUkQuietForgeGoal(snapshot, 1000));
 }
 
 TEST(PveOrderedPackGoalsTest, NativeResetReopensTheSamePackWithoutAdvancingToTheNextMaster)
@@ -288,4 +338,47 @@ TEST(PveOrderedPackGoalsTest, ForgeBudgetRejectsStaleOrInconsistentCurrentStages
     EXPECT_EQ(check(15501, 501, 300).State, Readiness::Unknown);
     EXPECT_EQ(check(15500, 500, 401).State, Readiness::Unknown);
     EXPECT_EQ(check(15500, 500, std::numeric_limits<double>::quiet_NaN()).State, Readiness::Unknown);
+}
+
+TEST(PveOrderedPackGoalsTest, ForgeContactTracksNativeMasterOrderAndFrontPatrol)
+{
+    using namespace PlayerbotPve;
+    for (auto const& goal : FindPveOrderedPackGoals(574, 1))
+    {
+        EXPECT_TRUE(IsPveForgePullTarget(goal.Id, 24080, 125906, true));
+        EXPECT_FALSE(IsPveForgePullTarget(goal.Id, 24078, 125900, true));
+        EXPECT_TRUE(IsPveForgePullTarget(goal.Id, 24078, 125900, false));
+        EXPECT_FALSE(IsPveForgePullTarget(goal.Id, 24079, goal.Anchor.Spawn, true));
+        for (auto const& other : FindPveOrderedPackGoals(574, 1))
+            EXPECT_EQ(IsPveForgePullTarget(goal.Id, 24079, other.Anchor.Spawn, false), goal.Id == other.Id);
+    }
+    EXPECT_FALSE(IsPveForgePullTarget(4, 24080, 125910, true));
+    EXPECT_TRUE(IsPveForgePullTarget(4, 24080, 125910, false));
+    EXPECT_FALSE(IsPveForgePullTarget(4, 24080, 125911, false));
+    EXPECT_FALSE(IsPveForgePullTarget(7, 24080, 125906, false));
+    EXPECT_FALSE(IsPveForgePullTarget(3, 24078, 125899, false));
+    EXPECT_FALSE(IsPveForgePullTarget(4, 24078, 125906, false));
+    EXPECT_FALSE(IsPveForgePullTarget(4, 24080, 125904, false));
+}
+
+TEST(PveOrderedPackGoalsTest, APartyAtTheNextBlockerMayRebuildObservationAfterCombat)
+{
+    PveRunMapReadiness report;
+    report.Cohesion = Readiness::Ready;
+    report.OpeningPack.State = PveObjectiveState::Satisfied;
+    report.OrderedPacks = {PveObjectiveState::Pending, 4, false};
+    report.Encounter = {PveObjectiveState::Pending, 1, false};
+    auto reason = "native-aggro-clearance";
+    EXPECT_TRUE(CanResumePveForgeWatch(report, 4, reason, 120));
+    EXPECT_FALSE(CanResumePveForgeWatch(report, 5, reason, 120));
+    EXPECT_FALSE(CanResumePveForgeWatch(report, 4, reason, 0));
+    EXPECT_FALSE(CanResumePveForgeWatch(report, 4, "ground", 120));
+    report.OrderedPacks.InProgress = true;
+    EXPECT_FALSE(CanResumePveForgeWatch(report, 4, reason, 120));
+    report.OrderedPacks.InProgress = false;
+    report.OpeningPack.State = PveObjectiveState::Unknown;
+    EXPECT_FALSE(CanResumePveForgeWatch(report, 4, reason, 120));
+    report.OpeningPack.State = PveObjectiveState::Satisfied;
+    report.Cohesion = Readiness::Unknown;
+    EXPECT_FALSE(CanResumePveForgeWatch(report, 4, reason, 120));
 }

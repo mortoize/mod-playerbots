@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T17:11:18.493749+00:00",
+  "at": "2026-12-30T17:45:32.678411+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "owned_forge_smith_and_threat",
+  "latest_verified_checkpoint": "uk_raid_and_externals_log10",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -34221,5 +34221,241 @@
       "receipt": "source-native-encounter-debug-20261230T170446552855/validation/receipt.json",
       "sha256": "86247bfc2c60001dd77e41640669dddb5a6bbc708ffcc0bd0960fe3111a53913"
     }
+  },
+  "forge_series_initial_raid_stage": {
+    "at": "2026-12-30T17:38:45.571530+00:00",
+    "proofs": [
+      {
+        "kind": "log9",
+        "receipt": "source-engine-foundation-20261230T172051346251/validation/receipt.json",
+        "receipt_sha256": "d6ce1cbbceea20441f9192be8811d1c727e56e06675d9aa9c388a8b241b4a59f",
+        "tests": {
+          "tests": 1093,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "29.922s"
+        },
+        "binary_sha256": "5071b8e5d2c357694b308ea8c84425454b37d41fe77c5eb2718742605fd7cf83",
+        "exit_code": 0,
+        "process_return_code": null
+      },
+      {
+        "kind": "repo9",
+        "receipt": "source-pve-repository-raid-20261230T172434019832/validation/receipt.json",
+        "receipt_sha256": "8f435f536f90243fa39e8adfc80de5720262547c2c55221d4ca4d4813ce9625c",
+        "tests": {
+          "tests": 98,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "6.526s"
+        },
+        "binary_sha256": "5071b8e5d2c357694b308ea8c84425454b37d41fe77c5eb2718742605fd7cf83",
+        "exit_code": 0,
+        "process_return_code": null
+      },
+      {
+        "kind": "log9n",
+        "receipt": "source-native-encounter-debug-20261230T172448559616/validation/receipt.json",
+        "receipt_sha256": "aecc32321d9002e16d18f88f362db0aa551bb20af0cea9ad0c699fa4f50b4df5",
+        "tests": null,
+        "binary_sha256": "5071b8e5d2c357694b308ea8c84425454b37d41fe77c5eb2718742605fd7cf83",
+        "exit_code": 1,
+        "process_return_code": 139
+      },
+      {
+        "kind": "log9b",
+        "receipt": "source-native-encounter-debug-20261230T172611446390/validation/receipt.json",
+        "receipt_sha256": "623ba1c14c6de15fcd466198568e546ed0ca4fd6924dc766ee071dad09e94c7f",
+        "tests": null,
+        "binary_sha256": "5071b8e5d2c357694b308ea8c84425454b37d41fe77c5eb2718742605fd7cf83",
+        "exit_code": 1,
+        "process_return_code": 139
+      },
+      {
+        "kind": "world9",
+        "receipt": "native-full-world-integration-20261230T172430544942/receipt.json",
+        "receipt_sha256": "4dc9c215ae7c6971ce6fd81065dbc682504338d3da4b968cad125d6c1b4ccb6e",
+        "tests": {
+          "tests": 1,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "649.07s"
+        },
+        "binary_sha256": "5071b8e5d2c357694b308ea8c84425454b37d41fe77c5eb2718742605fd7cf83",
+        "exit_code": 1,
+        "process_return_code": null
+      }
+    ],
+    "notes": [
+      "Initial raid stage and UK series attempt. 1093 foundation and 98 repository tests passed.",
+      "Both native fixture attempts stopped abnormally. Separate stack traces locate missing DK rune initialization in combat cleanup and XP level-up without class-level fixture data.",
+      "World recorded tank Heroic Throw and deaths of 125894 and 125906 in one fight. First quiet interval at 69684 ms. Five survivors. No second fight within 480 s."
+    ],
+    "full_feature_complete": false
+  },
+  "uk_raid_and_externals_log10": {
+    "at": "2026-12-30T17:45:32.678411+00:00",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T174156637049/validation/receipt.json",
+        "receipt_sha256": "44b6ea2cfa8f0d22966ca4b5af9b4499ada454caa79191b697801fc9b4d9efd4",
+        "tests": {
+          "tests": 1105,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "28.838s"
+        },
+        "binary_sha256": "1ac613e1f0f5ca1bcb5fd36ca06a726c7a97498201b884791a156062c44ce821"
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T174344145296/validation/receipt.json",
+        "receipt_sha256": "1c487eb8347632cce2649cf473076291d0acd3c1e57f62460520a2c2b668793d",
+        "tests": {
+          "tests": 35,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "90.713s"
+        },
+        "binary_sha256": "1ac613e1f0f5ca1bcb5fd36ca06a726c7a97498201b884791a156062c44ce821",
+        "observations": {
+          "DemandTideUsesAnActualNativeSummonAndAllFourNativePulses": {
+            "native_tide_live_source_unknown_radius_preserved": "1",
+            "native_tide_measured_mana_change": "24000"
+          },
+          "FinalNativeTideCastWaitsForItsRequiredHealerWithoutSpendingTheCooldown": {
+            "native_tide_final_unknown_source_radius_rejections": "2",
+            "native_tide_final_unknown_mana_spent": "0"
+          },
+          "NativeNormalUkDpsRescuesTheActualHumanPrisonerWithoutTakingTheTankAway": {
+            "native_frost_tomb_root_cast_attempts": "1"
+          },
+          "NativeHeroicUkDpsRescuesTheActualHumanPrisonerWithoutTakingTheTankAway": {
+            "native_frost_tomb_root_cast_attempts": "1"
+          },
+          "NativeNormalOwnedUkRescueRequiresTheExactPartyAndPrisoner": {
+            "native_frost_tomb_root_cast_attempts": "1"
+          },
+          "NativeHeroicOwnedUkRescueRequiresTheExactPartyAndPrisoner": {
+            "native_frost_tomb_root_cast_attempts": "1"
+          },
+          "NativeUkNormalOwnedGuardianHasItsOwnNativeProximityInput": {
+            "native_forge_supplied_corpse_pending": "125906",
+            "native_forge_party_proximity_recipients": "7",
+            "native_forge_party_proximity_unique_candidates": "2",
+            "native_forge_party_proximity_incomplete_rejected": "1",
+            "native_forge_guardian_proximity_sources": "17",
+            "native_forge_guardian_proximity_candidates": "2",
+            "native_forge_guardian_proximity_level": "80",
+            "native_forge_guardian_owner_proximity_candidates": "0",
+            "native_forge_guardian_native_main_guardian_without_pet_pointer": "1",
+            "native_forge_guardian_proximity_supplied_summon_and_position": "1",
+            "native_forge_guardian_proximity_supplied_attacks_or_casts": "0",
+            "native_forge_guardian_proximity_actual_follow_arrival": "0"
+          },
+          "NativeUkHeroicOwnedGuardianHasItsOwnNativeProximityInput": {
+            "native_forge_supplied_corpse_pending": "125906",
+            "native_forge_party_proximity_recipients": "7",
+            "native_forge_party_proximity_unique_candidates": "3",
+            "native_forge_party_proximity_incomplete_rejected": "1",
+            "native_forge_guardian_proximity_sources": "17",
+            "native_forge_guardian_proximity_candidates": "3",
+            "native_forge_guardian_proximity_level": "80",
+            "native_forge_guardian_owner_proximity_candidates": "0",
+            "native_forge_guardian_native_main_guardian_without_pet_pointer": "1",
+            "native_forge_guardian_proximity_supplied_summon_and_position": "1",
+            "native_forge_guardian_proximity_supplied_attacks_or_casts": "0",
+            "native_forge_guardian_proximity_actual_follow_arrival": "0"
+          },
+          "NativeUkNormalFirstForgeMasterUsesMeleeAndMarksEngagementBeforeDeath": {
+            "native_forge_master_damage": "5724",
+            "native_forge_master_reset_ms": "2000"
+          },
+          "NativeUkNormalOrderedMastersRequireTheirOwnHomesAndPriorDeaths": {
+            "native_forge_ordered_masters": "3"
+          },
+          "NativeUkNormalTwoOriginalMetalworkersShareOneSunderStackAura": {
+            "native_forge_mixed_nominal_physical_stage": "150405.450000",
+            "native_forge_mixed_nominal_fire_stage": "11200.000000",
+            "native_forge_mixed_crushing_nominal_unknown": "1",
+            "native_forge_mixed_minimum_armor": "15860",
+            "native_forge_mixed_action_loss_ms": "15000",
+            "native_forge_mixed_physical_stage": "1008540",
+            "native_forge_mixed_fire_stage": "37200",
+            "native_shared_sunder_quiescent_window_samples": "3",
+            "native_shared_sunder_pending_window_rejections": "20",
+            "native_shared_sunder_other_caster_pending_window_rejections": "10",
+            "native_shared_sunder_spawn_125894_casts": "5",
+            "native_shared_sunder_spawn_125895_casts": "5",
+            "native_shared_sunder_spell": "15572",
+            "native_shared_sunder_original_aura_caster": "17379391365984550933",
+            "native_shared_sunder_maximum_stacks": "5",
+            "native_shared_sunder_observed_stack_changes": "5",
+            "native_shared_sunder_foreign_single_caster_rejected": "1",
+            "native_shared_sunder_supplied_initial_aggro_casters": "2",
+            "native_shared_sunder_manual_npc_casts": "0",
+            "native_shared_sunder_full_workload": "0",
+            "native_shared_sunder_pull_permission": "0",
+            "native_shared_sunder_cohort_initial_uses_worst_source": "1",
+            "native_shared_sunder_cohort_initial_reference_caster": "17379391365984550933",
+            "native_shared_sunder_cohort_stack_snapshot_controls": "5"
+          },
+          "NativeUkHeroicTwoOriginalMetalworkersShareOneSunderStackAura": {
+            "native_forge_mixed_nominal_physical_stage": "555720.715144",
+            "native_forge_mixed_nominal_fire_stage": "11200.000000",
+            "native_forge_mixed_crushing_nominal_unknown": "1",
+            "native_forge_mixed_minimum_armor": "12500",
+            "native_forge_mixed_action_loss_ms": "15000",
+            "native_forge_mixed_physical_stage": "3661328",
+            "native_forge_mixed_fire_stage": "37200",
+            "native_shared_sunder_quiescent_window_samples": "3",
+            "native_shared_sunder_pending_window_rejections": "20",
+            "native_shared_sunder_other_caster_pending_window_rejections": "10",
+            "native_shared_sunder_spawn_125894_casts": "5",
+            "native_shared_sunder_spawn_125895_casts": "5",
+            "native_shared_sunder_spell": "59608",
+            "native_shared_sunder_original_aura_caster": "17379391365984550933",
+            "native_shared_sunder_maximum_stacks": "5",
+            "native_shared_sunder_observed_stack_changes": "5",
+            "native_shared_sunder_foreign_single_caster_rejected": "1",
+            "native_shared_sunder_supplied_initial_aggro_casters": "2",
+            "native_shared_sunder_manual_npc_casts": "0",
+            "native_shared_sunder_full_workload": "0",
+            "native_shared_sunder_pull_permission": "0",
+            "native_shared_sunder_cohort_initial_uses_worst_source": "1",
+            "native_shared_sunder_cohort_initial_reference_caster": "17379391365984550933",
+            "native_shared_sunder_cohort_stack_snapshot_controls": "5"
+          }
+        }
+      },
+      {
+        "kind": "repository",
+        "receipt": "source-pve-repository-raid-20261230T174330960361/validation/receipt.json",
+        "receipt_sha256": "0409ade4671824bf94094845d3cf20997beaa0950de04ba7222d17423243c3f4",
+        "tests": {
+          "tests": 98,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "6.402s"
+        },
+        "binary_sha256": "1ac613e1f0f5ca1bcb5fd36ca06a726c7a97498201b884791a156062c44ce821",
+        "observations": {}
+      }
+    ],
+    "source_files": 1913,
+    "scope": "UK N/H mechanics, tank externals, Infest and Pungent Blight, Mana Tide, MD/Tricks, role-based interrupt arbitration, raid admission, durable arrival, completion, homebind and cleanup state tests.",
+    "limits": [
+      "Supplied native combat inputs do not prove full encounters or end-to-end entry.",
+      "Onyxia phase policy and raid travel require full native trials.",
+      "Subsequent clang-format whitespace in test source only. No automatic release of readiness."
+    ],
+    "full_feature_complete": false
   }
 }

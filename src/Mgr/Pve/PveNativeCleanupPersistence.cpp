@@ -53,8 +53,12 @@ bool MatchesBefore(PveNativeGroupPersistenceSnapshot const& snapshot, PveOwnedRu
     auto group = NativeCounter(owner.Group, true);
     auto nativeLeader = NativeCounter(leader, false);
     if (!group || !nativeLeader || !snapshot.IsCurrent(now) || snapshot.Group != *group || !snapshot.GroupPresent ||
-        snapshot.Leader != *nativeLeader || !snapshot.LfgPresent || (snapshot.Dungeon & 0x00ffffffu) != dungeon ||
-        snapshot.LfgState != lfg::LFG_STATE_FINISHED_DUNGEON)
+        snapshot.Leader != *nativeLeader)
+        return false;
+    bool raid = owner.Members.size() == 10 || owner.Members.size() == 25;
+    if (raid ? (dungeon || snapshot.LfgPresent)
+             : (!dungeon || !snapshot.LfgPresent || (snapshot.Dungeon & 0x00ffffffu) != dungeon ||
+                snapshot.LfgState != lfg::LFG_STATE_FINISHED_DUNGEON))
         return false;
     std::vector<std::uint64_t> expected;
     for (auto const& member : owner.Members)
@@ -158,8 +162,10 @@ std::optional<PveNativeGroupPersistenceSnapshot> PveNativeCleanupPersistence::Be
 {
     auto state = _state;
     auto now = MonotonicNow();
-    if (state->Stopped || !owner.IsCurrent(now) || owner.State != PveRunState::Returning || owner.Members.size() != 5 ||
-        owner.ReturnedActors.size() != 5 || !leader || !dungeon)
+    bool const raid = owner.Members.size() == 10 || owner.Members.size() == 25;
+    if (state->Stopped || !owner.IsCurrent(now) || owner.State != PveRunState::Returning ||
+        owner.ReturnedActors.size() != owner.Members.size() || !leader ||
+        (raid ? dungeon != 0 : (owner.Members.size() != 5 || !dungeon)))
         return std::nullopt;
     auto key = OwnerKey(owner.Control, owner.Group);
     auto found = state->Entries.find(key);

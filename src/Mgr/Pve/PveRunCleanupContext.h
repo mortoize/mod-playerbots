@@ -33,6 +33,7 @@ struct PveRunCleanupContext
     std::vector<PveLeaseParticipant> Participants;
     PveAuthorityWitness Authority;
     bool CompletedRdfReturn = false;
+    bool CompletedRaidReturn = false;
     std::uint64_t ExpectedRevision = 0;
     PveId NativeCleanupOperation;
     std::optional<PveNativeGroupPersistenceSnapshot> NativeCleanupBefore;
@@ -44,17 +45,21 @@ struct PveRunCleanupContext
         bool const reservation = ReservationOperation.IsValid() && !ReservationStep.empty() &&
                                  ReservationStep.size() <= 96 &&
                                  (ReservationAcknowledged || Native == PveCleanupNativeDisposition::NeverDispatched);
+        bool const finished = CompletedRdfReturn || CompletedRaidReturn;
         bool const completed =
-            !CompletedRdfReturn || (ReservationAcknowledged && Native == PveCleanupNativeDisposition::KnownGroup &&
-                                    Participants.size() == 5 && ExpectedRevision);
+            !finished || (ReservationAcknowledged && Native == PveCleanupNativeDisposition::KnownGroup &&
+                          CompletedRdfReturn != CompletedRaidReturn && ExpectedRevision &&
+                          (CompletedRaidReturn ? (Participants.size() == 10 || Participants.size() == 25)
+                                               : Participants.size() == 5));
         bool const persistence =
             !NativeCleanupOperation.IsValid() ||
             (NativeCleanupBefore && NativeCleanupBefore->IsConsistent() && NativeCleanupBefore->GroupPresent &&
-             NativeCleanupBefore->LfgPresent && NativeCleanupBefore->Members.size() == Participants.size() &&
+             NativeCleanupBefore->LfgPresent != CompletedRaidReturn &&
+             NativeCleanupBefore->Members.size() == Participants.size() &&
              NativeCleanupBefore->Group == (NativeGroup & 0xffffffffu));
-        return completed && persistence && (!CompletedRdfReturn || NativeCleanupOperation.IsValid()) &&
-               Control.IsValid() && reservation && native && !Participants.empty() && Participants.size() <= 25 &&
-               Authority && Authority->load(std::memory_order_acquire);
+        return completed && persistence && (!finished || NativeCleanupOperation.IsValid()) && Control.IsValid() &&
+               reservation && native && !Participants.empty() && Participants.size() <= 25 && Authority &&
+               Authority->load(std::memory_order_acquire);
     }
 };
 }  // namespace PlayerbotPve

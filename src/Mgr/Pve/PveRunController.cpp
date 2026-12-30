@@ -10,7 +10,10 @@
 #include <set>
 
 #include "DBCEnums.h"
+#include "InstanceScript.h"
 #include "LFG.h"
+#include "PveObjectiveProgress.h"
+#include "PveRaidMotion.h"
 #include "PveRosterConstraints.h"
 #include "PveRunCleanupContext.h"
 #include "PveRunMapStore.h"
@@ -171,6 +174,13 @@ struct PveRunController::Entry
     bool Renew = false;
     PveGroupOperation Operation;
     std::size_t NextOperation = 0;
+    std::optional<PveRaidTransit> RaidTransit;
+    std::optional<PveRaidStage> PendingRaidStage;
+    std::optional<PveRaidStage> RaidStage;
+    PveRaidCompletionTracker RaidCompletion;
+    std::optional<PveRaidReturn> RaidReturn;
+    Milliseconds RaidPlanDeadline = 0;
+    std::uint32_t ObservedRaidInstance = 0;
     bool RdfActive = false;
     bool RdfJoined = false;
     bool RdfDispatched = false;
@@ -185,9 +195,9 @@ struct PveRunController::Entry
     std::optional<PveRdfReturnOperation> RdfReturn;
     std::vector<PveActorIdentity> RdfReturned;
     Milliseconds RdfExitDeadline = 0;
-    PveId RdfCleanupOperation;
-    bool RdfCleanupDispatched = false;
-    std::optional<PveNativeGroupPersistenceSnapshot> RdfCleanupBefore;
+    PveId GroupCleanupOperation;
+    bool GroupCleanupDispatched = false;
+    std::optional<PveNativeGroupPersistenceSnapshot> GroupCleanupBefore;
     PveRdfOperation RdfOperation;
     std::set<PveId> OperationIds;
 };
@@ -464,6 +474,35 @@ void PveRunController::ObserveWrite(std::shared_ptr<Entry> const& entry)
             run.State = PveRunState::Assembling;
             entry->Progress.Phase = PveAdmissionPhase::CreatingGroup;
             break;
+        case PveAdmissionPhase::WritingRaidIntent:
+            if (!entry->RaidTransit || !entry->RaidTransit->Operation.IsValid())
+                return Quarantine(*entry);
+            ++run.Revision;
+            ++run.EventSequence;
+            run.State = PveRunState::Entering;
+            entry->Progress.Phase = PveAdmissionPhase::DispatchingRaidPortal;
+            break;
+        case PveAdmissionPhase::WritingRaidAck:
+            if (!entry->RaidTransit || !entry->RaidTransit->Acknowledge(entry->ObservedRaidInstance))
+                return Quarantine(*entry);
+            ++run.Revision;
+            ++run.EventSequence;
+            ++entry->Progress.ConfirmedOperations;
+            entry->Progress.Phase = PveAdmissionPhase::AtRaidEntrance;
+            break;
+        case PveAdmissionPhase::WritingRaidArrival:
+            if (!entry->RaidTransit || entry->RaidTransit->Next() || !entry->RaidTransit->Instance)
+                return Quarantine(*entry);
+            ++run.Revision;
+            ++run.EventSequence;
+            run.Instance = entry->RaidTransit->Instance;
+            run.State = PveRunState::Staging;
+            if (!entry->PendingRaidStage || !entry->PendingRaidStage->Enter(entry->RaidTransit, run))
+                return Quarantine(*entry);
+            entry->RaidStage = std::move(entry->PendingRaidStage);
+            entry->PendingRaidStage.reset();
+            entry->Progress.Phase = PveAdmissionPhase::RaidStaged;
+            break;
         case PveAdmissionPhase::WritingRdfIntent:
             ++run.Revision;
             ++run.EventSequence;
@@ -516,6 +555,47 @@ void PveRunController::ObserveWrite(std::shared_ptr<Entry> const& entry)
             run.State = PveRunState::Staging;
             entry->Progress.Phase = PveAdmissionPhase::RdfStaged;
             break;
+        case PveAdmissionPhase::WritingRaidCompletion:
+            if (!entry->RaidStage || !entry->RaidCompletion.PendingAt() || !entry->RaidStage->Matches(run) ||
+                run.State == PveRunState::Completed)
+                return Quarantine(*entry);
+            ++run.Revision;
+            ++run.EventSequence;
+            run.State = PveRunState::Completed;
+            entry->Progress.Phase = PveAdmissionPhase::RaidCompleted;
+            entry->RaidPlanDeadline = std::max(_now, MonotonicNow()) + 1900000;
+            break;
+        case PveAdmissionPhase::WritingRaidReturn:
+            if (!entry->RaidReturn || !entry->RaidStage || run.State != PveRunState::Completed)
+                return Quarantine(*entry);
+            ++run.Revision;
+            ++run.EventSequence;
+            run.State = PveRunState::Returning;
+            entry->Progress.Phase = PveAdmissionPhase::RaidReturning;
+            break;
+        case PveAdmissionPhase::WritingRaidExitIntent:
+            if (!entry->RaidReturn || !entry->RaidReturn->Operation.IsValid() || entry->RaidReturn->Dispatched)
+                return Quarantine(*entry);
+            ++run.Revision;
+            ++run.EventSequence;
+            entry->RaidReturn->ActorDeadline = std::max(_now, MonotonicNow()) + 45000;
+            entry->Progress.Phase = PveAdmissionPhase::DispatchingRaidExit;
+            break;
+        case PveAdmissionPhase::WritingRaidExitAck:
+            if (!entry->RaidReturn || !entry->RaidReturn->Acknowledge(entry->RaidReturn->Operation))
+                return Quarantine(*entry);
+            ++run.Revision;
+            ++run.EventSequence;
+            entry->Progress.Phase = PveAdmissionPhase::RaidReturning;
+            break;
+        case PveAdmissionPhase::WritingRaidCleanupIntent:
+            if (!entry->RaidReturn || entry->RaidReturn->Confirmed != run.LeaseCount ||
+                !entry->GroupCleanupOperation.IsValid() || !entry->GroupCleanupBefore)
+                return Quarantine(*entry);
+            ++run.Revision;
+            ++run.EventSequence;
+            entry->Progress.Phase = PveAdmissionPhase::DispatchingRaidCleanup;
+            break;
         case PveAdmissionPhase::WritingRdfCompletion:
             if (!entry->RdfCompletion)
                 return Quarantine(*entry);
@@ -549,7 +629,7 @@ void PveRunController::ObserveWrite(std::shared_ptr<Entry> const& entry)
             entry->Progress.Phase = PveAdmissionPhase::RdfReturning;
             break;
         case PveAdmissionPhase::WritingRdfCleanupIntent:
-            if (!entry->RdfCleanupOperation.IsValid() || entry->RdfReturned.size() != 5)
+            if (!entry->GroupCleanupOperation.IsValid() || entry->RdfReturned.size() != 5)
                 return Quarantine(*entry);
             ++run.Revision;
             ++run.EventSequence;
@@ -569,9 +649,78 @@ void PveRunController::ObserveWrite(std::shared_ptr<Entry> const& entry)
     }
 }
 
+std::shared_ptr<PveWritePermit> PveRaidCompletionTracker::Observe(PveRaidStage const& stage, PveRunRecord const& run,
+                                                                  PveOwnedRunFrame const& owner,
+                                                                  PveStagedRunFrame const& frame, Milliseconds now)
+{
+    auto const* profile = FindPveContentProfile(run.Map);
+    auto const* objectives = FindPveObjectiveSet(run.Map);
+    if (!profile || !objectives || !profile->Raid || profile->Code != run.Profile ||
+        profile->Version != run.ProfileVersion || objectives->ProfileVersion != profile->Version ||
+        !stage.Matches(run) || !stage.Accepts(stage.Arrival) || owner.State != run.State ||
+        owner.Control != run.Control || owner.DatabaseRevision != run.Revision || owner.Group != stage.Group ||
+        owner.GroupAuthority != stage.GroupAuthority || owner.ProfileId != run.Map ||
+        owner.ProfileVersion != run.ProfileVersion || owner.Instance != run.Instance ||
+        owner.Difficulty != run.Difficulty || !MatchesPveRaidMapOwner(owner, frame, now))
+        return {};
+    if (_pendingAt && (_control != run.Control || _group != run.GroupGuid || _instance != run.Instance ||
+                       _map != run.Map || _difficulty != run.Difficulty || _groupAuthority != owner.GroupAuthority))
+        return {};
+
+    // Use InstanceScript observations captured by each actor's map owner. Never query a map from here.
+    std::vector<PveAuthorityWitness> witnesses{owner.RunAuthority, owner.Policy, owner.GroupAuthority};
+    for (auto const& member : frame.Members)
+    {
+        auto const& actor = member.Actor;
+        auto const& ticket = actor.Ticket;
+        auto const& binds = stage.Arrival.Members;
+        auto saved = std::find_if(binds.begin(), binds.end(),
+                                  [&](auto const& value) { return value.Guid == ticket.Actor.Guid; });
+        if (saved == binds.end() || saved->SessionEpoch != ticket.Actor.SessionEpoch || actor.InCombat ||
+            !actor.Content || actor.Content->ProfileId != run.Map ||
+            actor.Content->ProfileVersion != run.ProfileVersion ||
+            actor.Content->Values.size() != profile->Selectors.size())
+            return {};
+        if (_pendingAt && (!saved->Permanent || ticket.SampledAt <= _pendingAt ||
+                           EvaluatePveObjectives(*actor.Content, run.Difficulty).State != PveObjectiveState::Satisfied))
+            return {};
+        witnesses.push_back(actor.ControlAuthority);
+        witnesses.push_back(actor.Authority);
+    }
+    auto permit = PveWritePermit::ForWitnesses(std::move(witnesses));
+    if (!permit || _pendingAt)
+        return permit;
+
+    // Require a common, explicitly unfinished mandatory encounter before an all-DONE observation.
+    // A missing event gate, optional boss or unknown native value is never evidence of a new kill.
+    for (auto const& rule : objectives->Rules)
+    {
+        if (rule.Optional || rule.Kind != PveObjectiveKind::Encounter ||
+            !(rule.DifficultyMask & (1u << run.Difficulty)) || rule.Selector >= profile->Selectors.size())
+            continue;
+        if (!std::all_of(frame.Members.begin(), frame.Members.end(),
+                         [&](auto const& member)
+                         {
+                             auto value = member.Actor.Content->Values[rule.Selector];
+                             return value && (*value == NOT_STARTED || *value == FAIL);
+                         }))
+            continue;
+        _pendingAt = now;
+        _control = run.Control;
+        _group = run.GroupGuid;
+        _instance = run.Instance;
+        _map = run.Map;
+        _difficulty = run.Difficulty;
+        _groupAuthority = owner.GroupAuthority;
+        break;
+    }
+    return {};
+}
+
 void PveRunController::Process(std::shared_ptr<Entry> const& entry)
 {
-    if (entry->Progress.Phase == PveAdmissionPhase::RdfCleanupPending)
+    if (entry->Progress.Phase == PveAdmissionPhase::RdfCleanupPending ||
+        entry->Progress.Phase == PveAdmissionPhase::RaidCleanupPending)
         return;  // Only actual native absence and exact DB/lease reconciliation can retire this owner.
     if (entry->Progress.Phase == PveAdmissionPhase::Quarantined)
     {
@@ -610,6 +759,50 @@ void PveRunController::Process(std::shared_ptr<Entry> const& entry)
         entry->Renew = true;
         if (!SubmitWrite(entry, PveRenewRequest{run, entry->Proposal.Reservation.Participants}, std::move(permit)))
             Quarantine(*entry);
+        return;
+    }
+    // A committed raid remains on ownership/lease maintenance. No normal gameplay tick,
+    // map refresh or corpse recovery may route this entry back to portal dispatch.
+    if (entry->RaidStage)
+    {
+        // Permit re-read the full native roster and bind set above. Never invoke LFG finish/return logic.
+        if (run.State == PveRunState::Completed || run.State == PveRunState::Returning)
+            return ProcessRaidReturn(entry, std::move(permit));
+        if (entry->Progress.Phase != PveAdmissionPhase::RaidStaged || !entry->Proposal.Raid || entry->Proposal.Random ||
+            entry->Proposal.Reservation.Participants.empty())
+            return Quarantine(*entry);
+        auto now = std::max(_now, MonotonicNow());
+        auto const& first = entry->Proposal.Reservation.Participants.front();
+        auto owner = _ownershipStore->Read(run.GroupGuid, {first.Guid, first.SessionEpoch, first.AiEpoch, false}, now);
+        if (!owner || owner->RunAuthority != entry->Authority.Capture() || owner->Policy != entry->Proposal.Policy)
+            return;
+        auto frame = _mapStore->Read(run.GroupGuid, run.Map, run.Instance, now);
+        if (!frame)
+            return;
+        auto proof =
+            entry->RaidCompletion.Observe(*entry->RaidStage, run, *owner, *frame, std::max(now, MonotonicNow()));
+        if (!proof || !proof->IsValid() || !permit->IsValid())
+            return;
+        PveRecordCompletionRequest request;
+        request.Expected = run;
+        request.Participants = entry->Proposal.Reservation.Participants;
+        request.Event.Operation = _operationIds();
+        if (!request.Event.Operation.IsValid() || entry->OperationIds.size() >= 128 ||
+            !entry->OperationIds.insert(request.Event.Operation).second)
+            return Quarantine(*entry);
+        request.Event.Step = "raid-native-completed";
+        request.Event.NativeReference = run.Instance;
+        request.Event.Detail = "pending-at=" + std::to_string(entry->RaidCompletion.PendingAt()) +
+                               ";all-done-publication=" + std::to_string(frame->Publication) +
+                               ";permanent-binds=" + std::to_string(frame->Members.size());
+        entry->Progress.Phase = PveAdmissionPhase::WritingRaidCompletion;
+        if (!SubmitWrite(entry, std::move(request), std::move(proof)))
+            Quarantine(*entry);
+        return;
+    }
+    if (entry->RaidTransit)
+    {
+        ProcessRaidTransit(entry, std::move(permit));
         return;
     }
     if (entry->RdfActive)
@@ -715,7 +908,8 @@ void PveRunController::Process(std::shared_ptr<Entry> const& entry)
             Quarantine(*entry);
     }
     else if (entry->Progress.Phase == PveAdmissionPhase::Assembled ||
-             entry->Progress.Phase == PveAdmissionPhase::ReadyForTravel)
+             entry->Progress.Phase == PveAdmissionPhase::ReadyForTravel ||
+             entry->Progress.Phase == PveAdmissionPhase::AtRaidEntrance)
     {
         for (auto const& operation : entry->Proposal.GroupOperations)
             if (!_native.ObserveGroupOperation(entry->Proposal, operation, entry->Progress.NativeGroup))
@@ -741,6 +935,39 @@ void PveRunController::Process(std::shared_ptr<Entry> const& entry)
         entry->NextAdmissionCheck = _now + AdmissionInterval;
         auto ready = _native.CanTravel(entry->Proposal, entry->Progress.NativeGroup, entry->Authority.Capture(), _now);
         entry->Progress.Phase = ready && *ready ? PveAdmissionPhase::ReadyForTravel : PveAdmissionPhase::Assembled;
+        if (entry->Proposal.Raid && entry->Progress.Phase == PveAdmissionPhase::ReadyForTravel &&
+            run.Mode == PveControlMode::Autonomous && !run.HumanControlSeen && run.GroupGuid && !run.Instance &&
+            run.GroupGuid == entry->Progress.NativeGroup && run.Map == entry->Proposal.ProfileId)
+        {
+            auto now = std::max(_now, MonotonicNow());
+            auto motion = PveRaidMotionStore::Instance().Offer(PveRaidApproachStore::Instance(), entry->Proposal.Actors,
+                                                               run.Control, run.GroupGuid, run.Map, run.ProfileVersion,
+                                                               run.Difficulty, entry->Authority.Capture(), permit,
+                                                               entry->Lease.DispatchDeadline(run.Control, now), now);
+            if (motion == PveRaidMotionState::AtEntrance)
+            {
+                entry->Progress.Phase = PveAdmissionPhase::AtRaidEntrance;
+                auto reports = PveRaidApproachStore::Instance().Read(entry->Proposal.Actors, run.GroupGuid, run.Map,
+                                                                     run.ProfileVersion, run.Difficulty, now);
+                if (!reports || !_operationIds || !ValidPveFormationBaseline(entry->Proposal) ||
+                    now > std::numeric_limits<Milliseconds>::max() - 180000 ||
+                    !std::all_of(reports->begin(), reports->end(), [](auto const& report) { return report.AtTrigger; }))
+                    return;
+                PveRaidTransit transit;
+                transit.Owner = run.Control;
+                transit.Deadline = now + 180000;
+                transit.Group = run.GroupGuid;
+                transit.Portal = reports->front().Entrance;
+                transit.Order.push_back(entry->Proposal.LeaderGuid);
+                for (auto const& member : entry->Proposal.Reservation.Participants)
+                    if (member.Guid != entry->Proposal.LeaderGuid)
+                        transit.Order.push_back(member.Guid);
+                if (transit.Order.size() != reports->size())
+                    return Quarantine(*entry);
+                std::sort(transit.Order.begin() + 1, transit.Order.end());
+                entry->RaidTransit = std::move(transit);
+            }
+        }
     }
 }
 
@@ -775,6 +1002,29 @@ std::shared_ptr<PveWritePermit> PveRunController::Permit(Entry& entry)
     for (auto const& member : entry.Proposal.Reservation.Participants)
         if (!_claims->Owns(entry.Progress.Run.Control, member.Guid))
             return {};
+    if (entry.RaidStage || entry.Progress.Phase == PveAdmissionPhase::RaidStaged)
+    {
+        auto phase = entry.Progress.Phase;
+        bool active = phase == PveAdmissionPhase::RaidStaged || phase == PveAdmissionPhase::WritingRaidCompletion;
+        bool completed = phase == PveAdmissionPhase::RaidCompleted || phase == PveAdmissionPhase::WritingRaidReturn;
+        bool returning =
+            phase == PveAdmissionPhase::RaidReturning || phase == PveAdmissionPhase::WritingRaidExitIntent ||
+            phase == PveAdmissionPhase::DispatchingRaidExit || phase == PveAdmissionPhase::AwaitingRaidExit ||
+            phase == PveAdmissionPhase::WritingRaidExitAck || phase == PveAdmissionPhase::WritingRaidCleanupIntent ||
+            phase == PveAdmissionPhase::DispatchingRaidCleanup;
+        if (!entry.RaidStage || entry.RaidTransit || entry.PendingRaidStage || (!active && !completed && !returning) ||
+            completed != (entry.Progress.Run.State == PveRunState::Completed) ||
+            returning != (entry.Progress.Run.State == PveRunState::Returning) || (returning && !entry.RaidReturn) ||
+            !entry.RaidStage->Matches(entry.Progress.Run))
+            return {};
+        return _native.ValidateRaidOwnership(entry.Proposal, *entry.RaidStage, entry.Authority.Capture(), _now);
+    }
+    if (entry.RaidTransit)
+    {
+        if (!entry.RaidTransit->InTime(std::max(_now, MonotonicNow())))
+            return {};
+        return _native.ValidateRaidTransit(entry.Proposal, *entry.RaidTransit, entry.Authority.Capture(), _now);
+    }
     if (entry.RdfArrival)
         return _native.ValidateRdfInstanceOwnership(entry.Proposal, *entry.RdfArrival, entry.Authority.Capture());
     if (entry.RdfHandoff)
@@ -785,6 +1035,215 @@ std::shared_ptr<PveWritePermit> PveRunController::Permit(Entry& entry)
                                                  _now, started)
                            : _native.ValidateFormationOwner(entry.Proposal, entry.Progress.NativeGroup,
                                                             entry.Authority.Capture(), _now);
+}
+
+void PveRunController::ProcessRaidReturn(std::shared_ptr<Entry> const& entry, std::shared_ptr<PveWritePermit> permit)
+{
+    auto const& run = entry->Progress.Run;
+    auto const& stage = *entry->RaidStage;
+    auto now = std::max(_now, MonotonicNow());
+    auto lease = entry->Lease.DispatchDeadline(run.Control, now);
+    auto& phase = entry->Progress.Phase;
+    if (!permit || !permit->IsValid() || !entry->Proposal.Raid || entry->Proposal.Random ||
+        !entry->RaidCompletion.PendingAt() || lease <= now || !_operationIds)
+        return Quarantine(*entry);
+    auto intent = [&](PveAdmissionPhase writing, PveRunEvent event)
+    {
+        if (!event.Operation.IsValid() || entry->OperationIds.size() >= 128 ||
+            !entry->OperationIds.insert(event.Operation).second)
+            return Quarantine(*entry);
+        PveTransitionRequest request;
+        request.Expected = run;
+        request.Participants = entry->Proposal.Reservation.Participants;
+        request.Event = std::move(event);
+        request.NextState = PveRunState::Returning;
+        request.NextMode = PveControlMode::Autonomous;
+        request.Map = run.Map;
+        request.Instance = run.Instance;
+        request.Difficulty = run.Difficulty;
+        request.ModeMask = run.ModeMask;
+        phase = writing;
+        if (!SubmitWrite(entry, std::move(request), std::move(permit)))
+            Quarantine(*entry);
+    };
+    if (phase == PveAdmissionPhase::RaidCompleted)
+    {
+        if (now >= entry->RaidPlanDeadline || entry->RaidReturn)
+            return Quarantine(*entry);
+        if (now < entry->NextAdmissionCheck)
+            return;
+        entry->NextAdmissionCheck = now + 1000;
+        auto plan = _native.PlanRaidReturn(entry->Proposal, stage, now);
+        if (!plan)
+            return;  // Wait for pending rolls and item cooldowns before committing any return intent.
+        if (!plan->Matches(stage, now) || plan->Confirmed || plan->Operation.IsValid() || plan->ActorDeadline)
+            return Quarantine(*entry);
+        entry->RaidReturn = std::move(plan);
+        return intent(PveAdmissionPhase::WritingRaidReturn,
+                      {_operationIds(), "raid-return-start", "hearthstone", 0, run.Instance});
+    }
+    if (!entry->RaidReturn || !entry->RaidReturn->Matches(stage, now))
+        return Quarantine(*entry);
+    auto& plan = *entry->RaidReturn;
+    if (plan.Confirmed < plan.Order.size())
+    {
+        auto const& exit = plan.Order[plan.Confirmed];
+        auto detail = "item=" + std::to_string(exit.Item) + ";home-map=" + std::to_string(exit.Map);
+        if (phase == PveAdmissionPhase::RaidReturning)
+        {
+            if (plan.Operation.IsValid())
+                return Quarantine(*entry);
+            plan.Operation = _operationIds();
+            return intent(PveAdmissionPhase::WritingRaidExitIntent,
+                          {plan.Operation, "raid-hearth", detail, exit.Actor.Guid, run.Instance});
+        }
+        if (phase == PveAdmissionPhase::DispatchingRaidExit)
+        {
+            if (!_native.DispatchRaidExit(stage, plan, lease))
+            {
+                if (plan.Dispatched)
+                    Quarantine(*entry);
+                return;
+            }
+            if (!plan.Dispatched)
+                return Quarantine(*entry);
+            phase = PveAdmissionPhase::AwaitingRaidExit;
+            return;
+        }
+        if (phase != PveAdmissionPhase::AwaitingRaidExit || !plan.Dispatched)
+            return Quarantine(*entry);
+        if (!_native.ObserveRaidExit(stage, plan))
+            return;
+        PveAckRequest ack;
+        ack.Expected = run;
+        ack.ObservedGroupGuid = run.GroupGuid;
+        ack.Event = {plan.Operation, "raid-exited", detail, exit.Actor.Guid, run.Instance};
+        phase = PveAdmissionPhase::WritingRaidExitAck;
+        if (!SubmitWrite(entry, std::move(ack), std::move(permit)))
+            Quarantine(*entry);
+        return;
+    }
+    auto owner = _ownershipStore->Read(run.GroupGuid, plan.Order.front().Actor, now);
+    if (!owner || owner->Control != run.Control || owner->DatabaseRevision != run.Revision ||
+        owner->State != PveRunState::Returning || owner->RunAuthority != entry->Authority.Capture() ||
+        owner->Policy != entry->Proposal.Policy || owner->ReturnedActors.size() != run.LeaseCount)
+        return;
+    if (phase == PveAdmissionPhase::RaidReturning)
+    {
+        auto before = _native.BeforeRaidCleanup(stage, plan, *owner);
+        if (!before || !before->IsCurrent(std::max(_now, MonotonicNow())))
+            return;
+        std::vector<std::uint64_t> expected;
+        for (auto const& member : entry->Proposal.Reservation.Participants)
+            expected.push_back(member.Guid & 0xffffffffu);
+        std::sort(expected.begin(), expected.end());
+        if (!before->GroupPresent || before->LfgPresent || before->Members != expected ||
+            before->Group != (run.GroupGuid & 0xffffffffu) ||
+            before->Leader != (entry->Proposal.LeaderGuid & 0xffffffffu))
+            return Quarantine(*entry);
+        entry->GroupCleanupBefore = before;
+        entry->GroupCleanupOperation = _operationIds();
+        return intent(PveAdmissionPhase::WritingRaidCleanupIntent,
+                      {entry->GroupCleanupOperation, "raid-group-cleanup", before->Describe(), 0, run.GroupGuid});
+    }
+    if (phase != PveAdmissionPhase::DispatchingRaidCleanup || entry->GroupCleanupDispatched ||
+        !entry->GroupCleanupOperation.IsValid())
+        return Quarantine(*entry);
+    if (!_native.CleanupRaid(stage, plan, *owner, entry->GroupCleanupOperation))
+        return;
+    entry->GroupCleanupDispatched = true;
+    entry->Authority.Revoke();
+    entry->CleanupAuthority.Revoke();
+    entry->Lease.Quarantine();
+    _mapStore->Remove(run.Control);
+    _ownershipStore->Remove(run.Control);
+    phase = PveAdmissionPhase::RaidCleanupPending;
+}
+
+void PveRunController::ProcessRaidTransit(std::shared_ptr<Entry> const& entry, std::shared_ptr<PveWritePermit> permit)
+{
+    auto& run = entry->Progress.Run;
+    auto& transit = *entry->RaidTransit;
+    if (entry->Progress.Phase == PveAdmissionPhase::RaidStaged)
+        return;  // Ownership renewal continues. Staging is not pull authority.
+    auto now = std::max(_now, MonotonicNow());
+    auto deadline = entry->Lease.DispatchDeadline(run.Control, now);
+    if (!transit.InTime(now) || deadline <= now || !permit || !permit->IsValid() || transit.Owner != run.Control ||
+        transit.Group != run.GroupGuid || !_operationIds || run.Mode != PveControlMode::Autonomous ||
+        run.HumanControlSeen || run.Instance)
+        return Quarantine(*entry);
+    if (entry->Progress.Phase == PveAdmissionPhase::DispatchingRaidPortal)
+    {
+        auto dispatched = _native.DispatchRaidPortal(entry->Proposal, transit, entry->Authority.Capture(), deadline);
+        if (!dispatched && !transit.Dispatched)
+            return;  // A missing pre-dispatch map sample can be refreshed until the deadline.
+        if (!dispatched || !*dispatched || !transit.Dispatched)
+            return Quarantine(*entry);
+        entry->Progress.Phase = PveAdmissionPhase::AwaitingRaidArrival;
+        return;
+    }
+    if (entry->Progress.Phase == PveAdmissionPhase::AwaitingRaidArrival || !transit.Next())
+    {
+        auto proof = _native.ObserveRaidArrival(entry->Proposal, transit, entry->Authority.Capture(), now);
+        if (!proof)
+            return;  // Bounded by the per-actor and cohort deadlines. Never retry a dispatched portal.
+        if (!proof->Instance || !proof->Permit || !proof->Permit->IsValid() ||
+            (transit.Instance && proof->Instance != transit.Instance))
+            return Quarantine(*entry);
+        if (transit.Next())
+        {
+            PveAckRequest ack;
+            ack.Expected = run;
+            ack.ObservedGroupGuid = run.GroupGuid;
+            ack.Event.Operation = transit.Operation;
+            ack.Event.Step = "raid-member-arrived";
+            ack.Event.ActorGuid = transit.Next();
+            ack.Event.NativeReference = proof->Instance;
+            entry->ObservedRaidInstance = proof->Instance;
+            entry->Progress.Phase = PveAdmissionPhase::WritingRaidAck;
+            if (!SubmitWrite(entry, std::move(ack), proof->Permit))
+                Quarantine(*entry);
+            return;
+        }
+        PveRecordArrivalRequest arrival;
+        arrival.Expected = run;
+        arrival.Participants = entry->Proposal.Reservation.Participants;
+        arrival.Instance = proof->Instance;
+        arrival.Event.Operation = _operationIds();
+        arrival.Event.Step = "raid-arrival";
+        arrival.Event.NativeReference = proof->Instance;
+        if (!arrival.Event.Operation.IsValid() || entry->OperationIds.size() >= 128 ||
+            !entry->OperationIds.insert(arrival.Event.Operation).second)
+            return Quarantine(*entry);
+        if (!proof->Stage || proof->Stage->Owner != run.Control || proof->Stage->Group != run.GroupGuid ||
+            proof->Stage->Arrival.DestinationInstance != proof->Instance ||
+            !proof->Stage->Accepts(proof->Stage->Arrival))
+            return Quarantine(*entry);
+        entry->PendingRaidStage = std::move(proof->Stage);
+        entry->Progress.Phase = PveAdmissionPhase::WritingRaidArrival;
+        if (!SubmitWrite(entry, std::move(arrival), proof->Permit))
+            Quarantine(*entry);
+        return;
+    }
+    if (entry->Progress.Phase != PveAdmissionPhase::AtRaidEntrance || entry->OperationIds.size() >= 128 ||
+        !transit.Arm(_operationIds(), now) || !entry->OperationIds.insert(transit.Operation).second)
+        return Quarantine(*entry);
+    PveTransitionRequest intent;
+    intent.Expected = run;
+    intent.Event.Operation = transit.Operation;
+    intent.Event.Step = "raid-enter";
+    intent.Event.ActorGuid = transit.Next();
+    intent.Event.NativeReference = transit.Portal.Trigger;
+    intent.Event.Detail = "instance=" + std::to_string(transit.Instance);
+    intent.Participants = entry->Proposal.Reservation.Participants;
+    intent.NextState = PveRunState::Entering;
+    intent.NextMode = PveControlMode::Autonomous;
+    intent.Map = run.Map;
+    intent.Difficulty = run.Difficulty;
+    intent.ModeMask = run.ModeMask;
+    entry->Progress.Phase = PveAdmissionPhase::WritingRaidIntent;
+    if (!SubmitWrite(entry, std::move(intent), std::move(permit)))
+        Quarantine(*entry);
 }
 
 void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shared_ptr<PveWritePermit> permit)
@@ -899,8 +1358,8 @@ void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shar
             request.Instance = run.Instance;
             request.Difficulty = run.Difficulty;
             request.ModeMask = run.ModeMask;
-            entry->RdfCleanupOperation = id;
-            entry->RdfCleanupBefore = std::move(before);
+            entry->GroupCleanupOperation = id;
+            entry->GroupCleanupBefore = std::move(before);
             entry->Progress.Phase = PveAdmissionPhase::WritingRdfCleanupIntent;
             if (!SubmitWrite(entry, std::move(request), std::move(permit)))
                 Quarantine(*entry);
@@ -975,13 +1434,13 @@ void PveRunController::ProcessRdf(std::shared_ptr<Entry> const& entry, std::shar
     }
     if (entry->Progress.Phase == PveAdmissionPhase::DispatchingRdfCleanup)
     {
-        if (!entry->RdfArrival || !entry->RdfCleanupOperation.IsValid() || entry->RdfReturned.size() != 5 ||
+        if (!entry->RdfArrival || !entry->GroupCleanupOperation.IsValid() || entry->RdfReturned.size() != 5 ||
             std::max(_now, MonotonicNow()) >= entry->RdfExitDeadline)
             return Quarantine(*entry);
         if (!_native.CleanupRdf(entry->Proposal, *entry->RdfArrival, run, entry->Authority.Capture(),
-                                entry->RdfReturned, entry->RdfCleanupOperation))
+                                entry->RdfReturned, entry->GroupCleanupOperation))
             return;
-        entry->RdfCleanupDispatched = true;
+        entry->GroupCleanupDispatched = true;
         entry->Authority.Revoke();
         entry->CleanupAuthority.Revoke();
         entry->Lease.Quarantine();
@@ -1177,6 +1636,11 @@ void PveRunController::PublishMapFrame(Entry& entry)
     auto const& run = entry.Progress.Run;
     auto now = std::max(_now, MonotonicNow());
     auto deadline = entry.Lease.DispatchDeadline(run.Control, now);
+    bool raidReturn = run.State == PveRunState::Returning && entry.RaidReturn &&
+                      entry.Progress.Phase != PveAdmissionPhase::Quarantined &&
+                      entry.Progress.Phase != PveAdmissionPhase::RaidCleanupPending;
+    bool raid = (entry.Progress.Phase == PveAdmissionPhase::RaidStaged || raidReturn) && entry.Proposal.Raid &&
+                entry.RaidStage && !entry.RaidTransit && !entry.RdfArrival && entry.RaidStage->Matches(run);
     bool staged = entry.Progress.Phase == PveAdmissionPhase::RdfStaged && run.State == PveRunState::Staging;
     bool closing =
         (entry.Progress.Phase == PveAdmissionPhase::WritingRdfCompletion && run.State == PveRunState::Staging) ||
@@ -1191,8 +1655,8 @@ void PveRunController::PublishMapFrame(Entry& entry)
           entry.Progress.Phase == PveAdmissionPhase::WritingRdfCleanupIntent ||
           entry.Progress.Phase == PveAdmissionPhase::DispatchingRdfCleanup) &&
          run.State == PveRunState::Returning);
-    if ((!staged && !closing) || run.Mode != PveControlMode::Autonomous || run.HumanControlSeen || !entry.RdfArrival ||
-        !deadline)
+    if ((!raid && ((!staged && !closing) || !entry.RdfArrival)) || run.Mode != PveControlMode::Autonomous ||
+        run.HumanControlSeen || !deadline)
     {
         store.Remove(run.Control);
         _ownershipStore->Remove(run.Control);
@@ -1213,22 +1677,37 @@ void PveRunController::PublishMapFrame(Entry& entry)
     owner.LeaseDeadline = deadline;
     owner.RunAuthority = entry.Authority.Capture();
     owner.Policy = entry.Proposal.Policy;
-    owner.GroupAuthority = entry.RdfArrival->GroupAuthority;
+    auto const& initialActors = raid ? entry.Proposal.Actors : entry.RdfArrival->Actors;
+    auto const& groupAuthority = raid ? entry.RaidStage->GroupAuthority : entry.RdfArrival->GroupAuthority;
+    owner.GroupAuthority = groupAuthority;
     owner.State = run.State;
     owner.ReturnedActors = entry.RdfReturned;
+    if (raidReturn)
+    {
+        if (entry.RaidReturn->Confirmed > entry.RaidReturn->Order.size())
+            return Quarantine(entry);
+        for (std::size_t i = 0; i < entry.RaidReturn->Confirmed; ++i)
+            owner.ReturnedActors.push_back(entry.RaidReturn->Order[i].Actor);
+    }
     for (auto const& member : entry.Proposal.Reservation.Participants)
     {
-        auto initial = std::find_if(entry.RdfArrival->Actors.begin(), entry.RdfArrival->Actors.end(),
+        auto initial = std::find_if(initialActors.begin(), initialActors.end(),
                                     [&](auto const& value) { return value.Ticket.Actor.Guid == member.Guid; });
-        if (initial == entry.RdfArrival->Actors.end())
+        if (initial == initialActors.end())
             return Quarantine(entry);
-        owner.Members.push_back(
-            {initial->Ticket.Actor, AssignedRole(member.Role), member.ControlEpoch, initial->ControlAuthority});
+        owner.Members.push_back({initial->Ticket.Actor, AssignedRole(member.Role), member.ControlEpoch,
+                                 initial->ControlAuthority, member.Subgroup});
     }
     // Native ownership includes all original bindings and the current lease. It deliberately
     // precedes living/map readiness: a legal death/ghost transit is not an ownership transfer.
     if (!ownership->IsValid() || !_ownershipStore->Publish(owner, now))
         return Quarantine(entry);
+    if (raidReturn)
+    {
+        store.Remove(run.Control);
+        _ownershipStore->RemoveRecovery(run.Control);
+        return;
+    }
     PveRunRecoveryFrame recovery;
     recovery.Owner = std::move(owner);
     PveStagedRunFrame frame;
@@ -1239,21 +1718,22 @@ void PveRunController::PublishMapFrame(Entry& entry)
     frame.ProfileVersion = run.ProfileVersion;
     frame.Instance = run.Instance;
     frame.Difficulty = run.Difficulty;
-    frame.Entrance = _native.ObserveRdfEntrance(entry.RdfArrival->Destination);
+    if (!raid)
+        frame.Entrance = _native.ObserveRdfEntrance(entry.RdfArrival->Destination);
     frame.PublishedAt = now;
     frame.LeaseDeadline = deadline;
     frame.RunAuthority = entry.Authority.Capture();
     frame.Policy = entry.Proposal.Policy;
-    frame.GroupAuthority = entry.RdfArrival->GroupAuthority;
+    frame.GroupAuthority = groupAuthority;
     auto& readiness = PveReadinessStore::Instance();
-    // Demand all five in one pass so sampling is not serialized by the first missing actor.
-    for (auto const& initial : entry.RdfArrival->Actors)
+    // Request the complete roster in one pass, even if the first observation is pending.
+    for (auto const& initial : initialActors)
         readiness.Request(initial.Ticket.Actor, initial.Ticket.Query, now);
     for (auto const& member : entry.Proposal.Reservation.Participants)
     {
-        auto initial = std::find_if(entry.RdfArrival->Actors.begin(), entry.RdfArrival->Actors.end(),
+        auto initial = std::find_if(initialActors.begin(), initialActors.end(),
                                     [&](auto const& value) { return value.Ticket.Actor.Guid == member.Guid; });
-        if (initial == entry.RdfArrival->Actors.end())
+        if (initial == initialActors.end())
             return Quarantine(entry);
         auto generation = readiness.Request(initial->Ticket.Actor, initial->Ticket.Query, now);
         auto current = readiness.Read(initial->Ticket.Actor, generation, now);
@@ -1269,12 +1749,14 @@ void PveRunController::PublishMapFrame(Entry& entry)
     }
     // Recovery facts remain usable while an original-instance corpse is legally on the exterior.
     // They describe native state only; a release decision still needs current map/event prerequisites.
-    if (!ownership->IsValid() || !_ownershipStore->PublishRecovery(std::move(recovery), MonotonicNow()))
+    bool matchesRaid = raid && MatchesPveRaidMapOwner(recovery.Owner, frame, MonotonicNow());
+    bool recovered = ownership->IsValid() && _ownershipStore->PublishRecovery(std::move(recovery), MonotonicNow());
+    if (!recovered)
         _ownershipStore->RemoveRecovery(run.Control);
-    // Original RDF completion retains recovery ownership until actual return/cleanup.
-    // It must not continue publishing route/pull/cast planning context.
-    auto active = _native.ObserveRdfGameplayActive(*entry.RdfArrival);
-    if (!staged || !active || !*active)
+    // Death and recovery can retain ownership but cannot publish an incomplete living raid.
+    // RDF completion still gates only RDF gameplay and never queries a non-LFG group.
+    auto active = raid ? std::optional<bool>{} : _native.ObserveRdfGameplayActive(*entry.RdfArrival);
+    if (raid ? !matchesRaid || !recovered : !staged || !active || !*active)
     {
         store.Remove(run.Control);
         return;
@@ -1337,8 +1819,10 @@ std::vector<PveId> PveRunController::CleanupRuns() const
 {
     auto result = QuarantinedCleanupRuns();
     for (auto const& [id, entry] : _runs)
-        if (entry->Progress.Phase == PveAdmissionPhase::RdfCleanupPending && entry->Progress.DatabaseMayOwn &&
-            entry->Progress.NativeGroup && entry->RdfReturned.size() == 5 && entry->RdfCleanupOperation.IsValid())
+        if (((entry->Progress.Phase == PveAdmissionPhase::RdfCleanupPending && entry->RdfReturned.size() == 5) ||
+             (entry->Progress.Phase == PveAdmissionPhase::RaidCleanupPending && entry->RaidReturn &&
+              entry->RaidReturn->Confirmed == entry->Progress.Run.LeaseCount)) &&
+            entry->Progress.DatabaseMayOwn && entry->Progress.NativeGroup && entry->GroupCleanupOperation.IsValid())
             result.push_back(id);
     return result;
 }
@@ -1352,9 +1836,13 @@ std::shared_ptr<PveRunCleanupContext const> PveRunController::CaptureCleanup(Pve
     auto const& control = entry.Progress.Run.Control;
     bool completed = entry.Progress.Phase == PveAdmissionPhase::RdfCleanupPending &&
                      entry.Progress.Run.State == PveRunState::Returning && entry.RdfReturned.size() == 5 &&
-                     entry.RdfCleanupOperation.IsValid() && entry.RdfCleanupDispatched && entry.RdfCleanupBefore;
-    if ((!completed && entry.Progress.Phase != PveAdmissionPhase::Quarantined) || !entry.Progress.DatabaseMayOwn ||
-        (!entry.Progress.NativeGroup && entry.Progress.NativeMayExist) ||
+                     entry.GroupCleanupOperation.IsValid() && entry.GroupCleanupDispatched && entry.GroupCleanupBefore;
+    bool raid = entry.Progress.Phase == PveAdmissionPhase::RaidCleanupPending && entry.RaidReturn &&
+                entry.Progress.Run.State == PveRunState::Returning &&
+                entry.RaidReturn->Confirmed == entry.Progress.Run.LeaseCount && entry.GroupCleanupOperation.IsValid() &&
+                entry.GroupCleanupDispatched && entry.GroupCleanupBefore;
+    if ((!completed && !raid && entry.Progress.Phase != PveAdmissionPhase::Quarantined) ||
+        !entry.Progress.DatabaseMayOwn || (!entry.Progress.NativeGroup && entry.Progress.NativeMayExist) ||
         (!entry.Progress.Run.Revision && (entry.Progress.NativeGroup || entry.Progress.NativeMayExist)) ||
         !control.IsValid())
         return {};
@@ -1366,11 +1854,12 @@ std::shared_ptr<PveRunCleanupContext const> PveRunController::CaptureCleanup(Pve
     auto context = std::make_shared<PveRunCleanupContext>();
     context->Control = control;
     context->CompletedRdfReturn = completed;
-    context->ExpectedRevision = completed ? entry.Progress.Run.Revision : 0;
-    if (entry.RdfCleanupDispatched)
+    context->CompletedRaidReturn = raid;
+    context->ExpectedRevision = completed || raid ? entry.Progress.Run.Revision : 0;
+    if (entry.GroupCleanupDispatched)
     {
-        context->NativeCleanupOperation = entry.RdfCleanupOperation;
-        context->NativeCleanupBefore = entry.RdfCleanupBefore;
+        context->NativeCleanupOperation = entry.GroupCleanupOperation;
+        context->NativeCleanupBefore = entry.GroupCleanupBefore;
     }
     context->ReservationOperation = entry.Proposal.Reservation.Event.Operation;
     context->ReservationStep = entry.Proposal.Reservation.Event.Step;
@@ -1399,7 +1888,8 @@ bool PveRunController::AcknowledgeReleased(PveControlFence const& fence, bool du
     auto found = _runs.find(fence.Run);
     if (found == _runs.end() || found->second->Progress.Run.Control != fence ||
         (found->second->Progress.Phase != PveAdmissionPhase::Quarantined &&
-         found->second->Progress.Phase != PveAdmissionPhase::RdfCleanupPending) ||
+         found->second->Progress.Phase != PveAdmissionPhase::RdfCleanupPending &&
+         found->second->Progress.Phase != PveAdmissionPhase::RaidCleanupPending) ||
         !durableClear || !nativeClear ||
         (found->second->WriteTicket && _writes.Inspect(found->second->WriteTicket) &&
          !_writes.Inspect(found->second->WriteTicket)->Quarantined))

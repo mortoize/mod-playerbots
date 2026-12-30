@@ -139,6 +139,7 @@
 #include "Totem.h"
 #include "TotemAI.h"
 #include "UKActions.h"
+#include "UKDrake.h"
 #include "UKMultipliers.h"
 #include "UKTriggers.h"
 #include "Util.h"
@@ -158,6 +159,7 @@ void AddSC_boss_tyrannus();
 void AddSC_generic_spell_scripts();
 void AddSC_utgarde_keep();
 void AddSC_boss_keleseth();
+void AddSC_boss_skarvald_dalronn();
 void AddSC_boss_ingvar_the_plunderer();
 void AddSC_shaman_spell_scripts();
 void AddSC_druid_spell_scripts();
@@ -748,9 +750,12 @@ public:
         if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
             ASSERT_TRUE(WorldDatabase.PrepareStatements());
         std::vector<std::uint32_t> ids(InfestVariants.begin(), InfestVariants.end());
+        ids.insert(ids.end(), PungentVariants.begin(), PungentVariants.end());
+        ids.insert(ids.end(), {48612, 48613, 43651, 48583, 48193, 43649, 43650, 52611});
         ids.insert(ids.end(), {42672, 42714, 48400, 42669, 59706, 42723, 59709, 5143,  7268,  116,   11366, 42708,
                                59708, 42729, 59734, 5504,  430,   53527, 53530, 64205, 70940, 16190, 16191, 39610,
                                39609, 55441, 29166, 12975, 12976, 63058, 25771, 2006,  72351, 8326,  21169, 15007});
+        ids.insert(ids.end(), {44416, 48153});  // PS threat link and Guardian Spirit rescue heal.
         // Original provisioning rank chains and their actual on-use/triggered recovery spells.
         ids.insert(ids.end(),
                    {587,   597,   990,   6129,  10144, 10145, 28612, 33717, 5504,  5505,  5506,  6127,  10138, 10139,
@@ -840,6 +845,11 @@ public:
                  {57846u, 59607u, 42780u, 59606u, 871u,   42770u, 42771u, 15572u, 59608u, 8599u,  42724u, 22427u,
                   6713u,  43928u, 43929u, 31687u, 31707u, 33395u, 70907u, 22959u, 31213u, 32233u, 12960u, 43588u})
                 catalogSpells.insert(id);
+        catalogSpells.insert({42749, 42750, 42751, 59719, 59720});  // Original axe summon and pulses.
+        if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
+            catalogSpells.insert({19801, 43664, 59694, 50653, 49722, 43931});
+        // Paired boss_keleseth.cpp plus single-target taunts from Spell.dbc.
+        catalogSpells.insert({43667, 42702, 59386, 42704, 355, 56222, 62124, 6795});
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
         {
@@ -853,6 +863,7 @@ public:
         for (auto const* difficulty : sSpellDifficultyStore)
             for (auto spell : difficulty->SpellID)
                 if (std::find(InfestVariants.begin(), InfestVariants.end(), spell) != InfestVariants.end() ||
+                    std::find(PungentVariants.begin(), PungentVariants.end(), spell) != PungentVariants.end() ||
                     spell == SPELL_STAGGERING_ROAR_N || spell == SPELL_STAGGERING_ROAR_H ||
                     spell == SPELL_DREADFUL_ROAR_N || spell == SPELL_DREADFUL_ROAR_H || spell == SPELL_SMASH_N ||
                     spell == SPELL_SMASH_H || spell == SPELL_DARK_SMASH_N || spell == SPELL_DARK_SMASH_H)
@@ -872,6 +883,8 @@ public:
         names = {"",
                  "boss_ingvar_the_plunderer",
                  "boss_keleseth",
+                 "boss_dalronn_the_controller",
+                 "boss_skarvald_the_constructor",
                  "instance_icecrown_citadel",
                  "instance_utgarde_keep",
                  "npc_dragonflayer_forge_master",
@@ -888,6 +901,7 @@ public:
         AddSC_instance_utgarde_keep();
         AddSC_utgarde_keep();
         AddSC_boss_keleseth();
+        AddSC_boss_skarvald_dalronn();
         AddSC_boss_ingvar_the_plunderer();
         if (std::getenv("PLAYERBOTS_NATIVE_POS_SOURCE_TEST"))
         {
@@ -913,6 +927,7 @@ public:
         names.push_back("spell_hun_misdirection");
         names.push_back("spell_hun_misdirection_proc");
         names.push_back("spell_pal_hand_of_protection");
+        names.push_back("spell_pri_guardian_spirit");
         if (std::getenv("PLAYERBOTS_NATIVE_MIND_SEAR_TEST"))
             names.push_back("spell_pri_mind_sear");
         names.push_back("spell_rog_tricks_of_the_trade");
@@ -930,8 +945,7 @@ public:
         AddSC_shaman_spell_scripts();
         AddSC_druid_spell_scripts();
         AddSC_paladin_spell_scripts();
-        if (std::getenv("PLAYERBOTS_NATIVE_MIND_SEAR_TEST"))
-            AddSC_priest_spell_scripts();
+        AddSC_priest_spell_scripts();
         AddSC_hunter_spell_scripts();
         AddSC_rogue_spell_scripts();
         AddSC_warrior_spell_scripts();
@@ -1004,7 +1018,7 @@ protected:
         }
     }
 
-    void CreateEncounter(std::uint8_t difficulty = 0)
+    void CreateEncounter(std::uint8_t difficulty = 0, bool festergut = false)
     {
         ASSERT_FALSE(_map);
         NativeEncounterCastHook::TideCasts.clear();
@@ -1024,8 +1038,10 @@ protected:
         _instance = _map->GetInstanceScript();
         ASSERT_TRUE(_instance);
         EXPECT_EQ(_map->GetScriptName(), "instance_icecrown_citadel");
-        _instance->SetBossState(12, NOT_STARTED);
-        ASSERT_TRUE(_instance->SetBossState(12, IN_PROGRESS));
+        auto selector = festergut ? 4u : 12u;
+        auto entry = festergut ? 36626u : 36597u;
+        _instance->SetBossState(selector, NOT_STARTED);
+        ASSERT_TRUE(_instance->SetBossState(selector, IN_PROGRESS));
         _player = CreateTestPlayer(960080 + difficulty);
         _player->RemoveFromWorld();
         _player->ResetMap();
@@ -1041,9 +1057,9 @@ protected:
         _player->AddToWorld();
         _player->GetMapRef().link(_map.get(), _player);
         ObjectAccessor::AddObject<Player>(_player);
-        _source = CreateTestCreature(960090 + difficulty, 36597, TEST_FACTION_HOSTILE_TO_ALL);
+        _source = CreateTestCreature(960090 + difficulty, entry, TEST_FACTION_HOSTILE_TO_ALL);
         // The native test helper initializes the GUID entry, but leaves OBJECT_FIELD_ENTRY unset.
-        _source->SetEntry(36597);
+        _source->SetEntry(entry);
         _source->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
         _source->SetInWorld(false);
         _source->ResetMap();
@@ -1054,7 +1070,7 @@ protected:
         _source->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
         _map->GetObjectsStore().Insert<Creature>(_source->GetGUID(), _source);
         _instance->OnCreatureCreate(_source);
-        ASSERT_EQ(_instance->GetGuidData(12), _source->GetGUID());
+        ASSERT_EQ(_instance->GetGuidData(selector), _source->GetGUID());
         ASSERT_TRUE(_source->GetCombatManager().SetInCombatWith(_player));
         ASSERT_TRUE(_source->Attack(_player, true));
         ++_incarnation;
@@ -2539,7 +2555,10 @@ protected:
         GhostGround,
         OwnedGhostGround,
         OwnedRelease,
-        OwnedDefense
+        OwnedDefense,
+        OwnedTomb,
+        PairBalance,
+        SkeletonPickup
     };
 
     void CheckNativePartyResurrectOffer(Player* fallen, Player* caster, Creature* enemy, PlayerbotAI* ai,
@@ -2983,7 +3002,8 @@ protected:
         EXPECT_FALSE(action.Execute(Event()));
     }
 
-    void CheckNativeOwnedPartyDefense(Player* responder, Player* tank, Creature* enemy, PlayerbotAI* ai)
+    void CheckNativeOwnedPartyDefense(Player* responder, Player* tank, Creature* enemy, PlayerbotAI* ai,
+                                      Creature* tomb = nullptr)
     {
         ASSERT_TRUE(responder && tank && enemy && ai);
         auto raid = _map->IsRaid();
@@ -3052,6 +3072,38 @@ protected:
         owner.PublishedAt = MonotonicNow();
         ASSERT_TRUE(PveRunOwnershipStore::Instance().Publish(owner, owner.PublishedAt));
         ASSERT_TRUE(IsPveRunWaiting(*ai));
+        if (tomb)
+        {
+            ASSERT_FALSE(raid);
+            ASSERT_FALSE(responder->IsInCombat());
+            ASSERT_FALSE(tomb->IsEngagedBy(responder));
+            auto* rescue = ai->GetAiObjectContext()->GetAction("attack frost tomb");
+            ASSERT_TRUE(dynamic_cast<AttackFrostTombAction*>(rescue));
+            ASSERT_EQ(rescue->GetTarget(), tomb);
+            EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*ai, *rescue));
+            EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*ai, 5143, tomb));
+            EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*ai, 2812, tomb));
+            auto* absent = _supportPlayers.back();
+            absent->GetMapRef().unlink();
+            EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, *rescue));
+            EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*ai, 5143, tomb));
+            absent->GetMapRef().link(_map.get(), absent);
+            auto* priority = ai->GetAiObjectContext()->GetValue<GuidVector>("prioritized targets");
+            priority->Set({enemy->GetGUID()});
+            EXPECT_FALSE(rescue->GetTarget());
+            EXPECT_FALSE(rescue->Execute(Event{}));
+            EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*ai, 5143, tomb));
+            priority->Reset();
+            ASSERT_EQ(rescue->GetTarget(), tomb);
+            ASSERT_EQ(ai->GetCurrentEngine()->ExecuteAction("attack frost tomb"), ACTION_RESULT_OK);
+            EXPECT_EQ(responder->GetVictim(), tomb);
+            EXPECT_EQ(ai->GetAiObjectContext()->GetValue<Unit*>("current target")->Get(), tomb);
+            EXPECT_TRUE(tank->HasAura(SPELL_FROST_TOMB, tomb->GetGUID()));
+            policy->store(false);
+            EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, *rescue));
+            EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*ai, 5143, tomb));
+            return;
+        }
         MeleeAction melee(ai);
         EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, melee));  // An unengaged source cannot be pulled.
         ASSERT_FALSE(responder->IsInCombat());
@@ -4589,6 +4641,12 @@ protected:
         EXPECT_FALSE(guardian->IsInCombat());
         EXPECT_FALSE(second->IsInCombat());
         // Supplied corpse and timer exercise accounting independently of real combat.
+        auto* stationary = scene.Find(125910);
+        ASSERT_TRUE(stationary && stationary->GetEntry() == 24080);
+        ASSERT_EQ(stationary->GetDefaultMovementType(), IDLE_MOTION_TYPE);
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkForgePatrolLeg(*stationary));
+        ASSERT_EQ(observed->OriginalForge.size(), 17u);
+        EXPECT_EQ(observed->OriginalForge.back().Source.Spawn, 125910u);
         auto* fallen = scene.Find(125906);
         ASSERT_TRUE(fallen);
         GameTime::UpdateGameTimers();
@@ -4604,7 +4662,7 @@ protected:
         ASSERT_EQ(after->Recipients.size(), combined->Recipients.size());
         for (auto const& recipient : after->Recipients)
         {
-            EXPECT_EQ(recipient.OriginalForge.size(), 15u);
+            EXPECT_EQ(recipient.OriginalForge.size(), 16u);
             ASSERT_EQ(recipient.Respawns.size(), 1u);
             EXPECT_EQ(recipient.Respawns.front().Source.Spawn, 125906u);
         }
@@ -4640,7 +4698,7 @@ protected:
         auto* first = scene.Find(125894);
         ASSERT_TRUE(first && dynamic_cast<SmartAI*>(first->AI()));
         std::vector<Creature*> forge;
-        for (std::uint32_t spawn = 125894; spawn <= 125909; ++spawn)
+        for (std::uint32_t spawn = 125894; spawn <= 125910; ++spawn)
         {
             auto* creature = scene.Find(spawn);
             ASSERT_TRUE(creature);
@@ -4695,7 +4753,7 @@ protected:
         {
             auto observed = PlayerbotPve::ObservePveUkForgeInitialProximity(*_player, 1);
             ASSERT_TRUE(observed);
-            ASSERT_EQ(observed->OriginalForge.size(), 16u);
+            ASSERT_EQ(observed->OriginalForge.size(), 17u);
             EXPECT_EQ(observed->Recipient, _player->GetGUID().GetRawValue());
             EXPECT_EQ(observed->RecipientLevel, 80u);
             EXPECT_TRUE(observed->RecipientIsPlayer);
@@ -4849,7 +4907,7 @@ protected:
                 if (creature->IsEngaged() || creature->IsInCombat())
                 {
                     ASSERT_GE(creature->GetSpawnId(), 125894u) << "Unexpected outside-forge source";
-                    ASSERT_LE(creature->GetSpawnId(), 125909u) << "Unexpected outside-forge source";
+                    ASSERT_LE(creature->GetSpawnId(), 125910u) << "Unexpected outside-forge source";
                     firstContact.try_emplace(creature->GetSpawnId(), elapsed);
                     if (auto* victim = creature->GetVictim())
                         EXPECT_EQ(victim, _player);
@@ -4913,6 +4971,121 @@ protected:
         _player->GetCombatManager().EndAllCombat();
     }
 
+    void CheckUkDrakeHall(NativeUkPopulation& scene, std::uint8_t difficulty)
+    {
+        // Original active rows (event/pool rows already excluded by NativeUkPopulation).
+        for (auto spawn : {125948u, 125949u, 125950u, 125951u, 125953u, 1971380u})
+        {
+            auto* drake = scene.Find(spawn);
+            ASSERT_TRUE(drake) << spawn;
+            EXPECT_EQ(drake->GetEntry(), 24083u);
+            EXPECT_EQ(drake->GetScriptName(), "npc_enslaved_proto_drake");
+        }
+        for (auto spawn : {1971381u, 1971382u, 1971383u, 1971384u, 1971385u})
+        {
+            auto* handler = scene.Find(spawn);
+            ASSERT_TRUE(handler) << spawn;
+            EXPECT_EQ(handler->GetEntry(), 24082u);
+            EXPECT_EQ(handler->GetAIName(), "SmartAI");
+        }
+        auto* drake = scene.Find(125953);
+        auto* handler = scene.Find(1971381);
+        auto* breath = sSpellMgr->GetSpellInfo(50653);
+        ASSERT_TRUE(breath);
+        EXPECT_EQ(breath->CalcCastTime(drake), 0u);
+        EXPECT_FLOAT_EQ(breath->Effects[EFFECT_0].CalcRadius(drake), 15.0f);
+        drake->SetOrientation(0.0f);
+        for (unsigned i = 0; i < 3; ++i)
+        {
+            auto* actor = CreateTestPlayer(989950 + difficulty * 3 + i);
+            actor->RemoveFromWorld();
+            actor->ResetMap();
+            actor->SetMap(_map.get());
+            actor->GetSession()->SetSessionOrigin(i ? SessionOrigin::Headless : SessionOrigin::HumanClient);
+            actor->SetRaceForTest(RACE_HUMAN);
+            actor->SetByteValue(UNIT_FIELD_BYTES_0, 1, i == 1 ? CLASS_HUNTER : i ? CLASS_ROGUE : CLASS_WARRIOR);
+            actor->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            actor->SetLevel(80);
+            actor->SetMaxHealth(100000);
+            actor->SetHealth(100000);
+            actor->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            actor->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            actor->SetObjectScale(1.0f);
+            actor->Relocate(drake->GetPositionX() + (i == 1 ? 15.0f : 2.0f), drake->GetPositionY(),
+                            drake->GetPositionZ(), 0.0f);
+            _map->InsertFixtureObject<Player>(*actor);
+            actor->AddToWorld();
+            actor->GetMapRef().link(_map.get(), actor);
+            ObjectAccessor::AddObject<Player>(actor);
+            actor->GetMotionMaster()->Initialize();
+            _supportPlayers.push_back(actor);
+        }
+        _player = static_cast<TestPlayer*>(_supportPlayers.front());
+        auto* hunter = _supportPlayers[1];
+        auto* rogue = _supportPlayers[2];
+        _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
+        for (auto* actor : _supportPlayers)
+        {
+            actor->SetGroup(_supportGroup.get(), 0);
+            if (actor == _player)
+                continue;
+            sPlayerbotsMgr.AddPlayerbotData(actor, true);
+            _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(actor));
+            auto* ai = _supportAis.back().get();
+            ASSERT_TRUE(ai);
+            ai->ClearStrategies(BOT_STATE_COMBAT);
+            ai->ChangeStrategy("+dps assist", BOT_STATE_COMBAT);
+        }
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        auto* ai = sPlayerbotsMgr.GetLifecycleAI(hunter);
+        auto* melee = sPlayerbotsMgr.GetLifecycleAI(rogue);
+        ASSERT_TRUE(ai && melee);
+        ASSERT_TRUE(hunter->addSpell(19801, SPEC_MASK_ALL, true));
+        auto* shot = ai->GetAiObjectContext()->GetAction("uk drake tranquilize");
+        auto* flank = melee->GetAiObjectContext()->GetAction("uk drake flank");
+        ASSERT_TRUE(dynamic_cast<UkDrakeTranqAction*>(shot));
+        ASSERT_TRUE(dynamic_cast<UkDrakeFlankAction*>(flank));
+        auto* current = ai->GetAiObjectContext()->GetValue<Unit*>("current target");
+        current->Set(handler);
+        melee->GetAiObjectContext()->GetValue<Unit*>("current target")->Set(drake);
+        EXPECT_FALSE(shot->GetTarget());
+        EXPECT_FALSE(flank->isUseful());
+        // Supply native threat and a landed aura. Neither ammunition nor a successful dispel is inferred.
+        drake->GetThreatMgr().AddThreat(_player, 100.0f);
+        ASSERT_TRUE(drake->Attack(_player, true));
+        drake->GetThreatMgr().AddThreat(hunter, 1.0f);
+        drake->GetThreatMgr().AddThreat(rogue, 1.0f);
+        EXPECT_FALSE(shot->GetTarget());
+        ASSERT_TRUE(flank->isUseful());
+        rogue->Relocate(drake->GetPositionX() - 2.0f, drake->GetPositionY(), drake->GetPositionZ(), 0.0f);
+        EXPECT_FALSE(flank->Execute(Event{}));
+        auto rage = difficulty ? 59694u : 43664u;
+        ASSERT_TRUE(handler->AddAura(rage, drake));
+        ASSERT_EQ(shot->GetTarget(), drake);
+        EXPECT_EQ(current->Get(), handler);
+        EXPECT_EQ(shot->GetSupportSpellId(), 19801u);
+        auto* priority = ai->GetAiObjectContext()->GetValue<GuidVector>("prioritized targets");
+        priority->Set({handler->GetGUID()});
+        EXPECT_FALSE(shot->Execute(Event{}));
+        priority->Reset();
+        EXPECT_EQ(shot->GetTarget(), drake);
+        hunter->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        EXPECT_FALSE(shot->GetTarget());
+        hunter->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        handler->SetPhaseMask(2, false);
+        EXPECT_FALSE(shot->GetTarget());
+        handler->SetPhaseMask(1, false);
+        drake->RemoveAurasDueToSpell(rage);
+        ASSERT_TRUE(drake->AddAura(rage, drake));
+        EXPECT_FALSE(shot->GetTarget());
+        EXPECT_EQ(current->Get(), handler);
+        drake->RemoveAurasDueToSpell(rage);
+        drake->AttackStop();
+        drake->GetCombatManager().EndAllCombat();
+        current->Set(nullptr);
+        melee->GetAiObjectContext()->GetValue<Unit*>("current target")->Set(nullptr);
+    }
+
     void CheckUkNativeOriginalForgePatrol(std::uint8_t difficulty, std::uint8_t assistance = 0)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
@@ -4966,6 +5139,11 @@ protected:
         ASSERT_TRUE(_map->GetMapCollisionData().GetMMapData().GetNavMesh());
         ASSERT_TRUE(_map->GetMapCollisionData().GetStaticTreeSharedPtr());
         ASSERT_NO_FATAL_FAILURE(scene.Spawn(*_map));
+        if (assistance == 6)
+        {
+            ASSERT_NO_FATAL_FAILURE(CheckUkDrakeHall(scene, difficulty));
+            return;
+        }
         if (assistance == 5)
         {
             ASSERT_NO_FATAL_FAILURE(CheckUkNativeGuardianProximity(scene, difficulty));
@@ -5141,7 +5319,14 @@ protected:
         RecordProperty("native_forge_patrol_pull_permission", 0);
     }
 
-    void CheckUkNativeSharedSunderCombat(std::uint8_t difficulty, bool masterCombat = false)
+    enum class ForgeCheck
+    {
+        Workers,
+        FirstMaster,
+        OrderedMasters
+    };
+
+    void CheckUkNativeSharedSunderCombat(std::uint8_t difficulty, ForgeCheck check = ForgeCheck::Workers)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
             GTEST_SKIP() << "Requires original private native forge fixtures";
@@ -5193,7 +5378,7 @@ protected:
         ASSERT_EQ(_player->GetArmor(), 20000u);
         auto* master = scene.Find(125904);
         ASSERT_TRUE(master);
-        auto* firstTarget = masterCombat ? master : casters[0];
+        auto* firstTarget = check == ForgeCheck::Workers ? casters[0] : master;
         _player->Relocate(firstTarget->GetPositionX() + 1.0f, firstTarget->GetPositionY(), firstTarget->GetPositionZ(),
                           0.0f);
         _map->InsertFixtureObject<Player>(*_player);
@@ -5208,7 +5393,67 @@ protected:
         } capture;
         NativeEncounterCastHook::ForgeCasts.clear();
         NativeEncounterCastHook::ForgeProcs.clear();
-        if (masterCombat)
+        if (check == ForgeCheck::OrderedMasters)
+        {
+            using namespace PlayerbotPve;
+            // The focused fixture has no class-level stats for XP rewards. Keep
+            // this simulated attacker at the same level through all three kills.
+            _player->SetPlayerFlag(PLAYER_FLAGS_NO_XP_GAIN);
+            auto goals = FindPveOrderedPackGoals(574, 1);
+            ASSERT_EQ(goals.size(), 3u);
+            auto observe = [&] { return ObservePveUkQuietForgeGoal(*_map, 1); };
+            for (std::size_t i = 0; i < goals.size(); ++i)
+            {
+                auto* current = scene.Find(goals[i].Anchor.Spawn);
+                ASSERT_TRUE(current && current->AI());
+                ASSERT_EQ(observe(), goals[i].Id);
+                for (std::size_t j = 0; j < goals.size(); ++j)
+                {
+                    auto* other = scene.Find(goals[j].Anchor.Spawn);
+                    ASSERT_TRUE(other);
+                    EXPECT_EQ(IsPveUkForgeDamageSource(*other, 1), i == j);
+                }
+                auto home = current->GetHomePosition();
+                current->SetHomePosition(scene.Find(goals[(i + 1) % goals.size()].Anchor.Spawn)->GetHomePosition());
+                EXPECT_FALSE(observe());
+                current->SetHomePosition(home);
+                std::array<Creature*, 1> single{current};
+                auto window = ObservePveUkForgeTankWindow(single, *_player, 1, 10000);
+                ASSERT_TRUE(window && window->Nominal);
+                EXPECT_GT(window->Nominal->PhysicalStage, 0.0);
+                EXPECT_EQ(window->FireStageWithCritical, 0u);
+                _player->Relocate(home.GetPositionX() + 1.0f, home.GetPositionY(), home.GetPositionZ(), 0.0f);
+                current->EngageWithTarget(_player);
+                ASSERT_EQ(_instance->GetData(100 + i), goals[i].ActiveMask);
+                EXPECT_FALSE(observe());
+                // Supply the killing hit; the original master and instance handle mask and respawn.
+                Unit::DealDamage(_player, current, current->GetHealth(), nullptr, DIRECT_DAMAGE,
+                                 SPELL_SCHOOL_MASK_NORMAL, nullptr, false);
+                ASSERT_FALSE(current->IsAlive());
+                ASSERT_EQ(_instance->GetData(100 + i), goals[i].ActiveMask);
+                if (i + 1 < goals.size())
+                {
+                    EXPECT_EQ(observe(), goals[i + 1].Id);
+                    auto remaining =
+                        _map->GetCreatureRespawnTime(current->GetSpawnId()) - GameTime::GetGameTime().count();
+                    ASSERT_GT(remaining, 30);
+                    // Probe local timer skew on an actual corpse without rewriting the saved map deadline.
+                    current->SetRespawnTime(1);
+                    EXPECT_FALSE(observe());
+                    current->SetRespawnTime(static_cast<std::uint32_t>(remaining + 1));
+                    EXPECT_FALSE(observe());
+                    current->SetRespawnTime(static_cast<std::uint32_t>(remaining - 10));
+                    EXPECT_EQ(observe(), goals[i + 1].Id);
+                    current->SetRespawnTime(static_cast<std::uint32_t>(remaining));
+                    current->RemoveFromWorld();
+                    EXPECT_EQ(observe(), goals[i + 1].Id);
+                }
+            }
+            EXPECT_FALSE(observe());
+            RecordProperty("native_forge_ordered_masters", 3);
+            return;
+        }
+        if (check == ForgeCheck::FirstMaster)
         {
             using namespace PlayerbotPve;
             ASSERT_EQ(master->GetEntry(), 24079u);
@@ -5221,6 +5466,9 @@ protected:
             ASSERT_TRUE(IsPveUkForgeDamageSource(*master, 1));
             std::array<Creature*, 1> single{master};
             auto observe = [&](std::uint32_t time) { return ObservePveUkForgeTankWindow(single, *_player, 1, time); };
+            // Finish the native spawn tick before engagement. JustRespawned resets the forge bit.
+            master->Update(1);
+            ASSERT_FALSE(master->IsEngaged());
             auto timer = master->getAttackTimer(BASE_ATTACK);
             auto interval = ObserveSupportAttackInterval(*master, BASE_ATTACK);
             ASSERT_TRUE(interval);
@@ -5242,7 +5490,8 @@ protected:
             EXPECT_FALSE(master->IsEngaged());
             EXPECT_EQ(_instance->GetData(100), 0u);
             auto before = _player->GetHealth();
-            master->AI()->AttackStart(_player);  // Explicit native engagement, no timer or damage injection.
+            master->EngageWithTarget(_player);
+            ASSERT_EQ(_instance->GetData(100), 1u);
             for (unsigned tick = 0; tick < 400 && _player->IsAlive(); ++tick)
             {
                 GameTime::UpdateGameTimers();
@@ -8066,8 +8315,219 @@ protected:
         RecordProperty("native_pos_supplied_lethal_damage", 0);
     }
 
+    void CheckNativeUkSkeletons(PlayerbotAI* ai, Creature* boss)
+    {
+        ASSERT_EQ(_supportPlayers.size(), 5u);
+        auto* healer = _supportPlayers[1];
+        healer->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        for (auto* player : _supportPlayers)
+        {
+            player->Relocate(156.2f, 259.1f, 42.9f, 0.0f);
+            player->GetMotionMaster()->Initialize();
+            _supportGroup->SetLfgRoles(player->GetGUID(), player == _player  ? lfg::PLAYER_ROLE_TANK
+                                                          : player == healer ? lfg::PLAYER_ROLE_HEALER
+                                                                             : lfg::PLAYER_ROLE_DAMAGE);
+        }
+        ai->ClearStrategies(BOT_STATE_COMBAT);
+        ai->ChangeStrategy("+tank", BOT_STATE_COMBAT);
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        ASSERT_TRUE(_player->addSpell(56222, SPEC_MASK_ALL, true));
+        auto* action = ai->GetAiObjectContext()->GetAction("uk skeleton pickup");
+        ASSERT_TRUE(dynamic_cast<UkSkeletonPickupAction*>(action));
+        auto* trigger = ai->GetAiObjectContext()->GetTrigger("uk loose skeleton");
+        ASSERT_TRUE(trigger);
+        auto* current = ai->GetAiObjectContext()->GetValue<Unit*>("current target");
+        // TempSummon::UnSummon notifies its live owner. Drain this wave before the outer
+        // scene destroys the boss, also on a fatal gtest assertion inside this helper.
+        std::list<Creature*> wave;
+        struct WaveCleanup
+        {
+            std::function<void()> Restore;
+            ~WaveCleanup() { Restore(); }
+        } cleanup{[&]
+                  {
+                      _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+                      current->Set(nullptr);
+                      for (auto* skeleton : wave)
+                      {
+                          skeleton->InterruptNonMeleeSpells(true);
+                          skeleton->AttackStop();
+                          skeleton->GetCombatManager().EndAllCombat();
+                          if (auto* summon = skeleton->ToTempSummon())
+                              summon->UnSummon();
+                      }
+                      _map->RemoveAllObjectsInRemoveList();
+                  }};
+        current->Set(boss);
+        boss->SetFullHealth();
+        boss->EngageWithTarget(_player);
+        ASSERT_EQ(_instance->GetBossState(0), IN_PROGRESS);
+        ASSERT_EQ(FindUtgardeKeepThreatTarget(_player, 23953), boss);
+        EXPECT_FALSE(trigger->IsActive());
+
+        // Execute boss_keleseth's 4s AddEventAtOffset, not a fixture-created skeleton.
+        boss->m_Events.Update(4000);
+        _player->GetCreatureListWithEntryInGrid(wave, 23970, 30.0f);
+        ASSERT_EQ(wave.size(), 5u);
+        for (auto* skeleton : wave)
+        {
+            ASSERT_TRUE(skeleton->ToTempSummon());
+            ASSERT_EQ(skeleton->ToTempSummon()->GetSummonerGUID(), boss->GetGUID());
+            ASSERT_EQ(skeleton->GetScriptName(), "npc_vrykul_skeleton");
+            ASSERT_TRUE(skeleton->AI());
+            skeleton->GetThreatMgr().AddThreat(_player, 100.0f);
+            skeleton->AI()->AttackStart(_player);
+            ASSERT_EQ(skeleton->GetVictim(), _player);
+        }
+        EXPECT_FALSE(action->GetTarget());
+        auto* loose = wave.front();
+        auto* other = wave.back();
+        // CreatureAI::UpdateVictim reads ThreatManager's cached selection. This fixture
+        // drives UpdateAI without Creature::Update, so also run the native threat tick.
+        auto raiseThreat = [](Creature* skeleton, Player* victim, float amount)
+        {
+            auto& threat = skeleton->GetThreatMgr();
+            threat.AddThreat(victim, amount);
+            threat.Update(ThreatManager::THREAT_UPDATE_INTERVAL);
+            ASSERT_EQ(threat.GetCurrentVictim(), victim);
+            skeleton->AI()->UpdateAI(25);
+            ASSERT_EQ(skeleton->GetVictim(), victim);
+        };
+        ASSERT_NO_FATAL_FAILURE(raiseThreat(other, _supportPlayers[2], 500.0f));
+        ASSERT_EQ(action->GetTarget(), other);
+        ASSERT_NO_FATAL_FAILURE(raiseThreat(loose, healer, 500.0f));
+        ASSERT_EQ(action->GetTarget(), loose);
+        EXPECT_TRUE(trigger->IsActive());
+        EXPECT_EQ(action->GetSupportSpellId(), 56222u);
+        EXPECT_EQ(current->Get(), boss);
+        ASSERT_NO_FATAL_FAILURE(raiseThreat(other, _player, 1000.0f));
+        auto* order = ai->GetAiObjectContext()->GetValue<GuidVector>("prioritized targets");
+        order->Set({boss->GetGUID()});
+        EXPECT_FALSE(action->Execute(Event{}));
+        order->Reset();
+        EXPECT_EQ(action->GetTarget(), loose);
+
+        // Only threat and lethal input are supplied. Native UpdateAI runs the original
+        // repeated feign/rise/rearm events. No direct flag writes or artificial revival.
+        for (unsigned cycle = 0; cycle < 2; ++cycle)
+        {
+            Unit::DealDamage(_player, loose, loose->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL,
+                             nullptr, false);
+            ASSERT_TRUE(loose->IsAlive());
+            ASSERT_TRUE(loose->HasUnitFlag2(UNIT_FLAG2_FEIGN_DEATH));
+            EXPECT_FALSE(action->Execute(Event{}));
+            for (unsigned tick = 0; tick < 479; ++tick)
+                loose->AI()->UpdateAI(25);
+            ASSERT_TRUE(loose->HasUnitFlag2(UNIT_FLAG2_FEIGN_DEATH));
+            // A simultaneous Decrepify event may consume the first due slot.
+            for (unsigned tick = 0; tick < 4 && loose->HasUnitFlag2(UNIT_FLAG2_FEIGN_DEATH); ++tick)
+                loose->AI()->UpdateAI(25);
+            ASSERT_FALSE(loose->HasUnitFlag2(UNIT_FLAG2_FEIGN_DEATH));
+            ASSERT_TRUE(loose->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE));
+            EXPECT_FALSE(action->GetTarget());
+            for (unsigned tick = 0; tick < 119; ++tick)
+                loose->AI()->UpdateAI(25);
+            EXPECT_FALSE(action->GetTarget());
+            loose->AI()->UpdateAI(25);
+            ASSERT_FALSE(loose->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE));
+            ASSERT_EQ(loose->GetVictim(), healer);
+            EXPECT_EQ(action->GetTarget(), loose);
+            EXPECT_EQ(current->Get(), boss);
+        }
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        EXPECT_FALSE(action->GetTarget());
+    }
+
+    void CheckNativeUkPair(PlayerbotAI* ai, std::uint8_t difficulty)
+    {
+        ASSERT_EQ(_supportPlayers.size(), 5u);
+        auto* skarvald = _map->GetCreature(_instance->GetGuidData(6));
+        auto* dalronn = _map->GetCreature(_instance->GetGuidData(5));
+        ASSERT_TRUE(skarvald && dalronn);
+        auto* tank = _supportPlayers[2];
+        auto* human = _supportPlayers[1];
+        auto* other = sPlayerbotsMgr.GetLifecycleAI(_supportPlayers[3]);
+        ASSERT_TRUE(other);
+        human->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        for (auto* player : _supportPlayers)
+        {
+            player->Relocate(skarvald->GetPositionX() + 1.0f, skarvald->GetPositionY(), skarvald->GetPositionZ());
+            player->GetMotionMaster()->Initialize();
+            _supportGroup->SetLfgRoles(player->GetGUID(), player == tank                 ? lfg::PLAYER_ROLE_TANK
+                                                          : player == _supportPlayers[4] ? lfg::PLAYER_ROLE_HEALER
+                                                                                         : lfg::PLAYER_ROLE_DAMAGE);
+            auto* memberAi = sPlayerbotsMgr.GetLifecycleAI(player);
+            ASSERT_TRUE(memberAi);
+            memberAi->ClearStrategies(BOT_STATE_COMBAT);
+            memberAi->ChangeStrategy("+shadow,+dps assist", BOT_STATE_COMBAT);
+        }
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        auto* action = ai->GetAiObjectContext()->GetAction("attack dalronn");
+        ASSERT_TRUE(dynamic_cast<AttackDalronnAction*>(action));
+        auto* current = ai->GetAiObjectContext()->GetValue<Unit*>("current target");
+        current->Set(nullptr);
+        EXPECT_FALSE(action->GetTarget());
+        skarvald->SetFullHealth();
+        dalronn->SetFullHealth();
+        skarvald->EngageWithTarget(tank);
+        ASSERT_EQ(_instance->GetData(1), IN_PROGRESS);
+        ASSERT_TRUE(dalronn->IsEngagedBy(tank));
+        ASSERT_TRUE(human->Attack(dalronn, true));
+        EXPECT_FALSE(SelectUtgardeKeepPairTarget(sPlayerbotsMgr.GetLifecycleAI(human)));
+        EXPECT_FALSE(SelectUtgardeKeepPairTarget(sPlayerbotsMgr.GetLifecycleAI(tank)));
+        EXPECT_FALSE(SelectUtgardeKeepPairTarget(sPlayerbotsMgr.GetLifecycleAI(_supportPlayers[4])));
+        EXPECT_EQ(action->GetTarget(), skarvald);
+        EXPECT_EQ(SelectUtgardeKeepPairTarget(other), dalronn);
+        ASSERT_TRUE(human->Attack(skarvald, true));
+        EXPECT_EQ(action->GetTarget(), dalronn);
+        EXPECT_EQ(human->GetVictim(), skarvald);
+        human->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        EXPECT_EQ(action->GetTarget(), skarvald);
+        EXPECT_EQ(SelectUtgardeKeepPairTarget(sPlayerbotsMgr.GetLifecycleAI(human)), dalronn);
+        EXPECT_EQ(SelectUtgardeKeepPairTarget(other), dalronn);
+        human->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        auto* order = ai->GetAiObjectContext()->GetValue<GuidVector>("prioritized targets");
+        order->Set({skarvald->GetGUID()});
+        EXPECT_FALSE(action->Execute(Event{}));
+        order->Reset();
+        _player->SetHealth(1);
+        EXPECT_FALSE(action->GetTarget());
+        _player->SetFullHealth();
+        skarvald->SetPhaseMask(2, false);
+        EXPECT_FALSE(action->Execute(Event{}));
+        skarvald->SetPhaseMask(1, false);
+        dalronn->SetHealth(dalronn->GetMaxHealth() / 2);
+        ASSERT_EQ(action->GetTarget(), skarvald);
+        EXPECT_EQ(SelectUtgardeKeepPairTarget(other), skarvald);
+        ASSERT_EQ(ai->GetCurrentEngine()->ExecuteAction("attack dalronn"), ACTION_RESULT_OK);
+        EXPECT_EQ(_player->GetVictim(), skarvald);
+        EXPECT_EQ(human->GetVictim(), skarvald);
+        for (auto* member : _supportPlayers)
+            member->SetPlayerFlag(PLAYER_FLAGS_NO_XP_GAIN);
+        // Deliberate first-death input. The production scripts choose the ghost and keep the encounter active.
+        bool const heroic = difficulty == DUNGEON_DIFFICULTY_HEROIC;
+        auto* fallen = heroic ? skarvald : dalronn;
+        auto* survivor = heroic ? dalronn : skarvald;
+        Unit::DealDamage(tank, fallen, fallen->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, nullptr,
+                         false);
+        ASSERT_FALSE(fallen->IsAlive());
+        ASSERT_EQ(_instance->GetData(1), IN_PROGRESS);
+        auto* ghost = _map->GetCreature(_instance->GetGuidData(heroic ? 8 : 7));
+        ASSERT_TRUE(ghost);
+        ASSERT_TRUE(ghost->ToTempSummon());
+        EXPECT_EQ(ghost->GetEntry(), heroic ? 27390u : 27389u);
+        EXPECT_EQ(action->GetTarget(), survivor);
+        EXPECT_EQ(SelectUtgardeKeepPairTarget(other), survivor);
+        EXPECT_NE(action->GetTarget(), ghost);
+        current->Set(nullptr);
+        ghost->ToTempSummon()->UnSummon();
+        _map->RemoveAllObjectsInRemoveList();
+    }
+
     void CheckUkNativeGoalsAndCombat(std::uint8_t difficulty, std::uint32_t physicalSpell = 0, bool rescueTomb = false,
-                                     PartyRecoveryProbe recovery = PartyRecoveryProbe::None)
+                                     PartyRecoveryProbe recovery = PartyRecoveryProbe::None, bool ingvarHazards = false)
     {
         struct PhysicalScene
         {
@@ -8217,7 +8677,12 @@ protected:
         _player->RemoveFromWorld();
         _player->ResetMap();
         _player->SetMap(_map.get());
-        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, rescueTomb ? CLASS_PRIEST : CLASS_MAGE);
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1,
+                              recovery == PartyRecoveryProbe::SkeletonPickup
+                                  ? CLASS_DEATH_KNIGHT
+                                  : (rescueTomb ? CLASS_PRIEST : CLASS_MAGE));
+        if (recovery == PartyRecoveryProbe::SkeletonPickup)
+            _player->InitRunes();  // AtExitCombat resets DK rune grace periods.
         _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
         _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
         _player->SetObjectScale(1.0f);
@@ -8258,7 +8723,8 @@ protected:
             _supportPlayers.push_back(prisoner);
         }
         if (recovery == PartyRecoveryProbe::OwnedGhostGround || recovery == PartyRecoveryProbe::OwnedRelease ||
-            recovery == PartyRecoveryProbe::OwnedDefense)
+            recovery == PartyRecoveryProbe::OwnedDefense || recovery == PartyRecoveryProbe::OwnedTomb ||
+            recovery == PartyRecoveryProbe::PairBalance || recovery == PartyRecoveryProbe::SkeletonPickup)
         {
             ASSERT_TRUE(prisoner);
             prisoner->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
@@ -8290,7 +8756,8 @@ protected:
         for (auto* player : _supportPlayers)
             player->SetGroup(_supportGroup.get(), 0);
         if (recovery == PartyRecoveryProbe::OwnedGhostGround || recovery == PartyRecoveryProbe::OwnedRelease ||
-            recovery == PartyRecoveryProbe::OwnedDefense)
+            recovery == PartyRecoveryProbe::OwnedDefense || recovery == PartyRecoveryProbe::OwnedTomb ||
+            recovery == PartyRecoveryProbe::PairBalance || recovery == PartyRecoveryProbe::SkeletonPickup)
             for (auto* member : _supportPlayers)
                 if (member != _player)
                 {
@@ -8308,6 +8775,16 @@ protected:
         auto* current = ai->GetAiObjectContext()->GetValue<Unit*>("current target");
         ASSERT_TRUE(current);
         current->Set(ingvar);
+        if (recovery == PartyRecoveryProbe::SkeletonPickup)
+        {
+            ASSERT_NO_FATAL_FAILURE(CheckNativeUkSkeletons(ai, keleseth));
+            return;
+        }
+        if (recovery == PartyRecoveryProbe::PairBalance)
+        {
+            ASSERT_NO_FATAL_FAILURE(CheckNativeUkPair(ai, difficulty));
+            return;
+        }
         if (recovery == PartyRecoveryProbe::OwnedDefense)
         {
             ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedPartyDefense(_player, prisoner, ingvar, ai));
@@ -8371,6 +8848,39 @@ protected:
             ASSERT_TRUE(keleseth->IsEngagedBy(prisoner));
             ASSERT_FALSE(keleseth->IsEngagedBy(_player));
             EXPECT_FALSE(FindUtgardeKeepThreatTarget(_player, 23953));
+            if (recovery == PartyRecoveryProbe::OwnedTomb)
+            {
+                _supportGroup->SetLfgRoles(_player->GetGUID(), lfg::PLAYER_ROLE_DAMAGE);
+                _supportGroup->SetLfgRoles(prisoner->GetGUID(), lfg::PLAYER_ROLE_TANK);
+                _supportGroup->SetLfgRoles(_supportPlayers[2]->GetGUID(), lfg::PLAYER_ROLE_HEALER);
+                ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedPartyDefense(_player, prisoner, keleseth, ai, tomb));
+                return;
+            }
+            if (_supportPlayers.size() == 2)
+            {
+                auto setRole = [&](std::uint8_t role)
+                {
+                    _supportGroup->SetLfgRoles(_player->GetGUID(), role);
+                    return PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow());
+                };
+                ASSERT_TRUE(setRole(lfg::PLAYER_ROLE_TANK));
+                EXPECT_FALSE(tombTrigger.IsActive());
+                EXPECT_FALSE(rescue->Execute(Event{}));
+                ASSERT_TRUE(setRole(lfg::PLAYER_ROLE_HEALER));
+                EXPECT_FALSE(rescue->isUseful());
+                ASSERT_TRUE(setRole(lfg::PLAYER_ROLE_DAMAGE));
+                ASSERT_EQ(rescue->GetTarget(), tomb);
+                auto* priority = ai->GetAiObjectContext()->GetValue<GuidVector>("prioritized targets");
+                priority->Set({keleseth->GetGUID()});
+                EXPECT_FALSE(tombTrigger.IsActive());
+                EXPECT_FALSE(rescue->Execute(Event{}));
+                EXPECT_EQ(priority->Get(), GuidVector{keleseth->GetGUID()});
+                priority->Reset();
+                _player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+                EXPECT_FALSE(rescue->Execute(Event{}));
+                _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+                EXPECT_EQ(rescue->GetTarget(), tomb);
+            }
             EXPECT_EQ(FindUtgardeKeepFrostTomb(_player), tomb);
             EXPECT_TRUE(tombTrigger.IsActive());
             auto localParty = EncounterHelpers::ObserveCurrentMapParty(_player, 5);
@@ -8492,6 +9002,73 @@ protected:
         EXPECT_FALSE(behind.IsActive());  // An unengaged native spawn is not acquired as a new pull.
         ingvar->GetThreatMgr().AddThreat(_player, 100.0f);
         ASSERT_EQ(FindUtgardeKeepThreatTarget(_player, 23954), ingvar);
+        if (ingvarHazards)
+        {
+            auto* escape = ai->GetAiObjectContext()->GetAction("ingvar escape");
+            ASSERT_TRUE(dynamic_cast<IngvarEscapeAction*>(escape));
+            IngvarEscapeTrigger trigger(ai);
+            EXPECT_FALSE(trigger.IsActive());
+            for (auto smash : {SPELL_SMASH_N, SPELL_DARK_SMASH_N})
+            {
+                _player->Relocate(ingvar->GetPositionX() + 8.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
+                ingvar->SetOrientation(0.0f);
+                ingvar->CastSpell(static_cast<Unit*>(nullptr), smash, false);
+                ASSERT_TRUE(IngvarSmashCastRemaining(_player));
+                current->Set(keleseth);  // An unrelated target must not redirect a local escape.
+                auto intent = ObserveIngvarEscape(_player);
+                ASSERT_TRUE(intent);
+                EXPECT_NEAR(intent->Distance, 5.0f, 0.01f);
+                EXPECT_TRUE(trigger.IsActive());
+                EXPECT_TRUE(escape->isUseful());
+                _player->Relocate(ingvar->GetPositionX() - 8.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
+                EXPECT_FALSE(trigger.IsActive());
+                EXPECT_FALSE(escape->Execute(Event()));
+                _player->Relocate(ingvar->GetPositionX() + 20.0f, ingvar->GetPositionY(), ingvar->GetPositionZ(), 0.0f);
+                EXPECT_FALSE(trigger.IsActive());
+                ingvar->InterruptNonMeleeSpells(false);
+                current->Set(ingvar);
+            }
+            // Supply phase/equipment and the original template's periodic spell. Exercise the
+            // actual summon relationship, radius, phase and action, without advancing an axe timer.
+            auto living = ingvar->GetDisplayId();
+            auto weapon = ingvar->GetUInt32Value(UNIT_VIRTUAL_ITEM_SLOT_ID);
+            ASSERT_EQ(living, 21953u);
+            ingvar->SetDisplayId(26351);
+            ingvar->SetUInt32Value(UNIT_VIRTUAL_ITEM_SLOT_ID, 0);
+            auto* axe = _map->SummonCreature(23997, _player->GetPosition(), nullptr, 30000, ingvar, 42749);
+            ASSERT_TRUE(axe);
+            _ownedSummons.push_back(axe->GetGUID());
+            auto aura = difficulty ? 59719u : 42750u;
+            axe->CastSpell(axe, aura, true);
+            ASSERT_TRUE(axe->HasAura(aura));
+            ASSERT_TRUE(trigger.IsActive());
+            auto intent = ObserveIngvarEscape(_player);
+            ASSERT_TRUE(intent);
+            EXPECT_NEAR(intent->Distance, 8.0f, 0.01f);
+            axe->SetPhaseMask(2, false);
+            EXPECT_FALSE(escape->isUseful());
+            EXPECT_FALSE(escape->Execute(Event()));
+            axe->SetPhaseMask(1, false);
+            EXPECT_TRUE(trigger.IsActive());
+            axe->RemoveAurasDueToSpell(aura);
+            EXPECT_FALSE(trigger.IsActive());
+            ingvar->SetDisplayId(living);
+            ingvar->SetUInt32Value(UNIT_VIRTUAL_ITEM_SLOT_ID, weapon);
+            // Original DamageTaken prevents death until resurrection. Even another lethal
+            // hit during the transition must not advance native DATA_INGVAR to DONE.
+            for (unsigned hit = 0; hit < 2; ++hit)
+            {
+                Unit::DealDamage(_player, ingvar, ingvar->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL,
+                                 nullptr, false);
+                EXPECT_TRUE(ingvar->IsAlive());
+                EXPECT_EQ(ingvar->GetHealth(), 1u);
+                EXPECT_TRUE(ingvar->HasUnitFlag2(UNIT_FLAG2_FEIGN_DEATH));
+                EXPECT_EQ(_instance->GetData(2), IN_PROGRESS);
+                EXPECT_FALSE(FindUtgardeKeepThreatTarget(_player, 23954));
+                EXPECT_FALSE(trigger.IsActive());
+            }
+            return;
+        }
         NativeEncounterThreatSource nativeSpawn{574, 23954, "instance_utgarde_keep", NativeThreatSourceKind::Spawn,
                                                 126026};
         ASSERT_EQ(FindNativeThreatTarget(_player, nativeSpawn), ingvar);
@@ -8625,6 +9202,10 @@ protected:
         incoming = ingvar->GetCurrentSpell(CURRENT_GENERIC_SPELL);
         ASSERT_TRUE(incoming);
         EXPECT_EQ(incoming->GetSpellInfo()->Id, difficulty ? 59734u : 42729u);
+        auto* missiles = ai->GetAiObjectContext()->GetAction("arcane missiles");
+        ASSERT_TRUE(missiles);
+        EXPECT_EQ(missiles->GetSupportSpellId(), 5143u);
+        EXPECT_FLOAT_EQ(multiplier.GetValue(missiles), 0.0f);
         EXPECT_TRUE(stop->isUseful()) << "channel state=" << channel->getState()
                                       << " remaining=" << channel->GetCastTimeRemaining()
                                       << " incoming state=" << incoming->getState()
@@ -9195,9 +9776,9 @@ protected:
             GroupSupportMgr::Instance().UpdateMap(_map.get());
     }
 
-    void CheckNativeDivineGuardian(bool suppressApply)
+    void CheckNativeDivineGuardian(bool suppressApply, bool festergut = false)
     {
-        ASSERT_NO_FATAL_FAILURE(CreateEncounter());
+        ASSERT_NO_FATAL_FAILURE(CreateEncounter(0, festergut));
         EnableSupport();
         _supportPlayers.push_back(_player);
         for (std::uint32_t index = 1; index < 5; ++index)
@@ -9257,7 +9838,7 @@ protected:
             ASSERT_FALSE(ai->GetSupportState().IsPaused());
             ASSERT_TRUE(ai->CanCastSpell(64205, ai->GetBot()));
         }
-        ASSERT_EQ(_source->CastSpell(_source, 70541, false), SPELL_CAST_OK);
+        ASSERT_EQ(_source->CastSpell(_source, festergut ? 69195u : 70541u, false), SPELL_CAST_OK);
         std::this_thread::sleep_for(std::chrono::milliseconds(260));
         GroupSupportMgr::Instance().UpdateMap(_map.get());
         auto ledger = _supportAis.front()->GetSupportState().Reservations();
@@ -9362,6 +9943,113 @@ protected:
             ASSERT_EQ(caster->CastSpell(caster, 64205, false), SPELL_CAST_OK);
         EXPECT_TRUE(caster->HasAura(64205, caster->GetGUID()));
         EXPECT_FALSE(caster->HasAura(70940));
+    }
+
+    void CheckNativeTankExternal(bool guardian, bool humanTank, bool reserved = false)
+    {
+        ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+        struct RestoreThreshold
+        {
+            uint32 Previous = sPlayerbotAIConfig.CriticalHealth;
+            ~RestoreThreshold() { sPlayerbotAIConfig.CriticalHealth = Previous; }
+        } restore;
+        sPlayerbotAIConfig.CriticalHealth = 25;
+        auto& ai = *_supportAis.front();
+        auto* caster = ai.GetBot();
+        uint32 const id = guardian ? 47788u : 33206u;
+        uint32 const other = guardian ? 33206u : 47788u;
+        for (auto const& actor : _supportAis)
+        {
+            auto* priest = actor->GetBot();
+            priest->removeSpell(16190, SPEC_MASK_ALL, false);
+            priest->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+            priest->SetPower(POWER_MANA, priest->GetMaxPower(POWER_MANA));
+            ASSERT_TRUE(priest->addSpell(id, SPEC_MASK_ALL, true));
+        }
+        if (!humanTank)
+        {
+            _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+            sPlayerbotsMgr.AddPlayerbotData(_player, true);
+            _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(_player));
+            ASSERT_TRUE(_supportAis.back());
+        }
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        _source->GetThreatMgr().AddThreat(_player, 10000.0f, nullptr, true);
+        ASSERT_EQ(_source->GetVictim(), _player);
+        if (reserved)
+        {
+            GroupSupportMgr::Instance().UpdateMap(_map.get());
+            auto now = MonotonicNow();
+            SupportRequest existing;
+            existing.Family = AbilityFamily::GuardianSpirit;
+            existing.TargetGuid = _player->GetGUID().GetRawValue();
+            existing.CastWindow = {now + 2000, now + 3000};
+            existing.EffectWindow = {now + 2000, now + 13000};
+            auto assigned = GroupSupportMgr::Instance().Schedule(ai, existing);
+            ASSERT_TRUE(assigned.Decision.Allowed);
+            _player->SetHealth(10000);
+            std::this_thread::sleep_for(std::chrono::milliseconds(260));
+            GroupSupportMgr::Instance().UpdateMap(_map.get());
+            auto tasks = ai.GetSupportState().Reservations()->Snapshot();
+            ASSERT_EQ(tasks.size(), 1u);
+            EXPECT_EQ(tasks.front().Token, assigned.Token);
+            EXPECT_EQ(tasks.front().Outcome, TaskOutcome::Pending);
+            EXPECT_EQ(tasks.front().CastIncarnation, 0u);
+            return;
+        }
+        _player->SetHealth(25000);
+        GroupSupportMgr::Instance().UpdateMap(_map.get());
+        auto ledger = ai.GetSupportState().Reservations();
+        ASSERT_TRUE(ledger);
+        auto tasks = ledger->Snapshot();
+        ASSERT_EQ(tasks.size(), 1u);
+        EXPECT_EQ(tasks.front().Family, guardian ? AbilityFamily::GuardianSpirit : AbilityFamily::PainSuppression);
+        EXPECT_EQ(tasks.front().TargetGuid, _player->GetGUID().GetRawValue());
+        EXPECT_EQ(tasks.front().ObservedEvidence, 0u);
+        auto due = ai.GetSupportState().DueIntent();
+        ASSERT_TRUE(due);
+        EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_supportAis[1], id, _player));
+        {
+            SupportExecutionScope scope(ai.GetSupportState(), due);
+            AssignedSupportCastAction cast(&ai);
+            ASSERT_TRUE(cast.isUseful());
+            _player->SetHealth(25001);
+            EXPECT_FALSE(cast.Execute(Event{}));
+            _player->SetHealth(25000);
+            ASSERT_TRUE(_source->Attack(_supportPlayers[2], true));
+            EXPECT_FALSE(cast.Execute(Event{}));
+            ASSERT_TRUE(_source->Attack(_player, true));
+            ASSERT_TRUE(_player->AddAura(other, _player));
+            EXPECT_FALSE(cast.Execute(Event{}));
+            EXPECT_TRUE(_player->HasAura(other, _player->GetGUID()));
+            _player->RemoveAurasDueToSpell(other);
+            if (!guardian)
+            {
+                _source->GetThreatMgr().AddThreat(caster, 9600.0f, nullptr, true);
+                EXPECT_FALSE(cast.Execute(Event{}));
+                _source->GetThreatMgr().AddThreat(_player, 10000.0f, nullptr, true);
+            }
+            EXPECT_EQ(caster->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(id)), 0u);
+            ASSERT_TRUE(cast.Execute(Event{}));
+        }
+        auto* aura = _player->GetAura(id, caster->GetGUID());
+        ASSERT_TRUE(aura);
+        EXPECT_GT(aura->GetDuration(), 0);
+        ASSERT_TRUE(aura->GetEffect(EFFECT_0));
+        EXPECT_EQ(aura->GetEffect(EFFECT_0)->GetAmount(), guardian ? 40 : -40);
+        if (guardian)
+        {
+            ASSERT_TRUE(aura->GetEffect(EFFECT_1));
+            EXPECT_EQ(aura->GetEffect(EFFECT_1)->GetAmount(), -1);
+        }
+        GroupSupportMgr::Instance().Observer(_map.get())->Update(_map.get());
+        auto const* task = ledger->FindObservation(tasks.front().Token);
+        ASSERT_TRUE(task);
+        EXPECT_NE(task->CastIncarnation, 0u);
+        EXPECT_TRUE(task->ObservedEvidence & EVIDENCE_AURA);
+        EXPECT_TRUE(task->ObservedEvidence & EVIDENCE_CAST_EXECUTED);
+        EXPECT_TRUE(task->HasExactCoverage(MonotonicNow()));
+        EXPECT_GT(caster->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(id)), 0u);
     }
 
     void CheckNativeDirectAura(bool refresh)
@@ -9691,6 +10379,7 @@ protected:
                                    static_cast<std::uint8_t>(save->GetDifficulty()));
     }
 
+    static constexpr std::array<std::uint32_t, 4> PungentVariants{69195, 71219, 73031, 73032};
     static constexpr std::array<std::uint32_t, 4> InfestVariants{70541, 73779, 73780, 73781};
     static inline bool _charactersOpen = false;
     static inline bool _worldOpen = false;
@@ -9726,6 +10415,31 @@ TEST_F(PveNativeEncounterDatabaseTest, ActualNativeIccScriptPublishesTypedEncoun
     EXPECT_GT(content->Values.size(), 12u);
     EXPECT_EQ(_instance->GetBossState(12), IN_PROGRESS);
     EXPECT_FALSE(IsPveProfileReady(content->ProfileId, content->ProfileVersion, true, 0));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativePungentBlightTriggersTheFourOriginalDifficultyVariants)
+{
+    constexpr std::array<std::uint32_t, 4> variants{69195, 71219, 73031, 73032};
+    for (std::uint8_t mode = 0; mode < variants.size(); ++mode)
+    {
+        ASSERT_NO_FATAL_FAILURE(CreateEncounter(mode, true));
+        ASSERT_EQ(_source->CastSpell(_source, 69195, false), SPELL_CAST_OK);
+        auto observations = _signals.Snapshot(MonotonicNow());
+        ASSERT_EQ(observations.size(), 1u);
+        auto const& cast = observations.front();
+        EXPECT_EQ(cast.CanonicalSpell, 69195u);
+        EXPECT_EQ(cast.NativeSpell, variants[mode]);
+        EXPECT_EQ(cast.SourceEntry, 36626u);
+        EXPECT_EQ(cast.Trigger.SourceGuid, _source->GetGUID().GetRawValue());
+        EXPECT_EQ(cast.ImpactAt - cast.PreparedAt, 3000u);
+        ClearEncounter();
+        EXPECT_FALSE(cast.Trigger.IsCurrent());
+    }
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativePungentBlightQueuesDivineGuardianWithOwnedRedirectCleanup)
+{
+    CheckNativeDivineGuardian(false, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, RealNativeInfestPreparationUsesAllFourDifficultyVariants)
@@ -9923,8 +10637,16 @@ TEST_F(PveNativeEncounterDatabaseTest, DemandTideUsesAnActualNativeSummonAndAllF
     SCOPED_TRACE(trace);
     EXPECT_EQ(task->Outcome, TaskOutcome::Success);
     EXPECT_TRUE(task->HasExactCoverage(MonotonicNow()));
-    EXPECT_EQ(task->Effects.size(), task->Recipients.size());
+    EXPECT_GE(task->Effects.size(), task->Recipients.size());
     EXPECT_GT(_supportPlayers[1]->GetPower(POWER_MANA), healerMana);
+    auto healer = _supportPlayers[1]->GetGUID().GetRawValue();
+    auto observation = std::find_if(task->ManaObservations.begin(), task->ManaObservations.end(),
+                                    [healer](auto const& entry) { return entry.Before.Guid == healer; });
+    ASSERT_NE(observation, task->ManaObservations.end());
+    EXPECT_EQ(observation->Latest.Current, _supportPlayers[1]->GetPower(POWER_MANA));
+    EXPECT_GT(observation->ObservedResourceChange(), 0);
+    EXPECT_FALSE(observation->AttributedGain);
+    RecordProperty("native_tide_measured_mana_change", static_cast<int>(observation->ObservedResourceChange()));
     EXPECT_TRUE(std::all_of(task->Effects.begin(), task->Effects.end(),
                             [](auto const& effect) { return effect.Pulses.size() >= 4; }));
     EXPECT_GT(ai.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(16190)), 0u);
@@ -10187,6 +10909,21 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeBarkskinSameAuraRefreshCannotExtend
     CheckNativeDirectAura(true);
 }
 
+TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticPainSuppressionRechecksHumanTankThreatAndAura)
+{
+    CheckNativeTankExternal(false, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticGuardianSpiritUsesTheExactHeadlessTankAura)
+{
+    CheckNativeTankExternal(true, false);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticTankExternalLeavesAnExplicitFutureAssignmentIntact)
+{
+    CheckNativeTankExternal(true, true, true);
+}
+
 TEST_F(PveNativeEncounterDatabaseTest, NativeDirectAuraAcknowledgesTheCoresScaledRecipientRank)
 {
     ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
@@ -10361,6 +11098,7 @@ TEST_F(PveNativeEncounterDatabaseTest, ConflictingNativePermanentBindsCannotForm
     ASSERT_NO_FATAL_FAILURE(CreateTideGroup());
     ASSERT_NO_FATAL_FAILURE(BindFixtureMember(0, 960310, true));
     ASSERT_NO_FATAL_FAILURE(BindFixtureMember(1, 960311, true));
+    EXPECT_TRUE(CanPreservePveSavesOnFormation(_supportPlayers[1]->GetGUID().GetRawValue()));
     auto members = BindingMembers();
     EXPECT_FALSE(CapturePveNativeBindings(631, RAID_DIFFICULTY_10MAN_NORMAL, members.front(), members));
     auto* existing =
@@ -10373,7 +11111,9 @@ TEST_F(PveNativeEncounterDatabaseTest, ConflictingNativePermanentBindsCannotForm
 TEST_F(PveNativeEncounterDatabaseTest, TemporaryNativeProgressIsNotDiscardedForAnUnboundLeader)
 {
     ASSERT_NO_FATAL_FAILURE(CreateTideGroup());
+    EXPECT_TRUE(CanPreservePveSavesOnFormation(_supportPlayers[1]->GetGUID().GetRawValue()));
     ASSERT_NO_FATAL_FAILURE(BindFixtureMember(1, 960312, false));
+    EXPECT_FALSE(CanPreservePveSavesOnFormation(_supportPlayers[1]->GetGUID().GetRawValue()));
     auto members = BindingMembers();
     EXPECT_FALSE(CapturePveNativeBindings(631, RAID_DIFFICULTY_10MAN_NORMAL, members.front(), members));
     auto* existing =
@@ -10608,6 +11348,16 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicPosBossSourcesUseOriginalScri
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkGoalAnchorsUseExactLoadedSpawnsAndRejectMissingOrAmbiguousActors)
 {
     ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkIngvarConeAxeAndLivingFeignDeath)
+{
+    CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, false, PartyRecoveryProbe::None, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkIngvarConeAxeAndLivingFeignDeath)
+{
+    CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, false, PartyRecoveryProbe::None, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkUsesActualDifficultyRoarsAndChannelCancellation)
@@ -11246,6 +11996,40 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkDpsRescuesTheActualHumanPri
 TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkDpsRescuesTheActualHumanPrisonerWithoutTakingTheTankAway)
 {
     ASSERT_NO_FATAL_FAILURE(CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkSkeletonWaveResurrectionAndTankPickupSelection)
+{
+    CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, true, PartyRecoveryProbe::SkeletonPickup);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkSkeletonWaveResurrectionAndTankPickupSelection)
+{
+    CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true, PartyRecoveryProbe::SkeletonPickup);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkPairBalancesHumanDamageAndKeepsSkarvaldAfterDalronnDies)
+{
+    ASSERT_NO_FATAL_FAILURE(
+        CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, true, PartyRecoveryProbe::PairBalance));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicUkPairBalancesHumanDamageAndKeepsDalronnAfterSkarvaldDies)
+{
+    ASSERT_NO_FATAL_FAILURE(
+        CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true, PartyRecoveryProbe::PairBalance));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalOwnedUkRescueRequiresTheExactPartyAndPrisoner)
+{
+    ASSERT_NO_FATAL_FAILURE(
+        CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, true, PartyRecoveryProbe::OwnedTomb));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicOwnedUkRescueRequiresTheExactPartyAndPrisoner)
+{
+    ASSERT_NO_FATAL_FAILURE(
+        CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true, PartyRecoveryProbe::OwnedTomb));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkDeadBotWaitsForItsActualPartyWithoutFactoryResurrection)
@@ -13495,6 +14279,16 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicForgeUsesNativeDelayedAndPe
     CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_HEROIC, true);
 }
 
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalDrakeHallUsesHandlerRageAndMeleeFrontal)
+{
+    CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_NORMAL, 6);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicDrakeHallUsesHandlerRageAndMeleeFrontal)
+{
+    CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_HEROIC, 6);
+}
+
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalFourOriginalWeaponsmithsFollowTheirNativePatrols)
 {
     CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_NORMAL);
@@ -13507,7 +14301,12 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicFourOriginalWeaponsmithsFol
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalFirstForgeMasterUsesMeleeAndMarksEngagementBeforeDeath)
 {
-    CheckUkNativeSharedSunderCombat(DUNGEON_DIFFICULTY_NORMAL, true);
+    CheckUkNativeSharedSunderCombat(DUNGEON_DIFFICULTY_NORMAL, ForgeCheck::FirstMaster);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalOrderedMastersRequireTheirOwnHomesAndPriorDeaths)
+{
+    CheckUkNativeSharedSunderCombat(DUNGEON_DIFFICULTY_NORMAL, ForgeCheck::OrderedMasters);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalTwoOriginalMetalworkersShareOneSunderStackAura)

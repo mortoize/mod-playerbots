@@ -17,7 +17,7 @@ OnyxiaDeepBreathTrigger::OnyxiaDeepBreathTrigger(PlayerbotAI* botAI) : Trigger(b
 
 bool OnyxiaDeepBreathTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "onyxia");
+    Unit* boss = OnyxiaHelpers::FindOnyxia(bot);
     if (!boss || !boss->HasUnitState(UNIT_STATE_CASTING))
         return false;
 
@@ -49,7 +49,7 @@ OnyxiaNearTailTrigger::OnyxiaNearTailTrigger(PlayerbotAI* botAI) : Trigger(botAI
 
 bool OnyxiaNearTailTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "onyxia");
+    Unit* boss = OnyxiaHelpers::FindOnyxia(bot);
     if (!boss || PlayerbotAI::IsTank(bot))
         return false;
 
@@ -66,13 +66,14 @@ RaidOnyxiaFireballSplashTrigger::RaidOnyxiaFireballSplashTrigger(PlayerbotAI* bo
 
 bool RaidOnyxiaFireballSplashTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "onyxia");
+    Unit* boss = OnyxiaHelpers::FindOnyxia(bot);
     if (!boss || !boss->HasUnitState(UNIT_STATE_CASTING))
         return false;
 
     // Check if Onyxia is casting Fireball
     Spell* currentSpell = boss->GetCurrentSpell(CURRENT_GENERIC_SPELL);
-    if (!currentSpell || !currentSpell->m_spellInfo || currentSpell->m_spellInfo->Id != 18392)  // 18392 is the classic Fireball ID  // 18392 is the classic Fireball ID
+    if (!currentSpell || !currentSpell->m_spellInfo ||
+        !OnyxiaHelpers::Fireball(currentSpell->m_spellInfo->Id, bot->GetMap()->GetDifficulty()))
         return false;
 
     GuidVector nearbyUnits = AI_VALUE(GuidVector, "nearest friendly players");
@@ -94,11 +95,9 @@ RaidOnyxiaWhelpsSpawnTrigger::RaidOnyxiaWhelpsSpawnTrigger(PlayerbotAI* botAI) :
 
 bool RaidOnyxiaWhelpsSpawnTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "onyxia");
-    if (!boss)
-        return false;
-
-    return !PlayerbotAI::IsHeal(bot) && boss->IsFlying();  // DPS + Tanks only
+    auto* target = OnyxiaHelpers::SelectCombatTarget(botAI);
+    return target && (target != AI_VALUE(Unit*, "current target") || bot->GetVictim() != target ||
+                      OnyxiaHelpers::SelectDisarmTarget(botAI));
 }
 
 bool OnyxiaPhaseThreeThreatHoldTrigger::IsActive()

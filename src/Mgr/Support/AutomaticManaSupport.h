@@ -85,6 +85,8 @@ private:
 };
 
 bool BlocksManaTideReplacement(SupportTask const& task, Milliseconds now);
+bool HasConflictingTideOrder(Player& bot, GroupRosterSnapshot const& roster, std::span<SupportTask const> tasks,
+                             Milliseconds now, TaskToken const* own = nullptr);
 
 class AutomaticManaSupportPlanner
 {

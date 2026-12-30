@@ -12,6 +12,7 @@
 #include "AutomaticDefensiveSupport.h"
 #include "AutomaticInnervateSupport.h"
 #include "AutomaticManaSupport.h"
+#include "AutomaticTankExternal.h"
 #include "AutomaticThreatSupport.h"
 #include "Creature.h"
 #include "EncounterCastObserver.h"
@@ -25,6 +26,7 @@
 #include "PlayerbotMgr.h"
 #include "PveEntranceMuster.h"
 #include "PveGroundMovement.h"
+#include "PveInterruptAssignments.h"
 #include "PveRunMapRuntime.h"
 #include "Spell.h"
 #include "SpellHistory.h"
@@ -50,6 +52,7 @@ struct GroupState
     std::vector<MemberSignature> Members;
     bool InCombat = false;
     bool Exhausted = false;
+    AutomaticTankExternalPlanner Externals;
     AutomaticThreatSupportPlanner ThreatOpeners;
     AutomaticDefensiveSupportPlanner Defensives;
     AutomaticManaSupportPlanner ManaSupport;
@@ -279,6 +282,7 @@ void GroupSupportMgr::UpdateMap(Map* map)
         }
         current.ThreatOpeners.Update(players, *roster, *current.Reservations, now);
         current.Defensives.Update(players, *roster, *current.Reservations, enemyCasts, now);
+        current.Externals.Update(players, *roster, *current.Reservations, now);
         current.ManaSupport.Update(players, *roster, *current.Reservations, now);
         current.InnervateSupport.Update(players, *roster, *current.Reservations, now);
     }
@@ -330,8 +334,20 @@ std::shared_ptr<SupportEffectObserver> GroupSupportMgr::Observer(Map* map)
 void GroupSupportMgr::EnemyCast(Spell* spell, EnemyCastLifecycle lifecycle)
 {
     auto* source = spell && spell->GetCaster() ? spell->GetCaster()->ToCreature() : nullptr;
+    // A native slot can reuse the same address for a later cast of the same spell.
+    if (source && source->GetMap() && !spell->IsTriggered() && spell->GetSpellInfo() &&
+        (lifecycle == EnemyCastLifecycle::Cancelled ||
+         (lifecycle == EnemyCastLifecycle::Prepared && source->GetCurrentSpell(spell->GetCurrentContainer()) == spell)))
+    {
+        auto slot = spell->GetCurrentContainer();
+        if ((slot == CURRENT_GENERIC_SPELL || slot == CURRENT_CHANNELED_SPELL) &&
+            InterruptibleCreatureSpell(*spell->GetSpellInfo(), slot == CURRENT_CHANNELED_SPELL))
+            if (auto observer = Observer(source->GetMap()))
+                observer->Interrupts().Retire(source->GetGUID().GetRawValue(), static_cast<std::uint8_t>(slot));
+    }
+
     if (!sPlayerbotAIConfig.GroupSupportEnabled || !source || source->GetMapId() != 631 ||
-        source->GetEntry() != 36597 || !source->GetMap())
+        !FindIccMitigationCast(source->GetEntry()) || !source->GetMap())
         return;
     auto state = _impl->Get(source->GetMap(), lifecycle == EnemyCastLifecycle::Prepared);
     if (state)

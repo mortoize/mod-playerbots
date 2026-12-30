@@ -19,6 +19,7 @@
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
 #include "PveCombatStrategyConstraints.h"
+#include "PveRaidEntrance.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Strategy.h"
@@ -513,6 +514,12 @@ void PublishRequestedPveReadiness(Player* player)
     if (ai)
         SupportExecutionPolicy::Refresh(*ai);
     if (auto ticket = store.Begin(actor, now))
-        store.Publish(CapturePveReadiness(*player, ai, std::move(*ticket)), MonotonicNow());
+    {
+        auto snapshot = CapturePveReadiness(*player, ai, std::move(*ticket));
+        // Geometry is map-owned. Publish the exact same ticket only if the readiness store accepted it.
+        auto approach = ObservePveRaidApproach(*player, snapshot);
+        if (store.Publish(std::move(snapshot), MonotonicNow()) && approach)
+            PveRaidApproachStore::Instance().Publish(std::move(*approach), MonotonicNow());
+    }
 }
 }  // namespace PlayerbotPve

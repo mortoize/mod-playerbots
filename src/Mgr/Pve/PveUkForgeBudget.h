@@ -7,12 +7,47 @@
 #ifndef PLAYERBOTS_PVE_UK_FORGE_BUDGET_H
 #define PLAYERBOTS_PVE_UK_FORGE_BUDGET_H
 
+#include <algorithm>
 #include <cmath>
+#include <string_view>
 
+#include "PveOrderedPackGoals.h"
 #include "PveRunMapStore.h"
 
 namespace PlayerbotPve
 {
+inline bool IsPveForgeGoal(std::uint16_t goal) { return goal >= 4 && goal <= 6; }
+
+// A blocked step restores observation only. The exact map, run and actor authority,
+// party estimate, native pull and path gates are still checked by the dispatcher.
+inline bool CanResumePveForgeWatch(PveRunMapReadiness const& report, std::uint16_t goal, std::string_view reason,
+                                   std::uint64_t blocker)
+{
+    return blocker && reason == "native-aggro-clearance" && IsPveForgeGoal(goal) &&
+           report.Cohesion == Readiness::Ready && report.OpeningPack.State == PveObjectiveState::Satisfied &&
+           report.OrderedPacks.State == PveObjectiveState::Pending && report.OrderedPacks.Goal == goal &&
+           !report.OrderedPacks.InProgress && report.Encounter.State == PveObjectiveState::Pending &&
+           report.Encounter.Goal == 1 && !report.Encounter.InProgress;
+}
+
+// Clear the front patrol before committing to a stationary source behind it. The
+// native ordered goal and spawn identity are revalidated independently on the map.
+inline bool IsPveForgePullTarget(std::uint16_t goal, std::uint32_t entry, std::uint32_t spawn, bool firstPatrolAlive)
+{
+    if (!IsPveForgeGoal(goal))
+        return false;
+    if (entry == 24080)
+        return spawn >= 125906 && spawn <= (firstPatrolAlive ? 125909u : 125910u);
+    if (firstPatrolAlive)
+        return false;
+    if (entry == 24078)
+        return spawn >= 125894 && spawn <= 125902;
+    auto goals = FindPveOrderedPackGoals(574, 1);
+    return std::any_of(
+        goals.begin(), goals.end(), [&](auto const& candidate)
+        { return candidate.Id == goal && candidate.Anchor.Entry == entry && candidate.Anchor.Spawn == spawn; });
+}
+
 // Use the same planning margins as the entry party. No avoidance, future buff, or cooldown credit.
 struct PveForgeBudget
 {

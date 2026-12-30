@@ -50,6 +50,34 @@ struct PveFormationDecision
     std::optional<PveRunProposal> Proposal;
 };
 
+// One synchronous world observation. A missing actor/observation is ineligible for this pass.
+struct PveRaidApplicant
+{
+    PveActorIdentity Actor;
+    std::uint8_t Team = 0;
+    std::uint8_t Expansion = 0;
+    std::uint8_t Difficulty = 0;
+    std::uint32_t Instance = 0;
+    float AverageItemLevel = 0.0f;
+};
+
+struct PveRaidEntryWindow
+{
+    std::uint32_t Map = 0;
+    std::uint8_t Difficulty = 0;
+    std::uint32_t MaximumPlayers = 0;
+    std::uint32_t Expansion = 0;
+    std::uint32_t MinimumLevel = 0;
+    std::uint32_t MaximumLevel = 0;
+    std::uint16_t MinimumItemLevel = 0;
+};
+
+// Formation only. Exact native bindings, schedule and post-group admission remain mandatory.
+PveFormationDecision PlanPveRaidEntry(PveFormationRequest const& request,
+                                      std::span<PveFormationCandidate const> candidates,
+                                      PveRaidEntryWindow const& window, std::span<PveRaidApplicant const> applicants,
+                                      Milliseconds now, bool allowCrossFaction);
+
 // One cursor per raid map. A declared profile yields a blocked template for diagnostics only.
 std::optional<PveFormationRequest> NextPveRaidFormationRequest(std::uint32_t map, std::uint32_t version,
                                                                std::uint8_t& nextDifficulty);

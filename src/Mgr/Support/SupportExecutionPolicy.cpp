@@ -9,6 +9,7 @@
 #include "Action.h"
 #include "AutomaticDefensiveSupport.h"
 #include "AutomaticManaSupport.h"
+#include "AutomaticTankExternal.h"
 #include "AutomaticThreatSupport.h"
 #include "BotActivityRuntime.h"
 #include "Event.h"
@@ -310,12 +311,21 @@ SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, Exec
             if (!tank || !ThreatOpenerAvailable(*bot, *tank, task->Family))
                 return SupportDecision::Reject(SupportReason::NativeUnavailable);
         }
+        if (intent.Origin == ExecutionOrigin::AssignedTask && !task->CastIncarnation &&
+            IsAutomaticTankExternal(*task) && !RecheckTankExternal(ai, *task, *reservations))
+            return SupportDecision::Reject(SupportReason::NativeUnavailable);
+
         if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::ManaTide)
         {
             auto roster = GroupRosterStore::Instance().Snapshot(context.GroupGuid, MonotonicNow());
             if (!roster || roster->Revision != context.WorldRosterRevision)
                 return SupportDecision::Reject(SupportReason::StaleContext);
             bool demand = task->AssignmentAuthority || task->Recipients.empty();
+            bool const automaticTide = !demand;
+            if (automaticTide && !task->CastIncarnation &&
+                (FindAutomaticManaCaster(*bot, *roster, *reservations) != &ai ||
+                 HasConflictingTideOrder(*bot, *roster, reservations->Snapshot(), MonotonicNow(), &task->Token)))
+                return SupportDecision::Reject(SupportReason::NativeUnavailable);
             for (auto guid : task->Recipients)
             {
                 auto* recipient = ObjectAccessor::GetUnit(*bot, ObjectGuid(guid));
@@ -339,7 +349,8 @@ SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, Exec
                                         auto* player = unit ? unit->ToPlayer() : nullptr;
                                         if (!player || !player->GetSession() ||
                                             player->GetSession()->GetSessionEpoch() != owner.SessionEpoch ||
-                                            player->GetGroup() != bot->GetGroup())
+                                            player->GetGroup() != bot->GetGroup() ||
+                                            player->GetSubGroup() != owner.Subgroup)
                                         {
                                             unknownCoverage = true;
                                             return false;
@@ -351,6 +362,9 @@ SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, Exec
                                     });
                     if (unknownCoverage)
                         return SupportDecision::Reject(SupportReason::UnknownState);
+                    if (automaticTide && covered)
+                        return SupportDecision::Reject(SupportReason::NativeUnavailable);
+
                     demand |= !covered;
                 }
             }
@@ -518,6 +532,9 @@ bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Un
 {
     if (!CheckScope(ai).Allowed || !AllowBrandedSpell(ai, spell))
         return false;
+    if (target && target->IsPlayer() && OverlapsTankExternal(ai, spell, *target->ToPlayer()))
+        return false;
+
     if (!AllowPveRunWaitingSpell(ai, spell, target) && !IsPveRecoveryItemUseAllowed(ai, spell, target, castItem))
         return false;
     if (!ai.GetSupportState().Intent() && !ai.GetSupportState().HasReservations())

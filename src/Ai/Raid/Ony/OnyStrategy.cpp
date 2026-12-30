@@ -30,8 +30,8 @@ void RaidOnyxiaStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         new TriggerNode("ony fireball splash incoming",
                         { NextAction("ony spread out", ACTION_EMERGENCY + 2) }));
 
-    triggers.push_back(new TriggerNode(
-        "ony whelps spawn", { NextAction("ony kill whelps", ACTION_RAID + 1) }));
+    triggers.push_back(new TriggerNode("ony whelps spawn", {NextAction("ony guard disarm", ACTION_RAID + 3),
+                                                            NextAction("ony kill whelps", ACTION_RAID + 1)}));
 
     // ----------- Phase 3 (40% - 0%) -----------
 

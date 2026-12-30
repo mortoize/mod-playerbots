@@ -30,6 +30,8 @@
 #include "PveCorpseReturn.h"
 #include "PveGroundPath.h"
 #include "PveGroundTaskWindow.h"
+#include "PveMusterClearance.h"
+#include "PveRaidMotion.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunMapStore.h"
 #include "SupportExecutionPolicy.h"
@@ -47,7 +49,8 @@ bool Current(Player& player, PveGroundMovementSource const& source)
     auto* ai = sPlayerbotsMgr.GetLifecycleAI(&player);
     auto* session = player.GetSession();
     bool const corpseReturn = source.Purpose == PveGroundMovementPurpose::CorpseReturn;
-    if (!corpseReturn && source.Purpose != PveGroundMovementPurpose::LivingRun)
+    bool const approach = source.Purpose == PveGroundMovementPurpose::RaidApproach;
+    if (!corpseReturn && !approach && source.Purpose != PveGroundMovementPurpose::LivingRun)
         return false;
     if (!sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled || !ai || !session ||
         !source.Actor.IsValid() || source.Actor.Human || !source.TaskId || !source.MapIncarnation || !source.Phase ||
@@ -75,6 +78,21 @@ bool Current(Player& player, PveGroundMovementSource const& source)
             (ai->GetMaster() && !PlayerbotAccess::CanUse(ai->GetMaster())))
             return false;
     }
+    else if (approach)
+    {
+        auto const& grant = source.RaidGrant;
+        auto const* group = player.GetGroup();
+        if (!grant || !grant->Current(MonotonicNow()) || grant->Deadline != source.Deadline || source.Instance ||
+            !player.IsAlive() || player.HasPlayerFlag(PLAYER_FLAGS_GHOST) || ai->GetMaster() || !group ||
+            !group->isRaidGroup() || group->isLFGGroup() || group->isBGGroup() || group->isBFGroup() ||
+            group->GetGUID().GetRawValue() != source.GroupGuid || source.GroupGuid != grant->Source.Group ||
+            group->GetRaidDifficulty() != grant->Source.Entrance.Difficulty ||
+            source.Actor != grant->Source.Ticket.Actor || source.Map != grant->Source.Entrance.Map ||
+            source.Phase != grant->Source.Phase || source.ControlAuthority != grant->Source.Control ||
+            source.SpatialAuthority != grant->Source.Authority || !grant->Source.Step || grant->Source.AtTrigger ||
+            source.Authorization != grant->Run || !SharedPveActorClaims()->Owns(grant->Owner, source.Actor.Guid))
+            return false;
+    }
     else if (!source.Instance || ai->GetMaster() || !player.IsAlive())
         return false;
     if ((source.SelfRecovery && !IsPveSelfCorpseReturnContextCurrent(*ai, source)) ||
@@ -97,6 +115,7 @@ struct Movement
     Milliseconds Elapsed = 0;
     Milliseconds Budget = 0;
     float Speed = 0;
+    Milliseconds NextRaidScan = 250;
 
     bool Owns(Player const& player) const { return player.movespline->GetId() == Spline; }
 
@@ -123,6 +142,15 @@ struct Movement
         {
             Cancel(player);
             return false;
+        }
+        if (Source.Purpose == PveGroundMovementPurpose::RaidApproach && Elapsed >= NextRaidScan)
+        {
+            NextRaidScan = Elapsed + 250;
+            if (ObservePveMusterClearance(player, Path.Destination) != Readiness::Ready)
+            {
+                Cancel(player);
+                return false;
+            }
         }
         if (!player.movespline->Finalized())
             return true;
@@ -227,7 +255,12 @@ bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destina
         board->Actors.contains(task->Source.Actor.Guid) || task->Source.TaskId >= board->NextTaskId ||
         !board->Started.CanUse(task->Source.TaskId))
         return false;
-    auto path = task->Source.Purpose == PveGroundMovementPurpose::CorpseReturn
+    bool raid = task->Source.Purpose == PveGroundMovementPurpose::RaidApproach;
+    if (raid && (task->Source.RaidGrant->Source.Step->Destination != destination ||
+                 ObservePveMusterClearance(*player, destination) != Readiness::Ready))
+        return false;
+    auto path = raid ? ObservePveRaidGroundPath(*player, destination)
+                : task->Source.Purpose == PveGroundMovementPurpose::CorpseReturn
                     ? ObservePveCorpseGroundPath(*player, destination)
                     : ObservePveGroundPath(*player, destination);
     if (!path || path->Length < 1.0f || !Current(*player, task->Source))
@@ -271,6 +304,60 @@ bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destina
     board->Actors.emplace(task->Source.Actor.Guid, std::move(movement));
     Movements().Active.fetch_add(1, std::memory_order_relaxed);
     return true;
+}
+
+bool HasPveRaidApproach(PlayerbotAI& ai)
+{
+    auto* player = ai.GetBot();
+    if (!player || player->GetInstanceId() || !player->GetGroup() || !player->IsStopped() || player->IsInCombat() ||
+        ai.GetMaster() || !player->IsAlive())
+        return false;
+    auto actor = CapturePveActor(player, &ai);
+    auto grant = PveRaidMotionStore::Instance().Get(actor, MonotonicNow(), false);
+    return grant && player->GetGroup()->GetGUID().GetRawValue() == grant->Source.Group &&
+           SharedPveActorClaims()->Owns(grant->Owner, actor.Guid);
+}
+
+bool ExecutePveRaidApproach(PlayerbotAI& ai)
+{
+    auto* player = ai.GetBot();
+    if (!HasPveRaidApproach(ai) || !player || !player->FindMap())
+        return false;
+    auto now = MonotonicNow();
+    auto actor = CapturePveActor(player, &ai);
+    auto grant = PveRaidMotionStore::Instance().Get(actor, now, true);
+    if (!grant || !grant->Source.Step)
+        return false;
+    auto const& issued = grant->Source;
+    auto snapshot = PveReadinessStore::Instance().Read(actor, issued.Ticket.Generation, now);
+    if (!snapshot || snapshot->Ticket.Query != issued.Ticket.Query ||
+        snapshot->Ticket.Sequence != issued.Ticket.Sequence || snapshot->Ticket.SampledAt != issued.Ticket.SampledAt ||
+        snapshot->Authority != issued.Authority || snapshot->ControlAuthority != issued.Control ||
+        snapshot->GroupGuid != issued.Group || snapshot->PhaseMask != issued.Phase)
+        return false;
+    // A changed target row, portal, source position or route requires a new map sample and world issue.
+    auto fresh = ObservePveRaidApproach(*player, *snapshot);
+    if (!fresh || fresh->Entrance != issued.Entrance || fresh->AtTrigger || !fresh->Step ||
+        fresh->Step->Start != issued.Step->Start || fresh->Step->Destination != issued.Step->Destination ||
+        fresh->Step->Points != issued.Step->Points)
+        return false;
+    auto task = std::make_shared<PveGroundMovementTask>();
+    auto& source = task->Source;
+    source.Actor = actor;
+    source.ControlEpoch = snapshot->AiControlEpoch;
+    source.SpatialEpoch = snapshot->AiSpatialEpoch;
+    source.MapIncarnation = PveGroundMovementMapIncarnation(*player->FindMap());
+    source.TaskId = NextPveGroundMovementTaskId(*player->FindMap());
+    source.Map = issued.Entrance.Map;
+    source.Phase = issued.Phase;
+    source.Deadline = grant->Deadline;
+    source.ControlAuthority = issued.Control;
+    source.SpatialAuthority = issued.Authority;
+    source.Authorization = grant->Run;
+    source.GroupGuid = issued.Group;
+    source.Purpose = PveGroundMovementPurpose::RaidApproach;
+    source.RaidGrant = grant;
+    return StartPveGroundMovement(ai, fresh->Step->Destination, task);
 }
 
 bool DispatchPveCorpseEntrance(PlayerbotAI& ai, PveCorpseEntrance const& entrance,

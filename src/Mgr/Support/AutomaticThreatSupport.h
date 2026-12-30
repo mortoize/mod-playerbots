@@ -11,6 +11,7 @@
 #include <span>
 
 #include "GroupSupportModel.h"
+#include "OnyPhase.h"
 #include "SupportCasterRotation.h"
 
 class Player;
@@ -31,7 +32,7 @@ public:
     static constexpr Milliseconds OpenerWindow = 5000;
     static constexpr std::size_t MaximumAssignments = 50;
 
-    bool Begin(GroupContextKey const& context, bool inCombat, Milliseconds now)
+    bool Begin(GroupContextKey const& context, bool inCombat, Milliseconds now, OnyxiaHelpers::Observation onyxia = {})
     {
         if (!context.IsValid() || !now || now < _lastUpdate)
             return false;
@@ -48,13 +49,23 @@ public:
         if (!inCombat || !samePull)
         {
             _assignments.clear();
+            _landing = {};
             _startedAt = inCombat ? now : 0;
         }
         else if (!_startedAt)
             _startedAt = now;
+        if (inCombat && context.MapId == 249 && context.InstanceId && _landing.Observe(onyxia))
+        {
+            // boss_onyxia.cpp resets threat twice. Reopen once at resumed ground aggression
+            // only. Keep the rotation, reservation ledger, cooldown checks and real tank gate.
+            _assignments.clear();
+            _startedAt = now;
+        }
         _context = context;
         return inCombat && now >= _startedAt && now - _startedAt < OpenerWindow;
     }
+
+    std::uint64_t LandingBoss() const { return _landing.RecipientBoss(); }
 
     SupportCasterRotation const& Rotation(AbilityFamily family) const
     {
@@ -96,6 +107,7 @@ private:
     {
         return family == AbilityFamily::Misdirection || family == AbilityFamily::TricksOfTheTrade;
     }
+    OnyxiaHelpers::LandingWindow _landing;
     SupportCasterRotation _misdirection;
     SupportCasterRotation _tricks;
     GroupContextKey _context;

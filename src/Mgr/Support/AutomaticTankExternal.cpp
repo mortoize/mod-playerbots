@@ -1,0 +1,312 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#include "AutomaticTankExternal.h"
+
+#include <cmath>
+
+#include "AutomaticManaSupport.h"
+#include "Creature.h"
+#include "Group.h"
+#include "GroupRosterStore.h"
+#include "GroupSupportMgr.h"
+#include "LFG.h"
+#include "Map.h"
+#include "ObjectAccessor.h"
+#include "Player.h"
+#include "PlayerbotAI.h"
+#include "PlayerbotAIConfig.h"
+#include "SpellMgr.h"
+#include "SupportCapability.h"
+#include "SupportEffectObserver.h"
+#include "SupportExecutionPolicy.h"
+#include "ThreatManager.h"
+#include "WorldSession.h"
+
+namespace PlayerbotPve
+{
+namespace
+{
+constexpr uint32 GuardianSpirit = 47788;
+constexpr uint32 PainSuppression = 33206;
+constexpr uint32 HandOfSacrifice = 6940;
+constexpr Milliseconds CastWindow = 1000;
+
+bool IsExternal(AbilityFamily family)
+{
+    return family == AbilityFamily::GuardianSpirit || family == AbilityFamily::PainSuppression ||
+           family == AbilityFamily::HandOfSacrifice;
+}
+
+bool HasExternal(Player& target)
+{
+    return target.HasAura(GuardianSpirit) || target.HasAura(PainSuppression) || target.HasAura(HandOfSacrifice);
+}
+
+bool Critical(Player& target)
+{
+    auto limit = std::min<uint32>(30, sPlayerbotAIConfig.CriticalHealth);
+    return limit && target.GetMaxHealth() && target.GetHealthPct() <= limit;
+}
+
+bool AssignedTank(Player& tank, GroupRosterSnapshot const& roster)
+{
+    auto* session = tank.GetSession();
+    if (!session || !tank.IsAlive() || !tank.IsInWorld() || tank.IsDuringRemoveFromWorld() ||
+        tank.IsBeingTeleported() || !tank.GetGroup() || tank.GetGroup()->GetGUID().GetRawValue() != roster.GroupGuid ||
+        !tank.GetCombatManager().HasPvECombat() || tank.GetCombatManager().HasPvPCombat() ||
+        tank.GetMap()->IsBattlegroundOrArena() || tank.GetCharmerGUID() || tank.GetVehicle())
+        return false;
+
+    for (auto const& member : roster.Members)
+        if (member.Guid == tank.GetGUID().GetRawValue() && member.SessionEpoch == session->GetSessionEpoch() &&
+            member.Kind != RosterMemberKind::Unknown)
+        {
+            auto roles = member.Roles & (lfg::PLAYER_ROLE_TANK | lfg::PLAYER_ROLE_HEALER | lfg::PLAYER_ROLE_DAMAGE);
+            return (member.Flags & MEMBER_FLAG_MAINTANK) || roles == lfg::PLAYER_ROLE_TANK;
+        }
+    return false;
+}
+
+bool CurrentPressure(Player& tank, bool requireThreatMargin)
+{
+    // The pinned world link 33206 -> 44416 describes a five percent threat reduction.
+    // Require headroom without assuming that a linked aura actually executed that spell effect.
+    if (requireThreatMargin)
+    {
+        auto const* info = sSpellMgr->GetSpellInfo(44416);
+        if (!info || info->Effects[0].Effect != SPELL_EFFECT_MODIFY_THREAT_PERCENT ||
+            info->Effects[0].BasePoints != -6 || info->Effects[0].DieSides != 1)
+            return false;
+    }
+
+    auto const& sources = tank.GetThreatMgr().GetThreatenedByMeList();
+    if (sources.empty() || sources.size() > 32)
+        return false;
+
+    bool attacked = false;
+    for (auto const& [guid, source] : sources)
+    {
+        auto* enemy = source ? source->GetOwner() : nullptr;
+        if (!enemy || enemy->GetGUID() != guid || !enemy->IsAlive() || !enemy->IsInWorld() ||
+            enemy->GetMap() != tank.GetMap() || !enemy->InSamePhase(&tank) || enemy->IsControlledByPlayer() ||
+            !enemy->IsInCombatWith(&tank) || !source->IsAvailable() || !enemy->IsValidAttackTarget(&tank))
+            continue;
+
+        if (enemy->GetVictim() != &tank)
+            continue;
+
+        attacked = true;
+        if (!requireThreatMargin)
+            return true;
+
+        auto threat = source->GetThreat();
+        if (!std::isfinite(threat) || threat <= 0.0f || enemy->GetThreatMgr().GetThreatListSize() > 64)
+            return false;
+
+        for (auto const* rival : enemy->GetThreatMgr().GetUnsortedThreatList())
+            if (rival != source && rival->IsAvailable() &&
+                (!std::isfinite(rival->GetThreat()) || rival->GetThreat() >= threat * 0.95f))
+                return false;
+    }
+    return attacked;
+}
+
+bool Contested(std::span<SupportTask const> tasks, uint64 actor, uint64 target, Milliseconds now,
+               TaskToken const* own = nullptr)
+{
+    for (auto const& task : tasks)
+    {
+        if ((own && task.Token == *own) || now >= task.EffectWindow.End || FailedBeforeSupportCast(task))
+            continue;
+
+        if (task.Token.Actor.Guid == actor && !IsTerminal(task.State) &&
+            (task.AssignmentAuthority || task.CastWindow.Begin <= now + CastWindow))
+            return true;
+        if (IsExternal(task.Family) && task.TargetGuid == target)
+            return true;
+    }
+    return false;
+}
+
+bool Eligible(Player& bot, Player& tank, AbilityFamily family, GroupRosterSnapshot const& roster,
+              SupportReservations& reservations)
+{
+    if (&bot == &tank || !bot.IsInWorld() || bot.IsBeingTeleported() || bot.IsDuringRemoveFromWorld() ||
+        bot.GetGroup() != tank.GetGroup() || bot.GetMap() != tank.GetMap() || !bot.InSamePhase(&tank) ||
+        !bot.IsFriendlyTo(&tank) || !bot.IsWithinLOSInMap(&tank) || Critical(bot) ||
+        !FindAutomaticManaCaster(bot, roster, reservations))
+        return false;
+
+    auto id = KnownSupportSpell(bot, family);
+    auto const* info = id ? sSpellMgr->GetSpellInfo(id) : nullptr;
+    if (!info || !IsDirectSupportAura(id) || info->GetMaxDuration() <= 0 ||
+        static_cast<Milliseconds>(info->GetMaxDuration()) > SupportReservations::PlanningHorizon - CastWindow ||
+        tank.IsImmunedToSpell(info, &bot) || tank.IsImmunedToSpellEffect(info, EFFECT_0, &bot))
+        return false;
+
+    auto range = ObserveSupportSpellMaximumRange(bot, tank, *info);
+    if (!range || !bot.IsWithinDistInMap(&tank, *range))
+        return false;
+
+    if (family == AbilityFamily::GuardianSpirit)
+        return id == GuardianSpirit && info->Effects[1].ApplyAuraName == SPELL_AURA_SCHOOL_ABSORB &&
+               !tank.IsImmunedToSpellEffect(info, EFFECT_1, &bot);
+
+    return family == AbilityFamily::PainSuppression && id == PainSuppression &&
+           info->Effects[0].ApplyAuraName == SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN;
+}
+}  // namespace
+
+bool IsAutomaticTankExternal(SupportTask const& task)
+{
+    // Automatic requests demand explicit recipient evidence. A manual or direct target-only request
+    // has its own policy and must not inherit the critical tank restriction.
+    return !task.AssignmentAuthority && !task.Trigger.Authority && task.Recipients.size() == 1 &&
+           task.Recipients.front() == task.TargetGuid &&
+           (task.Family == AbilityFamily::GuardianSpirit || task.Family == AbilityFamily::PainSuppression);
+}
+
+bool RecheckTankExternal(PlayerbotAI& ai, SupportTask const& task, SupportReservations& reservations)
+{
+    auto* bot = ai.GetBot();
+    auto now = MonotonicNow();
+    auto roster = GroupRosterStore::Instance().Snapshot(task.Token.Context.GroupGuid, now);
+    auto* tank = ObjectAccessor::GetPlayer(*bot, ObjectGuid(task.TargetGuid));
+    return roster && roster->Revision == task.Token.Context.WorldRosterRevision && tank && Critical(*tank) &&
+           AssignedTank(*tank, *roster) && tank->GetSession()->GetSessionEpoch() == task.TargetSessionEpoch &&
+           !HasExternal(*tank) &&
+           !Contested(reservations.Snapshot(), task.Token.Actor.Guid, task.TargetGuid, now, &task.Token) &&
+           CurrentPressure(*tank, task.Family == AbilityFamily::PainSuppression) &&
+           Eligible(*bot, *tank, task.Family, *roster, reservations);
+}
+
+bool OverlapsTankExternal(PlayerbotAI& ai, uint32 spell, Player& target)
+{
+    if (spell != PainSuppression && spell != GuardianSpirit && spell != HandOfSacrifice)
+        return false;
+
+    auto const& state = ai.GetSupportState();
+    auto const& intent = state.Intent();
+    if (intent &&
+        (intent->Origin == ExecutionOrigin::AuthorizedManual || intent->Origin == ExecutionOrigin::AssignedTask))
+        return false;
+
+    auto const& ledger = state.Reservations();
+    if (!ledger || !sPlayerbotAIConfig.GroupSupportEnabled)
+        return false;
+
+    if (HasExternal(target))
+        return true;
+
+    auto const now = MonotonicNow();
+    for (auto const& task : ledger->Snapshot())
+        if (IsExternal(task.Family) && task.TargetGuid == target.GetGUID().GetRawValue() &&
+            task.CastWindow.Contains(now) && !IsTerminal(task.State))
+            return true;
+
+    return false;
+}
+
+void AutomaticTankExternalPlanner::Update(std::span<Player* const> players, GroupRosterSnapshot const& roster,
+                                          SupportReservations& reservations, Milliseconds now)
+{
+    auto const& context = reservations.Context();
+    if (!context.IsValid() || !now ||
+        now > std::numeric_limits<Milliseconds>::max() - SupportReservations::PlanningHorizon || players.empty() ||
+        players.size() > 25 || !roster.Authority || !roster.Authority->load(std::memory_order_acquire) ||
+        roster.Revision != context.WorldRosterRevision || roster.GroupGuid != context.GroupGuid ||
+        std::any_of(players.begin(), players.end(), [](auto* player) { return !player; }))
+        return;
+
+    if (_context.GroupGuid != context.GroupGuid || _context.MapIncarnation != context.MapIncarnation ||
+        _context.InstanceId != context.InstanceId || _context.MapId != context.MapId ||
+        _context.PullEpoch != context.PullEpoch)
+    {
+        _covered.clear();
+        _rotation = {};
+    }
+    _context = context;
+
+    std::vector<Player*> targets;
+    for (auto* tank : players)
+    {
+        auto guid = tank->GetGUID().GetRawValue();
+        if (!Critical(*tank))
+        {
+            if (tank->IsAlive() && tank->GetHealthPct() > std::max<uint32>(30, sPlayerbotAIConfig.LowHealth))
+                _covered.erase(guid);
+            continue;
+        }
+
+        if (!AssignedTank(*tank, roster) || HasExternal(*tank) || !CurrentPressure(*tank, false))
+            continue;
+        auto found = _covered.find(guid);
+        if (found != _covered.end() && found->second == tank->GetSession()->GetSessionEpoch())
+            continue;
+
+        targets.push_back(tank);
+    }
+    if (targets.empty() || _covered.size() >= 25)
+        return;
+
+    std::sort(targets.begin(), targets.end(),
+              [](Player* left, Player* right)
+              {
+                  if (left->GetHealthPct() != right->GetHealthPct())
+                      return left->GetHealthPct() < right->GetHealthPct();
+
+                  return left->GetGUID() < right->GetGUID();
+              });
+    std::vector<Player*> casters(players.begin(), players.end());
+    std::sort(casters.begin(), casters.end(), [&](Player* left, Player* right)
+              { return _rotation.Before(left->GetGUID().GetRawValue(), right->GetGUID().GetRawValue()); });
+    auto tasks = reservations.Snapshot();
+    for (auto* tank : targets)
+        for (auto family : {AbilityFamily::GuardianSpirit, AbilityFamily::PainSuppression})
+        {
+            if (family == AbilityFamily::PainSuppression && !CurrentPressure(*tank, true))
+                continue;
+
+            for (auto* bot : casters)
+            {
+                auto guid = tank->GetGUID().GetRawValue();
+                if (Contested(tasks, bot->GetGUID().GetRawValue(), guid, now) || bot->IsNonMeleeSpellCast(false) ||
+                    !Eligible(*bot, *tank, family, roster, reservations))
+                    continue;
+
+                auto* ai = FindAutomaticManaCaster(*bot, roster, reservations);
+                auto id = KnownSupportSpell(*bot, family);
+                auto const* info = sSpellMgr->GetSpellInfo(id);
+                if (!ai || !info || ai->GetSupportState().Intent() || ai->GetSupportState().DueIntent())
+                    continue;
+
+                auto remaining = ObserveSupportCooldown(*bot, *info);
+                if (!remaining || *remaining)
+                    continue;
+
+                SupportExecutionScope automatic(ai->GetSupportState(), {});
+                if (!ai->CanCastSpell(id, tank))
+                    continue;
+
+                SupportRequest request;
+                request.Family = family;
+                request.TargetGuid = guid;
+                request.Recipients = {guid};
+                request.CastWindow = {now, now + CastWindow};
+                request.EffectWindow = {now,
+                                        request.CastWindow.End + static_cast<Milliseconds>(info->GetMaxDuration())};
+                auto assigned = GroupSupportMgr::Instance().Schedule(*ai, request);
+                if (assigned.Decision.Allowed)
+                {
+                    _covered[guid] = tank->GetSession()->GetSessionEpoch();
+                    _rotation.Record(bot->GetGUID().GetRawValue());
+                    return;
+                }
+            }
+        }
+}
+}  // namespace PlayerbotPve

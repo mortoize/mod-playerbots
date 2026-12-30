@@ -17,6 +17,7 @@ class PlayerbotAI;
 namespace PlayerbotPve
 {
 struct PveCorpseEntrance;
+struct PveRaidStepGrant;
 
 enum class PveGroundMovementStatus : std::uint8_t
 {
@@ -30,7 +31,8 @@ enum class PveGroundMovementStatus : std::uint8_t
 enum class PveGroundMovementPurpose : std::uint8_t
 {
     LivingRun,
-    CorpseReturn
+    CorpseReturn,
+    RaidApproach
 };
 
 // Map-owned, short-lived movement subtask. The route/muster planner must issue its authorization
@@ -62,6 +64,7 @@ struct PveGroundMovementSource
     std::uint64_t SelfRecoveryRosterRevision = 0;
     PveControlFence RecoveryOwner;
     std::uint64_t RecoveryDatabaseRevision = 0;
+    std::shared_ptr<PveRaidStepGrant const> RaidGrant = {};
     bool operator==(PveGroundMovementSource const&) const = default;
 };
 

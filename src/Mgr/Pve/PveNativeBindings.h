@@ -11,6 +11,9 @@
 
 namespace PlayerbotPve
 {
+// World-thread guard for new autonomous groups only. It never mutates a player's saves.
+bool CanPreservePveSavesOnFormation(std::uint64_t guid);
+
 bool MatchesPveNativeBindings(PveNativeBindingSnapshot const& expected);
 
 // World thread only. Observe again before each native effect; these values grant no entry authority.

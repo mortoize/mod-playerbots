@@ -57,12 +57,13 @@ struct PveRouteApproachDiagnostic
 std::optional<PveEntranceMusterObservation> ObservePveOpeningContact(
     Map& map, PveStagedRunFrame const& frame, std::optional<std::array<float, 3>> fixedDestination = std::nullopt);
 
-// Normal UK goal 4. Supply a fresh isolated contact estimate for this frame on the map thread.
+// Normal UK forge goals 4–6. Supply a fresh isolated contact estimate for this frame on the map thread.
 // A fixed step must still lead toward the same live target. Only the tank receives a movement path.
 std::optional<PveEntranceMusterObservation> ObservePveForgeStep(Map& map, PveStagedRunFrame const& frame,
                                                                 std::uint64_t blocker,
                                                                 std::optional<std::array<float, 3>> destination,
-                                                                PveForgeContactEstimate& estimate);
+                                                                PveForgeContactEstimate& estimate,
+                                                                PveRouteCapture const& capture);
 
 // Bounded noncombat UK first-floor approach only. This never grants a pull, event interaction,
 // boss progression or full-route readiness. Existing active steps supply their fixed destination

@@ -102,6 +102,20 @@ public:
     {
     }
 
+    Unit* GetTarget() override;
+    bool isUseful() override;
+    bool Execute(Event event) override;
+};
+
+class OnyxiaGuardDisarmAction : public Action
+{
+public:
+    OnyxiaGuardDisarmAction(PlayerbotAI* ai) : Action(ai, "ony guard disarm") {}
+    uint32 GetSupportSpellId() override { return 676; }
+    ActionThreatType getThreatType() override { return ActionThreatType::Single; }
+    Unit* GetTarget() override;
+    bool isUseful() override;
+    bool isPossible() override;
     bool Execute(Event event) override;
 };
 

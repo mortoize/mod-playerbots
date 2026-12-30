@@ -12,6 +12,7 @@
 #include "AutomaticThreatSupport.h"
 #include "BotActivityRuntime.h"
 #include "Creature.h"
+#include "Group.h"
 #include "GroupRosterStore.h"
 #include "Log.h"
 #include "Map.h"
@@ -19,6 +20,7 @@
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
+#include "PveInterruptAssignments.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
@@ -151,6 +153,7 @@ struct ObservedCast
     std::uint64_t ThreatSourceGeneration = 0;
     bool ThreatTargetHit = false;
     bool ThreatBuffHit = false;
+    std::uint8_t TideSubgroup = 255;
 };
 
 bool CurrentRecipient(ObservedCast const& cast, Unit const* recipient)
@@ -215,6 +218,7 @@ bool IsDirectSupportAura(std::uint32_t spell)
 
 struct SupportEffectObserver::Impl
 {
+    PveInterruptAssignments Interrupts;
     std::map<CastKey, PreparedCast> Prepared;
     std::map<CastKey, ObservedCast> Casts;
     std::map<AuraKey, ObservedAura> Auras;
@@ -274,7 +278,9 @@ struct SupportEffectObserver::Impl
             spell->GetOriginalCaster()->GetGUID().GetRawValue() != pending.OriginalCaster)
             return;
         if (tide &&
-            (cast.SummonGuid != key.first || owner->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER] != caster->GetGUID() ||
+            (!owner->GetGroup() || owner->GetGroup()->GetGUID().GetRawValue() != task->Token.Context.GroupGuid ||
+             owner->GetSubGroup() != cast.TideSubgroup || cast.SummonGuid != key.first ||
+             owner->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER] != caster->GetGUID() ||
              caster->GetOwnerGUID() != owner->GetGUID() ||
              caster->GetUInt32Value(UNIT_CREATED_BY_SPELL) != cast.SpellId))
             return;
@@ -305,6 +311,7 @@ struct SupportEffectObserver::Impl
         auto const* source = spell->GetTriggeredByAuraSpellInfo();
         if (!source || source->Id != pulse.SourceSpell || spell->GetTriggeredByAuraTickNumber() != pulse.Identity.Tick)
             return;
+        std::map<std::uint64_t, Player*> matched;
         // Finalize only the actual source-bearing outer cast. A cached same-ID child is not a receipt.
         for (auto const& target : *spell->GetUniqueTargetInfo())
             if (target.processed && !target.timeDelay && target.effectMask && target.missCondition == SPELL_MISS_NONE)
@@ -317,15 +324,24 @@ struct SupportEffectObserver::Impl
                 {
                     auto inner = pulse.InnerRecipients.find(target.targetGUID.GetRawValue());
                     if (inner == pulse.InnerRecipients.end() ||
+                        recipient->ToPlayer()->GetGroup() != owner->GetGroup() ||
+                        recipient->ToPlayer()->GetSubGroup() != cast.TideSubgroup ||
                         inner->second != recipient->ToPlayer()->GetSession()->GetSessionEpoch())
                         continue;
                 }
                 else if (!IsManaRecipientEligible(*spell, *recipient, target.effectMask))
                     continue;
                 Observe(cast, EVIDENCE_ELIGIBLE_COVERAGE | EVIDENCE_RECIPIENTS, target.targetGUID.GetRawValue(), now);
-                cast.Reservations->ObservePulse(task->Token, cast.Generation, target.targetGUID.GetRawValue(),
-                                                pulse.Identity, now);
+                if (cast.Reservations->ObservePulse(task->Token, cast.Generation, target.targetGUID.GetRawValue(),
+                                                    pulse.Identity, now) &&
+                    tide)
+                    matched.emplace(target.targetGUID.GetRawValue(), recipient->ToPlayer());
             }
+        // Pin measured mana to proven 39610/39609 pairs, before Finish can close the fourth pulse.
+        // This is a net observation. Unit::EnergizeBySpell has no gain-attribution hook.
+        if (!matched.empty())
+            SampleMana(cast, owner, matched, now, true, true);
+
         cast.Reservations->Finish(task->Token, now);
     }
 
@@ -389,13 +405,13 @@ struct SupportEffectObserver::Impl
     }
 
     void SampleMana(ObservedCast& cast, Player* actor, std::map<std::uint64_t, Player*> const& localPlayers,
-                    Milliseconds now, bool force = false)
+                    Milliseconds now, bool force = false, bool tidePulse = false)
     {
         auto const* task = Task(cast);
         auto const* definition = task ? FindSupportAbility(task->Family) : nullptr;
-        if (!definition || !definition->Mana || !CurrentActor(actor, cast.Actor) ||
-            (IsTerminal(task->State) && task->Outcome != TaskOutcome::Success) || now < task->CastWindow.Begin ||
-            now >= task->EffectWindow.End ||
+        if (!definition || !definition->Mana || (task->Family == AbilityFamily::ManaTide && !tidePulse) ||
+            !CurrentActor(actor, cast.Actor) || (IsTerminal(task->State) && task->Outcome != TaskOutcome::Success) ||
+            now < task->CastWindow.Begin || now >= task->EffectWindow.End ||
             (!force && cast.ManaSampledAt && now - cast.ManaSampledAt < ManaSampleInterval) ||
             cast.ManaSequence == std::numeric_limits<std::uint64_t>::max())
             return;
@@ -490,6 +506,8 @@ struct SupportEffectObserver::Impl
         }
     }
 };
+
+PveInterruptAssignments& SupportEffectObserver::Interrupts() { return _impl->Interrupts; }
 
 SupportEffectObserver::SupportEffectObserver() : _impl(std::make_unique<Impl>()) {}
 SupportEffectObserver::~SupportEffectObserver() = default;
@@ -627,11 +645,14 @@ void SupportEffectObserver::Beginning(Player* caster, Spell* spell)
     auto& cast = _impl->Casts.at(key);
     cast.SpellCookie = NativeCookie(spell);
     cast.PreviousWaterTotemGuid = caster->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].GetRawValue();
+    if (cast.SpellId == 16190 && caster->GetGroup())
+        cast.TideSubgroup = caster->GetSubGroup();
     if (auto const* task = _impl->Task(cast))
         if (auto roster = GroupRosterStore::Instance().Snapshot(task->Token.Context.GroupGuid, now);
             roster && roster->Revision == task->Token.Context.WorldRosterRevision)
             for (auto const& member : roster->Members)
-                if (member.SessionEpoch)
+                if (member.SessionEpoch &&
+                    (task->Family != AbilityFamily::ManaTide || member.Subgroup == cast.TideSubgroup))
                     cast.RecipientSessions.emplace(member.Guid, member.SessionEpoch);
     if (auto const* task = _impl->Task(cast))
         if (auto const* definition = FindSupportAbility(task->Family); definition && definition->Mana)
@@ -848,6 +869,11 @@ void SupportEffectObserver::PulsePreparing(Unit* caster, Spell* spell, AuraEffec
         spell->GetOriginalCaster() && spell->IsTriggered() && spell->HasTriggeredCastFlag(TRIGGERED_CAST_DIRECTLY) &&
         !spell->GetSpellInfo()->IsChanneled() && !spell->GetSpellInfo()->Speed &&
         (!spell->GetSpellInfo()->CastTimeEntry || !spell->GetSpellInfo()->CastTimeEntry->CastTime))
+    {
+        // Capture the baseline after summoning costs, immediately before the first native outer pulse.
+        if (tide && cast.ManaBefore.empty())
+            _impl->SampleMana(cast, owner, LocalPlayers(owner->GetMap()), now, true, true);
+
         manaPreparation->Pulse =
             ObservedPulse{key,
                           {caster->GetGUID().GetRawValue(), cast.Generation, source->GetTickNumber()},
@@ -855,6 +881,7 @@ void SupportEffectObserver::PulsePreparing(Unit* caster, Spell* spell, AuraEffec
                           source->GetId(),
                           spell->GetOriginalCaster()->GetGUID().GetRawValue(),
                           {}};
+    }
 }
 
 std::optional<HealPulseTicket> SupportEffectObserver::TakeHealPulse(Spell* spell)
@@ -1291,6 +1318,7 @@ void SupportEffectObserver::Update(Map* map)
 {
     if (!map)
         return;
+    _impl->Interrupts.Expire(MonotonicNow());
     // Native instant prepare -> cast callbacks are synchronous. Leftover value markers are abandoned prepares.
     _impl->HealPreparations.clear();
     _impl->ManaPreparations.clear();
@@ -1408,6 +1436,7 @@ bool SupportEffectObserver::OwnsAssignedChannel(Player* player, Spell* channel) 
 
 void SupportEffectObserver::Clear()
 {
+    _impl->Interrupts = {};
     _impl->Prepared.clear();
     _impl->Casts.clear();
     _impl->Auras.clear();

@@ -9,10 +9,12 @@
 #include <limits>
 
 #include "AiObjectContext.h"
+#include "EncounterHelpers.h"
 #include "Group.h"
 #include "GroupRosterStore.h"
 #include "GroupSupportMgr.h"
 #include "LFG.h"
+#include "OnyHelpers.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAdminMgr.h"
@@ -123,7 +125,18 @@ void AutomaticThreatSupportPlanner::Update(std::span<Player* const> players, Gro
         return;
     bool inCombat =
         std::any_of(players.begin(), players.end(), [](auto* player) { return player && player->IsInCombat(); });
-    if (!_assignments.Begin(reservations.Context(), inCombat, now))
+    OnyxiaHelpers::Observation onyxia;
+    if (inCombat && reservations.Context().MapId == OnyxiaHelpers::ONYXIAS_LAIR_MAP_ID)
+        for (auto* player : players)
+            if (player && player->IsInCombat() && player->IsInWorld() && player->GetGroup() &&
+                player->GetGroup()->GetGUID().GetRawValue() == roster.GroupGuid &&
+                player->GetInstanceId() == reservations.Context().InstanceId)
+            {
+                onyxia = OnyxiaHelpers::ObserveBoss(player);
+                if (onyxia.Boss)
+                    break;
+            }
+    if (!_assignments.Begin(reservations.Context(), inCombat, now, onyxia))
         return;
     std::vector<Player*> ordered(players.begin(), players.end());
     if (std::any_of(ordered.begin(), ordered.end(), [](auto* player) { return player == nullptr; }))
@@ -155,6 +168,10 @@ void AutomaticThreatSupportPlanner::Update(std::span<Player* const> players, Gro
             if (!tank || !ThreatOpenerAvailable(*bot, *tank, family))
                 continue;
 
+            if (auto boss = _assignments.LandingBoss();
+                boss && (enemy->GetGUID().GetRawValue() != boss || OnyxiaHelpers::FindOnyxia(bot) != enemy ||
+                         tank != EncounterHelpers::GetGroupMainTank(bot)))
+                continue;
             auto target = tank->GetGUID().GetRawValue();
             if (!_assignments.MayAssign(family, target) ||
                 std::any_of(tasks.begin(), tasks.end(),

@@ -3598,3 +3598,141 @@ TEST_F(PveRunRepositoryTest, CompletedRdfReturnCleanupRejectsMemoryOnlyNativeAbs
     EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE run_id IS NOT NULL"), 5u);
     pool.Close();
 }
+
+TEST_F(PveRunRepositoryTest, DurableRaidEntryPreservesActorIntentsAndFinalExactLeaseSet)
+{
+    for (std::uint8_t mode = 0; mode < 4; ++mode)
+    {
+        auto request = Request(20 + mode, 1000 * (mode + 1));
+        request.Run.Profile = "ICC";
+        request.Run.Map = 631;
+        request.Run.Difficulty = mode;
+        std::size_t count = mode % 2 ? 25u : 10u;
+        while (request.Participants.size() < count)
+        {
+            auto member = request.Participants.back();
+            ++member.Guid;
+            member.Subgroup = static_cast<std::uint8_t>(request.Participants.size() / 5);
+            request.Participants.push_back(member);
+        }
+        ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+        auto run = Committed(request);
+        auto members = Owned(request);
+        auto group = 555u + mode;
+        auto event = request.Event;
+        event.Step = "group-created";
+        ASSERT_EQ(Execute(PveRunRepository::Acknowledge(run, event, group, Permit)).Outcome,
+                  TransactionOutcome::Committed);
+        run.Revision = run.EventSequence = 2;
+        run.GroupGuid = group;
+        // The operation/kind index is unique across the realm, including earlier modes.
+        std::uint8_t id = static_cast<std::uint8_t>(50 + 32 * mode);
+        for (auto const& member : members)
+        {
+            PveTransitionRequest intent;
+            intent.Expected = run;
+            intent.Event = {Id(++id), "raid-enter", "", member.Guid, 77};
+            intent.Participants = members;
+            intent.Map = run.Map;
+            intent.Difficulty = mode;
+            intent.NextState = PveRunState::Entering;
+            intent.NextMode = PveControlMode::Autonomous;
+            ASSERT_EQ(Execute(PveRunRepository::Advance(intent, Permit)).Outcome, TransactionOutcome::Committed);
+            ++run.Revision;
+            ++run.EventSequence;
+            run.State = PveRunState::Entering;
+            auto ack = intent.Event;
+            ack.Step = "raid-member-arrived";
+            ack.NativeReference = 8001;
+            ASSERT_EQ(Execute(PveRunRepository::Acknowledge(run, ack, group, Permit)).Outcome,
+                      TransactionOutcome::Committed);
+            ++run.Revision;
+            ++run.EventSequence;
+        }
+        PveRecordArrivalRequest arrival{run, {Id(++id), "raid-arrival", "", 0, 8001}, members, 8001};
+        auto bad = arrival;
+        bad.Event.Step = "rdf-arrival";
+        EXPECT_FALSE(PveRunRepository::RecordArrival(bad, Permit));
+        bad = arrival;
+        bad.Participants.pop_back();
+        EXPECT_FALSE(PveRunRepository::RecordArrival(bad, Permit));
+        bad = arrival;
+        ++bad.Participants.back().Generation;
+        EXPECT_EQ(Execute(PveRunRepository::RecordArrival(bad, Permit)).Failure, TransactionFailure::GuardRejected);
+        ASSERT_EQ(Execute(PveRunRepository::RecordArrival(arrival, Permit)).Outcome, TransactionOutcome::Committed);
+        EXPECT_EQ(Execute(PveRunRepository::RecordArrival(arrival, Permit)).Failure, TransactionFailure::GuardRejected);
+        ++run.Revision;
+        ++run.EventSequence;
+        run.Instance = arrival.Instance;
+        run.State = PveRunState::Staging;
+        PveRecordCompletionRequest clear{run, {Id(++id), "raid-native-completed", "", 0, run.Instance}, members};
+        auto invalid = clear;
+        invalid.Event.Step = "rdf-native-completed";
+        EXPECT_FALSE(PveRunRepository::RecordCompletion(invalid, Permit));
+        invalid = clear;
+        invalid.Expected.Profile = "NAXX";
+        EXPECT_FALSE(PveRunRepository::RecordCompletion(invalid, Permit));
+        invalid = clear;
+        invalid.Participants.pop_back();
+        EXPECT_FALSE(PveRunRepository::RecordCompletion(invalid, Permit));
+        invalid = clear;
+        ++invalid.Participants.back().Generation;
+        EXPECT_EQ(Execute(PveRunRepository::RecordCompletion(invalid, Permit)).Failure,
+                  TransactionFailure::GuardRejected);
+        ASSERT_EQ(Execute(PveRunRepository::RecordCompletion(clear, Permit)).Outcome, TransactionOutcome::Committed);
+        EXPECT_EQ(Execute(PveRunRepository::RecordCompletion(clear, Permit)).Failure,
+                  TransactionFailure::GuardRejected);
+        // DB-only receipts. The live bridge separately verifies item use, cooldown and native arrival.
+        run.State = PveRunState::Completed;
+        ++run.Revision;
+        ++run.EventSequence;
+        auto nextOperation = [&]
+        {
+            auto operation = Id(++id);
+            operation.Bytes[0] = static_cast<std::uint8_t>(mode + 1);
+            return operation;
+        };
+        PveTransitionRequest returning;
+        returning.Event = {nextOperation(), "raid-return-start", "hearthstone", 0, run.Instance};
+        returning.Expected = run;
+        returning.Participants = members;
+        returning.NextState = PveRunState::Returning;
+        returning.NextMode = PveControlMode::Autonomous;
+        returning.Map = run.Map;
+        returning.Instance = run.Instance;
+        returning.Difficulty = mode;
+        ASSERT_EQ(Execute(PveRunRepository::Advance(returning, Permit)).Outcome, TransactionOutcome::Committed);
+        run.State = PveRunState::Returning;
+        ++run.Revision;
+        ++run.EventSequence;
+        for (auto actor = members.rbegin(); actor != members.rend(); ++actor)
+        {
+            returning.Event = {nextOperation(), "raid-hearth", "", actor->Guid, run.Instance};
+            returning.Expected = run;
+            ASSERT_EQ(Execute(PveRunRepository::Advance(returning, Permit)).Outcome, TransactionOutcome::Committed);
+            ++run.Revision;
+            ++run.EventSequence;
+            auto ack = returning.Event;
+            ack.Step = "raid-exited";
+            ASSERT_EQ(Execute(PveRunRepository::Acknowledge(run, ack, group, Permit)).Outcome,
+                      TransactionOutcome::Committed);
+            ++run.Revision;
+            ++run.EventSequence;
+        }
+        returning.Expected = run;
+        returning.Event = {nextOperation(), "raid-group-cleanup", "", 0, group};
+        ASSERT_EQ(Execute(PveRunRepository::Advance(returning, Permit)).Outcome, TransactionOutcome::Committed);
+        ++run.Revision;
+        ++run.EventSequence;
+        PveRunEvent release{nextOperation(), "raid-return-released", "", 0, group};
+        EXPECT_FALSE(PveRunRepository::Release(run, release, members, false, Permit));
+        auto stale = members;
+        ++stale.back().Generation;
+        EXPECT_EQ(Execute(PveRunRepository::Release(run, release, stale, true, Permit)).Failure,
+                  TransactionFailure::GuardRejected);
+        ASSERT_EQ(Execute(PveRunRepository::Release(run, release, members, true, Permit)).Outcome,
+                  TransactionOutcome::Committed);
+        EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_runs WHERE state=14 AND outcome=1"), mode + 1u);
+        EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE run_id IS NOT NULL"), 0u);
+    }
+}

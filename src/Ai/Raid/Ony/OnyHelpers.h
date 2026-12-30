@@ -7,9 +7,12 @@
 #ifndef PLAYERBOTS_ONYHELPERS_H
 #define PLAYERBOTS_ONYHELPERS_H
 
-#include "Common.h"
 #include <type_traits>
 
+#include "Common.h"
+#include "OnyPhase.h"
+
+class PlayerbotAI;
 class Player;
 class Unit;
 
@@ -38,6 +41,9 @@ inline constexpr float THREAT_LEAD_KEEP = THREAT_LEAD / 2;
 // Longest hold once she is on the ground, so a main tank who never gets to her cannot hold everyone
 inline constexpr uint32 HOLD_LIMIT_MS = 10 * IN_MILLISECONDS;
 
+Observation ObserveBoss(Player* bot);
+Unit* SelectCombatTarget(PlayerbotAI* ai);
+Unit* SelectDisarmTarget(PlayerbotAI* ai);
 bool IsOnyxia(Unit* unit);
 Unit* FindOnyxia(Player* bot);
 // A swing (not a healer's, so healers stay in their combat engine), Auto Shot, wand, channel or cast in

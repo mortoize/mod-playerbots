@@ -11,6 +11,7 @@
 #include <map>
 #include <set>
 
+#include "DBCStores.h"
 #include "InstanceSaveMgr.h"
 #include "LFGMgr.h"
 #include "Log.h"
@@ -243,6 +244,8 @@ void DiscoverCandidates(Milliseconds now)
     auto discover = [](Player* player)
     {
         auto actor = DiscoverableActor(player);
+        if (actor.IsValid() && !CanPreservePveSavesOnFormation(actor.Guid))
+            return PveActorIdentity{};
         // Keep the native raid difficulty. A map snapshot describes the current map, not the player's raid preference.
         if (actor.IsValid() && State->DiscoveryRequest && State->DiscoveryRequest->Raid &&
             player->GetRaidDifficulty() != State->DiscoveryRequest->Difficulty)
@@ -279,8 +282,48 @@ void DiscoverCandidates(Milliseconds now)
         if (!State->Limits.Raids || State->Discovery.Candidates.size() < request.Roles.size() ||
             !IsPveProfileReady(request.ProfileId, request.ProfileVersion, true, request.Difficulty))
             return;
-        // The initial roster supplies no encounter schedule, capacity or native entry permission.
-        decision = PlanPveFormation(request, State->Discovery.Candidates, now);
+        // Use the exact native mode; downscaling could change the size or share an unintended save.
+        auto difficulty = static_cast<Difficulty>(request.Difficulty);
+        auto const* entry = sMapStore.LookupEntry(request.Map);
+        auto const* mode = GetMapDifficultyData(request.Map, difficulty);
+        if (!entry || !entry->IsRaid() || !mode || !sObjectMgr->GetInstanceTemplate(request.Map))
+            return;
+        // InstanceMap::GetMaxPlayers falls back to Map.dbc when the mode has no explicit limit.
+        PveRaidEntryWindow window{request.Map, request.Difficulty,
+                                  mode->maxPlayers ? mode->maxPlayers : entry->maxPlayers, entry->Expansion()};
+        if (auto const* access = sObjectMgr->GetAccessRequirement(request.Map, difficulty))
+        {
+            // Player::Satisfy uses the portal settings, independently of the dungeon finder.
+            if (!sWorld->getBoolConfig(CONFIG_INSTANCE_IGNORE_LEVEL))
+            {
+                window.MinimumLevel = access->levelMin;
+                window.MaximumLevel = access->levelMax;
+            }
+            if (sWorld->getBoolConfig(CONFIG_DUNGEON_ACCESS_REQUIREMENTS_PORTAL_CHECK_ILVL))
+                window.MinimumItemLevel = access->reqItemLevel;
+        }
+        std::vector<PveRaidApplicant> applicants;
+        for (auto const& candidate : State->Discovery.Candidates)
+        {
+            auto const& actor = candidate.Actor.Ticket.Actor;
+            auto* player = bots.GetPlayerBot(ObjectGuid(actor.Guid));
+            if (!player || discover(player) != actor || !player->IsInWorld() || player->IsBeingTeleported() ||
+                player->IsDuringRemoveFromWorld() || player->IsGameMaster() ||
+                player->GetLevel() != candidate.Actor.Level)
+                continue;
+            // Keep the requested mode even on shared-ID raids. The native capture normalizes bind
+            // difficulty and rejects missing, expired or inconsistent save data.
+            std::array member{actor.Guid};
+            auto bind = CapturePveNativeBindings(request.Map, request.Difficulty, actor.Guid, member);
+            if (!bind || bind->Members.front().SessionEpoch != actor.SessionEpoch)
+                continue;
+            applicants.push_back({actor, static_cast<std::uint8_t>(player->GetTeamId()),
+                                  player->GetSession()->Expansion(),
+                                  static_cast<std::uint8_t>(player->GetRaidDifficulty()), bind->DestinationInstance,
+                                  window.MinimumItemLevel ? player->GetAverageItemLevelForDF() : 0.0f});
+        }
+        decision = PlanPveRaidEntry(request, State->Discovery.Candidates, window, applicants, now,
+                                    sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GROUP));
     }
     else
     {
@@ -368,8 +411,12 @@ void DiscoverCandidates(Milliseconds now)
             {
                 if (discover(player) != actor)
                     return Readiness::Unknown;
-                // WorldSession::HasPermission can load RBAC on first use. Call it at most once per actor.
-                bool denied = !player->GetSession()->HasPermission(rbac::RBAC_PERM_JOIN_DUNGEON_FINDER) ||
+                // Native login initializes finder permissions. A cold or invalidated
+                // session must not cause a synchronous RBAC query on the discovery tick.
+                auto const* permissions = player->GetSession()->GetRBACData();
+                if (!permissions)
+                    return Readiness::Unknown;
+                bool denied = !permissions->HasPermission(rbac::RBAC_PERM_JOIN_DUNGEON_FINDER) ||
                               (player->IsClass(CLASS_DEATH_KNIGHT) && !player->IsGameMaster() &&
                                !player->IsQuestRewarded(13188) && !player->IsQuestRewarded(13189));
                 applicant.Permission = denied ? Readiness::NotReady : Readiness::Ready;
@@ -433,7 +480,11 @@ std::optional<PveId> ProposeAutonomousPveRun(PveRunProposal proposal)
         return std::nullopt;
     std::vector<std::uint64_t> members;
     for (auto const& member : proposal.Reservation.Participants)
+    {
+        if (!CanPreservePveSavesOnFormation(member.Guid))
+            return std::nullopt;
         members.push_back(member.Guid);
+    }
     std::set<std::uint32_t> maps;
     if (proposal.Random)
         for (auto const& slot : proposal.Random->Category.Slots)

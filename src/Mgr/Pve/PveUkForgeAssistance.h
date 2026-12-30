@@ -48,9 +48,14 @@ struct PveUkForgeTankWindow
 
 bool IsPveUkForgeMember(Creature& source, std::uint32_t phase);
 
-// Nine workers, four smiths and at most the first, quiet normal-mode master.
-// Assistance/proximity still report all three masters, including unsupported hazards.
-inline constexpr std::size_t MaximumPveUkForgeDamageSources = 14;
+// A valid prefix of completed masters and a suffix of quiet live masters are required.
+// The map observation additionally validates runtime homes, AI and loaded corpse timers.
+std::optional<std::uint16_t> SelectPveUkQuietForgeGoal(PveOrderedPackSnapshot const& snapshot, Milliseconds now);
+std::optional<std::uint16_t> ObservePveUkQuietForgeGoal(Map& map, std::uint32_t phase);
+
+// Nine workers, five smiths and at most the next quiet normal-mode master.
+// Assistance/proximity still report other living masters as hazards.
+inline constexpr std::size_t MaximumPveUkForgeDamageSources = 15;
 bool IsPveUkForgeDamageSource(Creature& source, std::uint32_t phase);
 
 std::optional<PveUkForgeTankWindow> ObservePveUkForgeTankWindow(std::span<Creature* const> sources, Player& tank,
@@ -105,7 +110,7 @@ struct PveUkForgeProximityMember
 
 struct PveUkForgeProximityInput
 {
-    static constexpr std::uint8_t MaximumSources = 16;
+    static constexpr std::uint8_t MaximumSources = 17;
     static constexpr std::uint32_t MaximumAgeMs = 500;
     std::uint64_t SampledAt = 0;
     std::uint32_t Map = 0;
@@ -123,7 +128,7 @@ struct PveUkForgeProximityInput
     std::vector<PveNativeRespawnObservation> Respawns;
 };
 
-// Owner-thread, value-only observation of all 16 original forge sources, either living or awaiting native respawn.
+// Owner-thread, value-only observation of all 17 original forge sources, either living or awaiting native respawn.
 // Recipient is a quiet player or an uncharmed direct player-owned creature; copied ownership
 // is input data, not group/control authority or a complete controlled-unit roster.
 // Missing sources without a timer, duplicates and active sources are Unknown. Candidates use aggressive native

@@ -27,7 +27,7 @@ bool OwnedSnapshot(PveStoredRun const& stored, PveRunCleanupContext const& owner
         run.Control.Boot != owner.Control.Boot || (run.GroupGuid && run.GroupGuid != owner.NativeGroup) ||
         stored.Members.size() != owner.Participants.size() || run.LeaseCount != owner.Participants.size())
         return false;
-    if (owner.CompletedRdfReturn &&
+    if ((owner.CompletedRdfReturn || owner.CompletedRaidReturn) &&
         (run.State != PveRunState::Returning || run.Mode != PveControlMode::Autonomous || run.HumanControlSeen ||
          run.Revision != owner.ExpectedRevision || stored.Outcome != static_cast<std::uint8_t>(PveRunOutcome::Clear)))
         return false;
@@ -143,6 +143,7 @@ bool PveCurrentRunRecovery::RefreshOwner()
         current->Native != state.Owner->Native ||
         current->ReservationAcknowledged != state.Owner->ReservationAcknowledged ||
         current->CompletedRdfReturn != state.Owner->CompletedRdfReturn ||
+        current->CompletedRaidReturn != state.Owner->CompletedRaidReturn ||
         current->ExpectedRevision != state.Owner->ExpectedRevision ||
         current->NativeCleanupOperation != state.Owner->NativeCleanupOperation ||
         current->NativeCleanupBefore != state.Owner->NativeCleanupBefore ||
@@ -361,7 +362,8 @@ void PveCurrentRunRecovery::ProcessRead()
     }
     PveRunEvent event;
     event.Operation = state.Operation;
-    event.Step = state.Owner->CompletedRdfReturn                                       ? "rdf-return-released"
+    event.Step = state.Owner->CompletedRaidReturn                                      ? "raid-return-released"
+                 : state.Owner->CompletedRdfReturn                                     ? "rdf-return-released"
                  : state.Owner->Native == PveCleanupNativeDisposition::NeverDispatched ? "reconcile-undispatched"
                                                                                        : "reconcile-current-clear";
     event.NativeReference = state.Owner->NativeGroup;

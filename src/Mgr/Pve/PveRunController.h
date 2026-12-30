@@ -15,6 +15,7 @@
 #include "PveLfgCategory.h"
 #include "PveLfgRoleCheck.h"
 #include "PveNativeGroupPersistence.h"
+#include "PveRaidTransit.h"
 #include "PveRdfCompletion.h"
 #include "PveRdfHandoff.h"
 #include "PveRdfReturn.h"
@@ -24,6 +25,27 @@
 namespace PlayerbotPve
 {
 struct PveRunCleanupContext;
+struct PveOwnedRunFrame;
+struct PveStagedRunFrame;
+
+// World-thread observation of a single committed stage. A pre-cleared native save is never our clear.
+class PveRaidCompletionTracker
+{
+public:
+    std::shared_ptr<PveWritePermit> Observe(PveRaidStage const& stage, PveRunRecord const& run,
+                                            PveOwnedRunFrame const& owner, PveStagedRunFrame const& frame,
+                                            Milliseconds now);
+    Milliseconds PendingAt() const { return _pendingAt; }
+
+private:
+    Milliseconds _pendingAt = 0;
+    PveControlFence _control;
+    std::uint64_t _group = 0;
+    std::uint32_t _instance = 0;
+    std::uint32_t _map = 0;
+    std::uint8_t _difficulty = 0;
+    PveAuthorityWitness _groupAuthority;
+};
 class PveRunMapStore;
 class PveRunOwnershipStore;
 enum class PveGroupOperationKind : std::uint8_t
@@ -152,7 +174,25 @@ enum class PveAdmissionPhase : std::uint8_t
     WritingRdfCleanupIntent,
     DispatchingRdfCleanup,
     RdfCleanupPending,
-    Quarantined
+    Quarantined,
+    AtRaidEntrance,
+    WritingRaidIntent,
+    DispatchingRaidPortal,
+    AwaitingRaidArrival,
+    WritingRaidAck,
+    WritingRaidArrival,
+    RaidStaged,
+    WritingRaidCompletion,
+    RaidCompleted,
+    WritingRaidReturn,
+    RaidReturning,
+    WritingRaidExitIntent,
+    DispatchingRaidExit,
+    AwaitingRaidExit,
+    WritingRaidExitAck,
+    WritingRaidCleanupIntent,
+    DispatchingRaidCleanup,
+    RaidCleanupPending
 };
 
 struct PveAdmissionProgress
@@ -184,6 +224,22 @@ class PveRunNativeApi
 {
 public:
     virtual ~PveRunNativeApi() = default;
+    virtual std::optional<PveRaidReturn> PlanRaidReturn(PveRunProposal const&, PveRaidStage const&, Milliseconds)
+    {
+        return std::nullopt;
+    }
+    virtual bool DispatchRaidExit(PveRaidStage const&, PveRaidReturn&, Milliseconds) { return false; }
+    virtual bool ObserveRaidExit(PveRaidStage const&, PveRaidReturn const&) { return false; }
+    virtual std::optional<PveNativeGroupPersistenceSnapshot> BeforeRaidCleanup(PveRaidStage const&,
+                                                                               PveRaidReturn const&,
+                                                                               PveOwnedRunFrame const&)
+    {
+        return std::nullopt;
+    }
+    virtual bool CleanupRaid(PveRaidStage const&, PveRaidReturn const&, PveOwnedRunFrame const&, PveId const&)
+    {
+        return false;
+    }
     virtual void Update(Milliseconds) {}
     virtual void Retire(PveControlFence const&) {}
     virtual std::shared_ptr<PveWritePermit> Validate(PveRunProposal const& proposal, std::uint64_t ownedGroup,
@@ -308,6 +364,26 @@ public:
     {
         return {};
     }
+    virtual std::shared_ptr<PveWritePermit> ValidateRaidOwnership(PveRunProposal const&, PveRaidStage&,
+                                                                  PveAuthorityWitness const&, Milliseconds)
+    {
+        return {};
+    }
+    virtual std::shared_ptr<PveWritePermit> ValidateRaidTransit(PveRunProposal const&, PveRaidTransit const&,
+                                                                PveAuthorityWitness const&, Milliseconds)
+    {
+        return {};
+    }
+    virtual std::optional<bool> DispatchRaidPortal(PveRunProposal const&, PveRaidTransit&, PveAuthorityWitness const&,
+                                                   Milliseconds)
+    {
+        return false;
+    }
+    virtual std::optional<PveRaidArrivalProof> ObserveRaidArrival(PveRunProposal const&, PveRaidTransit const&,
+                                                                  PveAuthorityWitness const&, Milliseconds)
+    {
+        return std::nullopt;
+    }
     virtual std::optional<bool> CanTravel(PveRunProposal const&, std::uint64_t, PveAuthorityWitness const&,
                                           std::uint64_t)
     {
@@ -366,6 +442,8 @@ private:
     void ObserveWrite(std::shared_ptr<Entry> const& entry);
     std::shared_ptr<PveWritePermit> Permit(Entry& entry);
     bool RefreshFormation(Entry& entry);
+    void ProcessRaidTransit(std::shared_ptr<Entry> const& entry, std::shared_ptr<PveWritePermit> permit);
+    void ProcessRaidReturn(std::shared_ptr<Entry> const& entry, std::shared_ptr<PveWritePermit> permit);
     void ProcessRdf(std::shared_ptr<Entry> const& entry, std::shared_ptr<PveWritePermit> permit);
 };
 }  // namespace PlayerbotPve

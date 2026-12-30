@@ -125,7 +125,7 @@ struct PveRecordArrivalRequest
     std::uint32_t Instance = 0;
 };
 
-// A source-proven terminal RDF fact; does not dispatch or replay a native action.
+// A source-proven terminal RDF or raid fact; does not dispatch or replay a native action.
 struct PveRecordCompletionRequest
 {
     PveRunRecord Expected;

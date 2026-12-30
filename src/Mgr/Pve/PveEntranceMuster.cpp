@@ -24,6 +24,7 @@
 #include "PveGroundMovement.h"
 #include "PveGroundPath.h"
 #include "PveMusterClearance.h"
+#include "PveRaidMotion.h"
 #include "PveRouteApproach.h"
 #include "PveRunMapRuntime.h"
 #include "PveUkForgeAssistance.h"
@@ -109,6 +110,7 @@ struct RouteProgress
     std::uint16_t Goal = 0;
     bool ResumedClearedOpening = false;
     Milliseconds BlockedSince = 0;
+    Milliseconds LastForgeStep = 0;
     std::uint64_t ForgeTarget = 0;
     std::optional<PveForgeContactEstimate> Forge = std::nullopt;
 };
@@ -169,6 +171,8 @@ std::optional<PveForgeContactEstimate> ObserveForgeContact(Map& map, PveStagedRu
     // Only extrapolate the current linear leg against stationary body positions. A missing
     // future leg is not evidence that the route is safe.
     auto const& sources = party->Recipients.front().OriginalForge;
+    estimate.FirstPatrolAlive =
+        std::any_of(sources.begin(), sources.end(), [](auto const& member) { return member.Source.Spawn == 125906; });
     for (std::size_t i = 0; i < sources.size(); ++i)
     {
         auto const& source = sources[i].Source;
@@ -420,13 +424,20 @@ void UpdatePveEntranceMuster(Map& map)
             {
                 if (AtNativeEntry(map, frame))
                     route = board->Routes.emplace(frame.Control.Run, RouteProgress{frame, std::nullopt, 0}).first;
-                else if (auto forward = ObservePveRouteApproach(map, frame);
-                         forward && !forward->OpeningPull && forward->RouteGoal >= 4 && forward->RouteGoal <= 6)
+                else
                 {
-                    // Reconstruct only this owned first-floor continuation from a fresh native
-                    // cleared-opening/forge objective and complete currently cleared cohort paths.
-                    // A missing progress record cannot send the party back to the entry or start a pull.
-                    route = board->Routes.emplace(frame.Control.Run, RouteProgress{frame, std::nullopt, 0, true}).first;
+                    PveRouteApproachDiagnostic stop;
+                    PveRouteCapture capture;
+                    auto forward = ObservePveRouteApproach(map, frame, std::nullopt, &stop, &capture);
+                    bool clear = forward && !forward->OpeningPull &&
+                                 (forward->RouteGoal == 1 || IsPveForgeGoal(forward->RouteGoal));
+                    bool watch = !forward && frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL && capture.Report &&
+                                 CanResumePveForgeWatch(*capture.Report, stop.Goal, stop.Reason, stop.Blocker);
+                    // Never restore a target, pending destination, task, timer or permission
+                    // from the previous party frame. Observe the new obstruction from scratch.
+                    if (clear || watch)
+                        route =
+                            board->Routes.emplace(frame.Control.Run, RouteProgress{frame, std::nullopt, 0, true}).first;
                 }
             }
         }
@@ -454,17 +465,25 @@ void UpdatePveEntranceMuster(Map& map)
                 progress.Destination = observation->Members.front().Path.Destination;
                 progress.Goal = observation->RouteGoal;
             }
-            auto blocked = !observation && stop.Goal == 4 && stop.Reason == "native-aggro-clearance" && stop.Blocker;
+            auto blocked =
+                !observation && IsPveForgeGoal(stop.Goal) && stop.Reason == "native-aggro-clearance" && stop.Blocker;
             auto current = MonotonicNow();
             if (!capture.Report || capture.Report->OpeningPack.State != PveObjectiveState::Satisfied ||
                 capture.Report->OrderedPacks.State != PveObjectiveState::Pending ||
-                capture.Report->OrderedPacks.Goal != 4 || capture.Report->OrderedPacks.InProgress ||
+                !IsPveForgeGoal(capture.Report->OrderedPacks.Goal) || capture.Report->OrderedPacks.InProgress ||
                 std::any_of(frame.Members.begin(), frame.Members.end(),
                             [](auto const& member) { return member.Actor.InCombat || !member.Actor.Alive; }))
             {
                 progress.ForgeTarget = 0;
                 progress.BlockedSince = 0;
                 blocked = false;
+            }
+            // A wandering patrol may leave LOS while the party is stationary. Drop the
+            // old identity after its last step expires and plan anew from the live route.
+            if (progress.ForgeTarget && (current < progress.LastForgeStep || current - progress.LastForgeStep > 5000))
+            {
+                progress.ForgeTarget = 0;
+                progress.BlockedSince = 0;
             }
             if (!blocked && !progress.ForgeTarget)
                 progress.BlockedSince = 0;
@@ -484,11 +503,12 @@ void UpdatePveEntranceMuster(Map& map)
                         (task->Movement->Status == PveGroundMovementStatus::Moving ||
                          task->Movement->Status == PveGroundMovementStatus::Pending))
                         fixed = task->Destination;
-                if (auto step = ObservePveForgeStep(map, frame, candidate, fixed, *progress.Forge))
+                if (auto step = ObservePveForgeStep(map, frame, candidate, fixed, *progress.Forge, capture))
                 {
                     progress.Destination.reset();
                     progress.Goal = 0;
                     progress.ForgeTarget = forgeTarget = candidate;
+                    progress.LastForgeStep = current;
                     observation = std::move(step);
                 }
             }
@@ -595,7 +615,10 @@ void UpdatePveEntranceMuster(Map& map)
     PrunePveGroundMovements(map);  // Revoke only our original splines while still on their native map.
 }
 
-bool HasPveEntranceMusterTask(PlayerbotAI& ai) { return bool(Due(ai)); }
+bool HasPveEntranceMusterTask(PlayerbotAI& ai)
+{
+    return ai.GetBot() && !ai.GetBot()->GetInstanceId() ? HasPveRaidApproach(ai) : bool(Due(ai));
+}
 
 namespace
 {
@@ -614,7 +637,7 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
         capture.Report =
             ObservePveRunMapReadiness(map, *frame, MonotonicNow(), nullptr, std::nullopt, &capture.Members);
         auto estimate = ObserveForgeContact(map, *frame, task->ForgeTarget, capture);
-        return estimate ? ObservePveForgeStep(map, *frame, task->ForgeTarget, task->Destination, *estimate)
+        return estimate ? ObservePveForgeStep(map, *frame, task->ForgeTarget, task->Destination, *estimate, capture)
                         : std::nullopt;
     };
     auto observation = !frame              ? std::nullopt
@@ -661,7 +684,7 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
             ~DispatchScope() { Task.DispatchingThrow = false; }
             MusterTask& Task;
         } scope(*task);
-        bool permitted = opening && task->RouteGoal == 4 && task->PullSpell == PveHeroicThrow && target &&
+        bool permitted = opening && IsPveForgeGoal(task->RouteGoal) && task->PullSpell == PveHeroicThrow && target &&
                          IsPveForgeThrowDispatch(ai, *target);
         bool ready = permitted && ai.CanCastSpell(task->PullSpell, target);
         bool cast = ready && frame->IsCurrent(MonotonicNow()) &&
@@ -690,7 +713,7 @@ bool IsPveForgeThrowDispatch(PlayerbotAI& ai, Unit const& target)
 {
     auto task = Due(ai, true, true);
     auto* player = ai.GetBot();
-    return task && task->DispatchingThrow && task->RouteGoal == 4 && task->PullSpell == PveHeroicThrow &&
+    return task && task->DispatchingThrow && IsPveForgeGoal(task->RouteGoal) && task->PullSpell == PveHeroicThrow &&
            task->ForgeTarget == target.GetGUID().GetRawValue() && task->Source.ProfileId == 574 &&
            task->Source.Difficulty == DUNGEON_DIFFICULTY_NORMAL && player && player->IsAlive() &&
            !player->IsInCombat() && player->IsStopped() && player->getClass() == CLASS_WARRIOR &&
@@ -699,7 +722,10 @@ bool IsPveForgeThrowDispatch(PlayerbotAI& ai, Unit const& target)
            task->OpeningRosterAuthority && task->OpeningRosterAuthority->load(std::memory_order_acquire);
 }
 
-bool ExecutePveEntranceMuster(PlayerbotAI& ai) { return ExecuteMuster(ai, false); }
+bool ExecutePveEntranceMuster(PlayerbotAI& ai)
+{
+    return ai.GetBot() && !ai.GetBot()->GetInstanceId() ? ExecutePveRaidApproach(ai) : ExecuteMuster(ai, false);
+}
 bool HasPveRouteApproachTask(PlayerbotAI& ai) { return bool(Due(ai, true)); }
 bool ExecutePveRouteApproach(PlayerbotAI& ai) { return ExecuteMuster(ai, true); }
 bool HasPveOpeningContactTask(PlayerbotAI& ai) { return bool(Due(ai, true, true)); }

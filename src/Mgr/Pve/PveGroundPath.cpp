@@ -8,13 +8,21 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 
+#include "DBCEnums.h"
 #include "DBCStores.h"
 #include "DBCStructure.h"
 #include "DisableMgr.h"
+#include "Group.h"
 #include "Map.h"
+#include "ObjectMgr.h"
 #include "PathGenerator.h"
 #include "Player.h"
+#include "PveContent.h"
+#include "PveRaidEntrance.h"
+#include "PveRaidMotion.h"
+#include "WorldSession.h"
 
 namespace PlayerbotPve
 {
@@ -22,7 +30,8 @@ namespace
 {
 std::optional<PveGroundPathObservation> ObserveGroundPath(Player& player, std::array<float, 3> const& destination,
                                                           bool corpseReturn,
-                                                          PveGroundPathDiagnostic* diagnostic = nullptr)
+                                                          PveGroundPathDiagnostic* diagnostic = nullptr,
+                                                          bool raidApproach = false)
 {
     if (diagnostic)
     {
@@ -48,6 +57,12 @@ std::optional<PveGroundPathObservation> ObserveGroundPath(Player& player, std::a
         auto const* corpseMap = sMapStore.LookupEntry(player.GetCorpseLocation().GetMapId());
         if (!corpseMap || (!corpseMap->IsDungeon() && !corpseMap->IsRaid()))
             return fail("ground-corpse-domain");
+    }
+    else if (raidApproach)
+    {
+        if (!map->IsWorldMap() || map->GetInstanceId() || !player.IsAlive() || player.IsInCombat() ||
+            player.HasPlayerFlag(PLAYER_FLAGS_GHOST) || !player.GetGroup() || !player.GetGroup()->isRaidGroup())
+            return fail("ground-raid-approach-domain");
     }
     else if (!map->GetInstanceId() || !player.IsAlive())
         return fail("ground-living-domain");
@@ -202,7 +217,8 @@ namespace
 {
 std::optional<PveGroundPathObservation> ObserveRouteStep(Player& player, std::array<float, 3> const& destination,
                                                          bool corpseReturn, float stepLimit,
-                                                         PveGroundPathDiagnostic* diagnostic = nullptr)
+                                                         PveGroundPathDiagnostic* diagnostic = nullptr,
+                                                         bool raidApproach = false)
 {
     if (diagnostic)
         *diagnostic = {};
@@ -221,13 +237,13 @@ std::optional<PveGroundPathObservation> ObserveRouteStep(Player& player, std::ar
         return fail("route-source");
     if (corpseReturn
             ? player.IsAlive() || !player.HasPlayerFlag(PLAYER_FLAGS_GHOST) || !player.HasCorpse() || !player.GetGroup()
-            : !map->GetInstanceId() || !player.IsAlive() || player.HasPlayerFlag(PLAYER_FLAGS_GHOST) ||
-                  player.IsInCombat())
+            : (raidApproach ? !map->IsWorldMap() || map->GetInstanceId() : !map->GetInstanceId()) ||
+                  !player.IsAlive() || player.HasPlayerFlag(PLAYER_FLAGS_GHOST) || player.IsInCombat())
         return fail("route-domain");
     auto const maximumStep = std::min(stepLimit, player.GetSpeed(MOVE_RUN) * 5.0f);
     if (!std::isfinite(maximumStep) || maximumStep < 1.0f)
         return fail("route-speed");
-    if (auto direct = ObserveGroundPath(player, destination, corpseReturn, diagnostic);
+    if (auto direct = ObserveGroundPath(player, destination, corpseReturn, diagnostic, raidApproach);
         direct && direct->Length <= maximumStep)
         return direct;
     if (corpseReturn)
@@ -284,7 +300,7 @@ std::optional<PveGroundPathObservation> ObserveRouteStep(Player& player, std::ar
                                      previous[2] + (point.z - previous[2]) * ratio};
                 candidate[2] =
                     map->GetHeight(player.GetPhaseMask(), candidate[0], candidate[1], candidate[2] + 1.0f, true, 3.0f);
-                if (auto step = ObserveGroundPath(player, candidate, corpseReturn, diagnostic);
+                if (auto step = ObserveGroundPath(player, candidate, corpseReturn, diagnostic, raidApproach);
                     step && step->Length >= 1.0f && step->Length <= maximumStep)
                     return step;
                 break;
@@ -308,5 +324,174 @@ std::optional<PveGroundPathObservation> ObservePveLivingRouteStep(Player& player
                                                                   PveGroundPathDiagnostic* diagnostic)
 {
     return ObserveRouteStep(player, destination, false, 6.0f, diagnostic);
+}
+
+std::optional<PveGroundPathObservation> ObservePveRaidGroundPath(Player& player,
+                                                                 std::array<float, 3> const& destination)
+{
+    auto path = ObserveGroundPath(player, destination, false, nullptr, true);
+    if (!path || path->Length < 1.0f || path->Length > 6.0f)
+        return std::nullopt;
+    return path;
+}
+
+std::optional<PveRaidApproach> ObservePveRaidApproach(Player& player, PveReadinessSnapshot const& snapshot)
+{
+    auto const& ticket = snapshot.Ticket;
+    auto* group = player.GetGroup();
+    auto* map = player.FindMap();
+    auto* session = player.GetSession();
+    if (!snapshot.GroupGuid || !snapshot.Authority || !snapshot.ControlAuthority || ticket.Actor.Human || !map ||
+        !map->IsWorldMap() || map->GetInstanceId() || !group || !group->isRaidGroup() ||
+        group->GetGUID().GetRawValue() != snapshot.GroupGuid || group->isLFGGroup() || group->isBGGroup() ||
+        group->isBFGroup() || !session || session->GetSessionOrigin() != SessionOrigin::Headless ||
+        session->GetSessionEpoch() != ticket.Actor.SessionEpoch ||
+        ticket.Actor.Guid != player.GetGUID().GetRawValue() || !player.IsAlive() || !player.IsInWorld() ||
+        player.IsBeingTeleported() || player.IsDuringRemoveFromWorld() || player.IsInCombat() ||
+        player.GetTransport() || player.GetVehicle() || player.GetCharmerGUID() || player.IsInFlight() ||
+        player.IsFlying() || player.isSwimming() || player.IsGameMaster() || !player.IsStopped() ||
+        player.HasPlayerFlag(PLAYER_FLAGS_GHOST) || !snapshot.PhaseMask)
+        return std::nullopt;
+    auto difficulty = static_cast<std::uint8_t>(group->GetRaidDifficulty());
+    auto target = ticket.Query.ProfileId;
+    if (difficulty != player.GetRaidDifficulty() ||
+        !IsPveProfileReady(target, ticket.Query.ProfileVersion, true, difficulty))
+        return std::nullopt;
+    // See WorldSession::HandleAreaTriggerOpcode and Player::IsInAreaTriggerRadius. Use real
+    // areatrigger_teleport rows and the exterior DBC volume, never interior spawn coordinates.
+    auto const& rows = sObjectMgr->GetAllAreaTriggerTeleports();
+    if (rows.size() > 4096)
+        return std::nullopt;
+    std::vector<std::pair<float, std::uint32_t>> nearby;
+    for (auto const& [id, row] : rows)
+    {
+        if (!id || row.target_mapId != target)
+            continue;
+        auto const* area = sObjectMgr->GetAreaTrigger(id);
+        if (!area || area->map != map->GetId() || !Acore::IsValidMapCoord(area->x, area->y, area->z))
+            continue;
+        float distance = player.GetExactDist(area->x, area->y, area->z);
+        if (std::isfinite(distance) && distance <= 80.0f)
+            nearby.emplace_back(distance, id);
+        if (nearby.size() > 16)
+            return std::nullopt;
+    }
+    std::sort(nearby.begin(), nearby.end());
+    for (auto const& candidate : nearby)
+    {
+        auto id = candidate.second;
+        auto const* area = sObjectMgr->GetAreaTrigger(id);
+        auto const* row = sObjectMgr->GetAreaTriggerTeleport(id);
+        if (!area || !row || row->target_mapId != target || area->map != map->GetId() ||
+            sObjectMgr->IsTavernAreaTrigger(
+                id, player.GetTeamId(true) == TEAM_ALLIANCE ? FACTION_MASK_ALLIANCE : FACTION_MASK_HORDE))
+            continue;
+        PveRaidApproach report;
+        auto& entrance = report.Entrance;
+        entrance.Trigger = id;
+        entrance.Map = area->map;
+        entrance.Destination = target;
+        entrance.Difficulty = difficulty;
+        entrance.Volume = {area->x,      area->y,     area->z,      area->radius,
+                           area->length, area->width, area->height, area->orientation};
+        entrance.Exit = {row->target_X, row->target_Y, row->target_Z, row->target_Orientation};
+        auto finite = [](float value) { return std::isfinite(value); };
+        if (!std::all_of(entrance.Volume.begin(), entrance.Volume.end(), finite) ||
+            !std::all_of(entrance.Exit.begin(), entrance.Exit.end(), finite) ||
+            !Acore::IsValidMapCoord(row->target_X, row->target_Y, row->target_Z) ||
+            (area->radius <= 0.0f && (area->length <= 0.0f || area->width <= 0.0f || area->height <= 0.0f)))
+            continue;
+        report.Ticket = ticket;
+        report.Authority = snapshot.Authority;
+        report.Control = snapshot.ControlAuthority;
+        report.Group = snapshot.GroupGuid;
+        report.Phase = snapshot.PhaseMask;
+        report.AtTrigger = player.IsInAreaTriggerRadius(area);
+        if (report.AtTrigger)
+            return report;
+        // Project the center onto real ground, inside the native sphere or oriented box.
+        float floor = map->GetHeight(snapshot.PhaseMask, area->x, area->y, area->z + 10.0f, true, 30.0f);
+        if (!std::isfinite(floor) || floor <= INVALID_HEIGHT ||
+            std::abs(floor - area->z) > (area->radius > 0.0f ? area->radius : area->height * 0.5f))
+            continue;
+        report.Step = ObserveRouteStep(player, {area->x, area->y, floor}, false, 6.0f, nullptr, true);
+        if (report.Step && report.Step->Length >= 1.0f)
+            return report;
+    }
+    return std::nullopt;
+}
+
+PveRaidApproachStore& PveRaidApproachStore::Instance()
+{
+    static PveRaidApproachStore store;
+    return store;
+}
+
+void PveRaidApproachStore::Publish(PveRaidApproach observation, Milliseconds now)
+{
+    auto const& ticket = observation.Ticket;
+    if (!ticket.Actor.IsValid() || ticket.Actor.Human || !ticket.Query.IsValid() || !ticket.Sequence ||
+        !ticket.Generation || !ticket.SampledAt || now < ticket.SampledAt ||
+        now - ticket.SampledAt > PveReadinessStore::MaximumAge || !observation.Group || !observation.Phase ||
+        !observation.Entrance.Trigger || observation.Entrance.Destination != ticket.Query.ProfileId ||
+        observation.Entrance.Map == observation.Entrance.Destination || !observation.Authority ||
+        !observation.Control || observation.AtTrigger == observation.Step.has_value())
+        return;
+    if (observation.Step)
+    {
+        auto const& step = *observation.Step;
+        if (step.Actor != ticket.Actor.Guid || step.Map != observation.Entrance.Map || step.Instance ||
+            step.Phase != observation.Phase || step.SampledAt < ticket.SampledAt || step.SampledAt > now ||
+            !std::isfinite(step.Length) || step.Length < 1.0f || step.Length > 6.0f || step.Points.size() < 2 ||
+            step.Points.size() > 32)
+            return;
+    }
+    std::lock_guard lock(_mutex);
+    std::erase_if(_observations,
+                  [&](auto const& pair)
+                  {
+                      auto sampled = pair.second.Ticket.SampledAt;
+                      return now >= sampled && now - sampled > PveReadinessStore::MaximumAge;
+                  });
+    auto found = _observations.find(ticket.Actor.Guid);
+    if (found != _observations.end() && found->second.Ticket.SampledAt >= ticket.SampledAt)
+        return;
+    if (found == _observations.end() && _observations.size() >= 128)
+        return;
+    _observations.insert_or_assign(ticket.Actor.Guid, std::move(observation));
+}
+
+std::optional<std::vector<PveRaidApproach>> PveRaidApproachStore::Read(std::span<PveReadinessSnapshot const> actors,
+                                                                       std::uint64_t group, std::uint32_t map,
+                                                                       std::uint32_t version, std::uint8_t difficulty,
+                                                                       Milliseconds now) const
+{
+    if (!group || !map || !version || difficulty > 3 || actors.size() != (difficulty % 2 ? 25u : 10u))
+        return std::nullopt;
+    std::vector<PveRaidApproach> result;
+    std::set<std::uint64_t> seen;
+    std::uint32_t phase = ~0u;
+    std::lock_guard lock(_mutex);
+    for (auto const& actor : actors)
+    {
+        auto const& ticket = actor.Ticket;
+        auto found = _observations.find(ticket.Actor.Guid);
+        if (found == _observations.end() || !seen.insert(ticket.Actor.Guid).second)
+            return std::nullopt;
+        auto const& report = found->second;
+        auto const& source = report.Ticket;
+        phase &= report.Phase;
+        if (source.Actor != ticket.Actor || source.Query != ticket.Query || source.Generation != ticket.Generation ||
+            source.Sequence != ticket.Sequence || source.SampledAt != ticket.SampledAt || now < source.SampledAt ||
+            now - source.SampledAt > PveReadinessStore::MaximumAge || source.Query.ProfileId != map ||
+            source.Query.ProfileVersion != version || actor.GroupGuid != group || report.Group != group ||
+            actor.InstanceId || actor.MapId != report.Entrance.Map || report.Entrance.Difficulty != difficulty ||
+            !phase || report.Phase != actor.PhaseMask || actor.Authority != report.Authority ||
+            actor.ControlAuthority != report.Control || !report.Authority->load() || !report.Control->load() ||
+            (!result.empty() && report.Entrance != result.front().Entrance))
+            return std::nullopt;
+        result.push_back(report);
+    }
+    return result;
 }
 }  // namespace PlayerbotPve

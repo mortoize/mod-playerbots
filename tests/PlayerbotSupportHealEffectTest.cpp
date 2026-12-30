@@ -1740,6 +1740,29 @@ TEST_F(PlayerbotSupportTidePulseTest, FourActualOuterInnerPairsProveEligibleCove
     ASSERT_EQ(task->Effects.size(), 1u);
     EXPECT_EQ(task->Effects.front().Pulses.size(), 4u);
     EXPECT_FALSE(task->ObservedEvidence & EVIDENCE_NATIVE_EFFECT);
+    ASSERT_EQ(task->ManaObservations.size(), 1u);
+    auto const& mana = task->ManaObservations.front();
+    EXPECT_EQ(mana.Before.Current, 10u);
+    EXPECT_EQ(mana.Latest.Current, _bot->GetPower(POWER_MANA));
+    EXPECT_GT(mana.ObservedResourceChange(), 0);
+    EXPECT_FALSE(mana.AttributedGain);
+}
+
+TEST_F(PlayerbotSupportTidePulseTest, SubgroupDriftAfterOnePulseStopsFurtherCoverageAndManaSampling)
+{
+    ASSERT_NO_FATAL_FAILURE(CastTide());
+    Advance(1);
+    auto first = _bot->GetPower(POWER_MANA);
+    _bot->GetGroupRef().setSubGroup(1);
+    Advance();
+    _bot->GetGroupRef().setSubGroup(0);
+    auto const* task = _ledger->Find(_token);
+    ASSERT_TRUE(task);
+    ASSERT_EQ(task->Effects.size(), 1u);
+    EXPECT_EQ(task->Effects.front().Pulses.size(), 1u);
+    ASSERT_EQ(task->ManaObservations.size(), 1u);
+    EXPECT_EQ(task->ManaObservations.front().Latest.Current, first);
+    EXPECT_NE(task->Outcome, TaskOutcome::Success);
 }
 
 TEST_F(PlayerbotSupportTidePulseTest, NativeOuterTargetsWithoutInnerEnergizeDoNotBecomeCoverage)
@@ -1749,6 +1772,7 @@ TEST_F(PlayerbotSupportTidePulseTest, NativeOuterTargetsWithoutInnerEnergizeDoNo
     Advance();
     auto const* task = _ledger->Find(_token);
     ASSERT_TRUE(task);
+    EXPECT_TRUE(task->ManaObservations.empty());
     EXPECT_EQ(_bot->GetPower(POWER_MANA), 10u);
     EXPECT_FALSE(task->ObservedEvidence & EVIDENCE_ELIGIBLE_COVERAGE);
     EXPECT_NE(task->Outcome, TaskOutcome::Success);

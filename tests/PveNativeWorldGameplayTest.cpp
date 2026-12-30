@@ -2097,6 +2097,8 @@ protected:
         std::string_view failure;
         unsigned survivors = 0;
         bool firstWeaponsmith = false;
+        bool const series = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_SERIES") != nullptr;
+        std::size_t packs = 0, lastClearCount = 0;
         auto record = [&](std::string_view event, Unit& unit, ObjectGuid link = {})
         {
             auto* creature = unit.ToCreature();
@@ -2170,7 +2172,7 @@ protected:
                             }
                             auto spawn = npc->GetSpawnId();
                             auto expected = spawn <= 125902 ? 24078u : spawn <= 125905 ? 24079u : 24080u;
-                            if (spawn < 125894 || spawn > 125909 || npc->GetEntry() != expected ||
+                            if (spawn < 125894 || spawn > 125910 || npc->GetEntry() != expected ||
                                 npc->IsControlledByPlayer() || dead.contains(enemyGuid))
                                 return fail("unexpected-source");
 
@@ -2180,7 +2182,7 @@ protected:
                                 firstWeaponsmith = true;
 
                             auto [found, inserted] = engaged.emplace(enemyGuid, spawn);
-                            if (found->second != spawn || engaged.size() > 16 || links.size() > 512)
+                            if (found->second != spawn || engaged.size() > 17 || links.size() > 512)
                                 return fail("source-identity");
 
                             if (inserted)
@@ -2223,6 +2225,18 @@ protected:
                               : std::nullopt;
                     record("route", *tank);
                     trace << "frame=" << bool(frame) << ",progress=" << bool(progress);
+                    if (frame && !progress && quiet)
+                    {
+                        PveRouteApproachDiagnostic stop;
+                        PveRouteCapture capture;
+                        auto forward = ObservePveRouteApproach(*map, *frame, std::nullopt, &stop, &capture);
+                        trace << ",forward=" << bool(forward) << ",stop=" << stop.Reason << ",goal=" << stop.Goal
+                              << ",blocker=" << stop.Blocker;
+                        if (capture.Report)
+                            trace << ",cohesion=" << int(capture.Report->Cohesion)
+                                  << ",opening=" << int(capture.Report->OpeningPack.State)
+                                  << ",ordered=" << int(capture.Report->OrderedPacks.State);
+                    }
                     if (progress)
                     {
                         trace << ",goal=" << progress->Goal << ",task=" << progress->TaskId
@@ -2254,9 +2268,14 @@ protected:
                     quietSince.reset();
                 else if (!quietSince)
                     quietSince = elapsed;
-                return quietSince && elapsed - *quietSince >= 1000;
+                if (!quietSince || elapsed - *quietSince < 1000 || dead.size() == lastClearCount)
+                    return false;
+                lastClearCount = dead.size();
+                record("pack-cleared", *tank);
+                trace << ++packs << std::endl;
+                return !series || packs == 2;
             },
-            std::chrono::seconds(240));
+            std::chrono::seconds(series ? 480 : 240));
         _combatCapture->End();
         trace.flush();
         RecordProperty("native_owned_forge_combat_status", !failure.empty()    ? std::string(failure)
@@ -2265,6 +2284,7 @@ protected:
                                                                                : "cleared");
         RecordProperty("native_owned_forge_combat_elapsed_ms", std::to_string(elapsed));
         RecordProperty("native_owned_forge_combat_first_ms", std::to_string(first.value_or(0)));
+        RecordProperty("native_owned_forge_combat_packs", packs);
         RecordProperty("native_owned_forge_combat_sources", engaged.size());
         RecordProperty("native_owned_forge_combat_deaths", dead.size());
         RecordProperty("native_owned_forge_combat_survivors", survivors);

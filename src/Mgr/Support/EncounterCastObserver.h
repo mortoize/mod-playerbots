@@ -14,6 +14,25 @@ class Spell;
 
 namespace PlayerbotPve
 {
+// Exact ICC boss identities, instance selectors and cast roots from the paired
+// icecrown_citadel.h, boss_the_lich_king.cpp and boss_festergut.cpp.
+struct IccMitigationCast
+{
+    std::uint32_t Entry;
+    std::uint32_t Selector;
+    std::uint32_t Root;
+};
+
+inline constexpr IccMitigationCast IccMitigationCasts[] = {{36597, 12, 70541}, {36626, 4, 69195}};
+
+inline constexpr IccMitigationCast const* FindIccMitigationCast(std::uint32_t entry)
+{
+    for (auto const& cast : IccMitigationCasts)
+        if (cast.Entry == entry)
+            return &cast;
+    return nullptr;
+}
+
 enum class EnemyCastLifecycle : std::uint8_t
 {
     Prepared,

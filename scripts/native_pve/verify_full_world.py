@@ -43,6 +43,8 @@ parser.add_argument('--controller-rdf-party-defense-episode', action='store_true
 parser.add_argument('--controller-rdf-party-defense-native-gear', action='store_true', help='Explicit comparison input: equip the five level68 actors using the original PlayerbotFactory before the owned defense scene; log native item identities, no in-combat grants')
 parser.add_argument('--controller-rdf-route-approach', action='store_true', help='Actual current level68 RDF controller and ordinary AI must move all5 beyond the original UK entry on native safe noncombat steps; no supplied movement or post-arrival placement')
 parser.add_argument('--controller-rdf-owned-opening', action='store_true', help='Actual level80 warrior/priest/three Frost mage controller cohort must own its native contact movement and defeat the exact original UK guard pair; no supplied engagement, damage/heal or in-combat resource changes')
+parser.add_argument('--controller-rdf-owned-forge-series', action='store_true',
+                    help='Observe two successive autonomous fights separated by a quiet party and a new engagement')
 parser.add_argument('--controller-rdf-owned-forge-combat', action='store_true',
                     help='Observe the first original forge fight after the two UK guards. Require native damage, all engaged deaths and five survivors.')
 parser.add_argument('--controller-rdf-owned-forge-frontier', action='store_true', help='Read-only continuation after own original guards: observe the next held forge approach and current native assistance candidates; no supplied next pull')
@@ -90,6 +92,8 @@ if args.controller_rdf_party_defense_native_gear:
     args.controller_rdf_party_defense = True
 if args.controller_rdf_party_defense:
     args.controller_rdf_route_approach = True
+if args.controller_rdf_owned_forge_series:
+    args.controller_rdf_owned_forge_combat = True
 if args.controller_rdf_owned_forge_combat:
     if args.controller_rdf_owned_forge_frontier:
         parser.error('Choose the quiet frontier or the actual forge combat observation')
@@ -370,6 +374,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_FRONTIER=1']
         if args.controller_rdf_owned_forge_combat:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_COMBAT=1']
+        if args.controller_rdf_owned_forge_series:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_SERIES=1']
         if args.controller_rdf_homebind_return:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_HOMEBIND_RETURN=1']
         if args.controller_rdf_database_faults:
@@ -708,6 +714,21 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                     hits = [event for event in packets if event['target'] in smiths and event['source'] in actors and
                             event['kind'] in {'melee_damage', 'spell_damage', 'periodic_damage'} and event['amount'] > 0]
                     assert hits, 'No party damage observed on a first-contact original Weaponsmith'
+                    if args.controller_rdf_owned_forge_series:
+                        boundaries = [int(row['ms']) for row in rows if row['event'] == 'pack-cleared']
+                        assert len(boundaries) == 2 and first_ms < boundaries[0] < boundaries[1]
+                        starts = {guid: min(int(row['ms']) for row in contacts if int(row['guid']) == guid)
+                                  for guid in sources}
+                        endings = {int(row['guid']): int(row['ms']) for row in rows if row['event'] == 'death'}
+                        second = {guid for guid, ms in starts.items() if ms > boundaries[0]}
+                        assert second and len(second) < len(sources)
+                        for guid, ms in starts.items():
+                            end = boundaries[1] if guid in second else boundaries[0]
+                            assert ms <= endings[guid] <= end - 1000
+                        assert any(event['target'] in second and event['source'] in actors and event['amount'] > 0 and
+                                   event['kind'] in {'melee_damage', 'spell_damage', 'periodic_damage'} for event in packets)
+                        report['native_owned_forge_series'] = dict(quiet_ms=boundaries,
+                            next_spawns=sorted(sources[guid] for guid in second))
                     report['native_owned_forge_combat'] = dict(
                         engaged_spawns=sorted(sources.values()), first_ms=first_ms, direct_damage_events=len(hits),
                         first_links=[dict(spawn=int(row['spawn']), body=int(row['link'])) for row in contacts

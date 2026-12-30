@@ -6734,6 +6734,122 @@
         "src/Mgr/Pve/PveFormationPlanner.cpp"
       ],
       "behavior": "Independent MD and Tricks opener rotation, including replacement after an untouched task expires. Search for compatible applicants before giving up a role slot."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Utgarde Keep boss and hall observations",
+      "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_ingvar_the_plunderer.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_keleseth.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_skarvald_dalronn.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/instance_utgarde_keep.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.cpp",
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/creature_addon.sql",
+        "data/sql/base/db_world/creature_formations.sql",
+        "data/sql/base/db_world/waypoint_data.sql",
+        "data/sql/base/db_world/conditions.sql",
+        "data/sql/base/db_world/smart_scripts.sql"
+      ],
+      "destinations": [
+        "src/Ai/Dungeon/UK/UKTriggers.cpp",
+        "src/Ai/Dungeon/UK/UKDrake.cpp",
+        "src/Mgr/Pve/PveUkForgeAssistance.cpp",
+        "src/Mgr/Pve/PveUkHallProgress.cpp"
+      ],
+      "behavior": "Use original scripts and spawn identities for the ordered masters, tank-independent tomb rescue, handler rage, pair health balancing, feigned death and local route blockers."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Raid entrance, travel and transfer",
+      "paths": [
+        "src/server/game/Handlers/MiscHandler.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Globals/ObjectMgr.h",
+        "src/server/game/Groups/Group.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRaidEntrance.h",
+        "src/Mgr/Pve/PveRaidMotion.h",
+        "src/Mgr/Pve/PveRaidTransit.h",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp"
+      ],
+      "behavior": "Use the original trigger volume, native handler, save identity and observed instance on arrival. No forced port or replay."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Pungent Blight and protective spells",
+      "paths": [
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_festergut.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/instance_icecrown_citadel.cpp",
+        "src/server/scripts/Spells/spell_priest.cpp",
+        "src/server/scripts/Spells/spell_paladin.cpp",
+        "src/server/scripts/Spells/spell_shaman.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/EncounterCastObserver.cpp",
+        "src/Mgr/Support/AutomaticTankExternal.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/SupportEffectObserver.cpp"
+      ],
+      "behavior": "Observe actual difficulty casts and protection auras. Preserve recipient and subgroup identity during totem pulses. Measured mana changes are not attribution."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Raid completion, recovery and return",
+      "paths": [
+        "src/server/game/Handlers/SpellHandler.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Groups/Group.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Pve/PveRaidTransit.h",
+        "src/Mgr/Pve/PveNativeCleanupPersistence.cpp",
+        "src/Mgr/Pve/PveRunRepository.cpp"
+      ],
+      "behavior": "Bind all members to the same instance and require a transition from unfinished objectives. Use a real Hearthstone, wait for the physical homebind and cooldown, then check group persistence and preserve saves."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Onyxia phase roles",
+      "paths": [
+        "src/server/scripts/Kalimdor/OnyxiasLair/boss_onyxia.cpp",
+        "src/server/scripts/Kalimdor/OnyxiasLair/instance_onyxias_lair.cpp",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "destinations": [
+        "src/Ai/Raid/Ony/OnyPhase.h",
+        "src/Ai/Raid/Ony/OnyHelpers.cpp",
+        "src/Mgr/Support/AutomaticThreatSupport.cpp"
+      ],
+      "behavior": "Use native spawn 47572 and phase transitions. Reassign whelps and guards and reopen each threat transfer once after flight when the original boss is attacking the main tank."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Live interrupt assignments",
+      "paths": [
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/PveInterruptAssignments.cpp",
+        "src/Ai/Base/Actions/GenericSpellActions.cpp",
+        "src/Ai/Base/Trigger/GenericTriggers.cpp"
+      ],
+      "behavior": "Follow the active cast and interrupt flags of the paired core, allow one primary and one replacement, preserve manual and specific raid actions."
     }
   ],
   "external_modules_added": [],

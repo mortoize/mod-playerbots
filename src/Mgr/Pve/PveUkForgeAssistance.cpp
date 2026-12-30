@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <set>
 #include <utility>
@@ -43,7 +44,7 @@ std::uint32_t OriginalEntry(std::uint32_t spawn)
         return 24078;
     if (spawn >= 125903 && spawn <= 125905)
         return 24079;
-    return spawn >= 125906 && spawn <= 125909 ? 24080u : 0u;
+    return spawn >= 125906 && spawn <= 125910 ? 24080u : 0u;
 }
 
 bool FinitePosition(WorldObject const& unit)
@@ -94,31 +95,58 @@ std::optional<PveUkForgeAssistanceMember> CurrentMember(Creature& creature, std:
                                       {creature.GetPositionX(), creature.GetPositionY(), creature.GetPositionZ()}};
 }
 
-// Paired db_world creature 125904 / creature_template 24079. UtgardeKeep/utgarde_keep.cpp
-// npc_dragonflayer_forge_master sets the same forge mask on engagement and death.
-// Require the original first home and a still-pending, unengaged ordered objective.
-bool QuietFirstMaster(Creature& source, std::uint32_t phase)
+std::optional<PveNativeRespawnObservation> PendingForgeRespawn(Map* map, Creature* creature, std::uint32_t spawn,
+                                                               std::uint32_t phase, std::size_t visited,
+                                                               Milliseconds sampledAt)
 {
+    // A corpse can remain loaded before its timer is persisted on the map. A
+    // missing grid object alone never proves death. Reject duplicates and phase swaps.
+    auto const* data = sObjectMgr->GetCreatureData(spawn);
+    auto const entry = OriginalEntry(spawn);
+    if (!data || !data->dbData || data->mapid != map->GetId() || data->id != entry || !(data->phaseMask & phase) ||
+        !(data->spawnMask & (1u << map->GetDifficulty())) || visited != (creature ? 1u : 0u))
+        return std::nullopt;
+    auto deadline = map->GetCreatureRespawnTime(spawn);
+    if (creature)
+    {
+        if (creature->GetSpawnId() != spawn || creature->GetEntry() != entry || creature->GetCreatureData() != data ||
+            creature->IsDuringRemoveFromWorld() || creature->GetHealth() || creature->IsInCombat() ||
+            creature->GetVictim() ||
+            (creature->getDeathState() != DeathState::Corpse && creature->getDeathState() != DeathState::Dead))
+            return std::nullopt;
+        // CreatureAI::JustExitedCombat is a no-op. The engagement bit can survive death.
+        // Creature::AllLootRemovedFromCorpse can shorten the local deadline after persistence.
+        // Accept only that direction of skew and use the earlier deadline.
+        auto local = creature->GetRespawnTime();
+        if (local <= 0 || (deadline && local > deadline))
+            return std::nullopt;
+        deadline = local;
+    }
+    auto nativeNow = GameTime::GetGameTime().count();
+    if (nativeNow <= 0 || deadline <= 0)
+        return std::nullopt;
+    PveNativeRespawnObservation dead{{entry, spawn},
+                                     data->phaseMask,
+                                     sampledAt,
+                                     static_cast<std::uint64_t>(nativeNow),
+                                     static_cast<std::uint64_t>(deadline)};
+    if (!IsPveNativeRespawnPending(dead, MonotonicNow()))
+        return std::nullopt;
+    return dead;
+}
+
+// Paired db_world creature 125904, 125905, 125903 / creature_template 24079.
+// UtgardeKeep/utgarde_keep.cpp binds each master's instance key from its home.
+bool QuietMaster(Creature& source, std::uint32_t phase)
+{
+    if (!CurrentMember(source, phase))
+        return false;
     auto const* ai = dynamic_cast<ScriptedAI*>(source.AI());
-    auto goals = FindPveOrderedPackGoals(574, 1);
-    if (source.GetMap()->GetDifficulty() != DUNGEON_DIFFICULTY_NORMAL || goals.empty() ||
-        goals.front().Anchor.Spawn != source.GetSpawnId() || !ai || !ai->IsAutoAttackAllowed() || ai->IsInvincible() ||
-        source.IsInCombat() || source.IsEngaged() || source.IsInEvadeMode() || source.GetVictim() ||
-        !source.isTargetableForAttack() || source.HasOffhandWeaponForAttack() || !source.GetAppliedAuras().empty() ||
-        source.GetCurrentSpell(CURRENT_MELEE_SPELL) || source.GetCurrentSpell(CURRENT_GENERIC_SPELL) ||
-        source.GetCurrentSpell(CURRENT_CHANNELED_SPELL) || source.GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL))
-        return false;
-    auto const& home = source.GetHomePosition();
-    auto const& original = goals.front().Home;
-    auto distance = std::hypot(home.GetPositionX() - original[0], home.GetPositionY() - original[1],
-                               home.GetPositionZ() - original[2]);
-    if (!std::isfinite(distance) || distance > 0.1f)
-        return false;
-    auto snapshot = ObservePveOrderedPackGoals(*source.GetMap(), 1, phase);
-    if (!snapshot)
-        return false;
-    auto goal = SelectPveOrderedPackGoal(*snapshot, MonotonicNow());
-    return goal.State == PveObjectiveState::Pending && goal.Goal == goals.front().Id && !goal.InProgress;
+    return ai && ai->IsAutoAttackAllowed() && !ai->IsInvincible() && !source.IsInCombat() && !source.IsEngaged() &&
+           !source.IsInEvadeMode() && !source.GetVictim() && source.isTargetableForAttack() &&
+           !source.HasOffhandWeaponForAttack() && source.GetAppliedAuras().empty() &&
+           !source.GetCurrentSpell(CURRENT_MELEE_SPELL) && !source.GetCurrentSpell(CURRENT_GENERIC_SPELL) &&
+           !source.GetCurrentSpell(CURRENT_CHANNELED_SPELL) && !source.GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL);
 }
 
 // The paired script inherits ScriptedCreature.cpp ScriptedAI::UpdateAI (white attacks only).
@@ -210,9 +238,81 @@ struct AssistanceVisitor
 
 bool IsPveUkForgeMember(Creature& source, std::uint32_t phase) { return CurrentMember(source, phase).has_value(); }
 
+std::optional<std::uint16_t> SelectPveUkQuietForgeGoal(PveOrderedPackSnapshot const& snapshot, Milliseconds now)
+{
+    auto decision = SelectPveOrderedPackGoal(snapshot, now);
+    if (snapshot.Difficulty != DUNGEON_DIFFICULTY_NORMAL || decision.State != PveObjectiveState::Pending ||
+        decision.InProgress)
+        return std::nullopt;
+    // instance_utgarde_keep.cpp sets a bit for both IN_PROGRESS and DONE. Ordered selection
+    // verifies previous deaths and their masks. Reject later engagement or out-of-order death too.
+    auto const* profile = FindPveContentProfile(snapshot.Content.ProfileId);
+    if (!profile)
+        return std::nullopt;
+    for (auto const& goal : FindPveOrderedPackGoals(snapshot.Content.ProfileId, snapshot.Content.ProfileVersion))
+    {
+        if (goal.Id < decision.Goal)
+            continue;
+        auto selector = std::find_if(profile->Selectors.begin(), profile->Selectors.end(),
+                                     [&](auto const& row) { return row.Symbol == goal.Selector; });
+        if (selector == profile->Selectors.end() ||
+            snapshot.Content.Values[std::distance(profile->Selectors.begin(), selector)] != 0u)
+            return std::nullopt;
+        auto live = std::find_if(snapshot.Anchors.begin(), snapshot.Anchors.end(),
+                                 [&](auto const& anchor) { return anchor.Source.Spawn == goal.Anchor.Spawn; });
+        if (live == snapshot.Anchors.end() || !live->Alive || !live->Targetable)
+            return std::nullopt;
+    }
+    return decision.Goal;
+}
+
+std::optional<std::uint16_t> ObservePveUkQuietForgeGoal(Map& map, std::uint32_t phase)
+{
+    auto snapshot = ObservePveOrderedPackGoals(map, 1, phase);
+    if (!snapshot)
+        return std::nullopt;
+    auto selected = SelectPveUkQuietForgeGoal(*snapshot, MonotonicNow());
+    if (!selected)
+        return std::nullopt;
+    for (auto const& goal : FindPveOrderedPackGoals(map.GetId(), 1))
+    {
+        auto spawn = goal.Anchor.Spawn;
+        auto range = map.GetCreatureBySpawnIdStore().equal_range(spawn);
+        if (range.first == range.second)
+            continue;  // ObservePveOrderedPackGoals already required a pending native respawn.
+        auto* master = range.first->second;
+        if (std::next(range.first) != range.second || !master || !master->IsInWorld() || master->FindMap() != &map ||
+            !(master->GetPhaseMask() & phase) || master->GetScriptName() != "npc_dragonflayer_forge_master")
+            return std::nullopt;
+        auto const& home = master->GetHomePosition();
+        auto distance = std::hypot(home.GetPositionX() - goal.Home[0], home.GetPositionY() - goal.Home[1],
+                                   home.GetPositionZ() - goal.Home[2]);
+        if (!std::isfinite(distance) || distance > 0.1f)
+            return std::nullopt;
+        if (goal.Id < *selected)
+        {
+            if (master->IsAlive() || !PendingForgeRespawn(&map, master, spawn, phase, 1, snapshot->SampledAt))
+                return std::nullopt;
+        }
+        else if (!QuietMaster(*master, phase))
+            return std::nullopt;
+    }
+    return selected;
+}
+
 bool IsPveUkForgeDamageSource(Creature& source, std::uint32_t phase)
 {
-    return CurrentMember(source, phase) && (source.GetEntry() != 24079 || QuietFirstMaster(source, phase));
+    if (!CurrentMember(source, phase))
+        return false;
+    if (source.GetEntry() != 24079)
+        return true;
+    auto selected = ObservePveUkQuietForgeGoal(*source.GetMap(), phase);
+    if (!selected)
+        return false;
+    for (auto const& goal : FindPveOrderedPackGoals(574, 1))
+        if (goal.Id == *selected)
+            return goal.Anchor.Spawn == source.GetSpawnId();
+    return false;
 }
 
 std::optional<PveUkForgeTankWindow> ObservePveUkForgeTankWindow(std::span<Creature* const> sources, Player& tank,
@@ -291,10 +391,10 @@ std::optional<std::vector<PveUkForgePatrolPoint>> ObservePveUkForgePatrolLeg(Cre
 {
     auto const* motion = creature.movespline;
     if (!creature.IsInWorld() || creature.IsDuringRemoveFromWorld() || !creature.IsAlive() ||
-        creature.GetMapId() != 574 || creature.GetEntry() != 24080 || OriginalEntry(creature.GetSpawnId()) != 24080 ||
-        creature.IsInCombat() || creature.IsEngaged() || !motion || !motion->Initialized() || motion->Finalized() ||
-        motion->onTransport || motion->isCyclic() || motion->isFalling() || motion->isParabolic() ||
-        motion->isBoarding() || motion->HasAnimation())
+        creature.GetMapId() != 574 || creature.GetEntry() != 24080 || creature.GetSpawnId() == 125910 ||
+        OriginalEntry(creature.GetSpawnId()) != 24080 || creature.IsInCombat() || creature.IsEngaged() || !motion ||
+        !motion->Initialized() || motion->Finalized() || motion->onTransport || motion->isCyclic() ||
+        motion->isFalling() || motion->isParabolic() || motion->isBoarding() || motion->HasAnimation())
         return std::nullopt;
     auto const& spline = motion->_Spline();
     auto elapsed = motion->timePassed();
@@ -352,7 +452,7 @@ std::optional<PveUkForgeProximityInput> ObservePveUkForgeInitialProximity(Unit& 
     result.RecipientPosition = {recipient.GetPositionX(), recipient.GetPositionY(), recipient.GetPositionZ()};
     result.AggroRate = rate;
     result.OriginalForge.reserve(PveUkForgeProximityInput::MaximumSources);
-    for (std::uint32_t spawn = 125894; spawn <= 125909; ++spawn)
+    for (std::uint32_t spawn = 125894; spawn <= 125910; ++spawn)
     {
         auto range = map->GetCreatureBySpawnIdStore().equal_range(spawn);
         Creature* creature = nullptr;
@@ -370,38 +470,10 @@ std::optional<PveUkForgeProximityInput> ObservePveUkForgeInitialProximity(Unit& 
         }
         if (!creature || !creature->IsAlive())
         {
-            // A corpse can remain loaded before its timer is persisted on the map. A
-            // missing grid object alone never proves death. Reject duplicates and phase swaps.
-            auto const* data = sObjectMgr->GetCreatureData(spawn);
-            auto const entry = OriginalEntry(spawn);
-            if (!data || !data->dbData || data->mapid != map->GetId() || data->id != entry ||
-                !(data->phaseMask & phase) || !(data->spawnMask & (1u << map->GetDifficulty())) ||
-                visited != (creature ? 1u : 0u))
+            auto dead = PendingForgeRespawn(map, creature, spawn, phase, visited, result.SampledAt);
+            if (!dead)
                 return std::nullopt;
-            auto deadline = map->GetCreatureRespawnTime(spawn);
-            if (creature)
-            {
-                if (creature->GetSpawnId() != spawn || creature->GetEntry() != entry ||
-                    creature->GetCreatureData() != data || creature->IsDuringRemoveFromWorld() ||
-                    creature->GetHealth() || creature->IsInCombat() || creature->IsEngaged() ||
-                    (creature->getDeathState() != DeathState::Corpse && creature->getDeathState() != DeathState::Dead))
-                    return std::nullopt;
-                auto local = creature->GetRespawnTime();
-                if (local <= 0 || (deadline && local != deadline))
-                    return std::nullopt;
-                deadline = local;
-            }
-            auto nativeNow = GameTime::GetGameTime().count();
-            if (nativeNow <= 0 || deadline <= 0)
-                return std::nullopt;
-            PveNativeRespawnObservation dead{{entry, spawn},
-                                             data->phaseMask,
-                                             result.SampledAt,
-                                             static_cast<std::uint64_t>(nativeNow),
-                                             static_cast<std::uint64_t>(deadline)};
-            if (!IsPveNativeRespawnPending(dead, MonotonicNow()))
-                return std::nullopt;
-            result.Respawns.push_back(dead);
+            result.Respawns.push_back(*dead);
             continue;
         }
         auto copied = creature ? CurrentMember(*creature, phase) : std::nullopt;

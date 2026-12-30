@@ -1152,6 +1152,97 @@ TEST(PveFormationPlannerTest, RandomAccessSkipsImpossibleWindowsFilledRolesAndEq
     EXPECT_EQ(request->Random->Coverage.size(), 3u);
 }
 
+namespace
+{
+std::vector<PveRaidApplicant> RaidApplicants(std::span<PveFormationCandidate const> candidates, std::uint8_t difficulty)
+{
+    std::vector<PveRaidApplicant> result;
+    for (auto const& candidate : candidates)
+        result.push_back({candidate.Actor.Ticket.Actor, TEAM_ALLIANCE, 2, difficulty, 0, 200.0f});
+    return result;
+}
+}  // namespace
+
+TEST(PveFormationPlannerTest, RaidEntryUsesExactNativeModeSizeExpansionAndPortalBounds)
+{
+    for (std::uint8_t difficulty = 0; difficulty < 4; ++difficulty)
+    {
+        auto count = difficulty % 2 ? 25u : 10u;
+        auto request = Request(count);
+        request.Difficulty = difficulty;
+        auto candidates = LevelCandidates(request);
+        auto applicants = RaidApplicants(candidates, difficulty);
+        PveRaidEntryWindow window{631, difficulty, count, 2, 80, 80, 200};
+        auto plan = [&]() { return PlanPveRaidEntry(request, candidates, window, applicants, 1000, false); };
+        ASSERT_TRUE(plan().Proposal);
+        window.MaximumPlayers = count == 25 ? 10 : 25;
+        EXPECT_FALSE(plan().Proposal);
+        window.MaximumPlayers = count;
+        applicants[0].Expansion = 1;
+        EXPECT_FALSE(plan().Proposal);
+        applicants[0].Expansion = 2;
+        applicants[0].AverageItemLevel = 199.99f;
+        EXPECT_FALSE(plan().Proposal);
+        applicants[0].AverageItemLevel = 200.0f;
+        candidates[1].Actor.Level = 79;
+        EXPECT_FALSE(plan().Proposal);
+        candidates[1].Actor.Level = 80;
+        applicants[2].Difficulty ^= 2;
+        EXPECT_FALSE(plan().Proposal);
+    }
+}
+
+TEST(PveFormationPlannerTest, RaidEntryRequiresOneSaveAndItsOwnTankLeader)
+{
+    auto request = Request(10);
+    auto candidates = LevelCandidates(request);
+    auto applicants = RaidApplicants(candidates, 0);
+    PveRaidEntryWindow window{631, 0, 10, 2};
+    auto plan = [&]() { return PlanPveRaidEntry(request, candidates, window, applicants, 1000, false); };
+    applicants[9].Instance = 22;
+    EXPECT_FALSE(plan().Proposal);
+    applicants[1].Instance = 22;
+    candidates[1].Actor.Ticket.Actor.Guid = 20;
+    applicants[1].Actor = candidates[1].Actor.Ticket.Actor;
+    auto extraTank = candidates[0];
+    extraTank.Actor.Ticket.Actor.Guid = 11;
+    candidates.push_back(extraTank);
+    applicants.push_back({extraTank.Actor.Ticket.Actor, TEAM_ALLIANCE, 2, 0, 0, 200.0f});
+    auto saved = plan();
+    ASSERT_TRUE(saved.Proposal);
+    EXPECT_EQ(saved.Proposal->LeaderGuid, applicants[1].Actor.Guid);
+    applicants[8].Instance = 21;
+    EXPECT_FALSE(plan().Proposal);
+    auto alternate = candidates[8];
+    alternate.Actor.Ticket.Actor.Guid = 19;
+    candidates.push_back(alternate);
+    applicants.push_back({alternate.Actor.Ticket.Actor, TEAM_ALLIANCE, 2, 0, 22, 200.0f});
+    auto replaced = plan();
+    ASSERT_TRUE(replaced.Proposal);
+    for (auto const& member : replaced.Proposal->Reservation.Participants)
+        EXPECT_NE(member.Guid, applicants[8].Actor.Guid);
+}
+
+TEST(PveFormationPlannerTest, RaidEntryKeepsFactionIdentityCapacityAndDeclaredContentGates)
+{
+    auto request = Request(25);
+    auto candidates = LevelCandidates(request);
+    auto applicants = RaidApplicants(candidates, 1);
+    PveRaidEntryWindow window{631, 1, 25, 2};
+    auto plan = [&](bool mixed) { return PlanPveRaidEntry(request, candidates, window, applicants, 1000, mixed); };
+    applicants[3].Team = TEAM_HORDE;
+    EXPECT_FALSE(plan(false).Proposal);
+    EXPECT_TRUE(plan(true).Proposal);
+    ++applicants[3].Actor.SessionEpoch;
+    EXPECT_FALSE(plan(true).Proposal);
+    --applicants[3].Actor.SessionEpoch;
+    candidates[3].Capacity = Readiness::Unknown;
+    EXPECT_FALSE(plan(true).Proposal);
+    candidates[3].Capacity = Readiness::Ready;
+    request.Content = Readiness::NotReady;
+    EXPECT_FALSE(plan(true).Proposal);
+}
+
 TEST(PveFormationPlannerTest, LevelCohortNeedsOneSharedDestinationAndKeepsFullCoverage)
 {
     auto category = RandomFormationCategory();

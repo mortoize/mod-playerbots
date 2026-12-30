@@ -41,6 +41,8 @@
 #include "SpellMgr.h"
 #include "SupportCapability.h"
 #include "ThreatManager.h"
+#include "UKActions.h"
+#include "UKTriggers.h"
 #include "WorldSession.h"
 
 namespace PlayerbotPve
@@ -65,11 +67,18 @@ bool HasOriginalInstancePartyResurrectOffer(PlayerbotAI& ai)
            map->GetDifficulty() == origin->Difficulty && FindNativePartyResurrectCaster(*player);
 }
 
+bool IsUkTombCandidate(Unit* target)
+{
+    return target && target->IsCreature() && target->IsInWorld() && target->GetMapId() == 574 &&
+           target->GetEntry() == NPC_FROST_TOMB;
+}
+
 bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit* target)
 {
     auto* player = ai.GetBot();
     auto* map = player ? player->FindMap() : nullptr;
-    if (!player || !target || !target->IsCreature() || target->IsControlledByPlayer() || !map ||
+    bool const rescue = IsUkTombCandidate(target);
+    if (!player || !target || !target->IsCreature() || (target->IsControlledByPlayer() && !rescue) || !map ||
         !map->GetInstanceId() || !player->GetGroup() || !player->IsAlive() || !IsPveRunWaiting(ai) ||
         !target->IsAlive() || !target->IsInWorld() || target->FindMap() != map || !target->InSamePhase(player) ||
         !target->isTargetableForAttack() || !player->IsValidAttackTarget(target))
@@ -96,6 +105,12 @@ bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit* target)
             memberAi->GetSupportState().CaptureControlAuthority() != expected.ControlAuthority ||
             !SharedPveActorClaims()->Owns(owner->Control, expected.Actor.Guid))
             return false;
+        if (rescue)
+        {
+            if (member == player && expected.AssignedRole != Role::Damage)
+                return false;
+            continue;
+        }
         // Both actual combat and this exact native threat source are required. Merely sharing a
         // current target, nearby hostile, encounter state or same entry cannot authorize a pull.
         if (!member->IsAlive())
@@ -114,6 +129,11 @@ bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit* target)
         if (guardian && guardian->InSamePhase(player) && hasNativeSource(guardian))
             engaged = true;
     }
+    // Paired boss_keleseth.cpp uses NullCreatureAI for 23965. Its hostility is proven by
+    // the prisoner's actual 48400 caster, summon owner and native Keleseth encounter, not threat.
+    if (rescue)
+        return owner->Members.size() == 5 && SelectUtgardeKeepRescueTarget(&ai) == target;
+
     return engaged;
 }
 
@@ -124,6 +144,9 @@ bool CanContinueInstanceNpcCombat(PlayerbotAI& ai, Unit* target)
     auto* player = ai.GetBot();
     if (!player || !target)
         return false;
+    if (IsUkTombCandidate(target))
+        return IsOwnedPartyCombatTarget(ai, target);
+
     if (!target->IsCreature() || target->IsControlledByPlayer() || !target->IsAlive())
         return true;  // Preserve the existing player/pet/corpse policies.
     if (!target->IsInWorld() || target->FindMap() != player->FindMap() || !target->InSamePhase(player) ||
@@ -141,9 +164,9 @@ bool CanContinueInstanceNpcCombat(PlayerbotAI& ai, Unit* target)
 
 bool IsDirectHostileNpcSpell(Player& player, SpellInfo const& info, Unit* target)
 {
-    return target && target->IsCreature() && !target->IsControlledByPlayer() && target->IsAlive() &&
-           !info.IsPositive() && !info.IsTargetingArea() && (info.GetExplicitTargetMask() & TARGET_FLAG_UNIT_MASK) &&
-           !player.IsFriendlyTo(target) &&
+    return target && target->IsCreature() && (!target->IsControlledByPlayer() || IsUkTombCandidate(target)) &&
+           target->IsAlive() && !info.IsPositive() && !info.IsTargetingArea() &&
+           (info.GetExplicitTargetMask() & TARGET_FLAG_UNIT_MASK) && !player.IsFriendlyTo(target) &&
            std::all_of(std::begin(info.Effects), std::end(info.Effects),
                        [](auto const& effect) { return !effect.Effect || effect.ChainTarget <= 1; });
 }
@@ -289,7 +312,8 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
     // select passive/defensive while the owner waits; no autonomous aggressive stance.
     if (dynamic_cast<SetPetStanceAction*>(&action))
         return sPlayerbotAIConfig.DefaultPetStance == 0 || sPlayerbotAIConfig.DefaultPetStance == 1;
-    if ((dynamic_cast<MeleeAction*>(&action) || dynamic_cast<DpsAssistAction*>(&action) ||
+    if ((dynamic_cast<AttackFrostTombAction*>(&action) || dynamic_cast<AttackDalronnAction*>(&action) ||
+         dynamic_cast<MeleeAction*>(&action) || dynamic_cast<DpsAssistAction*>(&action) ||
          dynamic_cast<TankAssistAction*>(&action)) &&
         IsOwnedPartyCombatTarget(ai, action.GetTarget()))
         return true;

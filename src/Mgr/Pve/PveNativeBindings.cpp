@@ -19,6 +19,24 @@
 
 namespace PlayerbotPve
 {
+bool CanPreservePveSavesOnFormation(std::uint64_t raw)
+{
+    ObjectGuid guid(raw);
+    if (!raw || !guid.IsPlayer())
+        return false;
+    // Group::AddMember -> Player::ResetInstances(INSTANCE_RESET_GROUP_JOIN) clears temporary
+    // save data across ALL difficulties, not only the target map. Group leave can unbind the
+    // leader as well. Never start a new automated group by discarding existing progress.
+    for (std::uint8_t mode = 0; mode < MAX_DIFFICULTY; ++mode)
+    {
+        auto const& bindings = sInstanceSaveMgr->PlayerGetBoundInstances(guid, static_cast<Difficulty>(mode));
+        for (auto const& binding : bindings)
+            if (!binding.second.perm || !binding.second.save)
+                return false;
+    }
+    return true;
+}
+
 bool MatchesPveNativeBindings(PveNativeBindingSnapshot const& expected)
 {
     auto ordered = expected;

@@ -5,6 +5,10 @@
  */
 
 #include "GenericSpellActions.h"
+
+#include <ctime>
+#include <unordered_set>
+
 #include "Chat.h"
 #include "Event.h"
 #include "GenericBuffUtils.h"
@@ -15,10 +19,9 @@
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
+#include "PveInterruptAssignments.h"
 #include "ServerFacade.h"
 #include "WorldPacket.h"
-#include <ctime>
-#include <unordered_set>
 
 using ai::buff::BuffBelowRefreshTarget;
 using ai::buff::MakeAuraQualifierForBuff;
@@ -139,8 +142,18 @@ namespace
 CastSpellAction::CastSpellAction(PlayerbotAI* botAI, std::string const spell)
     : Action(botAI, spell), spell(spell), range(botAI->GetRange("spell")) {}
 
-bool CastSpellAction::Execute(Event /*event*/)
+bool CastSpellAction::Execute(Event event)
 {
+    if (PlayerbotPve::IsInterruptClassSpell(spell))
+    {
+        auto source = event.GetSource();
+        bool healer = source == spell + " on enemy healer";
+        if (source == spell || healer)
+            if (auto result =
+                    PlayerbotPve::CoordinatePveInterrupt(*botAI, GetTarget(), spell, GetSupportSpellId(), true, healer))
+                return *result;
+    }
+
     if (spell == "conjure food" || spell == "conjure water")
     {
         // uint32 id = AI_VALUE2(uint32, "spell id", spell);

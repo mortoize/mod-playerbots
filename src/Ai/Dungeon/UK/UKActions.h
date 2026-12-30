@@ -10,10 +10,23 @@
 #include "AttackAction.h"
 #include "MovementActions.h"
 
+class UkSkeletonPickupAction : public Action
+{
+public:
+    UkSkeletonPickupAction(PlayerbotAI* ai) : Action(ai, "uk skeleton pickup") {}
+    Unit* GetTarget() override;
+    uint32 GetSupportSpellId() override;
+    ActionThreatType getThreatType() override { return ActionThreatType::Single; }
+    bool isUseful() override;
+    bool isPossible() override;
+    bool Execute(Event event) override;
+};
+
 class AttackFrostTombAction : public AttackAction
 {
 public:
     AttackFrostTombAction(PlayerbotAI* botAI) : AttackAction(botAI, "attack frost tomb") {}
+    Unit* GetTarget() override;
     bool Execute(Event event) override;
     bool isUseful() override;
 };
@@ -22,7 +35,17 @@ class AttackDalronnAction : public AttackAction
 {
 public:
     AttackDalronnAction(PlayerbotAI* botAI) : AttackAction(botAI, "attack dalronn") {}
+    Unit* GetTarget() override;
+    bool isUseful() override;
     bool Execute(Event event) override;
+};
+
+class IngvarEscapeAction : public MovementAction
+{
+public:
+    IngvarEscapeAction(PlayerbotAI* botAI) : MovementAction(botAI, "ingvar escape") {}
+    bool Execute(Event event) override;
+    bool isUseful() override;
 };
 
 class IngvarStopCastingAction : public Action

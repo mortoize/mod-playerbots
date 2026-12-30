@@ -24,7 +24,7 @@ CONFIGURATION = [
     '-DAPPS_BUILD=all', '-DTOOLS_BUILD=none', '-DBUILD_TESTING=ON', '-DPORTAL_TRADE_DB_TESTS=OFF',
 ]
 SUITES = (
-    'AutomaticThreatSupportTest AutomaticThreatSupportNativeTest AutomaticTricksSupportNativeTest EncounterCastSignalsTest '
+    'PveInterruptAssignmentsTest AutomaticThreatSupportTest AutomaticThreatSupportNativeTest AutomaticTricksSupportNativeTest EncounterCastSignalsTest '
     'AutomaticDefensiveSupportTest AutomaticManaSupportTest AutomaticManaSupportNativeTest '
     'AutomaticInnervateSupportTest PlayerbotSupportEngineTest PlayerbotEmergencyCastTest '
     'PlayerbotCastPreviewTest PlayerbotSupportQueueTest PlayerbotSupportCapabilityTest '

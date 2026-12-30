@@ -14,7 +14,7 @@
 
 bool RaidOnyxiaMoveToSideAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "onyxia");
+    Unit* boss = OnyxiaHelpers::FindOnyxia(bot);
     if (!boss)
         return false;
 
@@ -45,7 +45,7 @@ bool RaidOnyxiaMoveToSideAction::Execute(Event /*event*/)
 
 bool RaidOnyxiaSpreadOutAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "onyxia");
+    Unit* boss = OnyxiaHelpers::FindOnyxia(bot);
 
     if (!boss)
         return false;
@@ -57,7 +57,7 @@ bool RaidOnyxiaSpreadOutAction::Execute(Event /*event*/)
         return false;
 
     // Fireball
-    if (currentSpell->m_spellInfo->Id != 18392)
+    if (!OnyxiaHelpers::Fireball(currentSpell->m_spellInfo->Id, bot->GetMap()->GetDifficulty()))
         return false;
 
     Unit* unitTarget = currentSpell->m_targets.GetUnitTarget();
@@ -71,7 +71,7 @@ bool RaidOnyxiaSpreadOutAction::Execute(Event /*event*/)
 
 bool RaidOnyxiaMoveToSafeZoneAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "onyxia");
+    Unit* boss = OnyxiaHelpers::FindOnyxia(bot);
     if (!boss)
         return false;
 
@@ -114,34 +114,45 @@ bool RaidOnyxiaMoveToSafeZoneAction::Execute(Event /*event*/)
                   false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
 }
 
+Unit* RaidOnyxiaKillWhelpsAction::GetTarget() { return OnyxiaHelpers::SelectCombatTarget(botAI); }
+
+bool RaidOnyxiaKillWhelpsAction::isUseful()
+{
+    auto* target = GetTarget();
+    return target && (target != AI_VALUE(Unit*, "current target") || bot->GetVictim() != target);
+}
+
 bool RaidOnyxiaKillWhelpsAction::Execute(Event /*event*/)
 {
-    Unit* currentTarget = AI_VALUE(Unit*, "current target");
-    // If already attacking a whelp, don't swap targets
-    if (currentTarget && currentTarget->GetEntry() == 11262)
-    {
-        return false;
-    }
-    GuidVector targets = AI_VALUE(GuidVector, "possible targets");
-    for (ObjectGuid guid : targets)
-    {
-        Creature* unit = botAI->GetCreature(guid);
-        if (!unit || !unit->IsAlive() || !unit->IsInWorld())
-            continue;
+    auto* target = GetTarget();
+    return target && (target != AI_VALUE(Unit*, "current target") || bot->GetVictim() != target) && Attack(target);
+}
 
-        if (unit->GetEntry() == 11262)  // Onyxia Whelp
-        {
-            // bot->Yell("Attacking Whelps!", LANG_UNIVERSAL);
-            return Attack(unit);
-        }
-    }
-    return false;
+Unit* OnyxiaGuardDisarmAction::GetTarget() { return OnyxiaHelpers::SelectDisarmTarget(botAI); }
+bool OnyxiaGuardDisarmAction::isUseful() { return GetTarget() != nullptr; }
+bool OnyxiaGuardDisarmAction::isPossible()
+{
+    auto* guard = GetTarget();
+    return guard && botAI->CanCastSpell(676, guard);
+}
+
+bool OnyxiaGuardDisarmAction::Execute(Event /*event*/)
+{
+    auto* guard = GetTarget();
+    if (!guard || !botAI->CanCastSpell(676, guard))
+        return false;
+    auto selected = bot->GetTarget();
+    bool cast = botAI->CastSpell(676, guard);
+    if (bot->GetTarget() == guard->GetGUID() && selected != bot->GetTarget())
+        bot->SetSelection(selected);
+    return cast;
 }
 
 bool OnyxiaStopAttackAction::Execute(Event /*event*/)
 {
     Unit* onyxia = OnyxiaHelpers::FindOnyxia(bot);
-    return onyxia && OnyxiaHelpers::StopAttackingOnyxia(bot, *onyxia);
+    return onyxia && OnyxiaHelpers::MustHoldPhaseThreeThreat(bot, onyxia, OnyxiaHelpers::THREAT_LEAD_KEEP) &&
+           OnyxiaHelpers::StopAttackingOnyxia(bot, *onyxia);
 }
 
 bool OnyxiaResetEncounterStateAction::Execute(Event /*event*/)

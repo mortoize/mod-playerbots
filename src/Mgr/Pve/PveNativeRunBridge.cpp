@@ -9,28 +9,40 @@
 #include <limits>
 
 #include "Config.h"
+#include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "Group.h"
 #include "GroupMgr.h"
 #include "GroupRosterRuntime.h"
 #include "GroupRosterStore.h"
+#include "Item.h"
 #include "LFGMgr.h"
+#include "MapMgr.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
+#include "ObjectMgr.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotAccess.h"
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
+#include "PveContent.h"
 #include "PveNativeAdmission.h"
 #include "PveNativeBindings.h"
 #include "PveNativeCleanupPersistence.h"
 #include "PveNativeLfgState.h"
+#include "PveRaidEntrance.h"
+#include "PveRunMapStore.h"
 #include "PveRunRecovery.h"
 #include "RandomPlayerbotMgr.h"
+#include "SpellHistory.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "Strategy.h"
+#include "TC9Sidecar.h"
 #include "World.h"
+#include "WorldPacket.h"
 #include "WorldSession.h"
 
 namespace PlayerbotPve
@@ -398,6 +410,13 @@ std::optional<bool> PveNativeRunBridge::CanTravel(PveRunProposal const& proposal
 
     if (admission == Readiness::Unknown)
         return std::nullopt;
+    // Outdoor readiness for the exact assembled raid needs a common real entrance. The next
+    // movement intent must still revalidate path, hazards, group, lease and actor witnesses.
+    if (admission == Readiness::Ready && proposal.Raid &&
+        !PveRaidApproachStore::Instance().Read(proposal.Actors, ownedGroup, proposal.ProfileId,
+                                               proposal.Reservation.Run.ProfileVersion,
+                                               proposal.Reservation.Run.Difficulty, MonotonicNow()))
+        return std::nullopt;
 
     return admission == Readiness::Ready;
 }
@@ -405,7 +424,8 @@ std::optional<bool> PveNativeRunBridge::CanTravel(PveRunProposal const& proposal
 std::optional<std::uint64_t> PveNativeRunBridge::CreateGroup(PveRunProposal const& proposal)
 {
     Player* leader = ObjectAccessor::FindConnectedPlayer(ObjectGuid(proposal.LeaderGuid));
-    if (!leader || leader->GetGroup() || leader->GetGroupInvite() || !CharacterDatabase.GetConnectionInfo())
+    if (!leader || leader->GetGroup() || leader->GetGroupInvite() || !CharacterDatabase.GetConnectionInfo() ||
+        !CanPreservePveSavesOnFormation(proposal.LeaderGuid))
         return std::nullopt;
     auto group = std::make_unique<Group>();
     if (!group->Create(leader))
@@ -441,8 +461,13 @@ PveGroupNativeResult PveNativeRunBridge::ApplyGroupOperationDetailed(PveRunPropo
                                                                      PveGroupOperation const& operation,
                                                                      std::uint64_t raw)
 {
+    if (operation.Kind == PveGroupOperationKind::JoinMember && !CanPreservePveSavesOnFormation(operation.Actor))
+        return {PveGroupNativeOutcome::NotApplied, 0};
     if (operation.Kind == PveGroupOperationKind::CreateGroup)
     {
+        for (auto const& member : proposal.Reservation.Participants)
+            if (!CanPreservePveSavesOnFormation(member.Guid))
+                return {PveGroupNativeOutcome::NotApplied, 0};
         auto* leader = ObjectAccessor::FindConnectedPlayer(ObjectGuid(proposal.LeaderGuid));
         if (!leader || leader->GetGroup() || leader->GetGroupInvite() || !CharacterDatabase.GetConnectionInfo())
             return {PveGroupNativeOutcome::NotApplied, 0};
@@ -479,7 +504,7 @@ std::optional<std::uint64_t> PveNativeRunBridge::ApplyGroupOperation(PveRunPropo
     if (operation.Kind == PveGroupOperationKind::JoinMember)
     {
         if (player->GetGroup() || player->GetGroupInvite() || group->IsMember(player->GetGUID()) ||
-            !group->AddMember(player, NativeRole(member->Role)))
+            !CanPreservePveSavesOnFormation(member->Guid) || !group->AddMember(player, NativeRole(member->Role)))
             return std::nullopt;
         return raw;
     }
@@ -535,6 +560,384 @@ bool PveNativeRunBridge::ObserveGroupOperation(PveRunProposal const& proposal, P
            slot->group == member->Subgroup &&
            (!group->isRaidGroup() || bool(slot->flags & MEMBER_FLAG_MAINTANK) == PrimaryTank(proposal, member->Guid));
 }
+std::shared_ptr<PveWritePermit> PveNativeRunBridge::ValidateRaidTransit(PveRunProposal const& proposal,
+                                                                        PveRaidTransit const& transit,
+                                                                        PveAuthorityWitness const& run,
+                                                                        Milliseconds now)
+{
+    auto const& expected = proposal.Reservation.Run;
+    auto* group = FindGroup(transit.Group);
+    if (!proposal.Raid || proposal.Random || !run || !run->load() || transit.Owner != expected.Control ||
+        expected.HumanControlSeen || expected.Mode != PveControlMode::Autonomous ||
+        transit.Portal.Destination != expected.Map || transit.Portal.Difficulty != expected.Difficulty ||
+        !IsPveProfileReady(expected.Map, expected.ProfileVersion, true, expected.Difficulty) ||
+        !ValidPveFormationBaseline(proposal) || !group || !group->isRaidGroup() ||
+        group->GetMemberSlots().size() != transit.Order.size() || !ObserveGroup(proposal, transit.Group))
+        return {};
+    auto current = CapturePveNativeBindings(expected.Map, expected.Difficulty, proposal.LeaderGuid, transit.Order);
+    if (!current || !transit.Accepts(proposal.FormationBindings.front(), *current))
+        return {};
+    for (auto const& operation : proposal.GroupOperations)
+        if (!ObserveGroupOperation(proposal, operation, transit.Group))
+            return {};
+    // The original reservation fingerprint remains immutable. Recheck only the narrow, proven
+    // bind delta produced by native entry instead of requiring a new raid to stay unbound forever.
+    auto observed = proposal;
+    observed.FormationBindings = {*current};
+    auto fingerprint = PveNativeBindingFingerprint(observed.FormationBindings);
+    if (!fingerprint)
+        return {};
+    observed.Reservation.Event.Detail = std::move(*fingerprint);
+    auto permit = ValidateFormationOwner(observed, transit.Group, run, now);
+    if (!permit || !permit->IsValid())
+        return {};
+    for (std::size_t index = 0; index < transit.Order.size(); ++index)
+    {
+        auto guid = transit.Order[index];
+        auto* player = ObjectAccessor::FindConnectedPlayer(ObjectGuid(guid));
+        if (!player || player->GetGroup() != group || player->IsGameMaster() ||
+            player->GetRaidDifficulty() != expected.Difficulty)
+            return {};
+        if (index == transit.Confirmed && transit.Dispatched && player->IsBeingTeleportedFar())
+        {
+            auto const& target = player->GetTeleportDest();
+            auto const& exit = transit.Portal.Exit;
+            if (target.GetMapId() != expected.Map ||
+                std::array{target.GetPositionX(), target.GetPositionY(), target.GetPositionZ()} !=
+                    std::array{exit[0], exit[1], exit[2]})
+                return {};
+            continue;
+        }
+        if (!player->IsInWorld() || player->IsBeingTeleported() || player->IsDuringRemoveFromWorld())
+            return {};
+        if (index < transit.Confirmed || (index == transit.Confirmed && transit.Dispatched))
+        {
+            if (player->GetMapId() != expected.Map || !player->GetInstanceId() ||
+                player->GetInstanceId() != current->DestinationInstance)
+                return {};
+        }
+        else if (player->GetMapId() != transit.Portal.Map || player->GetInstanceId())
+            return {};
+    }
+    return permit;
+}
+
+std::optional<bool> PveNativeRunBridge::DispatchRaidPortal(PveRunProposal const& proposal, PveRaidTransit& transit,
+                                                           PveAuthorityWitness const& run, Milliseconds leaseDeadline)
+{
+    auto now = MonotonicNow();
+    auto owner = ValidateRaidTransit(proposal, transit, run, now);
+    if (!owner || !owner->IsValid() || !transit.Next() || transit.Dispatched || !transit.InTime(now) ||
+        leaseDeadline <= now || !transit.Operation.IsValid())
+        return false;
+    auto& store = PveReadinessStore::Instance();
+    // Refresh all exact sessions. Any previous entrant must still be physically present, and
+    // every remaining member must be ready on the original exterior map.
+    std::vector<PveAuthorityWitness> witnesses;
+    for (auto const& before : proposal.Actors)
+    {
+        auto const& actor = before.Ticket.Actor;
+        auto generation = store.Request(actor, before.Ticket.Query, now);
+        auto current = store.Read(actor, generation, now);
+        if (!current)
+            return std::nullopt;
+        if (current->ControlAuthority != before.ControlAuthority || current->AiControlEpoch != before.AiControlEpoch ||
+            current->GroupGuid != transit.Group || current->ControllerGuid || !current->Alive || current->Ghost ||
+            current->InCombat || current->OnTaxi || current->Paused || current->NativeBlocked || current->VehicleGuid ||
+            current->CharmerGuid || current->ActiveSpec != before.ActiveSpec ||
+            current->CandidateRole != before.CandidateRole || !current->Authority || !current->Authority->load())
+            return false;
+        witnesses.push_back(current->Authority);
+    }
+    auto live = PveWritePermit::ForWitnesses(std::move(witnesses));
+    auto const& entrance = transit.Portal;
+    auto const* area = sObjectMgr->GetAreaTrigger(entrance.Trigger);
+    auto const* row = sObjectMgr->GetAreaTriggerTeleport(entrance.Trigger);
+    auto* player = ObjectAccessor::FindConnectedPlayer(ObjectGuid(transit.Next()));
+    if (!player || !player->GetSession() || !area || !row || area->map != entrance.Map ||
+        row->target_mapId != entrance.Destination ||
+        std::array<float, 8>{area->x, area->y, area->z, area->radius, area->length, area->width, area->height,
+                             area->orientation} != entrance.Volume ||
+        std::array<float, 4>{row->target_X, row->target_Y, row->target_Z, row->target_Orientation} != entrance.Exit ||
+        !player->IsStopped() || player->GetTransport() || player->IsInFlight() || player->IsFlying() ||
+        player->GetVehicle() || player->GetCharmerGUID() || !player->IsInAreaTriggerRadius(area) ||
+        !player->IsAlive() || player->IsInCombat() || !live || !live->IsValid() || !owner->IsValid())
+        return false;
+    // The normal CMSG_AREATRIGGER handler owns scripts, PlayerCannotEnter and worldport.
+    // Mark consumed before the callback. Never issue TeleportTo, a forced ACK or a second dispatch.
+    WorldPacket packet(CMSG_AREATRIGGER, sizeof(std::uint32_t));
+    packet << entrance.Trigger;
+    now = MonotonicNow();
+    if (now >= leaseDeadline || !transit.Consume(now))
+        return false;
+    auto guid = player->GetGUID();
+    player->GetSession()->HandleAreaTriggerOpcode(packet);
+    player = ObjectAccessor::FindConnectedPlayer(guid);
+    return player && player->IsBeingTeleportedFar() && player->GetTeleportDest().GetMapId() == entrance.Destination;
+}
+
+std::optional<PveRaidArrivalProof> PveNativeRunBridge::ObserveRaidArrival(PveRunProposal const& proposal,
+                                                                          PveRaidTransit const& transit,
+                                                                          PveAuthorityWitness const& run,
+                                                                          Milliseconds now)
+{
+    auto owner = ValidateRaidTransit(proposal, transit, run, now);
+    auto roster = GroupRosterStore::Instance().Snapshot(transit.Group, now);
+    if (!owner || !owner->IsValid() || !roster || !roster->Authority || (transit.Next() && !transit.Dispatched))
+        return std::nullopt;
+    auto& store = PveReadinessStore::Instance();
+    std::vector<PveAuthorityWitness> witnesses{run, proposal.Policy, roster->Authority};
+    std::uint32_t instance = transit.Instance;
+    std::uint32_t phases = ~0u;
+    for (auto const& before : proposal.Actors)
+    {
+        auto actor = before.Ticket.Actor;
+        auto generation = store.Request(actor, before.Ticket.Query, now);
+        witnesses.push_back(before.ControlAuthority);
+        if (transit.Next() && actor.Guid != transit.Next())
+            continue;
+        auto current = store.Read(actor, generation, now);
+        auto* player = ObjectAccessor::FindConnectedPlayer(ObjectGuid(actor.Guid));
+        if (!current || !player || !player->IsInWorld() || player->IsBeingTeleported() || !current->InstanceId ||
+            current->MapId != transit.Portal.Destination || current->Difficulty != transit.Portal.Difficulty ||
+            current->GroupGuid != transit.Group || current->MapId != player->GetMapId() ||
+            current->InstanceId != player->GetInstanceId() || current->ControlAuthority != before.ControlAuthority ||
+            current->AiControlEpoch != before.AiControlEpoch || current->ControllerGuid || !current->Alive ||
+            current->Ghost || current->NativeBlocked || current->Paused || !current->Authority ||
+            !current->Authority->load() || (instance && instance != current->InstanceId))
+            return std::nullopt;
+        instance = current->InstanceId;
+        phases &= current->PhaseMask;
+        witnesses.push_back(current->Authority);
+    }
+    auto proof = PveWritePermit::ForWitnesses(std::move(witnesses));
+    auto binding = CapturePveNativeBindings(transit.Portal.Destination, transit.Portal.Difficulty, proposal.LeaderGuid,
+                                            transit.Order);
+    if (!instance || !phases || !proof || !proof->IsValid() || !owner->IsValid() || !binding ||
+        binding->DestinationInstance != instance || !transit.Accepts(proposal.FormationBindings.front(), *binding))
+        return std::nullopt;
+    for (auto const& member : binding->Members)
+        if ((!transit.Next() || member.Guid == transit.Next()) && member.Instance != instance)
+            return std::nullopt;
+    PveRaidArrivalProof arrival{instance, std::move(proof)};
+    if (!transit.Next())
+        arrival.Stage = PveRaidStage{transit.Owner, transit.Group, proposal.Reservation.Run.ProfileVersion,
+                                     roster->Authority, std::move(*binding)};
+    return arrival;
+}
+
+std::shared_ptr<PveWritePermit> PveNativeRunBridge::ValidateRaidOwnership(PveRunProposal const& proposal,
+                                                                          PveRaidStage& stage,
+                                                                          PveAuthorityWitness const& run,
+                                                                          Milliseconds now)
+{
+    auto const& initial = proposal.Reservation.Run;
+    auto* group = FindGroup(stage.Group);
+    if (!proposal.Raid || proposal.Random || !run || !run->load() || !stage.GroupAuthority ||
+        !stage.GroupAuthority->load() || initial.Control != stage.Owner || initial.Mode != PveControlMode::Autonomous ||
+        initial.HumanControlSeen || initial.Map != stage.Arrival.Map ||
+        initial.Difficulty != stage.Arrival.RequestedDifficulty || initial.ProfileVersion != stage.ProfileVersion ||
+        stage.Arrival.Leader != proposal.LeaderGuid ||
+        !IsPveProfileReady(initial.Map, initial.ProfileVersion, true, initial.Difficulty) ||
+        !ValidPveFormationBaseline(proposal) || !group || !group->isRaidGroup() ||
+        !ObserveGroup(proposal, stage.Group) ||
+        group->GetMemberSlots().size() != proposal.Reservation.Participants.size())
+        return {};
+    std::vector<std::uint64_t> members;
+    for (auto const& member : proposal.Reservation.Participants)
+    {
+        auto* player = ObjectAccessor::FindConnectedPlayer(ObjectGuid(member.Guid));
+        auto* ai = player ? sPlayerbotsMgr.GetLifecycleAI(player) : nullptr;
+        if (!player || !ai || ai->GetMaster() || player->IsGameMaster() || ai->GetSupportState().IsPaused() ||
+            ai->GetSupportState().ControlEpoch() != member.ControlEpoch || player->GetGroup() != group ||
+            !SharedPveActorClaims()->Owns(stage.Owner, member.Guid) ||
+            !ObserveGroupOperation(proposal, {{}, PveGroupOperationKind::ConfigureMember, member.Guid}, stage.Group))
+            return {};
+        members.push_back(member.Guid);
+    }
+    auto current = CapturePveNativeBindings(initial.Map, initial.Difficulty, proposal.LeaderGuid, members);
+    if (!current || !stage.Accepts(*current))
+        return {};
+    // Never use exterior position or the pre-worldport spatial epoch for ongoing ownership.
+    // The map and recovery stores independently validate fresh location and control observations.
+    auto observed = proposal;
+    observed.FormationBindings = {std::move(*current)};
+    auto fingerprint = PveNativeBindingFingerprint(observed.FormationBindings);
+    if (!fingerprint)
+        return {};
+    observed.Reservation.Event.Detail = std::move(*fingerprint);
+    auto permit = ValidateFormationOwner(observed, stage.Group, run, now);
+    auto roster = GroupRosterStore::Instance().Snapshot(stage.Group, std::max(now, MonotonicNow()));
+    if (!permit || !permit->IsValid() || !roster || roster->Authority != stage.GroupAuthority ||
+        !stage.ObserveProgress(observed.FormationBindings.front()))
+        return {};
+    return permit;
+}
+
+namespace
+{
+// Paired core: MiscHandler.cpp only invokes TeleportToEntryPoint for LFG groups. Normal raid entry
+// does not set a return point. Use a real Hearthstone, following SpellHandler.cpp::HandleUseItemOpcode
+// and GenericSpellActions.cpp's native item packet. Never use a cached BG/LFG entry point.
+constexpr std::uint32_t HearthItem = 6948;
+constexpr std::uint32_t HearthSpell = 8690;
+
+Player* RaidExitPlayer(PveRaidStage const& stage, PveActorIdentity const& actor)
+{
+    auto* player = ObjectAccessor::FindConnectedPlayer(ObjectGuid(actor.Guid));
+    auto* group = FindGroup(stage.Group);
+    auto* session = player ? player->GetSession() : nullptr;
+    auto* ai = player ? sPlayerbotsMgr.GetLifecycleAI(player) : nullptr;
+    if (!session || session->IsLoggingOut() || session->GetSessionOrigin() != SessionOrigin::Headless ||
+        session->GetSessionEpoch() != actor.SessionEpoch || !ai || ai->GetInstanceEpoch() != actor.AiEpoch ||
+        ai->GetMaster() || ai->GetSupportState().IsPaused() || !group || !group->isRaidGroup() || group->isLFGGroup() ||
+        player->GetGroup() != group || group->isRollLootActive() || player->GetLootGUID() || !player->IsInWorld() ||
+        player->IsBeingTeleported() || player->IsDuringRemoveFromWorld() || !player->IsAlive() ||
+        player->IsInCombat() || player->GetVehicle() || player->GetTransport() || player->IsInFlight() ||
+        player->GetCharmerGUID() || player->GetCharmGUID() || player->GetTradeData() || !stage.GroupAuthority ||
+        !stage.GroupAuthority->load() || sToCloud9Sidecar->ClusterModeEnabled())
+        return nullptr;
+    return player;
+}
+
+std::optional<PveRaidHearth> HearthAtSource(PveRaidStage const& stage, PveActorIdentity const& actor)
+{
+    auto* player = RaidExitPlayer(stage, actor);
+    if (!player || player->GetMapId() != stage.Arrival.Map ||
+        player->GetInstanceId() != stage.Arrival.DestinationInstance || !player->IsStopped() || player->IsFalling() ||
+        player->IsFlying() || player->IsMounted() || player->IsNonMeleeSpellCast(false) ||
+        !player->SpellQueue.empty() || !CanPreservePveSavesOnFormation(actor.Guid))
+        return std::nullopt;
+    auto* home = sMapStore.LookupEntry(player->m_homebindMapId);
+    auto* item = player->GetItemByEntry(HearthItem);
+    auto const* spell = sSpellMgr->GetSpellInfo(HearthSpell);
+    if (!home || home->Instanceable() ||
+        !MapMgr::IsValidMapCoord(player->m_homebindMapId, player->m_homebindX, player->m_homebindY, player->m_homebindZ,
+                                 0.0f) ||
+        !item || !item->GetTemplate() || item->GetOwnerGUID() != player->GetGUID() ||
+        !player->HasItemCount(HearthItem, 1, false) ||
+        player->GetUseableItemByPos(item->GetBagSlot(), item->GetSlot()) != item ||
+        player->CanUseItem(item) != EQUIP_ERR_OK || !spell ||
+        player->GetSpellHistory()->GetRemainingCooldown(spell, HearthItem) ||
+        !player->CanExecutePendingSpellCastRequest(spell, HearthItem))
+        return std::nullopt;
+    bool usable = false;
+    for (auto const& effect : item->GetTemplate()->Spells)
+        if (effect.SpellTrigger == ITEM_SPELLTRIGGER_ON_USE && effect.SpellId > 0)
+        {
+            if (effect.SpellId != static_cast<std::int32_t>(HearthSpell) || usable)
+                return std::nullopt;
+            usable = true;
+        }
+    if (!usable)
+        return std::nullopt;
+    return PveRaidHearth{actor,
+                         item->GetGUID().GetRawValue(),
+                         player->m_homebindMapId,
+                         {player->m_homebindX, player->m_homebindY, player->m_homebindZ}};
+}
+
+bool RaidOutside(PveRaidStage const& stage, PveRaidHearth const& exit, bool arrival)
+{
+    auto* player = RaidExitPlayer(stage, exit.Actor);
+    if (!player || player->GetMapId() != exit.Map || player->GetInstanceId() || player->m_homebindMapId != exit.Map ||
+        std::array{player->m_homebindX, player->m_homebindY, player->m_homebindZ} != exit.Home ||
+        !CanPreservePveSavesOnFormation(exit.Actor.Guid))
+        return false;
+    if (!arrival)
+        return true;
+    auto* item = player->GetItemByEntry(HearthItem);
+    auto const* spell = sSpellMgr->GetSpellInfo(HearthSpell);
+    return item && item->GetGUID().GetRawValue() == exit.Item && spell &&
+           player->GetSpellHistory()->GetRemainingCooldown(spell, HearthItem) &&
+           player->GetExactDist(exit.Home[0], exit.Home[1], exit.Home[2]) <= 5.0f;
+}
+}  // namespace
+
+std::optional<PveRaidReturn> PveNativeRunBridge::PlanRaidReturn(PveRunProposal const& proposal,
+                                                                PveRaidStage const& stage, Milliseconds now)
+{
+    if (!proposal.Raid || proposal.Random || proposal.LeaderGuid != stage.Arrival.Leader || !now ||
+        now > std::numeric_limits<Milliseconds>::max() - 600000)
+        return std::nullopt;
+    PveRaidReturn result;
+    result.Deadline = now + 600000;
+    // Keep the leader inside until all followers have returned. Require every item before starting.
+    for (auto const& before : proposal.Actors)
+    {
+        auto exit = HearthAtSource(stage, before.Ticket.Actor);
+        if (!exit)
+            return std::nullopt;
+        result.Order.push_back(*exit);
+    }
+    std::stable_partition(result.Order.begin(), result.Order.end(),
+                          [&](auto const& exit) { return exit.Actor.Guid != proposal.LeaderGuid; });
+    if (!result.Matches(stage, now))
+        return std::nullopt;
+    return result;
+}
+
+bool PveNativeRunBridge::DispatchRaidExit(PveRaidStage const& stage, PveRaidReturn& plan, Milliseconds lease)
+{
+    if (!plan.Matches(stage, MonotonicNow()) || plan.Confirmed >= plan.Order.size() || plan.Dispatched)
+        return false;
+    for (std::size_t i = 0; i < plan.Order.size(); ++i)
+    {
+        auto const& exit = plan.Order[i];
+        if (i < plan.Confirmed ? !RaidOutside(stage, exit, false) : HearthAtSource(stage, exit.Actor) != exit)
+            return false;
+    }
+    auto const& exit = plan.Order[plan.Confirmed];
+    auto* player = RaidExitPlayer(stage, exit.Actor);
+    auto* item = player ? player->GetItemByEntry(HearthItem) : nullptr;
+    if (!item || item->GetGUID().GetRawValue() != exit.Item)
+        return false;
+    WorldPacket packet(CMSG_USE_ITEM);
+    packet << item->GetBagSlot() << item->GetSlot() << std::uint8_t(1) << HearthSpell << item->GetGUID()
+           << std::uint32_t(0) << std::uint8_t(0) << std::uint32_t(TARGET_FLAG_NONE);
+    auto now = MonotonicNow();
+    if (now >= lease || !plan.Consume(now))
+        return false;
+    player->GetSession()->HandleUseItemOpcode(packet);
+    return true;  // A cast can fail or be interrupted. Never retry an entered call or infer arrival.
+}
+
+bool PveNativeRunBridge::ObserveRaidExit(PveRaidStage const& stage, PveRaidReturn const& plan)
+{
+    return plan.Matches(stage, MonotonicNow()) && plan.Dispatched && plan.Confirmed < plan.Order.size() &&
+           RaidOutside(stage, plan.Order[plan.Confirmed], true);
+}
+
+std::optional<PveNativeGroupPersistenceSnapshot> PveNativeRunBridge::BeforeRaidCleanup(PveRaidStage const& stage,
+                                                                                       PveRaidReturn const& plan,
+                                                                                       PveOwnedRunFrame const& owner)
+{
+    if (!plan.Matches(stage, MonotonicNow()) || plan.Confirmed != plan.Order.size() || owner.Control != stage.Owner ||
+        owner.Group != stage.Group || owner.GroupAuthority != stage.GroupAuthority ||
+        owner.ProfileId != stage.Arrival.Map || owner.ProfileVersion != stage.ProfileVersion ||
+        owner.Instance != stage.Arrival.DestinationInstance || owner.Difficulty != stage.Arrival.RequestedDifficulty ||
+        owner.ReturnedActors.size() != plan.Order.size() || !MatchesPveNativeBindings(stage.Arrival))
+        return std::nullopt;
+    for (std::size_t i = 0; i < plan.Order.size(); ++i)
+        if (owner.ReturnedActors[i] != plan.Order[i].Actor || !RaidOutside(stage, plan.Order[i], false))
+            return std::nullopt;
+    return Persistence().Before(owner, stage.Arrival.Leader, 0);
+}
+
+bool PveNativeRunBridge::CleanupRaid(PveRaidStage const& stage, PveRaidReturn const& plan,
+                                     PveOwnedRunFrame const& owner, PveId const& operation)
+{
+    if (!operation.IsValid() || !BeforeRaidCleanup(stage, plan, owner))
+        return false;
+    auto* group = FindGroup(stage.Group);
+    if (!group || !group->isRaidGroup() || group->isLFGGroup() || group->isRollLootActive())
+        return false;
+    // Paired Group::ForcedDisband resets temporary bindings. RaidOutside rejected all such saves.
+    group->Disband();
+    Persistence().Dispatched(stage.Owner, stage.Group, operation);
+    return true;
+}
+
 PveNativeRunBridge::~PveNativeRunBridge() = default;
 
 PveNativeCleanupPersistence& PveNativeRunBridge::Persistence()

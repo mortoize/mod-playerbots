@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 17:11 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 17:46 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -7,6 +7,17 @@
 Az elkülönített szerverpróbán az előkészített harcos, pap és három mágus legyőzte a bejárati őröket, majd önállóan eljutott az első fegyverkovácsig. A naplóban a tank Heroic Throw képessége szerepel az elsőként harcba lépő 125906-os ellenfélre. A szerver 23 sebzési eseményt rögzített a csapattól. A harc az első kapcsolattól a halálig 9,927 másodpercig tartott. Mind az öten túlélték, a megfigyelő nem adott harci parancsot.
 
 A változathoz tartozó 1065 alapteszt sikerült. A kilenc külön natív esetből nyolc ment át. A Forge Master közvetlen AI-támadással sebzett, de az eseményjelző nem váltott. A következő ellenőrzésben a core harcba lépési eseményét is vizsgáljuk. A próba egy előkészített normal UK-csapatra vonatkozik. A teljes kategóriára történő önálló jelentkezés és a teljes útvonal még nincs igazolva.
+
+## Raidbejutás, közös képességek és Utgarde Keep
+
+Azonos fordítással 1105 alapteszt, 98 elkülönített MySQL-teszt és 35 natív szerverteszt sikerült. A forrás és a tesztek azonosítói a cooperative-pve-validation.json fájlban szerepelnek.
+
+- A raid útvonala a közeli bejárattól indul. A vezérlő tagonként naplózza a portálhasználatot, ellenőrzi az érkezést és a mentést, majd a teljesítéshez közös, korábban befejezetlen célt kér számon. Hazatéréskor minden tagnak használható Hearthstone kell. A csoport feloszlatását mentés- és adatbázis-ellenőrzés védi. A teljes 10/25 fős szerveres út még nincs igazolva.
+- Kelesethnél a Frost Tomb mentése és az újraéledő csontvázak tankolása, a sárkányoknál a frontális támadás és a dühítés kezelése, Skarvald és Dalronn esetében az emberi sebzők figyelembevétele, Ingvarnál a fejsze, a frontális támadás és a látszólagos halál kapott tesztet. Több esetben a teszt biztosítja a fenyegetést, az aurát vagy a sebzést.
+- Festergut és a Lich King négy nehézségi változatán a jelzés, továbbá natív Divine Guardian-végrehajtás is működött. A Guardian Spirit és a Pain Suppression kritikus tankra osztható. A Hand of Sacrifice automatikus használata még hiányzik. A Mana Tide tesztje a tényleges pulzusokat és a nettó manaváltozást méri.
+- A megszakítás kiosztásához elsődleges és tartalék bot tartozik. Onyxia leszállása után külön MD és Tricks alkalom nyílhat. A kiosztást teszteltük, a teljes Onyxia-harc még hátravan.
+
+Az első két egymást követő harcot vizsgáló műhelypróbán a 125906-os fegyverkovács és a 125894-es fémmunkás ugyanabban a harcban halt meg. A csapat 480 másodperc alatt sem indította el a következő harcot. Az új változat elveszett útvonalállapotnál újra felméri a tényleges akadályt. A szerveres ismétlés eredménye külön kerül a riportba.
 
 ## Ötfős és raidcsapatok
 

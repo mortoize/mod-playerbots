@@ -15,6 +15,8 @@
 // Owner-map combat lookup: exact registered native UK spawn already threatening this grouped bot.
 Unit* FindUtgardeKeepThreatTarget(Player* bot, uint32 entry);
 Unit* FindUtgardeKeepFrostTomb(Player* bot);
+Unit* SelectUtgardeKeepRescueTarget(PlayerbotAI* ai);
+Unit* SelectUtgardeKeepPairTarget(PlayerbotAI* ai);
 std::optional<uint32> IngvarRoarCastRemaining(Player* bot);
 std::optional<uint32> IngvarSmashCastRemaining(Player* bot);
 bool NeedsIngvarTankDodge(PlayerbotAI* ai);
@@ -46,6 +48,16 @@ enum UtgardeKeepIDs
 #define SPELL_SMASH                 DUNGEON_MODE(bot, SPELL_SMASH_N, SPELL_SMASH_H)
 #define SPELL_DARK_SMASH            DUNGEON_MODE(bot, SPELL_DARK_SMASH_N, SPELL_DARK_SMASH_H)
 
+uint32 UkSkeletonTauntSpell(Player* bot);
+Unit* SelectUkSkeletonPickup(PlayerbotAI* ai);
+
+class UkSkeletonLooseTrigger : public Trigger
+{
+public:
+    UkSkeletonLooseTrigger(PlayerbotAI* ai) : Trigger(ai, "uk loose skeleton") {}
+    bool IsActive() override;
+};
+
 class KelesethFrostTombTrigger : public Trigger
 {
 public:
@@ -57,6 +69,21 @@ class DalronnDpsTrigger : public Trigger
 {
 public:
     DalronnDpsTrigger(PlayerbotAI* botAI) : Trigger(botAI, "dalronn dps") {}
+    bool IsActive() override;
+};
+
+struct IngvarEscape
+{
+    float Angle;
+    float Distance;
+};
+
+std::optional<IngvarEscape> ObserveIngvarEscape(Player* bot);
+
+class IngvarEscapeTrigger : public Trigger
+{
+public:
+    IngvarEscapeTrigger(PlayerbotAI* botAI) : Trigger(botAI, "ingvar escape") {}
     bool IsActive() override;
 };
 

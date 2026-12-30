@@ -117,6 +117,9 @@ struct PveStagedRunFrame
     bool IsCurrent(Milliseconds now) const;
 };
 
+// A fresh map frame must name exactly the committed raid owner and its roster, independent of order.
+bool MatchesPveRaidMapOwner(PveOwnedRunFrame const& owner, PveStagedRunFrame const& frame, Milliseconds now);
+
 // Compare immutable observation sources, allowing only publication/time/sequence refreshes.
 // Currentness and native action prerequisites are checked separately by their owners.
 bool HasSamePveStagedRunSource(PveStagedRunFrame const& original, PveStagedRunFrame const& current);
