@@ -7,14 +7,38 @@
 #ifndef PLAYERBOTS_PVE_CANDIDATE_DISCOVERY_H
 #define PLAYERBOTS_PVE_CANDIDATE_DISCOVERY_H
 
+#include <array>
 #include <set>
 
+#include "LFG.h"
 #include "PveCombatStrategyConstraints.h"
 #include "PveFormationPlanner.h"
 #include "PveRoleEquipmentConstraints.h"
 
 namespace PlayerbotPve
 {
+// Native prerequisites for discovery only. Ready is not a performance assessment.
+Readiness EvaluatePveRandomPrerequisites(PveReadinessSnapshot const& actor);
+
+// A profile evaluator runs synchronously on the actual five snapshots, in selector order.
+// Missing individual measurements or a missing group mechanics plan cannot approve a slot.
+struct PveRandomSlotAssessment
+{
+    std::array<Readiness, 5> Capacity{Readiness::Unknown, Readiness::Unknown, Readiness::Unknown, Readiness::Unknown,
+                                      Readiness::Unknown};
+    Readiness Mechanics = Readiness::Unknown;
+};
+
+using PveRandomSlotEvaluator = PveRandomSlotAssessment (*)(PveRandomDungeonSlot const&,
+                                                           std::span<PveFormationCandidate const>);
+
+// Call on the output of SelectPveRandomLevelCohort. No old coverage is transferred to a new selection.
+std::optional<PveFormationRequest> AssessPveRandomFormation(PveRandomCategory const& category,
+                                                            std::span<PveFormationCandidate> selected,
+                                                            std::span<PveRandomLevelWindow const> windows,
+                                                            PveRandomAccessProbe const& access, Milliseconds now,
+                                                            PveRandomSlotEvaluator evaluate = nullptr);
+
 struct PveDiscoveryBatch
 {
     bool Valid = false;
@@ -58,6 +82,20 @@ inline PveDiscoveryBatch DiscoverPveFormationCandidates(PveReadinessStore& store
         {
             ++result.Unavailable;
             continue;
+        }
+        // Exclude known preparation failures before selecting by GUID. Otherwise a single
+        // under-equipped tank can indefinitely hide an eligible second tank.
+        if (query.ProfileId == lfg::RANDOM_DUNGEON_NORMAL_WOTLK || query.ProfileId == lfg::RANDOM_DUNGEON_HEROIC_WOTLK)
+        {
+            auto preparation = EvaluatePveRandomPrerequisites(*observed);
+            if (preparation != Readiness::Ready)
+            {
+                if (preparation == Readiness::NotReady)
+                    ++result.Unavailable;
+                else
+                    ++result.Pending;
+                continue;
+            }
         }
         auto behavior = EvaluatePveCombatStrategyConstraints(*observed);
         if (behavior == Readiness::Unknown)

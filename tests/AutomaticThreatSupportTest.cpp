@@ -4,13 +4,18 @@
  * or (at your option) any later version.
  */
 
+#include <chrono>
+#include <thread>
+
 #include "AiObjectContext.h"
 #include "AutomaticManaSupport.h"
 #include "AutomaticThreatSupport.h"
 #include "DBCStores.h"
+#include "Event.h"
 #include "Group.h"
 #include "GroupRosterRuntime.h"
 #include "GroupRosterStore.h"
+#include "GroupSupportAi.h"
 #include "GroupSupportMgr.h"
 #include "LFG.h"
 #include "ObjectAccessor.h"
@@ -20,6 +25,7 @@
 #include "SpellInfoTestHelper.h"
 #include "SpellMgr.h"
 #include "SupportExecutionPolicy.h"
+#include "ThreatManager.h"
 #include "WorldSession.h"
 
 // The core fixture imports testing::Action and testing::Optional. Keep it after the module declarations.
@@ -127,6 +133,55 @@ TEST(AutomaticThreatSupportTest, BoundedAssignmentCapacityDoesNotEvictAnExisting
     EXPECT_FALSE(assignments.MayAssign(AbilityFamily::Misdirection, 1));
 }
 
+TEST(AutomaticThreatSupportTest, PullsRotateByFamilyButAnotherMapStartsFresh)
+{
+    ThreatOpenerAssignments assignments;
+    auto context = OpenerContext();
+    ASSERT_TRUE(assignments.Begin(context, true, 1000));
+    ASSERT_TRUE(assignments.Record(AbilityFamily::Misdirection, 20, OpenerToken()));
+    ASSERT_FALSE(assignments.Begin(context, false, 1100));
+    ++context.PullEpoch;
+    ASSERT_TRUE(assignments.Begin(context, true, 1200));
+    EXPECT_TRUE(assignments.Rotation(AbilityFamily::Misdirection).Before(11, 10));
+    EXPECT_TRUE(assignments.Rotation(AbilityFamily::TricksOfTheTrade).Before(10, 11));
+    ++context.MapIncarnation;
+    ASSERT_TRUE(assignments.Begin(context, true, 1300));
+    EXPECT_TRUE(assignments.Rotation(AbilityFamily::Misdirection).Before(10, 11));
+}
+
+TEST(AutomaticThreatSupportTest, OnlyExactUntouchedExpiredAutomaticOpenersCanYieldToAnotherCaster)
+{
+    auto const family = AbilityFamily::TricksOfTheTrade;
+    ThreatOpenerAssignments assignments;
+    ASSERT_TRUE(assignments.Begin(OpenerContext(), true, 1000));
+    ASSERT_TRUE(assignments.Record(family, 20, OpenerToken()));
+    SupportTask task;
+    task.Family = family;
+    task.TargetGuid = 20;
+    task.Token = OpenerToken();
+    task.State = TaskState::Expired;
+    task.Outcome = TaskOutcome::Failed;
+    auto reconcile = [&]() { assignments.Reconcile(std::span<SupportTask const>(&task, 1)); };
+    reconcile();
+    EXPECT_FALSE(assignments.MayAssign(family, 20));
+    task.OpenerEnemyGuid = 1234;
+    task.PreparedIncarnation = 1;
+    reconcile();
+    EXPECT_FALSE(assignments.MayAssign(family, 20));
+    task.PreparedIncarnation = 0;
+    task.CastIncarnation = 1;
+    reconcile();
+    EXPECT_FALSE(assignments.MayAssign(family, 20));
+    task.CastIncarnation = 0;
+    task.Token = OpenerToken(OpenerContext(), 2);
+    reconcile();
+    EXPECT_FALSE(assignments.MayAssign(family, 20));
+    task.Token = OpenerToken();
+    reconcile();
+    EXPECT_TRUE(assignments.MayAssign(family, 20));
+    EXPECT_TRUE(assignments.Rotation(family).Before(11, 10));
+}
+
 class OpenerGroup : public Group
 {
 public:
@@ -188,6 +243,8 @@ protected:
                 _ais.emplace_back(sPlayerbotsMgr.GetLifecycleAI(player));
                 ASSERT_TRUE(_ais.back());
             }
+            else
+                player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
         }
         ASSERT_FALSE(sSpellMgr->GetSpellInfo(34477));
         auto* info = SpellInfoBuilder()
@@ -288,6 +345,49 @@ TEST_F(AutomaticThreatSupportNativeTest, MapUpdateAssignsOneBotToTheActualHumanT
     EXPECT_EQ(UpdateAndTasks().size(), 1u);
 }
 
+TEST_F(AutomaticThreatSupportNativeTest, AssignedActionRefusesVictimChangeAndAnExistingRedirectWithoutSpending)
+{
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    ASSERT_EQ(tasks.front().OpenerEnemyGuid, _enemy->GetGUID().GetRawValue());
+    auto& ai = *_ais.front();
+    auto due = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(due);
+    SupportExecutionScope scope(ai.GetSupportState(), due);
+    AssignedSupportCastAction cast(&ai);
+    ASSERT_TRUE(cast.isUseful());
+    ASSERT_TRUE(_enemy->Attack(_players[1], true));
+    EXPECT_FALSE(cast.Execute(Event{}));
+    ASSERT_TRUE(_enemy->Attack(_players.back(), true));
+    ASSERT_TRUE(cast.isUseful());
+    auto* bot = ai.GetBot();
+    bot->GetThreatMgr().RegisterRedirectThreat(34477, _players[1]->GetGUID(), 100);
+    EXPECT_FALSE(cast.Execute(Event{}));
+    EXPECT_TRUE(bot->GetThreatMgr().HasRedirects());
+    bot->GetThreatMgr().UnregisterRedirectThreat(34477);
+    EXPECT_TRUE(cast.isUseful());
+    EXPECT_EQ(bot->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(34477)), 0u);
+    EXPECT_EQ(ai.GetSupportState().Reservations()->Find(tasks.front().Token)->CastIncarnation, 0u);
+}
+
+TEST_F(AutomaticThreatSupportNativeTest, ExpiredUnspentOpenerMovesToTheNextEligibleBot)
+{
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    auto ledger = _ais.front()->GetSupportState().Reservations();
+    ASSERT_TRUE(ledger);
+    ledger->Expire(tasks.front().CastWindow.End);
+    std::this_thread::sleep_for(std::chrono::milliseconds(260));
+    auto retried = UpdateAndTasks();
+    ASSERT_EQ(retried.size(), 2u);
+    auto next = std::find_if(retried.begin(), retried.end(),
+                             [](auto const& task) { return task.Outcome == TaskOutcome::Pending; });
+    ASSERT_NE(next, retried.end());
+    EXPECT_EQ(next->Token.Actor.Guid, _players[1]->GetGUID().GetRawValue());
+    EXPECT_EQ(next->TargetGuid, tasks.front().TargetGuid);
+    EXPECT_EQ(next->OpenerEnemyGuid, tasks.front().OpenerEnemyGuid);
+}
+
 TEST_F(AutomaticThreatSupportNativeTest, PausedPrimaryUsesAnotherEligibleBotWithoutChangingTheHumanTank)
 {
     ASSERT_TRUE(_ais.front()->GetSupportState().SetPaused(true));
@@ -297,6 +397,18 @@ TEST_F(AutomaticThreatSupportNativeTest, PausedPrimaryUsesAnotherEligibleBotWith
     EXPECT_EQ(tasks.front().TargetGuid, _players.back()->GetGUID().GetRawValue());
     EXPECT_FALSE(_ais.front()->GetSupportState().DueIntent());
     EXPECT_TRUE(_ais.back()->GetSupportState().DueIntent());
+}
+
+TEST_F(AutomaticThreatSupportNativeTest, AnUnknownSessionCannotReceiveAutomaticThreatEvenWithATankRole)
+{
+    _players.back()->GetSession()->SetSessionOrigin(SessionOrigin::Unknown);
+    auto now = MonotonicNow();
+    ASSERT_TRUE(PublishWorldGroupRoster(_group.get(), now));
+    auto roster = GroupRosterStore::Instance().Snapshot(_group->GetGUID().GetRawValue(), now);
+    ASSERT_TRUE(roster);
+    ASSERT_EQ(roster->Members.back().Kind, RosterMemberKind::Unknown);
+    ASSERT_EQ(roster->Members.back().Roles, lfg::PLAYER_ROLE_TANK);
+    EXPECT_TRUE(UpdateAndTasks().empty());
 }
 
 TEST_F(AutomaticThreatSupportNativeTest, AClientSessionWithAnAiIsNeverSelectedAsTheAutomaticCaster)
@@ -422,6 +534,80 @@ TEST_F(AutomaticThreatSupportNativeTest, AnExplicitMainTankAssignmentResolvesMul
     ASSERT_EQ(tasks.size(), 1u);
     EXPECT_EQ(tasks.front().TargetGuid, _players.back()->GetGUID().GetRawValue());
     EXPECT_EQ(tasks.front().Family, AbilityFamily::Misdirection);
+}
+
+class AutomaticTricksSupportNativeTest : public AutomaticThreatSupportNativeTest
+{
+protected:
+    void SetUp() override
+    {
+        AutomaticThreatSupportNativeTest::SetUp();
+        ASSERT_FALSE(sSpellMgr->GetSpellInfo(57934));
+        ASSERT_FALSE(sSpellMgr->GetSpellInfo(57933));
+        auto* root = SpellInfoBuilder()
+                         .WithId(57934)
+                         .WithEffect(0, SPELL_EFFECT_DUMMY)
+                         .WithEffectImplicitTargets(0, TARGET_UNIT_TARGET_ALLY)
+                         .Build();
+        root->RangeEntry = &_range;
+        root->ExplicitTargetMask = TARGET_FLAG_UNIT_ALLY;
+        root->RecoveryTime = 30000;
+        auto* buff = SpellInfoBuilder().WithId(57933).WithEffect(0, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_DUMMY).Build();
+        _duration.Duration[0] = _duration.Duration[2] = 6000;
+        buff->DurationEntry = &_duration;
+        sSpellMgr->SetSpellInfoForTest(57934, root);
+        sSpellMgr->SetSpellInfoForTest(57933, buff);
+        _registered = true;
+        for (auto const& ai : _ais)
+        {
+            ai->GetBot()->removeSpell(34477, SPEC_MASK_ALL, false);
+            ASSERT_TRUE(ai->GetBot()->addSpell(57934, SPEC_MASK_ALL, true));
+        }
+        _players[1]->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        ASSERT_TRUE(PublishWorldGroupRoster(_group.get(), MonotonicNow()));
+    }
+
+    void TearDown() override
+    {
+        if (_registered)
+            _players.back()->RemoveAurasDueToSpell(57933);
+
+        AutomaticThreatSupportNativeTest::TearDown();
+        if (_registered)
+        {
+            sSpellMgr->SetSpellInfoForTest(57934, nullptr);
+            sSpellMgr->SetSpellInfoForTest(57933, nullptr);
+        }
+    }
+
+    SpellDurationEntry _duration{};
+    bool _registered = false;
+};
+
+TEST_F(AutomaticTricksSupportNativeTest, HumanRecipientBuffSuppressesOnlyTricksBeforeAndAfterQueueing)
+{
+    auto* tank = _players.back();
+    auto* human = _players[1];
+    ASSERT_TRUE(human->AddAura(57933, tank));
+    EXPECT_TRUE(UpdateAndTasks().empty());
+    EXPECT_TRUE(ThreatOpenerAvailable(*_players.front(), *tank, AbilityFamily::Misdirection));
+    tank->RemoveAurasDueToSpell(57933);
+    std::this_thread::sleep_for(std::chrono::milliseconds(260));
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    ASSERT_EQ(tasks.front().Family, AbilityFamily::TricksOfTheTrade);
+    ASSERT_EQ(tasks.front().Token.Actor.Guid, _players.front()->GetGUID().GetRawValue());
+    auto& ai = *_ais.front();
+    auto due = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(due);
+    SupportExecutionScope scope(ai.GetSupportState(), due);
+    AssignedSupportCastAction cast(&ai);
+    ASSERT_TRUE(cast.isUseful());
+    ASSERT_TRUE(human->AddAura(57933, tank));
+    EXPECT_FALSE(cast.Execute(Event{}));
+    EXPECT_TRUE(tank->HasAura(57933, human->GetGUID()));
+    EXPECT_FALSE(_ais[1]->GetSupportState().DueIntent());
+    EXPECT_EQ(ai.GetSupportState().Reservations()->Find(tasks.front().Token)->CastIncarnation, 0u);
 }
 
 class AutomaticManaSupportNativeTest : public AutomaticThreatSupportNativeTest

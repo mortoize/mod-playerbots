@@ -466,6 +466,7 @@ SupportAssignment GroupSupportMgr::Schedule(PlayerbotAI& ai, SupportRequest cons
     task.CoverageWindow = request.CoverageWindow;
     task.AssignmentAuthority = std::move(authority);
     task.Trigger = request.Trigger;
+    task.OpenerEnemyGuid = request.OpenerEnemyGuid;
     task.Claims.push_back({{task.Token.Actor.Guid, ResourceKind::SpellCooldown, definition->CanonicalSpell, 0},
                            {task.CastWindow.Begin, task.CastWindow.End + std::max<std::uint32_t>(1, *cooldown)}});
     if (budget->CastOccupancy)

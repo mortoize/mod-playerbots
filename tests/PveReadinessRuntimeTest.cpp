@@ -36,8 +36,10 @@
 #include "PveNativeWorldport.h"
 #include "PveNpcCombatInput.h"
 #include "PveReadinessRuntime.h"
+#include "PveRunMapStore.h"
 #include "PveRunRepository.h"
 #include "PveRunRuntime.h"
+#include "PveUkForgeHealing.h"
 #include "PveUkWeaponsmithWindow.h"
 #include "ScriptMgr.h"
 #include "SmartAI.h"
@@ -7425,4 +7427,127 @@ TEST_F(PveReadinessRuntimeTest, HealingCastInputsRetainUnknownStartDelayAndRejec
     EXPECT_FALSE(input->PendingMana);
     snapshot.PendingCastMana = 2147483648u;
     EXPECT_FALSE(BuildPveCastWorkInput(snapshot, spell));
+}
+
+namespace
+{
+struct ForgeHealingScene
+{
+    PveStagedRunFrame Frame;
+    PveRunMapReadiness Report;
+
+    ForgeHealingScene()
+    {
+        Frame.Control = {42, PveId{{1}}, PveId{{2}}, 1, 1};
+        Frame.DatabaseRevision = Frame.Publication = 1;
+        Frame.Group = 123;
+        Frame.Instance = 7;
+        Frame.ProfileId = 574;
+        Frame.ProfileVersion = 1;
+        Frame.PublishedAt = 1000;
+        Frame.LeaseDeadline = 9000;
+        Frame.RunAuthority = Frame.GroupAuthority = Frame.Policy = std::make_shared<std::atomic<bool>>(true);
+        for (std::uint64_t guid = 1; guid <= 5; ++guid)
+        {
+            PveReadinessSnapshot actor;
+            actor.Ticket = {{guid, 1, 1, false}, {574, 1, {}, {}}, 7, 1, 1000};
+            actor.AiControlEpoch = actor.AiSpatialEpoch = 1;
+            actor.Authority = actor.ControlAuthority = Frame.RunAuthority;
+            actor.PhaseMask = 1;
+            actor.GroupGuid = Frame.Group;
+            actor.MapId = Frame.ProfileId;
+            actor.InstanceId = Frame.Instance;
+            actor.Class = guid == 1 ? CLASS_WARRIOR : guid == 2 ? CLASS_PRIEST : CLASS_MAGE;
+            Frame.Members.push_back({guid == 1 ? Role::Tank : guid == 2 ? Role::Healer : Role::Damage, actor});
+        }
+        Report.Control = Frame.Control;
+        Report.Publication = Frame.Publication;
+        Report.SampledAt = 1000;
+        Report.OpeningPack.State = PveObjectiveState::Satisfied;
+        PveHealingTargetFact fact;
+        fact.Source = {Frame.Members[1].Actor.Ticket.Actor, Frame.Members[0].Actor.Ticket.Actor, 2061, 48071, 0};
+        fact.CanonicalRoot = 2061;
+        fact.Group = Frame.Group;
+        fact.MapId = Frame.ProfileId;
+        fact.InstanceId = Frame.Instance;
+        fact.CasterPhaseMask = fact.RecipientPhaseMask = 1;
+        fact.CasterHealth = fact.CasterMaximumHealth = 10000;
+        fact.RecipientHealth = fact.RecipientMaximumHealth = 25000;
+        fact.SampledAt = 1000;
+        fact.Done = fact.Taken = {3000, 4000};
+        fact.IfTakenUnchanged =
+            PreviewSupportHealHealthStage(fact.Taken, 250, fact.RecipientHealth, fact.RecipientMaximumHealth);
+        fact.CastInput = PveCastWorkInput{7, 1000, 5000, 10000, Readiness::Ready, 500, 1200, 1500, 200, 500};
+        Report.HealingTargets = std::vector{fact};
+    }
+};
+}  // namespace
+
+TEST_F(PveReadinessRuntimeTest, UkForgeHealingUsesCurrentCastDelayGcdAbsorbAndPendingManaAfterGuards)
+{
+    ForgeHealingScene scene;
+    auto forecast = [&](std::uint32_t ms) { return ForecastPveUkForgeHealing(scene.Report, scene.Frame, 1000, ms); };
+    auto first = forecast(1399);
+    ASSERT_TRUE(first);
+    EXPECT_EQ(first->Casts, 0u);
+    EXPECT_EQ(first->ManaRemaining, 4500u);
+    for (auto ms : {1400u, 2899u, 2900u, 7400u, 120000u})
+    {
+        auto row = forecast(ms);
+        ASSERT_TRUE(row);
+        EXPECT_EQ(row->Spell, 48071u);
+        EXPECT_EQ(row->Caster.Guid, 2u);
+        EXPECT_EQ(row->Recipient.Guid, 1u);
+        EXPECT_EQ(row->FirstHealAtMs, 1400u);
+        EXPECT_EQ(row->CadenceMs, 1500u);
+        EXPECT_EQ(row->Casts, ms < 2900 ? 1u : ms == 2900 ? 2u : 5u);
+        EXPECT_EQ(row->ManaRemaining, 4500u - 500u * row->Casts);
+        EXPECT_EQ(row->PotentialHealingMinimum, 2750u * row->Casts);
+    }
+    EXPECT_FALSE(forecast(120001));
+}
+
+TEST_F(PveReadinessRuntimeTest, UkForgeHealingRejectsMissingInputsStaleFactsAndMismatchedActors)
+{
+    ForgeHealingScene scene;
+    ASSERT_TRUE(ForecastPveUkForgeHealing(scene.Report, scene.Frame, 1000, 10000));
+    EXPECT_FALSE(ForecastPveUkForgeHealing(scene.Report, scene.Frame, 1501, 10000));
+    using Change = std::function<void(PveHealingTargetFact&)>;
+    for (auto const& change :
+         std::vector<Change>{
+             [](auto& fact) { fact.CastInput->Availability = Readiness::NotReady; }, [](auto& fact)
+             { fact.CastInput->PendingMana.reset(); }, [](auto& fact) { fact.CastInput->StartDelayMs.reset(); },
+             [](auto& fact) { fact.CastInput->SingleCastMana.reset(); }, [](auto& fact)
+             { fact.CastInput->CastOccupancyMs = 0; }, [](auto& fact) { fact.CastInput->GlobalCooldownMs.reset(); },
+             [](auto& fact) { fact.IfTakenUnchanged.reset(); },
+             [](auto& fact) { ++fact.Source.Recipient.SessionEpoch; }, [](auto& fact) { ++fact.CastInput->Generation; },
+             [](auto& fact) { fact.CanonicalRoot = 2060; }})
+    {
+        auto changed = scene.Report;
+        change(changed.HealingTargets->front());
+        EXPECT_FALSE(ForecastPveUkForgeHealing(changed, scene.Frame, 1000, 10000));
+    }
+    scene.Frame.Members[1].Actor.Class = CLASS_SHAMAN;
+    EXPECT_FALSE(ForecastPveUkForgeHealing(scene.Report, scene.Frame, 1000, 10000));
+}
+
+TEST_F(PveReadinessRuntimeTest, UkForgeHealingReservesRoundedManaAndCapsCompletionsByCastTime)
+{
+    ForgeHealingScene scene;
+    auto& input = *scene.Report.HealingTargets->front().CastInput;
+    input.CastOccupancyMs = 2000;
+    input.MaximumMana = 10001;
+    auto row = ForecastPveUkForgeHealing(scene.Report, scene.Frame, 1000, 120000);
+    ASSERT_TRUE(row);
+    EXPECT_EQ(row->Casts, 4u);
+    EXPECT_EQ(row->ManaRemaining, 2500u);
+    input.SingleCastMana = 0;
+    row = ForecastPveUkForgeHealing(scene.Report, scene.Frame, 1000, 6199);
+    ASSERT_TRUE(row);
+    EXPECT_EQ(row->Casts, 2u);
+    input.PendingMana = 6000;
+    row = ForecastPveUkForgeHealing(scene.Report, scene.Frame, 1000, 120000);
+    ASSERT_TRUE(row);
+    EXPECT_EQ(row->Casts, 0u);
+    EXPECT_EQ(row->ManaRemaining, 0u);
 }

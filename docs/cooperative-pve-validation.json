@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T14:25:46.992183+00:00",
+  "at": "2026-12-30T17:11:18.493749+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "forge_joint_tank_window",
+  "latest_verified_checkpoint": "owned_forge_smith_and_threat",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -33852,5 +33852,374 @@
       "Native sanitizer covers selected translation units only."
     ],
     "full_feature_complete": false
+  },
+  "forge_party_and_finder": {
+    "at": "2026-12-30T16:24:40.810472+00:00",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T160855924885/validation/receipt.json",
+        "receipt_sha256": "b332873f68353c3c53e6e951c3e50cc61bcd5c070c69fb69f767bb89034993d2",
+        "tests": {
+          "tests": 1047,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "29.808s"
+        },
+        "binary_sha256": "ea07bac4ec968fe41de4b7139091868adc6d14500f2821445b356bc385b1c5e4"
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T161157930424/validation/receipt.json",
+        "receipt_sha256": "ca19c9da73a408623ab9f9f1bd68012fa2125a603f834f78f42440f41d938ddc",
+        "tests": {
+          "tests": 10,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "288.019s"
+        },
+        "binary_sha256": "ea07bac4ec968fe41de4b7139091868adc6d14500f2821445b356bc385b1c5e4",
+        "observations": {
+          "NativeUkNormalOriginalWeaponsmithSmartAIExecutesDamageStunAndDisarm": {
+            "native_forge_smith_nominal_physical_stage": "71436.700000",
+            "native_forge_smith_crushing_nominal_unknown": "1"
+          },
+          "NativeUkHeroicOriginalWeaponsmithSmartAIExecutesDamageStunAndDisarm": {
+            "native_forge_smith_nominal_physical_stage": "177105.520000",
+            "native_forge_smith_crushing_nominal_unknown": "1"
+          },
+          "NativeUkNormalWeaponsmithDurationModifiersReduceActualStunAndDisarm": {
+            "native_forge_smith_nominal_physical_stage": "71436.700000",
+            "native_forge_smith_crushing_nominal_unknown": "1"
+          },
+          "NativeUkHeroicWeaponsmithDurationModifiersReduceActualStunAndDisarm": {
+            "native_forge_smith_nominal_physical_stage": "183815.422824",
+            "native_forge_smith_crushing_nominal_unknown": "1"
+          },
+          "NativeUkNormalFourOriginalWeaponsmithsFollowTheirNativePatrols": {
+            "native_forge_patrol_linear_samples": "5109"
+          },
+          "NativeUkHeroicFourOriginalWeaponsmithsFollowTheirNativePatrols": {
+            "native_forge_patrol_linear_samples": "5109"
+          },
+          "NativeUkNormalTwoOriginalMetalworkersShareOneSunderStackAura": {
+            "native_forge_mixed_nominal_physical_stage": "150405.450000",
+            "native_forge_mixed_nominal_fire_stage": "11200.000000",
+            "native_forge_mixed_crushing_nominal_unknown": "1",
+            "native_forge_mixed_minimum_armor": "15860",
+            "native_forge_mixed_action_loss_ms": "15000",
+            "native_forge_mixed_physical_stage": "1008540",
+            "native_forge_mixed_fire_stage": "37200"
+          },
+          "NativeUkHeroicTwoOriginalMetalworkersShareOneSunderStackAura": {
+            "native_forge_mixed_nominal_physical_stage": "550660.799799",
+            "native_forge_mixed_nominal_fire_stage": "11200.000000",
+            "native_forge_mixed_crushing_nominal_unknown": "1",
+            "native_forge_mixed_minimum_armor": "12500",
+            "native_forge_mixed_action_loss_ms": "15000",
+            "native_forge_mixed_physical_stage": "3622780",
+            "native_forge_mixed_fire_stage": "37200"
+          },
+          "NativeUkNormalWeaponsmithCleaveUsesNativeAoeModifiersAndFrontChainTarget": {
+            "native_forge_smith_nominal_physical_stage": "71436.700000",
+            "native_forge_smith_crushing_nominal_unknown": "1"
+          },
+          "NativeUkHeroicWeaponsmithCleaveUsesNativeAoeModifiersAndFrontChainTarget": {
+            "native_forge_smith_nominal_physical_stage": "177105.520000",
+            "native_forge_smith_crushing_nominal_unknown": "1"
+          }
+        }
+      },
+      {
+        "kind": "targeted_sanitized",
+        "receipt": "source-native-forge-mixed-tank-window-sanitized-20261230T161158814141/validation/receipt.json",
+        "receipt_sha256": "6b8e5c4b5a03a520e1d1206359f36852811b7522c9d45cd05ce58b982c2f0ed0",
+        "tests": {
+          "tests": 10,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "286.953s"
+        },
+        "binary_sha256": "5f4c6b3db9cf0b49d82f7120d5e651341f5ba4da3865ea1a65b0a9c3a864e265",
+        "observations": {
+          "NativeUkNormalOriginalWeaponsmithSmartAIExecutesDamageStunAndDisarm": {
+            "native_forge_smith_nominal_physical_stage": "71436.700000",
+            "native_forge_smith_crushing_nominal_unknown": "1"
+          },
+          "NativeUkHeroicOriginalWeaponsmithSmartAIExecutesDamageStunAndDisarm": {
+            "native_forge_smith_nominal_physical_stage": "177105.520000",
+            "native_forge_smith_crushing_nominal_unknown": "1"
+          },
+          "NativeUkNormalWeaponsmithDurationModifiersReduceActualStunAndDisarm": {
+            "native_forge_smith_nominal_physical_stage": "71436.700000",
+            "native_forge_smith_crushing_nominal_unknown": "1"
+          },
+          "NativeUkHeroicWeaponsmithDurationModifiersReduceActualStunAndDisarm": {
+            "native_forge_smith_nominal_physical_stage": "183815.422824",
+            "native_forge_smith_crushing_nominal_unknown": "1"
+          },
+          "NativeUkNormalFourOriginalWeaponsmithsFollowTheirNativePatrols": {
+            "native_forge_patrol_linear_samples": "5109"
+          },
+          "NativeUkHeroicFourOriginalWeaponsmithsFollowTheirNativePatrols": {
+            "native_forge_patrol_linear_samples": "5109"
+          },
+          "NativeUkNormalTwoOriginalMetalworkersShareOneSunderStackAura": {
+            "native_forge_mixed_nominal_physical_stage": "150405.450000",
+            "native_forge_mixed_nominal_fire_stage": "11200.000000",
+            "native_forge_mixed_crushing_nominal_unknown": "1",
+            "native_forge_mixed_minimum_armor": "15860",
+            "native_forge_mixed_action_loss_ms": "15000",
+            "native_forge_mixed_physical_stage": "1008540",
+            "native_forge_mixed_fire_stage": "37200"
+          },
+          "NativeUkHeroicTwoOriginalMetalworkersShareOneSunderStackAura": {
+            "native_forge_mixed_nominal_physical_stage": "555720.715144",
+            "native_forge_mixed_nominal_fire_stage": "11200.000000",
+            "native_forge_mixed_crushing_nominal_unknown": "1",
+            "native_forge_mixed_minimum_armor": "12500",
+            "native_forge_mixed_action_loss_ms": "15000",
+            "native_forge_mixed_physical_stage": "3661328",
+            "native_forge_mixed_fire_stage": "37200"
+          },
+          "NativeUkNormalWeaponsmithCleaveUsesNativeAoeModifiersAndFrontChainTarget": {
+            "native_forge_smith_nominal_physical_stage": "71436.700000",
+            "native_forge_smith_crushing_nominal_unknown": "1"
+          },
+          "NativeUkHeroicWeaponsmithCleaveUsesNativeAoeModifiersAndFrontChainTarget": {
+            "native_forge_smith_nominal_physical_stage": "183815.422824",
+            "native_forge_smith_crushing_nominal_unknown": "1"
+          }
+        }
+      }
+    ],
+    "source_files": 1900,
+    "scope": "Native smith and worker projections, current party timing and finder access filters. Native combat observations are separate from autonomous clear status.",
+    "limits": [
+      "World movement-only trial stalled at the forge, no autonomous second kill.",
+      "No executable raid profile or automatic RDF start.",
+      "Native sanitizer covers selected translation units only."
+    ],
+    "full_feature_complete": false,
+    "failed_world_attempt": {
+      "path": "native-full-world-integration-20261230T161208201516",
+      "elapsed_ms": 240033,
+      "sources": 0,
+      "dead": 0,
+      "reason": "no contact in movement-only trial"
+    }
+  },
+  "finder_raid_dg_and_ranged_contact": {
+    "at": "2026-12-30T16:31:32.492896+00:00",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T162517122816/validation/receipt.json",
+        "receipt_sha256": "4728d50de504d7f32831acd60bc45e994968b297ab5624c3c5e451addb5112dc",
+        "tests": {
+          "tests": 1056,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "28.818s"
+        },
+        "binary_sha256": "ac33324ecad9cd1dbdb09d9320af1599b24f899d26711a11bc40a627fbe5619f"
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T162726261223/validation/receipt.json",
+        "receipt_sha256": "a65b9788d9c481aecf91e9f94724728be6ba0252fa104263eea59c05a244a5d3",
+        "tests": {
+          "tests": 5,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.35s"
+        },
+        "binary_sha256": "ac33324ecad9cd1dbdb09d9320af1599b24f899d26711a11bc40a627fbe5619f",
+        "observations": {}
+      },
+      {
+        "kind": "targeted_sanitized",
+        "receipt": "source-native-guardian-forge-sanitized-20261230T162727011736/validation/receipt.json",
+        "receipt_sha256": "09739a9b4b9b26599b1ec313eec6b20e258b39c5412c5769e6a78c116daf1a71",
+        "tests": {
+          "tests": 5,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.561s"
+        },
+        "binary_sha256": "6d60a49c61a7cad2fc9c64baa601a0bb6f428b9a61eb53b4460cc81bc47ff226",
+        "observations": {}
+      }
+    ],
+    "source_files": 1900,
+    "scope": "Current finder checks, subgroup placement, Infest and Divine Guardian recipient validation and DSac redirect behavior. Heroic Throw compiled. See World run separately.",
+    "limits": [
+      "No calibrated positive coverage or automatic RDF start.",
+      "No complete raid runs.",
+      "Native sanitizer covers selected translation units only."
+    ],
+    "full_feature_complete": false,
+    "failed_world_attempt": {
+      "path": "native-full-world-integration-20261230T162730908802",
+      "elapsed_ms": 240024,
+      "sources": 0,
+      "dead": 0,
+      "reason": "Heroic Throw scheduled but blocked by the noncombat spell policy."
+    }
+  },
+  "owned_forge_smith_and_threat": {
+    "at": "2026-12-30T17:11:18.493749+00:00",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T170251970429/validation/receipt.json",
+        "receipt_sha256": "8b455c98cf91c56dde215902efc85a08faa0120b2ab74d1d5c587f19347a7303",
+        "tests": {
+          "tests": 1065,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "29.011s"
+        },
+        "binary_sha256": "cddf7adff9d80b7cfbdaf2a0d175b4e3d03a93fb11f7ca6a8c243a94ccadada7"
+      },
+      {
+        "kind": "world",
+        "receipt": "native-full-world-integration-20261230T170429940953/receipt.json",
+        "receipt_sha256": "548c230e0b77a4e05505b9a0b607ea332894c5586313b917d0ab6856af20ddfd",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "258.039s"
+        },
+        "binary_sha256": "cddf7adff9d80b7cfbdaf2a0d175b4e3d03a93fb11f7ca6a8c243a94ccadada7",
+        "observations": {
+          "FiveHeadlessCharactersUseNativeCreationIdentityAndLogin": {
+            "native_actor_fixture_suffix": "20261230t170429940953",
+            "native_startup_module_db_barrier_milliseconds": "10",
+            "native_controller_rdf_original_mainhand": "49778",
+            "native_controller_rdf_basic_mainhand_supplied": "1",
+            "native_controller_rdf_basic_shield_supplied": "1",
+            "native_controller_rdf_actor_level": "68",
+            "native_controller_rdf_actor_talent_points": "59",
+            "native_controller_rdf_actor_equipment": "native starter inventory; original basic warrior sword25/shield2362 supplied when needed",
+            "native_1_2_weapon_part_roll_references": "96",
+            "native_1_2_nonphysical_weapon_parts": "0",
+            "native_1_2_maximum_health": "24938",
+            "native_1_2_maximum_mana": "0",
+            "native_1_2_armor": "22839",
+            "native_5_0_weapon_part_roll_references": "96",
+            "native_5_0_nonphysical_weapon_parts": "1",
+            "native_5_0_maximum_health": "14384",
+            "native_5_0_maximum_mana": "17353",
+            "native_5_0_armor": "1956",
+            "native_8_2_weapon_part_roll_references": "96",
+            "native_8_2_nonphysical_weapon_parts": "1",
+            "native_8_2_maximum_health": "14146",
+            "native_8_2_maximum_mana": "13998",
+            "native_8_2_armor": "1940",
+            "native_controller_fixture_cohort_sources": "5",
+            "native_controller_fixture_formation_age_ms": "4",
+            "native_controller_formation_planner": "1",
+            "native_controller_group_trace": "phase=18;revision=45;confirmed=21;actor=1,control=6->6,source=0,group=2256303413312618497,role=1;actor=2,control=6->6,source=0,group=2256303413312618497,role=2;actor=3,control=6->6,source=0,group=2256303413312618497,role=3;actor=4,control=6->6,source=0,group=2256303413312618497,role=3;actor=5,control=6->6,source=0,group=2256303413312618497,role=3",
+            "native_owned_opening_precombat_quiet_observed": "5",
+            "native_owned_opening_precombat_control_preserved": "5",
+            "native_owned_opening_native_admission_level": "68",
+            "native_owned_opening_precombat_level68_to80_input": "5",
+            "native_owned_opening_actor_level": "80",
+            "native_owned_opening_actual_frost_mages": "3",
+            "native_owned_opening_current_ready_before_combat": "1",
+            "native_owned_opening_owned_tank_contact_spline": "1",
+            "native_owned_opening_route_progress_before_contact": "1",
+            "native_owned_opening_native_combat": "1",
+            "native_owned_opening_original_native_deaths": "2",
+            "native_owned_opening_predicted_window_ms": "38020",
+            "native_owned_opening_actual_combat_window_ms": "15529",
+            "native_owned_opening_guard_guid_0": "17379391364021616702",
+            "native_owned_opening_guard_spawn_0": "126047",
+            "native_owned_opening_guard_guid_1": "17379391364021616703",
+            "native_owned_opening_guard_spawn_1": "126048",
+            "native_owned_opening_actor_guid_0": "1",
+            "native_owned_opening_actor_guid_1": "2",
+            "native_owned_opening_actor_guid_2": "3",
+            "native_owned_opening_actor_guid_3": "4",
+            "native_owned_opening_actor_guid_4": "5",
+            "native_owned_opening_supplied_attacks": "0",
+            "native_owned_opening_supplied_casts": "0",
+            "native_owned_opening_supplied_damage": "0",
+            "native_owned_opening_supplied_heals": "0",
+            "native_owned_opening_supplied_movement": "0",
+            "native_owned_opening_supplied_post_arrival_placement": "0",
+            "native_owned_opening_supplied_in_combat_resource_changes": "0",
+            "native_owned_opening_supplied_combat_or_threat_grants": "0",
+            "native_owned_opening_full_dungeon_clear": "0",
+            "native_owned_opening_completed": "1",
+            "native_owned_forge_combat_status": "cleared",
+            "native_owned_forge_combat_elapsed_ms": "86773",
+            "native_owned_forge_combat_first_ms": "75807",
+            "native_owned_forge_combat_sources": "1",
+            "native_owned_forge_combat_deaths": "1",
+            "native_owned_forge_combat_survivors": "5",
+            "native_owned_forge_combat_links": "5",
+            "native_owned_forge_combat_observer_commands": "0",
+            "native_controller_rdf_corpse_cycle": "0",
+            "native_controller_rdf_owned_opening": "1",
+            "native_controller_rdf_route_approach": "0",
+            "native_controller_rdf_party_wipe": "0",
+            "native_controller_rdf_original_instance": "1",
+            "native_controller_group_assembled": "1",
+            "native_bot_only_group_role_transition": "1",
+            "native_created_and_logged_in_bots": "5",
+            "native_trained_and_equipped_level80_bots": "5",
+            "native_post_disband_strategy_supplied_action_delay_ms": "30000",
+            "native_recovery_known_group_absence": "1",
+            "native_post_disband_strategy_preserves_action_delay": "1",
+            "native_random_healer_returns_to_solo_defaults": "1"
+          }
+        }
+      }
+    ],
+    "source_files": 1900,
+    "scope": "Normal UK guards followed by an isolated original Weaponsmith. Heroic Throw logged on the tank. Prepared actors and gear. No encounter command.",
+    "limits": [
+      "No complete clear or automatic finder admission.",
+      "Separate 9 native cases passed 8, the first master did not set the event bit via AI AttackStart."
+    ],
+    "full_feature_complete": false,
+    "combat": {
+      "engaged_spawns": [
+        125906
+      ],
+      "first_ms": 75807,
+      "direct_damage_events": 23,
+      "first_links": [
+        {
+          "spawn": 125906,
+          "body": 1
+        }
+      ],
+      "scope": "First observed group and main guardian threat contacts. Timing does not establish who initiated combat. Original participating NPC deaths only. No full forge clear.",
+      "death_ms": 85734,
+      "throw_log": "PvE forge ranged contact actor=1 target=17379391366018105364 spell=57755"
+    },
+    "separate_diagnosis": {
+      "tests": {
+        "tests": 9,
+        "failures": 1,
+        "disabled": 0,
+        "errors": 0,
+        "time": "71.634s"
+      },
+      "receipt": "source-native-encounter-debug-20261230T170446552855/validation/receipt.json",
+      "sha256": "86247bfc2c60001dd77e41640669dddb5a6bbc708ffcc0bd0960fe3111a53913"
+    }
   }
 }

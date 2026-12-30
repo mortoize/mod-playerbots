@@ -7,15 +7,23 @@
 #ifndef PLAYERBOTS_PVE_ENTRANCE_MUSTER_H
 #define PLAYERBOTS_PVE_ENTRANCE_MUSTER_H
 
+#include <string_view>
+
 #include "PveGroundPath.h"
 #include "PveRunMapStore.h"
 #include "PveUkForgeAssistance.h"
+#include "PveUkForgeBudget.h"
+#include "PveUkForgeDamage.h"
+#include "PveUkForgeHealing.h"
 
 class Map;
 class PlayerbotAI;
+class Unit;
 
 namespace PlayerbotPve
 {
+inline constexpr std::uint32_t PveHeroicThrow = 57755;
+
 struct PveEntranceMusterMember
 {
     PveActorIdentity Actor;
@@ -29,6 +37,7 @@ struct PveEntranceMusterObservation
     std::vector<PveEntranceMusterMember> Members;
     std::uint16_t RouteGoal = 0;
     bool OpeningPull = false;
+    std::uint32_t PullSpell = 0;
     PveAuthorityWitness OpeningRosterAuthority;
 };
 
@@ -49,6 +58,10 @@ struct PveForgeContactEstimate
     std::optional<double> FirstPatrolContactMs;
     std::vector<std::uint32_t> Spawns;
     std::optional<PveUkForgeTankWindow> TankWindow;
+    std::optional<PveUkForgeDamageEstimate> Damage;
+    std::optional<PveUkForgeHealing> Healing;
+    PveForgeBudget Budget;
+    std::string_view Step = "observing";
 };
 
 // Copied owner-map diagnostics only; never refreshes, creates, authorizes or executes a task.
@@ -86,6 +99,8 @@ bool HasPveOpeningContactTask(PlayerbotAI& ai);
 // Read-only current owned movement status for diagnostics; never starts or authorizes a task.
 bool IsPveOpeningContactMoving(PlayerbotAI& ai);
 bool ExecutePveOpeningContact(PlayerbotAI& ai);
+// Only while the typed pull executor is synchronously checking or casting on this target.
+bool IsPveForgeThrowDispatch(PlayerbotAI& ai, Unit const& target);
 }  // namespace PlayerbotPve
 
 #endif

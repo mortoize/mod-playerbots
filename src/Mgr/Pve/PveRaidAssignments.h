@@ -7,6 +7,8 @@
 #ifndef PLAYERBOTS_PVE_RAID_ASSIGNMENTS_H
 #define PLAYERBOTS_PVE_RAID_ASSIGNMENTS_H
 
+#include <set>
+
 #include "PveContentCatalog.h"
 #include "PveReadiness.h"
 
@@ -94,6 +96,25 @@ inline constexpr std::array<RaidEncounterRoles, 63> RaidRoles{{
     {724, "DATA_HALION", {2, 3}, {2, 6}},
 }};
 
+inline constexpr CapabilityKey RaidMindControl{CapabilityKind::KnownSpell, 605};
+
+inline constexpr unsigned RaidControllerCount(std::string_view selector, bool large)
+{
+    return selector == "BOSS_RAZUVIOUS" ? 2u : large && selector == "BOSS_FAERLINA" ? 1u : 0u;
+}
+
+// Support families are always sampled by PveReadinessRuntime. Explicit spell roots use
+// KnownRank and must occur only once in the sorted discovery query, even for multiple slots.
+inline std::vector<std::uint32_t> RaidRequiredSpells(std::vector<RoleRequirement> const& roles)
+{
+    std::set<std::uint32_t> roots;
+    for (auto const& role : roles)
+        for (auto const& capability : role.Required)
+            if (capability.Kind == CapabilityKind::KnownSpell)
+                roots.insert(capability.Value);
+    return {roots.begin(), roots.end()};
+}
+
 struct RaidEncounterAssignments
 {
     ReadinessReport Composition;
@@ -127,7 +148,7 @@ inline RaidEncounterAssignments PlanRaidEncounterRoles(std::uint32_t map, std::u
                                                      [](auto const& spec) { return spec.Capabilities.size() > 128; }))
             return {};
     auto roles = large ? encounter->TwentyFive : encounter->Ten;
-    auto controllers = selector == "BOSS_RAZUVIOUS" ? 2u : large && selector == "BOSS_FAERLINA" ? 1u : 0u;
+    auto controllers = RaidControllerCount(selector, large);
     auto portals = selector == "DATA_VALITHRIA_DREAMWALKER" ? (large ? 4u : 2u) : 0u;
     std::vector<RoleRequirement> slots;
     slots.reserve(count);
@@ -138,7 +159,7 @@ inline RaidEncounterAssignments PlanRaidEncounterRoles(std::uint32_t map, std::u
         slot.Slot = static_cast<std::uint16_t>(i + 1);
         slot.AssignedRole = i < roles.Tanks ? Role::Tank : i < firstOther ? Role::Healer : Role::Damage;
         if (large && i >= firstOther && i < firstOther + controllers)
-            slot.Required.insert({CapabilityKind::KnownSpell, 605});
+            slot.Required.insert(RaidMindControl);
         slots.push_back(std::move(slot));
     }
     RaidEncounterAssignments result;

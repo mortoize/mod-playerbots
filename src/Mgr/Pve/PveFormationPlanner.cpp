@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <map>
 #include <set>
 
@@ -16,6 +17,7 @@
 #include "PveRaidAssignments.h"
 #include "PveRoleEquipmentConstraints.h"
 #include "PveRosterConstraints.h"
+#include "SharedDefines.h"
 
 namespace PlayerbotPve
 {
@@ -37,6 +39,38 @@ Readiness Observation(PveReadinessSnapshot const& actor, PveFormationRequest con
         return Readiness::Unknown;
     auto behavior = EvaluatePveCombatStrategyConstraints(actor);
     return behavior == Readiness::Ready ? EvaluatePveRoleEquipmentConstraints(actor, actor.CandidateRole) : behavior;
+}
+
+// Mana Tide is party-local. Specialize interchangeable healer slots only in a new raid.
+// Prefer the subgroup with a second healer, then cover distinct groups. This is placement,
+// not permission to cast or proof of range, mana need or cooldown availability.
+void PlaceRaidManaTides(std::vector<RoleRequirement>& roles, std::vector<RosterCandidate> const& roster)
+{
+    constexpr CapabilityKey tide{CapabilityKind::SupportAbility, static_cast<std::uint32_t>(AbilityFamily::ManaTide)};
+    std::array<unsigned, 5> healers{};
+    std::vector<RoleRequirement*> slots;
+    for (auto& role : roles)
+    {
+        if (role.AssignedRole != Role::Healer)
+            continue;
+        if (!role.Subgroup || !role.Required.empty())
+            return;  // Keep customized healer constraints intact.
+        if (!healers[*role.Subgroup]++)
+            slots.push_back(&role);
+    }
+    std::stable_sort(slots.begin(), slots.end(),
+                     [&](auto const* a, auto const* b) { return healers[*a->Subgroup] > healers[*b->Subgroup]; });
+    std::size_t placed = 0;
+    for (auto const& member : roster)
+    {
+        if (placed == slots.size())
+            break;
+        if (member.Observation != Readiness::Ready || member.Loadouts.size() != 1)
+            continue;
+        auto const& spec = member.Loadouts.front();
+        if (spec.AssignedRole == Role::Healer && spec.Gear == Readiness::Ready && spec.Capabilities.contains(tide))
+            slots[placed++]->Required.insert(tide);
+    }
 }
 }  // namespace
 
@@ -80,11 +114,20 @@ std::optional<PveFormationRequest> NextPveRaidFormationRequest(std::uint32_t map
         request.Roles.reserve(count);
         auto groups = count / 5;
         auto firstDamage = static_cast<unsigned>(roles.Tanks + roles.Healers);
+        // Reserve the largest simultaneous demand across the run. Razuvious 10 uses crystals.
+        unsigned controllers = 0;
+        if (large)
+            for (auto const& selector : profile->Selectors)
+                controllers = std::max(controllers, RaidControllerCount(selector.Symbol, large));
+        if (firstDamage + controllers > count)
+            return std::nullopt;
         for (unsigned index = 0; index < count; ++index)
         {
             auto role = index < roles.Tanks ? Role::Tank : index < firstDamage ? Role::Healer : Role::Damage;
             request.Roles.push_back(
                 {static_cast<std::uint16_t>(index + 1), role, {}, static_cast<std::uint8_t>(index % groups)});
+            if (index >= firstDamage && index < firstDamage + controllers)
+                request.Roles.back().Required.insert(RaidMindControl);
         }
         nextDifficulty = static_cast<std::uint8_t>((difficulty + 1) % modes);
         return request;
@@ -147,7 +190,8 @@ std::optional<PveFormationRequest> BuildPveRandomFormationRequest(PveRandomCateg
 std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationRequest const& request,
                                                               std::span<PveFormationCandidate const> candidates,
                                                               std::span<PveRandomLevelWindow const> windows,
-                                                              Milliseconds now)
+                                                              Milliseconds now, bool allowCrossFaction,
+                                                              PveRandomAccessProbe const& access)
 {
     if (!request.Random || request.Raid || request.Content != Readiness::Ready || candidates.size() < 5 ||
         candidates.size() > 128 || windows.empty() || windows.size() > 64 ||
@@ -170,6 +214,12 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
             actor.Talents.size() > 128 || actor.Items.size() > 32 ||
             (actor.Content && actor.Content->Values.size() > 128))
             return {};
+        auto const& applicant = candidate.Applicant;
+        if (!applicant || applicant->Actor != actor.Ticket.Actor || applicant->Expansion < 2 ||
+            (applicant->Team != TEAM_ALLIANCE && applicant->Team != TEAM_HORDE) ||
+            !std::isfinite(applicant->AverageItemLevel) || applicant->AverageItemLevel < 0.0f ||
+            (actor.CandidateRole == Role::Tank && applicant->DungeonDifficulty != request.Difficulty))
+            continue;
         if (!actor.Level || actor.Level > 255 || actor.FormationAvailability != Readiness::Ready ||
             candidate.Capacity == Readiness::NotReady || Observation(actor, request, now) != Readiness::Ready)
             continue;
@@ -192,23 +242,66 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
     // Each actor has one active role. Count complete parties per destination without a search over actor tuples.
     std::array<PveFormationCandidate const*, 5> best{};
     std::size_t bestUnknown = best.size() + 1;
-    for (auto const& window : windows)
+    // When no candidate has a measured capacity (ordinary discovery), the first accessible party
+    // is already optimal. Do not query the remaining dungeon locks merely to find another tie.
+    auto ready = static_cast<std::size_t>(std::count_if(
+        eligible.begin(), eligible.end(), [](auto* candidate) { return candidate->Capacity == Readiness::Ready; }));
+    auto minimumUnknown = best.size() - std::min(best.size(), ready);
+    for (std::size_t index = 0; index < windows.size(); ++index)
     {
-        std::array<PveFormationCandidate const*, 5> party{};
-        std::size_t damage = 0, unknown = 0;
+        auto const& window = windows[index];
+        auto const& slot = request.Random->Category.Slots[index];
+        if (!window.Enabled)
+            continue;
+        struct Party
+        {
+            std::array<PveFormationCandidate const*, 5> Members{};
+            std::size_t Damage = 0;
+            std::size_t Unknown = 0;
+        };
+        std::array<Party, 2> teams{};
+        auto matches = [&](PveFormationCandidate const& candidate)
+        {
+            return candidate.Actor.Level >= window.Minimum && candidate.Actor.Level <= window.Maximum &&
+                   candidate.Applicant->AverageItemLevel >= window.MinimumItemLevel;
+        };
+        // Discard level/item/faction pools with no complete role set before touching RBAC or bind data.
+        struct Pool
+        {
+            bool Tank = false;
+            bool Healer = false;
+            std::size_t Damage = 0;
+        };
+        std::array<Pool, 2> pools{};
+        for (auto* candidate : eligible)
+        {
+            if (!matches(*candidate))
+                continue;
+            auto& pool = pools[allowCrossFaction ? 0u : candidate->Applicant->Team];
+            auto role = candidate->Actor.CandidateRole;
+            pool.Tank |= role == Role::Tank;
+            pool.Healer |= role == Role::Healer;
+            pool.Damage += role == Role::Damage;
+        }
         for (auto* candidate : eligible)
         {
             auto const& actor = candidate->Actor;
-            if (actor.Level < window.Minimum || actor.Level > window.Maximum)
+            auto team = allowCrossFaction ? 0u : candidate->Applicant->Team;
+            auto const& pool = pools[team];
+            if (!pool.Tank || !pool.Healer || pool.Damage < 3 || !matches(*candidate))
                 continue;
-            if (actor.CandidateRole == Role::Tank && !party[0])
+            auto& [party, damage, unknown] = teams[team];
+            bool const needed = (actor.CandidateRole == Role::Tank && !party[0]) ||
+                                (actor.CandidateRole == Role::Healer && !party[1]) ||
+                                (actor.CandidateRole == Role::Damage && damage < 3);
+            if (!needed || (access && access(slot, *candidate) != Readiness::Ready))
+                continue;
+            if (actor.CandidateRole == Role::Tank)
                 party[0] = candidate;
-            else if (actor.CandidateRole == Role::Healer && !party[1])
+            else if (actor.CandidateRole == Role::Healer)
                 party[1] = candidate;
-            else if (actor.CandidateRole == Role::Damage && damage < 3)
-                party[2 + damage++] = candidate;
             else
-                continue;
+                party[2 + damage++] = candidate;
             unknown += candidate->Capacity != Readiness::Ready;
             if (party[0] && party[1] && damage == 3)
             {
@@ -217,10 +310,11 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
                     best = party;
                     bestUnknown = unknown;
                 }
-                break;
+                if (bestUnknown == minimumUnknown || allowCrossFaction)
+                    break;
             }
         }
-        if (!bestUnknown)
+        if (bestUnknown == minimumUnknown)
             break;
     }
     std::vector<PveFormationCandidate> selected;
@@ -353,7 +447,10 @@ PveFormationDecision PlanPveFormation(PveFormationRequest const& request,
         roster.push_back(std::move(member));
     }
     // Formation assigns new subgroups; it must not pretend ungrouped actors already belong to them.
-    auto composition = PlanRoles(std::move(roster), request.Roles, false, false, false);
+    auto roles = request.Roles;
+    if (request.Raid)
+        PlaceRaidManaTides(roles, roster);
+    auto composition = PlanRoles(std::move(roster), roles, false, false, false);
     if (composition.State != Readiness::Ready)
         return {std::move(composition), std::nullopt};
     PveRunProposal proposal;
@@ -363,16 +460,16 @@ PveFormationDecision PlanPveFormation(PveFormationRequest const& request,
     proposal.Reservation.Run.Map = request.Map;
     proposal.Reservation.Run.Difficulty = request.Difficulty;
     proposal.Raid = request.Raid;
-    proposal.Roles = request.Roles;
+    proposal.Roles = std::move(roles);
     proposal.Random = request.Random;
     proposal.Composition = composition;
     for (auto const& assignment : composition.Assignments)
     {
         auto candidate = std::find_if(candidates.begin(), candidates.end(), [&](auto const& value)
                                       { return value.Actor.Ticket.Actor.Guid == assignment.Guid; });
-        auto requirement = std::find_if(request.Roles.begin(), request.Roles.end(),
+        auto requirement = std::find_if(proposal.Roles.begin(), proposal.Roles.end(),
                                         [&](auto const& role) { return role.Slot == assignment.Slot; });
-        if (candidate == candidates.end() || requirement == request.Roles.end() || assignment.NeedsActivation)
+        if (candidate == candidates.end() || requirement == proposal.Roles.end() || assignment.NeedsActivation)
             return deny(Readiness::Unknown, SupportReason::UnknownState);
         std::uint8_t subgroup = 0;
         if (requirement->Subgroup)

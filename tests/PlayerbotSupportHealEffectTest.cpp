@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "AiObjectContext.h"
+#include "AutomaticDefensiveSupport.h"
 #include "BotActivityRuntime.h"
 #include "Group.h"
 #include "GroupRosterStore.h"
@@ -664,6 +665,114 @@ TEST_F(PlayerbotNativeSupportGuardTest, FinalAssignedAdmissionRequiresAnExactReg
     EXPECT_FALSE(unregistered.CheckCast(_bot, spell.get(), false));
     EXPECT_EQ(_bot->GetPower(POWER_MANA), 100u);
     EXPECT_EQ(_ledger->FindObservation(_token)->CastIncarnation, 0u);
+}
+
+class PlayerbotGuardianCoverageTest : public PlayerbotSupportHealEffectTest
+{
+protected:
+    void SetUp() override
+    {
+        PlayerbotSupportHealEffectTest::SetUp();
+        AddRecipient(false);
+        auto roster = GroupRosterStore::Instance().Snapshot(_group->GetGUID().GetRawValue(), MonotonicNow());
+        ASSERT_TRUE(roster);
+        _roster = *roster;
+        ASSERT_EQ(_roster.Members.size(), 2u);
+        _targets = {_bot->GetGUID().GetRawValue(), _recipient->GetGUID().GetRawValue()};
+        _bot->SetUnitFlag(UNIT_FLAG_PLAYER_CONTROLLED);
+        _recipient->SetUnitFlag(UNIT_FLAG_PLAYER_CONTROLLED);
+        _bot->SetPhaseMask(1, false);
+        _recipient->SetPhaseMask(1, false);
+        _bot->Relocate(0.0f, 0.0f, 0.0f);
+        _recipient->Relocate(5.0f, 0.0f, 0.0f);
+        ASSERT_FALSE(sSpellMgr->GetSpellInfo(Guardian));
+        auto* info = SpellInfoBuilder()
+                         .WithId(Guardian)
+                         .WithEffect(0, SPELL_EFFECT_APPLY_AREA_AURA_RAID, SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN)
+                         .Build();
+        _duration.Duration[0] = _duration.Duration[2] = 6000;
+        _radius.RadiusMin = _radius.RadiusMax = 30.0f;
+        info->DurationEntry = &_duration;
+        info->Effects[0].RadiusEntry = &_radius;
+        sSpellMgr->SetSpellInfoForTest(Guardian, info);
+        _guardianRegistered = true;
+
+        // Apply each observed recipient effect independently of the raid search grid.
+        _applied = SpellInfoBuilder()
+                       .WithId(Guardian)
+                       .WithEffect(0, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN)
+                       .WithEffectBasePoints(0, -20)
+                       .WithEffectMiscValue(0, SPELL_SCHOOL_MASK_ALL)
+                       .BuildUnique();
+        _applied->DurationEntry = &_duration;
+    }
+
+    void TearDown() override
+    {
+        if (_guardianRegistered)
+        {
+            _bot->RemoveAurasDueToSpell(Guardian);
+            _recipient->RemoveAurasDueToSpell(Guardian);
+            sSpellMgr->SetSpellInfoForTest(Guardian, nullptr);
+        }
+        PlayerbotSupportHealEffectTest::TearDown();
+    }
+
+    bool Needed() { return NeedsDivineGuardian(*_bot, _targets, _roster, 1000); }
+
+    static constexpr uint32 Guardian = 70940;
+    bool _guardianRegistered = false;
+    SpellDurationEntry _duration{};
+    SpellRadiusEntry _radius{};
+    std::unique_ptr<SpellInfo> _applied;
+    GroupRosterSnapshot _roster;
+    std::vector<std::uint64_t> _targets;
+};
+
+TEST_F(PlayerbotGuardianCoverageTest, MixedRosterMovementAndSessionAreRecheckedBeforeImpact)
+{
+    ASSERT_TRUE(Needed());
+    _recipient->Relocate(60.0f, 0.0f, 0.0f);
+    EXPECT_FALSE(Needed());
+    _recipient->Relocate(5.0f, 0.0f, 0.0f);
+    EXPECT_TRUE(Needed());
+    ++_roster.Members.back().SessionEpoch;
+    EXPECT_FALSE(Needed());
+}
+
+TEST_F(PlayerbotGuardianCoverageTest, BotOnlyRosterCannotBorrowAnotherPhaseOrDepartedMember)
+{
+    _recipient->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+    _roster.Members.back().Kind = RosterMemberKind::Bot;
+    ASSERT_TRUE(Needed());
+    _recipient->SetPhaseMask(2, false);
+    EXPECT_FALSE(Needed());
+    _recipient->SetPhaseMask(_bot->GetPhaseMask(), false);
+    EXPECT_TRUE(Needed());
+    _recipient->SetGroup(nullptr);
+    EXPECT_FALSE(Needed());
+}
+
+TEST_F(PlayerbotGuardianCoverageTest, HumanGuardianMustCoverEveryRecipientBeyondImpact)
+{
+    ASSERT_TRUE(Needed());
+    auto* first = _recipient->AddAura(_applied.get(), 1, _bot);
+    ASSERT_TRUE(first);
+    ASSERT_TRUE(first->GetEffect(0));
+    first->GetEffect(0)->ChangeAmount(-20);
+    EXPECT_TRUE(Needed());
+    auto* second = _recipient->AddAura(_applied.get(), 1, _recipient);
+    ASSERT_TRUE(second);
+    ASSERT_TRUE(second->GetEffect(0));
+    second->GetEffect(0)->ChangeAmount(-10);
+    EXPECT_TRUE(Needed());
+    second->GetEffect(0)->ChangeAmount(-20);
+    second->SetDuration(1000);
+    EXPECT_TRUE(Needed());
+    second->SetDuration(1001);
+    EXPECT_FALSE(Needed());
+    EXPECT_EQ(second->GetDuration(), 1001);
+    EXPECT_TRUE(_bot->HasAura(Guardian, _recipient->GetGUID()));
 }
 
 class PlayerbotNativeSupportAuraTest : public PlayerbotSupportHealEffectTest

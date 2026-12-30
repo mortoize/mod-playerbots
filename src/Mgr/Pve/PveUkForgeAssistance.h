@@ -8,11 +8,13 @@
 #define PLAYERBOTS_PVE_UK_FORGE_ASSISTANCE_H
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
 #include <vector>
 
+#include "PveOrderedPackGoals.h"
 #include "PveUkForgePatrol.h"
 
 class Creature;
@@ -21,6 +23,14 @@ class Unit;
 
 namespace PlayerbotPve
 {
+// Reset cadence and critical chance at the same shared armor floor as the conditional stages.
+// These estimates omit avoidance, parry frequency and the distribution of damage rolls.
+struct PveUkForgeNominalStages
+{
+    double PhysicalStage = 0.0;
+    double FireStageWithCritical = 0.0;
+};
+
 // Conditional stages for one tank, with every supplied source active for the whole window.
 // Overlapping control losses are capped at the horizon. No heals or avoidance are assumed.
 struct PveUkForgeTankWindow
@@ -32,7 +42,16 @@ struct PveUkForgeTankWindow
     std::uint32_t ActionLostMs = 0;
     std::uint32_t MainhandLostMs = 0;
     std::uint32_t SecondaryCleaveOpportunities = 0;
+    // Unavailable if any source lacks a complete nominal estimate.
+    std::optional<PveUkForgeNominalStages> Nominal;
 };
+
+bool IsPveUkForgeMember(Creature& source, std::uint32_t phase);
+
+// Nine workers, four smiths and at most the first, quiet normal-mode master.
+// Assistance/proximity still report all three masters, including unsupported hazards.
+inline constexpr std::size_t MaximumPveUkForgeDamageSources = 14;
+bool IsPveUkForgeDamageSource(Creature& source, std::uint32_t phase);
 
 std::optional<PveUkForgeTankWindow> ObservePveUkForgeTankWindow(std::span<Creature* const> sources, Player& tank,
                                                                 std::uint32_t phase, std::uint32_t horizonMs);
@@ -101,12 +120,13 @@ struct PveUkForgeProximityInput
     std::array<float, 3> RecipientPosition{};
     float AggroRate = 0.0f;
     std::vector<PveUkForgeProximityMember> OriginalForge;
+    std::vector<PveNativeRespawnObservation> Respawns;
 };
 
-// Owner-thread, value-only observation of the original 16 quiet, living forge sources.
+// Owner-thread, value-only observation of all 16 original forge sources, either living or awaiting native respawn.
 // Recipient is a quiet player or an uncharmed direct player-owned creature; copied ownership
 // is input data, not group/control authority or a complete controlled-unit roster.
-// Missing/ambiguous/active original sources are Unknown. Candidates use aggressive native
+// Missing sources without a timer, duplicates and active sources are Unknown. Candidates use aggressive native
 // CanStartAttack, not a guarantee of scripted engagement or foreign/future/complete-map coverage.
 // This does not grant a pull or load grids, and is independent of family assistance settings.
 std::optional<PveUkForgeProximityInput> ObservePveUkForgeInitialProximity(Unit& recipient, std::uint32_t phase);

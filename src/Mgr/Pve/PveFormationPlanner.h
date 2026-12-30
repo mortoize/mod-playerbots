@@ -7,15 +7,28 @@
 #ifndef PLAYERBOTS_PVE_FORMATION_PLANNER_H
 #define PLAYERBOTS_PVE_FORMATION_PLANNER_H
 
+#include <functional>
+
 #include "PveRunController.h"
 
 namespace PlayerbotPve
 {
+// World-thread facts for one discovery pass. Native queue checks run again after group creation.
+struct PveRandomApplicant
+{
+    PveActorIdentity Actor;
+    float AverageItemLevel = 0.0f;
+    std::uint8_t Team = 0;
+    std::uint8_t DungeonDifficulty = 0;
+    std::uint8_t Expansion = 0;
+};
+
 struct PveFormationCandidate
 {
     PveReadinessSnapshot Actor;
     // Profile-specific gear/capacity assessment; native statistics alone never imply Ready.
     Readiness Capacity = Readiness::Unknown;
+    std::optional<PveRandomApplicant> Applicant = std::nullopt;
 };
 
 struct PveFormationRequest
@@ -46,12 +59,17 @@ std::optional<PveFormationRequest> NextPveRaidFormationRequest(std::uint32_t map
 std::optional<PveFormationRequest> BuildPveRandomFormationRequest(PveRandomCategory category,
                                                                   std::vector<PveRandomMapReadiness> coverage = {});
 
+using PveRandomAccessProbe = std::function<Readiness(PveRandomDungeonSlot const&, PveFormationCandidate const&)>;
+
 // Select a prospective 1/1/3 party with a common native level window. Keep all category slots,
 // capacity states and assessment requirements. A level match never grants queue admission.
+// With a probe, fill each open role from actors with access to that same destination.
+// Access must be independent of other members (the sole tank will lead).
 std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationRequest const& request,
                                                               std::span<PveFormationCandidate const> candidates,
                                                               std::span<PveRandomLevelWindow const> windows,
-                                                              Milliseconds now);
+                                                              Milliseconds now, bool allowCrossFaction = false,
+                                                              PveRandomAccessProbe const& access = {});
 
 // Initial formation/reservation only. Map-level Ready flags do not identify their assessed cohort.
 Readiness EvaluatePveRandomCohortSource(PveRdfPlan const& plan, std::span<PveReadinessSnapshot const> actors,

@@ -10,6 +10,7 @@
 #include "PveRunMapStore.h"
 
 class Map;
+class Player;
 class PlayerbotAI;
 
 namespace PlayerbotPve
@@ -19,7 +20,10 @@ struct PveOpeningApproachObservation;
 // Invoke only on this map's owner thread. Native pointers remain local to the call.
 std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(
     Map& map, PveStagedRunFrame const& frame, Milliseconds now, PveOpeningApproachObservation* approach = nullptr,
-    std::optional<std::array<float, 3>> contactDestination = std::nullopt);
+    std::optional<std::array<float, 3>> contactDestination = std::nullopt,
+    std::vector<PveReadinessSnapshot>* captured = nullptr);
+Readiness ObserveOpeningCooldownSchedule(PveStagedRunFrame const& frame, std::span<Player* const> players,
+                                         Milliseconds now);
 void UpdatePveRunMapReadiness(Map* map, Milliseconds now);
 enum class PveRestResource : std::uint8_t
 {

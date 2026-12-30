@@ -37,6 +37,13 @@ PveOpeningApproachObservation ObservePveUkOpeningApproachGeometry(
     Map& map, PveStagedRunFrame const& frame, PveRunMapReadiness const& report, std::span<Player* const> players,
     std::optional<std::array<float, 3>> fixedDestination = std::nullopt);
 
+// Synchronous only. Reuse the exact current readiness capture that rejected this route step.
+struct PveRouteCapture
+{
+    std::optional<PveRunMapReadiness> Report;
+    std::vector<PveReadinessSnapshot> Members;
+};
+
 struct PveRouteApproachDiagnostic
 {
     std::string_view Reason = "unknown";
@@ -50,12 +57,19 @@ struct PveRouteApproachDiagnostic
 std::optional<PveEntranceMusterObservation> ObservePveOpeningContact(
     Map& map, PveStagedRunFrame const& frame, std::optional<std::array<float, 3>> fixedDestination = std::nullopt);
 
+// Normal UK goal 4. Supply a fresh isolated contact estimate for this frame on the map thread.
+// A fixed step must still lead toward the same live target. Only the tank receives a movement path.
+std::optional<PveEntranceMusterObservation> ObservePveForgeStep(Map& map, PveStagedRunFrame const& frame,
+                                                                std::uint64_t blocker,
+                                                                std::optional<std::array<float, 3>> destination,
+                                                                PveForgeContactEstimate& estimate);
+
 // Bounded noncombat UK first-floor approach only. This never grants a pull, event interaction,
 // boss progression or full-route readiness. Existing active steps supply their fixed destination
 // for fresh clearance checks; geometry itself never authorizes movement.
 std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     Map& map, PveStagedRunFrame const& frame, std::optional<std::array<float, 3>> fixedDestination = std::nullopt,
-    PveRouteApproachDiagnostic* diagnostic = nullptr);
+    PveRouteApproachDiagnostic* diagnostic = nullptr, PveRouteCapture* capture = nullptr);
 }  // namespace PlayerbotPve
 
 #endif

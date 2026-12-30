@@ -1,10 +1,26 @@
-# Playerbots fejlesztési állapot — 2026-12-30 14:26 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 17:11 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
+## Az első műhelyharc
+
+Az elkülönített szerverpróbán az előkészített harcos, pap és három mágus legyőzte a bejárati őröket, majd önállóan eljutott az első fegyverkovácsig. A naplóban a tank Heroic Throw képessége szerepel az elsőként harcba lépő 125906-os ellenfélre. A szerver 23 sebzési eseményt rögzített a csapattól. A harc az első kapcsolattól a halálig 9,927 másodpercig tartott. Mind az öten túlélték, a megfigyelő nem adott harci parancsot.
+
+A változathoz tartozó 1065 alapteszt sikerült. A kilenc külön natív esetből nyolc ment át. A Forge Master közvetlen AI-támadással sebzett, de az eseményjelző nem váltott. A következő ellenőrzésben a core harcba lépési eseményét is vizsgáljuk. A próba egy előkészített normal UK-csapatra vonatkozik. A teljes kategóriára történő önálló jelentkezés és a teljes útvonal még nincs igazolva.
+
+## Ötfős és raidcsapatok
+
+A normal és heroic RDF-jelölteknél a szint mellett számít a szerver saját felszerelésszintje, a frakció, a vezető nehézsége és a közös hozzáférés. A jogosultságot és az adott öt karakter képességeit külön értékeljük. A teljes kategóriára még hiányoznak a mért harci követelmények.
+
+Naxxramas 25-ben az összeállítás két Mind Controlt ismerő sebzőnek tart fenn helyet. A Mana Tide-ot ismerő gyógyítók lehetőség szerint külön alcsoportba kerülnek. A Divine Guardian végrehajtója közvetlenül a használat előtt ellenőrzi a csapatot, a hatótávot és a már meglévő védelmet. Ha minden kijelölt játékoson legalább 20%-os védelem marad a becsapódásig és azon túl, nem használ újabb képességet.
+
+Az első műhelyharc előtt a tank, a pap és a három mágus aktuális állapotával számolunk. Az első gyógyításig beérkező sebzés és a harc utáni életerőtartalék külön feltétel. A 16:12 UTC-kor indított szerverpróbán az őrpár után 240 másodperc alatt sem indult új harc. A járőr elkülönülésekor a csapat becsült harci ideje 15,36 másodperc volt, de a tank nem tudott biztonságosan közelebb menni.
+
+A korábbi közös forrásváltozaton 1056 alapteszt és öt natív Infest-, Divine Guardian- és Divine Sacrifice-eset sikerült. Az öt natív eset a célzott memóriaellenőrzéssel is átment. A teljes dungeon és raid befejezését ezek a tesztek nem igazolják.
+
 ## Mit tud most egy botcsapat?
 
-Az ellenőrzött ötfős csapat a normal Utgarde Keepben saját AI-val legyőzte a két eredeti belépőőrt. A legutóbbi harc 16,556 másodpercig tartott. Mind az öten túléltek, felmentek a lépcsőn és együtt megálltak a műhely előtt. A próba 68-as RDF-belépés után előkészített 80-as warrior, priest és három Frost mage karakterrel futott.
+Az ellenőrzött ötfős csapat a normal Utgarde Keepben saját AI-val legyőzte a két eredeti belépőőrt. A 14:18 UTC-kor indított próba harca 16,556 másodpercig tartott. Mind az öten túléltek, felmentek a lépcsőn és együtt megálltak a műhely előtt. A próba 68-as RDF-belépés után előkészített 80-as warrior, priest és három Frost mage karakterrel futott.
 
 **Önállóan végigjátszható tartalom jelenleg 0/16 dungeon és 0/9 raid.** Mind a 25 profil kezdeti állapotban van. Az automatikus indulás alapból ki van kapcsolva. A 10 és 25 fős tesztek a szerepkiosztás és a közös AI egyes döntéseit ellenőrzik. A teljes raid összeállítása, beléptetése és vezetése még hátravan.
 
@@ -12,7 +28,7 @@ Az ellenőrzött ötfős csapat a normal Utgarde Keepben saját AI-val legyőzte
 
 A 20261230T141827904717 World-próbában az öt bot előtt a 125906-os Weaponsmith állt. Az aktuális felmérésben nem volt azonnali segítő. A tank páncélja 22 839 volt. A 35 másodperces összehasonlítási időszakra a vezérlő legfeljebb 15 másodpercnyi kábítással számolt. A próba itt megállt. A számított sebzés a lehetséges ütések felső becslése, tényleges életerővesztést ebben a harcban még nem mértünk.
 
-Külön ellenőrzésben két Metalworker és egy Weaponsmith közös terhelését számoltuk ki. A 20 000 páncélos tesztkarakter számított minimuma normal módban 15 860, heroic módban 12 500 lett. A számítás elutasítja az ismétlődő forrást és az egyelőre nem támogatott Forge Mastert. A névleges támadási ütem, a gyógyítás és az ölési idő összevetése még hátravan.
+Külön ellenőrzésben két Metalworker és egy Weaponsmith közös terhelését számoltuk ki. A 20 000 páncélos tesztkarakter számított minimuma normal módban 15 860, heroic módban 12 500 lett. A számítás elutasítja az ismétlődő forrást és az egyelőre nem támogatott Forge Mastert. A névleges támadási ütemet, a gyógyítást és az ölési időt az újabb futásban már összevetettük.
 
 Azonos forráson 1034 alapteszt, hat natív eset, ugyanaz a hat célzott sanitizeres ellenőrzéssel és egy World-próba sikerült.
 

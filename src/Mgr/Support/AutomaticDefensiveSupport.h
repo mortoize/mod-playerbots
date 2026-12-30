@@ -19,6 +19,9 @@ namespace PlayerbotPve
 struct GroupRosterSnapshot;
 class SupportReservations;
 
+bool NeedsDivineGuardian(Player& caster, std::span<std::uint64_t const> recipients, GroupRosterSnapshot const& roster,
+                         Milliseconds remaining);
+
 class EncounterSupportAssignments
 {
 public:

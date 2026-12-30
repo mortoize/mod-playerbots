@@ -33,6 +33,7 @@
 #include "PveRestDelay.h"
 #include "PveRoleEquipmentConstraints.h"
 #include "PveRouteApproach.h"
+#include "PveUkForgeDamage.h"
 #include "PveWaterPreparation.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
@@ -73,17 +74,18 @@ std::optional<std::uint32_t> ObservePartyAuraLifetime(std::span<Player* const> p
     return std::uint32_t{lifetime};
 }
 
-Readiness ObserveInitialFrostboltTarget(Player const& caster, Creature& recipient, SpellInfo const& info,
-                                        PveReadinessSnapshot const& snapshot,
-                                        std::optional<PveNpcSecondWindStage> const& recovery)
+}  // namespace
+
+Readiness ObservePveUkFrostboltTarget(Player const& caster, Creature& recipient, SpellInfo const& info,
+                                      PveReadinessSnapshot const& snapshot)
 {
     if (snapshot.Class != CLASS_MAGE || snapshot.CombatStrategyData != Readiness::Ready ||
         std::find(snapshot.CombatStrategies.begin(), snapshot.CombatStrategies.end(), "frost") ==
             snapshot.CombatStrategies.end() ||
         snapshot.Combat.Data != Readiness::Ready || !snapshot.Combat.IsFinite() || snapshot.Combat.SpellHitChance < 0 ||
-        snapshot.Combat.SpellHitChance > 1000 || !recovery || !recovery->IsConsistent(recipient.GetMaxHealth()) ||
-        !info.GetFirstRankSpell() || info.GetFirstRankSpell()->Id != 116 || info.DmgClass != SPELL_DAMAGE_CLASS_MAGIC ||
-        info.GetSchoolMask() != SPELL_SCHOOL_MASK_FROST || snapshot.Level != 80 ||
+        snapshot.Combat.SpellHitChance > 1000 || !info.GetFirstRankSpell() || info.GetFirstRankSpell()->Id != 116 ||
+        info.DmgClass != SPELL_DAMAGE_CLASS_MAGIC || info.GetSchoolMask() != SPELL_SCHOOL_MASK_FROST ||
+        snapshot.Level != 80 ||
         static_cast<std::uint32_t>(recipient.getLevelForTarget(&caster)) >
             static_cast<std::uint32_t>(caster.getLevelForTarget(&recipient)) + 2 ||
         recipient.GetResistance(SPELL_SCHOOL_FROST) != 0 || caster.GetSpellPenetrationItemMod() < 0)
@@ -205,6 +207,8 @@ Readiness ObserveOpeningCooldownSchedule(PveStagedRunFrame const& frame, std::sp
                : Readiness::Unknown;
 }
 
+namespace
+{
 std::optional<std::vector<PveHealingTargetFact>> ObserveHealingTargets(PveStagedRunFrame const& frame,
                                                                        std::span<Player* const> players,
                                                                        std::span<PveReadinessSnapshot const> snapshots)
@@ -457,8 +461,9 @@ std::optional<std::vector<PveMageDamagePercentTargetFact>> ObserveMageDamagePerc
                 fact.Percent = ObserveSupportMageDamagePercentDone(*players[caster], *recipient, *info);
                 fact.NativePower = ObserveSupportNativeDamagePower(*players[caster], *info);
                 fact.CastInput = BuildPveCastWorkInput(snapshots[caster], spell);
-                fact.InitialFrostboltTarget = ObserveInitialFrostboltTarget(*players[caster], *recipient, *info,
-                                                                            snapshots[caster], npc.SecondWind);
+                if (npc.SecondWind && npc.SecondWind->IsConsistent(recipient->GetMaxHealth()))
+                    fact.InitialFrostboltTarget =
+                        ObservePveUkFrostboltTarget(*players[caster], *recipient, *info, snapshots[caster]);
                 for (std::uint8_t effect = 0; effect < MAX_SPELL_EFFECTS; ++effect)
                     if (info->Effects[effect].IsEffect(SPELL_EFFECT_SCHOOL_DAMAGE))
                     {
@@ -479,8 +484,11 @@ std::optional<std::vector<PveMageDamagePercentTargetFact>> ObserveMageDamagePerc
 
 std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedRunFrame const& frame, Milliseconds now,
                                                             PveOpeningApproachObservation* approach,
-                                                            std::optional<std::array<float, 3>> contactDestination)
+                                                            std::optional<std::array<float, 3>> contactDestination,
+                                                            std::vector<PveReadinessSnapshot>* captured)
 {
+    if (captured)
+        captured->clear();
     if (approach)
         *approach = {};
     now = std::max(now, MonotonicNow());
@@ -663,6 +671,8 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
             result.State = report.State;
         result.Members.push_back({snapshot.Ticket.Actor, policy.AssignedRole, std::move(report)});
     }
+    if (captured)
+        *captured = std::move(snapshots);
     return result;
 }
 

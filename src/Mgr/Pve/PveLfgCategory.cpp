@@ -85,9 +85,12 @@ std::optional<std::vector<PveRandomLevelWindow>> CapturePveRandomLevelWindows(Pv
             native->difficulty != category.Difficulty || slot.Difficulty != category.Difficulty)
             return std::nullopt;
         PveRandomLevelWindow window{slot.DungeonId, native->minlevel, native->maxlevel};
+        auto const* access = sObjectMgr->GetAccessRequirement(native->map, native->difficulty);
+        window.MinimumItemLevel = access ? access->reqItemLevel : 0;
+        window.Enabled = !sLFGMgr->IsDungeonDisabled(native->map, native->difficulty) &&
+                         (!native->seasonal || sLFGMgr->IsSeasonActive(native->id));
         if (useAccess)
         {
-            auto const* access = sObjectMgr->GetAccessRequirement(native->map, native->difficulty);
             window.Minimum = access ? access->levelMin : 0;
             window.Maximum = access && access->levelMax ? access->levelMax : 255;
         }

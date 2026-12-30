@@ -8,10 +8,13 @@
 
 #include <array>
 #include <boost/uuid/random_generator.hpp>
+#include <map>
 #include <set>
 
+#include "InstanceSaveMgr.h"
 #include "LFGMgr.h"
 #include "Log.h"
+#include "ObjectMgr.h"
 #include "Player.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotAdminMgr.h"
@@ -23,9 +26,12 @@
 #include "PveNativeBindings.h"
 #include "PveNativeRecovery.h"
 #include "PveNativeRunBridge.h"
+#include "PveRaidAssignments.h"
 #include "PveReadinessRuntime.h"
+#include "RBAC.h"
 #include "RandomPlayerbotMgr.h"
 #include "Realm.h"
+#include "World.h"
 #include "WorldSession.h"
 
 namespace PlayerbotPve
@@ -217,6 +223,8 @@ void DiscoverCandidates(Milliseconds now)
                     State->DiscoveryRequest = std::move(request);
                 }
                 State->DiscoveryQuery = PveReadinessQuery{profile.Id, profile.Version, {}, {}};
+                if (profile.Raid)
+                    State->DiscoveryQuery->Spells = RaidRequiredSpells(State->DiscoveryRequest->Roles);
             }
             else
             {
@@ -291,11 +299,98 @@ void DiscoverCandidates(Milliseconds now)
         auto windows = CapturePveRandomLevelWindows(*category);
         if (!windows)
             return;
-        auto selected = SelectPveRandomLevelCohort(request, State->Discovery.Candidates, *windows, now);
+        // The native finder calculates its own item level, including empty slots and heirlooms.
+        // Capture once per current actor, never once per possible destination.
+        for (auto& candidate : State->Discovery.Candidates)
+        {
+            auto const& actor = candidate.Actor.Ticket.Actor;
+            auto* player = bots.GetPlayerBot(ObjectGuid(actor.Guid));
+            if (!player || discover(player) != actor || !player->IsInWorld() || player->IsBeingTeleported() ||
+                player->IsDuringRemoveFromWorld() || player->GetLevel() != candidate.Actor.Level)
+                continue;
+            candidate.Applicant = PveRandomApplicant{
+                actor, player->GetAverageItemLevelForDF(), static_cast<std::uint8_t>(player->GetTeamId()),
+                static_cast<std::uint8_t>(player->GetDungeonDifficulty()), player->GetSession()->Expansion()};
+        }
+        // Discovery is synchronous, for one category/difficulty and unique actor GUIDs. Discard these
+        // observations after this pass. The native queue refreshes actual grouped locks including hooks.
+        struct ApplicantAccess
+        {
+            Readiness Permission = Readiness::Unknown;
+            std::map<std::uint32_t, Readiness> Maps;
+        };
+        std::map<std::uint64_t, ApplicantAccess> applicants;
+        std::map<std::uint32_t, DungeonProgressionRequirements const*> requirementsByMap;
+        // Mirror LFGMgr::InitializeLockedDungeons for the prospective group, where the sole tank leads.
+        // Even with CONFIG_LFG_ALLOW_COMPLETED we retain the module's stricter progress and binding guards.
+        auto mapAccess = [&](PveRandomDungeonSlot const& slot, PveFormationCandidate const& candidate, Player* player)
+        {
+            auto difficulty = static_cast<Difficulty>(slot.Difficulty);
+            if (slot.Difficulty &&
+                sInstanceSaveMgr->PlayerIsPermBoundToInstance(player->GetGUID(), slot.MapId, difficulty))
+                return Readiness::NotReady;
+            auto [entry, inserted] = requirementsByMap.try_emplace(slot.MapId, nullptr);
+            if (inserted)
+                entry->second = sObjectMgr->GetAccessRequirement(slot.MapId, difficulty);
+            auto const* requirements = entry->second;
+            if (!requirements)
+                return Readiness::Ready;
+            auto meets = [&](auto const& list, auto has)
+            {
+                for (auto const* requirement : list)
+                {
+                    if (!requirement)
+                        return false;
+                    if (requirement->checkLeaderOnly && candidate.Actor.CandidateRole != Role::Tank)
+                        continue;
+                    if (requirement->faction != TEAM_NEUTRAL && requirement->faction != player->GetTeamId(true))
+                        continue;
+                    if (!has(requirement->id))
+                        return false;
+                }
+                return true;
+            };
+            return meets(requirements->items, [&](auto id) { return player->HasItemCount(id, 1); }) &&
+                           meets(requirements->quests, [&](auto id) { return player->GetQuestRewardStatus(id); }) &&
+                           meets(requirements->achievements, [&](auto id) { return player->HasAchieved(id); })
+                       ? Readiness::Ready
+                       : Readiness::NotReady;
+        };
+        PveRandomAccessProbe access = [&](PveRandomDungeonSlot const& slot, PveFormationCandidate const& candidate)
+        {
+            auto const& actor = candidate.Actor.Ticket.Actor;
+            auto [entry, inserted] = applicants.try_emplace(actor.Guid);
+            auto& applicant = entry->second;
+            auto* player = bots.GetPlayerBot(ObjectGuid(actor.Guid));
+            if (!player || !player->GetSession())
+                return Readiness::Unknown;
+            if (inserted)
+            {
+                if (discover(player) != actor)
+                    return Readiness::Unknown;
+                // WorldSession::HasPermission can load RBAC on first use. Call it at most once per actor.
+                bool denied = !player->GetSession()->HasPermission(rbac::RBAC_PERM_JOIN_DUNGEON_FINDER) ||
+                              (player->IsClass(CLASS_DEATH_KNIGHT) && !player->IsGameMaster() &&
+                               !player->IsQuestRewarded(13188) && !player->IsQuestRewarded(13189));
+                applicant.Permission = denied ? Readiness::NotReady : Readiness::Ready;
+            }
+            if (applicant.Permission != Readiness::Ready)
+                return applicant.Permission;
+            auto [result, fresh] = applicant.Maps.try_emplace(slot.MapId, Readiness::Unknown);
+            if (fresh)
+                result->second = mapAccess(slot, candidate, player);
+            return result->second;
+        };
+        auto selected =
+            SelectPveRandomLevelCohort(request, State->Discovery.Candidates, *windows, now,
+                                       sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GROUP), access);
         if (selected.empty())
             return;
-        // Keep the full category. A common level window cannot establish capacity or exact cohort coverage.
-        decision = PlanPveFormation(request, selected, now);
+        // Bind this pass only. The cached discovery request must never inherit another cohort's evidence.
+        auto assessed = AssessPveRandomFormation(*category, selected, *windows, access, now);
+        if (!assessed)
+            return;
+        decision = PlanPveFormation(*assessed, selected, now);
     }
     if (decision.Proposal && ProposeAutonomousPveRun(std::move(*decision.Proposal)))
     {

@@ -44,6 +44,8 @@ struct PveRandomLevelWindow
     std::uint32_t DungeonId = 0;
     std::uint32_t Minimum = 0;
     std::uint32_t Maximum = 0;
+    std::uint16_t MinimumItemLevel = 0;
+    bool Enabled = true;
 };
 
 // World thread only. The native LFG level override differs from direct map admission.

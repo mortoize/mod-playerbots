@@ -4,6 +4,7 @@ Reuses only the owned T-backed fixture data initialized by the original native u
 Source/cache identities and original SQL are checked. No object-tree/data copies.
 """
 import argparse
+import csv
 from contextlib import contextmanager
 import datetime
 import fcntl
@@ -42,6 +43,8 @@ parser.add_argument('--controller-rdf-party-defense-episode', action='store_true
 parser.add_argument('--controller-rdf-party-defense-native-gear', action='store_true', help='Explicit comparison input: equip the five level68 actors using the original PlayerbotFactory before the owned defense scene; log native item identities, no in-combat grants')
 parser.add_argument('--controller-rdf-route-approach', action='store_true', help='Actual current level68 RDF controller and ordinary AI must move all5 beyond the original UK entry on native safe noncombat steps; no supplied movement or post-arrival placement')
 parser.add_argument('--controller-rdf-owned-opening', action='store_true', help='Actual level80 warrior/priest/three Frost mage controller cohort must own its native contact movement and defeat the exact original UK guard pair; no supplied engagement, damage/heal or in-combat resource changes')
+parser.add_argument('--controller-rdf-owned-forge-combat', action='store_true',
+                    help='Observe the first original forge fight after the two UK guards. Require native damage, all engaged deaths and five survivors.')
 parser.add_argument('--controller-rdf-owned-forge-frontier', action='store_true', help='Read-only continuation after own original guards: observe the next held forge approach and current native assistance candidates; no supplied next pull')
 parser.add_argument('--controller-rdf-homebind-return', action='store_true', help='Supply one absent saved entry point in the private fixture; require four original saved returns and one original native homebind return through actual cleanup')
 parser.add_argument('--controller-rdf-database-faults', action='store_true', help='Supply a private native DB leader mismatch before cleanup and an orphan after original deletion; require held group/claims until each repair, then original release')
@@ -87,6 +90,10 @@ if args.controller_rdf_party_defense_native_gear:
     args.controller_rdf_party_defense = True
 if args.controller_rdf_party_defense:
     args.controller_rdf_route_approach = True
+if args.controller_rdf_owned_forge_combat:
+    if args.controller_rdf_owned_forge_frontier:
+        parser.error('Choose the quiet frontier or the actual forge combat observation')
+    args.controller_rdf_owned_opening = True
 if args.controller_rdf_owned_forge_frontier:
     args.controller_rdf_owned_opening = True
 if args.controller_rdf_owned_opening:
@@ -286,6 +293,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         report['native_controller_rdf_route_approach_requested'] = args.controller_rdf_route_approach
         report['native_controller_rdf_owned_opening_requested'] = args.controller_rdf_owned_opening
         report['native_controller_rdf_owned_forge_frontier_requested'] = args.controller_rdf_owned_forge_frontier
+        report['native_controller_rdf_owned_forge_combat_requested'] = args.controller_rdf_owned_forge_combat
         report['native_controller_rdf_completion_observation_requested'] = args.controller_rdf_completion_observation
         report['native_controller_rdf_native_return_requested'] = args.controller_rdf_native_return
         report['native_controller_rdf_complete_cleanup_requested'] = args.controller_rdf_complete_cleanup
@@ -360,6 +368,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_OPENING=1']
         if args.controller_rdf_owned_forge_frontier:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_FRONTIER=1']
+        if args.controller_rdf_owned_forge_combat:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_COMBAT=1']
         if args.controller_rdf_homebind_return:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_HOMEBIND_RETURN=1']
         if args.controller_rdf_database_faults:
@@ -502,6 +512,12 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             report['failures'] = [dict(suite=suite['name'], test=test['name'], failures=test['failures'])
                                   for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])
                                   if test.get('failures')]
+            if args.controller_rdf_owned_forge_combat:
+                report['native_owned_forge_combat_observations'] = [
+                    {k: v for k, v in test.items() if k.startswith('native_owned_forge_combat_')}
+                    for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])]
+                report['native_owned_forge_combat_artifacts'] = {
+                    path.name: sha(path) for path in run.glob('forge-combat*.tsv*') if path.is_file()}
             save()
             assert result['tests'] > 0 and result['failures'] == 0 and result['errors'] == 0 and not report['skipped'], (
                 'Native test failed before outcome assertions: ' + json.dumps(report['failures'])[:2400])
@@ -668,6 +684,36 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                     'Actual typed owned tank approach and ordinary native original guard fight from a supplied '
                     'level80/Frost talent/item/composition cohort explicitly prepared after actual level68 UK RDF admission. Not level80 RDF eligibility or production pregroup discovery/capacity, '
                     'full rotation/calibration, profile Ready, full dungeon or raid clear acceptance.')
+                if args.controller_rdf_owned_forge_combat:
+                    assert case.get('native_owned_forge_combat_status') == 'cleared'
+                    assert case.get('native_owned_forge_combat_observer_commands') == '0'
+                    assert case.get('native_owned_forge_combat_survivors') == '5'
+                    with (run / 'forge-combat.tsv').open() as stream:
+                        rows = list(csv.DictReader(stream, delimiter='\t'))
+                    contacts = [row for row in rows if row['event'] == 'engaged']
+                    assert contacts and len(contacts) == int(case['native_owned_forge_combat_links'])
+                    first_ms = min(int(row['ms']) for row in contacts)
+                    assert first_ms == int(case['native_owned_forge_combat_first_ms'])
+                    smiths = {int(row['guid']) for row in contacts if int(row['ms']) == first_ms and
+                              int(row['entry']) == 24080 and 125906 <= int(row['spawn']) <= 125909}
+                    assert smiths, 'First native contact did not include an original Weaponsmith'
+                    sources = {int(row['guid']): int(row['spawn']) for row in contacts}
+                    deaths = {int(row['guid']): int(row['spawn']) for row in rows
+                              if row['event'] == 'death' and int(row['health']) == 0}
+                    assert sources == deaths and len(sources) == len(set(sources.values()))
+                    assert len(sources) == int(case['native_owned_forge_combat_sources']) == int(
+                        case['native_owned_forge_combat_deaths'])
+                    actors = {int(case['native_owned_opening_actor_guid_' + str(i)]) for i in range(5)}
+                    packets = json.loads((run / 'forge-combat-packets.json').read_text())['events']
+                    hits = [event for event in packets if event['target'] in smiths and event['source'] in actors and
+                            event['kind'] in {'melee_damage', 'spell_damage', 'periodic_damage'} and event['amount'] > 0]
+                    assert hits, 'No party damage observed on a first-contact original Weaponsmith'
+                    report['native_owned_forge_combat'] = dict(
+                        engaged_spawns=sorted(sources.values()), first_ms=first_ms, direct_damage_events=len(hits),
+                        first_links=[dict(spawn=int(row['spawn']), body=int(row['link'])) for row in contacts
+                                     if int(row['ms']) == first_ms],
+                        scope='First observed group and main guardian threat contacts. Timing does not establish '
+                              'who initiated combat. Original participating NPC deaths only. No full forge clear.')
                 if args.controller_rdf_owned_forge_frontier:
                     for key in ['observed', 'scan_complete', 'first_guard_clear_preserved']:
                         assert case.get('native_owned_forge_frontier_' + key) == '1', key

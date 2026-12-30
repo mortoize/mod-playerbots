@@ -9,6 +9,7 @@
 #include <limits>
 #include <map>
 
+#include "AutomaticThreatSupport.h"
 #include "BotActivityRuntime.h"
 #include "Creature.h"
 #include "GroupRosterStore.h"
@@ -1210,6 +1211,12 @@ void SupportEffectObserver::ThreatProcHit(ThreatProcTicket const& ticket, Spell*
         !CurrentRecipient(cast, target) || caster->GetMap() != target->GetMap() || !caster->InSamePhase(target) ||
         recipient != (targetBuff ? target : caster) || now >= cast.Expires)
         return;
+    if (task->OpenerEnemyGuid)
+    {
+        auto roster = GroupRosterStore::Instance().Snapshot(task->Token.Context.GroupGuid, now);
+        if (!roster || !IsCurrentThreatOpener(*ai, *task, *roster))
+            return;
+    }
     if (targetBuff)
         cast.ThreatBuffHit = true;
     else if (ticket.SourceSpellId == 57934 && !cast.ThreatBuffHit)

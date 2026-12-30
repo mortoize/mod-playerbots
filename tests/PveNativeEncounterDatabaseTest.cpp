@@ -4043,6 +4043,24 @@ protected:
         EXPECT_EQ(_player->GetHealth(), initialHealth);
         EXPECT_EQ(_player->GetPower(POWER_MANA), initialMana);
         EXPECT_EQ(caster->getAttackTimer(BASE_ATTACK), initialTimer);
+        std::array<Creature*, 1> singleSmith{caster};
+        auto smithOnly =
+            PlayerbotPve::ObservePveUkForgeTankWindow(singleSmith, *_player, caster->GetPhaseMask(), 35000);
+        ASSERT_TRUE(smithOnly && smithOnly->Nominal && window->NominalPhysicalStageDamage);
+        EXPECT_DOUBLE_EQ(smithOnly->Nominal->PhysicalStage, *window->NominalPhysicalStageDamage);
+        EXPECT_GT(smithOnly->Nominal->PhysicalStage, 0.0);
+        EXPECT_LE(smithOnly->Nominal->PhysicalStage, smithOnly->PhysicalStage);
+        EXPECT_DOUBLE_EQ(smithOnly->Nominal->FireStageWithCritical, 0.0);
+        EXPECT_EQ(smithOnly->FireStageWithCritical, 0u);
+        // A four-level gap permits crushing blows. The conditional envelope must still survive.
+        _player->SetLevel(level - 4);
+        auto crushing = PlayerbotPve::ObservePveUkForgeTankWindow(singleSmith, *_player, caster->GetPhaseMask(), 35000);
+        _player->SetLevel(level);
+        ASSERT_TRUE(crushing);
+        EXPECT_GT(crushing->PhysicalStage, 0u);
+        EXPECT_FALSE(crushing->Nominal);
+        RecordProperty("native_forge_smith_nominal_physical_stage", std::to_string(smithOnly->Nominal->PhysicalStage));
+        RecordProperty("native_forge_smith_crushing_nominal_unknown", crushing->Nominal ? 0 : 1);
         EXPECT_LE(window->MaximumActionLostMs, 35000u);
         EXPECT_LE(window->MaximumMainhandLostMs, 35000u);
         EXPECT_GE(window->MaximumMainhandLostMs, window->MaximumActionLostMs);
@@ -4570,6 +4588,32 @@ protected:
         ASSERT_TRUE(sample());
         EXPECT_FALSE(guardian->IsInCombat());
         EXPECT_FALSE(second->IsInCombat());
+        // Supplied corpse and timer exercise accounting independently of real combat.
+        auto* fallen = scene.Find(125906);
+        ASSERT_TRUE(fallen);
+        GameTime::UpdateGameTimers();
+        fallen->SetHealth(0);
+        fallen->setDeathState(DeathState::Corpse);
+        fallen->SetRespawnTime(0);
+        EXPECT_FALSE(sample());
+        fallen->SetRespawnTime(1);
+        EXPECT_FALSE(sample());
+        fallen->SetRespawnTime(600);
+        auto after = sample();
+        ASSERT_TRUE(after);
+        ASSERT_EQ(after->Recipients.size(), combined->Recipients.size());
+        for (auto const& recipient : after->Recipients)
+        {
+            EXPECT_EQ(recipient.OriginalForge.size(), 15u);
+            ASSERT_EQ(recipient.Respawns.size(), 1u);
+            EXPECT_EQ(recipient.Respawns.front().Source.Spawn, 125906u);
+        }
+        EXPECT_TRUE(std::none_of(after->CurrentCandidates.begin(), after->CurrentCandidates.end(),
+                                 [](auto const& member) { return member.Spawn == 125906; }));
+        fallen->SetPhaseMask(2, false);
+        EXPECT_FALSE(sample());
+        fallen->SetPhaseMask(1, false);
+        RecordProperty("native_forge_supplied_corpse_pending", 125906);
         RecordProperty("native_forge_party_proximity_recipients", combined->Recipients.size());
         RecordProperty("native_forge_party_proximity_unique_candidates", combined->CurrentCandidates.size());
         RecordProperty("native_forge_party_proximity_incomplete_rejected", 1);
@@ -5097,7 +5141,7 @@ protected:
         RecordProperty("native_forge_patrol_pull_permission", 0);
     }
 
-    void CheckUkNativeSharedSunderCombat(std::uint8_t difficulty)
+    void CheckUkNativeSharedSunderCombat(std::uint8_t difficulty, bool masterCombat = false)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
             GTEST_SKIP() << "Requires original private native forge fixtures";
@@ -5147,7 +5191,10 @@ protected:
         _player->SetStatPctModifier(UNIT_MOD_ARMOR, TOTAL_PCT, 1.0f);
         _player->UpdateArmor();
         ASSERT_EQ(_player->GetArmor(), 20000u);
-        _player->Relocate(casters[0]->GetPositionX() + 1.0f, casters[0]->GetPositionY(), casters[0]->GetPositionZ(),
+        auto* master = scene.Find(125904);
+        ASSERT_TRUE(master);
+        auto* firstTarget = masterCombat ? master : casters[0];
+        _player->Relocate(firstTarget->GetPositionX() + 1.0f, firstTarget->GetPositionY(), firstTarget->GetPositionZ(),
                           0.0f);
         _map->InsertFixtureObject<Player>(*_player);
         _player->AddToWorld();
@@ -5161,6 +5208,57 @@ protected:
         } capture;
         NativeEncounterCastHook::ForgeCasts.clear();
         NativeEncounterCastHook::ForgeProcs.clear();
+        if (masterCombat)
+        {
+            using namespace PlayerbotPve;
+            ASSERT_EQ(master->GetEntry(), 24079u);
+            ASSERT_EQ(master->GetScriptName(), "npc_dragonflayer_forge_master");
+            ASSERT_TRUE(master->AI());
+            auto* next = scene.Find(125905);
+            ASSERT_TRUE(next);
+            EXPECT_FALSE(IsPveUkForgeDamageSource(*next, 1));
+            EXPECT_FALSE(IsPveUkForgeDamageSource(*master, 0));
+            ASSERT_TRUE(IsPveUkForgeDamageSource(*master, 1));
+            std::array<Creature*, 1> single{master};
+            auto observe = [&](std::uint32_t time) { return ObservePveUkForgeTankWindow(single, *_player, 1, time); };
+            auto timer = master->getAttackTimer(BASE_ATTACK);
+            auto interval = ObserveSupportAttackInterval(*master, BASE_ATTACK);
+            ASSERT_TRUE(interval);
+            ASSERT_GT(interval->ResetIntervalMs, 1u);
+            auto first = observe(interval->ResetIntervalMs - 1);
+            auto second = observe(interval->ResetIntervalMs);
+            auto window = observe(10000);
+            ASSERT_TRUE(first && second && window);
+            ASSERT_TRUE(first->Nominal && second->Nominal && window->Nominal);
+            EXPECT_DOUBLE_EQ(second->Nominal->PhysicalStage, first->Nominal->PhysicalStage * 2);
+            EXPECT_GT(window->Nominal->PhysicalStage, 0.0);
+            EXPECT_LE(window->Nominal->PhysicalStage, window->PhysicalStage);
+            EXPECT_EQ(window->FireStageWithCritical, 0u);
+            EXPECT_EQ(window->ActionLostMs, 0u);
+            EXPECT_EQ(window->MainhandLostMs, 0u);
+            EXPECT_EQ(window->SecondaryCleaveOpportunities, 0u);
+            EXPECT_EQ(window->MinimumArmor, _player->GetArmor());
+            EXPECT_EQ(timer, master->getAttackTimer(BASE_ATTACK));
+            EXPECT_FALSE(master->IsEngaged());
+            EXPECT_EQ(_instance->GetData(100), 0u);
+            auto before = _player->GetHealth();
+            master->AI()->AttackStart(_player);  // Explicit native engagement, no timer or damage injection.
+            for (unsigned tick = 0; tick < 400 && _player->IsAlive(); ++tick)
+            {
+                GameTime::UpdateGameTimers();
+                master->Update(25);
+                _player->Unit::Update(25);
+            }
+            EXPECT_EQ(_instance->GetData(100), 1u);
+            EXPECT_EQ(master->GetVictim(), _player);
+            EXPECT_TRUE(master->GetThreatMgr().IsThreatenedBy(_player));
+            EXPECT_FALSE(observe(10000));
+            EXPECT_LT(_player->GetHealth(), before);
+            EXPECT_LE(before - _player->GetHealth(), window->PhysicalStage);
+            RecordProperty("native_forge_master_damage", before - _player->GetHealth());
+            RecordProperty("native_forge_master_reset_ms", interval->ResetIntervalMs);
+            return;
+        }
         auto cohortHealth = _player->GetHealth();
         auto cohortMana = _player->GetPower(POWER_MANA);
         auto cohortArmor = _player->GetArmor();
@@ -5168,12 +5266,16 @@ protected:
                                                  casters[1]->getAttackTimer(BASE_ATTACK)};
         auto initialCohort =
             PlayerbotPve::ObservePveUkSunderArmorCohortPotential(casters, *_player, _player->GetPhaseMask(), 35000);
+        double physical = 0.0, fire = 0.0;
         ASSERT_TRUE(initialCohort);
         for (auto* caster : casters)
         {
             auto window = PlayerbotPve::ObservePveUkMetalworkerCohortWindow(*caster, *_player, casters,
                                                                             _player->GetPhaseMask(), 35000);
             ASSERT_TRUE(window);
+            ASSERT_TRUE(window->NominalPhysicalStageDamage);
+            physical += *window->NominalPhysicalStageDamage;
+            fire += window->NominalFireStageDamageWithCritical;
             EXPECT_EQ(window->ArmorSourceCasters, 2u);
             EXPECT_GE(window->SharedSunderCastOpportunities, window->SunderCastOpportunities);
             EXPECT_EQ(window->MaximumSunderStacks, 5u);
@@ -5191,6 +5293,15 @@ protected:
         ASSERT_TRUE(workers);
         auto weapon = PlayerbotPve::ObservePveUkWeaponsmithWindow(*smith, *_player, 1, 35000, workers->MinimumArmor);
         ASSERT_TRUE(weapon);
+        ASSERT_TRUE(workers->Nominal && combined->Nominal && weapon->NominalPhysicalStageDamage);
+        EXPECT_DOUBLE_EQ(workers->Nominal->PhysicalStage, physical);
+        EXPECT_DOUBLE_EQ(workers->Nominal->FireStageWithCritical, fire);
+        EXPECT_DOUBLE_EQ(combined->Nominal->PhysicalStage, physical + *weapon->NominalPhysicalStageDamage);
+        EXPECT_DOUBLE_EQ(combined->Nominal->FireStageWithCritical, fire);
+        EXPECT_GT(combined->Nominal->PhysicalStage, physical);
+        EXPECT_GT(combined->Nominal->FireStageWithCritical, 0.0);
+        EXPECT_LE(combined->Nominal->PhysicalStage, combined->PhysicalStage);
+        EXPECT_LE(combined->Nominal->FireStageWithCritical, combined->FireStageWithCritical);
         EXPECT_LT(combined->MinimumArmor, cohortArmor);
         EXPECT_EQ(combined->PhysicalStage, workers->PhysicalStage + weapon->ConditionalPhysicalStageDamage);
         EXPECT_EQ(combined->FireStageWithCritical, workers->FireStageWithCritical);
@@ -5201,11 +5312,40 @@ protected:
         auto reversed = assess();
         ASSERT_TRUE(reversed);
         EXPECT_EQ(reversed->PhysicalStage, combined->PhysicalStage);
+        ASSERT_TRUE(reversed->Nominal);
+        EXPECT_EQ(reversed->Nominal->PhysicalStage, combined->Nominal->PhysicalStage);
+        EXPECT_EQ(reversed->Nominal->FireStageWithCritical, combined->Nominal->FireStageWithCritical);
+        auto level = _player->GetLevel();
+        _player->SetLevel(level - 4);
+        auto crushing = assess();
+        _player->SetLevel(level);
+        ASSERT_TRUE(crushing);
+        EXPECT_FALSE(crushing->Nominal);
+        EXPECT_GT(crushing->FireStageWithCritical, 0u);
+        RecordProperty("native_forge_mixed_nominal_physical_stage", std::to_string(combined->Nominal->PhysicalStage));
+        RecordProperty("native_forge_mixed_nominal_fire_stage",
+                       std::to_string(combined->Nominal->FireStageWithCritical));
+        RecordProperty("native_forge_mixed_crushing_nominal_unknown", crushing->Nominal ? 0 : 1);
         mixed.front() = mixed.back();
         EXPECT_FALSE(assess());
-        mixed.front() = scene.Find(125904);
-        ASSERT_TRUE(mixed.front());
-        EXPECT_FALSE(assess());
+        mixed.front() = master;
+        if (difficulty == DUNGEON_DIFFICULTY_HEROIC)
+            EXPECT_FALSE(assess());
+        else
+        {
+            std::array<Creature*, 4> pack{smith, casters[0], master, casters[1]};
+            auto full = PlayerbotPve::ObservePveUkForgeTankWindow(pack, *_player, 1, 35000);
+            ASSERT_TRUE(full && full->Nominal);
+            EXPECT_EQ(full->MinimumArmor, combined->MinimumArmor);
+            EXPECT_GT(full->PhysicalStage, combined->PhysicalStage);
+            EXPECT_GT(full->Nominal->PhysicalStage, combined->Nominal->PhysicalStage);
+            EXPECT_EQ(full->FireStageWithCritical, combined->FireStageWithCritical);
+            EXPECT_EQ(full->SecondaryCleaveOpportunities, combined->SecondaryCleaveOpportunities);
+            EXPECT_EQ(full->MainhandLostMs, combined->MainhandLostMs);
+            EXPECT_EQ(full->ActionLostMs, combined->ActionLostMs);
+            pack[2] = scene.Find(125905);
+            EXPECT_FALSE(PlayerbotPve::ObservePveUkForgeTankWindow(pack, *_player, 1, 35000));
+        }
         RecordProperty("native_forge_mixed_minimum_armor", combined->MinimumArmor);
         RecordProperty("native_forge_mixed_action_loss_ms", combined->ActionLostMs);
         RecordProperty("native_forge_mixed_physical_stage", std::to_string(combined->PhysicalStage));
@@ -13363,6 +13503,11 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalFourOriginalWeaponsmithsFol
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicFourOriginalWeaponsmithsFollowTheirNativePatrols)
 {
     CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_HEROIC);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalFirstForgeMasterUsesMeleeAndMarksEngagementBeforeDeath)
+{
+    CheckUkNativeSharedSunderCombat(DUNGEON_DIFFICULTY_NORMAL, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalTwoOriginalMetalworkersShareOneSunderStackAura)

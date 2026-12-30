@@ -306,6 +306,8 @@ struct SupportTask
     std::uint64_t TargetSessionEpoch = 0;
     std::vector<ManaResourceObservation> ManaObservations;
     SupportTrigger Trigger{};
+    // Only automatic threat openers bind a live enemy. Explicit assignments retain their own target policy.
+    std::uint64_t OpenerEnemyGuid = 0;
 
     bool HasExactCoverage(Milliseconds now) const
     {

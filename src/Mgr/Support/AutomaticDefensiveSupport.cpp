@@ -9,13 +9,17 @@
 #include <set>
 
 #include "Creature.h"
+#include "Group.h"
 #include "GroupRosterStore.h"
 #include "GroupSupportMgr.h"
 #include "Map.h"
+#include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
+#include "SpellAuraEffects.h"
+#include "SpellAuras.h"
 #include "SpellMgr.h"
 #include "SupportCapability.h"
 #include "SupportExecutionPolicy.h"
@@ -44,8 +48,32 @@ GroupRosterMember const* CurrentMember(Player const& player, GroupRosterSnapshot
     return member == roster.Members.end() ? nullptr : &*member;
 }
 
-bool CoversRecipients(Player& caster, std::span<Player* const> recipients, Milliseconds remaining)
+bool ProtectedThroughImpact(Player const& recipient, Milliseconds remaining)
 {
+    // Observe actual mitigation from any caster. Redirect 64205 alone does not provide raid coverage.
+    auto const& effects = recipient.GetAuraEffectsByType(SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN);
+    return std::any_of(effects.begin(), effects.end(),
+                       [remaining](AuraEffect const* effect)
+                       {
+                           if (effect->GetId() != DivineGuardianAura || effect->GetAmount() > -20)
+                               return false;
+
+                           auto const duration = effect->GetBase()->GetDuration();
+                           return duration > 0 && static_cast<Milliseconds>(duration) > remaining;
+                       });
+}
+}  // namespace
+
+bool NeedsDivineGuardian(Player& caster, std::span<std::uint64_t const> recipients, GroupRosterSnapshot const& roster,
+                         Milliseconds remaining)
+{
+    auto const* actor = CurrentMember(caster, roster);
+    if (!actor || actor->Kind != RosterMemberKind::Bot || !caster.GetGroup() ||
+        caster.GetGroup()->GetGUID().GetRawValue() != roster.GroupGuid || !caster.IsAlive() || !caster.IsInWorld() ||
+        caster.IsDuringRemoveFromWorld() || caster.IsBeingTeleported() || recipients.empty() ||
+        recipients.size() > 25 || !remaining || !roster.Authority || !roster.Authority->load(std::memory_order_acquire))
+        return false;
+
     auto const* aura = sSpellMgr->GetSpellInfo(DivineGuardianAura);
     if (!aura || aura->GetDuration() <= 0 || static_cast<Milliseconds>(aura->GetDuration()) <= remaining)
         return false;
@@ -59,14 +87,26 @@ bool CoversRecipients(Player& caster, std::span<Player* const> recipients, Milli
             if (!radius || *value < radius)
                 radius = *value;
         }
-    return radius > 0.0f && std::all_of(recipients.begin(), recipients.end(),
-                                        [&](Player* recipient)
-                                        {
-                                            return caster.InSamePhase(recipient) && caster.IsFriendlyTo(recipient) &&
-                                                   caster.IsWithinDistInMap(recipient, radius);
-                                        });
+    if (radius <= 0.0f)
+        return false;
+
+    bool needed = false;
+    for (auto guid : recipients)
+    {
+        auto* unit = ObjectAccessor::GetUnit(caster, ObjectGuid(guid));
+        auto* recipient = unit ? unit->ToPlayer() : nullptr;
+        auto const* member = recipient ? CurrentMember(*recipient, roster) : nullptr;
+        if (!member || member->Kind == RosterMemberKind::Unknown || recipient->GetGroup() != caster.GetGroup() ||
+            recipient->GetSubGroup() != member->Subgroup || !recipient->IsAlive() || !recipient->IsInWorld() ||
+            recipient->IsDuringRemoveFromWorld() || recipient->IsBeingTeleported() ||
+            recipient->GetMap() != caster.GetMap() || !caster.InSamePhase(recipient) ||
+            !caster.IsFriendlyTo(recipient) || !caster.IsWithinDistInMap(recipient, radius))
+            return false;
+
+        needed |= !ProtectedThroughImpact(*recipient, remaining);
+    }
+    return needed;
 }
-}  // namespace
 
 bool EncounterSupportAssignments::Begin(GroupContextKey const& context, Milliseconds now)
 {
@@ -145,7 +185,7 @@ void AutomaticDefensiveSupportPlanner::Update(std::span<Player* const> players, 
         if (!source || !source->IsAlive() || !source->IsInCombat() || source->GetEntry() != signal.SourceEntry ||
             source->GetPhaseMask() != signal.PhaseMask)
             continue;
-        std::vector<Player*> recipients;
+        std::vector<std::uint64_t> recipients;
         for (auto* player : ordered)
             if (player->GetMap() == map && player->IsAlive() && player->InSamePhase(source) &&
                 player->IsInCombatWith(source) && source->IsValidAttackTarget(player))
@@ -156,7 +196,7 @@ void AutomaticDefensiveSupportPlanner::Update(std::span<Player* const> players, 
                     recipients.clear();
                     break;
                 }
-                recipients.push_back(player);
+                recipients.push_back(player->GetGUID().GetRawValue());
             }
         if (recipients.empty())
             continue;
@@ -200,7 +240,7 @@ void AutomaticDefensiveSupportPlanner::Update(std::span<Player* const> players, 
                 !bot->IsAlive() || !bot->IsInCombatWith(source) || bot->GetVehicle() || bot->GetCharmerGUID() ||
                 bot->IsInFlight() || PlayerbotAdmin::IsBlocked(bot->GetGUID()) ||
                 PlayerbotAdmin::IsHeld(bot->GetGUID()) || PlayerbotAdmin::IsSaving(bot->GetGUID()) ||
-                !CoversRecipients(*bot, recipients, signal.ImpactAt - now))
+                !NeedsDivineGuardian(*bot, recipients, roster, signal.ImpactAt - now))
                 continue;
             auto spell = KnownSupportSpell(*bot, AbilityFamily::DivineGuardian);
             auto const* info = spell ? sSpellMgr->GetSpellInfo(spell) : nullptr;
@@ -213,8 +253,7 @@ void AutomaticDefensiveSupportPlanner::Update(std::span<Player* const> players, 
             SupportRequest request;
             request.Family = AbilityFamily::DivineGuardian;
             request.TargetGuid = bot->GetGUID().GetRawValue();
-            for (auto* player : recipients)
-                request.Recipients.push_back(player->GetGUID().GetRawValue());
+            request.Recipients = recipients;
             request.CastWindow = {now, signal.ImpactAt - CastSafetyMargin};
             request.EffectWindow = {now, signal.ImpactAt + EffectAfterImpact};
             request.CoverageWindow = {signal.ImpactAt, signal.ImpactAt + 1};

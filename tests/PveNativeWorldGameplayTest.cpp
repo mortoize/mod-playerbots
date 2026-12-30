@@ -1341,7 +1341,9 @@ protected:
             if (ownedOpening)
             {
                 ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedOpening(updateOwner));
-                if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_FRONTIER"))
+                if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_COMBAT"))
+                    ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedForgeCombat(updateOwner, originalInstance));
+                else if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_FRONTIER"))
                     ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedForgeFrontier(updateOwner));
             }
             else if (routeApproach)
@@ -2077,6 +2079,205 @@ protected:
         }
     }
 
+    void CheckNativeOwnedForgeCombat(std::function<bool()> const& updateOwner, std::uint32_t instance)
+    {
+        using namespace PlayerbotPve;
+        ASSERT_EQ(_characters.size(), 5u);
+        auto started = std::chrono::steady_clock::now();
+        std::ofstream trace("/pve-runtime/forge-combat.tsv");
+        ASSERT_TRUE(trace);
+        trace << "ms\tevent\tguid\towner\tentry\tspawn\thealth\tmana\tcombat\tvictim\tx\ty\tz\tlink\tinfo\n";
+        ASSERT_TRUE(_combatCapture->Begin("/pve-runtime/forge-combat-packets.tsv", _characters.front(), started));
+        std::map<ObjectGuid, std::uint32_t> engaged;
+        std::set<ObjectGuid> dead;
+        std::set<std::pair<ObjectGuid, ObjectGuid>> links;
+        std::optional<std::uint64_t> first;
+        std::optional<std::uint64_t> quietSince;
+        std::uint64_t elapsed = 0, nextSample = 0;
+        std::string_view failure;
+        unsigned survivors = 0;
+        bool firstWeaponsmith = false;
+        auto record = [&](std::string_view event, Unit& unit, ObjectGuid link = {})
+        {
+            auto* creature = unit.ToCreature();
+            auto* victim = unit.GetVictim();
+            trace << elapsed << '\t' << event << '\t' << unit.GetGUID().GetRawValue() << '\t'
+                  << unit.GetOwnerGUID().GetRawValue() << '\t' << unit.GetEntry() << '\t'
+                  << (creature ? creature->GetSpawnId() : 0) << '\t' << unit.GetHealth() << '\t'
+                  << unit.GetPower(POWER_MANA) << '\t' << unit.IsInCombat() << '\t'
+                  << (victim ? victim->GetGUID().GetRawValue() : 0) << '\t' << unit.GetPositionX() << '\t'
+                  << unit.GetPositionY() << '\t' << unit.GetPositionZ() << '\t' << link.GetRawValue() << '\t';
+        };
+        auto fail = [&](std::string_view reason)
+        {
+            failure = reason;
+            return true;
+        };
+        bool observed = WaitUntil(
+            [&]
+            {
+                elapsed = static_cast<std::uint64_t>(
+                    std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started)
+                        .count());
+                if (!updateOwner())
+                    return fail("owner");
+
+                auto* tank = ObjectAccessor::FindConnectedPlayer(_characters.front());
+                auto* map = tank ? tank->FindMap() : nullptr;
+                if (!map || map->GetId() != 574 || map->GetInstanceId() != instance)
+                    return fail("instance");
+
+                bool quiet = true;
+                bool sample = elapsed >= nextSample;
+                survivors = 0;
+                for (auto guid : _characters)
+                {
+                    auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+                    if (!player || player->FindMap() != map || !player->GetGroup() ||
+                        player->GetGroup()->GetGUID() != _group || !IsPveActorClaimed(guid.GetRawValue()))
+                        return fail("party");
+
+                    survivors += player->IsAlive() ? 1u : 0u;
+                    for (Unit* body : std::array<Unit*, 2>{player, player->GetGuardianPet()})
+                    {
+                        if (!body)
+                            continue;
+
+                        if (sample || !body->IsAlive())
+                        {
+                            record(body == player ? "player" : "guardian", *body);
+                            trace << '\n';
+                        }
+                        auto const& threats = body->GetThreatMgr().GetThreatenedByMeList();
+                        if (threats.size() > 32)
+                            return fail("threat-limit");
+
+                        quiet &= !body->IsInCombat() && threats.empty();
+                        for (auto const& [enemyGuid, reference] : threats)
+                        {
+                            auto* owner = reference ? reference->GetOwner() : nullptr;
+                            auto* npc = owner ? owner->ToCreature() : nullptr;
+                            if (!npc || npc->GetGUID() != enemyGuid || npc->FindMap() != map ||
+                                !npc->IsEngagedBy(body) || !npc->IsAlive())
+                                continue;
+
+                            if (links.emplace(enemyGuid, body->GetGUID()).second)
+                            {
+                                record("engaged", *npc, body->GetGUID());
+                                trace << reference->GetThreat() << '\n';
+                                record("recipient", *body, enemyGuid);
+                                trace << '\n';
+                            }
+                            auto spawn = npc->GetSpawnId();
+                            auto expected = spawn <= 125902 ? 24078u : spawn <= 125905 ? 24079u : 24080u;
+                            if (spawn < 125894 || spawn > 125909 || npc->GetEntry() != expected ||
+                                npc->IsControlledByPlayer() || dead.contains(enemyGuid))
+                                return fail("unexpected-source");
+
+                            if (!first)
+                                first = elapsed;
+                            if (elapsed == *first && expected == 24080)
+                                firstWeaponsmith = true;
+
+                            auto [found, inserted] = engaged.emplace(enemyGuid, spawn);
+                            if (found->second != spawn || engaged.size() > 16 || links.size() > 512)
+                                return fail("source-identity");
+
+                            if (inserted)
+                                sample = true;
+                        }
+                    }
+                }
+                if (survivors != _characters.size())
+                    return fail("party-death");
+
+                for (auto const& [guid, spawn] : engaged)
+                {
+                    auto* npc = map->GetCreature(guid);
+                    if (!npc)
+                    {
+                        if (dead.contains(guid))
+                            continue;
+
+                        return fail("lost-source");
+                    }
+                    if (npc->GetSpawnId() != spawn || (npc->IsAlive() && dead.contains(guid)))
+                        return fail("source-replaced");
+
+                    if (!npc->IsAlive() && dead.insert(guid).second)
+                    {
+                        record("death", *npc);
+                        trace << '\n';
+                    }
+                    else if (sample && npc->IsAlive())
+                    {
+                        record("source", *npc);
+                        trace << '\n';
+                    }
+                }
+                if (sample)
+                {
+                    auto frame = PveRunMapStore::Instance().Read(_group.GetRawValue(), 574, instance, MonotonicNow());
+                    auto progress =
+                        frame ? ReadPveRouteProgressDiagnostic(*map, frame->Control.Run, tank->GetGUID().GetRawValue())
+                              : std::nullopt;
+                    record("route", *tank);
+                    trace << "frame=" << bool(frame) << ",progress=" << bool(progress);
+                    if (progress)
+                    {
+                        trace << ",goal=" << progress->Goal << ",task=" << progress->TaskId
+                              << ",authorized=" << progress->TaskAuthorized;
+                        if (progress->Forge)
+                        {
+                            auto const& forge = *progress->Forge;
+                            // A pending task alone must never open the general spell path.
+                            auto* actor = tank;
+                            auto* ai = actor ? sPlayerbotsMgr.GetLifecycleAI(actor) : nullptr;
+                            auto* enemy = actor ? actor->GetMap()->GetCreature(ObjectGuid(forge.Blocker)) : nullptr;
+                            if (ai && enemy && !actor->IsInCombat() && !enemy->IsInCombat() && IsPveRunWaiting(*ai))
+                                EXPECT_FALSE(AllowPveRunWaitingSpell(*ai, PveHeroicThrow, enemy));
+                            trace << ",blocker=" << forge.Blocker << ",budget=" << int(forge.Budget.State)
+                                  << ",step=" << forge.Step
+                                  << ",horizon=" << (forge.Damage ? forge.Damage->HorizonMs : 0)
+                                  << ",heals=" << (forge.Healing ? int(forge.Healing->Casts) : -1)
+                                  << ",prefix=" << forge.Budget.BeforeFirstHeal
+                                  << ",reserve=" << forge.Budget.AfterReserve << ",spawns=";
+                            for (auto spawn : forge.Spawns)
+                                trace << spawn << '/';
+                        }
+                    }
+                    trace << '\n';
+                    trace.flush();
+                    nextSample = elapsed + (first ? 250 : 500);
+                }
+                if (!quiet || !first || dead.size() != engaged.size())
+                    quietSince.reset();
+                else if (!quietSince)
+                    quietSince = elapsed;
+                return quietSince && elapsed - *quietSince >= 1000;
+            },
+            std::chrono::seconds(240));
+        _combatCapture->End();
+        trace.flush();
+        RecordProperty("native_owned_forge_combat_status", !failure.empty()    ? std::string(failure)
+                                                           : !observed         ? "timeout"
+                                                           : !firstWeaponsmith ? "first-contact-not-weaponsmith"
+                                                                               : "cleared");
+        RecordProperty("native_owned_forge_combat_elapsed_ms", std::to_string(elapsed));
+        RecordProperty("native_owned_forge_combat_first_ms", std::to_string(first.value_or(0)));
+        RecordProperty("native_owned_forge_combat_sources", engaged.size());
+        RecordProperty("native_owned_forge_combat_deaths", dead.size());
+        RecordProperty("native_owned_forge_combat_survivors", survivors);
+        RecordProperty("native_owned_forge_combat_links", links.size());
+        RecordProperty("native_owned_forge_combat_observer_commands", 0);
+        ASSERT_TRUE(trace.good());
+        ASSERT_TRUE(observed && failure.empty() && firstWeaponsmith && quietSince)
+            << failure << " elapsed=" << elapsed << " sources=" << engaged.size() << " dead=" << dead.size()
+            << DescribeNativeParty();
+        ASSERT_EQ(dead.size(), engaged.size());
+        ASSERT_EQ(survivors, 5u);
+    }
+
     void CheckNativeOwnedForgeFrontier(std::function<bool()> const& updateOwner)
     {
         using namespace PlayerbotPve;
@@ -2284,6 +2485,11 @@ protected:
         RecordProperty("native_owned_forge_contact_moving_patrols", contact->MovingPatrols);
         RecordProperty("native_owned_forge_contact_union", contact->Spawns.size());
         RecordProperty("native_owned_forge_tank_window", contact->TankWindow ? 1 : 0);
+        RecordProperty("native_owned_forge_horizon_ms", contact->Damage ? contact->Damage->HorizonMs : 0);
+        RecordProperty("native_owned_forge_healing_casts", contact->Healing ? int(contact->Healing->Casts) : -1);
+        RecordProperty("native_owned_forge_budget", static_cast<int>(contact->Budget.State));
+        RecordProperty("native_owned_forge_before_heal", std::to_string(contact->Budget.BeforeFirstHeal));
+        RecordProperty("native_owned_forge_after_reserve", std::to_string(contact->Budget.AfterReserve));
         if (contact->TankWindow)
         {
             auto const& window = *contact->TankWindow;

@@ -24,13 +24,13 @@ CONFIGURATION = [
     '-DAPPS_BUILD=all', '-DTOOLS_BUILD=none', '-DBUILD_TESTING=ON', '-DPORTAL_TRADE_DB_TESTS=OFF',
 ]
 SUITES = (
-    'AutomaticThreatSupportTest AutomaticThreatSupportNativeTest EncounterCastSignalsTest '
+    'AutomaticThreatSupportTest AutomaticThreatSupportNativeTest AutomaticTricksSupportNativeTest EncounterCastSignalsTest '
     'AutomaticDefensiveSupportTest AutomaticManaSupportTest AutomaticManaSupportNativeTest '
     'AutomaticInnervateSupportTest PlayerbotSupportEngineTest PlayerbotEmergencyCastTest '
     'PlayerbotCastPreviewTest PlayerbotSupportQueueTest PlayerbotSupportCapabilityTest '
     'BotActivityStatsTest GroupSupportReservationsTest GroupRosterStoreTest PveCommandTest '
     'SupportExecutionScopeTest PveActionDelayTest PveRosterCapacityTest PveFormationPlannerTest PveOrderedPackGoalsTest PveOpeningPackGoalsTest PveRunModelTest PveReadinessStoreTest PveGroundTaskWindowTest '
-    'PveReadinessRuntimeTest PvePullReadinessTest PveDungeonGoalsTest PlayerbotSupportHealEffectTest '
+    'PveReadinessRuntimeTest PvePullReadinessTest PveDungeonGoalsTest PlayerbotSupportHealEffectTest PlayerbotGuardianCoverageTest '
     'PlayerbotSupportManaEffectTest PlayerbotControlledCastTest PlayerbotVehicleCostTest '
     'PlayerbotSupportChannelEffectTest PlayerbotSupportManaChannelTest PlayerbotSupportTidePulseTest '
     'PlayerbotEncounterTargetTest PlayerbotNativeCastGuardTest PlayerbotNativeSupportGuardTest '

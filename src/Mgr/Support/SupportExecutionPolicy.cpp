@@ -7,7 +7,9 @@
 #include "SupportExecutionPolicy.h"
 
 #include "Action.h"
+#include "AutomaticDefensiveSupport.h"
 #include "AutomaticManaSupport.h"
+#include "AutomaticThreatSupport.h"
 #include "BotActivityRuntime.h"
 #include "Event.h"
 #include "Group.h"
@@ -285,6 +287,29 @@ SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, Exec
         auto const* task = reservations ? reservations->Find(intent.Token) : nullptr;
         if (!task)
             return SupportDecision::Reject(SupportReason::UnknownTask);
+        if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::DivineGuardian &&
+            task->Trigger.Authority && !task->CastIncarnation)
+        {
+            auto const now = MonotonicNow();
+            auto roster = GroupRosterStore::Instance().Snapshot(context.GroupGuid, now);
+            if (!roster || roster->Revision != context.WorldRosterRevision || !task->CoverageWindow.IsValid() ||
+                task->CoverageWindow.Begin <= now)
+                return SupportDecision::Reject(SupportReason::StaleContext);
+
+            if (!KnownSupportSpell(*bot, task->Family) ||
+                !NeedsDivineGuardian(*bot, task->Recipients, *roster, task->CoverageWindow.Begin - now))
+                return SupportDecision::Reject(SupportReason::NativeUnavailable);
+        }
+        if (intent.Origin == ExecutionOrigin::AssignedTask && task->OpenerEnemyGuid && !task->CastIncarnation)
+        {
+            auto roster = GroupRosterStore::Instance().Snapshot(context.GroupGuid, MonotonicNow());
+            if (!roster || !IsCurrentThreatOpener(ai, *task, *roster))
+                return SupportDecision::Reject(SupportReason::StaleContext);
+
+            auto* tank = ObjectAccessor::GetPlayer(*bot, ObjectGuid(task->TargetGuid));
+            if (!tank || !ThreatOpenerAvailable(*bot, *tank, task->Family))
+                return SupportDecision::Reject(SupportReason::NativeUnavailable);
+        }
         if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::ManaTide)
         {
             auto roster = GroupRosterStore::Instance().Snapshot(context.GroupGuid, MonotonicNow());

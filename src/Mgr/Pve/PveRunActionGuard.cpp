@@ -28,6 +28,7 @@
 #include "PveActorClaims.h"
 #include "PveCorpseReturn.h"
 #include "PveDeathOrigin.h"
+#include "PveEntranceMuster.h"
 #include "PveEntranceMusterAction.h"
 #include "PveOpeningPull.h"
 #include "PveReadinessRuntime.h"
@@ -213,6 +214,8 @@ bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
             return CanContinueInstanceNpcCombat(ai, target);
         return true;  // Area/chain, self/support, player/pet/corpse and outdoor policies remain separate.
     }
+    if (spell == PveHeroicThrow)
+        return info && target && IsPveRunWaiting(ai) && IsPveForgeThrowDispatch(ai, *target);
     if (info && target && (info->GetExplicitTargetMask() & TARGET_FLAG_UNIT_MASK) && !info->IsTargetingArea() &&
         std::all_of(std::begin(info->Effects), std::end(info->Effects),
                     [](auto const& effect) { return !effect.Effect || effect.ChainTarget <= 1; }) &&

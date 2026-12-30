@@ -8,6 +8,7 @@
 
 #include "PveNativeLevelRequirements.h"
 #include "PvePullReadiness.h"
+#include "PveUkForgeDamage.h"
 
 using namespace PlayerbotPve;
 
@@ -797,4 +798,93 @@ TEST(PvePullReadinessTest, NativeLevelPolicyPreservesExplicitCallerMinimumAndInd
     report = EvaluatePveMember(snapshot, policy, native, 100);
     EXPECT_EQ(report.State, Readiness::Unknown);
     EXPECT_TRUE(Has(report, PveReadinessReason::NativeAdmission));
+}
+
+namespace
+{
+std::array<PveUkOpeningDamageContribution, 3> ForgeCasters()
+{
+    std::array<PveUkOpeningDamageContribution, 3> casters{};
+    std::uint64_t guid = 1;
+    for (auto& row : casters)
+    {
+        row.Caster = {guid++, 3, 5, false};
+        row.LearnedSpell = 42842;
+        row.Input = {1, 1000, 1000, 1000, Readiness::Ready, 100, 2000, 1500, 0, 0};
+    }
+    return casters;
+}
+}  // namespace
+
+TEST(PvePullReadinessTest, ForgeFrostboltsDiscardOverkillAndUseEachNativeTargetsOwnDamage)
+{
+    auto casters = ForgeCasters();
+    std::array targets{PveUkForgeDamageTarget{101, 1, {100, 100, 100}},
+                       PveUkForgeDamageTarget{102, 241, {100, 100, 100}}};
+    auto result = EstimatePveUkForgeDamage(casters, targets);
+    ASSERT_TRUE(result);
+    EXPECT_EQ(result->State, Readiness::Ready);
+    EXPECT_EQ(result->EnemyHealth, 242u);
+    EXPECT_EQ(result->DefeatAtMs, (std::vector<std::uint32_t>{5000, 9000}));
+    EXPECT_EQ(result->HorizonMs, 9000u);
+    EXPECT_EQ(result->Damage.front().PlannedCasts, 5u);
+    targets[1].MinimumDamage[1] = 102;
+    result = EstimatePveUkForgeDamage(casters, targets);
+    ASSERT_TRUE(result);
+    EXPECT_EQ(result->HorizonMs, 7000u);
+}
+
+TEST(PvePullReadinessTest, ForgeDamageAccountsForInitialWaitGlobalCooldownAndIndividualMana)
+{
+    auto casters = ForgeCasters();
+    std::array targets{PveUkForgeDamageTarget{101, 240, {100, 100, 100}}};
+    casters[2].Input.StartDelayMs = 4000;
+    casters[0].Input.GlobalCooldownMs = 2500;
+    casters[1].Input.GlobalCooldownMs = 3000;
+    casters[0].Input.PendingMana = 100;
+    casters[0].Input.Mana = 600;
+    auto result = EstimatePveUkForgeDamage(casters, targets);
+    ASSERT_TRUE(result);
+    EXPECT_EQ(result->HorizonMs, 7500u);
+    EXPECT_EQ(result->Damage[0].PlannedMana, 300u);
+    EXPECT_TRUE(result->Damage[0].ManaFits);
+    EXPECT_EQ(result->Damage[2].PlannedCasts, 1u);
+    EXPECT_EQ(result->State, Readiness::Ready);
+    casters[0].Input.Mana = 599;
+    result = EstimatePveUkForgeDamage(casters, targets);
+    ASSERT_TRUE(result);
+    EXPECT_FALSE(result->Damage[0].ManaFits);
+    EXPECT_EQ(result->State, Readiness::NotReady);
+}
+
+TEST(PvePullReadinessTest, ForgeDamageDoesNotExtrapolateBeyondTheTankWindow)
+{
+    auto casters = ForgeCasters();
+    std::array targets{PveUkForgeDamageTarget{101, 1, {100, 100, 100}},
+                       PveUkForgeDamageTarget{102, 1000000, {100, 100, 100}}};
+    auto result = EstimatePveUkForgeDamage(casters, targets);
+    ASSERT_TRUE(result);
+    EXPECT_EQ(result->State, Readiness::NotReady);
+    EXPECT_EQ(result->HorizonMs, 120000u);
+    EXPECT_EQ(result->DefeatAtMs, (std::vector<std::uint32_t>{5000}));
+}
+
+TEST(PvePullReadinessTest, ForgeDamageRejectsDuplicateSourcesAndUnknownCastInputs)
+{
+    auto casters = ForgeCasters();
+    std::array targets{PveUkForgeDamageTarget{101, 1, {100, 100, 100}},
+                       PveUkForgeDamageTarget{102, 1, {100, 100, 100}}};
+    EXPECT_FALSE(EstimatePveUkForgeDamage(std::span(casters).first(2), targets));
+    EXPECT_FALSE(EstimatePveUkForgeDamage(casters, {}));
+    casters[2].Caster = casters[1].Caster;
+    EXPECT_FALSE(EstimatePveUkForgeDamage(casters, targets));
+    casters = ForgeCasters();
+    casters[0].Input.PendingMana.reset();
+    EXPECT_FALSE(EstimatePveUkForgeDamage(casters, targets));
+    casters = ForgeCasters();
+    targets[1].Guid = targets[0].Guid;
+    EXPECT_FALSE(EstimatePveUkForgeDamage(casters, targets));
+    targets[1].Guid = 102;
+    targets[1].MinimumDamage[1] = 0;
+    EXPECT_FALSE(EstimatePveUkForgeDamage(casters, targets));
 }

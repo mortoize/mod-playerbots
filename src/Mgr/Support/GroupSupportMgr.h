@@ -30,6 +30,8 @@ struct SupportRequest
     TimeWindow EffectWindow;
     TimeWindow CoverageWindow;
     SupportTrigger Trigger{};
+    // Only automatic threat openers bind a live enemy. Explicit assignments retain their own target policy.
+    std::uint64_t OpenerEnemyGuid = 0;
 };
 
 struct SupportAssignment

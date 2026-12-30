@@ -6636,6 +6636,104 @@
         "src/Mgr/Pve/PveEntranceMuster.cpp"
       ],
       "behavior": "Apply one shared Sunder armor floor before evaluating replacement attacks. Retain conditional physical and fire stages and control losses independently."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "RDF cohort and admission observations",
+      "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/Entities/Player/Player.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveLfgCategory.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "src/Mgr/Pve/PveRandomCoverage.cpp"
+      ],
+      "behavior": "Apply the paired finder item-level calculation, prospective leader requirements and current native eligibility to candidate selection. Full category capacity and native queue checks remain separate."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "f66691ed19d05acf4d7707e69ab2f6afe4457eef",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK ranged tank contact and damage forecast",
+      "paths": [
+        "src/Ai/Class/Warrior/Strategy/WarriorPullStrategy.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "src/Mgr/Pve/PveUkForgeDamage.cpp",
+        "src/Mgr/Pve/PveUkForgeHealing.cpp",
+        "src/Mgr/Pve/PveUkForgeBudget.h"
+      ],
+      "behavior": "Use the warrior's own Heroic Throw and normal bot cast path. Reuse entry attack and healing observation rules with current post-combat resources."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "f66691ed19d05acf4d7707e69ab2f6afe4457eef",
+      "license": "GPL-2.0-or-later",
+      "kind": "Assigned mitigation and raid provider placement",
+      "paths": [
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Pve/PveRaidAssignments.h"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Mgr/Pve/PveFormationPlanner.cpp"
+      ],
+      "behavior": "Recheck current DG recipients and impact time before spending. Reserve simultaneous 25-player Mind Control needs and place Mana Tide healers across distinct parties."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Threat transfer target and redirect lifetime",
+      "paths": [
+        "src/server/scripts/Spells/spell_rogue.cpp",
+        "src/server/scripts/Spells/spell_hunter.cpp",
+        "src/server/game/Combat/ThreatManager.h"
+      ],
+      "destinations": [
+        "src/Mgr/Support/AutomaticThreatSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Mgr/Support/SupportEffectObserver.cpp"
+      ],
+      "behavior": "Recheck the original enemy and victim at execution. Observe Tricks 57933 and current redirects without guessing the target of an unrelated hunter's redirect."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK forge encounter progression",
+      "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/instance_utgarde_keep.cpp",
+        "src/server/game/Entities/Creature/Creature.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkForgeAssistance.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp"
+      ],
+      "behavior": "Bind mastery to the exact spawn, native home, script and event state. A pending respawn is a time-limited observation."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "f66691ed19d05acf4d7707e69ab2f6afe4457eef",
+      "license": "GPL-2.0-or-later",
+      "kind": "Eligible reserves and ability rotation",
+      "paths": [
+        "src/Mgr/Support/SupportCasterRotation.h",
+        "src/Mgr/Pve/PveFormationPlanner.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/AutomaticThreatSupport.h",
+        "src/Mgr/Pve/PveFormationPlanner.cpp"
+      ],
+      "behavior": "Independent MD and Tricks opener rotation, including replacement after an untouched task expires. Search for compatible applicants before giving up a role slot."
     }
   ],
   "external_modules_added": [],

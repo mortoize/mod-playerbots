@@ -21,6 +21,7 @@
 #include "SpellMgr.h"
 #include "Strategy.h"
 #include "SupportCapability.h"
+#include "ThreatManager.h"
 #include "WorldSession.h"
 
 namespace PlayerbotPve
@@ -52,7 +53,66 @@ bool AssignedTank(Player& player, GroupRosterMember const& member)
                                      ai->ContainsStrategy(STRATEGY_TYPE_HEAL, BOT_STATE_COMBAT),
                                      ai->ContainsStrategy(STRATEGY_TYPE_DPS, BOT_STATE_COMBAT)) == Role::Tank;
 }
+
+Unit* CurrentEnemy(PlayerbotAI& ai)
+{
+    auto* bot = ai.GetBot();
+    Unit* enemy = bot->GetVictim();
+    if (!enemy)
+        enemy = ai.GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
+
+    if (!enemy || !enemy->IsCreature() || !enemy->IsAlive() || !enemy->IsInWorld() ||
+        enemy->GetMap() != bot->GetMap() || !bot->InSamePhase(enemy) || !bot->IsValidAttackTarget(enemy) ||
+        !bot->IsInCombatWith(enemy))
+        return nullptr;
+
+    return enemy;
+}
+
+Player* CurrentTank(Player& bot, Unit& enemy, GroupRosterSnapshot const& roster)
+{
+    auto* tank = enemy.GetVictim() ? enemy.GetVictim()->ToPlayer() : nullptr;
+    auto const* member = tank ? CurrentMember(*tank, roster) : nullptr;
+    if (!member || member->Kind == RosterMemberKind::Unknown || tank == &bot || !tank->IsAlive() ||
+        !tank->IsInWorld() || tank->IsDuringRemoveFromWorld() || tank->IsBeingTeleported() || !bot.GetGroup() ||
+        tank->GetGroup() != bot.GetGroup() || tank->GetMap() != bot.GetMap() || !bot.InSamePhase(tank) ||
+        !AssignedTank(*tank, *member))
+        return nullptr;
+
+    return tank;
+}
 }  // namespace
+
+bool IsCurrentThreatOpener(PlayerbotAI& ai, SupportTask const& task, GroupRosterSnapshot const& roster)
+{
+    auto* bot = ai.GetBot();
+    auto const* actor = bot ? CurrentMember(*bot, roster) : nullptr;
+    if (!actor || actor->Kind != RosterMemberKind::Bot ||
+        bot->GetSession()->GetSessionOrigin() != SessionOrigin::Headless || !bot->IsAlive() || !bot->IsInWorld() ||
+        bot->IsBeingTeleported() || bot->IsDuringRemoveFromWorld() || !roster.Authority ||
+        !roster.Authority->load(std::memory_order_acquire) || roster.GroupGuid != task.Token.Context.GroupGuid ||
+        roster.Revision != task.Token.Context.WorldRosterRevision ||
+        bot->GetGUID().GetRawValue() != task.Token.Actor.Guid ||
+        (task.Family != AbilityFamily::Misdirection && task.Family != AbilityFamily::TricksOfTheTrade))
+        return false;
+
+    auto* enemy = CurrentEnemy(ai);
+    if (!enemy || enemy->GetGUID().GetRawValue() != task.OpenerEnemyGuid)
+        return false;
+
+    auto* tank = CurrentTank(*bot, *enemy, roster);
+    return tank && tank->GetGUID().GetRawValue() == task.TargetGuid &&
+           tank->GetSession()->GetSessionEpoch() == task.TargetSessionEpoch;
+}
+
+bool ThreatOpenerAvailable(Player& actor, Player& tank, AbilityFamily family)
+{
+    // Native spell_rogue.cpp applies 57933 on the actual Tricks recipient. An unrelated hunter's
+    // HasRedirects() alone cannot identify its target (ThreatManager.h).
+    return !actor.GetThreatMgr().HasRedirects() &&
+           (family == AbilityFamily::Misdirection ||
+            (family == AbilityFamily::TricksOfTheTrade && !tank.HasAura(57933)));
+}
 
 void AutomaticThreatSupportPlanner::Update(std::span<Player* const> players, GroupRosterSnapshot const& roster,
                                            SupportReservations& reservations, Milliseconds now)
@@ -68,41 +128,47 @@ void AutomaticThreatSupportPlanner::Update(std::span<Player* const> players, Gro
     std::vector<Player*> ordered(players.begin(), players.end());
     if (std::any_of(ordered.begin(), ordered.end(), [](auto* player) { return player == nullptr; }))
         return;
-    std::sort(ordered.begin(), ordered.end(),
-              [](auto* left, auto* right) { return left->GetGUID() < right->GetGUID(); });
     auto tasks = reservations.Snapshot();
-    for (auto* bot : ordered)
+    _assignments.Reconcile(tasks);
+    for (auto family : {AbilityFamily::Misdirection, AbilityFamily::TricksOfTheTrade})
     {
-        auto* ai = sPlayerbotsMgr.GetLifecycleAI(bot);
-        auto const* actor = CurrentMember(*bot, roster);
-        if (!ai || !actor || actor->Kind != RosterMemberKind::Bot ||
-            bot->GetSession()->GetSessionOrigin() != SessionOrigin::Headless || ai->GetSupportState().IsPaused() ||
-            ai->GetSupportState().Reservations().get() != &reservations || !bot->IsAlive() || !bot->IsInCombat() ||
-            bot->GetVehicle() || bot->GetCharmerGUID() || bot->IsInFlight() ||
-            PlayerbotAdmin::IsBlocked(bot->GetGUID()) || PlayerbotAdmin::IsHeld(bot->GetGUID()) ||
-            PlayerbotAdmin::IsSaving(bot->GetGUID()))
-            continue;
-        Unit* enemy = bot->GetVictim();
-        if (!enemy)
-            enemy = ai->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
-        if (!enemy || !enemy->IsCreature() || !enemy->IsAlive() || enemy->GetMap() != bot->GetMap() ||
-            !bot->InSamePhase(enemy) || !bot->IsValidAttackTarget(enemy) || !bot->IsInCombatWith(enemy))
-            continue;
-        auto* tank = enemy->GetVictim() ? enemy->GetVictim()->ToPlayer() : nullptr;
-        auto const* member = tank ? CurrentMember(*tank, roster) : nullptr;
-        if (!tank || tank == bot || !member || !tank->IsAlive() || tank->GetMap() != bot->GetMap() ||
-            !bot->InSamePhase(tank) || !AssignedTank(*tank, *member))
-            continue;
-        for (auto family : {AbilityFamily::Misdirection, AbilityFamily::TricksOfTheTrade})
+        auto const& rotation = _assignments.Rotation(family);
+        std::sort(ordered.begin(), ordered.end(), [&](auto* left, auto* right)
+                  { return rotation.Before(left->GetGUID().GetRawValue(), right->GetGUID().GetRawValue()); });
+        for (auto* bot : ordered)
         {
-            auto target = tank->GetGUID().GetRawValue();
-            if (!_assignments.MayAssign(family, target) ||
-                std::any_of(
-                    tasks.begin(), tasks.end(), [&](auto const& task)
-                    { return task.Family == family && task.TargetGuid == target && now < task.EffectWindow.End; }))
+            auto* ai = sPlayerbotsMgr.GetLifecycleAI(bot);
+            auto const* actor = CurrentMember(*bot, roster);
+            if (!ai || !actor || actor->Kind != RosterMemberKind::Bot ||
+                bot->GetSession()->GetSessionOrigin() != SessionOrigin::Headless || ai->GetSupportState().IsPaused() ||
+                ai->GetSupportState().Reservations().get() != &reservations || !bot->IsAlive() || !bot->IsInCombat() ||
+                bot->GetVehicle() || bot->GetCharmerGUID() || bot->IsInFlight() ||
+                PlayerbotAdmin::IsBlocked(bot->GetGUID()) || PlayerbotAdmin::IsHeld(bot->GetGUID()) ||
+                PlayerbotAdmin::IsSaving(bot->GetGUID()))
                 continue;
             auto spell = KnownSupportSpell(*bot, family);
-            auto* info = spell ? sSpellMgr->GetSpellInfo(spell) : nullptr;
+            if (!spell)
+                continue;
+
+            auto* enemy = CurrentEnemy(*ai);
+            auto* tank = enemy ? CurrentTank(*bot, *enemy, roster) : nullptr;
+            if (!tank || !ThreatOpenerAvailable(*bot, *tank, family))
+                continue;
+
+            auto target = tank->GetGUID().GetRawValue();
+            if (!_assignments.MayAssign(family, target) ||
+                std::any_of(tasks.begin(), tasks.end(),
+                            [&](auto const& task)
+                            {
+                                if (task.Family != family || task.TargetGuid != target || now >= task.EffectWindow.End)
+                                    return false;
+
+                                // Only an expired, untouched opener can yield to another bot.
+                                return !task.OpenerEnemyGuid || task.State != TaskState::Expired ||
+                                       !FailedBeforeSupportCast(task) || task.Token.Actor.Guid == actor->Guid;
+                            }))
+                continue;
+            auto* info = sSpellMgr->GetSpellInfo(spell);
             auto remaining = info ? ObserveSupportCooldown(*bot, *info) : std::nullopt;
             if (!remaining || *remaining)
                 continue;
@@ -110,6 +176,7 @@ void AutomaticThreatSupportPlanner::Update(std::span<Player* const> players, Gro
             if (!ai->CanCastSpell(spell, tank))
                 continue;
             SupportRequest request{family, target, {}, {now, now + 1500}, {now, now + 20000}, {}};
+            request.OpenerEnemyGuid = enemy->GetGUID().GetRawValue();
             auto result = GroupSupportMgr::Instance().Schedule(*ai, request);
             if (result.Decision.Allowed)
                 _assignments.Record(family, target, result.Token);

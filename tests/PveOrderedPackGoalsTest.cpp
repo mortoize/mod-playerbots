@@ -9,6 +9,7 @@
 #include <limits>
 
 #include "PveOrderedPackGoals.h"
+#include "PveUkForgeBudget.h"
 #include "PveUkForgePatrol.h"
 
 using namespace PlayerbotPve;
@@ -263,4 +264,28 @@ TEST(PveOrderedPackGoalsTest, ForgePatrolRejectsMissingCoverageInvalidTimeAndUnb
     EXPECT_FALSE(ForecastPveUkForgePatrolContact(longPath, player, 100, 1.0f));
     longPath.pop_back();
     EXPECT_TRUE(ForecastPveUkForgePatrolContact(longPath, player, 100, 1.0f));
+}
+
+TEST(PveOrderedPackGoalsTest, ForgeHealingCannotCoverDeathBeforeFirstCastOrReplaceMissingDamage)
+{
+    using namespace PlayerbotPve;
+    auto check = [](double prefix, double total, Readiness damage)
+    { return EvaluatePveForgeBudget(1000, 1000, prefix, total, 1000, damage, 10000, 15500, 500); };
+    EXPECT_EQ(check(800, 900, Readiness::Ready).State, Readiness::NotReady);
+    EXPECT_EQ(check(799, 1240, Readiness::Ready).State, Readiness::Ready);
+    EXPECT_EQ(check(799, 1241, Readiness::Ready).State, Readiness::NotReady);
+    EXPECT_EQ(check(799, 1240, Readiness::Unknown).State, Readiness::Unknown);
+    EXPECT_EQ(check(799, 1240, Readiness::NotReady).State, Readiness::NotReady);
+}
+
+TEST(PveOrderedPackGoalsTest, ForgeBudgetRejectsStaleOrInconsistentCurrentStages)
+{
+    using namespace PlayerbotPve;
+    auto check = [](std::uint32_t aura, PlayerbotPve::Milliseconds age, double prefix)
+    { return EvaluatePveForgeBudget(1000, 1000, prefix, 400, 0, Readiness::Ready, 10000, aura, age); };
+    EXPECT_EQ(check(15500, 500, 300).State, Readiness::Ready);
+    EXPECT_EQ(check(15499, 500, 300).State, Readiness::Unknown);
+    EXPECT_EQ(check(15501, 501, 300).State, Readiness::Unknown);
+    EXPECT_EQ(check(15500, 500, 401).State, Readiness::Unknown);
+    EXPECT_EQ(check(15500, 500, std::numeric_limits<double>::quiet_NaN()).State, Readiness::Unknown);
 }
