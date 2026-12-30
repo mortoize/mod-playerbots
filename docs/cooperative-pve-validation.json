@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T04:10:11.168143+00:00",
+  "at": "2026-12-30T04:28:46.378101+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1788,
+  "cpp_files": 1790,
   "results": {
     "native": {
       "source_snapshot": "source-engine-foundation-20261226T205526981178",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_current_mainhand_weapon_input",
+  "latest_verified_checkpoint": "native_uk_metalworker_enrage_weapon_alternative",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -28924,6 +28924,199 @@
       "Exact moving/patrol/assistance encounter cohort",
       "Owned next forge pull and full UK normal/heroic clear",
       "Complete dungeon/raid feature"
+    ],
+    "full_feature_complete": false,
+    "planner_integration": false,
+    "new_pull_permission": false,
+    "unintended_combat_resolved": false,
+    "full_core_sanitized": false,
+    "live_sql": false,
+    "pr": false,
+    "merge": false,
+    "release": false,
+    "deployment": false
+  },
+  "native_uk_metalworker_enrage_weapon_alternative": {
+    "at": "2026-12-30T04:28:46.378101+00:00",
+    "status": "verified_fixed_snapshot_own_enrage_weapon_and_cadence_alternative_with_open_post_haste_cache_limit",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T042103960332/validation/receipt.json",
+        "receipt_sha256": "f7823658e511fb0a15f309c767f80374ed52dffacac5fb81faed982d867f1c66",
+        "tests": {
+          "tests": 1011,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.888s"
+        },
+        "binary_sha256": "c2ea243985c8b75c9683e7adc1f4fc1b19a9d29c51ada486499293c7d9850652",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T042342621651/validation/receipt.json",
+        "receipt_sha256": "790e9db1f51950eec19223ed30f0f81c96eb5a9f8e8564aea63afb5834b1499f",
+        "tests": {
+          "tests": 51,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "182.843s"
+        },
+        "binary_sha256": "c2ea243985c8b75c9683e7adc1f4fc1b19a9d29c51ada486499293c7d9850652",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "native_sanitized",
+        "receipt": "source-native-enrage-potential-sanitized-20261230T042343421392/validation/receipt.json",
+        "receipt_sha256": "31b070dadfc88220339eabc3c360ee726ca15dfae1ab615c7eb378c8f0704904",
+        "tests": {
+          "tests": 51,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "184.791s"
+        },
+        "binary_sha256": "d4c90e7323bcec94dd5bcbf537bacf2346ab9bdaa86736815fcb47dc83c96868",
+        "different_cpp_header_sql_files": []
+      }
+    ],
+    "native_outcomes": [
+      {
+        "name": "NativeUkNormalOriginalMetalworkerFieryWeaponProcDealsActualDamage",
+        "native_forge_enrage_restore_unsupported_base_ms": "1999",
+        "native_forge_enrage_restore_unsupported_field_ms": "1999.9998779296875",
+        "native_forge_enrage_post_fight_fixture_restored_with_native_api": "1",
+        "native_forge_enrage_potential_source_negative_controls": "5",
+        "native_forge_enrage_potential_full_workload_granted": "0",
+        "native_forge_enrage_potential_pull_permission": "0"
+      },
+      {
+        "name": "NativeUkHeroicOriginalMetalworkerFieryWeaponProcDealsActualDamage",
+        "native_forge_enrage_restore_unsupported_base_ms": "1999",
+        "native_forge_enrage_restore_unsupported_field_ms": "1999.9998779296875",
+        "native_forge_enrage_post_fight_fixture_restored_with_native_api": "1",
+        "native_forge_enrage_potential_source_negative_controls": "5",
+        "native_forge_enrage_potential_full_workload_granted": "0",
+        "native_forge_enrage_potential_pull_permission": "0"
+      },
+      {
+        "name": "NativeUkNormalMetalworkerSmartSunderChangesActualTankArmor",
+        "native_forge_enrage_restore_unsupported_base_ms": "1999",
+        "native_forge_enrage_restore_unsupported_field_ms": "1999.9998779296875",
+        "native_forge_enrage_post_fight_fixture_restored_with_native_api": "1",
+        "native_forge_enrage_potential_source_negative_controls": "5",
+        "native_forge_enrage_potential_full_workload_granted": "0",
+        "native_forge_enrage_potential_pull_permission": "0"
+      },
+      {
+        "name": "NativeUkHeroicMetalworkerSmartSunderChangesActualTankArmor",
+        "native_forge_enrage_restore_unsupported_base_ms": "1999",
+        "native_forge_enrage_restore_unsupported_field_ms": "1999.9998779296875",
+        "native_forge_enrage_post_fight_fixture_restored_with_native_api": "1",
+        "native_forge_enrage_potential_source_negative_controls": "5",
+        "native_forge_enrage_potential_full_workload_granted": "0",
+        "native_forge_enrage_potential_pull_permission": "0"
+      },
+      {
+        "name": "NativeUkNormalMetalworkerEnrageKeepsItsFireDamageStage",
+        "native_forge_enrage_potential_matches_actual_without_reapplication": "1",
+        "native_forge_enrage_potential_reset_ms": "1538",
+        "native_forge_enrage_restore_unsupported_base_ms": "1999",
+        "native_forge_enrage_restore_unsupported_field_ms": "1999.999755859375",
+        "native_forge_enrage_post_fight_fixture_restored_with_native_api": "1",
+        "native_forge_enrage_potential_source_negative_controls": "5",
+        "native_forge_enrage_potential_full_workload_granted": "0",
+        "native_forge_enrage_potential_pull_permission": "0"
+      },
+      {
+        "name": "NativeUkHeroicMetalworkerEnrageKeepsItsFireDamageStage",
+        "native_forge_enrage_potential_matches_actual_without_reapplication": "1",
+        "native_forge_enrage_potential_reset_ms": "1538",
+        "native_forge_enrage_restore_unsupported_base_ms": "1999",
+        "native_forge_enrage_restore_unsupported_field_ms": "1999.999755859375",
+        "native_forge_enrage_post_fight_fixture_restored_with_native_api": "1",
+        "native_forge_enrage_potential_source_negative_controls": "5",
+        "native_forge_enrage_potential_full_workload_granted": "0",
+        "native_forge_enrage_potential_pull_permission": "0"
+      },
+      {
+        "name": "NativeUkNormalMetalworkerFireStageMatchesShieldWallHealthLoss",
+        "native_forge_enrage_restore_unsupported_base_ms": "1999",
+        "native_forge_enrage_restore_unsupported_field_ms": "1999.9998779296875",
+        "native_forge_enrage_post_fight_fixture_restored_with_native_api": "1",
+        "native_forge_enrage_potential_source_negative_controls": "5",
+        "native_forge_enrage_potential_full_workload_granted": "0",
+        "native_forge_enrage_potential_pull_permission": "0"
+      },
+      {
+        "name": "NativeUkHeroicMetalworkerFireStageMatchesShieldWallHealthLoss",
+        "native_forge_enrage_restore_unsupported_base_ms": "1999",
+        "native_forge_enrage_restore_unsupported_field_ms": "1999.9998779296875",
+        "native_forge_enrage_post_fight_fixture_restored_with_native_api": "1",
+        "native_forge_enrage_potential_source_negative_controls": "5",
+        "native_forge_enrage_potential_full_workload_granted": "0",
+        "native_forge_enrage_potential_pull_permission": "0"
+      }
+    ],
+    "source_files": 1884,
+    "cpp_header_sql_snapshot_sha256": "d05a8583900a6ddbababbf7671266037c73257603f6f7c081e435cb6c6a29731",
+    "api": "ObservePveUkMetalworkerEnragePotential",
+    "scope": "Original current unowned native SmartAI Metalworker map574 normal/heroic; exact own permanent Fiery43929->43928 plus optional own8599, bounded effect/source/application/uniqueness checks. Current multiplier/cadence and native separate pre-total-percent range yield one conditional full-time own-Enrage weapon/cadence alternative; no already-active reapplication.",
+    "native_controls": "Eight original Fiery/Sunder/Enrage/ShieldWall cases; both actual native Enrage before/after endpoints and reset exactly match initial alternative. Five source negatives: absent/foreign/finite Fiery, unrelated own aura and foreign Enrage. Postfight artificial-state restoration uses explicit native stat APIs; actual ownSmartAI positive proof precedes all controls.",
+    "sanitizer_instrumented_files": [
+      "src/Mgr/Pve/PveUkMetalworkerPotential.cpp",
+      "src/Mgr/Pve/PveNpcCombatInput.cpp",
+      "src/Mgr/Support/SupportAttackInterval.cpp",
+      "tests/PveNativeEncounterDatabaseTest.cpp"
+    ],
+    "native_smoke": "source-native-encounter-debug-20261230T042241089509/validation/receipt.json",
+    "retained_red_and_open_limit": {
+      "at": "2026-12-30T04:20:55.506953+00:00",
+      "kind": "Actual native post-foreign haste removal diagnostic, fixture restoration qualification",
+      "failed_receipt": "source-native-encounter-debug-20261230T042013545422/validation/receipt.json",
+      "actual": {
+        "current_weapon_observer_available": false,
+        "aura_count": 1,
+        "total_pct": 1,
+        "speed": 1,
+        "field_ms": 1999.9998779296875,
+        "base_ms": 1999,
+        "minimum_field": 2182.3994140625,
+        "minimum_recomputed": 2181.30810546875,
+        "maximum_field": 3110.74169921875,
+        "maximum_recomputed": 3109.186279296875
+      },
+      "cause": "Pinned native positive-haste float apply/remove leaves field1999.9998779296875; GetAttackTime truncates1999 and cached weapon fields precede that last removal. Source/order agrees with actual diagnostics and float32 reproduction.",
+      "correction": "Keep product rejection for unsupported mismatched cached/base state. After explicit artificial foreign-aura controls only, restore supplied base via native SetAttackTime and UpdateDamagePhysical before checking valid-source recovery. No product stat mutation/gate relaxation.",
+      "open_limitation": "Natural post-haste expiration/cached damage and reconstructed-base mismatch needs separate source-qualified observation/projection support before full production integration. Current API is a fixed-snapshot qualified alternative only.",
+      "full_feature_complete": false,
+      "production_limit_resolved": false,
+      "new_pull_permission": false
+    },
+    "production_review": {
+      "at": "2026-12-30T04:23:52.564904+00:00",
+      "base_commit": "b0aedbe66970105d08fb88026592b6f76013d1ab",
+      "existing_product_cpp_headers_byte_unchanged": true,
+      "only_new_product_files": [
+        "src/Mgr/Pve/PveUkMetalworkerPotential.cpp",
+        "src/Mgr/Pve/PveUkMetalworkerPotential.h"
+      ],
+      "new_api_has_no_planner_caller": true,
+      "scope": "One fixed-snapshot source-qualified Enrage weapon/cadence alternative; first actual Enrage equality proven. Current generic mainhand API unchanged.",
+      "open_limitation": "Natural haste remove/base-truncation/cache mismatch remains unsupported and must be solved before complete production integration.",
+      "full_feature_complete": false
+    },
+    "historical_scope": "Existing product CPP/headers unchanged;2new internal files and native tests only, no planner caller. Previous World/runtime/performance proofs keep historical source scope; no new World/runtime run.",
+    "remaining": [
+      "Natural post-haste expiration/reconstructed-base/cache observation and projection support",
+      "Sunder future armor and proc opportunity composition",
+      "Weaponsmith capability controls",
+      "Exact moving/patrol/assistance cohort",
+      "Owned next forge pull and full normal/heroic UK clear",
+      "Whole dungeon/raid feature"
     ],
     "full_feature_complete": false,
     "planner_integration": false,

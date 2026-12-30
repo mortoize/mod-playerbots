@@ -3,6 +3,28 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Conditional original Metalworker own-Enrage alternative
+
+A separate internal component accepts only the current original unowned SmartAI Metalworker,
+its qualified own permanent43929->43928 source and optional own8599. Exact aura/application identity,
+uniqueness, effect metadata, current native damage/cadence and unclamped nondisarmed mainhand inputs
+qualify a fixed-snapshot full-time own-Enrage weapon/cadence alternative. Both original normal/heroic
+SmartAI controls exactly match the earlier alternative after actual Enrage, without applying it twice.
+
+Five source negatives cover absent/foreign/finite Fiery, unrelated own aura and foreign Enrage.
+The additional restoration control exposed native positive-haste float apply/remove: field2000
+becomes1999.9998779296875, GetAttackTime truncates1999 and cached damage still precedes that removal.
+The four-case RED and one-case actual diagnostic remain recorded. Product rejection is retained.
+Only the explicitly artificial post-fight fixture is restored with SetAttackTime/UpdateDamagePhysical.
+Natural post-haste cached/reconstructed-base support remains OPEN before full production integration.
+
+1,011foundation,51native and51native cases with focused instrumentation pass on identical1,884sources.
+Instrumented units are the new component, current NPC combat input, attack interval and native test.
+Existing product CPP/headers are unchanged;2new internal files have no planner caller. Earlier World,
+runtime and performance evidence keeps historical scope. This is not a cast schedule, target/Sunder/
+proc/parry/cohort/full workload/capacity or pull-permission proof.
+See native_uk_metalworker_enrage_weapon_alternative in cooperative-pve-validation.json.
+
 ## Current native mainhand weapon input
 
 A separate read-only input calls pinned Creature.CalculateMinMaxDamage for mainhand, non-normalized,

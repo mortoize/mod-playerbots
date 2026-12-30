@@ -6162,6 +6162,25 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Calls original Creature calculation with and withoutTOTAL_PCT and explicitdamageIndex0; validatescurrentfields, interval and signedAPsum. Native actualSmartAIEnrage references prevent duplicating currentphysicalpercent; no futurelifetime/projection or plannerpermission."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Source-qualified original Metalworker own-Enrage conditional stat alternative",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Unit/StatSystem.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp",
+        "data/sql/base/db_world/smart_scripts.sql",
+        "data/sql/base/db_world/creature_template.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkMetalworkerPotential.cpp",
+        "src/Mgr/Pve/PveUkMetalworkerPotential.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Separate fixed-snapshot mainhand damage/cadence alternative, one native physical factor and positive-haste float/integer order. OwnSmartAI before/after matches;5source negatives. Native post-haste base1999/cache mismatch is retained as unsupported, not silently normalized by product code."
     }
   ],
   "external_modules_added": [],

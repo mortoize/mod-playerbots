@@ -96,6 +96,7 @@
 #include "PveRunMapRuntime.h"
 #include "PveRunMapStore.h"
 #include "PveRunRuntime.h"
+#include "PveUkMetalworkerPotential.h"
 #include "PveWaterPreparation.h"
 #include "RaceMgr.h"
 #include "RandomMovementGenerator.h"
@@ -3725,6 +3726,13 @@ protected:
         EXPECT_FLOAT_EQ(initialWeapon->TotalPercentMultiplier, 1.0f);
         EXPECT_FALSE(initialWeapon->Disarmed);
         EXPECT_GT(initialWeapon->Current[0], 0.0f);
+        auto initialEnragePotential =
+            PlayerbotPve::ObservePveUkMetalworkerEnragePotential(*caster, caster->GetPhaseMask());
+        ASSERT_TRUE(initialEnragePotential);
+        EXPECT_FALSE(initialEnragePotential->EnrageActive);
+        EXPECT_EQ(initialEnragePotential->CurrentWeapon.Current, initialWeapon->Current);
+        EXPECT_GT(initialEnragePotential->EnragedWeapon[0], initialWeapon->Current[0]);
+        EXPECT_LT(initialEnragePotential->EnragedResetIntervalMs, initialWeapon->Interval.ResetIntervalMs);
         auto beforeSourceHealth = caster->GetHealth();
         auto beforeSourceMana = caster->GetPower(POWER_MANA);
         auto beforeSourceTimer = caster->getAttackTimer(BASE_ATTACK);
@@ -3953,6 +3961,16 @@ protected:
             RecordProperty("native_forge_weapon_enraged_reset_ms", enragedWeapon->Interval.ResetIntervalMs);
             RecordProperty("native_forge_weapon_initial_base_ms", initialWeapon->Interval.BaseIntervalMs);
             RecordProperty("native_forge_weapon_enraged_base_ms", enragedWeapon->Interval.BaseIntervalMs);
+            auto currentPotential =
+                PlayerbotPve::ObservePveUkMetalworkerEnragePotential(*caster, caster->GetPhaseMask());
+            ASSERT_TRUE(currentPotential);
+            EXPECT_TRUE(currentPotential->EnrageActive);
+            EXPECT_EQ(currentPotential->EnragedWeapon, initialEnragePotential->EnragedWeapon);
+            EXPECT_EQ(currentPotential->EnragedWeapon, enragedWeapon->Current);
+            EXPECT_EQ(currentPotential->EnragedResetIntervalMs, enragedWeapon->Interval.ResetIntervalMs);
+            EXPECT_EQ(currentPotential->EnragedResetIntervalMs, initialEnragePotential->EnragedResetIntervalMs);
+            RecordProperty("native_forge_enrage_potential_matches_actual_without_reapplication", 1);
+            RecordProperty("native_forge_enrage_potential_reset_ms", currentPotential->EnragedResetIntervalMs);
         }
 
         EXPECT_GE(std::count_if(NativeEncounterCastHook::ForgeCasts.begin(), NativeEncounterCastHook::ForgeCasts.end(),
@@ -3961,6 +3979,7 @@ protected:
         auto procs = NativeEncounterCastHook::ForgeProcs.size();
         auto health = _player->GetHealth();
         caster->RemoveAurasDueToSpell(43929);  // Explicit negative control; ordinary NPC AI remains active.
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkMetalworkerEnragePotential(*caster, caster->GetPhaseMask()));
         ASSERT_FALSE(caster->HasAura(43929));
         EXPECT_FALSE(PlayerbotPve::ObservePveNpcSimpleProcAuraInput(*caster, 43929));
         for (std::uint32_t tick = 0; tick < 200 && _player->IsAlive(); ++tick)
@@ -4001,13 +4020,43 @@ protected:
         RecordProperty("native_forge_proc_current_rule_cooldown_ms", procSource->ConfiguredCooldownMs);
         // Explicit post-fight negative source inputs, after ordinary no-aura damage was verified.
         ASSERT_TRUE(_player->AddAura(43929, caster));
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkMetalworkerEnragePotential(*caster, caster->GetPhaseMask()));
         EXPECT_FALSE(PlayerbotPve::ObservePveNpcSimpleProcAuraInput(*caster, 43929));
         caster->RemoveAurasDueToSpell(43929);
         auto* finite = caster->AddAura(43929, caster);
         ASSERT_TRUE(finite);
         finite->SetMaxDuration(1000);
         finite->SetDuration(1000);
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkMetalworkerEnragePotential(*caster, caster->GetPhaseMask()));
         EXPECT_FALSE(PlayerbotPve::ObservePveNpcSimpleProcAuraInput(*caster, 43929));
+        caster->RemoveAurasDueToSpell(43929);
+        // Explicit post-fight source controls, separate from the actual SmartAI Enrage proof above.
+        ASSERT_TRUE(caster->AddAura(43929, caster));
+        ASSERT_TRUE(PlayerbotPve::ObservePveUkMetalworkerEnragePotential(*caster, caster->GetPhaseMask()));
+        ASSERT_TRUE(caster->AddAura(871, caster));
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkMetalworkerEnragePotential(*caster, caster->GetPhaseMask()));
+        caster->RemoveAurasDueToSpell(871);
+        auto hadOwnEnrage = caster->HasAura(8599, caster->GetGUID());
+        caster->RemoveAurasDueToSpell(8599);
+        ASSERT_TRUE(_player->AddAura(8599, caster));
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkMetalworkerEnragePotential(*caster, caster->GetPhaseMask()));
+        caster->RemoveAurasDueToSpell(8599);
+        // Native haste removal can leave a fractional field/base truncation and stale damage cache.
+        // This unsupported state remains unknown; restore only the explicitly supplied post-fight fixture.
+        auto beforeRestorePotential =
+            PlayerbotPve::ObservePveUkMetalworkerEnragePotential(*caster, caster->GetPhaseMask());
+        if (!beforeRestorePotential)
+        {
+            RecordProperty("native_forge_enrage_restore_unsupported_base_ms", caster->GetAttackTime(BASE_ATTACK));
+            RecordProperty("native_forge_enrage_restore_unsupported_field_ms",
+                           caster->GetFloatValue(UNIT_FIELD_BASEATTACKTIME));
+        }
+        caster->SetAttackTime(BASE_ATTACK, initialWeapon->Interval.BaseIntervalMs);
+        caster->UpdateDamagePhysical(BASE_ATTACK);
+        if (hadOwnEnrage)
+            ASSERT_TRUE(caster->AddAura(8599, caster));
+        ASSERT_TRUE(PlayerbotPve::ObservePveUkMetalworkerEnragePotential(*caster, caster->GetPhaseMask()));
+        RecordProperty("native_forge_enrage_post_fight_fixture_restored_with_native_api", 1);
         caster->RemoveAurasDueToSpell(43929);
         // Explicit post-fight invalid numeric and stale-field controls; restore every supplied field.
         auto savedMultiplier = caster->GetPctModifierValue(UNIT_MOD_DAMAGE_MAINHAND, TOTAL_PCT);
@@ -4022,6 +4071,9 @@ protected:
         RecordProperty("native_forge_weapon_read_only_references", 1);
         RecordProperty("native_forge_weapon_numeric_stale_negative_controls", 2);
         RecordProperty("native_forge_weapon_future_projection_granted", 0);
+        RecordProperty("native_forge_enrage_potential_source_negative_controls", 5);
+        RecordProperty("native_forge_enrage_potential_full_workload_granted", 0);
+        RecordProperty("native_forge_enrage_potential_pull_permission", 0);
         RecordProperty("native_forge_proc_current_source_negative_controls", 5);
         RecordProperty("native_forge_proc_future_opportunity_granted", 0);
         caster->AttackStop();
