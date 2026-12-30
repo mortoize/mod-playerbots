@@ -6200,6 +6200,24 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Separate stored/recalculated native inputs; legacy equality contract retained. Current Metalworker reconstructed base accepted when projected haste base matches; retain both ranges and covering maximum. Native post-drift aura/cadence1537 and actual Unit expiry with explicit1msfixture verified, no product NPC stat correction."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Conditional original Sunder armor alternatives with native Player stat arithmetic",
+      "paths": [
+        "src/server/game/Entities/Unit/StatSystem.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Object/Object.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkSunderArmorPotential.cpp",
+        "src/Mgr/Pve/PveUkSunderArmorPotential.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Follow Player.UpdateArmor float order and bounded dynamicstat terms, native remove-old/add-new Sunder totalFlat order and Object.SetStatInt32Value0clamp. Exact own aura/currentarmor checks;4original native0..5stack controls including2scaled/clamp cases. Conditional fixed-otherstats only, not future eligibility/lifetime/opportunity or readiness."
     }
   ],
   "external_modules_added": [],

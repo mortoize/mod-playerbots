@@ -97,6 +97,7 @@
 #include "PveRunMapStore.h"
 #include "PveRunRuntime.h"
 #include "PveUkMetalworkerPotential.h"
+#include "PveUkSunderArmorPotential.h"
 #include "PveWaterPreparation.h"
 #include "RaceMgr.h"
 #include "RandomMovementGenerator.h"
@@ -3638,7 +3639,7 @@ protected:
     }
 
     void CheckUkNativeFieryWeaponProc(std::uint8_t difficulty, bool enraged = false, bool shieldWall = false,
-                                      bool sunderArmor = false)
+                                      bool sunderArmor = false, bool scaledArmor = false)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
             GTEST_SKIP() << "Requires original forge SmartAI and spell metadata in the private fixture";
@@ -3789,13 +3790,14 @@ protected:
         {
             // Supplied native stat inputs, not a raw armor field that the next aura would overwrite.
             _player->SetCanModifyStats(true);
-            _player->SetStat(STAT_AGILITY, 0.0f);
+            _player->SetStat(STAT_AGILITY, scaledArmor ? 123.0f : 0.0f);
             _player->SetStatFlatModifier(UNIT_MOD_ARMOR, BASE_VALUE, 20000.0f);
-            _player->SetStatFlatModifier(UNIT_MOD_ARMOR, TOTAL_VALUE, 0.0f);
-            _player->SetStatPctModifier(UNIT_MOD_ARMOR, BASE_PCT, 1.0f);
-            _player->SetStatPctModifier(UNIT_MOD_ARMOR, TOTAL_PCT, 1.0f);
+            _player->SetStatFlatModifier(UNIT_MOD_ARMOR, TOTAL_VALUE, scaledArmor ? 250.25f : 0.0f);
+            _player->SetStatPctModifier(UNIT_MOD_ARMOR, BASE_PCT, scaledArmor ? 1.13f : 1.0f);
+            _player->SetStatPctModifier(UNIT_MOD_ARMOR, TOTAL_PCT, scaledArmor ? 1.17f : 1.0f);
             _player->UpdateArmor();
-            ASSERT_EQ(_player->GetArmor(), 20000u);
+            if (!scaledArmor)
+                ASSERT_EQ(_player->GetArmor(), 20000u);
         }
         ASSERT_EQ(_player->GetResistance(SPELL_SCHOOL_FIRE), 0);
         if (shieldWall)
@@ -3846,6 +3848,11 @@ protected:
         auto sunder = difficulty ? 59608u : 15572u;
         auto const* sunderInfo = sSpellMgr->GetSpellInfo(sunder);
         ASSERT_TRUE(sunderInfo);
+        auto initialArmorPotential =
+            PlayerbotPve::ObservePveUkSunderArmorPotential(*caster, *_player, caster->GetPhaseMask());
+        ASSERT_TRUE(initialArmorPotential);
+        EXPECT_EQ(initialArmorPotential->CurrentStacks, 0u);
+        EXPECT_EQ(initialArmorPotential->ArmorByStacks[0], _player->GetArmor());
         std::set<std::uint32_t> sunderStacks;
         std::uint32_t armorReferences = 0;
         auto observeArmor = [&]
@@ -3864,8 +3871,21 @@ protected:
                 ASSERT_TRUE(active->GetEffect(EFFECT_0));
                 EXPECT_EQ(active->GetEffect(EFFECT_0)->GetAmount(), perStack * static_cast<std::int32_t>(stacks));
             }
-            auto expectedArmor = static_cast<std::uint32_t>(20000 + perStack * static_cast<std::int32_t>(stacks));
+            auto expectedArmor = _player->GetArmor();
+            if (!scaledArmor)
+                EXPECT_EQ(expectedArmor,
+                          static_cast<std::uint32_t>(20000 + perStack * static_cast<std::int32_t>(stacks)));
+            auto beforePotentialHealth = _player->GetHealth();
+            auto beforePotentialMana = _player->GetPower(POWER_MANA);
+            auto potential = PlayerbotPve::ObservePveUkSunderArmorPotential(*caster, *_player, caster->GetPhaseMask());
+            ASSERT_TRUE(potential);
+            EXPECT_EQ(potential->CurrentStacks, stacks);
+            EXPECT_EQ(potential->ArmorByStacks, initialArmorPotential->ArmorByStacks);
+            EXPECT_EQ(initialArmorPotential->ArmorByStacks[stacks], expectedArmor);
+            EXPECT_EQ(_player->GetHealth(), beforePotentialHealth);
+            EXPECT_EQ(_player->GetPower(POWER_MANA), beforePotentialMana);
             EXPECT_EQ(_player->GetArmor(), expectedArmor);
+            EXPECT_FALSE(PlayerbotPve::ObservePveUkSunderArmorPotential(*caster, *_player, 0));
             auto health = _player->GetHealth();
             auto mana = _player->GetPower(POWER_MANA);
             for (auto amount : {1u, 127u, 1000u, 10000u})
@@ -3908,6 +3928,42 @@ protected:
             RecordProperty("native_forge_sunder_supplied_native_base_armor", 20000);
             RecordProperty("native_forge_sunder_final_current_armor", _player->GetArmor());
             RecordProperty("native_forge_sunder_future_capacity_granted", 0);
+            RecordProperty("native_forge_sunder_stack_armor_alternatives_match_native", 6);
+            RecordProperty("native_forge_sunder_supplied_scaled_armor_fixture", scaledArmor ? 1 : 0);
+            if (scaledArmor)
+            {
+                auto beforeClampArmor = _player->GetArmor();
+                std::array savedArmorInputs{_player->GetStat(STAT_AGILITY),
+                                            _player->GetFlatModifierValue(UNIT_MOD_ARMOR, BASE_VALUE),
+                                            _player->GetFlatModifierValue(UNIT_MOD_ARMOR, TOTAL_VALUE),
+                                            _player->GetPctModifierValue(UNIT_MOD_ARMOR, BASE_PCT),
+                                            _player->GetPctModifierValue(UNIT_MOD_ARMOR, TOTAL_PCT)};
+                auto* ownSunder = _player->GetAura(sunder, caster->GetGUID());
+                ASSERT_TRUE(ownSunder && ownSunder->GetEffect(EFFECT_0));
+                _player->SetStat(STAT_AGILITY, 0.0f);
+                _player->SetStatFlatModifier(UNIT_MOD_ARMOR, BASE_VALUE, 100.0f);
+                _player->SetStatFlatModifier(UNIT_MOD_ARMOR, TOTAL_VALUE,
+                                             static_cast<float>(ownSunder->GetEffect(EFFECT_0)->GetAmount()));
+                _player->SetStatPctModifier(UNIT_MOD_ARMOR, BASE_PCT, 1.0f);
+                _player->SetStatPctModifier(UNIT_MOD_ARMOR, TOTAL_PCT, 1.0f);
+                _player->UpdateArmor();  // Explicit native clamp fixture, not a product-side armor correction.
+                EXPECT_EQ(_player->GetArmor(), 0u);
+                auto clamped =
+                    PlayerbotPve::ObservePveUkSunderArmorPotential(*caster, *_player, caster->GetPhaseMask());
+                ASSERT_TRUE(clamped);
+                EXPECT_EQ(clamped->ArmorByStacks[0], 100u);
+                for (std::size_t stack = 1; stack < clamped->ArmorByStacks.size(); ++stack)
+                    EXPECT_EQ(clamped->ArmorByStacks[stack], 0u);
+                _player->SetStat(STAT_AGILITY, savedArmorInputs[0]);
+                _player->SetStatFlatModifier(UNIT_MOD_ARMOR, BASE_VALUE, savedArmorInputs[1]);
+                _player->SetStatFlatModifier(UNIT_MOD_ARMOR, TOTAL_VALUE, savedArmorInputs[2]);
+                _player->SetStatPctModifier(UNIT_MOD_ARMOR, BASE_PCT, savedArmorInputs[3]);
+                _player->SetStatPctModifier(UNIT_MOD_ARMOR, TOTAL_PCT, savedArmorInputs[4]);
+                _player->UpdateArmor();
+                EXPECT_EQ(_player->GetArmor(), beforeClampArmor);
+                RecordProperty("native_forge_sunder_native_negative_armor_clamp", 1);
+                RecordProperty("native_forge_sunder_explicit_clamp_fixture_restored", 1);
+            }
         }
         EXPECT_EQ(NativeEncounterCastHook::ForgeUnmatched, 0u);
         std::uint64_t fireHealthLoss = 0;
@@ -11337,6 +11393,16 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalMetalworkerSmartSunderChang
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicMetalworkerSmartSunderChangesActualTankArmor)
 {
     CheckUkNativeFieryWeaponProc(DUNGEON_DIFFICULTY_HEROIC, false, false, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalMetalworkerSunderPredictsNativeScaledArmor)
+{
+    CheckUkNativeFieryWeaponProc(DUNGEON_DIFFICULTY_NORMAL, false, false, true, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicMetalworkerSunderPredictsNativeScaledArmor)
+{
+    CheckUkNativeFieryWeaponProc(DUNGEON_DIFFICULTY_HEROIC, false, false, true, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalMetalworkerEnrageKeepsItsFireDamageStage)

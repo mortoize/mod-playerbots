@@ -3,6 +3,26 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Conditional original Sunder armor alternatives
+
+A separate internal read-only component accepts current original normal/heroic Metalworker Sunder
+and one same-map living player. Own aura/application/stack/amount and current armor are qualified.
+It replaces only the own Sunder contribution at fixed other current stats for0..5stack alternatives.
+Player.UpdateArmor float order, ordered bounded dynamic stat terms, old-effect removal/new-effect
+addition, signed truncation and Object.SetStatInt32Value negative-to-zero clamp are preserved.
+
+Four original SmartAI cases independently build actual0..5stacks. Existing plain20k cases remain;
+two new cases supply AGI123,flat250.25,basePct1.13,totalPct1.17. Every initial alternative matches
+each later actual armor, with24native mitigation references per case. Scaled cases additionally
+verify actual native0armor from an explicitly supplied100base clamp fixture and restore it afterward.
+The observer spends no player HP/mana/armor; phase0 rejects.
+
+1,011foundation,53native and2targeted native sanitizer cases pass on identical1,886sources.
+Existing product sources are unchanged;2new internal files have no planner caller. Earlier World,
+runtime/performance/cache proofs retain historical scope. Other-stat lifetimes, future cast/stack
+eligibility/opportunities, proc composition, complete mitigation/workload/capacity and pull remain open.
+See native_uk_sunder_conditional_armor_by_stacks in cooperative-pve-validation.json.
+
 ## Native weapon cache, recalculation and Metalworker expiry support
 
 Ordinary native non-normalized/addTotalPct white swings read stored MIN/MAXDAMAGE. Native positive

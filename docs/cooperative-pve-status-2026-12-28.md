@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 04:43 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 04:57 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,14 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Sunder: ellenőrzött feltételes páncélértékek nulla–öt stackre
+
+Elkészült az eredeti Metalworker Sunderjének külön páncélmodellje: az aktuális többi játékosstatisztikát rögzítve csak az adott NPC saját Sunder-hozzájárulását cseréli nulla–öt stackre. A natív lebegőpontos sorrendet, a régi auraérték eltávolítását és az új hozzáadását, valamint a negatív páncél nullára vágását követi. A megfigyelő nem ír át statot vagy aurát.
+
+Négy eredeti SmartAI-kontrollban egyezett az előre számolt teljes hatos alternatívasor a ténylegesen felépülő stackek utáni páncéllal: a két korábbi egyszerű és két új, agilityt/lapos bónuszt/nem egységnyi szorzókat használó normal/heroic esetben. A nulla alatti páncél natív levágását külön, visszaállított tesztbemenet ellenőrzi.
+
+Az 1011 alap-, 53 natív és két célzott natív sanitizeres eset sikeres, azonos 1886 forrással. Ez feltételes, aktuális más statokra épülő értéksor; a jövőbeli cast-/stacklehetőségek, a többi módosító élettartama és a teljes harci időablak összerakása még hátravan. A futásvezérlő még nem használja.
 
 ## Metalworker: kezelt natív haste/cache-eltérés
 

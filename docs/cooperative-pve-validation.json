@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T04:43:09.803419+00:00",
+  "at": "2026-12-30T04:57:12.890766+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
   "paired_core": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
   "module_parent": "e15cb48943f8b9580a56e1c854b23d9832242c67",
-  "cpp_files": 1790,
+  "cpp_files": 1792,
   "results": {
     "native": {
       "source_snapshot": "source-engine-foundation-20261226T205526981178",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_cached_recomputed_mainhand_and_enrage_expiry",
+  "latest_verified_checkpoint": "native_uk_sunder_conditional_armor_by_stacks",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -29322,6 +29322,135 @@
     "remaining": [
       "Sunder future armor and Fiery proc opportunities",
       "Complete target modifier/lifetime and incoming window composition",
+      "Weaponsmith capability controls",
+      "Exact moving/patrol/assistance cohort",
+      "Owned next forge pull and full UK normal/heroic clear",
+      "Whole dungeon/raid feature"
+    ],
+    "full_feature_complete": false,
+    "planner_integration": false,
+    "new_pull_permission": false,
+    "unintended_combat_resolved": false,
+    "full_core_sanitized": false,
+    "live_sql": false,
+    "pr": false,
+    "merge": false,
+    "release": false,
+    "deployment": false
+  },
+  "native_uk_sunder_conditional_armor_by_stacks": {
+    "at": "2026-12-30T04:57:12.890766+00:00",
+    "status": "verified_fixed_other_stats_original_sunder_conditional_armor_alternatives",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T045104703367/validation/receipt.json",
+        "receipt_sha256": "276ddb42ad3071e3c514e5c5a19a7afcadd1decf33fe1a06fb66403c0371b0b2",
+        "tests": {
+          "tests": 1011,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.548s"
+        },
+        "binary_sha256": "ea390fe3ea5d4e4752db235574475d55d9f0926ad77d56c5ef5af21d5b12a918",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T045240005977/validation/receipt.json",
+        "receipt_sha256": "4c3951ce004316069708a0d0039a7d31466c6026f363b9529c44e24c177c681e",
+        "tests": {
+          "tests": 53,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "252.947s"
+        },
+        "binary_sha256": "ea390fe3ea5d4e4752db235574475d55d9f0926ad77d56c5ef5af21d5b12a918",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "targeted_native_sanitized",
+        "receipt": "source-native-sunder-potential-smoke-sanitized-20261230T045240786690/validation/receipt.json",
+        "receipt_sha256": "6a0e4e829d784ca3463e5bd4dbb653f8ebb20ca7abb436d2f6cfeaeb1e335c15",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "71.867s"
+        },
+        "binary_sha256": "b429aa5c27aa87a54ff0eef09886218904977d74789309af8a6545187ae0b8e8",
+        "different_cpp_header_sql_files": []
+      }
+    ],
+    "native_outcomes": [
+      {
+        "name": "NativeUkNormalMetalworkerSmartSunderChangesActualTankArmor",
+        "native_forge_sunder_actual_stack_states": "6",
+        "native_forge_sunder_native_armor_references": "24",
+        "native_forge_sunder_original_npc_casts_supplied": "0",
+        "native_forge_sunder_supplied_native_base_armor": "20000",
+        "native_forge_sunder_final_current_armor": "15860",
+        "native_forge_sunder_future_capacity_granted": "0",
+        "native_forge_sunder_stack_armor_alternatives_match_native": "6",
+        "native_forge_sunder_supplied_scaled_armor_fixture": "0"
+      },
+      {
+        "name": "NativeUkHeroicMetalworkerSmartSunderChangesActualTankArmor",
+        "native_forge_sunder_actual_stack_states": "6",
+        "native_forge_sunder_native_armor_references": "24",
+        "native_forge_sunder_original_npc_casts_supplied": "0",
+        "native_forge_sunder_supplied_native_base_armor": "20000",
+        "native_forge_sunder_final_current_armor": "12500",
+        "native_forge_sunder_future_capacity_granted": "0",
+        "native_forge_sunder_stack_armor_alternatives_match_native": "6",
+        "native_forge_sunder_supplied_scaled_armor_fixture": "0"
+      },
+      {
+        "name": "NativeUkNormalMetalworkerSunderPredictsNativeScaledArmor",
+        "native_forge_sunder_actual_stack_states": "6",
+        "native_forge_sunder_native_armor_references": "24",
+        "native_forge_sunder_original_npc_casts_supplied": "0",
+        "native_forge_sunder_supplied_native_base_armor": "20000",
+        "native_forge_sunder_final_current_armor": "22178",
+        "native_forge_sunder_future_capacity_granted": "0",
+        "native_forge_sunder_stack_armor_alternatives_match_native": "6",
+        "native_forge_sunder_supplied_scaled_armor_fixture": "1",
+        "native_forge_sunder_native_negative_armor_clamp": "1",
+        "native_forge_sunder_explicit_clamp_fixture_restored": "1"
+      },
+      {
+        "name": "NativeUkHeroicMetalworkerSunderPredictsNativeScaledArmor",
+        "native_forge_sunder_actual_stack_states": "6",
+        "native_forge_sunder_native_armor_references": "24",
+        "native_forge_sunder_original_npc_casts_supplied": "0",
+        "native_forge_sunder_supplied_native_base_armor": "20000",
+        "native_forge_sunder_final_current_armor": "18247",
+        "native_forge_sunder_future_capacity_granted": "0",
+        "native_forge_sunder_stack_armor_alternatives_match_native": "6",
+        "native_forge_sunder_supplied_scaled_armor_fixture": "1",
+        "native_forge_sunder_native_negative_armor_clamp": "1",
+        "native_forge_sunder_explicit_clamp_fixture_restored": "1"
+      }
+    ],
+    "source_files": 1886,
+    "cpp_header_sql_snapshot_sha256": "328ad86723cb89233746ee87d6575b1ee4f6759954346408b3a5a9ab32dcbb7f",
+    "api": "ObservePveUkSunderArmorPotential",
+    "scope": "Original current normal/heroic Metalworker Sunder, same-map living player; own source/application/amount/stack gates, current recalculated armor must match native stored value. Replaces only own contribution at fixed other current player stats for0..5 alternatives, preserving native float order, old-effect removal/new-effect addition and signed truncation/zero clamp.",
+    "native_controls": "Original plain20k armor cases retained plus2new native scaled fixtures AGI123,totalflat250.25,basepct1.13,totalpct1.17. Inall4cases original SmartAI independently reaches actual0..5stacks, all initial alternatives match each current actual armor. Existing24native mitigation references/case retained. Scaledcases also verify native negativearmor0 clamp from explicit100base fixture and restore supplied inputs. Observation does not spend HP/mana/armor; phase0 rejects.",
+    "sanitizer_instrumented_files": [
+      "src/Mgr/Pve/PveUkSunderArmorPotential.cpp",
+      "src/Mgr/Pve/PveUkMetalworkerPotential.cpp",
+      "src/Mgr/Pve/PveNpcCombatInput.cpp",
+      "src/Mgr/Support/SupportAttackInterval.cpp",
+      "tests/PveNativeEncounterDatabaseTest.cpp"
+    ],
+    "historical_scope": "Existing product sources unchanged;2new internal files and native tests only, no planner caller. Prior World/runtime/performance and cache proofs retain historical source scope.",
+    "remaining": [
+      "Sunder opportunity/timing and other-modifier lifetime composition",
+      "Fiery proc opportunities and complete incoming window",
       "Weaponsmith capability controls",
       "Exact moving/patrol/assistance cohort",
       "Owned next forge pull and full UK normal/heroic clear",
