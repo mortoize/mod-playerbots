@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T01:04:16.163809+00:00",
+  "at": "2026-12-30T01:30:40.319859+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -138,7 +138,8 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ]
     },
-    "native_owned_forge_frontier": "verified component scope only;1010foundation/129selectedSAN/41native/41selectedNativeSAN/3World"
+    "native_owned_forge_frontier": "verified component scope only;1010foundation/129selectedSAN/41native/41selectedNativeSAN/3World",
+    "native_metalworker_proc": "1010foundation/43native/43selectedNativeSAN; controlled original NPC proc only"
   },
   "selected_instrumented_module_test_units": 48,
   "additional_cleanup_unit": true,
@@ -27463,5 +27464,145 @@
       "No current whole-feature performance acceptance; previous b594collector component measurement remains historical",
       "All25profiles Declared, production capacity/exact-coverage providers missing, autonomous defaultoff"
     ]
+  },
+  "native_original_metalworker_fiery_weapon_controls": {
+    "at": "2026-12-30T01:30:40.319859+00:00",
+    "status": "verified_original_native_metalworker_proc_and_baseline_health_loss_only",
+    "source_files": 1882,
+    "cpp_header_sql_snapshot_sha256": "df077b3900982388c6e3725ac2cc3263191f27b8f088ef9e7de695549f5e70f7",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T012041721951/validation/receipt.json",
+        "tests": {
+          "tests": 1010,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.895s"
+        },
+        "binary_sha256": "afe94b5af30ee91c7a284eb9ad3ccc2c276aaa2f8705641cb5b7940db2975b42",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261230T012041721951/source-manifest.json"
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T012342962764/validation/receipt.json",
+        "tests": {
+          "tests": 43,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "82.737s"
+        },
+        "binary_sha256": "afe94b5af30ee91c7a284eb9ad3ccc2c276aaa2f8705641cb5b7940db2975b42",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261230T012342962764/source-manifest.json"
+      },
+      {
+        "kind": "native_sanitized",
+        "receipt": "source-native-forge-proc-sanitized-20261230T012343788500/validation/receipt.json",
+        "tests": {
+          "tests": 43,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "83.535s"
+        },
+        "binary_sha256": "8a6d1687ea262bf37a7ca771a08dd63b758e70d18ee7e7206cb68bbd7f08f3e3",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-forge-proc-sanitized-20261230T012343788500/source-manifest.json"
+      }
+    ],
+    "cases": [
+      {
+        "mode": "native",
+        "test": "NativeUkNormalOriginalMetalworkerFieryWeaponProcDealsActualDamage",
+        "properties": {
+          "native_forge_proc_original_spawn": "125895",
+          "native_forge_proc_caster_level": "70",
+          "native_forge_proc_supplied_target_level": "70",
+          "native_forge_proc_successful_triggered_hits": "3",
+          "native_forge_proc_isolated_trigger_health_loss": "600",
+          "native_forge_proc_aura_removed_control": "1",
+          "native_forge_proc_manual_npc_spell_casts": "0",
+          "native_forge_proc_supplied_initial_aggro": "1",
+          "native_forge_proc_automatic_pull_authority": "0"
+        }
+      },
+      {
+        "mode": "native",
+        "test": "NativeUkHeroicOriginalMetalworkerFieryWeaponProcDealsActualDamage",
+        "properties": {
+          "native_forge_proc_original_spawn": "125895",
+          "native_forge_proc_caster_level": "80",
+          "native_forge_proc_supplied_target_level": "80",
+          "native_forge_proc_successful_triggered_hits": "3",
+          "native_forge_proc_isolated_trigger_health_loss": "600",
+          "native_forge_proc_aura_removed_control": "1",
+          "native_forge_proc_manual_npc_spell_casts": "0",
+          "native_forge_proc_supplied_initial_aggro": "1",
+          "native_forge_proc_automatic_pull_authority": "0"
+        }
+      },
+      {
+        "mode": "native_sanitized",
+        "test": "NativeUkNormalOriginalMetalworkerFieryWeaponProcDealsActualDamage",
+        "properties": {
+          "native_forge_proc_original_spawn": "125895",
+          "native_forge_proc_caster_level": "70",
+          "native_forge_proc_supplied_target_level": "70",
+          "native_forge_proc_successful_triggered_hits": "3",
+          "native_forge_proc_isolated_trigger_health_loss": "600",
+          "native_forge_proc_aura_removed_control": "1",
+          "native_forge_proc_manual_npc_spell_casts": "0",
+          "native_forge_proc_supplied_initial_aggro": "1",
+          "native_forge_proc_automatic_pull_authority": "0"
+        }
+      },
+      {
+        "mode": "native_sanitized",
+        "test": "NativeUkHeroicOriginalMetalworkerFieryWeaponProcDealsActualDamage",
+        "properties": {
+          "native_forge_proc_original_spawn": "125895",
+          "native_forge_proc_caster_level": "81",
+          "native_forge_proc_supplied_target_level": "80",
+          "native_forge_proc_successful_triggered_hits": "3",
+          "native_forge_proc_isolated_trigger_health_loss": "600",
+          "native_forge_proc_aura_removed_control": "1",
+          "native_forge_proc_manual_npc_spell_casts": "0",
+          "native_forge_proc_supplied_initial_aggro": "1",
+          "native_forge_proc_automatic_pull_authority": "0"
+        }
+      }
+    ],
+    "source_differences_from_803f3ff": [
+      "tests/PveNativeEncounterDatabaseTest.cpp"
+    ],
+    "scope": "Original actual Metalworker125895 normal/heroic SmartAI and native addon43929 trigger43928 produce three processed noncritical hits and600isolatedHP loss. Removing the aura stops procs while ordinary NPC damage continues; original Sunder is also observed. Initial aggro/target position/level/maximum health and negative aura removal are explicit fixture inputs. No automatic pull, full encounter or capacity grant.",
+    "fixture_dependencies": {
+      "original_smart_rows": 12,
+      "creature_entries": [
+        23961,
+        24078,
+        24080
+      ],
+      "original_creature_text_rows": 2,
+      "original_metalworker_addon_rows": 7,
+      "spell_ids": [
+        43928,
+        43929
+      ],
+      "native_loaders": [
+        "CreatureTextMgr::LoadCreatureTexts",
+        "ObjectMgr::LoadCreatureAddons"
+      ]
+    },
+    "retained_red_receipts": [
+      "source-native-encounter-debug-20261230T011334319483/validation/receipt.json",
+      "source-native-encounter-debug-20261230T011911304491/validation/receipt.json"
+    ],
+    "prior_proofs_scope": "803f3ff gameplay, runtime and collector measurements retained with one known unexecuted native test-file difference; production C++/headers/SQL unchanged. Not relabeled new exact-all-source World/model/pmon reruns.",
+    "all_private_services_stopped": true,
+    "product_behavior_changed": false,
+    "forecast_integration": false,
+    "new_pull_permission": false
   }
 }

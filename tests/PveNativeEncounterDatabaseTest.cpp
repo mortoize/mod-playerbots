@@ -20,6 +20,7 @@
 #include "Corpse.h"
 #include "CreatureAIFactory.h"
 #include "CreatureScript.h"
+#include "CreatureTextMgr.h"
 #include "DBCfmt.h"
 #include "DatabaseEnv.h"
 #include "DruidTriggers.h"
@@ -419,12 +420,38 @@ public:
         bool Critical;
     };
     static inline std::vector<GuardOutcome> GuardOutcomes;
+    struct ForgeProcOutcome
+    {
+        std::uint64_t Caster = 0;
+        ObjectGuid Target;
+        std::uint32_t SourceAura = 0;
+        std::uint32_t SourceEffect = 0;
+        ObjectGuid AuraCaster;
+        std::uint32_t HealthBefore = 0;
+        std::uint32_t HealthAfter = 0;
+        std::int32_t Damage = 0;
+        SpellMissInfo Miss = SPELL_MISS_NONE;
+        bool Processed = false;
+        bool Critical = false;
+        bool Completed = false;
+    };
+    static inline bool CaptureForge = false;
+    static inline std::vector<ForgeProcOutcome> ForgeProcs;
+    static inline std::vector<std::pair<std::uint64_t, std::uint32_t>> ForgeCasts;
+    static inline std::uint32_t ForgeUnmatched = 0;
     static inline std::vector<std::pair<std::uint64_t, std::uint32_t>> GuardCasts;
     static inline std::vector<std::tuple<std::uint64_t, std::uint32_t, ObjectGuid, SpellMissInfo>> GuardHits;
 
-    bool CanPrepare(Spell* spell, SpellCastTargets const*, AuraEffect const* source) override
+    bool CanPrepare(Spell* spell, SpellCastTargets const* targets, AuraEffect const* source) override
     {
         CaptureTide(spell, source, "prepare");
+        auto* caster = spell && spell->GetCaster() ? spell->GetCaster()->ToCreature() : nullptr;
+        auto* target = targets ? targets->GetUnitTarget() : nullptr;
+        if (CaptureForge && caster && caster->GetEntry() == 24078 && spell->GetSpellInfo()->Id == 43928 && target &&
+            ForgeProcs.size() < 128)
+            ForgeProcs.push_back({caster->GetGUID().GetRawValue(), target->GetGUID(), source ? source->GetId() : 0,
+                                  source ? source->GetEffIndex() : 0,
+                                  source ? source->GetCasterGUID() : ObjectGuid::Empty, target->GetHealth()});
         return true;
     }
 
@@ -449,6 +476,35 @@ public:
                         if (GuardOutcomes.size() < 128)
                             GuardOutcomes.push_back({creature->GetGUID().GetRawValue(), id, target.targetGUID,
                                                      target.missCondition, target.processed, target.crit});
+                    }
+            }
+        if (CaptureForge)
+            if (auto* creature = spell->GetCaster() ? spell->GetCaster()->ToCreature() : nullptr;
+                creature && (creature->GetEntry() == 24078 || creature->GetEntry() == 24080))
+            {
+                if (ForgeCasts.size() < 128)
+                    ForgeCasts.emplace_back(creature->GetGUID().GetRawValue(), id);
+                if (id == 43928)
+                    for (auto const& target : *spell->GetUniqueTargetInfo())
+                    {
+                        auto found = std::find_if(ForgeProcs.rbegin(), ForgeProcs.rend(),
+                                                  [&](auto const& value) {
+                                                      return !value.Completed &&
+                                                             value.Caster == creature->GetGUID().GetRawValue() &&
+                                                             value.Target == target.targetGUID;
+                                                  });
+                        if (found == ForgeProcs.rend())
+                        {
+                            ++ForgeUnmatched;
+                            continue;
+                        }
+                        auto* recipient = ObjectAccessor::GetUnit(*creature, target.targetGUID);
+                        found->HealthAfter = recipient ? recipient->GetHealth() : 0;
+                        found->Damage = target.damage;
+                        found->Miss = target.missCondition;
+                        found->Processed = target.processed;
+                        found->Critical = target.crit;
+                        found->Completed = true;
                     }
             }
         auto const* firstRank = spell->GetSpellInfo()->GetFirstRankSpell();
@@ -668,8 +724,8 @@ public:
             while (ranks->NextRow());
         }
         if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
-            for (auto id :
-                 {57846u, 59607u, 42780u, 59606u, 871u, 42770u, 42771u, 15572u, 59608u, 8599u, 42724u, 22427u, 6713u})
+            for (auto id : {57846u, 59607u, 42780u, 59606u, 871u, 42770u, 42771u, 15572u, 59608u, 8599u, 42724u, 22427u,
+                            6713u, 43928u, 43929u})
                 catalogSpells.insert(id);
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
@@ -814,6 +870,10 @@ protected:
         NativeEncounterCastHook::GuardCasts.clear();
         NativeEncounterCastHook::GuardHits.clear();
         NativeEncounterCastHook::GuardOutcomes.clear();
+        NativeEncounterCastHook::CaptureForge = false;
+        NativeEncounterCastHook::ForgeProcs.clear();
+        NativeEncounterCastHook::ForgeCasts.clear();
+        NativeEncounterCastHook::ForgeUnmatched = 0;
         NativeAdmissionHook::Allowed = true;
         NativeAdmissionHook::Calls = 0;
         NativeAdmissionHook::OnEnter = {};
@@ -841,6 +901,10 @@ protected:
         NativeEncounterCastHook::GuardCasts.clear();
         NativeEncounterCastHook::GuardHits.clear();
         NativeEncounterCastHook::GuardOutcomes.clear();
+        NativeEncounterCastHook::CaptureForge = false;
+        NativeEncounterCastHook::ForgeProcs.clear();
+        NativeEncounterCastHook::ForgeCasts.clear();
+        NativeEncounterCastHook::ForgeUnmatched = 0;
         _base = std::make_unique<Map>(631, 0, REGULAR_DIFFICULTY, nullptr);
         _map = std::make_unique<NativeSupportInstanceMap>(631, 960080 + difficulty, difficulty, _base.get());
         _map->CreateInstanceScript(false, {}, 0);
@@ -3564,6 +3628,140 @@ protected:
         RecordProperty("native_uk_forge_reference_sunder_stack_applications", 7);
         RecordProperty("native_uk_forge_reference_weapon_damage_outcomes", 0);
         RecordProperty("native_uk_forge_reference_actual_forge_ai", 0);
+    }
+
+    void CheckUkNativeFieryWeaponProc(std::uint8_t difficulty)
+    {
+        if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
+            GTEST_SKIP() << "Requires original forge SmartAI and spell metadata in the private fixture";
+        EnableSupport();
+        if (!sCreatureAIRegistry->HasItem("SmartAI"))
+            std::make_unique<CreatureAIFactory<SmartAI>>("SmartAI").release()->RegisterSelf();
+        NativeUkPopulation scene;
+        ASSERT_NO_FATAL_FAILURE(scene.LoadData());
+        sObjectMgr->LoadCreatureAddons();
+        sCreatureTextMgr->LoadCreatureTexts();
+        sSmartScriptMgr->LoadSmartAIFromDB();
+        ASSERT_EQ(sSmartScriptMgr->GetScript(24078, SMART_SCRIPT_TYPE_CREATURE).size(), 4u);
+        ASSERT_EQ(sSmartScriptMgr->GetScript(24080, SMART_SCRIPT_TYPE_CREATURE).size(), 4u);
+        _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(574, 986574 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        ASSERT_NO_FATAL_FAILURE(scene.Spawn(*_map));
+        auto* caster = scene.Find(125895);
+        ASSERT_TRUE(caster && caster->IsAlive() && dynamic_cast<SmartAI*>(caster->AI()));
+        ASSERT_EQ(caster->GetEntry(), 24078u);
+        auto* aura = caster->GetAura(43929, caster->GetGUID());
+        auto const* passive = sSpellMgr->GetSpellInfo(43929);
+        auto const* fire = sSpellMgr->GetSpellInfo(43928);
+        ASSERT_TRUE(passive);
+        ASSERT_TRUE(fire);
+        ASSERT_TRUE(aura) << "Original spawn addon must apply its own43929";
+        ASSERT_TRUE(aura->GetEffect(EFFECT_0));
+        EXPECT_EQ(passive->Effects[0].ApplyAuraName, SPELL_AURA_PROC_TRIGGER_SPELL);
+        EXPECT_EQ(passive->Effects[0].TriggerSpell, 43928u);
+        EXPECT_EQ(passive->ProcFlags, PROC_FLAG_DONE_MELEE_AUTO_ATTACK | PROC_FLAG_DONE_SPELL_MELEE_DMG_CLASS);
+        EXPECT_FLOAT_EQ(passive->ProcChance, 100.0f);
+        EXPECT_EQ(fire->SchoolMask, SPELL_SCHOOL_MASK_FIRE);
+        EXPECT_EQ(fire->Effects[0].Effect, SPELL_EFFECT_SCHOOL_DAMAGE);
+        EXPECT_EQ(fire->Effects[0].CalcValue(caster), 200);
+
+        _player = CreateTestPlayer(986590 + difficulty);
+        _player->RemoveFromWorld();
+        _player->ResetMap();
+        _player->SetMap(_map.get());
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+        _player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        _player->SetLevel(std::min<std::uint32_t>(80, caster->GetLevel()));
+        _player->SetMaxHealth(1000000);
+        _player->SetHealth(1000000);
+        _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        _player->SetObjectScale(1.0f);
+        _player->Relocate(caster->GetPositionX() + 1.0f, caster->GetPositionY(), caster->GetPositionZ(), 0.0f);
+        _map->InsertFixtureObject<Player>(*_player);
+        _player->AddToWorld();
+        _player->GetMapRef().link(_map.get(), _player);
+        ObjectAccessor::AddObject<Player>(_player);
+        _player->GetMotionMaster()->Initialize();
+        ASSERT_EQ(_player->GetResistance(SPELL_SCHOOL_FIRE), 0);
+        struct CaptureScope
+        {
+            CaptureScope() { NativeEncounterCastHook::CaptureForge = true; }
+            ~CaptureScope() { NativeEncounterCastHook::CaptureForge = false; }
+        } capture;
+        NativeEncounterCastHook::ForgeProcs.clear();
+        NativeEncounterCastHook::ForgeCasts.clear();
+        NativeEncounterCastHook::ForgeUnmatched = 0;
+        // Supplied placement, target level/health and initial aggro isolate original NPC AI.
+        // No NPC spell, attack timer, hit/crit result or damage value is supplied.
+        caster->AI()->AttackStart(_player);
+        ASSERT_EQ(caster->GetVictim(), _player);
+        auto successful = []
+        {
+            return std::count_if(NativeEncounterCastHook::ForgeProcs.begin(), NativeEncounterCastHook::ForgeProcs.end(),
+                                 [](auto const& value)
+                                 { return value.Completed && value.Processed && value.Miss == SPELL_MISS_NONE; });
+        };
+        for (std::uint32_t tick = 0; tick < 800 && successful() < 3 && _player->IsAlive(); ++tick)
+        {
+            GameTime::UpdateGameTimers();
+            caster->Update(25);
+            _player->Unit::Update(25);
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        }
+        ASSERT_GE(successful(), 3);
+        EXPECT_EQ(NativeEncounterCastHook::ForgeUnmatched, 0u);
+        std::uint64_t fireHealthLoss = 0;
+        for (auto const& value : NativeEncounterCastHook::ForgeProcs)
+        {
+            EXPECT_EQ(value.Caster, caster->GetGUID().GetRawValue());
+            EXPECT_EQ(value.Target, _player->GetGUID());
+            EXPECT_EQ(value.SourceAura, 43929u);
+            EXPECT_EQ(value.SourceEffect, 0u);
+            EXPECT_EQ(value.AuraCaster, caster->GetGUID());
+            if (!value.Completed || !value.Processed || value.Miss != SPELL_MISS_NONE)
+                continue;
+            EXPECT_FALSE(value.Critical);
+            ASSERT_GE(value.HealthBefore, value.HealthAfter);
+            auto loss = value.HealthBefore - value.HealthAfter;
+            EXPECT_GT(loss, 0u);
+            EXPECT_EQ(static_cast<std::int64_t>(loss), value.Damage);
+            fireHealthLoss += loss;
+        }
+        auto sunder = difficulty ? 59608u : 15572u;
+        EXPECT_GE(std::count_if(NativeEncounterCastHook::ForgeCasts.begin(), NativeEncounterCastHook::ForgeCasts.end(),
+                                [&](auto const& value) { return value.second == sunder; }),
+                  1);
+        auto procs = NativeEncounterCastHook::ForgeProcs.size();
+        auto health = _player->GetHealth();
+        caster->RemoveAurasDueToSpell(43929);  // Explicit negative control; ordinary NPC AI remains active.
+        ASSERT_FALSE(caster->HasAura(43929));
+        for (std::uint32_t tick = 0; tick < 200 && _player->IsAlive(); ++tick)
+        {
+            GameTime::UpdateGameTimers();
+            caster->Update(25);
+            _player->Unit::Update(25);
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        }
+        EXPECT_EQ(NativeEncounterCastHook::ForgeProcs.size(), procs);
+        EXPECT_LT(_player->GetHealth(), health);
+        EXPECT_TRUE(_player->IsAlive());
+        RecordProperty("native_forge_proc_original_spawn", 125895);
+        RecordProperty("native_forge_proc_caster_level", unsigned(caster->GetLevel()));
+        RecordProperty("native_forge_proc_supplied_target_level", unsigned(_player->GetLevel()));
+        RecordProperty("native_forge_proc_successful_triggered_hits", successful());
+        RecordProperty("native_forge_proc_isolated_trigger_health_loss", fireHealthLoss);
+        RecordProperty("native_forge_proc_aura_removed_control", 1);
+        RecordProperty("native_forge_proc_manual_npc_spell_casts", 0);
+        RecordProperty("native_forge_proc_supplied_initial_aggro", 1);
+        RecordProperty("native_forge_proc_automatic_pull_authority", 0);
+        caster->AttackStop();
+        caster->GetCombatManager().EndAllCombat();
+        _player->GetCombatManager().EndAllCombat();
     }
 
     void CheckUkNativeMeleeDoneTargets(std::uint8_t difficulty, bool isolateHits = false, bool sittingCritical = false,
@@ -10595,4 +10793,14 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalForgeTrashOriginalAuraAndSp
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicForgeTrashOriginalAuraAndSpellReferences)
 {
     CheckUkForgeSpellReferences(DUNGEON_DIFFICULTY_HEROIC);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalOriginalMetalworkerFieryWeaponProcDealsActualDamage)
+{
+    CheckUkNativeFieryWeaponProc(DUNGEON_DIFFICULTY_NORMAL);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicOriginalMetalworkerFieryWeaponProcDealsActualDamage)
+{
+    CheckUkNativeFieryWeaponProc(DUNGEON_DIFFICULTY_HEROIC);
 }

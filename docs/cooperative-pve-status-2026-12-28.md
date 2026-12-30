@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 01:04 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 01:30 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -9,6 +9,8 @@
 A következő megállást az eredeti Weaponsmith 125906 / 24080 natív aggrótávolsága indokolta. A próba öt másodpercnyi közös, harcon kívüli megállást követelt, a tanktól legfeljebb 6 yardra és natív rálátással. A végső legnagyobb távolság 0,997 yard volt. A friss útvonalállapot létrehozását és a mozgási feladatokat külön nyom rögzíti.
 
 A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, harci/threat-engedélyt vagy harc közbeni erőforrás-visszatöltést. Új forgócsoport-kihúzás nem történt.
+
+**Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
 
@@ -38,19 +40,21 @@ A korábbi nyitóharc-javítások és a Second Wind lehetséges gyógyulását i
 
 ## Friss ellenőrzések
 
-| Ellenőrzés | Aktuális eredmény |
+A legfrissebb, kizárólag natív tesztfájlt módosító procvizsgálat: **1010 alapteszt, 43 natív és 43 kiválasztott natív sanitizeres teszt sikeres**, azonos 1882 C++-, header- és SQL-forrással. A termékkód változatlan. Az alábbi hét gameplay-/modellbizonyíték a 803f3ff ellenőrzőponthoz tartozik; az egy ismert, nem végrehajtott natív tesztfájl-különbséget külön rögzítettük.
+
+| Ellenőrzés | A 803f3ff eredménye |
 |---|---|
-| Alaptesztek | 1010 sikeres a mostani változaton |
+| Alaptesztek | 1010 sikeres a 803f3ff változaton |
 | Saját normal UK-nyitóharc és rendezett forgó-előtérig továbbhaladás | 1 sikeres, 206,694 másodperces teljes natív folyamat |
-| Eredeti adatos natív regresszió | 41 sikeres a mostani változaton |
-| Célzott natív sanitizeres regresszió | 41 sikeres a mostani változaton |
-| Célzott sanitizeres modell-/AI-regresszió | 129 sikeres a mostani változaton |
+| Eredeti adatos natív regresszió | 41 sikeres a 803f3ff változaton |
+| Célzott natív sanitizeres regresszió | 41 sikeres a 803f3ff változaton |
+| Célzott sanitizeres modell-/AI-regresszió | 129 sikeres a 803f3ff változaton |
 | RDF-lezárási regresszió | 1 sikeres; öt natív kilépés, DB-ellenőrzött csoportbontás, öt felszabadított foglalás |
 | Külön halál–temető–visszafutás regresszió | 1 sikeres; automatikus spirit release, saját visszafutás és eredeti instance |
 
-Mind a hét aktuális bizonyíték ugyanahhoz az 1882 C++-, header- és SQL-fájlhoz tartozik. A lezárás tartós állapota 14, revíziója 59; öt foglalás felszabadult. A külön holttest-visszatérés 122,464 másodperces natív várakozás után, megfigyelői spirit release, portálhoz helyezés és kiadói engedély nélkül teljesült. A boss/Finish állapot a lezárási próbában, a halál a visszatérési próbában tesztbemenet.
+A 803f3ff mind a hét bizonyítéka ugyanahhoz az akkori 1882 C++-, header- és SQL-fájlhoz tartozik. A lezárás tartós állapota 14, revíziója 59; öt foglalás felszabadult. A külön holttest-visszatérés 122,464 másodperces natív várakozás után, megfigyelői spirit release, portálhoz helyezés és kiadói engedély nélkül teljesült. A boss/Finish állapot a lezárási próbában, a halál a visszatérési próbában tesztbemenet.
 
-Az eredeti adatos Sunder/Enrage, Cleave/stun/disarm spell- és aurareferenciák is ellenőrzöttek. Tényleges forge-NPC-harcot ezek még nem igazolnak. Az élő Metalworkereken látott Fiery Weapon proc további natív minősítést és becslési integrációt igényel.
+Az eredeti adatos Sunder/Enrage, Cleave/stun/disarm spell- és aurareferenciák is ellenőrzöttek. Tényleges forge-NPC-harcot ezek még nem igazolnak. A Fiery Weapon proc natív kiváltása és alaphelyzeti sebzése most már ellenőrzött; a módosítókkal való lefedettsége és a becslési integráció még hátravan.
 
 **Korábbi komponensmérés:** öt perc, 30 000 páros hívás, azonos statikus csapat. Az adatgyűjtő Debug-átlaga 1,047→1,247 ms, a p95 1,437→1,653 ms; az átlagos páros többlet 0,200 ms. Ez közös helperkódot használó collector-összehasonlítás, World-/AI-tick nélkül, a b5946da ellenőrzőponthoz tartozik. A mostani folytatási változás és az egész fejlesztés teljesítményelfogadása nyitott.
 
@@ -58,7 +62,7 @@ A sanitizeres bizonyítékok célzott modul-/tesztfordításokra vonatkoznak; a 
 
 ## Mi van még hátra?
 
-1. **Teljes UK-pilot:** következő trash-csoportok, mozgó patrolok és natív segítséghívás; Sunder Armor/Enrage és Fiery Weapon proc, Cleave/stun/disarm; forge-események; valamennyi boss; normal és heroic teljes útvonal, wipe és újrapróbálás.
+1. **Teljes UK-pilot:** következő trash-csoportok, mozgó patrolok és natív segítséghívás; Sunder Armor/Enrage és Fiery Weapon becslési integráció, Cleave/stun/disarm; forge-események; valamennyi boss; normal és heroic teljes útvonal, wipe és újrapróbálás.
 2. **Általános harci kapacitás:** további tank/healer/DPS kasztok és összeállítások, teljes rotáció és valódi harci kalibrálás, erőforrások és mechanikai munkakörök. A mostani három-Frost-mage kezdeti becslés részhalmaz.
 3. **Teljes automatikus random szervezés:** jelöltkapacitás és pontos csapat-/tartalomlefedettség; aktuális gear/build, nehézség, bind/lockout; tényleges pozitív natív beadási ág.
 4. **A teljes 16 dungeon és 9 raid végrehajtása:** route-ok, mechanikák, események, readiness és completion, 10/25 fős helyes szerepek és beosztások.

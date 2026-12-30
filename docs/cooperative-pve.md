@@ -3,6 +3,25 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Original Metalworker Fiery Weapon proc controls
+
+Two new normal/heroic cases use original spawn 125895, its native SmartAI and original 43929 addon.
+Native aura provenance, processed 43928 outcomes and per-cast before/after HP establish three noncritical
+hits and 600 actual HP loss in each mode. Removing the aura stops proc generation while ordinary NPC
+damage continues. The original Sunder cast is also observed. No NPC spell, attack timer, hit/crit result
+or damage amount is supplied. Placement, initial aggro, target level/maximum health and the aura-removal
+negative control are explicit fixture inputs; this is not an autonomous pull or capacity proof.
+
+The isolated fixture now imports 12 original SmartAI rows, two original text rows and seven original
+Metalworker addon rows. Native text/addon loaders preserve the original source dependencies rather
+than dropping a Talk row or manually granting the proc aura. Both dependency RED receipts are retained.
+
+1,010 foundation, 43 native and 43 selected native sanitizer cases pass on the same 1,882 C++/header/SQL files.
+Only the native test file differs from 803f3ff; prior gameplay/model/component proofs retain that known
+unexecuted-file difference and are not relabeled current reruns. Production C++/headers/SQL are unchanged.
+Fire-stage/forecast integration, other modifiers, the remaining forge AI and new pull membership stay open.
+See native_original_metalworker_fiery_weapon_controls in cooperative-pve-validation.json.
+
 ## Owned normal UK opening and cohesive forge-frontier continuation
 
 The same prepared warrior/priest/three-Frost cohort now defeats the two original normal entry guards and

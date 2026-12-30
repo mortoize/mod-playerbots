@@ -6006,6 +6006,26 @@
         "tests/PlayerbotSupportEngineTest.cpp"
       ],
       "behavior": "Permit existing nonattacking DropTarget cleanup while preserving current run/control claim. Readiness generation/query and native ownership changes still revoke old source; a new currently cleared original first-floor objective may reconstruct movement progress, without restoring an old grant or authorizing a pull."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Original Metalworker SmartAI, spawn addon, text dependencies and native proc/effect/health semantics",
+      "paths": [
+        "data/sql/base/db_world/smart_scripts.sql",
+        "data/sql/base/db_world/creature_addon.sql",
+        "data/sql/base/db_world/creature_text.sql",
+        "src/server/game/AI/SmartScripts/SmartScriptMgr.cpp",
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/Spell.h"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Original actual Metalworker125895 normal/heroic SmartAI and native addon43929 trigger43928 produce three processed noncritical hits and600isolatedHP loss. Removing the aura stops procs while ordinary NPC damage continues; original Sunder is also observed. Initial aggro/target position/level/maximum health and negative aura removal are explicit fixture inputs. No automatic pull, full encounter or capacity grant."
     }
   ],
   "external_modules_added": [],
