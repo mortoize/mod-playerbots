@@ -203,6 +203,17 @@ std::optional<PveNpcDirectSpellDamageStage> ObservePveNpcDirectSpellDamageStage(
                                                                                 SpellInfo const& info,
                                                                                 std::uint8_t effect);
 
+// Separate current fire-spell bonus domain; never substitutes a physical armor/crit stage.
+// This is not a proc source/count, cast permission, hit/crit/resist/absorb/future-lifetime or capacity proof.
+struct PveNpcFireSpellDamageStage
+{
+    PveNpcDirectSpellDamageStage Bonus;
+    bool operator==(PveNpcFireSpellDamageStage const&) const = default;
+};
+
+std::optional<PveNpcFireSpellDamageStage> ObservePveNpcFireSpellDamageStage(Creature& caster, Player& recipient,
+                                                                            SpellInfo const& info, std::uint8_t effect);
+
 struct PveNpcScheduledCast
 {
     std::uint32_t Event = 0;

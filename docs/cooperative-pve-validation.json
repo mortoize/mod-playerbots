@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T01:30:40.319859+00:00",
+  "at": "2026-12-30T02:17:07.395807+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_checked_readiness_attack_school_and_block_statistics",
+  "latest_verified_checkpoint": "native_current_fire_bonus_stage_and_frontier_unit_diagnostics",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -27604,5 +27604,226 @@
     "product_behavior_changed": false,
     "forecast_integration": false,
     "new_pull_permission": false
+  },
+  "native_current_fire_bonus_stage_and_frontier_unit_diagnostics": {
+    "at": "2026-12-30T02:17:07.395807+00:00",
+    "status": "verified_current_fire_bonus_domain_and_two_readonly_frontier_reruns_prior_unintended_combat_unresolved",
+    "source_files": 1882,
+    "cpp_header_sql_snapshot_sha256": "39e0484568d9b1c2c7dd05d40edaf7014995f2fdefbd240b933a39466e70930e",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T020055889376/validation/receipt.json",
+        "tests": {
+          "tests": 1010,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.695s"
+        },
+        "binary_sha256": "6615a78929a2d2268f51e40cfbb7de24a90dc7c83b017ea24fc2eabcbe7e2ba9",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261230T020055889376/source-manifest.json",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T014700245266/validation/receipt.json",
+        "tests": {
+          "tests": 47,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "112.313s"
+        },
+        "binary_sha256": "b6c67d2917f843279b1e81c347a1fb42ab2c23c48997f569c0108d4e3587cfc5",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261230T014700245266/source-manifest.json",
+        "different_cpp_header_sql_files": [
+          "tests/PveNativeWorldGameplayTest.cpp"
+        ]
+      },
+      {
+        "kind": "runtime_sanitized",
+        "receipt": "source-runtime-fire-stage-sanitized-20261230T014648748388/validation/receipt.json",
+        "tests": {
+          "tests": 129,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.6s"
+        },
+        "binary_sha256": "33e3d2836a98358761b57d7f5f8e9d04a2a9042bd03d375b6376c3c1913d4508",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-runtime-fire-stage-sanitized-20261230T014648748388/source-manifest.json",
+        "different_cpp_header_sql_files": [
+          "tests/PveNativeWorldGameplayTest.cpp"
+        ]
+      },
+      {
+        "kind": "native_sanitized",
+        "receipt": "source-native-fire-stage-sanitized-20261230T014949457453/validation/receipt.json",
+        "tests": {
+          "tests": 47,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "112.248s"
+        },
+        "binary_sha256": "1f28ca011fe5078149ce6e7b275f99c5ada65cf84cb95df2c9de3f60871a11fa",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-fire-stage-sanitized-20261230T014949457453/source-manifest.json",
+        "different_cpp_header_sql_files": [
+          "tests/PveNativeWorldGameplayTest.cpp"
+        ]
+      },
+      {
+        "kind": "world_diagnostic_1",
+        "receipt": "native-full-world-integration-20261230T020333742339/receipt.json",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "300.281s"
+        },
+        "binary_sha256": "6615a78929a2d2268f51e40cfbb7de24a90dc7c83b017ea24fc2eabcbe7e2ba9",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261230T020055889376/source-manifest.json",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "world_diagnostic_2",
+        "receipt": "native-full-world-integration-20261230T021044608673/receipt.json",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "210.441s"
+        },
+        "binary_sha256": "6615a78929a2d2268f51e40cfbb7de24a90dc7c83b017ea24fc2eabcbe7e2ba9",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261230T020055889376/source-manifest.json",
+        "different_cpp_header_sql_files": []
+      }
+    ],
+    "cases": [
+      {
+        "name": "NativeUkNormalOriginalMetalworkerFieryWeaponProcDealsActualDamage",
+        "native_forge_proc_original_spawn": "125895",
+        "native_forge_proc_caster_level": "70",
+        "native_forge_proc_supplied_target_level": "70",
+        "native_forge_proc_successful_triggered_hits": "3",
+        "native_forge_proc_isolated_trigger_health_loss": "600",
+        "native_forge_proc_aura_removed_control": "1",
+        "native_forge_proc_manual_npc_spell_casts": "0",
+        "native_forge_proc_supplied_initial_aggro": "1",
+        "native_forge_proc_automatic_pull_authority": "0",
+        "native_forge_proc_native_enrage_observed": "0",
+        "native_forge_proc_supplied_caster_health": "0",
+        "native_forge_proc_supplied_target_shield_wall": "0",
+        "native_forge_proc_observed_taken_stage": "200"
+      },
+      {
+        "name": "NativeUkHeroicOriginalMetalworkerFieryWeaponProcDealsActualDamage",
+        "native_forge_proc_original_spawn": "125895",
+        "native_forge_proc_caster_level": "81",
+        "native_forge_proc_supplied_target_level": "80",
+        "native_forge_proc_successful_triggered_hits": "3",
+        "native_forge_proc_isolated_trigger_health_loss": "600",
+        "native_forge_proc_aura_removed_control": "1",
+        "native_forge_proc_manual_npc_spell_casts": "0",
+        "native_forge_proc_supplied_initial_aggro": "1",
+        "native_forge_proc_automatic_pull_authority": "0",
+        "native_forge_proc_native_enrage_observed": "0",
+        "native_forge_proc_supplied_caster_health": "0",
+        "native_forge_proc_supplied_target_shield_wall": "0",
+        "native_forge_proc_observed_taken_stage": "200"
+      },
+      {
+        "name": "NativeUkNormalMetalworkerEnrageKeepsItsFireDamageStage",
+        "native_forge_proc_original_spawn": "125895",
+        "native_forge_proc_caster_level": "70",
+        "native_forge_proc_supplied_target_level": "70",
+        "native_forge_proc_successful_triggered_hits": "3",
+        "native_forge_proc_isolated_trigger_health_loss": "600",
+        "native_forge_proc_aura_removed_control": "1",
+        "native_forge_proc_manual_npc_spell_casts": "0",
+        "native_forge_proc_supplied_initial_aggro": "1",
+        "native_forge_proc_automatic_pull_authority": "0",
+        "native_forge_proc_native_enrage_observed": "1",
+        "native_forge_proc_supplied_caster_health": "1",
+        "native_forge_proc_supplied_target_shield_wall": "0",
+        "native_forge_proc_observed_taken_stage": "200"
+      },
+      {
+        "name": "NativeUkHeroicMetalworkerEnrageKeepsItsFireDamageStage",
+        "native_forge_proc_original_spawn": "125895",
+        "native_forge_proc_caster_level": "81",
+        "native_forge_proc_supplied_target_level": "80",
+        "native_forge_proc_successful_triggered_hits": "3",
+        "native_forge_proc_isolated_trigger_health_loss": "600",
+        "native_forge_proc_aura_removed_control": "1",
+        "native_forge_proc_manual_npc_spell_casts": "0",
+        "native_forge_proc_supplied_initial_aggro": "1",
+        "native_forge_proc_automatic_pull_authority": "0",
+        "native_forge_proc_native_enrage_observed": "1",
+        "native_forge_proc_supplied_caster_health": "1",
+        "native_forge_proc_supplied_target_shield_wall": "0",
+        "native_forge_proc_observed_taken_stage": "200"
+      },
+      {
+        "name": "NativeUkNormalMetalworkerFireStageMatchesShieldWallHealthLoss",
+        "native_forge_proc_original_spawn": "125895",
+        "native_forge_proc_caster_level": "70",
+        "native_forge_proc_supplied_target_level": "70",
+        "native_forge_proc_successful_triggered_hits": "3",
+        "native_forge_proc_isolated_trigger_health_loss": "237",
+        "native_forge_proc_aura_removed_control": "1",
+        "native_forge_proc_manual_npc_spell_casts": "0",
+        "native_forge_proc_supplied_initial_aggro": "1",
+        "native_forge_proc_automatic_pull_authority": "0",
+        "native_forge_proc_native_enrage_observed": "0",
+        "native_forge_proc_supplied_caster_health": "0",
+        "native_forge_proc_supplied_target_shield_wall": "1",
+        "native_forge_proc_observed_taken_stage": "79"
+      },
+      {
+        "name": "NativeUkHeroicMetalworkerFireStageMatchesShieldWallHealthLoss",
+        "native_forge_proc_original_spawn": "125895",
+        "native_forge_proc_caster_level": "81",
+        "native_forge_proc_supplied_target_level": "80",
+        "native_forge_proc_successful_triggered_hits": "3",
+        "native_forge_proc_isolated_trigger_health_loss": "237",
+        "native_forge_proc_aura_removed_control": "1",
+        "native_forge_proc_manual_npc_spell_casts": "0",
+        "native_forge_proc_supplied_initial_aggro": "1",
+        "native_forge_proc_automatic_pull_authority": "0",
+        "native_forge_proc_native_enrage_observed": "0",
+        "native_forge_proc_supplied_caster_health": "0",
+        "native_forge_proc_supplied_target_shield_wall": "1",
+        "native_forge_proc_observed_taken_stage": "79"
+      }
+    ],
+    "scope": "Separate current FIRE spell bonus domain only; existing physical body unchanged except school parameterization. Not proc source/count, cast permission, hit/crit/resist/absorb, future lifetime or capacity. New observer not called by run planner.",
+    "native_controls": "Original Metalworker125895 normal/heroic; original native Enrage8599 from supplied caster30% health preserves200 current fire bonus, three hits600HP. Supplied target ShieldWall871 produces native79 per hit and237HP, including native float percent/truncation. Wrong school and out-of-range effect rejected; observation does not spend target HP/mana.",
+    "world_diagnostic_scope": "Read-only original NPC, player, guardian and route-blocker copied owner/charmer/victim/selection/react/threat fields. At most16threat refs per sampled unit; bounded original spawn scan unchanged. No gameplay operations added. Unit trace hash required by current verifier; first diagnostic run predates this extra receipt hash and its unit trace is separately hashed below.",
+    "world_unit_traces": {
+      "native-full-world-integration-20261230T020333742339": "439a089d4ebb85fa59c9f5f46842fb9c23ed559c9e3ddbc37f2a6481e72cb475",
+      "native-full-world-integration-20261230T021044608673": "53f0730b27d4db7a11967a76c1c7268d8c1cc1a23c99eed665fcb903447d819a"
+    },
+    "retained_red_receipts": [
+      {
+        "receipt": "source-native-encounter-debug-20261230T014102719942/validation/receipt.json",
+        "reason": "Two ShieldWall expected-reference assertions incorrectly assumed80 instead of native float-to-uint79; actual HP already matched observed79. Expectation corrected; original failed receipt retained."
+      },
+      {
+        "receipt": "native-full-world-integration-20261230T014645759845/receipt.json",
+        "reason": "Own guard fight passed; later entry510 guardian combat preceded actor5/originalMetalworker125894 combat. All5alive. Old trace lacks guardian owner/victim; cause unresolved. Two instrumented repetitions passed, not a bug fix or stability proof."
+      }
+    ],
+    "known_unexecuted_test_difference": "Native47/runtime129/nativeSAN47 proofs differ only in tests/PveNativeWorldGameplayTest.cpp, not executed by those selectors; foundation and both World proofs exactly current1882sourcefiles. No whole-source exact reuse claim for those three proofs.",
+    "prior_cleanup_corpse_and_performance": "803f3ff/b5946da proofs remain historical; no newly executed cleanup/corpse/performance acceptance. Full-feature gates remain open.",
+    "all_private_services_stopped": true,
+    "full_core_sanitized": false,
+    "forecast_integration": false,
+    "new_pull_permission": false,
+    "unintended_combat_resolved": false,
+    "full_feature_complete": false
   }
 }

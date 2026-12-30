@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 01:30 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 02:17 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,12 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Legfrissebb ellenőrzés és nyitott hiba
+
+A tűzsebzési változat 1010 alap-, 47 natív, 129 célzott sanitizeres modell-/AI- és 47 célzott natív sanitizeres tesztet teljesített. Külön típus jelöli az aktuális tűzsebzési bónuszszakaszt; ez még nem procgyakoriság, jövőbeli kapacitás vagy kihúzási engedély. Az eredeti Enrage mellett a proc 200-as bónuszszakasza megmarad; az eredeti Shield Wall mellett a natív százalékos lebegőpontos számítás és egészre alakítás találatonként 79-et eredményez, tényleges életerővesztéssel ellenőrizve.
+
+**Az új World-ismétlés sikertelen:** az első őrpárharc sikerült, de a következő közös megállás előtt váratlan harc jelent meg. Először egy 510-es entryjű megidézett lény lett harcban, majd az ötödik játékos és az eredeti Metalworker 125894. Az összes bot életben maradt. A korábbi sikeres továbbhaladási bizonyíték megmarad, de nem állítjuk, hogy ez a legújabb ismétlés sikeres. A tűzsebzési új megfigyelő még nincs bekötve a futásvezérlőbe; az ok nincs megállapítva. A kibővített, csak olvasó nyomkövetéssel két további World-ismétlés sikeres lett (300,281 és 210,441 másodperc), a petek védekező állásban maradtak, új harc nélkül. A korábbi ok ettől még nincs megoldva; a sikertelen bizonyíték nyitott hibaként megmarad. Az aktuális 1010 alapteszt és mindkét World-próba forrásazonos; a 47/129/47 kiválasztott adapterpróbánál kizárólag az általuk nem futtatott World-teszt naplózó fájlja tér el.
 
 ## Mi van készen, és mi részleges?
 
@@ -40,7 +46,7 @@ A korábbi nyitóharc-javítások és a Second Wind lehetséges gyógyulását i
 
 ## Friss ellenőrzések
 
-A legfrissebb, kizárólag natív tesztfájlt módosító procvizsgálat: **1010 alapteszt, 43 natív és 43 kiválasztott natív sanitizeres teszt sikeres**, azonos 1882 C++-, header- és SQL-forrással. A termékkód változatlan. Az alábbi hét gameplay-/modellbizonyíték a 803f3ff ellenőrzőponthoz tartozik; az egy ismert, nem végrehajtott natív tesztfájl-különbséget külön rögzítettük.
+Az a71f6ca korábbi, kizárólag natív tesztfájlt módosító procvizsgálata: **1010 alapteszt, 43 natív és 43 kiválasztott natív sanitizeres teszt sikeres**, azonos 1882 C++-, header- és SQL-forrással. Az a71f6ca termékkódja a 803f3ff-hez képest változatlan. Az alábbi hét gameplay-/modellbizonyíték a 803f3ff ellenőrzőponthoz tartozik; az egy ismert, nem végrehajtott natív tesztfájl-különbséget külön rögzítettük.
 
 | Ellenőrzés | A 803f3ff eredménye |
 |---|---|

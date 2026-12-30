@@ -3630,7 +3630,7 @@ protected:
         RecordProperty("native_uk_forge_reference_actual_forge_ai", 0);
     }
 
-    void CheckUkNativeFieryWeaponProc(std::uint8_t difficulty)
+    void CheckUkNativeFieryWeaponProc(std::uint8_t difficulty, bool enraged = false, bool shieldWall = false)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
             GTEST_SKIP() << "Requires original forge SmartAI and spell metadata in the private fixture";
@@ -3688,6 +3688,33 @@ protected:
         ObjectAccessor::AddObject<Player>(_player);
         _player->GetMotionMaster()->Initialize();
         ASSERT_EQ(_player->GetResistance(SPELL_SCHOOL_FIRE), 0);
+        if (shieldWall)
+            ASSERT_TRUE(_player->AddAura(871, _player));  // Supplied original target modifier, not cast authority.
+        if (enraged)
+            caster->SetHealth(std::max(1u, caster->GetMaxHealth() * 30u / 100u));  // Original health event selects8599.
+        auto targetHealth = _player->GetHealth();
+        auto targetMana = _player->GetPower(POWER_MANA);
+        auto stage = PlayerbotPve::ObservePveNpcFireSpellDamageStage(*caster, *_player, *fire, EFFECT_0);
+        ASSERT_TRUE(stage);
+        EXPECT_EQ(stage->Bonus.Spell, 43928u);
+        EXPECT_EQ(stage->Bonus.Base.Minimum, 200);
+        EXPECT_EQ(stage->Bonus.Base.Maximum, 200);
+        EXPECT_EQ(stage->Bonus.Done[0], 200u);
+        EXPECT_EQ(stage->Bonus.Done[1], 200u);
+        float takenMultiplier = 1.0f;
+        if (shieldWall)
+            AddPct(takenMultiplier, -60.0f);
+        auto expectedTaken = static_cast<std::uint32_t>(200.0f * takenMultiplier);
+        EXPECT_EQ(stage->Bonus.Taken[0], expectedTaken);
+        EXPECT_EQ(stage->Bonus.Taken[1], expectedTaken);
+        EXPECT_FALSE(PlayerbotPve::ObservePveNpcDirectSpellDamageStage(*caster, *_player, *fire, EFFECT_0));
+        EXPECT_FALSE(PlayerbotPve::ObservePveNpcFireSpellDamageStage(*caster, *_player, *fire, MAX_SPELL_EFFECTS));
+        auto const* physical = sSpellMgr->GetSpellInfo(42780);
+        ASSERT_TRUE(physical);
+        EXPECT_FALSE(PlayerbotPve::ObservePveNpcFireSpellDamageStage(*caster, *_player, *physical, EFFECT_0));
+        EXPECT_EQ(_player->GetHealth(), targetHealth);
+        EXPECT_EQ(_player->GetPower(POWER_MANA), targetMana);
+
         struct CaptureScope
         {
             CaptureScope() { NativeEncounterCastHook::CaptureForge = true; }
@@ -3730,7 +3757,16 @@ protected:
             auto loss = value.HealthBefore - value.HealthAfter;
             EXPECT_GT(loss, 0u);
             EXPECT_EQ(static_cast<std::int64_t>(loss), value.Damage);
+            EXPECT_GE(loss, stage->Bonus.Taken[0]);
+            EXPECT_LE(loss, stage->Bonus.Taken[1]);
             fireHealthLoss += loss;
+        }
+        if (enraged)
+        {
+            EXPECT_TRUE(caster->HasAura(8599));
+            auto current = PlayerbotPve::ObservePveNpcFireSpellDamageStage(*caster, *_player, *fire, EFFECT_0);
+            ASSERT_TRUE(current);
+            EXPECT_EQ(current->Bonus, stage->Bonus);  // Physical Enrage must not amplify the fire component.
         }
         auto sunder = difficulty ? 59608u : 15572u;
         EXPECT_GE(std::count_if(NativeEncounterCastHook::ForgeCasts.begin(), NativeEncounterCastHook::ForgeCasts.end(),
@@ -3759,6 +3795,10 @@ protected:
         RecordProperty("native_forge_proc_manual_npc_spell_casts", 0);
         RecordProperty("native_forge_proc_supplied_initial_aggro", 1);
         RecordProperty("native_forge_proc_automatic_pull_authority", 0);
+        RecordProperty("native_forge_proc_native_enrage_observed", enraged ? 1 : 0);
+        RecordProperty("native_forge_proc_supplied_caster_health", enraged ? 1 : 0);
+        RecordProperty("native_forge_proc_supplied_target_shield_wall", shieldWall ? 1 : 0);
+        RecordProperty("native_forge_proc_observed_taken_stage", stage->Bonus.Taken[1]);
         caster->AttackStop();
         caster->GetCombatManager().EndAllCombat();
         _player->GetCombatManager().EndAllCombat();
@@ -10803,4 +10843,24 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalOriginalMetalworkerFieryWea
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicOriginalMetalworkerFieryWeaponProcDealsActualDamage)
 {
     CheckUkNativeFieryWeaponProc(DUNGEON_DIFFICULTY_HEROIC);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalMetalworkerEnrageKeepsItsFireDamageStage)
+{
+    CheckUkNativeFieryWeaponProc(DUNGEON_DIFFICULTY_NORMAL, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicMetalworkerEnrageKeepsItsFireDamageStage)
+{
+    CheckUkNativeFieryWeaponProc(DUNGEON_DIFFICULTY_HEROIC, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalMetalworkerFireStageMatchesShieldWallHealthLoss)
+{
+    CheckUkNativeFieryWeaponProc(DUNGEON_DIFFICULTY_NORMAL, false, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicMetalworkerFireStageMatchesShieldWallHealthLoss)
+{
+    CheckUkNativeFieryWeaponProc(DUNGEON_DIFFICULTY_HEROIC, false, true);
 }

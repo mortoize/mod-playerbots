@@ -3,6 +3,23 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Current fire bonus stage and read-only frontier pet diagnostics
+
+A separate FIRE bonus-stage type reuses the native Done/Taken observer without substituting physical
+armor or critical stages. Original Metalworker Enrage preserves the current 200 fire bonus; supplied
+original Shield Wall gives 79 per hit and 237 actual HP loss for three hits, including native floating
+percent/truncation. This is not a proc-opportunity, hit/crit/resist/absorb, lifetime or capacity proof and
+is not wired to the run planner.
+
+1,010 foundation, 47 native, 129 selected sanitizer model/AI and 47 selected native sanitizer cases pass.
+Two detailed World repetitions pass in 300.281s and 210.441s. Foundation/World match current 1,882 source
+files; the three selected adapter suites differ only in their unexecuted World test diagnostic file.
+A retained earlier World failure had guardian combat before actor5/Metalworker125894 combat. Both new
+read-only owner/victim/react/target/threat traces are quiet; the earlier cause remains unresolved.
+These passes do not constitute a pet behavior fix or stable next-pull acceptance. Native47 does not
+mean full-core sanitizer coverage. Cleanup/corpse/performance proofs remain historical.
+See native_current_fire_bonus_stage_and_frontier_unit_diagnostics in cooperative-pve-validation.json.
+
 ## Original Metalworker Fiery Weapon proc controls
 
 Two new normal/heroic cases use original spawn 125895, its native SmartAI and original 43929 addon.

@@ -838,14 +838,16 @@ std::optional<PveNpcSpellInput> ObservePveNpcSpellInput(Creature const& caster, 
     return any ? std::optional{result} : std::nullopt;
 }
 
-std::optional<PveNpcDirectSpellDamageStage> ObservePveNpcDirectSpellDamageStage(Creature& caster, Player& recipient,
-                                                                                SpellInfo const& info,
-                                                                                std::uint8_t effect)
+namespace
+{
+std::optional<PveNpcDirectSpellDamageStage> ObserveNpcDirectSpellBonusStage(Creature& caster, Player& recipient,
+                                                                            SpellInfo const& info, std::uint8_t effect,
+                                                                            std::uint32_t expectedSchool)
 {
     auto input = ObservePveNpcSpellInput(caster, info);
     if (!input || !caster.GetCreatureTemplate() || effect >= MAX_SPELL_EFFECTS || !input->Effects[effect] ||
         input->Effects[effect]->Effect != SPELL_EFFECT_SCHOOL_DAMAGE || info.SpellFamilyName != SPELLFAMILY_GENERIC ||
-        info.SchoolMask != SPELL_SCHOOL_MASK_NORMAL || !recipient.IsInWorld() || recipient.IsDuringRemoveFromWorld() ||
+        info.SchoolMask != expectedSchool || !recipient.IsInWorld() || recipient.IsDuringRemoveFromWorld() ||
         recipient.GetMap() != caster.GetMap() || !caster.InSamePhase(&recipient) || !recipient.IsAlive() ||
         !recipient.GetHealth() || !recipient.GetMaxHealth() || recipient.GetHealth() > recipient.GetMaxHealth() ||
         recipient.GetCharmerGUID() || recipient.GetTransport() || recipient.GetVehicle() || recipient.GetVehicleKit() ||
@@ -930,6 +932,24 @@ std::optional<PveNpcDirectSpellDamageStage> ObservePveNpcDirectSpellDamageStage(
     std::sort(result.Done.begin(), result.Done.end());
     std::sort(result.Taken.begin(), result.Taken.end());
     return result;
+}
+
+}  // namespace
+
+std::optional<PveNpcDirectSpellDamageStage> ObservePveNpcDirectSpellDamageStage(Creature& caster, Player& recipient,
+                                                                                SpellInfo const& info,
+                                                                                std::uint8_t effect)
+{
+    return ObserveNpcDirectSpellBonusStage(caster, recipient, info, effect, SPELL_SCHOOL_MASK_NORMAL);
+}
+
+std::optional<PveNpcFireSpellDamageStage> ObservePveNpcFireSpellDamageStage(Creature& caster, Player& recipient,
+                                                                            SpellInfo const& info, std::uint8_t effect)
+{
+    if (info.DmgClass != SPELL_DAMAGE_CLASS_NONE && info.DmgClass != SPELL_DAMAGE_CLASS_MAGIC)
+        return std::nullopt;
+    auto bonus = ObserveNpcDirectSpellBonusStage(caster, recipient, info, effect, SPELL_SCHOOL_MASK_FIRE);
+    return bonus ? std::optional{PveNpcFireSpellDamageStage{*bonus}} : std::nullopt;
 }
 
 std::optional<std::vector<PveNpcScheduledCast>> ObservePveNpcScheduledCasts(Creature& caster, std::uint32_t phase)

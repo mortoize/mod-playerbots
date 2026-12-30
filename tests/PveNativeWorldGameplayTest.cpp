@@ -60,6 +60,7 @@
 #include "ObjectMgr.h"
 #include "OutdoorPvPMgr.h"
 #include "PathGenerator.h"
+#include "Pet.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
@@ -2082,7 +2083,35 @@ protected:
         auto started = std::chrono::steady_clock::now();
         std::ofstream party("/pve-runtime/forge-frontier-party.tsv");
         std::ofstream npcs("/pve-runtime/forge-frontier-npcs.tsv");
-        ASSERT_TRUE(party && npcs);
+        std::ofstream units("/pve-runtime/forge-frontier-units.tsv");
+        ASSERT_TRUE(party && npcs && units);
+        units << "ms\trole\tguid\tentry\tlevel\thealth\tcombat\tx\ty\tz\towner\tcharmer"
+                 "\tvictim\tvictim_entry\ttarget\treact\tthreat_count\tthreats\n";
+        auto sampleUnit = [&](std::uint64_t elapsed, std::string_view role, Unit* unit)
+        {
+            if (!unit)
+                return;
+            auto* creature = unit->ToCreature();
+            auto* victim = unit->GetVictim();
+            units << elapsed << '\t' << role << '\t' << unit->GetGUID().GetRawValue() << '\t' << unit->GetEntry()
+                  << '\t' << unsigned(unit->GetLevel()) << '\t' << unit->GetHealth() << '\t' << unit->IsInCombat()
+                  << '\t' << unit->GetPositionX() << '\t' << unit->GetPositionY() << '\t' << unit->GetPositionZ()
+                  << '\t' << unit->GetOwnerGUID().GetRawValue() << '\t' << unit->GetCharmerGUID().GetRawValue() << '\t'
+                  << (victim ? victim->GetGUID().GetRawValue() : 0) << '\t' << (victim ? victim->GetEntry() : 0) << '\t'
+                  << unit->GetTarget().GetRawValue() << '\t' << (creature ? int(creature->GetReactState()) : -1) << '\t'
+                  << unit->GetThreatMgr().GetThreatListSize() << '\t';
+            std::size_t visited = 0;
+            for (auto const* reference : unit->GetThreatMgr().GetUnsortedThreatList())
+            {
+                if (++visited > 16)
+                {
+                    units << "limit";
+                    break;
+                }
+                units << reference->GetVictim()->GetGUID().GetRawValue() << ':' << reference->GetThreat() << ',';
+            }
+            units << '\n';
+        };
         party << "ms\tactor\thealth\tmana\tcombat\tx\ty\tz\treason\tblocker\tdiagnostic_actor"
                  "\tground_reason\tground_length\tground_previous_x\tground_previous_y\tground_previous_z"
                  "\tground_point_x\tground_point_y\tground_point_z\tai\ttask_present\ttask_due\ttask_goal"
@@ -2123,6 +2152,12 @@ protected:
                           : std::nullopt;
                 if (elapsed >= nextSample && frame && stored && stored->Destination)
                     ObservePveRouteApproach(*map, *frame, stored->Destination, &storedDiagnostic);
+                bool sample = elapsed >= nextSample || failed;
+                for (auto guid : _characters)
+                    if (auto* player = ObjectAccessor::FindConnectedPlayer(guid); player && player->IsInCombat())
+                        sample = true;
+                if (sample)
+                    sampleUnit(elapsed, "route-blocker", blocker);
                 bool quiet = true, cohesive = true;
                 for (auto guid : _characters)
                 {
@@ -2137,8 +2172,10 @@ protected:
                     cohesive = cohesive && player->GetExactDist(tank) <= 6.0f && player->IsWithinLOSInMap(tank);
                     if (player->IsInCombat())
                         failed = true;
-                    if (elapsed >= nextSample)
+                    if (sample)
                     {
+                        sampleUnit(elapsed, "player", player);
+                        sampleUnit(elapsed, "guardian", player->GetGuardianPet());
                         auto progress =
                             frame ? ReadPveRouteProgressDiagnostic(*map, frame->Control.Run, guid.GetRawValue())
                                   : std::nullopt;
@@ -2179,7 +2216,7 @@ protected:
                 }
                 else
                     heldAt.reset();
-                if (elapsed >= nextSample)
+                if (sample)
                 {
                     std::size_t visited = 0;
                     auto radius = sWorld->getFloatConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_RADIUS);
@@ -2193,6 +2230,7 @@ protected:
                         if (!npc || !npc->IsInWorld() || !npc->IsAlive() || !npc->InSamePhase(tank) ||
                             npc->GetExactDist(tank) > 80.0f)
                             continue;
+                        sampleUnit(elapsed, "original-npc", npc);
                         npcs << elapsed << '\t' << spawn << '\t' << npc->GetGUID().GetRawValue() << '\t'
                              << npc->GetEntry() << '\t' << unsigned(npc->GetLevel()) << '\t' << npc->GetHealth() << '\t'
                              << npc->IsInCombat() << '\t' << npc->GetPositionX() << '\t' << npc->GetPositionY() << '\t'
@@ -2215,6 +2253,7 @@ protected:
                     }
                     party.flush();
                     npcs.flush();
+                    units.flush();
                     nextSample = elapsed + 500;
                 }
                 return failed || (heldAt && elapsed - *heldAt >= 5000);

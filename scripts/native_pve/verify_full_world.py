@@ -673,7 +673,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                         assert case.get('native_owned_forge_frontier_' + key) == '1', key
                     assert case.get('native_owned_forge_frontier_actual_new_pull') == '0'
                     assert int(case['native_owned_forge_frontier_first_blocker_entry']) in (24078, 24080)
-                    files = ['forge-frontier-party.tsv', 'forge-frontier-npcs.tsv']
+                    files = ['forge-frontier-party.tsv', 'forge-frontier-npcs.tsv', 'forge-frontier-units.tsv']
                     for name in files:
                         assert (run / name).is_file() and (run / name).stat().st_size > 100
                     report['native_owned_forge_frontier'] = {

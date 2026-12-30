@@ -6026,6 +6026,27 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Original actual Metalworker125895 normal/heroic SmartAI and native addon43929 trigger43928 produce three processed noncritical hits and600isolatedHP loss. Removing the aura stops procs while ordinary NPC damage continues; original Sunder is also observed. Initial aggro/target position/level/maximum health and negative aura removal are explicit fixture inputs. No automatic pull, full encounter or capacity grant."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Current fire Done/Taken bonus, original Fiery Weapon/Enrage/ShieldWall health controls and read-only native pet diagnostics",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/AI/CoreAI/PetAI.cpp",
+        "src/server/game/Entities/Creature/TemporarySummon.cpp",
+        "src/server/game/Combat/ThreatManager.h",
+        "src/server/game/Spells/Spell.cpp",
+        "data/sql/base/db_world/smart_scripts.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Reuse pinned native SpellDamageBonusDone/Taken with all current source/numeric exclusions and a separate FIRE type. Original Enrage current fire stage remains200; original ShieldWall gives79 and actual237HP for3hits. Bounded copied native owner/victim/target/react/threat diagnostics investigate one retained unresolved unexpected frontier combat; no pet behavior fix or new pull grant."
     }
   ],
   "external_modules_added": [],
