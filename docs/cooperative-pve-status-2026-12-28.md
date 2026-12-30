@@ -1,8 +1,8 @@
-# Playerbots fejlesztési állapot — 2026-12-30 22:24 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 22:32 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1375 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba és négy Onyxia-próba, valamint két HoR-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1375 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba és négy Onyxia-próba, két HoR-próba és négy Icehowl-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -139,6 +139,12 @@ A 15555bd teljes szerverpróbáján mind az öt bot túlélte a nyitóharcot és
 - Az Ikreknél az eredeti spellclick adatok és a megjelent aura igazolja a színt. A döntések figyelik a Vortexet, a Touchot, a pajzsot és a Pact megszakíthatóságát. Külön gömbvadászat még nincs.
 - Az utolsó bossnál bekerült a tüske és jégfolt helyzete, a gömb lövése, az addok tankolása, a Shadow Strike megszakítása és a Penetrating Cold, illetve a Swarm együttes gyógyítási igénye.
 - A helyben lévő aktív emberi vezetőt a bot az aktuális csapatnévsorban ellenőrzi. A kézi célpontok elsőbbséget élveznek. A stay utasítás mindkét AI-állapotból tiltja a külön helyezkedést. Ezek döntési tesztek, a raid teljes lejátszása nyitott.
+
+## Műhely és Icehowl
+
+Az első műhely utáni járőrnél és a második kanyarnál a megszakadt felzárkózást újra ellenőrizzük. A helyi próbák mind az öt karakter eredeti magasságát használják. A teljes szerverpróba külön fut. A három műhely után opcionálisan Kelesethig is követhető az ötös.
+
+Az Icehowl-próbákban az eredeti boss és a roham célpontját jelző lény szerepel. Két szereplővel, előkészített harcállapotból ellenőriztük a döntést normál és heroic 10 és 25 fős módban. A helyben maradás, a mozgásképtelenség, a vezérlésváltás és a többértelmű jelölés is számít. A tényleges kitérés és a teljes harc ellenőrzése hátravan.
 
 ## Ötfős és raidcsapatok
 

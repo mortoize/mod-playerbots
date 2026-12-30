@@ -7975,6 +7975,39 @@
         "tests/TocrAnubTest.cpp"
       ],
       "behavior": "Use the native pursuing spike target, permafrost dynamic objects, active burrowers and original periodic damage sources. No server event writes."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Native Icehowl charge observations",
+      "paths": [
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/boss_northrend_beasts.cpp",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/instance_trial_of_the_crusader.cpp",
+        "data/sql/base/db_world/creature_template.sql"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Two test actors, original map and Icehowl AI, supplied encounter stage, summoned stalker and four spell difficulty modes. Test movement decision only, including stay and human control."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Utgarde second corner and optional Keleseth continuation",
+      "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/instance_utgarde_keep.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_keleseth.cpp",
+        "src/server/game/Entities/Object/Object.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/verify_full_world.py"
+      ],
+      "behavior": "When a retained destination splits the group, recheck only a short return to the tank. Optional observation after three fires watches the original 23953/126025 boss encounter state, party combat and survival."
     }
   ],
   "external_modules_added": [],

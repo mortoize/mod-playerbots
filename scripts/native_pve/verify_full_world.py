@@ -43,6 +43,8 @@ parser.add_argument('--controller-rdf-party-defense-episode', action='store_true
 parser.add_argument('--controller-rdf-party-defense-native-gear', action='store_true', help='Explicit comparison input: equip the five level68 actors using the original PlayerbotFactory before the owned defense scene; log native item identities, no in-combat grants')
 parser.add_argument('--controller-rdf-route-approach', action='store_true', help='Actual current level68 RDF controller and ordinary AI must move all5 beyond the original UK entry on native safe noncombat steps; no supplied movement or post-arrival placement')
 parser.add_argument('--controller-rdf-owned-opening', action='store_true', help='Actual level80 warrior/priest/three Frost mage controller cohort must own its native contact movement and defeat the exact original UK guard pair; no supplied engagement, damage/heal or in-combat resource changes')
+parser.add_argument('--controller-rdf-owned-prince', action='store_true',
+                    help='After all three owned forge proofs, observe normal UK through original Keleseth DONE')
 parser.add_argument('--controller-rdf-all-forges', action='store_true',
                     help='Require all three original Forge Masters, ordered quiet intervals and active forge fires')
 parser.add_argument('--controller-rdf-owned-forge-master', action='store_true',
@@ -96,6 +98,8 @@ if args.controller_rdf_party_defense_native_gear:
     args.controller_rdf_party_defense = True
 if args.controller_rdf_party_defense:
     args.controller_rdf_route_approach = True
+if args.controller_rdf_owned_prince:
+    args.controller_rdf_all_forges = True
 if args.controller_rdf_all_forges:
     args.controller_rdf_owned_forge_master = True
 if args.controller_rdf_owned_forge_master:
@@ -301,6 +305,7 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
         report['native_controller_rdf_owned_opening_requested'] = args.controller_rdf_owned_opening
         report['native_controller_rdf_owned_forge_frontier_requested'] = args.controller_rdf_owned_forge_frontier
         report['native_controller_rdf_owned_forge_combat_requested'] = args.controller_rdf_owned_forge_combat
+        report['native_controller_rdf_owned_prince_requested'] = args.controller_rdf_owned_prince
         report['native_controller_rdf_completion_observation_requested'] = args.controller_rdf_completion_observation
         report['native_controller_rdf_native_return_requested'] = args.controller_rdf_native_return
         report['native_controller_rdf_complete_cleanup_requested'] = args.controller_rdf_complete_cleanup
@@ -379,6 +384,8 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_COMBAT=1']
         if args.controller_rdf_all_forges:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_ALL_FORGES=1']
+        if args.controller_rdf_owned_prince:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_PRINCE=1']
         if args.controller_rdf_owned_forge_master:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_MASTER=1']
         if args.controller_rdf_owned_forge_series:
@@ -505,7 +512,7 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
         save()
         print(json.dumps(dict(stage='native-full-world-integration', receipt=str(run / 'receipt.json'), container=app)), flush=True)
         start = time.monotonic()
-        timeout = 1650 if args.controller_rdf_all_forges else 900
+        timeout = 3000 if args.controller_rdf_owned_prince else 1650 if args.controller_rdf_all_forges else 900
         while time.monotonic() - start < timeout:
             app_state = json.loads(inspect(app, '{{json .State}}'))
             if not app_state['Running']:
@@ -526,6 +533,12 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
             report['failures'] = [dict(suite=suite['name'], test=test['name'], failures=test['failures'])
                                   for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])
                                   if test.get('failures')]
+            if args.controller_rdf_owned_prince:
+                report['native_owned_prince_observations'] = [
+                    {k: v for k, v in test.items() if k.startswith('native_owned_prince_')}
+                    for suite in result.get('testsuites', []) for test in suite.get('testsuite', [])]
+                report['native_owned_prince_artifacts'] = {
+                    path.name: sha(path) for path in run.glob('owned-prince*.tsv*') if path.is_file()}
             if args.controller_rdf_owned_forge_combat:
                 report['native_owned_forge_combat_observations'] = [
                     {k: v for k, v in test.items() if k.startswith('native_owned_forge_combat_')}
@@ -756,6 +769,40 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
                                                 damage_events=damage))
                             previous = quiet
                         report['native_owned_forges'] = history
+                    if args.controller_rdf_owned_prince:
+                        assert len(report['native_owned_forges']) == 3
+                        assert case.get('native_owned_prince_status') == 'done'
+                        assert case.get('native_owned_prince_observer_commands') == '0'
+                        assert case.get('native_owned_prince_survivors') == '5'
+                        instance = int(case['native_controller_rdf_original_instance'])
+                        assert instance > 0 and int(case['native_owned_prince_instance']) == instance
+                        boss = int(case['native_owned_prince_guid'])
+                        assert boss and boss not in actors and boss not in sources
+                        with (run / 'owned-prince.tsv').open() as stream:
+                            prince = list(csv.DictReader(stream, delimiter='\t'))
+                        assert all(int(row['instance']) == instance and int(row['actor']) in actors for row in prince)
+                        assert {int(row['actor']) for row in prince if row['event'] == 'member'} == actors
+                        lifecycle = [row for row in prince if row['event'] in {'original', 'contact', 'death'}]
+                        assert [(row['event'], int(row['state'])) for row in lifecycle] == [
+                            ('original', 0), ('contact', 1), ('death', 3)]
+                        assert all(int(row['boss']) == boss and int(row['spawn']) == 126025 and
+                                   int(row['entry']) == 23953 for row in lifecycle)
+                        start, contact, end = [int(row['ms']) for row in lifecycle]
+                        assert 0 <= start <= contact < end == int(case['native_owned_prince_elapsed_ms'])
+                        assert all(int(row['health']) > 0 for row in lifecycle[:2])
+                        assert int(lifecycle[-1]['health']) == 0
+                        evidence = json.loads((run / 'owned-prince-packets.json').read_text())
+                        assert evidence['metadata']['recipient_guid'] == int(case['native_owned_opening_actor_guid_0'])
+                        attacks = [event for event in evidence['events'] if event['target'] == boss and
+                                   event['source'] in actors and event['amount'] > 0 and
+                                   event['kind'] in {'melee_damage', 'spell_damage', 'periodic_damage'} and
+                                   start <= event['milliseconds'] <= end]
+                        assert attacks, 'No original party damage to this Prince GUID'
+                        report['native_owned_prince'] = dict(
+                            instance=instance, guid=boss, spawn=126025, entry=23953, first_contact_ms=contact,
+                            death_ms=end, damage_events=len(attacks), dealers=sorted({e['source'] for e in attacks}),
+                            scope='Normal UK, original boss death and native DONE after all three forge proofs. '
+                                  'Supplied level80 combat cohort after level68 RDF admission. No full dungeon claim.')
                     if args.controller_rdf_owned_forge_series:
                         boundaries = [int(row['ms']) for row in rows if row['event'] == 'pack-cleared']
                         assert len(boundaries) == 2 and first_ms < boundaries[0] < boundaries[1]

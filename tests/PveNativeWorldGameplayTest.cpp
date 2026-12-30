@@ -91,6 +91,7 @@
 #include "PveRunMapStore.h"
 #include "PveRunRuntime.h"
 #include "PveRunStatements.h"
+#include "PveUkPrince.h"
 #include "PveWaterPreparation.h"
 #include "QueryCallback.h"
 #include "QuestDef.h"
@@ -1343,7 +1344,15 @@ protected:
             {
                 ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedOpening(updateOwner));
                 if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_COMBAT"))
+                {
                     ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedForgeCombat(updateOwner, originalInstance));
+                    if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_PRINCE"))
+                    {
+                        ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_ALL_FORGES"));
+                        ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_MASTER"));
+                        ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedPrince(updateOwner, originalInstance));
+                    }
+                }
                 else if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_FRONTIER"))
                     ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedForgeFrontier(updateOwner));
             }
@@ -2398,6 +2407,182 @@ protected:
             << DescribeNativeParty();
         ASSERT_EQ(dead.size(), engaged.size());
         ASSERT_EQ(survivors, 5u);
+    }
+
+    // Continue the same normal RDF run after the three ordered forge proofs. The owner and
+    // ordinary world ticks drive every action. No observer placement, engagement or boss-state writes.
+    void CheckNativeOwnedPrince(std::function<bool()> const& updateOwner, std::uint32_t instance)
+    {
+        using namespace PlayerbotPve;
+        ASSERT_EQ(_characters.size(), 5u);
+        ASSERT_NE(instance, 0u);
+        auto started = std::chrono::steady_clock::now();
+        std::ofstream trace("/pve-runtime/owned-prince.tsv");
+        ASSERT_TRUE(trace);
+        trace << "ms\tevent\tinstance\tboss\tspawn\tentry\thealth\tstate\tactor\tx\ty\tz\tinfo\n";
+        ASSERT_TRUE(_combatCapture->Begin("/pve-runtime/owned-prince-packets.tsv", _characters.front(), started));
+        ObjectGuid prince;
+        std::string_view failure;
+        std::uint64_t elapsed = 0, nextSample = 0;
+        bool engaged = false, dead = false;
+        unsigned living = 0;
+        auto fail = [&](std::string_view reason)
+        {
+            failure = reason;
+            return true;
+        };
+        bool observed = WaitUntil(
+            [&]
+            {
+                elapsed = static_cast<std::uint64_t>(
+                    std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started)
+                        .count());
+                if (!updateOwner())
+                    return fail("owner");
+
+                auto* tank = ObjectAccessor::FindConnectedPlayer(_characters.front());
+                auto* map = tank && tank->FindMap() ? tank->FindMap()->ToInstanceMap() : nullptr;
+                if (!map || map->GetId() != 574 || map->GetInstanceId() != instance ||
+                    map->GetDifficulty() != DUNGEON_DIFFICULTY_NORMAL ||
+                    map->GetScriptName() != "instance_utgarde_keep")
+                    return fail("instance");
+
+                auto* script = map->GetInstanceScript();
+                if (!script || script->GetData(DATA_FORGE_1) != 1 || script->GetData(DATA_FORGE_2) != 2 ||
+                    script->GetData(DATA_FORGE_3) != 4)
+                    return fail("forge-mask");
+
+                // boss_keleseth.cpp uses BossAI::_JustEngagedWith and _JustDied.
+                // instance_utgarde_keep.cpp GetData reads a different array for this encounter.
+                auto state = NativeUkEncounterState(*script, DATA_KELESETH);
+                auto [it, end] = map->GetCreatureBySpawnIdStore().equal_range(126025);
+                auto* boss = it == end ? nullptr : it->second;
+                if (it != end &&
+                    (!boss || std::next(it) != end || boss->FindMap() != map || boss->GetEntry() != 23953 ||
+                     boss->GetSpawnId() != 126025 || boss->GetCreatureData() != sObjectMgr->GetCreatureData(126025) ||
+                     boss->GetScriptName() != "boss_keleseth" || (prince && boss->GetGUID() != prince)))
+                    return fail("prince-identity");
+
+                auto row = [&](std::string_view event, Player& actor)
+                {
+                    trace << elapsed << '\t' << event << '\t' << instance << '\t'
+                          << (boss ? boss->GetGUID().GetRawValue() : 0) << '\t' << (boss ? boss->GetSpawnId() : 0)
+                          << '\t' << (boss ? boss->GetEntry() : 0) << '\t' << (boss ? boss->GetHealth() : 0) << '\t'
+                          << state << '\t' << actor.GetGUID().GetRawValue() << '\t' << actor.GetPositionX() << '\t'
+                          << actor.GetPositionY() << '\t' << actor.GetPositionZ() << '\t';
+                };
+                bool const sample = elapsed >= nextSample;
+                bool quiet = true;
+                Player* contact = nullptr;
+                living = 0;
+                for (auto guid : _characters)
+                {
+                    auto* player = ObjectAccessor::FindConnectedPlayer(guid);
+                    if (!player || player->FindMap() != map || !player->GetSession() || !player->IsInWorld() ||
+                        player->GetSession()->GetSessionOrigin() != SessionOrigin::Headless || !player->GetGroup() ||
+                        player->GetGroup()->GetGUID() != _group || !IsPveActorClaimed(guid.GetRawValue()))
+                        return fail("party");
+
+                    living += player->IsAlive() ? 1u : 0u;
+                    quiet &= !player->IsInCombat();
+                    if (boss && boss->IsAlive() && boss->IsEngagedBy(player) && player->IsInCombatWith(boss))
+                        contact = player;
+
+                    if (sample || !player->IsAlive())
+                    {
+                        row("member", *player);
+                        auto* victim = player->GetVictim();
+                        trace << "hp=" << player->GetHealth() << ",mana=" << player->GetPower(POWER_MANA)
+                              << ",combat=" << player->IsInCombat() << ",tomb=" << player->HasAura(48400)
+                              << ",victim=" << (victim ? victim->GetEntry() : 0) << '\n';
+                    }
+                }
+                if (living != 5)
+                    return fail("party-death");
+
+                if (state == NOT_STARTED && !engaged)
+                {
+                    if (!prince && boss && IsPveUkPrinceSource(*boss, tank->GetPhaseMask()))
+                    {
+                        prince = boss->GetGUID();
+                        row("original", *tank);
+                        trace << "boss_keleseth" << std::endl;
+                    }
+                }
+                else if (state == IN_PROGRESS)
+                {
+                    if (!prince || !boss || !boss->IsAlive() || !boss->GetHealth())
+                        return fail("unobserved-start");
+
+                    if (!engaged && contact)
+                    {
+                        engaged = true;
+                        row("contact", *contact);
+                        trace << "native-threat" << std::endl;
+                    }
+                }
+                else if (state == DONE)
+                {
+                    if (!engaged || !boss || boss->IsAlive() || boss->GetHealth())
+                        return fail("missing-death");
+
+                    row("death", *tank);
+                    trace << "native-done" << std::endl;
+                    dead = true;
+                    return true;
+                }
+                else
+                    return fail("boss-reset-or-state");
+
+                if (!sample)
+                    return false;
+
+                nextSample = elapsed + (quiet ? 1000 : 500);
+                auto frame = PveRunMapStore::Instance().Read(_group.GetRawValue(), 574, instance, MonotonicNow());
+                row("route", *tank);
+                trace << "frame=" << bool(frame) << ",quiet=" << quiet;
+                if (frame)
+                {
+                    auto progress =
+                        ReadPveRouteProgressDiagnostic(*map, frame->Control.Run, tank->GetGUID().GetRawValue());
+                    if (progress)
+                        trace << ",goal=" << progress->Goal << ",task=" << progress->TaskId
+                              << ",authorized=" << progress->TaskAuthorized;
+
+                    if (quiet && (!progress || progress->Stop))
+                    {
+                        PveRouteApproachDiagnostic stop;
+                        PveRouteCapture capture;
+                        auto step = ObservePveRouteApproach(*map, *frame, std::nullopt, &stop, &capture);
+                        trace << ",step=" << bool(step) << ",stop=" << stop.Reason << ",goal=" << stop.Goal
+                              << ",actor=" << stop.Actor << ",blocker=" << stop.Blocker
+                              << ",ground=" << stop.Ground.Reason;
+                        if (capture.Drake)
+                        {
+                            auto const& drake = *capture.Drake;
+                            trace << ",drake=" << drake.Reason << ",spawn=" << drake.Source.Spawn
+                                  << ",helpers=" << drake.Blockers.size() << ",spread=" << bool(drake.Spread)
+                                  << ",throw=" << bool(drake.Throw) << ",clear=" << int(drake.PrinceClearance);
+                        }
+                    }
+                }
+                trace << std::endl;
+                return false;
+            },
+            std::chrono::seconds(1200));
+        _combatCapture->End();
+        trace.flush();
+        RecordProperty("native_owned_prince_status", !failure.empty() ? std::string(failure)
+                                                     : dead           ? "done"
+                                                                      : "timeout");
+        RecordProperty("native_owned_prince_elapsed_ms", std::to_string(elapsed));
+        RecordProperty("native_owned_prince_instance", instance);
+        RecordProperty("native_owned_prince_guid", std::to_string(prince.GetRawValue()));
+        RecordProperty("native_owned_prince_survivors", living);
+        RecordProperty("native_owned_prince_observer_commands", 0);
+        ASSERT_TRUE(trace.good());
+        ASSERT_TRUE(observed && failure.empty() && prince && engaged && dead && living == 5)
+            << failure << " elapsed=" << elapsed << " contact=" << engaged << DescribeNativeParty();
     }
 
     void CheckNativeOwnedForgeFrontier(std::function<bool()> const& updateOwner)

@@ -156,6 +156,7 @@
 #include "TemporarySummon.h"
 #include "ThreatHelpers.h"
 #include "ThreatManager.h"
+#include "TocrStrategy.h"
 #include "Totem.h"
 #include "TotemAI.h"
 #include "UKActions.h"
@@ -175,6 +176,8 @@ void AddPlayerbotsPveResurrectObserverScript();
 void AddSC_instance_icecrown_citadel();
 void AddSC_instance_onyxias_lair();
 void AddSC_instance_utgarde_keep();
+void AddSC_instance_trial_of_the_crusader();
+void AddSC_boss_northrend_beasts();
 void AddSC_instance_halls_of_reflection();
 void AddSC_boss_falric();
 void AddSC_boss_marwyn();
@@ -916,6 +919,24 @@ public:
             }
             catalogSpells.insert(horSpells.begin(), horSpells.end());
         }
+        std::set<std::uint32_t> tocrSpells;
+        if (std::getenv("PLAYERBOTS_NATIVE_TOCR_TEST"))
+        {
+            // Paired SpellDifficulty.dbc for Northrend Beasts and Lord Jaraxxus.
+            tocrSpells = {66869, 66734};
+            for (auto index : {241u, 304u, 349u, 541u, 605u, 606u, 783u, 872u, 873u})
+            {
+                auto const* row = sSpellDifficultyStore.LookupEntry(index);
+                ASSERT_TRUE(row) << index;
+                for (auto spell : row->SpellID)
+                {
+                    ASSERT_GT(spell, 0);
+                    tocrSpells.insert(spell);
+                }
+            }
+            ASSERT_EQ(tocrSpells.size(), 38u);
+            catalogSpells.insert(tocrSpells.begin(), tocrSpells.end());
+        }
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
         {
@@ -935,10 +956,10 @@ public:
                     std::find(PungentVariants.begin(), PungentVariants.end(), spell) != PungentVariants.end() ||
                     (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_WARDERS") &&
                      (spell == 20203 || spell == 68969 || spell == 18958 || spell == 69308)) ||
-                    horSpells.contains(spell) || spell == 43667 || spell == 59389 || spell == SPELL_STAGGERING_ROAR_N ||
-                    spell == SPELL_STAGGERING_ROAR_H || spell == SPELL_DREADFUL_ROAR_N ||
-                    spell == SPELL_DREADFUL_ROAR_H || spell == SPELL_SMASH_N || spell == SPELL_SMASH_H ||
-                    spell == SPELL_DARK_SMASH_N || spell == SPELL_DARK_SMASH_H)
+                    tocrSpells.contains(spell) || horSpells.contains(spell) || spell == 43667 || spell == 59389 ||
+                    spell == SPELL_STAGGERING_ROAR_N || spell == SPELL_STAGGERING_ROAR_H ||
+                    spell == SPELL_DREADFUL_ROAR_N || spell == SPELL_DREADFUL_ROAR_H || spell == SPELL_SMASH_N ||
+                    spell == SPELL_SMASH_H || spell == SPELL_DARK_SMASH_N || spell == SPELL_DARK_SMASH_H)
                     sSpellMgr->SetSpellDifficultyId(spell, difficulty->ID);
         sGraveyard->LoadGraveyardFromDB();
         ASSERT_TRUE(sGraveyard->GetGraveyard(1364));
@@ -971,6 +992,9 @@ public:
         if (std::getenv("PLAYERBOTS_NATIVE_HOR_TEST"))
             for (auto name : {"instance_halls_of_reflection", "boss_falric", "boss_marwyn"})
                 names.push_back(name);
+        if (std::getenv("PLAYERBOTS_NATIVE_TOCR_TEST"))
+            for (auto name : {"instance_trial_of_the_crusader", "boss_icehowl"})
+                names.push_back(name);
         std::sort(names.begin(), names.end());  // Native GetScriptId uses sorted names, before any registration.
         sObjectMgr->LoadInstanceTemplate();
         ASSERT_TRUE(sObjectMgr->GetInstanceTemplate(631));
@@ -997,6 +1021,12 @@ public:
             AddSC_instance_halls_of_reflection();
             AddSC_boss_falric();
             AddSC_boss_marwyn();
+        }
+        if (std::getenv("PLAYERBOTS_NATIVE_TOCR_TEST"))
+        {
+            ASSERT_TRUE(sObjectMgr->GetInstanceTemplate(649));
+            AddSC_instance_trial_of_the_crusader();
+            AddSC_boss_northrend_beasts();
         }
         ScriptRegistry<CreatureScript>::AddALScripts();
         ScriptRegistry<InstanceMapScript>::AddALScripts();
@@ -3323,37 +3353,47 @@ protected:
                 return _map->isInLineOfSight(a[0], a[1], a[2] + h, b[0], b[1], b[2] + h, _player->GetPhaseMask(),
                                              LINEOFSIGHT_ALL_CHECKS, VMAP::ModelIgnoreFlags::Nothing);
             };
-            unsigned steps = 0;
-            for (; steps < 12; ++steps)
+            auto replay = [&](auto positions, char const* property, unsigned expected)
             {
-                unsigned chosen = 0;
-                for (unsigned i = 1; i < party.size(); ++i)
+                unsigned steps = 0;
+                for (; steps < 12; ++steps)
                 {
-                    if (distance(party[i], party[0]) <= 1 ||
-                        distance(party[i], party[0]) <= distance(party[chosen], party[0]))
-                        continue;
-                    for (auto const& other : party)
-                        if (!los(party[i], other) || !los(other, party[i]))
-                            chosen = i;
+                    unsigned chosen = 0;
+                    for (unsigned i = 1; i < positions.size(); ++i)
+                    {
+                        if (distance(positions[i], positions[0]) <= 1 ||
+                            distance(positions[i], positions[0]) <= distance(positions[chosen], positions[0]))
+                            continue;
+                        for (auto const& other : positions)
+                            if (!los(positions[i], other) || !los(other, positions[i]))
+                                chosen = i;
+                    }
+                    if (!chosen)
+                        break;
+                    auto& start = positions[chosen];
+                    _player->Relocate(start[0], start[1], start[2], 0);
+                    PveGroundPathDiagnostic diag;
+                    auto path = ObservePveLivingRouteStep(*_player, positions[0], &diag);
+                    ASSERT_TRUE(path) << diag.Reason << " actor=" << chosen << " x=" << start[0] << " y=" << start[1];
+                    ASSERT_LE(path->Length, 6);
+                    ASSERT_GT(path->Length, 1);
+                    ASSERT_LT(distance(path->Destination, positions[0]) + 0.25f, distance(start, positions[0]));
+                    start = path->Destination;
                 }
-                if (!chosen)
-                    break;
-                auto& start = party[chosen];
-                _player->Relocate(start[0], start[1], start[2], 0);
-                PveGroundPathDiagnostic diag;
-                auto path = ObservePveLivingRouteStep(*_player, party[0], &diag);
-                ASSERT_TRUE(path) << diag.Reason << " actor=" << chosen << " x=" << start[0] << " y=" << start[1];
-                ASSERT_LE(path->Length, 6);
-                ASSERT_GT(path->Length, 1);
-                ASSERT_LT(distance(path->Destination, party[0]) + 0.25f, distance(start, party[0]));
-                start = path->Destination;
-            }
-            for (auto const& a : party)
-                for (auto const& b : party)
-                    EXPECT_TRUE(los(a, b));
-            EXPECT_EQ(steps, 1u);
-            RecordProperty("native_uk_post_patrol_regroup_steps", steps);
-
+                for (auto const& a : positions)
+                    for (auto const& b : positions)
+                        EXPECT_TRUE(los(a, b));
+                EXPECT_EQ(steps, expected);
+                RecordProperty(property, steps);
+            };
+            ASSERT_NO_FATAL_FAILURE(replay(party, "native_uk_post_patrol_regroup_steps", 1));
+            // An interrupted group step at forge two left two mages behind the corner.
+            std::array<Point, 5> second{{{376.057f, -37.6098f, 24.6481f},
+                                         {376.054f, -37.2253f, 24.6763f},
+                                         {372.262f, -39.89f, 24.6341f},
+                                         {376.057f, -37.6098f, 24.6481f},
+                                         {372.262f, -39.89f, 24.6341f}}};
+            ASSERT_NO_FATAL_FAILURE(replay(second, "native_uk_second_forge_regroup_steps", 2));
             RecordProperty("native_uk_forge_turn_steps", checked);
             RecordProperty("native_uk_forge_ledge_offset_milliyards", static_cast<int>(offset * 1000));
             RecordProperty("native_uk_forge_ramp_support_starts", 2);
@@ -9704,6 +9744,149 @@ protected:
                        1);  // Presence only; periodic effect execution is not proved here.
     }
 
+    void CheckNativeTocr(std::uint8_t difficulty)
+    {
+        ASSERT_LT(difficulty, 4);
+        EnableSupport();
+        if (!sCreatureAIRegistry->HasItem("AggressorAI"))
+            std::make_unique<CreatureAIFactory<AggressorAI>>("AggressorAI").release()->RegisterSelf();
+        if (!sCreatureAIRegistry->HasItem("NullCreatureAI"))
+            std::make_unique<CreatureAIFactory<NullCreatureAI>>("NullCreatureAI").release()->RegisterSelf();
+        if (!sMovementGeneratorRegistry->HasItem(IDLE_MOTION_TYPE))
+            std::make_unique<IdleMovementFactory>().release()->RegisterSelf();
+        sObjectMgr->LoadCreatureModelInfo();
+        sObjectMgr->LoadCreatureClassLevelStats();
+        sObjectMgr->LoadCreatureTemplates();
+        sObjectMgr->LoadEquipmentTemplates();
+        _base = std::make_unique<Map>(649, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(649, 976490 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        ASSERT_EQ(_map->GetScriptName(), "instance_trial_of_the_crusader");
+        ASSERT_EQ(_map->GetSpawnMode(), difficulty);
+        ASSERT_EQ(_map->GetMaxPlayers(), difficulty % 2 ? 25u : 10u);
+
+        // A colocated human is the supplied gaze target. Neither player is an automatic raid roster.
+        for (std::uint32_t index = 0; index < 2; ++index)
+        {
+            auto* player = CreateTestPlayer(976500 + index);
+            player->RemoveFromWorld();
+            player->ResetMap();
+            player->SetMap(_map.get());
+            player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+            player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            player->SetLevel(80);
+            player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            player->SetMaxHealth(10000);
+            player->SetHealth(10000);
+            player->Relocate(Tocr::CenterX + 20.0f + index, Tocr::CenterY, Tocr::CenterZ);
+            player->GetSession()->SetSessionOrigin(index ? SessionOrigin::HumanClient : SessionOrigin::Headless);
+            _map->InsertFixtureObject<Player>(*player);
+            player->AddToWorld();
+            player->GetMapRef().link(_map.get(), player);
+            ObjectAccessor::AddObject<Player>(player);
+            player->GetMotionMaster()->Initialize();
+            _supportPlayers.push_back(player);
+        }
+        _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers, 976600 + difficulty);
+        _supportGroup->SetFixtureRaid(true);
+        for (auto* player : _supportPlayers)
+            player->SetGroup(_supportGroup.get(), 0);
+        _player = static_cast<TestPlayer*>(_supportPlayers.front());
+        auto* human = _supportPlayers.back();
+        sPlayerbotsMgr.AddPlayerbotData(_player, true);
+        _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(_player));
+        auto* ai = _supportAis.front().get();
+        ASSERT_TRUE(ai);
+
+        // instance_trial_of_the_crusader.cpp releases Icehowl by summon. Supply the encounter
+        // position and state explicitly, without playing Tirion's timed introduction.
+        Position const center(Tocr::CenterX, Tocr::CenterY, Tocr::CenterZ, 0.0f);
+        auto* ice = _map->SummonCreature(34797, center, nullptr, 60000);
+        ASSERT_TRUE(ice);
+        _ownedSummons.push_back(ice->GetGUID());
+        ASSERT_EQ(_instance->GetCreature(8), ice);
+        ASSERT_TRUE(ice->AI());
+        ASSERT_EQ(ice->GetScriptName(), "boss_icehowl");
+        ASSERT_TRUE(ice->HasReactState(REACT_PASSIVE));
+        ASSERT_EQ(ice->GetDisplayId(), 21601u);
+
+        auto native = [&](uint32 spell) { return sSpellMgr->GetSpellIdForDifficulty(spell, ice); };
+        EXPECT_EQ(native(66331), Tocr::Impale[difficulty]);
+        EXPECT_EQ(native(66823), Tocr::Toxin[difficulty]);
+        auto const* bile = sSpellMgr->GetSpellInfo(66869);
+        ASSERT_TRUE(bile);
+        ASSERT_EQ(bile->Effects[EFFECT_0].TriggerSpell, 66870u);
+        EXPECT_EQ(native(bile->Effects[EFFECT_0].TriggerSpell), Tocr::Pulse[difficulty]);
+        auto const& demon = Tocr::Demon[difficulty];
+        EXPECT_EQ(native(66532), demon.Fireball);
+        EXPECT_EQ(native(66237), demon.Incinerate);
+        EXPECT_EQ(native(66228), demon.Power);
+        EXPECT_EQ(native(66197), demon.Warning);
+        EXPECT_EQ(native(66199), demon.Trail);
+        EXPECT_EQ(native(66334), demon.Kiss);
+        auto const* absorb = sSpellMgr->GetSpellInfo(demon.Incinerate);
+        ASSERT_TRUE(absorb);
+        EXPECT_EQ(absorb->Effects[EFFECT_0].ApplyAuraName, SPELL_AURA_SCHOOL_HEAL_ABSORB);
+        auto const* impale = sSpellMgr->GetSpellInfo(Tocr::Impale[difficulty]);
+        ASSERT_TRUE(impale);
+        EXPECT_EQ(impale->Effects[EFFECT_1].ApplyAuraName, SPELL_AURA_PERIODIC_DAMAGE);
+
+        ASSERT_TRUE(ice->GetCombatManager().SetInCombatWith(_player));
+        ASSERT_FALSE(ice->GetVictim());
+        TocrChargeTrigger charge(ai);
+        TocrDodgeAction dodge(ai);
+        EXPECT_FALSE(charge.IsActive());
+        // boss_northrend_beasts.cpp uses a 20s 35062 TempSummon at the gaze target.
+        auto summonMark = [&](Creature* owner)
+        {
+            auto* mark = owner->SummonCreature(35062, *human, TEMPSUMMON_TIMED_DESPAWN, 20000);
+            if (mark)
+                _ownedSummons.insert(_ownedSummons.begin(), mark->GetGUID());
+            return mark;
+        };
+        ai->ChangeStrategy("-stay", BOT_STATE_COMBAT);
+        ai->ChangeStrategy("-stay", BOT_STATE_NON_COMBAT);
+        auto* mark = summonMark(ice);
+        ASSERT_TRUE(mark);
+        ASSERT_EQ(mark->GetSummonerGUID(), ice->GetGUID());
+        EXPECT_FALSE(charge.IsActive());
+        _instance->SetBossState(0, NOT_STARTED);
+        ASSERT_TRUE(_instance->SetBossState(0, IN_PROGRESS));
+        ASSERT_TRUE(charge.IsActive());
+        ASSERT_TRUE(dodge.isUseful());
+        ai->ChangeStrategy("+stay", BOT_STATE_NON_COMBAT);
+        ASSERT_TRUE(ai->HasStrategy("stay", BOT_STATE_NON_COMBAT));
+        EXPECT_FALSE(charge.IsActive());
+        EXPECT_FALSE(dodge.isUseful());
+        ai->ChangeStrategy("-stay", BOT_STATE_NON_COMBAT);
+        ASSERT_TRUE(charge.IsActive());
+        human->Relocate(Tocr::CenterX, Tocr::CenterY + 20.0f, Tocr::CenterZ);
+        EXPECT_TRUE(charge.IsActive());  // The recorded mark, not the current human position.
+        mark->SetPhaseMask(2, false);
+        EXPECT_FALSE(dodge.isUseful());
+        mark->SetPhaseMask(1, false);
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        EXPECT_FALSE(charge.IsActive());
+        EXPECT_FALSE(dodge.isUseful());
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        _player->AddUnitState(UNIT_STATE_ROOT);
+        EXPECT_FALSE(charge.IsActive());
+        _player->ClearUnitState(UNIT_STATE_ROOT);
+        ASSERT_TRUE(charge.IsActive());
+        auto* second = summonMark(ice);
+        ASSERT_TRUE(second);
+        EXPECT_FALSE(charge.IsActive());
+        second->SetPhaseMask(2, false);
+        EXPECT_TRUE(charge.IsActive());
+        _player->Relocate(Tocr::CenterX + 20.0f, Tocr::CenterY + 16.0f, Tocr::CenterZ);
+        EXPECT_FALSE(charge.IsActive());
+        EXPECT_FALSE(dodge.isUseful());
+        EXPECT_EQ(_instance->GetBossState(0), IN_PROGRESS);
+    }
+
     void CheckNativeHor(std::uint8_t difficulty)
     {
         ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_HOR_TEST"));
@@ -12500,6 +12683,34 @@ protected:
     std::vector<std::unique_ptr<PlayerbotAI>> _supportAis;
     std::unique_ptr<NativeSupportFixtureGroup> _supportGroup;
 };
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeTocrIcehowl10Normal)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_TOCR_TEST"))
+        GTEST_SKIP() << "Requires the isolated Trial of the Crusader fixture";
+    CheckNativeTocr(0);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeTocrIcehowl25Normal)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_TOCR_TEST"))
+        GTEST_SKIP() << "Requires the isolated Trial of the Crusader fixture";
+    CheckNativeTocr(1);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeTocrIcehowl10Heroic)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_TOCR_TEST"))
+        GTEST_SKIP() << "Requires the isolated Trial of the Crusader fixture";
+    CheckNativeTocr(2);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeTocrIcehowl25Heroic)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_TOCR_TEST"))
+        GTEST_SKIP() << "Requires the isolated Trial of the Crusader fixture";
+    CheckNativeTocr(3);
+}
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeHorNormalBossSourcesAndDispelResponse)
 {
