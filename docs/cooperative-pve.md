@@ -3,6 +3,24 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Original forge delayed/periodic assistance control
+
+One original Metalworker125894 receives supplied initial aggro. Native eligibility/center
+distance/LOS yields initial125908; actual native delayedGUIDcallback recruits it at2seconds.
+Periodic search later recruits125906at11seconds. Both normal/heroic controls observe3engaged
+sources. With only assistance radius changed10to0, both controls retain just the initialNPC,
+zero candidates/recruits. No additional NPC attack/cast/motion/timer command is supplied.
+
+The scene supplies a HumanWarriorlevelmin80/caster,10MHP/20karmor/position+1, native default
+delay2000/period3000 and4original patrol paths.16forgeNPCs and Player advance60seconds of
+simulated updates; this is not fullWorld/allmapNPCticks/directaggro/futurecohort/capacity.
+All other registered sceneNPC states are checked for outsideforge engagement.
+
+1,014foundation/4native/4targeted nativeSAN pass on identical1,890sources. Product unchanged
+frombeab27f; only native test file changes. Bounded live input and timed movement/directaggro
+coverage, capacity and own forgepull remain open. No new World/performance/oldcombat fix claim.
+See native_original_forge_delayed_periodic_assistance_and_disabled_controls in validation JSON.
+
 ## Original four-Weaponsmith patrol control
 
 All4original Weaponsmiths125906..909/24080 now perform complete native waypoint loops in

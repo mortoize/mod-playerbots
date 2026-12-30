@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 08:17 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 08:35 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,16 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Friss kontroll: natív késleltetett és ismétlődő segítséghívás
+
+Egyetlen eredeti Metalworker (125894) kapott kezdeti aggrót. A natív jogosultság/távolság/rálátás alapján kezdetben az eredeti 125908-as Weaponsmith volt segítőjelölt; a natív késleltetett esemény 2000 ms-nál harcba hozta. A későbbi ismételt keresés a kezdeti listán nem szereplő 125906-ot 11 000 ms-nál csatlakoztatta. Normal/heroic módban is három eredeti NPC került harcba.
+
+A kikapcsolt sugárral végzett két kontrollban csak a kezdeti NPC maradt harcban, későbbi csatlakozó nélkül. Az eredeti négy járőrút és a célpont közös; a sugár 10-ről 0 yardra változik. A 2000 ms-os késleltetés és 3000 ms-os ismétlés a core alapértékeivel egyező tesztbemenet. További NPC-támadási/mozgási/cast-/időzítőparancs nincs.
+
+A célpont előkészített HumanWarrior, a szintje a casteré legfeljebb 80-ig, HP-ja 10 millió, páncélja 20 000, helye a kezdeti NPC mellett. A próba 16 forge-NPC és a célpont 60 másodpercnyi szimulált frissítését végzi, a többi regisztrált NPC váratlan harcát is ellenőrizve. Ez nem teljes térképi NPC-/World-frissítés, általános közvetlen aggró, jövőbeli ellenfélcsoport vagy csapatkapacitás.
+
+**1014 alapteszt, négy natív és négy célzott natív sanitizeres eset sikeres**, azonos 1890 forrással. A termékkód a beab27f változathoz képest változatlan. Következik a korlátos élő segítséghívási bemenet, a mozgással és közvetlen aggróval összekapcsolt teljes lefedés, majd a csapatkapacitás és a saját forge-harc. Új World-/teljesítménypróba és saját kihúzás még nincs.
 
 ## Friss kontroll: mind a négy eredeti Weaponsmith járőrköre
 

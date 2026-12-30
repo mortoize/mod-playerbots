@@ -6404,6 +6404,23 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Private original4addon/24node fixture, exact source delay expectations, native pathfinder references and unmodified ownNPC loops. No new module or whole assistance/pull claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Native delayed and periodic forge assistance with disabled-radius controls",
+      "paths": [
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Grids/Notifiers/GridNotifiers.h",
+        "src/server/game/World/WorldConfig.cpp",
+        "src/server/apps/worldserver/worldserver.conf.dist"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "One original initialaggro, original eligibility/center-distance/LOS, native delayedGUIDrevalidation and periodic recruitment. Radius0comparison isolates assistance in supplied scene. No copiedmodule or complete directaggro/cohort/pull claim."
     }
   ],
   "external_modules_added": [],

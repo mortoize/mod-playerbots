@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <limits>
+#include <map>
 #include <sstream>
 #include <thread>
 #include <tuple>
@@ -4073,7 +4074,128 @@ protected:
         _player->GetCombatManager().EndAllCombat();
     }
 
-    void CheckUkNativeOriginalForgePatrol(std::uint8_t difficulty)
+    void CheckUkNativeForgeAssistanceScene(NativeUkPopulation& scene, std::uint8_t difficulty, bool disabled)
+    {
+        float radius = disabled ? 0.0f : 10.0f;
+        ON_CALL(*GetWorldMock(), getFloatConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_RADIUS))
+            .WillByDefault(::testing::Return(radius));
+        ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_DELAY))
+            .WillByDefault(::testing::Return(2000u));
+        ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_PERIOD))
+            .WillByDefault(::testing::Return(3000u));
+        auto* first = scene.Find(125894);
+        ASSERT_TRUE(first && dynamic_cast<SmartAI*>(first->AI()));
+        std::vector<Creature*> forge;
+        for (std::uint32_t spawn = 125894; spawn <= 125909; ++spawn)
+        {
+            auto* creature = scene.Find(spawn);
+            ASSERT_TRUE(creature);
+            ASSERT_TRUE(creature->IsAlive());
+            ASSERT_FALSE(creature->IsInCombat());
+            ASSERT_FALSE(creature->IsEngaged());
+            ASSERT_FALSE(creature->GetCharmerOrOwnerGUID());
+            forge.push_back(creature);
+        }
+        _player = CreateTestPlayer(988690 + difficulty);
+        _player->RemoveFromWorld();
+        _player->ResetMap();
+        _player->SetMap(_map.get());
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        _player->SetRaceForTest(RACE_HUMAN);
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+        _player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        _player->SetLevel(std::min<std::uint32_t>(80, first->GetLevel()));
+        _player->SetMaxHealth(10000000);  // Supplied observation recipient, no party/capacity claim.
+        _player->SetHealth(10000000);
+        _player->SetStatFlatModifier(UNIT_MOD_ARMOR, BASE_VALUE, 20000.0f);
+        _player->UpdateArmor();
+        _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        _player->SetObjectScale(1.0f);
+        _player->Relocate(first->GetPositionX() + 1.0f, first->GetPositionY(), first->GetPositionZ(), 0.0f);
+        _map->InsertFixtureObject<Player>(*_player);
+        _player->AddToWorld();
+        _player->GetMapRef().link(_map.get(), _player);
+        ObjectAccessor::AddObject<Player>(_player);
+        _player->GetMotionMaster()->Initialize();
+        std::set<std::uint32_t> initialCandidates;
+        for (auto const& candidate : scene.Creatures)
+            if (candidate.get() != first && candidate->CanAssistTo(first, _player) &&
+                first->IsWithinDistInMap(candidate.get(), radius, true, false, false) &&
+                first->IsWithinLOSInMap(candidate.get()))
+                initialCandidates.insert(candidate->GetSpawnId());
+        if (disabled)
+            ASSERT_TRUE(initialCandidates.empty());
+        else
+            ASSERT_EQ(initialCandidates, (std::set<std::uint32_t>{125908}));
+        std::map<std::uint32_t, std::uint32_t> firstContact;
+        firstContact.emplace(125894, 0);
+        first->AI()->AttackStart(_player);  // Only supplied initial aggro.
+        ASSERT_TRUE(first->IsEngaged());
+        for (std::uint32_t tick = 0; tick < 2400 && _player->IsAlive(); ++tick)
+        {
+            auto elapsed = (tick + 1u) * 25u;
+            GameTime::UpdateGameTimers();
+            for (auto* creature : forge)
+                creature->Update(25);  // Native delayed callbacks, periodic search, own AI/chase/patrol.
+            _player->Unit::Update(25);
+            _map->MoveAllCreaturesInMoveList();
+            for (auto const& creature : scene.Creatures)
+                if (creature->IsEngaged() || creature->IsInCombat())
+                {
+                    ASSERT_GE(creature->GetSpawnId(), 125894u) << "Unexpected outside-forge source";
+                    ASSERT_LE(creature->GetSpawnId(), 125909u) << "Unexpected outside-forge source";
+                    firstContact.try_emplace(creature->GetSpawnId(), elapsed);
+                    if (auto* victim = creature->GetVictim())
+                        EXPECT_EQ(victim, _player);
+                }
+        }
+        ASSERT_TRUE(_player->IsAlive());
+        if (disabled)
+            EXPECT_EQ(firstContact.size(), 1u);
+        else
+        {
+            ASSERT_TRUE(firstContact.contains(125908));
+            EXPECT_GE(firstContact.at(125908), 2000u);
+            EXPECT_LE(firstContact.at(125908), 2050u);
+        }
+        std::uint32_t laterRecruits = 0;
+        for (auto const& [spawn, at] : firstContact)
+        {
+            if (spawn != 125894 && !initialCandidates.contains(spawn))
+            {
+                EXPECT_GT(at, 2000u);
+                ++laterRecruits;
+            }
+            RecordProperty("native_forge_assistance_spawn_" + std::to_string(spawn) + "_first_contact_ms", at);
+        }
+        if (disabled)
+            EXPECT_EQ(laterRecruits, 0u);
+        else
+            EXPECT_GT(laterRecruits, 0u);
+        RecordProperty("native_forge_assistance_original_sources_observed", forge.size());
+        RecordProperty("native_forge_assistance_initial_candidates", initialCandidates.size());
+        RecordProperty("native_forge_assistance_actual_engaged_sources", firstContact.size());
+        RecordProperty("native_forge_assistance_later_recruits", laterRecruits);
+        RecordProperty("native_forge_assistance_supplied_radius", disabled ? 0 : 10);
+        RecordProperty("native_forge_assistance_disabled_control", disabled ? 1 : 0);
+        RecordProperty("native_forge_assistance_supplied_delay_ms", 2000);
+        RecordProperty("native_forge_assistance_supplied_period_ms", 3000);
+        RecordProperty("native_forge_assistance_supplied_initial_aggro", 1);
+        RecordProperty("native_forge_assistance_manual_npc_casts_or_movement", 0);
+        RecordProperty("native_forge_assistance_simulated_ms", 60000);
+        RecordProperty("native_forge_assistance_full_map_npc_update", 0);
+        RecordProperty("native_forge_assistance_exact_future_cohort", 0);
+        RecordProperty("native_forge_assistance_pull_permission", 0);
+        for (auto* creature : forge)
+        {
+            creature->AttackStop();
+            creature->GetCombatManager().EndAllCombat();
+        }
+        _player->GetCombatManager().EndAllCombat();
+    }
+
+    void CheckUkNativeOriginalForgePatrol(std::uint8_t difficulty, std::uint8_t assistance = 0)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
             GTEST_SKIP() << "Requires original private native forge fixtures";
@@ -4126,6 +4248,11 @@ protected:
         ASSERT_TRUE(_map->GetMapCollisionData().GetMMapData().GetNavMesh());
         ASSERT_TRUE(_map->GetMapCollisionData().GetStaticTreeSharedPtr());
         ASSERT_NO_FATAL_FAILURE(scene.Spawn(*_map));
+        if (assistance)
+        {
+            ASSERT_NO_FATAL_FAILURE(CheckUkNativeForgeAssistanceScene(scene, difficulty, assistance == 2));
+            return;
+        }
         std::array<Creature*, 4> patrols{};
         std::array<std::set<std::uint32_t>, 4> visited;
         std::array<std::set<std::uint32_t>, 4> splines;
@@ -12443,6 +12570,26 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalWeaponsmithDurationModifier
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicWeaponsmithDurationModifiersReduceActualStunAndDisarm)
 {
     CheckUkNativeWeaponsmithCombat(DUNGEON_DIFFICULTY_HEROIC, false, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalDisabledAssistanceDoesNotRecruitOriginalPatrols)
+{
+    CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_NORMAL, 2);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicDisabledAssistanceDoesNotRecruitOriginalPatrols)
+{
+    CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_HEROIC, 2);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalForgeUsesNativeDelayedAndPeriodicAssistance)
+{
+    CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_NORMAL, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicForgeUsesNativeDelayedAndPeriodicAssistance)
+{
+    CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_HEROIC, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalFourOriginalWeaponsmithsFollowTheirNativePatrols)

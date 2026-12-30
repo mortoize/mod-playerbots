@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T08:17:31.079006+00:00",
+  "at": "2026-12-30T08:34:39.027202+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_original_four_weaponsmith_patrols_and_navmesh_edges",
+  "latest_verified_checkpoint": "native_original_forge_delayed_periodic_assistance_and_disabled_controls",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -31601,5 +31601,151 @@
     "merge": false,
     "release": false,
     "deployment": false
+  },
+  "native_original_forge_delayed_periodic_assistance_and_disabled_controls": {
+    "at": "2026-12-30T08:34:39.027202+00:00",
+    "status": "verified_native_forge_delayed_periodic_assistance_with_disabled_radius_control",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T082626023692/validation/receipt.json",
+        "receipt_sha256": "a6f5f7c11a4d046841358aeb4a31b1ed92a7f4f50e2a1d0d38af7d68ab7af7dc",
+        "tests": {
+          "tests": 1014,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "32.207s"
+        },
+        "binary_sha256": "b79c09d2251f25a06a375069d7579aa7f5e20b787cb0c2586ff431a5aa1bbdcf"
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T082953591037/validation/receipt.json",
+        "receipt_sha256": "772c4af7631b982cbada3809245e0c5305b60b1fad3fe3e10b27ad292745ccb2",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.506s"
+        },
+        "binary_sha256": "b79c09d2251f25a06a375069d7579aa7f5e20b787cb0c2586ff431a5aa1bbdcf"
+      },
+      {
+        "kind": "targeted_native_sanitized",
+        "receipt": "source-native-forge-assistance-controls-sanitized-20261230T083104668497/validation/receipt.json",
+        "receipt_sha256": "df1df0cc9a650a74f541323b1c5b2f1f8896afec451dd73acc46b4057e178fac",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.447s"
+        },
+        "binary_sha256": "610931ea7a96ec783228f9ce7e8652d89d1eabda63ad9df9d0e67cfd8862be9b"
+      }
+    ],
+    "native_outcomes": [
+      {
+        "name": "NativeUkNormalDisabledAssistanceDoesNotRecruitOriginalPatrols",
+        "native_forge_assistance_spawn_125894_first_contact_ms": "0",
+        "native_forge_assistance_original_sources_observed": "16",
+        "native_forge_assistance_initial_candidates": "0",
+        "native_forge_assistance_actual_engaged_sources": "1",
+        "native_forge_assistance_later_recruits": "0",
+        "native_forge_assistance_supplied_radius": "0",
+        "native_forge_assistance_disabled_control": "1",
+        "native_forge_assistance_supplied_delay_ms": "2000",
+        "native_forge_assistance_supplied_period_ms": "3000",
+        "native_forge_assistance_supplied_initial_aggro": "1",
+        "native_forge_assistance_manual_npc_casts_or_movement": "0",
+        "native_forge_assistance_simulated_ms": "60000",
+        "native_forge_assistance_full_map_npc_update": "0",
+        "native_forge_assistance_exact_future_cohort": "0",
+        "native_forge_assistance_pull_permission": "0"
+      },
+      {
+        "name": "NativeUkHeroicDisabledAssistanceDoesNotRecruitOriginalPatrols",
+        "native_forge_assistance_spawn_125894_first_contact_ms": "0",
+        "native_forge_assistance_original_sources_observed": "16",
+        "native_forge_assistance_initial_candidates": "0",
+        "native_forge_assistance_actual_engaged_sources": "1",
+        "native_forge_assistance_later_recruits": "0",
+        "native_forge_assistance_supplied_radius": "0",
+        "native_forge_assistance_disabled_control": "1",
+        "native_forge_assistance_supplied_delay_ms": "2000",
+        "native_forge_assistance_supplied_period_ms": "3000",
+        "native_forge_assistance_supplied_initial_aggro": "1",
+        "native_forge_assistance_manual_npc_casts_or_movement": "0",
+        "native_forge_assistance_simulated_ms": "60000",
+        "native_forge_assistance_full_map_npc_update": "0",
+        "native_forge_assistance_exact_future_cohort": "0",
+        "native_forge_assistance_pull_permission": "0"
+      },
+      {
+        "name": "NativeUkNormalForgeUsesNativeDelayedAndPeriodicAssistance",
+        "native_forge_assistance_spawn_125894_first_contact_ms": "0",
+        "native_forge_assistance_spawn_125906_first_contact_ms": "11000",
+        "native_forge_assistance_spawn_125908_first_contact_ms": "2000",
+        "native_forge_assistance_original_sources_observed": "16",
+        "native_forge_assistance_initial_candidates": "1",
+        "native_forge_assistance_actual_engaged_sources": "3",
+        "native_forge_assistance_later_recruits": "1",
+        "native_forge_assistance_supplied_radius": "10",
+        "native_forge_assistance_disabled_control": "0",
+        "native_forge_assistance_supplied_delay_ms": "2000",
+        "native_forge_assistance_supplied_period_ms": "3000",
+        "native_forge_assistance_supplied_initial_aggro": "1",
+        "native_forge_assistance_manual_npc_casts_or_movement": "0",
+        "native_forge_assistance_simulated_ms": "60000",
+        "native_forge_assistance_full_map_npc_update": "0",
+        "native_forge_assistance_exact_future_cohort": "0",
+        "native_forge_assistance_pull_permission": "0"
+      },
+      {
+        "name": "NativeUkHeroicForgeUsesNativeDelayedAndPeriodicAssistance",
+        "native_forge_assistance_spawn_125894_first_contact_ms": "0",
+        "native_forge_assistance_spawn_125906_first_contact_ms": "11000",
+        "native_forge_assistance_spawn_125908_first_contact_ms": "2000",
+        "native_forge_assistance_original_sources_observed": "16",
+        "native_forge_assistance_initial_candidates": "1",
+        "native_forge_assistance_actual_engaged_sources": "3",
+        "native_forge_assistance_later_recruits": "1",
+        "native_forge_assistance_supplied_radius": "10",
+        "native_forge_assistance_disabled_control": "0",
+        "native_forge_assistance_supplied_delay_ms": "2000",
+        "native_forge_assistance_supplied_period_ms": "3000",
+        "native_forge_assistance_supplied_initial_aggro": "1",
+        "native_forge_assistance_manual_npc_casts_or_movement": "0",
+        "native_forge_assistance_simulated_ms": "60000",
+        "native_forge_assistance_full_map_npc_update": "0",
+        "native_forge_assistance_exact_future_cohort": "0",
+        "native_forge_assistance_pull_permission": "0"
+      }
+    ],
+    "source_files": 1890,
+    "product_cpp_header_sql_unchanged_from": "beab27f1ffc9ba285904ba4e263b0040ff44d11c",
+    "scope": "Original16forgeNPCs125894..909 update with original4patrol paths. One provided initialMetalworker125894 aggro on suppliedHumanWarriorlevelmin80/caster,10MHP/20karmor/position+1. Supplied native default assistance radius10,delay2000,period3000. Existing native eligibility/distance/LOS predicts one initial125908. Native delayed event recruits it at2000ms; later125906joins11000ms. Radius0controls retain only initialNPC/no laterrecruits. No additional NPC attack/cast/motion/timer command.",
+    "time_and_scene_limits": "60000ms simulated native16NPC+Player updates, not walltime/fullWorld/allmapNPCticks. Other162sceneNPC states checked for unexpected outsideforge engagement. No general direct-aggro/futurecohort or combat-capacity claim; highHP/stat/level/oneaggro are provided inputs. Product unchanged.",
+    "historical_scope": "Positive-only1014/2native/2SAN proofs retained locally before radius0extension. Previous native4patrol and full63/runtime133/gameplay proofs keep historical scope with known native test-file delta. No new World/performance/ownedpull.",
+    "remaining": [
+      "Bounded source-fenced live assistance input",
+      "Direct-aggro plus timed moving/patrol/assistance coverage",
+      "Full workload/CC and party capacity integration",
+      "Owned next forge pull and full dungeon/raid feature"
+    ],
+    "private_services_running": [],
+    "full_feature_complete": false,
+    "planner_integration": false,
+    "new_pull_permission": false,
+    "unintended_combat_resolved": false,
+    "full_core_sanitized": false,
+    "live_sql": false,
+    "pr": false,
+    "merge": false,
+    "release": false,
+    "deployment": false,
+    "fixture_isolation": "Pinned core src/test/mocks/IntegrationTestFixture.h41..58 creates fresh WorldMock eachtest and resets all config defaults. Supplied assistance config overrides do not leak into following fixtures."
   }
 }

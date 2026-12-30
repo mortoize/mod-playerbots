@@ -1,6 +1,6 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve: 2026-12-30 08:17 UTC
+Frissítve: 2026-12-30 08:35 UTC
 
 **A teljes vállalt fejlesztés nincs kész.** Az önálló dungeonfutás első tényleges harca és az azt követő rendezett mozgás már működött ellenőrzött környezetben. Teljes önálló normal/heroic dungeon- vagy raid-clear még nincs igazolva. A munka folytatódik, egyetlen összetartozó fejlesztésként a Playerbots modulban.
 
@@ -26,11 +26,13 @@ Az eltolt kezdeti aggrós próba azóta kimutatta a másik Sunder-forrás pendin
 
 Új mozgási kontrollként mind a négy eredeti Weaponsmith teljes járőrköre sikeres normal/heroic módban, a 24 natív útvonal és az eredeti megállások ellenőrzésével. 1014 alapteszt, két natív és két célzott natív sanitizeres eset azonos 1890 forrással sikeres; a termékkód változatlan. Ez szimulált natív mozgási frissítés, nem teljes World-futás vagy teljes segítséghívási lefedés.
 
+Az új segítséghívási kontrollban egyetlen kezdeti Metalworker-aggró után a natív késleltetés 2 másodpercnél, az ismétlődő keresés 11 másodpercnél csatlakoztatott további eredeti NPC-t. Kikapcsolt sugárnál csak a kezdeti NPC maradt harcban. Normal/heroic módban 1014 alapteszt, négy natív és négy célzott natív sanitizeres eset sikeres azonos 1890 forrással. Ez 16 NPC/célpont szimulált frissítése és előkészített célpont; teljes térképi aggrót, jövőbeli csoportot és csapatkapacitást még nem igazol.
+
 Ez még nincs a futásvezérlőbe kötve. A teljes mozgó patrol-/segítséghívási ellenfélcsoport, a további módosítók és aktív kontrollok, valamint a csapat tényleges kapacitása még szükséges a saját következő harc előtt.
 
 ## Következő feladatok
 
-1. A natív késleltetett és ismétlődő segítséghívás tényleges becsatlakozási kontrollja.
+1. Korlátos, csak olvasó szerveroldali segítséghívási bemenet és annak forrásellenőrzése.
 2. A teljes, mind a négy járőrt figyelembe vevő segítséghívási csoport meghatározása; sebzés és CC összekapcsolása a csapatkapacitással.
 3. Saját következő UK-harc, majd teljes normal/heroic pilot, bossokkal és helyreállással.
 4. Általános kaszt-/rotáció-/összeállítás-lefedettség és tényleges automatikus random szervezés.
