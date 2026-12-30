@@ -6104,6 +6104,25 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Original15572normal/59608heroic from actualMetalworker125895SmartAI produce0..5stackstates on supplied native20kbase-armorplayer. 24per-casecurrentarmor arithmetic references match core; finalnormal15860/heroic12500. Existing native fire-health controls remain active. No NPCspell/timer/stacks/damage supplied; no futurearmor/capacity or nextpull grant."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Current live simple proc aura and merged native proc-rule metadata",
+      "paths": [
+        "src/server/game/Spells/SpellMgr.cpp",
+        "src/server/game/Spells/SpellMgr.h",
+        "src/server/game/Spells/Auras/SpellAuras.cpp",
+        "src/server/game/Spells/Auras/SpellAuras.h",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Read currentown canonical singlePROC_TRIGGER_SPELL source and mergedSpellProcEntry includingDBoverride/generateddefaults, masks/chance/PPM/configuredcooldown and sourceinfo triggered-proc attribute. Original43929/43928actual8combat variants and5negativeSourcecontrols qualify copied data and no observation sideeffects. No event eligibility/remainingcooldown/futurecount/capacity or cast permission."
     }
   ],
   "external_modules_added": [],

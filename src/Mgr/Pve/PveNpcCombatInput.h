@@ -214,6 +214,34 @@ struct PveNpcFireSpellDamageStage
 std::optional<PveNpcFireSpellDamageStage> ObservePveNpcFireSpellDamageStage(Creature& caster, Player& recipient,
                                                                             SpellInfo const& info, std::uint8_t effect);
 
+// Copied current single-effect, permanent, uncharged, self-cast proc aura and merged native rule.
+// Configured trigger only: no event eligibility, live cooldown, future opportunity/count, cast permission,
+// durable aura identity, complete source coverage or capacity proof. An unavailable source is not known absence.
+struct PveNpcSimpleProcAuraInput
+{
+    std::uint64_t Caster = 0;
+    std::uint32_t AuraSpell = 0;
+    std::uint32_t ConfiguredTriggerSpell = 0;
+    std::uint32_t SchoolMask = 0;
+    std::uint32_t SpellFamilyName = 0;
+    std::array<std::uint32_t, 3> SpellFamilyMask{};
+    std::uint32_t ProcFlags = 0;
+    std::uint32_t SpellTypeMask = 0;
+    std::uint32_t SpellPhaseMask = 0;
+    std::uint32_t HitMask = 0;
+    std::uint32_t AttributesMask = 0;
+    std::uint32_t DisableEffectsMask = 0;
+    float Chance = 0.0f;
+    float ProcsPerMinute = 0.0f;
+    std::uint32_t ConfiguredCooldownMs = 0;
+    bool CanProcFromTriggered = false;
+
+    bool operator==(PveNpcSimpleProcAuraInput const&) const = default;
+};
+
+std::optional<PveNpcSimpleProcAuraInput> ObservePveNpcSimpleProcAuraInput(Creature const& caster,
+                                                                          std::uint32_t auraSpell);
+
 struct PveNpcScheduledCast
 {
     std::uint32_t Event = 0;

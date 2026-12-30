@@ -3,6 +3,24 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Current simple proc aura and merged native rule input
+
+A separate read-only input copies a canonical unownedNPC's single-effect permanent,uncharged,
+unstacked self-cast proc aura and actual mergedSpellProcEntry. It bounds appliedauras, checks current
+owner/application/effectmask and rejects periodic/source/trigger-script bindings. Native flags,masks,
+chance,PPM,configuredcooldown and the spell triggered-proc attribute are copied without entering RNG,
+casts or state changes. This is configured source/rule data, not effective event eligibility, live
+cooldown, futurecount,durable aura identity/fullcoverage or capacity/cast permission.
+
+Eight original Fiery/Sunder/Enrage/ShieldWall variants compare every native rule field and unchanged
+casterHP/mana/attacktimer/charges; zero/wrongID,absent,foreigncaster and finite-lifetime sources are
+rejected. Postfight source changes are explicit negativefixture inputs. 1,011foundation,51native and
+51selected native sanitizer cases pass on identical current1,882sources. Existing production header
+and function bodies are byte-identical after removing the new additions; runplanner has no caller.
+PriorWorld/runtime/performance proofs retain their historical source scope. Wholefeature, future
+modifier expiry/proc composition and the earlier unexpected frontiercombat remain unresolved.
+See native_current_simple_proc_aura_input in cooperative-pve-validation.json.
+
 ## Original SmartAI Sunder changes actual current player armor
 
 Two original Metalworker125895 normal/heroic cases let native15572/59608casts produce every actual

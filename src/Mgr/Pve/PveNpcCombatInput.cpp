@@ -952,6 +952,59 @@ std::optional<PveNpcFireSpellDamageStage> ObservePveNpcFireSpellDamageStage(Crea
     return bonus ? std::optional{PveNpcFireSpellDamageStage{*bonus}} : std::nullopt;
 }
 
+std::optional<PveNpcSimpleProcAuraInput> ObservePveNpcSimpleProcAuraInput(Creature const& caster,
+                                                                          std::uint32_t auraSpell)
+{
+    if (!CurrentNativeCreature(caster) || !caster.GetCreatureTemplate() || !auraSpell ||
+        caster.GetAppliedAuras().size() > 256)
+        return std::nullopt;
+    auto const* aura = caster.GetAura(auraSpell, caster.GetGUID());
+    auto const* info = sSpellMgr->GetSpellInfo(auraSpell);
+    auto const* rule = sSpellMgr->GetSpellProcEntry(auraSpell);
+    if (!aura || aura->IsRemoved() || aura->GetOwner() != &caster || aura->GetCasterGUID() != caster.GetGUID() ||
+        !info || aura->GetSpellInfo() != info || !rule || !rule->ProcFlags || rule->Charges || aura->IsUsingCharges() ||
+        aura->GetCharges() || aura->GetStackAmount() != 1 || info->StackAmount > 1 || !aura->IsPermanent() ||
+        aura->GetDuration() != -1 || aura->GetEffectMask() != 1 || info->Effects[0].Effect != SPELL_EFFECT_APPLY_AURA ||
+        info->Effects[0].ApplyAuraName != SPELL_AURA_PROC_TRIGGER_SPELL || !info->Effects[0].TriggerSpell ||
+        info->Effects[0].Amplitude || info->Effects[1].IsEffect() || info->Effects[2].IsEffect())
+        return std::nullopt;
+    auto const* trigger = sSpellMgr->GetSpellInfo(info->Effects[0].TriggerSpell);
+    auto const* application = aura->GetApplicationOfTarget(caster.GetGUID());
+    auto const* effect = aura->GetEffect(EFFECT_0);
+    if (!trigger || !application || application->GetBase() != aura || application->GetTarget() != &caster ||
+        application->GetEffectMask() != 1 || !effect || effect->GetBase() != aura || effect->IsPeriodic() ||
+        effect->GetAuraType() != SPELL_AURA_PROC_TRIGGER_SPELL || !std::isfinite(rule->Chance) || rule->Chance < 0.0f ||
+        rule->Chance > 100.0f || !std::isfinite(rule->ProcsPerMinute) || rule->ProcsPerMinute < 0.0f ||
+        rule->ProcsPerMinute > 65535.0f || rule->Cooldown.count() < 0 ||
+        static_cast<std::uint64_t>(rule->Cooldown.count()) > std::numeric_limits<std::uint32_t>::max())
+        return std::nullopt;
+    for (auto spell : {info->Id, trigger->Id})
+    {
+        auto scripts = sObjectMgr->GetSpellScriptsBounds(spell);
+        if (scripts.first != scripts.second)
+            return std::nullopt;
+    }
+    PveNpcSimpleProcAuraInput result;
+    result.Caster = caster.GetGUID().GetRawValue();
+    result.AuraSpell = info->Id;
+    result.ConfiguredTriggerSpell = trigger->Id;
+    result.SchoolMask = rule->SchoolMask;
+    result.SpellFamilyName = rule->SpellFamilyName;
+    for (std::size_t index = 0; index < result.SpellFamilyMask.size(); ++index)
+        result.SpellFamilyMask[index] = rule->SpellFamilyMask[index];
+    result.ProcFlags = rule->ProcFlags;
+    result.SpellTypeMask = rule->SpellTypeMask;
+    result.SpellPhaseMask = rule->SpellPhaseMask;
+    result.HitMask = rule->HitMask;
+    result.AttributesMask = rule->AttributesMask;
+    result.DisableEffectsMask = rule->DisableEffectsMask;
+    result.Chance = rule->Chance;
+    result.ProcsPerMinute = rule->ProcsPerMinute;
+    result.ConfiguredCooldownMs = static_cast<std::uint32_t>(rule->Cooldown.count());
+    result.CanProcFromTriggered = info->HasAttribute(SPELL_ATTR3_CAN_PROC_FROM_PROCS);
+    return result;
+}
+
 std::optional<std::vector<PveNpcScheduledCast>> ObservePveNpcScheduledCasts(Creature& caster, std::uint32_t phase)
 {
     if (!CurrentNativeCreature(caster) || !phase || !(caster.GetPhaseMask() & phase) || !caster.IsAIEnabled)

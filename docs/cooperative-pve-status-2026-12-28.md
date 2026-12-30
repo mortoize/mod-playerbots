@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 03:13 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 03:27 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,12 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Ellenőrzött aktuális procforrás-bemenet
+
+Elkészült egy külön, csak olvasó bemenet az NPC saját, egyszerű proc-aurájához és a futó szerver összesített proc-szabályához. Korlátos aktuális forrásellenőrzéssel másolja az esemény-/spell-/fázis-/hitmaszkokat, chance/PPM- és konfigurált cooldown-adatokat. A hiányzó, idegen casterű, véges élettartamú vagy más típusú aura nem kap minősített bemenetet. A natív kontrollok az adatmásolást és a megfigyelés mellékhatás-mentességét is ellenőrzik.
+
+Az 1011 alapteszt, a teljes 51-es natív és az 51-es natív sanitizeres ellenőrzés is sikeres, azonos 1882 C++-, header- és SQL-forrással. A meglévő termékkód a külön új típus és függvény eltávolítása után bájtra azonos az a54cb46 változattal. A korábbi gameplay-/modellbizonyítékok megtartják történeti forráskörüket; ebben a lépésben a natív adatkiolvasó minősítése folyik. Ez konfigurált aktuális szabályadat, nem tényleges eseményjogosultság, élő cooldown-állapot, jövőbeli proc-szám, teljes forráslefedettség, kapacitás vagy támadási engedély. A futásvezérlő még nem használja.
 
 ## Ellenőrzött natív Sunder Armor referencia
 

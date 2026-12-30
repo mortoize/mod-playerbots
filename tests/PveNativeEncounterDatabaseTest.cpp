@@ -3671,6 +3671,37 @@ protected:
         EXPECT_EQ(passive->Effects[0].TriggerSpell, 43928u);
         EXPECT_EQ(passive->ProcFlags, PROC_FLAG_DONE_MELEE_AUTO_ATTACK | PROC_FLAG_DONE_SPELL_MELEE_DMG_CLASS);
         EXPECT_FLOAT_EQ(passive->ProcChance, 100.0f);
+        auto const* nativeRule = sSpellMgr->GetSpellProcEntry(43929);
+        ASSERT_TRUE(nativeRule);
+        auto beforeSourceHealth = caster->GetHealth();
+        auto beforeSourceMana = caster->GetPower(POWER_MANA);
+        auto beforeSourceTimer = caster->getAttackTimer(BASE_ATTACK);
+        auto procSource = PlayerbotPve::ObservePveNpcSimpleProcAuraInput(*caster, 43929);
+        ASSERT_TRUE(procSource);
+        EXPECT_EQ(procSource->Caster, caster->GetGUID().GetRawValue());
+        EXPECT_EQ(procSource->AuraSpell, 43929u);
+        EXPECT_EQ(procSource->ConfiguredTriggerSpell, 43928u);
+        EXPECT_EQ(procSource->ProcFlags, nativeRule->ProcFlags);
+        EXPECT_EQ(procSource->ProcFlags, PROC_FLAG_DONE_MELEE_AUTO_ATTACK | PROC_FLAG_DONE_SPELL_MELEE_DMG_CLASS);
+        EXPECT_EQ(procSource->SpellTypeMask, nativeRule->SpellTypeMask);
+        EXPECT_EQ(procSource->SpellPhaseMask, nativeRule->SpellPhaseMask);
+        EXPECT_EQ(procSource->HitMask, nativeRule->HitMask);
+        EXPECT_EQ(procSource->AttributesMask, nativeRule->AttributesMask);
+        EXPECT_EQ(procSource->DisableEffectsMask, nativeRule->DisableEffectsMask);
+        EXPECT_EQ(procSource->SchoolMask, nativeRule->SchoolMask);
+        EXPECT_EQ(procSource->SpellFamilyName, nativeRule->SpellFamilyName);
+        for (std::size_t index = 0; index < 3; ++index)
+            EXPECT_EQ(procSource->SpellFamilyMask[index], nativeRule->SpellFamilyMask[index]);
+        EXPECT_FLOAT_EQ(procSource->Chance, nativeRule->Chance);
+        EXPECT_FLOAT_EQ(procSource->ProcsPerMinute, nativeRule->ProcsPerMinute);
+        EXPECT_EQ(procSource->ConfiguredCooldownMs, nativeRule->Cooldown.count());
+        EXPECT_EQ(procSource->CanProcFromTriggered, passive->HasAttribute(SPELL_ATTR3_CAN_PROC_FROM_PROCS));
+        EXPECT_FALSE(PlayerbotPve::ObservePveNpcSimpleProcAuraInput(*caster, 0));
+        EXPECT_FALSE(PlayerbotPve::ObservePveNpcSimpleProcAuraInput(*caster, 42780));
+        EXPECT_EQ(caster->GetHealth(), beforeSourceHealth);
+        EXPECT_EQ(caster->GetPower(POWER_MANA), beforeSourceMana);
+        EXPECT_EQ(caster->getAttackTimer(BASE_ATTACK), beforeSourceTimer);
+        EXPECT_EQ(aura->GetCharges(), 0u);
         EXPECT_EQ(fire->SchoolMask, SPELL_SCHOOL_MASK_FIRE);
         EXPECT_EQ(fire->Effects[0].Effect, SPELL_EFFECT_SCHOOL_DAMAGE);
         EXPECT_EQ(fire->Effects[0].CalcValue(caster), 200);
@@ -3853,6 +3884,7 @@ protected:
         auto health = _player->GetHealth();
         caster->RemoveAurasDueToSpell(43929);  // Explicit negative control; ordinary NPC AI remains active.
         ASSERT_FALSE(caster->HasAura(43929));
+        EXPECT_FALSE(PlayerbotPve::ObservePveNpcSimpleProcAuraInput(*caster, 43929));
         for (std::uint32_t tick = 0; tick < 200 && _player->IsAlive(); ++tick)
         {
             GameTime::UpdateGameTimers();
@@ -3876,6 +3908,25 @@ protected:
         RecordProperty("native_forge_proc_supplied_caster_health", enraged ? 1 : 0);
         RecordProperty("native_forge_proc_supplied_target_shield_wall", shieldWall ? 1 : 0);
         RecordProperty("native_forge_proc_observed_taken_stage", stage->Bonus.Taken[1]);
+        RecordProperty("native_forge_proc_current_rule_flags", procSource->ProcFlags);
+        RecordProperty("native_forge_proc_current_rule_types", procSource->SpellTypeMask);
+        RecordProperty("native_forge_proc_current_rule_phases", procSource->SpellPhaseMask);
+        RecordProperty("native_forge_proc_current_rule_hits", procSource->HitMask);
+        RecordProperty("native_forge_proc_current_rule_attributes", procSource->AttributesMask);
+        RecordProperty("native_forge_proc_current_rule_chance", procSource->Chance);
+        RecordProperty("native_forge_proc_current_rule_cooldown_ms", procSource->ConfiguredCooldownMs);
+        // Explicit post-fight negative source inputs, after ordinary no-aura damage was verified.
+        ASSERT_TRUE(_player->AddAura(43929, caster));
+        EXPECT_FALSE(PlayerbotPve::ObservePveNpcSimpleProcAuraInput(*caster, 43929));
+        caster->RemoveAurasDueToSpell(43929);
+        auto* finite = caster->AddAura(43929, caster);
+        ASSERT_TRUE(finite);
+        finite->SetMaxDuration(1000);
+        finite->SetDuration(1000);
+        EXPECT_FALSE(PlayerbotPve::ObservePveNpcSimpleProcAuraInput(*caster, 43929));
+        caster->RemoveAurasDueToSpell(43929);
+        RecordProperty("native_forge_proc_current_source_negative_controls", 5);
+        RecordProperty("native_forge_proc_future_opportunity_granted", 0);
         caster->AttackStop();
         caster->GetCombatManager().EndAllCombat();
         _player->GetCombatManager().EndAllCombat();
