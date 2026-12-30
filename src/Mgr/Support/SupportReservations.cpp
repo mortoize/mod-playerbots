@@ -530,8 +530,9 @@ void SupportReservations::Expire(Milliseconds now)
                  (task.PreparedIncarnation ? now >= task.EffectWindow.End : now >= task.CastWindow.End))
         {
             // Release only this task's unused forecasts when no native spend was possible.
-            if ((task.Family == AbilityFamily::Rebirth && !task.PreparedIncarnation) || UnspentThreatOpener(task) ||
-                UntouchedEncounterGuardian(task) || UnspentDemandTide(task))
+            if (((task.Family == AbilityFamily::Rebirth || task.Family == AbilityFamily::Heroism) &&
+                 !task.PreparedIncarnation) ||
+                UnspentThreatOpener(task) || UntouchedEncounterGuardian(task) || UnspentDemandTide(task))
                 CancelSource(task, SupportReason::Expired);
 
             task.State = TaskState::Expired;

@@ -1493,7 +1493,9 @@ std::optional<PveEntranceMusterObservation> ObservePrinceThrow(PveStagedRunFrame
 {
     auto const& report = *capture.Report;
     auto phase = report.OpeningPackSource->Phase;
-    if (contact.PrinceClearance != Readiness::Ready || !contact.TankPath || contact.Blocker != contact.Prince ||
+    // Normal templates only. Heroic uses 31672/31635 and custom 2000-point ticks.
+    if (frame.Difficulty != DUNGEON_DIFFICULTY_NORMAL || !boss.FindMap() || boss.FindMap()->IsHeroic() ||
+        contact.PrinceClearance != Readiness::Ready || !contact.TankPath || contact.Blocker != contact.Prince ||
         report.Cohesion != Readiness::Ready || tank.getClass() != CLASS_WARRIOR || !IsPveUkPrinceSource(boss, phase) ||
         !boss.isTargetableForAttack(true, &tank) || tank.IsWithinMeleeRange(&boss) || !tank.IsWithinLOSInMap(&boss))
         return std::nullopt;
@@ -1508,7 +1510,8 @@ std::optional<PveEntranceMusterObservation> ObservePrinceThrow(PveStagedRunFrame
     if (!tomb || !skeleton || !stats || !freeze || !summon || !aura || !taunt || !opening ||
         sObjectMgr->GetScriptName(tomb->ScriptID) != "npc_frost_tomb" ||
         sObjectMgr->GetScriptName(skeleton->ScriptID) != "npc_vrykul_skeleton" ||
-        !freeze->HasAura(SPELL_AURA_MOD_STUN) || freeze->Effects[1].Amplitude != 1000 ||
+        !freeze->HasAura(SPELL_AURA_MOD_STUN) || freeze->GetDuration() != 2000 ||
+        freeze->Effects[1].ApplyAuraName != SPELL_AURA_PERIODIC_DUMMY || freeze->Effects[1].Amplitude != 1000 ||
         !summon->Effects[0].IsEffect(SPELL_EFFECT_SUMMON) || summon->Effects[0].MiscValue != 23965 ||
         !aura->HasAura(SPELL_AURA_MOD_STUN) || aura->Effects[1].ApplyAuraName != SPELL_AURA_PERIODIC_DAMAGE ||
         aura->Effects[1].Amplitude != 1000 || aura->Effects[1].BasePoints != 399 || aura->Effects[1].DieSides != 1 ||
@@ -1589,6 +1592,22 @@ std::optional<PveEntranceMusterObservation> ObservePrinceThrow(PveStagedRunFrame
                 .State != Readiness::Ready)
         return std::nullopt;
 
+    // The budget above charges every prison to the healer. Check the other
+    // extreme separately: all prisons on the tank, no healer interruptions.
+    // Each event costs either lost healing or periodic damage. Charging both
+    // simultaneously would require two victims for a single cast.
+    if (window->Tombs)
+    {
+        auto tankPrefix = *prefix + window->NormalPrisonDamage(heal.FirstHealAtMs);
+        auto tankFull = *full + window->NormalPrisonDamage(horizon);
+        auto uninterrupted = std::uint64_t{heal.Casts} * heal.HealingPerCastMinimum;
+        auto age = now - std::min(report.SampledAt, contact.SampledAt);
+        if (EvaluatePveForgeBudget(tank.GetHealth(), tank.GetMaxHealth(), tankPrefix, tankFull, uninterrupted,
+                                   outgoing->State, horizon, report.PartyAuraLifetimeMs, age)
+                .State != Readiness::Ready)
+            return std::nullopt;
+    }
+
     PveForgeContactEstimate support;
     support.Damage = std::move(outgoing);
     support.Healing = healing;
@@ -1605,7 +1624,7 @@ std::optional<PveEntranceMusterObservation> ObservePrinceThrow(PveStagedRunFrame
             !ForgeMemberReady(player, member, report.Members[i], capture.Members[i]) || player.GetPetGUID() ||
             !player.GetMaxHealth() ||
             std::uint64_t{player.GetHealth()} * 100 < std::uint64_t{player.GetMaxHealth()} * 90 ||
-            (window->Tombs && player.GetHealth() <= (1 + window->RescueMs / 1000) * 500))
+            !window->SurvivesNormalPrisons(player.GetHealth()))
             return std::nullopt;
         if (&player == &tank)
         {
@@ -2353,6 +2372,60 @@ PveWarderThrowObservation ObservePveWarderThrow(Player& tank, Creature& target)
     return sample;
 }
 
+std::optional<PveWarderExposure> ObservePveWarderExposure(Player& tank, Creature& unit, std::span<Player* const> party,
+                                                          unsigned delay)
+{
+    auto* map = tank.FindMap();
+    auto* group = tank.GetGroup();
+    if (!map || !group || !group->isRaidGroup() || group->isLFGGroup() || map->GetId() != 249 ||
+        !map->GetInstanceId() || map->GetSpawnMode() > 1 || group->GetRaidDifficulty() != map->GetDifficulty() ||
+        party.size() != (map->Is25ManRaid() ? 25u : 10u) || party.size() != group->GetMembersCount() ||
+        map->GetPlayers().getSize() != party.size() || std::find(party.begin(), party.end(), &tank) == party.end() ||
+        !unit.IsAlive() || unit.FindMap() != map || unit.IsInCombat() || unit.IsEngaged() ||
+        unit.GetCharmerOrOwnerGUID() || unit.IsInEvadeMode() || !IsPveOnyxiaWarderMotion(unit, map->GetSpawnMode()))
+        return {};
+    PveWarderExposure row;
+    row.Guid = unit.GetGUID().GetRawValue();
+    row.Spawn = unit.GetSpawnId();
+    row.Waypoint = unit.GetWaypointPath();
+    row.Position = {unit.GetPositionX(), unit.GetPositionY(), unit.GetPositionZ()};
+    if (!WithinOnyxiaRoute(row.Position))
+        return {};
+    row.TankRange = tank.GetExactDist(&unit);
+    row.TankLos = tank.IsWithinLOSInMap(&unit);
+    row.Spacing.reserve(party.size());
+    auto speed = unit.GetWaypointPath() ? unit.GetSpeed(MOVE_RUN) : 0.0f;
+    for (auto* member : party)
+    {
+        if (!member || !member->IsInWorld() || member->FindMap() != map || member->GetGroup() != group ||
+            member->IsDuringRemoveFromWorld() || member->IsBeingTeleported() || !member->IsAlive() ||
+            !member->IsStopped() || member->isMoving() || member->IsFalling() || member->IsInCombat() ||
+            !member->InSamePhase(&unit) || (member != &tank && !member->IsWithinDistInMap(&tank, 30)))
+            return {};
+        auto guid = member->GetGUID().GetRawValue();
+        std::array pos{member->GetPositionX(), member->GetPositionY(), member->GetPositionZ()};
+        if (!guid || !WithinOnyxiaRoute(pos) ||
+            std::any_of(row.Spacing.begin(), row.Spacing.end(), [&](auto const& point) { return point.Guid == guid; }))
+            return {};
+        auto aggro = unit.GetAggroRange(member);
+        auto attack = unit.GetAttackDistance(member);
+        if (!std::isfinite(aggro) || !std::isfinite(attack) || aggro < 0 || attack < 0)
+            return {};
+        auto distance = member->GetExactDist(&unit);
+        auto range = std::max(aggro, attack) + unit.GetCombatReach() + member->GetCombatReach() + 2;
+        auto near = OnyxiaWarder::Sweep(distance, range, speed, delay);
+        if (!near)
+            return {};
+        if (unit.CanStartAttack(member))
+            row.NativeAttack.push_back(guid);
+        if (*near)
+            row.PatrolProximity.push_back(guid);
+        row.Spacing.push_back({guid, pos, member->GetExactDist(&tank), distance, aggro, member->IsWithinLOSInMap(&unit),
+                               member == &tank || member->IsWithinLOSInMap(&tank)});
+    }
+    return row;
+}
+
 namespace
 {
 bool WarderSpellAvailable(Player& actor, SpellInfo const& spell)
@@ -2854,26 +2927,13 @@ std::optional<PveOnyxiaWarderContact> InspectWarders(Map& map, PveStagedRunFrame
     auto speed = [](Creature* u) { return u->GetWaypointPath() ? u->GetSpeed(MOVE_RUN) : 0.0f; };
     for (auto* unit : live)
     {
-        PveWarderExposure row;
-        row.Guid = unit->GetGUID().GetRawValue();
-        row.Spawn = unit->GetSpawnId();
-        row.Waypoint = unit->GetWaypointPath();
-        row.Position = {unit->GetPositionX(), unit->GetPositionY(), unit->GetPositionZ()};
-        row.TankRange = tanks[0]->GetExactDist(unit);
-        row.TankLos = tanks[0]->IsWithinLOSInMap(unit);
-        for (auto* member : party)
-        {
-            if (unit->CanStartAttack(member))
-                row.NativeAttack.push_back(member->GetGUID().GetRawValue());
-            auto range = std::max(unit->GetAggroRange(member), unit->GetAttackDistance(member)) +
-                         unit->GetCombatReach() + member->GetCombatReach() + 2;
-            auto near = OnyxiaWarder::Sweep(member->GetExactDist(unit), range, speed(unit), delay);
-            if (!near)
-                return {};
-            if (*near)
-                row.PatrolProximity.push_back(member->GetGUID().GetRawValue());
-        }
-        out.Warders.push_back(std::move(row));
+        auto exposure = ObservePveWarderExposure(*tanks[0], *unit, party, delay);
+        // Preserve occlusion as a measurable observation on bends, but never
+        // approve contact until the entire formation can see the lead tank.
+        if (!exposure || std::any_of(exposure->Spacing.begin(), exposure->Spacing.end(),
+                                     [](auto const& row) { return !row.TankLos; }))
+            return {};
+        out.Warders.push_back(std::move(*exposure));
     }
     std::array<bool, 4> selected{};
     selected[0] = true;

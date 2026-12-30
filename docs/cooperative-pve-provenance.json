@@ -8114,6 +8114,82 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Shared native movement and Heroic Throw observations. Test the original tank cast with cooldown and threat, without direct combat injection."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Heroism and Bloodlust cross-subgroup lockout",
+      "paths": [
+        "src/server/scripts/Spells/spell_shaman.cpp",
+        "src/server/game/Spells/SpellInfoCorrections.cpp",
+        "data/sql/base/db_world/spell_script_names.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Support/HeroismCoveragePolicy.h",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Mgr/Support/GroupSupportMgr.cpp",
+        "tests/GroupSupportReservationsTest.cpp",
+        "tests/PlayerbotSupportCapabilityTest.cpp"
+      ],
+      "behavior": "Paired spell data and native shaman filters for 32182, 2825 and their two lockout auras. Group reservation and majority policy are original planning decisions."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Nexus prison sphere use and native confirmation",
+      "paths": [
+        "src/server/scripts/Northrend/Nexus/Nexus/boss_keristrasza.cpp",
+        "src/server/scripts/Northrend/Nexus/Nexus/instance_nexus.cpp",
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "data/sql/base/db_world/gameobject.sql",
+        "data/sql/base/db_world/smart_scripts.sql",
+        "src/server/game/Handlers/SpellHandler.cpp",
+        "src/server/game/Entities/GameObject/GameObject.cpp",
+        "data/sql/base/db_world/gameobject_template.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNexusSpheres.cpp",
+        "tests/PveDungeonGoalsTest.cpp",
+        "src/Mgr/Pve/PveNexusOpening.h",
+        "src/Mgr/Pve/PveRunActionGuard.cpp"
+      ],
+      "behavior": "Resolve each original lockless goober and verify direct-use eligibility and bot-only ownership. Follow the local UldActions harpoon example through HandleGameObjectUseOpcode and require the matching native DONE state."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Second forge and full warder formation probes",
+      "paths": [
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp",
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/waypoint_data.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Retry short steps against native corners on the second turn and observe warder exposures for the full team."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Repeated normal Keleseth prisons and tank survival",
+      "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_keleseth.cpp",
+        "data/sql/base/db_world/creature_template.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkPrince.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "tests/PveDungeonGoalsTest.cpp"
+      ],
+      "behavior": "A rescued player can be selected again. Bound repeated damage on each member separately from healer interruptions, using the normal-mode spell values only."
     }
   ],
   "external_modules_added": [],

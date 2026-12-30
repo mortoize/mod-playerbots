@@ -34,6 +34,7 @@
 #include "PveDeathOrigin.h"
 #include "PveEntranceMuster.h"
 #include "PveEntranceMusterAction.h"
+#include "PveNexusOpening.h"
 #include "PveOpeningPull.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunMapStore.h"
@@ -460,6 +461,8 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
          dynamic_cast<TankAssistAction*>(&action)) &&
         IsOwnedPartyCombatTarget(ai, action.GetTarget()))
         return true;
+    if (dynamic_cast<NexusOpeningAction*>(&action))
+        return HasNexusOpening(ai);
     if (dynamic_cast<PveEntranceMusterAction*>(&action))
         return HasPveEntranceMusterTask(ai);
     if (dynamic_cast<PveFoodTradeAction*>(&action))

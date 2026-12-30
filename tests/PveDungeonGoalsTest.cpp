@@ -10,9 +10,12 @@
 
 #include "InstanceScript.h"
 #include "PveDungeonGoals.h"
+#include "PveNexusOpening.h"
+#include "PveNexusSpheres.h"
 #include "PveOnyxiaRoute.h"
 #include "PveUkDrakeDamage.h"
 #include "PveUkFirstFloor.h"
+#include "PveUkForgeBudget.h"
 #include "PveUkHallProgress.h"
 #include "PveUkPrince.h"
 #include "PveUkRoomGuard.h"
@@ -643,6 +646,46 @@ TEST(PveDungeonGoalsTest, PrinceRescueForecastCountsAdditionalTombsDuringLostDam
     EXPECT_FALSE(PlanPveUkPrinceWindow(36000, 2000, 2000, 0));
 }
 
+TEST(PveDungeonGoalsTest, PrinceNormalPrisonAllowsTheSameVictimAgainAfterRescue)
+{
+    auto window = PlanPveUkPrinceWindow(36000, 2000, 2000, 1800);
+    ASSERT_TRUE(window);
+    ASSERT_EQ(window->Tombs, 2u);
+    EXPECT_EQ(window->NormalPrisonDamage(27999), 0u);
+    EXPECT_EQ(window->NormalPrisonDamage(28000), 2400u);
+    EXPECT_EQ(window->NormalPrisonDamage(42999), 2400u);
+    EXPECT_EQ(window->NormalPrisonDamage(43000), 4800u);
+    EXPECT_EQ(window->NormalPrisonDamage(120000), 4800u);
+    EXPECT_FALSE(window->SurvivesNormalPrisons(6000));
+    EXPECT_TRUE(window->SurvivesNormalPrisons(6001));
+}
+
+TEST(PveDungeonGoalsTest, PrinceNormalTankBudgetAccountsForPrisonsIndependentlyOfHealingInterruptions)
+{
+    auto window = PlanPveUkPrinceWindow(36000, 2000, 2000, 1800);
+    ASSERT_TRUE(window);
+    auto budget = [&](double extra, std::uint64_t healing)
+    {
+        return EvaluatePveForgeBudget(20000, 20000, 1000, 16000 + extra, healing, Readiness::Ready, window->HorizonMs,
+                                      120000, 0);
+    };
+    // Lost casts alone fit. A repeat tank victim still exceeds the reserve,
+    // even allowing all casts. Do not combine both losses in the same event.
+    EXPECT_EQ(budget(0, 8000).State, Readiness::Ready);
+    auto prison = window->NormalPrisonDamage(window->HorizonMs);
+    EXPECT_EQ(budget(prison, 12000).State, Readiness::NotReady);
+    EXPECT_EQ(budget(prison, 14000).State, Readiness::Ready);
+}
+
+TEST(PveDungeonGoalsTest, PrinceNormalShortFightNeverChargesAPostKillTomb)
+{
+    auto window = PlanPveUkPrinceWindow(27999, 2000, 2000, 1800);
+    ASSERT_TRUE(window);
+    EXPECT_EQ(window->NormalPrisonDamage(120000), 0u);
+    EXPECT_TRUE(window->SurvivesNormalPrisons(1));
+    EXPECT_FALSE(window->SurvivesNormalPrisons(0));
+}
+
 TEST(PveDungeonGoalsTest, PrincePressureChargesFiveSkeletonsAndNeverCreditsFakeDeath)
 {
     PveUkPrincePressure pressure{2400, 100, 4000, 50};
@@ -1015,4 +1058,150 @@ TEST(PveDungeonGoalsTest, DynamicProgressAndNativeCountersNeverReplaceTheFinalEn
         Set(observation, goals.back().Selector, std::nullopt);
         EXPECT_EQ(SelectPveDungeonEncounterGoal(observation, 0).State, PveObjectiveState::Unknown);
     }
+}
+
+namespace
+{
+PveContentObservation NexusAtSpheres()
+{
+    PveContentObservation observed{
+        576, 1, std::vector<std::optional<std::uint32_t>>(FindPveContentProfile(576)->Selectors.size(), NOT_STARTED)};
+    Set(observed, "DATA_MAGUS_TELESTRA_EVENT", DONE);
+    Set(observed, "DATA_ANOMALUS_EVENT", DONE);
+    Set(observed, "DATA_ORMOROK_EVENT", DONE);
+    Set(observed, "DATA_TELESTRA_ORB", TO_BE_DECIDED);
+    Set(observed, "DATA_ANOMALUS_ORB", TO_BE_DECIDED);
+    Set(observed, "DATA_ORMOROK_ORB", TO_BE_DECIDED);
+    return observed;
+}
+}  // namespace
+
+TEST(PveDungeonGoalsTest, NexusOpeningFollowsOriginalSphereEntriesSpawnsAndNativeAcknowledgements)
+{
+    for (std::uint8_t mode = 0; mode < 2; ++mode)
+    {
+        auto observed = NexusAtSpheres();
+        auto goals = FindPveDungeonEncounterGoals(576, 1);
+        ASSERT_EQ(goals.size(), 7u);
+        for (std::uint16_t goal = 4; goal <= 6; ++goal)
+        {
+            auto source = SelectPveNexusSphere(observed, mode, goal);
+            ASSERT_TRUE(source);
+            EXPECT_EQ(source->Entry, 188526u + goal - 4u);
+            EXPECT_EQ(source->Spawn, 65547u + goal - 4u);
+            EXPECT_FALSE(SelectPveNexusSphere(observed, mode, goal + 1));
+            Set(observed, goals[goal - 1].Selector, NOT_STARTED);
+            EXPECT_TRUE(SelectPveNexusSphere(observed, mode, goal));
+            Set(observed, goals[goal - 1].Selector, DONE);
+            EXPECT_FALSE(SelectPveNexusSphere(observed, mode, goal));
+        }
+        EXPECT_EQ(SelectPveDungeonEncounterGoal(observed, mode).Goal, 7u);
+    }
+}
+
+TEST(PveDungeonGoalsTest, NexusRespectsEarlyPlayerActivationAndRejectsMissingOrConflictingStates)
+{
+    auto observed = NexusAtSpheres();
+    Set(observed, "DATA_ANOMALUS_ORB", DONE);
+    EXPECT_TRUE(SelectPveNexusSphere(observed, 1, 4));
+    Set(observed, "DATA_TELESTRA_ORB", DONE);
+    EXPECT_FALSE(SelectPveNexusSphere(observed, 1, 5));
+    EXPECT_TRUE(SelectPveNexusSphere(observed, 1, 6));
+    EXPECT_FALSE(SelectPveNexusSphere(observed, 2, 6));
+    for (auto symbol : {"DATA_MAGUS_TELESTRA_EVENT", "DATA_ANOMALUS_EVENT", "DATA_ORMOROK_EVENT",
+                        "DATA_KERISTRASZA_EVENT", "DATA_ORMOROK_ORB"})
+    {
+        auto changed = observed;
+        Set(changed, symbol, IN_PROGRESS);
+        EXPECT_FALSE(SelectPveNexusSphere(changed, 1, 6));
+        Set(changed, symbol, std::nullopt);
+        EXPECT_FALSE(SelectPveNexusSphere(changed, 1, 6));
+    }
+}
+
+TEST(PveDungeonGoalsTest, NexusRejectsHumanStayOrGuardAndIncompleteNativeOpeningEvidence)
+{
+    auto observed = NexusAtSpheres();
+    PveNexusSphereObservation sphere{4, {188526, 65547}, 123, 456, 70, 100};
+    PveNexusSphereFacts facts{true, false, true, true, true, true};
+    ASSERT_TRUE(MatchesPveNexusSphere(observed, 0, sphere, facts));
+    using Facts = PveNexusSphereFacts;
+    for (auto field : {&Facts::AutonomousParty, &Facts::StayOrGuard, &Facts::OriginalSelectableGoober,
+                       &Facts::FrozenKeristrasza, &Facts::DirectUseAvailable, &Facts::InReach})
+    {
+        auto denied = facts;
+        denied.*field = !(denied.*field);
+        EXPECT_FALSE(MatchesPveNexusSphere(observed, 0, sphere, denied));
+    }
+    sphere.Source.Spawn = 65548;
+    EXPECT_FALSE(MatchesPveNexusSphere(observed, 0, sphere, facts));
+    sphere.Source = {188527, 65547};
+    EXPECT_FALSE(MatchesPveNexusSphere(observed, 0, sphere, facts));
+    sphere.Source.Entry = 188526;
+    sphere.SampledAt = 0;
+    EXPECT_FALSE(MatchesPveNexusSphere(observed, 0, sphere, facts));
+    sphere.SampledAt = 100;
+    Set(observed, "DATA_TELESTRA_ORB", DONE);
+    EXPECT_FALSE(MatchesPveNexusSphere(observed, 0, sphere, facts));
+}
+
+TEST(PveDungeonGoalsTest, NexusOpeningRetainsTheOriginalTankInstanceAndObjectUntilCompletion)
+{
+    PveAuthoritySource run, policy, group, spatial, controller;
+    NexusOpening start{{4, {188526, 65547}, 123, 456, 70, 100},
+                       {1, {{1}}, {{2}}, 3, 4},
+                       {456, 9, 10, false},
+                       run.Capture(),
+                       policy.Capture(),
+                       group.Capture(),
+                       spatial.Capture(),
+                       controller.Capture()};
+    auto current = start;
+    current.Sphere.SampledAt = 1100;
+    ASSERT_TRUE(SameNexusOpening(start, current, 1100));
+    for (unsigned change = 0; change < 11; ++change)
+    {
+        auto stale = current;
+        switch (change)
+        {
+            case 0:
+                ++stale.Sphere.Guid;
+                break;
+            case 1:
+                ++stale.Sphere.Source.Spawn;
+                break;
+            case 2:
+                ++stale.Sphere.Instance;
+                break;
+            case 3:
+                ++stale.Sphere.Goal;
+                break;
+            case 4:
+                ++stale.Actor.SessionEpoch;
+                break;
+            case 5:
+                ++stale.Control.ParticipantRevision;
+                break;
+            case 6:
+                stale.Spatial = run.Capture();
+                break;
+            case 7:
+                stale.Group = nullptr;
+                break;
+            case 8:
+                stale.Actor.Human = true;
+                break;
+            case 9:
+                ++stale.Sphere.Actor;
+                break;
+            case 10:
+                stale.Policy = nullptr;
+                break;
+        }
+        EXPECT_FALSE(SameNexusOpening(start, stale, 1100));
+    }
+    EXPECT_FALSE(SameNexusOpening(start, current, 1099));
+    EXPECT_FALSE(SameNexusOpening(start, current, 3101));
+    controller.Revoke();
+    EXPECT_FALSE(SameNexusOpening(start, current, 1100));
 }

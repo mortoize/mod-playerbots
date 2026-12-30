@@ -12,6 +12,7 @@
 
 #include "DBCStores.h"
 #include "GameTime.h"
+#include "HeroismCoveragePolicy.h"
 #include "Item.h"
 #include "Player.h"
 #include "Spell.h"
@@ -24,6 +25,18 @@
 
 namespace PlayerbotPve
 {
+HeroismStatus ObserveHeroismStatus(Unit const& member)
+{
+    // spell_shaman.cpp spell_sha_bloodlust / spell_sha_heroism exclude both
+    // debuffs. AfterHit makes the recipient cast its own lockout. Filtering by
+    // shaman GUID would miss it, including after the beneficial aura is dispelled.
+    if (member.HasAura(32182) || member.HasAura(2825))
+        return HeroismStatus::Active;
+    if (member.HasAura(57723) || member.HasAura(57724))
+        return HeroismStatus::Locked;
+    return HeroismStatus::Available;
+}
+
 std::optional<float> ObserveSupportSpellRadius(Player const& player, SpellInfo const& info, std::uint8_t effect)
 {
     if (!player.GetLevel() || effect >= MAX_SPELL_EFFECTS)

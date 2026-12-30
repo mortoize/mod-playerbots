@@ -43,6 +43,7 @@
 #include "GroupRosterStore.h"
 #include "GroupSupportAi.h"
 #include "GroupSupportMgr.h"
+#include "HeroismCoveragePolicy.h"
 #include "HoRNative.h"
 #include "HoRWavePolicy.h"
 #include "HunterTriggers.h"
@@ -101,6 +102,7 @@
 #include "PveNpcCombatInput.h"
 #include "PveOnyxiaRoute.h"
 #include "PveOnyxiaWarderContact.h"
+#include "PveOnyxiaWarderPolicy.h"
 #include "PveOpeningPackGoals.h"
 #include "PveOpeningPull.h"
 #include "PveOrderedPackGoals.h"
@@ -378,6 +380,22 @@ public:
                 return true;
             }
         return false;
+    }
+    // Supplied, isolated raid membership. Group::SetRaidDifficulty would
+    // persist a real group difficulty; this fixture has no database group.
+    void SetFixtureWarderRoles(Difficulty mode)
+    {
+        m_raidDifficulty = mode;
+        unsigned index = 0;
+        for (auto& slot : m_memberSlots)
+        {
+            slot.group = index / 5;
+            slot.roles = index < 2                                                  ? lfg::PLAYER_ROLE_TANK
+                         : index < (mode == RAID_DIFFICULTY_25MAN_NORMAL ? 8u : 5u) ? lfg::PLAYER_ROLE_HEALER
+                                                                                    : lfg::PLAYER_ROLE_DAMAGE;
+            slot.flags = index == 0 ? MEMBER_FLAG_MAINTANK : index == 1 ? MEMBER_FLAG_ASSISTANT : 0;
+            ++index;
+        }
     }
     void SetFixtureRaid(bool raid) { m_groupType = raid ? GROUPTYPE_RAID : GROUPTYPE_NORMAL; }
     void SetFixtureRaidSubgroups()
@@ -917,6 +935,8 @@ public:
             catalogSpells.insert(QueenSpells.begin(), QueenSpells.end());
         if (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_WARDERS"))
             catalogSpells.insert({57755, 20203, 68969, 18958, 69308, 15284, 12097});
+        if (std::getenv("PLAYERBOTS_NATIVE_WARDER_PARTY"))
+            catalogSpells.insert({48063, 42842});
         // Original paired SpellDifficulty rows, including both modes. Indexing
         // is performed only for these loaded entries and reset by TearDownTestSuite.
         std::set<std::uint32_t> horSpells;
@@ -955,6 +975,8 @@ public:
             ASSERT_EQ(tocrSpells.size(), 38u);
             catalogSpells.insert(tocrSpells.begin(), tocrSpells.end());
         }
+        if (std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
+            catalogSpells.insert({57723, 57724});  // Original Exhaustion and Sated for both spell_sha scripts.
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
         {
@@ -1072,6 +1094,11 @@ public:
             names.push_back("spell_pri_mind_sear");
         names.push_back("spell_rog_tricks_of_the_trade");
         names.push_back("spell_rog_tricks_of_the_trade_proc");
+        if (std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
+        {
+            names.push_back("spell_sha_bloodlust");
+            names.push_back("spell_sha_heroism");
+        }
         names.push_back("spell_sha_mana_tide");
         names.push_back("spell_sha_mana_tide_totem");
         names.push_back("spell_ticking_time_bomb_aura");
@@ -1546,7 +1573,7 @@ protected:
         }
     }
 
-    void CheckOriginalOnyxiaWarders(std::uint8_t difficulty, bool approach = false)
+    void CheckOriginalOnyxiaWarders(std::uint8_t difficulty, bool approach = false, bool raid = false)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_ONYXIA_WARDERS"))
             GTEST_SKIP() << "Requires the isolated original Onyxia warder data";
@@ -1700,7 +1727,7 @@ protected:
 
         if (approach)
         {
-            ASSERT_NO_FATAL_FAILURE(CheckOriginalWarderThrow(scene, difficulty));
+            ASSERT_NO_FATAL_FAILURE(CheckOriginalWarderThrow(scene, difficulty, raid));
             return;
         }
 
@@ -1765,7 +1792,199 @@ protected:
         RecordProperty("native_warder_patrol_count", static_cast<int>(moved.size()));
     }
 
-    void CheckOriginalWarderThrow(NativeUkPopulation& scene, std::uint8_t difficulty)
+    void SupplyWarderRaid(std::uint8_t difficulty, AreaTriggerTeleport const& landing)
+    {
+        auto count = difficulty ? 25u : 10u;
+        auto healers = difficulty ? 6u : 3u;
+        ASSERT_EQ(_supportPlayers.size(), 1u);
+        for (unsigned index = 1; index < count; ++index)
+        {
+            auto* p = CreateTestPlayer(974600 + 100 * difficulty + index);
+            p->RemoveFromWorld();
+            p->ResetMap();
+            p->SetMap(_map.get());
+            p->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+            p->SetRaceForTest(RACE_HUMAN);
+            p->SetByteValue(UNIT_FIELD_BYTES_0, 1,
+                            index == 1            ? CLASS_WARRIOR
+                            : index < 2 + healers ? CLASS_PRIEST
+                                                  : CLASS_MAGE);
+            p->InitRunes();
+            p->SetLevel(80);
+            p->setPowerType(index == 1 ? POWER_RAGE : POWER_MANA);
+            p->InitStatsForLevel();
+            p->SetCanModifyStats(true);
+            ASSERT_TRUE(p->UpdateAllStats());
+            p->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            p->SetFullHealth();
+            p->SetRaidDifficulty(static_cast<Difficulty>(difficulty));
+            p->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            p->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            p->SetObjectScale(1.0f);
+            if (index == 1)
+            {
+                p->SetSkill(SKILL_SWORDS, 0, 400, 400);
+                std::uint16_t dest = 0;
+                ASSERT_EQ(p->CanEquipNewItem(EQUIPMENT_SLOT_MAINHAND, dest, 25, false), EQUIP_ERR_OK);
+                ASSERT_TRUE(p->EquipNewItem(dest, 25, true));
+            }
+            p->Relocate(landing.target_X, landing.target_Y, landing.target_Z, landing.target_Orientation);
+            _map->InsertFixtureObject<Player>(*p);
+            p->AddToWorld();
+            p->GetMapRef().link(_map.get(), p);
+            ObjectAccessor::AddObject<Player>(p);
+            p->GetMotionMaster()->Initialize();
+            _supportPlayers.push_back(p);
+            if (index == 1)
+                p->learnSpell(PveHeroicThrow, false);
+        }
+        _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers, 974600 + difficulty);
+        _supportGroup->SetFixtureRaid(true);
+        _supportGroup->SetFixtureWarderRoles(static_cast<Difficulty>(difficulty));
+        std::vector<OnyxiaWarder::Slot> roles;
+        for (auto const& slot : _supportGroup->GetMemberSlots())
+        {
+            auto* p = _supportPlayers.at(roles.size());
+            ASSERT_EQ(slot.guid, p->GetGUID());
+            ASSERT_EQ(slot.group, roles.size() / 5);
+            p->SetGroup(_supportGroup.get(), slot.group);
+            roles.push_back({slot.guid.GetRawValue(), slot.roles == lfg::PLAYER_ROLE_TANK,
+                             slot.roles == lfg::PLAYER_ROLE_HEALER, (slot.flags & MEMBER_FLAG_MAINTANK) != 0});
+        }
+        auto assigned = OnyxiaWarder::Tanks(difficulty, roles);
+        ASSERT_TRUE(assigned);
+        EXPECT_EQ((*assigned)[0], _supportPlayers[0]->GetGUID().GetRawValue());
+        EXPECT_EQ((*assigned)[1], _supportPlayers[1]->GetGUID().GetRawValue());
+        EXPECT_EQ(_map->GetPlayers().getSize(), count);
+        EXPECT_EQ(_supportGroup->GetMembersCount(), count);
+        EXPECT_EQ(_supportGroup->GetRaidDifficulty(), difficulty);
+    }
+
+    void CheckWarderSpacing(NativeUkPopulation& scene, Creature& enemy, bool final)
+    {
+        auto* tank = _supportPlayers.front();
+        auto count = _supportPlayers.size();
+        auto delay = sWorld->getIntConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_DELAY);
+        ASSERT_EQ(delay, 2000u);
+        // Match PlayerbotAI::UpdateAI after landing and completed downhill splines.
+        // This fixture advances Unit updates without the bot AI or client movement packets.
+        for (auto* member : _supportPlayers)
+        {
+            ASSERT_TRUE(member->movespline->Finalized());
+            ASSERT_FALSE(member->Unit::IsFalling());
+            member->SetFallInformation(0, member->GetPositionZ());
+        }
+        ASSERT_EQ(scene.Creatures.size(), 4u);
+        std::size_t pairs = 0, proximity = 0, visible = 0, bolts = 0, heals = 0;
+        float maxSeparation = 0;
+        for (auto const& npc : scene.Creatures)
+        {
+            auto sample = ObservePveWarderExposure(*tank, *npc, _supportPlayers, delay);
+            if (!sample)
+            {
+                EXPECT_TRUE(tank->GetGroup());
+                EXPECT_TRUE(_supportGroup->isRaidGroup());
+                EXPECT_FALSE(_supportGroup->isLFGGroup());
+                EXPECT_EQ(_map->Is25ManRaid(), count == 25);
+                EXPECT_EQ(_map->GetPlayers().getSize(), count);
+                EXPECT_FALSE(npc->IsInCombat());
+                EXPECT_FALSE(npc->IsEngaged());
+                EXPECT_FALSE(npc->GetCharmerOrOwnerGUID());
+                EXPECT_FALSE(npc->IsInEvadeMode());
+                EXPECT_TRUE(IsPveOnyxiaWarderMotion(*npc, _map->GetSpawnMode()));
+                for (auto* member : _supportPlayers)
+                {
+                    SCOPED_TRACE(member->GetGUID().GetCounter());
+                    EXPECT_TRUE(member->IsInWorld());
+                    EXPECT_EQ(member->FindMap(), tank->FindMap());
+                    EXPECT_EQ(member->GetGroup(), _supportGroup.get());
+                    EXPECT_TRUE(member->IsAlive());
+                    EXPECT_FALSE(member->IsDuringRemoveFromWorld());
+                    EXPECT_FALSE(member->IsBeingTeleported());
+                    EXPECT_TRUE(member->IsStopped());
+                    EXPECT_FALSE(member->isMoving());
+                    EXPECT_FALSE(member->IsFalling());
+                    EXPECT_FALSE(member->IsInCombat());
+                    EXPECT_TRUE(member->InSamePhase(npc.get()));
+                    EXPECT_TRUE(member->IsWithinDistInMap(tank, 30));
+                    if (final)
+                        EXPECT_TRUE(member->IsWithinLOSInMap(tank));
+                }
+            }
+            ASSERT_TRUE(sample) << npc->GetSpawnId() << " final=" << final;
+            ASSERT_EQ(sample->Spacing.size(), count);
+            ASSERT_TRUE(sample->NativeAttack.empty()) << npc->GetSpawnId();
+            EXPECT_EQ(sample->Guid, npc->GetGUID().GetRawValue());
+            EXPECT_FLOAT_EQ(sample->TankRange, tank->GetExactDist(npc.get()));
+            EXPECT_EQ(sample->TankLos, tank->IsWithinLOSInMap(npc.get()));
+            for (std::size_t i = 0; i < count; ++i)
+            {
+                auto* member = _supportPlayers[i];
+                auto const& row = sample->Spacing[i];
+                EXPECT_EQ(row.Guid, member->GetGUID().GetRawValue());
+                EXPECT_EQ(row.Position,
+                          (std::array{member->GetPositionX(), member->GetPositionY(), member->GetPositionZ()}));
+                EXPECT_FLOAT_EQ(row.EnemyDistance, member->GetExactDist(npc.get()));
+                EXPECT_FLOAT_EQ(row.TankDistance, member->GetExactDist(tank));
+                EXPECT_EQ(row.EnemyLos, member->IsWithinLOSInMap(npc.get()));
+                EXPECT_EQ(row.TankLos, member == tank || member->IsWithinLOSInMap(tank));
+                if (final)
+                    EXPECT_TRUE(row.TankLos);
+                EXPECT_FLOAT_EQ(row.AggroRadius, npc->GetAggroRange(member));
+                EXPECT_GT(row.AggroRadius, 0.0f);
+                EXPECT_GT(row.EnemyDistance, row.AggroRadius);
+                EXPECT_FALSE(npc->CanStartAttack(member));
+                float expected = std::max(row.AggroRadius, npc->GetAttackDistance(member)) + npc->GetCombatReach() +
+                                 member->GetCombatReach() + 2;
+                if (npc->GetWaypointPath())
+                    expected += npc->GetSpeed(MOVE_RUN) * 3;
+                auto const& risk = sample->PatrolProximity;
+                EXPECT_EQ(std::find(risk.begin(), risk.end(), row.Guid) != risk.end(), row.EnemyDistance <= expected);
+                ++pairs;
+                if (npc.get() != &enemy)
+                    continue;
+                maxSeparation = std::max(maxSeparation, row.TankDistance);
+                visible += row.EnemyLos;
+                if (!final || i < 2)
+                    continue;
+                bool healer = member->getClass() == CLASS_PRIEST;
+                Unit* recipient = healer ? static_cast<Unit*>(tank) : static_cast<Unit*>(&enemy);
+                auto const* info = sSpellMgr->GetSpellInfo(healer ? 48063 : 42842);
+                ASSERT_TRUE(info);
+                auto range = ObserveSupportSpellMaximumRange(*member, *recipient, *info);
+                ASSERT_TRUE(range);
+                bool inRange = member->IsWithinDistInMap(recipient, *range) && member->IsWithinLOSInMap(recipient);
+                if (healer)
+                    heals += inRange;
+                else
+                    bolts += inRange;
+            }
+            proximity += sample->PatrolProximity.size();
+        }
+        EXPECT_EQ(pairs, count * 4);
+        if (!final)
+            return;
+        EXPECT_GT(maxSeparation, 1.0f);
+        EXPECT_GT(visible, 0u);
+        EXPECT_GT(proximity, 0u);
+        EXPECT_EQ(heals, count == 25 ? 6u : 3u);
+        EXPECT_TRUE(ObservePveWarderThrow(*_supportPlayers[1], enemy).InRange);
+        RecordProperty("native_warder_party_pairs", static_cast<int>(pairs));
+        RecordProperty("native_warder_party_visible", static_cast<int>(visible));
+        RecordProperty("native_warder_party_patrol_risks", static_cast<int>(proximity));
+        RecordProperty("native_warder_party_max_tank_distance", std::to_string(maxSeparation));
+        RecordProperty("native_warder_party_frostbolt_geometry", static_cast<int>(bolts));
+        RecordProperty("native_warder_party_heal_geometry", static_cast<int>(heals));
+        RecordProperty("native_warder_party_permission", 0);
+        auto incorrect = _supportPlayers;
+        incorrect.back() = incorrect.front();
+        EXPECT_FALSE(ObservePveWarderExposure(*tank, enemy, incorrect, delay));
+        incorrect.pop_back();
+        EXPECT_FALSE(ObservePveWarderExposure(*tank, enemy, incorrect, delay));
+        EXPECT_FALSE(ObservePveWarderExposure(*tank, enemy, _supportPlayers, 10001));
+    }
+
+    void CheckOriginalWarderThrow(NativeUkPopulation& scene, std::uint8_t difficulty, bool raid)
     {
         auto const* landing = sObjectMgr->GetAreaTriggerTeleport(2848);
         ASSERT_TRUE(landing);
@@ -1800,7 +2019,7 @@ protected:
         ASSERT_TRUE(tank->EquipNewItem(dest, 25, true));
         ASSERT_TRUE(tank->HasMainhandWeaponForAttack());
         // Single supplied entry position. After this point only the core
-        // advances actors. No group, raid grant or scripted boss state.
+        // advances actors. No raid authorization or scripted boss state.
         tank->Relocate(landing->target_X, landing->target_Y, landing->target_Z, landing->target_Orientation);
         _map->InsertFixtureObject<Player>(*tank);
         tank->AddToWorld();
@@ -1809,6 +2028,12 @@ protected:
         tank->GetMotionMaster()->Initialize();
         _supportPlayers.push_back(tank);
         ASSERT_FALSE(tank->GetGroup());
+        if (raid)
+        {
+            ASSERT_NO_FATAL_FAILURE(SupplyWarderRaid(difficulty, *landing));
+            ASSERT_NO_FATAL_FAILURE(CheckWarderSpacing(scene, *enemy, false));
+        }
+        std::vector<std::array<float, 3>> trail{{landing->target_X, landing->target_Y, landing->target_Z}};
         ASSERT_GT(tank->GetTotalAttackPowerValue(BASE_ATTACK), 0.0f);
         ASSERT_FALSE(ObservePveWarderThrow(*tank, *enemy).Available);
         tank->learnSpell(PveHeroicThrow, false);
@@ -1828,15 +2053,17 @@ protected:
         auto advance = [&]
         {
             GameTime::UpdateGameTimers();
-            tank->Unit::Update(25);
+            for (auto* member : _supportPlayers)
+                member->Unit::Update(25);
             for (auto const& npc : scene.Creatures)
                 npc->Update(25);
             _map->MoveAllCreaturesInMoveList();
         };
 
-        // This isolated scout exercises the same physical path and
-        // movement spline as PveGroundMovement.cpp. It intentionally
-        // has no legitimate 10/25-person authorization to execute a run.
+        // This isolated formation exercises the same physical path and
+        // movement spline as PveGroundMovement.cpp, without any raid grant.
+        // Supplied trailing positions keep the two tanks together, with
+        // healers one validated step behind and casters two steps behind.
         unsigned steps = 0;
         float travelled = 0;
         auto initial = enemy->GetPositionX();
@@ -1867,18 +2094,61 @@ protected:
             movement.SetWalk(false);
             ASSERT_GT(movement.Launch(), 0);
             ASSERT_FALSE(tank->movespline->Finalized());
-            for (unsigned tick = 0; tick < 100 && !tank->movespline->Finalized(); ++tick)
+            trail.push_back(next->Destination);
+            std::vector<std::array<float, 3>> goals{next->Destination};
+            for (std::size_t index = 1; index < _supportPlayers.size(); ++index)
+            {
+                auto* member = _supportPlayers[index];
+                std::size_t lag = index == 1 ? 0u : member->getClass() == CLASS_PRIEST ? 1u : 2u;
+                auto const& goal = trail[trail.size() - 1 - std::min(lag, trail.size() - 1)];
+                goals.push_back(goal);
+                ASSERT_TRUE(member->IsStopped());
+                if (member->GetExactDist(goal[0], goal[1], goal[2]) <= 1)
+                    continue;
+                auto path = ObservePveGroundPath(*member, goal, &diag);
+                ASSERT_TRUE(path) << "actor=" << index << " step=" << steps << " " << diag.Reason;
+                ASSERT_EQ(path->Actor, member->GetGUID().GetRawValue());
+                ASSERT_EQ(path->Instance, _map->GetInstanceId());
+                ASSERT_LE(path->Length, 12.0f);
+                ASSERT_TRUE(std::all_of(path->Points.begin(), path->Points.end(), WithinOnyxiaRoute));
+                ::Movement::PointsArray line;
+                for (auto const& point : path->Points)
+                    line.emplace_back(point[0], point[1], point[2]);
+                ::Movement::MoveSplineInit follow(member);
+                follow.MovebyPath(line);
+                follow.SetWalk(false);
+                ASSERT_GT(follow.Launch(), 0);
+            }
+            auto moving = [&]
+            {
+                return std::any_of(_supportPlayers.begin(), _supportPlayers.end(),
+                                   [](auto* actor) { return !actor->movespline->Finalized(); });
+            };
+            for (unsigned tick = 0; tick < 100 && moving(); ++tick)
             {
                 advance();
-                ASSERT_FALSE(tank->IsBeingTeleported());
-                ASSERT_FALSE(tank->IsInCombat());
-                ASSERT_TRUE(WithinOnyxiaRoute({tank->GetPositionX(), tank->GetPositionY(), tank->GetPositionZ()}));
-                for (auto const& npc : scene.Creatures)
-                    ASSERT_FALSE(npc->CanStartAttack(tank))
-                        << npc->GetSpawnId() << " range=" << npc->GetExactDist(tank);
+                for (auto* actor : _supportPlayers)
+                {
+                    ASSERT_FALSE(actor->IsBeingTeleported());
+                    ASSERT_FALSE(actor->IsInCombat());
+                    ASSERT_TRUE(
+                        WithinOnyxiaRoute({actor->GetPositionX(), actor->GetPositionY(), actor->GetPositionZ()}));
+                    ASSERT_LE(actor->GetExactDist(tank), 30.0f);
+                    for (auto const& npc : scene.Creatures)
+                        ASSERT_FALSE(npc->CanStartAttack(actor))
+                            << npc->GetSpawnId() << " range=" << npc->GetExactDist(actor);
+                }
             }
             ASSERT_TRUE(tank->movespline->Finalized());
             ASSERT_LE(tank->GetExactDist(next->Destination[0], next->Destination[1], next->Destination[2]), 1.0f);
+            ASSERT_FALSE(moving());
+            for (std::size_t i = 0; i < goals.size(); ++i)
+            {
+                auto const& p = goals[i];
+                ASSERT_LE(_supportPlayers[i]->GetExactDist(p[0], p[1], p[2]), 1.0f);
+            }
+            if (raid)
+                ASSERT_NO_FATAL_FAILURE(CheckWarderSpacing(scene, *enemy, false));
             travelled += next->Length;
         }
         EXPECT_GT(travelled, 40.0f);
@@ -1893,6 +2163,8 @@ protected:
         ASSERT_FALSE(tank->IsInCombat());
         ASSERT_FALSE(enemy->CanStartAttack(tank));
         ASSERT_FALSE(tank->IsWithinMeleeRange(enemy));
+        if (raid)
+            ASSERT_NO_FATAL_FAILURE(CheckWarderSpacing(scene, *enemy, true));
         auto health = enemy->GetHealth();
         NativeEncounterCastHook::WarderLaunches.clear();
         auto result = tank->CastSpell(enemy, PveHeroicThrow, TRIGGERED_NONE);
@@ -1946,6 +2218,13 @@ protected:
         EXPECT_EQ(NativeEncounterCastHook::WarderLaunches.size(), 1u);
         EXPECT_FALSE(ObservePveWarderThrow(*tank, *enemy).Available);
         EXPECT_FALSE(ObservePveWarderStep(*tank, *enemy).has_value() && enemy->IsInCombat());
+        if (raid)
+        {
+            for (std::size_t i = 1; i < _supportPlayers.size(); ++i)
+                EXPECT_FLOAT_EQ(ledger.GetThreat(_supportPlayers[i]), 0.0f);
+            if (enemy->IsInCombat())
+                EXPECT_FALSE(ObservePveWarderExposure(*tank, *enemy, _supportPlayers, 2000));
+        }
         EXPECT_FALSE(_instance->GetCreature(0));
         EXPECT_EQ(_instance->GetBossState(0), TO_BE_DECIDED);
     }
@@ -3622,6 +3901,34 @@ protected:
                                          {376.057f, -37.6098f, 24.6481f},
                                          {372.262f, -39.89f, 24.6341f}}};
             ASSERT_NO_FATAL_FAILURE(replay(second, "native_uk_second_forge_regroup_steps", 2));
+            // The smoothed path to a point less than a yard away went 7.11 yards
+            // around the second portal. Replay from the measured position toward 125905.
+            Point secondMaster{385.775f, -16.2345f, 24.7641f};
+            unsigned turnLegs = 0;
+            for (Point cursor : {Point{374.537f, -39.1491f, 24.5934f}, Point{373.587f, -39.4586f, 24.6412f},
+                                 Point{372.262f, -39.89f, 24.6341f}})
+            {
+                for (unsigned attempt = 0; attempt < 7 && cursor[1] < -32.0f; ++attempt)
+                {
+                    _player->Relocate(cursor[0], cursor[1], cursor[2], 0);
+                    PveGroundPathDiagnostic diag;
+                    auto leg = ObservePveLivingRouteStep(*_player, secondMaster, &diag);
+                    ASSERT_TRUE(leg) << diag.Reason << " from " << cursor[0] << "," << cursor[1];
+                    ASSERT_FALSE(leg->Points.empty());
+                    auto next = leg->Points.back();
+                    ASSERT_GT(distance(cursor, next), 1.0f);
+                    ASSERT_GT(distance(cursor, leg->Destination), 1.0f);
+                    ASSERT_LE(leg->Length, 6.0f);
+                    auto rechecked = ObservePveGroundPath(*_player, leg->Destination);
+                    ASSERT_TRUE(rechecked);
+                    ASSERT_LE(rechecked->Length, 6.0f);
+                    ASSERT_LT(distance(next, secondMaster), distance(cursor, secondMaster));
+                    cursor = next;
+                    ++turnLegs;
+                }
+                EXPECT_GE(cursor[1], -32.0f);
+            }
+            RecordProperty("native_uk_second_turn_legs", turnLegs);
             RecordProperty("native_uk_forge_turn_steps", checked);
             RecordProperty("native_uk_forge_ledge_offset_milliyards", static_cast<int>(offset * 1000));
             RecordProperty("native_uk_forge_ramp_support_starts", 2);
@@ -12750,6 +13057,211 @@ protected:
             EXPECT_EQ(task->Outcome, TaskOutcome::Success);
     }
 
+    void CheckNativeHeroism(std::uint32_t firstSpell, bool humanFirst)
+    {
+        ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"));
+        ASSERT_NO_FATAL_FAILURE(CreateEncounter());
+        EnableSupport();
+        auto const secondSpell = firstSpell == 32182 ? 2825u : 32182u;
+        auto const firstLock = firstSpell == 32182 ? 57723u : 57724u;
+        auto const secondLock = firstSpell == 32182 ? 57724u : 57723u;
+        for (auto id : {firstSpell, secondSpell})
+        {
+            auto const* info = sSpellMgr->GetSpellInfo(id);
+            ASSERT_TRUE(info);
+            ASSERT_EQ(info->GetDuration(), 40000);
+            ASSERT_EQ(info->ExcludeTargetAuraSpell, id == 32182 ? 57723u : 57724u);
+            ASSERT_TRUE(info->HasAttribute(SPELL_ATTR2_IGNORE_LINE_OF_SIGHT));
+            auto scripts = sObjectMgr->GetSpellScriptsBounds(id);
+            auto scriptId = sObjectMgr->GetScriptId(id == 32182 ? "spell_sha_heroism" : "spell_sha_bloodlust");
+            ASSERT_NE(scriptId, 0u);
+            ASSERT_TRUE(
+                std::any_of(scripts.first, scripts.second, [&](auto const& row) { return row.second == scriptId; }));
+            ASSERT_TRUE(ScriptRegistry<SpellScriptLoader>::GetScriptById(scriptId));
+        }
+        // Supplied ten-player formation, one HumanClient and nine headless players.
+        // Train exactly two shamans. The other faction's spell is an independent
+        // shaman's root, sharing a native group and faction in this cross-faction fixture.
+        _supportPlayers.push_back(_player);
+        for (std::uint32_t i = 0; i < 10; ++i)
+        {
+            auto* player = i ? CreateTestPlayer(974100 + i) : _player;
+            auto id = i == 1 ? (humanFirst ? secondSpell : firstSpell)
+                             : (humanFirst && i == 0 ? firstSpell : (!humanFirst && i == 6 ? secondSpell : 0u));
+            if (i)
+            {
+                player->RemoveFromWorld();
+                player->ResetMap();
+                player->SetMap(_map.get());
+                player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+                player->SetLevel(80);
+                player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+                player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+                player->SetMaxHealth(100000);
+                player->SetHealth(100000);
+                player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+            }
+            player->SetByteValue(UNIT_FIELD_BYTES_0, 0, id == 2825 ? RACE_ORC : RACE_DRAENEI);
+            player->SetByteValue(UNIT_FIELD_BYTES_0, 1, id ? CLASS_SHAMAN : CLASS_MAGE);
+            player->setPowerType(POWER_MANA);
+            player->SetMaxPower(POWER_MANA, 100000);
+            player->SetCreateMana(100000);
+            player->SetPower(POWER_MANA, 100000);
+            player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+            // The stripped test player has no equipped attack times. Native haste
+            // rescales all three live timers by the current nonzero interval.
+            for (auto attack : {BASE_ATTACK, OFF_ATTACK, RANGED_ATTACK})
+                player->SetAttackTime(attack, 2000);
+            player->Relocate(2.0f + i, 3.0f, 0.0f);
+            if (i)
+            {
+                player->AddToWorld();
+                player->GetMapRef().link(_map.get(), player);
+                ObjectAccessor::AddObject<Player>(player);
+                _supportPlayers.push_back(player);
+                sPlayerbotsMgr.AddPlayerbotData(player, true);
+                _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(player));
+                ASSERT_TRUE(_supportAis.back());
+                ASSERT_TRUE(player->GetCombatManager().SetInCombatWith(_source));
+            }
+            if (id)
+                ASSERT_TRUE(player->addSpell(id, SPEC_MASK_ALL, true));
+            ASSERT_EQ(KnownSupportSpell(*player, AbilityFamily::Heroism), id);
+            ASSERT_EQ(ObserveHeroismStatus(*player), HeroismStatus::Available);
+        }
+        _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers, 974130);
+        _supportGroup->SetFixtureRaid(true);
+        _supportGroup->SetFixtureRaidSubgroups();
+        for (std::size_t i = 0; i < _supportPlayers.size(); ++i)
+        {
+            _supportPlayers[i]->SetGroup(_supportGroup.get(), static_cast<std::uint8_t>(i / 5));
+            _map->InsertFixtureObject<Player>(*_supportPlayers[i]);
+        }
+        _map->InsertFixtureObject<Creature>(*_source);
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        GroupSupportMgr::Instance().UpdateMap(_map.get());
+        auto roster = GroupRosterStore::Instance().Snapshot(_supportGroup->GetGUID().GetRawValue(), MonotonicNow());
+        ASSERT_TRUE(roster && roster->Raid);
+        ASSERT_EQ(roster->Members.size(), 10u);
+        auto& ai = *_supportAis.front();
+        auto* bot = ai.GetBot();
+        auto* backup = _supportPlayers[6];
+        auto& backupAi = *_supportAis[5];
+        ASSERT_NE(bot->GetSubGroup(), backup->GetSubGroup());
+        auto const botSpell = humanFirst ? secondSpell : firstSpell;
+        auto ledger = ai.GetSupportState().Reservations();
+        ASSERT_TRUE(ledger);
+        ASSERT_TRUE(SupportExecutionPolicy::AllowSpell(ai, botSpell, bot));
+        auto now = MonotonicNow();
+        SupportRequest request{
+            AbilityFamily::Heroism, bot->GetGUID().GetRawValue(), {}, {now, now + 3000}, {now, now + 5000}, {}};
+        for (auto* member : _supportPlayers)
+            if (humanFirst || member != backup)
+                request.Recipients.push_back(member->GetGUID().GetRawValue());
+        auto assignment = GroupSupportMgr::Instance().Schedule(ai, request);
+        ASSERT_TRUE(assignment.Decision.Allowed) << static_cast<int>(assignment.Decision.Reason);
+        auto due = ai.GetSupportState().DueIntent();
+        ASSERT_TRUE(due);
+        ASSERT_TRUE(ledger->HasResource(HeroismGroupKey(roster->GroupGuid)));
+        auto* first = humanFirst ? static_cast<Player*>(_player) : bot;
+        if (humanFirst)
+        {
+            // The original human cast wins after the other shaman was assigned.
+            ASSERT_EQ(first->GetSession()->GetSessionOrigin(), SessionOrigin::HumanClient);
+            ASSERT_EQ(first->CastSpell(first, firstSpell, TRIGGERED_NONE), SPELL_CAST_OK);
+        }
+        else
+        {
+            auto competing = request;
+            competing.TargetGuid = backup->GetGUID().GetRawValue();
+            EXPECT_EQ(GroupSupportMgr::Instance().Schedule(backupAi, competing).Decision.Reason,
+                      SupportReason::ResourceReserved);
+            EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backupAi, secondSpell, backup));
+            EXPECT_FALSE(backup->GetSpellHistory()->HasCooldown(secondSpell));
+            // Miss only the second shaman. The other subgroup still has four recipients.
+            backup->SetPhaseMask(2, false);
+            SupportExecutionScope scope(ai.GetSupportState(), due);
+            AssignedSupportCastAction cast(&ai);
+            ASSERT_TRUE(cast.Execute(Event{}));
+        }
+        ASSERT_TRUE(first->GetSpellHistory()->HasCooldown(firstSpell));
+        for (auto* member : _supportPlayers)
+        {
+            if (!humanFirst && member == backup)
+            {
+                EXPECT_EQ(ObserveHeroismStatus(*member), HeroismStatus::Available);
+                continue;
+            }
+            auto* haste = member->GetAura(firstSpell, first->GetGUID());
+            ASSERT_TRUE(haste) << member->GetGUID().GetRawValue();
+            ASSERT_TRUE(haste->GetEffect(EFFECT_0));
+            ASSERT_TRUE(haste->GetEffect(EFFECT_2));
+            EXPECT_EQ(haste->GetEffect(EFFECT_0)->GetAuraType(), SPELL_AURA_MOD_MELEE_RANGED_HASTE);
+            EXPECT_EQ(haste->GetEffect(EFFECT_2)->GetAuraType(), SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK);
+            EXPECT_GT(haste->GetEffect(EFFECT_0)->GetAmount(), 0);
+            EXPECT_GT(haste->GetEffect(EFFECT_2)->GetAmount(), 0);
+            EXPECT_LT(member->GetFloatValue(UNIT_FIELD_BASEATTACKTIME), 2000.0f);
+            EXPECT_LT(member->GetFloatValue(UNIT_MOD_CAST_SPEED), 1.0f);
+            // spell_sha_*::ApplyDebuff is an AfterHit self-cast on each actual recipient.
+            auto* lockout = member->GetAura(firstLock, member->GetGUID());
+            ASSERT_TRUE(lockout) << member->GetGUID().GetRawValue();
+            EXPECT_EQ(lockout->GetMaxDuration(), 600000);
+            EXPECT_FALSE(member->HasAura(secondLock));
+            EXPECT_FALSE(member->HasAura(secondSpell));
+        }
+        auto const* task = ledger->FindObservation(assignment.Token);
+        ASSERT_TRUE(task);
+        if (humanFirst)
+        {
+            EXPECT_FALSE(CanDeliverHeroism(*bot, botSpell, *roster, request.Recipients));
+            {
+                SupportExecutionScope scope(ai.GetSupportState(), due);
+                AssignedSupportCastAction cast(&ai);
+                EXPECT_FALSE(cast.isPossible());
+                EXPECT_FALSE(cast.Execute(Event{}));
+            }
+            EXPECT_FALSE(bot->GetSpellHistory()->HasCooldown(botSpell));
+            EXPECT_FALSE(task->CastIncarnation);
+            EXPECT_TRUE(task->Effects.empty());
+            EXPECT_NE(task->Outcome, TaskOutcome::Success);
+            for (auto* member : _supportPlayers)
+            {
+                member->RemoveAurasDueToSpell(firstSpell);
+                EXPECT_EQ(ObserveHeroismStatus(*member), HeroismStatus::Locked);
+            }
+            EXPECT_FALSE(CanDeliverHeroism(*bot, botSpell, *roster, {}));
+            SupportExecutionScope scope(ai.GetSupportState(), due);
+            EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, botSpell, bot));
+            return;
+        }
+
+        ASSERT_TRUE(task->CastIncarnation);
+        EXPECT_TRUE(task->ObservedEvidence & EVIDENCE_AURA);
+        EXPECT_EQ(task->Outcome, TaskOutcome::Success);
+        EXPECT_TRUE(task->HasExactCoverage(MonotonicNow()));
+        EXPECT_EQ(task->ObservedRecipients.size(), request.Recipients.size());
+        backup->SetPhaseMask(1, false);
+        EXPECT_FALSE(CanDeliverHeroism(*backup, secondSpell, *roster, {}));
+        // A newly attached player can cast directly. Remove a single haste buff
+        // to prove that even the opposite debuff alone prevents a second hit.
+        _player->RemoveAurasDueToSpell(firstSpell);
+        ASSERT_TRUE(_player->HasAura(firstLock));
+        backup->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backupAi, secondSpell, backup));
+        ASSERT_EQ(backup->CastSpell(backup, secondSpell, TRIGGERED_NONE), SPELL_CAST_OK);
+        EXPECT_TRUE(backup->HasAura(secondSpell, backup->GetGUID()));
+        EXPECT_TRUE(backup->HasAura(secondLock, backup->GetGUID()));
+        EXPECT_FALSE(backup->HasAura(firstLock));
+        for (auto* member : _supportPlayers)
+            if (member != backup)
+            {
+                EXPECT_FALSE(member->HasAura(secondSpell));
+                EXPECT_FALSE(member->HasAura(secondLock));
+                EXPECT_TRUE(member->HasAura(firstLock, member->GetGUID()));
+            }
+        EXPECT_EQ(task->ObservedRecipients.size(), request.Recipients.size());
+    }
+
     void CheckNativeTideRotation(bool interrupt)
     {
         ASSERT_NO_FATAL_FAILURE(CreateTideGroup());
@@ -13937,6 +14449,34 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeDirectAuraAcknowledgesTheCoresScale
     EXPECT_EQ(task->Outcome, TaskOutcome::Success);
     EXPECT_TRUE(task->ObservedEvidence & EVIDENCE_AURA);
     EXPECT_GT(caster->GetSpellHistory()->GetRemainingCooldown(root), 0u);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAssignedHeroismSharedLockout)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
+        GTEST_SKIP() << "Requires the isolated shaman shared-lockout fixture";
+    CheckNativeHeroism(32182, false);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAssignedBloodlustSharedLockout)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
+        GTEST_SKIP() << "Requires the isolated shaman shared-lockout fixture";
+    CheckNativeHeroism(2825, false);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHumanHeroismSharedLockout)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
+        GTEST_SKIP() << "Requires the isolated shaman shared-lockout fixture";
+    CheckNativeHeroism(32182, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHumanBloodlustSharedLockout)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
+        GTEST_SKIP() << "Requires the isolated shaman shared-lockout fixture";
+    CheckNativeHeroism(2825, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeCommandingShoutProvesEveryRequestedPartyRecipient)
@@ -15637,6 +16177,20 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodHealerBelowNinety)
 TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodHealerAtNinety)
 {
     CheckNativeAutomaticQuietRest(9, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTenOriginalWarderRaidAndHeroicThrow)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_WARDER_PARTY"))
+        GTEST_SKIP() << "Requires the isolated full party warder fixture";
+    CheckOriginalOnyxiaWarders(RAID_DIFFICULTY_10MAN_NORMAL, true, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTwentyFiveOriginalWarderRaidAndHeroicThrow)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_WARDER_PARTY"))
+        GTEST_SKIP() << "Requires the isolated full party warder fixture";
+    CheckOriginalOnyxiaWarders(RAID_DIFFICULTY_25MAN_NORMAL, true, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTenOriginalWarderApproachAndHeroicThrow)

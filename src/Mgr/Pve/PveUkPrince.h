@@ -51,6 +51,23 @@ struct PveUkPrinceWindow
     std::uint32_t Tombs = 0;
     std::uint32_t RescueMs = 0;
     std::uint32_t RescueCasts = 0;
+
+    static constexpr std::uint32_t TombCount(std::uint32_t ms) { return ms < 28000 ? 0u : 1 + (ms - 28000) / 15000; }
+
+    // boss_keleseth.cpp allows the tank and excludes only a current 48400.
+    // Once rescued, the same player may be selected again. Charge a complete
+    // rescue at each possible cast start, retaining the existing extra tick.
+    // Spell.dbc normal 48400 effect 1 is 399 + 1 each second. Heroic overrides it.
+    std::uint64_t NormalPrisonDamage(std::uint32_t throughMs) const
+    {
+        auto count = std::min(Tombs, TombCount(std::min(HorizonMs, throughMs)));
+        return std::uint64_t{count} * (1 + RescueMs / 1000) * 400;
+    }
+
+    bool SurvivesNormalPrisons(std::uint32_t health) const
+    {
+        return health > PveUkOpeningPartyEstimate{}.IncomingFactor * NormalPrisonDamage(HorizonMs);
+    }
 };
 
 inline std::optional<PveUkPrinceWindow> PlanPveUkPrinceWindow(std::uint32_t bossMs, std::uint32_t interval,
@@ -67,7 +84,7 @@ inline std::optional<PveUkPrinceWindow> PlanPveUkPrinceWindow(std::uint32_t boss
     PveUkPrinceWindow result{bossMs, 0, static_cast<std::uint32_t>(rescue), static_cast<std::uint32_t>(waves)};
     for (unsigned i = 0; i < 8; ++i)
     {
-        auto count = result.HorizonMs < 28000 ? 0u : 1 + (result.HorizonMs - 28000) / 15000;
+        auto count = PveUkPrinceWindow::TombCount(result.HorizonMs);
         if (count == result.Tombs)
             return result;
         result.Tombs = count;

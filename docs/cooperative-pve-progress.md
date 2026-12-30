@@ -1,14 +1,14 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2026-12-30 22:45 UTC
+Frissítve 2026-12-30 23:09 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1386 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba és hat Onyxia-próba, két HoR-próba és négy Icehowl-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1400 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba, nyolc Onyxia-próba, két HoR-próba, négy Icehowl-próba és négy Heroism/Bloodlust-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
-- Az első Forge Master elesett, mind az öt bot túlélte a próbát. A normál és heroic automatikus sorba állítás, a teljes dungeon- és raidútvonalak, a vegyes csapatok, a helyreállítás és a tartós terhelés végső elfogadása nyitott.
+- Mindhárom Forge Master elesett, mind az öt bot túlélte a műhelyeket. A normál és heroic automatikus sorba állítás, a teljes dungeon- és raidútvonalak, a vegyes csapatok, a helyreállítás és a tartós terhelés végső elfogadása nyitott.
 
 A további szakaszok az egymást követő korábbi próbák eredményeit is megőrzik.
 
@@ -167,6 +167,22 @@ Mind a 16 dungeon és mind a kilenc raid kötelező céljaihoz van sorrend és e
 A dungeonökben az eredeti állapotokat és ahol elérhető, az eredeti lényazonosítókat használjuk. Az Oculus végbossához a szerver GetData értéke tartozik. A dinamikusan induló eseményeknél az állapot felismerése önmagában nem indít párbeszédet vagy mozgást. A teljes automatikus végigjátszást továbbra is pályánként kell igazolni.
 
 Onyxiánál mindkét méretben egy tank az eredeti őrök mellett haladt, majd normál Heroic Throw-t indított. Mindkét dobás 40 lépés után 181 sebzést és 271,5 fenyegetést okozott. A próba ellenőrizte a képesség újratöltését és a szerver reakcióját. Az utgarde-i szerverpróbán az ötös hét csoportot győzött le, benne az első Forge Masterrel. A második kanyarnál 150 másodpercig egyik bot sem mozdult. A 457 azonos útvonalhiba után leállított próbát sikertelennek számoljuk.
+
+## Csapatválasztás, képességütközés és valódi tárgyhasználat
+
+A random normal és heroic keresés tovább vizsgálja a többi közös célhelyet és az engedélyezett frakciókat, ha a nyitó Frostbolt idejére bizonyíthatóan kevés lenne a mana. Az öt jelöltes esetben is folytatódik a keresés, amíg nincs közös helyszín. A később kiválasztott tank nem rejti el a korábbi tartalék sebzőt. A teljes kategória alkalmassága ettől még nem igazolt.
+
+A Heroism és a Bloodlust egy csoportfoglalást használ. Az automatikus használat és a kiosztás az élő haste hatást, a Sated és Exhaustion állapotot, a hatótávot és a játékos irányítását is ellenőrzi. Az alapértelmezett döntéshez a sámánon kívül legalább egy társ és a közelben lévők többsége szükséges. Név szerinti kiosztásnál minden címzettnek jogosultnak kell lennie. Az ember saját varázslata változatlan.
+
+A Nexusban a tank csak a teljes, nyugodt, a futáshoz tartozó botcsapattal használhatja az eredeti gömböket. A játékosok tárgyhasználati útján küldi a kérést. Közvetlenül előtte ellenőrzi a csapatot, a vezérlést, a hatótávot és a gömböt. A sikerhez az eredeti instance script megfelelő állapota szükséges. A gömbök zár nélküli tárgyak, ezért az Opening varázslat itt hibás lenne.
+
+Keleseth normál módjában számolunk ugyanannak a célpontnak az ismételt bebörtönzésével. A tank jégsírsebzését és a gyógyító kiesését külön forgatókönyvként vizsgáljuk.
+
+A második utgarde-i kanyarnál a szerver simított útjának túl hosszú kerülője esetén a rövid szakaszt a navigációs háló töréspontjaival is megvizsgáljuk. A hatyardos határ megmaradt. Három mért kezdőhely szerepel a próbában.
+
+Az eredeti sámánscriptek négy próbáján a két alcsoportban ténylegesen ellenőriztük a gyorsítást, a tízperces kizárást és az ember által megelőzött botfeladatot. A teljes Onyxia-csapatoknál 40 és 100 játékos–őr párost vizsgáltunk meg. A dobás helyén mindhárom, illetve mind a hat gyógyító elérte a tankot. A két lépéssel hátrébb maradt mágusok közül egyik sem érte el az őrt. Ez az elhelyezkedés további felzárkózást igényel.
+
+Külön normál szerverpróbán az előkészített ötös végigment a három műhelyen. A három eredeti Forge Master sorrendben 125904, 125905 és 125903 volt. Tizenegy harc után mind az öt tag életben maradt. A Keleseth felé tartó szakaszon két mágus a tank mögött maradt.
 
 ## Ötfős és raidcsapatok
 

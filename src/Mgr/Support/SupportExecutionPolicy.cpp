@@ -18,6 +18,7 @@
 #include "GroupRosterStore.h"
 #include "GroupSupportMgr.h"
 #include "GuardianCoveragePolicy.h"
+#include "HeroismCoveragePolicy.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
@@ -39,13 +40,68 @@
 
 namespace PlayerbotPve
 {
+bool CanDeliverHeroism(Player& caster, std::uint32_t spell, GroupRosterSnapshot const& roster,
+                       std::span<std::uint64_t const> recipients)
+{
+    if (!IsHeroismSpell(spell) || !caster.GetSession() ||
+        caster.GetSession()->GetSessionOrigin() != SessionOrigin::Headless || !caster.IsAlive() ||
+        !caster.IsInWorld() || caster.IsDuringRemoveFromWorld() || caster.IsBeingTeleported() || !caster.GetGroup() ||
+        caster.GetGroup()->GetGUID().GetRawValue() != roster.GroupGuid || !roster.Authority ||
+        !roster.Authority->load(std::memory_order_acquire) || roster.Members.size() > 40 || recipients.size() > 25)
+        return false;
+    auto const* info = sSpellMgr->GetSpellInfo(spell);
+    auto const* exhaustion = sSpellMgr->GetSpellInfo(57723);
+    auto const* sated = sSpellMgr->GetSpellInfo(57724);
+    if (!info || !exhaustion || !sated || exhaustion->GetDuration() != 600000 || sated->GetDuration() != 600000 ||
+        !caster.HasActiveSpell(spell))
+        return false;
+
+    // Spell.dbc 32182 / 2825 target the raid, including other subgroups.
+    // SpellInfoCorrections.cpp sets IGNORE_LINE_OF_SIGHT on both spells.
+    float radius = 0.0f;
+    for (auto const& effect : info->GetEffects())
+    {
+        if (effect.Effect != SPELL_EFFECT_APPLY_AURA || effect.TargetA.GetTarget() != TARGET_UNIT_CASTER_AREA_RAID)
+            return false;
+        auto value = ObserveSupportSpellRadius(caster, *info, effect.EffectIndex);
+        if (!value || *value <= 0.0f)
+            return false;
+        if (!radius || *value < radius)
+            radius = *value;
+    }
+    HeroismCoverage coverage;
+    for (auto const& member : roster.Members)
+    {
+        auto* player = ObjectAccessor::GetPlayer(caster, ObjectGuid(member.Guid));
+        if (!player || !player->IsInWorld() || player->GetMap() != caster.GetMap() || !player->IsAlive() ||
+            !caster.InSamePhase(player) || !caster.IsWithinDistInMap(player, radius) || !caster.IsFriendlyTo(player))
+            continue;
+        auto* session = player->GetSession();
+        if (!session || session->IsLoggingOut() || !member.SessionEpoch ||
+            session->GetSessionEpoch() != member.SessionEpoch || player->GetGroup() != caster.GetGroup() ||
+            member.Subgroup != player->GetSubGroup() || player->IsDuringRemoveFromWorld() ||
+            player->IsBeingTeleported() || member.Kind == RosterMemberKind::Unknown ||
+            (member.Kind == RosterMemberKind::Human && session->GetSessionOrigin() != SessionOrigin::HumanClient) ||
+            (member.Kind == RosterMemberKind::Bot && session->GetSessionOrigin() != SessionOrigin::Headless))
+            return false;
+        auto status = ObserveHeroismStatus(*player);
+        if (status == HeroismStatus::Available &&
+            (player->IsImmunedToSpell(info, &caster) || player->IsImmunedToSpellEffect(info, EFFECT_0, &caster) ||
+             player->IsImmunedToSpellEffect(info, EFFECT_2, &caster)))
+            continue;
+        coverage.Observe(status, player == &caster,
+                         std::find(recipients.begin(), recipients.end(), member.Guid) != recipients.end());
+    }
+    return coverage.Allows(recipients.size()) && roster.Authority->load(std::memory_order_acquire);
+}
+
 namespace
 {
 // A client can attach between roster publication and a queued class action.
 // The assigned path has its own live checks. A stale automatic action must not run on the client session.
 bool LostAutomaticCaster(PlayerbotAI& ai, std::uint32_t spell)
 {
-    if ((spell != 16190 && spell != 34477 && spell != 57934 && spell != 64205) ||
+    if ((spell != 16190 && spell != 34477 && spell != 57934 && spell != 64205 && !IsHeroismSpell(spell)) ||
         !sPlayerbotAIConfig.GroupSupportEnabled)
         return false;
 
@@ -101,6 +157,32 @@ bool ConflictingClassGuardian(PlayerbotAI& ai, std::uint32_t spell)
             return true;
     }
     return false;
+}
+
+bool ConflictingClassHeroism(PlayerbotAI& ai, std::uint32_t spell)
+{
+    if (!IsHeroismSpell(spell) || !sPlayerbotAIConfig.GroupSupportEnabled)
+        return false;
+    auto const& state = ai.GetSupportState();
+    auto const& ledger = state.Reservations();
+    auto* bot = ai.GetBot();
+    if (!bot || !bot->GetGroup() || !bot->GetCombatManager().HasPvECombat() || bot->GetCombatManager().HasPvPCombat() ||
+        (state.Intent() && state.Intent()->Origin != ExecutionOrigin::Automatic))
+        return false;
+    // Do not race a future assignment or an already active human cast, including
+    // when the bot personally missed the original radius. Never issue a human cast.
+    if (!ledger || ledger->Context().GroupGuid != bot->GetGroup()->GetGUID().GetRawValue() ||
+        ledger->Context().MapId != bot->GetMapId() || ledger->Context().InstanceId != bot->GetInstanceId())
+        return true;
+    auto now = MonotonicNow();
+    auto const& context = ledger->Context();
+    auto roster = GroupRosterStore::Instance().Snapshot(context.GroupGuid, now);
+    return !roster || roster->Revision != context.WorldRosterRevision ||
+           !ledger
+                ->CheckResource(HeroismGroupKey(context.GroupGuid), ExecutionIntent{}, state.Identity(),
+                                state.ControlEpoch(), now)
+                .Allowed ||
+           !CanDeliverHeroism(*bot, spell, *roster, {});
 }
 
 bool ConflictingClassTide(PlayerbotAI& ai, std::uint32_t spell)
@@ -406,6 +488,16 @@ SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, Exec
             if (!roster || roster->Revision != context.WorldRosterRevision || !IsCurrentRebirth(ai, *task, *roster))
                 return SupportDecision::Reject(SupportReason::NativeUnavailable);
         }
+        if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::Heroism &&
+            !task->CastIncarnation)
+        {
+            auto roster = GroupRosterStore::Instance().Snapshot(context.GroupGuid, MonotonicNow());
+            if (!roster || roster->Revision != context.WorldRosterRevision ||
+                bot->GetSession()->GetSessionEpoch() != intent.Token.Actor.SessionEpoch)
+                return SupportDecision::Reject(SupportReason::StaleContext);
+            if (!CanDeliverHeroism(*bot, KnownSupportSpell(*bot, task->Family), *roster, task->Recipients))
+                return SupportDecision::Reject(SupportReason::NativeUnavailable);
+        }
         if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::ManaTide)
         {
             auto roster = GroupRosterStore::Instance().Snapshot(context.GroupGuid, MonotonicNow());
@@ -622,7 +714,7 @@ bool SupportExecutionPolicy::AllowResources(PlayerbotAI& ai, std::uint32_t spell
 bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target, Item const* castItem)
 {
     if (!CheckScope(ai).Allowed || !AllowBrandedSpell(ai, spell) || LostAutomaticCaster(ai, spell) ||
-        ConflictingClassTide(ai, spell) || ConflictingClassGuardian(ai, spell))
+        ConflictingClassHeroism(ai, spell) || ConflictingClassTide(ai, spell) || ConflictingClassGuardian(ai, spell))
         return false;
     if (SupportResourceForSpell(spell) == 48477 && UsesAutomaticRebirth(ai))
     {
@@ -679,7 +771,7 @@ bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Un
 bool SupportExecutionPolicy::AllowLocationSpell(PlayerbotAI& ai, std::uint32_t spell)
 {
     if (!CheckScope(ai).Allowed || !AllowBrandedSpell(ai, spell) || LostAutomaticCaster(ai, spell) ||
-        ConflictingClassTide(ai, spell) || ConflictingClassGuardian(ai, spell) ||
+        ConflictingClassHeroism(ai, spell) || ConflictingClassTide(ai, spell) || ConflictingClassGuardian(ai, spell) ||
         !AllowPveRunWaitingSpell(ai, spell, nullptr))
         return false;
     if (!ai.GetSupportState().Intent() && !ai.GetSupportState().HasReservations())

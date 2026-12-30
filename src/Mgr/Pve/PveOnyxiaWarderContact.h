@@ -31,6 +31,17 @@ PveWarderThrowObservation ObservePveWarderThrow(Player& tank, Creature& target);
 std::optional<PveGroundPathObservation> ObservePveWarderStep(Player& tank, Creature& target,
                                                              PveGroundPathDiagnostic* diagnostic = nullptr);
 
+struct PveWarderSpacing
+{
+    std::uint64_t Guid = 0;
+    std::array<float, 3> Position{};
+    float TankDistance = 0;
+    float EnemyDistance = 0;
+    float AggroRadius = 0;
+    bool EnemyLos = false;
+    bool TankLos = false;
+};
+
 struct PveWarderExposure
 {
     std::uint64_t Guid = 0;
@@ -43,8 +54,15 @@ struct PveWarderExposure
     bool PatrolAssistRisk = false;
     std::vector<std::uint64_t> NativeAttack;
     std::vector<std::uint64_t> PatrolProximity;
+    std::vector<PveWarderSpacing> Spacing;
     PveActorIdentity ProposedTank;
 };
+
+// Physical observation only. Requires every distinct raid actor in the same
+// instance, stationary and cohesive. Includes both actual attack eligibility
+// and projected patrol risk; neither is a grant to start an encounter.
+std::optional<PveWarderExposure> ObservePveWarderExposure(Player& tank, Creature& warder,
+                                                          std::span<Player* const> party, unsigned delay);
 
 struct PveOnyxiaWarderContact
 {

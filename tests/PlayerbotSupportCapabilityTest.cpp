@@ -8,6 +8,7 @@
 
 #include "AutomaticManaSupport.h"
 #include "GameTime.h"
+#include "HeroismCoveragePolicy.h"
 #include "MovementGenerator.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
@@ -38,6 +39,46 @@ protected:
             (new IdleMovementFactory())->RegisterSelf();
     }
 };
+
+TEST_F(PlayerbotSupportCapabilityTest, NativeHasteAuraLookupHonorsBothRecipientLockoutsAndRemoval)
+{
+    auto* player = CreateTestPlayer();
+    // Supply aura IDs only. Native Unit::HasAura and aura removal are exercised here;
+    // the paired AfterHit scripts and their targeting are not simulated as casts.
+    struct Scene
+    {
+        Player* Recipient;
+        std::vector<std::uint32_t> Ids;
+        ~Scene()
+        {
+            for (auto id : Ids)
+                Recipient->RemoveAurasDueToSpell(id);
+            for (auto id : Ids)
+                sSpellMgr->SetSpellInfoForTest(id, nullptr);
+        }
+    } scene{player, {}};
+    for (auto id : {2825u, 32182u, 57723u, 57724u})
+    {
+        ASSERT_FALSE(sSpellMgr->GetSpellInfo(id));
+        auto* info = SpellInfoBuilder().WithId(id).WithEffect(0, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_DUMMY).Build();
+        info->_spellSpecific = info->LoadSpellSpecific();
+        info->_auraState = info->LoadAuraState();
+        sSpellMgr->SetSpellInfoForTest(id, info);
+        scene.Ids.push_back(id);
+    }
+    for (auto [haste, lockout] : {std::pair{32182u, 57723u}, std::pair{2825u, 57724u}})
+    {
+        ASSERT_EQ(ObserveHeroismStatus(*player), HeroismStatus::Available);
+        ASSERT_TRUE(player->AddAura(haste, player));
+        EXPECT_EQ(ObserveHeroismStatus(*player), HeroismStatus::Active);
+        ASSERT_TRUE(player->AddAura(lockout, player));
+        EXPECT_EQ(ObserveHeroismStatus(*player), HeroismStatus::Active);
+        player->RemoveAurasDueToSpell(haste);
+        EXPECT_EQ(ObserveHeroismStatus(*player), HeroismStatus::Locked);
+        player->RemoveAurasDueToSpell(lockout);
+        EXPECT_EQ(ObserveHeroismStatus(*player), HeroismStatus::Available);
+    }
+}
 
 TEST_F(PlayerbotSupportCapabilityTest, ManaEligibilityRequiresALivingActiveManaRecipientAndTheExactEffect)
 {

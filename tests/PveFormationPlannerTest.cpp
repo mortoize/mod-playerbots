@@ -1148,6 +1148,148 @@ TEST(PveFormationPlannerTest, UkCohortRepairsTiedUnfundedFirstBoltsWithLaterAcce
     }
 }
 
+TEST(PveFormationPlannerTest, LateTankDoesNotHideAnEarlierSpareDamageDealer)
+{
+    for (bool heroic : {false, true})
+    {
+        auto request = BuildPveRandomFormationRequest(RandomFormationCategory(heroic));
+        ASSERT_TRUE(request);
+        auto party = RandomPartyFixture(heroic);
+        for (auto& actor : party)
+            actor.Capacity = Readiness::Unknown;
+        party.front().Actor.Ticket.Actor.Guid = 9;
+        party.front().Applicant->Actor = party.front().Actor.Ticket.Actor;
+        party.back().Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 4001;
+        auto backup = party.back();
+        backup.Actor.Ticket.Actor.Guid = 6;
+        backup.Applicant->Actor = backup.Actor.Ticket.Actor;
+        backup.Actor.Spells.front().CastStartDelay = 10;
+        party.push_back(backup);
+        auto selected = SelectPveRandomLevelCohort(*request, party, LevelWindows, 1000);
+        ASSERT_EQ(selected.size(), 5u);
+        EXPECT_EQ(selected.front().Actor.Ticket.Actor.Guid, 9u);
+        EXPECT_EQ(selected.back().Actor.Ticket.Actor.Guid, 6u);
+    }
+}
+
+TEST(PveFormationPlannerTest, RandomUkRetriesAnotherSharedDestinationAfterUnrepairableFirstBolts)
+{
+    for (bool heroic : {false, true})
+        for (bool crossFaction : {false, true})
+        {
+            auto request = BuildPveRandomFormationRequest(RandomFormationCategory(heroic));
+            ASSERT_TRUE(request);
+            auto party = RandomPartyFixture(heroic);
+            for (auto& actor : party)
+                actor.Capacity = Readiness::Unknown;
+            auto backup = party.back();
+            backup.Actor.Ticket.Actor.Guid = 6;
+            backup.Applicant->Actor = backup.Actor.Ticket.Actor;
+            party.back().Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 4001;
+            party.push_back(backup);
+            auto windows = LevelWindows;
+            windows[0].Maximum = 80;
+            std::array<std::array<unsigned, 7>, 2> probes{};
+            auto access = [&](PveRandomDungeonSlot const& slot, PveFormationCandidate const& candidate)
+            {
+                auto guid = candidate.Actor.Ticket.Actor.Guid;
+                ++probes.at(slot.DungeonId - 136).at(guid);
+                return slot.DungeonId == 136 && guid == 6 ? Readiness::NotReady : Readiness::Ready;
+            };
+            auto result = SelectPveRandomLevelCohort(*request, party, windows, 1000, crossFaction, access);
+            ASSERT_EQ(result.size(), 5u);
+            EXPECT_EQ(result.back().Actor.Ticket.Actor.Guid, 6u);
+            EXPECT_EQ(probes[0][6], 1u);
+            EXPECT_EQ(probes[1][6], 1u);
+            for (auto const& window : probes)
+                for (auto count : window)
+                    EXPECT_LE(count, 1u);
+            auto measured = MeasurePveRandomParty(request->Random->Category.Slots.front(), result, 1000);
+            ASSERT_TRUE(measured);
+            for (auto status : measured->Assessment.Capacity)
+                EXPECT_EQ(status, Readiness::Unknown);
+            EXPECT_EQ(request->Random->Coverage.size(), 2u);
+            EXPECT_FALSE(PlanPveFormation(*request, result, 1000).Proposal);
+        }
+}
+
+TEST(PveFormationPlannerTest, RandomUkTriesSecondFactionWhenNoFirstFactionCasterCanFundTwo)
+{
+    for (bool heroic : {false, true})
+    {
+        auto request = BuildPveRandomFormationRequest(RandomFormationCategory(heroic));
+        ASSERT_TRUE(request);
+        auto party = RandomPartyFixture(heroic);
+        auto alternate = party;
+        for (auto& actor : party)
+        {
+            actor.Capacity = Readiness::Unknown;
+            if (actor.Actor.CandidateRole == Role::Damage)
+                actor.Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 4001;
+        }
+        for (auto& actor : alternate)
+        {
+            actor.Capacity = Readiness::Unknown;
+            actor.Actor.Ticket.Actor.Guid += 20;
+            actor.Applicant->Actor = actor.Actor.Ticket.Actor;
+            actor.Applicant->Team = TEAM_HORDE;
+            party.push_back(actor);
+        }
+        auto result = SelectPveRandomLevelCohort(*request, party, LevelWindows, 1000, false, AccessAllowed);
+        ASSERT_EQ(result.size(), 5u);
+        for (auto const& actor : result)
+        {
+            ASSERT_TRUE(actor.Applicant);
+            EXPECT_EQ(actor.Applicant->Team, TEAM_HORDE);
+            EXPECT_EQ(actor.Capacity, Readiness::Unknown);
+        }
+        EXPECT_FALSE(PlanPveFormation(*request, result, 1000).Proposal);
+    }
+}
+
+TEST(PveFormationPlannerTest, RandomUkKeepsMeasuredDiagnosticIfOnlyAlternativeWindowIsDisabledOrLocked)
+{
+    for (bool heroic : {false, true})
+    {
+        auto request = BuildPveRandomFormationRequest(RandomFormationCategory(heroic));
+        ASSERT_TRUE(request);
+        auto party = RandomPartyFixture(heroic);
+        for (auto& actor : party)
+        {
+            actor.Capacity = Readiness::Unknown;
+            if (actor.Actor.CandidateRole == Role::Damage)
+                actor.Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 4001;
+        }
+        auto backup = RandomPartyFixture(heroic).back();
+        backup.Capacity = Readiness::Unknown;
+        backup.Actor.Ticket.Actor.Guid = 6;
+        backup.Applicant->Actor = backup.Actor.Ticket.Actor;
+        party.push_back(backup);
+        auto windows = LevelWindows;
+        windows[0].Maximum = 80;
+        for (bool enabled : {false, true})
+        {
+            windows[1].Enabled = enabled;
+            unsigned retries = 0;
+            auto access = [&](PveRandomDungeonSlot const& slot, PveFormationCandidate const& actor)
+            {
+                if (slot.DungeonId == 136)
+                    return actor.Actor.Ticket.Actor.Guid == 6 ? Readiness::NotReady : Readiness::Ready;
+                ++retries;
+                return Readiness::Unknown;
+            };
+            auto result = SelectPveRandomLevelCohort(*request, party, windows, 1000, false, access);
+            ASSERT_EQ(result.size(), 5u);
+            EXPECT_EQ(retries, enabled ? 6u : 0u);
+            auto measured = MeasurePveRandomParty(request->Random->Category.Slots.front(), result, 1000);
+            ASSERT_TRUE(measured);
+            for (std::size_t i = 2; i < 5; ++i)
+                EXPECT_EQ(measured->Assessment.Capacity[i], Readiness::NotReady);
+            EXPECT_FALSE(PlanPveFormation(*request, result, 1000).Proposal);
+        }
+    }
+}
+
 TEST(PveFormationPlannerTest, RandomUkCommonManaWindowEndsBeforeTheFirstUnfundedCompletion)
 {
     for (bool heroic : {false, true})

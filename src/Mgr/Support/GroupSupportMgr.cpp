@@ -19,6 +19,7 @@
 #include "EncounterCastObserver.h"
 #include "Group.h"
 #include "GroupRosterStore.h"
+#include "HeroismCoveragePolicy.h"
 #include "Map.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
@@ -513,6 +514,13 @@ SupportAssignment GroupSupportMgr::Schedule(PlayerbotAI& ai, SupportRequest cons
         task.Claims.push_back(
             {{task.Token.Actor.Guid, ResourceKind::Pet, 1, 0},
              {task.CastWindow.Begin, std::max(task.EffectWindow.End, task.CastWindow.End + budget->SummonDuration)}});
+    if (request.Family == AbilityFamily::Heroism)
+    {
+        if (!roster || roster->Revision != task.Token.Context.WorldRosterRevision ||
+            !CanDeliverHeroism(*bot, spellId, *roster, task.Recipients))
+            return reject(SupportReason::NativeUnavailable);
+        task.Claims.push_back(HeroismOrder(task.Token.Context.GroupGuid, task.CastWindow, now));
+    }
     task.RequiredEvidence = EVIDENCE_CAST_EXECUTED;
     if (definition->Mode == AbilityMode::ThreatTransfer)
         task.RequiredEvidence |= EVIDENCE_THREAT_PROC;

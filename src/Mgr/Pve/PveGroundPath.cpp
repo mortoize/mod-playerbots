@@ -231,9 +231,10 @@ std::optional<PveGroundPathObservation> ObserveGroundPathVariant(Player& player,
 
 bool ForgeTurn(Player& player)
 {
-    return player.GetMapId() == 574 && player.GetPositionX() >= 245 && player.GetPositionX() <= 280 &&
-           player.GetPositionY() >= -65 && player.GetPositionY() <= -25 && player.GetPositionZ() >= 22 &&
-           player.GetPositionZ() <= 27;
+    if (player.GetMapId() != 574 || player.GetPositionZ() < 22 || player.GetPositionZ() > 27)
+        return false;
+    float x = player.GetPositionX(), y = player.GetPositionY();
+    return (x >= 245 && x <= 280 && y >= -65 && y <= -25) || (x >= 368 && x <= 385 && y >= -44 && y <= -28);
 }
 
 std::optional<PveGroundPathObservation> ObserveGroundPath(Player& player, std::array<float, 3> const& destination,
@@ -245,7 +246,7 @@ std::optional<PveGroundPathObservation> ObserveGroundPath(Player& player, std::a
     if (corpseReturn || raidApproach || !ForgeTurn(player) || !player.IsStopped() || player.IsInCombat() ||
         player.GetExactDist(destination[0], destination[1], destination[2]) > 6.1f || (path && path->Length <= 6.0f))
         return path;
-    // At the first forge turn the smoothed path can double back over a portal.
+    // At the first and second forge turns the smoothed path can double back over a portal.
     // Retry short legs with native corners and the existing per-yard checks.
     auto corners = ObserveGroundPathVariant(player, destination, false, diagnostic, false, true);
     return corners ? corners : path;

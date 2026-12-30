@@ -441,9 +441,12 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
 
     // Each actor has one active role. Count complete parties per destination without a search over actor tuples.
     std::array<PveFormationCandidate const*, 5> best{};
+    // A common destination is necessary but does not repair a proven UK deficit.
+    // Keep an unrepairable party for diagnosis only. A second faction or destination
+    // may admit different casters. Never relax the full category coverage contract.
+    bool bestDeficit = true;
     std::size_t bestUnknown = best.size() + 1;
-    // When no candidate has a measured capacity (ordinary discovery), the first accessible party
-    // is already optimal. Do not query the remaining dungeon locks merely to find another tie.
+    // Stop at the first optimum. Do not query further locks just to break a tie.
     auto ready = static_cast<std::size_t>(std::count_if(
         eligible.begin(), eligible.end(), [](auto* candidate) { return candidate->Capacity == Readiness::Ready; }));
     auto minimumUnknown = best.size() - std::min(best.size(), ready);
@@ -483,8 +486,9 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
             pool.Healer |= role == Role::Healer;
             pool.Damage += role == Role::Damage;
         }
-        for (auto* candidate : eligible)
+        for (auto current = eligible.begin(); current != eligible.end(); ++current)
         {
+            auto* candidate = *current;
             auto const& actor = candidate->Actor;
             auto team = allowCrossFaction ? 0u : candidate->Applicant->Team;
             auto const& pool = pools[team];
@@ -509,6 +513,7 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
                 // stronger peers yet finish first and invalidate the entire opening.
                 // Repair only a measured deficit with an accessible later caster.
                 // Keep the original tuple for diagnosis when no complete repair exists.
+                bool deficit = false;
                 if (!damageFloors.empty())
                 {
                     auto floorFor = [&](auto* member) -> PveUkCastFloor const*
@@ -529,6 +534,9 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
                         if (floor->Fits(2) && (!earliestFunded || floor->FirstCompletionMs < *earliestFunded))
                             earliestFunded = floor->FirstCompletionMs;
                     }
+                    // With three measured casters and no funded first completion,
+                    // every possible first caster fails the two-cost lower bound.
+                    deficit = complete && !earliestFunded;
                     if (complete && earliestFunded)
                     {
                         auto repaired = party;
@@ -537,7 +545,10 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
                             auto* floor = floorFor(member);
                             return floor && (floor->Fits(2) || floor->FirstCompletionMs > *earliestFunded);
                         };
-                        auto next = eligible.begin();
+                        // A late tank or healer can complete the group after unused DPS
+                        // were skipped. Start after the third accepted DPS, preserving
+                        // every earlier native lock rejection without probing it again.
+                        auto next = std::find(eligible.begin(), current + 1, party[4]) + 1;
                         for (std::size_t i = 2; i < 5; ++i)
                         {
                             if (valid(repaired[i]))
@@ -561,18 +572,21 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
                         }
                         if (complete)
                             party = repaired;
+                        else
+                            deficit = true;
                     }
                 }
-                if (unknown < bestUnknown)
+                if (std::tie(deficit, unknown) < std::tie(bestDeficit, bestUnknown))
                 {
                     best = party;
                     bestUnknown = unknown;
+                    bestDeficit = deficit;
                 }
-                if (bestUnknown == minimumUnknown || allowCrossFaction)
+                if ((!bestDeficit && bestUnknown == minimumUnknown) || allowCrossFaction)
                     break;
             }
         }
-        if (bestUnknown == minimumUnknown)
+        if ((best.front() && eligible.size() == best.size()) || (!bestDeficit && bestUnknown == minimumUnknown))
             break;
     }
     std::vector<PveFormationCandidate> selected;

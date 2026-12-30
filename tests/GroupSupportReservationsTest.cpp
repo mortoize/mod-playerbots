@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include "HeroismCoveragePolicy.h"
 #include "SupportReservations.h"
 
 using namespace PlayerbotPve;
@@ -37,6 +38,75 @@ ExecutionIntent Assigned(SupportTask const& task)
     return intent;
 }
 }  // namespace
+
+TEST(GroupSupportReservationsTest, BloodlustAndHeroismProtectOneGroupOrderAcrossShamansUntilItsDeadline)
+{
+    SupportReservations ledger;
+    ledger.SetContext(TestContext());
+    ASSERT_TRUE(IsHeroismSpell(32182));
+    ASSERT_TRUE(IsHeroismSpell(2825));
+    EXPECT_FALSE(IsHeroismSpell(16190));
+    EXPECT_EQ(SupportResourceForSpell(2825), SupportResourceForSpell(32182));
+    auto shaman = [](std::uint64_t caster, Milliseconds begin)
+    {
+        auto task = MakeTask(caster, caster, begin, begin + 300000);
+        task.Family = AbilityFamily::Heroism;
+        task.TargetGuid = caster;
+        task.Claims.front().Resource.Value = SupportResourceForSpell(caster == 10 ? 32182 : 2825);
+        task.Claims.push_back(HeroismOrder(TestContext().GroupGuid, task.CastWindow, 9000));
+        return task;
+    };
+    auto order = shaman(10, 30000);
+    auto earlier = shaman(11, 10000);
+    auto later = shaman(12, 40000);
+    ASSERT_TRUE(ledger.Reserve(order, 9000).Allowed);
+    EXPECT_EQ(ledger.Reserve(earlier, 9000).Reason, SupportReason::ResourceReserved);
+    EXPECT_EQ(ledger.Reserve(later, 9000).Reason, SupportReason::ResourceReserved);
+    EXPECT_FALSE(ledger.HasResource(earlier.Claims.front().Resource));
+    auto key = HeroismGroupKey(TestContext().GroupGuid);
+    EXPECT_FALSE(ledger.CheckResource(key, {}, earlier.Token.Actor, 1, 10000).Allowed);
+    EXPECT_TRUE(ledger.CheckResource(HeroismGroupKey(101), {}, earlier.Token.Actor, 1, 10000).Allowed);
+    EXPECT_TRUE(ledger.CheckResource(key, Assigned(order), order.Token.Actor, 1, 30000).Allowed);
+
+    // A competing human action causes the unspent order to age out. No
+    // artificial 5 minute spell spend or 10 minute group debuff persists.
+    ledger.Expire(order.CastWindow.End);
+    EXPECT_FALSE(ledger.HasResource(key));
+    EXPECT_FALSE(ledger.HasResource(order.Claims.front().Resource));
+    later.Claims.back() = HeroismOrder(TestContext().GroupGuid, later.CastWindow, 31000);
+    ASSERT_TRUE(ledger.Reserve(later, 31000).Allowed);
+    ASSERT_TRUE(ledger.RecordCast(later.Token, 77, 40000));
+    ledger.Expire(later.CastWindow.End);
+    EXPECT_FALSE(ledger.HasResource(key));
+    EXPECT_TRUE(ledger.HasResource(later.Claims.front().Resource));
+}
+
+TEST(GroupSupportReservationsTest, HumanHasteBetweenAssignmentAndCastCancelsCoverageEvenIfTheShamanMissedIt)
+{
+    auto decision = [](HeroismStatus caster, HeroismStatus human, bool requested)
+    {
+        HeroismCoverage coverage;
+        coverage.Observe(caster, true, false);
+        coverage.Observe(HeroismStatus::Available, false, false);
+        coverage.Observe(human, false, requested);
+        return coverage.Allows(requested ? 1 : 0);
+    };
+    EXPECT_TRUE(decision(HeroismStatus::Available, HeroismStatus::Available, true));
+    EXPECT_FALSE(decision(HeroismStatus::Available, HeroismStatus::Active, true));
+    EXPECT_FALSE(decision(HeroismStatus::Available, HeroismStatus::Active, false));
+    EXPECT_FALSE(decision(HeroismStatus::Locked, HeroismStatus::Available, true));
+    EXPECT_FALSE(decision(HeroismStatus::Available, HeroismStatus::Locked, true));
+    EXPECT_TRUE(decision(HeroismStatus::Available, HeroismStatus::Locked, false));
+    HeroismCoverage split;
+    split.Observe(HeroismStatus::Available, true, false);
+    EXPECT_FALSE(split.Allows(0));
+    split.Observe(HeroismStatus::Available, false, true);
+    split.Observe(HeroismStatus::Locked, false, false);
+    split.Observe(HeroismStatus::Locked, false, false);
+    EXPECT_FALSE(split.Allows(0));
+    EXPECT_TRUE(split.Allows(1));
+    EXPECT_FALSE(split.Allows(2));  // Required member absent or repeated.
+}
 
 TEST(GroupSupportReservationsTest, IncomingProtectionWaitsForActualSourceExecutionAndCoversItsObservedTime)
 {
