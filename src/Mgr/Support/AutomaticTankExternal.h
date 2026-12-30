@@ -21,6 +21,7 @@ struct GroupRosterSnapshot;
 class SupportReservations;
 
 bool IsAutomaticTankExternal(SupportTask const& task);
+bool CoveredSacrificeCaster(Player& bot, std::uint32_t minimumRemaining);
 bool RecheckTankExternal(PlayerbotAI& ai, SupportTask const& task, SupportReservations& reservations);
 bool OverlapsTankExternal(PlayerbotAI& ai, std::uint32_t spell, Player& target);
 

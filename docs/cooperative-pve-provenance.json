@@ -6901,6 +6901,74 @@
         "src/Mgr/Pve/PveFormationPlanner.cpp"
       ],
       "behavior": "Common native phase and trigger for the actual cohort, live approach and usable return item checked before committing to travel."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK drake receiving and simultaneous forge contacts",
+      "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.cpp",
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Movement/MotionMaster.cpp",
+        "data/sql/base/db_world/smart_scripts.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkDrakeDamage.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "tests/PveDungeonGoalsTest.cpp"
+      ],
+      "behavior": "Bounded normal UK geometry and original spawn rules. Use observed native casts and paired data for the breath, knockback, handler rage and assist checks. Regroup a trailing ally without issuing a pull."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Onyxia phase workloads and native target observations",
+      "paths": [
+        "src/server/scripts/Kalimdor/OnyxiasLair/boss_onyxia.cpp",
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveOnyxiaWorkload.h",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.cpp"
+      ],
+      "behavior": "Use server phase transitions, current creature stats and actual cast windows. Record target-specific conditional healing and damage separately from full raid capacity."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Shielded Hand of Sacrifice and actual split limits",
+      "paths": [
+        "src/server/scripts/Spells/spell_paladin.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "data/sql/base/db_world/spell_script_names.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Support/AutomaticTankExternal.cpp",
+        "src/Mgr/Support/SupportEffectObserver.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Observe actual split immunity and cap-crossing rules. Authorize only existing immunity and preserve manual and re-applied auras."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Readable periodic location statistics",
+      "paths": [
+        "src/server/shared/DataStores/DBCStructure.h"
+      ],
+      "destinations": [
+        "src/Bot/Debug/BotActivityLocation.h",
+        "src/Bot/Debug/BotActivityRuntime.cpp"
+      ],
+      "behavior": "Use Map and AreaTable labels and native capacity for each difficulty on a consistent sample. Keep missing or stale roster information distinct."
     }
   ],
   "external_modules_added": [],

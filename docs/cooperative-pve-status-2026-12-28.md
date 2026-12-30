@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 18:00 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 18:20 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -28,6 +28,12 @@ A teljes szerverpróba 305,306 másodperc alatt sikerült. A 68-as normál RDF-b
 Az azonos forrású fordításon 1114 motorteszt, 35 natív szerverteszt és 98 adatbázisteszt ment át. A négy új Rebirth-eset lefedi a két druida közös célfoglalását, a lélek elengedését, a reagens és a cooldown ellenőrzését, az ember által elutasított ajánlatot és a tank elsőbbségét. Az elfogadás a játékos döntése marad.
 
 A raid szervezése előtt a közös fázis, a bejárat, a megközelítés első szakasza és a visszaút feltételei is számítanak. A normál Utgarde Keepben az AI ellenőrzi a kohómesterek halálát és a sárkánycsarnok elérhető ellenfeleit. Keleseth után a páros főnökig rövid, csapatonként újraellenőrzött lépéseket tervez. A tényleges bejárás, a sárkánycsarnok önálló harcai és a teljes raid még nincsenek igazolva.
+
+## Utgarde Keep, Onyxia és Hand of Sacrifice
+
+A 600 másodperces első kovácsmesterpróbán az előző változatban a 125906-os ellenfél halála után egy mágus 22,9 yarddal a tank mögött maradt. Mind az öten túléltek, a cél nem teljesült. A javítás önálló, harcon kívüli felzárkózást és egyetlen azonosított segítő újraellenőrzését adja hozzá. A sárkányterem próbaútján külön felállási helyek, ismételt útvonalvizsgálat és hat másodperces megfigyelés előzi meg az elszigetelt sárkány elleni támadást. A teljes bejárás még nincs igazolva.
+
+Az új fordításon 1128 motorteszt, 98 adatbázisteszt és 39 natív teszt sikerült. Az első natív indításnál hiányzó 61988-as szerveroldali sort a párosított core eredeti spell_dbc adataiból pótoltuk a tesztadatbázisban. A négy új Hand of Sacrifice-próba lefedi az utolsó átirányított találatot, a már védett paladint, az emberi tankot, egy új aura megőrzését és a Guardian Spirit elsőbbségét. Az Onyxia-mérések a 10 és 25 fős csapat terhelését, valamint a pillanatnyi célpontadatokat értékelik. A teljes harc teljesíthetősége még nyitott. A szokásos statisztikában megjelenik a térkép és terület neve, a nehézség, a létszámkorlát és a helyszínenkénti aktivitás.
 
 ## Ötfős és raidcsapatok
 

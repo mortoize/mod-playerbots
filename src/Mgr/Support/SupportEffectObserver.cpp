@@ -9,6 +9,7 @@
 #include <limits>
 #include <map>
 
+#include "AutomaticTankExternal.h"
 #include "AutomaticThreatSupport.h"
 #include "BotActivityRuntime.h"
 #include "Creature.h"
@@ -490,6 +491,42 @@ struct SupportEffectObserver::Impl
                       isProc ? cast.Target : recipient->GetGUID().GetRawValue(),
                       isProc || Contains(definition->AuraIds, aura->GetId()),
                       NativeCookie(aura)};
+    }
+
+    void CheckAutomaticHand(Player& owner, bool shieldRemoved)
+    {
+        auto guid = owner.GetGUID().GetRawValue();
+        auto found = Casts.find({guid, 6940});
+        if (found == Casts.end() || !CurrentActor(&owner, found->second.Actor) ||
+            owner.GetSession()->GetSessionOrigin() != SessionOrigin::Headless)
+            return;
+
+        auto const& cast = found->second;
+        auto const* task = Task(cast);
+        if (!task || !cast.Committed || task->CastIncarnation != cast.Generation || !IsAutomaticTankExternal(*task) ||
+            task->Family != AbilityFamily::HandOfSacrifice || task->TargetGuid != cast.Target)
+            return;
+
+        auto tracked = Auras.find({cast.Target, 6940, guid});
+        if (tracked == Auras.end() || tracked->second.CastGeneration != cast.Generation)
+            return;
+
+        auto* tank = ObjectAccessor::GetPlayer(owner, ObjectGuid(cast.Target));
+        auto* hand = tank ? tank->GetAura(6940, owner.GetGUID()) : nullptr;
+        if (!hand || !CurrentRecipient(cast, tank) || NativeCookie(hand) != tracked->second.AuraCookie)
+            return;
+
+        if (!shieldRemoved && CoveredSacrificeCaster(owner, 1000) && owner.GetGroup() &&
+            owner.GetGroup() == tank->GetGroup() && owner.InSamePhase(tank) && tank->IsAlive() &&
+            !task->AssignmentRevoked)
+            return;
+
+        // Removal can re-enter the observer. Keep the exact assignment and generation by value.
+        auto token = task->Token;
+        auto generation = cast.Generation;
+        auto ledger = cast.Reservations;
+        hand->Remove();
+        ledger->Observe(token, generation, EVIDENCE_REDIRECT_CANCELLED, 0, MonotonicNow());
     }
 
     void Retire(CastKey const& key, Milliseconds now)
@@ -1134,6 +1171,21 @@ void SupportEffectObserver::AuraHit(Player* caster, Spell* spell, Unit* recipien
         !CurrentActor(caster, cast.Actor) || now >= cast.Expires)
         return;
     auto const* task = _impl->Task(cast);
+    if (id == 6940 && task && IsAutomaticTankExternal(*task))
+    {
+        auto* split = aura->GetEffect(EFFECT_0);
+        if (task->Family != AbilityFamily::HandOfSacrifice || recipient->GetGUID().GetRawValue() != task->TargetGuid ||
+            !CurrentRecipient(cast, recipient) || !split || split->GetAmount() != 30 ||
+            !aura->GetScriptByName("spell_pal_hand_of_sacrifice") ||
+            !aura->GetScriptByName("playerbots_support_aura_observer") || !CoveredSacrificeCaster(*caster, 1000) ||
+            _impl->Auras.size() >= MaximumObservations ||
+            _impl->NextGeneration == std::numeric_limits<std::uint64_t>::max())
+        {
+            // This exact automatic hit cannot be monitored safely. No manual aura enters this branch.
+            aura->Remove();
+            return;
+        }
+    }
     if (id == 64205 && task && task->Family == AbilityFamily::DivineGuardian)
     {
         if (recipient != caster || !_impl->Commit(cast, resource, now))
@@ -1292,6 +1344,11 @@ void SupportEffectObserver::AuraRemoved(Unit* recipient, Aura* aura)
     // before reaching this hook. The old callback must not retire that replacement.
     if (Aura* current = recipient->GetAura(aura->GetId(), aura->GetCasterGUID()); current && current != aura)
         return;
+    if (aura->GetId() == 642 && recipient->IsPlayer() && aura->GetCasterGUID() == recipient->GetGUID())
+    {
+        _impl->CheckAutomaticHand(*recipient->ToPlayer(), true);
+        return;
+    }
     if (aura->GetId() == 16191 && recipient->IsTotem() && aura->GetCasterGUID() == recipient->GetGUID())
     {
         auto* owner = recipient->GetCharmerOrOwnerPlayerOrPlayerItself();
@@ -1327,6 +1384,10 @@ void SupportEffectObserver::Update(Map* map)
     auto localPlayers = !_impl->Auras.empty() || !_impl->Casts.empty() || !_impl->Prepared.empty()
                             ? LocalPlayers(map)
                             : std::map<std::uint64_t, Player*>{};
+    // A native aura removal can mutate both registries. Iterate the independent map-player snapshot first.
+    for (auto const& [guid, player] : localPlayers)
+        _impl->CheckAutomaticHand(*player, false);
+
     for (auto it = _impl->Auras.begin(); it != _impl->Auras.end();)
     {
         auto const& [recipient, spellId, caster] = it->first;

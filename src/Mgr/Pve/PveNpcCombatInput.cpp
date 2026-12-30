@@ -18,6 +18,7 @@
 #include "Player.h"
 #include "PveDamageWorkload.h"
 #include "PveOpeningPackGoals.h"
+#include "PveUkDrakeDamage.h"
 #include "SmartAI.h"
 #include "SmartScript.h"
 #include "SpellAuraEffects.h"
@@ -70,7 +71,8 @@ bool CurrentNativeCreature(Creature const& caster)
            caster.IsAlive() && caster.GetHealth() && caster.GetMaxHealth() &&
            caster.GetHealth() <= caster.GetMaxHealth() && caster.GetLevel() && !caster.IsControlledByPlayer() &&
            !caster.GetOwnerGUID() && !caster.GetCharmerGUID() && !caster.GetSpellModOwner() &&
-           !caster.GetComboPoints() && !caster.GetTransport() && !caster.GetVehicle() && !caster.GetVehicleKit();
+           !caster.GetComboPoints() && !caster.GetTransport() && !caster.GetVehicle() &&
+           (!caster.GetVehicleKit() || IsPveUnriddenUkDrake(caster));
 }
 }  // namespace
 

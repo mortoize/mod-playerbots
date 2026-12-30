@@ -16,9 +16,12 @@
 #include "LFG.h"
 #include "Map.h"
 #include "ObjectAccessor.h"
+#include "ObjectMgr.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
+#include "SpellAuraEffects.h"
+#include "SpellAuras.h"
 #include "SpellMgr.h"
 #include "SupportCapability.h"
 #include "SupportEffectObserver.h"
@@ -132,6 +135,51 @@ bool Contested(std::span<SupportTask const> tasks, uint64 actor, uint64 target, 
     return false;
 }
 
+bool HasHandBindings()
+{
+    auto [first, last] = sObjectMgr->GetSpellScriptsBounds(HandOfSacrifice);
+    auto has = [&](char const* name)
+    {
+        auto script = sObjectMgr->GetScriptId(name);
+        return script && std::any_of(first, last, [script](auto const& entry) { return entry.second == script; });
+    };
+    return has("spell_pal_hand_of_sacrifice") && has("playerbots_support_aura_observer");
+}
+
+bool AvailableHand(Player& bot, Player& tank, SpellInfo const& info, SupportReservations& reservations)
+{
+    // spell_pal_hand_of_sacrifice_aura removes 6940 after the split crosses the caster's maximum HP.
+    // The last hit is not capped. Do not rely on a health percentage as a substitute for immunity.
+    auto const& effect = info.Effects[EFFECT_0];
+    if (info.Id != HandOfSacrifice || info.GetSpellSpecific() != SPELL_SPECIFIC_HAND ||
+        effect.Effect != SPELL_EFFECT_APPLY_AURA || effect.ApplyAuraName != SPELL_AURA_SPLIT_DAMAGE_PCT ||
+        effect.MiscValue != SPELL_SCHOOL_MASK_ALL || effect.BasePoints != 29 || effect.DieSides != 1 ||
+        info.GetMaxDuration() != 12000 || !HasHandBindings() || !CoveredSacrificeCaster(bot, 3000) ||
+        bot.HasAura(64205) || tank.HasAura(64205) || tank.HasAura(70940) ||
+        tank.HasAuraType(SPELL_AURA_SPLIT_DAMAGE_PCT))
+        return false;
+
+    for (auto const& [id, application] : tank.GetAppliedAuras())
+        if (application && application->GetBase()->GetSpellInfo()->GetSpellSpecific() == SPELL_SPECIFIC_HAND)
+            return false;
+
+    auto now = MonotonicNow();
+    for (auto const& task : reservations.Snapshot())
+    {
+        if (now >= task.EffectWindow.End || FailedBeforeSupportCast(task))
+            continue;
+
+        bool sameTank = task.TargetGuid == tank.GetGUID().GetRawValue();
+        if (sameTank && (task.Family == AbilityFamily::HandOfProtection || task.Family == AbilityFamily::HandOfFreedom))
+            return false;
+
+        if ((task.Family == AbilityFamily::DivineGuardian || task.Family == AbilityFamily::DivineSacrifice) &&
+            task.CastWindow.Begin <= now + static_cast<Milliseconds>(info.GetMaxDuration()))
+            return false;
+    }
+    return true;
+}
+
 bool Eligible(Player& bot, Player& tank, AbilityFamily family, GroupRosterSnapshot const& roster,
               SupportReservations& reservations)
 {
@@ -152,6 +200,9 @@ bool Eligible(Player& bot, Player& tank, AbilityFamily family, GroupRosterSnapsh
     if (!range || !bot.IsWithinDistInMap(&tank, *range))
         return false;
 
+    if (family == AbilityFamily::HandOfSacrifice)
+        return AvailableHand(bot, tank, *info, reservations);
+
     if (family == AbilityFamily::GuardianSpirit)
         return id == GuardianSpirit && info->Effects[1].ApplyAuraName == SPELL_AURA_SCHOOL_ABSORB &&
                !tank.IsImmunedToSpellEffect(info, EFFECT_1, &bot);
@@ -161,13 +212,21 @@ bool Eligible(Player& bot, Player& tank, AbilityFamily family, GroupRosterSnapsh
 }
 }  // namespace
 
+bool CoveredSacrificeCaster(Player& bot, std::uint32_t minimumRemaining)
+{
+    auto* shield = bot.GetAura(642, bot.GetGUID());
+    return bot.IsAlive() && bot.IsInWorld() && !bot.IsBeingTeleported() && !bot.IsDuringRemoveFromWorld() &&
+           !Critical(bot) && shield && !shield->IsRemoved() && shield->GetDuration() > 0 &&
+           static_cast<std::uint32_t>(shield->GetDuration()) >= minimumRemaining &&
+           bot.IsImmunedToDamageOrSchool(SPELL_SCHOOL_MASK_ALL);
+}
+
 bool IsAutomaticTankExternal(SupportTask const& task)
 {
     // Automatic requests demand explicit recipient evidence. A manual or direct target-only request
     // has its own policy and must not inherit the critical tank restriction.
     return !task.AssignmentAuthority && !task.Trigger.Authority && task.Recipients.size() == 1 &&
-           task.Recipients.front() == task.TargetGuid &&
-           (task.Family == AbilityFamily::GuardianSpirit || task.Family == AbilityFamily::PainSuppression);
+           task.Recipients.front() == task.TargetGuid && IsExternal(task.Family);
 }
 
 bool RecheckTankExternal(PlayerbotAI& ai, SupportTask const& task, SupportReservations& reservations)
@@ -266,7 +325,8 @@ void AutomaticTankExternalPlanner::Update(std::span<Player* const> players, Grou
               { return _rotation.Before(left->GetGUID().GetRawValue(), right->GetGUID().GetRawValue()); });
     auto tasks = reservations.Snapshot();
     for (auto* tank : targets)
-        for (auto family : {AbilityFamily::GuardianSpirit, AbilityFamily::PainSuppression})
+        for (auto family :
+             {AbilityFamily::GuardianSpirit, AbilityFamily::PainSuppression, AbilityFamily::HandOfSacrifice})
         {
             if (family == AbilityFamily::PainSuppression && !CurrentPressure(*tank, true))
                 continue;
@@ -299,6 +359,10 @@ void AutomaticTankExternalPlanner::Update(std::span<Player* const> players, Grou
                 request.CastWindow = {now, now + CastWindow};
                 request.EffectWindow = {now,
                                         request.CastWindow.End + static_cast<Milliseconds>(info->GetMaxDuration())};
+                // Require observed protection through the first second following the latest cast start.
+                if (family == AbilityFamily::HandOfSacrifice)
+                    request.CoverageWindow = {request.CastWindow.End, request.CastWindow.End + 1000};
+
                 auto assigned = GroupSupportMgr::Instance().Schedule(*ai, request);
                 if (assigned.Decision.Allowed)
                 {

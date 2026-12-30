@@ -43,6 +43,32 @@ void SetMask(PveOrderedPackSnapshot& snapshot, std::size_t forge, std::uint32_t 
 }
 }  // namespace
 
+TEST(PveOrderedPackGoalsTest, ForgeRegroupOnlyMovesLaggingMembersAndCannotAuthorizePulls)
+{
+    EXPECT_TRUE(PveForgeTrailingSupport(22.91f, 109, 132));
+    EXPECT_FALSE(PveForgeTrailingSupport(8.58f, 109, 118));
+    EXPECT_FALSE(PveForgeTrailingSupport(10, 109, 119));
+    EXPECT_FALSE(PveForgeTrailingSupport(36, 109, 145));
+    EXPECT_FALSE(PveForgeTrailingSupport(22, 109, 87));
+    EXPECT_FALSE(PveForgeTrailingSupport(22, 109, 109));
+    EXPECT_FALSE(IsPveForgeGoal(PveForgeRegroupGoal));
+    EXPECT_FALSE(IsPveForgePullTarget(PveForgeRegroupGoal, 24078, 125900, false));
+}
+
+TEST(PveOrderedPackGoalsTest, ForgeRejectsUnmeasuredAssistChainsAndWrongHelpers)
+{
+    std::array<std::uint32_t, 2> sources{125898, 125904};
+    std::array<std::uint32_t, 1> reverse{125904};
+    EXPECT_TRUE(IsPveForgeWorkerPair(125904, 125898, sources, reverse));
+    EXPECT_TRUE(IsPveForgeWorkerPair(125904, 125898, sources, {}));
+    reverse[0] = 125910;
+    EXPECT_FALSE(IsPveForgeWorkerPair(125904, 125898, sources, reverse));
+    EXPECT_FALSE(IsPveForgeWorkerPair(125904, 125898, sources, sources));
+    EXPECT_FALSE(IsPveForgeWorkerPair(125898, 125904, sources, {}));
+    EXPECT_FALSE(IsPveForgeWorkerPair(125904, 125899, sources, {}));
+    EXPECT_FALSE(IsPveForgeWorkerPair(125898, 125898, sources, {}));
+}
+
 TEST(PveOrderedPackGoalsTest, SameEntryForgeMastersFollowTheirExactNativeSpawnOrder)
 {
     auto snapshot = Snapshot();

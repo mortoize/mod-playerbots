@@ -98,6 +98,7 @@
 #include "PveRunMapRuntime.h"
 #include "PveRunMapStore.h"
 #include "PveRunRuntime.h"
+#include "PveUkDrakeDamage.h"
 #include "PveUkForgeAssistance.h"
 #include "PveUkMetalworkerPotential.h"
 #include "PveUkMetalworkerWindow.h"
@@ -730,7 +731,7 @@ public:
         ASSERT_TRUE(load(sTotemCategoryStore, "TotemCategory.dbc"));
         ASSERT_TRUE(load(sFactionStore, "Faction.dbc"));
         ASSERT_TRUE(load(sVehicleSeatStore, "VehicleSeat.dbc"));
-        if (std::getenv("PLAYERBOTS_NATIVE_POS_SOURCE_TEST"))
+        if (std::getenv("PLAYERBOTS_NATIVE_POS_SOURCE_TEST") || std::getenv("PLAYERBOTS_NATIVE_UK_DRAKE_DAMAGE_TEST"))
             ASSERT_TRUE(load(sVehicleStore, "Vehicle.dbc"));
         ASSERT_TRUE(load(sAchievementStore, "Achievement.dbc"));
         ASSERT_TRUE(load(sLockStore, "Lock.dbc"));
@@ -762,6 +763,7 @@ public:
                     10140, 27090, 37420, 42955, 42956, 433,   434,   435,   1127,  1129,  1131,  29073, 33725, 431,
                     432,   1133,  1135,  1137,  22734, 27089, 34291, 61828, 61829, 61830, 58648, 45548, 57073});
         std::set<std::uint32_t> catalogSpells(ids.begin(), ids.end());
+        catalogSpells.insert({642, 61988});  // Divine Shield and native exclusion aura.
         catalogSpells.insert(2061);  // Original Flash Heal preparing-cast observation input.
         // Original ground-spell roots used by the shared owned-waiting location policy controls.
         catalogSpells.insert({10, 5740, 16914});
@@ -847,7 +849,7 @@ public:
                 catalogSpells.insert(id);
         catalogSpells.insert({42749, 42750, 42751, 59719, 59720});  // Original axe summon and pulses.
         if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
-            catalogSpells.insert({19801, 43664, 59694, 50653, 49722, 43931});
+            catalogSpells.insert({19801, 43664, 59694, 50653, 49722, 43931, 54983, 59696, 38621, 59695, 37578});
         // Paired boss_keleseth.cpp plus single-target taunts from Spell.dbc.
         catalogSpells.insert({43667, 42702, 59386, 42704, 355, 56222, 62124, 6795});
         ids.assign(catalogSpells.begin(), catalogSpells.end());
@@ -927,6 +929,7 @@ public:
         names.push_back("spell_hun_misdirection");
         names.push_back("spell_hun_misdirection_proc");
         names.push_back("spell_pal_hand_of_protection");
+        names.push_back("spell_pal_hand_of_sacrifice");
         names.push_back("spell_pri_guardian_spirit");
         if (std::getenv("PLAYERBOTS_NATIVE_MIND_SEAR_TEST"))
             names.push_back("spell_pri_mind_sear");
@@ -5021,6 +5024,29 @@ protected:
             _supportPlayers.push_back(actor);
         }
         _player = static_cast<TestPlayer*>(_supportPlayers.front());
+        if (difficulty == DUNGEON_DIFFICULTY_NORMAL && std::getenv("PLAYERBOTS_NATIVE_UK_DRAKE_DAMAGE_TEST"))
+        {
+            ASSERT_TRUE(IsPveUnriddenUkDrake(*drake));
+            EXPECT_FALSE(IsPveUnriddenUkDrake(*scene.Find(1971380)));
+            EXPECT_FALSE(IsPveUkForgeDamageSource(*drake, 1));
+            EXPECT_FALSE(IsPveUkDrakeDamageSource(*handler, 2));
+            auto stage = ObservePveUkDrakeStage(*drake, *_player, 1, 35000, true);
+            ASSERT_TRUE(stage);
+            EXPECT_EQ(stage->Events.Breaths, 3u);
+            EXPECT_EQ(stage->Events.Knocks, 5u);
+            EXPECT_EQ(stage->Events.RendTicks, 11u);
+            EXPECT_GT(stage->RendBase, 43u * 11u);
+            EXPECT_GT(stage->FireStage, 0u);
+            EXPECT_GT(stage->WhiteStage, 0u);
+            EXPECT_GT(stage->RageSwingOpportunities, stage->SwingOpportunities);
+            auto handlerStage = ObservePveUkDrakeStage(*handler, *_player, 1, 35000, true);
+            ASSERT_TRUE(handlerStage);
+            EXPECT_EQ(handlerStage->Events.Strikes, 5u);
+            EXPECT_EQ(handlerStage->Events.Throws, 17u);
+            EXPECT_GT(handlerStage->ThrowStage, 0u);
+        }
+        else if (difficulty != DUNGEON_DIFFICULTY_NORMAL)
+            EXPECT_FALSE(IsPveUkDrakeDamageSource(*drake, 1));
         auto* hunter = _supportPlayers[1];
         auto* rogue = _supportPlayers[2];
         _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
@@ -10052,6 +10078,111 @@ protected:
         EXPECT_GT(caster->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(id)), 0u);
     }
 
+    void CheckAutomaticSacrifice(bool refresh, bool preferGuardian)
+    {
+        ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+        struct RestoreThreshold
+        {
+            uint32 Previous = sPlayerbotAIConfig.CriticalHealth;
+            ~RestoreThreshold() { sPlayerbotAIConfig.CriticalHealth = Previous; }
+        } restore;
+        sPlayerbotAIConfig.CriticalHealth = 25;
+        for (auto const& actor : _supportAis)
+        {
+            auto* bot = actor->GetBot();
+            bot->removeSpell(16190, SPEC_MASK_ALL, false);
+            bot->SetPower(POWER_MANA, bot->GetMaxPower(POWER_MANA));
+        }
+        auto& ai = *_supportAis.front();
+        auto* caster = ai.GetBot();
+        caster->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PALADIN);
+        ASSERT_TRUE(caster->addSpell(6940, SPEC_MASK_ALL, true));
+        _source->GetThreatMgr().AddThreat(_player, 10000.0f, nullptr, true);
+        ASSERT_EQ(_source->GetVictim(), _player);
+        _player->SetHealth(25000);
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        GroupSupportMgr::Instance().UpdateMap(_map.get());
+        auto ledger = ai.GetSupportState().Reservations();
+        ASSERT_TRUE(ledger);
+        EXPECT_TRUE(ledger->Snapshot().empty());
+        auto* shield = caster->AddAura(642, caster);
+        ASSERT_TRUE(shield);
+        ASSERT_TRUE(caster->IsImmunedToDamageOrSchool(SPELL_SCHOOL_MASK_ALL));
+        if (preferGuardian)
+        {
+            auto* priest = _supportAis[1]->GetBot();
+            priest->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+            ASSERT_TRUE(priest->addSpell(47788, SPEC_MASK_ALL, true));
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(260));
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        GroupSupportMgr::Instance().UpdateMap(_map.get());
+        auto tasks = ledger->Snapshot();
+        ASSERT_EQ(tasks.size(), 1u);
+        if (preferGuardian)
+        {
+            EXPECT_EQ(tasks.front().Family, AbilityFamily::GuardianSpirit);
+            EXPECT_FALSE(ai.GetSupportState().DueIntent());
+            return;
+        }
+        ASSERT_EQ(tasks.front().Family, AbilityFamily::HandOfSacrifice);
+        EXPECT_EQ(tasks.front().TargetGuid, _player->GetGUID().GetRawValue());
+        EXPECT_TRUE(tasks.front().CoverageWindow.IsValid());
+        auto due = ai.GetSupportState().DueIntent();
+        ASSERT_TRUE(due);
+        {
+            SupportExecutionScope scope(ai.GetSupportState(), due);
+            AssignedSupportCastAction cast(&ai);
+            auto duration = shield->GetDuration();
+            shield->SetDuration(500);
+            EXPECT_FALSE(cast.Execute(Event{}));
+            shield->SetDuration(duration);
+            ASSERT_TRUE(_player->AddAura(1044, _player));
+            EXPECT_FALSE(cast.Execute(Event{}));
+            EXPECT_TRUE(_player->HasAura(1044));
+            _player->RemoveAurasDueToSpell(1044);
+            ASSERT_TRUE(_player->AddAura(33206, _player));
+            EXPECT_FALSE(cast.Execute(Event{}));
+            _player->RemoveAurasDueToSpell(33206);
+            EXPECT_FALSE(caster->GetSpellHistory()->HasCooldown(6940));
+            ASSERT_TRUE(cast.Execute(Event{}));
+        }
+        auto* hand = _player->GetAura(6940, caster->GetGUID());
+        ASSERT_TRUE(hand);
+        ASSERT_TRUE(hand->GetEffect(EFFECT_0));
+        EXPECT_EQ(hand->GetEffect(EFFECT_0)->GetAmount(), 30);
+        auto const* task = ledger->FindObservation(tasks.front().Token);
+        ASSERT_TRUE(task);
+        EXPECT_TRUE(task->ObservedEvidence & EVIDENCE_CAST_EXECUTED);
+        EXPECT_TRUE(task->ObservedEvidence & EVIDENCE_AURA);
+        EXPECT_FALSE(task->HasExactCoverage(MonotonicNow()));
+        auto observer = GroupSupportMgr::Instance().Observer(_map.get());
+        ASSERT_TRUE(observer);
+        if (refresh)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2050));
+            observer->Update(_map.get());
+            EXPECT_TRUE(task->HasExactCoverage(MonotonicNow()));
+            EXPECT_EQ(task->Outcome, TaskOutcome::Success);
+            ASSERT_EQ(caster->AddAura(6940, _player), hand);
+        }
+
+        // A tank swap must never transfer or re-target an already applied Hand.
+        _source->GetThreatMgr().AddThreat(_supportPlayers[2], 50000.0f, nullptr, true);
+        if (_source->GetVictim() != _supportPlayers[2])
+            ASSERT_TRUE(_source->Attack(_supportPlayers[2], true));
+        ASSERT_EQ(_source->GetVictim(), _supportPlayers[2]);
+        ASSERT_TRUE(_player->HasAura(6940, caster->GetGUID()));
+        EXPECT_FALSE(_supportPlayers[2]->HasAura(6940));
+        caster->RemoveAurasDueToSpell(642);
+        observer->Update(_map.get());
+        EXPECT_EQ(_player->HasAura(6940, caster->GetGUID()), refresh);
+        EXPECT_EQ(task->HasExactCoverage(MonotonicNow()), refresh);
+        EXPECT_EQ(bool(task->ObservedEvidence & EVIDENCE_REDIRECT_CANCELLED), !refresh);
+        EXPECT_TRUE(caster->IsAlive());
+        EXPECT_TRUE(caster->GetSpellHistory()->HasCooldown(6940));
+    }
+
     void CheckNativeDirectAura(bool refresh)
     {
         ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
@@ -10917,6 +11048,60 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticPainSuppressionRechecksHum
 TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticGuardianSpiritUsesTheExactHeadlessTankAura)
 {
     CheckNativeTankExternal(true, false);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHandOfSacrificeSplitIncludesTheFinalCapCrossingHit)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+    auto* paladin = _supportAis.front()->GetBot();
+    paladin->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PALADIN);
+    paladin->SetMaxHealth(10000);
+    paladin->SetHealth(10000);
+    auto* hand = paladin->AddAura(6940, _player);
+    ASSERT_TRUE(hand);
+    ASSERT_TRUE(hand->GetScriptByName("spell_pal_hand_of_sacrifice"));
+    ASSERT_TRUE(hand->GetScriptByName("playerbots_support_aura_observer"));
+    ASSERT_TRUE(hand->GetEffect(EFFECT_0));
+    ASSERT_EQ(hand->GetEffect(EFFECT_0)->GetAmount(), 30);
+    ASSERT_FALSE(paladin->IsImmunedToDamageOrSchool(SPELL_SCHOOL_MASK_NORMAL));
+    DamageInfo before(_source, _player, 1000, nullptr, SPELL_SCHOOL_MASK_NORMAL, DIRECT_DAMAGE);
+    Unit::CalcAbsorbResist(before);
+    EXPECT_EQ(before.GetDamage(), 700u);
+    EXPECT_EQ(before.GetAbsorb(), 300u);
+    ASSERT_EQ(paladin->GetHealth(), 9700u);
+    ASSERT_TRUE(_player->HasAura(6940, paladin->GetGUID()));
+    ASSERT_TRUE(paladin->AddAura(642, paladin));
+    ASSERT_TRUE(paladin->IsImmunedToDamageOrSchool(SPELL_SCHOOL_MASK_ALL));
+    DamageInfo protectedHit(_source, _player, 1000, nullptr, SPELL_SCHOOL_MASK_NORMAL, DIRECT_DAMAGE);
+    Unit::CalcAbsorbResist(protectedHit);
+    EXPECT_EQ(protectedHit.GetDamage(), 700u);
+    EXPECT_EQ(protectedHit.GetAbsorb(), 300u);
+    EXPECT_EQ(paladin->GetHealth(), 9700u);
+    ASSERT_TRUE(_player->HasAura(6940, paladin->GetGUID()));
+    // The pinned aura removes itself on this hit. Its last split exceeds the caster's remaining health.
+    DamageInfo finalHit(_source, _player, 33000, nullptr, SPELL_SCHOOL_MASK_NORMAL, DIRECT_DAMAGE);
+    Unit::CalcAbsorbResist(finalHit);
+    EXPECT_EQ(finalHit.GetDamage(), 23100u);
+    EXPECT_EQ(finalHit.GetAbsorb(), 9900u);
+    EXPECT_FALSE(_player->HasAura(6940, paladin->GetGUID()));
+    EXPECT_TRUE(paladin->IsAlive());
+    EXPECT_EQ(paladin->GetHealth(), 9700u);
+    EXPECT_TRUE(paladin->HasAura(642, paladin->GetGUID()));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticHandOfSacrificeProtectsTheOriginalHumanTank)
+{
+    CheckAutomaticSacrifice(false, false);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticHandOfSacrificeCannotCancelAReappliedHand)
+{
+    CheckAutomaticSacrifice(true, false);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticHandOfSacrificeYieldsToGuardianSpirit)
+{
+    CheckAutomaticSacrifice(false, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticTankExternalLeavesAnExplicitFutureAssignmentIntact)

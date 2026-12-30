@@ -336,6 +336,54 @@ struct PveUkOpeningPartyEstimate
     bool operator==(PveUkOpeningPartyEstimate const&) const = default;
 };
 
+// Current, owner-map Frostbolt damage stages only. No credit for hit, crit, resistance or projectile arrival.
+struct PveOnyxiaBoltFact
+{
+    PveActorIdentity Caster;
+    std::uint32_t Learned = 0;
+    std::uint64_t Target = 0;
+    PveCastWorkInput Input;
+    SupportMageDamageTakenStage Taken;
+    Milliseconds SampledAt = 0;
+};
+
+struct PveOnyxiaTargetSample
+{
+    PveOwnedRunFrame Owner;
+    std::uint64_t Boss = 0;
+    std::uint32_t Spawn = 0;
+    std::uint32_t Template = 0;
+    std::uint32_t Health = 0;
+    std::uint32_t MaximumHealth = 0;
+    std::uint32_t Phase = 0;
+    Milliseconds SampledAt = 0;
+    std::vector<PveOnyxiaBoltFact> Bolts;
+};
+
+struct PveOnyxiaTargetWindow
+{
+    PveActorIdentity Caster;
+    std::uint64_t Recipient = 0;
+    std::uint32_t Learned = 0;
+    std::uint32_t FirstCompletionMs = 0;
+    std::uint32_t Casts = 0;
+    std::uint64_t ManaSpent = 0;
+    std::uint64_t PotentialMinimum = 0;
+    std::optional<std::uint32_t> FirstHealthGainIfUnchanged;
+    bool operator==(PveOnyxiaTargetWindow const&) const = default;
+};
+
+struct PveOnyxiaTargetMetrics
+{
+    std::uint64_t Boss = 0;
+    std::uint32_t BossHealth = 0;
+    std::uint64_t ConditionalFrostboltMinimum = 0;
+    std::vector<PveOnyxiaTargetWindow> Frostbolts;
+    // Alternatives, one per healer/tank pair. Never sum a healer's resources against both tanks.
+    std::vector<PveOnyxiaTargetWindow> Healing;
+    bool operator==(PveOnyxiaTargetMetrics const&) const = default;
+};
+
 struct PveRunMapReadiness
 {
     PveControlFence Control;
@@ -368,7 +416,12 @@ struct PveRunMapReadiness
     std::optional<std::uint32_t> PartyAuraLifetimeMs;
     std::optional<PveUkOpeningPartyEstimate> OpeningPartyEstimate;
     Readiness OpeningActorControl = Readiness::Unknown;
+    std::optional<PveOnyxiaTargetSample> OnyxiaTargets;
+    std::optional<PveOnyxiaTargetMetrics> OnyxiaMetrics;
 };
+
+std::optional<PveOnyxiaTargetMetrics> MeasurePveOnyxiaTargets(PveRunMapReadiness const& report,
+                                                              PveStagedRunFrame const& frame, Milliseconds now);
 
 // Factual validation only, shared by map publication and an opening-pull planner. No native action grant.
 bool IsPveOpeningPackReportCurrent(PveRunMapReadiness const& report, PveStagedRunFrame const& frame, Milliseconds now);

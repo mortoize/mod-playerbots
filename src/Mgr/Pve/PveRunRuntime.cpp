@@ -8,10 +8,13 @@
 
 #include <array>
 #include <boost/uuid/random_generator.hpp>
+#include <cmath>
 #include <map>
 #include <set>
 
+#include "CreatureData.h"
 #include "DBCStores.h"
+#include "DBCStructure.h"
 #include "InstanceSaveMgr.h"
 #include "LFGMgr.h"
 #include "Log.h"
@@ -27,11 +30,14 @@
 #include "PveNativeBindings.h"
 #include "PveNativeRecovery.h"
 #include "PveNativeRunBridge.h"
+#include "PveOnyxiaWorkload.h"
 #include "PveRaidAssignments.h"
 #include "PveReadinessRuntime.h"
 #include "RBAC.h"
 #include "RandomPlayerbotMgr.h"
 #include "Realm.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "World.h"
 #include "WorldSession.h"
 
@@ -190,6 +196,122 @@ PveActorIdentity DiscoverableActor(Player* player)
     return CapturePveActor(player, sPlayerbotsMgr.GetLifecycleAI(player));
 }
 
+// World owner, read-only paired templates. Creature::SelectLevel, _GetHealthMod and
+// CreatureBaseStats::GenerateHealth define this baseline, before spawn hooks or instance scaling.
+std::optional<PveOnyxiaWorkload> CaptureOnyxiaWorkload(std::uint8_t mode)
+{
+    if (mode > 1 || !IsPveContentCoreCurrent())
+        return std::nullopt;
+    auto creature = [mode](std::uint32_t base, std::uint32_t large, std::uint8_t level,
+                           std::uint32_t rank) -> CreatureTemplate const*
+    {
+        auto const* original = sObjectMgr->GetCreatureTemplate(base);
+        if (!original || original->DifficultyEntry[0] != large)
+            return nullptr;
+        auto const* info = mode ? sObjectMgr->GetCreatureTemplate(large) : original;
+        return info && info->minlevel == level && info->maxlevel == level && info->unit_class == CLASS_WARRIOR &&
+                       info->expansion == EXPANSION_WRATH_OF_THE_LICH_KING && info->rank == rank
+                   ? info
+                   : nullptr;
+    };
+    auto const* boss = creature(10184, 36538, 83, CREATURE_ELITE_WORLDBOSS);
+    auto const* guard = creature(36561, 36571, 80, CREATURE_ELITE_ELITE);
+    auto const* whelp = creature(11262, 36566, 80, CREATURE_ELITE_NORMAL);
+    if (!boss || !guard || !whelp)
+        return std::nullopt;
+    auto health = [](CreatureTemplate const* info, float rate) -> std::uint32_t
+    {
+        auto const* stats = sObjectMgr->GetCreatureBaseStats(info->minlevel, CLASS_WARRIOR);
+        if (!stats || !(rate > 0) || !(info->ModHealth > 0))
+            return 0;
+        auto raw = std::ceil(stats->BaseHealth[info->expansion] * info->ModHealth);
+        if (!(raw >= 1 && raw < 4294967296.0f))
+            return 0;
+        auto result = stats->GenerateHealth(info) * rate;
+        return result >= 1 && result < 4294967296.0f ? static_cast<std::uint32_t>(result) : 0;
+    };
+    // SpellMgr::GetSpellIdForDifficulty uses the caster map. Outdoor candidates are not Onyxia.
+    // Read the verified normal-mode SpellDifficulty rows and the loaded SpellInfo directly.
+    auto roll = [mode](std::uint32_t base, std::uint32_t large, std::size_t index,
+                       std::uint32_t school) -> std::uint32_t
+    {
+        auto const* variants = sSpellDifficultyStore.LookupEntry(sSpellMgr->GetSpellDifficultyId(base));
+        if (!variants || variants->SpellID[0] != static_cast<std::int32_t>(base) ||
+            variants->SpellID[1] != static_cast<std::int32_t>(large))
+            return 0;
+        auto const* spell = sSpellMgr->GetSpellInfo(mode ? large : base);
+        if (!spell || spell->SchoolMask != school || index >= spell->GetEffects().size())
+            return 0;
+        auto const& effect = spell->GetEffects()[index];
+        if (effect.Effect != SPELL_EFFECT_SCHOOL_DAMAGE || effect.RealPointsPerLevel != 0 ||
+            effect.PointsPerComboPoint != 0 || effect.BasePoints < 0 || effect.DieSides < 1)
+            return 0;
+        return static_cast<std::uint32_t>(effect.BasePoints) + static_cast<std::uint32_t>(effect.DieSides);
+    };
+    PveOnyxiaWorkload work;
+    work.Mode = mode;
+    work.BossHealth = health(boss, sWorld->getRate(RATE_CREATURE_ELITE_WORLDBOSS_HP));
+    work.GuardHealth = health(guard, sWorld->getRate(RATE_CREATURE_ELITE_ELITE_HP));
+    work.WhelpHealth = health(whelp, sWorld->getRate(RATE_CREATURE_NORMAL_HP));
+    work.MainHandIntervalMs = boss->BaseAttackTime;
+    work.BreathBaseMaximum = roll(18435, 68970, 0, SPELL_SCHOOL_MASK_FIRE);
+    work.WingBaseMaximum = roll(18500, 69293, 1, SPELL_SCHOOL_MASK_NORMAL);
+    work.FireballBaseMaximum = roll(18392, 68926, 0, SPELL_SCHOOL_MASK_FIRE);
+    if (!work.Valid())
+        return std::nullopt;
+    return work;
+}
+
+bool ObserveOnyxiaProposal(PveRunProposal const& proposal, Milliseconds now)
+{
+    auto const& run = proposal.Reservation.Run;
+    auto workload = CaptureOnyxiaWorkload(run.Difficulty);
+    if (!workload || run.Map != 249 || run.Profile != "ONY" || run.ProfileVersion != 1 ||
+        proposal.Actors.size() != proposal.Reservation.Participants.size())
+        return false;
+    auto report = MeasurePveOnyxiaRoster(*workload, proposal.Actors, now);
+    if (!report || report->TankBreathMargins.size() != 2)
+        return false;
+    for (auto const& actor : proposal.Actors)
+    {
+        auto const& members = proposal.Reservation.Participants;
+        auto const& id = actor.Ticket.Actor;
+        auto role = actor.CandidateRole == Role::Tank     ? PveMemberRole::Tank
+                    : actor.CandidateRole == Role::Healer ? PveMemberRole::Healer
+                                                          : PveMemberRole::Damage;
+        if (std::none_of(members.begin(), members.end(),
+                         [&](auto const& member)
+                         {
+                             return member.Guid == id.Guid && member.SessionEpoch == id.SessionEpoch &&
+                                    member.AiEpoch == id.AiEpoch && member.ControlEpoch == actor.AiControlEpoch &&
+                                    member.Role == role;
+                         }))
+            return false;
+        for (auto const& spell : actor.Spells)
+        {
+            if (spell.Family != AbilityFamily::Unknown || spell.Knowledge != Readiness::Ready ||
+                !std::binary_search(PveOnyxiaRoots.begin(), PveOnyxiaRoots.end(), spell.RequestedSpell))
+                continue;
+            auto const* info = sSpellMgr->GetSpellInfo(spell.LearnedSpell);
+            if (!info || !info->GetFirstRankSpell() || info->GetFirstRankSpell()->Id != spell.RequestedSpell ||
+                info->GetRecoveryTime())
+                return false;
+        }
+    }
+    LOG_DEBUG("playerbots",
+              "Onyxia {} normal baseline hp={} ground={} air={} guard={} initial-whelps={} "
+              "air-dps-to-first-guard={} breath={} wing={} fireball={} swing-ms={} "
+              "tank-breath-margins={}/{} direct-healers={} base-10s={} ranged-casters={} base-46s={}",
+              proposal.Actors.size(), workload->BossHealth, workload->GroundDamage(), workload->AirDamage(),
+              workload->GuardHealth, workload->LiftoffWhelpHealth(), workload->AirDamagePerSecondBeforeGuard(),
+              workload->BreathBaseMaximum, workload->WingBaseMaximum, workload->FireballBaseMaximum,
+              workload->MainHandIntervalMs, report->TankBreathMargins[0].second, report->TankBreathMargins[1].second,
+              report->DirectHeals.size(), report->HealingBase, report->AirCasts.size(), report->AirBase);
+    // This profile needs a measured direct-heal response and a measured ranged response. Unknown
+    // rotations cannot substitute. This is additive to the existing full capacity and content gates.
+    return !report->DirectHeals.empty() && !report->AirCasts.empty();
+}
+
 void DiscoverCandidates(Milliseconds now)
 {
     if (!State || !State->Active || now < State->NextDiscoveryScan || !IsPveContentCoreCurrent())
@@ -228,6 +350,13 @@ void DiscoverCandidates(Milliseconds now)
                 {
                     State->DiscoveryQuery->Spells = RaidRequiredSpells(State->DiscoveryRequest->Roles);
                     State->DiscoveryQuery->Items = {PveRaidHearthstone};
+                    if (profile.Id == 249)
+                    {
+                        auto& roots = State->DiscoveryQuery->Spells;
+                        roots.insert(roots.end(), PveOnyxiaRoots.begin(), PveOnyxiaRoots.end());
+                        std::sort(roots.begin(), roots.end());
+                        roots.erase(std::unique(roots.begin(), roots.end()), roots.end());
+                    }
                 }
             }
             else
@@ -487,6 +616,8 @@ std::optional<PveId> ProposeAutonomousPveRun(PveRunProposal proposal)
         return std::nullopt;
     if (proposal.Raid)
     {
+        if (proposal.ProfileId == 249 && !ObserveOnyxiaProposal(proposal, now))
+            return std::nullopt;
         std::optional<PveRaidEntrance> common;
         std::uint32_t phases = ~0u;
         for (auto const& actor : proposal.Actors)

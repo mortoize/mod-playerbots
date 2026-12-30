@@ -14,6 +14,7 @@
 #include <tuple>
 
 #include "PveContentCatalog.h"
+#include "PveOnyxiaWorkload.h"
 #include "PveOrderedPackGoals.h"
 #include "PveRosterConstraints.h"
 #include "PveRunController.h"
@@ -1322,6 +1323,116 @@ std::vector<PveStagedRunFrame> PveRunMapStore::ReadMap(std::uint32_t map, std::u
     return result;
 }
 
+std::optional<PveOnyxiaTargetMetrics> MeasurePveOnyxiaTargets(PveRunMapReadiness const& report,
+                                                              PveStagedRunFrame const& frame, Milliseconds now)
+{
+    if (!report.OnyxiaTargets || !report.Publication || report.Publication != frame.Publication ||
+        report.Control != frame.Control || frame.ProfileId != 249 || frame.ProfileVersion != 1 ||
+        frame.Difficulty > 1 || !MatchesPveRaidMapOwner(report.OnyxiaTargets->Owner, frame, now) || !report.SampledAt ||
+        now < report.SampledAt || now - report.SampledAt > 500)
+        return std::nullopt;
+    auto const& sample = *report.OnyxiaTargets;
+    auto origin = frame.SourcePublishedAt ? frame.SourcePublishedAt : frame.PublishedAt;
+    std::uint32_t phase = sample.Phase;
+    for (auto const& member : frame.Members)
+        phase &= member.Actor.PhaseMask;
+    if (!phase || !sample.Boss || sample.Spawn != 47572 || sample.Template != (frame.Difficulty ? 36538u : 10184u) ||
+        !sample.Health || sample.Health > sample.MaximumHealth || sample.Bolts.size() > frame.Members.size() ||
+        !origin || origin > frame.PublishedAt || sample.SampledAt < origin || sample.SampledAt > report.SampledAt ||
+        now - sample.SampledAt > 500 ||
+        (report.HealingTargets && !IsPveHealingTargetsReportCurrent(report, frame, now)))
+        return std::nullopt;
+    auto find = [&](PveActorIdentity const& actor)
+    {
+        return std::find_if(frame.Members.begin(), frame.Members.end(),
+                            [&](auto const& member) { return actor == member.Actor.Ticket.Actor; });
+    };
+    auto window = [](PveCastWorkInput const& input, std::uint32_t period,
+                     std::uint32_t minimum) -> std::optional<PveOnyxiaTargetWindow>
+    {
+        if (!input.IsValid() || input.Availability != Readiness::Ready || !input.SingleCastMana ||
+            !*input.SingleCastMana || !input.PendingMana || *input.PendingMana > input.Mana || !input.CastOccupancyMs ||
+            !*input.CastOccupancyMs || !input.GlobalCooldownMs || !input.StartDelayMs ||
+            *input.StartDelayMs >= period || *input.CastOccupancyMs > period - *input.StartDelayMs)
+            return std::nullopt;
+        PveOnyxiaTargetWindow row;
+        row.FirstCompletionMs = *input.StartDelayMs + *input.CastOccupancyMs;
+        auto interval = std::max(*input.GlobalCooldownMs, *input.CastOccupancyMs);
+        auto timed = 1u + (period - row.FirstCompletionMs) / interval;
+        auto affordable = (input.Mana - *input.PendingMana) / *input.SingleCastMana;
+        row.Casts = static_cast<std::uint32_t>(std::min<std::uint64_t>(timed, affordable));
+        if (!row.Casts)
+            return std::nullopt;
+        row.ManaSpent = row.Casts * *input.SingleCastMana;
+        row.PotentialMinimum = std::uint64_t{row.Casts} * minimum;
+        return row;
+    };
+    PveOnyxiaTargetMetrics result;
+    result.Boss = sample.Boss;
+    result.BossHealth = sample.Health;
+    std::set<std::uint64_t> seen;
+    for (auto const& bolt : sample.Bolts)
+    {
+        auto caster = find(bolt.Caster);
+        if (caster == frame.Members.end() || caster->Role != Role::Damage || caster->Actor.Class != CLASS_MAGE ||
+            !seen.insert(bolt.Caster.Guid).second || !bolt.Learned || bolt.Target != sample.Boss ||
+            !bolt.Taken.IsConsistent() || !bolt.Input.IsValid() || bolt.SampledAt < origin ||
+            bolt.SampledAt > sample.SampledAt || bolt.Input.SampledAt > bolt.SampledAt ||
+            bolt.Input.SampledAt < origin || now - bolt.Input.SampledAt > 500 ||
+            bolt.Input.Generation != caster->Actor.Ticket.Generation ||
+            std::none_of(caster->Actor.Spells.begin(), caster->Actor.Spells.end(),
+                         [&](auto const& spell) {
+                             return spell.RequestedSpell == 116 && spell.LearnedSpell == bolt.Learned &&
+                                    spell.Knowledge == Readiness::Ready;
+                         }))
+            return std::nullopt;
+        auto row = window(bolt.Input, PveOnyxiaWorkload::FirstAirGuardMs, bolt.Taken.Minimum);
+        if (!row)
+            continue;
+        row->Caster = bolt.Caster;
+        row->Recipient = bolt.Target;
+        row->Learned = bolt.Learned;
+        result.ConditionalFrostboltMinimum += row->PotentialMinimum;
+        result.Frostbolts.push_back(*row);
+    }
+    if (report.HealingTargets)
+        for (auto const& heal : *report.HealingTargets)
+        {
+            auto caster = find(heal.Source.Caster);
+            auto tank = find(heal.Source.Recipient);
+            if (caster == frame.Members.end() || tank == frame.Members.end() ||
+                caster->Actor.PhaseMask != heal.CasterPhaseMask || tank->Actor.PhaseMask != heal.RecipientPhaseMask ||
+                heal.SampledAt > sample.SampledAt || heal.SampledAt < origin ||
+                heal.Source.RequestedSpell != heal.CanonicalRoot || heal.Source.Effect != 0 ||
+                std::none_of(caster->Actor.Spells.begin(), caster->Actor.Spells.end(),
+                             [&](auto const& spell)
+                             {
+                                 return spell.RequestedSpell == heal.CanonicalRoot &&
+                                        spell.LearnedSpell == heal.Source.LearnedSpell &&
+                                        spell.Knowledge == Readiness::Ready;
+                             }))
+                return std::nullopt;
+            if (!heal.CastInput || !heal.IfTakenUnchanged)
+                continue;
+            auto row = window(*heal.CastInput, PveOnyxiaWorkload::ShortBreathCycleMs,
+                              heal.IfTakenUnchanged->AfterAbsorb.Minimum);
+            if (!row)
+                continue;
+            row->Caster = heal.Source.Caster;
+            row->Recipient = heal.Source.Recipient.Guid;
+            row->Learned = heal.Source.LearnedSpell;
+            row->FirstHealthGainIfUnchanged = heal.IfTakenUnchanged->HealthGainIfUnchanged.Minimum;
+            auto selected =
+                std::find_if(result.Healing.begin(), result.Healing.end(), [&](auto const& previous)
+                             { return previous.Caster == row->Caster && previous.Recipient == row->Recipient; });
+            if (selected == result.Healing.end())
+                result.Healing.push_back(*row);
+            else if (row->PotentialMinimum > selected->PotentialMinimum)
+                *selected = *row;
+        }
+    return result;
+}
+
 bool PveRunMapStore::PublishReadiness(PveRunMapReadiness report, Milliseconds now)
 {
     if (!report.Control.IsValid() || !report.Publication || !report.SampledAt || report.SampledAt > now ||
@@ -1335,6 +1446,10 @@ bool PveRunMapStore::PublishReadiness(PveRunMapReadiness report, Milliseconds no
         return false;
     auto const& frame = found->second;
     if (!ValidOpeningPackReport(report, frame, now))
+        return false;
+    if (report.OnyxiaTargets.has_value() != report.OnyxiaMetrics.has_value() ||
+        (report.OnyxiaTargets && (report.OnyxiaTargets->SampledAt < frame.PublishedAt ||
+                                  report.OnyxiaMetrics != MeasurePveOnyxiaTargets(report, frame, now))))
         return false;
     if (report.HealingTargets && (!IsPveHealingTargetsReportCurrent(report, frame, now) ||
                                   std::any_of(report.HealingTargets->begin(), report.HealingTargets->end(),
@@ -1493,6 +1608,8 @@ std::optional<PveRunMapReadiness> PveRunMapStore::ReadReadiness(PveControlFence 
     // The old publisher still cannot write to this new frame, and source changes erase the report.
     auto result = report->second;
     result.Publication = frame->second.Publication;
+    if (result.OnyxiaTargets && result.OnyxiaMetrics != MeasurePveOnyxiaTargets(result, frame->second, now))
+        return std::nullopt;
     if (result.NpcMeleeDoneTargets && !IsPveNpcMeleeDoneTargetsReportCurrent(result, frame->second, now))
         return std::nullopt;
     if (result.NpcDirectSpellTargets && !IsPveNpcDirectSpellTargetsReportCurrent(result, frame->second, now))

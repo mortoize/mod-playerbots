@@ -13,6 +13,7 @@
 #include "Player.h"
 #include "PveCandidateDiscovery.h"
 #include "PveFormationPlanner.h"
+#include "PveOnyxiaWorkload.h"
 #include "PveRaidAssignments.h"
 #include "SharedDefines.h"
 
@@ -1197,6 +1198,125 @@ TEST(PveFormationPlannerTest, RaidEntryReplacesSplitPortalAndPhaseWithoutAssumin
     candidates.back().Actor.MapId = 571;
     candidates.back().Capacity = Readiness::Unknown;
     EXPECT_FALSE(plan().Proposal);
+}
+
+namespace
+{
+// Paired db_world creature_template, creature_classlevelstats at stock rates and native
+// Spell/SpellDifficulty.dbc direct-effect base maxima. Loaded runtime values remain authoritative.
+PveOnyxiaWorkload OnyxiaFixture(bool large)
+{
+    return large ? PveOnyxiaWorkload{1, 13945 * 1600, 12600 * 50, 12600 * 15, 31725, 31725, 7931, 1500}
+                 : PveOnyxiaWorkload{0, 13945 * 350, 12600 * 15, 12600 * 5, 21150, 24322, 5287, 2000};
+}
+
+std::vector<PveReadinessSnapshot> OnyxiaRoster(bool large)
+{
+    auto request = Request(large ? 25 : 10);
+    request.ProfileId = request.Map = 249;
+    std::vector<PveReadinessSnapshot> roster;
+    for (auto const& candidate : LevelCandidates(request))
+    {
+        auto actor = candidate.Actor;
+        actor.Health = actor.MaximumHealth = 30000;
+        actor.Mana = actor.MaximumMana = 10000;
+        actor.PendingCastMana = 0;
+        actor.Ticket.Query.Spells.assign(PveOnyxiaRoots.begin(), PveOnyxiaRoots.end());
+        if (actor.CandidateRole != Role::Tank)
+        {
+            bool heal = actor.CandidateRole == Role::Healer;
+            PveSpellFact spell;
+            spell.RequestedSpell = heal ? 2061 : 116;
+            spell.LearnedSpell = heal ? 48071 : 42842;
+            spell.Knowledge = spell.Reagents = spell.Tools = spell.Equipment = Readiness::Ready;
+            spell.SchoolAvailability = spell.Form = Readiness::Ready;
+            spell.CastStartDelay = spell.CooldownRemaining = 0;
+            spell.Timing.emplace();
+            spell.Timing->CastOccupancy = 2000;
+            spell.Timing->GlobalCooldown = 1500;
+            spell.PowerWithoutDiscounts = SupportPowerBudget{0, 500, actor.Mana, actor.MaximumMana};
+            spell.AuraPowerRate = SupportAuraPowerRate{0, 0};
+            auto& effect = spell.Effects[heal ? 0 : 1].emplace();
+            effect.Effect = heal ? SPELL_EFFECT_HEAL : SPELL_EFFECT_SCHOOL_DAMAGE;
+            effect.Minimum = effect.Maximum = heal ? 2500 : 1000;
+            actor.Spells.push_back(spell);
+        }
+        roster.push_back(std::move(actor));
+    }
+    return roster;
+}
+}  // namespace
+
+TEST(PveFormationPlannerTest, OnyxiaPairedHealthThresholdsAndFirstGuardAreNotAnEnrage)
+{
+    auto small = OnyxiaFixture(false);
+    auto large = OnyxiaFixture(true);
+    EXPECT_EQ(small.GroundDamage(), 1708264u);
+    EXPECT_EQ(large.GroundDamage(), 7809202u);
+    EXPECT_EQ(small.AirDamage(), 1220187u);
+    EXPECT_EQ(large.AirDamage(), 5577999u);
+    EXPECT_EQ(small.AirDamagePerSecondBeforeGuard(), 26526u);
+    EXPECT_EQ(large.AirDamagePerSecondBeforeGuard(), 121261u);
+    EXPECT_EQ(small.LiftoffWhelpHealth(), 693000u);
+    EXPECT_EQ(large.LiftoffWhelpHealth(), 2079000u);
+    auto roster = OnyxiaRoster(false);
+    EXPECT_FALSE(MeasurePveOnyxiaRoster(large, roster, 1000));
+    small.Mode = 2;
+    EXPECT_FALSE(MeasurePveOnyxiaRoster(small, roster, 1000));
+}
+
+TEST(PveFormationPlannerTest, OnyxiaMeasuresEachActualCastWindowAndTankWithoutInventingTargetOutput)
+{
+    for (bool large : {false, true})
+    {
+        auto roster = OnyxiaRoster(large);
+        auto work = OnyxiaFixture(large);
+        auto report = MeasurePveOnyxiaRoster(work, roster, 1000);
+        ASSERT_TRUE(report);
+        ASSERT_EQ(report->TankBreathMargins.size(), 2u);
+        EXPECT_EQ(report->TankBreathMargins.front().second, large ? -1725 : 8850);
+        ASSERT_EQ(report->DirectHeals.size(), large ? 6u : 3u);
+        EXPECT_EQ(report->DirectHeals.front().second.Casts, 5u);
+        EXPECT_EQ(report->HealingBase, large ? 75000u : 37500u);
+        ASSERT_EQ(report->AirCasts.size(), large ? 17u : 5u);
+        EXPECT_EQ(report->AirCasts.front().second.Casts, 20u);
+        EXPECT_EQ(report->AirCasts.front().second.ManaSpent, 10000u);
+        EXPECT_EQ(report->AirBase, large ? 340000u : 100000u);
+        auto& spell = roster[2].Spells.front();
+        spell.CastStartDelay = 1000;
+        spell.Timing->GlobalCooldown = 3000;
+        auto delayed = MeasurePveOnyxiaCasts(roster[2]);
+        ASSERT_TRUE(delayed);
+        EXPECT_EQ(delayed->Casts, 3u);
+        roster[2].PendingCastMana = 9500;
+        auto lowMana = MeasurePveOnyxiaCasts(roster[2]);
+        ASSERT_TRUE(lowMana);
+        EXPECT_EQ(lowMana->Casts, 1u);
+        roster[2].PendingCastMana.reset();
+        EXPECT_FALSE(MeasurePveOnyxiaCasts(roster[2]));
+        auto& effects = roster.back().Spells.front().Effects;
+        effects[0] = effects[1];
+        effects[1].reset();
+        EXPECT_FALSE(MeasurePveOnyxiaCasts(roster.back()));
+    }
+}
+
+TEST(PveFormationPlannerTest, OnyxiaRefusesWrongRoleDuplicateOrExpiredActorAndDoesNotCreditUnknownRotations)
+{
+    auto work = OnyxiaFixture(false);
+    auto roster = OnyxiaRoster(false);
+    for (auto& actor : roster)
+        actor.Spells.clear();
+    auto report = MeasurePveOnyxiaRoster(work, roster, 1000);
+    ASSERT_TRUE(report);
+    EXPECT_TRUE(report->DirectHeals.empty());
+    EXPECT_TRUE(report->AirCasts.empty());
+    EXPECT_FALSE(MeasurePveOnyxiaRoster(work, roster, 1001 + PveReadinessStore::MaximumAge));
+    roster.front().CandidateRole = Role::Damage;
+    EXPECT_FALSE(MeasurePveOnyxiaRoster(work, roster, 1000));
+    roster.front().CandidateRole = Role::Tank;
+    roster.back().Ticket.Actor = roster.front().Ticket.Actor;
+    EXPECT_FALSE(MeasurePveOnyxiaRoster(work, roster, 1000));
 }
 
 TEST(PveFormationPlannerTest, RaidEntryUsesExactNativeModeSizeExpansionAndPortalBounds)

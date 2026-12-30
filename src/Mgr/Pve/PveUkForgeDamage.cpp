@@ -17,6 +17,7 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
 #include "PveReadinessRuntime.h"
+#include "PveUkDrakeDamage.h"
 #include "PveUkForgeAssistance.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
@@ -117,10 +118,12 @@ std::optional<PveUkForgeDamageEstimate> EstimatePveUkForgeDamage(
     return result;
 }
 
-std::optional<PveUkForgeDamageEstimate> ObservePveUkForgeDamage(std::span<Creature* const> sources,
-                                                                std::span<Player* const> players,
-                                                                std::span<PveReadinessSnapshot const> snapshots,
-                                                                std::uint32_t phase)
+namespace
+{
+std::optional<PveUkForgeDamageEstimate> ObserveFocusDamage(std::span<Creature* const> sources,
+                                                           std::span<Player* const> players,
+                                                           std::span<PveReadinessSnapshot const> snapshots,
+                                                           std::uint32_t phase, bool drakeHall)
 {
     if (!phase || sources.empty() || sources.size() > MaximumPveUkForgeDamageSources || players.size() != 5 ||
         snapshots.size() != players.size() || !players.front() || !players.front()->GetGroup())
@@ -132,7 +135,8 @@ std::optional<PveUkForgeDamageEstimate> ObservePveUkForgeDamage(std::span<Creatu
     std::set<std::uint32_t> spawns;
     for (auto* source : sources)
     {
-        if (!source || source->FindMap() != map || !IsPveUkForgeDamageSource(*source, phase) ||
+        if (!source || source->FindMap() != map ||
+            !(drakeHall ? IsPveUkDrakeDamageSource(*source, phase) : IsPveUkForgeDamageSource(*source, phase)) ||
             !spawns.insert(source->GetSpawnId()).second || source->IsInCombat() || source->IsEngaged())
             return std::nullopt;
         targets.push_back({source->GetGUID().GetRawValue(), source->GetHealth(), {}});
@@ -205,5 +209,22 @@ std::optional<PveUkForgeDamageEstimate> ObservePveUkForgeDamage(std::span<Creatu
     if (warriors != 1 || priests != 1)
         return std::nullopt;
     return EstimatePveUkForgeDamage(casters, targets);
+}
+}  // namespace
+
+std::optional<PveUkForgeDamageEstimate> ObservePveUkForgeDamage(std::span<Creature* const> sources,
+                                                                std::span<Player* const> players,
+                                                                std::span<PveReadinessSnapshot const> snapshots,
+                                                                std::uint32_t phase)
+{
+    return ObserveFocusDamage(sources, players, snapshots, phase, false);
+}
+
+std::optional<PveUkForgeDamageEstimate> ObservePveUkDrakeDamage(std::span<Creature* const> sources,
+                                                                std::span<Player* const> players,
+                                                                std::span<PveReadinessSnapshot const> snapshots,
+                                                                std::uint32_t phase)
+{
+    return ObserveFocusDamage(sources, players, snapshots, phase, true);
 }
 }  // namespace PlayerbotPve

@@ -5317,6 +5317,130 @@ TEST(PveRunControllerTest, RaidReturnCleanupRequiresNonLfgGroupAndFullPersistenc
     }
 }
 
+namespace
+{
+PveRunMapReadiness OnyxiaTargetFixture(PveStagedRunFrame& frame)
+{
+    frame.Publication = 1;
+    frame.ProfileId = 249;
+    for (auto& member : frame.Members)
+    {
+        auto& actor = member.Actor;
+        actor.Ticket.Query.ProfileId = actor.MapId = 249;
+        actor.Ticket.Query.Spells = {116, 2060};
+        actor.CandidateRole = member.Role;
+        actor.Class = member.Role == Role::Damage ? 8 : member.Role == Role::Healer ? 5 : 1;
+        actor.Spells.clear();
+        auto& spell = actor.Spells.emplace_back();
+        spell.Knowledge = Readiness::Ready;
+        spell.RequestedSpell = member.Role == Role::Damage ? 116 : 2060;
+        spell.LearnedSpell = member.Role == Role::Damage ? 42842 : 48063;
+    }
+    PveRunMapReadiness report;
+    report.Control = frame.Control;
+    report.Publication = frame.Publication;
+    report.SampledAt = 1000;
+    auto& sample = report.OnyxiaTargets.emplace();
+    sample.Owner = OwnerForMapFrame(frame);
+    sample.Owner.RunAuthority = frame.RunAuthority;
+    sample.Owner.Policy = frame.Policy;
+    sample.Owner.GroupAuthority = frame.GroupAuthority;
+    sample.Boss = 123456;
+    sample.Spawn = 47572;
+    sample.Template = frame.Difficulty ? 36538 : 10184;
+    sample.Health = sample.MaximumHealth = 1000000;
+    sample.Phase = 1;
+    sample.SampledAt = 1000;
+    auto const& mage = frame.Members.back().Actor;
+    PveCastWorkInput input{mage.Ticket.Generation, 1000, 5000, 10000, Readiness::Ready, 500, 2500, 1500, 0, 500};
+    sample.Bolts.push_back({mage.Ticket.Actor, 42842, sample.Boss, input,
+                            *PreviewSupportMageDamageTakenStage({1000, 1200}, 0, 1.0f), 1000});
+    auto const& healer = frame.Members[2].Actor;
+    input.Generation = healer.Ticket.Generation;
+    report.HealingTargets.emplace();
+    for (auto index : {0, 1})
+    {
+        PveHealingTargetFact heal;
+        heal.Source = {healer.Ticket.Actor, frame.Members[index].Actor.Ticket.Actor, 2060, 48063, 0};
+        heal.CanonicalRoot = 2060;
+        heal.Group = frame.Group;
+        heal.MapId = 249;
+        heal.InstanceId = frame.Instance;
+        heal.Difficulty = frame.Difficulty;
+        heal.CasterPhaseMask = heal.RecipientPhaseMask = 1;
+        heal.CasterHealth = heal.CasterMaximumHealth = 1000;
+        heal.RecipientMaximumHealth = 40000;
+        heal.RecipientHealth = index ? 40000 : 39500;
+        heal.SampledAt = 1000;
+        heal.Done = heal.Taken = {2000, 3000};
+        heal.IfTakenUnchanged = PreviewSupportHealHealthStage(heal.Taken, 200, heal.RecipientHealth, 40000);
+        heal.CastInput = input;
+        report.HealingTargets->push_back(heal);
+    }
+    return report;
+}
+}  // namespace
+
+TEST(PveRunControllerTest, OnyxiaTargetWindowsRespectManaAbsorbOverhealAndSeparateRecipients)
+{
+    for (std::uint8_t mode = 0; mode < 2; ++mode)
+    {
+        auto frame = RaidMapFrame(mode ? 25 : 10, mode);
+        auto report = OnyxiaTargetFixture(frame);
+        auto result = MeasurePveOnyxiaTargets(report, frame, 1000);
+        ASSERT_TRUE(result);
+        ASSERT_EQ(result->Frostbolts.size(), 1u);
+        EXPECT_EQ(result->Frostbolts.front().Casts, 9u);
+        EXPECT_EQ(result->ConditionalFrostboltMinimum, 9000u);
+        EXPECT_EQ(result->Frostbolts.front().ManaSpent, 4500u);
+        ASSERT_EQ(result->Healing.size(), 2u);
+        EXPECT_EQ(result->Healing.front().Caster, result->Healing.back().Caster);
+        EXPECT_NE(result->Healing.front().Recipient, result->Healing.back().Recipient);
+        EXPECT_EQ(result->Healing.front().PotentialMinimum, 7200u);
+        EXPECT_EQ(result->Healing.front().FirstHealthGainIfUnchanged, 500u);
+        EXPECT_EQ(result->Healing.back().FirstHealthGainIfUnchanged, 0u);
+        report.OnyxiaTargets->Bolts.front().Input.PendingMana.reset();
+        report.HealingTargets->front().CastInput->StartDelayMs.reset();
+        result = MeasurePveOnyxiaTargets(report, frame, 1000);
+        ASSERT_TRUE(result);
+        EXPECT_TRUE(result->Frostbolts.empty());
+        EXPECT_EQ(result->Healing.size(), 1u);
+    }
+}
+
+TEST(PveRunControllerTest, OnyxiaTargetMetricsRejectWrongSpawnCasterSaveAuthorityAndStaleCasts)
+{
+    auto frame = RaidMapFrame(10, 0);
+    auto report = OnyxiaTargetFixture(frame);
+    ASSERT_TRUE(MeasurePveOnyxiaTargets(report, frame, 1000));
+    EXPECT_FALSE(MeasurePveOnyxiaTargets(report, frame, 1501));
+    auto& sample = *report.OnyxiaTargets;
+    ++sample.Spawn;
+    EXPECT_FALSE(MeasurePveOnyxiaTargets(report, frame, 1000));
+    --sample.Spawn;
+    sample.Template = 36538;
+    EXPECT_FALSE(MeasurePveOnyxiaTargets(report, frame, 1000));
+    sample.Template = 10184;
+    ++sample.Owner.Instance;
+    EXPECT_FALSE(MeasurePveOnyxiaTargets(report, frame, 1000));
+    --sample.Owner.Instance;
+    sample.Bolts.push_back(sample.Bolts.front());
+    EXPECT_FALSE(MeasurePveOnyxiaTargets(report, frame, 1000));
+    sample.Bolts.pop_back();
+    ++sample.Bolts.front().Target;
+    EXPECT_FALSE(MeasurePveOnyxiaTargets(report, frame, 1000));
+    --sample.Bolts.front().Target;
+    ++sample.Bolts.front().Input.Generation;
+    EXPECT_FALSE(MeasurePveOnyxiaTargets(report, frame, 1000));
+    --sample.Bolts.front().Input.Generation;
+    ++report.HealingTargets->back().Source.Recipient.SessionEpoch;
+    EXPECT_FALSE(MeasurePveOnyxiaTargets(report, frame, 1000));
+    --report.HealingTargets->back().Source.Recipient.SessionEpoch;
+    ASSERT_TRUE(MeasurePveOnyxiaTargets(report, frame, 1000));
+    sample.Owner.GroupAuthority = std::make_shared<std::atomic<bool>>(true);
+    EXPECT_FALSE(MeasurePveOnyxiaTargets(report, frame, 1000));
+}
+
 TEST(PveRunControllerTest, ExactRaidMapOwnerRequiresSameAuthorityRolesSubgroupsAndPhase)
 {
     for (std::uint8_t mode = 0; mode < 4; ++mode)

@@ -542,7 +542,7 @@ public:
                         ObservePveRestAuraExpiry(*ai, *aura);
         Aura* aura = application ? application->GetBase() : nullptr;
         if (recipient && recipient->IsInWorld() && aura &&
-            (SupportResourceForAura(aura->GetId()) || aura->GetId() == 16191))
+            (SupportResourceForAura(aura->GetId()) || aura->GetId() == 16191 || aura->GetId() == 642))
             if (auto observer = GroupSupportMgr::Instance().Observer(recipient->GetMap()))
                 observer->AuraRemoved(recipient, aura);
     }

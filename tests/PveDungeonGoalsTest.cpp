@@ -8,6 +8,7 @@
 
 #include "InstanceScript.h"
 #include "PveDungeonGoals.h"
+#include "PveUkDrakeDamage.h"
 #include "PveUkFirstFloor.h"
 #include "PveUkHallProgress.h"
 
@@ -103,6 +104,108 @@ TEST(PveDungeonGoalsTest, ForgeBitFlagsAreNotInterpretedAsEncounterDoneOrMandato
     Set(observed, "DATA_INGVAR", DONE);
     EXPECT_EQ(SelectPveDungeonEncounterGoal(observed, 0).State, PveObjectiveState::Satisfied);
     // Optional forge/trash/event/movement adapters are separate work; masks alone cannot prove kills.
+}
+
+TEST(PveDungeonGoalsTest, DrakeSpreadOffersFourSeparateSlotsOnEitherSideOfTheFullCorridor)
+{
+    std::array source{330.0f, 130.0f, 30.0f}, rear{290.0f, 130.0f, 30.0f};
+    for (int side : {-1, 1})
+    {
+        std::array<std::array<float, 3>, 4> slots{};
+        for (unsigned i = 0; i < slots.size(); ++i)
+        {
+            auto slot = PveUkDrakeSpreadSlot(source, rear, 4.0f, i, side);
+            ASSERT_TRUE(slot);
+            slots[i] = *slot;
+            EXPECT_TRUE(side * ((*slot)[1] - source[1]) > 21.0f);
+            EXPECT_TRUE(PveUkDrakeSupportOutside(source, rear, *slot, 4.0f));
+            for (unsigned j = 0; j < i; ++j)
+                EXPECT_TRUE(std::hypot(slots[j][0] - (*slot)[0], slots[j][1] - (*slot)[1]) >= 1.49f);
+        }
+    }
+    EXPECT_FALSE(PveUkDrakeSpreadSlot(source, rear, 4.0f, 4, 1));
+    EXPECT_FALSE(PveUkDrakeSpreadSlot(source, rear, 4.0f, 2, 0));
+    EXPECT_FALSE(PveUkDrakeSpreadSlot(source, source, 4.0f, 2, 1));
+    EXPECT_FALSE(PveUkDrakeSpreadSlot(source, {290, 130, 32}, 4.0f, 1, 1));
+    EXPECT_FALSE(PveUkDrakeSpreadSlot(source, rear, 0.0f, 2, 1));
+}
+
+TEST(PveDungeonGoalsTest, DrakeReceivingSpaceIncludesChaseKnockbackAndFacingChanges)
+{
+    std::array tank{300.0f, 130.0f, 30.0f}, source{320.0f, 130.0f, 30.0f};
+    auto rear = PveUkDrakeRearPoint(tank, source, 1);
+    ASSERT_TRUE(rear);
+    EXPECT_EQ((*rear)[0], 284.0f);
+    EXPECT_EQ(PveUkDrakeRearPoint(tank, source, 0), std::optional{tank});
+    EXPECT_FALSE(PveUkDrakeRearPoint(tank, source, 3));
+    EXPECT_FALSE(PveUkDrakeRearPoint(tank, tank, 1));
+    EXPECT_FALSE(PveUkDrakeRearPoint(tank, {320, 130, 32}, 1));
+    EXPECT_FALSE(PveUkDrakeSupportOutside(source, *rear, {310, 149, 30}, 3));
+    EXPECT_FALSE(PveUkDrakeSupportOutside(source, *rear, {280, 130, 30}, 3));
+    EXPECT_FALSE(PveUkDrakeSupportOutside(source, *rear, {330, 130, 30}, 3));
+    EXPECT_TRUE(PveUkDrakeSupportOutside(source, *rear, {302, 151, 30}, 3));
+    EXPECT_FALSE(PveUkDrakeSupportOutside(source, *rear, {302, 151, 36}, 3));
+}
+
+TEST(PveDungeonGoalsTest, DrakeReceivingStressRejectsPartialStagesAndHandlerMix)
+{
+    PveUkDrakeStage stage;
+    stage.Source = {24083, 125951};
+    stage.Guid = 7;
+    stage.HorizonMs = 5500;
+    stage.Events = *CountPveUkDrakeEvents(24083, stage.HorizonMs);
+    stage.ResetMs = 2000;
+    stage.SwingOpportunities = stage.RageSwingOpportunities = 3;
+    stage.ArmoredWhiteMaximum = 100;
+    stage.WhiteStage = 300;
+    stage.KnockWeaponBonus = 30;
+    stage.RendBase = 20;
+    EXPECT_FALSE(PveUkDrakeIncoming(stage));
+    stage.FireStage = 50;
+    EXPECT_EQ(PveUkDrakeIncoming(stage), std::optional{1000.0});
+    stage.RageSwingOpportunities = 4;
+    EXPECT_FALSE(PveUkDrakeIncoming(stage));
+    stage.RageSwingOpportunities = 3;
+    stage.Source.Entry = 24082;
+    EXPECT_FALSE(PveUkDrakeIncoming(stage));
+}
+
+TEST(PveDungeonGoalsTest, DrakeWatchRequiresSixContinuousSecondsOnTheSameReadyTarget)
+{
+    PveUkDrakeWatch watch;
+    for (unsigned now = 1000; now < 7000; now += 1000)
+        EXPECT_FALSE(watch.Observe(7, now));
+    EXPECT_TRUE(watch.Observe(7, 7000));
+    EXPECT_FALSE(watch.Observe(8, 7100));
+    EXPECT_FALSE(watch.Observe(8, 15000));
+    EXPECT_FALSE(watch.Observe(8, 14000));
+    EXPECT_FALSE(watch.Observe(0, 14100));
+    EXPECT_FALSE(watch.Observe(8, 14200));
+}
+
+TEST(PveDungeonGoalsTest, DrakeEarliestCadenceUsesCompleteTicksAndSeparateHandlerRangeOpportunities)
+{
+    EXPECT_FALSE(CountPveUkDrakeEvents(23953, 15000));
+    EXPECT_FALSE(CountPveUkDrakeEvents(24083, 0));
+    EXPECT_FALSE(CountPveUkDrakeEvents(24082, 120001));
+    for (auto [time, ticks] : {std::pair{4999u, 0u}, {5000u, 1u}, {16999u, 4u}, {17000u, 5u}, {35000u, 11u}})
+    {
+        auto drake = CountPveUkDrakeEvents(24083, time);
+        ASSERT_TRUE(drake);
+        EXPECT_EQ(drake->RendTicks, ticks);
+        EXPECT_EQ(drake->Throws, 0u);
+    }
+    auto drake = CountPveUkDrakeEvents(24083, 35000);
+    ASSERT_TRUE(drake);
+    EXPECT_EQ(drake->Knocks, 5u);
+    EXPECT_EQ(drake->Breaths, 3u);
+    EXPECT_EQ(drake->Rends, 3u);
+    auto handler = CountPveUkDrakeEvents(24082, 35000);
+    ASSERT_TRUE(handler);
+    EXPECT_EQ(handler->Throws, 17u);
+    EXPECT_EQ(handler->Strikes, 5u);
+    EXPECT_EQ(handler->PhysicalDebuffMs, 21000u);
+    EXPECT_EQ(handler->Rends, 0u);
 }
 
 TEST(PveDungeonGoalsTest, DrakeContactsIgnoreIdleOptionalPacksAndExcludeUpperVehicleAndFutureSummons)

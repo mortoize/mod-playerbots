@@ -8,6 +8,8 @@
 
 #include <algorithm>
 
+#include "BotActivityLocation.h"
+#include "DBCStores.h"
 #include "Group.h"
 #include "LFGMgr.h"
 #include "Log.h"
@@ -126,7 +128,10 @@ void PrintActivityStats()
     auto const dropped = ReadScopedQueueDrops();
     LOG_INFO("playerbots", "PvE queues: scopedDrops={} emergencyDrops={} scope=serverLifetime", dropped.Scoped,
              dropped.Emergency);
-    auto const summary = SummarizeActivity(BotActivityStore::Instance().Snapshot(), MonotonicNow());
+    auto const samples = BotActivityStore::Instance().Snapshot();
+    auto const sampledAt = MonotonicNow();
+    auto const summary = SummarizeActivity(samples, sampledAt);
+    auto const details = DescribeBotLocations(samples, sampledAt);
     LOG_INFO("playerbots",
              "PvE activity: tracked={} fresh={} stale={} unknown={}; world={} dungeon={} raid={} other={}",
              summary.Tracked, summary.Fresh, summary.Stale, summary.Unknown, summary.World, summary.Dungeon,
@@ -158,9 +163,22 @@ void PrintActivityStats()
             otherBots += bots;
             continue;
         }
-        LOG_INFO("playerbots", "PvE place: map={} instance={} difficulty={} zone={} area={} kind={} bots={}",
+        auto const* map = sMapStore.LookupEntry(location.MapId);
+        auto const* area = sAreaTableStore.LookupEntry(location.AreaId);
+        auto name = [](char const* text) { return text && *text ? text : "?"; };
+        auto const* mode = location.Kind == Place::Raid || location.Kind == Place::Dungeon
+                               ? GetMapDifficultyData(location.MapId, static_cast<Difficulty>(location.Difficulty))
+                               : nullptr;
+        auto const capacity = mode && mode->maxPlayers ? mode->maxPlayers : mode && map ? map->maxPlayers : 0;
+        auto const& detail = details.at(location);
+        LOG_INFO("playerbots",
+                 "PvE place: map={} instance={} difficulty={} zone={} area={} kind={} bots={} "
+                 "mapName='{}' areaName='{}' mode={} maxPlayers={} combat={} recovery={} inMixed={} inBotOnly={} "
+                 "unclassified={}",
                  location.MapId, location.InstanceId, location.Difficulty, location.ZoneId, location.AreaId,
-                 static_cast<std::uint8_t>(location.Kind), bots);
+                 static_cast<std::uint8_t>(location.Kind), bots, name(map ? map->name[0] : nullptr),
+                 name(area ? area->area_name[0] : nullptr), ActivityMode(location.Kind, location.Difficulty), capacity,
+                 detail.Combat, detail.Recovery, detail.Mixed, detail.BotOnly, detail.Unclassified);
     }
     if (otherBots)
         LOG_INFO("playerbots", "PvE place: otherBuckets={} bots={}", summary.Locations.size() - maximumLocations,

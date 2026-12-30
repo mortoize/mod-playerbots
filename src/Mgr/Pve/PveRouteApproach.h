@@ -10,6 +10,7 @@
 #include <span>
 
 #include "PveEntranceMuster.h"
+#include "PveUkDrakeDamage.h"
 
 class Player;
 
@@ -37,6 +38,15 @@ PveOpeningApproachObservation ObservePveUkOpeningApproachGeometry(
     Map& map, PveStagedRunFrame const& frame, PveRunMapReadiness const& report, std::span<Player* const> players,
     std::optional<std::array<float, 3>> fixedDestination = std::nullopt);
 
+// Immutable evidence for one owned, noncombat support spline. No attack grant.
+struct PveUkDrakeSpread
+{
+    std::uint64_t Blocker = 0;
+    std::array<float, 3> Source{};
+    std::array<float, 3> Tank{};
+    PveEntranceMusterMember Move;
+};
+
 // An observed, already rejected noncombat step. Ready describes only a clear current
 // tank corridor to the intended Keleseth and safe stationary group positions. No pull,
 // movement, cooldown, capacity, full-route or encounter-completion authority.
@@ -51,6 +61,10 @@ struct PveUkDrakeContact
     PveAuthorityWitness RosterAuthority;
     std::vector<std::uint64_t> Blockers;
     std::optional<PveGroundPathObservation> TankPath;
+    std::optional<PveUkDrakePull> Pull;
+    // Exact tank-only stationary throw proposal. Recapture the failed route on execution.
+    std::optional<PveUkDrakeSpread> Spread;
+    std::optional<PveEntranceMusterObservation> Throw;
     Readiness PrinceClearance = Readiness::Unknown;
     std::string_view Reason = "source";
 };
@@ -89,7 +103,8 @@ std::optional<PveEntranceMusterObservation> ObservePveForgeStep(Map& map, PveSta
 // for fresh clearance checks; geometry itself never authorizes movement.
 std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     Map& map, PveStagedRunFrame const& frame, std::optional<std::array<float, 3>> fixedDestination = std::nullopt,
-    PveRouteApproachDiagnostic* diagnostic = nullptr, PveRouteCapture* capture = nullptr);
+    PveRouteApproachDiagnostic* diagnostic = nullptr, PveRouteCapture* capture = nullptr,
+    PveUkDrakeSpread const* moving = nullptr);
 }  // namespace PlayerbotPve
 
 #endif

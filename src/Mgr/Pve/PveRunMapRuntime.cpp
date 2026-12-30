@@ -16,6 +16,7 @@
 #include "Creature.h"
 #include "Group.h"
 #include "GroupRosterStore.h"
+#include "InstanceScript.h"
 #include "Map.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
@@ -209,6 +210,95 @@ Readiness ObserveOpeningCooldownSchedule(PveStagedRunFrame const& frame, std::sp
 
 namespace
 {
+// Current native geometry only. Do not apply spell modifiers, roll a hit or initiate a cast.
+bool OnyxiaSpellGeometry(Player& caster, Unit& target, SpellInfo const& spell, bool friendly)
+{
+    auto range = caster.GetSpellMaxRangeForTarget(&target, &spell);
+    auto minimum = caster.GetSpellMinRangeForTarget(&target, &spell);
+    auto distance = caster.GetExactDist(&target);
+    if (!std::isfinite(range) || !std::isfinite(minimum) || !std::isfinite(distance) || range <= 0 || minimum < 0 ||
+        distance < minimum || distance > range || !caster.IsWithinLOSInMap(&target) || !caster.IsAlive() ||
+        !target.IsAlive() || !caster.InSamePhase(&target) || caster.IsCrowdControlled() ||
+        caster.HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_SILENCED) || !caster.IsStopped() || spell.GetRecoveryTime())
+        return false;
+    return friendly ? caster.IsValidAssistTarget(&target)
+                    : caster.IsValidAttackTarget(&target, &spell) && caster.HasInArc(float(M_PI), &target);
+}
+
+std::optional<PveOnyxiaTargetSample> ObserveOnyxiaTargets(Map& map, PveStagedRunFrame const& frame,
+                                                          std::span<Player* const> players,
+                                                          std::span<PveReadinessSnapshot const> snapshots,
+                                                          std::uint32_t commonPhase)
+{
+    if (frame.ProfileId != 249 || frame.ProfileVersion != 1 || frame.Difficulty > 1 || !commonPhase ||
+        players.empty() || players.size() != frame.Members.size() || snapshots.size() != players.size())
+        return std::nullopt;
+    auto now = MonotonicNow();
+    auto owner = PveRunOwnershipStore::Instance().Read(frame.Group, snapshots.front().Ticket.Actor, now);
+    if (!owner || !MatchesPveRaidMapOwner(*owner, frame, now))
+        return std::nullopt;
+    auto* instance = map.ToInstanceMap();
+    auto* script = instance ? instance->GetInstanceScript() : nullptr;
+    // Paired instance_onyxias_lair.cpp maps DATA_ONYXIA (0) to 10184. db_world.creature spawn
+    // 47572 uses that entry in both modes. The effective template differs in 25-player normal.
+    auto* boss = script ? script->GetCreature(0) : nullptr;
+    if (!boss || boss->GetEntry() != 10184 || boss->GetSpawnId() != 47572 || !boss->GetCreatureTemplate() ||
+        boss->GetCreatureTemplate()->Entry != (frame.Difficulty ? 36538u : 10184u) || boss->FindMap() != &map ||
+        !boss->IsInWorld() || !boss->IsAlive() || !(commonPhase & boss->GetPhaseMask()) ||
+        (script->GetBossState(0) != NOT_STARTED && script->GetBossState(0) != IN_PROGRESS))
+        return std::nullopt;
+    PveOnyxiaTargetSample sample;
+    sample.Owner = *owner;
+    sample.Boss = boss->GetGUID().GetRawValue();
+    sample.Spawn = boss->GetSpawnId();
+    sample.Template = boss->GetCreatureTemplate()->Entry;
+    sample.Health = boss->GetHealth();
+    sample.MaximumHealth = boss->GetMaxHealth();
+    sample.Phase = boss->GetPhaseMask();
+    for (std::size_t i = 0; i < players.size(); ++i)
+    {
+        auto const& actor = snapshots[i];
+        auto const& expected = frame.Members[i].Actor;
+        if (actor.Ticket.Actor != expected.Ticket.Actor || actor.Authority != expected.Authority ||
+            actor.ControlAuthority != expected.ControlAuthority || actor.AiControlEpoch != expected.AiControlEpoch ||
+            actor.AiSpatialEpoch != expected.AiSpatialEpoch || actor.CandidateRole != frame.Members[i].Role ||
+            actor.PhaseMask != expected.PhaseMask || actor.GroupGuid != frame.Group ||
+            actor.InstanceId != frame.Instance || actor.MapId != frame.ProfileId ||
+            actor.Difficulty != frame.Difficulty || !actor.Alive || actor.Ghost || actor.Paused || actor.NativeBlocked)
+            return std::nullopt;
+        if (frame.Members[i].Role != Role::Damage || actor.Class != CLASS_MAGE)
+            continue;
+        auto& caster = *players[i];
+        for (auto const& spell : actor.Spells)
+        {
+            if (spell.RequestedSpell != 116 || !IsPveMageDirectSpellFact(spell))
+                continue;
+            auto const* info = sSpellMgr->GetSpellInfo(spell.LearnedSpell);
+            if (!info || !info->GetFirstRankSpell() || info->GetFirstRankSpell()->Id != 116 ||
+                !info->Effects[1].IsEffect(SPELL_EFFECT_SCHOOL_DAMAGE) ||
+                info->GetSchoolMask() != SPELL_SCHOOL_MASK_FROST || !OnyxiaSpellGeometry(caster, *boss, *info, false) ||
+                static_cast<Unit&>(*boss).IsImmunedToSpell(info, &caster) || boss->IsImmunedToDamage(&caster, info) ||
+                boss->IsImmunedToSpellEffect(info, 1, &caster))
+                continue;
+            auto input = BuildPveCastWorkInput(actor, spell);
+            auto done = ObserveSupportMageDamageDoneStage(caster, *boss, *info, 1);
+            if (!input || !done)
+                continue;
+            auto taken = ObserveSupportMageDamageTakenStage(caster, *boss, *info, *done);
+            if (taken)
+                sample.Bolts.push_back(
+                    {actor.Ticket.Actor, spell.LearnedSpell, sample.Boss, *input, *taken, MonotonicNow()});
+            break;
+        }
+    }
+    sample.SampledAt = MonotonicNow();
+    if (script->GetCreature(0) != boss || !boss->IsAlive() || boss->GetHealth() != sample.Health ||
+        boss->GetMaxHealth() != sample.MaximumHealth || boss->GetPhaseMask() != sample.Phase ||
+        !MatchesPveRaidMapOwner(*owner, frame, sample.SampledAt))
+        return std::nullopt;
+    return sample;
+}
+
 std::optional<std::vector<PveHealingTargetFact>> ObserveHealingTargets(PveStagedRunFrame const& frame,
                                                                        std::span<Player* const> players,
                                                                        std::span<PveReadinessSnapshot const> snapshots)
@@ -232,6 +322,10 @@ std::optional<std::vector<PveHealingTargetFact>> ObserveHealingTargets(PveStaged
                     return std::nullopt;
                 if (!IsPveSimpleDirectHealRoot(info->GetFirstRankSpell()->Id))
                     continue;
+                if (frame.ProfileId == 249 &&
+                    (spell.RequestedSpell != info->GetFirstRankSpell()->Id || spell.RequestedSpell == 8936 ||
+                     !OnyxiaSpellGeometry(*players[healer], *players[tank], *info, true)))
+                    continue;
                 for (std::uint8_t effect = 0; effect < MAX_SPELL_EFFECTS; ++effect)
                 {
                     if (!info->Effects[effect].IsEffect(SPELL_EFFECT_HEAL) ||
@@ -244,6 +338,8 @@ std::optional<std::vector<PveHealingTargetFact>> ObserveHealingTargets(PveStaged
                     auto fact =
                         ObservePveHealingTarget(*players[healer], sPlayerbotsMgr.GetLifecycleAI(players[healer]),
                                                 *players[tank], sPlayerbotsMgr.GetLifecycleAI(players[tank]), request);
+                    if (!fact && frame.ProfileId == 249)
+                        continue;  // A missing healer/recipient alternative cannot erase unrelated observations.
                     if (!fact)
                         return std::nullopt;
                     fact->CastInput = BuildPveCastWorkInput(snapshots[healer], spell);
@@ -594,10 +690,18 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
         ObserveNpcDirectSpellTargets(map, frame, players, snapshots, result.OpeningPackSource);
     result.MageDamagePercentTargets =
         ObserveMageDamagePercentTargets(map, frame, players, snapshots, result.OpeningPackSource);
+    if (frame.ProfileId == 249)
+        result.OnyxiaTargets = ObserveOnyxiaTargets(map, frame, players, snapshots, commonPhase);
     now = std::max(now, MonotonicNow());
     if (!frame.IsCurrent(now))
         return std::nullopt;
     result.SampledAt = now;
+    if (result.OnyxiaTargets)
+    {
+        result.OnyxiaMetrics = MeasurePveOnyxiaTargets(result, frame, now);
+        if (!result.OnyxiaMetrics)
+            result.OnyxiaTargets.reset();
+    }
     result.OpeningDamageForecast = ForecastPveUkOpeningDamage(result, frame, now);
     result.OpeningSupportForecast = ForecastPveUkOpeningSupport(result, frame, now);
     result.OpeningPartyEstimate = EstimatePveUkOpeningParty(result, frame, now);

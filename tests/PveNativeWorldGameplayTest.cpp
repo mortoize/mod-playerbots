@@ -2254,7 +2254,9 @@ protected:
                             if (ai && enemy && !actor->IsInCombat() && !enemy->IsInCombat() && IsPveRunWaiting(*ai))
                                 EXPECT_FALSE(AllowPveRunWaitingSpell(*ai, PveHeroicThrow, enemy));
                             trace << ",blocker=" << forge.Blocker << ",budget=" << int(forge.Budget.State)
-                                  << ",step=" << forge.Step
+                                  << ",step=" << forge.Step << ",support=" << forge.SupportBlocker
+                                  << ",direct=" << forge.Direct << ",helpers=" << forge.Helpers
+                                  << ",worker=" << forge.WorkerHelper << ",patrol=" << bool(forge.FirstPatrolContactMs)
                                   << ",horizon=" << (forge.Damage ? forge.Damage->HorizonMs : 0)
                                   << ",heals=" << (forge.Healing ? int(forge.Healing->Casts) : -1)
                                   << ",prefix=" << forge.Budget.BeforeFirstHeal

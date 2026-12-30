@@ -13,6 +13,7 @@
 
 #include "Creature.h"
 #include "Player.h"
+#include "PveUkDrakeDamage.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
 #include "SpellInfo.h"
@@ -100,9 +101,9 @@ std::optional<float> ObserveSupportMageDamagePercentDone(Player& caster, Creatur
         !caster.GetMaxHealth() || !recipient.GetMaxHealth() || caster.GetHealth() > caster.GetMaxHealth() ||
         recipient.GetHealth() > recipient.GetMaxHealth() || caster.GetOwnerGUID() || recipient.GetOwnerGUID() ||
         caster.GetCharmerGUID() || recipient.GetCharmerGUID() || caster.GetTransport() || recipient.GetTransport() ||
-        caster.GetVehicle() || recipient.GetVehicle() || caster.GetVehicleKit() || recipient.GetVehicleKit() ||
-        !recipient.GetCreatureTemplate() || recipient.GetCreatureType() > 31 ||
-        !NativePercentInputsBounded(caster, recipient, info))
+        caster.GetVehicle() || recipient.GetVehicle() || caster.GetVehicleKit() ||
+        (recipient.GetVehicleKit() && !IsPveUnriddenUkDrake(recipient)) || !recipient.GetCreatureTemplate() ||
+        recipient.GetCreatureType() > 31 || !NativePercentInputsBounded(caster, recipient, info))
         return std::nullopt;
     // Pinned native Mage percent-only path: no ApplySpellMod, base roll, damage hooks or charge use.
     // Molten Fury precedes the native affected-spell check; frozen/glyph/level and slow mechanics

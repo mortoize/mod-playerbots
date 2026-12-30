@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include "BotActivityLocation.h"
 #include "BotActivityStore.h"
 
 using namespace PlayerbotPve;
@@ -197,4 +198,45 @@ TEST(BotActivityStatsTest, InvalidIdentitiesAndZeroSequencesCannotPublish)
     sample.Sequence = 1;
     sample.SampledAt = 0;
     EXPECT_FALSE(store.Publish(sample));
+}
+
+TEST(BotActivityStatsTest, PlaceDetailsKeepMixedBotOnlyAndUnknownRosterSeparatePerInstance)
+{
+    std::vector<BotActivityEntry> entries;
+    for (std::uint64_t guid = 1; guid <= 6; ++guid)
+    {
+        BotIdentity id{guid, 1, guid};
+        auto local = MakeSample(id, Place::Raid, guid == 6 ? 1 : 10000);
+        local.Location.MapId = 631;
+        local.Location.InstanceId = guid == 5 ? 2 : 1;
+        local.InCombat = guid == 1;
+        local.Ghost = guid == 2;
+        BotWorldActivity world;
+        world.Identity = id;
+        world.SampledAt = guid == 4 ? 1 : 10000;
+        world.GroupGuid = guid;
+        world.GroupBots = 1;
+        world.GroupHumans = guid == 1 || guid == 4;
+        world.GroupUnknown = guid == 3;
+        entries.push_back({id, local, world});
+    }
+    auto rows = DescribeBotLocations(entries, 10001);
+    ASSERT_EQ(rows.size(), 2u);
+    auto const& row = rows.at(entries.front().Local->Location);
+    EXPECT_EQ(row.Combat, 1u);
+    EXPECT_EQ(row.Recovery, 1u);
+    EXPECT_EQ(row.Mixed, 1u);
+    EXPECT_EQ(row.BotOnly, 1u);
+    EXPECT_EQ(row.Unclassified, 2u);
+    EXPECT_EQ(rows.at(entries[4].Local->Location).BotOnly, 1u);
+}
+
+TEST(BotActivityStatsTest, ModeLabelsDistinguishDungeonAndRaidDifficultyNumbers)
+{
+    EXPECT_EQ(ActivityMode(Place::Dungeon, 1), "heroic");
+    EXPECT_EQ(ActivityMode(Place::Raid, 1), "normal");
+    EXPECT_EQ(ActivityMode(Place::Raid, 2), "heroic");
+    EXPECT_EQ(ActivityMode(Place::Raid, 3), "heroic");
+    EXPECT_EQ(ActivityMode(Place::Dungeon, 2), "n/a");
+    EXPECT_EQ(ActivityMode(Place::World, 0), "n/a");
 }

@@ -18,6 +18,15 @@ namespace PlayerbotPve
 {
 inline bool IsPveForgeGoal(std::uint16_t goal) { return goal >= 4 && goal <= 6; }
 
+// Noncombat regroup has no boss, contact, spell or pull semantics. It must
+// never become a shared destination for the other four actors.
+inline constexpr std::uint16_t PveForgeRegroupGoal = 8;
+inline bool PveForgeTrailingSupport(float separation, float tankToGoal, float memberToGoal)
+{
+    return std::isfinite(separation) && separation > 10 && separation <= 35 && std::isfinite(tankToGoal) &&
+           std::isfinite(memberToGoal) && tankToGoal > 0 && memberToGoal > tankToGoal;
+}
+
 // A blocked step restores observation only. The exact map, run and actor authority,
 // party estimate, native pull and path gates are still checked by the dispatcher.
 inline bool CanResumePveForgeWatch(PveRunMapReadiness const& report, std::uint16_t goal, std::string_view reason,
@@ -46,6 +55,17 @@ inline bool IsPveForgePullTarget(std::uint16_t goal, std::uint32_t entry, std::u
     return std::any_of(
         goals.begin(), goals.end(), [&](auto const& candidate)
         { return candidate.Id == goal && candidate.Anchor.Entry == entry && candidate.Anchor.Spawn == spawn; });
+}
+
+// Only one original stationary Metalworker may assist a ranged pull. Reverse
+// assistance must not introduce a third enemy, even when it cannot see the caller.
+inline bool IsPveForgeWorkerPair(std::uint32_t caller, std::uint32_t helper, std::span<std::uint32_t const> spawns,
+                                 std::span<std::uint32_t const> reverse)
+{
+    return caller >= 125894 && caller <= 125910 && helper >= 125894 && helper <= 125902 && caller != helper &&
+           spawns.size() == 2 && std::find(spawns.begin(), spawns.end(), caller) != spawns.end() &&
+           std::find(spawns.begin(), spawns.end(), helper) != spawns.end() &&
+           (reverse.empty() || (reverse.size() == 1 && reverse.front() == caller));
 }
 
 // Use the same planning margins as the entry party. No avoidance, future buff, or cooldown credit.
