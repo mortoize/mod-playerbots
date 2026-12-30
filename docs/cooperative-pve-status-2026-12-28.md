@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 09:20 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 09:39 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,12 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Friss közös AI-javítás: koordinátás varázslás várakozás közben
+
+A koordinátás varázslás közös ellenőrzése is megkapta a futás várakozási szabályát. Korábban mind a hat 5/10/25 fős normal/heroic kontroll engedélyezte a Blizzard, a Rain of Fire és a Hurricane koordinátás útját, miközben az egységre célzó ellenőrzés már tiltotta őket. A javítás után mindhárom engedély elutasított; a foglalás nélküli és már harcoló állapot, a támogató előkészület és az érvényes kézi felhatalmazás kontrolljai sikeresek. A hat új natív kontrollban nem castoltunk: ezek az engedélyezési kódutat igazolják.
+
+Azonos 1892 forrással 1014 alapteszt, 29 natív, 29 célzott natív sanitizeres, 134 célzott közös AI-/modell-sanitizeres eset és egy friss World-próba sikeres. A 29 natív eset a meglévő 23 területi/csatornázási regressziót is tartalmazza. A World saját UK-őrpárharca 16.734 másodperc; öt túlélő és rendezett megállás a műhely előtt, új forge-kihúzás nélkül. A harc közbeni teljes AoE-/láncolási lefedés és a teljes dungeon-/raidfejlesztés továbbra is hátravan.
 
 ## Friss közös AI-javítás: új NPC közvetlen kihúzása harc közben
 

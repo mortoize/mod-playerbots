@@ -514,7 +514,7 @@ bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Un
 
 bool SupportExecutionPolicy::AllowLocationSpell(PlayerbotAI& ai, std::uint32_t spell)
 {
-    if (!CheckScope(ai).Allowed || !AllowBrandedSpell(ai, spell))
+    if (!CheckScope(ai).Allowed || !AllowBrandedSpell(ai, spell) || !AllowPveRunWaitingSpell(ai, spell, nullptr))
         return false;
     if (!ai.GetSupportState().Intent() && !ai.GetSupportState().HasReservations())
         return true;

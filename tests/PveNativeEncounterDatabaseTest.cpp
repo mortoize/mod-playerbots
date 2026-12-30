@@ -751,6 +751,8 @@ public:
                     432,   1133,  1135,  1137,  22734, 27089, 34291, 61828, 61829, 61830, 58648, 45548, 57073});
         std::set<std::uint32_t> catalogSpells(ids.begin(), ids.end());
         catalogSpells.insert(2061);  // Original Flash Heal preparing-cast observation input.
+        // Original ground-spell roots used by the shared owned-waiting location policy controls.
+        catalogSpells.insert({10, 5740, 16914});
         for (auto const& definition : SupportAbilityDefinitions)
         {
             for (auto spells : {definition.SpellIds, definition.AuraIds, definition.LearnSpellIds,
@@ -3019,6 +3021,11 @@ protected:
             controls.push_back(
                 {actor.Guid, actor.SessionEpoch, actor.AiEpoch, state.ControlEpoch(), state.CaptureControlAuthority()});
         }
+        for (auto spell : {10u, 5740u, 16914u})
+        {
+            ASSERT_TRUE(sSpellMgr->GetSpellInfo(spell));
+            EXPECT_TRUE(SupportExecutionPolicy::AllowLocationSpell(*ai, spell));  // No autonomous run owns the actor.
+        }
         ASSERT_TRUE(SharedPveActorClaims()->Acquire(control, guids, controls));
         struct CleanupDefense
         {
@@ -3034,6 +3041,17 @@ protected:
         ASSERT_TRUE(IsPveRunWaiting(*ai));
         MeleeAction melee(ai);
         EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, melee));  // An unengaged source cannot be pulled.
+        ASSERT_FALSE(responder->IsInCombat());
+        std::uint32_t blockedLocations = 0;
+        for (auto spell : {10u, 5740u, 16914u})
+        {
+            EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*ai, spell, nullptr));
+            bool blocked = !SupportExecutionPolicy::AllowLocationSpell(*ai, spell);
+            EXPECT_TRUE(blocked);
+            blockedLocations += blocked ? 1u : 0u;
+        }
+        RecordProperty("native_owned_waiting_location_spells_rejected", blockedLocations);
+        RecordProperty("native_owned_waiting_location_casts_supplied", 0);
         enemy->EngageWithTarget(tank);  // Explicit native party engagement input, not autonomous pull success.
         responder->CombatStop();        // Actual own threat-loss/noncombat state while the party remains attacked.
         ASSERT_TRUE(tank->IsInCombat());
@@ -3067,6 +3085,8 @@ protected:
         EXPECT_TRUE(responder->HasUnitState(UNIT_STATE_MELEE_ATTACKING));
         enemy->EngageWithTarget(responder);  // Supplied native contact with the already owned combat source.
         ASSERT_TRUE(responder->IsInCombat());
+        for (auto spell : {10u, 5740u, 16914u})
+            EXPECT_TRUE(SupportExecutionPolicy::AllowLocationSpell(*ai, spell));  // Combat area policy is separate.
         {
             auto* untouched =
                 CreateTestCreature(969810 + _map->GetDifficulty(), enemy->GetEntry(), TEST_FACTION_HOSTILE_TO_ALL);

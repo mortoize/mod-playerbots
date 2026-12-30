@@ -721,6 +721,7 @@ TEST_F(PlayerbotSupportEngineTest, WaitingAllowsFriendlyPreparationButPositiveTe
     _receipt.SpellId = ProbeHealSpell;
     EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe"), ACTION_RESULT_OK);
     EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*_ai, ProbeHealSpell, _bot));
+    EXPECT_FALSE(SupportExecutionPolicy::AllowLocationSpell(*_ai, _extraSpell));
     EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_ai, _extraSpell, _bot));
     _receipt.SpellId = _extraSpell;
     EXPECT_EQ(_ai->DirectEngine().ExecuteAction("native support probe"), ACTION_RESULT_IMPOSSIBLE);
@@ -734,6 +735,14 @@ TEST_F(PlayerbotSupportEngineTest, WaitingAllowsFriendlyPreparationButPositiveTe
     sSpellMgr->SetSpellInfoForTest(16190, tide);
     _waitingTotem = 16190;
     EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*_ai, 16190, _bot));
+    EXPECT_TRUE(SupportExecutionPolicy::AllowLocationSpell(*_ai, 16190));
+    auto manual = SelfAuthorization();
+    ASSERT_TRUE(manual);
+    {
+        SupportExecutionScope scope(_ai->GetSupportState(), manual);
+        EXPECT_TRUE(SupportExecutionPolicy::AllowLocationSpell(*_ai, _extraSpell));
+    }
+    EXPECT_FALSE(SupportExecutionPolicy::AllowLocationSpell(*_ai, _extraSpell));
     teleport->Effects[0].Effect = SPELL_EFFECT_SUMMON;
     EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_ai, _extraSpell, _bot));
     // Supplied SpellInfo inputs test policy classification; no native cast/teleport success is claimed.

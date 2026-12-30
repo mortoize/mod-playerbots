@@ -3,6 +3,22 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Coordinate casts use the owned-run waiting policy
+
+AllowLocationSpell now consults AllowPveRunWaitingSpell before the reservation fast path.
+Six native normal/heroic five/ten/twenty-five actor controls reproduced the old permission
+bypass for original Blizzard, Rain of Fire and Hurricane metadata. They now reject those
+permissions while retaining unclaimed and existing-combat controls. No cast was supplied
+in those six checks. Shared-engine controls also preserve caster-only preparation and valid
+manual authorization, and reject positive teleport through the raw location entry point.
+
+All 1,014 foundation, 29 native, 29 targeted native sanitizer and 134 targeted runtime sanitizer
+cases pass. The native set includes 23 existing area/channel regressions. A fresh World run
+also passes the owned entrance fight and cohesive hold before the forge. All proofs match
+1,892 sources. In-combat area footprints, chain spells, the next forge pull and the complete
+feature remain open; the earlier unexpected combat has no established causal diagnosis.
+See owned_waiting_location_spell_policy in validation JSON.
+
 ## Owned-instance direct NPC combat-start guard
 
 The old combat early return admitted AttackAction and direct hostile spells against a quiet,

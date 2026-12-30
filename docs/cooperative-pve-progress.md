@@ -1,6 +1,6 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve: 2026-12-30 09:20 UTC
+Frissítve: 2026-12-30 09:39 UTC
 
 **A teljes vállalt fejlesztés nincs kész.** Az önálló dungeonfutás első tényleges harca és az azt követő rendezett mozgás már működött ellenőrzött környezetben. Teljes önálló normal/heroic dungeon- vagy raid-clear még nincs igazolva. A munka folytatódik, egyetlen összetartozó fejlesztésként a Playerbots modulban.
 
@@ -18,21 +18,13 @@ Frissítve: 2026-12-30 09:20 UTC
 
 ## Amin most dolgozom
 
-Az UK következő ellenfélcsoportjának harci felmérésén: Metalworker Sunder/Enrage/Fiery Weapon és Weaponsmith Cleave/Concussion Blow/Disarm.
+Az UK következő ellenfélcsoportjának harci felmérésén és a közös AI harcindítási szabályain. A Metalworker Sunder/Enrage/Fiery Weapon és a Weaponsmith Cleave/Concussion Blow/Disarm eredeti normal/heroic viselkedése, sebzési szakaszai és több célpontra ható részei külön ellenőrzöttek. Mind a négy eredeti Weaponsmith teljes járőrköre is ellenőrzött. A natív segítséghívási próbában az első társ 2, egy későbbi 11 másodpercnél csatlakozott. A korlátos élő segítséghívási bemenet elkészült; a teljes időbeli ellenfélcsoport, az aktív CC és a csapat kapacitásának összekötése még hátravan.
 
-Az eredeti NPC-k saját normal/heroic AI-harca, sebzési szakaszai, közös Sunder-stackjei és a Weaponsmith másodlagos Cleave-célpontja már külön ellenőrzött. A c22b3de ellenőrzőpont feltételes közös becslése 1014 alaptesztet, a teljes 63 esetből álló natív regressziót, 133 célzott közös AI-/modell-sanitizeres és négy célzott natív sanitizeres esetet teljesített, azonos 1890 forrással. Az új időtartamcsökkentő kontrollokban a tényleges stun 4000 ms, a disarm 2500 ms.
+A közös AI már nem engedélyez új, még harcon kívüli NPC elleni melee-/közvetlen varázslati támadást pusztán azért, mert a birtokolt bot már harcban van. A natív ön-/csapatvédekezés működik. Ennek korábban elbukó hat 5/10/25 fős normal/heroic esete és az előző 75 natív regresszió külön megőrzött bizonyítékkal sikeres.
 
-Az eltolt kezdeti aggrós próba azóta kimutatta a másik Sunder-forrás pending castja melletti hiányzó elutasítást. A javítás minden megadott forrás spell-slotját ellenőrzi. A korábban elbukó két eset most sikeres; 1014 alapteszt, két érintett natív és két érintett natív sanitizeres eset azonos 1890 forrással ellenőrzött. Az előző teljes sorozatok történeti határa megmarad.
+A koordinátás varázslás közös ellenőrzése is megkapta a futás várakozási szabályát. Korábban mind a hat 5/10/25 fős normal/heroic kontroll engedélyezte a Blizzard, a Rain of Fire és a Hurricane koordinátás útját, miközben az egységre célzó ellenőrzés már tiltotta őket. A javítás után mindhárom engedély elutasított; a foglalás nélküli és már harcoló állapot, a támogató előkészület és az érvényes kézi felhatalmazás kontrolljai sikeresek. A hat új natív kontrollban nem castoltunk: ezek az engedélyezési kódutat igazolják.
 
-Új mozgási kontrollként mind a négy eredeti Weaponsmith teljes járőrköre sikeres normal/heroic módban, a 24 natív útvonal és az eredeti megállások ellenőrzésével. 1014 alapteszt, két natív és két célzott natív sanitizeres eset azonos 1890 forrással sikeres; a termékkód változatlan. Ez szimulált natív mozgási frissítés, nem teljes World-futás vagy teljes segítséghívási lefedés.
-
-Az új segítséghívási kontrollban egyetlen kezdeti Metalworker-aggró után a natív késleltetés 2 másodpercnél, az ismétlődő keresés 11 másodpercnél csatlakoztatott további eredeti NPC-t. Kikapcsolt sugárnál csak a kezdeti NPC maradt harcban. Normal/heroic módban 1014 alapteszt, négy natív és négy célzott natív sanitizeres eset sikeres azonos 1890 forrással. Ez 16 NPC/célpont szimulált frissítése és előkészített célpont; teljes térképi aggrót, jövőbeli csoportot és csapatkapacitást még nem igazol.
-
-Elkészült a korlátos, csak olvasó élő segítséghívási bemenet is: natív aktuális jelöltek, másolt forrásadatok és konfiguráció, legfeljebb 256 vizsgált objektum/16 jelölt. A hibás konfiguráció és kétértelmű spawn-forrás elutasítása, a mellékhatás-mentesség és a négy natív esettel való egyezés ellenőrzött. 1014 alapteszt, négy natív és négy célzott natív sanitizeres eset sikeres, azonos 1892 forrással.
-
-A forge-becslések és az élő segítséghívási bemenet még nincsenek a futásvezérlőbe kötve. A teljes mozgó patrol-/segítséghívási ellenfélcsoport, a további módosítók és aktív kontrollok, valamint a csapat tényleges kapacitása még szükséges a saját következő harc előtt.
-
-Új közös AI-javítás is készült: birtokolt instance-harcban egy új, még harcon kívüli NPC közvetlen megtámadását nem engedélyezi pusztán a bot harci állapota. A natív ön-/csapatvédekezés működik. A korábban elbukó hat 5/10/25 fős normal/heroic eset sikeres; 1014 alapteszt, 75 natív, hat natív sanitizeres, 133 közös AI-/modell-sanitizeres eset és egy friss World-próba azonos 1892 forrással sikeres. A saját UK-őrpárharc 16.403 másodperc, öt túlélővel és rendezett továbbhaladással. A teljes területi/láncoló/pet/célpontválasztási/mozgási lefedés, a következő saját forge-harc és a teljes fejlesztés továbbra is hátravan.
+Azonos 1892 forrással 1014 alapteszt, 29 natív, 29 célzott natív sanitizeres, 134 célzott közös AI-/modell-sanitizeres eset és egy friss World-próba sikeres. A 29 natív eset a meglévő 23 területi/csatornázási regressziót is tartalmazza. A World saját UK-őrpárharca 16.734 másodperc; öt túlélő és rendezett megállás a műhely előtt, új forge-kihúzás nélkül. A harc közbeni teljes AoE-/láncolási lefedés és a teljes dungeon-/raidfejlesztés továbbra is hátravan.
 
 ## Következő feladatok
 

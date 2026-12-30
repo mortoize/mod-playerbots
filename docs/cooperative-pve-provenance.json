@@ -6454,6 +6454,24 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Require native self or owned-party threat sources for AttackAction and direct single-target hostile NPC spells instead of a blanket combat grant. Uses existing core Unit/Creature combat and threat APIs and the module's five/ten/twenty-five actor controls."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "66d1367e1cae666202e6212c141503854cd5738b",
+      "license": "GPL-2.0-or-later",
+      "kind": "Apply the existing owned-run waiting spell policy to coordinate casting",
+      "paths": [
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "tests/PlayerbotSupportEngineTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "tests/PlayerbotSupportEngineTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Reuse AllowPveRunWaitingSpell before the location reservation fast path; preserve scope and resource authorization. Original spell metadata comes from the pinned paired core Spell.dbc. No external module is introduced."
     }
   ],
   "external_modules_added": [],
