@@ -1,10 +1,10 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2026-12-30 22:14 UTC
+Frissítve 2026-12-30 22:24 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1350 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba és négy Onyxia-próba, valamint két HoR-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1375 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba és négy Onyxia-próba, valamint két HoR-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -146,6 +146,13 @@ A 15555bd teljes szerverpróbáján mind az öt bot túlélte a nyitóharcot és
 - A sorba állás előtti UK-mérés három mágus manájából, varázslási idejéből, közös újratöltéséből és egy-egy további lövedék költségéből számít közös időtartamot. Mutatja a gyógyító közvetlen varázslásainak számát is. A mérés 20% manát meghagy, és önmagában nem engedélyez jelentkezést.
 - Jaraxxusnál a Fel Fireball megszakítása, a Nether Power eltávolítása, az Incinerate Flesh gyógyítása, az idézett ellenfelek kiválasztása és a Legion Flame kerülése kapott döntési szabályokat. A teljes harci próba még hiányzik.
 - Falric és Marwyn ellen normál és heroic módban eredeti bossokkal és a tesztben felhelyezett aurákkal ellenőriztük a reakciókat. A Shared Suffering idő előtti levételekor a core a hátralévő sebzést Marwynra célzott 72373-as kéréssel kezeli. Leoszlatáskor a boss-szkript külön kérést indít a játékosra is. A teszt a két indítást és célpontot figyeli, a tényleges találatokat nem méri.
+
+## A Trial of the Crusader utolsó három harca
+
+- A Faction Champions elleni célpontválasztás figyeli a gyógyítókat, a kontrollált ellenfeleket és a megszakításokat. Az Unstable Affliction levételének kockázatát célzott leoszlatásnál vizsgáljuk.
+- Az Ikreknél az eredeti spellclick adatok és a megjelent aura igazolja a színt. A döntések figyelik a Vortexet, a Touchot, a pajzsot és a Pact megszakíthatóságát. Külön gömbvadászat még nincs.
+- Az utolsó bossnál bekerült a tüske és jégfolt helyzete, a gömb lövése, az addok tankolása, a Shadow Strike megszakítása és a Penetrating Cold, illetve a Swarm együttes gyógyítási igénye.
+- A helyben lévő aktív emberi vezetőt a bot az aktuális csapatnévsorban ellenőrzi. A kézi célpontok elsőbbséget élveznek. A stay utasítás mindkét AI-állapotból tiltja a külön helyezkedést. Ezek döntési tesztek, a raid teljes lejátszása nyitott.
 
 ## Ötfős és raidcsapatok
 

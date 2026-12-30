@@ -853,8 +853,12 @@ std::optional<PveEntranceMusterObservation> ObservePveForgeStep(Map& map, PveSta
         if (ranged && (!std::isfinite(aggro) || aggro < 0 ||
                        player->GetExactDist(target) <= aggro + player->GetCombatReach() + reach + 2.0f))
             return fail("support-proximity");
-        if (!onFloor(point.Start) || !Clear(*player, point, frame.Group, nullptr, intended, ranged))
+        PveRouteApproachDiagnostic clearance;
+        if (!onFloor(point.Start) || !Clear(*player, point, frame.Group, &clearance, intended, ranged))
+        {
+            estimate.SecondaryBlocker = clearance.Blocker;
             return fail("support-clearance");
+        }
         if (helper && !ForgeSupportReady(*player, frame.Members[i], *tank, *helper, estimate, contact, *path))
             return fail("helper-support");
         if (!ForgeSupportReady(*player, frame.Members[i], *tank, *target, estimate, contact, *path))

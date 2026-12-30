@@ -8,6 +8,7 @@
 
 #include <list>
 
+#include "DynamicObject.h"
 #include "EncounterTank.h"
 #include "GenericSpellActions.h"
 #include "Group.h"
@@ -38,6 +39,36 @@
 
 namespace
 {
+bool TrialMovementAllowed(PlayerbotAI* ai)
+{
+    return ai && Tocr::MovementAllowed(ai->HasStrategy("stay", BOT_STATE_COMBAT),
+                                       ai->HasStrategy("stay", BOT_STATE_NON_COMBAT), ai->CanMove());
+}
+
+// A human-led party can use encounter reactions. Only a live, locally witnessed
+// controller may direct such a bot. Keep explicit target orders and tank assignments.
+bool TrialControllerAllows(PlayerbotAI& ai)
+{
+    auto* master = ai.GetMaster();
+    if (!master)
+        return true;
+    auto* player = ai.GetBot();
+    if (!ai.HasStrategy("wotlk-tocr", BOT_STATE_COMBAT) || !player || master == player)
+        return false;
+    auto team = EncounterHelpers::CurrentNativeTankSource(player);
+    if (!team || std::none_of(team->Members.begin(), team->Members.end(),
+                              [&](auto const& member) { return member.Actor == master; }))
+        return false;
+    auto* session = master->GetSession();
+    auto* ctx = ai.GetAiObjectContext();
+    return Tocr::LeaderAllowsReactions(
+        session && !session->IsLoggingOut() && session->GetSessionOrigin() == SessionOrigin::HumanClient,
+        master->IsAlive() && master->IsInCombat(),
+        master->GetGroup() == player->GetGroup() && player->IsWithinDistInMap(master, 100.0f),
+        !ctx->GetValue<GuidVector>("prioritized targets")->Get().empty(),
+        ctx->GetValue<Unit*>("rti target")->Get() != nullptr);
+}
+
 // Paired TrialOfTheCrusader object selectors DATA_GORMOK=5, DATA_ICEHOWL=8.
 InstanceScript* TrialInstance(PlayerbotAI* ai, uint32 encounter)
 {
@@ -46,8 +77,8 @@ InstanceScript* TrialInstance(PlayerbotAI* ai, uint32 encounter)
         player->IsDuringRemoveFromWorld() || player->IsBeingTeleported() || !player->IsAlive() ||
         !player->IsInCombat() || !player->GetGroup() || !player->GetGroup()->isRaidGroup() || !player->GetSession() ||
         player->GetSession()->IsLoggingOut() || player->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
-        ai->GetMaster() || player->GetVehicle() || player->GetCharmerGUID() || ai->GetSupportState().IsPaused() ||
-        ai->GetSupportState().Intent() || ai->GetSupportState().DueIntent() ||
+        !TrialControllerAllows(*ai) || player->GetVehicle() || player->GetCharmerGUID() ||
+        ai->GetSupportState().IsPaused() || ai->GetSupportState().Intent() || ai->GetSupportState().DueIntent() ||
         PlayerbotAdmin::IsBlocked(player->GetGUID()) || PlayerbotAdmin::IsHeld(player->GetGUID()) ||
         PlayerbotAdmin::IsSaving(player->GetGUID()) || PlayerbotPve::HasPveAutomaticRunHold(*ai))
         return nullptr;
@@ -167,7 +198,7 @@ std::optional<Tocr::Lane> IcehowlDanger(PlayerbotAI* ai)
 {
     auto lane = IcehowlLane(ai);
     auto* player = ai->GetBot();
-    if (!lane || !ai->CanMove() || player->IsCrowdControlled() || player->IsFalling() ||
+    if (!lane || !TrialMovementAllowed(ai) || player->IsCrowdControlled() || player->IsFalling() ||
         player->HasUnitState(UNIT_STATE_NOT_MOVE) || player->GetTransport() ||
         std::abs(player->GetPositionZ() - Tocr::CenterZ) > 5 ||
         !Tocr::Sidestep(*lane, player->GetPositionX(), player->GetPositionY(), 1, 0))
@@ -323,7 +354,7 @@ std::vector<WormPool> WormPools(Player& player)
 bool WormMobile(Player& player)
 {
     auto* ai = sPlayerbotsMgr.GetLifecycleAI(&player);
-    return ai && BeastInstance(ai) && ai->CanMove() && !player.IsCrowdControlled() &&
+    return ai && BeastInstance(ai) && TrialMovementAllowed(ai) && !player.IsCrowdControlled() &&
            !player.HasUnitState(UNIT_STATE_NOT_MOVE) && !player.IsFalling() && !player.GetTransport() &&
            !player.HasAura(66830);
 }
@@ -426,6 +457,8 @@ Unit* RiderTarget(PlayerbotAI* ai)
         PlayerbotAdmin::IsSaving(bot->GetGUID()) || PlayerbotPve::HasPveAutomaticRunHold(*ai) ||
         PlayerbotAI::IsHeal(bot) || PlayerbotAI::IsTank(bot))
         return nullptr;
+    if (!TrialControllerAllows(*ai))
+        return nullptr;
     auto* instance = bot->GetInstanceScript();
     auto* map = bot->GetMap()->ToInstanceMap();
     if (!instance || !map || map->GetDifficulty() > 3 || !map->GetScriptId() ||
@@ -507,12 +540,19 @@ struct DemonCast
     char const* Kick = nullptr;
 };
 
+DemonCast TrialKick(PlayerbotAI* ai, Creature* boss);
+
 DemonCast DemonKick(PlayerbotAI* ai)
 {
     auto* boss = Jaraxxus(ai);
     auto* active = boss ? boss->GetCurrentSpell(CURRENT_GENERIC_SPELL) : nullptr;
     if (!active || active->GetSpellInfo()->Id != Tocr::Demon[boss->GetMap()->GetDifficulty()].Fireball)
         return {};
+    return TrialKick(ai, boss);
+}
+
+DemonCast TrialKick(PlayerbotAI* ai, Creature* boss)
+{
     // Reuse the shared cast identity, pending human cast check, ready
     // primary, late backup and failed attempt handling, even on add duty.
     for (auto name : {"kick", "pummel", "shield bash", "mind freeze", "counterspell", "wind shear"})
@@ -782,16 +822,1015 @@ Creature* FireDanger(PlayerbotAI* ai)
 {
     auto* boss = Jaraxxus(ai);
     auto* player = ai->GetBot();
-    if (!boss || !ai->CanMove() || player->IsCrowdControlled() || player->IsFalling() ||
+    if (!boss || !TrialMovementAllowed(ai) || player->IsCrowdControlled() || player->IsFalling() ||
         player->HasUnitState(UNIT_STATE_NOT_MOVE) || player->GetTransport() ||
         std::abs(player->GetPositionZ() - Tocr::CenterZ) > 5)
         return nullptr;
     return FlameCarrier(*player, *boss) || !FlamePatches(*player, 4.0f).empty() ? boss : nullptr;
 }
+// instance_trial_of_the_crusader.cpp releases 6/10 map summons and
+// turns on BOSS_FACTION_CHAMPIONS=2. JustEngagedWith places each in
+// combat with the zone. Observe those exact native references only.
+struct TrialOpponent
+{
+    Creature* Enemy;
+    Tocr::EnemyChampion Data;
+};
+
+bool TrialControl(SpellInfo const& info)
+{
+    return info.HasAura(SPELL_AURA_MOD_CONFUSE) || info.HasAura(SPELL_AURA_MOD_FEAR) ||
+           info.HasAura(SPELL_AURA_TRANSFORM) || info.HasAura(SPELL_AURA_MOD_STUN) ||
+           info.HasAura(SPELL_AURA_MOD_ROOT) || info.HasAura(SPELL_AURA_MOD_PACIFY_SILENCE);
+}
+
+bool IncomingControl(Player& member, Creature& enemy)
+{
+    auto* spell = member.GetCurrentSpell(CURRENT_GENERIC_SPELL);
+    return spell && spell->GetCaster() == &member && spell->getState() == SPELL_STATE_PREPARING &&
+           spell->m_targets.GetUnitTarget() == &enemy && TrialControl(*spell->GetSpellInfo());
+}
+
+bool ProtectedChampion(Creature& enemy)
+{
+    return enemy.HasBreakableByDamageCrowdControlAura() || enemy.HasAura(33786) || enemy.HasAura(51514) ||
+           enemy.HasAura(65802) || enemy.HasAura(66010) || enemy.HasAura(66009);
+}
+
+bool TrialTargetOrders(PlayerbotAI& ai)
+{
+    auto* ctx = ai.GetAiObjectContext();
+    return !ctx->GetValue<GuidVector>("prioritized targets")->Get().empty() ||
+           ctx->GetValue<Unit*>("rti target")->Get();
+}
+
+std::vector<TrialOpponent> Opponents(Player& player, std::vector<Player*> const& party)
+{
+    std::vector<TrialOpponent> result;
+    auto const& sources = player.GetThreatMgr().GetThreatenedByMeList();
+    if (sources.size() > 64)
+        return {};
+    for (auto const& [guid, ref] : sources)
+    {
+        auto* enemy = ref ? ref->GetOwner() : nullptr;
+        if (!enemy || enemy->GetGUID() != guid || ref->GetVictim() != &player || !enemy->IsInWorld() ||
+            enemy->IsDuringRemoveFromWorld() || !enemy->IsAlive() || enemy->FindMap() != player.FindMap() ||
+            !enemy->InSamePhase(&player) || !enemy->IsAIEnabled || !enemy->AI() || !enemy->ToTempSummon() ||
+            enemy->IsInEvadeMode() || !enemy->HasReactState(REACT_AGGRESSIVE) || !enemy->IsInCombatWith(&player) ||
+            enemy->IsControlledByPlayer())
+            continue;
+        auto role = Tocr::ChampionType(enemy->GetEntry(), enemy->GetScriptName());
+        if (role == Tocr::ChampionRole::Unknown)
+            continue;
+        Tocr::EnemyChampion row;
+        row.Role = role;
+        row.Guid = guid.GetRawValue();
+        row.Health = static_cast<unsigned>(enemy->GetHealthPct());
+        row.Protected =
+            ProtectedChampion(*enemy) || !enemy->isTargetableForAttack() || !player.IsValidAttackTarget(enemy);
+        row.Busy = enemy->IsCrowdControlled() || enemy->HasFearAura() || enemy->isFrozen();
+        row.Damaged = !enemy->getAttackers().empty() || enemy->HasAuraType(SPELL_AURA_PERIODIC_DAMAGE) ||
+                      enemy->HasAuraType(SPELL_AURA_PERIODIC_DAMAGE_PERCENT) ||
+                      enemy->HasAuraType(SPELL_AURA_PERIODIC_LEECH);
+        for (auto* member : party)
+        {
+            if (!member->IsAlive())
+                continue;
+            if (member->GetVictim() == enemy && member->GetSession() &&
+                member->GetSession()->GetSessionOrigin() != SessionOrigin::Headless)
+                ++row.Players;
+            // RecalculateThreat changes victims every 8750..9250 ms.
+            // Use the current threatened healer, never a permanent tank slot.
+            if (enemy->GetVictim() == member && PlayerbotAI::IsHeal(member))
+                row.HealerHealth = static_cast<unsigned>(member->GetHealthPct());
+            if (IncomingControl(*member, *enemy))
+                row.Protected = true;
+            auto* cast = member->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+            if (cast && cast->getState() == SPELL_STATE_PREPARING && cast->m_targets.GetUnitTarget() == enemy &&
+                !cast->GetSpellInfo()->IsPositive())
+                row.Damaged = true;
+        }
+        result.push_back({enemy, row});
+    }
+    if (result.size() > (player.GetMap()->Is25ManRaid() ? 10u : 6u))
+        return {};
+    return result;
+}
+
+DemonCast ChampionControl(PlayerbotAI* ai, std::vector<TrialOpponent>& enemies, std::vector<Player*> const& party,
+                          std::uint64_t focus)
+{
+    auto* bot = ai->GetBot();
+    if (PlayerbotAI::IsHeal(bot) || bot->IsNonMeleeSpellCast(false))
+        return {};
+    std::sort(enemies.begin(), enemies.end(),
+              [&](auto const& a, auto const& b)
+              {
+                  auto x = Tocr::PeelPriority(a.Data, focus), y = Tocr::PeelPriority(b.Data, focus);
+                  if (x != y)
+                      return x < y;
+                  return a.Data.HealerHealth != b.Data.HealerHealth ? a.Data.HealerHealth < b.Data.HealerHealth
+                                                                    : a.Data.Guid < b.Data.Guid;
+              });
+    std::vector<std::uint64_t> assigned;
+    for (auto const& row : enemies)
+    {
+        if (!Tocr::PeelPriority(row.Data, focus))
+            continue;
+        auto* enemy = row.Enemy;
+        Tocr::Controller best;
+        for (auto* actor : party)
+        {
+            auto guid = actor->GetGUID().GetRawValue();
+            if (!actor->IsAlive() || !actor->GetSession() ||
+                actor->GetSession()->GetSessionOrigin() != SessionOrigin::Headless || actor->IsCrowdControlled() ||
+                PlayerbotAI::IsHeal(actor) || actor->IsNonMeleeSpellCast(false) ||
+                std::find(assigned.begin(), assigned.end(), guid) != assigned.end() || !actor->IsInCombatWith(enemy) ||
+                !actor->IsValidAttackTarget(enemy))
+                continue;
+            auto* other = sPlayerbotsMgr.GetLifecycleAI(actor);
+            if (!other || !TrialInstance(other, 2) || TrialTargetOrders(*other))
+                continue;
+            // Single-target only. Hammer can protect a healer under
+            // ongoing damage. Do not sheep, blind or hex through DoTs.
+            for (auto root : {853u, 2094u, 20066u, 51514u, 118u, 33786u})
+            {
+                if (row.Data.Damaged && root != 853)
+                    continue;
+                auto* info = DemonSpell(*other, *enemy, root);
+                if (!info || !info->CheckTargetCreatureType(enemy) || !TrialControl(*info) ||
+                    info->CheckTarget(actor, enemy, false) != SPELL_CAST_OK ||
+                    !info->Effects[EFFECT_0].IsEffect(SPELL_EFFECT_APPLY_AURA) ||
+                    enemy->IsImmunedToSpellEffect(info, EFFECT_0, actor))
+                    continue;
+                // Don't replace another active single-target CC from this caster.
+                bool occupied = false;
+                for (auto const& held : enemies)
+                    if (held.Enemy->HasAura(info->Id, actor->GetGUID()))
+                        occupied = true;
+                if (occupied)
+                    continue;
+                auto budget = PlayerbotPve::ForecastAvailableSupportBudget(*actor, info->Id);
+                if (!budget || (budget->CastOccupancy > 1 && actor->isMoving()))
+                    continue;
+                Tocr::Controller option{guid, info->Id, budget->CastOccupancy, root == 853};
+                if (Tocr::PreferControl(row.Data, option, best))
+                    best = option;
+            }
+        }
+        if (best.Guid == bot->GetGUID().GetRawValue())
+            return {enemy, best.Spell};
+        if (best.Guid)
+            assigned.push_back(best.Guid);
+    }
+    return {};
+}
+
+DemonCast ChampionKick(PlayerbotAI* ai, std::vector<TrialOpponent>& enemies)
+{
+    auto difficulty = ai->GetBot()->GetMap()->GetDifficulty();
+    auto remaining = [difficulty](TrialOpponent const& row)
+    {
+        auto* spell = row.Enemy->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        return spell && Tocr::ChampionHeal(spell->GetSpellInfo()->Id, difficulty) ? spell->GetCastTimeRemaining() : 0;
+    };
+    std::sort(enemies.begin(), enemies.end(), [&](auto const& a, auto const& b)
+              { return remaining(a) != remaining(b) ? remaining(a) < remaining(b) : a.Data.Guid < b.Data.Guid; });
+    for (auto const& row : enemies)
+        if (!row.Data.Protected && row.Data.Role == Tocr::ChampionRole::Heal && remaining(row) > 0)
+            if (auto cast = TrialKick(ai, row.Enemy); cast.Target)
+                return cast;
+    for (auto const& row : enemies)
+    {
+        auto* spell = row.Enemy->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        if (!spell || row.Data.Protected || row.Enemy->GetScriptName() != "npc_toc_warlock" ||
+            spell->GetSpellInfo()->Id != Tocr::Affliction[difficulty])
+            continue;
+        auto* victim = spell->m_targets.GetUnitTarget();
+        if (victim && victim->IsPlayer() && victim->ToPlayer()->GetGroup() == ai->GetBot()->GetGroup() &&
+            PlayerbotAI::IsHeal(victim->ToPlayer()))
+            if (auto cast = TrialKick(ai, row.Enemy); cast.Target)
+                return cast;
+    }
+    return {};
+}
+
+struct ChampionOrder
+{
+    DemonCast Choice;
+    bool Stop = false;
+};
+
+ChampionOrder ChampionDecision(PlayerbotAI* ai, ChampionTask job)
+{
+    if (!TrialInstance(ai, 2))
+        return {};
+    auto* bot = ai->GetBot();
+    if (bot->IsCrowdControlled() || TrialTargetOrders(*ai))
+        return {};
+    auto party = EncounterHelpers::ObserveCurrentMapParty(bot, bot->GetMap()->Is25ManRaid() ? 25 : 10);
+    if (!party)
+        return {};
+    auto enemies = Opponents(*bot, *party);
+    if (job == ChampionTask::Kick)
+        return {ChampionKick(ai, enemies)};
+    Tocr::EnemyChampion best;
+    Creature* selected = nullptr;
+    bool release = false;
+    for (auto const& row : enemies)
+    {
+        if (row.Enemy == bot->GetVictim() && row.Data.Protected)
+            release = true;
+        if (Tocr::PreferFocus(row.Data, best))
+        {
+            best = row.Data;
+            selected = row.Enemy;
+        }
+    }
+    if (job == ChampionTask::Peel)
+        return selected ? ChampionOrder{ChampionControl(ai, enemies, *party, best.Guid)} : ChampionOrder{};
+    auto* current = ai->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
+    if (selected && !PlayerbotAI::IsHeal(bot) && (selected != current || release) &&
+        bot->IsWithinDistInMap(selected, 60.0f) && bot->IsWithinLOSInMap(selected))
+        return {{selected, 0}, release};
+    return {{}, release};
+}
+
+// Generic actions share the native CC evidence. Stop harmful cleave
+// while an ally holds a champion, but never block helpful raid actions.
+bool ChampionConflict(PlayerbotAI* ai, Action* action)
+{
+    if (dynamic_cast<TocrChampionAction*>(action) || !TrialInstance(ai, 2) || TrialTargetOrders(*ai))
+        return false;
+    auto* spell = dynamic_cast<CastSpellAction*>(action);
+    auto* attack = dynamic_cast<AttackAction*>(action);
+    if (!spell && !attack)
+        return false;
+    auto const* info = spell ? sSpellMgr->GetSpellInfo(spell->GetSupportSpellId()) : nullptr;
+    if (spell && !info)
+        return false;
+    auto* player = ai->GetBot();
+    if (info && info->HasEffect(SPELL_EFFECT_DISPEL))
+    {
+        auto* recipient = action->GetTarget();
+        auto mode = player->GetMap()->GetDifficulty();
+        if (recipient && recipient->IsPlayer() && recipient->GetMap() == player->GetMap())
+        {
+            auto* aura = recipient->GetAura(Tocr::Affliction[mode]);
+            if (aura)
+                for (auto const& effect : info->GetEffects())
+                    if (effect.Effect == SPELL_EFFECT_DISPEL &&
+                        Tocr::Backlash(recipient->ToPlayer()->GetGroup() == player->GetGroup(),
+                                       effect.MiscValue == DISPEL_MAGIC || effect.MiscValue == DISPEL_ALL,
+                                       aura->GetId(), mode))
+                        return true;
+        }
+    }
+    if (info && info->IsPositive())
+        return false;
+    auto* target = action->GetTarget();
+    bool area = info && (info->IsAffectingArea() || info->IsTargetingArea());
+    auto const& sources = player->GetThreatMgr().GetThreatenedByMeList();
+    if (sources.size() > 64)
+        return false;
+    for (auto const& [guid, ref] : sources)
+    {
+        auto* enemy = ref ? ref->GetOwner() : nullptr;
+        if (!enemy || (!area && target != enemy) || enemy->GetGUID() != guid || !enemy->IsInWorld() ||
+            enemy->IsDuringRemoveFromWorld() || enemy->FindMap() != player->FindMap() || !enemy->IsAlive() ||
+            Tocr::ChampionType(enemy->GetEntry(), enemy->GetScriptName()) == Tocr::ChampionRole::Unknown)
+            continue;
+        if (ProtectedChampion(*enemy))
+            return true;
+        if (target == enemy && info && TrialControl(*info) && !info->HasEffect(SPELL_EFFECT_SCHOOL_DAMAGE))
+            return true;
+    }
+    return false;
+}
+
+struct TrialOrder
+{
+    DemonCast Cast;
+    bool Travel = false;
+};
+
+bool TrialMoving(PlayerbotAI* ai)
+{
+    auto* player = ai->GetBot();
+    return TrialMovementAllowed(ai) && !player->IsCrowdControlled() && !player->IsFalling() &&
+           !player->HasUnitState(UNIT_STATE_NOT_MOVE) && !player->GetTransport();
+}
+
+using Tocr::Colour;
+
+// trial_of_the_crusader.h DATA_LIGHTBANE=11 and DATA_DARKBANE=12.
+// EVENT_SCENE_304 sets IN_PROGRESS 3250 ms before the pair is released.
+Creature* Twin(InstanceScript& instance, Player& player, bool light)
+{
+    auto* boss = instance.GetCreature(light ? 11 : 12);
+    if (!boss || !boss->IsInWorld() || boss->IsDuringRemoveFromWorld() || boss->FindMap() != player.FindMap() ||
+        !boss->InSamePhase(&player) || !boss->IsAlive() || boss->IsInEvadeMode() || !boss->AI() || !boss->IsAIEnabled ||
+        !boss->HasReactState(REACT_AGGRESSIVE) || !boss->isTargetableForAttack() || !boss->IsInCombatWith(&player) ||
+        !player.IsValidAttackTarget(boss) || boss->GetEntry() != (light ? 34497u : 34496u) ||
+        boss->GetScriptName() != (light ? "boss_fjola" : "boss_eydis"))
+        return nullptr;
+    return boss;
+}
+
+bool TrialCasting(Creature& actor, uint32 root)
+{
+    auto* active = actor.GetCurrentSpell(CURRENT_GENERIC_SPELL);
+    return active && active->GetCaster() == &actor && active->GetCastTimeRemaining() > 0 &&
+           active->GetSpellInfo()->Id == sSpellMgr->GetSpellIdForDifficulty(root, &actor);
+}
+
+bool TrialAura(Unit& actor, uint32 root) { return actor.HasAura(sSpellMgr->GetSpellIdForDifficulty(root, &actor)); }
+
+// db_world/2026_11_21_03.sql replaces old gossip with exactly one
+// self-targeted spellclick per essence. No equivalent direct cast.
+bool TwinClickData(Creature& essence)
+{
+    auto [first, last] = sObjectMgr->GetSpellClickInfoMapBounds(essence.GetEntry());
+    if (first == last)
+        return false;
+    auto const& click = first->second;
+    return ++first == last && Tocr::EssenceRecord(essence.GetEntry(), click.spellId, click.castFlags, click.userType) &&
+           sSpellMgr->GetSpellInfo(click.spellId);
+}
+
+bool TwinClickReady(Player& player, Creature& essence)
+{
+    return player.GetExactDist(&essence) <= 4 && player.IsWithinLOSInMap(&essence) &&
+           player.GetNPCIfCanInteractWith(essence.GetGUID(), UNIT_NPC_FLAG_SPELLCLICK) == &essence &&
+           player.CanSeeSpellClickOn(&essence) && TwinClickData(essence);
+}
+
+TrialOrder EssenceOrder(PlayerbotAI* ai, Creature& owner, Tocr::TwinState const& state)
+{
+    auto* player = ai->GetBot();
+    bool light = owner.GetEntry() == 34497;
+    if ((light ? Colour::Light : Colour::Dark) == state.Essence)
+        return {};
+    std::list<Creature*> entries;
+    owner.GetCreatureListWithEntryInGrid(entries, light ? 34568 : 34567, 120.0f);
+    Creature* nearest = nullptr;
+    for (auto* essence : entries)
+    {
+        if (!essence || !essence->IsInWorld() || essence->IsDuringRemoveFromWorld() || !essence->IsAlive() ||
+            essence->FindMap() != player->FindMap() || !essence->InSamePhase(player) || !essence->ToTempSummon() ||
+            essence->ToTempSummon()->GetSummonerGUID() != owner.GetGUID() ||
+            !essence->HasNpcFlag(UNIT_NPC_FLAG_SPELLCLICK) || !TwinClickData(*essence) ||
+            !player->CanSeeSpellClickOn(essence))
+            continue;
+        if (TwinClickReady(*player, *essence))
+            return {{essence, 0}};
+        if (!nearest || player->GetExactDist(essence) < player->GetExactDist(nearest))
+            nearest = essence;
+    }
+    if (!nearest || !TrialMoving(ai) || !Tocr::MayLeavePosition(state))
+        return {};
+    return {{nearest, 0}, true};
+}
+
+// trial_of_the_crusader.h DATA_ANUBARAK=14. The boss remains the
+// encounter anchor through submerge, never a valid target then.
+Creature* Anub(PlayerbotAI* ai)
+{
+    auto* instance = TrialInstance(ai, 4);
+    auto* boss = instance ? instance->GetCreature(14) : nullptr;
+    auto* player = ai->GetBot();
+    if (!boss || !boss->IsInWorld() || boss->IsDuringRemoveFromWorld() || !boss->IsAlive() ||
+        boss->FindMap() != player->FindMap() || !boss->InSamePhase(player) || !boss->IsAIEnabled || !boss->AI() ||
+        boss->IsInEvadeMode() || boss->GetEntry() != 34564 || boss->GetScriptName() != "boss_anubarak_trial" ||
+        !boss->IsInCombatWith(player))
+        return nullptr;
+    return boss;
+}
+
+bool AnubLocal(Creature* npc, Creature& boss)
+{
+    return npc && npc->IsInWorld() && !npc->IsDuringRemoveFromWorld() && npc->IsAlive() &&
+           npc->FindMap() == boss.FindMap() && npc->InSamePhase(&boss) && npc->ToTempSummon() && npc->IsAIEnabled &&
+           npc->AI() && !npc->IsInEvadeMode();
+}
+
+// NPC_FROST_SPHERE remains alive in flight, on the ground and during
+// the 1500 ms despawn. Only Land creates the 66193 persistent area.
+struct AnubIce
+{
+    std::vector<Creature*> Air;
+    std::vector<Creature*> Ground;
+    bool Falling = false;
+};
+
+AnubIce IceState(Creature& boss)
+{
+    std::list<Creature*> nearby;
+    boss.GetCreatureListWithEntryInGrid(nearby, 34606, 180.0f);
+    AnubIce ice;
+    for (auto* sphere : nearby)
+    {
+        if (!AnubLocal(sphere, boss) || sphere->ToTempSummon()->GetSummonerGUID() != boss.GetGUID() ||
+            sphere->GetScriptName() != "npc_frost_sphere")
+            continue;
+        if (sphere->HasAura(67539) && sphere->isTargetableForAttack())
+        {
+            ice.Air.push_back(sphere);
+            continue;
+        }
+        if (!sphere->HasAura(66185))
+        {
+            ice.Falling = true;
+            continue;
+        }
+        auto* patch = sphere->GetDynObject(sSpellMgr->GetSpellIdForDifficulty(66193, sphere));
+        if (patch && patch->IsInWorld() && patch->FindMap() == boss.FindMap() &&
+            patch->GetCasterGUID() == sphere->GetGUID() && patch->GetDuration() > 0 && patch->GetRadius() >= 5.9f &&
+            patch->GetExactDist(sphere) < 1.0f && sphere->HasAura(65882))
+            ice.Ground.push_back(sphere);
+    }
+    auto byGuid = [](auto* a, auto* b) { return a->GetGUID().GetRawValue() < b->GetGUID().GetRawValue(); };
+    std::sort(ice.Ground.begin(), ice.Ground.end(), byGuid);
+    std::sort(ice.Air.begin(), ice.Air.end(), byGuid);
+    return ice;
+}
+
+Creature* Pursuit(Player& player, Creature& boss)
+{
+    if (!boss.HasAura(65981))
+        return nullptr;
+    std::list<Creature*> spikes;
+    boss.GetCreatureListWithEntryInGrid(spikes, 34660, 180.0f);
+    for (auto* spike : spikes)
+    {
+        if (!AnubLocal(spike, boss) || spike->ToTempSummon()->GetSummonerGUID() != boss.GetGUID() ||
+            spike->GetScriptName() != "npc_anubarak_spike" || !spike->HasAura(65921))
+            continue;
+        auto* marked = spike->GetVictim() ? spike->GetVictim()->ToPlayer() : nullptr;
+        if (marked && marked->IsAlive() && marked->GetGroup() == player.GetGroup() &&
+            marked->HasAura(67574, spike->GetGUID()))
+            return spike;
+    }
+    return nullptr;
+}
+
+bool InSpikeLane(Player& player, Creature& spike)
+{
+    auto* victim = spike.GetVictim();
+    if (!victim)
+        return false;
+    auto x = player.GetPositionX(), y = player.GetPositionY();
+    return victim == &player || Tocr::PoolSegment(spike.GetPositionX() - x, spike.GetPositionY() - y,
+                                                  victim->GetPositionX() - x, victim->GetPositionY() - y) < 8;
+}
+
+std::optional<std::array<float, 3>> AnubStep(Player& player, Creature& spike, float x, float y)
+{
+    float z = player.GetMap()->GetHeight(player.GetPhaseMask(), x, y, 149.0f, true, 13);
+    if (!std::isfinite(z) || std::abs(z - 142.12f) > 5)
+        return {};
+    auto path = PlayerbotPve::ObservePveGroundPath(player, {x, y, z});
+    if (!path || path->Points.empty() || path->Length > 72)
+        return {};
+    auto prev = path->Start;
+    auto sx = spike.GetPositionX(), sy = spike.GetPositionY();
+    for (auto const& p : path->Points)
+    {
+        if (std::abs(p[2] - 142.12f) > 5 || !Tocr::ClearFire(prev[0] - sx, prev[1] - sy, p[0] - sx, p[1] - sy, 8))
+            return {};
+        prev = p;
+    }
+    if (std::hypot(prev[0] - sx, prev[1] - sy) < 8 || std::hypot(prev[0] - x, prev[1] - y) > 1)
+        return {};
+    return std::array{x, y, z};
+}
+
+std::optional<std::array<float, 3>> SpikeStep(Player& player, Creature& boss, Creature& spike)
+{
+    auto x = player.GetPositionX(), y = player.GetPositionY(), sx = spike.GetPositionX(), sy = spike.GetPositionY();
+    if (spike.GetVictim() != &player)
+    {
+        auto* marked = spike.GetVictim();
+        if (!marked)
+            return {};
+        auto dx = marked->GetPositionX() - sx, dy = marked->GetPositionY() - sy;
+        auto length = std::hypot(dx, dy);
+        if (length < 0.5f)
+            return {};
+        auto side = ((y - sy) * dx - (x - sx) * dy) / length;
+        auto offset = (side > 0 ? 11.0f : -11.0f) - side;
+        return AnubStep(player, spike, x - dy * offset / length, y + dx * offset / length);
+    }
+
+    auto ice = IceState(boss);
+    std::sort(ice.Ground.begin(), ice.Ground.end(),
+              [&](auto* a, auto* b) { return a->GetExactDist2d(&player) < b->GetExactDist2d(&player); });
+    for (auto* sphere : ice.Ground)
+    {
+        auto ix = sphere->GetPositionX(), iy = sphere->GetPositionY();
+        if (Tocr::HoldsLane(sx, sy, x, y, ix, iy))
+            return {};
+        auto point = Tocr::BeyondIce(sx, sy, ix, iy);
+        if (point)
+            if (auto step = AnubStep(player, spike, (*point)[0], (*point)[1]))
+                return step;
+    }
+    // No proven landing or clear approach: keep moving away normally.
+    auto outward = std::atan2(y - sy, x - sx);
+    for (auto angle : {0.0f, 0.65f, -0.65f, 1.2f, -1.2f})
+        if (auto step = AnubStep(player, spike, x + 12 * std::cos(outward + angle), y + 12 * std::sin(outward + angle)))
+            return step;
+    return {};
+}
+
+PlayerbotAI* AnubVolunteer(Player& player, Creature& boss)
+{
+    if (!player.GetSession() || player.GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
+        !player.IsAlive() || player.IsCrowdControlled() || player.IsNonMeleeSpellCast(false) || player.HasAura(67574))
+        return nullptr;
+    auto* ai = sPlayerbotsMgr.GetLifecycleAI(&player);
+    return ai && Anub(ai) == &boss && !TrialTargetOrders(*ai) ? ai : nullptr;
+}
+
+// BossAI deliberately keeps spheres out of zone combat. Elect a single
+// ranged bot for a normal learned damaging spell. Do not mark the sphere
+// down until DamageTaken, MoveFall and Land have run on the server.
+TrialOrder DropIce(PlayerbotAI* ai, Creature& boss, std::vector<Player*> const& party)
+{
+    auto* bot = ai->GetBot();
+    if (!PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsHeal(bot) || PlayerbotAI::IsTank(bot) ||
+        (boss.HealthBelowPct(30) && !boss.HasAura(65981)) || TrialAura(*bot, 66118))
+        return {};
+    auto ice = IceState(boss);
+    if (!Tocr::NeedSphere(boss.GetMap()->IsHeroic(), TrialAura(boss, 66118), ice.Falling, ice.Ground.size(),
+                          boss.GetMap()->Is25ManRaid()))
+        return {};
+    for (auto* sphere : ice.Air)
+        for (auto* member : party)
+        {
+            auto* active = member->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+            if (member->GetVictim() == sphere || (active && active->m_targets.GetUnitTarget() == sphere))
+                return {};
+        }
+
+    Player* shooter = nullptr;
+    DemonCast chosen;
+    float best = 0;
+    for (auto* actor : party)
+    {
+        if (!actor->IsAlive() || !PlayerbotAI::IsRanged(actor) || PlayerbotAI::IsHeal(actor) ||
+            PlayerbotAI::IsTank(actor))
+            continue;
+        auto* other = AnubVolunteer(*actor, boss);
+        if (!other)
+            continue;
+        for (auto* sphere : ice.Air)
+        {
+            auto distance = sphere->GetExactDist2d(&boss);
+            if (!actor->IsValidAttackTarget(sphere) ||
+                (shooter && (distance > best ||
+                             (distance == best && actor->GetGUID().GetRawValue() >= shooter->GetGUID().GetRawValue()))))
+                continue;
+            for (auto root : {2136u, 3044u, 8042u, 8921u, 403u, 686u, 5176u, 585u})
+            {
+                auto* info = DemonSpell(*other, *sphere, root);
+                if (!info || !info->HasEffect(SPELL_EFFECT_SCHOOL_DAMAGE) || info->IsAffectingArea() ||
+                    info->CheckTarget(actor, sphere, false) != SPELL_CAST_OK)
+                    continue;
+                auto budget = PlayerbotPve::ForecastAvailableSupportBudget(*actor, info->Id);
+                if (!budget || (actor->isMoving() && budget->CastOccupancy > 1))
+                    continue;
+                shooter = actor;
+                chosen = {sphere, info->Id};
+                best = distance;
+                break;
+            }
+        }
+    }
+    return shooter == bot ? TrialOrder{chosen} : TrialOrder{};
+}
+
+struct ColdTarget
+{
+    Player* Patient;
+    unsigned Missing;
+    int Deadline;
+};
+
+TrialOrder HealCold(PlayerbotAI* ai, Creature& boss, std::vector<Player*> const& party)
+{
+    if (!PlayerbotAI::IsHeal(ai->GetBot()))
+        return {};
+    std::vector<ColdTarget> patients;
+    bool urgent = false;
+    for (auto* member : party)
+    {
+        if (!member->IsAlive())
+            continue;
+        if (PlayerbotAI::IsTank(member) && member->HealthBelowPct(40))
+            urgent = true;
+        auto* aura = member->GetAura(sSpellMgr->GetSpellIdForDifficulty(66013, &boss), boss.GetGUID());
+        auto* frost = aura ? aura->GetEffect(EFFECT_0) : nullptr;
+        if (!frost || frost->GetAmplitude() != 3000)
+            continue;
+        auto* swarm = member->GetAura(sSpellMgr->GetSpellIdForDifficulty(66118, &boss), boss.GetGUID());
+        auto* drain = swarm ? swarm->GetEffect(EFFECT_0) : nullptr;
+        if (swarm && (!drain || drain->GetAmplitude() != 1000))
+            continue;
+        auto next = frost->GetPeriodicTimer();
+        auto need = Tocr::ColdNeed(member->GetHealth(), frost->GetAmount(), next, aura->GetDuration(),
+                                   drain ? drain->GetAmount() : 0, drain ? drain->GetPeriodicTimer() : 0);
+        if (!need)
+            continue;
+        for (auto* ally : party)
+        {
+            auto* cast = ally->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+            if (cast && cast->GetCaster() == ally && cast->getState() == SPELL_STATE_PREPARING &&
+                cast->m_targets.GetUnitTarget() == member && cast->GetCastTimeRemaining() > 0 &&
+                cast->GetCastTimeRemaining() < next)
+                need -= std::min(need, DirectEstimate(*ally, *member, *cast->GetSpellInfo()));
+        }
+        if (need)
+            patients.push_back({member, need, next});
+    }
+    std::sort(patients.begin(), patients.end(),
+              [](auto const& a, auto const& b)
+              {
+                  if (a.Deadline != b.Deadline)
+                      return a.Deadline < b.Deadline;
+                  if (a.Missing != b.Missing)
+                      return a.Missing > b.Missing;
+                  return a.Patient->GetGUID().GetRawValue() < b.Patient->GetGUID().GetRawValue();
+              });
+    std::vector<std::uint64_t> assigned;
+    for (auto const& row : patients)
+    {
+        Tocr::Cure best;
+        for (auto* actor : party)
+        {
+            auto guid = actor->GetGUID().GetRawValue();
+            if (!actor->IsAlive() || !PlayerbotAI::IsHeal(actor) || !actor->IsValidAssistTarget(row.Patient) ||
+                std::find(assigned.begin(), assigned.end(), guid) != assigned.end())
+                continue;
+            auto* other = AnubVolunteer(*actor, boss);
+            if (!other)
+                continue;
+            for (auto root : {19750u, 635u, 2061u, 2060u, 8004u, 331u, 50464u, 5185u})
+            {
+                auto* info = DemonSpell(*other, *row.Patient, root);
+                if (!info || !info->HasEffect(SPELL_EFFECT_HEAL))
+                    continue;
+                auto budget = PlayerbotPve::ForecastAvailableSupportBudget(*actor, info->Id);
+                if (!budget || (actor->isMoving() && budget->CastOccupancy > 1))
+                    continue;
+                Tocr::Cure option{guid, info->Id, budget->CastOccupancy, DirectEstimate(*actor, *row.Patient, *info)};
+                if (Tocr::NeedsCure(row.Missing, row.Deadline, 0, option) &&
+                    Tocr::FasterCure(option, best, row.Missing))
+                    best = option;
+            }
+        }
+        if (!best.Guid)
+            continue;
+        // Keep a healer free for the tank if current health is critical.
+        if (urgent && !PlayerbotAI::IsTank(row.Patient))
+        {
+            bool spare = false;
+            for (auto* actor : party)
+            {
+                auto guid = actor->GetGUID().GetRawValue();
+                if (guid != best.Guid && actor->IsAlive() && PlayerbotAI::IsHeal(actor) &&
+                    std::find(assigned.begin(), assigned.end(), guid) == assigned.end() && AnubVolunteer(*actor, boss))
+                    spare = true;
+            }
+            if (!spare)
+                continue;
+        }
+        if (best.Guid == ai->GetBot()->GetGUID().GetRawValue())
+            return {{row.Patient, best.Spell}};
+        assigned.push_back(best.Guid);
+    }
+    return {};
+}
+
+// The burrows summon 34607 and 34605. The pre-pull 35763
+// Skittering Scarabs are not part of this roster.
+std::vector<Creature*> AnubAdds(Player& player, Creature& boss)
+{
+    auto const& sources = player.GetThreatMgr().GetThreatenedByMeList();
+    if (sources.size() > 96)
+        return {};
+    std::vector<Creature*> result;
+    for (auto const& [guid, ref] : sources)
+    {
+        auto* add = ref ? ref->GetOwner() : nullptr;
+        if (!AnubLocal(add, boss) || add->GetGUID() != guid || ref->GetVictim() != &player ||
+            (add->GetEntry() != 34607 && add->GetEntry() != 34605) ||
+            add->GetScriptName() != (add->GetEntry() == 34607 ? "npc_nerubian_burrower" : "npc_swarm_scarab") ||
+            !add->IsInCombatWith(&player) || !add->isTargetableForAttack() ||
+            add->HasBreakableByDamageCrowdControlAura() || !player.IsValidAttackTarget(add) || add->HasAura(68394) ||
+            add->HasAura(67322))
+            continue;
+        result.push_back(add);
+    }
+    std::sort(result.begin(), result.end(),
+              [](auto* a, auto* b) { return a->GetGUID().GetRawValue() < b->GetGUID().GetRawValue(); });
+    return result;
+}
+
+TrialOrder BurrowOrder(PlayerbotAI* ai, Creature& boss, std::vector<Creature*> const& adds)
+{
+    auto* player = ai->GetBot();
+    if (PlayerbotAI::IsHeal(player) || TrialTargetOrders(*ai) || player->HasAura(67574))
+        return {};
+    auto team = EncounterHelpers::CurrentNativeTankSource(player);
+    if (!team || team->Main.IsEmpty() || team->Members.size() > (player->GetMap()->Is25ManRaid() ? 25u : 10u))
+        return {};
+    auto tank = [&](Unit* actor)
+    {
+        return actor && actor->IsPlayer() && actor->ToPlayer()->GetGroup() == player->GetGroup() &&
+               (actor->GetGUID() == team->Main || PlayerbotAI::IsTank(actor->ToPlayer()));
+    };
+    bool underground = boss.HasAura(65981) || boss.HasAura(65982) || !boss.isTargetableForAttack();
+    bool swarm = TrialAura(*player, 66118) || TrialAura(boss, 66118);
+    Creature* chosen = nullptr;
+    int best = 0;
+    if (!underground && tank(boss.GetVictim()) && player->IsValidAttackTarget(&boss) && player->IsWithinLOSInMap(&boss))
+    {
+        chosen = &boss;
+        best = Tocr::AnubRank(34564, false, swarm, true, false);
+    }
+    auto slot = team->AssistIndex(player, true);
+    bool main = player->GetGUID() == team->Main || boss.GetVictim() == player;
+    bool off = !main && slot >= 0 && slot < 2 && EncounterHelpers::IsFreeEncounterTank(player);
+    unsigned count = 1;
+    for (auto const& member : team->Members)
+        if (member.Actor->IsAlive() && team->AssistIndex(member.Actor, true) == 1)
+            count = 2;
+    unsigned index = 0;
+    Creature* held = nullptr;
+    for (auto* add : adds)
+    {
+        auto* victim = add->GetVictim();
+        bool burrower = add->GetEntry() == 34607;
+        int assigned = burrower ? Tocr::BurrowerSlot(index++, count) : -1;
+        if (!victim || !victim->IsPlayer() || victim->ToPlayer()->GetGroup() != player->GetGroup() ||
+            add->GetThreatMgr().GetLastVictim() != victim || !player->IsWithinLOSInMap(add))
+            continue;
+        if (off && burrower)
+        {
+            if (victim == player && !held)
+                held = add;
+            if (assigned == slot && !tank(victim) && !add->HasAuraType(SPELL_AURA_MOD_TAUNT) &&
+                !add->GetThreatMgr().GetFixateTarget())
+            {
+                auto id = EncounterHelpers::EncounterTauntSpell(*player);
+                auto* info = id ? sSpellMgr->GetSpellInfo(id) : nullptr;
+                if (info && player->HasActiveSpell(id) && player->GetSpellHistory()->IsReady(info) &&
+                    !player->GetSpellHistory()->HasGlobalCooldown(info) &&
+                    player->IsWithinDistInMap(add, info->GetMaxRange(false)) &&
+                    !static_cast<Unit&>(*add).IsImmunedToSpell(info, player))
+                    return {{add, id}};
+            }
+        }
+        if (main && !underground)
+            continue;
+        auto rank =
+            Tocr::AnubRank(add->GetEntry(), underground, swarm, tank(victim), PlayerbotAI::IsHeal(victim->ToPlayer()));
+        if (rank && (!best || rank < best) && player->IsWithinDistInMap(add, 45.0f))
+        {
+            chosen = add;
+            best = rank;
+        }
+    }
+    if (held)
+    {
+        chosen = held;
+        if (!underground && !TrialAura(*held, 66193) && TrialMoving(ai))
+        {
+            auto ice = IceState(boss);
+            if (!ice.Ground.empty())
+            {
+                auto* patch = ice.Ground[static_cast<unsigned>(slot) % ice.Ground.size()];
+                if (patch->GetExactDist2d(player) > 2.0f && patch->GetExactDist2d(player) < 42)
+                    return {{patch, 0}, true};
+            }
+        }
+    }
+    return chosen && ai->GetAiObjectContext()->GetValue<Unit*>("current target")->Get() != chosen
+               ? TrialOrder{{chosen, 0}}
+               : TrialOrder{};
+}
+
+TrialOrder AnubDecision(PlayerbotAI* ai, TrialJob job)
+{
+    auto* boss = Anub(ai);
+    auto* player = ai->GetBot();
+    if (!boss || player->IsCrowdControlled())
+        return {};
+    if (job == TrialJob::Spike)
+    {
+        auto* spike = Pursuit(*player, *boss);
+        return spike && TrialMoving(ai) && InSpikeLane(*player, *spike) ? TrialOrder{{spike, 0}, true} : TrialOrder{};
+    }
+    if (job == TrialJob::Cold || job == TrialJob::Sphere)
+    {
+        auto party = EncounterHelpers::ObserveCurrentMapParty(player, player->GetMap()->Is25ManRaid() ? 25 : 10);
+        if (!party)
+            return {};
+        return job == TrialJob::Cold ? HealCold(ai, *boss, *party) : DropIce(ai, *boss, *party);
+    }
+    if (job == TrialJob::Strike)
+    {
+        if (!boss->GetMap()->IsHeroic())
+            return {};
+        for (auto* enemy : AnubAdds(*player, *boss))
+            if (enemy->GetEntry() == 34607 && TrialCasting(*enemy, 66134))
+                if (auto cast = TrialKick(ai, enemy); cast.Target)
+                    return {cast};
+        return {};
+    }
+    return BurrowOrder(ai, *boss, AnubAdds(*player, *boss));
+}
+
+std::optional<std::array<float, 3>> FrostStep(Player& player, Creature& patch)
+{
+    auto x = patch.GetPositionX(), y = patch.GetPositionY(), z = patch.GetPositionZ();
+    auto path = PlayerbotPve::ObservePveGroundPath(player, {x, y, z});
+    if (!path || path->Points.empty() || path->Length > 50)
+        return {};
+    for (auto const& p : path->Points)
+        if (std::abs(p[2] - 142.12f) > 5)
+            return {};
+    auto const& end = path->Points.back();
+    if (patch.GetExactDist(end[0], end[1], end[2]) > 2)
+        return {};
+    return std::array{x, y, z};
+}
+TrialOrder TrialDecision(PlayerbotAI* ai, TrialJob job)
+{
+    if (job == TrialJob::Spike || job == TrialJob::Strike || job == TrialJob::Sphere || job == TrialJob::Cold ||
+        job == TrialJob::Burrow)
+        return AnubDecision(ai, job);
+    auto* instance = TrialInstance(ai, 3);
+    if (!instance || ai->GetBot()->IsCrowdControlled())
+        return {};
+    auto* player = ai->GetBot();
+    auto* light = Twin(*instance, *player, true);
+    auto* dark = Twin(*instance, *player, false);
+    if (!light || !dark)
+        return {};
+    bool lightCast = TrialCasting(*light, 65876), darkCast = TrialCasting(*dark, 65875);
+    bool lightShield = TrialAura(*light, 65858), darkShield = TrialAura(*dark, 65874);
+    if (job == TrialJob::Pact)
+    {
+        if (Tocr::PactKick(lightCast, lightShield))
+            return {TrialKick(ai, light)};
+        if (Tocr::PactKick(darkCast, darkShield))
+            return {TrialKick(ai, dark)};
+        return {};
+    }
+    if (TrialTargetOrders(*ai) && job == TrialJob::Twin)
+        return {};
+    auto main = EncounterHelpers::CurrentNativeTankSource(player);
+    if (!main || main->Members.size() > (player->GetMap()->Is25ManRaid() ? 25u : 10u))
+        return {};
+    auto isTank = [&](Unit* actor)
+    {
+        return actor && actor->IsPlayer() && actor->ToPlayer()->GetGroup() == player->GetGroup() &&
+               (actor->GetGUID() == main->Main || PlayerbotAI::IsTank(actor->ToPlayer()));
+    };
+    Colour assigned = Colour::None;
+    if (isTank(player))
+    {
+        if (main->Main.IsEmpty() || !EncounterHelpers::IsFreeEncounterTank(player))
+            return {};
+        if (light->GetVictim() == player || dark->GetVictim() == player)
+            assigned = light->GetVictim() == player ? Colour::Light : Colour::Dark;
+        else if (main->Main == player->GetGUID())
+            assigned = isTank(light->GetVictim()) ? Colour::Dark : Colour::Light;
+        else if (main->AssistIndex(player, true) == 0)
+            assigned =
+                !isTank(light->GetVictim()) && isTank(dark->GetVictim()) && light->GetVictim() != dark->GetVictim()
+                    ? Colour::Light
+                    : Colour::Dark;
+        else
+            return {};
+    }
+    // NativeTankSource is GUID ordered. Alternate the initial colour
+    // by role so healing and damage are both split in bot-only raids.
+    unsigned index = 0;
+    for (auto const& member : main->Members)
+    {
+        if (member.Actor == player)
+            break;
+        if (!isTank(member.Actor) && PlayerbotAI::IsHeal(member.Actor) == PlayerbotAI::IsHeal(player))
+            ++index;
+    }
+    bool hasLight = TrialAura(*player, 65686), hasDark = TrialAura(*player, 65684);
+    if (hasLight && hasDark)
+        return {};
+    Tocr::TwinState state{Tocr::ColourOf(hasLight, hasDark),
+                          Tocr::ColourOf(TrialCasting(*light, 66046) || TrialAura(*light, 66046),
+                                         TrialCasting(*dark, 66058) || TrialAura(*dark, 66058)),
+                          Tocr::ColourOf(TrialAura(*player, 67297), TrialAura(*player, 67282)),
+                          Tocr::ColourOf(lightCast || lightShield, darkCast || darkShield),
+                          assigned,
+                          index % 2 ? Colour::Dark : Colour::Light};
+    if (job == TrialJob::Essence)
+        return EssenceOrder(ai, Tocr::Desired(state) == Colour::Light ? *light : *dark, state);
+    auto target = Tocr::TwinTarget(state);
+    if (target == Colour::None || PlayerbotAI::IsHeal(player))
+        return {};
+    auto* boss = target == Colour::Light ? light : dark;
+    auto* victim = boss->GetVictim();
+    if (!victim || boss->GetThreatMgr().GetLastVictim() != victim || !player->IsWithinLOSInMap(boss))
+        return {};
+    if (assigned != Colour::None && victim != player)
+    {
+        // Only split a double pickup between free bot tanks. Never
+        // take a human tank's target or disturb a taunt or fixate.
+        if ((isTank(victim) &&
+             (light->GetVictim() != dark->GetVictim() || !EncounterHelpers::IsFreeEncounterTank(victim->ToPlayer()))) ||
+            boss->HasAuraType(SPELL_AURA_MOD_TAUNT) || boss->GetThreatMgr().GetFixateTarget())
+            return {};
+        auto id = EncounterHelpers::EncounterTauntSpell(*player);
+        auto const* info = id ? sSpellMgr->GetSpellInfo(id) : nullptr;
+        if (!info || !player->HasActiveSpell(id) || !player->GetSpellHistory()->IsReady(info) ||
+            player->GetSpellHistory()->HasGlobalCooldown(info) ||
+            !player->IsWithinDistInMap(boss, info->GetMaxRange(false)) ||
+            static_cast<Unit&>(*boss).IsImmunedToSpell(info, player))
+            return {};
+        return {{boss, id}};
+    }
+    if (!isTank(victim) || ai->GetAiObjectContext()->GetValue<Unit*>("current target")->Get() == boss)
+        return {};
+    return {{boss, 0}};
+}
+
+// 66312/66314 trigger within three yards, Unleashed Light/Dark damages
+// in six yards. Sample the live roaming orbs before every ground move.
+std::optional<std::array<float, 3>> TwinPath(Player& player, Creature& essence)
+{
+    std::list<Creature*> orbs;
+    player.GetCreatureListWithEntryInGrid(orbs, {34628, 34630}, 95.0f);
+    if (orbs.size() > 32)
+        return {};
+    bool light = TrialAura(player, 65686), dark = TrialAura(player, 65684);
+    float angle = essence.GetAngle(&player);
+    for (auto turn : {0.0f, 1.3f, -1.3f, 3.14f})
+    {
+        float x = essence.GetPositionX() + 2.1f * std::cos(angle + turn);
+        float y = essence.GetPositionY() + 2.1f * std::sin(angle + turn);
+        float z = player.GetMap()->GetHeight(player.GetPhaseMask(), x, y, Tocr::CenterZ + 5, true, 9);
+        if (!std::isfinite(z) || std::abs(z - Tocr::CenterZ) > 4)
+            continue;
+        auto path = PlayerbotPve::ObservePveGroundPath(player, {x, y, z});
+        if (!path || path->Points.empty() || path->Length > 75)
+            continue;
+        auto const& end = path->Points.back();
+        if (essence.GetExactDist(end[0], end[1], end[2]) > 3.5f)
+            continue;
+        bool safe = true;
+        auto previous = path->Start;
+        for (auto const& p : path->Points)
+        {
+            if (std::abs(p[2] - Tocr::CenterZ) > 4 || std::hypot(p[0] - Tocr::CenterX, p[1] - Tocr::CenterY) > 49)
+                safe = false;
+            for (auto* orb : orbs)
+            {
+                if (!orb || !orb->IsAlive() || !orb->IsInWorld() || orb->IsDuringRemoveFromWorld() ||
+                    !orb->InSamePhase(&player) || (orb->GetEntry() == 34630 ? light : dark))
+                    continue;
+                float px = orb->GetPositionX(), py = orb->GetPositionY();
+                if (!Tocr::ClearFire(previous[0] - px, previous[1] - py, p[0] - px, p[1] - py, 6.5f) ||
+                    orb->GetExactDist2d(end[0], end[1]) < 6.5f)
+                    safe = false;
+            }
+            previous = p;
+        }
+        if (safe)
+            return std::array{x, y, z};
+    }
+    return {};
+}
 }  // namespace
 
 void TocrStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
+    triggers.push_back(new TriggerNode("tocr spike pursuit", {NextAction("tocr guide spike", ACTION_RAID + 12)}));
+    triggers.push_back(
+        new TriggerNode("tocr shadow strike", {NextAction("tocr stop shadow strike", ACTION_RAID + 10)}));
+    triggers.push_back(new TriggerNode("tocr frost supply", {NextAction("tocr drop sphere", ACTION_RAID + 4)}));
+    triggers.push_back(new TriggerNode("tocr penetrating cold", {NextAction("tocr heal cold", ACTION_RAID + 9)}));
+    triggers.push_back(new TriggerNode("tocr anub formation", {NextAction("tocr fight burrowers", ACTION_RAID + 2)}));
+    triggers.push_back(new TriggerNode("tocr twin essence", {NextAction("tocr change essence", ACTION_RAID + 9)}));
+    triggers.push_back(new TriggerNode("tocr twin pact", {NextAction("tocr interrupt pact", ACTION_RAID + 10)}));
+    triggers.push_back(new TriggerNode("tocr twin focus", {NextAction("tocr attack twin", ACTION_RAID + 2)}));
+    triggers.push_back(
+        new TriggerNode("tocr champion heal", {NextAction("tocr deny champion heal", ACTION_RAID + 10)}));
+    triggers.push_back(
+        new TriggerNode("tocr champion pressure", {NextAction("tocr control champion", ACTION_RAID + 8)}));
+    triggers.push_back(new TriggerNode("tocr champion target", {NextAction("tocr focus champion", ACTION_RAID + 1)}));
     triggers.push_back(new TriggerNode("tocr fel fireball", {NextAction("tocr interrupt fireball", ACTION_RAID + 10)}));
     triggers.push_back(new TriggerNode("tocr legion flame", {NextAction("tocr escape flame", ACTION_RAID + 9)}));
     triggers.push_back(
@@ -813,6 +1852,15 @@ float TocrBeastsMultiplier::GetValue(Action* action)
 {
     if (!action)
         return 1.0f;
+    if ((dynamic_cast<ReachMeleeAction*>(action) || dynamic_cast<ReachSpellAction*>(action)) &&
+        TrialDecision(botAI, TrialJob::Essence).Travel)
+        return 0.0f;
+    if ((dynamic_cast<ReachMeleeAction*>(action) || dynamic_cast<ReachSpellAction*>(action)) &&
+        TrialInstance(botAI, 4) &&
+        (AnubDecision(botAI, TrialJob::Spike).Travel || AnubDecision(botAI, TrialJob::Burrow).Travel))
+        return 0.0f;
+    if (ChampionConflict(botAI, action))
+        return 0.0f;
     if (auto* boss = Jaraxxus(botAI))
     {
         auto* player = botAI->GetBot();
@@ -1171,4 +2219,122 @@ bool TocrDemonAddAction::Execute(Event)
     if (bot->GetTarget() == order.Enemy->GetGUID() && bot->GetTarget() != selected)
         bot->SetSelection(selected);
     return cast;
+}
+
+bool TocrChampionTrigger::IsActive()
+{
+    auto order = ChampionDecision(botAI, job);
+    return order.Stop || order.Choice.Target;
+}
+
+Unit* TocrChampionAction::GetTarget() { return ChampionDecision(botAI, job).Choice.Target; }
+uint32 TocrChampionAction::GetSupportSpellId() { return ChampionDecision(botAI, job).Choice.Id; }
+
+bool TocrChampionAction::isUseful()
+{
+    auto order = ChampionDecision(botAI, job);
+    return order.Stop || order.Choice.Target;
+}
+
+bool TocrChampionAction::Execute(Event)
+{
+    if (!PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *this))
+        return false;
+    auto order = ChampionDecision(botAI, job);
+    auto cast = order.Choice;
+    if (job == ChampionTask::Focus)
+    {
+        bool stopped = order.Stop && bot->AttackStop();
+        return (cast.Target && Attack(cast.Target)) || stopped;
+    }
+    if (!cast.Target || !cast.Id || !PlayerbotPve::SupportExecutionPolicy::AllowSpell(*botAI, cast.Id, cast.Target))
+        return false;
+    auto selected = bot->GetTarget();
+    bool accepted = false;
+    if (cast.Kick)
+        accepted = PlayerbotPve::CoordinatePveInterrupt(*botAI, cast.Target, cast.Kick, cast.Id, true).value_or(false);
+    else
+    {
+        if (!botAI->CanCastSpell(cast.Id, cast.Target))
+            return false;
+        auto fresh = ChampionDecision(botAI, job).Choice;
+        if (fresh.Target != cast.Target || fresh.Id != cast.Id)
+            return false;
+        accepted = botAI->CastSpell(cast.Id, cast.Target);
+    }
+    if (bot->GetTarget() == cast.Target->GetGUID() && bot->GetTarget() != selected)
+        bot->SetSelection(selected);
+    return accepted;
+}
+
+bool TocrTrialTrigger::IsActive() { return TrialDecision(botAI, job).Cast.Target != nullptr; }
+Unit* TocrTrialAction::GetTarget() { return TrialDecision(botAI, job).Cast.Target; }
+uint32 TocrTrialAction::GetSupportSpellId() { return TrialDecision(botAI, job).Cast.Id; }
+bool TocrTrialAction::isUseful() { return GetTarget() != nullptr; }
+
+bool TocrTrialAction::Execute(Event)
+{
+    if (!PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *this))
+        return false;
+    auto order = TrialDecision(botAI, job);
+    auto cast = order.Cast;
+    if (!cast.Target)
+        return false;
+    if (order.Travel && (job == TrialJob::Spike || job == TrialJob::Burrow))
+    {
+        auto* boss = Anub(botAI);
+        auto* npc = cast.Target->ToCreature();
+        if (!boss || !npc)
+            return false;
+        auto point = job == TrialJob::Spike ? SpikeStep(*bot, *boss, *npc) : FrostStep(*bot, *npc);
+        if (!point)
+            return false;
+        auto current = TrialDecision(botAI, job);
+        if (!current.Travel || current.Cast.Target != npc)
+            return false;
+        auto [x, y, z] = *point;
+        return MoveTo(649, x, y, z, false, true, true, true, MovementPriority::MOVEMENT_FORCED, true);
+    }
+    if (job == TrialJob::Essence)
+    {
+        auto* essence = cast.Target->ToCreature();
+        if (!essence)
+            return false;
+        if (order.Travel)
+        {
+            auto point = TwinPath(*bot, *essence);
+            if (!point)
+                return false;
+            auto current = TrialDecision(botAI, job);
+            if (current.Cast.Target != essence || !current.Travel)
+                return false;
+            auto [x, y, z] = *point;
+            return MoveTo(649, x, y, z, false, true, true, true, MovementPriority::MOVEMENT_FORCED, true);
+        }
+        auto id = essence->GetEntry() == 34568 ? 65686u : 65684u;
+        // HandleSpellClick checks the original SQL conditions. A click
+        // alone is not proof of an aura, nor permission to set one.
+        return TwinClickReady(*bot, *essence) && PlayerbotPve::SupportExecutionPolicy::AllowSpell(*botAI, id, bot) &&
+               essence->HandleSpellClick(bot) && TrialAura(*bot, id);
+    }
+    if (!cast.Id)
+        return Attack(cast.Target);
+    if (!PlayerbotPve::SupportExecutionPolicy::AllowSpell(*botAI, cast.Id, cast.Target))
+        return false;
+    auto selected = bot->GetTarget();
+    bool accepted = false;
+    if (cast.Kick)
+        accepted = PlayerbotPve::CoordinatePveInterrupt(*botAI, cast.Target, cast.Kick, cast.Id, true).value_or(false);
+    else
+    {
+        if (!botAI->CanCastSpell(cast.Id, cast.Target))
+            return false;
+        auto fresh = TrialDecision(botAI, job).Cast;
+        if (fresh.Target != cast.Target || fresh.Id != cast.Id)
+            return false;
+        accepted = botAI->CastSpell(cast.Id, cast.Target);
+    }
+    if (bot->GetTarget() == cast.Target->GetGUID() && bot->GetTarget() != selected)
+        bot->SetSelection(selected);
+    return accepted;
 }

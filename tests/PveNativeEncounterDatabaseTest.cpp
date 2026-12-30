@@ -1885,27 +1885,38 @@ protected:
                 sPlayerbotAIConfig.ApplyInstanceStrategies = true;
                 verify(649, "wotlk-tocr");
                 auto* context = ai->GetAiObjectContext();
-                ASSERT_TRUE(context->GetAction("tocr rescue carrier"));
-                ASSERT_TRUE(context->GetTrigger("tocr snobold"));
-                EXPECT_FALSE(context->GetTrigger("tocr snobold")->IsActive());
+                for (auto name : {"tocr assist jaraxxus",    "tocr attack twin",        "tocr change essence",
+                                  "tocr control champion",   "tocr deny champion heal", "tocr dodge icehowl",
+                                  "tocr drop sphere",        "tocr escape flame",       "tocr fight burrowers",
+                                  "tocr focus champion",     "tocr guide spike",        "tocr heal cold",
+                                  "tocr interrupt fireball", "tocr interrupt pact",     "tocr rescue carrier",
+                                  "tocr stop adds",          "tocr stop shadow strike", "tocr swap gormok",
+                                  "tocr worm positioning",   "tocr worm target"})
+                    ASSERT_TRUE(context->GetAction(name)) << name;
                 EXPECT_FALSE(context->GetAction("tocr rescue carrier")->isUseful());
-                ASSERT_TRUE(context->GetAction("tocr swap gormok"));
-                ASSERT_TRUE(context->GetAction("tocr dodge icehowl"));
-                for (auto name :
-                     {"tocr interrupt fireball", "tocr assist jaraxxus", "tocr escape flame", "tocr stop adds"})
-                    ASSERT_TRUE(context->GetAction(name));
-                for (auto name :
-                     {"tocr fel fireball", "tocr nether power or flesh", "tocr legion flame", "tocr demon adds"})
+                for (auto name : {"tocr anub formation",
+                                  "tocr champion heal",
+                                  "tocr champion pressure",
+                                  "tocr champion target",
+                                  "tocr charge",
+                                  "tocr demon adds",
+                                  "tocr fel fireball",
+                                  "tocr frost supply",
+                                  "tocr impale",
+                                  "tocr legion flame",
+                                  "tocr nether power or flesh",
+                                  "tocr penetrating cold",
+                                  "tocr shadow strike",
+                                  "tocr snobold",
+                                  "tocr spike pursuit",
+                                  "tocr twin essence",
+                                  "tocr twin focus",
+                                  "tocr twin pact",
+                                  "tocr worm hazard",
+                                  "tocr worms"})
                 {
-                    ASSERT_TRUE(context->GetTrigger(name));
-                    EXPECT_FALSE(context->GetTrigger(name)->IsActive());
-                }
-                ASSERT_TRUE(context->GetAction("tocr worm target"));
-                ASSERT_TRUE(context->GetAction("tocr worm positioning"));
-                for (auto name : {"tocr impale", "tocr charge", "tocr worms", "tocr worm hazard"})
-                {
-                    ASSERT_TRUE(context->GetTrigger(name));
-                    EXPECT_FALSE(context->GetTrigger(name)->IsActive());
+                    ASSERT_TRUE(context->GetTrigger(name)) << name;
+                    EXPECT_FALSE(context->GetTrigger(name)->IsActive()) << name;
                 }
                 verify(650, "wotlk-toc");
                 verify(668, "wotlk-hor");

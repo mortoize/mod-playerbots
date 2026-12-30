@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "AttackAction.h"
@@ -24,6 +25,14 @@
 
 namespace Tocr
 {
+constexpr bool MovementAllowed(bool combatStay, bool idleStay, bool mobile)
+{
+    return mobile && !combatStay && !idleStay;
+}
+constexpr bool LeaderAllowsReactions(bool activeHuman, bool fighting, bool localGroup, bool priority, bool icon)
+{
+    return activeHuman && fighting && localGroup && !priority && !icon;
+}
 // SpellDifficulty 541: 30/40/30/45 seconds, refreshed every 11s unless
 // Gormok is disarmed. Two stacks start a search, not a forced swap. Use a
 // clean third tank if assigned. Never taunt back with a lingering bleed.
@@ -278,6 +287,250 @@ inline bool ClearFire(float ax, float ay, float bx, float by, float radius)
     return radius > 0 && std::isfinite(radius) && std::isfinite(ax) && std::isfinite(ay) && std::isfinite(bx) &&
            std::isfinite(by) && PoolSegment(ax, ay, bx, by) + 0.05f >= std::min(radius, std::hypot(ax, ay));
 }
+// Paired trial_of_the_crusader.h and creature_template.ScriptName,
+// grouped by boss_faction_champions.cpp AI constructor. Pets do not
+// advance TYPE_FACTION_CHAMPIONS on death.
+enum class ChampionRole
+{
+    Unknown,
+    Heal,
+    Melee,
+    Ranged
+};
+struct ChampionSpec
+{
+    unsigned Alliance, Horde;
+    std::string_view Script;
+    ChampionRole Role;
+};
+inline constexpr std::array<ChampionSpec, 14> ChampionSpecs{{
+    {34469, 34459, "npc_toc_druid", ChampionRole::Heal},
+    {34470, 34444, "npc_toc_shaman", ChampionRole::Heal},
+    {34465, 34445, "npc_toc_paladin", ChampionRole::Heal},
+    {34466, 34447, "npc_toc_priest", ChampionRole::Heal},
+    {34473, 34441, "npc_toc_shadow_priest", ChampionRole::Ranged},
+    {34474, 34450, "npc_toc_warlock", ChampionRole::Ranged},
+    {34468, 34449, "npc_toc_mage", ChampionRole::Ranged},
+    {34467, 34448, "npc_toc_hunter", ChampionRole::Ranged},
+    {34460, 34451, "npc_toc_boomkin", ChampionRole::Ranged},
+    {34475, 34453, "npc_toc_warrior", ChampionRole::Melee},
+    {34461, 34458, "npc_toc_dk", ChampionRole::Melee},
+    {34472, 34454, "npc_toc_rogue", ChampionRole::Melee},
+    {34463, 34455, "npc_toc_enh_shaman", ChampionRole::Melee},
+    {34471, 34456, "npc_toc_retro_paladin", ChampionRole::Melee},
+}};
+inline ChampionRole ChampionType(unsigned entry, std::string_view script)
+{
+    for (auto const& spec : ChampionSpecs)
+        if ((spec.Alliance == entry || spec.Horde == entry) && spec.Script == script)
+            return spec.Role;
+    return ChampionRole::Unknown;
+}
+
+struct EnemyChampion
+{
+    std::uint64_t Guid = 0;
+    ChampionRole Role = ChampionRole::Unknown;
+    unsigned Health = 0;
+    unsigned Players = 0;
+    unsigned HealerHealth = 101;
+    bool Protected = false;
+    bool Busy = false;
+    bool Damaged = false;
+};
+
+// Respect a real player's current attack before applying a common
+// execute / healer / melee policy. Never redirect onto a breakable CC.
+inline bool PreferFocus(EnemyChampion const& a, EnemyChampion const& b)
+{
+    if (!a.Guid || a.Role == ChampionRole::Unknown || a.Protected || a.Health > 100)
+        return false;
+    if (!b.Guid)
+        return true;
+    if (a.Players != b.Players)
+        return a.Players > b.Players;
+    if ((a.Health <= 15) != (b.Health <= 15))
+        return a.Health <= 15;
+    if (a.Role != b.Role)
+        return a.Role < b.Role;
+    return a.Health != b.Health ? a.Health < b.Health : a.Guid < b.Guid;
+}
+
+inline unsigned PeelPriority(EnemyChampion const& enemy, std::uint64_t focus)
+{
+    if (!focus || !enemy.Guid || enemy.Guid == focus || enemy.Role == ChampionRole::Unknown || enemy.Protected ||
+        enemy.Busy || enemy.Players)
+        return 0;
+    if (enemy.HealerHealth <= 40)
+        return 1;
+    if (enemy.HealerHealth <= 100 && enemy.Role == ChampionRole::Melee)
+        return 2;
+    if (enemy.Role == ChampionRole::Heal)
+        return 3;
+    return enemy.HealerHealth <= 100 ? 4 : 0;
+}
+
+struct Controller
+{
+    std::uint64_t Guid = 0;
+    unsigned Spell = 0;
+    unsigned CastMs = 0;
+    bool Stun = false;
+};
+
+inline bool PreferControl(EnemyChampion const& enemy, Controller const& a, Controller const& b)
+{
+    if (!a.Guid || !a.Spell || (enemy.Damaged && !a.Stun))
+        return false;
+    if (!b.Guid)
+        return true;
+    if (a.Stun != b.Stun)
+        return enemy.HealerHealth <= 100 ? a.Stun : !a.Stun;
+    return a.CastMs != b.CastMs ? a.CastMs < b.CastMs : a.Guid < b.Guid;
+}
+
+// SpellDifficulty 811/812/824/825/829/870. These are native direct heals,
+// not the instant HoTs or the priest's Mana Burn.
+inline constexpr std::array<std::array<unsigned, 4>, 6> ChampionHeals{{{66066, 67965, 67966, 67967},
+                                                                       {66067, 67968, 67969, 67970},
+                                                                       {66113, 68008, 68009, 68010},
+                                                                       {66112, 68011, 68012, 68013},
+                                                                       {66104, 68023, 68024, 68025},
+                                                                       {66055, 68115, 68116, 68117}}};
+inline bool ChampionHeal(unsigned id, unsigned difficulty)
+{
+    return difficulty < 4 && std::any_of(ChampionHeals.begin(), ChampionHeals.end(),
+                                         [&](auto const& row) { return row[difficulty] == id; });
+}
+// SpellDifficulty 881. AfterDispel in boss_faction_champions.cpp
+// triggers 65813 on the dispeller (damage and a five-second silence).
+inline constexpr std::array<unsigned, 4> Affliction{65812, 68154, 68155, 68156};
+inline bool Backlash(bool partyPlayer, bool magic, unsigned aura, unsigned difficulty)
+{
+    return partyPlayer && magic && difficulty < Affliction.size() && Affliction[difficulty] == aura;
+}
+// boss_twin_valkyr.cpp: the active vortex shares its colour with the
+// absorbing essence. Taking a new essence removes the opposite one and
+// the Touch of its OWN colour. Keep a safe choice after the special.
+enum class Colour
+{
+    None,
+    Light,
+    Dark
+};
+inline Colour ColourOf(bool light, bool dark)
+{
+    if (light == dark)
+        return Colour::None;
+    return light ? Colour::Light : Colour::Dark;
+}
+inline Colour Opposite(Colour colour) { return ColourOf(colour == Colour::Dark, colour == Colour::Light); }
+
+struct TwinState
+{
+    Colour Essence, Vortex, Touch, Pact, Tank, Initial;
+};
+
+inline Colour Desired(TwinState const& state)
+{
+    if (state.Vortex != Colour::None)
+        return state.Vortex;
+    if (state.Touch != Colour::None)
+        return state.Touch;
+    if (state.Tank != Colour::None)
+        return state.Tank;
+    if (state.Pact != Colour::None)
+        return Opposite(state.Pact);
+    return state.Essence != Colour::None ? state.Essence : state.Initial;
+}
+
+inline Colour TwinTarget(TwinState const& state)
+{
+    if (state.Tank != Colour::None)
+        return state.Tank;
+    if (state.Pact != Colour::None)
+        return state.Pact;
+    return Opposite(state.Essence);
+}
+
+inline bool MayLeavePosition(TwinState const& state)
+{
+    // Do not drag a boss across the room or spend the shield window
+    // running to a distant essence. Nearby clicks are still available.
+    return state.Tank == Colour::None &&
+           (state.Pact == Colour::None || state.Touch != Colour::None || state.Vortex != Colour::None);
+}
+inline bool PactKick(bool casting, bool shield) { return casting && !shield; }
+
+inline bool EssenceRecord(unsigned entry, unsigned spell, unsigned flags, unsigned user)
+{
+    return flags == 3 && !user && ((entry == 34567 && spell == 65684) || (entry == 34568 && spell == 65686));
+}
+// boss_anubarak_trial.cpp spell_gen_leeching_swarm_aura. The
+// native damage event, not this forecast, determines the boss heal.
+inline unsigned SwarmTick(unsigned health, unsigned percent)
+{
+    return percent && percent <= 100 ? std::max(250u, static_cast<unsigned>(std::uint64_t(health) * percent / 100)) : 0;
+}
+
+// Include a simultaneous drain before each Cold hit. Read the actual
+// effect amount and timers, not a phase inferred from boss health.
+inline unsigned ColdNeed(unsigned health, int frost, int next, int duration, int swarm, int drain)
+{
+    if (!health || frost <= 0 || frost > 100000 || next < 0 || next > 3000 || next > duration || swarm < 0 ||
+        swarm > 100 || (swarm && (drain < 0 || drain > 1000)))
+        return 0;
+    auto remaining = health;
+    if (swarm)
+        for (int t = drain; t <= next; t += 1000)
+        {
+            auto amount = SwarmTick(remaining, swarm);
+            remaining = remaining > amount ? remaining - amount : 0;
+        }
+    auto reserve = static_cast<unsigned>(frost) + 1u;
+    if (swarm)
+        reserve += 250;
+    return reserve > remaining ? reserve - remaining : 0;
+}
+
+inline bool NeedSphere(bool heroic, bool swarm, bool falling, unsigned patches, bool split = false)
+{
+    return !swarm && !falling && patches < (heroic && !split ? 1u : 2u);
+}
+
+// Pursuing Spikes checks 8 yd from a sphere. Aim beyond the landed
+// patch, not at the spike or at a floating/falling sphere. The 6 yd
+// Impale radius is not a stand point.
+inline std::optional<std::array<float, 2>> BeyondIce(float sx, float sy, float ix, float iy)
+{
+    float dx = ix - sx, dy = iy - sy, distance = std::hypot(dx, dy);
+    if (!std::isfinite(distance) || distance <= 8.0f || distance > 150)
+        return {};
+    return std::array{ix + dx * 10.0f / distance, iy + dy * 10.0f / distance};
+}
+
+inline bool HoldsLane(float sx, float sy, float x, float y, float ix, float iy)
+{
+    return std::isfinite(sx) && std::isfinite(sy) && std::isfinite(x) && std::isfinite(y) && std::isfinite(ix) &&
+           std::isfinite(iy) && std::hypot(sx - x, sy - y) > 9 &&
+           PoolSegment(sx - ix, sy - iy, x - ix, y - iy) < 6.0f && (x - ix) * (sx - ix) + (y - iy) * (sy - iy) < 0;
+}
+
+inline int BurrowerSlot(unsigned index, unsigned tanks)
+{
+    return tanks == 1 || tanks == 2 ? static_cast<int>(index % tanks) : -1;
+}
+
+inline int AnubRank(unsigned entry, bool underground, bool swarm, bool controlled, bool healer)
+{
+    if (entry == 34605)
+        return healer ? 1 : (underground ? 2 : 3);
+    if (entry == 34607 && controlled)
+        return swarm ? 4 : 2;
+    if (entry == 34564 && controlled && !underground)
+        return swarm ? 2 : 4;
+    return 0;
+}
 }  // namespace Tocr
 
 class TocrStrategy : public Strategy
@@ -424,11 +677,97 @@ public:
     bool Execute(Event event) override;
 };
 
+enum class ChampionTask
+{
+    Kick,
+    Peel,
+    Focus
+};
+
+class TocrChampionTrigger : public Trigger
+{
+public:
+    TocrChampionTrigger(PlayerbotAI* ai, std::string name, ChampionTask task) : Trigger(ai, name), job(task) {}
+    bool IsActive() override;
+
+private:
+    ChampionTask job;
+};
+
+class TocrChampionAction : public AttackAction
+{
+public:
+    TocrChampionAction(PlayerbotAI* ai, std::string name, ChampionTask task) : AttackAction(ai, name), job(task) {}
+    Unit* GetTarget() override;
+    uint32 GetSupportSpellId() override;
+    bool isUseful() override;
+    bool Execute(Event event) override;
+
+private:
+    ChampionTask job;
+};
+
+enum class TrialJob
+{
+    Essence,
+    Pact,
+    Twin,
+    Spike,
+    Strike,
+    Sphere,
+    Cold,
+    Burrow
+};
+
+class TocrTrialTrigger : public Trigger
+{
+public:
+    TocrTrialTrigger(PlayerbotAI* ai, std::string name, TrialJob task) : Trigger(ai, name), job(task) {}
+    bool IsActive() override;
+
+private:
+    TrialJob job;
+};
+class TocrTrialAction : public AttackAction
+{
+public:
+    TocrTrialAction(PlayerbotAI* ai, std::string name, TrialJob task) : AttackAction(ai, name), job(task) {}
+    Unit* GetTarget() override;
+    uint32 GetSupportSpellId() override;
+    bool isUseful() override;
+    bool Execute(Event event) override;
+
+private:
+    TrialJob job;
+};
+
 class TocrTriggers : public NamedObjectContext<Trigger>
 {
 public:
     TocrTriggers()
     {
+        creators["tocr spike pursuit"] = [](PlayerbotAI* ai) -> Trigger*
+        { return new TocrTrialTrigger(ai, "tocr spike pursuit", TrialJob::Spike); };
+        creators["tocr shadow strike"] = [](PlayerbotAI* ai) -> Trigger*
+        { return new TocrTrialTrigger(ai, "tocr shadow strike", TrialJob::Strike); };
+        creators["tocr frost supply"] = [](PlayerbotAI* ai) -> Trigger*
+        { return new TocrTrialTrigger(ai, "tocr frost supply", TrialJob::Sphere); };
+        creators["tocr penetrating cold"] = [](PlayerbotAI* ai) -> Trigger*
+        { return new TocrTrialTrigger(ai, "tocr penetrating cold", TrialJob::Cold); };
+        creators["tocr anub formation"] = [](PlayerbotAI* ai) -> Trigger*
+        { return new TocrTrialTrigger(ai, "tocr anub formation", TrialJob::Burrow); };
+        creators["tocr twin essence"] = [](PlayerbotAI* ai) -> Trigger*
+        { return new TocrTrialTrigger(ai, "tocr twin essence", TrialJob::Essence); };
+        creators["tocr twin pact"] = [](PlayerbotAI* ai) -> Trigger*
+        { return new TocrTrialTrigger(ai, "tocr twin pact", TrialJob::Pact); };
+        creators["tocr twin focus"] = [](PlayerbotAI* ai) -> Trigger*
+        { return new TocrTrialTrigger(ai, "tocr twin focus", TrialJob::Twin); };
+        creators["tocr champion heal"] = [](PlayerbotAI* ai) -> Trigger*
+        { return new TocrChampionTrigger(ai, "tocr champion heal", ChampionTask::Kick); };
+        creators["tocr champion pressure"] = [](PlayerbotAI* ai) -> Trigger*
+        { return new TocrChampionTrigger(ai, "tocr champion pressure", ChampionTask::Peel); };
+        creators["tocr champion target"] = [](PlayerbotAI* ai) -> Trigger*
+        { return new TocrChampionTrigger(ai, "tocr champion target", ChampionTask::Focus); };
         creators["tocr fel fireball"] = [](PlayerbotAI* ai) -> Trigger*
         { return new TocrDemonTrigger(ai, "tocr fel fireball", DemonJob::Interrupt); };
         creators["tocr nether power or flesh"] = [](PlayerbotAI* ai) -> Trigger*
@@ -449,6 +788,28 @@ class TocrActions : public NamedObjectContext<Action>
 public:
     TocrActions()
     {
+        creators["tocr guide spike"] = [](PlayerbotAI* ai) -> Action*
+        { return new TocrTrialAction(ai, "tocr guide spike", TrialJob::Spike); };
+        creators["tocr stop shadow strike"] = [](PlayerbotAI* ai) -> Action*
+        { return new TocrTrialAction(ai, "tocr stop shadow strike", TrialJob::Strike); };
+        creators["tocr drop sphere"] = [](PlayerbotAI* ai) -> Action*
+        { return new TocrTrialAction(ai, "tocr drop sphere", TrialJob::Sphere); };
+        creators["tocr heal cold"] = [](PlayerbotAI* ai) -> Action*
+        { return new TocrTrialAction(ai, "tocr heal cold", TrialJob::Cold); };
+        creators["tocr fight burrowers"] = [](PlayerbotAI* ai) -> Action*
+        { return new TocrTrialAction(ai, "tocr fight burrowers", TrialJob::Burrow); };
+        creators["tocr change essence"] = [](PlayerbotAI* ai) -> Action*
+        { return new TocrTrialAction(ai, "tocr change essence", TrialJob::Essence); };
+        creators["tocr interrupt pact"] = [](PlayerbotAI* ai) -> Action*
+        { return new TocrTrialAction(ai, "tocr interrupt pact", TrialJob::Pact); };
+        creators["tocr attack twin"] = [](PlayerbotAI* ai) -> Action*
+        { return new TocrTrialAction(ai, "tocr attack twin", TrialJob::Twin); };
+        creators["tocr deny champion heal"] = [](PlayerbotAI* ai) -> Action*
+        { return new TocrChampionAction(ai, "tocr deny champion heal", ChampionTask::Kick); };
+        creators["tocr control champion"] = [](PlayerbotAI* ai) -> Action*
+        { return new TocrChampionAction(ai, "tocr control champion", ChampionTask::Peel); };
+        creators["tocr focus champion"] = [](PlayerbotAI* ai) -> Action*
+        { return new TocrChampionAction(ai, "tocr focus champion", ChampionTask::Focus); };
         creators["tocr interrupt fireball"] = [](PlayerbotAI* ai) -> Action*
         { return new TocrDemonCastAction(ai, "tocr interrupt fireball", true); };
         creators["tocr assist jaraxxus"] = [](PlayerbotAI* ai) -> Action*

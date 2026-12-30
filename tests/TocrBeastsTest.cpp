@@ -58,3 +58,20 @@ TEST(TocrBeastsTest, JumpSideAndGateEndpointsHaveRoomForTrample)
             EXPECT_LT(std::hypot((*point)[0] - Tocr::CenterX, (*point)[1] - Tocr::CenterY), 45);
         }
 }
+
+TEST(TocrBeastsTest, StayInEitherEngineBlocksEncounterMovement)
+{
+    EXPECT_TRUE(Tocr::MovementAllowed(false, false, true));
+    EXPECT_FALSE(Tocr::MovementAllowed(false, true, true));
+    EXPECT_FALSE(Tocr::MovementAllowed(true, false, true));
+    EXPECT_FALSE(Tocr::MovementAllowed(false, false, false));
+}
+TEST(TocrBeastsTest, HumanControllerMustBeLocalFightingAndWithoutTargetOrders)
+{
+    EXPECT_TRUE(Tocr::LeaderAllowsReactions(true, true, true, false, false));
+    EXPECT_FALSE(Tocr::LeaderAllowsReactions(false, true, true, false, false));
+    EXPECT_FALSE(Tocr::LeaderAllowsReactions(true, false, true, false, false));
+    EXPECT_FALSE(Tocr::LeaderAllowsReactions(true, true, false, false, false));
+    EXPECT_FALSE(Tocr::LeaderAllowsReactions(true, true, true, true, false));
+    EXPECT_FALSE(Tocr::LeaderAllowsReactions(true, true, true, false, true));
+}
