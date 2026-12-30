@@ -305,6 +305,17 @@ struct PveUkMetalworkerCombatEvents
 
 std::optional<PveUkMetalworkerCombatEvents> ObservePveUkMetalworkerCombatEvents(Creature& caster, std::uint32_t phase);
 
+// Current original Weaponsmith3victim casts plus its neutral on-aggro Talk, not complete encounter coverage.
+struct PveUkWeaponsmithCombatEvents
+{
+    // Cleave, Concussion Blow, Disarm.
+    std::array<PveNpcScheduledCast, 3> Casts;
+    std::uint32_t AggroTalkEvent = 0;
+    std::uint32_t AggroTalkChancePercent = 0;
+};
+
+std::optional<PveUkWeaponsmithCombatEvents> ObservePveUkWeaponsmithCombatEvents(Creature& caster, std::uint32_t phase);
+
 // Only current UPDATE_IC/victim/cast events without links or script phases, at most128 native rows.
 // Empty means the current native SmartAI has no events; unavailable means unsupported/missing input.
 std::optional<std::vector<PveNpcScheduledCast>> ObservePveNpcScheduledCasts(Creature& caster, std::uint32_t phase);

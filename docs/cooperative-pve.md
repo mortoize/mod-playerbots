@@ -3,6 +3,23 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Original Weaponsmith AI and current event inputs
+
+ObservePveUkWeaponsmithCombatEvents qualifies the current original unowned24080 map574 SmartAI:
+exactly three repeating victim casts42724/22427/6713 and neutral50percent AGGRO talk group0.
+Source identity, phase/difficulty, row shape and uniqueness remain bounded; unsupported shapes
+return unknown. The existing general observer remains strict and shares only its private row parser.
+
+Two35second original normal/heroic controls execute actual SmartAI casts, isolated Cleave/Concussion
+HP loss, native5000ms stun/disarm, expiry and restored weapon use. The initial aggro and native
+warrior target position/level/HP/proficiency/original sword25 are explicit inputs. NPC casts, hit,
+damage and CC outcomes are not supplied. These are native NPC controls, not owned party combat.
+
+1,011foundation,57native and2targeted native sanitizer cases pass on identical1,888sources.
+No new World/runtime/performance run or planner use. Weapon-damage stages, CC capacity impact,
+moving assistance cohort and the next owned forge fight remain open.
+See native_uk_weaponsmith_original_smartai_events_stun_disarm in cooperative-pve-validation.json.
+
 ## Native Generic fire critical window
 
 The conditional Metalworker window now includes bounded native fire Done/Taken critical chance,

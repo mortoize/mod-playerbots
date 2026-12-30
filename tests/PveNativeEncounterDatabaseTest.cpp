@@ -444,6 +444,18 @@ public:
         bool Critical = false;
         bool Completed = false;
     };
+    struct WeaponsmithOutcome
+    {
+        std::uint32_t Spell = 0;
+        ObjectGuid Target;
+        std::uint32_t HealthBefore = 0;
+        std::uint32_t HealthAfter = 0;
+        SpellMissInfo Miss = SPELL_MISS_NONE;
+        bool Processed = false;
+        bool Completed = false;
+    };
+    static inline bool CaptureWeaponsmith = false;
+    static inline std::vector<WeaponsmithOutcome> WeaponsmithOutcomes;
     static inline bool CaptureForge = false;
     static inline std::vector<ForgeProcOutcome> ForgeProcs;
     static inline std::vector<std::pair<std::uint64_t, std::uint32_t>> ForgeCasts;
@@ -456,6 +468,11 @@ public:
         CaptureTide(spell, source, "prepare");
         auto* caster = spell && spell->GetCaster() ? spell->GetCaster()->ToCreature() : nullptr;
         auto* target = targets ? targets->GetUnitTarget() : nullptr;
+        if (CaptureWeaponsmith && caster && caster->GetEntry() == 24080 && target &&
+            (spell->GetSpellInfo()->Id == 42724 || spell->GetSpellInfo()->Id == 22427 ||
+             spell->GetSpellInfo()->Id == 6713) &&
+            WeaponsmithOutcomes.size() < 128)
+            WeaponsmithOutcomes.push_back({spell->GetSpellInfo()->Id, target->GetGUID(), target->GetHealth()});
         if (CaptureForge && caster && caster->GetEntry() == 24078 && spell->GetSpellInfo()->Id == 43928 && target &&
             ForgeProcs.size() < 128)
             ForgeProcs.push_back({caster->GetGUID().GetRawValue(), target->GetGUID(), source ? source->GetId() : 0,
@@ -516,6 +533,22 @@ public:
                         found->Completed = true;
                     }
             }
+        if (CaptureWeaponsmith)
+            if (auto* creature = spell->GetCaster() ? spell->GetCaster()->ToCreature() : nullptr;
+                creature && creature->GetEntry() == 24080)
+                for (auto const& target : *spell->GetUniqueTargetInfo())
+                {
+                    auto found = std::find_if(
+                        WeaponsmithOutcomes.rbegin(), WeaponsmithOutcomes.rend(), [&](auto const& value)
+                        { return !value.Completed && value.Spell == id && value.Target == target.targetGUID; });
+                    if (found == WeaponsmithOutcomes.rend())
+                        continue;
+                    auto* recipient = ObjectAccessor::GetUnit(*creature, target.targetGUID);
+                    found->HealthAfter = recipient ? recipient->GetHealth() : 0;
+                    found->Miss = target.missCondition;
+                    found->Processed = target.processed;
+                    found->Completed = true;
+                }
         auto const* firstRank = spell->GetSpellInfo()->GetFirstRankSpell();
         if (firstRank && firstRank->Id == 49821)
             for (auto const& target : *spell->GetUniqueTargetInfo())
@@ -3637,6 +3670,168 @@ protected:
         RecordProperty("native_uk_forge_reference_sunder_stack_applications", 7);
         RecordProperty("native_uk_forge_reference_weapon_damage_outcomes", 0);
         RecordProperty("native_uk_forge_reference_actual_forge_ai", 0);
+    }
+
+    void CheckUkNativeWeaponsmithCombat(std::uint8_t difficulty)
+    {
+        if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
+            GTEST_SKIP() << "Requires original private native forge fixtures";
+        EnableSupport();
+        if (!sCreatureAIRegistry->HasItem("SmartAI"))
+            std::make_unique<CreatureAIFactory<SmartAI>>("SmartAI").release()->RegisterSelf();
+        NativeUkPopulation scene;
+        ASSERT_NO_FATAL_FAILURE(scene.LoadData());
+        sCreatureTextMgr->LoadCreatureTexts();
+        sSmartScriptMgr->LoadSmartAIFromDB();
+        sObjectMgr->LoadItemTemplates();
+        ASSERT_TRUE(sObjectMgr->GetItemTemplate(25));
+        _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(574, 987574 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        ASSERT_NO_FATAL_FAILURE(scene.Spawn(*_map));
+        auto* caster = scene.Find(125906);
+        ASSERT_TRUE(caster && caster->GetEntry() == 24080 && dynamic_cast<SmartAI*>(caster->AI()));
+        auto events = PlayerbotPve::ObservePveUkWeaponsmithCombatEvents(*caster, caster->GetPhaseMask());
+        ASSERT_TRUE(events) << "Original Weaponsmith current SmartAI base events";
+        EXPECT_FALSE(PlayerbotPve::ObservePveNpcScheduledCasts(*caster, caster->GetPhaseMask()));
+        EXPECT_FALSE(PlayerbotPve::ObservePveUkWeaponsmithCombatEvents(*caster, 0));
+        EXPECT_EQ(events->AggroTalkChancePercent, 50u);
+        std::array<std::uint32_t, 3> spells{42724, 22427, 6713};
+        std::array<std::uint32_t, 3> opportunityBounds{};
+        for (std::size_t index = 0; index < spells.size(); ++index)
+        {
+            EXPECT_EQ(events->Casts[index].Input.Spell, spells[index]);
+            EXPECT_EQ(events->Casts[index].CastFlags, 1u);
+            auto count = PlayerbotPve::CountPveNpcScheduledCastOpportunities(events->Casts[index], 35000);
+            ASSERT_TRUE(count);
+            opportunityBounds[index] = *count;
+        }
+        _player = CreateTestPlayer(987590 + difficulty);
+        _player->RemoveFromWorld();
+        _player->ResetMap();
+        _player->SetMap(_map.get());
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        _player->SetRaceForTest(RACE_HUMAN);
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+        _player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        auto level = std::min<std::uint32_t>(80, caster->GetLevel());
+        _player->SetLevel(level);
+        _player->SetSkill(SKILL_SWORDS, 0, level * 5, level * 5);
+        std::uint16_t destination = 0;
+        ASSERT_EQ(_player->CanEquipNewItem(EQUIPMENT_SLOT_MAINHAND, destination, 25, false), EQUIP_ERR_OK);
+        ASSERT_TRUE(_player->EquipNewItem(destination, 25, true));
+        ASSERT_TRUE(_player->HasMainhandWeaponForAttack());
+        _player->SetMaxHealth(1000000);
+        _player->SetHealth(1000000);
+        _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        _player->SetObjectScale(1.0f);
+        _player->Relocate(caster->GetPositionX() + 1.0f, caster->GetPositionY(), caster->GetPositionZ(), 0.0f);
+        _map->InsertFixtureObject<Player>(*_player);
+        _player->AddToWorld();
+        _player->GetMapRef().link(_map.get(), _player);
+        ObjectAccessor::AddObject<Player>(_player);
+        _player->GetMotionMaster()->Initialize();
+        struct CaptureScope
+        {
+            CaptureScope() { NativeEncounterCastHook::CaptureWeaponsmith = true; }
+            ~CaptureScope() { NativeEncounterCastHook::CaptureWeaponsmith = false; }
+        } capture;
+        NativeEncounterCastHook::WeaponsmithOutcomes.clear();
+        // Supplied target placement/level/health/native weapon and initial aggro isolate original NPC AI.
+        caster->AI()->AttackStart(_player);
+        ASSERT_EQ(caster->GetVictim(), _player);
+        bool stunSeen = false, stunRecovered = false, disarmSeen = false, disarmRecovered = false;
+        std::uint32_t maximumStunMs = 0, maximumDisarmMs = 0;
+        for (std::uint32_t tick = 0; tick < 1400 && _player->IsAlive(); ++tick)
+        {
+            GameTime::UpdateGameTimers();
+            caster->Update(25);
+            _player->Unit::Update(25);
+            if (auto* aura = _player->GetAura(22427, caster->GetGUID()))
+            {
+                stunSeen = true;
+                EXPECT_TRUE(_player->HasUnitState(UNIT_STATE_STUNNED));
+                EXPECT_GT(aura->GetDuration(), 0);
+                EXPECT_LE(aura->GetMaxDuration(), 5000);
+                maximumStunMs = std::max(maximumStunMs, static_cast<std::uint32_t>(aura->GetMaxDuration()));
+            }
+            else if (stunSeen)
+                stunRecovered = true;
+            if (auto* aura = _player->GetAura(6713, caster->GetGUID()))
+            {
+                disarmSeen = true;
+                EXPECT_TRUE(_player->HasUnitFlag(UNIT_FLAG_DISARMED));
+                EXPECT_FALSE(_player->HasMainhandWeaponForAttack());
+                EXPECT_GT(aura->GetDuration(), 0);
+                EXPECT_LE(aura->GetMaxDuration(), 5000);
+                maximumDisarmMs = std::max(maximumDisarmMs, static_cast<std::uint32_t>(aura->GetMaxDuration()));
+            }
+            else if (disarmSeen && _player->HasMainhandWeaponForAttack())
+                disarmRecovered = true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        }
+        EXPECT_TRUE(_player->IsAlive());
+        EXPECT_TRUE(stunSeen);
+        EXPECT_TRUE(stunRecovered);
+        EXPECT_TRUE(disarmSeen);
+        EXPECT_TRUE(disarmRecovered);
+        EXPECT_EQ(maximumStunMs, 5000u);
+        EXPECT_EQ(maximumDisarmMs, 5000u);
+        for (std::size_t index = 0; index < spells.size(); ++index)
+        {
+            auto attempts = std::count_if(NativeEncounterCastHook::WeaponsmithOutcomes.begin(),
+                                          NativeEncounterCastHook::WeaponsmithOutcomes.end(),
+                                          [&](auto const& value) { return value.Spell == spells[index]; });
+            auto hits = std::count_if(NativeEncounterCastHook::WeaponsmithOutcomes.begin(),
+                                      NativeEncounterCastHook::WeaponsmithOutcomes.end(),
+                                      [&](auto const& value) {
+                                          return value.Spell == spells[index] && value.Completed && value.Processed &&
+                                                 value.Miss == SPELL_MISS_NONE;
+                                      });
+            EXPECT_GE(attempts, 2);
+            EXPECT_GE(hits, 1);
+            EXPECT_LE(attempts, opportunityBounds[index]);
+            RecordProperty("native_weaponsmith_spell_" + std::to_string(spells[index]) + "_attempts", attempts);
+            RecordProperty("native_weaponsmith_spell_" + std::to_string(spells[index]) + "_hits", hits);
+        }
+        std::uint64_t cleaveDamage = 0, concussionDamage = 0;
+        for (auto const& hit : NativeEncounterCastHook::WeaponsmithOutcomes)
+        {
+            EXPECT_EQ(hit.Target, _player->GetGUID());
+            if (!hit.Completed || !hit.Processed || hit.Miss != SPELL_MISS_NONE)
+                continue;
+            ASSERT_GE(hit.HealthBefore, hit.HealthAfter);
+            auto damage = hit.HealthBefore - hit.HealthAfter;
+            if (hit.Spell == 42724)
+            {
+                EXPECT_GT(damage, 0u);
+                cleaveDamage += damage;
+            }
+            else if (hit.Spell == 22427)
+            {
+                EXPECT_GT(damage, 0u);
+                concussionDamage += damage;
+            }
+        }
+        EXPECT_GT(cleaveDamage, 0u);
+        EXPECT_GT(concussionDamage, 0u);
+        RecordProperty("native_weaponsmith_original_spawn", 125906);
+        RecordProperty("native_weaponsmith_caster_level", unsigned(caster->GetLevel()));
+        RecordProperty("native_weaponsmith_cleave_isolated_hp", cleaveDamage);
+        RecordProperty("native_weaponsmith_concussion_isolated_hp", concussionDamage);
+        RecordProperty("native_weaponsmith_maximum_stun_ms", maximumStunMs);
+        RecordProperty("native_weaponsmith_maximum_disarm_ms", maximumDisarmMs);
+        RecordProperty("native_weaponsmith_actual_native_weapon_input", 25);
+        RecordProperty("native_weaponsmith_manual_npc_casts", 0);
+        RecordProperty("native_weaponsmith_supplied_initial_aggro", 1);
+        RecordProperty("native_weaponsmith_full_workload", 0);
+        RecordProperty("native_weaponsmith_pull_permission", 0);
+        caster->AttackStop();
+        caster->GetCombatManager().EndAllCombat();
+        _player->GetCombatManager().EndAllCombat();
     }
 
     void CheckUkNativeFieryWeaponProc(std::uint8_t difficulty, bool enraged = false, bool shieldWall = false,
@@ -11521,6 +11716,16 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalMetalworkerSunderPredictsNa
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicMetalworkerSunderPredictsNativeScaledArmor)
 {
     CheckUkNativeFieryWeaponProc(DUNGEON_DIFFICULTY_HEROIC, false, false, true, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalOriginalWeaponsmithSmartAIExecutesDamageStunAndDisarm)
+{
+    CheckUkNativeWeaponsmithCombat(DUNGEON_DIFFICULTY_NORMAL);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicOriginalWeaponsmithSmartAIExecutesDamageStunAndDisarm)
+{
+    CheckUkNativeWeaponsmithCombat(DUNGEON_DIFFICULTY_HEROIC);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalMetalworkerFieryWeaponUsesNativeCritVulnerability)

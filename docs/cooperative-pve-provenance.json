@@ -6254,6 +6254,26 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Bounded current Generic nativeDone/Takencrit getters, signed critical arithmetic and no casterbonus qualification. Actual ownNPC FireCrit300/ShieldWall118 from supplied target22959amount200; old precritical metric RED preserved/corrected. No future targetmodifier stability/capacity claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Original24080 Weaponsmith SmartAI rows/native weapon stun disarm execution",
+      "paths": [
+        "data/sql/base/db_world/smart_scripts.sql",
+        "data/sql/base/db_world/creature_text.sql",
+        "data/sql/base/db_world/item_template.sql",
+        "src/server/game/AI/SmartScripts/SmartScript.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Mgr/Pve/PveNpcCombatInput.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Exact current four-row shape parser, original35s native normal/heroic AI controls with explicit target sword25 and actual stun/disarm recovery. AGGRO Talk actionparam1=0 is textgroup0 despite SQL comment SayLine1. No NPCcast/outcome supplied or whole encounter authority."
     }
   ],
   "external_modules_added": [],

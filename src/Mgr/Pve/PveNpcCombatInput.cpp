@@ -1202,6 +1202,66 @@ std::optional<PveUkMetalworkerCombatEvents> ObservePveUkMetalworkerCombatEvents(
     return result;
 }
 
+std::optional<PveUkWeaponsmithCombatEvents> ObservePveUkWeaponsmithCombatEvents(Creature& caster, std::uint32_t phase)
+{
+    if (!CurrentNativeCreature(caster) || caster.GetMapId() != 574 || caster.GetEntry() != 24080 ||
+        !caster.GetSpawnId() || !caster.GetCreatureTemplate() || caster.GetAIName() != "SmartAI" ||
+        caster.GetScriptId() || !caster.IsAIEnabled || !phase || !(caster.GetPhaseMask() & phase) ||
+        !caster.GetMap()->IsDungeon() || caster.GetMap()->GetSpawnMode() > 1)
+        return std::nullopt;
+    auto* ai = dynamic_cast<SmartAI*>(caster.AI());
+    auto const* script = ai ? ai->GetScript() : nullptr;
+    if (!script || script->GetEvents().size() != 4)
+        return std::nullopt;
+    constexpr std::array<std::uint32_t, 3> spells{42724, 22427, 6713};
+    PveUkWeaponsmithCombatEvents result;
+    std::array<bool, 3> seen{};
+    bool talk = false;
+    std::set<std::uint32_t> ids;
+    for (auto const& event : script->GetEvents())
+    {
+        if (!ids.insert(event.event_id).second)
+            return std::nullopt;
+        if (event.event.type == SMART_EVENT_UPDATE_IC)
+        {
+            auto current = ObserveNpcScheduledVictimCast(caster, event);
+            if (!current || current->OneShot || current->ChancePercent != 100)
+                return std::nullopt;
+            auto found = std::find(spells.begin(), spells.end(), current->Input.Spell);
+            if (found == spells.end())
+                return std::nullopt;
+            auto index = static_cast<std::size_t>(found - spells.begin());
+            if (seen[index])
+                return std::nullopt;
+            seen[index] = true;
+            result.Casts[index] = std::move(*current);
+        }
+        else
+        {
+            bool source =
+                (event.entryOrGuid > 0 && static_cast<std::uint32_t>(event.entryOrGuid) == caster.GetEntry()) ||
+                (event.entryOrGuid < 0 && -static_cast<std::int64_t>(event.entryOrGuid) == caster.GetSpawnId());
+            if (talk || !source || event.source_type != SMART_SCRIPT_TYPE_CREATURE || event.link ||
+                event.event.type != SMART_EVENT_AGGRO || event.event.event_phase_mask || event.event.event_flags ||
+                event.event.event_chance != 50 || event.event.minMaxRepeat.min || event.event.minMaxRepeat.max ||
+                event.event.minMaxRepeat.repeatMin || event.event.minMaxRepeat.repeatMax ||
+                event.event.minMaxRepeat.rangeMin || event.event.minMaxRepeat.rangeMax ||
+                event.action.type != SMART_ACTION_TALK || event.action.raw.param1 || event.action.raw.param2 ||
+                event.action.raw.param3 || event.action.raw.param4 || event.action.raw.param5 ||
+                event.action.raw.param6 || event.target.type != SMART_TARGET_SELF || event.target.raw.param1 ||
+                event.target.raw.param2 || event.target.raw.param3 || event.target.raw.param4 || event.target.x ||
+                event.target.y || event.target.z || event.target.o)
+                return std::nullopt;
+            talk = true;
+            result.AggroTalkEvent = event.event_id;
+            result.AggroTalkChancePercent = event.event.event_chance;
+        }
+    }
+    return talk && std::all_of(seen.begin(), seen.end(), [](bool value) { return value; })
+               ? std::optional{std::move(result)}
+               : std::nullopt;
+}
+
 std::optional<std::uint32_t> CountPveNpcScheduledCastOpportunities(PveNpcScheduledCast const& cast,
                                                                    std::uint32_t horizonMs)
 {
