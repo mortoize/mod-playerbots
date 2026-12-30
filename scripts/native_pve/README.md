@@ -50,6 +50,41 @@ assistance inputs. These assistance fields are observations, not qualified pull 
 native assistance also requires centre-to-centre distance without combat reach and native LOS.
 Reaching this frontier does not grant another pull, defeat forge trash or complete the route.
 
+## Observing UK workshop combat
+
+Choose one objective per fresh World. Each uses actual normal RDF admission at level 68,
+then a prepared level 80 warrior, priest and three Frost mages. The observer starts its clock
+after the original entrance guards. Keep the 80 cohort separate from production finder eligibility.
+
+* `--controller-rdf-owned-forge-combat` requires a first-contact original Weaponsmith, actual
+  party damage and the death of every engaged original workshop enemy.
+* `--controller-rdf-owned-forge-series` requires a second, distinct fight after a second of quiet.
+  Two simultaneous enemy deaths count as one fight.
+* `--controller-rdf-owned-forge-master` allows 600 seconds for original spawn 125904.
+  Both its death and the active DATA_FORGE_1 bit must be present. The bit alone can indicate engagement.
+
+Review `forge-combat.tsv` and the packet evidence together. The route row identifies the current
+blocker, any secondary conflict, direct contacts, assistants, patrol projection, support actor and
+budget. Goal 8 only moves a trailing support character. It cannot grant an attack. Each combat mode
+requires five survivors and zero observer commands. A timeout is a failed objective even when the
+whole party is alive. These observations cover neither the other masters nor the full instance.
+
+Guardian samples include reaction, explicit attack command, current spell and owner selection.
+An initial threat link alone cannot distinguish proximity, a pet command or a native autocast.
+A cleared fight count is diagnostic even if the required first enemy or final objective was missed.
+
+## Selected encounter fixtures
+
+The isolated UK fixture needs the original server spell difficulty row 43667 in addition to the client
+DBC. Test both 43667 and 59389 in their actual instance modes. For the heroic Dalronn wave, include
+creature 28878, its difficulty template 31183 and model data, then set PLAYERBOTS_NATIVE_UK_PAIR_ADDS_TEST=1.
+The extended heroic test requires two native summons, rescue and a change of victim. Its deliberate
+combat setup and first boss death do not represent autonomous progression.
+
+Onyxia entry tests form 10 and 25 member raids with real group operations and check admission for every
+member. The separate exterior route probe uses an unaffiliated actor and original exterior scene points.
+A path result is evidence of geometry only. It cannot certify a portal crossing or an interior pull.
+
 ## Prerequisites
 
 - Linux/WSL, Python 3.11 or newer and Docker.

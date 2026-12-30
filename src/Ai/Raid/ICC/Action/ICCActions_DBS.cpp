@@ -7,12 +7,14 @@
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
 #include "ICCTriggers.h"
+#include "IccTankHandoff.h"
 #include "Multiplier.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
 #include "Vehicle.h"
+#include "WorldSession.h"
 
 bool IccDbsTankPositionAction::Execute(Event /*event*/)
 {
@@ -22,72 +24,10 @@ bool IccDbsTankPositionAction::Execute(Event /*event*/)
 
     if (PlayerbotAI::IsTank(bot))
     {
-        bool const hasRuneOfBlood = botAI->GetAura("Rune of Blood", bot) != nullptr;
-
-        if (hasRuneOfBlood)
-        {
-            // Stop attacking boss but still taunt loose blood beasts
-            if (bot->GetVictim() == boss)
-                bot->AttackStop();
-
-            std::array<uint32, 4> const beastEntries = {NPC_BLOOD_BEAST1, NPC_BLOOD_BEAST2, NPC_BLOOD_BEAST3,
-                                                          NPC_BLOOD_BEAST4};
-            GuidVector const npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-            for (auto const& npc : npcs)
-            {
-                Unit* unit = botAI->GetUnit(npc);
-                if (!unit || !unit->IsAlive())
-                    continue;
-
-                bool const isBloodBeast =
-                    std::find(beastEntries.begin(), beastEntries.end(), unit->GetEntry()) != beastEntries.end();
-                if (!isBloodBeast)
-                    continue;
-
-                Unit* victim = unit->GetVictim();
-                Player* victimPlayer = victim ? victim->ToPlayer() : nullptr;
-                if (!victimPlayer || !PlayerbotAI::IsTank(victimPlayer))
-                {
-                    IccCastClassTaunt(bot, botAI,unit);
-                    break;
-                }
-            }
-
-            if (bot->GetExactDist2d(ICC_DBS_TANK_POSITION) > 5.0f)
-                return MoveTo(bot->GetMapId(), ICC_DBS_TANK_POSITION.GetPositionX(),
-                              ICC_DBS_TANK_POSITION.GetPositionY(), ICC_DBS_TANK_POSITION.GetPositionZ(), false, false,
-                              false, true, MovementPriority::MOVEMENT_NORMAL);
+        // npc_icc_blood_beast gains Blood Link power through melee hits. Preserve ranged
+        // kiting and control instead of dragging the beasts onto either tank.
+        if (IccTryTankHandoff(*botAI, *boss))
             return true;
-        }
-
-        // Tank without Rune of Blood: taunt boss if current tank has the debuff
-        Unit* currentTarget = boss->GetVictim();
-        if (currentTarget && currentTarget != bot && botAI->GetAura("Rune of Blood", currentTarget))
-            IccCastClassTaunt(bot, botAI,boss);
-
-        // Taunt any blood beasts not targeting a tank
-        std::array<uint32, 4> const bloodBeastEntries = {NPC_BLOOD_BEAST1, NPC_BLOOD_BEAST2, NPC_BLOOD_BEAST3,
-                                                           NPC_BLOOD_BEAST4};
-        GuidVector const npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-        for (auto const& npc : npcs)
-        {
-            Unit* unit = botAI->GetUnit(npc);
-            if (!unit || !unit->IsAlive())
-                continue;
-
-            bool const isBloodBeast = std::find(bloodBeastEntries.begin(), bloodBeastEntries.end(), unit->GetEntry()) !=
-                                      bloodBeastEntries.end();
-            if (!isBloodBeast)
-                continue;
-
-            Unit* victim = unit->GetVictim();
-            Player* victimPlayer = victim ? victim->ToPlayer() : nullptr;
-            if (!victimPlayer || !PlayerbotAI::IsTank(victimPlayer))
-            {
-                IccCastClassTaunt(bot, botAI,unit);
-                break;
-            }
-        }
 
         if (bot->GetExactDist2d(ICC_DBS_TANK_POSITION) > 5.0f)
             return MoveTo(bot->GetMapId(), ICC_DBS_TANK_POSITION.GetPositionX(), ICC_DBS_TANK_POSITION.GetPositionY(),
@@ -136,6 +76,10 @@ bool IccDbsTankPositionAction::CrowdControlBloodBeasts()
         if (!isBloodBeast)
             continue;
 
+        if (unit->HasUnitState(UNIT_STATE_STUNNED | UNIT_STATE_ROOT | UNIT_STATE_FLEEING) ||
+            unit->HasAuraType(SPELL_AURA_MOD_DECREASE_SPEED))
+            continue;
+
         if (auto cast = IccTryClassCC(bot, botAI, unit))
             return *cast;
     }
@@ -163,7 +107,7 @@ bool IccDbsTankPositionAction::EvadeBloodBeasts()
             std::find(bloodBeastEntries.begin(), bloodBeastEntries.end(), unit->GetEntry()) != bloodBeastEntries.end();
 
         // Only evade if it's a blood beast targeting us
-        if (isBloodBeast && unit->GetVictim() == bot)
+        if (isBloodBeast && unit->IsAlive() && unit->InSamePhase(bot) && unit->GetVictim() == bot)
         {
             float const currentDistance = bot->GetDistance2d(unit);
 
@@ -339,9 +283,16 @@ bool IccAddsDbsAction::Execute(Event /*event*/)
     if (!boss)
         return false;
 
-    // This action is only for melee
-    if (!PlayerbotAI::IsMelee(bot))
+    auto* group = bot->GetGroup();
+    if (!group || !group->IsLeader(bot->GetGUID()))
         return false;
+
+    for (auto const& slot : group->GetMemberSlots())
+    {
+        auto* member = ObjectAccessor::GetPlayer(*bot, slot.guid);
+        if (!member || !member->GetSession() || member->GetSession()->GetSessionOrigin() != SessionOrigin::Headless)
+            return false;
+    }
 
     Unit* priorityTarget = FindPriorityTarget(boss);
 
@@ -353,24 +304,18 @@ bool IccAddsDbsAction::Execute(Event /*event*/)
 
 Unit* IccAddsDbsAction::FindPriorityTarget(Unit* boss)
 {
-    GuidVector const targets = AI_VALUE(GuidVector, "possible targets no los");
-
-    // Blood beast entry IDs
-    std::array<uint32, 4> const addEntries = {NPC_BLOOD_BEAST1, NPC_BLOOD_BEAST2, NPC_BLOOD_BEAST3, NPC_BLOOD_BEAST4};
-
-    // First check for alive adds
-    for (uint32 const entry : addEntries)
+    auto beasts =
+        IccGetCreaturesByEntries(bot, {NPC_BLOOD_BEAST1, NPC_BLOOD_BEAST2, NPC_BLOOD_BEAST3, NPC_BLOOD_BEAST4}, 120.0f);
+    Creature* chosen = nullptr;
+    for (auto* beast : beasts)
     {
-        for (ObjectGuid const& guid : targets)
-        {
-            Unit* unit = botAI->GetUnit(guid);
-            if (unit && unit->IsAlive() && unit->GetEntry() == entry)
-                return unit;
-        }
-    }
+        if (beast->GetSummonerGUID() != boss->GetGUID() || !beast->InSamePhase(bot))
+            continue;
 
-    // Only fallback to boss if it's alive
-    return boss->IsAlive() ? const_cast<Unit*>(boss) : nullptr;
+        if (!chosen || beast->GetHealthPct() < chosen->GetHealthPct())
+            chosen = beast;
+    }
+    return chosen ? chosen : boss;
 }
 
 bool IccAddsDbsAction::UpdateSkullMarker(Unit* priorityTarget)

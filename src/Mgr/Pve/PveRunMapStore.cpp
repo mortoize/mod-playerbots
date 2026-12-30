@@ -18,6 +18,7 @@
 #include "PveOrderedPackGoals.h"
 #include "PveRosterConstraints.h"
 #include "PveRunController.h"
+#include "PveUkForgeHealing.h"
 #include "SharedDefines.h"
 
 namespace PlayerbotPve
@@ -668,7 +669,25 @@ std::optional<PveUkOpeningPartyEstimate> EstimatePveUkOpeningParty(PveRunMapRead
     auto healer =
         std::find_if(frame.Members.begin(), frame.Members.end(), [](auto const& m) { return m.Role == Role::Healer; });
     if (tank == frame.Members.end() || healer == frame.Members.end() || tank->Actor.Class != CLASS_WARRIOR ||
-        healer->Actor.Class != CLASS_PRIEST ||
+        !PveUkDirectHealRoot(healer->Actor.Class) ||
+        std::any_of(report.HealingTargets->begin(), report.HealingTargets->end(),
+                    [&](auto const& fact)
+                    {
+                        auto root = fact.CanonicalRoot;
+                        switch (healer->Actor.Class)
+                        {
+                            case CLASS_PRIEST:
+                                return root != 2060 && root != 2061;
+                            case CLASS_SHAMAN:
+                                return root != 331 && root != 8004;
+                            case CLASS_PALADIN:
+                                return root != 635 && root != 19750;
+                            case CLASS_DRUID:
+                                return root != 5185 && root != 8936;
+                            default:
+                                return true;
+                        }
+                    }) ||
         std::count_if(frame.Members.begin(), frame.Members.end(),
                       [](auto const& m) { return m.Role == Role::Damage; }) != 3)
         return std::nullopt;

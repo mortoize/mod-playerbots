@@ -7,6 +7,8 @@
 #ifndef PLAYERBOTS_ICCACTIONS_H
 #define PLAYERBOTS_ICCACTIONS_H
 
+#include <set>
+
 #include "Action.h"
 #include "AttackAction.h"
 #include "CellImpl.h"
@@ -17,6 +19,7 @@
 #include "ICCShared.h"
 #include "ICCStrategy.h"
 #include "ICCTriggers.h"
+#include "IccBqlVampiricBiteAction.h"
 #include "LastMovementValue.h"
 #include "MovementActions.h"
 #include "ObjectGuid.h"
@@ -27,7 +30,6 @@
 #include "SharedDefines.h"
 #include "Trigger.h"
 #include "Vehicle.h"
-#include <set>
 
 inline const Position ICC_LM_TANK_POSITION = Position(-391.0f, 2259.0f, 42.0f);
 inline const Position ICC_LM_BONE_STORM_AT_POSITION = Position(-390.02332f, 2179.3481f, 41.96729f);
@@ -341,12 +343,9 @@ public:
     struct SporeInfo
     {
         std::vector<Unit*> sporedPlayers;
-        ObjectGuid lowestGuid;
-        bool hasLowestGuid = false;
     };
     SporeInfo FindSporedPlayers();
-    Position DetermineTargetPosition(bool hasSpore, SporeInfo const& sporeInfo, Position const& spreadRangedPos);
-    bool CheckMainTankSpore();
+    Position DetermineTargetPosition(SporeInfo const& sporeInfo, Position const& spreadRangedPos);
     bool GooNear(Position const& pos);
 };
 
@@ -587,19 +586,6 @@ public:
 
     bool CalculateCenterPosition(Position& targetPos, std::vector<Player*> const& playersWithAura);
     bool MoveToTargetPosition(Position const& targetPos, int auraCount);
-};
-
-class IccBqlVampiricBiteAction : public AttackAction
-{
-public:
-    IccBqlVampiricBiteAction(PlayerbotAI* botAI)
-            : AttackAction(botAI, "icc bql vampiric bite") {}
-    bool Execute(Event event) override;
-
-    Player* FindBestBiteTarget(Group* group);
-    bool IsInvalidTarget(Player* player);
-    bool MoveTowardsTarget(Player* target);
-    bool CastVampiricBite(Player* target);
 };
 
 // Sister Svalna

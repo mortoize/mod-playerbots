@@ -17,7 +17,6 @@ std::optional<PveUkForgeHealing> ForecastPveUkForgeHealing(PveRunMapReadiness co
                                                            PveStagedRunFrame const& frame, Milliseconds now,
                                                            std::uint32_t horizonMs)
 {
-    constexpr std::uint32_t FlashHeal = 2061;
     constexpr std::uint32_t MaximumHorizonMs = 120000;
     constexpr std::uint32_t ReservePercent = 20;
     if (frame.ProfileId != 574 || frame.ProfileVersion != 1 || frame.Difficulty > 1 || frame.Members.size() != 5 ||
@@ -26,12 +25,13 @@ std::optional<PveUkForgeHealing> ForecastPveUkForgeHealing(PveRunMapReadiness co
 
     auto healer = std::find_if(frame.Members.begin(), frame.Members.end(),
                                [](auto const& member) { return member.Role == Role::Healer; });
-    if (healer == frame.Members.end() || healer->Actor.Class != CLASS_PRIEST)
+    if (healer == frame.Members.end() || !PveUkDirectHealRoot(healer->Actor.Class))
         return std::nullopt;
 
     auto const& targets = *report.HealingTargets;
-    auto fact = std::find_if(targets.begin(), targets.end(), [](auto const& target)
-                             { return target.CanonicalRoot == FlashHeal && target.Source.Effect == 0; });
+    auto fact = std::find_if(
+        targets.begin(), targets.end(), [&](auto const& target)
+        { return target.CanonicalRoot == PveUkDirectHealRoot(healer->Actor.Class) && target.Source.Effect == 0; });
     if (fact == targets.end() || fact->Source.Caster != healer->Actor.Ticket.Actor || !fact->IfTakenUnchanged ||
         !fact->CastInput)
         return std::nullopt;

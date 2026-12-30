@@ -6,6 +6,7 @@
 
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
+#include "ICCBpcPolicy.h"
 #include "ICCEncounterContext.h"
 #include "ICCTriggers.h"
 #include "Multiplier.h"
@@ -37,9 +38,8 @@ bool IccBpcKelesethTankAction::Execute(Event /*event*/)
             return true;
         }
 
-    if (std::abs(bot->GetPositionZ() - ICC_BPC_CENTER_POSITION.GetPositionZ()) > 6.0f)
-        return bot->TeleportTo(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
-                               ICC_BPC_CENTER_POSITION.GetPositionZ(), bot->GetOrientation());
+    if (bot->IsFalling() || bot->IsCrowdControlled())
+        return false;
 
     if (boss->GetVictim() != bot)
     {
@@ -426,40 +426,13 @@ bool IccBpcKineticBombAction::Execute(Event /*event*/)
     if (!bomb || !bomb->IsAlive())
         return false;
 
-    static float const safeHeightZ = 371.16473f;
-    static float const teleportDownZ = 367.16473f;
-    if (bot->GetPositionZ() > safeHeightZ)
-        return bot->TeleportTo(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), teleportDownZ,
-                               bot->GetOrientation());
+    if (bot->IsFalling() || bot->IsCrowdControlled() || !bomb->IsInWorld() || !bot->IsValidAttackTarget(bomb) ||
+        !bot->InSamePhase(bomb) || bomb->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE))
+        return false;
 
-    if (Attack(bomb))
-        return true;
-
-    char const* spell = nullptr;
-    switch (bot->getClass())
-    {
-        case CLASS_HUNTER:
-            spell = "auto shot";
-            break;
-        case CLASS_MAGE:
-            spell = "frostbolt";
-            break;
-        case CLASS_WARLOCK:
-            spell = "shadow bolt";
-            break;
-        case CLASS_DRUID:
-            spell = "wrath";
-            break;
-        case CLASS_SHAMAN:
-            spell = "lightning bolt";
-            break;
-        case CLASS_PRIEST:
-            spell = "smite";
-            break;
-        default:
-            return false;
-    }
-
+    auto const* spell = IccBombSpell(*bot);
+    if (!spell)
+        return false;
     uint32 const spellId = AI_VALUE2(uint32, "spell id", spell);
     SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
     if (!info)
@@ -474,11 +447,15 @@ bool IccBpcKineticBombAction::Execute(Event /*event*/)
     }
 
     float const minimumRange = info->GetMinRange(false);
-    if (bot->GetDistance(bomb) < minimumRange)
+    auto shot = IccBpcPolicy::PlanShot(bot->GetDistance(bomb), bomb->GetPositionZ() - bot->GetPositionZ(), minimumRange,
+                                       info->GetMaxRange(false), bot->IsWithinLOSInMap(bomb));
+    if (shot == IccBpcPolicy::Shot::Invalid)
+        return false;
+    if (shot == IccBpcPolicy::Shot::Retreat)
         return FleePosition(Position(bomb->GetPositionX(), bomb->GetPositionY(), bot->GetPositionZ()),
                             minimumRange + 1.0f);
 
-    if (!bot->IsWithinLOSInMap(bomb) || bot->GetDistance(bomb) > info->GetMaxRange(false))
+    if (shot == IccBpcPolicy::Shot::Reposition)
     {
         float const vertical = bomb->GetPositionZ() - bot->GetPositionZ();
         float const range = info->GetMaxRange(false);

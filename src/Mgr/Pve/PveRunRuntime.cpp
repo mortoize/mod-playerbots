@@ -198,6 +198,77 @@ PveActorIdentity DiscoverableActor(Player* player)
 
 // World owner, read-only paired templates. Creature::SelectLevel, _GetHealthMod and
 // CreatureBaseStats::GenerateHealth define this baseline, before spawn hooks or instance scaling.
+// World thread. Paired db_world.creature, creature_template, smart_scripts and Creature::SelectLevel.
+// This is template HP before spawning, not live creature state, remaining health or an instance reservation.
+std::optional<PveRandomUkWork> CaptureRandomUkWork(std::uint8_t mode)
+{
+    if (mode > 1 || !IsPveContentCoreCurrent())
+        return std::nullopt;
+    for (auto spawn : {126047u, 126048u})
+    {
+        auto const* data = sObjectMgr->GetCreatureData(spawn);
+        if (!data || data->spawnId != spawn || data->mapid != 574 || data->id != 23961 ||
+            !(data->spawnMask & (1u << mode)) || !(data->phaseMask & 1))
+            return std::nullopt;
+    }
+    auto const* normal = sObjectMgr->GetCreatureTemplate(23961);
+    if (!normal || normal->DifficultyEntry[0] != 30747)
+        return std::nullopt;
+    auto const* guard = mode ? sObjectMgr->GetCreatureTemplate(30747) : normal;
+    if (!guard || guard->Entry != (mode ? 30747u : 23961u) || guard->minlevel != (mode ? 80 : 70) ||
+        guard->maxlevel != (mode ? 81 : 70) || guard->expansion != EXPANSION_WRATH_OF_THE_LICH_KING ||
+        guard->rank != CREATURE_ELITE_ELITE || guard->unit_class != CLASS_WARRIOR || !(guard->ModHealth > 0))
+        return std::nullopt;
+    PveRandomUkWork work;
+    work.Mode = mode;
+    work.GuardTemplate = guard->Entry;
+    auto rate = sWorld->getRate(RATE_CREATURE_ELITE_ELITE_HP);
+    for (auto level = guard->minlevel; level <= guard->maxlevel; ++level)
+    {
+        auto const* stats = sObjectMgr->GetCreatureBaseStats(level, guard->unit_class);
+        if (!stats)
+            return std::nullopt;
+        auto raw = std::ceil(stats->BaseHealth[guard->expansion] * guard->ModHealth);
+        if (!(raw >= 1 && raw < 4294967296.0f))
+            return std::nullopt;
+        auto hp = stats->GenerateHealth(guard) * rate;
+        if (!(hp >= 1 && hp < 4294967296.0f))
+            return std::nullopt;
+        auto value = static_cast<std::uint32_t>(hp);
+        if (!work.MinimumHealth || value < work.MinimumHealth)
+            work.MinimumHealth = value;
+        work.MaximumHealth = std::max(work.MaximumHealth, value);
+    }
+    work.Slap = mode ? 59606u : 42780u;
+    auto const* spell = sSpellMgr->GetSpellInfo(work.Slap);
+    if (!spell || spell->SchoolMask != SPELL_SCHOOL_MASK_NORMAL)
+        return std::nullopt;
+    auto const& effect = spell->Effects[0];
+    if (effect.Effect != SPELL_EFFECT_SCHOOL_DAMAGE || effect.RealPointsPerLevel != 0 ||
+        effect.PointsPerComboPoint != 0 || effect.BasePoints < 0 || effect.DieSides < 1)
+        return std::nullopt;
+    work.SlapMaximum = static_cast<std::uint32_t>(effect.BasePoints) + static_cast<std::uint32_t>(effect.DieSides);
+    return work;
+}
+
+PveRandomSlotAssessment AssessNativeRandomSlot(PveRandomDungeonSlot const& slot,
+                                               std::span<PveFormationCandidate const> selected)
+{
+    auto uk = slot.MapId == 574 && slot.ProfileVersion == 1 ? CaptureRandomUkWork(slot.Difficulty) : std::nullopt;
+    auto report = MeasurePveRandomParty(slot, selected, MonotonicNow(), uk);
+    if (!report)
+        return {};
+    if (uk)
+        LOG_DEBUG("playerbots",
+                  "RDF UK mode={} guards-template-hp={}-{} raw-double-slap-margin={} tank-taunt={} "
+                  "tank-reset-ms={} direct-heal-rank={} heal-base={} heal-cost={} caster-base={} pre-slap-ms=4499",
+                  unsigned(slot.Difficulty), report->PackMinimumHealth, report->PackMaximumHealth,
+                  report->RawSlapMargin, report->Members[0].Taunt, report->Members[0].WeaponResetMs.value_or(0),
+                  report->Members[1].Learned, report->Members[1].DirectBaseMinimum, report->Members[1].ManaSpent,
+                  report->CasterBaseMinimum);
+    return report->Assessment;
+}
+
 std::optional<PveOnyxiaWorkload> CaptureOnyxiaWorkload(std::uint8_t mode)
 {
     if (mode > 1 || !IsPveContentCoreCurrent())
@@ -262,15 +333,45 @@ std::optional<PveOnyxiaWorkload> CaptureOnyxiaWorkload(std::uint8_t mode)
     return work;
 }
 
+bool ObserveOnyxiaBaseline(PveOnyxiaWorkload const& workload, std::span<PveReadinessSnapshot const> actors,
+                           Milliseconds now)
+{
+    auto report = MeasurePveOnyxiaRoster(workload, actors, now);
+    if (!report || report->TankBreathMargins.size() != 2)
+        return false;
+    for (auto const& actor : actors)
+    {
+        for (auto const& spell : actor.Spells)
+        {
+            if (spell.Family != AbilityFamily::Unknown || spell.Knowledge != Readiness::Ready ||
+                !std::binary_search(PveOnyxiaRoots.begin(), PveOnyxiaRoots.end(), spell.RequestedSpell))
+                continue;
+            auto const* info = sSpellMgr->GetSpellInfo(spell.LearnedSpell);
+            if (!info || !info->GetFirstRankSpell() || info->GetFirstRankSpell()->Id != spell.RequestedSpell ||
+                info->GetRecoveryTime())
+                return false;
+        }
+    }
+    LOG_DEBUG("playerbots",
+              "Onyxia {} normal baseline hp={} ground={} air={} guard={} initial-whelps={} "
+              "air-dps-to-first-guard={} breath={} wing={} fireball={} swing-ms={} "
+              "tank-breath-margins={}/{} direct-healers={} base-10s={} ranged-casters={} base-46s={}",
+              actors.size(), workload.BossHealth, workload.GroundDamage(), workload.AirDamage(), workload.GuardHealth,
+              workload.LiftoffWhelpHealth(), workload.AirDamagePerSecondBeforeGuard(), workload.BreathBaseMaximum,
+              workload.WingBaseMaximum, workload.FireballBaseMaximum, workload.MainHandIntervalMs,
+              report->TankBreathMargins[0].second, report->TankBreathMargins[1].second, report->DirectHeals.size(),
+              report->HealingBase, report->AirCasts.size(), report->AirBase);
+    // This profile needs a measured direct-heal response and a measured ranged response. Unknown
+    // rotations cannot substitute. This is additive to the existing full capacity and content gates.
+    return !report->DirectHeals.empty() && !report->AirCasts.empty();
+}
+
 bool ObserveOnyxiaProposal(PveRunProposal const& proposal, Milliseconds now)
 {
     auto const& run = proposal.Reservation.Run;
     auto workload = CaptureOnyxiaWorkload(run.Difficulty);
     if (!workload || run.Map != 249 || run.Profile != "ONY" || run.ProfileVersion != 1 ||
         proposal.Actors.size() != proposal.Reservation.Participants.size())
-        return false;
-    auto report = MeasurePveOnyxiaRoster(*workload, proposal.Actors, now);
-    if (!report || report->TankBreathMargins.size() != 2)
         return false;
     for (auto const& actor : proposal.Actors)
     {
@@ -287,29 +388,8 @@ bool ObserveOnyxiaProposal(PveRunProposal const& proposal, Milliseconds now)
                                     member.Role == role;
                          }))
             return false;
-        for (auto const& spell : actor.Spells)
-        {
-            if (spell.Family != AbilityFamily::Unknown || spell.Knowledge != Readiness::Ready ||
-                !std::binary_search(PveOnyxiaRoots.begin(), PveOnyxiaRoots.end(), spell.RequestedSpell))
-                continue;
-            auto const* info = sSpellMgr->GetSpellInfo(spell.LearnedSpell);
-            if (!info || !info->GetFirstRankSpell() || info->GetFirstRankSpell()->Id != spell.RequestedSpell ||
-                info->GetRecoveryTime())
-                return false;
-        }
     }
-    LOG_DEBUG("playerbots",
-              "Onyxia {} normal baseline hp={} ground={} air={} guard={} initial-whelps={} "
-              "air-dps-to-first-guard={} breath={} wing={} fireball={} swing-ms={} "
-              "tank-breath-margins={}/{} direct-healers={} base-10s={} ranged-casters={} base-46s={}",
-              proposal.Actors.size(), workload->BossHealth, workload->GroundDamage(), workload->AirDamage(),
-              workload->GuardHealth, workload->LiftoffWhelpHealth(), workload->AirDamagePerSecondBeforeGuard(),
-              workload->BreathBaseMaximum, workload->WingBaseMaximum, workload->FireballBaseMaximum,
-              workload->MainHandIntervalMs, report->TankBreathMargins[0].second, report->TankBreathMargins[1].second,
-              report->DirectHeals.size(), report->HealingBase, report->AirCasts.size(), report->AirBase);
-    // This profile needs a measured direct-heal response and a measured ranged response. Unknown
-    // rotations cannot substitute. This is additive to the existing full capacity and content gates.
-    return !report->DirectHeals.empty() && !report->AirCasts.empty();
+    return ObserveOnyxiaBaseline(*workload, proposal.Actors, now);
 }
 
 void DiscoverCandidates(Milliseconds now)
@@ -366,6 +446,7 @@ void DiscoverCandidates(Milliseconds now)
                 if (!request || request->Content != Readiness::Ready)
                     continue;
                 State->DiscoveryQuery = PveReadinessQuery{request->ProfileId, request->ProfileVersion, {}, {}};
+                State->DiscoveryQuery->Spells.assign(PveRandomActionRoots.begin(), PveRandomActionRoots.end());
                 State->DiscoveryRequest = std::move(request);
             }
             break;
@@ -373,8 +454,27 @@ void DiscoverCandidates(Milliseconds now)
     }
     if (!State->DiscoveryQuery)
         return;  // Declared profiles do not start native sampling or organize groups.
-    auto discover = [](Player* player)
+    // Keep bots on the wrong continent out of the 128 map-sampling slots. Read only the
+    // exterior map number here. Distance, phase, movement and terrain belong to the actor's map.
+    std::set<std::uint32_t> exteriors;
+    if (State->DiscoveryRequest && State->DiscoveryRequest->Raid)
     {
+        auto const& rows = sObjectMgr->GetAllAreaTriggerTeleports();
+        if (rows.size() > 4096)
+            return;
+        for (auto const& [id, row] : rows)
+            if (id && row.target_mapId == State->DiscoveryRequest->Map)
+                if (auto const* area = sObjectMgr->GetAreaTrigger(id))
+                    if (auto const* outer = sMapStore.LookupEntry(area->map); outer && outer->IsWorldMap())
+                        exteriors.insert(area->map);
+        if (exteriors.empty())
+            return;
+    }
+    auto discover = [&](Player* player)
+    {
+        if (!exteriors.empty() && (!player || !player->IsInWorld() || player->IsBeingTeleported() ||
+                                   player->IsDuringRemoveFromWorld() || !exteriors.contains(player->GetMapId())))
+            return PveActorIdentity{};
         auto actor = DiscoverableActor(player);
         if (actor.IsValid() && !CanPreservePveSavesOnFormation(actor.Guid))
             return PveActorIdentity{};
@@ -389,11 +489,16 @@ void DiscoverCandidates(Milliseconds now)
     auto next = bots.GetPlayerBotsAfter(State->DiscoveryCursor);
     if (next == end)
         next = bots.GetPlayerBotsBegin();
-    std::size_t visited = 0;
-    for (; next != end && visited < 32 && State->DiscoveryActors.size() < 128; ++next, ++visited)
+    std::size_t visited = 0, inspected = 0;
+    auto scanLimit = exteriors.empty() ? 32u : 128u;
+    for (; next != end && visited < scanLimit && inspected < 32 && State->DiscoveryActors.size() < 128;
+         ++next, ++visited)
     {
         auto const& [guid, player] = *next;
         State->DiscoveryCursor = guid;
+        if (!exteriors.empty() && (!player || !player->IsInWorld() || !exteriors.contains(player->GetMapId())))
+            continue;
+        ++inspected;
         auto actor = discover(player);
         if (!actor.IsValid() || actor.Human ||
             std::any_of(State->DiscoveryActors.begin(), State->DiscoveryActors.end(),
@@ -458,8 +563,17 @@ void DiscoverCandidates(Milliseconds now)
                  static_cast<std::uint8_t>(player->GetRaidDifficulty()), bind->DestinationInstance,
                  window.MinimumItemLevel ? player->GetAverageItemLevelForDF() : 0.0f, entrance->Trigger});
         }
+        PveOnyxiaEntryProbe probe;
+        if (request.Map == 249)
+        {
+            auto workload = CaptureOnyxiaWorkload(request.Difficulty);
+            if (!workload)
+                return;
+            probe = [work = *workload, now](std::span<PveReadinessSnapshot const> actors)
+            { return ObserveOnyxiaBaseline(work, actors, now); };
+        }
         decision = PlanPveRaidEntry(request, State->Discovery.Candidates, window, applicants, now,
-                                    sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GROUP));
+                                    sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GROUP), probe);
     }
     else
     {
@@ -478,10 +592,16 @@ void DiscoverCandidates(Milliseconds now)
         auto windows = CapturePveRandomLevelWindows(*category);
         if (!windows)
             return;
+        // Do not let a lower GUID with a known unsupported opening loadout hide a compatible actor.
+        // Match every potential map even when a native level lock would currently hide it.
+        bool requiresUk = std::any_of(category->Slots.begin(), category->Slots.end(),
+                                      [](auto const& slot) { return slot.MapId == 574 && slot.ProfileVersion == 1; });
         // The native finder calculates its own item level, including empty slots and heirlooms.
         // Capture once per current actor, never once per possible destination.
         for (auto& candidate : State->Discovery.Candidates)
         {
+            if (requiresUk && EvaluatePveRandomUkLoadout(candidate.Actor) == Readiness::NotReady)
+                continue;
             auto const& actor = candidate.Actor.Ticket.Actor;
             auto* player = bots.GetPlayerBot(ObjectGuid(actor.Guid));
             if (!player || discover(player) != actor || !player->IsInWorld() || player->IsBeingTeleported() ||
@@ -570,7 +690,7 @@ void DiscoverCandidates(Milliseconds now)
         if (selected.empty())
             return;
         // Bind this pass only. The cached discovery request must never inherit another cohort's evidence.
-        auto assessed = AssessPveRandomFormation(*category, selected, *windows, access, now);
+        auto assessed = AssessPveRandomFormation(*category, selected, *windows, access, now, AssessNativeRandomSlot);
         if (!assessed)
             return;
         decision = PlanPveFormation(*assessed, selected, now);

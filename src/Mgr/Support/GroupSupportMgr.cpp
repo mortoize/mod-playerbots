@@ -376,6 +376,10 @@ bool GroupSupportMgr::IsTriggerCurrent(Map* map, SupportTrigger const& trigger)
     auto state = map ? _impl->Get(map, false) : nullptr;
     if (!state)
         return false;
+    if (!trigger.SourceExecutedAt)
+        return std::any_of(state->Groups.begin(), state->Groups.end(),
+                           [&](auto const& group) { return group.second.Externals.MatchesReaper(*map, trigger); });
+
     auto now = MonotonicNow();
     RefreshEncounterCasts(*map, state->EnemyCasts, now);
     auto observed = state->EnemyCasts.Snapshot(now);

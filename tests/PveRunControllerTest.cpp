@@ -18,6 +18,7 @@
 #include "PveRunControllerFixture.h"
 #include "PveRunMapStore.h"
 #include "PveRunRuntime.h"
+#include "PveUkForgeHealing.h"
 #include "gtest/gtest.h"
 
 using namespace PlayerbotPve;
@@ -5473,5 +5474,30 @@ TEST(PveRunControllerTest, ExactRaidMapOwnerRequiresSameAuthorityRolesSubgroupsA
         EXPECT_FALSE(MatchesPveRaidMapOwner(owner, other, 1000));
         ++owner.DatabaseRevision;
         EXPECT_FALSE(MatchesPveRaidMapOwner(owner, frame, 1000));
+    }
+}
+
+TEST(PveRunControllerTest, ForgeHealersUseTheirOwnObservedDirectHealAndRespectPendingMana)
+{
+    for (auto [cls, root] : std::array<std::pair<std::uint8_t, std::uint32_t>, 4>{
+             {{CLASS_PRIEST, 2061}, {CLASS_PALADIN, 19750}, {CLASS_SHAMAN, 8004}, {CLASS_DRUID, 5185}}})
+    {
+        auto frame = InitialFrostPartyFrame();
+        frame.Publication = 1;
+        frame.Members[1].Actor.Class = cls;
+        auto report = InitialFrostPartyReadiness(frame);
+        auto& heal = report.HealingTargets->front();
+        ASSERT_FALSE(ForecastPveUkForgeHealing(report, frame, 1000, 12000));
+        heal.Source.RequestedSpell = heal.Source.LearnedSpell = heal.CanonicalRoot = root;
+        auto forecast = ForecastPveUkForgeHealing(report, frame, 1000, 12000);
+        ASSERT_TRUE(forecast) << int(cls);
+        EXPECT_EQ(forecast->Spell, root);
+        EXPECT_GT(forecast->Casts, 0u);
+        EXPECT_EQ(forecast->Recipient, frame.Members[0].Actor.Ticket.Actor);
+        heal.CastInput->PendingMana = heal.CastInput->Mana;
+        auto spent = ForecastPveUkForgeHealing(report, frame, 1000, 12000);
+        ASSERT_TRUE(spent);
+        EXPECT_EQ(spent->Casts, 0u);
+        EXPECT_EQ(spent->PotentialHealingMinimum, 0u);
     }
 }

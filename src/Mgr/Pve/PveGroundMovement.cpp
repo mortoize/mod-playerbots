@@ -31,6 +31,7 @@
 #include "PveGroundPath.h"
 #include "PveGroundTaskWindow.h"
 #include "PveMusterClearance.h"
+#include "PveOnyxiaRoute.h"
 #include "PveRaidMotion.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunMapStore.h"
@@ -50,12 +51,21 @@ bool Current(Player& player, PveGroundMovementSource const& source)
     auto* session = player.GetSession();
     bool const corpseReturn = source.Purpose == PveGroundMovementPurpose::CorpseReturn;
     bool const approach = source.Purpose == PveGroundMovementPurpose::RaidApproach;
+    auto* raid =
+        source.Purpose == PveGroundMovementPurpose::LivingRun && source.Map == 249 ? player.GetGroup() : nullptr;
+    if (source.Map == 249 && source.Purpose == PveGroundMovementPurpose::LivingRun &&
+        (!raid || !raid->isRaidGroup() || raid->isLFGGroup() || !source.GroupGuid ||
+         source.GroupGuid != raid->GetGUID().GetRawValue() || !player.FindMap() ||
+         player.FindMap()->GetDifficulty() != raid->GetRaidDifficulty()))
+        return false;
     if (!corpseReturn && !approach && source.Purpose != PveGroundMovementPurpose::LivingRun)
         return false;
     if (!sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled || !ai || !session ||
         !source.Actor.IsValid() || source.Actor.Human || !source.TaskId || !source.MapIncarnation || !source.Phase ||
         source.Deadline <= MonotonicNow() || !Alive(source.Authorization) || !Alive(source.ControlAuthority) ||
-        !Alive(source.SpatialAuthority) || source.ContextAuthority.size() > 16 ||
+        !Alive(source.SpatialAuthority) ||
+        !PveGroundWitnessCountAllowed(source.ContextAuthority.size(), raid != nullptr, source.Map, source.Instance,
+                                      raid ? raid->GetMembersCount() : 0, raid ? raid->GetRaidDifficulty() : 0) ||
         !std::all_of(source.ContextAuthority.begin(), source.ContextAuthority.end(), Alive) || !player.IsInWorld() ||
         player.IsDuringRemoveFromWorld() || player.IsBeingTeleported() || session->IsLoggingOut() ||
         session->GetSessionOrigin() != SessionOrigin::Headless || player.IsInCombat() || player.GetTransport() ||

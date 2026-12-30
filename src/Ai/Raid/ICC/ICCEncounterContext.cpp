@@ -5,6 +5,11 @@
  */
 
 #include "ICCEncounterContext.h"
+
+#include <algorithm>
+#include <list>
+
+#include "AiObjectContext.h"
 #include "Creature.h"
 #include "GameTime.h"
 #include "Group.h"
@@ -13,7 +18,9 @@
 #include "ICCShared.h"
 #include "ICCTriggers.h"
 #include "IccLichKingPolicy.h"
+#include "IccReaperWindow.h"
 #include "IccValithriaPolicy.h"
+#include "IccValithriaRuntime.h"
 #include "InstanceScript.h"
 #include "Item.h"
 #include "Log.h"
@@ -21,12 +28,44 @@
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
 #include "Playerbots.h"
 #include "SpellAuras.h"
+#include "SpellMgr.h"
 #include "Timer.h"
 #include "Transport.h"
-#include <algorithm>
-#include <list>
+#include "WorldSession.h"
+
+char const* IccBombSpell(Player const& player)
+{
+    char const* spell = nullptr;
+    switch (player.getClass())
+    {
+        case CLASS_HUNTER:
+            spell = "auto shot";
+            break;
+        case CLASS_MAGE:
+            spell = "frostbolt";
+            break;
+        case CLASS_WARLOCK:
+            spell = "shadow bolt";
+            break;
+        case CLASS_DRUID:
+            spell = "wrath";
+            break;
+        case CLASS_SHAMAN:
+            spell = "lightning bolt";
+            break;
+        case CLASS_PRIEST:
+            spell = "smite";
+            break;
+        default:
+            return nullptr;
+    }
+
+    return spell;
+}
 
 namespace
 {
@@ -84,7 +123,15 @@ std::shared_ptr<IccBpcGroupState const> GetGroupState(Player* bot, Group* group)
             (PlayerbotAI::IsTank(member) || !GET_PLAYERBOT_AI(member)))
             state->KelesethTank = member->GetGUID();
 
-        if (!GET_PLAYERBOT_AI(member) || !PlayerbotAI::IsRangedDps(member))
+        auto* shooter = GET_PLAYERBOT_AI(member);
+        if (!shooter || !PlayerbotAI::IsRangedDps(member) || member->IsFalling() || member->IsCrowdControlled() ||
+            member->HasUnitFlag(UNIT_FLAG_SILENCED) || !member->InSamePhase(valanar) ||
+            shooter->GetSupportState().IsPaused())
+            continue;
+        auto const* name = IccBombSpell(*member);
+        auto* value = name ? shooter->GetAiObjectContext()->GetValue<uint32>("spell id", name) : nullptr;
+        auto const* info = value ? sSpellMgr->GetSpellInfo(value->Get()) : nullptr;
+        if (!info || !member->HasActiveSpell(info->Id))
             continue;
 
         Aura* prison = GET_PLAYERBOT_AI(member)->GetAura("Shadow Prison", member, false, true);
@@ -93,7 +140,7 @@ std::shared_ptr<IccBpcGroupState const> GetGroupState(Player* bot, Group* group)
 
         unsigned const priority = member->getClass() == CLASS_HUNTER ? 0 : member->getClass() == CLASS_DRUID ? 1 : 2;
         ranged.push_back({member->GetGUID().GetRawValue(), member->GetPositionX(), member->GetPositionY(),
-                          member->GetPositionZ(), priority});
+                          member->GetPositionZ(), priority, info->GetMinRange(false), info->GetMaxRange(false)});
         rangedMembers.push_back(member);
     }
 
@@ -309,7 +356,133 @@ IccGunshipState IccCalculateGunshipState(PlayerbotAI* botAI)
     return state;
 }
 
-IccValithriaBotState IccCalculateValithriaState(PlayerbotAI* botAI)
+namespace
+{
+bool HasValithriaDirectHeal(Player& member)
+{
+    // Only roots that the class-specific Valithria actions actually cast.
+    uint32 id = 0;
+    switch (member.getClass())
+    {
+        case CLASS_DRUID:
+            id = 5185;
+            if (member.HasActiveSpell(50464))
+                return true;
+            break;
+        case CLASS_SHAMAN:
+            id = 331;
+            break;
+        case CLASS_PRIEST:
+            id = 2060;
+            break;
+        case CLASS_PALADIN:
+            id = 635;
+            break;
+        default:
+            return false;
+    }
+    for (; id; id = sSpellMgr->GetNextSpellInChain(id))
+        if (member.HasActiveSpell(id))
+            return true;
+
+    return false;
+}
+
+bool ValithriaHealerReady(Player& member, Creature& dragon)
+{
+    auto* ai = sPlayerbotsMgr.GetLifecycleAI(&member);
+    auto guid = member.GetGUID();
+    return member.GetSession() && member.GetSession()->GetSessionOrigin() == SessionOrigin::Headless && ai &&
+           !ai->GetSupportState().IsPaused() && !ai->GetSupportState().Intent() && !ai->GetSupportState().DueIntent() &&
+           !PlayerbotAdmin::IsBlocked(guid) && !PlayerbotAdmin::IsHeld(guid) && !PlayerbotAdmin::IsSaving(guid) &&
+           !member.IsDuringRemoveFromWorld() && !member.IsBeingTeleported() && member.IsAlive() &&
+           !member.GetVehicle() && !member.GetCharmerGUID() && !member.HasAura(SPELL_DREAM_STATE) &&
+           member.InSamePhase(&dragon) && member.IsFriendlyTo(&dragon) && member.GetExactDist(&dragon) < 70.0f &&
+           !member.HasUnitState(UNIT_STATE_LOST_CONTROL) && !member.HasAuraType(SPELL_AURA_MOD_SILENCE) &&
+           !member.HealthBelowPct(50) && member.GetPower(POWER_MANA) > member.GetMaxPower(POWER_MANA) / 20 &&
+           PlayerbotAI::IsHeal(&member) && HasValithriaDirectHeal(member);
+}
+
+IccValithriaPolicy::RaidPressure ObserveValithriaRaid(Group& group, Creature& dragon)
+{
+    IccValithriaPolicy::RaidPressure pressure;
+    for (GroupReference* ref = group.GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (member && member->IsAlive() && member->IsInWorld() && member->GetMap() == dragon.GetMap() &&
+            !member->IsBeingTeleported() && !member->HasAura(SPELL_DREAM_STATE) && member->InSamePhase(&dragon) &&
+            member->GetExactDist(&dragon) < 100.0f)
+            pressure.Observe(PlayerbotAI::IsTank(member), member->GetHealthPct());
+    }
+    return pressure;
+}
+
+bool ValithriaHumanClaim(Creature& portal)
+{
+    for (auto const& ref : portal.GetMap()->GetPlayers())
+    {
+        auto* player = ref.GetSource();
+        if (!player || !player->GetSession() ||
+            player->GetSession()->GetSessionOrigin() != SessionOrigin::HumanClient || !player->IsAlive() ||
+            !player->IsInWorld() || player->IsBeingTeleported() || !player->InSamePhase(&portal) ||
+            player->HasAura(SPELL_DREAM_STATE))
+            continue;
+
+        bool selected = player->GetTarget() == portal.GetGUID();
+        auto* preview = player->GetTarget().IsCreature() ? portal.GetMap()->GetCreature(player->GetTarget()) : nullptr;
+        if (preview &&
+            (preview->GetEntry() == NPC_DREAM_PORTAL_PRE_EFFECT ||
+             preview->GetEntry() == NPC_NIGHTMARE_PORTAL_PRE_EFFECT) &&
+            preview->GetExactDist(&portal) < 3.0f)
+            selected = true;
+
+        if (IccValithriaPolicy::HumanClaim(selected, PlayerbotAI::IsHeal(player), player->GetExactDist(&portal)))
+            return true;
+    }
+    return false;
+}
+}  // namespace
+
+bool IccValithriaPortalAvailable(Creature& portal)
+{
+    if (!portal.IsInWorld() || !portal.IsAlive() || !portal.IsAIEnabled || !portal.AI() ||
+        !portal.GetInstanceScript() || portal.GetInstanceScript()->GetBossState(ICC_BOSS_VALITHRIA) != IN_PROGRESS)
+        return false;
+
+    return IccValithriaPolicy::PortalUsable(portal.GetMap()->IsHeroic(), portal.GetEntry(),
+                                            portal.HasNpcFlag(UNIT_NPC_FLAG_SPELLCLICK),
+                                            portal.AI()->GetData(2) == 1) &&
+           !ValithriaHumanClaim(portal);
+}
+
+Creature* IccLiveValithriaHealTarget(Player& healer, IccValithriaBotState const& state)
+{
+    if (!state.Group || !healer.IsInWorld() || !healer.GetGroup() || !state.Group->Healers.count(healer.GetGUID()))
+        return nullptr;
+
+    auto* instance = healer.GetInstanceScript();
+    auto* dragon = instance ? instance->GetCreature(ICC_BOSS_VALITHRIA) : nullptr;
+    if (!dragon || instance->GetBossState(ICC_BOSS_VALITHRIA) != IN_PROGRESS ||
+        dragon->GetGUID() != state.Group->Dragon || dragon->GetEntry() != NPC_VALITHRIA_DREAMWALKER ||
+        !dragon->IsAlive() || !dragon->IsInWorld() || dragon->GetHealth() >= dragon->GetMaxHealth() ||
+        !ValithriaHealerReady(healer, *dragon) || healer.GetPower(POWER_MANA) <= healer.GetMaxPower(POWER_MANA) / 5)
+        return nullptr;
+
+    auto* portal = state.Portal.IsEmpty() ? nullptr : healer.GetMap()->GetCreature(state.Portal);
+    bool moving = portal && portal->IsAlive() && healer.GetExactDist(portal) > 3.0f;
+    auto pressure = ObserveValithriaRaid(*healer.GetGroup(), *dragon);
+    bool covered = !state.Group->Outside.empty();
+    if (pressure.Injured && !state.Outside)
+        for (auto guid : state.Group->Outside)
+        {
+            auto* member = ObjectAccessor::GetPlayer(healer, guid);
+            if (!member || member->GetGroup() != healer.GetGroup() || !ValithriaHealerReady(*member, *dragon))
+                covered = false;
+        }
+    return IccValithriaPolicy::HealDragon(pressure, state.Outside, covered, moving) ? dragon : nullptr;
+}
+
+static IccValithriaBotState CalculateValithria(PlayerbotAI* botAI, bool refresh)
 {
     IccValithriaBotState result;
     Player* bot = botAI->GetBot();
@@ -324,7 +497,7 @@ IccValithriaBotState IccCalculateValithriaState(PlayerbotAI* botAI)
     auto& runtime = IcecrownHelpers::IccState(bot->GetInstanceId());
     auto& cached = runtime.vtGroups[group->GetGUID()];
     uint32 const now = getMSTime();
-    if (!cached || getMSTimeDiff(cached->EvaluatedMs, now) >= bpcCacheMs)
+    if (refresh || !cached || getMSTimeDiff(cached->EvaluatedMs, now) >= bpcCacheMs)
     {
         auto state = std::make_shared<IccValithriaGroupState>();
         state->EvaluatedMs = now;
@@ -340,40 +513,22 @@ IccValithriaBotState IccCalculateValithriaState(PlayerbotAI* botAI)
                 previousOutside.insert(guid.GetRawValue());
 
         std::vector<Player*> outside;
+        state->RaidEmergency = ObserveValithriaRaid(*group, *dragon).Injured;
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* member = ref->GetSource();
-            if (!IsMemberHere(member, bot) || member->HasAura(SPELL_DREAM_STATE))
+            if (!IsMemberHere(member, bot) || !ValithriaHealerReady(*member, *dragon))
                 continue;
 
-            state->RaidEmergency =
-                state->RaidEmergency || member->HealthBelowPct(PlayerbotAI::IsTank(member) ? 85 : 75);
-        }
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-        {
-            Player* member = ref->GetSource();
-            if (!IsMemberHere(member, bot) || !GET_PLAYERBOT_AI(member) || IsSelfBot(member) ||
-                !PlayerbotAI::IsHeal(member))
-                continue;
-
-            bool const available =
-                !member->HasAura(SPELL_DREAM_STATE) && member->InSamePhase(dragon) &&
-                !member->HasUnitState(UNIT_STATE_STUNNED | UNIT_STATE_CONFUSED | UNIT_STATE_FLEEING) &&
-                !member->HasAuraType(SPELL_AURA_MOD_SILENCE) && !member->HealthBelowPct(50) &&
-                member->GetExactDist2d(dragon) < 70.0f &&
-                member->GetPower(POWER_MANA) > member->GetMaxPower(POWER_MANA) / 20;
             unsigned const priority = member->getClass() == CLASS_DRUID    ? 0
                                       : member->getClass() == CLASS_PRIEST ? 1
                                       : member->getClass() == CLASS_SHAMAN ? 2
                                                                            : 3;
-            healers.push_back({member->GetGUID().GetRawValue(), priority, available});
+            healers.push_back({member->GetGUID().GetRawValue(), priority, true});
             state->Healers.insert(member->GetGUID());
-            if (!member->HasAura(SPELL_DREAM_STATE) && member->InSamePhase(dragon) &&
-                member->GetExactDist2d(dragon) < 120.0f)
-                outside.push_back(member);
+            outside.push_back(member);
         }
-        bool const raid25 = bot->GetRaidDifficulty() == RAID_DIFFICULTY_25MAN_NORMAL ||
-                            bot->GetRaidDifficulty() == RAID_DIFFICULTY_25MAN_HEROIC;
+        bool const raid25 = bot->GetMap()->Is25ManRaid();
         auto const assigned = IccValithriaPolicy::AssignOutside(healers, raid25, previousOutside);
         for (Player* healer : outside)
             if (assigned.count(healer->GetGUID().GetRawValue()))
@@ -389,7 +544,14 @@ IccValithriaBotState IccCalculateValithriaState(PlayerbotAI* botAI)
         std::erase_if(portals,
                       [&](Creature* portal)
                       {
-                          return !portal->IsAlive() ||
+                          if (!portal->IsAlive() || !portal->IsInWorld() || !portal->InSamePhase(dragon))
+                              return true;
+                          if (isReal(portal))
+                              return !IccValithriaPortalAvailable(*portal);
+
+                          return ValithriaHumanClaim(*portal) ||
+                                 portal->GetEntry() != (dragon->GetMap()->IsHeroic() ? NPC_NIGHTMARE_PORTAL_PRE_EFFECT
+                                                                                     : NPC_DREAM_PORTAL_PRE_EFFECT) ||
                                  (!isReal(portal) &&
                                   std::any_of(allPortals.begin(), allPortals.end(), [&](Creature* other)
                                               { return isReal(other) && other->GetExactDist2d(portal) < 3.0f; }));
@@ -423,9 +585,8 @@ IccValithriaBotState IccCalculateValithriaState(PlayerbotAI* botAI)
             return IccValithriaPolicy::MayEnterPortal(outside.size(), state->Outside.size(),
                                                       state->Outside.count(healer->GetGUID()) != 0,
                                                       state->RaidEmergency) &&
-                   !healer->HealthBelowPct(50) &&
-                   (!GET_PLAYERBOT_AI(healer)->GetAura("Twisted Nightmares", healer) ||
-                    GET_PLAYERBOT_AI(healer)->GetAura("Twisted Nightmares", healer)->GetStackAmount() < 25);
+                   !healer->HasUnitState(UNIT_STATE_ROOT) && !healer->IsNonMeleeSpellCast(false) &&
+                   (!healer->HasAura(71941) || healer->GetAura(71941)->GetStackAmount() < 25);
         };
         for (Player* healer : outside)
         {
@@ -483,14 +644,13 @@ IccValithriaBotState IccCalculateValithriaState(PlayerbotAI* botAI)
     if (portal != cached->Portals.end())
         result.Portal = portal->second;
 
-    Creature* dragon = bot->GetMap()->GetCreature(cached->Dragon);
-    Creature* assignedPortal = bot->GetMap()->GetCreature(result.Portal);
-    result.HealDragon = cached->Healers.count(bot->GetGUID()) && !cached->RaidEmergency && dragon &&
-                        dragon->GetHealthPct() < 100.0f && !bot->HasAura(SPELL_DREAM_STATE) &&
-                        !bot->HealthBelowPct(50) && bot->GetPower(POWER_MANA) > bot->GetMaxPower(POWER_MANA) / 5 &&
-                        (!assignedPortal || bot->GetExactDist2d(assignedPortal) <= 3.0f);
+    result.HealDragon = IccLiveValithriaHealTarget(*bot, result) != nullptr;
     return result;
 }
+
+IccValithriaBotState IccCalculateValithriaState(PlayerbotAI* botAI) { return CalculateValithria(botAI, false); }
+
+IccValithriaBotState IccRefreshValithriaPortal(PlayerbotAI* ai) { return CalculateValithria(ai, true); }
 
 IccLichKingBotState IccCalculateLichKingState(PlayerbotAI* botAI)
 {
@@ -537,7 +697,11 @@ IccLichKingBotState IccCalculateLichKingState(PlayerbotAI* botAI)
             return std::any_of(members.begin(), members.end(),
                                [guid](Player* member) { return member->GetGUID() == guid; });
         };
-        if (cached && cached->NominatedTank == nominated && present(cached->MainTank))
+        bool const tankPhase = state->Phase == IccLichKingPolicy::Two || state->Phase == IccLichKingPolicy::Three;
+        if (tankPhase &&
+            std::any_of(tanks.begin(), tanks.end(), [&](Player* tank) { return tank->GetGUID() == state->BossVictim; }))
+            state->MainTank = state->BossVictim;
+        else if (cached && cached->NominatedTank == nominated && present(cached->MainTank))
             state->MainTank = cached->MainTank;
         else if (present(nominated))
             state->MainTank = nominated;
@@ -639,7 +803,7 @@ IccLichKingBotState IccCalculateLichKingState(PlayerbotAI* botAI)
         }
         for (Player* member : members)
         {
-            if (IccLichKingPolicy::NeedsInfestHeal(botAI->HasAura("Infest", member), member->GetHealthPct()))
+            if (IccLichKingPolicy::NeedsInfestHeal(PlayerbotPve::HasIccInfest(*member), member->GetHealthPct()))
                 state->InfestTargets.push_back(member->GetGUID());
             Aura* plague = botAI->GetAura("Necrotic Plague", member);
             if (!plague)

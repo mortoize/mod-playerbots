@@ -5,19 +5,32 @@
  */
 
 #include "ICCShared.h"
+
+#include <algorithm>
+#include <map>
+
 #include "ICCActions.h"
 #include "ICCEncounterContext.h"
 #include "ICCScripts.h"
 #include "ICCTriggers.h"
 #include "IccLichKingPolicy.h"
+#include "IccTankAndSporePolicy.h"
+#include "IccTankHandoff.h"
+#include "InstanceScript.h"
+#include "LFG.h"
 #include "Map.h"
+#include "ObjectAccessor.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
 #include "Playerbots.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
+#include "SpellHistory.h"
+#include "SpellMgr.h"
+#include "SupportExecutionPolicy.h"
 #include "ThreatManager.h"
 #include "Timer.h"
-#include <algorithm>
-#include <map>
+#include "WorldSession.h"
 
 namespace
 {
@@ -51,64 +64,136 @@ std::vector<Creature*> IccGetCreaturesByEntries(WorldObject* searcher, std::init
     return out;
 }
 
+namespace
+{
+bool HoldsTankRole(Player& player)
+{
+    if (PlayerbotAI::IsTank(&player))
+        return true;
+
+    if (auto* group = player.GetGroup())
+        for (auto const& slot : group->GetMemberSlots())
+            if (slot.guid == player.GetGUID())
+                return (slot.roles & lfg::PLAYER_ROLE_TANK) || (slot.flags & MEMBER_FLAG_MAINTANK);
+
+    return false;
+}
+
+bool FreeTank(Player& player)
+{
+    auto* ai = sPlayerbotsMgr.GetLifecycleAI(&player);
+    auto guid = player.GetGUID();
+    return ai && player.GetSession() && player.GetSession()->GetSessionOrigin() == SessionOrigin::Headless &&
+           !player.IsBeingTeleported() && !player.IsDuringRemoveFromWorld() && !player.GetCharmerGUID() &&
+           !player.GetVehicle() && !ai->GetSupportState().IsPaused() && !ai->GetSupportState().Intent() &&
+           !ai->GetSupportState().DueIntent() && !PlayerbotAdmin::IsBlocked(guid) && !PlayerbotAdmin::IsHeld(guid) &&
+           !PlayerbotAdmin::IsSaving(guid);
+}
+
+bool AssignedTankPair(Player& next, Player& current)
+{
+    auto* group = next.GetGroup();
+    if (!group || !group->isRaidGroup() || current.GetGroup() != group || &current == &next ||
+        !PlayerbotAI::IsTank(&next) || !PlayerbotAI::IsTank(&current) || !FreeTank(next) || !FreeTank(current) ||
+        sPlayerbotsMgr.GetLifecycleAI(&next)->GetMaster() || sPlayerbotsMgr.GetLifecycleAI(&current)->GetMaster())
+        return false;
+
+    unsigned tanks = 0;
+    for (auto const& slot : group->GetMemberSlots())
+    {
+        auto roles = slot.roles & (lfg::PLAYER_ROLE_TANK | lfg::PLAYER_ROLE_HEALER | lfg::PLAYER_ROLE_DAMAGE);
+        bool assigned = roles == lfg::PLAYER_ROLE_TANK || (slot.flags & MEMBER_FLAG_MAINTANK);
+        if (assigned != (slot.guid == next.GetGUID() || slot.guid == current.GetGUID()))
+            return false;
+        if (assigned)
+            ++tanks;
+    }
+    return tanks == 2;
+}
+
+unsigned HandoffStacks(Player& player, Unit& boss)
+{
+    uint32 id = boss.GetEntry() == 37813 ? 72410 : sSpellMgr->GetSpellIdForDifficulty(72219, &boss);
+    auto* aura = player.GetAura(id, boss.GetGUID());
+    return aura ? aura->GetStackAmount() : 0;
+}
+}  // namespace
+
+bool IccProtectCurrentTank(Player& bot, Unit& boss)
+{
+    auto* current = boss.GetVictim() ? boss.GetVictim()->ToPlayer() : nullptr;
+    return current && current != &bot && bot.GetGroup() && bot.GetGroup() == current->GetGroup() &&
+           current->IsAlive() && HoldsTankRole(*current);
+}
+
+bool IccNeedsTankHandoff(Player& candidate, Unit& boss)
+{
+    auto* instance = candidate.GetInstanceScript();
+    auto selector = boss.GetEntry() == 37813 ? 3u : 4u;
+    if (!instance || candidate.GetMapId() != 631 || (boss.GetEntry() != 37813 && boss.GetEntry() != 36626) ||
+        instance->GetBossState(selector) != IN_PROGRESS || instance->GetGuidData(selector) != boss.GetGUID() ||
+        !boss.IsAlive() || !boss.IsInWorld() || !boss.IsInCombatWith(&candidate) || !candidate.IsAlive() ||
+        !IccProtectCurrentTank(candidate, boss))
+        return false;
+
+    Player& current = *boss.GetVictim()->ToPlayer();
+    return IccTankAndSporePolicy::NeedHandoff(boss.GetEntry(), HandoffStacks(current, boss),
+                                              HandoffStacks(candidate, boss)) &&
+           !candidate.HealthBelowPct(70) && candidate.GetExactDist(&current) <= 6.0f &&
+           candidate.IsWithinMeleeRange(&boss) && AssignedTankPair(candidate, current);
+}
+
+bool IccTryTankHandoff(PlayerbotAI& ai, Unit& boss)
+{
+    return IccNeedsTankHandoff(*ai.GetBot(), boss) && IccCastClassTaunt(ai.GetBot(), &ai, &boss);
+}
+
 bool IccCastClassTaunt(Player* bot, PlayerbotAI* botAI, Unit* target)
 {
-    if (!target || !target->IsAlive())
+    if (!bot || !botAI || botAI->GetBot() != bot || !target || !target->IsCreature() || !target->IsAlive() ||
+        !bot->IsAlive() || !bot->IsInWorld() || !target->IsInWorld() || bot->GetMapId() != 631 ||
+        target->GetMap() != bot->GetMap() || !bot->InSamePhase(target) || !bot->IsValidAttackTarget(target) ||
+        target->IsControlledByPlayer() || target->GetVictim() == bot || target->HasAuraType(SPELL_AURA_MOD_TAUNT) ||
+        !target->IsInCombat() || bot->IsNonMeleeSpellCast(false) || !FreeTank(*bot))
         return false;
 
-    uint32 const now = getMSTime();
-    uint32& last = IcecrownHelpers::IccState(bot->GetInstanceId()).lastTauntMs[bot->GetGUID()];
-    if (last != 0 && getMSTimeDiff(last, now) < 500)
+    auto* victim = target->GetVictim() ? target->GetVictim()->ToPlayer() : nullptr;
+    if (victim && HoldsTankRole(*victim) &&
+        (!victim->GetSession() || victim->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
+         victim->GetGroup() != bot->GetGroup()))
         return false;
-    uint32 const previousAttempt = last;
-    last = now;
+    if ((target->GetEntry() == 37813 || target->GetEntry() == 36626) && !IccNeedsTankHandoff(*bot, *target))
+        return false;
 
-    bool const threatReset = botAI->HasCheat(BotCheatMask::raid);
-
-    if (threatReset && target->GetVictim() != bot)
-    {
-        ThreatManager& mgr = target->GetThreatMgr();
-        mgr.AddThreat(bot, 1000000.0f, nullptr, true, true);
-        mgr.FixateTarget(bot);
-    }
-
+    uint32 id = 0;
     switch (bot->getClass())
     {
         case CLASS_PALADIN:
-            if (threatReset)
-                bot->GetSpellHistory()->ResetCooldown(SPELL_TAUNT_PALADIN, true);
-            if (botAI->CastSpell("hand of reckoning", target))
-                return true;
+            id = SPELL_TAUNT_PALADIN;
             break;
         case CLASS_DEATH_KNIGHT:
-            if (threatReset)
-                bot->GetSpellHistory()->ResetCooldown(SPELL_TAUNT_DK, true);
-            if (botAI->CastSpell("dark command", target))
-                return true;
+            id = SPELL_TAUNT_DK;
             break;
         case CLASS_DRUID:
-            if (threatReset)
-                bot->GetSpellHistory()->ResetCooldown(SPELL_TAUNT_DRUID, true);
-            if (botAI->CastSpell("growl", target))
-                return true;
+            id = SPELL_TAUNT_DRUID;
             break;
         case CLASS_WARRIOR:
-            if (threatReset)
-                bot->GetSpellHistory()->ResetCooldown(SPELL_TAUNT_WARRIOR, true);
-            if (botAI->CastSpell("taunt", target))
-                return true;
+            id = SPELL_TAUNT_WARRIOR;
             break;
         default:
-            break;
+            return false;
     }
 
-    if (botAI->CastSpell("shoot", target) || botAI->CastSpell("throw", target))
-        return true;
+    auto now = getMSTime();
+    auto& last = IcecrownHelpers::IccState(bot->GetInstanceId()).lastTauntMs[bot->GetGUID()];
+    if ((last && getMSTimeDiff(last, now) < 500) || !bot->HasActiveSpell(id) ||
+        bot->GetSpellHistory()->HasCooldown(id) ||
+        !PlayerbotPve::SupportExecutionPolicy::AllowSpell(*botAI, id, target) || !botAI->CanCastSpell(id, target) ||
+        !botAI->CastSpell(id, target))
+        return false;
 
-    if (!threatReset)
-        last = previousAttempt;
-
-    return false;
+    last = now;
+    return true;
 }
 
 std::optional<bool> IccTryClassCC(Player* bot, PlayerbotAI* botAI, Unit* target)
@@ -231,7 +316,9 @@ bool IccAnyGroupMemberHasAura(Player* bot, uint32 spellId)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (member && member->IsAlive() && member->HasAura(spellId))
+        if (member && member->GetGroup() == group && member->IsInWorld() && member->IsAlive() &&
+            !member->IsBeingTeleported() && member->GetMap() == bot->GetMap() && member->InSamePhase(bot) &&
+            member->HasAura(spellId))
             return true;
     }
 

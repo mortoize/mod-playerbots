@@ -82,3 +82,22 @@ TEST(IccBpcPolicyTest, AllBlockedLinesKeepTheOwnerWhoCanMoveForAShot)
                                 {{11, 2}}, {{11, 1}, {11, 2}});
     EXPECT_EQ(assigned.at(11), 2u);
 }
+
+TEST(IccBpcPolicyTest, BombShotsRequireAnActualVerticalAndHorizontalFiringWindow)
+{
+    EXPECT_EQ(PlanShot(20, 15, 5, 35, true), Shot::Cast);
+    EXPECT_EQ(PlanShot(20, 15, 5, 35, false), Shot::Reposition);
+    EXPECT_EQ(PlanShot(36, 15, 5, 35, true), Shot::Reposition);
+    EXPECT_EQ(PlanShot(4, 3, 5, 35, true), Shot::Retreat);
+    EXPECT_EQ(PlanShot(36, 36, 5, 35, true), Shot::Invalid);
+    EXPECT_EQ(PlanShot(20, 5, 0, 0, true), Shot::Invalid);
+    EXPECT_EQ(PlanShot(20, std::numeric_limits<float>::quiet_NaN(), 0, 35, true), Shot::Invalid);
+}
+
+TEST(IccBpcPolicyTest, AReachableShotReplacesADeadZoneOrVerticallyBlockedOwner)
+{
+    auto owners = AssignBombs({{11, 0, 0, 4}}, {{1, 0, 0, 0, 0, 5, 35}, {2, 10, 0, 0, 1, 0, 30}}, {{11, 1}});
+    ASSERT_EQ(owners.size(), 1u);
+    EXPECT_EQ(owners.at(11), 2u);
+    EXPECT_TRUE(AssignBombs({{11, 0, 0, 40}}, {{1, 0, 0, 0, 0, 5, 35}}).empty());
+}

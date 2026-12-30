@@ -8,9 +8,29 @@
 #define PLAYERBOTS_PVE_UK_FORGE_HEALING_H
 
 #include "PveHealingTarget.h"
+#include "SharedDefines.h"
 
 namespace PlayerbotPve
 {
+// Use a direct, cast-time heal with a native effect-0 health stage. No
+// credit for HoTs, Earth Shield, Beacon transfers or instant cooldowns.
+inline constexpr std::uint32_t PveUkDirectHealRoot(std::uint8_t cls)
+{
+    switch (cls)
+    {
+        case CLASS_PRIEST:
+            return 2061;
+        case CLASS_SHAMAN:
+            return 8004;
+        case CLASS_PALADIN:
+            return 19750;
+        case CLASS_DRUID:
+            return 5185;
+        default:
+            return 0;
+    }
+}
+
 struct PveUkForgeHealing
 {
     PveActorIdentity Caster;
@@ -26,7 +46,7 @@ struct PveUkForgeHealing
     std::uint64_t PotentialHealingMinimum = 0;
 };
 
-// Current Flash Heal cost, cadence and noncritical post-absorb potential for the assigned tank.
+// Current class-specific direct heal cost, cadence and noncritical post-absorb potential for the assigned tank.
 // Actual gains depend on missing health, geometry, control, other actions and future modifiers.
 std::optional<PveUkForgeHealing> ForecastPveUkForgeHealing(PveRunMapReadiness const& report,
                                                            PveStagedRunFrame const& frame, Milliseconds now,

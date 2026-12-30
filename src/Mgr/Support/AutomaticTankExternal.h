@@ -10,8 +10,10 @@
 #include <map>
 #include <span>
 
+#include "IccReaperWindow.h"
 #include "SupportCasterRotation.h"
 
+class Map;
 class Player;
 class PlayerbotAI;
 
@@ -31,7 +33,11 @@ public:
     void Update(std::span<Player* const> players, GroupRosterSnapshot const& roster, SupportReservations& reservations,
                 Milliseconds now);
 
+    bool MatchesReaper(Map& map, SupportTrigger const& trigger) const;
+
 private:
+    std::optional<IccReaperWindow> _reaper;
+    SupportTrigger _witness;
     GroupContextKey _context;
     SupportCasterRotation _rotation;
     std::map<std::uint64_t, std::uint64_t> _covered;

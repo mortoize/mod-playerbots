@@ -22,6 +22,7 @@ bool IsPveRunWaiting(PlayerbotAI& ai);
 // An unmastered headless actor remains held for automatic starts until its GUID claim is actually
 // released, including pause/control revocation. This is no ownership/adoption or native permission.
 bool HasPveAutomaticRunHold(PlayerbotAI& ai);
+bool AllowPveGuardianAttack(PlayerbotAI& ai, Unit const* target);
 bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action);
 bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target);
 }  // namespace PlayerbotPve

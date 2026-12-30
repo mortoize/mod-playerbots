@@ -11,12 +11,15 @@
 #include "ICCShared.h"
 #include "ICCTriggers.h"
 #include "IccLichKingPolicy.h"
+#include "IccReaperWindow.h"
 #include "Multiplier.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
 #include "PathGenerator.h"
+#include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
+#include "SupportExecutionPolicy.h"
 #include "Vehicle.h"
 
 static bool IsLkShambling(uint32 entry)
@@ -89,6 +92,56 @@ static uint32 LichKingPhase(Unit* boss)
     Creature* creature = boss ? boss->ToCreature() : nullptr;
     return creature && creature->IsAIEnabled ? creature->AI()->GetData(IccLichKingPolicy::PhaseData)
                                              : IccLichKingPolicy::None;
+}
+
+static bool TryLichKingReaperTaunt(PlayerbotAI* ai, Unit* boss)
+{
+    auto* bot = ai->GetBot();
+    if (!sPlayerbotAIConfig.GroupSupportEnabled || !boss || boss->GetVictim() == bot || bot->GetVictim() != boss ||
+        !PlayerbotAI::IsTank(bot))
+        return false;
+
+    auto phase = LichKingPhase(boss);
+    auto* current = boss->GetVictim() ? boss->GetVictim()->ToPlayer() : nullptr;
+    if (!current || (phase != IccLichKingPolicy::Two && phase != IccLichKingPolicy::Three) ||
+        !PlayerbotAI::IsTank(current) || !bot->IsWithinMeleeRange(boss) || !current->IsWithinMeleeRange(boss) ||
+        bot->HealthBelowPct(90) || boss->IsNonMeleeSpellCast(false) || bot->IsNonMeleeSpellCast(false) ||
+        boss->HasAuraType(SPELL_AURA_MOD_TAUNT) || boss->HasAura(69410))
+        return false;
+
+    auto mark = PlayerbotPve::ObserveIccReaper(*current);
+    if (!mark || mark->Boss != boss->GetGUID().GetRawValue() || mark->Remaining < 750 ||
+        PlayerbotPve::ObserveIccReaper(*bot) || !PlayerbotPve::AutonomousIccReaperPair(*bot, *current))
+        return false;
+
+    auto state = ai->GetAiObjectContext()->GetValue<IccLichKingBotState>("icc lich king state")->Get();
+    if (!state.Group || state.Group->Boss != boss->GetGUID() || state.Group->Phase != phase ||
+        state.Group->AddTank != bot->GetGUID() || state.Group->MainTank != current->GetGUID() ||
+        !state.Group->AddOwners.empty() || !state.Group->Plagues.empty() || state.DefileDanger ||
+        !state.Terenas.IsEmpty() || !state.HeroicTerenas.IsEmpty() || !bot->getAttackers().empty())
+        return false;
+
+    // Normal single-target taunt. Only the next observed boss victim changes the encounter roles.
+    uint32 id = 0;
+    switch (bot->getClass())
+    {
+        case CLASS_WARRIOR:
+            id = 355;
+            break;
+        case CLASS_DEATH_KNIGHT:
+            id = 56222;
+            break;
+        case CLASS_PALADIN:
+            id = 62124;
+            break;
+        case CLASS_DRUID:
+            id = 6795;
+            break;
+        default:
+            return false;
+    }
+    return bot->HasSpell(id) && PlayerbotPve::SupportExecutionPolicy::AllowSpell(*ai, id, boss) &&
+           ai->CanCastSpell(id, boss) && ai->CastSpell(id, boss);
 }
 
 static bool LichKingMainTank(PlayerbotAI* botAI)
@@ -1893,6 +1946,9 @@ bool IccLichKingAddsAction::Execute(Event /*event*/)
         return true;
 
     if (HandleDefileMechanics(boss, diff))
+        return true;
+
+    if (TryLichKingReaperTaunt(botAI, boss))
         return true;
 
     if (HandleAssistTankAddManagement(boss, diff))

@@ -26,7 +26,7 @@ inline std::set<std::uint64_t> AssignOutside(std::vector<Healer> healers, bool r
                                              std::set<std::uint64_t> const& previous = {})
 {
     std::size_t const total = healers.size();
-    std::size_t const quota = total <= 1 ? total : std::min<std::size_t>(raid25 ? 2 : 1, total - 1);
+    std::size_t const quota = std::min<std::size_t>(raid25 ? 2 : 1, total);
     std::erase_if(healers, [](Healer const& healer) { return !healer.Outside; });
     std::sort(healers.begin(), healers.end(),
               [&](Healer const& left, Healer const& right)
@@ -43,6 +43,41 @@ inline std::set<std::uint64_t> AssignOutside(std::vector<Healer> healers, bool r
         result.insert(healer.Guid);
     }
     return result;
+}
+
+struct RaidPressure
+{
+    bool Injured = false;
+    bool CriticalTank = false;
+    unsigned Critical = 0;
+
+    void Observe(bool tank, float health)
+    {
+        Injured |= health < (tank ? 85.0f : 75.0f);
+        if (health < 35.0f)
+        {
+            CriticalTank |= tank;
+            ++Critical;
+        }
+    }
+
+    bool NeedsAllHealers() const { return CriticalTank || Critical >= 2; }
+};
+
+inline bool HealDragon(RaidPressure const& pressure, bool outsideDuty, bool covered, bool movingToPortal)
+{
+    if (movingToPortal || pressure.NeedsAllHealers())
+        return false;
+
+    return !pressure.Injured || (!outsideDuty && covered);
+}
+
+inline bool HumanClaim(bool selected, bool healer, float distance) { return selected || (healer && distance <= 2.0f); }
+
+inline bool PortalUsable(bool heroic, std::uint32_t entry, bool clickable, bool unused)
+{
+    // npc_valithria_portalAI returns 0 for MISSED_PORTALS once a click succeeds.
+    return entry == (heroic ? 38430u : 37945u) && clickable && unused;
 }
 
 inline bool MayEnterPortal(std::size_t outsideAvailable, std::size_t required, bool assignedOutside, bool raidEmergency)

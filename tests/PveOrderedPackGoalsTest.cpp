@@ -43,6 +43,19 @@ void SetMask(PveOrderedPackSnapshot& snapshot, std::size_t forge, std::uint32_t 
 }
 }  // namespace
 
+TEST(PveOrderedPackGoalsTest, RangedTankNeedsOneWholeSecondOfClearPatrolIncludingIntermediateTurns)
+{
+    std::array<PveUkForgePatrolPoint, 3> path{{{{18, 0, 0}, 0, 0}, {{16, 0, 0}, 500, 500}, {{18, 1, 0}, 1000, 1000}}};
+    EXPECT_TRUE(PveForgePatrolMissesStationary(path, {0, 0, 0}, 15));
+    path[1].Position[0] = 15;
+    EXPECT_FALSE(PveForgePatrolMissesStationary(path, {0, 0, 0}, 15));
+    path[1].Position[0] = 13;
+    EXPECT_FALSE(PveForgePatrolMissesStationary(path, {0, 0, 0}, 15));
+    path[1].Position[0] = 16;
+    path[2].ArrivalMs = path[2].DepartureMs = 999;
+    EXPECT_FALSE(PveForgePatrolMissesStationary(path, {0, 0, 0}, 15));
+}
+
 TEST(PveOrderedPackGoalsTest, ForgeRegroupOnlyMovesLaggingMembersAndCannotAuthorizePulls)
 {
     EXPECT_TRUE(PveForgeTrailingSupport(22.91f, 109, 132));

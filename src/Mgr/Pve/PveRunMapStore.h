@@ -310,7 +310,7 @@ struct PveUkOpeningDamageContribution
     bool operator==(PveUkOpeningDamageContribution const&) const = default;
 };
 
-// Practical initial estimate for the explicit warrior/priest/three-Frost-mage entry cohort.
+// Practical initial estimate for the explicit warrior/direct-healer/three-Frost-mage entry cohort.
 // Constants are planning margins, not native outcome probabilities or a survival guarantee.
 struct PveUkOpeningPartyEstimate
 {

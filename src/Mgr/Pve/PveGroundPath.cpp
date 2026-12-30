@@ -218,7 +218,7 @@ namespace
 std::optional<PveGroundPathObservation> ObserveRouteStep(Player& player, std::array<float, 3> const& destination,
                                                          bool corpseReturn, float stepLimit,
                                                          PveGroundPathDiagnostic* diagnostic = nullptr,
-                                                         bool raidApproach = false)
+                                                         bool raidApproach = false, float* remainingYards = nullptr)
 {
     if (diagnostic)
         *diagnostic = {};
@@ -245,7 +245,11 @@ std::optional<PveGroundPathObservation> ObserveRouteStep(Player& player, std::ar
         return fail("route-speed");
     if (auto direct = ObserveGroundPath(player, destination, corpseReturn, diagnostic, raidApproach);
         direct && direct->Length <= maximumStep)
+    {
+        if (remainingYards)
+            *remainingYards = direct->Length;
         return direct;
+    }
     if (corpseReturn)
     {
         auto const* corpseMap = sMapStore.LookupEntry(player.GetCorpseLocation().GetMapId());
@@ -285,9 +289,14 @@ std::optional<PveGroundPathObservation> ObserveRouteStep(Player& player, std::ar
             return fail("route-length");
         previous = {point.x, point.y, point.z};
     }
+    // For a six-yard step the first three probes used to request the same expensive native path.
+    float previousProbe = 0;
     for (float distance : {30.0f, 20.0f, 10.0f, 5.0f, 2.0f, 1.0f})
     {
         float remaining = std::min({distance, total, maximumStep});
+        if (raidApproach && remaining == previousProbe)
+            continue;
+        previousProbe = remaining;
         previous = {player.GetPositionX(), player.GetPositionY(), player.GetPositionZ()};
         for (auto const& point : corridor.GetPath())
         {
@@ -302,7 +311,11 @@ std::optional<PveGroundPathObservation> ObserveRouteStep(Player& player, std::ar
                     map->GetHeight(player.GetPhaseMask(), candidate[0], candidate[1], candidate[2] + 1.0f, true, 3.0f);
                 if (auto step = ObserveGroundPath(player, candidate, corpseReturn, diagnostic, raidApproach);
                     step && step->Length >= 1.0f && step->Length <= maximumStep)
+                {
+                    if (remainingYards)
+                        *remainingYards = total;
                     return step;
+                }
                 break;
             }
             remaining -= length;
@@ -338,6 +351,65 @@ std::optional<PveGroundPathObservation> ObservePveRaidGroundPath(Player& player,
     return path;
 }
 
+std::optional<PveGroundPathObservation> ObservePveRaidPortalStep(Player& player, PveRaidEntrance const& entrance,
+                                                                 float& remainingYards,
+                                                                 PveGroundPathDiagnostic* diagnostic)
+{
+    remainingYards = 0;
+    auto* map = player.FindMap();
+    auto const* area = sObjectMgr->GetAreaTrigger(entrance.Trigger);
+    auto const* row = sObjectMgr->GetAreaTriggerTeleport(entrance.Trigger);
+    if (!map || !map->IsWorldMap() || map->GetInstanceId() || !area || !row || !player.GetPhaseMask() ||
+        area->map != entrance.Map || row->target_mapId != entrance.Destination ||
+        !IsPveRaidSurveyRange(map->GetId(), area->map, player.GetExactDist(area->x, area->y, area->z)) ||
+        player.IsInAreaTriggerRadius(area) || !Acore::IsValidMapCoord(area->x, area->y, area->z))
+        return std::nullopt;
+    auto phase = player.GetPhaseMask();
+    // Try the center first. A large sphere can include a cliff, wall or a partly missing navmesh.
+    // Probe a bounded inner ring, leaving room for the independent one-yard native endpoint tolerance.
+    auto count = area->radius >= 6.0f ? 9u : 1u;
+    auto radius = area->radius * 0.6f;
+    std::array<std::array<float, 2>, 9> offsets{{{0, 0},
+                                                 {radius, 0},
+                                                 {-radius, 0},
+                                                 {0, radius},
+                                                 {0, -radius},
+                                                 {radius * 1.25f, 0},
+                                                 {-radius * 1.25f, 0},
+                                                 {0, radius * 1.25f},
+                                                 {0, -radius * 1.25f}}};
+    for (unsigned index = 0; index < count; ++index)
+    {
+        float x = area->x + offsets[index][0];
+        float y = area->y + offsets[index][1];
+        if (!Acore::IsValidMapCoord(x, y, area->z))
+            continue;
+        // A cave roof and a walkable floor may both be inside a spherical trigger.
+        // Query below the center too. Accept only connected endpoints inside its volume.
+        float previous = INVALID_HEIGHT;
+        std::array heights{area->z + 10.0f, area->z, area->z - 0.25f * area->radius};
+        for (auto height : heights)
+        {
+            float floor = map->GetHeight(phase, x, y, height, true, 30.0f);
+            if (!std::isfinite(floor) || floor <= INVALID_HEIGHT || std::abs(previous - floor) < 0.05f)
+                continue;
+            previous = floor;
+            auto dz = floor - area->z;
+            if (area->radius > 0 ? std::hypot(x - area->x, y - area->y, dz) > area->radius - 1.0f
+                                 : std::abs(dz) > area->height * 0.5f)
+                continue;
+            float total = 0;
+            auto step = ObserveRouteStep(player, {x, y, floor}, false, 6.0f, diagnostic, true, &total);
+            if (step && step->Length >= 1.0f && total > 0 && total <= PveRaidCorridorLimit)
+            {
+                remainingYards = total;
+                return step;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
 std::optional<PveRaidApproach> ObservePveRaidApproach(Player& player, PveReadinessSnapshot const& snapshot)
 {
     auto const& ticket = snapshot.Ticket;
@@ -371,7 +443,7 @@ std::optional<PveRaidApproach> ObservePveRaidApproach(Player& player, PveReadine
     auto const& rows = sObjectMgr->GetAllAreaTriggerTeleports();
     if (rows.size() > 4096)
         return std::nullopt;
-    std::vector<std::pair<float, std::uint32_t>> nearby;
+    std::vector<std::uint32_t> nearby;
     for (auto const& [id, row] : rows)
     {
         if (!id || row.target_mapId != target)
@@ -380,15 +452,16 @@ std::optional<PveRaidApproach> ObservePveRaidApproach(Player& player, PveReadine
         if (!area || area->map != map->GetId() || !Acore::IsValidMapCoord(area->x, area->y, area->z))
             continue;
         float distance = player.GetExactDist(area->x, area->y, area->z);
-        if (std::isfinite(distance) && distance <= 80.0f)
-            nearby.emplace_back(distance, id);
+        if (IsPveRaidSurveyRange(map->GetId(), area->map, distance))
+            nearby.push_back(id);
         if (nearby.size() > 16)
             return std::nullopt;
     }
+    // Naxxramas has four entrances on 571. Give actors arriving from different directions
+    // the same trigger preference, but only if their own complete native corridors reach it.
     std::sort(nearby.begin(), nearby.end());
-    for (auto const& candidate : nearby)
+    for (auto id : nearby)
     {
-        auto id = candidate.second;
         auto const* area = sObjectMgr->GetAreaTrigger(id);
         auto const* row = sObjectMgr->GetAreaTriggerTeleport(id);
         if (!area || !row || row->target_mapId != target || area->map != map->GetId() ||
@@ -418,13 +491,8 @@ std::optional<PveRaidApproach> ObservePveRaidApproach(Player& player, PveReadine
         report.AtTrigger = player.IsInAreaTriggerRadius(area);
         if (report.AtTrigger)
             return report;
-        // Project the center onto real ground, inside the native sphere or oriented box.
-        float floor = map->GetHeight(snapshot.PhaseMask, area->x, area->y, area->z + 10.0f, true, 30.0f);
-        if (!std::isfinite(floor) || floor <= INVALID_HEIGHT ||
-            std::abs(floor - area->z) > (area->radius > 0.0f ? area->radius : area->height * 0.5f))
-            continue;
-        report.Step = ObserveRouteStep(player, {area->x, area->y, floor}, false, 6.0f, nullptr, true);
-        if (report.Step && report.Step->Length >= 1.0f)
+        report.Step = ObservePveRaidPortalStep(player, entrance, report.RemainingYards);
+        if (report.Step)
             return report;
     }
     return std::nullopt;
@@ -444,7 +512,9 @@ void PveRaidApproachStore::Publish(PveRaidApproach observation, Milliseconds now
         now - ticket.SampledAt > PveReadinessStore::MaximumAge || !observation.Phase || !observation.Entrance.Trigger ||
         observation.Entrance.Destination != ticket.Query.ProfileId ||
         observation.Entrance.Map == observation.Entrance.Destination || !observation.Authority ||
-        !observation.Control || observation.AtTrigger == observation.Step.has_value())
+        !observation.Control || observation.AtTrigger == observation.Step.has_value() ||
+        !std::isfinite(observation.RemainingYards) || observation.RemainingYards > PveRaidCorridorLimit ||
+        (observation.AtTrigger ? observation.RemainingYards != 0 : observation.RemainingYards <= 0))
         return;
     if (observation.Step)
     {

@@ -28,6 +28,7 @@
 #include "TemporarySummon.h"
 #include "ThreatHelpers.h"
 #include "UKDrake.h"
+#include "UKDuoMinions.h"
 #include "WorldSession.h"
 
 Unit* FindUtgardeKeepThreatTarget(Player* bot, uint32 entry)
@@ -309,6 +310,114 @@ uint32 UkSkeletonTauntSpell(Player* bot)
     }
 }
 
+namespace
+{
+// Current heroic duo only. Retain the original summon owner after the
+// first death. A ghost can summon but never becomes an attack target.
+Unit* SelectDalronnMinion(PlayerbotAI* ai, SpellInfo const* taunt)
+{
+    auto* bot = ai->GetBot();
+    auto* map = bot->GetMap();
+    auto* instance = bot->GetInstanceScript();
+    if (!instance || map->GetDifficulty() != DUNGEON_DIFFICULTY_HEROIC || instance->GetData(UkPairState) != IN_PROGRESS)
+        return nullptr;
+    auto* dalronn = map->GetCreature(instance->GetGuidData(UkDalronnGuid));
+    auto* skarvald = map->GetCreature(instance->GetGuidData(UkSkarvaldGuid));
+    auto party = EncounterHelpers::ObserveCurrentMapParty(bot, 5);
+    auto roster = PlayerbotPve::GroupRosterStore::Instance().Snapshot(bot->GetGroup()->GetGUID().GetRawValue(),
+                                                                      PlayerbotPve::MonotonicNow());
+    if (!party || !roster || !dalronn || !skarvald || dalronn->GetSpawnId() != 126024 ||
+        skarvald->GetSpawnId() != 126023 || dalronn->GetEntry() != 24201 || skarvald->GetEntry() != 24200 ||
+        dalronn->GetScriptName() != "boss_dalronn_the_controller" || !dalronn->InSamePhase(bot) ||
+        !skarvald->InSamePhase(bot) || dalronn->IsDuringRemoveFromWorld() || skarvald->IsDuringRemoveFromWorld() ||
+        (!dalronn->IsAlive() && !skarvald->IsAlive()) || (dalronn->IsAlive() && !UkPairEngaged(bot, dalronn, *party)) ||
+        (skarvald->IsAlive() && !UkPairEngaged(bot, skarvald, *party)))
+        return nullptr;
+    auto* ghost = map->GetCreature(instance->GetGuidData(7));
+    if (ghost && (dalronn->IsAlive() || ghost->GetEntry() != 27389 || !ghost->IsAlive() || !ghost->ToTempSummon() ||
+                  ghost->ToTempSummon()->GetSummonerGUID() != dalronn->GetGUID() || !ghost->InSamePhase(bot) ||
+                  ghost->GetScriptName() != "boss_dalronn_the_controller"))
+        return nullptr;
+
+    auto wave = [&](Creature* add)
+    {
+        auto* summon = add ? add->ToTempSummon() : nullptr;
+        return summon && summon->GetSummonType() == TEMPSUMMON_TIMED_DESPAWN && summon->GetTimer() &&
+               summon->GetTimer() <= 120000 && !add->GetSpawnId() && !add->GetOwnerGUID() &&
+               !add->HasUnitTypeMask(UNIT_MASK_GUARDIAN) &&
+               UkDuo::IsDalronnWave(add->GetEntry(), add->GetUInt32Value(UNIT_CREATED_BY_SPELL),
+                                    summon->GetSummonerGUID().GetRawValue(), dalronn->GetGUID().GetRawValue(),
+                                    ghost ? ghost->GetGUID().GetRawValue() : 0);
+    };
+
+    // Reserve at most one free damage bot for rescue. Never take another
+    // actor off an add, human focus or an explicit order to force this split.
+    if (!taunt)
+    {
+        for (auto* peer : *party)
+        {
+            if (peer == bot || !peer->GetSession() ||
+                peer->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
+                UkAssignedRole(peer, &*roster) != UkPartyRole::Damage)
+                continue;
+            auto* other = sPlayerbotsMgr.GetLifecycleAI(peer);
+            if (!other || !AllowUkRoleResponse(other, UkPartyRole::Damage))
+                continue;
+            auto* focus = peer->GetVictim();
+            if (focus && focus->IsAlive() && focus != dalronn && focus != skarvald)
+            {
+                if (wave(focus->ToCreature()))
+                    return nullptr;
+                continue;
+            }
+            if (peer->GetGUID() < bot->GetGUID())
+                return nullptr;
+        }
+    }
+
+    Creature* chosen = nullptr;
+    UkDuo::MinionPriority best;
+    for (auto* victim : *party)
+    {
+        if (!victim->IsAlive() || !victim->IsInCombat())
+            continue;
+        auto role = UkAssignedRole(victim, &*roster);
+        if (role != UkPartyRole::Healer && role != UkPartyRole::Damage)
+            continue;
+        auto const& sources = victim->GetThreatMgr().GetThreatenedByMeList();
+        if (sources.size() > 64)
+            return nullptr;
+        for (auto const& [guid, source] : sources)
+        {
+            auto* add = map->GetCreature(guid);
+            if (!wave(add) || !source || source->GetOwner() != add || !add->IsAlive() || !add->IsInWorld() ||
+                add->IsDuringRemoveFromWorld() || !add->IsAIEnabled || !add->AI() || add->IsInEvadeMode() ||
+                add->IsControlledByPlayer() || add->GetCharmerGUID() || add->GetVictim() != victim ||
+                !add->IsEngagedBy(victim) || !add->IsInCombatWith(victim) || !add->InSamePhase(bot) ||
+                !add->isTargetableForAttack() || !bot->IsValidAttackTarget(add) || add->IsCrowdControlled() ||
+                add->HasBreakableByDamageCrowdControlAura() ||
+                !bot->IsWithinDistInMap(add, taunt ? taunt->GetMaxRange(false) : 30.0f) ||
+                !bot->IsWithinLOSInMap(add) || (taunt && !PlayerbotPve::AllowPveRunWaitingSpell(*ai, taunt->Id, add)))
+                continue;
+            bool covered = !taunt && std::any_of(party->begin(), party->end(),
+                                                 [&](auto* member)
+                                                 {
+                                                     return member != bot && member->IsAlive() &&
+                                                            UkAssignedRole(member, &*roster) == UkPartyRole::Damage &&
+                                                            member->GetVictim() == add;
+                                                 });
+            UkDuo::MinionPriority priority{guid.GetRawValue(), role == UkPartyRole::Healer, covered};
+            if (priority.PreferTo(best))
+            {
+                chosen = add;
+                best = priority;
+            }
+        }
+    }
+    return best.AlreadyCovered ? nullptr : chosen;
+}
+}  // namespace
+
 Unit* SelectUkSkeletonPickup(PlayerbotAI* ai)
 {
     auto* bot = ai ? ai->GetBot() : nullptr;
@@ -319,6 +428,9 @@ Unit* SelectUkSkeletonPickup(PlayerbotAI* ai)
     auto* map = bot->GetMap();
     auto* instance = bot->GetInstanceScript();
     auto const* info = sSpellMgr->GetSpellInfo(spell);
+    if (instance && instance->GetData(UkPairState) == IN_PROGRESS && info && info->HasEffect(SPELL_EFFECT_ATTACK_ME) &&
+        info->HasAura(SPELL_AURA_MOD_TAUNT))
+        return SelectDalronnMinion(ai, info);
     auto* boss = FindUtgardeKeepThreatTarget(bot, 23953);
     if (!instance || instance->GetBossState(0) != IN_PROGRESS || !boss || !boss->IsInCombatWith(bot) || !info ||
         !info->HasEffect(SPELL_EFFECT_ATTACK_ME) || !info->HasAura(SPELL_AURA_MOD_TAUNT))
@@ -425,7 +537,18 @@ Unit* SelectUtgardeKeepPairTarget(PlayerbotAI* ai)
     if (auto* victim = bot->GetVictim(); victim && victim->IsAlive() && victim != skarvald && victim != dalronn &&
                                          victim->GetGUID() != instance->GetGuidData(7) &&
                                          victim->GetGUID() != instance->GetGuidData(8))
+    {
+        // Keep DpsAssist suppressed while this exact rescue is still needed.
+        // Never change a live unrelated add assignment or retain stale threat.
+        if (victim->GetEntry() == 28878 && map->GetDifficulty() == DUNGEON_DIFFICULTY_HEROIC &&
+            AllowUkRoleResponse(ai, UkPartyRole::Damage) && SelectDalronnMinion(ai, nullptr) == victim)
+            return victim;
         return nullptr;
+    }
+
+    if (map->GetDifficulty() == DUNGEON_DIFFICULTY_HEROIC && AllowUkRoleResponse(ai, UkPartyRole::Damage))
+        if (auto* minion = SelectDalronnMinion(ai, nullptr))
+            return minion;
 
     bool const skarvaldActive = UkPairEngaged(bot, skarvald, *party);
     bool const dalronnActive = UkPairEngaged(bot, dalronn, *party);

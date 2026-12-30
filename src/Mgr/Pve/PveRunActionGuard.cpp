@@ -67,13 +67,13 @@ bool HasOriginalInstancePartyResurrectOffer(PlayerbotAI& ai)
            map->GetDifficulty() == origin->Difficulty && FindNativePartyResurrectCaster(*player);
 }
 
-bool IsUkTombCandidate(Unit* target)
+bool IsUkTombCandidate(Unit const* target)
 {
     return target && target->IsCreature() && target->IsInWorld() && target->GetMapId() == 574 &&
            target->GetEntry() == NPC_FROST_TOMB;
 }
 
-bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit* target)
+bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit const* target)
 {
     auto* player = ai.GetBot();
     auto* map = player ? player->FindMap() : nullptr;
@@ -139,7 +139,7 @@ bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit* target)
 
 // Existing self-defense remains valid during arrival/control transitions. New hostile NPC
 // targets need the current owned-party native combat source; combat alone is not a pull grant.
-bool CanContinueInstanceNpcCombat(PlayerbotAI& ai, Unit* target)
+bool CanContinueInstanceNpcCombat(PlayerbotAI& ai, Unit const* target)
 {
     auto* player = ai.GetBot();
     if (!player || !target)
@@ -223,6 +223,13 @@ bool HasPveAutomaticRunHold(PlayerbotAI& ai)
     auto* session = player ? player->GetSession() : nullptr;
     return player && session && session->GetSessionOrigin() == SessionOrigin::Headless && !ai.GetMaster() &&
            IsPveActorClaimed(player->GetGUID().GetRawValue());
+}
+
+bool AllowPveGuardianAttack(PlayerbotAI& ai, Unit const* target)
+{
+    if (!HasPveAutomaticRunHold(ai))
+        return true;
+    return target && CanContinueInstanceNpcCombat(ai, target);
 }
 
 bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)

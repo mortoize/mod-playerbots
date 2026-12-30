@@ -9,11 +9,13 @@
 #include "Group.h"
 #include "GroupRosterStore.h"
 #include "GroupSupportMgr.h"
+#include "NativeMapParty.h"
 #include "NativeResurrectRequest.h"
 #include "Pet.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
+#include "PveActorClaims.h"
 #include "PveDeathOrigin.h"
 #include "PveGroundMovement.h"
 #include "PveReadinessRuntime.h"
@@ -449,6 +451,8 @@ public:
         PublishRequestedPveReadiness(player);
         if (HasEncounterTargetPolicy(player))
             EnsureEncounterPetPolicy(player->GetGuardianPet());
+        else if (player->GetPetGUID() && player->GetInstanceId() && IsPveActorClaimed(player->GetGUID().GetRawValue()))
+            EnsureEncounterPetPolicy(EncounterHelpers::FindNativeMainGuardian(*player));
     }
     void OnPlayerLearnSpell(Player* player, uint32) override { DirtyReadiness(player); }
     void OnPlayerLearnTalents(Player* player, uint32, uint32, uint32) override { DirtyReadiness(player); }

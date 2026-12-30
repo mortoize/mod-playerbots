@@ -161,6 +161,17 @@ inline std::optional<PveUkForgePatrolContact> ForecastPveUkForgePatrolContact(
     }
     return result;
 }
+// Compare a stationary actor against the entire next second of a known
+// linear patrol. A short leg, a turn into range, or no spline cannot grant clearance.
+inline bool PveForgePatrolMissesStationary(std::span<PveUkForgePatrolPoint const> leg,
+                                           std::array<float, 3> const& observer, float margin)
+{
+    constexpr std::uint32_t interval = 1000;
+    PveUkForgePatrolPoint stationary{observer, 0, interval};
+    auto forecast = ForecastPveUkForgePatrolContact(leg, std::span{&stationary, 1}, interval, margin);
+    return forecast && !forecast->FirstContactMs && forecast->MinimumDistance > margin;
+}
+
 }  // namespace PlayerbotPve
 
 #endif

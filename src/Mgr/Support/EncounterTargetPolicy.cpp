@@ -10,10 +10,13 @@
 #include <typeinfo>
 
 #include "Creature.h"
+#include "Map.h"
 #include "Pet.h"
 #include "PetAI.h"
 #include "Player.h"
+#include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
+#include "PveRunActionGuard.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
 
@@ -24,6 +27,29 @@ namespace
 constexpr uint32 HallsOfReflection = 668;
 constexpr uint32 ChaseLichKing = 36954;
 
+// Native PetAI may acquire a nearby enemy before the owner's first combat action.
+// Resolve ownership again for each decision, including casts by a custom guardian AI.
+PlayerbotAI* RunGuardianOwner(Unit const* actor)
+{
+    if (!actor || !actor->IsCreature() || !actor->IsInWorld() || actor->GetCharmerGUID() ||
+        !actor->GetOwnerGUID().IsPlayer() || !actor->FindMap() || !actor->GetMap()->IsDungeon() ||
+        (!actor->IsPet() && !actor->HasUnitTypeMask(UNIT_MASK_CONTROLLABLE_GUARDIAN)))
+        return nullptr;
+    auto* player = actor->GetCharmerOrOwnerPlayerOrPlayerItself();
+    if (!player || player->GetPetGUID() != actor->GetGUID() || player->FindMap() != actor->FindMap())
+        return nullptr;
+    auto* ai = sPlayerbotsMgr.GetLifecycleAI(player);
+    return ai && HasPveAutomaticRunHold(*ai) ? ai : nullptr;
+}
+
+bool BlocksGuardianPull(Unit const* actor, Unit const* target)
+{
+    if (!target || !target->IsCreature() || !target->IsAlive() || target->IsControlledByPlayer())
+        return false;
+    auto* ai = RunGuardianOwner(actor);
+    return ai && !actor->IsFriendlyTo(target) && !AllowPveGuardianAttack(*ai, target);
+}
+
 class EncounterPetAI : public PetAI
 {
 public:
@@ -31,12 +57,13 @@ public:
 
     bool CanAIAttack(Unit const* target) const override
     {
-        return !IsBotEncounterProtectedTarget(me, target) && PetAI::CanAIAttack(target);
+        return !IsBotEncounterProtectedTarget(me, target) && !BlocksGuardianPull(me, target) &&
+               PetAI::CanAIAttack(target);
     }
 
     void AttackStart(Unit* target) override
     {
-        if (!IsBotEncounterProtectedTarget(me, target))
+        if (!IsBotEncounterProtectedTarget(me, target) && !BlocksGuardianPull(me, target))
             PetAI::AttackStart(target);
     }
 };
@@ -79,7 +106,12 @@ private:
 
     static bool Blocked(Spell* spell)
     {
-        return spell && IsBotEncounterProtectedTarget(SourceActor(spell), spell->m_targets.GetUnitTarget());
+        if (!spell)
+            return false;
+        auto* actor = SourceActor(spell);
+        auto* target = spell->m_targets.GetUnitTarget();
+        return IsBotEncounterProtectedTarget(actor, target) ||
+               (spell->GetSpellInfo() && !spell->GetSpellInfo()->IsPositive() && BlocksGuardianPull(actor, target));
     }
 };
 
@@ -113,8 +145,8 @@ bool IsBotEncounterProtectedTarget(Unit const* actor, Unit const* target)
 
 bool EnsureEncounterPetPolicy(Creature* pet)
 {
-    if (!HasEncounterTargetPolicy(pet) || pet->IsCharmed() || !pet->GetCharmInfo() || !pet->IsAIEnabled || !pet->AI() ||
-        (!pet->IsPet() && !pet->HasUnitTypeMask(UNIT_MASK_CONTROLLABLE_GUARDIAN)))
+    if ((!HasEncounterTargetPolicy(pet) && !RunGuardianOwner(pet)) || pet->IsCharmed() || !pet->GetCharmInfo() ||
+        !pet->IsAIEnabled || !pet->AI() || (!pet->IsPet() && !pet->HasUnitTypeMask(UNIT_MASK_CONTROLLABLE_GUARDIAN)))
         return false;
     auto* owner = pet->GetCharmerOrOwnerPlayerOrPlayerItself();
     if (!owner || owner->GetMap() != pet->GetMap() || !sPlayerbotsMgr.GetLifecycleAI(owner))

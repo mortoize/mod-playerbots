@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T18:20:00.899134+00:00",
+  "at": "2026-12-30T19:12:18.101393+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "uk_raid_and_externals_log12",
+  "latest_verified_checkpoint": "uk_raid_and_externals_log17",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -34827,6 +34827,487 @@
     "limits": [
       "First test fixture lacked server-only spell_dbc 61988. The corrected private database includes the original paired server row.",
       "No proof of full combat clearance, reliable automatic enrollment or raid execution."
+    ],
+    "full_feature_complete": false
+  },
+  "uk_master_second_stationary_block": {
+    "at": "2026-12-30T18:31:48.244446+00:00",
+    "proofs": [
+      {
+        "kind": "world12",
+        "receipt": "native-full-world-integration-20261230T181618047422/receipt.json",
+        "receipt_sha256": "a9d6e5be18e2392754921abecdac378003b8f038f1d5d35aa0653ac286981e85",
+        "tests": {
+          "tests": 1,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "761.136s"
+        },
+        "binary_sha256": "04ed5c110245666882e7af50c9777629e25bc33673214e92fb66666d851e0f50",
+        "exit_code": 1,
+        "process_return_code": null
+      }
+    ],
+    "notes": [
+      "Two distinct post-guard fights ended at 65710 and 130516 ms including native deaths 125906 and 125900. Actor 3 resumed via goal 8 tasks 89,90,91; all five survived.",
+      "600 s timeout before first Forge Master. Stationary tank clearance remained blocked intermittently despite positive isolated patrol estimates. No evidence of master death."
+    ],
+    "full_feature_complete": false
+  },
+  "guardian_partial_rejected_by_regression": {
+    "at": "2026-12-30T18:40:59.540278+00:00",
+    "proofs": [
+      {
+        "kind": "fail13",
+        "receipt": "source-engine-foundation-20261230T183125358142/validation/receipt.json",
+        "receipt_sha256": "bddec8794d28578462a690382073a07d9127d68cfc97f334d01d570042f99fd8",
+        "tests": {
+          "tests": 1138,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "29.546s"
+        },
+        "binary_sha256": "317ed0fd8e79db47b2807d2ffb7afbefc6afcd361a5e2fbeadf9cf8f35e1e915",
+        "exit_code": 1,
+        "process_return_code": null
+      }
+    ],
+    "notes": [
+      "Partial Guardian coverage must not suppress a cast. Restored per-recipient check."
+    ],
+    "full_feature_complete": false
+  },
+  "uk_normal_only_source_rejected_on_heroic": {
+    "at": "2026-12-30T18:41:02.057405+00:00",
+    "proofs": [
+      {
+        "kind": "log13",
+        "receipt": "source-engine-foundation-20261230T183707452025/validation/receipt.json",
+        "receipt_sha256": "21e4c224bc4d79b2e1f934a798718f48ce91b1ae0c041a51c1185ddd87c9591b",
+        "tests": {
+          "tests": 1138,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "30.357s"
+        },
+        "binary_sha256": "0a6c62a824957f5cc8e219c0b28121b6d469762aef82a77bd004fa6384462e47",
+        "exit_code": 0,
+        "process_return_code": null
+      },
+      {
+        "kind": "log13n",
+        "receipt": "source-native-encounter-debug-20261230T183900500851/validation/receipt.json",
+        "receipt_sha256": "8b5a4524cb17f567315f7ee4f09a4bcba9c42ba67aaf993ec64569b84fc19b4d",
+        "tests": {
+          "tests": 44,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "94.125s"
+        },
+        "binary_sha256": "0a6c62a824957f5cc8e219c0b28121b6d469762aef82a77bd004fa6384462e47",
+        "exit_code": 1,
+        "process_return_code": 1
+      },
+      {
+        "kind": "repo13",
+        "receipt": "source-pve-repository-raid-20261230T183846139743/validation/receipt.json",
+        "receipt_sha256": "6590caa7e6ce96e16f1fe404d15732a2c942b9ebca388f48868ca197395fa963",
+        "tests": {
+          "tests": 98,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "7.11s"
+        },
+        "binary_sha256": "0a6c62a824957f5cc8e219c0b28121b6d469762aef82a77bd004fa6384462e47",
+        "exit_code": 0,
+        "process_return_code": null
+      },
+      {
+        "kind": "ony13n",
+        "receipt": "source-native-encounter-debug-20261230T183932813469/validation/receipt.json",
+        "receipt_sha256": "6a1a7323d52c8cb9649e736c402eb1d4cbb27252fc12fc47ef6d8b72732d347f",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.611s"
+        },
+        "binary_sha256": "0a6c62a824957f5cc8e219c0b28121b6d469762aef82a77bd004fa6384462e47",
+        "exit_code": 0,
+        "process_return_code": 0
+      }
+    ],
+    "notes": [
+      "Heroic Keleseth rejected by normal-only source. Normal skeleton wave and both Onyxia admission tests passed."
+    ],
+    "full_feature_complete": false
+  },
+  "owned_world_five_fights_before_worker_125895": {
+    "at": "2026-12-30T18:53:57.733238+00:00",
+    "proofs": [
+      {
+        "kind": "world13",
+        "receipt": "native-full-world-integration-20261230T183842570273/receipt.json",
+        "receipt_sha256": "39cca34814529f965471289fc847376b838307d24ec052597407086443ae964a",
+        "tests": {
+          "tests": 1,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "754.39s"
+        },
+        "binary_sha256": "0a6c62a824957f5cc8e219c0b28121b6d469762aef82a77bd004fa6384462e47",
+        "exit_code": 1,
+        "process_return_code": null
+      }
+    ],
+    "notes": [
+      "Five distinct fights ended with five survivors in 600050 ms. Defeated 125894, 125906, 125908, 125900 and 125907. Original 125904 master not reached.",
+      "First observed source had threat from mage guardian, not the required Weaponsmith. Guard and motion changes follow in the next build."
+    ],
+    "full_feature_complete": false
+  },
+  "owned_guardian_wrong_fixture_map": {
+    "at": "2026-12-30T18:59:00.121336+00:00",
+    "proofs": [
+      {
+        "kind": "log14",
+        "receipt": "source-engine-foundation-20261230T185330846278/validation/receipt.json",
+        "receipt_sha256": "6e4262656d4013cdbc8f45926bbecf4bb956b0d732b12946a7cc73d131ac17e9",
+        "tests": {
+          "tests": 1173,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "29.809s"
+        },
+        "binary_sha256": "9cf079d4d6e4e008fbd4ff88652c86e40fb7832016e1c60f2b64db29c9b70d3a",
+        "exit_code": 1,
+        "process_return_code": null
+      }
+    ],
+    "notes": [
+      "Claimed guardian targeting checks passed but the pre-claim fixture still reported the Halls of Reflection policy because the test changed its map ID after creating the pet. Added missing suite detection."
+    ],
+    "full_feature_complete": false
+  },
+  "onyxia_exterior_and_pair_summon_shape": {
+    "at": "2026-12-30T19:03:08.905566+00:00",
+    "proofs": [
+      {
+        "kind": "log15",
+        "receipt": "source-engine-foundation-20261230T185823907433/validation/receipt.json",
+        "receipt_sha256": "bcfb06e2e1ba0da3af2c5358405f59fb29b2e7801302be6ba0c620662e992369",
+        "tests": {
+          "tests": 1186,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "29.587s"
+        },
+        "binary_sha256": "a4014214e3637d66e6d2a5b2a9f7863504e240b44585fda098c1757036787b6e",
+        "exit_code": 0,
+        "process_return_code": null
+      },
+      {
+        "kind": "repo15",
+        "receipt": "source-pve-repository-raid-20261230T190057341389/validation/receipt.json",
+        "receipt_sha256": "b0b5d391f1abd54957951ad699b8910cb965e42cf9ad5f0b2e57d9ad546a7e7a",
+        "tests": {
+          "tests": 98,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "6.479s"
+        },
+        "binary_sha256": "a4014214e3637d66e6d2a5b2a9f7863504e240b44585fda098c1757036787b6e",
+        "exit_code": 0,
+        "process_return_code": null
+      },
+      {
+        "kind": "log15n",
+        "receipt": "source-native-encounter-debug-20261230T190110600668/validation/receipt.json",
+        "receipt_sha256": "ae6aad821432ea998d29d748aea87636564b7164b3a681dcdd391905f57bdfb7",
+        "tests": {
+          "tests": 44,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "93.815s"
+        },
+        "binary_sha256": "a4014214e3637d66e6d2a5b2a9f7863504e240b44585fda098c1757036787b6e",
+        "exit_code": 1,
+        "process_return_code": 1
+      },
+      {
+        "kind": "ony15n",
+        "receipt": "source-native-encounter-debug-20261230T190120281318/validation/receipt.json",
+        "receipt_sha256": "ad356d3c8dc85157a44b3efb824f6c15d653329652f51b31902ab99c5b926128",
+        "tests": {
+          "tests": 2,
+          "failures": 2,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.6s"
+        },
+        "binary_sha256": "a4014214e3637d66e6d2a5b2a9f7863504e240b44585fda098c1757036787b6e",
+        "exit_code": 1,
+        "process_return_code": 1
+      }
+    ],
+    "notes": [
+      "1186 engine and 98 repository checks passed. Both long Onyxia approaches failed, heroic Dalronn creates ownerless wild summons. Keleseth normal and heroic now passed."
+    ],
+    "full_feature_complete": false
+  },
+  "native_heroic_rescue_passed_onyxia_ground_failed": {
+    "at": "2026-12-30T19:08:30.183393+00:00",
+    "proofs": [
+      {
+        "kind": "log16",
+        "receipt": "source-engine-foundation-20261230T190347678495/validation/receipt.json",
+        "receipt_sha256": "08c1cb4ec8b2e424d619a3f67ce91de63b8779d9f51a0c1d29540e19e0af7849",
+        "tests": {
+          "tests": 1186,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "29.39s"
+        },
+        "binary_sha256": "2c8cb02e18f1a461905f2eabcca02216d547017bf377adda0b9dbc000e51c1b0",
+        "exit_code": 0,
+        "process_return_code": null
+      },
+      {
+        "kind": "repo16",
+        "receipt": "source-pve-repository-raid-20261230T190621470223/validation/receipt.json",
+        "receipt_sha256": "56928c39742511dbf7ba2c7c67d505e963ef0b8db6437bf2131d02df98271e5d",
+        "tests": {
+          "tests": 98,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "6.552s"
+        },
+        "binary_sha256": "2c8cb02e18f1a461905f2eabcca02216d547017bf377adda0b9dbc000e51c1b0",
+        "exit_code": 0,
+        "process_return_code": null
+      },
+      {
+        "kind": "log16n",
+        "receipt": "source-native-encounter-debug-20261230T190635284165/validation/receipt.json",
+        "receipt_sha256": "b3f233041b1220f68fb624d521fdb3107a19ce1b343250f1e632ec91e220d710",
+        "tests": {
+          "tests": 44,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "93.784s"
+        },
+        "binary_sha256": "2c8cb02e18f1a461905f2eabcca02216d547017bf377adda0b9dbc000e51c1b0",
+        "exit_code": 0,
+        "process_return_code": 0
+      },
+      {
+        "kind": "ony16n",
+        "receipt": "source-native-encounter-debug-20261230T190643452449/validation/receipt.json",
+        "receipt_sha256": "3bc277f9105520b77e20cbbb24a2ea2ac4ce979e69445fffd04ab43e36803e18",
+        "tests": {
+          "tests": 2,
+          "failures": 2,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.607s"
+        },
+        "binary_sha256": "2c8cb02e18f1a461905f2eabcca02216d547017bf377adda0b9dbc000e51c1b0",
+        "exit_code": 1,
+        "process_return_code": 1
+      }
+    ],
+    "notes": [
+      "44 native combat, 98 repository, 1186 engine checks passed. Both Onyxia geometry probes rejected an exterior route and the interior first climb. Rechecking model scale."
+    ],
+    "full_feature_complete": false
+  },
+  "uk_raid_and_externals_log17": {
+    "at": "2026-12-30T19:12:18.101393+00:00",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T190812257868/validation/receipt.json",
+        "receipt_sha256": "1f03f86366835140d4efb987f2cade0578702331456e7eae6a928e4524ec9b7d",
+        "tests": {
+          "tests": 1186,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "29.597s"
+        },
+        "binary_sha256": "9d761bb6ecd092b238b7be82f65d8a13bc622ebaeb00b527cddeab489aaa04a8"
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T191031753048/validation/receipt.json",
+        "receipt_sha256": "ada6cc6ac570a1d01d92cf29a9cfbb7edafa393cacff678c6474eb3baf3377c2",
+        "tests": {
+          "tests": 44,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "93.834s"
+        },
+        "binary_sha256": "9d761bb6ecd092b238b7be82f65d8a13bc622ebaeb00b527cddeab489aaa04a8",
+        "observations": {
+          "DemandTideUsesAnActualNativeSummonAndAllFourNativePulses": {
+            "native_tide_live_source_unknown_radius_preserved": "1",
+            "native_tide_measured_mana_change": "24000"
+          },
+          "FinalNativeTideCastWaitsForItsRequiredHealerWithoutSpendingTheCooldown": {
+            "native_tide_final_unknown_source_radius_rejections": "2",
+            "native_tide_final_unknown_mana_spent": "0"
+          },
+          "NativeNormalUkDpsRescuesTheActualHumanPrisonerWithoutTakingTheTankAway": {
+            "native_frost_tomb_root_cast_attempts": "1"
+          },
+          "NativeHeroicUkDpsRescuesTheActualHumanPrisonerWithoutTakingTheTankAway": {
+            "native_frost_tomb_root_cast_attempts": "1"
+          },
+          "NativeNormalOwnedUkRescueRequiresTheExactPartyAndPrisoner": {
+            "native_frost_tomb_root_cast_attempts": "1"
+          },
+          "NativeHeroicOwnedUkRescueRequiresTheExactPartyAndPrisoner": {
+            "native_frost_tomb_root_cast_attempts": "1"
+          },
+          "NativeUkNormalOwnedGuardianHasItsOwnNativeProximityInput": {
+            "native_forge_supplied_corpse_pending": "125906",
+            "native_forge_party_proximity_recipients": "7",
+            "native_forge_party_proximity_unique_candidates": "2",
+            "native_forge_party_proximity_incomplete_rejected": "1",
+            "native_forge_guardian_proximity_sources": "17",
+            "native_forge_guardian_proximity_candidates": "2",
+            "native_forge_guardian_proximity_level": "80",
+            "native_forge_guardian_owner_proximity_candidates": "0",
+            "native_forge_guardian_native_main_guardian_without_pet_pointer": "1",
+            "native_forge_guardian_proximity_supplied_summon_and_position": "1",
+            "native_forge_guardian_proximity_supplied_attacks_or_casts": "0",
+            "native_forge_guardian_proximity_actual_follow_arrival": "0"
+          },
+          "NativeUkHeroicOwnedGuardianHasItsOwnNativeProximityInput": {
+            "native_forge_supplied_corpse_pending": "125906",
+            "native_forge_party_proximity_recipients": "7",
+            "native_forge_party_proximity_unique_candidates": "3",
+            "native_forge_party_proximity_incomplete_rejected": "1",
+            "native_forge_guardian_proximity_sources": "17",
+            "native_forge_guardian_proximity_candidates": "3",
+            "native_forge_guardian_proximity_level": "80",
+            "native_forge_guardian_owner_proximity_candidates": "0",
+            "native_forge_guardian_native_main_guardian_without_pet_pointer": "1",
+            "native_forge_guardian_proximity_supplied_summon_and_position": "1",
+            "native_forge_guardian_proximity_supplied_attacks_or_casts": "0",
+            "native_forge_guardian_proximity_actual_follow_arrival": "0"
+          },
+          "NativeUkNormalFirstForgeMasterUsesMeleeAndMarksEngagementBeforeDeath": {
+            "native_forge_master_damage": "4748",
+            "native_forge_master_reset_ms": "2000"
+          },
+          "NativeUkNormalOrderedMastersRequireTheirOwnHomesAndPriorDeaths": {
+            "native_forge_ordered_masters": "3"
+          },
+          "NativeUkNormalTwoOriginalMetalworkersShareOneSunderStackAura": {
+            "native_forge_mixed_nominal_physical_stage": "150405.450000",
+            "native_forge_mixed_nominal_fire_stage": "11200.000000",
+            "native_forge_mixed_crushing_nominal_unknown": "1",
+            "native_forge_mixed_minimum_armor": "15860",
+            "native_forge_mixed_action_loss_ms": "15000",
+            "native_forge_mixed_physical_stage": "1008540",
+            "native_forge_mixed_fire_stage": "37200",
+            "native_shared_sunder_quiescent_window_samples": "3",
+            "native_shared_sunder_pending_window_rejections": "20",
+            "native_shared_sunder_other_caster_pending_window_rejections": "10",
+            "native_shared_sunder_spawn_125894_casts": "5",
+            "native_shared_sunder_spawn_125895_casts": "5",
+            "native_shared_sunder_spell": "15572",
+            "native_shared_sunder_original_aura_caster": "17379391365984550933",
+            "native_shared_sunder_maximum_stacks": "5",
+            "native_shared_sunder_observed_stack_changes": "5",
+            "native_shared_sunder_foreign_single_caster_rejected": "1",
+            "native_shared_sunder_supplied_initial_aggro_casters": "2",
+            "native_shared_sunder_manual_npc_casts": "0",
+            "native_shared_sunder_full_workload": "0",
+            "native_shared_sunder_pull_permission": "0",
+            "native_shared_sunder_cohort_initial_uses_worst_source": "1",
+            "native_shared_sunder_cohort_initial_reference_caster": "17379391365984550933",
+            "native_shared_sunder_cohort_stack_snapshot_controls": "5"
+          },
+          "NativeUkHeroicTwoOriginalMetalworkersShareOneSunderStackAura": {
+            "native_forge_mixed_nominal_physical_stage": "568545.374943",
+            "native_forge_mixed_nominal_fire_stage": "11200.000000",
+            "native_forge_mixed_crushing_nominal_unknown": "1",
+            "native_forge_mixed_minimum_armor": "12500",
+            "native_forge_mixed_action_loss_ms": "15000",
+            "native_forge_mixed_physical_stage": "3740000",
+            "native_forge_mixed_fire_stage": "37200",
+            "native_shared_sunder_quiescent_window_samples": "3",
+            "native_shared_sunder_pending_window_rejections": "20",
+            "native_shared_sunder_other_caster_pending_window_rejections": "10",
+            "native_shared_sunder_spawn_125894_casts": "5",
+            "native_shared_sunder_spawn_125895_casts": "5",
+            "native_shared_sunder_spell": "59608",
+            "native_shared_sunder_original_aura_caster": "17379391365984550933",
+            "native_shared_sunder_maximum_stacks": "5",
+            "native_shared_sunder_observed_stack_changes": "5",
+            "native_shared_sunder_foreign_single_caster_rejected": "1",
+            "native_shared_sunder_supplied_initial_aggro_casters": "2",
+            "native_shared_sunder_manual_npc_casts": "0",
+            "native_shared_sunder_full_workload": "0",
+            "native_shared_sunder_pull_permission": "0",
+            "native_shared_sunder_cohort_initial_uses_worst_source": "1",
+            "native_shared_sunder_cohort_initial_reference_caster": "17379391365984550933",
+            "native_shared_sunder_cohort_stack_snapshot_controls": "5"
+          }
+        }
+      },
+      {
+        "kind": "onyxia",
+        "receipt": "source-native-encounter-debug-20261230T191007772526/validation/receipt.json",
+        "receipt_sha256": "97ce29177898ae1a985f25a8eda6156370a38927c51d9f5ceaf23d7eb7c17eb4",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.598s"
+        },
+        "binary_sha256": "9d761bb6ecd092b238b7be82f65d8a13bc622ebaeb00b527cddeab489aaa04a8",
+        "observations": {}
+      },
+      {
+        "kind": "repository",
+        "receipt": "source-pve-repository-raid-20261230T191019319394/validation/receipt.json",
+        "receipt_sha256": "02c59c990d0b397bc612e2f09e86ff91746e7c73494cf0c51d5c205b3a6a33d3",
+        "tests": {
+          "tests": 98,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "6.305s"
+        },
+        "binary_sha256": "9d761bb6ecd092b238b7be82f65d8a13bc622ebaeb00b527cddeab489aaa04a8",
+        "observations": {}
+      }
+    ],
+    "source_files": 1932,
+    "scope": "ICC, owned guardian and heroic Utgarde Keep mechanics plus original native Onyxia 10 and 25 formation and geometry checks.",
+    "limits": [
+      "No autonomous end-to-end RDF or raid clear.",
+      "Supplied interior and exterior positions, no raid worldport.",
+      "ICC policy checks alone cannot prove live strategy success."
     ],
     "full_feature_complete": false
   }

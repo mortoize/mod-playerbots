@@ -24,6 +24,7 @@
 #include "PveGroundMovement.h"
 #include "PveGroundPath.h"
 #include "PveMusterClearance.h"
+#include "PveOnyxiaRoute.h"
 #include "PveRaidMotion.h"
 #include "PveRouteApproach.h"
 #include "PveRunMapRuntime.h"
@@ -101,6 +102,7 @@ struct MusterTask
     bool DispatchingThrow = false;
     std::uint64_t ForgeTarget = 0;
     std::optional<PveUkDrakeSpread> Spread;
+    std::uint64_t HallBlocker = 0;
     std::optional<std::array<float, 3>> BlockedDestination;
     PveAuthorityWitness OpeningRosterAuthority;
 };
@@ -129,6 +131,7 @@ struct RouteProgress
     Milliseconds BlockedSince = 0;
     Milliseconds LastForgeStep = 0;
     std::uint64_t ForgeTarget = 0;
+    std::uint64_t HallBlocker = 0;
     PveUkDrakeWatch Drake{};
     std::optional<PveForgeContactEstimate> Forge = std::nullopt;
 };
@@ -463,8 +466,9 @@ void UpdatePveEntranceMuster(Map& map)
                     PveRouteCapture capture;
                     auto forward = ObservePveRouteApproach(map, frame, std::nullopt, &stop, &capture);
                     bool clear = forward && !forward->OpeningPull &&
-                                 (forward->RouteGoal == 1 || forward->RouteGoal == 2 ||
-                                  forward->RouteGoal == PveForgeRegroupGoal || IsPveForgeGoal(forward->RouteGoal));
+                                 (forward->RouteGoal == 1 || forward->RouteGoal == 2 || forward->RouteGoal == 3 ||
+                                  IsOnyxiaRouteGoal(forward->RouteGoal) || forward->RouteGoal == PveForgeRegroupGoal ||
+                                  IsPveForgeGoal(forward->RouteGoal));
                     bool watch = !forward && frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL && capture.Report &&
                                  (CanResumePveForgeWatch(*capture.Report, stop.Goal, stop.Reason, stop.Blocker) ||
                                   (capture.Drake && (capture.Drake->Throw || capture.Drake->Spread)));
@@ -569,7 +573,11 @@ void UpdatePveEntranceMuster(Map& map)
             }
             // No movement into the pack. Preserve the obstructed group destination
             // independently of the tank's stationary throw destination.
-            auto drake = !observation && capture.Drake && capture.Drake->Throw ? capture.Drake->Blocker : 0;
+            auto blocker = capture.Drake ? capture.Drake->Blocker : 0;
+            if (progress.HallBlocker != blocker)
+                progress.Drake = {};
+            progress.HallBlocker = blocker;
+            auto drake = !observation && capture.Drake && capture.Drake->Throw ? capture.Drake->ThrowTarget() : 0;
             if (progress.Drake.Observe(drake, current))
             {
                 observation = std::move(capture.Drake->Throw);
@@ -650,7 +658,10 @@ void UpdatePveEntranceMuster(Map& map)
             task->Spread = spread;
             task->ForgeTarget = forgeTarget;
             if (forgeTarget && observation->RouteGoal == 1 && route != board->Routes.end())
+            {
                 task->BlockedDestination = route->second.Destination;
+                task->HallBlocker = route->second.HallBlocker;
+            }
             task->PullSpell = observation->PullSpell;
             task->OpeningRosterAuthority = observation->OpeningRosterAuthority;
             task->RefreshedAt = now;
@@ -665,6 +676,8 @@ void UpdatePveEntranceMuster(Map& map)
             source.MapIncarnation = board->Incarnation;
             source.TaskId = serial;
             source.Map = frame.ProfileId;
+            if (frame.ProfileId == 249)
+                source.GroupGuid = frame.Group;
             source.Instance = frame.Instance;
             source.Phase = member.Actor.PhaseMask;
             source.Deadline = std::min(frame.LeaseDeadline, now + 5000);
@@ -717,7 +730,7 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
         {
             PveRouteApproachDiagnostic stop;
             if (ObservePveRouteApproach(map, *frame, task->BlockedDestination, &stop, &capture) || !capture.Drake ||
-                capture.Drake->Blocker != task->ForgeTarget)
+                capture.Drake->Blocker != task->HallBlocker || capture.Drake->ThrowTarget() != task->ForgeTarget)
                 return std::nullopt;
             if (task->Spread)
             {
@@ -811,7 +824,11 @@ bool IsPveForgeThrowDispatch(PlayerbotAI& ai, Unit const& target)
     auto task = Due(ai, true, true);
     auto* player = ai.GetBot();
     return task && task->DispatchingThrow && task->PullSpell == PveHeroicThrow &&
-           (IsPveForgeGoal(task->RouteGoal) || (task->RouteGoal == 1 && target.GetEntry() == 24083)) &&
+           (IsPveForgeGoal(task->RouteGoal) ||
+            (task->RouteGoal == 1 &&
+             (target.GetEntry() == 24083 ||
+              (target.ToCreature() && IsPveUkRoomGuard(target.GetEntry(), target.ToCreature()->GetSpawnId())) ||
+              (target.GetEntry() == 23953 && target.ToCreature() && target.ToCreature()->GetSpawnId() == 126025)))) &&
            task->ForgeTarget == target.GetGUID().GetRawValue() && task->Source.ProfileId == 574 &&
            task->Source.Difficulty == DUNGEON_DIFFICULTY_NORMAL && player && player->IsAlive() &&
            !player->IsInCombat() && player->IsStopped() && player->getClass() == CLASS_WARRIOR &&

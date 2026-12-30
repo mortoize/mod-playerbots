@@ -4,41 +4,117 @@
  * or (at your option) any later version.
  */
 
+#include <limits>
+
+#include "GameObject.h"
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
 #include "ICCTriggers.h"
+#include "IccReaperWindow.h"
+#include "IccSindragosaPolicy.h"
+#include "InstanceScript.h"
 #include "Multiplier.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
+#include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
+#include "SpellMgr.h"
+#include "SupportExecutionPolicy.h"
 #include "Vehicle.h"
-#include <limits>
+#include "WorldSession.h"
 
 namespace
 {
-bool SgMajorityLostMysticBuffet(Player* bot, PlayerbotAI* botAI)
+// Paired boss_sindragosa.cpp: 70128 is the boss pulse. Players receive the
+// difficulty-specific 70127 aura (SpellDifficulty.dbc row 2193).
+unsigned SgStacks(Unit& player, Unit& boss)
 {
-    Group* group = bot->GetGroup();
+    auto id = sSpellMgr->GetSpellIdForDifficulty(70127, &boss);
+    auto* aura = player.GetAura(id, boss.GetGUID());
+    return aura ? aura->GetStackAmount() : 0;
+}
+
+bool SgEncounter(Unit& boss, Player& bot)
+{
+    auto* instance = bot.GetInstanceScript();
+    return bot.GetMapId() == 631 && instance && instance->GetBossState(11) == IN_PROGRESS &&
+           instance->GetGuidData(11) == boss.GetGUID() && boss.GetEntry() == NPC_SINDRAGOSA && boss.IsAlive() &&
+           boss.IsInWorld() && boss.IsInCombat() && bot.InSamePhase(&boss);
+}
+
+bool SgMayMark(Player& bot)
+{
+    auto* group = bot.GetGroup();
     if (!group)
-        return true;
+        return false;
 
-    uint32 total = 0;
-    uint32 without = 0;
-    for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
+    for (auto const& slot : group->GetMemberSlots())
     {
-        Player* member = itr->GetSource();
-        if (!member || !member->IsAlive())
-            continue;
-        ++total;
-        if (!botAI->GetAura("mystic buffet", member))
-            ++without;
+        auto* member = ObjectAccessor::GetPlayer(bot, slot.guid);
+        if (!member || !member->GetSession() || member->GetSession()->GetSessionOrigin() != SessionOrigin::Headless)
+            return false;
     }
+    return true;
+}
 
-    if (total == 0)
-        return true;
+bool SgMajorityLostMysticBuffet(Player& bot, Unit& boss, Player*& danger)
+{
+    unsigned total = 0;
+    unsigned clear = 0;
+    for (auto const& slot : bot.GetGroup()->GetMemberSlots())
+    {
+        auto* member = ObjectAccessor::GetPlayer(bot, slot.guid);
+        if (!member || !member->IsAlive() || !member->InSamePhase(&boss))
+            continue;
 
-    return static_cast<float>(without) / static_cast<float>(total) >= 0.6f;
+        if (member->HasAura(SPELL_ICE_TOMB) && (member->HasAura(71665) || member->HealthBelowPct(35)) &&
+            (!danger || member->GetHealthPct() < danger->GetHealthPct()))
+            danger = member;
+
+        if (member == boss.GetVictim() || member->HasAura(SPELL_ICE_TOMB))
+            continue;
+
+        ++total;
+        if (!SgStacks(*member, boss))
+            ++clear;
+    }
+    return IccSindragosaPolicy::ReleaseTomb(total, clear, danger != nullptr);
+}
+
+bool SgSwap(PlayerbotAI& ai, Unit& boss)
+{
+    Player* bot = ai.GetBot();
+    auto* current = boss.GetVictim() ? boss.GetVictim()->ToPlayer() : nullptr;
+    if (!current || current == bot || !sPlayerbotAIConfig.GroupSupportEnabled || !boss.HealthBelowPct(35) ||
+        !PlayerbotAI::IsTank(current) || !SgEncounter(boss, *bot) || !bot->IsWithinMeleeRange(&boss) ||
+        bot->GetExactDist(current) > 5.0f || current->HasAura(SPELL_ICE_TOMB) ||
+        bot->HasAnyAuras(SPELL_FROST_BEACON, SPELL_ICE_TOMB) || boss.HasAuraType(SPELL_AURA_MOD_TAUNT) ||
+        boss.IsNonMeleeSpellCast(false) || bot->IsNonMeleeSpellCast(false) || bot->HealthBelowPct(85) ||
+        !IccSindragosaPolicy::Swap(SgStacks(*current, boss), SgStacks(*bot, boss), bot->GetVictim() == &boss,
+                                   PlayerbotPve::AutonomousIccReaperPair(*bot, *current)))
+        return false;
+
+    uint32 id = 0;
+    switch (bot->getClass())
+    {
+        case CLASS_WARRIOR:
+            id = 355;
+            break;
+        case CLASS_PALADIN:
+            id = 62124;
+            break;
+        case CLASS_DEATH_KNIGHT:
+            id = 56222;
+            break;
+        case CLASS_DRUID:
+            id = 6795;
+            break;
+        default:
+            return false;
+    }
+    return bot->HasSpell(id) && PlayerbotPve::SupportExecutionPolicy::AllowSpell(ai, id, &boss) &&
+           ai.CanCastSpell(id, &boss) && ai.CastSpell(id, &boss);
 }
 
 // Safe stand spot for melee and healers: 15y from the boss toward the
@@ -76,9 +152,7 @@ bool IccSindragosaGroupPositionAction::Execute(Event /*event*/)
     if (boss->HasUnitMovementFlag(MOVEMENTFLAG_DISABLE_GRAVITY) && !boss->IsInCombat())
         return false;
 
-    // Both tanks hold the tank position for the whole ground fight so aggro
-    // flips between them cannot turn or move the boss. Air phase never gets
-    // here: the trigger is inactive while the boss is at the flying position.
+    // The current victim controls facing. Only a clean, assigned partner can request a swap.
     if (PlayerbotAI::IsTank(bot))
         return HandleTankPositioning(boss);
 
@@ -105,12 +179,11 @@ bool IccSindragosaGroupPositionAction::HandleTankPositioning(Unit* boss)
     else if (orientationDiff < -float(M_PI))
         orientationDiff += 2.0f * float(M_PI);
 
-    if (PlayerbotAI::IsMainTank(bot))
+    if (SgSwap(*botAI, *boss))
+        return true;
+
+    if (boss->GetVictim() == bot)
     {
-        // Taunt the boss back whenever anyone else has her
-        Unit* const victim = boss->GetVictim();
-        if (victim && victim != bot)
-            IccCastClassTaunt(bot, botAI, boss);
 
         // Drag boss toward the arena centre when it has drifted too far
         if (distBossToCenter > 16.0f && distToTankPos <= 20.0f)
@@ -255,12 +328,12 @@ bool IccSindragosaGroupPositionAction::HandleNonTankPositioning()
         }
     }
 
-    if (tankTomb)
+    if (tankTomb && SgMayMark(*bot))
     {
         IccEnsureIconOn(bot, botAI, SKULL_ICON_INDEX, tankTomb);
         context->GetValue<std::string>("rti")->Set("skull");
     }
-    else
+    else if (SgMayMark(*bot))
     {
         std::vector<Unit*> tombs(gridTombs.begin(), gridTombs.end());
 
@@ -490,7 +563,7 @@ bool IccSindragosaFrostBeaconAction::TryDropTombFlares(Unit const* boss)
 
     uint32 const itemId = phase3 ? ITEM_BLUE_SMOKE_FLARE : ITEM_RED_SMOKE_FLARE;
     if (bot->GetItemCount(itemId, false) == 0)
-        bot->StoreNewItemInBestSlots(itemId, 10);
+        return false;
 
     Item* flare = bot->GetItemByEntry(itemId);
     if (!flare)
@@ -529,7 +602,8 @@ bool IccSindragosaFrostBeaconAction::Execute(Event /*event*/)
     if (!boss)
         return false;
 
-    TryDropTombFlares(boss);
+    if (SgMayMark(*bot) && boss->HealthBelowPct(35))
+        TryDropTombFlares(boss);
 
     HandleSupportActions();
 
@@ -599,7 +673,7 @@ bool IccSindragosaHotAction::Execute(Event /*event*/)
         }
 
         if (!member->HasAura(spellId) && botAI->CanCastSpell(spellId, member))
-            botAI->CastSpell(spellId, member);
+            return botAI->CastSpell(spellId, member);
     }
 
     return false;
@@ -607,66 +681,51 @@ bool IccSindragosaHotAction::Execute(Event /*event*/)
 
 bool IccSindragosaFrostBeaconAction::HandleBeaconedPlayer(Unit const* boss)
 {
-    // Phase 3 positioning (below 35% health, not flying)
+    auto* group = bot->GetGroup();
+    if (!group || !bot->GetSession() || bot->GetSession()->GetSessionOrigin() != SessionOrigin::Headless || !boss ||
+        !boss->IsInCombat() || !bot->HasAura(SPELL_FROST_BEACON, boss->GetGUID()))
+        return false;
+
+    using IccSindragosaPolicy::Point;
+    std::vector<Point> occupied;
+    std::vector<ObjectGuid> marked;
+    for (auto const& slot : group->GetMemberSlots())
+    {
+        auto* member = ObjectAccessor::GetPlayer(*bot, slot.guid);
+        if (!member || !member->IsAlive() || !member->InSamePhase(bot) || member->IsBeingTeleported())
+            continue;
+
+        bool human = !member->GetSession() || member->GetSession()->GetSessionOrigin() != SessionOrigin::Headless;
+        if (human || member->HasAura(SPELL_ICE_TOMB))
+            occupied.push_back({member->GetPositionX(), member->GetPositionY()});
+        else if (member->HasAura(SPELL_FROST_BEACON, boss->GetGUID()))
+            marked.push_back(member->GetGUID());
+    }
+    std::sort(marked.begin(), marked.end());
+    auto found = std::find(marked.begin(), marked.end(), bot->GetGUID());
+    if (found == marked.end())
+        return false;
+
+    auto point = [](Position const& position) { return Point{position.GetPositionX(), position.GetPositionY()}; };
     if (boss->HealthBelowPct(35) && !IsBossFlying(boss))
     {
-        if (!bot->HasAura(SPELL_NITRO_BOOSTS))
-            bot->AddAura(SPELL_NITRO_BOOSTS, bot);
-        botAI->Reset();
-        return MoveToPositionIfNeeded(ICC_SINDRAGOSA_THOMBMB2_POSITION, POSITION_TOLERANCE);
+        if (IccSindragosaPolicy::Clear(point(ICC_SINDRAGOSA_THOMBMB2_POSITION), occupied))
+            return MoveToPositionIfNeeded(ICC_SINDRAGOSA_THOMBMB2_POSITION, POSITION_TOLERANCE);
+
+        if (IccSindragosaPolicy::Clear(point(ICC_SINDRAGOSA_THOMB1_POSITION), occupied))
+            return MoveToPositionIfNeeded(ICC_SINDRAGOSA_THOMB1_POSITION, POSITION_TOLERANCE);
     }
 
-    // Regular beacon positioning using tomb spots
-    Group* group = bot->GetGroup();
-    if (!group)
-    {
-        return false;
-    }
-
-    // Collect and sort beaconed players by GUID for deterministic assignment
-    std::vector<Player*> beaconedPlayers;
-    for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
-    {
-        Player* member = itr->GetSource();
-        if (member && member->IsAlive() && member->HasAura(SPELL_FROST_BEACON))
-            beaconedPlayers.push_back(member);
-    }
-
-    std::sort(beaconedPlayers.begin(), beaconedPlayers.end(),
-              [](Player const* a, Player const* b) { return a->GetGUID() < b->GetGUID(); });
-
-    // Find this bot's index
-    auto const it = std::find(beaconedPlayers.begin(), beaconedPlayers.end(), bot);
-    if (it == beaconedPlayers.end())
+    auto slots =
+        IccSindragosaPolicy::BeaconSlots({point(ICC_SINDRAGOSA_THOMB1_POSITION), point(ICC_SINDRAGOSA_THOMB2_POSITION),
+                                          point(ICC_SINDRAGOSA_THOMB3_POSITION)},
+                                         bot->GetMap()->Is25ManRaid(), occupied);
+    auto index = static_cast<std::size_t>(found - marked.begin());
+    if (index >= slots.size())
         return false;
 
-    size_t const myIndex = std::distance(beaconedPlayers.begin(), it);
-    size_t const beaconCount = beaconedPlayers.size();
-
-    // Calculate tomb spot based on beacon count
-    size_t spot = 0;
-    switch (beaconCount)
-    {
-        case 2:
-            spot = (myIndex == 0) ? 0 : 2;
-            break;
-        case 5:
-            spot = (myIndex < 2) ? 0 : ((myIndex == 2) ? 1 : 2);
-            break;
-        case 6:
-            spot = myIndex / 2;
-            break;
-        default:
-            spot = myIndex % 3;
-            break;
-    }
-
-    // Get tomb position and move if needed
-    static constexpr std::array<Position const*, 3> tombPositions = {
-        &ICC_SINDRAGOSA_THOMB1_POSITION, &ICC_SINDRAGOSA_THOMB2_POSITION, &ICC_SINDRAGOSA_THOMB3_POSITION};
-
-    Position const& tombPosition = *tombPositions[std::min(spot, tombPositions.size() - 1)];
-    return MoveToPositionIfNeeded(tombPosition, TOMB_POSITION_TOLERANCE);
+    Position spot(slots[index].X, slots[index].Y, ICC_SINDRAGOSA_THOMB1_POSITION.GetPositionZ());
+    return MoveToPositionIfNeeded(spot, TOMB_POSITION_TOLERANCE);
 }
 
 bool IccSindragosaFrostBeaconAction::HandleNonBeaconedPlayer(Unit const* boss)
@@ -677,7 +736,8 @@ bool IccSindragosaFrostBeaconAction::HandleNonBeaconedPlayer(Unit const* boss)
     for (auto const& memberGuid : members)
     {
         Unit* player = botAI->GetUnit(memberGuid);
-        if (player && player->GetGUID() != bot->GetGUID() && player->HasAura(SPELL_FROST_BEACON))
+        if (player && player != bot && player->IsAlive() && player->GetMap() == bot->GetMap() &&
+            player->InSamePhase(bot) && player->HasAura(SPELL_FROST_BEACON, boss->GetGUID()))
         {
             beaconedPlayers.push_back(player);
         }
@@ -687,6 +747,21 @@ bool IccSindragosaFrostBeaconAction::HandleNonBeaconedPlayer(Unit const* boss)
     {
         return false;
     }
+
+    auto avoidBeacon = [&](Position const& destination)
+    {
+        std::vector<IccSindragosaPolicy::Point> occupied;
+        for (auto* marked : beaconedPlayers)
+            occupied.push_back({marked->GetPositionX(), marked->GetPositionY()});
+        for (float offset : {0.0f, -14.0f, 14.0f, -28.0f, 28.0f})
+        {
+            float x = destination.GetPositionX();
+            float y = destination.GetPositionY() + offset;
+            if (IccSindragosaPolicy::Clear({x, y}, occupied))
+                return MoveToPositionIfNeeded(Position(x, y, destination.GetPositionZ()), MOVE_TOLERANCE);
+        }
+        return false;
+    };
 
     // Air phase positioning
     if (IsBossFlying(boss))
@@ -700,12 +775,7 @@ bool IccSindragosaFrostBeaconAction::HandleNonBeaconedPlayer(Unit const* boss)
 
             Position const& safePosition = is25Man ? ICC_SINDRAGOSA_FBOMB_POSITION : ICC_SINDRAGOSA_FBOMB10_POSITION;
 
-            float const dist = bot->GetExactDist2d(safePosition.GetPositionX(), safePosition.GetPositionY());
-            if (dist > MOVE_TOLERANCE)
-            {
-                return MoveToPosition(safePosition);
-            }
-
+            return avoidBeacon(safePosition);
         }
         return PlayerbotAI::IsHeal(bot);  // Continue for healers, wait for others
     }
@@ -722,20 +792,10 @@ bool IccSindragosaFrostBeaconAction::HandleNonBeaconedPlayer(Unit const* boss)
     // the fixed melee stack; ranged keep their far spot.
     Position const targetPosition = isRanged ? ICC_SINDRAGOSA_RANGED_POSITION : SgSafeMeleeSpot(boss);
 
-    float const deltaX = std::abs(targetPosition.GetPositionX() - bot->GetPositionX());
-    float const deltaY = std::abs(targetPosition.GetPositionY() - bot->GetPositionY());
-    if (boss && boss->GetVictim() != bot)
-    {
-        if ((deltaX > MOVE_TOLERANCE) || (deltaY > MOVE_TOLERANCE))
-        {
-            if (bot->HasUnitState(UNIT_STATE_CASTING))
-            {
-                botAI->Reset();
-            }
-            return MoveToPosition(targetPosition);
-        }
-    }
-    return false;
+    if (boss->GetVictim() == bot)
+        return false;
+
+    return avoidBeacon(targetPosition);
 }
 
 bool IccSindragosaFrostBeaconAction::MoveToPositionIfNeeded(Position const& position, float tolerance)
@@ -772,8 +832,7 @@ bool IccSindragosaBlisteringColdAction::Execute(Event /*event*/)
     if (!boss)
         return false;
 
-    // Only non-tanks should move out
-    if (PlayerbotAI::IsMainTank(bot))
+    if (boss->GetVictim() == bot)
         return false;
 
    float dist = bot->GetExactDist2d(boss->GetPositionX(), boss->GetPositionY());
@@ -792,8 +851,6 @@ bool IccSindragosaBlisteringColdAction::Execute(Event /*event*/)
 
         if (distToTarget > 0.1f)  // Avoid division by zero
         {
-            if (!bot->HasAura(SPELL_NITRO_BOOSTS))
-                bot->AddAura(SPELL_NITRO_BOOSTS, bot);
             // Calculate direction vector
             float dirX = targetPos.GetPositionX() - bot->GetPositionX();
             float dirY = targetPos.GetPositionY() - bot->GetPositionY();
@@ -879,113 +936,82 @@ bool IccSindragosaMysticBuffetAction::Execute(Event /*event*/)
     if (!group)
         return false;
 
-    // Grid-based tomb lookup so every bot agrees on tomb presence; the old
-    // per-bot "possible targets" value diverged between bots and made skull
-    // setters fight skull clearers every tick.
-    std::vector<Creature*> const tombs =
-        IccGetCreaturesByEntries(bot, {NPC_TOMB1, NPC_TOMB2, NPC_TOMB3, NPC_TOMB4}, 150.0f);
+    if (!SgEncounter(*boss, *bot) || bot->HasAura(SPELL_ICE_TOMB))
+        return false;
 
-    // Last phase uses the skull only; drop cross/star left over from the air
-    // phase zone split.
-    for (size_t i = 1; i < 3; ++i)
-    {
-        int8 const icon = ICC_BUCKET_MARKERS[i].icon;
-        if (!group->GetTargetIcon(icon).IsEmpty())
-            group->SetTargetIcon(icon, bot->GetGUID(), ObjectGuid::Empty);
-    }
+    bool const tank = PlayerbotAI::IsTank(bot);
+    if (tank && !SgStacks(*bot, *boss))
+        return false;
 
-    constexpr uint8 SKULL_ICON = RtiTargetValue::skullIndex;
+    auto tombs = IccGetCreaturesByEntries(bot, {NPC_TOMB1, NPC_TOMB2, NPC_TOMB3, NPC_TOMB4}, 150.0f);
+    std::erase_if(
+        tombs, [&](Creature* tomb)
+        { return !tomb->IsAlive() || !tomb->InSamePhase(bot) || tomb->GetSummonerGUID() != boss->GetGUID(); });
 
-    // No tomb: single skull on the boss.
+    bool marked = IccAnyGroupMemberHasAura(bot, SPELL_FROST_BEACON);
+    bool manage = !tank && !PlayerbotAI::IsHeal(bot) && SgMayMark(*bot);
+    constexpr uint8 skull = RtiTargetValue::skullIndex;
     if (tombs.empty())
     {
-        if (boss->IsAlive())
-            IccEnsureIconOn(bot, botAI, SKULL_ICON, boss);
+        if (manage)
+            IccEnsureIconOn(bot, botAI, skull, boss);
 
-        // Between tombs, keep non-tanks out at their DPS spot instead of
-        // clustering at LOS2 (~6y from the tomb drop) where the next beacon
-        // would catch them. Only move to LOS2 once the tomb has actually
-        // formed (the branches below). During a beacon FrostBeaconAction
-        // owns positioning, so leave that to it.
-        if (!PlayerbotAI::IsHeal(bot) && !IccAnyGroupMemberHasAura(bot, SPELL_FROST_BEACON))
+        if (!tank && !PlayerbotAI::IsHeal(bot) && !marked)
         {
-            Position const spread =
-                PlayerbotAI::IsRanged(bot) ? ICC_SINDRAGOSA_RANGED_POSITION : SgSafeMeleeSpot(boss);
+            Position const spread = PlayerbotAI::IsRanged(bot) ? ICC_SINDRAGOSA_RANGED_POSITION : SgSafeMeleeSpot(boss);
             if (bot->GetExactDist2d(spread) > 3.0f)
                 return MoveTo(bot->GetMapId(), spread.GetPositionX(), spread.GetPositionY(), spread.GetPositionZ(),
                               false, false, false, true, MovementPriority::MOVEMENT_COMBAT);
         }
-
         return false;
     }
 
-    // Beacon out: FrostBeaconAction owns positioning (bots spread to their
-    // spots). Keep the tomb marked when the raid is clear so ranged DPS burn
-    // it from range; the multiplier stops melee and healers from chasing it.
-    // No LOS2 move here — it would fight the beacon repositioning.
-    if (IccAnyGroupMemberHasAura(bot, SPELL_FROST_BEACON))
+    // IceTombSummonEvent creates a 201722 GO for 70157. MysticBuffetTargetFilter checks
+    // dynamic game-object LOS and always hits active melee attackers in boss melee range.
+    Creature* tomb = tombs.front();
+    Player* danger = nullptr;
+    bool release = SgMajorityLostMysticBuffet(*bot, *boss, danger);
+    if (danger)
+        for (auto* candidate : tombs)
+            if (candidate->GetExactDist2d(danger) < tomb->GetExactDist2d(danger))
+                tomb = candidate;
+    if (manage)
     {
-        if (!PlayerbotAI::IsHeal(bot))
-        {
-            if (SgMajorityLostMysticBuffet(bot, botAI))
-            {
-                context->GetValue<std::string>("rti")->Set("skull");
-                IccEnsureIconOn(bot, botAI, SKULL_ICON, tombs.front());
-            }
-            else
-            {
-                ObjectGuid const currentIcon = group->GetTargetIcon(SKULL_ICON);
-                if (!currentIcon.IsEmpty())
-                    group->SetTargetIcon(SKULL_ICON, bot->GetGUID(), ObjectGuid::Empty);
-            }
-        }
-        return false;
-    }
-
-    bool const atLOS2 = bot->GetExactDist2d(ICC_SINDRAGOSA_LOS2_POSITION.GetPositionX(),
-                                            ICC_SINDRAGOSA_LOS2_POSITION.GetPositionY()) <= 2.0f;
-
-    if (!atLOS2)
-    {
-        botAI->Reset();
-        return MoveTo(bot->GetMapId(), ICC_SINDRAGOSA_LOS2_POSITION.GetPositionX(),
-                      ICC_SINDRAGOSA_LOS2_POSITION.GetPositionY(), ICC_SINDRAGOSA_LOS2_POSITION.GetPositionZ(),
-                      false, false, false, true, MovementPriority::MOVEMENT_FORCED);
-    }
-
-    // In place: healers are free to heal, only their movement is blocked
-    // by the multiplier.
-    if (PlayerbotAI::IsHeal(bot))
-        return false;
-
-    // Waiting for the raid to shed Mystic Buffet. Bots are already parked at
-    // LOS2, so pre-burn a single tomb down to 50% to make the eventual kill
-    // fast; below 50% park it there (unmark + strip its auras so lingering
-    // DoTs don't push it under) and wait for the debuff to clear, exactly as
-    // the air-phase frost bomb holds a tomb at its stop HP. No extra LOS move.
-    if (!SgMajorityLostMysticBuffet(bot, botAI))
-    {
-        Creature* const tomb = tombs.front();
-
-        if (tombs.size() == 1 && tomb->GetHealthPct() > 50.0f)
+        if (release || tomb->GetHealthPct() > 50.0f)
         {
             context->GetValue<std::string>("rti")->Set("skull");
-            IccEnsureIconOn(bot, botAI, SKULL_ICON, tomb);
-            return false;
+            IccEnsureIconOn(bot, botAI, skull, tomb);
         }
-
-        ObjectGuid const currentIcon = group->GetTargetIcon(SKULL_ICON);
-        if (!currentIcon.IsEmpty())
-            group->SetTargetIcon(SKULL_ICON, bot->GetGUID(), ObjectGuid::Empty);
-        if (tombs.size() == 1)
-            tomb->RemoveAllAuras();
-        bot->AttackStop();
-        return true;
+        else if (group->GetTargetIcon(skull) == tomb->GetGUID())
+            group->SetTargetIcon(skull, bot->GetGUID(), ObjectGuid::Empty);
     }
+    if (!release && bot->GetVictim() == tomb && tomb->GetHealthPct() <= 50.0f)
+        bot->AttackStop();
 
-    // Majority clear: single skull on the lowest-GUID tomb, burn it down.
-    context->GetValue<std::string>("rti")->Set("skull");
-    IccEnsureIconOn(bot, botAI, SKULL_ICON, tombs.front());
+    if (marked || !SgStacks(*bot, *boss) || (danger && !tank))
+        return false;
+
+    if (bot->HasUnitState(UNIT_STATE_MELEE_ATTACKING) && bot->IsWithinMeleeRange(boss))
+        bot->AttackStop();
+
+    if (!boss->IsWithinLOSInMap(bot, VMAP::ModelIgnoreFlags::Nothing, LINEOFSIGHT_CHECK_GOBJECT_M2, 0,
+                                boss->GetCombatReach() * 0.7f))
+        return tank || !PlayerbotAI::IsHeal(bot);
+
+    for (auto* candidate : tombs)
+    {
+        auto* block = candidate->GetGameObject(SPELL_ICE_TOMB);
+        if (!block || block->GetEntry() != 201722 || !block->IsInWorld() || !block->InSamePhase(bot))
+            continue;
+
+        auto spot = IccSindragosaPolicy::Shelter({boss->GetPositionX(), boss->GetPositionY()},
+                                                 {block->GetPositionX(), block->GetPositionY()});
+        if (!spot)
+            continue;
+
+        return MoveTo(bot->GetMapId(), spot->X, spot->Y, block->GetPositionZ(), false, false, false, true,
+                      MovementPriority::MOVEMENT_FORCED);
+    }
     return false;
 }
 
@@ -1036,20 +1062,8 @@ bool IccSindragosaFrostBombAction::Execute(Event /*event*/)
 
     bool myZoneAllProtected = false;
     {
-        static constexpr std::array<uint8, 3> raidIcons = {RtiTargetValue::skullIndex, RtiTargetValue::crossIndex,
-                                                           RtiTargetValue::starIndex};
-        static constexpr float STRIP_HP_PCT = 30.0f;
-        bool const is10Man =
-            (diff == RAID_DIFFICULTY_10MAN_NORMAL || diff == RAID_DIFFICULTY_10MAN_HEROIC);
+        bool const is10Man = !bot->GetMap()->Is25ManRaid();
         float const tombStopHpPct = is10Man ? 60.0f : 40.0f;
-
-        auto isMarked = [&](Unit* tomb) -> bool
-        {
-            for (uint8 const icon : raidIcons)
-                if (group->GetTargetIcon(icon) == tomb->GetGUID())
-                    return true;
-            return false;
-        };
 
         bool anyAlive = false;
         bool anyKillable = false;
@@ -1058,23 +1072,6 @@ bool IccSindragosaFrostBombAction::Execute(Event /*event*/)
             if (!tomb || !tomb->IsAlive())
                 continue;
             anyAlive = true;
-            bool const marked = isMarked(tomb);
-
-            if (!marked && tomb->GetHealthPct() < STRIP_HP_PCT)
-            {
-                Unit::AuraMap& auras = tomb->GetOwnedAuras();
-                for (Unit::AuraMap::iterator it = auras.begin(); it != auras.end();)
-                {
-                    Aura* aura = it->second;
-                    if (aura && aura->GetDuration() != -1)
-                    {
-                        tomb->RemoveOwnedAura(it);
-                        continue;
-                    }
-                    ++it;
-                }
-            }
-            (void)marked;
             if (tomb->GetHealthPct() > tombStopHpPct)
                 anyKillable = true;
         }
@@ -1134,9 +1131,8 @@ bool IccSindragosaFrostBombAction::Execute(Event /*event*/)
     // No tomb in zone
     if (myTombs.empty())
     {
-        // Freed-from-tomb fallback: hide behind the nearest alive tomb anywhere
-        // in the arena rather than running across to our pinned zone anchor.
-        if (sgState.sgFreedFallback.count(bot->GetGUID()))
+        // A missing zone must use a real block in a neighbouring zone.
+        if (!ctx.tombs.empty())
         {
             Unit* nearest = nullptr;
             float minDist = std::numeric_limits<float>::max();
@@ -1275,7 +1271,7 @@ bool IccSindragosaFrostBombAction::CollectContext(FrostBombContext& ctx) const
 
         for (uint32 entry : tombEntries)
         {
-            if (unit->GetEntry() == entry)
+            if (unit->GetEntry() == entry && unit->InSamePhase(bot) && unit->GetGameObject(SPELL_ICE_TOMB))
             {
                 ctx.tombs.push_back(unit);
                 break;
@@ -1431,7 +1427,6 @@ std::vector<Unit*> IccSindragosaFrostBombAction::SelectTombs(std::vector<Unit*> 
     };
     int const zoneIdx = (groupCount == 2) ? (groupIndex == 0 ? 0 : 2) : groupIndex;
 
-    static constexpr float MAX_ZONE_RADIUS = 3.0f;
     std::vector<Unit*> zoneTombs;
     for (Unit* tomb : tombs)
     {
@@ -1450,8 +1445,6 @@ std::vector<Unit*> IccSindragosaFrostBombAction::SelectTombs(std::vector<Unit*> 
             }
         }
         if (closestZone != zoneIdx)
-            continue;
-        if (closestDist > MAX_ZONE_RADIUS)
             continue;
         zoneTombs.push_back(tomb);
     }
@@ -1501,6 +1494,9 @@ Unit* IccSindragosaFrostBombAction::ResolveStickyTomb(std::vector<Unit*> const& 
 
 bool IccSindragosaFrostBombAction::HandleRtiMarking(Group* group, int groupIndex, std::vector<Unit*> const& myTombs, Unit* losTomb)
 {
+    if (!SgMayMark(*bot))
+        return false;
+
     constexpr uint8 SKULL_ICON = RtiTargetValue::skullIndex;
     constexpr uint8 CROSS_ICON = RtiTargetValue::crossIndex;
     constexpr uint8 STAR_ICON = RtiTargetValue::starIndex;

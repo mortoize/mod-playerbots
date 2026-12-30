@@ -4,15 +4,30 @@
  * or (at your option) any later version.
  */
 
+#include <algorithm>
+#include <cmath>
+#include <set>
+#include <tuple>
+#include <vector>
+
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
 #include "ICCTriggers.h"
+#include "InstanceScript.h"
+#include "LFG.h"
 #include "Multiplier.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
+#include "Spell.h"
+#include "SpellAuraEffects.h"
+#include "SpellAuras.h"
+#include "SpellMgr.h"
 #include "Vehicle.h"
+#include "WorldSession.h"
 
 bool IccBqlGroupPositionAction::Execute(Event /*event*/)
 {
@@ -20,14 +35,9 @@ bool IccBqlGroupPositionAction::Execute(Event /*event*/)
     if (!boss)
         return false;
 
-    Aura* frenzyAura = botAI->GetAura("Frenzied Bloodthirst", bot);
+    Aura* frenzyAura = bot->GetAura(sSpellMgr->GetSpellIdForDifficulty(70877, bot));
     Aura* shadowAura = botAI->GetAura("Swarming Shadows", bot);
     bool isTank = PlayerbotAI::IsTank(bot);
-    if (isTank && shadowAura)
-    {
-        bot->RemoveAurasDueToSpell(shadowAura->GetId());
-        return true;
-    }
 
     // Handle tank positioning
     if (isTank && HandleTankPosition(boss, frenzyAura, shadowAura))
@@ -558,7 +568,7 @@ bool IccBqlGroupPositionAction::HandleGroupPosition(Unit* boss, Aura* frenzyAura
             // Frenzied biters roam freely to reach their bite target — exclude from slot pool
             // (and tank stack) so we don't reserve a slot for them and so other bots can use
             // any slot they left.
-            if (botAI->GetAura("Frenzied Bloodthirst", player))
+            if (player->GetAura(sSpellMgr->GetSpellIdForDifficulty(70877, player)))
                 continue;
             if (PlayerbotAI::IsTank(player))
             {
@@ -1133,31 +1143,81 @@ bool IccBqlPactOfDarkfallenAction::MoveToTargetPosition(Position const& targetPo
     return false;
 }
 
+namespace
+{
+// boss_blood_queen_lana_thel.cpp::IsVampire and CheckTarget. The native override in
+// OverrideSpellData.dbc row 241 grants 70946. The separate 71726 is the initial boss bite.
+constexpr uint32 PlayerBite = 70946;
+constexpr uint32 QueenEncounter = 8;
+constexpr float ApproachDistance = 4.0f;
+
+struct BiteTarget
+{
+    Player* Member;
+    unsigned Role;
+};
+
+struct BiteSource
+{
+    Player* Member;
+    int32 Remaining;
+    std::vector<std::size_t> Choices;
+};
+
+bool BiteMember(Player& member, Group& group, Creature& boss)
+{
+    auto* session = member.GetSession();
+    return session && session->GetSessionOrigin() != SessionOrigin::Unknown && member.GetGroup() == &group &&
+           member.IsAlive() && member.IsInWorld() && !member.IsDuringRemoveFromWorld() && !member.IsBeingTeleported() &&
+           member.GetMap() == boss.GetMap() && member.InSamePhase(&boss) && member.IsInCombatWith(&boss) &&
+           !member.GetCharmerGUID() && !member.GetVehicle() && !member.HasAura(70923);
+}
+
+bool CanChooseBite(Player& member)
+{
+    auto* ai = sPlayerbotsMgr.GetLifecycleAI(&member);
+    auto guid = member.GetGUID();
+    return ai && !ai->GetSupportState().IsPaused() && !ai->GetSupportState().Intent() &&
+           !ai->GetSupportState().DueIntent() && !PlayerbotAdmin::IsBlocked(guid) && !PlayerbotAdmin::IsHeld(guid) &&
+           !PlayerbotAdmin::IsSaving(guid) && !member.HasUnitState(UNIT_STATE_LOST_CONTROL) &&
+           !member.HasAnyAuras(71340, 71264, 642, 45438, 19263) && member.HasSpell(PlayerBite);
+}
+
+// First take a free target. If none are available, reassign only when the previous biter
+// can also reach another legal target. Every search visits each candidate at most once.
+bool MatchBiter(std::size_t actor, std::vector<BiteSource> const& sources, std::vector<std::size_t>& owners,
+                std::vector<bool>& visited)
+{
+    for (auto target : sources[actor].Choices)
+        if (!visited[target] && owners[target] == sources.size())
+        {
+            owners[target] = actor;
+            return true;
+        }
+
+    for (auto target : sources[actor].Choices)
+    {
+        if (visited[target])
+            continue;
+
+        visited[target] = true;
+        if (MatchBiter(owners[target], sources, owners, visited))
+        {
+            owners[target] = actor;
+            return true;
+        }
+    }
+    return false;
+}
+}  // namespace
+
 bool IccBqlVampiricBiteAction::Execute(Event /*event*/)
 {
-    // Only act when bot has Frenzied Bloodthirst
-    if (!botAI->GetAura("Frenzied Bloodthirst", bot))
-        return false;
-
-    // Bloodbolt Whirl defensive CDs (divine shield, ice block, cloak) make bot untargetable
-    // and block the bite cast. Strip them now so the bite can land.
-    botAI->RemoveAura("divine shield");
-    botAI->RemoveAura("ice block");
-    botAI->RemoveAura("cloak of shadows");
-    botAI->RemoveAura("deterrence");
-
-    float const BITE_RANGE = 4.0f;
-    Group* group = bot->GetGroup();
-    if (!group)
-        return false;
-
-    // Find best target
-    Player* target = FindBestBiteTarget(group);
+    auto* target = FindBestBiteTarget(bot->GetGroup());
     if (!target)
         return false;
 
-    // Handle movement or casting
-    if (bot->GetExactDist2d(target) > BITE_RANGE)
+    if (bot->GetExactDist(target) > ApproachDistance || !bot->IsWithinLOSInMap(target))
         return MoveTowardsTarget(target);
 
     return CastVampiricBite(target);
@@ -1165,83 +1225,102 @@ bool IccBqlVampiricBiteAction::Execute(Event /*event*/)
 
 Player* IccBqlVampiricBiteAction::FindBestBiteTarget(Group* group)
 {
-    // Collect frenzied biters (sorted by GUID) and all candidate targets.
-    // Lower-GUID biters claim their nearest valid target first; higher-GUID
-    // biters skip claimed targets. Deterministic across all bots so two biters
-    // never converge on the same victim.
-    std::vector<Player*> biters;
-    std::vector<Player*> dpsHealCandidates;
-    std::vector<Player*> tankCandidates;
+    if (!group || !group->isRaidGroup() || group != bot->GetGroup() || group->GetMembersCount() > 25 ||
+        !bot->IsInWorld() || bot->GetMapId() != 631 || !bot->GetSession() ||
+        bot->GetSession()->GetSessionOrigin() != SessionOrigin::Headless)
+        return nullptr;
 
-    for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
+    auto* instance = bot->GetInstanceScript();
+    if (!instance || instance->GetBossState(QueenEncounter) != IN_PROGRESS)
+        return nullptr;
+
+    auto* boss = bot->GetMap()->GetCreature(instance->GetGuidData(QueenEncounter));
+    auto frenzy = sSpellMgr->GetSpellIdForDifficulty(70877, bot);
+    auto bite = sSpellMgr->GetSpellIdForDifficulty(PlayerBite, bot);
+    auto const* info = sSpellMgr->GetSpellInfo(bite);
+    if (!boss || boss->GetEntry() != 37955 || !boss->IsAlive() || !boss->IsInWorld() || !info ||
+        !BiteMember(*bot, *group, *boss) || !bot->HasAura(frenzy))
+        return nullptr;
+
+    std::set<ObjectGuid> reserved;
+    std::vector<BiteSource> sources;
+    std::vector<BiteTarget> targets;
+    for (auto const& slot : group->GetMemberSlots())
     {
-        Player* member = itr->GetSource();
-        if (!member || !member->IsAlive())
+        auto* member = ObjectAccessor::GetPlayer(*bot, slot.guid);
+        if (!member || !BiteMember(*member, *group, *boss))
             continue;
 
-        if (botAI->GetAura("Frenzied Bloodthirst", member))
+        if (auto* thirst = member->GetAura(frenzy))
         {
-            biters.push_back(member);
+            auto* cast = member->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+            if (cast && (cast->GetSpellInfo()->Id == PlayerBite || cast->GetSpellInfo()->Id == bite))
+                reserved.insert(cast->m_targets.GetUnitTargetGUID());
+            else if (member->GetSession()->GetSessionOrigin() == SessionOrigin::HumanClient)
+                reserved.insert(member->GetTarget());
+            else if (thirst->GetDuration() > 0 && CanChooseBite(*member))
+                sources.push_back({member, thirst->GetDuration(), {}});
             continue;
         }
 
-        // Skip already-bitten / shadowed / mind-controlled
-        if (botAI->GetAura("Essence of the Blood Queen", member) ||
-            botAI->GetAura("Uncontrollable Frenzy", member) ||
-            botAI->GetAura("Swarming Shadows", member))
+        if (member->HasAnyAuras(sSpellMgr->GetSpellIdForDifficulty(70867, member),
+                                sSpellMgr->GetSpellIdForDifficulty(70879, member), 71264, 71340) ||
+            member->IsImmunedToSpell(info))
             continue;
 
-        if (PlayerbotAI::IsTank(member))
-            tankCandidates.push_back(member);
-        else if (PlayerbotAI::IsDps(member) || PlayerbotAI::IsHeal(member))
-            dpsHealCandidates.push_back(member);
+        auto roles = slot.roles & (lfg::PLAYER_ROLE_TANK | lfg::PLAYER_ROLE_DAMAGE | lfg::PLAYER_ROLE_HEALER);
+        bool tank = boss->GetVictim() == member || (slot.flags & MEMBER_FLAG_MAINTANK) ||
+                    roles == lfg::PLAYER_ROLE_TANK || (!roles && PlayerbotAI::IsTank(member));
+        bool healer = roles == lfg::PLAYER_ROLE_HEALER || (!roles && PlayerbotAI::IsHeal(member));
+        targets.push_back({member, tank ? 2u : healer ? 1u : 0u});
     }
 
-    std::sort(biters.begin(), biters.end(),
-              [](Player* a, Player* b) { return a->GetGUID() < b->GetGUID(); });
-
-    auto pickFromPool = [&](std::vector<Player*>& pool) -> Player*
+    for (auto& source : sources)
     {
-        std::set<ObjectGuid> claimed;
-        Player* myPick = nullptr;
-        for (Player* biter : biters)
+        auto* actor = source.Member;
+        float reach = ApproachDistance + actor->GetSpeed(MOVE_RUN) * (source.Remaining / 1000.0f);
+        for (std::size_t i = 0; i < targets.size(); ++i)
         {
-            float bestDist = FLT_MAX;
-            Player* bestTarget = nullptr;
-            for (Player* cand : pool)
-            {
-                if (claimed.count(cand->GetGUID()))
-                    continue;
-                float d = biter->GetDistance(cand);
-                if (d < bestDist)
-                {
-                    bestDist = d;
-                    bestTarget = cand;
-                }
-            }
-            if (!bestTarget)
+            auto* target = targets[i].Member;
+            if (reserved.contains(target->GetGUID()) || !actor->IsFriendlyTo(target) || !actor->InSamePhase(target) ||
+                actor->GetExactDist(target) > reach || target->IsImmunedToSpell(info, actor))
                 continue;
-            claimed.insert(bestTarget->GetGUID());
-            if (biter == bot)
-            {
-                myPick = bestTarget;
-                break;
-            }
+
+            source.Choices.push_back(i);
         }
-        return myPick;
-    };
 
-    if (Player* pick = pickFromPool(dpsHealCandidates))
-        return pick;
+        auto priority = [&](std::size_t i)
+        {
+            auto* target = targets[i].Member;
+            auto distance = actor->GetExactDist(target);
+            return std::tuple(targets[i].Role, distance, target->GetGUID());
+        };
+        std::sort(source.Choices.begin(), source.Choices.end(),
+                  [&](auto a, auto b) { return priority(a) < priority(b); });
+    }
 
-    // Fallback: tanks only when no DPS/heal target available
-    return pickFromPool(tankCandidates);
+    std::sort(sources.begin(), sources.end(),
+              [](BiteSource const& a, BiteSource const& b)
+              {
+                  return std::tuple(a.Remaining, a.Choices.size(), a.Member->GetGUID()) <
+                         std::tuple(b.Remaining, b.Choices.size(), b.Member->GetGUID());
+              });
+    std::vector<std::size_t> owners(targets.size(), sources.size());
+    for (std::size_t i = 0; i < sources.size(); ++i)
+    {
+        std::vector<bool> visited(targets.size());
+        MatchBiter(i, sources, owners, visited);
+    }
+    for (std::size_t i = 0; i < owners.size(); ++i)
+        if (owners[i] != sources.size() && sources[owners[i]].Member == bot)
+            return targets[i].Member;
+
+    return nullptr;
 }
 
 bool IccBqlVampiricBiteAction::IsInvalidTarget(Player* player)
 {
-    return botAI->GetAura("Frenzied Bloodthirst", player) || botAI->GetAura("Essence of the Blood Queen", player) ||
-           botAI->GetAura("Uncontrollable Frenzy", player) || botAI->GetAura("Swarming Shadows", player);
+    return !player || FindBestBiteTarget(bot->GetGroup()) != player;
 }
 
 bool IccBqlVampiricBiteAction::MoveTowardsTarget(Player* target)
@@ -1278,10 +1357,8 @@ bool IccBqlVampiricBiteAction::MoveTowardsTarget(Player* target)
         moveZ = z;
     }
 
-    MoveTo(target->GetMapId(), moveX, moveY, moveZ, false, false, false, true,
-           MovementPriority::MOVEMENT_FORCED);
-
-    return false;
+    return MoveTo(target->GetMapId(), moveX, moveY, moveZ, false, false, false, true,
+                  MovementPriority::MOVEMENT_FORCED);
 }
 
 bool IccBqlVampiricBiteAction::CastVampiricBite(Player* target)
@@ -1289,5 +1366,6 @@ bool IccBqlVampiricBiteAction::CastVampiricBite(Player* target)
     if (IsInvalidTarget(target) || !target->IsAlive())
         return false;
 
-    return botAI->CanCastSpell("Vampiric Bite", target) && botAI->CastSpell("Vampiric Bite", target);
+    return bot->IsWithinLOSInMap(target) && botAI->CanCastSpell(PlayerBite, target) && !IsInvalidTarget(target) &&
+           botAI->CastSpell(PlayerBite, target);
 }

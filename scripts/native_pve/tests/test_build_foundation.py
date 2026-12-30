@@ -10,6 +10,13 @@ SPEC.loader.exec_module(builder)
 
 
 class NativeBuildInputTest(unittest.TestCase):
+    def test_missing_suite_cannot_hide_behind_more_tests_in_another_suite(self):
+        rows = [dict(name=name, testsuite=[{}]) for name in builder.SUITES]
+        self.assertEqual(builder.missing_suites(dict(testsuites=rows)), [])
+        rows[0]['testsuite'] = []
+        rows[1]['testsuite'] *= 10
+        self.assertEqual(builder.missing_suites(dict(testsuites=rows)), [builder.SUITES[0]])
+
     def test_partial_build_retains_dirty_source_even_after_revert(self):
         original = dict(files=[dict(path='src/Actor.cpp', sha256='original')])
         self.assertEqual(builder.dirty_inputs(original, original, ['src/Actor.cpp']), ['src/Actor.cpp'])

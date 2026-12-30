@@ -98,6 +98,7 @@ std::vector<PveReadinessSnapshot> RaidTravelSamples(PveRaidApproachStore& store,
             step.Destination = {step.Length, 0, 0};
             step.Points = {step.Start, step.Destination};
             sample.Step = step;
+            sample.RemainingYards = 315.0f;
         }
         store.Publish(std::move(sample), 1001);
     }
@@ -142,6 +143,100 @@ TEST(PveGroundTaskWindowTest, SoloRaidSurveyRequiresCarriedStoneAndExactCurrentT
     actor.PhaseMask = 1;
     ++actor.Ticket.Sequence;
     EXPECT_FALSE(store.ReadSolo(actor, 0, 1002));
+}
+
+TEST(PveGroundTaskWindowTest, RaidLongSurveyStaysOnTheSameContinentAndUsesOnlyCompleteBoundedRoutes)
+{
+    EXPECT_TRUE(IsPveRaidSurveyRange(1, 1, 0));
+    EXPECT_TRUE(IsPveRaidSurveyRange(1, 1, 315));
+    EXPECT_TRUE(IsPveRaidSurveyRange(571, 571, 1200));
+    EXPECT_FALSE(IsPveRaidSurveyRange(571, 1, 10));
+    EXPECT_FALSE(IsPveRaidSurveyRange(1, 1, 1200.1f));
+    EXPECT_FALSE(IsPveRaidSurveyRange(1, 1, -1));
+    EXPECT_FALSE(IsPveRaidSurveyRange(1, 1, std::numeric_limits<float>::quiet_NaN()));
+    PveRaidApproachStore reports;
+    auto actors = RaidTravelSamples(reports, 0);
+    auto observed = reports.Read(actors, 99, 631, 1, 0, 1002);
+    ASSERT_TRUE(observed);
+    auto sample = observed->front();
+    ASSERT_TRUE(sample.Step);
+    EXPECT_EQ(sample.Step->Length, 5.0f);
+    EXPECT_EQ(sample.RemainingYards, 315.0f);
+    for (auto distance : {0.0f, -1.0f, 1201.0f, std::numeric_limits<float>::infinity()})
+    {
+        ++sample.Ticket.SampledAt;
+        ++sample.Ticket.Sequence;
+        sample.Step->SampledAt = sample.Ticket.SampledAt;
+        sample.RemainingYards = distance;
+        actors.front().Ticket = sample.Ticket;
+        reports.Publish(sample, sample.Ticket.SampledAt);
+        EXPECT_FALSE(reports.Read(actors, 99, 631, 1, 0, sample.Ticket.SampledAt));
+    }
+}
+
+TEST(PveGroundTaskWindowTest, RaidRouteResumesAfterAStopWithoutChangingPortalGroupOrSession)
+{
+    for (std::uint8_t mode = 0; mode < 2; ++mode)
+    {
+        PveRaidApproachStore reports;
+        auto actors = RaidTravelSamples(reports, mode);
+        auto observations = reports.Read(actors, 99, 631, 1, mode, 1002);
+        ASSERT_TRUE(observations);
+        PveRaidApproachBudget budget;
+        ASSERT_TRUE(budget.Observe(*observations, 1002));
+        EXPECT_FALSE(budget.Observe({}, 1100));
+        auto& mover = observations->front();
+        ASSERT_TRUE(mover.Step);
+        auto next = 1000 + PveRaidApproachBudget::StallLimit - 1;
+        for (auto& sample : *observations)
+        {
+            sample.Ticket.SampledAt = next;
+            ++sample.Ticket.Sequence;
+        }
+        mover.Step->SampledAt = next;
+        mover.Step->Start[0] += 5;
+        mover.Step->Destination[0] += 5;
+        mover.Step->Points = {mover.Step->Start, mover.Step->Destination};
+        mover.RemainingYards -= 5;
+        ++mover.Ticket.Actor.SessionEpoch;
+        EXPECT_FALSE(budget.Observe(*observations, next));
+        --mover.Ticket.Actor.SessionEpoch;
+        for (auto& sample : *observations)
+            ++sample.Entrance.Trigger;
+        EXPECT_FALSE(budget.Observe(*observations, next));
+        for (auto& sample : *observations)
+        {
+            --sample.Entrance.Trigger;
+            ++sample.Group;
+        }
+        EXPECT_FALSE(budget.Observe(*observations, next));
+        for (auto& sample : *observations)
+            --sample.Group;
+        ASSERT_TRUE(budget.Observe(*observations, next));
+        EXPECT_TRUE(budget.InTime(next + 1000));
+        EXPECT_FALSE(budget.InTime(next + PveRaidApproachBudget::StallLimit));
+    }
+}
+
+TEST(PveGroundTaskWindowTest, RaidStallDeadlineCannotBeExtendedByOneStationaryActorWithNewTickets)
+{
+    PveRaidApproachStore reports;
+    auto actors = RaidTravelSamples(reports, 1);
+    auto observations = reports.Read(actors, 99, 631, 1, 1, 1002);
+    ASSERT_TRUE(observations);
+    PveRaidApproachBudget budget;
+    ASSERT_TRUE(budget.Observe(*observations, 1002));
+    for (auto& report : *observations)
+    {
+        report.Ticket.SampledAt = 90000;
+        ++report.Ticket.Sequence;
+    }
+    observations->front().RemainingYards -= 5;  // Mesh report alone, no physical displacement.
+    ASSERT_TRUE(budget.Observe(*observations, 90000));
+    EXPECT_FALSE(budget.InTime(1000 + PveRaidApproachBudget::StallLimit));
+    PveRaidApproachBudget missing;
+    EXPECT_TRUE(missing.InTime(5000));
+    EXPECT_FALSE(missing.InTime(5000 + PveRaidApproachBudget::StallLimit));
 }
 
 TEST(PveGroundTaskWindowTest, RaidApproachNeedsFreshExactTenOrTwentyFivePlayerCohort)

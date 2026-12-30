@@ -4,23 +4,27 @@
  * or (at your option) any later version.
  */
 
+#include <unordered_map>
+#include <unordered_set>
+
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
 #include "ICCEncounterContext.h"
 #include "ICCTriggers.h"
+#include "IccValithriaRuntime.h"
+#include "InstanceScript.h"
 #include "Multiplier.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
 #include "Vehicle.h"
-#include <unordered_map>
-#include <unordered_set>
+#include "WorldSession.h"
 
 namespace
 {
 // How long (ms) all bots stay at a cloud before advancing to the next one.
-// This window lets every portal bot teleport in and collect the cloud together.
+// Keep a common destination while healers approach the cloud.
 constexpr uint32 CLOUD_SYNC_WAIT_MS = 1000;
 }
 
@@ -706,41 +710,25 @@ bool IccValithriaGroupAction::Handle10ManGroupLogic()
 
 bool IccValithriaPortalAction::Execute(Event /*event*/)
 {
-    auto const state = AI_VALUE(IccValithriaBotState, "icc valithria state");
-    if (!state.Group || state.Portal.IsEmpty() || state.Outside || bot->HasAura(SPELL_DREAM_STATE))
+    auto const state = IccRefreshValithriaPortal(botAI);
+    if (!state.Group || state.Portal.IsEmpty() || state.Outside || state.Group->RaidEmergency ||
+        state.Group->Outside.empty() || bot->HasAura(SPELL_DREAM_STATE))
         return false;
 
     Creature* portal = bot->GetMap()->GetCreature(state.Portal);
-    if (!portal || !portal->IsAlive())
+    if (!portal || !portal->IsAlive() || !portal->InSamePhase(bot))
         return false;
 
-    if (bot->GetExactDist2d(portal) > 2.0f)
+    if (bot->GetExactDist(portal) > 2.0f)
         return MoveTo(portal->GetMapId(), portal->GetPositionX(), portal->GetPositionY(), portal->GetPositionZ(), false,
                       false, false, true, MovementPriority::MOVEMENT_COMBAT);
 
-    if (portal->GetEntry() != NPC_DREAM_PORTAL && portal->GetEntry() != NPC_NIGHTMARE_PORTAL)
+    // Pre-effects only guide movement. Both actual spell-click rows cast 70766 on the clicker.
+    if (!IccValithriaPortalAvailable(*portal) || !bot->IsWithinLOSInMap(portal))
         return false;
 
-    std::size_t coverage = 0;
-    if (Group* group = bot->GetGroup())
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-        {
-            Player* member = ref->GetSource();
-            if (member && member->IsAlive() && member->IsInWorld() && member->GetMap() == bot->GetMap() &&
-                !member->HasAura(SPELL_DREAM_STATE) && member->InSamePhase(portal) && PlayerbotAI::IsHeal(member) &&
-                !member->HasUnitState(UNIT_STATE_STUNNED | UNIT_STATE_CONFUSED | UNIT_STATE_FLEEING) &&
-                !member->HasAuraType(SPELL_AURA_MOD_SILENCE) && !member->HealthBelowPct(50) &&
-                member->GetPower(POWER_MANA) > member->GetMaxPower(POWER_MANA) / 20 &&
-                member->GetExactDist2d(portal) < 100.0f && state.Group->Outside.count(member->GetGUID()))
-                ++coverage;
-        }
-    if (coverage == 0 || coverage < state.Group->Outside.size())
-        return false;
-
-    botAI->RemoveShapeshift();
     bot->StopMoving();
-    portal->HandleSpellClick(bot);
-    return bot->HasAura(SPELL_DREAM_STATE);
+    return portal->HandleSpellClick(bot) && bot->HasAura(SPELL_DREAM_STATE);
 }
 
 bool IccValithriaReachAction::Execute(Event /*event*/)
@@ -749,7 +737,7 @@ bool IccValithriaReachAction::Execute(Event /*event*/)
     if (!state.Group || !state.HealDragon)
         return false;
 
-    Creature* dragon = bot->GetMap()->GetCreature(state.Group->Dragon);
+    Creature* dragon = IccLiveValithriaHealTarget(*bot, state);
     if (!dragon || !dragon->IsAlive() ||
         (bot->GetDistance(dragon) < botAI->GetRange("heal") - 3.0f && bot->IsWithinLOSInMap(dragon)))
         return false;
@@ -761,7 +749,7 @@ bool IccValithriaReachAction::Execute(Event /*event*/)
 Unit* IccValithriaHealAction::GetTarget()
 {
     auto const state = AI_VALUE(IccValithriaBotState, "icc valithria state");
-    return state.Group && state.HealDragon ? bot->GetMap()->GetCreature(state.Group->Dragon) : nullptr;
+    return state.HealDragon ? IccLiveValithriaHealTarget(*bot, state) : nullptr;
 }
 
 bool IccValithriaHealAction::isUseful()
@@ -782,12 +770,26 @@ bool IccValithriaHealAction::isUseful()
 
 bool IccValithriaDreamCloudAction::Execute(Event /*event*/)
 {
-    if (!bot->HasAura(SPELL_DREAM_STATE))
+    auto* instance = bot->GetInstanceScript();
+    if (!instance || instance->GetBossState(ICC_BOSS_VALITHRIA) != IN_PROGRESS || !bot->GetGroup() ||
+        !bot->HasAura(SPELL_DREAM_STATE) || !bot->CanFly() || !IsMovingAllowed() || bot->HealthBelowPct(50) ||
+        !bot->GetSession() || bot->GetSession()->GetSessionOrigin() != SessionOrigin::Headless)
         return false;
 
-    bot->SetSpeed(MOVE_RUN, 2.0f, true);
-    bot->SetSpeed(MOVE_WALK, 2.0f, true);
-    bot->SetSpeed(MOVE_FLIGHT, 2.0f, true);
+    auto approach = [&](Unit& destination)
+    {
+        if (bot->GetExactDist(&destination) <= 1.0f || !bot->IsWithinLOSInMap(&destination))
+            return false;
+
+        // Dream State supplies flight. Use a normal three-dimensional movement spline at native speed.
+        auto* motion = bot->GetMotionMaster();
+        if (!motion || bot->HasUnitState(UNIT_STATE_ROOT | UNIT_STATE_LOST_CONTROL))
+            return false;
+
+        motion->MovePoint(0, destination.GetPositionX(), destination.GetPositionY(), destination.GetPositionZ(),
+                          FORCED_MOVEMENT_NONE, 0.0f, 0.0f, false, false);
+        return true;
+    };
 
     std::vector<Player*> allDream;
     std::vector<Player*> realDream;
@@ -796,7 +798,8 @@ bool IccValithriaDreamCloudAction::Execute(Event /*event*/)
     for (Map::PlayerList::const_iterator itr = playerList.begin(); itr != playerList.end(); ++itr)
     {
         Player* player = itr->GetSource();
-        if (!player || !player->IsAlive() || !player->HasAura(SPELL_DREAM_STATE))
+        if (!player || !player->IsAlive() || !player->HasAura(SPELL_DREAM_STATE) ||
+            player->GetGroup() != bot->GetGroup() || !player->InSamePhase(bot) || player->IsBeingTeleported())
             continue;
 
         allDream.push_back(player);
@@ -817,15 +820,7 @@ bool IccValithriaDreamCloudAction::Execute(Event /*event*/)
     Player* leader = leaderPool.front();
 
     if (!realDream.empty())
-    {
-        constexpr float STACK_DIST = 1.0f;
-        if (bot->GetDistance(leader) > STACK_DIST)
-        {
-            bot->TeleportTo(bot->GetMapId(), leader->GetPositionX(), leader->GetPositionY(), leader->GetPositionZ(),
-                            bot->GetOrientation());
-        }
-        return false;
-    }
+        return approach(*leader);
 
     // No real players - synchronized bot cloud collection
     uint32 const instanceId = bot->GetInstanceId();
@@ -861,7 +856,7 @@ bool IccValithriaDreamCloudAction::Execute(Event /*event*/)
     }
 
     // Advance to a new cloud only when the current one is gone or the wait window has passed.
-    // The wait window gives every portal bot time to teleport in and collect the same cloud.
+    // Prefer a stable cloud while the group is moving.
     if (!target || nowMs >= sync.moveOnAfterMs)
     {
         Creature* closest = nullptr;
@@ -884,12 +879,7 @@ bool IccValithriaDreamCloudAction::Execute(Event /*event*/)
         sync.moveOnAfterMs = nowMs + CLOUD_SYNC_WAIT_MS;
     }
 
-    // All bots teleport to the shared target so none miss the cloud
-    if (target)
-        bot->TeleportTo(target->GetMapId(), target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(),
-                        bot->GetOrientation());
-
-    return false;
+    return target && approach(*target);
 }
 
 // Collect all live clouds sorted by distance from the given reference unit
@@ -903,7 +893,7 @@ std::vector<Creature*> IccValithriaDreamCloudAction::CollectClouds(uint32 entry,
     std::vector<Creature*> result;
     result.reserve(raw.size());
     for (Creature* c : raw)
-        if (c && c->IsAlive())
+        if (c && c->IsAlive() && c->IsInWorld() && c->InSamePhase(bot))
             result.push_back(c);
 
     // Sort by reference unit's distance so all bots get the same ordering
@@ -945,9 +935,6 @@ bool IccValithriaZombieKiteAction::Execute(Event /*event*/)
 
     if (threatZombies.empty())
         return false;
-
-    if (!bot->HasAura(SPELL_NITRO_BOOSTS))
-        bot->AddAura(SPELL_NITRO_BOOSTS, bot);
 
     // Stop active channeling that would root the bot
     bot->CastStop();

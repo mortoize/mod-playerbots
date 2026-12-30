@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_PVE_RAID_ENTRANCE_H
 #define PLAYERBOTS_PVE_RAID_ENTRANCE_H
 
+#include <cmath>
 #include <map>
 #include <mutex>
 #include <span>
@@ -47,6 +48,20 @@ inline bool HasPveRaidReturnItem(PveReadinessSnapshot const& actor)
     return found;
 }
 
+// Same upper bound as the complete PathGenerator corridor in ObserveRouteStep. Same-map only:
+// this is an initial filter, never evidence that two ground surfaces actually connect.
+inline constexpr float PveRaidCorridorLimit = 1200.0f;
+
+inline bool IsPveRaidSurveyRange(std::uint32_t actorMap, std::uint32_t entranceMap, float distance)
+{
+    return actorMap == entranceMap && std::isfinite(distance) && distance >= 0 && distance <= PveRaidCorridorLimit;
+}
+
+// Geometry probe used by the gated survey. No admission, movement or ownership grant.
+std::optional<PveGroundPathObservation> ObservePveRaidPortalStep(Player& player, PveRaidEntrance const& entrance,
+                                                                 float& remainingYards,
+                                                                 PveGroundPathDiagnostic* diagnostic = nullptr);
+
 struct PveRaidApproach
 {
     PveRaidEntrance Entrance;
@@ -57,6 +72,8 @@ struct PveRaidApproach
     std::uint32_t Phase = 0;
     bool AtTrigger = false;
     std::optional<PveGroundPathObservation> Step;
+    // Measured complete planning corridor only. The independently checked spline remains at most six yards.
+    float RemainingYards = 0;
 };
 
 // Map producer, world reader. A short-lived observation is never reusable on the next sample.
@@ -77,6 +94,10 @@ private:
     std::map<std::uint64_t, PveRaidApproach> _observations;
     std::map<std::uint64_t, PveRaidApproach> _solo;
 };
+
+// Same native final-position observation used by DispatchRaidPortal. Does not confer a travel permit.
+std::optional<PveRaidEntrance> ObservePveRaidPortalAtActor(Player& player, std::uint32_t trigger,
+                                                           std::uint32_t destination, std::uint8_t difficulty);
 
 // Owner-map only. The core retains area-trigger dispatch and all associated script/admission checks.
 std::optional<PveRaidApproach> ObservePveRaidApproach(Player& player, PveReadinessSnapshot const& snapshot);

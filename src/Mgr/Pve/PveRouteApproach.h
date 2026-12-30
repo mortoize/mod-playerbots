@@ -11,6 +11,7 @@
 
 #include "PveEntranceMuster.h"
 #include "PveUkDrakeDamage.h"
+#include "PveUkRoomGuard.h"
 
 class Player;
 
@@ -61,6 +62,9 @@ struct PveUkDrakeContact
     PveAuthorityWitness RosterAuthority;
     std::vector<std::uint64_t> Blockers;
     std::optional<PveGroundPathObservation> TankPath;
+    std::optional<PveUkRoomForecast> Split;
+    std::uint64_t ThrowTarget() const { return Split && Split->Targets.size() == 1 ? Split->Targets.front() : Blocker; }
+    std::optional<PveUkRoomForecast> Room;
     std::optional<PveUkDrakePull> Pull;
     // Exact tank-only stationary throw proposal. Recapture the failed route on execution.
     std::optional<PveUkDrakeSpread> Spread;

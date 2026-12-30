@@ -15,6 +15,7 @@
 
 #include "LFG.h"
 #include "PveCombatStrategyConstraints.h"
+#include "PveOnyxiaWorkload.h"
 #include "PveRaidAssignments.h"
 #include "PveRoleEquipmentConstraints.h"
 #include "PveRosterConstraints.h"
@@ -78,13 +79,18 @@ void PlaceRaidManaTides(std::vector<RoleRequirement>& roles, std::vector<RosterC
 PveFormationDecision PlanPveRaidEntry(PveFormationRequest const& request,
                                       std::span<PveFormationCandidate const> candidates,
                                       PveRaidEntryWindow const& window, std::span<PveRaidApplicant const> applicants,
-                                      Milliseconds now, bool allowCrossFaction)
+                                      Milliseconds now, bool allowCrossFaction, PveOnyxiaEntryProbe const& probe)
 {
     if (!now || !request.Raid || request.Random || request.Content != Readiness::Ready ||
         !ValidPveRunDifficulty(true, request.Roles.size(), request.Difficulty) ||
         request.Roles.size() != window.MaximumPlayers || window.Map != request.Map ||
         window.Difficulty != request.Difficulty || (window.MaximumLevel && window.MinimumLevel > window.MaximumLevel) ||
         candidates.size() > 128 || applicants.size() > 128)
+        return {};
+    if (probe && (request.Map != 249 || request.ProfileId != 249 || request.ProfileVersion != 1 ||
+                  request.Profile != "ONY" || request.Difficulty > 1 ||
+                  std::any_of(request.Roles.begin(), request.Roles.end(),
+                              [](auto const& role) { return !role.Required.empty(); })))
         return {};
     std::map<std::uint64_t, PveRaidApplicant const*> observed;
     for (auto const& applicant : applicants)
@@ -97,6 +103,7 @@ PveFormationDecision PlanPveRaidEntry(PveFormationRequest const& request,
         std::uint32_t Instance;
         std::uint8_t Team;
         std::uint32_t Trigger;
+        std::uint64_t DirectBase;
     };
     std::vector<Eligible> eligible;
     std::set<std::uint64_t> seen;
@@ -112,7 +119,8 @@ PveFormationDecision PlanPveRaidEntry(PveFormationRequest const& request,
             actor.Items.size() > 32 || (actor.Content && actor.Content->Values.size() > 128))
             return {};
         auto found = observed.find(identity.Guid);
-        if (found == observed.end() || candidate.Capacity != Readiness::Ready ||
+        if (found == observed.end() ||
+            (candidate.Capacity != Readiness::Ready && (!probe || candidate.Capacity != Readiness::Unknown)) ||
             actor.FormationAvailability != Readiness::Ready || Observation(actor, request, now) != Readiness::Ready)
             continue;
         auto const& applicant = *found->second;
@@ -124,13 +132,23 @@ PveFormationDecision PlanPveRaidEntry(PveFormationRequest const& request,
             applicant.AverageItemLevel < window.MinimumItemLevel)
             continue;
         std::uint8_t team = allowCrossFaction ? 0 : applicant.Team;
-        eligible.push_back({&candidate, applicant.Instance, team, applicant.EntranceTrigger});
+        auto cast = probe ? MeasurePveOnyxiaCasts(actor) : std::nullopt;
+        eligible.push_back(
+            {&candidate, applicant.Instance, team, applicant.EntranceTrigger, cast ? cast->BaseMinimum : 0});
         if (actor.CandidateRole == Role::Tank)
             destinations[{applicant.Instance, team, actor.MapId, applicant.EntranceTrigger}] |= actor.PhaseMask;
     }
 
-    std::sort(eligible.begin(), eligible.end(), [](auto const& left, auto const& right)
-              { return left.Candidate->Actor.Ticket.Actor.Guid < right.Candidate->Actor.Ticket.Actor.Guid; });
+    std::sort(eligible.begin(), eligible.end(),
+              [](auto const& left, auto const& right)
+              {
+                  if (left.Candidate->Capacity != right.Candidate->Capacity)
+                      return left.Candidate->Capacity == Readiness::Ready;
+                  if (left.DirectBase != right.DirectBase)
+                      return left.DirectBase > right.DirectBase;
+                  return left.Candidate->Actor.Ticket.Actor.Guid < right.Candidate->Actor.Ticket.Actor.Guid;
+              });
+    bool surveyed = false;
     auto tanks = std::count_if(request.Roles.begin(), request.Roles.end(),
                                [](auto const& role) { return role.AssignedRole == Role::Tank; });
     bool interchangeable = std::none_of(request.Roles.begin(), request.Roles.end(), [](auto const& role)
@@ -155,7 +173,23 @@ PveFormationDecision PlanPveRaidEntry(PveFormationRequest const& request,
             }
             if (matching.size() < request.Roles.size() || !tried.insert(matching).second)
                 continue;
-            std::vector<PveFormationCandidate> pool;
+            // The profile requires at least one usable direct heal and one ranged air response.
+            // Reserve those witnesses before GUID-based assignment can hide a later responder.
+            // No score comparison across roles. A Ready responder always precedes an unknown one.
+            std::vector<std::size_t> chosen;
+            if (probe)
+            {
+                for (auto role : {Role::Healer, Role::Damage})
+                {
+                    auto first = std::find_if(
+                        matching.begin(), matching.end(), [&](auto i)
+                        { return eligible[i].DirectBase && eligible[i].Candidate->Actor.CandidateRole == role; });
+                    if (first != matching.end())
+                        chosen.push_back(*first);
+                }
+                if (chosen.size() != 2)
+                    continue;
+            }
             auto freeTanks = tanks;
             for (auto index : matching)
             {
@@ -169,10 +203,39 @@ PveFormationDecision PlanPveRaidEntry(PveFormationRequest const& request,
                         continue;
                     --freeTanks;
                 }
-                pool.push_back(*member.Candidate);
+                if (probe)
+                {
+                    auto role = member.Candidate->Actor.CandidateRole;
+                    auto required = std::count_if(request.Roles.begin(), request.Roles.end(),
+                                                  [&](auto const& slot) { return slot.AssignedRole == role; });
+                    if (std::find(chosen.begin(), chosen.end(), index) != chosen.end() ||
+                        std::count_if(chosen.begin(), chosen.end(), [&](auto i)
+                                      { return eligible[i].Candidate->Actor.CandidateRole == role; }) >= required)
+                        continue;
+                }
+                chosen.push_back(index);
             }
-            if (pool.size() < request.Roles.size())
+            if (chosen.size() < request.Roles.size())
                 continue;
+            if (probe)
+            {
+                bool partial = std::any_of(chosen.begin(), chosen.end(),
+                                           [&](auto i) { return eligible[i].Candidate->Capacity != Readiness::Ready; });
+                // At most one partial survey per scan. Keep searching for a fully measured destination.
+                if (partial && surveyed)
+                    continue;
+                surveyed |= partial;
+                std::vector<PveReadinessSnapshot> actors;
+                actors.reserve(chosen.size());
+                for (auto index : chosen)
+                    actors.push_back(eligible[index].Candidate->Actor);
+                if (!probe(actors) || partial)
+                    continue;
+            }
+            std::vector<PveFormationCandidate> pool;
+            pool.reserve(chosen.size());
+            for (auto index : chosen)
+                pool.push_back(*eligible[index].Candidate);
             auto plan = PlanPveFormation(request, pool, now);
             if (!plan.Proposal)
                 continue;

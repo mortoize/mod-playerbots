@@ -5,6 +5,10 @@
  */
 
 #include "ICCMultipliers.h"
+
+#include <algorithm>
+#include <iterator>
+
 #include "AttackAction.h"
 #include "ChooseTargetActions.h"
 #include "DKActions.h"
@@ -20,6 +24,8 @@
 #include "ICCTriggers.h"
 #include "IccLichKingMechanics.h"
 #include "IccLichKingPolicy.h"
+#include "IccReaperWindow.h"
+#include "IccTankHandoff.h"
 #include "MageActions.h"
 #include "MovementActions.h"
 #include "PaladinActions.h"
@@ -35,8 +41,6 @@
 #include "Timer.h"
 #include "UseMeetingStoneAction.h"
 #include "WarriorActions.h"
-#include <algorithm>
-#include <iterator>
 
 // Lady Deathwhisper
 float IccLadyDeathwhisperMultiplier::GetValue(Action* action)
@@ -92,23 +96,11 @@ float IccAddsDbsMultiplier::GetValue(Action* action)
         if (dynamic_cast<ReachSpellAction*>(action))
             return 0.0f;
 
-    if (PlayerbotAI::IsTank(bot))
-    {
-        Aura* aura = botAI->GetAura("rune of blood", bot);
-        if (aura)
-        {
-            if (dynamic_cast<CastTauntAction*>(action) ||
-                dynamic_cast<CastDarkCommandAction*>(action) ||
-                dynamic_cast<CastHandOfReckoningAction*>(action) ||
-                dynamic_cast<CastGrowlAction*>(action))
-                return 0.0f;
-
-            if (dynamic_cast<MovementAction*>(action))
-                return 1.0f;
-
-            return 0.0f;
-        }
-    }
+    // Keep defensive, positioning and threat actions available until the native victim changes.
+    if (PlayerbotAI::IsTank(bot) && IccProtectCurrentTank(*bot, *boss) &&
+        (dynamic_cast<CastTauntAction*>(action) || dynamic_cast<CastDarkCommandAction*>(action) ||
+         dynamic_cast<CastHandOfReckoningAction*>(action) || dynamic_cast<CastGrowlAction*>(action)))
+        return 0.0f;
 
     return 1.0f;
 }
@@ -207,23 +199,11 @@ float IccFestergutMultiplier::GetValue(Action* action)
     if (dynamic_cast<CastDisengageAction*>(action) || dynamic_cast<CastBlinkBackAction*>(action))
         return 0.0f;
 
-    if (PlayerbotAI::IsTank(bot))
-    {
-        Aura* aura = botAI->GetAura("gastric bloat", bot, false, true);
-        if (aura && aura->GetStackAmount() >= 6)
-        {
-            if (dynamic_cast<CastTauntAction*>(action) ||
-                dynamic_cast<CastDarkCommandAction*>(action) ||
-                dynamic_cast<CastHandOfReckoningAction*>(action) ||
-                dynamic_cast<CastGrowlAction*>(action))
-                return 0.0f;
-
-            if (dynamic_cast<MovementAction*>(action))
-                return 1.0f;
-
-            return 0.0f;
-        }
-    }
+    // Keep defensive, positioning and threat actions available until the native victim changes.
+    if (PlayerbotAI::IsTank(bot) && IccProtectCurrentTank(*bot, *boss) &&
+        (dynamic_cast<CastTauntAction*>(action) || dynamic_cast<CastDarkCommandAction*>(action) ||
+         dynamic_cast<CastHandOfReckoningAction*>(action) || dynamic_cast<CastGrowlAction*>(action)))
+        return 0.0f;
 
     if (dynamic_cast<IccFestergutSporeAction*>(action))
         return 1.0f;
@@ -541,7 +521,7 @@ float IccBqlMultiplier::GetValue(Action* action)
         return 1.0f;
 
     Aura* aura2 = botAI->GetAura("Swarming Shadows", bot);
-    Aura* aura = botAI->GetAura("Frenzied Bloodthirst", bot);
+    Aura* aura = bot->GetAura(sSpellMgr->GetSpellIdForDifficulty(70877, bot));
 
     if (PlayerbotAI::IsRanged(bot))
         if (dynamic_cast<AvoidAoeAction*>(action) || dynamic_cast<FleeAction*>(action) ||
@@ -567,7 +547,7 @@ float IccBqlMultiplier::GetValue(Action* action)
     }
 
     // If bot has frenzied bloodthirst, allow highest priority for bite action
-    if (aura) // If bot has frenzied bloodthirst
+    if (aura && !aura2)
     {
         if (dynamic_cast<IccBqlVampiricBiteAction*>(action))
             return 1.0f;
@@ -575,7 +555,7 @@ float IccBqlMultiplier::GetValue(Action* action)
             return 0.0f;
     }
 
-    if (aura2 && !aura)
+    if (aura2)
     {
         if (dynamic_cast<IccBqlGroupPositionAction*>(action))
             return 1.0f;
@@ -787,14 +767,12 @@ float IccSindragosaMultiplier::GetValue(Action* action)
             return 0.0f;
     }
 
-    // Pin healers at the LOS2 hide spot while the hide is in effect (last
-    // phase, tomb up, no beacon). A beacon releases the pin so healers can
-    // reposition with the raid.
-    if (PlayerbotAI::IsHeal(bot) && dynamic_cast<MovementAction*>(action) && !anyoneHasFrostBeacon &&
-        boss->HealthBelowPct(35) &&
-        bot->GetExactDist2d(ICC_SINDRAGOSA_LOS2_POSITION.GetPositionX(),
-                            ICC_SINDRAGOSA_LOS2_POSITION.GetPositionY()) <= 2.0f &&
-        !IccGetCreaturesByEntries(bot, {NPC_TOMB1, NPC_TOMB2, NPC_TOMB3, NPC_TOMB4}, 150.0f).empty())
+    // Stay behind actual cover until the debuff drops. Healing casts remain available.
+    if (!anyoneHasFrostBeacon && boss->HealthBelowPct(35) && boss->GetVictim() != bot &&
+        bot->HasAura(sSpellMgr->GetSpellIdForDifficulty(70127, boss), boss->GetGUID()) &&
+        dynamic_cast<MovementAction*>(action) && !dynamic_cast<IccSindragosaMysticBuffetAction*>(action) &&
+        !boss->IsWithinLOSInMap(bot, VMAP::ModelIgnoreFlags::Nothing, LINEOFSIGHT_CHECK_GOBJECT_M2, 0,
+                                boss->GetCombatReach() * 0.7f))
         return 0.0f;
 
     // Last phase with a beacon out: only ranged DPS burn the tomb. Melee and
@@ -813,22 +791,17 @@ float IccSindragosaMultiplier::GetValue(Action* action)
     {
         if (boss->HealthBelowPct(35))
         {
-            // Assist tank: hold the tank position and face the boss only, never
-            // chase the marked tomb. A beaconed assist tank returns at the Frost
-            // Beacon branch above and moves to its beacon spot instead.
-            if (!PlayerbotAI::IsMainTank(bot))
+            if (boss->GetVictim() && boss->GetVictim() != bot)
             {
-                if (dynamic_cast<IccSindragosaGroupPositionAction*>(action) ||
-                    dynamic_cast<TankFaceAction*>(action))
-                    return 1.0f;
-                return 0.0f;
-            }
+                auto* player = boss->GetVictim()->ToPlayer();
+                if (player && PlayerbotAI::IsTank(player) &&
+                    (dynamic_cast<CastTauntAction*>(action) || dynamic_cast<CastDarkCommandAction*>(action) ||
+                     dynamic_cast<CastHandOfReckoningAction*>(action) || dynamic_cast<CastGrowlAction*>(action)))
+                    return 0.0f;
 
-            if (dynamic_cast<TankFaceAction*>(action) ||
-                dynamic_cast<AttackAction*>(action) || dynamic_cast<MovementAction*>(action))
-                return 1.0f;
-            else
-                return 0.0f;
+                if (dynamic_cast<IccSindragosaMysticBuffetAction*>(action))
+                    return 1.0f;
+            }
         }
     }
 
@@ -901,6 +874,14 @@ float IccLichKingAddsMultiplier::GetValue(Action* action)
     Unit* boss = AI_VALUE2(Unit*, "find target", "the lich king");
     if (!boss)
         return 1.0f;
+
+    // Never automatically pull the boss back off a tank who just accepted the swap.
+    if (encounter.Group && encounter.Group->Boss == boss->GetGUID() && bot->GetVictim() == boss && boss->GetVictim() &&
+        boss->GetVictim() != bot && boss->GetVictim()->GetGUID() == encounter.Group->MainTank &&
+        (dynamic_cast<CastTauntAction*>(action) || dynamic_cast<CastDarkCommandAction*>(action) ||
+         dynamic_cast<CastHandOfReckoningAction*>(action) || dynamic_cast<CastGrowlAction*>(action)) &&
+        (PlayerbotPve::ObserveIccReaper(*bot) || boss->HasAura(69410)))
+        return 0.0f;
 
     if (encounter.DefileDanger)
     {

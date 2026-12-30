@@ -24,6 +24,7 @@ CONFIGURATION = [
     '-DAPPS_BUILD=all', '-DTOOLS_BUILD=none', '-DBUILD_TESTING=ON', '-DPORTAL_TRADE_DB_TESTS=OFF',
 ]
 SUITES = (
+    'PlayerbotOwnedGuardianTest IccTankAndSporePolicyTest IccBpcPolicyTest IccLichKingPolicyTest IccSindragosaPolicyTest IccValithriaPolicyTest '
     'PveInterruptAssignmentsTest AutomaticThreatSupportTest AutomaticThreatSupportNativeTest AutomaticRebirthNativeTest AutomaticTricksSupportNativeTest EncounterCastSignalsTest '
     'AutomaticDefensiveSupportTest AutomaticManaSupportTest AutomaticManaSupportNativeTest '
     'AutomaticInnervateSupportTest PlayerbotSupportEngineTest PlayerbotEmergencyCastTest '
@@ -37,6 +38,11 @@ SUITES = (
     'PlayerbotNativeSupportAuraTest PlayerbotNativeChannelGuardTest PveTransactionAttemptTest '
     'PveWriteQueueTest PlayerbotFollowCommandTest PveRunControllerTest PveNativeRunBridgeTest PveLfgDemandTest PveLfgRewardTest'
 ).split()
+
+
+def missing_suites(report):
+    executed = {row['name'] for row in report.get('testsuites', []) if row.get('testsuite')}
+    return sorted(set(SUITES) - executed)
 
 
 def sha(path):
@@ -223,12 +229,13 @@ def main(argv=None):
         if result.exists():
             tests = json.loads(result.read_text(encoding='utf-8'))
             receipt['tests'] = {key: tests[key] for key in ['tests', 'failures', 'disabled', 'errors', 'time']}
+            receipt['missing_suites'] = missing_suites(tests)
             receipt['skipped_cases'] = sum(case.get('result') == 'SKIPPED'
                                            for suite in tests.get('testsuites', [])
                                            for case in suite.get('testsuite', []))
         if ok:
             counts = receipt.get('tests', {})
-            ok = counts.get('tests', 0) >= args.minimum_tests and not receipt.get('skipped_cases', 1) and not any(
+            ok = not receipt.get('missing_suites', True) and counts.get('tests', 0) >= args.minimum_tests and not receipt.get('skipped_cases', 1) and not any(
                 counts.get(key, 1) for key in ['failures', 'errors', 'disabled'])
             receipt['exit_code'] = 0 if ok else 1
         if ok:

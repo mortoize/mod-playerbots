@@ -57,6 +57,7 @@ struct PveForgeContactEstimate
     std::size_t Helpers = 0;
     std::uint64_t WorkerHelper = 0;
     std::uint64_t SupportBlocker = 0;
+    std::uint64_t SecondaryBlocker = 0;
     std::size_t MovingPatrols = 0;
     std::optional<double> FirstPatrolContactMs;
     std::vector<std::uint32_t> Spawns;

@@ -2150,6 +2150,15 @@ protected:
                         if (sample || !body->IsAlive())
                         {
                             record(body == player ? "player" : "guardian", *body);
+                            if (auto* pet = body->ToCreature())
+                            {
+                                auto* cast = pet->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+                                auto* charm = pet->GetCharmInfo();
+                                trace << "react=" << unsigned(pet->GetReactState())
+                                      << ",command=" << (charm && charm->IsCommandAttack())
+                                      << ",cast=" << (cast ? cast->GetSpellInfo()->Id : 0)
+                                      << ",selected=" << player->GetTarget().GetRawValue();
+                            }
                             trace << '\n';
                         }
                         auto const& threats = body->GetThreatMgr().GetThreatenedByMeList();
@@ -2255,8 +2264,9 @@ protected:
                                 EXPECT_FALSE(AllowPveRunWaitingSpell(*ai, PveHeroicThrow, enemy));
                             trace << ",blocker=" << forge.Blocker << ",budget=" << int(forge.Budget.State)
                                   << ",step=" << forge.Step << ",support=" << forge.SupportBlocker
-                                  << ",direct=" << forge.Direct << ",helpers=" << forge.Helpers
-                                  << ",worker=" << forge.WorkerHelper << ",patrol=" << bool(forge.FirstPatrolContactMs)
+                                  << ",secondary=" << forge.SecondaryBlocker << ",direct=" << forge.Direct
+                                  << ",helpers=" << forge.Helpers << ",worker=" << forge.WorkerHelper
+                                  << ",patrol=" << bool(forge.FirstPatrolContactMs)
                                   << ",horizon=" << (forge.Damage ? forge.Damage->HorizonMs : 0)
                                   << ",heals=" << (forge.Healing ? int(forge.Healing->Casts) : -1)
                                   << ",prefix=" << forge.Budget.BeforeFirstHeal

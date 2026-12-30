@@ -625,6 +625,38 @@ std::shared_ptr<PveWritePermit> PveNativeRunBridge::ValidateRaidTransit(PveRunPr
     return permit;
 }
 
+std::optional<PveRaidEntrance> ObservePveRaidPortalAtActor(Player& player, std::uint32_t trigger,
+                                                           std::uint32_t destination, std::uint8_t difficulty)
+{
+    auto* session = player.GetSession();
+    auto* group = player.GetGroup();
+    auto* map = player.FindMap();
+    auto const* target = sMapStore.LookupEntry(destination);
+    auto const* area = sObjectMgr->GetAreaTrigger(trigger);
+    auto const* row = sObjectMgr->GetAreaTriggerTeleport(trigger);
+    if (!session || session->IsLoggingOut() || session->GetSessionOrigin() != SessionOrigin::Headless || !map ||
+        !map->IsWorldMap() || map->GetInstanceId() || !player.IsInWorld() || player.IsDuringRemoveFromWorld() ||
+        player.IsBeingTeleported() || player.IsGameMaster() || !group || !group->isRaidGroup() || group->isLFGGroup() ||
+        group->isBGGroup() || group->isBFGroup() || !group->IsMember(player.GetGUID()) ||
+        !ValidPveRunDifficulty(true, group->GetMemberSlots().size(), difficulty) ||
+        group->GetRaidDifficulty() != difficulty || player.GetRaidDifficulty() != difficulty || !target ||
+        !target->IsRaid() || !GetMapDifficultyData(destination, static_cast<Difficulty>(difficulty)) || !trigger ||
+        !area || !row || area->map != map->GetId() || row->target_mapId != destination ||
+        sObjectMgr->IsTavernAreaTrigger(
+            trigger, player.GetTeamId(true) == TEAM_ALLIANCE ? FACTION_MASK_ALLIANCE : FACTION_MASK_HORDE) ||
+        !player.IsStopped() || player.GetTransport() || player.IsInFlight() || player.IsFlying() ||
+        player.GetVehicle() || player.GetCharmerGUID() || !player.IsAlive() || player.IsInCombat() ||
+        player.isSwimming() || player.HasPlayerFlag(PLAYER_FLAGS_GHOST) || !player.IsInAreaTriggerRadius(area))
+        return std::nullopt;
+    return PveRaidEntrance{
+        trigger,
+        area->map,
+        destination,
+        difficulty,
+        {area->x, area->y, area->z, area->radius, area->length, area->width, area->height, area->orientation},
+        {row->target_X, row->target_Y, row->target_Z, row->target_Orientation}};
+}
+
 std::optional<bool> PveNativeRunBridge::DispatchRaidPortal(PveRunProposal const& proposal, PveRaidTransit& transit,
                                                            PveAuthorityWitness const& run, Milliseconds leaseDeadline)
 {
@@ -656,17 +688,10 @@ std::optional<bool> PveNativeRunBridge::DispatchRaidPortal(PveRunProposal const&
     }
     auto live = PveWritePermit::ForWitnesses(std::move(witnesses));
     auto const& entrance = transit.Portal;
-    auto const* area = sObjectMgr->GetAreaTrigger(entrance.Trigger);
-    auto const* row = sObjectMgr->GetAreaTriggerTeleport(entrance.Trigger);
     auto* player = ObjectAccessor::FindConnectedPlayer(ObjectGuid(transit.Next()));
-    if (!player || !player->GetSession() || !area || !row || area->map != entrance.Map ||
-        row->target_mapId != entrance.Destination ||
-        std::array<float, 8>{area->x, area->y, area->z, area->radius, area->length, area->width, area->height,
-                             area->orientation} != entrance.Volume ||
-        std::array<float, 4>{row->target_X, row->target_Y, row->target_Z, row->target_Orientation} != entrance.Exit ||
-        !player->IsStopped() || player->GetTransport() || player->IsInFlight() || player->IsFlying() ||
-        player->GetVehicle() || player->GetCharmerGUID() || !player->IsInAreaTriggerRadius(area) ||
-        !player->IsAlive() || player->IsInCombat() || !live || !live->IsValid() || !owner->IsValid())
+    if (!player ||
+        ObservePveRaidPortalAtActor(*player, entrance.Trigger, entrance.Destination, entrance.Difficulty) != entrance ||
+        !live || !live->IsValid() || !owner->IsValid())
         return false;
     // The normal CMSG_AREATRIGGER handler owns scripts, PlayerCannotEnter and worldport.
     // Mark consumed before the callback. Never issue TeleportTo, a forced ACK or a second dispatch.

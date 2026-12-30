@@ -6969,6 +6969,181 @@
         "src/Bot/Debug/BotActivityRuntime.cpp"
       ],
       "behavior": "Use Map and AreaTable labels and native capacity for each difficulty on a consistent sample. Keep missing or stale roster information distinct."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "ICC delayed mark, swaps and competing bites",
+      "paths": [
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_the_lich_king.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_blood_queen_lana_thel.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/icecrown_citadel.h"
+      ],
+      "destinations": [
+        "src/Mgr/Support/IccReaperWindow.cpp",
+        "src/Ai/Raid/ICC/Action/ICCActions_LK.cpp",
+        "src/Ai/Raid/ICC/Action/ICCActions_BQL.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Follow the registered boss and native difficulty auras. Preserve actual Soul Reaper holder and active human bite targets. Recompute matching on current candidates."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK tank position, class healing and native boss corridors",
+      "paths": [
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_keleseth.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_ingvar_the_plunderer.cpp",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkPrince.h",
+        "src/Mgr/Pve/PveUkHallProgress.cpp",
+        "src/Mgr/Pve/PveUkForgeHealing.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveUkForgePatrol.h"
+      ],
+      "behavior": "Read native motion, damage, direct spell costs, auras and original positions. Keleseth rescue uses conditional boss-hit proxy and is not proof of tomb damage or successful rescue."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "RDF cohort and raid portal preflight",
+      "paths": [
+        "src/server/game/Groups/Group.cpp",
+        "src/server/game/Maps/MapMgr.cpp",
+        "src/server/scripts/Kalimdor/OnyxiasLair/instance_onyxias_lair.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRandomCoverage.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Measure the selected party, retain unknown capacity, and exercise the real 10/25 role and exterior admission paths without live deployment."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Guardian acquisition during owned dungeon travel",
+      "paths": [
+        "src/server/game/AI/CoreAI/PetAI.cpp",
+        "src/server/game/Entities/Pet/Pet.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/EncounterTargetPolicy.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "tests/PlayerbotEncounterTargetTest.cpp"
+      ],
+      "behavior": "Restrict autonomous hostile attempts by a claimed bot main guardian. Preserve unclaimed and human orders and native AI overrides. Recheck live threat at dispatch."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Keleseth dual difficulty and heroic Dalronn rescue",
+      "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_keleseth.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_skarvald_dalronn.cpp",
+        "data/sql/base/db_world/spelldifficulty_dbc.sql",
+        "data/sql/base/db_world/creature.sql",
+        "src/server/game/AI/SmartScripts/SmartScript.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkRoomGuard.h",
+        "src/Mgr/Pve/PveNpcCombatInput.cpp",
+        "src/Ai/Dungeon/UK/UKTriggers.cpp",
+        "src/Ai/Dungeon/UK/UKDuoMinions.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Use original required room members, spell chains, live victims, typed summons and the server difficulty overlay. Pre-pull measurements grant no heroic travel permission."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Onyxia roster and staged raid travel",
+      "paths": [
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp",
+        "src/server/game/Maps/Map.cpp",
+        "src/server/game/Groups/Group.cpp",
+        "data/sql/base/db_world/creature.sql",
+        "src/server/scripts/Kalimdor/OnyxiasLair/instance_onyxias_lair.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveOnyxiaRoute.h",
+        "src/Mgr/Pve/PveGroundMovement.cpp"
+      ],
+      "behavior": "Read-only native path and phase survey for roster selection. Live warder position and native respawns supersede unloaded home coordinates. No combat authority or completion granted by movement."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Valithria portals and Sindragosa cover",
+      "paths": [
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_valithria_dreamwalker.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_sindragosa.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/icecrown_citadel.h"
+      ],
+      "destinations": [
+        "src/Ai/Raid/ICC/Action/ICCActions_VT.cpp",
+        "src/Ai/Raid/ICC/Action/ICCActions_SG.cpp",
+        "src/Ai/Raid/ICC/IccSindragosaPolicy.h",
+        "src/Ai/Raid/ICC/IccValithriaPolicy.h"
+      ],
+      "behavior": "Original server spell click, real frost beacon, dynamic ice tomb line of sight and human target reservations. No addon or fabricated resources. Policy checks do not prove live completion."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "ICC tank swaps, spores and kinetic bombs",
+      "paths": [
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_festergut.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_deathbringer_saurfang.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_blood_prince_council.cpp",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Raid/ICC/ICCShared.cpp",
+        "src/Ai/Raid/ICC/Action/ICCActions_FG.cpp",
+        "src/Ai/Raid/ICC/Action/ICCActions_DBS.cpp",
+        "src/Ai/Raid/ICC/Action/ICCActions_BPC.cpp",
+        "src/Ai/Raid/ICC/IccTankAndSporePolicy.h",
+        "src/Ai/Raid/ICC/ICCBpcPolicy.h"
+      ],
+      "behavior": "Require native taunt and current victim checks, observe spore carriers without assigning human movement, and match bombs to active ranged spells. The class spell range is only a planning input. Casting relies on native checks."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Dalronn wild summons and layered exterior terrain",
+      "paths": [
+        "src/server/game/Spells/SpellInfoCorrections.cpp",
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Entities/Object/Object.cpp",
+        "src/server/game/Maps/Map.cpp",
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Dungeon/UK/UKDuoMinions.h",
+        "src/Ai/Dungeon/UK/UKTriggers.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Recognize the original server-corrected wild summon via its summoner and timed despawn. Probe the actual cave floor within the original trigger and reject disconnected or incomplete routes."
     }
   ],
   "external_modules_added": [],

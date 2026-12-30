@@ -133,4 +133,5 @@ IccBpcBotState IccCalculateBpcState(PlayerbotAI* botAI);
 IccGunshipState IccCalculateGunshipState(PlayerbotAI* botAI);
 Creature* IccGetPrince(Player* bot, uint32 data);
 
+char const* IccBombSpell(Player const& player);
 #endif

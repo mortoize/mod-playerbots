@@ -204,7 +204,8 @@ void AutomaticDefensiveSupportPlanner::Update(std::span<Player* const> players, 
         bool covered = false;
         for (auto const& task : reservations.Snapshot())
         {
-            if (task.Family != AbilityFamily::DivineGuardian || !task.Trigger.IsCurrent())
+            if ((task.Family != AbilityFamily::DivineGuardian && task.Family != AbilityFamily::DivineSacrifice) ||
+                !task.Trigger.IsCurrent())
                 continue;
 
             bool sameSignal = task.Trigger.Authority == signal.Trigger.Authority;

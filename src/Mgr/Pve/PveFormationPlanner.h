@@ -73,11 +73,15 @@ struct PveRaidEntryWindow
     std::uint16_t MinimumItemLevel = 0;
 };
 
+// Exact same-destination normal Onyxia roster. A successful baseline measurement can veto
+// unsuitable proposals but cannot grant capacity. Span lifetime is limited to this call.
+using PveOnyxiaEntryProbe = std::function<bool(std::span<PveReadinessSnapshot const>)>;
+
 // Formation only. Exact native bindings, schedule and post-group admission remain mandatory.
 PveFormationDecision PlanPveRaidEntry(PveFormationRequest const& request,
                                       std::span<PveFormationCandidate const> candidates,
                                       PveRaidEntryWindow const& window, std::span<PveRaidApplicant const> applicants,
-                                      Milliseconds now, bool allowCrossFaction);
+                                      Milliseconds now, bool allowCrossFaction, PveOnyxiaEntryProbe const& probe = {});
 
 // One cursor per raid map. A declared profile yields a blocked template for diagnostics only.
 std::optional<PveFormationRequest> NextPveRaidFormationRequest(std::uint32_t map, std::uint32_t version,

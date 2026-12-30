@@ -10,8 +10,10 @@
 
 #include "LFG.h"
 #include "PveCandidateDiscovery.h"
+#include "PveCastWorkInput.h"
 #include "PveLfgCategory.h"
 #include "PveResourceTargets.h"
+#include "PveUkForgeHealing.h"
 #include "SharedDefines.h"
 
 namespace PlayerbotPve
@@ -68,6 +70,229 @@ Readiness EvaluatePveRandomPrerequisites(PveReadinessSnapshot const& actor)
             state = RequireBoth(state, Readiness::Unknown);
     }
     return state;
+}
+
+namespace
+{
+std::uint32_t TankTaunt(std::uint8_t cls)
+{
+    switch (cls)
+    {
+        case CLASS_WARRIOR:
+            return 355;
+        case CLASS_PALADIN:
+            return 62124;
+        case CLASS_DRUID:
+            return 6795;
+        case CLASS_DEATH_KNIGHT:
+            return 56222;
+        default:
+            return 0;
+    }
+}
+
+bool IsDirectRoot(PveReadinessSnapshot const& actor, std::uint32_t root, bool uk)
+{
+    if (actor.CandidateRole == Role::Healer)
+        return (actor.Class == CLASS_PRIEST && (root == 2060 || root == 2061)) ||
+               (actor.Class == CLASS_PALADIN && (root == 635 || root == 19750)) ||
+               (actor.Class == CLASS_SHAMAN && (root == 331 || root == 8004)) ||
+               (actor.Class == CLASS_DRUID && root == 5185);
+    return actor.CandidateRole == Role::Damage &&
+           ((actor.Class == CLASS_MAGE && (root == 116 || (!uk && root == 133))) ||
+            (actor.Class == CLASS_SHAMAN && root == 403) || (actor.Class == CLASS_PRIEST && root == 585) ||
+            (actor.Class == CLASS_WARLOCK && root == 686) || (actor.Class == CLASS_DRUID && root == 5176));
+}
+
+void ObserveRandomWeapon(PveReadinessSnapshot const& actor, PveRandomActionWork& row)
+{
+    if (actor.CandidateRole == Role::Healer || actor.Combat.Data != Readiness::Ready || !actor.Combat.IsFinite())
+        return;
+    bool ranged = actor.Class == CLASS_HUNTER;
+    auto const& weapon = actor.Combat.Weapons[ranged ? 2 : 0];
+    auto const& item = actor.Equipment[ranged ? 17 : 15];
+    if (!item.Guid || !item.Entry || !item.TemplateKnown || (item.MaximumDurability && !item.Durability) ||
+        !item.NativeUseError || *item.NativeUseError || !weapon.NativeResetIntervalMs ||
+        !*weapon.NativeResetIntervalMs || !weapon.NativeDamageParts)
+        return;
+    auto const& parts = *weapon.NativeDamageParts;
+    row.WeaponResetMs = weapon.NativeResetIntervalMs;
+    row.WeaponBaseMinimum = std::uint64_t{parts[0].MinimumRoll} + parts[1].MinimumRoll;
+}
+
+// Exact learned rank, one spell repeated in isolation. No simultaneous weapon credit, regeneration,
+// self-healing bonuses, discounts, projectile arrival or target-specific modifiers.
+void ObserveRandomCast(PveReadinessSnapshot const& actor, PveSpellFact const& spell, bool uk, PveRandomActionWork& row)
+{
+    auto root = spell.RequestedSpell;
+    auto index = root == 116 ? 1u : 0u;
+    if (!IsDirectRoot(actor, root, uk) || !spell.Effects[index] || !spell.Scaling ||
+        spell.Scaling->EffectTypes[index] != spell.Effects[index]->Effect)
+        return;
+    auto const& effect = *spell.Effects[index];
+    auto kind = actor.CandidateRole == Role::Healer ? SPELL_EFFECT_HEAL : SPELL_EFFECT_SCHOOL_DAMAGE;
+    if (effect.Effect != kind || effect.Minimum <= 0 || effect.Maximum < effect.Minimum || effect.Aura ||
+        effect.TriggerSpell || effect.ComboPoints)
+        return;
+    auto input = BuildPveCastWorkInput(actor, spell);
+    if (!input || input->Availability != Readiness::Ready || !input->SingleCastMana || !*input->SingleCastMana ||
+        !input->PendingMana || *input->PendingMana > actor.Mana || !input->CastOccupancyMs ||
+        !*input->CastOccupancyMs || !input->GlobalCooldownMs || !input->StartDelayMs)
+        return;
+    auto first = *input->StartDelayMs + *input->CastOccupancyMs;
+    // Paired db_world.smart_scripts entry 23961 rows 2/3 first Ringing Slap at 4500-5000ms in either mode.
+    // Count only completed casts strictly before that earliest trigger, never a guaranteed safe interval.
+    auto last = uk ? 4499u : first;
+    if (first > last)
+        return;
+    auto interval = std::max(*input->CastOccupancyMs, *input->GlobalCooldownMs);
+    auto timed = 1u + (last - first) / interval;
+    auto affordable = (actor.Mana - *input->PendingMana) / *input->SingleCastMana;
+    auto casts = static_cast<std::uint32_t>(std::min<std::uint64_t>(timed, affordable));
+    auto amount = std::uint64_t{casts} * effect.Minimum;
+    auto cost = casts * *input->SingleCastMana;
+    if (!casts || amount < row.DirectBaseMinimum || (amount == row.DirectBaseMinimum && cost >= row.ManaSpent))
+        return;
+    row.DirectRoot = root;
+    row.Learned = spell.LearnedSpell;
+    row.FirstCompletionMs = first;
+    row.Casts = casts;
+    row.ManaSpent = cost;
+    row.DirectBaseMinimum = amount;
+}
+}  // namespace
+
+Readiness EvaluatePveRandomUkLoadout(PveReadinessSnapshot const& actor)
+{
+    if (actor.CandidateRole == Role::Tank)
+        return actor.Class == CLASS_WARRIOR ? Readiness::Ready : Readiness::NotReady;
+    if (actor.CandidateRole == Role::Healer)
+    {
+        auto root = PveUkDirectHealRoot(actor.Class);
+        if (!root)
+            return Readiness::NotReady;
+        if (!actor.Ticket.Query.IsValid() ||
+            !std::binary_search(actor.Ticket.Query.Spells.begin(), actor.Ticket.Query.Spells.end(), root))
+            return Readiness::Unknown;
+        PveSpellFact const* direct = nullptr;
+        for (auto const& fact : actor.Spells)
+            if (fact.RequestedSpell == root && fact.Family == AbilityFamily::Unknown)
+            {
+                if (direct)
+                    return Readiness::Unknown;
+                direct = &fact;
+            }
+        if (!direct)
+            return Readiness::Unknown;
+        if (direct->Knowledge != Readiness::Ready || !direct->LearnedSpell)
+            return direct->Knowledge == Readiness::NotReady ? Readiness::NotReady : Readiness::Unknown;
+        auto work = BuildPveCastWorkInput(actor, *direct);
+        if (!work || !work->PendingMana || !work->SingleCastMana || !work->CastOccupancyMs || !*work->CastOccupancyMs)
+            return Readiness::Unknown;
+        if (*work->PendingMana > work->Mana || *work->SingleCastMana > work->Mana - *work->PendingMana)
+            return Readiness::NotReady;
+        return work->Availability;
+    }
+    if (actor.CandidateRole != Role::Damage || actor.Class != CLASS_MAGE)
+        return Readiness::NotReady;
+    if (actor.CombatStrategyData != Readiness::Ready || !actor.Ticket.Query.IsValid() ||
+        !std::binary_search(actor.Ticket.Query.Spells.begin(), actor.Ticket.Query.Spells.end(), 116))
+        return Readiness::Unknown;
+    if (std::find(actor.CombatStrategies.begin(), actor.CombatStrategies.end(), "frost") ==
+        actor.CombatStrategies.end())
+        return Readiness::NotReady;
+    PveSpellFact const* bolt = nullptr;
+    for (auto const& spell : actor.Spells)
+        if (spell.Family == AbilityFamily::Unknown && spell.RequestedSpell == 116)
+        {
+            if (bolt)
+                return Readiness::Unknown;
+            bolt = &spell;
+        }
+    if (!bolt || ((bolt->Knowledge == Readiness::Ready) != bool(bolt->LearnedSpell)))
+        return Readiness::Unknown;
+    if (bolt->Knowledge != Readiness::Ready)
+        return bolt->Knowledge;
+    auto input = BuildPveCastWorkInput(actor, *bolt);
+    if (!input || !input->PendingMana || !input->SingleCastMana)
+        return Readiness::Unknown;
+    if (*input->PendingMana > actor.Mana || *input->SingleCastMana > actor.Mana - *input->PendingMana)
+        return Readiness::NotReady;
+    return input->Availability;
+}
+
+std::optional<PveRandomPartyWork> MeasurePveRandomParty(PveRandomDungeonSlot const& slot,
+                                                        std::span<PveFormationCandidate const> selected,
+                                                        Milliseconds now, std::optional<PveRandomUkWork> uk)
+{
+    if (!now || selected.size() != 5 || !slot.DungeonId || !slot.MapId || !slot.ProfileVersion || slot.Difficulty > 1 ||
+        (uk && (slot.MapId != 574 || slot.ProfileVersion != 1 || uk->Mode != slot.Difficulty ||
+                uk->GuardTemplate != (uk->Mode ? 30747u : 23961u) || uk->Slap != (uk->Mode ? 59606u : 42780u) ||
+                !uk->SlapMaximum || !uk->MinimumHealth || uk->MinimumHealth > uk->MaximumHealth)))
+        return std::nullopt;
+    PveRandomPartyWork result;
+    if (uk)
+    {
+        result.PackMinimumHealth = 2ull * uk->MinimumHealth;
+        result.PackMaximumHealth = 2ull * uk->MaximumHealth;
+        result.RawSlapMargin = std::int64_t{selected.front().Actor.Health} - 2ll * uk->SlapMaximum;
+    }
+    auto category = slot.Difficulty ? lfg::RANDOM_DUNGEON_HEROIC_WOTLK : lfg::RANDOM_DUNGEON_NORMAL_WOTLK;
+    std::set<std::uint64_t> seen;
+    for (std::size_t i = 0; i < selected.size(); ++i)
+    {
+        auto const& actor = selected[i].Actor;
+        auto const& ticket = actor.Ticket;
+        auto role = i == 0 ? Role::Tank : i == 1 ? Role::Healer : Role::Damage;
+        if (actor.CandidateRole != role || !ticket.Actor.IsValid() || ticket.Actor.Human ||
+            !seen.insert(ticket.Actor.Guid).second || !ticket.Query.IsValid() || ticket.Query.ProfileId != category ||
+            ticket.Query.ProfileVersion != 1 || !ticket.Generation || !ticket.Sequence || !ticket.SampledAt ||
+            now < ticket.SampledAt || now - ticket.SampledAt > PveReadinessStore::MaximumAge || !actor.Authority ||
+            !actor.Authority->load() || !actor.ControlAuthority || !actor.ControlAuthority->load() ||
+            !actor.AiControlEpoch || !actor.AiSpatialEpoch || !actor.Alive || actor.Ghost || actor.Paused ||
+            actor.ControllerGuid || actor.GroupGuid || actor.InstanceId || actor.NativeBlocked || actor.InCombat ||
+            actor.FormationAvailability != Readiness::Ready ||
+            actor.Spells.size() > SupportAbilityDefinitions.size() + 64)
+            return std::nullopt;
+        auto& row = result.Members[i];
+        row.Actor = ticket.Actor;
+        ObserveRandomWeapon(actor, row);
+        auto taunt = role == Role::Tank ? TankTaunt(actor.Class) : 0;
+        std::set<std::uint32_t> roots;
+        for (auto const& spell : actor.Spells)
+        {
+            auto root = spell.RequestedSpell;
+            if (spell.Family != AbilityFamily::Unknown ||
+                !std::binary_search(PveRandomActionRoots.begin(), PveRandomActionRoots.end(), root) ||
+                !std::binary_search(ticket.Query.Spells.begin(), ticket.Query.Spells.end(), root))
+                continue;
+            if (!roots.insert(root).second || ((spell.Knowledge == Readiness::Ready) != bool(spell.LearnedSpell)))
+                return std::nullopt;
+            if (root == taunt)
+            {
+                row.Taunt = spell.LearnedSpell;
+                row.TauntKnowledge = spell.Knowledge;
+                auto power = spell.PowerWithoutDiscounts;
+                if (row.Taunt && power && power->IsValid() && !power->ConsumesAll)
+                {
+                    if (power->Type != 0)
+                        row.TauntAffordable = power->IsAffordable();
+                    else if (power->Current == actor.Mana && power->Maximum == actor.MaximumMana &&
+                             actor.PendingCastMana && *actor.PendingCastMana <= actor.Mana)
+                        row.TauntAffordable = actor.Mana - *actor.PendingCastMana >= power->CostUpperBound;
+                }
+            }
+            else if (spell.Knowledge == Readiness::Ready)
+                ObserveRandomCast(actor, spell, uk.has_value(), row);
+        }
+        if (role == Role::Damage)
+            result.CasterBaseMinimum += row.DirectBaseMinimum;
+        // Current UK v1 map estimator supports a warrior, direct healer and three Frost mages only.
+        // Unsupported actors may still have measurable abilities. Never treat those as full coverage.
+        if (slot.MapId == 574 && slot.ProfileVersion == 1 && EvaluatePveRandomUkLoadout(actor) == Readiness::NotReady)
+            result.Assessment.Capacity[i] = Readiness::NotReady;
+    }
+    return result;
 }
 
 std::optional<PveFormationRequest> AssessPveRandomFormation(PveRandomCategory const& category,

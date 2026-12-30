@@ -19,6 +19,7 @@
 #include "PveDamageWorkload.h"
 #include "PveOpeningPackGoals.h"
 #include "PveUkDrakeDamage.h"
+#include "PveUkPrince.h"
 #include "SmartAI.h"
 #include "SmartScript.h"
 #include "SpellAuraEffects.h"
@@ -1088,6 +1089,20 @@ std::optional<PveNpcDirectSpellDamageStage> ObservePveNpcDirectSpellDamageStage(
                                                                                 std::uint8_t effect)
 {
     return ObserveNpcDirectSpellBonusStage(caster, recipient, info, effect, SPELL_SCHOOL_MASK_NORMAL);
+}
+
+std::optional<PveNpcDirectSpellDamageStage> ObservePveUkPrinceBolt(Creature& boss, Player& tank)
+{
+    if (!IsPveUkPrinceSource(boss, tank.GetPhaseMask()))
+        return std::nullopt;
+    bool const heroic = boss.GetMap()->IsHeroic();
+    auto const spell = sSpellMgr->GetSpellIdForDifficulty(43667, &boss);
+    auto const* info = sSpellMgr->GetSpellInfo(spell);
+    if (!info || spell != (heroic ? 59389u : 43667u) || info->DmgClass != SPELL_DAMAGE_CLASS_MAGIC ||
+        info->Effects[0].TargetA.GetTarget() != TARGET_UNIT_TARGET_ENEMY ||
+        info->Effects[0].BasePoints != (heroic ? 5949 : 2974) || info->Effects[0].DieSides != (heroic ? 2101 : 1051))
+        return std::nullopt;
+    return ObserveNpcDirectSpellBonusStage(boss, tank, *info, EFFECT_0, SPELL_SCHOOL_MASK_SHADOW);
 }
 
 std::optional<PveNpcFireSpellDamageStage> ObservePveNpcFireSpellDamageStage(Creature& caster, Player& recipient,

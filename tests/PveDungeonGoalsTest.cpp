@@ -8,9 +8,13 @@
 
 #include "InstanceScript.h"
 #include "PveDungeonGoals.h"
+#include "PveOnyxiaRoute.h"
 #include "PveUkDrakeDamage.h"
 #include "PveUkFirstFloor.h"
 #include "PveUkHallProgress.h"
+#include "PveUkPrince.h"
+#include "PveUkRoomGuard.h"
+#include "UKDuoMinions.h"
 
 using namespace PlayerbotPve;
 
@@ -260,6 +264,141 @@ TEST(PveDungeonGoalsTest, DrakeContactsRejectMissingDuplicateOrResurrectingRoomG
     EXPECT_FALSE(SelectPveUkDrakeBlockers(actors, 1, 2000));
 }
 
+TEST(PveDungeonGoalsTest, RoomLeaderEngagesFourWhileMemberNeedsItsOwnAssistanceScan)
+{
+    std::vector<PveUkDrakePresence> actors;
+    for (auto const& row : PveUkDrakeSources)
+        actors.push_back({row.Source, row.Source.Spawn, false, false, std::nullopt});
+    auto group = PveUkRoomContacts(actors, 126032, 1, 2000);
+    ASSERT_TRUE(group);
+    EXPECT_EQ(*group, (std::vector<std::uint64_t>{126032, 126041, 126042, 126046}));
+    auto member = PveUkRoomContacts(actors, 126041, 1, 2000);
+    ASSERT_TRUE(member);
+    EXPECT_EQ(*member, (std::vector<std::uint64_t>{126041}));
+    actors[13].Helper = true;
+    EXPECT_FALSE(PveUkRoomContacts(actors, 126041, 1, 2000));
+    actors[13].Helper = false;
+    actors.front().Helper = true;
+    EXPECT_FALSE(PveUkRoomContacts(actors, 126032, 1, 2000));
+    actors.front().Helper = false;
+    actors.back().Guid = 0;
+    EXPECT_FALSE(PveUkRoomContacts(actors, 126032, 1, 2000));
+    actors.back().Respawn = PveNativeRespawnObservation{actors.back().Source, 1, 2000, 100, 500};
+    group = PveUkRoomContacts(actors, 126032, 1, 2000);
+    ASSERT_TRUE(group);
+    EXPECT_EQ(group->size(), 3u);
+    EXPECT_FALSE(PveUkRoomContacts(actors, 126040, 1, 2000));
+}
+
+TEST(PveDungeonGoalsTest, RoomRunesRequireCompleteTicksAndProtectionCannotTargetSelf)
+{
+    EXPECT_FALSE(PveUkRoomCadence(23953, 3000));
+    EXPECT_FALSE(PveUkRoomCadence(23960, 120001));
+    EXPECT_EQ(PveUkRoomCadence(23960, 2999)->Pulses, 0u);
+    EXPECT_EQ(PveUkRoomCadence(23960, 3000)->Pulses, 1u);
+    EXPECT_EQ(PveUkRoomCadence(23960, 9000)->Pulses, 4u);
+    EXPECT_EQ(PveUkRoomCadence(23960, 17999)->Pulses, 4u);
+    EXPECT_EQ(PveUkRoomCadence(23960, 18000)->Pulses, 5u);
+    EXPECT_EQ(PveUkRoomCadence(23960, 19000)->Shields, 2u);
+    EXPECT_EQ(PveUkRoomHorizon(11000, 2000, 1, 1, false), std::optional{11000u});
+    EXPECT_EQ(PveUkRoomHorizon(6000, 2000, 2, 1, false), std::optional{16000u});
+    EXPECT_FALSE(PveUkRoomHorizon(35000, 2000, 4, 2, true));
+    EXPECT_FALSE(PveUkRoomHorizon(2000, 1000, 1, 2, false));
+}
+
+TEST(PveDungeonGoalsTest, RoomDaggerBombBlindAndIronhelmUseIndependentNormalTimers)
+{
+    auto strategist = PveUkRoomCadence(23956, 15500);
+    ASSERT_TRUE(strategist);
+    EXPECT_EQ(strategist->Daggers, 8u);
+    EXPECT_EQ(strategist->Bombs, 2u);
+    EXPECT_EQ(strategist->Blinds, 1u);
+    auto iron = PveUkRoomCadence(23961, 13000);
+    ASSERT_TRUE(iron);
+    EXPECT_EQ(iron->Strikes, 2u);
+    EXPECT_EQ(iron->Slaps, 2u);
+    PveUkRoomPressure guard{{23956, 126032}, 2000, 100, 1000, 50};
+    EXPECT_EQ(guard.Damage(4500), std::optional{3450.0});
+    guard.Source.Spawn = 126030;
+    EXPECT_FALSE(guard.Damage(4500));
+}
+
+TEST(PveDungeonGoalsTest, DalronnMinionsRequireCorrectedWildSummonAndVerifiedSummoner)
+{
+    EXPECT_TRUE(UkDuo::IsDalronnWave(28878, 0, 7, 7, 0));
+    EXPECT_TRUE(UkDuo::IsDalronnWave(28878, 0, 8, 7, 8));
+    EXPECT_FALSE(UkDuo::IsDalronnWave(28878, 0, 9, 7, 8));
+    EXPECT_FALSE(UkDuo::IsDalronnWave(28878, 0, 0, 7, 0));
+    EXPECT_FALSE(UkDuo::IsDalronnWave(28878, 52611, 7, 7, 8));
+    EXPECT_FALSE(UkDuo::IsDalronnWave(28878, 52612, 8, 7, 8));
+    EXPECT_FALSE(UkDuo::IsDalronnWave(23970, 0, 7, 7, 8));
+    EXPECT_FALSE(UkDuo::IsDalronnWave(27389, 0, 7, 7, 8));
+}
+
+TEST(PveDungeonGoalsTest, DalronnRescuePrioritizesHealerThenUncoveredThenStableGuid)
+{
+    UkDuo::MinionPriority damage{1, false, false}, healer{5, true, true}, free{10, true, false};
+    EXPECT_TRUE(damage.PreferTo({}));
+    EXPECT_TRUE(healer.PreferTo(damage));
+    EXPECT_TRUE(free.PreferTo(healer));
+    EXPECT_FALSE(free.PreferTo({8, true, false}));
+    EXPECT_FALSE(damage.PreferTo(healer));
+    EXPECT_FALSE(UkDuo::MinionPriority{}.PreferTo(damage));
+}
+
+TEST(PveDungeonGoalsTest, PrinceRescueForecastCountsAdditionalTombsDuringLostDamage)
+{
+    auto fast = PlanPveUkPrinceWindow(27999, 2000, 2000, 1800);
+    ASSERT_TRUE(fast);
+    EXPECT_EQ(fast->Tombs, 0u);
+    auto first = PlanPveUkPrinceWindow(28000, 2000, 2000, 1800);
+    ASSERT_TRUE(first);
+    EXPECT_EQ(first->Tombs, 1u);
+    EXPECT_EQ(first->RescueCasts, 1u);
+    EXPECT_EQ(first->RescueMs, 5500u);
+    EXPECT_EQ(first->HorizonMs, 35500u);
+    auto overlap = PlanPveUkPrinceWindow(36000, 2000, 2000, 1800);
+    ASSERT_TRUE(overlap);
+    EXPECT_EQ(overlap->Tombs, 2u);
+    EXPECT_EQ(overlap->HorizonMs, 51000u);
+    EXPECT_FALSE(PlanPveUkPrinceWindow(119000, 2000, 2000, 1800));
+    EXPECT_FALSE(PlanPveUkPrinceWindow(36000, 2000, 100, 1800));
+    EXPECT_FALSE(PlanPveUkPrinceWindow(36000, 2000, 2000, 0));
+}
+
+TEST(PveDungeonGoalsTest, PrincePressureChargesFiveSkeletonsAndNeverCreditsFakeDeath)
+{
+    PveUkPrincePressure pressure{2400, 100, 4000, 50};
+    EXPECT_EQ(pressure.Damage(999), std::optional{100.0});
+    EXPECT_EQ(pressure.Damage(1000), std::optional{4100.0});
+    EXPECT_EQ(pressure.Damage(4000), std::optional{4450.0});
+    EXPECT_EQ(pressure.Damage(1000, true), std::optional{4350.0});
+    EXPECT_EQ(pressure.Damage(28000), std::optional{31950.0});
+    pressure.SkeletonHit = 0;
+    EXPECT_FALSE(pressure.Damage(4000));
+}
+
+TEST(PveDungeonGoalsTest, PrinceRoomNeedsAllFourFormationRespawnsBeyondTheFight)
+{
+    std::vector<PveUkDrakePresence> actors;
+    for (auto const& row : PveUkDrakeSources)
+        actors.push_back({row.Source, row.Source.Spawn, false, false, std::nullopt});
+    EXPECT_FALSE(PveUkPrinceRoomClear(actors, 1, 2000, 60000));
+    for (auto& actor : actors)
+        if (actor.Source.Spawn == 126032 || actor.Source.Spawn == 126041 || actor.Source.Spawn == 126042 ||
+            actor.Source.Spawn == 126046)
+        {
+            actor.Guid = 0;
+            actor.Respawn = PveNativeRespawnObservation{actor.Source, 1, 2000, 100, 200};
+        }
+    EXPECT_TRUE(PveUkPrinceRoomClear(actors, 1, 2000, 60000));
+    actors.back().Respawn->RespawnAtSeconds = 167;
+    EXPECT_FALSE(PveUkPrinceRoomClear(actors, 1, 2000, 60000));
+    actors.back().Respawn->RespawnAtSeconds = 200;
+    actors.front().Helper = true;
+    EXPECT_FALSE(PveUkPrinceRoomClear(actors, 1, 2000, 60000));
+}
+
 TEST(PveDungeonGoalsTest, PrinceApproachRequiresCurrentPatrolAndCompletedForgeRoute)
 {
     PveRunMapReadiness report;
@@ -428,4 +567,57 @@ TEST(PveDungeonGoalsTest, HallPairsBothBossSourcesAndRejectsGhostDuplicateAndDis
     sample.Actor(126024).Guid = 126024;
     sample.Step.Points.insert(sample.Step.Points.begin() + 1, {100, -35, 65});
     EXPECT_FALSE(sample.Assess());
+}
+
+TEST(PveDungeonGoalsTest, UpperRouteNeedsBothEarlierKillsAndAnUnstartedLivingIngvarEncounter)
+{
+    auto content = Uk();
+    Set(content, "DATA_DALRONN_AND_SKARVALD", DONE);
+    EXPECT_FALSE(CanApproachPveUkIngvar(content, 0));
+    Set(content, "DATA_KELESETH", DONE);
+    EXPECT_TRUE(CanApproachPveUkIngvar(content, 0));
+    EXPECT_FALSE(CanApproachPveUkIngvar(content, 1));
+    for (auto state : {IN_PROGRESS, FAIL, DONE, SPECIAL})
+    {
+        Set(content, "DATA_INGVAR", state);
+        EXPECT_FALSE(CanApproachPveUkIngvar(content, 0));
+    }
+    Set(content, "DATA_INGVAR", std::nullopt);
+    EXPECT_FALSE(CanApproachPveUkIngvar(content, 0));
+}
+
+TEST(PveDungeonGoalsTest, UpperRouteRejectsLowerFloorAndAirborneActors)
+{
+    EXPECT_TRUE(WithinPveUkUpperRoute({109.516f, -33.658f, 118.861f}));
+    EXPECT_TRUE(WithinPveUkUpperRoute({237.977f, 13.392f, 135.278f}));
+    EXPECT_TRUE(WithinPveUkUpperRoute({137.394f, -24.014f, 156.771f}));
+    EXPECT_TRUE(WithinPveUkUpperRoute({263.756f, -99.9674f, 190.468f}));
+    EXPECT_TRUE(WithinPveUkUpperRoute({242.677f, -333.595f, 180.56f}));
+    EXPECT_FALSE(WithinPveUkUpperRoute({242.677f, -333.595f, 118.861f}));
+    EXPECT_FALSE(WithinPveUkUpperRoute({191.458f, -34.0243f, 291.769f}));
+    EXPECT_FALSE(WithinPveUkUpperRoute({107.214f, 38.4694f, 65.7756f}));
+}
+
+TEST(PveDungeonGoalsTest, OnyxiaStepRequiresTwoWitnessesPerMemberAndThreeSharedGrants)
+{
+    EXPECT_TRUE(PveGroundWitnessCountAllowed(23, true, 249, 8, 10, 0));
+    EXPECT_TRUE(PveGroundWitnessCountAllowed(53, true, 249, 8, 25, 1));
+    EXPECT_FALSE(PveGroundWitnessCountAllowed(52, true, 249, 8, 25, 1));
+    EXPECT_FALSE(PveGroundWitnessCountAllowed(23, true, 249, 8, 10, 1));
+    EXPECT_FALSE(PveGroundWitnessCountAllowed(53, true, 249, 0, 25, 1));
+    EXPECT_FALSE(PveGroundWitnessCountAllowed(53, false, 249, 8, 25, 1));
+    EXPECT_FALSE(PveGroundWitnessCountAllowed(53, true, 574, 8, 25, 1));
+    EXPECT_TRUE(PveGroundWitnessCountAllowed(13, false, 574, 8, 5, 0));
+}
+
+TEST(PveDungeonGoalsTest, OnyxiaInteriorIncludesOriginalWarderHomesButNotTheExteriorPortal)
+{
+    EXPECT_TRUE(WithinOnyxiaRoute({29.1607f, -71.3372f, -8.18032f}));
+    for (auto const& row : OnyxiaRoute)
+        EXPECT_TRUE(WithinOnyxiaRoute(row.Home));
+    EXPECT_FALSE(WithinOnyxiaRoute({-4705, -3726, 55}));
+    EXPECT_FALSE(WithinOnyxiaRoute({-200, -215, -180}));
+    EXPECT_TRUE(IsOnyxiaRouteGoal(105));
+    EXPECT_FALSE(IsOnyxiaRouteGoal(106));
+    EXPECT_FALSE(IsOnyxiaRouteGoal(4));
 }

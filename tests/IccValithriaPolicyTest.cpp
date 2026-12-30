@@ -43,3 +43,49 @@ TEST(IccValithriaPolicyTest, StableOutsideDutySurvivesRosterOrderAndReplacesDrea
     EXPECT_TRUE(MayEnterPortal(3, 2, false, false));
     EXPECT_FALSE(MayEnterPortal(1, 0, false, false));
 }
+
+TEST(IccValithriaPolicyTest, TwoAvailableHealersInLargeRaidStayOutside)
+{
+    auto duty = AssignOutside({{1, 0, true}, {2, 1, true}, {3, 2, false}}, true);
+    EXPECT_EQ(duty, (std::set<std::uint64_t>{1, 2}));
+    EXPECT_EQ(AssignOutside({{1, 0, true}, {2, 1, true}}, true), duty);
+    EXPECT_FALSE(MayEnterPortal(2, duty.size(), false, false));
+}
+
+TEST(IccValithriaPolicyTest, OnlyUnusedNativePortalMatchesDifficultyAndHumanChoice)
+{
+    EXPECT_TRUE(PortalUsable(false, 37945, true, true));
+    EXPECT_TRUE(PortalUsable(true, 38430, true, true));
+    EXPECT_FALSE(PortalUsable(true, 37945, true, true));
+    EXPECT_FALSE(PortalUsable(false, 38186, true, true));
+    EXPECT_FALSE(PortalUsable(true, 38429, true, true));
+    EXPECT_FALSE(PortalUsable(false, 37945, false, true));
+    EXPECT_FALSE(PortalUsable(true, 38430, true, false));
+    EXPECT_TRUE(HumanClaim(true, false, 8.0f));
+    EXPECT_TRUE(HumanClaim(false, true, 2.0f));
+    EXPECT_FALSE(HumanClaim(false, true, 2.1f));
+    EXPECT_FALSE(HumanClaim(false, false, 1.0f));
+}
+
+TEST(IccValithriaPolicyTest, OutsideHealerHandlesModerateInjuryWhileDragonHealingContinues)
+{
+    RaidPressure raid;
+    EXPECT_TRUE(HealDragon(raid, true, true, false));
+    EXPECT_FALSE(HealDragon(raid, false, true, true));
+    raid.Observe(true, 84.0f);
+    EXPECT_FALSE(HealDragon(raid, true, true, false));
+    EXPECT_FALSE(HealDragon(raid, false, false, false));
+    EXPECT_TRUE(HealDragon(raid, false, true, false));
+    EXPECT_FALSE(MayEnterPortal(3, 1, false, raid.Injured));
+    raid.Observe(true, 34.0f);
+    EXPECT_FALSE(HealDragon(raid, false, true, false));
+}
+
+TEST(IccValithriaPolicyTest, MultipleCriticalPlayersRequireAllHealers)
+{
+    RaidPressure raid;
+    raid.Observe(false, 20.0f);
+    raid.Observe(false, 34.0f);
+    EXPECT_TRUE(raid.NeedsAllHealers());
+    EXPECT_FALSE(HealDragon(raid, false, true, false));
+}

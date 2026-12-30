@@ -5,13 +5,17 @@
  */
 
 #include "IccLichKingMechanics.h"
+
+#include "AutomaticTankExternal.h"
 #include "Creature.h"
 #include "ICCEncounterContext.h"
 #include "ICCShared.h"
 #include "ICCTriggers.h"
 #include "IccLichKingPolicy.h"
+#include "IccReaperWindow.h"
 #include "Map.h"
 #include "Player.h"
+#include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
 #include "SpellAuras.h"
 
@@ -49,7 +53,7 @@ Unit* IccLichKingSpellAction::GetTarget()
             {
                 Unit* target = botAI->GetUnit(guid);
                 if (target && target->IsAlive() && target->GetMap() == bot->GetMap() &&
-                    IccLichKingPolicy::NeedsInfestHeal(botAI->HasAura("Infest", target), target->GetHealthPct()) &&
+                    IccLichKingPolicy::NeedsInfestHeal(PlayerbotPve::HasIccInfest(*target), target->GetHealthPct()) &&
                     botAI->CanCastSpell(spell, target))
                     return target;
             }
@@ -58,18 +62,32 @@ Unit* IccLichKingSpellAction::GetTarget()
         case IccLichKingSpellKind::ReaperSelf:
         case IccLichKingSpellKind::ReaperSupport:
         {
-            Unit* victim = botAI->GetUnit(state.Group->BossVictim);
-            Aura* reaper = victim ? botAI->GetAura("Soul Reaper", victim) : nullptr;
-            if (!reaper || reaper->GetDuration() > 2000)
+            if (_kind == IccLichKingSpellKind::ReaperSelf)
+            {
+                auto mark = PlayerbotPve::ObserveIccReaper(*bot);
+                return mark && mark->Remaining <= 2000 && !PlayerbotPve::ProtectedForReaper(*bot, mark->Remaining)
+                           ? bot
+                           : nullptr;
+            }
+
+            // The assignment planner owns external spells when support is enabled.
+            if (sPlayerbotAIConfig.GroupSupportEnabled || bot->HealthBelowPct(70))
                 return nullptr;
 
-            if (_kind == IccLichKingSpellKind::ReaperSelf && victim != bot)
-                return nullptr;
+            for (auto guid : {state.Group->MainTank, state.Group->AddTank, state.Group->BossVictim})
+            {
+                auto* tank = guid.IsEmpty() ? nullptr : botAI->GetUnit(guid);
+                auto mark = tank ? PlayerbotPve::ObserveIccReaper(*tank) : std::nullopt;
+                if (!mark || mark->Remaining > 2000 || tank == bot ||
+                    PlayerbotPve::ProtectedForReaper(*tank, mark->Remaining))
+                    continue;
 
-            if (_kind == IccLichKingSpellKind::ReaperSupport && bot->HealthBelowPct(70))
-                return nullptr;
+                if (spell == "hand of sacrifice" && !PlayerbotPve::CoveredSacrificeCaster(*bot, mark->Remaining + 1000))
+                    return nullptr;
 
-            return botAI->HasAura(spell, victim) ? nullptr : victim;
+                return tank;
+            }
+            return nullptr;
         }
         case IccLichKingSpellKind::RoomHeal:
         {
@@ -130,7 +148,7 @@ bool IccLichKingInfestReachAction::Execute(Event /*event*/)
     {
         Unit* target = botAI->GetUnit(guid);
         if (!target || !target->IsAlive() || target->GetMap() != bot->GetMap() ||
-            !IccLichKingPolicy::NeedsInfestHeal(botAI->HasAura("Infest", target), target->GetHealthPct()))
+            !IccLichKingPolicy::NeedsInfestHeal(PlayerbotPve::HasIccInfest(*target), target->GetHealthPct()))
             continue;
         if (bot->GetDistance(target) <= botAI->GetRange("heal") - 3.0f && bot->IsWithinLOSInMap(target))
             return false;

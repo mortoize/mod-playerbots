@@ -969,6 +969,179 @@ PveRandomSlotAssessment MeasuredParty(PveRandomDungeonSlot const&, std::span<Pve
 }
 }  // namespace
 
+namespace
+{
+PveRandomUkWork RandomUkFixture(bool heroic)
+{
+    return heroic ? PveRandomUkWork{1, 30747, 63000, 65165, 59606, 5250}
+                  : PveRandomUkWork{0, 23961, 35928, 35928, 42780, 1050};
+}
+
+std::vector<PveFormationCandidate> RandomPartyFixture(bool heroic)
+{
+    auto request = BuildPveRandomFormationRequest(RandomFormationCategory(heroic));
+    auto party = PreparedCandidates(*request);
+    for (auto& candidate : party)
+    {
+        auto& actor = candidate.Actor;
+        actor.Health = actor.MaximumHealth = 20000;
+        actor.Mana = actor.MaximumMana = 10000;
+        actor.Ticket.Query.Spells.assign(PveRandomActionRoots.begin(), PveRandomActionRoots.end());
+        actor.Spells.clear();
+        auto& spell = actor.Spells.emplace_back();
+        spell.Knowledge = Readiness::Ready;
+        if (actor.CandidateRole == Role::Tank)
+        {
+            spell.RequestedSpell = spell.LearnedSpell = 355;
+            spell.PowerWithoutDiscounts = SupportPowerBudget{1, 0, 0, 1000};
+            continue;
+        }
+        bool heal = actor.CandidateRole == Role::Healer;
+        if (!heal)
+            actor.CombatStrategies = {"frost"};
+        spell.RequestedSpell = heal ? 2061 : 116;
+        spell.LearnedSpell = heal ? 48071 : 42842;
+        spell.Form = spell.SchoolAvailability = spell.Tools = spell.Equipment = spell.Reagents = Readiness::Ready;
+        spell.CooldownRemaining = spell.CastStartDelay = 0;
+        spell.Timing.emplace();
+        spell.Timing->CastOccupancy = 2000;
+        spell.Timing->GlobalCooldown = 1500;
+        spell.PowerWithoutDiscounts = SupportPowerBudget{0, 500, actor.Mana, actor.MaximumMana};
+        spell.AuraPowerRate = SupportAuraPowerRate{0, 0};
+        spell.Scaling.emplace();
+        spell.Scaling->Spell = spell.LearnedSpell;
+        auto& effect = spell.Effects[heal ? 0 : 1].emplace();
+        effect.Effect = heal ? SPELL_EFFECT_HEAL : SPELL_EFFECT_SCHOOL_DAMAGE;
+        effect.Minimum = effect.Maximum = heal ? 2500 : 1000;
+        spell.Scaling->EffectTypes[heal ? 0 : 1] = effect.Effect;
+    }
+    return party;
+}
+}  // namespace
+
+TEST(PveFormationPlannerTest, RandomUkUsesBothHeroicLevelsAndOnlyCastsCompletedBeforeSlap)
+{
+    for (bool heroic : {false, true})
+    {
+        auto slot = RandomFormationCategory(heroic).Slots.front();
+        auto party = RandomPartyFixture(heroic);
+        auto work = RandomUkFixture(heroic);
+        auto result = MeasurePveRandomParty(slot, party, 1000, work);
+        ASSERT_TRUE(result);
+        EXPECT_EQ(result->PackMinimumHealth, heroic ? 126000u : 71856u);
+        EXPECT_EQ(result->PackMaximumHealth, heroic ? 130330u : 71856u);
+        EXPECT_EQ(result->RawSlapMargin, heroic ? 9500 : 17900);
+        EXPECT_EQ(result->Members[0].Taunt, 355u);
+        EXPECT_EQ(result->Members[0].TauntAffordable, true);
+        EXPECT_EQ(result->Members[1].DirectBaseMinimum, 5000u);
+        EXPECT_EQ(result->Members[1].ManaSpent, 1000u);
+        EXPECT_EQ(result->CasterBaseMinimum, 6000u);
+        EXPECT_EQ(result->Assessment.Mechanics, Readiness::Unknown);
+        for (auto state : result->Assessment.Capacity)
+            EXPECT_EQ(state, Readiness::Unknown);
+        party[1].Actor.Spells.front().CastStartDelay = 500;
+        party[2].Actor.PendingCastMana = 9500;
+        party[3].Actor.Spells.front().Timing->GlobalCooldown = 2500;
+        party[4].Actor.Spells.front().SchoolAvailability = Readiness::NotReady;
+        result = MeasurePveRandomParty(slot, party, 1000, work);
+        ASSERT_TRUE(result);
+        EXPECT_EQ(result->Members[1].Casts, 1u);
+        EXPECT_EQ(result->Members[2].Casts, 1u);
+        EXPECT_EQ(result->Members[3].Casts, 1u);
+        EXPECT_EQ(result->Members[4].Casts, 0u);
+        EXPECT_EQ(result->Assessment.Capacity[4], Readiness::NotReady);
+    }
+}
+
+TEST(PveFormationPlannerTest, RandomUkRejectsStaleOrReplacedEvidenceAndDoesNotAuthorizeUnknownMechanics)
+{
+    auto party = RandomPartyFixture(false);
+    auto category = RandomFormationCategory();
+    auto slot = category.Slots.front();
+    auto work = RandomUkFixture(false);
+    EXPECT_FALSE(MeasurePveRandomParty(slot, party, 2501, work));
+    EXPECT_FALSE(MeasurePveRandomParty(slot, party, 1000, RandomUkFixture(true)));
+    EXPECT_FALSE(MeasurePveRandomParty(category.Slots.back(), party, 1000, work));
+    party[4].Actor.Ticket.Actor = party[3].Actor.Ticket.Actor;
+    EXPECT_FALSE(MeasurePveRandomParty(slot, party, 1000, work));
+    party = RandomPartyFixture(false);
+    auto& mage = party[2].Actor;
+    mage.Spells.push_back(mage.Spells.front());
+    EXPECT_FALSE(MeasurePveRandomParty(slot, party, 1000, work));
+    mage.Spells.pop_back();
+    mage.PendingCastMana.reset();
+    EXPECT_EQ(EvaluatePveRandomUkLoadout(mage), Readiness::Unknown);
+    mage.PendingCastMana = 9501;
+    EXPECT_EQ(EvaluatePveRandomUkLoadout(mage), Readiness::NotReady);
+    mage.PendingCastMana = 0;
+    mage.CombatStrategies = {"fire"};
+    auto evaluate = [](PveRandomDungeonSlot const& target, std::span<PveFormationCandidate const> selected)
+    {
+        auto report = MeasurePveRandomParty(target, selected, 1000);
+        return report ? report->Assessment : PveRandomSlotAssessment{};
+    };
+    auto assessed = AssessPveRandomFormation(category, party, LevelWindows, AccessAllowed, 1000, evaluate);
+    ASSERT_TRUE(assessed);
+    EXPECT_EQ(assessed->Random->Coverage.front().Cohort, Readiness::NotReady);
+    EXPECT_EQ(assessed->Random->Coverage.back().Cohort, Readiness::Unknown);
+    EXPECT_FALSE(PlanPveFormation(*assessed, party, 1000).Proposal);
+    mage.ControlAuthority = std::make_shared<std::atomic<bool>>(false);
+    EXPECT_FALSE(MeasurePveRandomParty(slot, party, 1000, work));
+}
+
+TEST(PveFormationPlannerTest, RandomOtherClassesProvideIndependentWeaponTauntAndDirectSpellEvidence)
+{
+    auto party = RandomPartyFixture(true);
+    auto category = RandomFormationCategory(true);
+    auto& tank = party[0].Actor;
+    tank.Class = CLASS_PALADIN;
+    auto& taunt = tank.Spells.front();
+    taunt.RequestedSpell = taunt.LearnedSpell = 62124;
+    taunt.PowerWithoutDiscounts = SupportPowerBudget{0, 500, tank.Mana, tank.MaximumMana};
+    tank.PendingCastMana = 9501;
+    auto& healer = party[1].Actor;
+    healer.Class = CLASS_SHAMAN;
+    auto& heal = healer.Spells.front();
+    heal.Scaling->Spell = heal.RequestedSpell = heal.LearnedSpell = 331;
+    auto& hunter = party[2].Actor;
+    hunter.Class = CLASS_HUNTER;
+    hunter.Spells.clear();
+    hunter.Equipment[17] = hunter.Equipment[15];
+    hunter.Combat.Data = Readiness::Ready;
+    hunter.Combat.CastTimeMultiplier = 1;
+    auto& bow = hunter.Combat.Weapons[2];
+    bow.NativeResetIntervalMs = 2200;
+    bow.NativeDamageParts.emplace();
+    bow.NativeDamageParts->front() = {1, 150, 200, 150, 200};
+    bow.NativeDamageParts->back() = {4, 10, 20, 10, 20};
+    auto& warlock = party[3].Actor;
+    warlock.Class = CLASS_WARLOCK;
+    auto& bolt = warlock.Spells.front();
+    bolt.Scaling->Spell = bolt.RequestedSpell = bolt.LearnedSpell = 686;
+    bolt.Effects[0] = bolt.Effects[1];
+    bolt.Effects[1].reset();
+    bolt.Scaling->EffectTypes = {SPELL_EFFECT_SCHOOL_DAMAGE, 0, 0};
+    auto result = MeasurePveRandomParty(category.Slots.back(), party, 1000);
+    ASSERT_TRUE(result);
+    EXPECT_EQ(result->Members[0].TauntAffordable, false);
+    EXPECT_EQ(result->Members[1].DirectRoot, 331u);
+    EXPECT_EQ(result->Members[1].Casts, 1u);
+    EXPECT_EQ(result->Members[2].WeaponBaseMinimum, 160u);
+    EXPECT_EQ(result->Members[2].WeaponResetMs, 2200u);
+    EXPECT_EQ(result->Members[3].DirectRoot, 686u);
+    EXPECT_EQ(result->Assessment.Capacity[3], Readiness::Unknown);
+    result = MeasurePveRandomParty(category.Slots.front(), party, 1000, RandomUkFixture(true));
+    ASSERT_TRUE(result);
+    for (auto index : {0, 2, 3})
+        EXPECT_EQ(result->Assessment.Capacity[index], Readiness::NotReady);
+    // A Healing Wave fact does not prove availability of Lesser Healing Wave.
+    EXPECT_EQ(result->Assessment.Capacity[1], Readiness::Unknown);
+    heal = PveSpellFact{};
+    heal.RequestedSpell = 8004;
+    heal.Knowledge = Readiness::NotReady;
+    EXPECT_EQ(EvaluatePveRandomUkLoadout(healer), Readiness::NotReady);
+}
+
 TEST(PveFormationPlannerTest, RandomNativePreparationChecksRolesLoadoutAndCommittedMana)
 {
     auto candidates = PreparedCandidates(Request());
@@ -1317,6 +1490,94 @@ TEST(PveFormationPlannerTest, OnyxiaRefusesWrongRoleDuplicateOrExpiredActorAndDo
     roster.front().CandidateRole = Role::Tank;
     roster.back().Ticket.Actor = roster.front().Ticket.Actor;
     EXPECT_FALSE(MeasurePveOnyxiaRoster(work, roster, 1000));
+}
+
+TEST(PveFormationPlannerTest, OnyxiaSurveysUnknownCapacityOnlyWithinOneNativeDestination)
+{
+    for (bool large : {false, true})
+    {
+        auto roster = OnyxiaRoster(large);
+        auto request = Request(roster.size());
+        request.Map = request.ProfileId = 249;
+        request.Profile = "ONY";
+        auto candidates = LevelCandidates(request);
+        for (std::size_t i = 0; i < roster.size(); ++i)
+        {
+            candidates[i].Actor = roster[i];
+            candidates[i].Capacity = Readiness::Unknown;
+        }
+        auto applicants = RaidApplicants(candidates, request.Difficulty);
+        PveRaidEntryWindow window{249, request.Difficulty, static_cast<std::uint32_t>(roster.size()), 2};
+        unsigned calls = 0;
+        auto inspect = [&](std::span<PveReadinessSnapshot const> actors)
+        {
+            ++calls;
+            auto work = MeasurePveOnyxiaRoster(OnyxiaFixture(large), actors, 1000);
+            EXPECT_TRUE(work);
+            return work && !work->AirCasts.empty() && !work->DirectHeals.empty();
+        };
+        auto plan = [&]() { return PlanPveRaidEntry(request, candidates, window, applicants, 1000, false, inspect); };
+        applicants.back().EntranceTrigger = 42;
+        EXPECT_FALSE(plan().Proposal);
+        applicants.back().EntranceTrigger = 56;
+        applicants.back().Instance = 101;
+        EXPECT_FALSE(plan().Proposal);
+        applicants.back().Instance = 0;
+        request.Content = Readiness::NotReady;
+        EXPECT_FALSE(plan().Proposal);
+        request.Content = Readiness::Ready;
+        candidates.back().Capacity = Readiness::NotReady;
+        EXPECT_FALSE(plan().Proposal);
+        EXPECT_EQ(calls, 0u);
+        candidates.back().Capacity = Readiness::Unknown;
+        EXPECT_FALSE(plan().Proposal);
+        EXPECT_EQ(calls, 1u);
+        for (auto const& candidate : candidates)
+            EXPECT_EQ(candidate.Capacity, Readiness::Unknown);
+    }
+}
+
+TEST(PveFormationPlannerTest, OnyxiaSelectsActualAirResponderAndBaselineCanOnlyVeto)
+{
+    auto request = Request(10);
+    request.Map = request.ProfileId = 249;
+    request.Profile = "ONY";
+    auto candidates = LevelCandidates(request);
+    auto roster = OnyxiaRoster(false);
+    for (std::size_t i = 0; i < roster.size(); ++i)
+    {
+        candidates[i].Actor = roster[i];
+        if (roster[i].CandidateRole == Role::Damage)
+            candidates[i].Actor.PendingCastMana = roster[i].Mana;
+    }
+    auto replacement = candidates.back();
+    replacement.Actor.Ticket.Actor.Guid = 101;
+    replacement.Actor.PendingCastMana = 0;
+    candidates.push_back(replacement);
+    auto applicants = RaidApplicants(candidates, 0);
+    PveRaidEntryWindow window{249, 0, 10, 2};
+    bool allow = false;
+    unsigned calls = 0;
+    auto inspect = [&](std::span<PveReadinessSnapshot const> actors)
+    {
+        ++calls;
+        auto work = MeasurePveOnyxiaRoster(OnyxiaFixture(false), actors, 1000);
+        EXPECT_TRUE(work && work->AirCasts.size() == 1 && work->AirCasts.front().first.Guid == 101);
+        return allow;
+    };
+    auto plan = [&]() { return PlanPveRaidEntry(request, candidates, window, applicants, 1000, false, inspect); };
+    EXPECT_FALSE(plan().Proposal);
+    allow = true;
+    candidates.back().Capacity = Readiness::Unknown;
+    EXPECT_FALSE(plan().Proposal);
+    candidates.back().Capacity = Readiness::Ready;
+    auto decision = plan();
+    ASSERT_TRUE(decision.Proposal);
+    auto const& actors = decision.Proposal->Actors;
+    EXPECT_TRUE(std::any_of(actors.begin(), actors.end(), [](auto const& a) { return a.Ticket.Actor.Guid == 101; }));
+    candidates.back().Actor.PendingCastMana = candidates.back().Actor.Mana;
+    EXPECT_FALSE(plan().Proposal);
+    EXPECT_EQ(calls, 3u);
 }
 
 TEST(PveFormationPlannerTest, RaidEntryUsesExactNativeModeSizeExpansionAndPortalBounds)

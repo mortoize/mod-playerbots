@@ -29,6 +29,56 @@ struct PveRandomSlotAssessment
     Readiness Mechanics = Readiness::Unknown;
 };
 
+// Selected first-rank roots, sorted for PveReadinessQuery. Other learned ranks come from the owner map.
+inline constexpr std::array<std::uint32_t, 17> PveRandomActionRoots{
+    116, 133, 331, 355, 403, 585, 635, 686, 2060, 2061, 5176, 5185, 6795, 8004, 19750, 56222, 62124};
+
+struct PveRandomUkWork
+{
+    std::uint8_t Mode = 0;
+    std::uint32_t GuardTemplate = 0;
+    std::uint32_t MinimumHealth = 0;
+    std::uint32_t MaximumHealth = 0;
+    std::uint32_t Slap = 0;
+    std::uint32_t SlapMaximum = 0;
+};
+
+struct PveRandomActionWork
+{
+    PveActorIdentity Actor;
+    std::uint32_t Taunt = 0;
+    Readiness TauntKnowledge = Readiness::Unknown;
+    std::optional<bool> TauntAffordable;
+    std::optional<std::uint32_t> WeaponResetMs;
+    std::optional<std::uint64_t> WeaponBaseMinimum;
+    std::uint32_t DirectRoot = 0;
+    std::uint32_t Learned = 0;
+    std::uint32_t Casts = 0;
+    std::uint32_t FirstCompletionMs = 0;
+    std::uint64_t ManaSpent = 0;
+    std::uint64_t DirectBaseMinimum = 0;
+};
+
+struct PveRandomPartyWork
+{
+    std::array<PveRandomActionWork, 5> Members;
+    PveRandomSlotAssessment Assessment;
+    // Two original Ironhelms. Template maximum HP varies by heroic level. No live spawn or kill inference.
+    std::uint64_t PackMinimumHealth = 0;
+    std::uint64_t PackMaximumHealth = 0;
+    std::int64_t RawSlapMargin = 0;
+    std::uint64_t CasterBaseMinimum = 0;
+};
+
+// Match only the supported opening plan. No capacity or mechanics claim.
+Readiness EvaluatePveRandomUkLoadout(PveReadinessSnapshot const& actor);
+
+// One current action per actor, or the pre-Ringing Slap interval with exact UK template evidence.
+// No target, hit, healing, movement, threat or complete encounter authority is implied.
+std::optional<PveRandomPartyWork> MeasurePveRandomParty(PveRandomDungeonSlot const& slot,
+                                                        std::span<PveFormationCandidate const> selected,
+                                                        Milliseconds now, std::optional<PveRandomUkWork> uk = {});
+
 using PveRandomSlotEvaluator = PveRandomSlotAssessment (*)(PveRandomDungeonSlot const&,
                                                            std::span<PveFormationCandidate const>);
 

@@ -137,6 +137,73 @@ std::optional<float> FirstContact(PveGroundPathObservation const& step, PveUkHal
 }
 }  // namespace
 
+// Upper stairs, the courtyard and Ingvar's platform. Bounds are a rejection
+// filter only. Every step still needs the actual loaded collision and path checks.
+bool WithinPveUkUpperRoute(std::array<float, 3> const& p)
+{
+    if (!Valid(p) || p[0] < 30 || p[0] > 315 || p[1] < -375 || p[1] > 70 || p[2] < 110 || p[2] > 205)
+        return false;
+    return p[1] >= -70 || p[2] >= 165;
+}
+
+bool CanApproachPveUkIngvar(PveContentObservation const& content, std::uint8_t difficulty)
+{
+    if (difficulty != DUNGEON_DIFFICULTY_NORMAL)
+        return false;
+    auto decision = SelectPveDungeonEncounterGoal(content, difficulty);
+    if (decision.State != PveObjectiveState::Pending || decision.Goal != 3 || decision.InProgress)
+        return false;
+    for (std::size_t i = 0; i < PveUKSelectors.size(); ++i)
+        if (PveUKSelectors[i].Symbol == "DATA_INGVAR")
+            return content.Values[i] == NOT_STARTED;
+    return false;
+}
+
+std::optional<std::array<float, 3>> ObservePveUkIngvarDestination(Map& map, std::uint32_t commonPhase)
+{
+    auto* native = map.ToInstanceMap();
+    auto* script = native ? native->GetInstanceScript() : nullptr;
+    if (!commonPhase || !script || map.GetId() != 574 || !map.GetInstanceId() || script->IsEncounterInProgress())
+        return std::nullopt;
+    auto content = CapturePveContent(*script);
+    if (!content || !CanApproachPveUkIngvar(*content, map.GetDifficulty()))
+        return std::nullopt;
+    auto const& store = map.GetCreatureBySpawnIdStore();
+    // The pair is one encounter. Neither an unlooted original corpse nor
+    // an unloaded earlier room is grounds for restarting it after DONE.
+    for (auto const& old : std::array<PveNativeSpawnAnchor, 3>{{{23953, 126025}, {24200, 126023}, {24201, 126024}}})
+    {
+        auto [first, last] = store.equal_range(old.Spawn);
+        if (first == last)
+            continue;
+        auto* unit = first->second;
+        if (std::next(first) != last || !unit || unit->FindMap() != &map || unit->GetEntry() != old.Entry ||
+            unit->GetSpawnId() != old.Spawn || unit->IsAlive() || unit->GetHealth())
+            return std::nullopt;
+    }
+    constexpr Point home{242.677f, -333.595f, 180.56f};
+    auto const* data = sObjectMgr->GetCreatureData(126026);
+    if (!data || !data->dbData || data->mapid != 574 || data->id != 23954 || !(data->phaseMask & commonPhase) ||
+        !(data->spawnMask & 1) || !Valid({data->posX, data->posY, data->posZ}) ||
+        Distance(home, {data->posX, data->posY, data->posZ}) > 0.1f || map.GetCreatureRespawnTime(126026) > 0)
+        return std::nullopt;
+    auto [first, last] = store.equal_range(126026);
+    if (first == last)
+        return map.IsGridLoaded(home[0], home[1]) ? std::nullopt : std::optional{home};
+    auto* boss = first->second;
+    if (std::next(first) != last || !boss || boss->FindMap() != &map || boss->GetSpawnId() != 126026 ||
+        boss->GetCreatureData() != data || boss->GetEntry() != 23954 || !boss->IsInWorld() ||
+        boss->IsDuringRemoveFromWorld() || !(boss->GetPhaseMask() & commonPhase) ||
+        boss->GetScriptName() != "boss_ingvar_the_plunderer" || !boss->IsAlive() || !boss->GetHealth() ||
+        !boss->IsAIEnabled || !boss->AI() || boss->IsInCombat() || boss->IsEngaged() || boss->IsInEvadeMode() ||
+        boss->GetCharmerOrOwnerGUID() || !boss->isTargetableForAttack())
+        return std::nullopt;
+    Point location{boss->GetPositionX(), boss->GetPositionY(), boss->GetPositionZ()};
+    if (!WithinPveUkUpperRoute(location) || Distance(location, home) > 15)
+        return std::nullopt;
+    return location;
+}
+
 // Broad floor bounds from the paired hall sources. Keep the actual native
 // ground corridor, phase and hostile checks even for points inside these bounds.
 bool WithinPveUkHall(std::array<float, 3> const& p)

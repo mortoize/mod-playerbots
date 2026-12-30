@@ -225,8 +225,35 @@ bool IsAutomaticTankExternal(SupportTask const& task)
 {
     // Automatic requests demand explicit recipient evidence. A manual or direct target-only request
     // has its own policy and must not inherit the critical tank restriction.
-    return !task.AssignmentAuthority && !task.Trigger.Authority && task.Recipients.size() == 1 &&
+    return !task.AssignmentAuthority && !task.Trigger.SourceExecutedAt && task.Recipients.size() == 1 &&
            task.Recipients.front() == task.TargetGuid && IsExternal(task.Family);
+}
+
+bool AutomaticTankExternalPlanner::MatchesReaper(Map& map, SupportTrigger const& trigger) const
+{
+    if (!_reaper || _witness.Authority != trigger.Authority || _witness.SourceGuid != trigger.SourceGuid ||
+        _witness.Occurrence != trigger.Occurrence || trigger.SourceExecutedAt)
+        return false;
+
+    auto* target = ObjectAccessor::GetPlayer(&map, ObjectGuid(_reaper->Holder));
+    auto current = target ? ObserveIccReaper(*target) : std::nullopt;
+    return current && _reaper->Matches(*current);
+}
+
+static bool ReaperEligible(Player& bot, Player& tank, IccReaperWindow const& window, AbilityFamily family)
+{
+    if (window.Remaining <= 250 || ProtectedForReaper(tank, window.Remaining))
+        return false;
+
+    if (family == AbilityFamily::HandOfSacrifice)
+        return CoveredSacrificeCaster(bot, window.Remaining + 1000);
+
+    if (family == AbilityFamily::PainSuppression)
+    {
+        auto* boss = tank.GetMap()->GetCreature(ObjectGuid(window.Boss));
+        return boss && boss->GetVictim() == &tank && CurrentPressure(tank, true);
+    }
+    return family == AbilityFamily::GuardianSpirit;
 }
 
 bool RecheckTankExternal(PlayerbotAI& ai, SupportTask const& task, SupportReservations& reservations)
@@ -235,11 +262,23 @@ bool RecheckTankExternal(PlayerbotAI& ai, SupportTask const& task, SupportReserv
     auto now = MonotonicNow();
     auto roster = GroupRosterStore::Instance().Snapshot(task.Token.Context.GroupGuid, now);
     auto* tank = ObjectAccessor::GetPlayer(*bot, ObjectGuid(task.TargetGuid));
-    return roster && roster->Revision == task.Token.Context.WorldRosterRevision && tank && Critical(*tank) &&
-           AssignedTank(*tank, *roster) && tank->GetSession()->GetSessionEpoch() == task.TargetSessionEpoch &&
-           !HasExternal(*tank) &&
+    if (!tank)
+        return false;
+
+    if (task.Trigger.Authority)
+    {
+        auto reaper = ObserveIccReaper(*tank);
+        if (!reaper || task.Trigger.SourceGuid != reaper->Boss || task.Trigger.Occurrence != reaper->Holder ||
+            !GroupSupportMgr::Instance().IsTriggerCurrent(bot->GetMap(), task.Trigger) ||
+            !ReaperEligible(*bot, *tank, *reaper, task.Family))
+            return false;
+    }
+    else if (!Critical(*tank) || !CurrentPressure(*tank, task.Family == AbilityFamily::PainSuppression))
+        return false;
+
+    return roster && roster->Revision == task.Token.Context.WorldRosterRevision && AssignedTank(*tank, *roster) &&
+           tank->GetSession()->GetSessionEpoch() == task.TargetSessionEpoch && !HasExternal(*tank) &&
            !Contested(reservations.Snapshot(), task.Token.Actor.Guid, task.TargetGuid, now, &task.Token) &&
-           CurrentPressure(*tank, task.Family == AbilityFamily::PainSuppression) &&
            Eligible(*bot, *tank, task.Family, *roster, reservations);
 }
 
@@ -286,6 +325,8 @@ void AutomaticTankExternalPlanner::Update(std::span<Player* const> players, Grou
         _context.PullEpoch != context.PullEpoch)
     {
         _covered.clear();
+        _reaper.reset();
+        _witness = {};
         _rotation = {};
     }
     _context = context;
@@ -294,17 +335,18 @@ void AutomaticTankExternalPlanner::Update(std::span<Player* const> players, Grou
     for (auto* tank : players)
     {
         auto guid = tank->GetGUID().GetRawValue();
-        if (!Critical(*tank))
+        auto reaper = ObserveIccReaper(*tank);
+        if (!reaper && !Critical(*tank))
         {
             if (tank->IsAlive() && tank->GetHealthPct() > std::max<uint32>(30, sPlayerbotAIConfig.LowHealth))
                 _covered.erase(guid);
             continue;
         }
 
-        if (!AssignedTank(*tank, roster) || HasExternal(*tank) || !CurrentPressure(*tank, false))
+        if (!AssignedTank(*tank, roster) || HasExternal(*tank) || (!reaper && !CurrentPressure(*tank, false)))
             continue;
         auto found = _covered.find(guid);
-        if (found != _covered.end() && found->second == tank->GetSession()->GetSessionEpoch())
+        if (!reaper && found != _covered.end() && found->second == tank->GetSession()->GetSessionEpoch())
             continue;
 
         targets.push_back(tank);
@@ -331,9 +373,13 @@ void AutomaticTankExternalPlanner::Update(std::span<Player* const> players, Grou
             if (family == AbilityFamily::PainSuppression && !CurrentPressure(*tank, true))
                 continue;
 
+            auto reaper = ObserveIccReaper(*tank);
             for (auto* bot : casters)
             {
                 auto guid = tank->GetGUID().GetRawValue();
+                if (reaper && !ReaperEligible(*bot, *tank, *reaper, family))
+                    continue;
+
                 if (Contested(tasks, bot->GetGUID().GetRawValue(), guid, now) || bot->IsNonMeleeSpellCast(false) ||
                     !Eligible(*bot, *tank, family, roster, reservations))
                     continue;
@@ -362,6 +408,16 @@ void AutomaticTankExternalPlanner::Update(std::span<Player* const> players, Grou
                 // Require observed protection through the first second following the latest cast start.
                 if (family == AbilityFamily::HandOfSacrifice)
                     request.CoverageWindow = {request.CastWindow.End, request.CastWindow.End + 1000};
+
+                if (reaper)
+                {
+                    if (!_reaper || !_reaper->Matches(*reaper))
+                        _witness = {reaper->Boss, guid, std::make_shared<std::atomic<bool>>(true)};
+                    _reaper = reaper;
+                    request.Trigger = _witness;
+                    request.CastWindow.End = now + std::min<Milliseconds>(CastWindow, reaper->Remaining - 250);
+                    request.CoverageWindow = {now + reaper->Remaining, now + reaper->Remaining + 1};
+                }
 
                 auto assigned = GroupSupportMgr::Instance().Schedule(*ai, request);
                 if (assigned.Decision.Allowed)

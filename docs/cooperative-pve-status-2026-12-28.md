@@ -1,4 +1,14 @@
-# Playerbots fejlesztési állapot — 2026-12-30 18:20 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 19:12 UTC
+
+## Legutóbbi ellenőrzött változat
+
+Azonos fordítással 1186 motorteszt, 98 elkülönített MySQL-teszt, 44 célzott harci teszt és két Onyxia-próba sikerült. A kilenc Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+
+- Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a belső lejtő első lépését. A teljes raid tényleges bejutása még hátravan.
+- A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
+- A bejárat utáni öt külön harc ellenére az első Forge Master célja az előző World-próbában nem teljesült. A normál és heroic automatikus sorba állítás, a teljes dungeon- és raidútvonalak, a vegyes csapatok, a helyreállítás és a tartós terhelés végső elfogadása nyitott.
+
+A további szakaszok az egymást követő korábbi próbák eredményeit is megőrzik.
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -14,7 +24,7 @@ Azonos fordítással 1105 alapteszt, 98 elkülönített MySQL-teszt és 35 natí
 
 - A raid útvonala a közeli bejárattól indul. A vezérlő tagonként naplózza a portálhasználatot, ellenőrzi az érkezést és a mentést, majd a teljesítéshez közös, korábban befejezetlen célt kér számon. Hazatéréskor minden tagnak használható Hearthstone kell. A csoport feloszlatását mentés- és adatbázis-ellenőrzés védi. A teljes 10/25 fős szerveres út még nincs igazolva.
 - Kelesethnél a Frost Tomb mentése és az újraéledő csontvázak tankolása, a sárkányoknál a frontális támadás és a dühítés kezelése, Skarvald és Dalronn esetében az emberi sebzők figyelembevétele, Ingvarnál a fejsze, a frontális támadás és a látszólagos halál kapott tesztet. Több esetben a teszt biztosítja a fenyegetést, az aurát vagy a sebzést.
-- Festergut és a Lich King négy nehézségi változatán a jelzés, továbbá natív Divine Guardian-végrehajtás is működött. A Guardian Spirit és a Pain Suppression kritikus tankra osztható. A Hand of Sacrifice automatikus használata még hiányzik. A Mana Tide tesztje a tényleges pulzusokat és a nettó manaváltozást méri.
+- Festergut és a Lich King négy nehézségi változatán a jelzés, továbbá natív Divine Guardian-végrehajtás is működött. A Guardian Spirit és a Pain Suppression kritikus tankra osztható. Ezen a korábbi ellenőrzési ponton a Hand of Sacrifice még hiányzott. A későbbi próbák igazolták az automatikus használatát is. A Mana Tide tesztje a tényleges pulzusokat és a nettó manaváltozást méri.
 - A megszakítás kiosztásához elsődleges és tartalék bot tartozik. Onyxia leszállása után külön MD és Tricks alkalom nyílhat. A kiosztást teszteltük, a teljes Onyxia-harc még hátravan.
 
 Az első két egymást követő harcot vizsgáló műhelypróbán a 125906-os fegyverkovács és a 125894-es fémmunkás ugyanabban a harcban halt meg. A csapat 480 másodperc alatt sem indította el a következő harcot. Az új változat elveszett útvonalállapotnál újra felméri a tényleges akadályt. A szerveres ismétlés eredménye külön kerül a riportba.
@@ -34,6 +44,16 @@ A raid szervezése előtt a közös fázis, a bejárat, a megközelítés első 
 A 600 másodperces első kovácsmesterpróbán az előző változatban a 125906-os ellenfél halála után egy mágus 22,9 yarddal a tank mögött maradt. Mind az öten túléltek, a cél nem teljesült. A javítás önálló, harcon kívüli felzárkózást és egyetlen azonosított segítő újraellenőrzését adja hozzá. A sárkányterem próbaútján külön felállási helyek, ismételt útvonalvizsgálat és hat másodperces megfigyelés előzi meg az elszigetelt sárkány elleni támadást. A teljes bejárás még nincs igazolva.
 
 Az új fordításon 1128 motorteszt, 98 adatbázisteszt és 39 natív teszt sikerült. Az első natív indításnál hiányzó 61988-as szerveroldali sort a párosított core eredeti spell_dbc adataiból pótoltuk a tesztadatbázisban. A négy új Hand of Sacrifice-próba lefedi az utolsó átirányított találatot, a már védett paladint, az emberi tankot, egy új aura megőrzését és a Guardian Spirit elsőbbségét. Az Onyxia-mérések a 10 és 25 fős csapat terhelését, valamint a pillanatnyi célpontadatokat értékelik. A teljes harc teljesíthetősége még nyitott. A szokásos statisztikában megjelenik a térkép és terület neve, a nehézség, a létszámkorlát és a helyszínenkénti aktivitás.
+
+## Az első öt külön harc és a következő ellenőrzés
+
+Az elkülönített Worldben a normál RDF-belépés 68-as szinten történt. A belépés után előkészített 80-as warrior, priest és három frost mage a két bejárati őr után öt külön harcot fejezett be. A halálok sorrendje 125894, 125906, 125908, 125900, 125907 volt. Mind az öten életben maradtak. A 600,05 másodperces próba sikertelen, mert a 125904-es Forge Master nem halt meg, és az első ellenfél sem a várt Weaponsmith volt. A 125894-es fémmunkásnál az első pozitív fenyegetés egy vízelemhez tartozott. A pontos kiváltó ok nyitott. A csapat a végén a 125895-ös fémmunkásnál várt.
+
+Az új kód a saját botok elsődleges segítőinél ismét ellenőrzi a harci jogosultságot és az eredeti célpontot. Az útvonalon csak igazoltan nyugalomban álló eredeti ellenfélnél hagyja el a futásra számolt távolságot. Külön naplózza a tank látóvonalát és a segítő parancsát. Keleseth normal és heroic Shadow Boltját a szerver saját nehézségi táblája választja ki. A heroic Dalronn-harcban a tank és egy szabad sebző a valódi idézőt és az éppen veszélyeztetett csapattársat vizsgálja.
+
+Az ICC-módosítások érintik a Soul Reaper célpontját tankcsere után, a Blood Queen harapását, Valithria portáljait, Sindragosa fedezékeit, Festergut spóráit, Saurfang tankváltását és a hercegek bombáit. A közös taunt útvonal valódi képességet kér. A játékosok részvétele nem igényel addont. A döntési tesztek mellett a tényleges találat, gyógyulás, átadás és mozgás harci igazolása még szükséges.
+
+Az Onyxia 10/25 kiválasztása a közös bejáratot, a mentést, a gyógyítást és a levegőben elérhető célpont elleni képességeket vizsgálja. A megközelítés legfeljebb hatyardos lépésekre oszlik. A belső útvonal a csapattagok aktuális jogosultságához és az eredeti őrökhöz kötött. A hiányos kapacitásmérés és a csak leírt tartalomprofil továbbra sem indíthat éles csapatot. Teljes önálló végigjátszásból 0/16 dungeon és 0/9 raid igazolt.
 
 ## Ötfős és raidcsapatok
 

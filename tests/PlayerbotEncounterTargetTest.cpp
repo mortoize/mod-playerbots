@@ -17,6 +17,8 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
 #include "PlayerbotNativeSpellObserver.h"
+#include "PveActorClaims.h"
+#include "PveRunActionGuard.h"
 #include "PvpValues.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
@@ -86,6 +88,7 @@ public:
 class PlayerbotEncounterTargetTest : public PlayerbotOwnedFixture
 {
 protected:
+    virtual uint32 FixtureMapId() const { return 668; }
     void SetUp() override
     {
         PlayerbotOwnedFixture::SetUp();
@@ -97,7 +100,7 @@ protected:
             AddEncounterTargetPolicyScripts();
             registered = true;
         }
-        const_cast<MapEntry*>(GetTestMap()->GetEntry())->MapID = 668;
+        const_cast<MapEntry*>(GetTestMap()->GetEntry())->MapID = FixtureMapId();
         GetTestMap()->SetIsDungeon(true);
         _enabled = sPlayerbotAIConfig.Enabled;
         sPlayerbotAIConfig.Enabled = true;
@@ -363,6 +366,40 @@ TEST_F(PlayerbotEncounterTargetTest, AHumanWithoutBotAIKeepsControlOfTheirOwnCas
     EXPECT_FALSE(IsBotEncounterProtectedTarget(human, _lichKing));
     EXPECT_EQ(human->CastSpell(_lichKing, Ability, TRIGGERED_NONE), SPELL_CAST_OK);
     EXPECT_EQ(human->GetPower(POWER_MANA), 90u);
+}
+
+class PlayerbotOwnedGuardianTest : public PlayerbotEncounterTargetTest
+{
+protected:
+    uint32 FixtureMapId() const override { return 574; }
+};
+
+TEST_F(PlayerbotOwnedGuardianTest, OwnedGuardianCannotStartUnrelatedCombatAndReleasesWithTheOwner)
+{
+    ASSERT_EQ(_pet->GetMapId(), 574u);
+    _ai->SetMaster(nullptr);
+    SupportExecutionPolicy::Refresh(*_ai);
+    auto guid = _bot->GetGUID().GetRawValue();
+    EXPECT_FALSE(EnsureEncounterPetPolicy(_pet.get()));
+    PveControlFence fence{42, {}, {}, 1, 1};
+    fence.Run.Bytes.back() = 71;
+    fence.Boot.Bytes.back() = 99;
+    ASSERT_TRUE(SharedPveActorClaims()->Acquire(fence, {guid}));
+    struct Release
+    {
+        PveControlFence Owner;
+        ~Release() { SharedPveActorClaims()->Release(Owner); }
+    } release{fence};
+    ASSERT_TRUE(HasPveAutomaticRunHold(*_ai));
+    ASSERT_TRUE(EnsureEncounterPetPolicy(_pet.get()));
+    EXPECT_FALSE(_pet->AI()->CanAIAttack(_add));
+    _pet->GetCharmInfo()->SetIsCommandAttack(true);
+    _pet->AI()->AttackStart(_add);
+    EXPECT_FALSE(_pet->GetVictim());
+    EXPECT_FALSE(AllowPveGuardianAttack(*_ai, _add));
+    EXPECT_EQ(SharedPveActorClaims()->Release(fence), 1u);
+    EXPECT_TRUE(_pet->AI()->CanAIAttack(_add));
+    EXPECT_TRUE(AllowPveGuardianAttack(*_ai, _add));
 }
 
 TEST_F(PlayerbotEncounterTargetTest, ARealPetCannotCastAtTheChaseBossOnBehalfOfItsBotOwner)

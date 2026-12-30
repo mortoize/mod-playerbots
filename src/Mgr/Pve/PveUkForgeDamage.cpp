@@ -7,18 +7,25 @@
 #include "PveUkForgeDamage.h"
 
 #include <algorithm>
+#include <iterator>
 #include <limits>
 #include <set>
 
 #include "Creature.h"
+#include "CreatureGroups.h"
 #include "Group.h"
+#include "InstanceScript.h"
 #include "Map.h"
+#include "ObjectMgr.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
 #include "PveReadinessRuntime.h"
 #include "PveUkDrakeDamage.h"
 #include "PveUkForgeAssistance.h"
+#include "PveUkForgeHealing.h"
+#include "PveUkPrince.h"
+#include "PveUkRoomGuard.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 
@@ -118,12 +125,34 @@ std::optional<PveUkForgeDamageEstimate> EstimatePveUkForgeDamage(
     return result;
 }
 
+bool IsPveUkPrinceSource(Creature& source, std::uint32_t phase)
+{
+    auto* map = source.FindMap();
+    auto const* data = source.GetCreatureData();
+    auto* script = map ? source.GetInstanceScript() : nullptr;
+    if (!map || map->GetId() != 574 || !map->GetInstanceId() || map->GetDifficulty() > DUNGEON_DIFFICULTY_HEROIC ||
+        !script || script->GetBossState(0) != NOT_STARTED || !source.IsInWorld() || source.IsDuringRemoveFromWorld() ||
+        !source.IsAlive() || !source.GetHealth() || source.GetHealth() != source.GetMaxHealth() ||
+        source.GetEntry() != 23953 || source.GetSpawnId() != 126025 || !data || !data->dbData || data->mapid != 574 ||
+        data->id != 23953 || !(data->spawnMask & (1u << map->GetDifficulty())) ||
+        !(phase & data->phaseMask & source.GetPhaseMask()) || data != sObjectMgr->GetCreatureData(126025) ||
+        source.GetScriptName() != "boss_keleseth" || !source.IsAIEnabled || !source.AI() || source.IsInCombat() ||
+        source.IsEngaged() || source.IsInEvadeMode() || source.GetVictim() || source.IsControlledByPlayer() ||
+        source.GetCharmerOrOwnerGUID() || source.GetVehicle() || source.GetVehicleKit() || source.GetTransport() ||
+        source.IsCrowdControlled() || source.HasBreakableByDamageCrowdControlAura() ||
+        source.IsNonMeleeSpellCast(false))
+        return false;
+    auto range = map->GetCreatureBySpawnIdStore().equal_range(126025);
+    return range.first != range.second && std::next(range.first) == range.second && range.first->second == &source;
+}
+
 namespace
 {
 std::optional<PveUkForgeDamageEstimate> ObserveFocusDamage(std::span<Creature* const> sources,
                                                            std::span<Player* const> players,
                                                            std::span<PveReadinessSnapshot const> snapshots,
-                                                           std::uint32_t phase, bool drakeHall)
+                                                           std::uint32_t phase,
+                                                           bool (*eligible)(Creature&, std::uint32_t))
 {
     if (!phase || sources.empty() || sources.size() > MaximumPveUkForgeDamageSources || players.size() != 5 ||
         snapshots.size() != players.size() || !players.front() || !players.front()->GetGroup())
@@ -135,8 +164,7 @@ std::optional<PveUkForgeDamageEstimate> ObserveFocusDamage(std::span<Creature* c
     std::set<std::uint32_t> spawns;
     for (auto* source : sources)
     {
-        if (!source || source->FindMap() != map ||
-            !(drakeHall ? IsPveUkDrakeDamageSource(*source, phase) : IsPveUkForgeDamageSource(*source, phase)) ||
+        if (!source || source->FindMap() != map || !eligible(*source, phase) ||
             !spawns.insert(source->GetSpawnId()).second || source->IsInCombat() || source->IsEngaged())
             return std::nullopt;
         targets.push_back({source->GetGUID().GetRawValue(), source->GetHealth(), {}});
@@ -144,7 +172,7 @@ std::optional<PveUkForgeDamageEstimate> ObserveFocusDamage(std::span<Creature* c
     std::vector<PveUkOpeningDamageContribution> casters;
     std::set<std::uint64_t> actors;
     auto now = MonotonicNow();
-    unsigned warriors = 0, priests = 0;
+    unsigned warriors = 0, healers = 0;
     for (std::size_t i = 0; i < players.size(); ++i)
     {
         auto* player = players[i];
@@ -171,7 +199,7 @@ std::optional<PveUkForgeDamageEstimate> ObserveFocusDamage(std::span<Creature* c
             ai->GetSupportState().CapturePveAuthority() != snapshot.Authority)
             return std::nullopt;
         warriors += snapshot.Class == CLASS_WARRIOR;
-        priests += snapshot.Class == CLASS_PRIEST;
+        healers += PveUkDirectHealRoot(snapshot.Class) != 0;
         if (snapshot.Class != CLASS_MAGE)
             continue;
         if (casters.size() >= 3 || snapshot.Spells.size() > SupportAbilityDefinitions.size() + 64)
@@ -206,7 +234,7 @@ std::optional<PveUkForgeDamageEstimate> ObserveFocusDamage(std::span<Creature* c
         }
         casters.push_back({ticket.Actor, bolt->LearnedSpell, *input});
     }
-    if (warriors != 1 || priests != 1)
+    if (warriors != 1 || healers != 1)
         return std::nullopt;
     return EstimatePveUkForgeDamage(casters, targets);
 }
@@ -217,7 +245,7 @@ std::optional<PveUkForgeDamageEstimate> ObservePveUkForgeDamage(std::span<Creatu
                                                                 std::span<PveReadinessSnapshot const> snapshots,
                                                                 std::uint32_t phase)
 {
-    return ObserveFocusDamage(sources, players, snapshots, phase, false);
+    return ObserveFocusDamage(sources, players, snapshots, phase, IsPveUkForgeDamageSource);
 }
 
 std::optional<PveUkForgeDamageEstimate> ObservePveUkDrakeDamage(std::span<Creature* const> sources,
@@ -225,6 +253,51 @@ std::optional<PveUkForgeDamageEstimate> ObservePveUkDrakeDamage(std::span<Creatu
                                                                 std::span<PveReadinessSnapshot const> snapshots,
                                                                 std::uint32_t phase)
 {
-    return ObserveFocusDamage(sources, players, snapshots, phase, true);
+    return ObserveFocusDamage(sources, players, snapshots, phase, [](Creature& source, std::uint32_t mask)
+                              { return IsPveUkDrakeDamageSource(source, mask); });
+}
+
+std::optional<PveUkForgeDamageEstimate> ObservePveUkPrinceDamage(Creature& boss, std::span<Player* const> party,
+                                                                 std::span<PveReadinessSnapshot const> snapshots,
+                                                                 std::uint32_t phase)
+{
+    std::array sources{&boss};
+    return ObserveFocusDamage(sources, party, snapshots, phase, IsPveUkPrinceSource);
+}
+bool IsPveUkRoomSource(Creature& source, std::uint32_t phase)
+{
+    auto* map = source.FindMap();
+    auto const* data = source.GetCreatureData();
+    auto* group = source.GetFormation();
+    if (!IsPveUkRoomGuard(source.GetEntry(), source.GetSpawnId()) || !map || map->GetId() != 574 ||
+        !map->GetInstanceId() || map->GetDifficulty() != DUNGEON_DIFFICULTY_NORMAL || !data || !data->dbData ||
+        data->mapid != 574 || data->id != source.GetEntry() || !(data->spawnMask & 1u) ||
+        !(phase & data->phaseMask & source.GetPhaseMask()) ||
+        data != sObjectMgr->GetCreatureData(source.GetSpawnId()) || !source.IsInWorld() ||
+        source.IsDuringRemoveFromWorld() || !source.IsAlive() || source.IsInCombat() || !source.GetHealth() ||
+        source.GetHealth() != source.GetMaxHealth() || source.IsEngaged() || source.GetVictim() ||
+        source.GetVehicle() || source.GetVehicleKit() || source.GetTransport() || source.IsInEvadeMode() ||
+        source.GetCharmerOrOwnerGUID() || source.IsControlledByPlayer() || source.GetAIName() != "SmartAI" ||
+        !source.AI() || !source.IsAIEnabled || !source.IsStopped() || source.IsCrowdControlled() ||
+        source.IsNonMeleeSpellCast(false) || source.HasBreakableByDamageCrowdControlAura() ||
+        source.GetExactDist(data->posX, data->posY, data->posZ) > 0.1f || source.HasAura(42740) ||
+        source.HasAura(54965) || !group || group->GetMembers().empty() || group->GetMembers().size() > 4 ||
+        !group->GetMembers().contains(&source))
+        return false;
+    for (auto const& [unit, info] : group->GetMembers())
+        if (!unit || unit->FindMap() != map || info.leaderGUID != 126032 || info.groupAI != 5 ||
+            !IsPveUkRoomGuard(unit->GetEntry(), unit->GetSpawnId()) ||
+            (group->GetLeader() == unit) != (unit->GetSpawnId() == 126032))
+            return false;
+    auto range = map->GetCreatureBySpawnIdStore().equal_range(source.GetSpawnId());
+    return range.first != range.second && std::next(range.first) == range.second && range.first->second == &source;
+}
+
+std::optional<PveUkForgeDamageEstimate> ObservePveUkRoomDamage(std::span<Creature* const> sources,
+                                                               std::span<Player* const> players,
+                                                               std::span<PveReadinessSnapshot const> snapshots,
+                                                               std::uint32_t phase)
+{
+    return ObserveFocusDamage(sources, players, snapshots, phase, IsPveUkRoomSource);
 }
 }  // namespace PlayerbotPve

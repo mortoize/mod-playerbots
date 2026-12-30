@@ -174,6 +174,7 @@ struct PveRunController::Entry
     bool Renew = false;
     PveGroupOperation Operation;
     std::size_t NextOperation = 0;
+    PveRaidApproachBudget Approach;
     std::optional<PveRaidTransit> RaidTransit;
     std::optional<PveRaidStage> PendingRaidStage;
     std::optional<PveRaidStage> RaidStage;
@@ -924,6 +925,8 @@ void PveRunController::Process(std::shared_ptr<Entry> const& entry)
             return;
         }
 
+        if (entry->Proposal.Raid && !entry->Approach.InTime(std::max(_now, MonotonicNow())))
+            return Quarantine(*entry);
         constexpr std::uint64_t AdmissionInterval = 1000;
         if (_now < entry->NextAdmissionCheck)
             return;
@@ -940,10 +943,10 @@ void PveRunController::Process(std::shared_ptr<Entry> const& entry)
             run.GroupGuid == entry->Progress.NativeGroup && run.Map == entry->Proposal.ProfileId)
         {
             auto now = std::max(_now, MonotonicNow());
-            auto motion = PveRaidMotionStore::Instance().Offer(PveRaidApproachStore::Instance(), entry->Proposal.Actors,
-                                                               run.Control, run.GroupGuid, run.Map, run.ProfileVersion,
-                                                               run.Difficulty, entry->Authority.Capture(), permit,
-                                                               entry->Lease.DispatchDeadline(run.Control, now), now);
+            auto motion = PveRaidMotionStore::Instance().Offer(
+                PveRaidApproachStore::Instance(), entry->Proposal.Actors, run.Control, run.GroupGuid, run.Map,
+                run.ProfileVersion, run.Difficulty, entry->Authority.Capture(), permit,
+                entry->Lease.DispatchDeadline(run.Control, now), now, &entry->Approach);
             if (motion == PveRaidMotionState::AtEntrance)
             {
                 entry->Progress.Phase = PveAdmissionPhase::AtRaidEntrance;

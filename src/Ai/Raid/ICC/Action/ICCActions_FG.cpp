@@ -4,17 +4,24 @@
  * or (at your option) any later version.
  */
 
+#include <limits>
+
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
 #include "ICCScripts.h"
 #include "ICCTriggers.h"
+#include "IccTankAndSporePolicy.h"
+#include "IccTankHandoff.h"
+#include "InstanceScript.h"
 #include "Multiplier.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
 #include "Vehicle.h"
-#include <limits>
+#include "WorldSession.h"
 
 // Festergut
 bool IccFestergutGroupPositionAction::Execute(Event /*event*/)
@@ -23,32 +30,10 @@ bool IccFestergutGroupPositionAction::Execute(Event /*event*/)
     if (!boss)
         return false;
 
-    bot->SetTarget(boss->GetGUID());
-
     if (PlayerbotAI::IsTank(bot))
     {
-        Aura* aura = botAI->GetAura("gastric bloat", bot, false, true);
-        bool const hasGastricBloat = aura && aura->GetStackAmount() >= 6;
-
-        if (hasGastricBloat)
-        {
-            if (bot->GetVictim() == boss)
-                bot->AttackStop();
-
-            if (bot->GetExactDist2d(ICC_FESTERGUT_TANK_POSITION) > 5.0f)
-                return MoveTo(bot->GetMapId(), ICC_FESTERGUT_TANK_POSITION.GetPositionX(),
-                              ICC_FESTERGUT_TANK_POSITION.GetPositionY(), ICC_FESTERGUT_TANK_POSITION.GetPositionZ(),
-                              false, false, false, true, MovementPriority::MOVEMENT_NORMAL);
+        if (IccTryTankHandoff(*botAI, *boss))
             return true;
-        }
-
-        Unit* currentTarget = boss->GetVictim();
-        if (currentTarget && currentTarget != bot)
-        {
-            Aura* victimAura = botAI->GetAura("gastric bloat", currentTarget, false, true);
-            if (victimAura && victimAura->GetStackAmount() >= 6)
-                IccCastClassTaunt(bot, botAI,boss);
-        }
 
         if (bot->GetExactDist2d(ICC_FESTERGUT_TANK_POSITION) > 5.0f)
             return MoveTo(bot->GetMapId(), ICC_FESTERGUT_TANK_POSITION.GetPositionX(),
@@ -65,8 +50,9 @@ bool IccFestergutGroupPositionAction::Execute(Event /*event*/)
     // No spore, no goo dodge - melee stack on main tank.
     if (PlayerbotAI::IsMelee(bot))
     {
-        Unit* mainTank = AI_VALUE(Unit*, "main tank");
-        if (mainTank && bot->GetExactDist2d(mainTank) > 3.0f)
+        Unit* mainTank = boss->GetVictim();
+        if (mainTank && mainTank->IsPlayer() && mainTank->ToPlayer()->GetGroup() == bot->GetGroup() &&
+            PlayerbotAI::IsTank(mainTank->ToPlayer()) && bot->GetExactDist2d(mainTank) > 3.0f)
             return MoveTo(bot->GetMapId(), mainTank->GetPositionX(), mainTank->GetPositionY(),
                           mainTank->GetPositionZ(), false, false, false, true,
                           MovementPriority::MOVEMENT_NORMAL);
@@ -214,96 +200,52 @@ int32 IccFestergutGroupPositionAction::CalculatePositionIndex(Group* group)
 
 bool IccFestergutSporeAction::Execute(Event /*event*/)
 {
-    constexpr float positionTolerance = 4.0f;
+    auto* instance = bot->GetInstanceScript();
+    auto* boss = instance ? instance->GetCreature(4) : nullptr;
+    if (!boss || boss->GetEntry() != 36626 || !boss->IsAlive() || instance->GetBossState(4) != IN_PROGRESS ||
+        !bot->GetGroup() || !bot->GetSession() || bot->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
+        PlayerbotAI::IsTank(bot) || bot->GetCharmerGUID() || bot->HasUnitState(UNIT_STATE_LOST_CONTROL) ||
+        botAI->GetSupportState().IsPaused() || botAI->GetSupportState().Intent() ||
+        botAI->GetSupportState().DueIntent())
+        return false;
 
-    bool hasSpore = bot->HasAura(SPELL_GAS_SPORE);
+    auto info = FindSporedPlayers();
+    if (info.sporedPlayers.empty())
+        return false;
 
-    Position spreadRangedPos = CalculateSpreadPosition();
-    SporeInfo sporeInfo = FindSporedPlayers();
-    Position targetPos = DetermineTargetPosition(hasSpore, sporeInfo, spreadRangedPos);
+    Position pos = DetermineTargetPosition(info, CalculateSpreadPosition());
+    if (bot->GetExactDist(pos) <= 1.5f)
+        return false;
 
-    if (bot->GetExactDist2d(targetPos) > positionTolerance)
-    {
-        botAI->Reset();
-        return MoveTo(bot->GetMapId(), targetPos.GetPositionX(), targetPos.GetPositionY(), targetPos.GetPositionZ(),
-                      true, false, false, true, MovementPriority::MOVEMENT_FORCED);
-    }
-
-    // In position — let combat rotation run (multiplier blocks movement so bot stays put)
-    return false;
+    return MoveTo(bot->GetMapId(), pos.GetPositionX(), pos.GetPositionY(), pos.GetPositionZ(), false, false, false,
+                  true, MovementPriority::MOVEMENT_FORCED);
 }
 
 Position IccFestergutSporeAction::CalculateSpreadPosition()
 {
-    constexpr float spreadRadius = 2.0f;
-    constexpr float gooNearSporeRadius = 12.0f;
-    constexpr uint32 impactLifetimeMs = 8000;
-    constexpr uint32 cycleIdleResetMs = 2000;
+    if (GooNear(ICC_FESTERGUT_RANGED_SPORE) && !GooNear(ICC_FESTERGUT_RANGED_SPORE_2))
+        return ICC_FESTERGUT_RANGED_SPORE_2;
 
-    // Group-wide sticky slot decision. Spore + malleable goo can overlap: if
-    // an active goo lands near the current spread spot we flip to the other
-    // spot, and stay there for the rest of this spore cycle so bots aren't
-    // pulled back into the danger zone when the goo expires. The action only
-    // runs while the spore trigger is active, so a gap >2s between calls
-    // means the cycle ended - reset to the primary slot for the next cycle.
-    // State is keyed by instance ID so concurrent ICC raids don't share slots.
-    IcecrownHelpers::SpreadSlotState& state = IcecrownHelpers::IccState(bot->GetMap()->GetInstanceId()).fgSlotState;
-
-    uint32 now = getMSTime();
-    if (state.lastCallMs == 0 || now - state.lastCallMs > cycleIdleResetMs)
-        state.currentSlot = 1;
-    state.lastCallMs = now;
-
-    Position currentSpot = (state.currentSlot == 2) ? ICC_FESTERGUT_RANGED_SPORE_2
-                                                    : ICC_FESTERGUT_RANGED_SPORE;
-
-    for (Position const& goo : IcecrownHelpers::ActiveGooPositions(bot->GetMap()->GetInstanceId(), impactLifetimeMs))
-    {
-        float dx = goo.GetPositionX() - currentSpot.GetPositionX();
-        float dy = goo.GetPositionY() - currentSpot.GetPositionY();
-        if (dx * dx + dy * dy < gooNearSporeRadius * gooNearSporeRadius)
-        {
-            state.currentSlot = (state.currentSlot == 1) ? 2 : 1;
-            currentSpot = (state.currentSlot == 2) ? ICC_FESTERGUT_RANGED_SPORE_2
-                                                   : ICC_FESTERGUT_RANGED_SPORE;
-            break;
-        }
-    }
-
-    // Unique angle based on bot's GUID
-    float angle = (bot->GetGUID().GetCounter() % 16) * (M_PI / 8);
-
-    Position spreadRangedPos = currentSpot;
-    spreadRangedPos.Relocate(spreadRangedPos.GetPositionX() + cos(angle) * spreadRadius,
-                             spreadRangedPos.GetPositionY() + sin(angle) * spreadRadius,
-                             spreadRangedPos.GetPositionZ(), spreadRangedPos.GetOrientation());
-
-    return spreadRangedPos;
+    return ICC_FESTERGUT_RANGED_SPORE;
 }
 
 IccFestergutSporeAction::SporeInfo IccFestergutSporeAction::FindSporedPlayers()
 {
     SporeInfo info;
-    GuidVector const members = AI_VALUE(GuidVector, "group members");
+    auto* group = bot->GetGroup();
+    if (!group)
+        return info;
 
-    for (auto const& memberGuid : members)
+    for (auto const& slot : group->GetMemberSlots())
     {
-        Unit* unit = botAI->GetUnit(memberGuid);
-        if (!unit)
+        auto* member = ObjectAccessor::GetPlayer(*bot, slot.guid);
+        if (!member || !member->GetSession() || !member->IsAlive() || !member->IsInWorld() ||
+            member->GetGroup() != group || !member->InSamePhase(bot) || member->IsBeingTeleported() ||
+            member->GetCharmerGUID() || !member->HasAura(SPELL_GAS_SPORE))
             continue;
 
-        if (unit->HasAura(SPELL_GAS_SPORE))
-        {
-            info.sporedPlayers.push_back(unit);
-
-            if (!info.hasLowestGuid || unit->GetGUID() < info.lowestGuid)
-            {
-                info.lowestGuid = unit->GetGUID();
-                info.hasLowestGuid = true;
-            }
-        }
+        info.sporedPlayers.push_back(member);
     }
-
     return info;
 }
 
@@ -321,66 +263,56 @@ bool IccFestergutSporeAction::GooNear(Position const& pos)
     return false;
 }
 
-Position IccFestergutSporeAction::DetermineTargetPosition(bool hasSpore, SporeInfo const& sporeInfo,
-                                                          Position const& spreadRangedPos)
+Position IccFestergutSporeAction::DetermineTargetPosition(SporeInfo const& info, Position const& spread)
 {
-    // No spores at all
-    if (sporeInfo.sporedPlayers.empty())
-        return PlayerbotAI::IsMelee(bot) ? ICC_FESTERGUT_MELEE_SPORE : spreadRangedPos;
-
-    bool mainTankHasSpore = CheckMainTankSpore();
-
-    // Goo overlap override — checked before hasSpore so non-spored bots also redirect.
-    bool gooAtMelee = GooNear(ICC_FESTERGUT_MELEE_SPORE);
-    bool gooAtRanged = GooNear(ICC_FESTERGUT_RANGED_SPORE) || GooNear(ICC_FESTERGUT_RANGED_SPORE_2);
-
-    if (gooAtMelee && !gooAtRanged)
+    using namespace IccTankAndSporePolicy;
+    auto point = [](Position const& p) { return Point{p.GetPositionX(), p.GetPositionY()}; };
+    auto* instance = bot->GetInstanceScript();
+    auto* boss = instance ? instance->GetCreature(4) : nullptr;
+    auto* tank = boss && boss->GetVictim() ? boss->GetVictim()->ToPlayer() : nullptr;
+    Point melee = tank && tank->GetGroup() == bot->GetGroup() && PlayerbotAI::IsTank(tank)
+                      ? point(tank->GetPosition())
+                      : point(ICC_FESTERGUT_MELEE_SPORE);
+    std::vector<Carrier> carriers;
+    float seconds = 12.0f;
+    for (auto* unit : info.sporedPlayers)
     {
-        // Goo at melee: tank + melee-spore bot hold, other melee flee to ranged slot 1.
-        bool isMeleeSporeBot = (hasSpore && bot->GetGUID() == sporeInfo.lowestGuid && !PlayerbotAI::IsTank(bot) && !mainTankHasSpore);
-        if (PlayerbotAI::IsMainTank(bot) || isMeleeSporeBot)
-            return ICC_FESTERGUT_MELEE_SPORE;
-        if (PlayerbotAI::IsMelee(bot))
-            return ICC_FESTERGUT_RANGED_SPORE;
-        return spreadRangedPos;
-    }
-
-    if (gooAtRanged && !gooAtMelee)
-    {
-        // Goo at ranged: all ranged collapse to melee spot.
-        if (!PlayerbotAI::IsMelee(bot))
-            return ICC_FESTERGUT_MELEE_SPORE;
-        return ICC_FESTERGUT_MELEE_SPORE;
-    }
-
-    // Normal spore logic (no overlap or both spots hit).
-    if (!hasSpore)
-        return PlayerbotAI::IsMelee(bot) ? ICC_FESTERGUT_MELEE_SPORE : spreadRangedPos;
-
-    if (PlayerbotAI::IsMainTank(bot))
-        return ICC_FESTERGUT_MELEE_SPORE;
-
-    if (bot->GetGUID() == sporeInfo.lowestGuid && !PlayerbotAI::IsTank(bot) && !mainTankHasSpore)
-        return ICC_FESTERGUT_MELEE_SPORE;
-
-    return spreadRangedPos;
-}
-
-bool IccFestergutSporeAction::CheckMainTankSpore()
-{
-    GuidVector const members = AI_VALUE(GuidVector, "group members");
-
-    for (auto const& memberGuid : members)
-    {
-        Unit* unit = botAI->GetUnit(memberGuid);
-        if (!unit)
+        auto* member = unit->ToPlayer();
+        auto* aura = unit->GetAura(SPELL_GAS_SPORE);
+        if (!member || !member->GetSession() || !aura || aura->GetDuration() <= 0)
             continue;
 
-        if (PlayerbotAI::IsMainTank(unit->ToPlayer()) && unit->HasAura(SPELL_GAS_SPORE))
-            return true;
+        auto guid = member->GetGUID();
+        auto* ai = sPlayerbotsMgr.GetLifecycleAI(member);
+        bool movable =
+            ai && member->GetSession()->GetSessionOrigin() == SessionOrigin::Headless && !PlayerbotAI::IsTank(member) &&
+            !member->HasUnitState(UNIT_STATE_ROOT | UNIT_STATE_LOST_CONTROL) && !ai->GetSupportState().IsPaused() &&
+            !ai->GetSupportState().Intent() && !ai->GetSupportState().DueIntent() && !PlayerbotAdmin::IsBlocked(guid) &&
+            !PlayerbotAdmin::IsHeld(guid) && !PlayerbotAdmin::IsSaving(guid);
+        auto time = std::max(0.0f, aura->GetDuration() / 1000.0f - 0.5f);
+        seconds = std::min(seconds, time);
+        carriers.push_back(
+            {guid.GetRawValue(), point(member->GetPosition()), movable, time * member->GetSpeed(MOVE_RUN)});
     }
 
-    return false;
+    std::vector<Point> ranged;
+    for (auto const& spot : {ICC_FESTERGUT_RANGED_SPORE, ICC_FESTERGUT_RANGED_SPORE_2})
+        if (!GooNear(spot))
+            ranged.push_back(point(spot));
+
+    bool meleeSafe = !GooNear(Position(melee.X, melee.Y, spread.GetPositionZ()));
+    auto stations = Stations(carriers, melee, ranged, meleeSafe);
+    auto preferred = PlayerbotAI::IsMelee(bot) && meleeSafe ? melee : point(spread);
+    if (!bot->HasAura(SPELL_GAS_SPORE))
+    {
+        auto unsafe = [&](Station const& station)
+        { return GooNear(Position(station.Location.X, station.Location.Y, spread.GetPositionZ())); };
+        if (std::any_of(stations.begin(), stations.end(), [&](Station const& station) { return !unsafe(station); }))
+            std::erase_if(stations, unsafe);
+    }
+    auto pos = Destination(stations, bot->GetGUID().GetRawValue(), point(bot->GetPosition()), preferred,
+                           seconds * bot->GetSpeed(MOVE_RUN));
+    return Position(pos.X, pos.Y, spread.GetPositionZ());
 }
 
 bool IccFestergutAvoidMalleableGooAction::Execute(Event /*event*/)
