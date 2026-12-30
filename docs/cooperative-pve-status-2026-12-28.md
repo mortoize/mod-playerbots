@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 08:00 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 08:17 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,16 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Friss kontroll: mind a négy eredeti Weaponsmith járőrköre
+
+Az eredeti műhelyrészben négy Weaponsmith van, nem csak az elöl vizsgált három. A negyedik (125909) útvonala a következő szakaszból x=299,061-ig visszanyúlik; ezt is bevontam a lefedésbe. A privát próba négy eredeti addon-/24 waypoint-sort használ. Mindkét nehézségen mind a négy NPC a saját natív mozgásával teljes kört tett meg; a home-pozíciók is natívan változtak.
+
+A 24 natív útkeresős szakasz NORMAL eredményt adott, 100 referencia-ponttal; a tényleges pozíciók a mért határokon belül maradtak. A próba 56 350 ms-nyi szimulált mozgási frissítést és 5109 lineáris spline-mintát fed le. Nem adunk NPC-mozgásparancsot, helyezést, aggrót, castot vagy időzítőt. Ez nem teljes World-futás vagy későbbi változó térképre szóló mozgási garancia.
+
+Az első próba hibásan nulla megállást várt. Az eredeti első három útvonalon két-két 15 másodperces megállás van; a javított kontroll 14 975 ms-os tényleges várakozásokat mért 25 ms-os ütem mellett. A negyedik járőr nem várakozott. A sikertelen bizonyíték megmaradt; ez tesztfeltevés-javítás volt.
+
+**1014 alapteszt, két natív és két célzott natív sanitizeres eset sikeres**, azonos 1890 forrással. A három első járőr korábbi hat natív/hat sanitizeres sorozata az utána futó Sunder-/Cleave-eseteket is ellenőrizte. A termékkód a 8a8e4fc változathoz képest változatlan; csak a natív tesztfájl módosult. A tényleges késleltetett/ismételt segítséghívás, a teljes ellenfélcsoport, a kapacitás és a saját forge-harc következik.
 
 ## Friss javítás: minden közös Sunder-forrás nyugalmi állapota
 

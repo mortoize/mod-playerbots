@@ -4073,6 +4073,212 @@ protected:
         _player->GetCombatManager().EndAllCombat();
     }
 
+    void CheckUkNativeOriginalForgePatrol(std::uint8_t difficulty)
+    {
+        if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
+            GTEST_SKIP() << "Requires original private native forge fixtures";
+        auto* assets = std::getenv("PLAYERBOTS_NATIVE_ENCOUNTER_TEST_DATA");
+        ASSERT_TRUE(assets);
+        struct Directory
+        {
+            std::filesystem::path Previous = std::filesystem::current_path();
+            ~Directory() { std::filesystem::current_path(Previous); }
+        } directory;
+        std::filesystem::current_path(assets);
+        ON_CALL(*GetWorldMock(), GetDataPath()).WillByDefault(::testing::ReturnRefOfCopy(std::string(assets) + "/"));
+        for (auto option : {CONFIG_ENABLE_MMAPS, CONFIG_VMAP_ENABLE_LOS, CONFIG_VMAP_ENABLE_HEIGHT})
+            ON_CALL(*GetWorldMock(), getBoolConfig(option)).WillByDefault(::testing::Return(true));
+        EnableSupport();
+        if (!sCreatureAIRegistry->HasItem("SmartAI"))
+            std::make_unique<CreatureAIFactory<SmartAI>>("SmartAI").release()->RegisterSelf();
+        NativeUkPopulation scene;
+        ASSERT_NO_FATAL_FAILURE(scene.LoadData());
+        sCreatureTextMgr->LoadCreatureTexts();
+        sSmartScriptMgr->LoadSmartAIFromDB();
+        std::array<std::uint32_t, 4> spawns{125906, 125907, 125908, 125909};
+        std::array<std::size_t, 4> expectedNodes{6, 5, 5, 8};
+        for (std::size_t index = 0; index < spawns.size(); ++index)
+        {
+            auto pathId = spawns[index] * 10u;
+            // No creature from the previous fixture survives here; replace rather than append.
+            sWaypointMgr->ReloadPath(pathId);
+            auto const* path = sWaypointMgr->GetPath(pathId);
+            ASSERT_TRUE(path);
+            ASSERT_EQ(path->Id, pathId);
+            ASSERT_EQ(path->Nodes.size(), expectedNodes[index]);
+            for (auto const& node : path->Nodes)
+            {
+                EXPECT_FALSE(node.SmoothTransition);
+                EXPECT_EQ(node.EventId, 0u);
+                bool delayed = index == 0 ? node.Id == 3 || node.Id == 6 : index < 3 && (node.Id == 1 || node.Id == 4);
+                EXPECT_EQ(node.Delay, delayed ? 15000u : 0u);
+                EXPECT_EQ(node.MoveType, WAYPOINT_MOVE_TYPE_WALK);
+                EXPECT_TRUE(node.SplinePoints.empty());
+            }
+        }
+        sWaypointMgr->LoadWaypointAddons();  // Original source has no addon rows for these3paths.
+        sObjectMgr->LoadCreatureAddons();
+        _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(574, 988574 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        ASSERT_TRUE(_map->GetMapCollisionData().GetMMapData().GetNavMesh());
+        ASSERT_TRUE(_map->GetMapCollisionData().GetStaticTreeSharedPtr());
+        ASSERT_NO_FATAL_FAILURE(scene.Spawn(*_map));
+        std::array<Creature*, 4> patrols{};
+        std::array<std::set<std::uint32_t>, 4> visited;
+        std::array<std::set<std::uint32_t>, 4> splines;
+        std::array<std::uint32_t, 4> previousNode{};
+        std::array<std::uint32_t, 4> pauseMs{}, consecutivePauseMs{}, longestPauseMs{};
+        std::array<bool, 4> wrapped{}, moved{}, homeChanged{};
+        std::array<std::array<float, 3>, 4> initial{}, originalHome{}, minimum{}, maximum{};
+        for (std::size_t index = 0; index < patrols.size(); ++index)
+        {
+            auto* creature = scene.Find(spawns[index]);
+            ASSERT_TRUE(creature && creature->GetEntry() == 24080 && dynamic_cast<SmartAI*>(creature->AI()));
+            ASSERT_TRUE(PlayerbotPve::ObservePveUkWeaponsmithCombatEvents(*creature, creature->GetPhaseMask()));
+            ASSERT_EQ(creature->GetWaypointPath(), spawns[index] * 10u);
+            ASSERT_EQ(creature->GetDefaultMovementType(), WAYPOINT_MOTION_TYPE);
+            ASSERT_EQ(creature->GetMotionMaster()->GetMotionSlotType(MOTION_SLOT_IDLE), WAYPOINT_MOTION_TYPE);
+            patrols[index] = creature;
+            initial[index] = {creature->GetPositionX(), creature->GetPositionY(), creature->GetPositionZ()};
+            minimum[index] = maximum[index] = initial[index];
+            float x, y, z, o;
+            creature->GetHomePosition(x, y, z, o);
+            originalHome[index] = {x, y, z};
+        }
+        std::array<std::array<float, 3>, 4> referenceMinimum = initial, referenceMaximum = initial;
+        std::uint32_t referenceEdges = 0, referencePoints = 0;
+        for (std::size_t index = 0; index < patrols.size(); ++index)
+        {
+            auto const* path = sWaypointMgr->GetPath(spawns[index] * 10u);
+            ASSERT_TRUE(path);
+            for (std::size_t node = 0; node < path->Nodes.size(); ++node)
+            {
+                auto const& from = path->Nodes[node];
+                auto const& to = path->Nodes[(node + 1u) % path->Nodes.size()];
+                PathGenerator native(patrols[index]);
+                ASSERT_TRUE(native.CalculatePath(from.X, from.Y, from.Z, to.X, to.Y, to.Z, false));
+                ASSERT_EQ(native.GetPathType(), PATHFIND_NORMAL) << spawns[index] << " edge=" << node;
+                ASSERT_GE(native.GetPath().size(), 2u);
+                ASSERT_LE(native.GetPath().size(), 256u);
+                ++referenceEdges;
+                for (auto const& point : native.GetPath())
+                {
+                    std::array<float, 3> values{point.x, point.y, point.z};
+                    for (std::size_t axis = 0; axis < values.size(); ++axis)
+                    {
+                        ASSERT_TRUE(std::isfinite(values[axis]));
+                        referenceMinimum[index][axis] = std::min(referenceMinimum[index][axis], values[axis]);
+                        referenceMaximum[index][axis] = std::max(referenceMaximum[index][axis], values[axis]);
+                    }
+                    ++referencePoints;
+                }
+            }
+        }
+        std::uint32_t ticks = 0, linearSamples = 0;
+        for (; ticks < 4800 && !std::all_of(wrapped.begin(), wrapped.end(), [](bool value) { return value; }); ++ticks)
+        {
+            GameTime::UpdateGameTimers();
+            for (auto* creature : patrols)
+                creature->Update(25);            // Original waypoint generator owns every movement command.
+            _map->MoveAllCreaturesInMoveList();  // Flush native relocation queue, no supplied destination.
+            for (std::size_t index = 0; index < patrols.size(); ++index)
+            {
+                auto* creature = patrols[index];
+                ASSERT_TRUE(creature->IsAlive());
+                ASSERT_FALSE(creature->IsInCombat());
+                ASSERT_FALSE(creature->GetVictim());
+                if (creature->movespline->Finalized() && !creature->HasUnitState(UNIT_STATE_ROAMING_MOVE))
+                {
+                    pauseMs[index] += 25;
+                    consecutivePauseMs[index] += 25;
+                    longestPauseMs[index] = std::max(longestPauseMs[index], consecutivePauseMs[index]);
+                }
+                else
+                    consecutivePauseMs[index] = 0;
+                auto waypoint = creature->GetCurrentWaypointInfo();
+                EXPECT_EQ(waypoint.second, spawns[index] * 10u);
+                if (waypoint.first)
+                {
+                    if (visited[index].size() == expectedNodes[index] && waypoint.first == 1 &&
+                        previousNode[index] != 1)
+                        wrapped[index] = true;
+                    visited[index].insert(waypoint.first);
+                    previousNode[index] = waypoint.first;
+                }
+                std::array<float, 3> position{creature->GetPositionX(), creature->GetPositionY(),
+                                              creature->GetPositionZ()};
+                for (std::size_t axis = 0; axis < position.size(); ++axis)
+                {
+                    ASSERT_TRUE(std::isfinite(position[axis]));
+                    EXPECT_GE(position[axis], referenceMinimum[index][axis] - 0.5f);
+                    EXPECT_LE(position[axis], referenceMaximum[index][axis] + 0.5f);
+                    minimum[index][axis] = std::min(minimum[index][axis], position[axis]);
+                    maximum[index][axis] = std::max(maximum[index][axis], position[axis]);
+                }
+                if (creature->GetExactDist(initial[index][0], initial[index][1], initial[index][2]) > 5.0f)
+                    moved[index] = true;
+                float x, y, z, o;
+                creature->GetHomePosition(x, y, z, o);
+                if (std::hypot(x - originalHome[index][0], y - originalHome[index][1], z - originalHome[index][2]) >
+                    1.0f)
+                    homeChanged[index] = true;
+                if (creature->movespline->Initialized() && !creature->movespline->Finalized())
+                {
+                    auto const& spline = creature->movespline->_Spline();
+                    ASSERT_EQ(spline.mode(), Movement::SplineBase::ModeLinear);
+                    ASSERT_GE(spline.first(), 0);
+                    ASSERT_GT(spline.last(), spline.first());
+                    ASSERT_LE(spline.last(), 256);
+                    EXPECT_FALSE(creature->movespline->onTransport);
+                    EXPECT_FALSE(creature->movespline->isFalling());
+                    EXPECT_FALSE(creature->movespline->isParabolic());
+                    splines[index].insert(creature->movespline->GetId());
+                    ++linearSamples;
+                }
+            }
+        }
+        for (std::size_t index = 0; index < patrols.size(); ++index)
+        {
+            EXPECT_TRUE(wrapped[index]) << spawns[index];
+            EXPECT_TRUE(moved[index]) << spawns[index];
+            EXPECT_TRUE(homeChanged[index]) << spawns[index];
+            if (index < 3)
+            {
+                EXPECT_GE(pauseMs[index], 29900u);
+                EXPECT_GE(longestPauseMs[index], 14950u);
+                EXPECT_LE(longestPauseMs[index], 15100u);
+            }
+            else
+                EXPECT_LE(longestPauseMs[index], 100u);
+            EXPECT_EQ(visited[index].size(), expectedNodes[index]);
+            EXPECT_GE(splines[index].size(), expectedNodes[index]);
+            auto label = "native_forge_patrol_" + std::to_string(spawns[index]) + "_";
+            RecordProperty(label + "visited_nodes", visited[index].size());
+            RecordProperty(label + "native_splines", splines[index].size());
+            RecordProperty(label + "completed_loop", wrapped[index] ? 1 : 0);
+            RecordProperty(label + "home_changed", homeChanged[index] ? 1 : 0);
+            RecordProperty(label + "native_paused_ms", pauseMs[index]);
+            RecordProperty(label + "longest_native_pause_ms", longestPauseMs[index]);
+            for (std::size_t axis = 0; axis < 3; ++axis)
+            {
+                RecordProperty(label + "min_" + std::to_string(axis), std::to_string(minimum[index][axis]));
+                RecordProperty(label + "max_" + std::to_string(axis), std::to_string(maximum[index][axis]));
+            }
+        }
+        EXPECT_EQ(referenceEdges, 24u);
+        RecordProperty("native_forge_patrol_native_reference_edges", referenceEdges);
+        RecordProperty("native_forge_patrol_native_reference_points", referencePoints);
+        RecordProperty("native_forge_patrol_simulated_ms", ticks * 25u);
+        RecordProperty("native_forge_patrol_linear_samples", linearSamples);
+        RecordProperty("native_forge_patrol_supplied_npc_movement_commands", 0);
+        RecordProperty("native_forge_patrol_supplied_aggro", 0);
+        RecordProperty("native_forge_patrol_exact_assistance_cohort", 0);
+        RecordProperty("native_forge_patrol_pull_permission", 0);
+    }
+
     void CheckUkNativeSharedSunderCombat(std::uint8_t difficulty)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
@@ -12237,6 +12443,16 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalWeaponsmithDurationModifier
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicWeaponsmithDurationModifiersReduceActualStunAndDisarm)
 {
     CheckUkNativeWeaponsmithCombat(DUNGEON_DIFFICULTY_HEROIC, false, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalFourOriginalWeaponsmithsFollowTheirNativePatrols)
+{
+    CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_NORMAL);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicFourOriginalWeaponsmithsFollowTheirNativePatrols)
+{
+    CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_HEROIC);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalTwoOriginalMetalworkersShareOneSunderStackAura)

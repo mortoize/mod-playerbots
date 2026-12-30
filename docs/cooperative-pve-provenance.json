@@ -6384,6 +6384,26 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Retain pending-spell refusal across every supplied source of shared armor envelope. Original native staggered aggro demonstrates missing gate; no NPC casts/timers or original single-source behavior changed."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Original fourWeaponsmith native waypoint/control geometry",
+      "paths": [
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/creature_addon.sql",
+        "data/sql/base/db_world/waypoint_data.sql",
+        "data/sql/base/db_world/waypoint_data_addon.sql",
+        "data/sql/base/db_world/creature_formations.sql",
+        "src/server/game/Movement/MovementGenerators/WaypointMovementGenerator.cpp",
+        "src/server/game/Movement/Spline/MoveSplineInit.cpp",
+        "src/server/game/Movement/Waypoints/WaypointMgr.cpp"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Private original4addon/24node fixture, exact source delay expectations, native pathfinder references and unmodified ownNPC loops. No new module or whole assistance/pull claim."
     }
   ],
   "external_modules_added": [],

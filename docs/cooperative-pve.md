@@ -3,6 +3,26 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Original four-Weaponsmith patrol control
+
+All4original Weaponsmiths125906..909/24080 now perform complete native waypoint loops in
+normal/heroic controls. The private fixture loads their original4addons/24nodes and verifies
+no addon-spline/smooth/event/formation/templateaddon/event/pool relation for this subset.
+All24native navmesh edges are NORMAL;100referencepoints bound observed actualpositions.
+No NPC movement/relocation/aggro/cast/timer command is supplied.
+
+The first3paths each have2original15second delays; native pauses measure14,975ms with25ms
+updates. The fourth has no delay. Actual native homes change. Both modes complete all4loops
+within56,350ms of simulated movement updates, with5,109linear samples. This is not walltime
+or a complete World/AI tick or future-layout/motion guarantee.
+
+The first failed control wrongly expected zero delays; the original6delayednodes and failed
+receipt are preserved. Three-patrol1014/6native/6SAN controls, including following Sunder/Cleave
+regressions, precede fourth-source extension. Current1,014foundation/2native/2nativeSAN pass on
+identical1,890sources; only the native test file differs from8a8. Product code is unchanged.
+Actual delayed/periodic assistance, exact encounter coverage, capacity and own forgepull remain
+open. See native_original_four_weaponsmith_patrols_and_navmesh_edges in validation JSON.
+
 ## Shared-window all-source quiescent boundary
 
 The shared Metalworker entry now requires every supplied source to have no pending native

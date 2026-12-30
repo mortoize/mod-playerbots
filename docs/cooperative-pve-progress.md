@@ -1,6 +1,6 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve: 2026-12-30 08:00 UTC
+Frissítve: 2026-12-30 08:17 UTC
 
 **A teljes vállalt fejlesztés nincs kész.** Az önálló dungeonfutás első tényleges harca és az azt követő rendezett mozgás már működött ellenőrzött környezetben. Teljes önálló normal/heroic dungeon- vagy raid-clear még nincs igazolva. A munka folytatódik, egyetlen összetartozó fejlesztésként a Playerbots modulban.
 
@@ -24,12 +24,14 @@ Az eredeti NPC-k saját normal/heroic AI-harca, sebzési szakaszai, közös Sund
 
 Az eltolt kezdeti aggrós próba azóta kimutatta a másik Sunder-forrás pending castja melletti hiányzó elutasítást. A javítás minden megadott forrás spell-slotját ellenőrzi. A korábban elbukó két eset most sikeres; 1014 alapteszt, két érintett natív és két érintett natív sanitizeres eset azonos 1890 forrással ellenőrzött. Az előző teljes sorozatok történeti határa megmarad.
 
+Új mozgási kontrollként mind a négy eredeti Weaponsmith teljes járőrköre sikeres normal/heroic módban, a 24 natív útvonal és az eredeti megállások ellenőrzésével. 1014 alapteszt, két natív és két célzott natív sanitizeres eset azonos 1890 forrással sikeres; a termékkód változatlan. Ez szimulált natív mozgási frissítés, nem teljes World-futás vagy teljes segítséghívási lefedés.
+
 Ez még nincs a futásvezérlőbe kötve. A teljes mozgó patrol-/segítséghívási ellenfélcsoport, a további módosítók és aktív kontrollok, valamint a csapat tényleges kapacitása még szükséges a saját következő harc előtt.
 
 ## Következő feladatok
 
-1. Mindhárom eredeti Weaponsmith teljes natív járőrmozgásának ellenőrzése.
-2. Mindhárom eredeti Weaponsmith-járőr és a teljes segítséghívási csoport meghatározása; sebzés és CC összekapcsolása a csapatkapacitással.
+1. A natív késleltetett és ismétlődő segítséghívás tényleges becsatlakozási kontrollja.
+2. A teljes, mind a négy járőrt figyelembe vevő segítséghívási csoport meghatározása; sebzés és CC összekapcsolása a csapatkapacitással.
 3. Saját következő UK-harc, majd teljes normal/heroic pilot, bossokkal és helyreállással.
 4. Általános kaszt-/rotáció-/összeállítás-lefedettség és tényleges automatikus random szervezés.
 5. Mind a 25 tartalom végrehajtható profiljai, 10/25 fős raidmechanikák és beosztások.
