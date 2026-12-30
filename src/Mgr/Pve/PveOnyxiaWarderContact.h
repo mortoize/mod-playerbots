@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_PVE_ONYXIA_WARDER_CONTACT_H
 #define PLAYERBOTS_PVE_ONYXIA_WARDER_CONTACT_H
 
+#include "PveOnyxiaWarderPlan.h"
 #include "PveRouteApproach.h"
 
 namespace PlayerbotPve
@@ -42,6 +43,8 @@ struct PveOnyxiaWarderContact
     std::vector<std::uint64_t> OtherHelpers;
     bool UnobservedPatrol = false;
     bool UnassignedRisk = false;
+    std::optional<OnyxiaWarder::Plan> Opening;
+    OnyxiaWarder::Decision Evaluation;
 };
 
 // Synchronous owner-map evidence only. No path, attack, capacity or readiness

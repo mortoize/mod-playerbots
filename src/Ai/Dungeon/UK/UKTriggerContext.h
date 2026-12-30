@@ -19,6 +19,7 @@ public:
         creators["uk loose skeleton"] = &WotlkDungeonUKTriggerContext::skeleton;
         creators["keleseth frost tomb"] = &WotlkDungeonUKTriggerContext::keleseth_frost_tomb;
         creators["dalronn priority"] = &WotlkDungeonUKTriggerContext::dalronn_priority_target;
+        creators["uk loose drake hall"] = &WotlkDungeonUKTriggerContext::pickup;
         creators["uk drake rage"] = &WotlkDungeonUKTriggerContext::rage;
         creators["uk drake frontal"] = &WotlkDungeonUKTriggerContext::frontal;
         creators["ingvar escape"] = &WotlkDungeonUKTriggerContext::ingvar_escape;
@@ -31,6 +32,7 @@ private:
     static Trigger* skeleton(PlayerbotAI* ai) { return new UkSkeletonLooseTrigger(ai); }
     static Trigger* keleseth_frost_tomb(PlayerbotAI* botAI) { return new KelesethFrostTombTrigger(botAI); }
     static Trigger* dalronn_priority_target(PlayerbotAI* botAI) { return new DalronnDpsTrigger(botAI); }
+    static Trigger* pickup(PlayerbotAI* ai) { return new UkDrakeLooseTrigger(ai); }
     static Trigger* rage(PlayerbotAI* ai) { return new UkDrakeRageTrigger(ai); }
     static Trigger* frontal(PlayerbotAI* ai) { return new UkDrakeFlankTrigger(ai); }
     static Trigger* ingvar_escape(PlayerbotAI* botAI) { return new IngvarEscapeTrigger(botAI); }

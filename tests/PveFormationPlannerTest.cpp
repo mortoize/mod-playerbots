@@ -1110,6 +1110,44 @@ TEST(PveFormationPlannerTest, UkCastFloorPrefersMeasuredReplacementsWithoutAdmis
     EXPECT_EQ(SelectPveRandomLevelCohort(*request, party, LevelWindows, 1000).size(), 5u);
 }
 
+TEST(PveFormationPlannerTest, UkCohortRepairsTiedUnfundedFirstBoltsWithLaterAccessiblePeers)
+{
+    for (bool heroic : {false, true})
+    {
+        auto request = BuildPveRandomFormationRequest(RandomFormationCategory(heroic));
+        ASSERT_TRUE(request);
+        auto party = RandomPartyFixture(heroic);
+        for (auto& actor : party)
+            actor.Capacity = Readiness::Unknown;
+        for (auto i : {3, 4})
+            party[i].Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 4001;
+        for (auto guid : {6u, 7u, 8u})
+        {
+            auto backup = party[4];
+            backup.Actor.Ticket.Actor.Guid = guid;
+            backup.Applicant->Actor = backup.Actor.Ticket.Actor;
+            backup.Actor.Spells.front().CastStartDelay = 10;
+            party.push_back(backup);
+        }
+        auto access = [](PveRandomDungeonSlot const&, PveFormationCandidate const& c)
+        { return c.Actor.Ticket.Actor.Guid == 6 ? Readiness::NotReady : Readiness::Ready; };
+        auto selected = SelectPveRandomLevelCohort(*request, party, LevelWindows, 1000, false, access);
+        ASSERT_EQ(selected.size(), 5u);
+        EXPECT_EQ(selected[3].Actor.Ticket.Actor.Guid, 7u);
+        EXPECT_EQ(selected[4].Actor.Ticket.Actor.Guid, 8u);
+        auto measured = MeasurePveRandomParty(request->Random->Category.Slots.front(), selected, 1000);
+        ASSERT_TRUE(measured);
+        for (auto status : measured->Assessment.Capacity)
+            EXPECT_EQ(status, Readiness::Unknown);
+        EXPECT_FALSE(PlanPveFormation(*request, selected, 1000).Proposal);
+        party.back().Actor.Spells.front().CastStartDelay = 0;
+        selected = SelectPveRandomLevelCohort(*request, party, LevelWindows, 1000, false, access);
+        ASSERT_EQ(selected.size(), 5u);
+        EXPECT_EQ(selected[3].Actor.Ticket.Actor.Guid, 4u);
+        EXPECT_EQ(selected[4].Actor.Ticket.Actor.Guid, 5u);
+    }
+}
+
 TEST(PveFormationPlannerTest, RandomUkUsesBothHeroicLevelsAndOnlyCastsCompletedBeforeSlap)
 {
     for (bool heroic : {false, true})

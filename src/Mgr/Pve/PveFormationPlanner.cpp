@@ -388,6 +388,7 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
     auto const& slots = request.Random->Category.Slots;
     bool requiresUk = std::any_of(slots.begin(), slots.end(),
                                   [](auto const& slot) { return slot.MapId == 574 && slot.ProfileVersion == 1; });
+    std::map<std::uint64_t, PveUkCastFloor> damageFloors;
     std::set<std::uint64_t> measured;
     std::vector<PveFormationCandidate const*> eligible;
     std::set<std::uint64_t> seen;
@@ -420,6 +421,8 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
             auto floor = MeasurePveUkCastFloor(actor);
             if (actor.CandidateRole == Role::Damage && floor && !floor->Fits(1))
                 continue;
+            if (floor && actor.CandidateRole == Role::Damage)
+                damageFloors.emplace(actor.Ticket.Actor.Guid, *floor);
             if (floor && floor->Fits(actor.CandidateRole == Role::Damage ? 2 : 1))
                 measured.insert(actor.Ticket.Actor.Guid);
         }
@@ -502,6 +505,64 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
             unknown += candidate->Capacity != Readiness::Ready;
             if (party[0] && party[1] && damage == 3)
             {
+                // A mage with mana for only one Frostbolt can be selected behind two
+                // stronger peers yet finish first and invalidate the entire opening.
+                // Repair only a measured deficit with an accessible later caster.
+                // Keep the original tuple for diagnosis when no complete repair exists.
+                if (!damageFloors.empty())
+                {
+                    auto floorFor = [&](auto* member) -> PveUkCastFloor const*
+                    {
+                        auto it = damageFloors.find(member->Actor.Ticket.Actor.Guid);
+                        return it == damageFloors.end() ? nullptr : &it->second;
+                    };
+                    std::optional<std::uint32_t> earliestFunded;
+                    bool complete = true;
+                    for (std::size_t i = 2; i < 5; ++i)
+                    {
+                        auto* floor = floorFor(party[i]);
+                        if (!floor)
+                        {
+                            complete = false;
+                            break;
+                        }
+                        if (floor->Fits(2) && (!earliestFunded || floor->FirstCompletionMs < *earliestFunded))
+                            earliestFunded = floor->FirstCompletionMs;
+                    }
+                    if (complete && earliestFunded)
+                    {
+                        auto repaired = party;
+                        auto valid = [&](auto* member)
+                        {
+                            auto* floor = floorFor(member);
+                            return floor && (floor->Fits(2) || floor->FirstCompletionMs > *earliestFunded);
+                        };
+                        auto next = eligible.begin();
+                        for (std::size_t i = 2; i < 5; ++i)
+                        {
+                            if (valid(repaired[i]))
+                                continue;
+                            next = std::find_if(next, eligible.end(),
+                                                [&](auto* other)
+                                                {
+                                                    return other->Actor.CandidateRole == Role::Damage &&
+                                                           (allowCrossFaction || other->Applicant->Team == team) &&
+                                                           matches(*other) && valid(other) &&
+                                                           std::find(repaired.begin(), repaired.end(), other) ==
+                                                               repaired.end() &&
+                                                           (!access || access(slot, *other) == Readiness::Ready);
+                                                });
+                            if (next == eligible.end())
+                            {
+                                complete = false;
+                                break;
+                            }
+                            repaired[i] = *next++;
+                        }
+                        if (complete)
+                            party = repaired;
+                    }
+                }
                 if (unknown < bestUnknown)
                 {
                     best = party;

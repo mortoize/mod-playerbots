@@ -50,6 +50,7 @@ bool IsAssignedManaHealer(Player& player, GroupRosterSnapshot const& roster);
 // Unknown coverage must block overlapping automatic support; bool wrapper proves only positive coverage.
 std::optional<bool> ObserveExistingManaTideCoverage(Player& owner, Player& recipient);
 bool HasExistingManaTide(Player& owner, Player& recipient);
+bool OverlapsActiveTide(Player& caster, GroupRosterSnapshot const& roster);
 bool CanReceiveManaTide(Player& caster, Player& recipient, GroupRosterSnapshot const& roster);
 PlayerbotAI* FindAutomaticManaCaster(Player& player, GroupRosterSnapshot const& roster,
                                      SupportReservations& reservations);
@@ -67,6 +68,17 @@ public:
     SupportCasterRotation Rotation(std::uint8_t subgroup) const;
     bool ReconcileAssignment(std::uint8_t subgroup, SupportTask const* observed, Milliseconds now);
     bool ReconcileExistingTotem(std::uint8_t subgroup, std::uint64_t sourceGuid, bool active);
+    bool ReopenUncoveredPressure(std::uint8_t subgroup, std::uint64_t sourceGuid)
+    {
+        // Only a passive coverage marker may yield. Never release an assigned caster's pending pulse receipts.
+        if (!sourceGuid || ExistingTotemGuid(subgroup) != sourceGuid || !_inCombat || _episodes[subgroup].Assignment ||
+            !_episodes[subgroup].Pressure)
+            return false;
+
+        _episodes[subgroup].TotemGuid = 0;
+        _episodes[subgroup].Consumed = false;
+        return true;
+    }
 
 private:
     struct Episode

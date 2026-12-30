@@ -251,6 +251,46 @@ struct PveUkDrakeWatch
     }
 };
 
+// A navmesh boundary alone can be a ledge, railing or missing tile.
+// Require a body-height static wall behind each repeatable native stop.
+struct PveUkDrakeWallLane
+{
+    float Body = 0;
+    float Head = 0;
+    float First = 0;
+    float Repeat = 0;
+};
+
+inline bool PveUkDrakeWallAligned(std::span<PveUkDrakeWallLane const> lanes)
+{
+    if (lanes.size() != 5)
+        return false;
+    auto const& center = lanes[2];
+    for (auto const& lane : lanes)
+    {
+        if (!std::isfinite(lane.Body) || !std::isfinite(lane.Head) || !std::isfinite(lane.First) ||
+            !std::isfinite(lane.Repeat) || lane.First < 2.0f || lane.Body > 14.0f || lane.Head > 14.0f ||
+            std::abs(lane.Body - lane.Head) > 0.35f || std::abs(lane.Body - center.Body) > 0.5f ||
+            std::abs(lane.Repeat - center.Repeat) > 0.35f || lane.Repeat < lane.First - 0.02f ||
+            lane.Repeat > lane.First + 0.20f || std::min(lane.Body, lane.Head) < lane.Repeat + 0.05f ||
+            std::max(lane.Body, lane.Head) > lane.First + 2.5f)
+            return false;
+    }
+    return true;
+}
+
+struct PveUkDrakeWall
+{
+    static constexpr float Lateral = 2.0f;
+    std::optional<std::array<float, 3>> Rear;
+    unsigned Lanes = 0;
+    std::string_view Reason = "not-probed";
+};
+
+// No movement, attack or immunity. A usable observation still requires
+// the ordinary complete path, support range, LOS and hazard checks.
+PveUkDrakeWall ObservePveUkDrakeWall(Player& tank, Creature& drake, PveUkDrakeStage const& stage);
+
 struct PveUkDrakePull
 {
     std::vector<std::uint32_t> Focus;
@@ -261,6 +301,9 @@ struct PveUkDrakePull
     std::vector<PveActorIdentity> BreathReach;
     std::optional<PveGroundPathObservation> ContactPath;
     Readiness SupportGeometry = Readiness::Unknown;
+    PveUkDrakeWall Wall;
+    unsigned Knocks = 0;
+    std::string_view Admission = "not-assessed";
     std::string_view Reason = "source";
 };
 

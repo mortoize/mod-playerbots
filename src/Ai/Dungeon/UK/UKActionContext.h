@@ -20,6 +20,7 @@ public:
         creators["attack frost tomb"] = &WotlkDungeonUKActionContext::attack_frost_tomb;
         creators["attack dalronn"] = &WotlkDungeonUKActionContext::attack_dalronn;
         creators["ingvar get behind"] = &WotlkDungeonUKActionContext::ingvar_get_behind;
+        creators["uk drake pickup"] = &WotlkDungeonUKActionContext::pickup;
         creators["uk drake tranquilize"] = &WotlkDungeonUKActionContext::tranq;
         creators["uk drake flank"] = &WotlkDungeonUKActionContext::flank;
         creators["ingvar escape"] = &WotlkDungeonUKActionContext::ingvar_escape;
@@ -32,6 +33,7 @@ private:
     static Action* attack_frost_tomb(PlayerbotAI* botAI) { return new AttackFrostTombAction(botAI); }
     static Action* attack_dalronn(PlayerbotAI* botAI) { return new AttackDalronnAction(botAI); }
     static Action* ingvar_get_behind(PlayerbotAI* botAI) { return new SetBehindTargetAction(botAI); }
+    static Action* pickup(PlayerbotAI* ai) { return new UkDrakePickupAction(ai); }
     static Action* tranq(PlayerbotAI* ai) { return new UkDrakeTranqAction(ai); }
     static Action* flank(PlayerbotAI* ai) { return new UkDrakeFlankAction(ai); }
     static Action* ingvar_escape(PlayerbotAI* botAI) { return new IngvarEscapeAction(botAI); }

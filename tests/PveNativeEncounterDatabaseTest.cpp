@@ -5896,6 +5896,75 @@ protected:
         _player->GetCombatManager().EndAllCombat();
     }
 
+    void CheckUkDrakePickup(Creature* drake, Creature* handler, Player* hunter, Player* rogue)
+    {
+        // The fixture's original first slot is the assigned warrior tank.
+        // Leave the hunter human while the AI protects the live victim.
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        hunter->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        sPlayerbotsMgr.AddPlayerbotData(_player, true);
+        _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(_player));
+        auto* tank = _supportAis.back().get();
+        ASSERT_TRUE(tank);
+        tank->ClearStrategies(BOT_STATE_COMBAT);
+        tank->ChangeStrategy("+tank", BOT_STATE_COMBAT);
+        if (!_player->HasActiveSpell(355))
+        {
+            ASSERT_TRUE(_player->addSpell(355, SPEC_MASK_ALL, true));
+        }
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        auto* pickup = tank->GetAiObjectContext()->GetAction("uk drake pickup");
+        auto* trigger = tank->GetAiObjectContext()->GetTrigger("uk loose drake hall");
+        auto* current = tank->GetAiObjectContext()->GetValue<Unit*>("current target");
+        auto* order = tank->GetAiObjectContext()->GetValue<GuidVector>("prioritized targets");
+        struct Cleanup
+        {
+            std::function<void()> Restore;
+            ~Cleanup() { Restore(); }
+        } cleanup{[&]
+                  {
+                      hunter->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+                      _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+                      order->Reset();
+                      current->Set(nullptr);
+                      for (auto* enemy : {drake, handler})
+                      {
+                          enemy->InterruptNonMeleeSpells(true);
+                          enemy->AttackStop();
+                          enemy->GetCombatManager().EndAllCombat();
+                      }
+                  }};
+        ASSERT_TRUE(dynamic_cast<UkDrakePickupAction*>(pickup));
+        ASSERT_TRUE(dynamic_cast<UkDrakeLooseTrigger*>(trigger));
+        EXPECT_EQ(pickup->GetSupportSpellId(), 355u);
+        current->Set(drake);
+        EXPECT_FALSE(pickup->GetTarget());
+        drake->GetThreatMgr().AddThreat(_player, 100.0f);
+        ASSERT_TRUE(drake->Attack(_player, true));
+        EXPECT_FALSE(trigger->IsActive());
+        handler->GetThreatMgr().AddThreat(rogue, 500.0f);
+        ASSERT_TRUE(handler->Attack(rogue, true));
+        ASSERT_EQ(handler->GetVictim(), rogue);
+        EXPECT_EQ(pickup->GetTarget(), handler);
+        EXPECT_EQ(current->Get(), drake);
+        drake->AttackStop();
+        drake->GetThreatMgr().AddThreat(hunter, 1000.0f);
+        ASSERT_TRUE(drake->Attack(hunter, true));
+        ASSERT_EQ(drake->GetVictim(), hunter);
+        EXPECT_TRUE(trigger->IsActive());
+        EXPECT_EQ(pickup->GetTarget(), drake);
+        order->Set({handler->GetGUID()});
+        EXPECT_FALSE(pickup->Execute(Event{}));
+        order->Reset();
+        EXPECT_EQ(drake->GetVictim(), hunter);
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        EXPECT_FALSE(pickup->GetTarget());
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        ASSERT_TRUE(_supportGroup->SetFixtureMemberFlags(rogue->GetGUID(), MEMBER_FLAG_MAINTANK));
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        EXPECT_FALSE(pickup->GetTarget());
+    }
+
     void CheckUkDrakeHall(NativeUkPopulation& scene, std::uint8_t difficulty)
     {
         // Original active rows (event/pool rows already excluded by NativeUkPopulation).
@@ -5961,6 +6030,24 @@ protected:
             EXPECT_GT(stage->FireStage, 0u);
             EXPECT_GT(stage->WhiteStage, 0u);
             EXPECT_GT(stage->RageSwingOpportunities, stage->SwingOpportunities);
+            auto beforeWall = _player->GetPosition();
+            auto wall = ObservePveUkDrakeWall(*_player, *drake, *stage);
+            EXPECT_NE(wall.Reason, "not-probed");
+            EXPECT_EQ(bool(wall.Rear), wall.Reason == "wall-clipped");
+            if (wall.Rear)
+            {
+                EXPECT_EQ(wall.Lanes, 5u);
+                EXPECT_LT(_player->GetExactDist((*wall.Rear)[0], (*wall.Rear)[1], (*wall.Rear)[2]), 14.5f);
+            }
+            auto stale = *stage;
+            stale.Guid = handler->GetGUID().GetRawValue();
+            EXPECT_EQ(ObservePveUkDrakeWall(*_player, *drake, stale).Reason, "wall-source");
+            EXPECT_EQ(ObservePveUkDrakeWall(*_player, *handler, *stage).Reason, "wall-source");
+            stale = *stage;
+            stale.Events.Knocks = 2;
+            EXPECT_FALSE(ObservePveUkDrakeWall(*_player, *drake, stale).Rear);
+            EXPECT_EQ(_player->GetExactDist(&beforeWall), 0.0f);
+            EXPECT_FALSE(_player->IsInCombat());
             auto handlerStage = ObservePveUkDrakeStage(*handler, *_player, 1, 35000, true);
             ASSERT_TRUE(handlerStage);
             EXPECT_EQ(handlerStage->Events.Strikes, 5u);
@@ -6066,6 +6153,7 @@ protected:
         drake->GetCombatManager().EndAllCombat();
         current->Set(nullptr);
         melee->GetAiObjectContext()->GetValue<Unit*>("current target")->Set(nullptr);
+        ASSERT_NO_FATAL_FAILURE(CheckUkDrakePickup(drake, handler, hunter, rogue));
     }
 
     void CheckUkNativeOriginalForgePatrol(std::uint8_t difficulty, std::uint8_t assistance = 0)
@@ -10875,7 +10963,7 @@ protected:
             GroupSupportMgr::Instance().UpdateMap(_map.get());
     }
 
-    void CheckNativeDivineGuardian(bool suppressApply, bool festergut = false)
+    void CheckNativeDivineGuardian(bool suppressApply, bool festergut = false, bool mixedArea = false)
     {
         ASSERT_NO_FATAL_FAILURE(CreateEncounter(0, festergut));
         EnableSupport();
@@ -10913,6 +11001,17 @@ protected:
             ASSERT_FALSE(talents.count(53530));
             talents.emplace(53530, talent.release());
         }
+        if (mixedArea)
+        {
+            // Human and one other member form a remote wing beyond the other three paladins' 30-yard area.
+            _player->Relocate(45.0f, 0.0f, 0.0f);
+            _supportPlayers.back()->Relocate(41.0f, 0.0f, 0.0f);
+            _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PALADIN);
+            _player->setPowerType(POWER_MANA);
+            _player->SetMaxPower(POWER_MANA, 100000);
+            _player->SetPower(POWER_MANA, 100000);
+            ASSERT_TRUE(_player->addSpell(64205, SPEC_MASK_ALL, true));
+        }
         _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
         for (auto* player : _supportPlayers)
         {
@@ -10937,6 +11036,16 @@ protected:
             ASSERT_FALSE(ai->GetSupportState().IsPaused());
             ASSERT_TRUE(ai->CanCastSpell(64205, ai->GetBot()));
         }
+        if (mixedArea)
+        {
+            ASSERT_EQ(_player->GetSession()->GetSessionOrigin(), SessionOrigin::HumanClient);
+            ASSERT_EQ(_player->CastSpell(_player, 53530, true), SPELL_CAST_OK);
+            ASSERT_EQ(_player->CastSpell(_player, 64205, false), SPELL_CAST_OK);
+            ASSERT_TRUE(_player->HasAura(64205, _player->GetGUID()));
+            ASSERT_TRUE(_player->HasAura(70940, _player->GetGUID()));
+            ASSERT_TRUE(_supportPlayers.back()->HasAura(70940, _player->GetGUID()));
+            ASSERT_FALSE(_supportPlayers[1]->HasAura(70940));
+        }
         ASSERT_EQ(_source->CastSpell(_source, festergut ? 69195u : 70541u, false), SPELL_CAST_OK);
         std::this_thread::sleep_for(std::chrono::milliseconds(260));
         GroupSupportMgr::Instance().UpdateMap(_map.get());
@@ -10950,7 +11059,14 @@ protected:
         stripped.SourceExecutedAt.reset();
         EXPECT_FALSE(GroupSupportMgr::Instance().IsTriggerCurrent(_map.get(), stripped));
         ASSERT_EQ(tasks.front().Family, AbilityFamily::DivineGuardian);
-        EXPECT_EQ(tasks.front().Recipients.size(), 5u);
+        EXPECT_EQ(tasks.front().Recipients.size(), mixedArea ? 3u : 5u);
+        if (mixedArea)
+        {
+            auto const& recipients = tasks.front().Recipients;
+            for (auto* remote : {_supportPlayers.front(), _supportPlayers.back()})
+                EXPECT_EQ(std::find(recipients.begin(), recipients.end(), remote->GetGUID().GetRawValue()),
+                          recipients.end());
+        }
         auto actor = std::find_if(_supportAis.begin(), _supportAis.end(), [&](auto const& ai)
                                   { return ai->GetBot()->GetGUID().GetRawValue() == token.Actor.Guid; });
         ASSERT_NE(actor, _supportAis.end());
@@ -10970,7 +11086,13 @@ protected:
         EXPECT_TRUE(task->ObservedEvidence & EVIDENCE_REDIRECT_CANCELLED);
         EXPECT_FALSE(ai.GetBot()->HasAura(64205));
         for (auto* recipient : _supportPlayers)
-            EXPECT_TRUE(recipient->HasAura(70940, ai.GetBot()->GetGUID()));
+        {
+            auto* owner =
+                mixedArea && (recipient == _player || recipient == _supportPlayers.back()) ? _player : ai.GetBot();
+            EXPECT_TRUE(recipient->HasAura(70940, owner->GetGUID()));
+        }
+        if (mixedArea)
+            EXPECT_TRUE(_player->HasAura(64205, _player->GetGUID()));
         EXPECT_GT(ai.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(64205)), 0u);
         ASSERT_TRUE(task->Trigger.SourceExecutedAt);
         EXPECT_EQ(task->Trigger.SourceExecutedAt->load(), 0u);
@@ -11924,6 +12046,11 @@ TEST_F(PveNativeEncounterDatabaseTest, ActualNativeExecutionRetainsTheEffectObse
     EXPECT_FALSE(first.front().Trigger.IsCurrent());
 }
 
+TEST_F(PveNativeEncounterDatabaseTest, NativeInfestGuardianComplementsHumanAreaWithoutClaimingItsRecipients)
+{
+    CheckNativeDivineGuardian(false, false, true);
+}
+
 TEST_F(PveNativeEncounterDatabaseTest, NativeInfestQueuesAndExecutesDivineGuardianWithOwnedRedirectCleanup)
 {
     CheckNativeDivineGuardian(false);
@@ -12063,6 +12190,64 @@ TEST_F(PveNativeEncounterDatabaseTest, RealTotemLifetimeAndRosterRefreshAllowASe
 TEST_F(PveNativeEncounterDatabaseTest, AnActuallyInterruptedTotemRotatesWithoutCreditingItsMissingThreePulses)
 {
     ASSERT_NO_FATAL_FAILURE(CheckNativeTideRotation(true));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHumanTideKeepsItsHealerWhileTheRemoteBotCoversTheSecond)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+    auto* first = _supportPlayers[1];
+    auto* human = _supportPlayers[2];
+    auto* second = _supportPlayers[3];
+    first->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    human->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    _supportGroup->SetLfgRoles(second->GetGUID(), lfg::PLAYER_ROLE_HEALER);
+    second->SetPower(POWER_MANA, 10000);
+    ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+    ASSERT_EQ(human->CastSpell(human, 16190, false), SPELL_CAST_OK);
+    auto original = human->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER];
+    ASSERT_TRUE(original);
+    ASSERT_TRUE(HasExistingManaTide(*human, *first));
+    ASSERT_TRUE(HasExistingManaTide(*human, *second));
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    auto& ai = *_supportAis[2];
+    ASSERT_EQ(ai.GetBot(), second);
+    auto ledger = ai.GetSupportState().Reservations();
+    ASSERT_TRUE(ledger);
+    EXPECT_TRUE(ledger->Snapshot().empty());
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 16190, second));
+
+    second->Relocate(48.0f, 0.0f, 0.0f);
+    ASSERT_FALSE(HasExistingManaTide(*human, *second));
+    std::this_thread::sleep_for(std::chrono::milliseconds(260));
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    auto tasks = ledger->Snapshot();
+    ASSERT_EQ(tasks.size(), 1u);
+    EXPECT_EQ(tasks.front().Family, AbilityFamily::ManaTide);
+    EXPECT_EQ(tasks.front().Token.Actor.Guid, second->GetGUID().GetRawValue());
+    ASSERT_EQ(tasks.front().Recipients.size(), 1u);
+    EXPECT_EQ(tasks.front().Recipients.front(), second->GetGUID().GetRawValue());
+    auto due = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(due);
+    {
+        SupportExecutionScope scope(ai.GetSupportState(), due);
+        AssignedSupportCastAction cast(&ai);
+        // Only the first healer moves. The required second recipient remains reachable throughout.
+        first->Relocate(24.0f, 0.0f, 0.0f);
+        ASSERT_TRUE(HasExistingManaTide(*human, *first));
+        EXPECT_FALSE(cast.Execute(Event{}));
+        EXPECT_TRUE(second->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].IsEmpty());
+        first->Relocate(0.0f, 0.0f, 0.0f);
+        ASSERT_TRUE(cast.Execute(Event{}));
+    }
+    EXPECT_EQ(human->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER], original);
+    EXPECT_TRUE(HasExistingManaTide(*human, *first));
+    EXPECT_TRUE(HasExistingManaTide(*second, *second));
+    EXPECT_FALSE(HasExistingManaTide(*second, *first));
+    auto const* task = ledger->FindObservation(tasks.front().Token);
+    ASSERT_TRUE(task);
+    EXPECT_NE(task->CastIncarnation, 0u);
+    EXPECT_EQ(task->Outcome, TaskOutcome::Pending);
+    EXPECT_EQ(task->MinimumPulses, 4u);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, FinalNativeTideCastWaitsForItsRequiredHealerWithoutSpendingTheCooldown)
@@ -12906,8 +13091,12 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedGroundMotionRequiresRealArriva
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedFoodRefreshmentUsesActualItemsAndYoungerRecipientUsability)
 {
-    // This case also runs alone; load its original item rows without relying on an earlier case.
+    // Per-test SetUp initializes world config. As in World startup, CREATE_ITEM
+    // validity must be computed with the original item templates already present.
     sObjectMgr->LoadItemTemplates();
+    sObjectMgr->InitializeSpellInfoPrecomputedData();
+    ASSERT_TRUE(sSpellMgr->GetSpellInfo(5504));
+    ASSERT_TRUE(sSpellMgr->GetSpellInfo(5504)->IsSpellValid());
     EnableSupport();
     _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
     _map = std::make_unique<NativeSupportInstanceMap>(574, 960660, DUNGEON_DIFFICULTY_NORMAL, _base.get());
@@ -13186,6 +13375,32 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedFoodRefreshmentUsesActualItems
         mage->DestroyItemCount(43523, mage->GetItemCount(43523, false), true);
         mage->DestroyItemCount(22018, 2, true);
         mage->DestroyItemCount(22019, 2, true);
+        // A real dual-resource meal on a warrior. Supply the health transition only,
+        // keeping both auras active so waiting for their expiry cannot satisfy the case.
+        auto& warriorAi = *_supportAis.front();
+        auto* warrior = warriorAi.GetBot();
+        ASSERT_EQ(warrior->getClass(), CLASS_WARRIOR);
+        ASSERT_EQ(warrior->GetMaxPower(POWER_MANA), 0u);
+        ASSERT_TRUE(warrior->StoreNewItemInBestSlots(43523, 2));
+        warrior->SetHealth(warrior->GetMaxHealth() - 700);
+        EatAction meal(&warriorAi);
+        ASSERT_TRUE(meal.isPossible());
+        ASSERT_TRUE(meal.Execute(Event()));
+        warrior->m_Events.Update(1);
+        NativeSupportSpellTick::Update(*warrior, 1);
+        ASSERT_TRUE(warrior->HasAura(45548));
+        ASSERT_TRUE(warrior->HasAura(57073));
+        ASSERT_EQ(warrior->GetItemCount(43523, false), 1u);
+        warriorAi.SetActionDuration(&meal);
+        WakeCompletedPveRest(warriorAi);
+        EXPECT_TRUE(warriorAi.IsActionDurationActive());
+        warrior->SetFullHealth();
+        WakeCompletedPveRest(warriorAi);
+        EXPECT_FALSE(warriorAi.IsActionDurationActive());
+        EXPECT_TRUE(warrior->HasAura(45548));
+        EXPECT_TRUE(warrior->HasAura(57073));
+        EXPECT_FALSE(NeedsPveOwnedRestRenewal(warriorAi, 2));
+        RecordProperty("native_warrior_refreshment_no_mana_wait", 1);
         sPlayerbotAIConfig.AutonomousPveEnabled = false;
         EXPECT_EQ(FindPveWaterPreparationSpell(mageAi), 0u);
         EXPECT_EQ(FindPveFoodPreparationSpell(mageAi), 0u);

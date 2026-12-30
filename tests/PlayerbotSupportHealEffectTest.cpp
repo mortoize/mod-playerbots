@@ -753,6 +753,30 @@ TEST_F(PlayerbotGuardianCoverageTest, BotOnlyRosterCannotBorrowAnotherPhaseOrDep
     EXPECT_FALSE(Needed());
 }
 
+TEST_F(PlayerbotGuardianCoverageTest, AProtectedRemoteMemberDoesNotExcludeTheUnprotectedLocalTank)
+{
+    _recipient->Relocate(60.0f, 0.0f, 0.0f);
+    ASSERT_FALSE(Needed());
+    auto* effect = _recipient->AddAura(_applied.get(), 1, _recipient);
+    ASSERT_TRUE(effect);
+    ASSERT_TRUE(effect->GetEffect(0));
+    effect->GetEffect(0)->ChangeAmount(-20);
+    effect->SetDuration(1001);
+    EXPECT_TRUE(Needed());
+    effect->SetDuration(1000);
+    EXPECT_FALSE(Needed());
+    EXPECT_FALSE(_bot->HasAura(Guardian));
+}
+
+TEST_F(PlayerbotGuardianCoverageTest, ImmuneUncoveredRecipientCannotBePromised)
+{
+    ASSERT_TRUE(Needed());
+    _recipient->ApplySpellImmune(Guardian, IMMUNITY_ID, Guardian, true);
+    EXPECT_FALSE(Needed());
+    _recipient->ApplySpellImmune(Guardian, IMMUNITY_ID, Guardian, false);
+    EXPECT_TRUE(Needed());
+}
+
 TEST_F(PlayerbotGuardianCoverageTest, HumanGuardianMustCoverEveryRecipientBeyondImpact)
 {
     ASSERT_TRUE(Needed());

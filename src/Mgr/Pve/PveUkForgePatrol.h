@@ -12,11 +12,72 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <numeric>
 #include <optional>
 #include <span>
 
 namespace PlayerbotPve
 {
+// A short fan around the tank, biased toward the current master. Each point
+// is only a proposal for a fresh five-member ground and hostile-clearance check.
+inline std::optional<std::array<float, 3>> PveForgeSightPoint(std::array<float, 3> origin, std::array<float, 3> target,
+                                                              unsigned index)
+{
+    constexpr std::array<float, 7> angles{0.8f, -0.8f, 1.3f, -1.3f, 0.0f, 1.65f, -1.65f};
+    float dx = target[0] - origin[0], dy = target[1] - origin[1];
+    float distance = std::hypot(dx, dy);
+    if (index >= 14 || !std::isfinite(distance) || distance < 12 || distance > 35 ||
+        !std::isfinite(target[2] - origin[2]) || std::abs(target[2] - origin[2]) > 2)
+        return std::nullopt;
+    float angle = std::atan2(dy, dx) + angles[index % angles.size()];
+    float radius = index < angles.size() ? 5.0f : 2.5f;
+    return std::array{origin[0] + radius * std::cos(angle), origin[1] + radius * std::sin(angle), origin[2]};
+}
+
+// The fourth Weaponsmith can return while the front member waits for the tank.
+// Compare every moving party leg with the whole eight-node walk (including the wrap).
+// Native attack checks still apply separately. No assumption about waypoint timing.
+inline bool PveForgeWalkSeparated(std::span<std::array<float, 3> const> walk,
+                                  std::span<std::array<float, 3> const> step, float margin)
+{
+    if (walk.size() != 8 || step.size() < 2 || step.size() > 32 || !std::isfinite(margin) || margin <= 0)
+        return false;
+    auto previous = step.front();
+    for (auto const& end : step.subspan(1))
+    {
+        auto length = std::hypot(end[0] - previous[0], end[1] - previous[1], end[2] - previous[2]);
+        if (!std::isfinite(length) || length > 40)
+            return false;
+        // Every point of this segment is within half its length of the midpoint.
+        auto from = walk.back();
+        for (auto const& to : walk)
+        {
+            double dot = 0, norm = 0;
+            for (unsigned i = 0; i < 3; ++i)
+            {
+                double d = double(to[i]) - from[i];
+                norm += d * d;
+                dot += (std::midpoint(previous[i], end[i]) - from[i]) * d;
+            }
+            if (!std::isfinite(norm) || !std::isfinite(dot))
+                return false;
+            double t = norm > 0 ? std::clamp(dot / norm, 0.0, 1.0) : 0.0;
+            double squared = 0;
+            for (unsigned i = 0; i < 3; ++i)
+            {
+                double offset = std::midpoint(previous[i], end[i]) - std::lerp(double(from[i]), double(to[i]), t);
+                squared += offset * offset;
+            }
+            double bound = margin + 0.5 * length;
+            if (!std::isfinite(squared) || squared <= bound * bound)
+                return false;
+            from = to;
+        }
+        previous = end;
+    }
+    return true;
+}
+
 // Use one time origin for both paths. A point holds its position from arrival through departure.
 // Supply all native linear spline positions, including any turns between waypoint nodes.
 struct PveUkForgePatrolPoint

@@ -68,6 +68,36 @@ inline bool PveForgeOutwardRegroup(std::array<float, 3> const& enemy, float aggr
     return std::isfinite(range(start)) && range(start) >= initial + 0.5f;
 }
 
+// A stale shared waypoint can hide the independent regroup check. Permit a fresh
+// observation only after a stable obstruction. A probe grants neither movement nor combat.
+struct PveForgeRegroupProbe
+{
+    std::uint64_t Actor = 0;
+    std::uint64_t Obstacle = 0;
+    Milliseconds Since = 0;
+    Milliseconds Last = 0;
+
+    bool Due(Milliseconds now, std::uint16_t goal, std::uint64_t actor, std::uint64_t blocker, std::string_view reason,
+             bool idle)
+    {
+        if (!now || !idle || !IsPveForgeGoal(goal) || !actor ||
+            !(reason == "ground-path" || (reason == "native-aggro-clearance" && blocker)))
+        {
+            *this = {};
+            return false;
+        }
+        if (!Since || now < Since || now < Last || actor != Actor || blocker != Obstacle)
+        {
+            *this = {actor, blocker, now, 0};
+            return false;
+        }
+        if (now - Since < 3000 || (Last && now - Last < 2000))
+            return false;
+        Last = now;
+        return true;
+    }
+};
+
 // A blocked step restores observation only. The exact map, run and actor authority,
 // party estimate, native pull and path gates are still checked by the dispatcher.
 inline bool CanResumePveForgeWatch(PveRunMapReadiness const& report, std::uint16_t goal, std::string_view reason,

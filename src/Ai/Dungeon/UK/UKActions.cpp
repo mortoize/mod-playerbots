@@ -11,24 +11,25 @@
 #include "ThreatHelpers.h"
 #include "UKTriggers.h"
 
+Unit* UkDrakePickupAction::GetTarget() { return SelectUkDrakePickup(botAI); }
 Unit* UkSkeletonPickupAction::GetTarget() { return SelectUkSkeletonPickup(botAI); }
-uint32 UkSkeletonPickupAction::GetSupportSpellId() { return UkSkeletonTauntSpell(bot); }
-bool UkSkeletonPickupAction::isUseful() { return GetTarget() != nullptr; }
-bool UkSkeletonPickupAction::isPossible()
+uint32 UkTankPickupAction::GetSupportSpellId() { return UkSkeletonTauntSpell(bot); }
+bool UkTankPickupAction::isUseful() { return GetTarget() != nullptr; }
+bool UkTankPickupAction::isPossible()
 {
-    auto* skeleton = GetTarget();
-    return skeleton && botAI->CanCastSpell(GetSupportSpellId(), skeleton);
+    auto* enemy = GetTarget();
+    return enemy && botAI->CanCastSpell(GetSupportSpellId(), enemy);
 }
 
-bool UkSkeletonPickupAction::Execute(Event /*event*/)
+bool UkTankPickupAction::Execute(Event /*event*/)
 {
-    auto* skeleton = GetTarget();
+    auto* enemy = GetTarget();
     auto spell = GetSupportSpellId();
-    if (!skeleton || !spell || !botAI->CanCastSpell(spell, skeleton))
+    if (!enemy || !spell || !botAI->CanCastSpell(spell, enemy))
         return false;
     auto selected = bot->GetTarget();
-    bool cast = botAI->CastSpell(spell, skeleton);
-    if (bot->GetTarget() == skeleton->GetGUID() && selected != bot->GetTarget())
+    bool cast = botAI->CastSpell(spell, enemy);
+    if (bot->GetTarget() == enemy->GetGUID() && selected != bot->GetTarget())
         bot->SetSelection(selected);
     return cast;
 }

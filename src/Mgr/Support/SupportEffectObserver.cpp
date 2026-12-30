@@ -15,6 +15,7 @@
 #include "Creature.h"
 #include "Group.h"
 #include "GroupRosterStore.h"
+#include "GuardianCoveragePolicy.h"
 #include "Log.h"
 #include "Map.h"
 #include "ObjectAccessor.h"
@@ -471,6 +472,15 @@ struct SupportEffectObserver::Impl
         if (!Contains(definition->AuraIds, aura->GetId()) && !isProc &&
             !(task->Family == AbilityFamily::DivineGuardian && aura->GetId() == 64205))
             return;
+        if (task->Family == AbilityFamily::DivineGuardian && aura->GetId() == 70940)
+        {
+            auto const* effect = aura->GetEffect(EFFECT_0);
+            if (aura->GetOwner() != owner || aura->GetCasterGUID() != owner->GetGUID() || !aura->IsArea() || !effect ||
+                effect->GetAuraType() != SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN ||
+                !GuardianLastsThroughImpact(effect->GetAmount(), effect->GetMiscValue(), aura->GetDuration(), 0))
+                return;
+        }
+
         if (isProc && recipient == owner && owner->GetThreatMgr().HasRedirects() && cast.Target == task->TargetGuid)
             Observe(cast, EVIDENCE_THREAT_PROC, cast.Target, now);
         else if (Contains(definition->AuraIds, aura->GetId()))
@@ -1489,6 +1499,18 @@ void SupportEffectObserver::Update(Map* map)
             it = _impl->Auras.erase(it);
             continue;
         }
+        if (spellId == 70940)
+        {
+            auto* area = unit->GetAura(spellId, ObjectGuid(caster));
+            auto const* effect = area ? area->GetEffect(EFFECT_0) : nullptr;
+            if (!effect || area->GetOwner() != owner || !area->IsArea() ||
+                !GuardianLastsThroughImpact(effect->GetAmount(), effect->GetMiscValue(), area->GetDuration(), 0))
+            {
+                it = _impl->Auras.erase(it);
+                continue;
+            }
+        }
+
         _impl->Confirm(it->first, it->second, now);
         ++it;
     }

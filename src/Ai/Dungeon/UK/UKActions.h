@@ -10,16 +10,34 @@
 #include "AttackAction.h"
 #include "MovementActions.h"
 
-class UkSkeletonPickupAction : public Action
+// Share only the single-target cast path. The current victim and role
+// are resolved anew for each action at execution time.
+class UkTankPickupAction : public Action
 {
+protected:
+    UkTankPickupAction(PlayerbotAI* ai, char const* name) : Action(ai, name) {}
+
 public:
-    UkSkeletonPickupAction(PlayerbotAI* ai) : Action(ai, "uk skeleton pickup") {}
-    Unit* GetTarget() override;
+    Unit* GetTarget() override = 0;
     uint32 GetSupportSpellId() override;
     ActionThreatType getThreatType() override { return ActionThreatType::Single; }
     bool isUseful() override;
     bool isPossible() override;
     bool Execute(Event event) override;
+};
+
+class UkSkeletonPickupAction : public UkTankPickupAction
+{
+public:
+    UkSkeletonPickupAction(PlayerbotAI* ai) : UkTankPickupAction(ai, "uk skeleton pickup") {}
+    Unit* GetTarget() override;
+};
+
+class UkDrakePickupAction : public UkTankPickupAction
+{
+public:
+    UkDrakePickupAction(PlayerbotAI* ai) : UkTankPickupAction(ai, "uk drake pickup") {}
+    Unit* GetTarget() override;
 };
 
 class AttackFrostTombAction : public AttackAction

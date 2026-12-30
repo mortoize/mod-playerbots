@@ -1038,6 +1038,17 @@ TEST_F(AutomaticManaSupportNativeTest, MapUpdateAssignsOneShamanAndRequiresFourN
     EXPECT_EQ(ManaTasks().size(), 1u);
 }
 
+TEST_F(AutomaticManaSupportNativeTest, OrdinaryRestoTideYieldsToTheAssignedShamanForAHumanHealer)
+{
+    auto tasks = ManaTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    auto& backup = *_ais.back();
+    ASSERT_NE(tasks.front().Token.Actor.Guid, backup.GetBot()->GetGUID().GetRawValue());
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backup, 16190, backup.GetBot()));
+    EXPECT_FALSE(SupportExecutionPolicy::AllowLocationSpell(backup, 16190));
+    EXPECT_EQ(backup.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(16190)), 0u);
+}
+
 TEST_F(AutomaticManaSupportNativeTest, PrefersTheShamanWhoCanReachBothTheBotAndHumanHealer)
 {
     auto& store = GroupRosterStore::Instance();

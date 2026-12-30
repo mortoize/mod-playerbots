@@ -10,6 +10,7 @@
 #include <span>
 
 #include "PveEntranceMuster.h"
+#include "PveOnyxiaWarderDecision.h"
 #include "PveUkDrakeDamage.h"
 #include "PveUkRoomGuard.h"
 
@@ -81,6 +82,7 @@ struct PveRouteCapture
     std::optional<PveRunMapReadiness> Report;
     std::vector<PveReadinessSnapshot> Members;
     std::optional<PveUkDrakeContact> Drake;
+    std::optional<OnyxiaWarder::Decision> Warder;
 };
 
 struct PveRouteApproachDiagnostic

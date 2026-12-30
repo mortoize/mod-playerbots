@@ -43,6 +43,47 @@ void SetMask(PveOrderedPackSnapshot& snapshot, std::size_t forge, std::uint32_t 
 }
 }  // namespace
 
+TEST(PveOrderedPackGoalsTest, ReturningWeaponsmithCannotMeetHealerOnTheNextPartyStep)
+{
+    using Point = std::array<float, 3>;
+    std::array<Point, 8> walk{{{344.52f, -55.2984f, 23.0049f},
+                               {344.894f, -55.7041f, 23.0049f},
+                               {320.806f, -36.863f, 23.0049f},
+                               {302.747f, -35.8354f, 24.9667f},
+                               {299.061f, -36.5383f, 24.9292f},
+                               {301.068f, -37.2436f, 24.6786f},
+                               {314.755f, -36.4743f, 23.2167f},
+                               {337.056f, -52.2538f, 23.0065f}}};
+    std::array step{Point{300.923f, -44.6778f, 24.6786f}, Point{305.888f, -44.0948f, 24.6786f}};
+    EXPECT_FALSE(PveForgeWalkSeparated(walk, step, 12));
+    step = {Point{270, -50, 24}, Point{275, -49, 24}};
+    EXPECT_TRUE(PveForgeWalkSeparated(walk, step, 18));
+    EXPECT_FALSE(PveForgeWalkSeparated(std::span{walk}.first(7), step, 18));
+    walk[4][1] = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_FALSE(PveForgeWalkSeparated(walk, step, 18));
+}
+
+TEST(PveOrderedPackGoalsTest, RegroupRequiresSameIdleObstructionAndBacksOffAfterEachProbe)
+{
+    PveForgeRegroupProbe probe;
+    auto due = [&](Milliseconds now, std::uint64_t actor = 4, std::uint64_t blocker = 81, bool idle = true)
+    { return probe.Due(now, 4, actor, blocker, "native-aggro-clearance", idle); };
+    EXPECT_FALSE(due(10));
+    EXPECT_FALSE(due(3009));
+    EXPECT_TRUE(due(3010));
+    EXPECT_FALSE(due(5009));
+    EXPECT_TRUE(due(5010));
+    EXPECT_FALSE(due(9000, 5));
+    EXPECT_FALSE(due(12000, 5, 82));
+    EXPECT_FALSE(due(15000, 5, 82, false));
+    EXPECT_FALSE(due(16000, 5, 82));
+    EXPECT_FALSE(due(500, 5, 82));
+    EXPECT_FALSE(probe.Due(3500, 1, 5, 82, "native-aggro-clearance", true));
+    EXPECT_FALSE(probe.Due(3600, 4, 5, 0, "ground-path", true));
+    EXPECT_TRUE(probe.Due(6600, 4, 5, 0, "ground-path", true));
+    EXPECT_FALSE(probe.Due(9600, 4, 5, 0, "member-state-or-health", true));
+}
+
 TEST(PveOrderedPackGoalsTest, TrailingMageMayLeaveTheStationaryWorkerMarginWithoutClosing)
 {
     using Point = std::array<float, 3>;
@@ -521,4 +562,24 @@ TEST(PveOrderedPackGoalsTest, RangedTankOnlyWaitsForItsOwnApproachingEnemy)
     EXPECT_FALSE(pull.Waiting(101, 7, 42, 8, false));
     EXPECT_FALSE(pull.Waiting(101, 7, 42, 7, true));
     EXPECT_FALSE(PveForgePullWindow{}.Waiting(1, 0, 0, 0, false));
+}
+
+TEST(PveOrderedPackGoalsTest, LaterMasterSightFanIsBoundedAndCoversBothFlanks)
+{
+    std::array origin{373.486f, -39.4913f, 24.6116f}, target{385.775f, -16.2345f, 24.7641f};
+    for (unsigned i = 0; i < 14; ++i)
+    {
+        auto q = PveForgeSightPoint(origin, target, i);
+        ASSERT_TRUE(q);
+        EXPECT_NEAR(std::hypot((*q)[0] - origin[0], (*q)[1] - origin[1]), i < 7 ? 5.0f : 2.5f, 0.001f);
+        EXPECT_EQ((*q)[2], origin[2]);
+    }
+    EXPECT_LT((*PveForgeSightPoint(origin, target, 0))[0], origin[0]);
+    EXPECT_GT((*PveForgeSightPoint(origin, target, 1))[0], origin[0]);
+    EXPECT_FALSE(PveForgeSightPoint(origin, target, 14));
+    EXPECT_FALSE(PveForgeSightPoint(origin, origin, 0));
+    target[2] += 4;
+    EXPECT_FALSE(PveForgeSightPoint(origin, target, 0));
+    target[2] = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_FALSE(PveForgeSightPoint(origin, target, 0));
 }

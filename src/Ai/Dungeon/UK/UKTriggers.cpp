@@ -28,6 +28,7 @@
 #include "TemporarySummon.h"
 #include "ThreatHelpers.h"
 #include "UKDrake.h"
+#include "UKDrakeHall.h"
 #include "UKDuoMinions.h"
 #include "WorldSession.h"
 
@@ -417,6 +418,77 @@ Unit* SelectDalronnMinion(PlayerbotAI* ai, SpellInfo const* taunt)
     return best.AlreadyCovered ? nullptr : chosen;
 }
 }  // namespace
+
+// db_world 24082 SmartAI Throw/Debilitating Strike and utgarde_keep.cpp
+// 24083 Flame Breath. Read the actual victim's native encounter threat
+// reference: the tank need not have tagged a newly assisting NPC yet.
+Unit* SelectUkDrakePickup(PlayerbotAI* ai)
+{
+    auto* bot = ai ? ai->GetBot() : nullptr;
+    auto spell = UkSkeletonTauntSpell(bot);
+    if (!spell || !bot->HasActiveSpell(spell) || !AllowUkRoleResponse(ai, UkPartyRole::Tank) ||
+        bot->IsNonMeleeSpellCast(false) || ai->GetSupportState().Intent() || ai->GetSupportState().DueIntent())
+        return nullptr;
+    // Original Spell.dbc 355/56222/62124/6795. Both immediate Attack Me
+    // and the taunt aura must be usable. No area substitute or threat edit.
+    auto const* info = sSpellMgr->GetSpellInfo(spell);
+    if (!info || !info->Effects[0].IsEffect(SPELL_EFFECT_ATTACK_ME) ||
+        info->Effects[1].ApplyAuraName != SPELL_AURA_MOD_TAUNT || info->IsTargetingArea() ||
+        !bot->GetSpellHistory()->IsReady(info) || bot->GetSpellHistory()->HasGlobalCooldown(info))
+        return nullptr;
+    auto party = EncounterHelpers::ObserveCurrentMapParty(bot, 5);
+    auto roster = PlayerbotPve::GroupRosterStore::Instance().Snapshot(bot->GetGroup()->GetGUID().GetRawValue(),
+                                                                      PlayerbotPve::MonotonicNow());
+    if (!party || !roster || roster->Members.size() > 5 || UkAssignedRole(bot, &*roster) != UkPartyRole::Tank)
+        return nullptr;
+    Creature* chosen = nullptr;
+    UkDrakeHall::Pickup best;
+    for (auto* victim : *party)
+    {
+        if (victim == bot || !victim->IsAlive())
+            continue;
+        auto role = UkAssignedRole(victim, &*roster);
+        if (role == UkPartyRole::Tank)
+            return nullptr;  // No automatic swaps between competing assignments.
+        if (!victim->IsInCombat() || (role != UkPartyRole::Damage && role != UkPartyRole::Healer))
+            continue;
+        auto const& sources = victim->GetThreatMgr().GetThreatenedByMeList();
+        if (sources.size() > 64)
+            return nullptr;
+        for (auto const& [guid, reference] : sources)
+        {
+            auto* enemy = bot->GetMap()->GetCreature(guid);
+            if (!enemy || !reference || reference->GetOwner() != enemy || enemy->GetVictim() != victim ||
+                !UkDrakeHall::OriginalSource(enemy->GetEntry(), enemy->GetSpawnId()))
+                continue;
+            bool drake = enemy->GetEntry() == 24083;
+            if ((drake ? enemy->GetScriptName() != "npc_enslaved_proto_drake" : enemy->GetAIName() != "SmartAI") ||
+                !enemy->IsAIEnabled || !enemy->AI() || enemy->IsDuringRemoveFromWorld() || enemy->IsInEvadeMode() ||
+                enemy->IsEvadingAttacks() || enemy->GetCharmerOrOwnerGUID() || enemy->IsControlledByPlayer() ||
+                enemy->GetTransport() || enemy->GetVehicle() || !enemy->IsEngagedBy(victim) ||
+                !enemy->IsInCombatWith(victim) || !enemy->InSamePhase(bot) || enemy->IsCrowdControlled() ||
+                enemy->HasBreakableByDamageCrowdControlAura() || enemy->HasAuraType(SPELL_AURA_MOD_TAUNT) ||
+                !bot->IsValidAttackTarget(enemy) || !bot->IsWithinDistInMap(enemy, info->GetMaxRange(false)) ||
+                !bot->IsWithinLOSInMap(enemy) ||
+                FindNativeThreatTarget(victim, {574, enemy->GetEntry(), "instance_utgarde_keep",
+                                                NativeThreatSourceKind::Spawn, enemy->GetSpawnId()}) != enemy ||
+                static_cast<Unit&>(*enemy).IsImmunedToSpell(info, bot) ||
+                enemy->IsImmunedToSpellEffect(info, EFFECT_0, bot) ||
+                enemy->IsImmunedToSpellEffect(info, EFFECT_1, bot) ||
+                !PlayerbotPve::AllowPveRunWaitingSpell(*ai, spell, enemy))
+                continue;
+            UkDrakeHall::Pickup priority{guid.GetRawValue(), role == UkPartyRole::Healer, drake};
+            if (priority.PreferTo(best))
+            {
+                chosen = enemy;
+                best = priority;
+            }
+        }
+    }
+    return roster->Authority && roster->Authority->load(std::memory_order_acquire) ? chosen : nullptr;
+}
+
+bool UkDrakeLooseTrigger::IsActive() { return SelectUkDrakePickup(botAI) != nullptr; }
 
 Unit* SelectUkSkeletonPickup(PlayerbotAI* ai)
 {

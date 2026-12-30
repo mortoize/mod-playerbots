@@ -7432,6 +7432,188 @@
         "src/Mgr/Pve/PveRouteApproach.cpp"
       ],
       "behavior": "Compare 43664 target conditions, nearby entry targeting and native percentage timing. Charge both actors and haste without assumed dispel or self damage."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Mixed Divine Guardian protection and native duration",
+      "paths": [
+        "src/server/game/Spells/Auras/SpellAuras.cpp",
+        "src/server/scripts/Spells/spell_paladin.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/GuardianCoveragePolicy.h",
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/SupportEffectObserver.cpp"
+      ],
+      "behavior": "Use UnitAura target membership and paired Spell 70940 duration, amount and schools, 64205 party split and 53530 trigger. Keep already protected human recipients outside the assigned bot set."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Utgarde repeated knockback wall checks",
+      "paths": [
+        "src/server/game/Movement/MotionMaster.cpp",
+        "src/server/game/Entities/Object/Object.cpp",
+        "src/server/game/Maps/Map.cpp",
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkDrakeDamage.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveUkDrakeDamage.h"
+      ],
+      "behavior": "Compare native movement clipping and path raycasts with spell 49722 and the module knockback handler. Local five lane wall and repeated landing requirements do not imply a suitable position exists."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Onyxia warder damage and healing projections",
+      "paths": [
+        "data/sql/base/db_world/smart_scripts.sql",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveOnyxiaWarderPlan.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp"
+      ],
+      "behavior": "Use warder 12129 event cadence, paired SpellDifficulty rows 1263/1321 and native swing timing. 12s planning interval with no reuse of healer resources, not authorization."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Owned regroup clearance and dual resource meals",
+      "paths": [
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "data/sql/base/db_world/item_template.sql",
+        "src/server/game/Spells/Auras/SpellAuras.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkForgeBudget.h",
+        "src/Mgr/Pve/PveRestDelay.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Compare centre distance from Creature::CanStartAttack and actual mana capacity for original 43523 effects 45548 and 57073. Only regroup an idle blocked supporter with fresh path and current frame."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Utgarde forge patrol route clearance",
+      "paths": [
+        "data/sql/base/db_world/waypoint_data.sql",
+        "data/sql/base/db_world/creature_addon.sql",
+        "src/server/game/Movement/Waypoints/WaypointMgr.cpp",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkForgePatrol.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp"
+      ],
+      "behavior": "Use the loaded eight-node loop for living patrol 125909 when checking party clearance before a pull. Require stationary ranged initiation instead of chasing the patrol."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Later forge stationary targets and sight recovery",
+      "paths": [
+        "data/sql/base/db_world/creature.sql",
+        "src/server/game/Maps/Map.cpp",
+        "src/server/game/Entities/Creature/Creature.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkForgePatrol.h",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp"
+      ],
+      "behavior": "For idle spawns 125905 and 125903 require current native idle motion and home position before omitting travel allowance. Sample both flanks for native LOS, then revalidate each ground path and every hostile clearance without granting contact."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Mana Tide coverage after subgroup movement",
+      "paths": [
+        "src/server/scripts/Spells/spell_shaman.cpp",
+        "src/server/game/Entities/Totem/Totem.cpp",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/TideCoveragePolicy.h",
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp"
+      ],
+      "behavior": "Spell 39610 uses SpellRadius 10, 30 yards. Inspect live water slots and actual totem positions before scheduling or committing a second Tide for disjoint healers."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Utgarde drake pickup from party threat",
+      "paths": [
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/smart_scripts.sql",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.cpp",
+        "src/server/game/Combat/ThreatManager.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Dungeon/UK/UKDrakeHall.h",
+        "src/Ai/Dungeon/UK/UKTriggers.cpp",
+        "src/Ai/Dungeon/UK/UKActions.cpp"
+      ],
+      "behavior": "Prefer the threatened healer then frontal source among current 24082 and 24083 spawns. Check active 355/56222/62124/6795 effects, immunity, role and original victim before a single-target taunt."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Warder ordered damage and healing analysis",
+      "paths": [
+        "data/sql/base/db_world/smart_scripts.sql",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveOnyxiaWarderDecision.h",
+        "src/Mgr/Pve/PveOnyxiaWarderPlan.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp"
+      ],
+      "behavior": "Use 12129 and native spell travel times with internal class strategies and Bot/Engine, clipping overheals, reserving off-tank resources, and resolving same-tick damage first."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Provisioning fixture order",
+      "paths": [
+        "src/server/game/World/World.cpp",
+        "src/server/game/Globals/ObjectMgr.cpp",
+        "src/server/game/Spells/SpellMgr.cpp"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Load item templates before initializing precomputed spell validity, including CREATE_ITEM 5504."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "RDF first spell funding and accessible replacement",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/DungeonFinding/LFGMgr.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "tests/PveFormationPlannerTest.cpp"
+      ],
+      "behavior": "Using the module opening forecast and measured spell costs, search only the currently eligible pool for later casters after an unfunded first completion. Preserve native lock, team and level checks and never promote capacity based on a replacement."
     }
   ],
   "external_modules_added": [],

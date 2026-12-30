@@ -12,8 +12,11 @@
 #include "ConditionMgr.h"
 #include "Creature.h"
 #include "DBCStructure.h"
+#include "DisableMgr.h"
 #include "Map.h"
+#include "MovementTypedefs.h"
 #include "ObjectMgr.h"
+#include "PathGenerator.h"
 #include "Player.h"
 #include "PveNpcCombatInput.h"
 #include "PveUkFirstFloor.h"
@@ -226,6 +229,106 @@ std::optional<PveUkDrakeStage> ObservePveUkDrakeStage(Creature& source, Player& 
             return std::nullopt;
         result.RageSwingOpportunities = 1 + horizon / *reset;
     }
+    return result;
+}
+
+// PlayerbotAI::SMSG_MOVE_KNOCK_BACK forwards to MotionMaster::MoveKnockbackFrom.
+// For 49722 use the original maximum arc, ignoring favourable ceiling clipping.
+// WorldObject::MovePositionToFirstCollision delegates to Map::CheckCollisionAndGetValidCoords.
+// PathGenerator::BuildPolyPath backs off 1% at a Detour hit. Check the second
+// stop from the first and reject drift, shortcuts, dynamic obstructions and drops.
+PveUkDrakeWall ObservePveUkDrakeWall(Player& tank, Creature& drake, PveUkDrakeStage const& stage)
+{
+    PveUkDrakeWall result;
+    auto fail = [&](std::string_view reason)
+    {
+        result.Reason = reason;
+        return result;
+    };
+    auto* map = tank.FindMap();
+    auto events = CountPveUkDrakeEvents(24083, stage.HorizonMs);
+    if (!map || !tank.IsInWorld() || tank.IsDuringRemoveFromWorld() || !tank.IsAlive() || tank.IsInCombat() ||
+        tank.GetTransport() || tank.GetVehicle() || tank.isSwimming() || tank.IsFlying() || tank.IsFalling() ||
+        !tank.IsStopped() || tank.IsBeingTeleported() || drake.FindMap() != map || !drake.IsStopped() ||
+        drake.IsFlying() || drake.GetGUID().GetRawValue() != stage.Guid || stage.Source.Entry != 24083 ||
+        stage.Source.Spawn != drake.GetSpawnId() || !IsPveUkDrakeDamageSource(drake, tank.GetPhaseMask()) || !events ||
+        events->Knocks < 3 || stage.Events.Knocks != events->Knocks || stage.KnockWeaponBonus != 30)
+        return fail("wall-source");
+    auto& collision = map->GetMapCollisionData();
+    if (!DisableMgr::IsPathfindingEnabled(map) || !collision.GetStaticTreeSharedPtr() ||
+        !collision.GetMMapData().GetNavMesh() || !collision.GetMMapData().GetNavMeshQuery())
+        return fail("wall-datasets");
+    std::array here{tank.GetPositionX(), tank.GetPositionY(), tank.GetPositionZ()};
+    std::array source{drake.GetPositionX(), drake.GetPositionY(), drake.GetPositionZ()};
+    auto axis = PveUkDrakeRearPoint(here, source, 1);
+    float height = tank.GetCollisionHeight();
+    float halfTime = 18.7f / Movement::gravity;
+    float distance = 2.0f * halfTime * 7.5f;
+    if (!axis || !std::isfinite(height) || height <= 0.5f || !std::isfinite(distance) || distance < 14.5f ||
+        distance > 14.6f)
+        return fail("wall-axis");
+    auto dx = ((*axis)[0] - here[0]) / 16.0f, dy = ((*axis)[1] - here[1]) / 16.0f;
+    using Point = std::array<float, 3>;
+    auto valid = [&](Point const& p)
+    { return Acore::IsValidMapCoord(p[0], p[1], p[2]) && map->IsGridLoaded(p[0], p[1]); };
+    auto level = [&](Point const& p)
+    {
+        if (!valid(p) || std::abs(p[2] - here[2]) > 0.5f ||
+            map->IsInWater(tank.GetPhaseMask(), p[0], p[1], p[2], height))
+            return false;
+        auto ground = map->GetHeight(tank.GetPhaseMask(), p[0], p[1], p[2] + 1.0f, true, 3.0f);
+        return std::isfinite(ground) && std::abs(ground - p[2]) <= 0.5f;
+    };
+    auto project = [&](Point const& start, Point& end)
+    {
+        end = {start[0] + distance * dx, start[1] + distance * dy, start[2]};
+        if (!valid(end))
+            return false;
+        PathGenerator ray(&tank);
+        ray.SetUseRaycast(true);
+        if (!ray.CalculatePath(start[0], start[1], start[2], end[0], end[1], end[2], false) ||
+            ray.GetPathType() != PATHFIND_INCOMPLETE || ray.GetPath().size() != 2 ||
+            !map->CheckCollisionAndGetValidCoords(&tank, start[0], start[1], start[2], end[0], end[1], end[2], true) ||
+            !level(end))
+            return false;
+        auto const& stop = ray.GetPath().back();
+        return std::hypot(end[0] - stop.x, end[1] - stop.y) <= 0.05f &&
+               std::abs((end[0] - start[0]) * dy - (end[1] - start[1]) * dx) <= 0.05f;
+    };
+    Point rear{};
+    std::array<PveUkDrakeWallLane, 5> lanes{};
+    for (unsigned i = 0; i < lanes.size(); ++i)
+    {
+        auto lateral = static_cast<float>(i) - PveUkDrakeWall::Lateral;
+        Point start{here[0] - dy * lateral, here[1] + dx * lateral, here[2]};
+        Point end{start[0] + distance * dx, start[1] + distance * dy, start[2]};
+        if (!level(start) || !valid(end))
+            return fail("wall-floor");
+        auto& lane = lanes[i];
+        for (auto* hit : {&lane.Body, &lane.Head})
+        {
+            float z = start[2] + (hit == &lane.Body ? height * 0.5f : height);
+            float x, y, h;
+            if (collision.GetDynamicTree().GetObjectHitPos(tank.GetPhaseMask(), start[0], start[1], z, end[0], end[1],
+                                                           z, x, y, h, 0.0f))
+                return fail("wall-dynamic");
+            if (!collision.GetStaticTree().GetObjectHitPos(start[0], start[1], z, end[0], end[1], z, x, y, h, 0.0f))
+                return fail("wall-open");
+            *hit = std::hypot(x - start[0], y - start[1]);
+        }
+        Point first{}, second{};
+        if (!project(start, first) || !project(first, second))
+            return fail("wall-raycast");
+        lane.First = (first[0] - start[0]) * dx + (first[1] - start[1]) * dy;
+        lane.Repeat = (second[0] - start[0]) * dx + (second[1] - start[1]) * dy;
+        if (i == 2)
+            rear = second;
+        ++result.Lanes;
+    }
+    if (!PveUkDrakeWallAligned(lanes))
+        return fail("wall-edge");
+    result.Rear = rear;
+    result.Reason = "wall-clipped";
     return result;
 }
 }  // namespace PlayerbotPve

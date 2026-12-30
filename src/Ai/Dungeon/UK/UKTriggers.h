@@ -51,6 +51,15 @@ enum UtgardeKeepIDs
 uint32 UkSkeletonTauntSpell(Player* bot);
 Unit* SelectUkSkeletonPickup(PlayerbotAI* ai);
 
+Unit* SelectUkDrakePickup(PlayerbotAI* ai);
+
+class UkDrakeLooseTrigger : public Trigger
+{
+public:
+    UkDrakeLooseTrigger(PlayerbotAI* ai) : Trigger(ai, "uk loose drake hall") {}
+    bool IsActive() override;
+};
+
 class UkSkeletonLooseTrigger : public Trigger
 {
 public:

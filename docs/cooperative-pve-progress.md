@@ -1,10 +1,10 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2026-12-30 20:41 UTC
+Frissítve 2026-12-30 21:10 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1269 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 47 célzott harci teszt, három külön útvonal- és képességpróba és két Onyxia-próba sikerült. A kilenc Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1296 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 50 célzott harci teszt, három külön útvonal- és képességpróba és két Onyxia-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -106,6 +106,16 @@ Hodirnál két hidegellenőrzéshez méretezzük az utat. Kologarn tízfős vál
 Utgarde Keepben az előző önálló szerverpróba négy műhelyharc és hat ellenfél után öt élő bottal megállt. A 125899-es munkásra a tank nem látott rá. A lemaradt mágus helyét külön tereptesztté alakítottuk. A javítás a tényleges támadási sugáron kívül csak távolodó felzárkózást enged álló munkás mellett. A harcos négy területi képességét nyugodt ellenfél közelében és tiszta környezetben is vizsgáltuk. A szabadtéri célkeresést a foglalt csapat harcba lépésekor is tiltjuk.
 
 Az idomár és sárkánya együttes sebzését, a gyorsítást, a lépcső előtti őröket és Keleseth járőrútját is figyeli a modul. Kettőnél több várható kilökésnél a mozgástér igazolása még hiányzik. Az Onyxia előtti őrök felmérése tankot javasol, a harc indítása és a királynő legyőzése még nincs igazolva. A bejárattól a négy őr kijelölt helyén keresztül Onyxia helyéig az üres pályán mindkét nehézségnél 112 natív részútvonalat ellenőrzött újra a teszt. A rövid belső útvonalakon a szerver simított kanyarja túl hosszú lehetett, ezért ezeken a navigációs háló töréspontjait használjuk a teljes ütközés- és talajellenőrzéssel.
+
+## A második kovácsmester, közös védelem és csapatválasztás
+
+A 3236646 változattal az ellenőrzött ötös hat műhelyharcot élt túl. Nyolc ellenfél esett el, köztük az első Forge Master. A negyedik harcban a 125909-es járőr először a papot érte el. A második kovácsmester előtt mind az öt tag 150 másodpercig ugyanott állt harcon kívül. A tank 278 alkalommal utasította el a kezdést rálátás hiányában. A tesztpéldányt ekkor leállítottuk.
+
+- Az új kód a járőr nyolc útpontját és a visszatérő szakaszt is ellenőrzi. Az elakadt csapattag külön felzárkózási próbát kaphat. A második és harmadik kovácsmesternél a csapat a tank mindkét oldalán keresi a rálátást, és minden útvonalat újból ellenőriz. Ez még nem igazolt átjutás.
+- A sárkányteremben a tank az éppen veszélyben lévő tag alapján választhat Taunt-célpontot. A többszöri kilökéshez külön ütközésvizsgálat szükséges. A megfelelő fal és a harc teljesítése nyitott.
+- Onyxia őreinél a mérés 12 másodpercre számolja a két tank sérüléseit és a gyógyításokat. A sebzés megelőzi az azonos időben érkező gyógyítást, a túlgyógyítás elvész. A fenyegetés és a cooldownok ellenőrzése még hátravan.
+- A Divine Guardian és a Mana Tide az ember által már védett vagy ellátott tagokat külön ellenőrzi. A totem tényleges helyét és az átfedést a bot a varázslás előtt is vizsgálja. A manával nem rendelkező harcos az életerő feltöltése után befejezheti a pihenést a kettős hatású ételnél.
+- A normál és heroic RDF-jelöltek közül a rendszer kereshet másik mágust, ha egy korán befejezett Frostbolt után a következőre már nem jutna mana a tartalékon felül. A csere megtartja a szint-, frakció-, felszerelés- és hozzáférési feltételeket. Önmagában nem igazol teljes harci kapacitást.
 
 ## Ötfős és raidcsapatok
 

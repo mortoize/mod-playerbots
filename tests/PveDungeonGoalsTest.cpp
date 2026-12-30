@@ -16,6 +16,7 @@
 #include "PveUkHallProgress.h"
 #include "PveUkPrince.h"
 #include "PveUkRoomGuard.h"
+#include "UKDrakeHall.h"
 #include "UKDuoMinions.h"
 
 using namespace PlayerbotPve;
@@ -153,6 +154,37 @@ TEST(PveDungeonGoalsTest, DrakeReceivingSpaceIncludesChaseKnockbackAndFacingChan
     EXPECT_FALSE(PveUkDrakeSupportOutside(source, *rear, {302, 151, 36}, 3));
 }
 
+TEST(PveDungeonGoalsTest, DrakeWallNeedsAllFiveBodyAndHeadRaysAndStableRepeat)
+{
+    std::array<PveUkDrakeWallLane, 5> lanes;
+    lanes.fill({10.0f, 10.1f, 8.91f, 8.9991f});
+    EXPECT_TRUE(PveUkDrakeWallAligned(lanes));
+    EXPECT_FALSE(PveUkDrakeWallAligned(std::span{lanes}.first(4)));
+    for (auto bad : {PveUkDrakeWallLane{}, PveUkDrakeWallLane{10.0f, 10.6f, 8.91f, 8.9991f},
+                     PveUkDrakeWallLane{10.0f, 10.1f, 8.91f, 9.40f}, PveUkDrakeWallLane{10.0f, 10.1f, 9.95f, 10.0f},
+                     PveUkDrakeWallLane{10.0f, 10.1f, 7.0f, 7.1f}, PveUkDrakeWallLane{10.8f, 10.8f, 8.91f, 8.99f},
+                     PveUkDrakeWallLane{10.0f, 10.1f, 8.91f, std::numeric_limits<float>::quiet_NaN()}})
+    {
+        auto unsafe = lanes;
+        unsafe.back() = bad;
+        EXPECT_FALSE(PveUkDrakeWallAligned(unsafe));
+    }
+}
+
+TEST(PveDungeonGoalsTest, DrakeThirdKnockNeedsWallAndWiderSupportClearance)
+{
+    EXPECT_EQ(CountPveUkDrakeEvents(24083, 17499)->Knocks, 2u);
+    EXPECT_EQ(CountPveUkDrakeEvents(24083, 17500)->Knocks, 3u);
+    std::array tank{320.0f, 150.0f, 30.0f}, source{340.0f, 150.0f, 30.0f};
+    EXPECT_FALSE(PveUkDrakeRearPoint(tank, source, 3));
+    std::array wall{311.0f, 150.0f, 30.0f}, ally{325.0f, 170.0f, 30.0f};
+    EXPECT_TRUE(PveUkDrakeSupportOutside(source, wall, ally, 3.0f));
+    EXPECT_FALSE(PveUkDrakeSupportOutside(source, wall, ally, 3.0f + PveUkDrakeWall::Lateral));
+    auto slot = PveUkDrakeSpreadSlot(source, wall, 3.0f + PveUkDrakeWall::Lateral, 0, 1);
+    ASSERT_TRUE(slot);
+    EXPECT_TRUE(PveUkDrakeSupportOutside(source, wall, *slot, 3.0f + PveUkDrakeWall::Lateral));
+}
+
 TEST(PveDungeonGoalsTest, DrakeReceivingStressRejectsPartialStagesAndHandlerMix)
 {
     PveUkDrakeStage stage;
@@ -264,6 +296,25 @@ TEST(PveDungeonGoalsTest, DrakeContactsRejectMissingDuplicateOrResurrectingRoomG
     EXPECT_FALSE(SelectPveUkDrakeBlockers(actors, 1, 2000));
     actors.pop_back();
     EXPECT_FALSE(SelectPveUkDrakeBlockers(actors, 1, 2000));
+}
+
+TEST(PveDungeonGoalsTest, DrakeTankPriorityProtectsHealerThenFrontalAndNeverSelectsUpperRider)
+{
+    using UkDrakeHall::Pickup;
+    for (auto const& row : PveUkDrakeSources)
+        EXPECT_EQ(UkDrakeHall::OriginalSource(row.Source.Entry, row.Source.Spawn),
+                  row.Source.Entry == 24082 || row.Source.Entry == 24083);
+    EXPECT_FALSE(UkDrakeHall::OriginalSource(24083, 1971380));
+    EXPECT_FALSE(UkDrakeHall::OriginalSource(24849, 1971380));
+    EXPECT_FALSE(UkDrakeHall::OriginalSource(24082, 125953));
+    EXPECT_FALSE(UkDrakeHall::OriginalSource(24083, 1971381));
+    Pickup handler{10, false, false}, frontal{20, false, true}, healer{30, true, false};
+    EXPECT_TRUE(frontal.PreferTo(handler));
+    EXPECT_TRUE(healer.PreferTo(frontal));
+    EXPECT_FALSE(frontal.PreferTo(healer));
+    EXPECT_FALSE(Pickup{}.PreferTo(handler));
+    EXPECT_TRUE((Pickup{4, false, true}.PreferTo(frontal)));
+    EXPECT_FALSE(frontal.PreferTo(frontal));
 }
 
 TEST(PveDungeonGoalsTest, MixedDrakeRequiresExactlyTheCallerAndItsActualOppositeHelper)

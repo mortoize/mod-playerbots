@@ -25,6 +25,7 @@
 #include "Strategy.h"
 #include "SupportCapability.h"
 #include "SupportExecutionPolicy.h"
+#include "TideCoveragePolicy.h"
 #include "WorldSession.h"
 
 namespace PlayerbotPve
@@ -194,6 +195,60 @@ PlayerbotAI* FindAutomaticManaCaster(Player& bot, GroupRosterSnapshot const& ros
     return ai;
 }
 
+// Pinned spell_shaman.cpp: spell_sha_mana_tide casts 39610 from the totem. The human
+// shaman's position therefore cannot stand in for the live source after the party moves.
+bool OverlapsActiveTide(Player& caster, GroupRosterSnapshot const& roster)
+{
+    auto const* actor = CurrentMember(caster, roster);
+    if (!actor || !caster.GetGroup() || actor->Subgroup != caster.GetSubGroup() || !roster.Authority ||
+        !roster.Authority->load(std::memory_order_acquire))
+        return true;
+
+    std::vector<Player*> members;
+    for (auto const& member : roster.Members)
+    {
+        if (member.Subgroup != actor->Subgroup)
+            continue;
+
+        auto* unit = ObjectAccessor::GetUnit(caster, ObjectGuid(member.Guid));
+        auto* player = unit ? unit->ToPlayer() : nullptr;
+        if (!player || !player->GetSession() || player->GetSession()->GetSessionEpoch() != member.SessionEpoch ||
+            player->GetGroup() != caster.GetGroup() || player->GetSubGroup() != actor->Subgroup ||
+            member.Kind == RosterMemberKind::Unknown || members.size() >= 5)
+            return true;
+
+        members.push_back(player);
+    }
+
+    for (auto* owner : members)
+    {
+        auto slot = owner->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER];
+        if (!slot)
+            continue;
+
+        auto* source = ObjectAccessor::GetUnit(*owner, slot);
+        if (!source)
+            return true;
+
+        if (owner == &caster && source->GetUInt32Value(UNIT_CREATED_BY_SPELL) == ManaTideRoot)
+            return true;
+
+        for (auto* healer : members)
+        {
+            if (!IsAssignedManaHealer(*healer, roster) || !healer->IsAlive() ||
+                !healer->HasActivePowerType(POWER_MANA) || !healer->GetMaxPower(POWER_MANA) ||
+                static_cast<std::uint64_t>(healer->GetPower(POWER_MANA)) * 100 >
+                    static_cast<std::uint64_t>(healer->GetMaxPower(POWER_MANA)) * sPlayerbotAIConfig.MediumMana)
+                continue;
+
+            auto covered = ObserveExistingManaTideCoverage(*owner, *healer);
+            if (!covered || (*covered && CanReceiveManaTide(caster, *healer, roster)))
+                return true;
+        }
+    }
+    return false;
+}
+
 void AutomaticManaSupportPlanner::Update(std::span<Player* const> players, GroupRosterSnapshot const& roster,
                                          SupportReservations& reservations, Milliseconds now)
 {
@@ -243,7 +298,9 @@ void AutomaticManaSupportPlanner::Update(std::span<Player* const> players, Group
                                          player->GetMaxPower(POWER_MANA),
                                          AssignedHealer(*player, *CurrentMember(*player, roster))});
         auto demand = EvaluateManaDemand(demandMembers, sPlayerbotAIConfig.MediumMana, sPlayerbotAIConfig.HighMana);
-        if (!_episodes.Observe(subgroup, demand))
+        bool fresh = _episodes.Observe(subgroup, demand);
+        auto previous = _episodes.ExistingTotemGuid(subgroup);
+        if (!fresh && (!previous || !demand.Known || !demand.Pressure))
             continue;
         // A map's first low healer may be immune or on the other side of the room.
         // Count actual reachable pressured healers before using the per-subgroup rotation.
@@ -260,24 +317,33 @@ void AutomaticManaSupportPlanner::Update(std::span<Player* const> players, Group
         if (pressured.empty())
             continue;
 
-        bool blocked = false;
-        for (auto* owner : members)
+        TideCoveragePolicy coverage;
+        std::vector<Player*> uncovered;
+        for (auto* healer : pressured)
         {
-            for (auto* healer : pressured)
+            std::uint64_t source = 0;
+            bool known = true;
+            for (auto* owner : members)
             {
-                auto coverage = ExistingTide(*owner, *healer, *outer);
-                if (coverage && !*coverage)
-                    continue;
-
-                if (coverage)
-                    _episodes.RecordExistingTotem(subgroup, owner->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].GetRawValue());
-                blocked = true;
-                break;
+                auto covered = ExistingTide(*owner, *healer, *outer);
+                if (!covered)
+                {
+                    known = false;
+                    break;
+                }
+                if (*covered)
+                    source = owner->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].GetRawValue();
             }
-            if (blocked)
+            if (!coverage.Add(known ? std::optional<bool>(source != 0) : std::nullopt, source))
                 break;
+
+            if (!source)
+                uncovered.push_back(healer);
         }
-        if (blocked)
+        if (auto source = coverage.CoveringSource())
+            _episodes.RecordExistingTotem(subgroup, source);
+
+        if (!coverage.NeedsComplement() || (!fresh && !_episodes.ReopenUncoveredPressure(subgroup, previous)))
             continue;
 
         auto tasks = reservations.Snapshot();
@@ -303,13 +369,13 @@ void AutomaticManaSupportPlanner::Update(std::span<Player* const> players, Group
                 KnownSupportSpell(*bot, AbilityFamily::ManaTide) != ManaTideRoot)
                 continue;
 
-            std::size_t coverage = 0;
-            for (auto* healer : pressured)
+            std::size_t reachable = 0;
+            for (auto* healer : uncovered)
                 if (CanReceiveManaTide(*bot, *healer, roster))
-                    ++coverage;
+                    ++reachable;
 
-            if (coverage)
-                candidates.push_back({bot, coverage});
+            if (coverage.CanServe(reachable, OverlapsActiveTide(*bot, roster)))
+                candidates.push_back({bot, reachable});
         }
         auto rotation = _episodes.Rotation(subgroup);
         std::sort(candidates.begin(), candidates.end(),
@@ -344,7 +410,7 @@ void AutomaticManaSupportPlanner::Update(std::span<Player* const> players, Group
             request.Family = AbilityFamily::ManaTide;
             request.TargetGuid = bot->GetGUID().GetRawValue();
             // Only pressured healers are mandatory. Native pulses still report other eligible members.
-            for (auto* recipient : pressured)
+            for (auto* recipient : uncovered)
                 if (CanReceiveManaTide(*bot, *recipient, roster))
                     request.Recipients.push_back(recipient->GetGUID().GetRawValue());
             if (request.Recipients.empty())

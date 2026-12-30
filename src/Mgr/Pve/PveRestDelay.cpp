@@ -91,7 +91,10 @@ std::optional<RestAuraSource> FoodAuraSource(Player& player, Aura const& aura)
         {
             if (effect.ApplyAuraName == SPELL_AURA_MOD_REGEN)
                 mask |= Health;
-            if (effect.ApplyAuraName == SPELL_AURA_MOD_POWER_REGEN && effect.MiscValue == POWER_MANA)
+            // Conjured refreshment also applies a drink aura to rage, energy and runic power users.
+            // Retain a shapeshifted caster's real mana pool even if mana is not the active bar.
+            if (effect.ApplyAuraName == SPELL_AURA_MOD_POWER_REGEN && effect.MiscValue == POWER_MANA &&
+                player.GetMaxPower(POWER_MANA))
                 mask |= Mana;
         }
     if (!mask)

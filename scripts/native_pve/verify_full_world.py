@@ -5,7 +5,7 @@ Source/cache identities and original SQL are checked. No object-tree/data copies
 """
 import argparse
 import csv
-from contextlib import contextmanager
+from world_binary import snapshot_binary
 import datetime
 import fcntl
 import hashlib
@@ -155,13 +155,6 @@ EVIDENCE = args.evidence.resolve()
 EVIDENCE.mkdir(parents=True, exist_ok=True)
 
 
-@contextmanager
-def cache_lock():
-    with args.build_lock.open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_SH)
-        yield
-
-
 def override(source, values):
     for key, value in values.items():
         prefix = key + ' = '
@@ -191,11 +184,11 @@ def stop_owned(container, log):
     subprocess.run(['docker', 'stop', '--time', '20', container], check=True, stdout=subprocess.DEVNULL)
 
 
-with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
+seed = json.loads(args.build_receipt.read_text())
+with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as isolated_build, (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     prepared = json.loads(args.prepared_receipt.read_text())
     assert prepared['status'] == 'prepared' and prepared['owned_services_stopped']
-    seed = json.loads(args.build_receipt.read_text())
     assert seed['exit_code'] == 0 and seed['tests']['tests'] >= 490
     assert seed['core'] == prepared['core']
     assert seed['image'] == prepared['image']
@@ -204,7 +197,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
     assert prepared['template_sha256']['modules/mod-playerbots/conf/playerbots.conf.dist'] == sha(MODULE / 'conf/playerbots.conf.dist')
     assert subprocess.check_output(['git', '-C', str(CORE), 'rev-parse', 'HEAD'], text=True).strip() == seed['core']
     subprocess.run(['git', '-C', str(CORE), 'diff', '--quiet', 'HEAD', '--', 'src', 'data/sql', 'deps'], check=True)
-    assert sha(BUILD / 'src/test/unit_tests') == seed['binary_sha256']
+    assert sha(isolated_build / 'src/test/unit_tests') == seed['binary_sha256']
     source = (args.module_manifest or Path(seed['source_manifest'])).resolve(strict=True).parent
     manifest = json.loads((source / 'source-manifest.json').read_text())
     prepared_manifest = (args.prepared_manifest or Path(prepared['source_manifest'])).resolve(strict=True)
@@ -496,7 +489,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             '--cpus=4', '--memory=20g', '--label', 'codex.task=' + LABEL,
             '--mount', f'type=bind,src={core},dst=/azerothcore,readonly',
             '--mount', f'type=bind,src={source},dst=/azerothcore/modules/mod-playerbots,readonly',
-            '--mount', f'type=bind,src={BUILD},dst=/feature-evidence/build,readonly',
+            '--mount', f'type=bind,src={isolated_build},dst=/feature-evidence/build,readonly',
             '--mount', f'type=bind,src={run}/socket,dst=/pve-db',
             '--mount', f'type=bind,src={run},dst=/pve-runtime',
             '--mount', f'type=bind,src={run}/config,dst=/usr/local/etc,readonly',

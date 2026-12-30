@@ -6,7 +6,7 @@
 
 #include "UKDrake.h"
 
-#include <array>
+#include <algorithm>
 #include <cmath>
 
 #include "Creature.h"
@@ -15,13 +15,12 @@
 #include "SpellAuras.h"
 #include "SpellHistory.h"
 #include "ThreatHelpers.h"
+#include "UKDrakeHall.h"
 
 namespace
 {
-// Paired db_world creature.sql. Deliberately exclude 1971380: the upper-level vehicle
-// and rider 24849 use DATA_SPECIAL_DRAKE, takeoff/landing and a new home (utgarde_keep.cpp).
-constexpr std::array<uint32, 5> HallDrakes{125948, 125949, 125950, 125951, 125953};
-constexpr std::array<uint32, 5> HallHandlers{1971381, 1971382, 1971383, 1971384, 1971385};
+using UkDrakeHall::HallDrakes;
+using UkDrakeHall::HallHandlers;
 constexpr uint32 TranqShot = 19801;
 
 Creature* ThreateningDrake(Player* bot, uint32 spawn)

@@ -40,6 +40,25 @@ namespace PlayerbotPve
 {
 namespace
 {
+bool ConflictingClassTide(PlayerbotAI& ai, std::uint32_t spell)
+{
+    if (spell != 16190 || !sPlayerbotAIConfig.GroupSupportEnabled)
+        return false;
+
+    auto& state = ai.GetSupportState();
+    auto const& ledger = state.Reservations();
+    auto* bot = ai.GetBot();
+    if (!ledger || !bot || !bot->GetSession() || bot->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
+        !bot->GetGroup() || !bot->GetCombatManager().HasPvECombat() || bot->GetCombatManager().HasPvPCombat() ||
+        (state.Intent() && state.Intent()->Origin != ExecutionOrigin::Automatic))
+        return false;
+
+    auto now = MonotonicNow();
+    auto roster = GroupRosterStore::Instance().Snapshot(ledger->Context().GroupGuid, now);
+    return !roster || roster->Revision != ledger->Context().WorldRosterRevision ||
+           HasConflictingTideOrder(*bot, *roster, ledger->Snapshot(), now) || OverlapsActiveTide(*bot, *roster);
+}
+
 bool AllowBrandedSpell(PlayerbotAI& ai, std::uint32_t spell)
 {
     auto const& intent = ai.GetSupportState().Intent();
@@ -332,7 +351,7 @@ SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, Exec
             bool demand = task->AssignmentAuthority || task->Recipients.empty();
             bool const automaticTide = !demand;
             if (automaticTide && !task->CastIncarnation &&
-                (FindAutomaticManaCaster(*bot, *roster, *reservations) != &ai ||
+                (FindAutomaticManaCaster(*bot, *roster, *reservations) != &ai || OverlapsActiveTide(*bot, *roster) ||
                  HasConflictingTideOrder(*bot, *roster, reservations->Snapshot(), MonotonicNow(), &task->Token)))
                 return SupportDecision::Reject(SupportReason::NativeUnavailable);
             for (auto guid : task->Recipients)
@@ -539,7 +558,7 @@ bool SupportExecutionPolicy::AllowResources(PlayerbotAI& ai, std::uint32_t spell
 
 bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target, Item const* castItem)
 {
-    if (!CheckScope(ai).Allowed || !AllowBrandedSpell(ai, spell))
+    if (!CheckScope(ai).Allowed || !AllowBrandedSpell(ai, spell) || ConflictingClassTide(ai, spell))
         return false;
     if (SupportResourceForSpell(spell) == 48477 && UsesAutomaticRebirth(ai))
     {
@@ -595,7 +614,8 @@ bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Un
 
 bool SupportExecutionPolicy::AllowLocationSpell(PlayerbotAI& ai, std::uint32_t spell)
 {
-    if (!CheckScope(ai).Allowed || !AllowBrandedSpell(ai, spell) || !AllowPveRunWaitingSpell(ai, spell, nullptr))
+    if (!CheckScope(ai).Allowed || !AllowBrandedSpell(ai, spell) || ConflictingClassTide(ai, spell) ||
+        !AllowPveRunWaitingSpell(ai, spell, nullptr))
         return false;
     if (!ai.GetSupportState().Intent() && !ai.GetSupportState().HasReservations())
         return true;

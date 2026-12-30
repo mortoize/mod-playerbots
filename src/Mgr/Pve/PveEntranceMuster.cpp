@@ -31,6 +31,7 @@
 #include "PveRouteApproach.h"
 #include "PveRunMapRuntime.h"
 #include "PveUkForgeAssistance.h"
+#include "PveUkForgePatrol.h"
 
 namespace PlayerbotPve
 {
@@ -135,7 +136,11 @@ struct RouteProgress
     std::uint64_t ForgeTarget = 0;
     std::uint64_t HallBlocker = 0;
     PveLaterForgeWatch LaterForge{};
+    PveForgeRegroupProbe RegroupProbe{};
+    Milliseconds SightProbe = 0;
+    Milliseconds LastRouteReport = 0;
     PveUkDrakeWatch Drake{};
+    Milliseconds LastDrakeDiagnostic = 0;
     std::optional<PveForgeContactEstimate> Forge = std::nullopt;
 };
 
@@ -525,6 +530,22 @@ void UpdatePveEntranceMuster(Map& map)
                 // Never convert it to another pending movement or a combat task.
                 continue;
             }
+            bool const retry = !observation && progress.Destination && !progress.ForgeTarget &&
+                               frame.ProfileId == 574 && frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL &&
+                               IsPveForgeGoal(progress.Goal) && board->Actors.empty();
+            if (progress.RegroupProbe.Due(MonotonicNow(), progress.Goal, stop.Actor, stop.Blocker, stop.Reason, retry))
+            {
+                auto regroup = ObservePveRouteApproach(map, frame);
+                if (regroup && regroup->RouteGoal == PveForgeRegroupGoal && !regroup->OpeningPull &&
+                    !regroup->PullSpell && regroup->Members.size() == 1 &&
+                    regroup->Members.front().Actor.Guid == stop.Actor)
+                {
+                    progress.Goal = 0;
+                    progress.Destination.reset();
+                    progress.RegroupProbe = {};
+                    observation = std::move(regroup);
+                }
+            }
             if (observation && progress.Goal && observation->RouteGoal != progress.Goal)
             {
                 progress.Destination.reset();
@@ -591,6 +612,53 @@ void UpdatePveEntranceMuster(Map& map)
                     observation = std::move(step);
                 }
             }
+            // A stationary master behind a forge may block the direct corridor.
+            // Reposition only when the normal contact checks specifically failed sight.
+            if (blocked && !observation && !progress.ForgeTarget && progress.Forge && board->Actors.empty() &&
+                (stop.Goal == 5 || stop.Goal == 6) &&
+                (progress.Forge->Step == "tank-los" || progress.Forge->Step == "support") &&
+                (!progress.SightProbe || current < progress.SightProbe || current - progress.SightProbe >= 3000))
+            {
+                progress.SightProbe = current;
+                auto* enemy = map.GetCreature(ObjectGuid(candidate));
+                Player* lead = nullptr;
+                for (auto const& ref : map.GetPlayers())
+                    if (auto* p = ref.GetSource())
+                        for (auto const& m : frame.Members)
+                            if (m.Role == Role::Tank && m.Actor.Ticket.Actor.Guid == p->GetGUID().GetRawValue())
+                                lead = p;
+                if (lead && lead->IsStopped() && enemy && enemy->GetEntry() == 24079 &&
+                    enemy->GetSpawnId() == (stop.Goal == 5 ? 125905u : 125903u) && enemy->IsStopped())
+                {
+                    std::array origin{lead->GetPositionX(), lead->GetPositionY(), lead->GetPositionZ()};
+                    std::array target{enemy->GetPositionX(), enemy->GetPositionY(), enemy->GetPositionZ()};
+                    for (unsigned i = 0; i < 14 && frame.IsCurrent(MonotonicNow()); ++i)
+                    {
+                        auto point = PveForgeSightPoint(origin, target, i);
+                        if (!point)
+                            break;
+                        auto& q = *point;
+                        q[2] = map.GetHeight(lead->GetPhaseMask(), q[0], q[1], origin[2] + 2.0f, true, 4.0f);
+                        if (!std::isfinite(q[2]) || std::abs(q[2] - origin[2]) > 1.0f ||
+                            !map.isInLineOfSight(q[0], q[1], q[2] + lead->GetCollisionHeight(), target[0], target[1],
+                                                 target[2] + enemy->GetCollisionHeight(),
+                                                 lead->GetPhaseMask() & enemy->GetPhaseMask(), LINEOFSIGHT_ALL_CHECKS,
+                                                 VMAP::ModelIgnoreFlags::Nothing))
+                            continue;
+                        auto step = ObservePveRouteApproach(map, frame, q);
+                        if (!step || step->RouteGoal != stop.Goal || step->OpeningPull || step->PullSpell ||
+                            step->Members.empty() ||
+                            std::any_of(step->Members.begin(), step->Members.end(),
+                                        [](auto const& m) { return m.Path.Length > 12; }))
+                            continue;
+                        progress.Destination = q;
+                        progress.Goal = stop.Goal;
+                        progress.BlockedSince = 0;
+                        observation = std::move(step);
+                        break;
+                    }
+                }
+            }
             // A failed path toward forge two or three need not require the first NPC in grid traversal
             // order to be killed. A verified throw at the ordered master can leave the entire group in place.
             auto alternate =
@@ -622,6 +690,24 @@ void UpdatePveEntranceMuster(Map& map)
             // No movement into the pack. Preserve the obstructed group destination
             // independently of the tank's stationary throw destination.
             auto blocker = capture.Drake ? capture.Drake->Blocker : 0;
+            // Report failed admission even if no valid damage window or
+            // wall evidence exists. No extra map query and no per-tick logging.
+            if (map.GetId() == 574 && stop.Goal == 1 && !observation && !moving &&
+                (!progress.LastDrakeDiagnostic || current < progress.LastDrakeDiagnostic ||
+                 current - progress.LastDrakeDiagnostic >= 5000))
+            {
+                progress.LastDrakeDiagnostic = current;
+                auto const* hall = capture.Drake ? &*capture.Drake : nullptr;
+                auto const* pull = hall && hall->Pull ? &*hall->Pull : nullptr;
+                LOG_DEBUG("playerbots",
+                          "PvE UK hall instance={} blocker={} entry={} spawn={} route={} observation={} forecast={} "
+                          "admission={} ms={} knocks={} wall={} lanes={}",
+                          map.GetInstanceId(), hall ? blocker : stop.Blocker, hall ? hall->Source.Entry : 0,
+                          hall ? hall->Source.Spawn : 0, stop.Reason, hall ? hall->Reason : "no-contact",
+                          pull ? pull->Reason : "none", pull ? pull->Admission : "not-assessed",
+                          pull && pull->Damage ? pull->Damage->HorizonMs : 0, pull ? pull->Knocks : 0,
+                          pull ? pull->Wall.Reason : "not-probed", pull ? pull->Wall.Lanes : 0);
+            }
             if (progress.HallBlocker != blocker)
                 progress.Drake = {};
             progress.HallBlocker = blocker;
@@ -638,6 +724,20 @@ void UpdatePveEntranceMuster(Map& map)
                     continue;
                 spread = capture.Drake->Spread;
                 forgeTarget = spread->Blocker;
+            }
+            if (!observation && progress.BlockedSince && current >= progress.BlockedSince &&
+                current - progress.BlockedSince >= 15000 &&
+                (!progress.LastRouteReport || current < progress.LastRouteReport ||
+                 current - progress.LastRouteReport >= 30000))
+            {
+                progress.LastRouteReport = current;
+                LOG_DEBUG("playerbots",
+                          "PvE forge waiting map={} instance={} goal={} actor={} obstacle={} step={} supporter={} "
+                          "secondary={} waitMs={}",
+                          map.GetId(), map.GetInstanceId(), stop.Goal, stop.Actor, stop.Blocker,
+                          progress.Forge ? progress.Forge->Step : std::string_view{"unobserved"},
+                          progress.Forge ? progress.Forge->SupportBlocker : 0,
+                          progress.Forge ? progress.Forge->SecondaryBlocker : 0, current - progress.BlockedSince);
             }
             progress.Source = frame;
             // A blocked approach holds its place. It must not oscillate back to the entrance.
