@@ -81,9 +81,16 @@ enum class Objective : std::uint8_t
     Whelp
 };
 
+enum class AddState : std::uint8_t
+{
+    Absent,
+    Tanked,
+    Loose
+};
+
 // Policy for existing engaged targets only. Tanks split when both add types are present.
 // The MT resumes boss duty as soon as she touches down, including the 2s passive interval.
-inline Objective ChooseObjective(Stage stage, Assignment role, bool guard, bool whelp, bool uncovered)
+inline Objective ChooseObjective(Stage stage, Assignment role, AddState guard, AddState whelp)
 {
     if (stage == Stage::Unknown || stage == Stage::Opening || role == Assignment::Healer)
         return Objective::None;
@@ -91,12 +98,21 @@ inline Objective ChooseObjective(Stage stage, Assignment role, bool guard, bool 
     {
         if (stage != Stage::Flight)
             return Objective::Boss;
-        if (whelp)
+        if (whelp != AddState::Absent)
             return Objective::Whelp;
     }
-    if (role == Assignment::Ranged && !uncovered)
+    // During flight the other tank owns whelps. After touchdown the main
+    // tank must pick up the boss and the off-tank also covers loose whelps.
+    if (role == Assignment::OffTank && stage == Stage::Flight && guard != AddState::Absent)
+        return Objective::Guard;
+    if (guard == AddState::Loose)
+        return Objective::Guard;
+    if (whelp == AddState::Loose)
+        return Objective::Whelp;
+    if (role == Assignment::Ranged)
         return Objective::None;
-    return guard ? Objective::Guard : (whelp ? Objective::Whelp : Objective::None);
+    return guard != AddState::Absent ? Objective::Guard
+                                     : (whelp != AddState::Absent ? Objective::Whelp : Objective::None);
 }
 
 // Paired SpellDifficulty.dbc records 1242 and 1262.

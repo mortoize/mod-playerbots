@@ -254,7 +254,9 @@ Unit* SelectCombatTarget(PlayerbotAI* ai)
             }
         }
     }
-    auto objective = ChooseObjective(stage, role, guard != nullptr, whelp != nullptr, looseGuard || looseWhelp);
+    auto state = [](Creature* add, bool loose)
+    { return !add ? AddState::Absent : (loose ? AddState::Loose : AddState::Tanked); };
+    auto objective = ChooseObjective(stage, role, state(guard, looseGuard), state(whelp, looseWhelp));
     return objective == Objective::Guard ? guard : (objective == Objective::Whelp ? whelp : nullptr);
 }
 

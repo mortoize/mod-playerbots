@@ -58,6 +58,8 @@ struct PveForgeContactEstimate
     std::uint64_t WorkerHelper = 0;
     std::uint64_t SupportBlocker = 0;
     std::uint64_t SecondaryBlocker = 0;
+    std::optional<std::uint32_t> AuraLifetimeMs;
+    std::uint32_t ThrowCooldownMs = 0;
     std::size_t MovingPatrols = 0;
     std::optional<double> FirstPatrolContactMs;
     std::vector<std::uint32_t> Spawns;
@@ -103,8 +105,8 @@ bool HasPveOpeningContactTask(PlayerbotAI& ai);
 // Read-only current owned movement status for diagnostics; never starts or authorizes a task.
 bool IsPveOpeningContactMoving(PlayerbotAI& ai);
 bool ExecutePveOpeningContact(PlayerbotAI& ai);
-// Only while the typed pull executor is synchronously checking or casting on this target.
 bool HoldPveForgeChase(PlayerbotAI& ai, Unit const* target);
+// Only while the typed pull executor is synchronously checking or casting on this target.
 bool IsPveForgeThrowDispatch(PlayerbotAI& ai, Unit const& target);
 }  // namespace PlayerbotPve
 

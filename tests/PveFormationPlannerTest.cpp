@@ -1019,6 +1019,97 @@ std::vector<PveFormationCandidate> RandomPartyFixture(bool heroic)
 }
 }  // namespace
 
+TEST(PveFormationPlannerTest, UkCastFloorUsesCurrentCommitmentsAndRoundedReserveOnly)
+{
+    auto party = RandomPartyFixture(false);
+    EXPECT_FALSE(MeasurePveUkCastFloor(party[0].Actor));
+    auto& mage = party[2].Actor;
+    auto& spell = mage.Spells.front();
+    mage.MaximumMana = 10001;
+    spell.PowerWithoutDiscounts->Maximum = mage.MaximumMana;
+    mage.PendingCastMana = 6999;
+    auto floor = MeasurePveUkCastFloor(mage);
+    ASSERT_TRUE(floor);
+    EXPECT_EQ(floor->FirstCompletionMs, 2000u);
+    EXPECT_EQ(floor->Reserve, 2001u);
+    EXPECT_TRUE(floor->Fits(2));
+    mage.PendingCastMana = 7000;
+    floor = MeasurePveUkCastFloor(mage);
+    ASSERT_TRUE(floor);
+    EXPECT_TRUE(floor->Fits(1));
+    EXPECT_FALSE(floor->Fits(2));
+
+    spell.Effects[1]->Effect = SPELL_EFFECT_HEAL;
+    EXPECT_FALSE(MeasurePveUkCastFloor(mage));
+    spell.Effects[1]->Effect = SPELL_EFFECT_SCHOOL_DAMAGE;
+    spell.CastStartDelay.reset();
+    EXPECT_FALSE(MeasurePveUkCastFloor(mage));
+    spell.CastStartDelay = 0;
+    mage.Spells.push_back(spell);
+    EXPECT_FALSE(MeasurePveUkCastFloor(mage));
+}
+
+TEST(PveFormationPlannerTest, UkCastFloorVetoesEarliestTiesOnlyWithCompletePeerTiming)
+{
+    for (bool heroic : {false, true})
+    {
+        auto party = RandomPartyFixture(heroic);
+        auto slot = RandomFormationCategory(heroic).Slots.front();
+        for (auto index : {1, 2, 3, 4})
+            party[index].Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 4001;
+        party[4].Actor.Spells.front().CastStartDelay = 1;
+        auto work = MeasurePveRandomParty(slot, party, 1000);
+        ASSERT_TRUE(work);
+        EXPECT_EQ(work->Assessment.Capacity[1], Readiness::Unknown);
+        EXPECT_EQ(work->Assessment.Capacity[2], Readiness::NotReady);
+        EXPECT_EQ(work->Assessment.Capacity[3], Readiness::NotReady);
+        EXPECT_EQ(work->Assessment.Capacity[4], Readiness::Unknown);
+        EXPECT_EQ(work->Assessment.Mechanics, Readiness::Unknown);
+
+        party[4].Actor.Spells.front().CastStartDelay.reset();
+        party[3].Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 8001;
+        work = MeasurePveRandomParty(slot, party, 1000);
+        ASSERT_TRUE(work);
+        EXPECT_EQ(work->Assessment.Capacity[2], Readiness::Unknown);
+        EXPECT_EQ(work->Assessment.Capacity[3], Readiness::NotReady);
+        EXPECT_EQ(work->Assessment.Capacity[4], Readiness::Unknown);
+        auto other = MeasurePveRandomParty(RandomFormationCategory(heroic).Slots.back(), party, 1000);
+        ASSERT_TRUE(other);
+        EXPECT_EQ(other->Assessment.Capacity[3], Readiness::Unknown);
+    }
+}
+
+TEST(PveFormationPlannerTest, UkCastFloorPrefersMeasuredReplacementsWithoutAdmission)
+{
+    auto request = BuildPveRandomFormationRequest(RandomFormationCategory());
+    ASSERT_TRUE(request);
+    auto party = RandomPartyFixture(false);
+    for (auto& candidate : party)
+        candidate.Capacity = Readiness::Unknown;
+    for (auto index : {1, 2})
+    {
+        auto replacement = party[index];
+        replacement.Actor.Ticket.Actor.Guid += 20;
+        replacement.Applicant->Actor = replacement.Actor.Ticket.Actor;
+        party.push_back(replacement);
+    }
+    party[1].Actor.Spells.front().Timing.reset();
+    party[2].Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 4001;
+    auto selected = SelectPveRandomLevelCohort(*request, party, LevelWindows, 1000);
+    ASSERT_EQ(selected.size(), 5u);
+    EXPECT_EQ(selected[1].Actor.Ticket.Actor.Guid, 22u);
+    EXPECT_EQ(selected[4].Actor.Ticket.Actor.Guid, 23u);
+    for (auto const& member : selected)
+        EXPECT_EQ(member.Capacity, Readiness::Unknown);
+    EXPECT_FALSE(PlanPveFormation(*request, selected, 1000).Proposal);
+
+    party.pop_back();
+    party[2].Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 8001;
+    EXPECT_TRUE(SelectPveRandomLevelCohort(*request, party, LevelWindows, 1000).empty());
+    party[2].Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 8000;
+    EXPECT_EQ(SelectPveRandomLevelCohort(*request, party, LevelWindows, 1000).size(), 5u);
+}
+
 TEST(PveFormationPlannerTest, RandomUkUsesBothHeroicLevelsAndOnlyCastsCompletedBeforeSlap)
 {
     for (bool heroic : {false, true})

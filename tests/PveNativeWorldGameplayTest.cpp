@@ -38,6 +38,7 @@
 #include "DatabaseEnv.h"
 #include "DatabaseLoader.h"
 #include "FeatureAccessMgr.h"
+#include "GameObject.h"
 #include "GameTime.h"
 #include "Group.h"
 #include "GroupMgr.h"
@@ -2099,6 +2100,11 @@ protected:
         bool firstWeaponsmith = false;
         bool const series = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_SERIES") != nullptr;
         bool const master = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_MASTER") != nullptr;
+        bool const allForges = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_ALL_FORGES") != nullptr;
+        constexpr std::array<unsigned, 3> masters{125904, 125905, 125903};
+        constexpr std::array<unsigned, 3> fires{65412, 65413, 65411};
+        constexpr std::array<unsigned, 3> fireEntries{186692, 186693, 186691};
+        std::size_t confirmed = 0;
         bool masterDead = false;
         std::size_t packs = 0, lastClearCount = 0;
         auto record = [&](std::string_view event, Unit& unit, ObjectGuid link = {})
@@ -2220,7 +2226,14 @@ protected:
                     if (!npc->IsAlive() && dead.insert(guid).second)
                     {
                         record("death", *npc);
-                        masterDead |= spawn == 125904;
+                        if (allForges && npc->GetEntry() == 24079)
+                        {
+                            if (confirmed >= masters.size() || masters[confirmed] != spawn || masterDead)
+                                return fail("forge-order");
+                            masterDead = true;
+                        }
+                        else if (!allForges)
+                            masterDead |= spawn == 125904;
                         trace << '\n';
                     }
                     else if (sample && npc->IsAlive())
@@ -2268,10 +2281,11 @@ protected:
                             if (ai && enemy && !actor->IsInCombat() && !enemy->IsInCombat() && IsPveRunWaiting(*ai))
                                 EXPECT_FALSE(AllowPveRunWaitingSpell(*ai, PveHeroicThrow, enemy));
                             trace << ",blocker=" << forge.Blocker << ",budget=" << int(forge.Budget.State)
-                                  << ",step=" << forge.Step << ",support=" << forge.SupportBlocker
-                                  << ",secondary=" << forge.SecondaryBlocker << ",direct=" << forge.Direct
-                                  << ",helpers=" << forge.Helpers << ",worker=" << forge.WorkerHelper
-                                  << ",patrol=" << bool(forge.FirstPatrolContactMs)
+                                  << ",aura=" << forge.AuraLifetimeMs.value_or(0)
+                                  << ",throwCd=" << forge.ThrowCooldownMs << ",step=" << forge.Step
+                                  << ",support=" << forge.SupportBlocker << ",secondary=" << forge.SecondaryBlocker
+                                  << ",direct=" << forge.Direct << ",helpers=" << forge.Helpers
+                                  << ",worker=" << forge.WorkerHelper << ",patrol=" << bool(forge.FirstPatrolContactMs)
                                   << ",horizon=" << (forge.Damage ? forge.Damage->HorizonMs : 0)
                                   << ",heals=" << (forge.Healing ? int(forge.Healing->Casts) : -1)
                                   << ",prefix=" << forge.Budget.BeforeFirstHeal
@@ -2301,14 +2315,35 @@ protected:
                     // UK DATA_FORGE_1 goes active on engagement too. Require the exact original death above.
                     if (!script || script->GetData(100) != 1)
                         return fail("forge-mask");
+                    if (allForges)
+                    {
+                        // Paired instance_utgarde_keep.cpp toggles the fire on engagement.
+                        // Require its actual object state as well as death and a quiet boundary.
+                        for (std::size_t i = 0; i <= confirmed; ++i)
+                        {
+                            if (script->GetData(100 + i) != (1u << i))
+                                return fail("forge-bit");
+                            auto& objects = map->GetGameObjectBySpawnIdStore();
+                            auto [it, end] = objects.equal_range(fires[i]);
+                            if (it == end || std::next(it) != end || !it->second || !it->second->IsInWorld() ||
+                                it->second->GetMap() != map || it->second->GetEntry() != fireEntries[i] ||
+                                it->second->GetGoState() != GO_STATE_ACTIVE)
+                                return fail("forge-fire");
+                        }
+                        masterDead = false;
+                        RecordProperty("native_owned_forges_confirmed", static_cast<int>(++confirmed));
+                        if (confirmed < masters.size())
+                            return false;
+                    }
                     RecordProperty("native_owned_forge_master_spawn", 125904);
                     return true;
                 }
                 return !series || packs == 2;
             },
-            std::chrono::seconds(master   ? 600
-                                 : series ? 480
-                                          : 240));
+            std::chrono::seconds(allForges ? 1200
+                                 : master  ? 600
+                                 : series  ? 480
+                                           : 240));
         _combatCapture->End();
         trace.flush();
         RecordProperty("native_owned_forge_combat_status", !failure.empty()    ? std::string(failure)

@@ -43,6 +43,8 @@ parser.add_argument('--controller-rdf-party-defense-episode', action='store_true
 parser.add_argument('--controller-rdf-party-defense-native-gear', action='store_true', help='Explicit comparison input: equip the five level68 actors using the original PlayerbotFactory before the owned defense scene; log native item identities, no in-combat grants')
 parser.add_argument('--controller-rdf-route-approach', action='store_true', help='Actual current level68 RDF controller and ordinary AI must move all5 beyond the original UK entry on native safe noncombat steps; no supplied movement or post-arrival placement')
 parser.add_argument('--controller-rdf-owned-opening', action='store_true', help='Actual level80 warrior/priest/three Frost mage controller cohort must own its native contact movement and defeat the exact original UK guard pair; no supplied engagement, damage/heal or in-combat resource changes')
+parser.add_argument('--controller-rdf-all-forges', action='store_true',
+                    help='Require all three original Forge Masters, ordered quiet intervals and active forge fires')
 parser.add_argument('--controller-rdf-owned-forge-master', action='store_true',
                     help='Observe original UK first Forge Master death, active forge mask and party survival')
 parser.add_argument('--controller-rdf-owned-forge-series', action='store_true',
@@ -94,6 +96,8 @@ if args.controller_rdf_party_defense_native_gear:
     args.controller_rdf_party_defense = True
 if args.controller_rdf_party_defense:
     args.controller_rdf_route_approach = True
+if args.controller_rdf_all_forges:
+    args.controller_rdf_owned_forge_master = True
 if args.controller_rdf_owned_forge_master:
     args.controller_rdf_owned_forge_combat = True
     if args.controller_rdf_owned_forge_series:
@@ -380,6 +384,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_FRONTIER=1']
         if args.controller_rdf_owned_forge_combat:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_COMBAT=1']
+        if args.controller_rdf_all_forges:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_ALL_FORGES=1']
         if args.controller_rdf_owned_forge_master:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_MASTER=1']
         if args.controller_rdf_owned_forge_series:
@@ -506,7 +512,7 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         save()
         print(json.dumps(dict(stage='native-full-world-integration', receipt=str(run / 'receipt.json'), container=app)), flush=True)
         start = time.monotonic()
-        while time.monotonic() - start < 900:
+        while time.monotonic() - start < (1650 if args.controller_rdf_all_forges else 900):
             app_state = json.loads(inspect(app, '{{json .State}}'))
             if not app_state['Running']:
                 break
@@ -734,6 +740,26 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                         assert damage
                         report['native_owned_forge_master'] = dict(spawn=125904, quiet_ms=boundary,
                                                                   damage_events=len(damage))
+                    if args.controller_rdf_all_forges:
+                        assert case.get('native_owned_forges_confirmed') == '3'
+                        history = []
+                        previous = 0
+                        for spawn in (125904, 125905, 125903):
+                            guid, = (key for key, value in deaths.items() if value == spawn)
+                            first = min(int(row['ms']) for row in contacts if int(row['guid']) == guid)
+                            death, = (int(row['ms']) for row in rows
+                                      if row['event'] == 'death' and int(row['guid']) == guid)
+                            quiet = min(int(row['ms']) for row in rows if row['event'] == 'pack-cleared'
+                                        and int(row['ms']) >= death + 1000)
+                            assert previous < first <= death < quiet
+                            damage = sum(1 for event in packets if event['target'] == guid and
+                                         event['source'] in actors and event['amount'] > 0 and
+                                         event['kind'] in {'melee_damage', 'spell_damage', 'periodic_damage'})
+                            assert damage
+                            history.append(dict(spawn=spawn, first_ms=first, death_ms=death, quiet_ms=quiet,
+                                                damage_events=damage))
+                            previous = quiet
+                        report['native_owned_forges'] = history
                     if args.controller_rdf_owned_forge_series:
                         boundaries = [int(row['ms']) for row in rows if row['event'] == 'pack-cleared']
                         assert len(boundaries) == 2 and first_ms < boundaries[0] < boundaries[1]

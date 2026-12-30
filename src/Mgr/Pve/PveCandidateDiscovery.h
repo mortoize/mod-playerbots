@@ -70,6 +70,23 @@ struct PveRandomPartyWork
     std::uint64_t CasterBaseMinimum = 0;
 };
 
+// Exact current, undiscounted costs for a single UK role action. The selection hint
+// cannot promote a candidate or stand in for the map's target and timing evidence.
+struct PveUkCastFloor
+{
+    std::uint32_t FirstCompletionMs = 0;
+    std::uint64_t Available = 0;
+    std::uint64_t Reserve = 0;
+    std::uint64_t Cost = 0;
+
+    bool Fits(std::uint32_t casts) const
+    {
+        return Available >= Reserve && (!Cost || casts <= (Available - Reserve) / Cost);
+    }
+};
+
+std::optional<PveUkCastFloor> MeasurePveUkCastFloor(PveReadinessSnapshot const& actor);
+
 // Match only the supported opening plan. No capacity or mechanics claim.
 Readiness EvaluatePveRandomUkLoadout(PveReadinessSnapshot const& actor);
 

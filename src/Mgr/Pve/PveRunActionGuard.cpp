@@ -7,14 +7,17 @@
 #include "PveRunActionGuard.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 
 #include "AcceptResurrectAction.h"
 #include "Action.h"
+#include "CellImpl.h"
 #include "ChooseTargetActions.h"
 #include "Creature.h"
 #include "DeclineStaleResurrectAction.h"
 #include "FoodActions.h"
+#include "GridNotifiers.h"
 #include "Group.h"
 #include "Map.h"
 #include "MovementActions.h"
@@ -38,6 +41,7 @@
 #include "ReachTargetActions.h"
 #include "ReleaseSpiritAction.h"
 #include "ReviveFromCorpseAction.h"
+#include "Spell.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "SupportCapability.h"
@@ -172,6 +176,98 @@ bool IsDirectHostileNpcSpell(Player& player, SpellInfo const& info, Unit* target
                        [](auto const& effect) { return !effect.Effect || effect.ChainTarget <= 1; });
 }
 
+// Spell.cpp: SearchAreaTargets and WorldObjectSpellAreaTargetCheck include native
+// combat reach for player -> creature source-area effects. Checking centres against
+// the DBC radius alone misses large idle creatures. Inspect only current map cells.
+struct UkMageAreaCheck
+{
+    PlayerbotAI& Ai;
+    Acore::WorldObjectSpellAreaTargetCheck& InArea;
+    std::size_t Visited = 0;
+    bool Found = false;
+    bool Unsafe = false;
+
+    template <class Container>
+    void Scan(Container& objects)
+    {
+        for (auto it = objects.begin(); it != objects.end() && !Unsafe; ++it)
+        {
+            auto* unit = it->GetSource();
+            if (++Visited > 256 || !unit)
+            {
+                Unsafe = true;
+                return;
+            }
+            if (!unit->IsInWorld() || !unit->IsAlive() || !unit->InSamePhase(Ai.GetBot()) || !InArea(unit))
+                continue;
+            if (unit->HasBreakableByDamageCrowdControlAura() || !IsOwnedPartyCombatTarget(Ai, unit))
+            {
+                Unsafe = true;
+                return;
+            }
+            Found = true;
+        }
+    }
+
+    void Visit(CreatureMapType& objects) { Scan(objects); }
+    void Visit(PlayerMapType& objects) { Scan(objects); }
+    template <class Ignored>
+    void Visit(GridRefMgr<Ignored>&)
+    {
+    }
+};
+
+bool AllowUkMageArea(PlayerbotAI& ai, SpellInfo const& info)
+{
+    auto* player = ai.GetBot();
+    auto root = sSpellMgr->GetFirstSpellInChain(info.Id);
+    // spell_mage.cpp: Living Bomb looks single-target but explodes on removal.
+    if (root == 44457 || info.Id == 55359 || info.Id == 55360)
+        return false;
+    bool chain = std::any_of(std::begin(info.Effects), std::end(info.Effects),
+                             [](auto const& effect) { return effect.Effect && effect.ChainTarget > 1; });
+    if (!chain && !info.IsAffectingArea())
+        return true;
+    if (info.IsPositive() && std::none_of(std::begin(info.Effects), std::end(info.Effects),
+                                          [](auto const& effect)
+                                          {
+                                              return effect.Effect == SPELL_EFFECT_SCHOOL_DAMAGE ||
+                                                     effect.Effect == SPELL_EFFECT_PERSISTENT_AREA_AURA ||
+                                                     (effect.Effect && effect.TriggerSpell);
+                                          }))
+        return true;
+    // Ground, delayed, chained, cone and triggered effects cannot be proven from
+    // this pre-cast point. Only instant caster-centred direct damage is admitted.
+    if (chain || info.IsChanneled() || info.CalcCastTime() || info.Speed > 0 || !IsPveRunWaiting(ai))
+        return false;
+    float radius = 0;
+    bool damage = false;
+    for (auto const& effect : info.Effects)
+    {
+        if (!effect.Effect)
+            continue;
+        if (effect.TargetA.GetTarget() != TARGET_SRC_CASTER ||
+            effect.TargetB.GetTarget() != TARGET_UNIT_SRC_AREA_ENEMY || effect.TriggerSpell ||
+            (effect.Effect != SPELL_EFFECT_SCHOOL_DAMAGE &&
+             !(effect.Effect == SPELL_EFFECT_APPLY_AURA && effect.ApplyAuraName == SPELL_AURA_MOD_ROOT)))
+            return false;
+        auto native = effect.CalcRadius(player);
+        if (!std::isfinite(native) || native <= 0 || native > 30)
+            return false;
+        radius = std::max(radius, native);
+        damage |= effect.Effect == SPELL_EFFECT_SCHOOL_DAMAGE;
+    }
+    if (!damage)
+        return false;
+    Acore::WorldObjectSpellAreaTargetCheck inArea(radius, player, player, player, &info, TARGET_CHECK_ENEMY, nullptr,
+                                                  Acore::WorldObjectSpellAreaTargetSearchReason::Area,
+                                                  TARGET_REFERENCE_TYPE_SRC);
+    UkMageAreaCheck check{ai, inArea};
+    Cell::VisitObjects(player->GetPositionX(), player->GetPositionY(), player->FindMap(), check,
+                       radius + SPELL_SEARCHER_COMPENSATION);
+    return check.Found && !check.Unsafe;
+}
+
 bool PreparationEffect(SpellEffectInfo const& effect, bool supportTotem)
 {
     if (!effect.Effect)
@@ -241,6 +337,10 @@ bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
     auto const* info = sSpellMgr->GetSpellInfo(spell);
     if (player->IsAlive() && player->IsInCombat())
     {
+        if (player->getClass() == CLASS_MAGE && player->FindMap() && player->GetMapId() == 574 &&
+            player->GetInstanceId() &&
+            (!info || (info->SpellFamilyName == SPELLFAMILY_MAGE && !AllowUkMageArea(ai, *info))))
+            return false;
         if (info && player->getClass() == CLASS_WARRIOR)
         {
             auto root = sSpellMgr->GetFirstSpellInChain(spell);

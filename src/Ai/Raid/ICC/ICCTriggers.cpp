@@ -13,6 +13,7 @@
 #include "ICCScripts.h"
 #include "IccLichKingNativePolicy.h"
 #include "IccLichKingPolicy.h"
+#include "IccPutricideNativePolicy.h"
 #include "IccTankHandoff.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
@@ -259,33 +260,17 @@ bool IccPutricideGrowingOozePuddleTrigger::IsActive()
 
 bool IccPutricideVolatileOozeTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "volatile ooze");
-    if (!boss)
-        return false;
-
-    if (botAI->HasAura("Gaseous Bloat", bot))
-        return false;
-
-    return true;
+    namespace Pp = IccPutricideNativePolicy;
+    return !bot->HasAura(sSpellMgr->GetSpellIdForDifficulty(Pp::Bloat, bot)) &&
+           bot->FindNearestCreature(Pp::Ooze, 150.0f);
 }
 
 bool IccPutricideGasCloudTrigger::IsActive()
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "gas cloud");
-    if (!boss)
-        return false;
-
-    Unit* boss1 = AI_VALUE2(Unit*, "find target", "volatile ooze");
-
-    bool hasGaseousBloat = botAI->HasAura("Gaseous Bloat", bot);
-
-    if (hasGaseousBloat && boss1)
-        return true;
-
-    if (boss1)
-        return false;
-
-    return true;
+    namespace Pp = IccPutricideNativePolicy;
+    return bot->FindNearestCreature(Pp::Gas, 150.0f) &&
+           Pp::PreferGas(bot->HasAura(Pp::GasVariable), bot->FindNearestCreature(Pp::Ooze, 150.0f) != nullptr,
+                         bot->HasAura(sSpellMgr->GetSpellIdForDifficulty(Pp::Bloat, bot)));
 }
 
 bool IccPutricideMutatedPlagueTrigger::IsActive()
@@ -296,33 +281,7 @@ bool IccPutricideMutatedPlagueTrigger::IsActive()
 bool IccPutricideMalleableGooTrigger::IsActive()
 {
     Unit* boss = AI_VALUE2(Unit*, "find target", "professor putricide");
-    if (!boss)
-        return false;
-
-    Difficulty const diff = bot->GetRaidDifficulty();
-
-    // Heroic cheat buffs — apply to all group members (bots + real players)
-    if (boss && boss->IsInCombat() && sPlayerbotAIConfig.EnableICCBuffs &&
-        (diff == RAID_DIFFICULTY_10MAN_HEROIC || diff == RAID_DIFFICULTY_25MAN_HEROIC))
-    {
-        if (Group* buffGroup = bot->GetGroup())
-        {
-            for (GroupReference* itr = buffGroup->GetFirstMember(); itr; itr = itr->next())
-            {
-                Player* member = itr->GetSource();
-                if (!member || !member->IsAlive() || !member->IsInWorld())
-                    continue;
-
-                IccApplyHeroicBuffToMember(member, false, true);
-
-                if (PlayerbotAI::IsTank(member) && !member->HasAura(SPELL_SPITEFULL_FURY) &&
-                    boss->GetVictim() != member)
-                    member->AddAura(SPELL_SPITEFULL_FURY, member);
-            }
-        }
-    }
-
-    return true;
+    return boss && boss->IsInCombat() && !bot->GetVehicle();
 }
 
 bool IccPutricideAbominationTrigger::IsActive()

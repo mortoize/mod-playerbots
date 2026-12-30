@@ -88,6 +88,9 @@ public:
                                                    PveDestinationResolution const* resolution = nullptr) override;
     std::shared_ptr<PveWritePermit> ValidateRaidOwnership(PveRunProposal const& proposal, PveRaidStage& stage,
                                                           PveAuthorityWitness const& run, Milliseconds now) override;
+    // World owner only. Physical roster and save evidence, never authority to dispatch or acknowledge.
+    std::optional<PveNativeBindingSnapshot> ObserveRaidTransitRoster(PveRunProposal const& proposal,
+                                                                     PveRaidTransit const& transit);
     std::shared_ptr<PveWritePermit> ValidateRaidTransit(PveRunProposal const& proposal, PveRaidTransit const& transit,
                                                         PveAuthorityWitness const& run, Milliseconds now) override;
     std::optional<bool> DispatchRaidPortal(PveRunProposal const& proposal, PveRaidTransit& transit,

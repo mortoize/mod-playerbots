@@ -7176,6 +7176,39 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Revalidate actual queued state and fit role masks within native party limits. Exercise the original area trigger handler in the isolated raid fixture."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Forge event masks and native mage area checks",
+      "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/instance_utgarde_keep.cpp",
+        "src/server/game/Instances/InstanceScript.cpp",
+        "data/sql/base/db_world/gameobject.sql",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "destinations": [
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp"
+      ],
+      "behavior": "Require the original fire object after each ordered master death. Use the paired source-area target predicate and effective combat reach before casting."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Professor Putricide native experiments and plague relay",
+      "paths": [
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_professor_putricide.cpp",
+        "src/server/game/Spells/SpellInfoCorrections.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/icecrown_citadel.h"
+      ],
+      "destinations": [
+        "src/Ai/Raid/ICC/Action/ICCActions_PP.cpp",
+        "src/Ai/Raid/ICC/IccPutricideNativePolicy.h"
+      ],
+      "behavior": "Consult paired Spell, SpellDifficulty and SpellRadius data for 70917, 70920, 70492 and variables 74118/74119. Select the affected add and move for the native transfer. Health and timing margins are local policy."
     }
   ],
   "external_modules_added": [],

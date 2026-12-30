@@ -14,6 +14,7 @@
 #include <tuple>
 
 #include "LFG.h"
+#include "PveCandidateDiscovery.h"
 #include "PveCombatStrategyConstraints.h"
 #include "PveOnyxiaWorkload.h"
 #include "PveRaidAssignments.h"
@@ -384,6 +385,10 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
             windows[i].Minimum > windows[i].Maximum || windows[i].Maximum > 255)
             return {};
 
+    auto const& slots = request.Random->Category.Slots;
+    bool requiresUk = std::any_of(slots.begin(), slots.end(),
+                                  [](auto const& slot) { return slot.MapId == 574 && slot.ProfileVersion == 1; });
+    std::set<std::uint64_t> measured;
     std::vector<PveFormationCandidate const*> eligible;
     std::set<std::uint64_t> seen;
     for (auto const& candidate : candidates)
@@ -408,13 +413,26 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
                                                        source.AssignedRole == actor.CandidateRole;
                                             }))
             continue;
+        // Prefer evidence for one heal or a completed and in-flight Frostbolt. A healer
+        // may not need to cast. The exact party determines which mages complete first.
+        if (requiresUk && candidate.Capacity == Readiness::Unknown)
+        {
+            auto floor = MeasurePveUkCastFloor(actor);
+            if (actor.CandidateRole == Role::Damage && floor && !floor->Fits(1))
+                continue;
+            if (floor && floor->Fits(actor.CandidateRole == Role::Damage ? 2 : 1))
+                measured.insert(actor.Ticket.Actor.Guid);
+        }
         eligible.push_back(&candidate);
     }
     std::sort(eligible.begin(), eligible.end(),
-              [](auto* left, auto* right)
+              [&](auto* left, auto* right)
               {
                   if (left->Capacity != right->Capacity)
                       return left->Capacity == Readiness::Ready;
+                  bool observed = measured.contains(left->Actor.Ticket.Actor.Guid);
+                  if (observed != measured.contains(right->Actor.Ticket.Actor.Guid))
+                      return observed;
                   return left->Actor.Ticket.Actor.Guid < right->Actor.Ticket.Actor.Guid;
               });
 

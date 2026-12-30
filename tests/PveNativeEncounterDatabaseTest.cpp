@@ -786,6 +786,8 @@ public:
         catalogSpells.insert(2061);  // Original Flash Heal preparing-cast observation input.
         // Original ground-spell roots used by the shared owned-waiting location policy controls.
         catalogSpells.insert({10, 5740, 16914});
+        // Native mage area controls, including both Frost Nova ranks tested in UK.
+        catalogSpells.insert({122, 42842, 42917, 42921, 42931, 42940, 44457});
         for (auto const& definition : SupportAbilityDefinitions)
         {
             for (auto spells : {definition.SpellIds, definition.AuraIds, definition.LearnSpellIds,
@@ -1908,6 +1910,17 @@ protected:
         transit.Order = members;
         transit.Deadline = MonotonicNow() + 180000;
         ASSERT_TRUE(transit.Accepts(*baseline, *baseline));
+        auto outside = bridge.ObserveRaidTransitRoster(proposal, transit);
+        ASSERT_TRUE(outside && *outside == *baseline);
+        auto missingRole = proposal;
+        missingRole.GroupOperations.pop_back();
+        EXPECT_FALSE(bridge.ObserveRaidTransitRoster(missingRole, transit));
+        auto wrongRole = proposal;
+        wrongRole.Reservation.Participants.back().Role = PveMemberRole::Tank;
+        EXPECT_FALSE(bridge.ObserveRaidTransitRoster(wrongRole, transit));
+        auto wrongTrigger = transit;
+        wrongTrigger.Portal.Trigger = 1064;
+        EXPECT_FALSE(bridge.ObserveRaidTransitRoster(proposal, wrongTrigger));
         // No committed travel intent. Native admission, roles and volume alone must never start a worldport.
         EXPECT_EQ(bridge.DispatchRaidPortal(proposal, transit, run, transit.Deadline), false);
         EXPECT_FALSE(bridge.ObserveRaidArrival(proposal, transit, run, MonotonicNow()));
@@ -1916,6 +1929,7 @@ protected:
         auto* last = _supportPlayers.back();
         last->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
         EXPECT_FALSE(ObservePveRaidPortalAtActor(*last, 2848, 249, difficulty));
+        EXPECT_FALSE(bridge.ObserveRaidTransitRoster(proposal, transit));
         EXPECT_FALSE(bridge.ValidateFormationOwner(proposal, raw, run, MonotonicNow()));
         EXPECT_EQ(CheckPveNativeAdmission(*baseline, raw).State, Readiness::Unknown);
         last->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
@@ -2038,6 +2052,19 @@ protected:
             ASSERT_FLOAT_EQ(destination.GetPositionY(), exit->target_Y);
             ASSERT_FLOAT_EQ(destination.GetPositionZ(), exit->target_Z);
             ASSERT_TRUE(live->IsValid());
+            // Compare the actual pending worldport with the production observation. This
+            // copy describes the packet already seen and never enters a controller write path.
+            ASSERT_FALSE(bridge.ObserveRaidTransitRoster(proposal, observed));
+            auto crossing = observed;
+            PveId packetId;
+            packetId.Bytes.back() = static_cast<std::uint8_t>(i + 1);
+            ASSERT_TRUE(crossing.Arm(packetId, MonotonicNow()));
+            ASSERT_TRUE(crossing.Consume(MonotonicNow()));
+            auto inFlight = bridge.ObserveRaidTransitRoster(proposal, crossing);
+            ASSERT_TRUE(inFlight && *inFlight == binding);
+            auto redirected = crossing;
+            redirected.Portal.Exit[0] += 1.0f;
+            EXPECT_FALSE(bridge.ObserveRaidTransitRoster(proposal, redirected));
             TrialHolder holder;
             holder.AdoptPlayerBot(entrant);
             holder.UpdateSessions();
@@ -2067,10 +2094,22 @@ protected:
 
             // Only observations from the attached native actor may advance this local comparison.
             // No fabricated controller operation, dispatch state or committed ACK.
+            auto attached = bridge.ObserveRaidTransitRoster(proposal, crossing);
+            ASSERT_TRUE(attached && attached->DestinationInstance == instance);
+            ASSERT_FALSE(bridge.ObserveRaidTransitRoster(proposal, observed));
             observed.Instance = instance;
             observed.Confirmed = i + 1;
-            auto current = CapturePveNativeBindings(249, difficulty, proposal.LeaderGuid, members);
-            ASSERT_TRUE(current && observed.Accepts(*baseline, *current));
+            auto current = bridge.ObserveRaidTransitRoster(proposal, observed);
+            ASSERT_TRUE(current && *current == *attached && observed.Accepts(*baseline, *current));
+            auto wrongInstance = observed;
+            ++wrongInstance.Instance;
+            EXPECT_FALSE(bridge.ObserveRaidTransitRoster(proposal, wrongInstance));
+            if (i + 1 < count)
+            {
+                auto ahead = observed;
+                ++ahead.Confirmed;
+                EXPECT_FALSE(bridge.ObserveRaidTransitRoster(proposal, ahead));
+            }
             binding = *current;
             observedProposal.FormationBindings = {binding};
             auto key = PveNativeBindingFingerprint(observedProposal.FormationBindings);
@@ -2093,6 +2132,7 @@ protected:
         ASSERT_FALSE(bridge.ObserveRaidArrival(proposal, pending, run, MonotonicNow()));
         EXPECT_FALSE(pending.Dispatched);
         EXPECT_EQ(pending.Confirmed, 0u);
+        RecordProperty("onyxia_native_transit_rosters", static_cast<int>(3 * observed.Confirmed + 1));
         RecordProperty("onyxia_native_session_arrivals", static_cast<int>(observed.Confirmed));
         RecordProperty("onyxia_native_session_instance", static_cast<int>(instance));
         RecordProperty("onyxia_durable_arrival_proven", 0);
@@ -4002,13 +4042,44 @@ protected:
             tank->GetMapRef().link(_map.get(), tank);
             EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*ai, melee));
         }
+        if (!raid)
+        {
+            auto* mage = _supportPlayers.back();
+            auto* mageAi = sPlayerbotsMgr.GetLifecycleAI(mage);
+            ASSERT_TRUE(mageAi && mage->getClass() == CLASS_MAGE);
+            ASSERT_TRUE(IsPveRunWaiting(*mageAi));
+            mage->SetUnitFlag(UNIT_FLAG_PLAYER_CONTROLLED);
+            // Supplied combat against Ingvar. The caster initially stands beside
+            // an idle Keleseth in another room. An explicit enemy is not an area grant.
+            enemy->EngageWithTarget(mage);
+            ASSERT_TRUE(mage->IsInCombat());
+            for (auto spell : {122u, 42917u, 42921u, 42931u, 44457u})
+            {
+                ASSERT_TRUE(sSpellMgr->GetSpellInfo(spell));
+                EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*mageAi, spell, enemy)) << spell;
+            }
+            EXPECT_FALSE(SupportExecutionPolicy::AllowLocationSpell(*mageAi, 42940));
+            auto original = mage->GetPosition();
+            mage->Relocate(responder->GetPosition());
+            EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*mageAi, 42842, enemy));
+            EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*mageAi, 42917, enemy));
+            EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*mageAi, 42921, enemy));
+            EXPECT_FALSE(SupportExecutionPolicy::AllowLocationSpell(*mageAi, 42940));
+            policy->store(false, std::memory_order_release);
+            EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*mageAi, 42917, enemy));
+            policy->store(true, std::memory_order_release);
+            mage->Relocate(original);
+            mage->CombatStop();
+        }
         ASSERT_EQ(ai->GetCurrentEngine()->ExecuteAction("melee"), ACTION_RESULT_OK);
         EXPECT_EQ(responder->GetVictim(), enemy);
         EXPECT_TRUE(responder->HasUnitState(UNIT_STATE_MELEE_ATTACKING));
         enemy->EngageWithTarget(responder);  // Supplied native contact with the already owned combat source.
         ASSERT_TRUE(responder->IsInCombat());
         for (auto spell : {10u, 5740u, 16914u})
-            EXPECT_TRUE(SupportExecutionPolicy::AllowLocationSpell(*ai, spell));  // Combat area policy is separate.
+            EXPECT_EQ(SupportExecutionPolicy::AllowLocationSpell(*ai, spell),
+                      raid || responder->getClass() != CLASS_MAGE || spell != 10u)
+                << spell;
         {
             auto* untouched =
                 CreateTestCreature(969810 + _map->GetDifficulty(), enemy->GetEntry(), TEST_FACTION_HOSTILE_TO_ALL);
@@ -4048,6 +4119,31 @@ protected:
             EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*ai, 5143, enemy));
             EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*ai, 2812, enemy));  // AoE remains a separate policy.
             EXPECT_FALSE(untouched->IsInCombat());
+            if (!raid)
+            {
+                auto* mage = _supportPlayers.back();
+                auto* mageAi = sPlayerbotsMgr.GetLifecycleAI(mage);
+                auto original = mage->GetPosition();
+                mage->Relocate(responder->GetPosition());
+                enemy->EngageWithTarget(mage);
+                ASSERT_TRUE(mage->IsInCombat());
+                ASSERT_TRUE(mage->IsValidAttackTarget(untouched));
+                EXPECT_TRUE(AllowPveRunWaitingSpell(*mageAi, 42917, mage));
+                // Supplied large model: outside the nominal ten-yard DBC radius, but
+                // inside the core's effective source radius once reach is included.
+                untouched->Relocate(mage->GetPositionX() + 15.45f, mage->GetPositionY(), mage->GetPositionZ());
+                untouched->SetFloatValue(UNIT_FIELD_COMBATREACH, 6.0f);
+                _map->InsertFixtureObject<Creature>(*untouched);
+                EXPECT_FALSE(AllowPveRunWaitingSpell(*mageAi, 42917, mage));
+                EXPECT_FALSE(AllowPveRunWaitingSpell(*mageAi, 42917, nullptr));
+                EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*mageAi, 42917, enemy));
+                EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*mageAi, 42842, enemy));
+                EXPECT_FALSE(untouched->IsInCombat());
+                untouched->RemoveFromGrid();
+                EXPECT_TRUE(AllowPveRunWaitingSpell(*mageAi, 42917, mage));
+                mage->Relocate(original);
+                mage->CombatStop();
+            }
             RecordProperty("native_owned_combat_unengaged_npc_spell_rejected", spellRejected ? 1 : 0);
             RecordProperty("native_owned_combat_unengaged_npc_melee_rejected", meleeRejected ? 1 : 0);
             RecordProperty("native_owned_combat_supplied_contact_to_existing_enemy", 1);

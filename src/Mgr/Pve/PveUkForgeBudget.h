@@ -27,7 +27,7 @@ struct PveForgePullWindow
     bool Waiting(Milliseconds now, std::uint64_t actor, std::uint64_t target, std::uint64_t victim, bool melee) const
     {
         return Tank && Enemy && Started && now >= Started && now - Started < 5000 && actor == Tank && target == Enemy &&
-               victim == Tank && !melee;
+               (victim == Tank || (!victim && now - Started < 1000)) && !melee;
     }
 };
 

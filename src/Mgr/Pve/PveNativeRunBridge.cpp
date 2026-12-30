@@ -563,26 +563,88 @@ bool PveNativeRunBridge::ObserveGroupOperation(PveRunProposal const& proposal, P
            slot->group == member->Subgroup &&
            (!group->isRaidGroup() || bool(slot->flags & MEMBER_FLAG_MAINTANK) == PrimaryTank(proposal, member->Guid));
 }
+
+std::optional<PveNativeBindingSnapshot> PveNativeRunBridge::ObserveRaidTransitRoster(PveRunProposal const& proposal,
+                                                                                     PveRaidTransit const& transit)
+{
+    auto const& expected = proposal.Reservation.Run;
+    auto* group = FindGroup(transit.Group);
+    if (!proposal.Raid || proposal.Random || transit.Owner != expected.Control || expected.HumanControlSeen ||
+        expected.Mode != PveControlMode::Autonomous || transit.Portal.Destination != expected.Map ||
+        transit.Portal.Difficulty != expected.Difficulty || !ValidPveFormationBaseline(proposal) || !group ||
+        !group->isRaidGroup() || group->GetMemberSlots().size() != transit.Order.size() ||
+        !ObserveGroup(proposal, transit.Group))
+        return std::nullopt;
+    auto const& portal = transit.Portal;
+    auto const* area = sObjectMgr->GetAreaTrigger(portal.Trigger);
+    auto const* row = sObjectMgr->GetAreaTriggerTeleport(portal.Trigger);
+    if (!area || !row || area->map != portal.Map || row->target_mapId != expected.Map ||
+        portal.Exit != std::array{row->target_X, row->target_Y, row->target_Z, row->target_Orientation} ||
+        portal.Volume != std::array{area->x, area->y, area->z, area->radius, area->length, area->width, area->height,
+                                    area->orientation})
+        return std::nullopt;
+    auto current = CapturePveNativeBindings(expected.Map, expected.Difficulty, proposal.LeaderGuid, transit.Order);
+    if (!current || !transit.Accepts(proposal.FormationBindings.front(), *current))
+        return std::nullopt;
+    auto assembly = PlanPveGroupAssembly(proposal);
+    if (proposal.GroupOperations.size() != assembly.size())
+        return std::nullopt;
+    for (std::size_t i = 0; i < assembly.size(); ++i)
+    {
+        auto const& operation = proposal.GroupOperations[i];
+        if (assembly[i].Kind != operation.Kind || assembly[i].Actor != operation.Actor ||
+            !ObserveGroupOperation(proposal, operation, transit.Group))
+            return std::nullopt;
+    }
+    for (std::size_t index = 0; index < transit.Order.size(); ++index)
+    {
+        auto guid = transit.Order[index];
+        auto* player = ObjectAccessor::FindConnectedPlayer(ObjectGuid(guid));
+        auto* session = player ? player->GetSession() : nullptr;
+        auto bind = std::find_if(current->Members.begin(), current->Members.end(),
+                                 [&](auto const& member) { return member.Guid == guid; });
+        if (!session || session->IsLoggingOut() || session->GetSessionOrigin() != SessionOrigin::Headless ||
+            bind == current->Members.end() || bind->SessionEpoch != session->GetSessionEpoch() ||
+            player->GetGroup() != group || player->IsGameMaster() || player->GetRaidDifficulty() != expected.Difficulty)
+            return std::nullopt;
+        if (index == transit.Confirmed && transit.Dispatched && player->IsBeingTeleportedFar())
+        {
+            auto const& target = player->GetTeleportDest();
+            if (player->GetMapId() != portal.Map || player->GetInstanceId() || target.GetMapId() != expected.Map ||
+                std::array{target.GetPositionX(), target.GetPositionY(), target.GetPositionZ()} !=
+                    std::array{portal.Exit[0], portal.Exit[1], portal.Exit[2]})
+                return std::nullopt;
+            continue;
+        }
+        if (!player->IsInWorld() || player->IsBeingTeleported() || player->IsDuringRemoveFromWorld())
+            return std::nullopt;
+        if (index < transit.Confirmed || (index == transit.Confirmed && transit.Dispatched))
+        {
+            // The leader's destination alone does not prove the pending actor has attached.
+            // InstanceMap::AddPlayerToMap establishes that actor's own bind before world insertion.
+            auto* map = player->FindMap();
+            if (!map || !map->IsRaid() || map->GetId() != expected.Map || map->GetDifficulty() != expected.Difficulty ||
+                !map->GetInstanceId() || map->GetInstanceId() != current->DestinationInstance ||
+                bind->Instance != map->GetInstanceId())
+                return std::nullopt;
+        }
+        else if (player->GetMapId() != portal.Map || player->GetInstanceId())
+            return std::nullopt;
+    }
+    return current;
+}
+
 std::shared_ptr<PveWritePermit> PveNativeRunBridge::ValidateRaidTransit(PveRunProposal const& proposal,
                                                                         PveRaidTransit const& transit,
                                                                         PveAuthorityWitness const& run,
                                                                         Milliseconds now)
 {
     auto const& expected = proposal.Reservation.Run;
-    auto* group = FindGroup(transit.Group);
-    if (!proposal.Raid || proposal.Random || !run || !run->load() || transit.Owner != expected.Control ||
-        expected.HumanControlSeen || expected.Mode != PveControlMode::Autonomous ||
-        transit.Portal.Destination != expected.Map || transit.Portal.Difficulty != expected.Difficulty ||
-        !IsPveProfileReady(expected.Map, expected.ProfileVersion, true, expected.Difficulty) ||
-        !ValidPveFormationBaseline(proposal) || !group || !group->isRaidGroup() ||
-        group->GetMemberSlots().size() != transit.Order.size() || !ObserveGroup(proposal, transit.Group))
+    if (!run || !run->load() || !IsPveProfileReady(expected.Map, expected.ProfileVersion, true, expected.Difficulty))
         return {};
-    auto current = CapturePveNativeBindings(expected.Map, expected.Difficulty, proposal.LeaderGuid, transit.Order);
-    if (!current || !transit.Accepts(proposal.FormationBindings.front(), *current))
+    auto current = ObserveRaidTransitRoster(proposal, transit);
+    if (!current)
         return {};
-    for (auto const& operation : proposal.GroupOperations)
-        if (!ObserveGroupOperation(proposal, operation, transit.Group))
-            return {};
     // The original reservation fingerprint remains immutable. Recheck only the narrow, proven
     // bind delta produced by native entry instead of requiring a new raid to stay unbound forever.
     auto observed = proposal;
@@ -594,34 +656,6 @@ std::shared_ptr<PveWritePermit> PveNativeRunBridge::ValidateRaidTransit(PveRunPr
     auto permit = ValidateFormationOwner(observed, transit.Group, run, now);
     if (!permit || !permit->IsValid())
         return {};
-    for (std::size_t index = 0; index < transit.Order.size(); ++index)
-    {
-        auto guid = transit.Order[index];
-        auto* player = ObjectAccessor::FindConnectedPlayer(ObjectGuid(guid));
-        if (!player || player->GetGroup() != group || player->IsGameMaster() ||
-            player->GetRaidDifficulty() != expected.Difficulty)
-            return {};
-        if (index == transit.Confirmed && transit.Dispatched && player->IsBeingTeleportedFar())
-        {
-            auto const& target = player->GetTeleportDest();
-            auto const& exit = transit.Portal.Exit;
-            if (target.GetMapId() != expected.Map ||
-                std::array{target.GetPositionX(), target.GetPositionY(), target.GetPositionZ()} !=
-                    std::array{exit[0], exit[1], exit[2]})
-                return {};
-            continue;
-        }
-        if (!player->IsInWorld() || player->IsBeingTeleported() || player->IsDuringRemoveFromWorld())
-            return {};
-        if (index < transit.Confirmed || (index == transit.Confirmed && transit.Dispatched))
-        {
-            if (player->GetMapId() != expected.Map || !player->GetInstanceId() ||
-                player->GetInstanceId() != current->DestinationInstance)
-                return {};
-        }
-        else if (player->GetMapId() != transit.Portal.Map || player->GetInstanceId())
-            return {};
-    }
     return permit;
 }
 
@@ -712,6 +746,9 @@ std::optional<PveRaidArrivalProof> PveNativeRunBridge::ObserveRaidArrival(PveRun
                                                                           Milliseconds now)
 {
     auto owner = ValidateRaidTransit(proposal, transit, run, now);
+    // ValidateFormationOwner publishes at max(now, MonotonicNow()). A long 25-player
+    // validation may cross a tick. Never read the new roster using a pre-publication instant.
+    now = std::max(now, MonotonicNow());
     auto roster = GroupRosterStore::Instance().Snapshot(transit.Group, now);
     if (!owner || !owner->IsValid() || !roster || !roster->Authority || (transit.Next() && !transit.Dispatched))
         return std::nullopt;

@@ -748,6 +748,8 @@ std::optional<PveEntranceMusterObservation> ObservePveForgeStep(Map& map, PveSta
     bool ranged = tank->IsStopped() && (!destination || *destination == here) && tank->HasActiveSpell(PveHeroicThrow) &&
                   info && tank->GetSpellHistory()->IsReady(info) && !tank->GetSpellHistory()->HasGlobalCooldown(info) &&
                   maximum && *maximum > 0.5f && tank->IsWithinCombatRange(target, *maximum - 0.5f);
+    if (info)
+        estimate.ThrowCooldownMs = tank->GetSpellHistory()->GetRemainingCooldown(info);
     // A linked pull must be made from rest. Do not waive the secondary
     // contact's native clearance for the tank, supporters or their guardians.
     if (helper &&

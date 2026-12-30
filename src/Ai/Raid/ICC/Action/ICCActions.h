@@ -448,8 +448,6 @@ public:
         : AttackAction(botAI, name) {}
     bool Execute(Event event) override;
 
-    bool MarkOozeWithSkull(Unit* ooze);
-    Unit* FindAuraTarget();
 };
 
 class IccPutricideGasCloudAction : public AttackAction
@@ -460,8 +458,6 @@ public:
     bool Execute(Event event) override;
 
     bool HandleGaseousBloatMovement(Unit* gasCloud);
-    bool HandleGroupAuraSituation(Unit* gasCloud);
-    bool GroupHasGaseousBloat(Group* group);
 };
 
 class IccPutricideAvoidMalleableGooAction : public MovementAction

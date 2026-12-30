@@ -1,12 +1,12 @@
-# Playerbots fejlesztési állapot — 2026-12-30 19:31 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 19:53 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1196 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 44 célzott harci teszt és két Onyxia-próba sikerült. A kilenc Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1205 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 44 célzott harci teszt, három külön útvonal- és máguspróba és két Onyxia-próba sikerült. A kilenc Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a belső lejtő első lépését. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
-- A bejárat utáni három harc és öt legyőzött ellenfél ellenére az első Forge Master célja az előző World-próbában nem teljesült. A normál és heroic automatikus sorba állítás, a teljes dungeon- és raidútvonalak, a vegyes csapatok, a helyreállítás és a tartós terhelés végső elfogadása nyitott.
+- Az első Forge Master elesett, mind az öt bot túlélte a próbát. A normál és heroic automatikus sorba állítás, a teljes dungeon- és raidútvonalak, a vegyes csapatok, a helyreállítás és a tartós terhelés végső elfogadása nyitott.
 
 A további szakaszok az egymást követő korábbi próbák eredményeit is megőrzik.
 
@@ -64,6 +64,16 @@ Onyxia bejáratánál a teszt biztosította a kezdőpozíciót és az éjféli r
 A Lich King elleni döntéseknél a tényleges utast szállító Val'kyr és a játékosok által már támadott célpont számít. A csapdaelkerülés egyenes szakaszokat vizsgál. A teljes bejárt út és az éles harc eredménye még nincs igazolva.
 
 Az előző World-futásban öt ellenfél halt meg három harcban. A tank Heroic Throw-val kezdett, majd előremozdult. A négy követő a lejtőn 8,6–9 yardra maradt le. Mind az öt karakter életben volt az időkorlát végén. Az első Forge Master életben maradt. Az új változat legfeljebb öt másodpercig visszatartja a tank rohamát a felé tartó célpontnál, és rövidebb lejtős felzárkózást enged ellenőrzött talajon. A két mért helyről a térképes próba sikerült.
+
+## Az első kovácsmester és a vegyes csoport
+
+A 2026. december 30-i teljes World-próbában az a8c0ed0 változat öt botja az első Forge Mastert is legyőzte. Az eredeti 125904-es ellenfél 296,172 másodpercnél halt meg, 297,174 másodpercnél mind az öt résztvevő életben volt, harcon kívül. A kovácsműhelyben hét ellenfél halt meg öt harcban, a csapat a kovácsmesteren 24 sebzési eseményt okozott. A megfigyelő nulla játékparancsot adott. A natív alacsonyabb szintű sor után előkészített 80-as karakterekkel zajlott a próba. Ez még nem igazolja az önálló 80-as sorindítást vagy a dungeon végét.
+
+A második harcban a 42917-es Frost Nova egy addig érintetlen 125900-as ellenfélen 752 sebzést okozott. Az új ellenőrzés figyelembe veszi a célpont tényleges méretét és a varázslat hatósugarát. Az első külön próbából hiányoztak a mágus varázslatadatai. A betöltési lista javítása után normál és heroic nehézségen a tiltó és engedélyező esetek is átmentek. A lejtő két kiindulópontját külön teszt igazolta. A korábbi 44-es szűrő ezeket az eseteket kihagyta.
+
+A játékos által vezetett páros meglévő gyógyítója mellett a második gyógyító nem lépett sorba. A tank jelentkezett, az eredeti csoportlétszám és a vezető személye változatlan maradt. Onyxia 10 és 25 fős belépése az egyéni mentések és a függőben lévő átlépések ellenőrzésével is sikerült. A célpontváltásnál a bot már külön látja, melyik őrt és melyik fiókát tartja tank.
+
+Putricide esetén a bot saját mozgásával készíti elő a fertőzés átadását és a változók alapján választ támadható kísérletet. A döntések teszteltek, teljes bosspróba még szükséges. A három kovácsmester ellenőrzése külön vizsgálja a halálok sorrendjét, a harcok közti szünetet és a tűzobjektumokat.
 
 ## Ötfős és raidcsapatok
 

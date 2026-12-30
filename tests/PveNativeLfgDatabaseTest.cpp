@@ -741,6 +741,27 @@ TEST_F(PveNativeLfgDatabaseTest, AHumanLedPartialGroupKeepsHumanInputNativeWhile
     }
     EXPECT_EQ(_group->GetMembersCount(), 2u);  // A partial native queue is not a full autonomous cohort.
     EXPECT_FALSE(_group->isLFGGroup());
+
+    // A human-led queued pair already includes a healer. Only a compatible
+    // solo bot should reach the handler, without touching the leader's group.
+    auto* human = _players.front();
+    ObservePveRandomDemand(*human, _category);
+    ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_HEALER));
+    auto* duplicate = _players.back();
+    EXPECT_FALSE(CanFillPveRandomDemand(*duplicate, _category, lfg::PLAYER_ROLE_HEALER));
+    ASSERT_TRUE(LfgJoinAction(_ais.back().get()).Execute(Event()));
+    PlayerbotWorldThreadProcessor::instance().Update(50);
+    EXPECT_EQ(sLFGMgr->GetState(duplicate->GetGUID()), lfg::LFG_STATE_NONE);
+    ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_TANK));
+    auto* tank = _players.back();
+    ASSERT_TRUE(CanFillPveRandomDemand(*tank, _category, lfg::PLAYER_ROLE_TANK));
+    ASSERT_TRUE(LfgJoinAction(_ais.back().get()).Execute(Event()));
+    PlayerbotWorldThreadProcessor::instance().Update(50);
+    EXPECT_EQ(sLFGMgr->GetState(tank->GetGUID()), lfg::LFG_STATE_QUEUED);
+    EXPECT_EQ(sLFGMgr->GetRoles(tank->GetGUID()), lfg::PLAYER_ROLE_TANK);
+    EXPECT_EQ(_group->GetMembersCount(), 2u);
+    EXPECT_EQ(_group->GetLeaderGUID(), human->GetGUID());
+    EXPECT_EQ(sLFGMgr->GetRoles(human->GetGUID()), lfg::PLAYER_ROLE_DAMAGE);
 }
 
 TEST_F(PveNativeLfgDatabaseTest, NativeWorldViewSeparatesRolecheckQueueAndActualArrival)

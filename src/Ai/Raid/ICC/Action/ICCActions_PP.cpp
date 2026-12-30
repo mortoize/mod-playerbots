@@ -4,19 +4,112 @@
  * or (at your option) any later version.
  */
 
+#include <ctime>
+#include <fstream>
+#include <limits>
+#include <tuple>
+
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
 #include "ICCScripts.h"
 #include "ICCTriggers.h"
+#include "IccPutricideNativePolicy.h"
+#include "InstanceScript.h"
 #include "Multiplier.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
+#include "SpellAuraEffects.h"
+#include "SpellAuras.h"
+#include "SpellMgr.h"
 #include "Vehicle.h"
-#include <ctime>
-#include <fstream>
-#include <limits>
+#include "WorldSession.h"
+
+namespace
+{
+namespace Pp = IccPutricideNativePolicy;
+
+bool OnPutricide(Player& bot, Unit* boss)
+{
+    auto* instance = bot.GetInstanceScript();
+    // icecrown_citadel.h DATA_PROFESSOR_PUTRICIDE = 6. Exclude balcony appearances.
+    return instance && bot.GetMapId() == 631 && instance->GetBossState(6) == IN_PROGRESS && boss &&
+           boss->GetEntry() == NPC_PROFESSOR_PUTRICIDE && boss->IsAlive() && boss->IsInCombat() && boss->IsInWorld() &&
+           boss->GetMap() == bot.GetMap() && boss->InSamePhase(&bot) && bot.GetGroup() && bot.IsAlive() &&
+           !bot.GetVehicle() && !bot.IsBeingTeleported() && bot.GetSession() &&
+           bot.GetSession()->GetSessionOrigin() == SessionOrigin::Headless;
+}
+
+uint32 PpSpell(uint32 root, Unit* caster) { return sSpellMgr->GetSpellIdForDifficulty(root, caster); }
+
+bool PpFree(Player& player)
+{
+    auto* ai = sPlayerbotsMgr.GetLifecycleAI(&player);
+    auto guid = player.GetGUID();
+    return ai && !ai->GetSupportState().IsPaused() && !ai->GetSupportState().Intent() &&
+           !ai->GetSupportState().DueIntent() && !PlayerbotAdmin::IsBlocked(guid) && !PlayerbotAdmin::IsHeld(guid) &&
+           !PlayerbotAdmin::IsSaving(guid) && !player.GetCharmerGUID() && !player.IsDuringRemoveFromWorld();
+}
+
+Player* FixatedPlayer(Player& bot, Unit& add)
+{
+    auto* victim = add.GetVictim() ? add.GetVictim()->ToPlayer() : nullptr;
+    auto spell = PpSpell(add.GetEntry() == Pp::Gas ? Pp::Bloat : Pp::Adhesive, &add);
+    if (!victim || !victim->IsAlive() || !victim->IsInWorld() || victim->GetMap() != bot.GetMap() ||
+        !victim->InSamePhase(&bot) || victim->GetGroup() != bot.GetGroup() || !victim->HasAura(spell, add.GetGUID()))
+        return nullptr;
+    return victim;
+}
+
+Unit* SelectExperiment(Player& bot, uint32 entry)
+{
+    std::list<Creature*> adds;
+    bot.GetCreatureListWithEntryInGrid(adds, entry, 150.0f);
+    Unit* best = nullptr;
+    auto priority = [&](Unit* add)
+    {
+        auto* victim = FixatedPlayer(bot, *add);
+        // Flee the actual pursuer. Otherwise prefer the closest imminent impact.
+        return std::tuple{victim != &bot, !victim, victim ? add->GetExactDist2d(victim) : 0.0f, add->GetGUID()};
+    };
+    for (auto* add : adds)
+    {
+        if (!add || !add->IsInWorld() || !add->IsAlive() || !add->InSamePhase(&bot) ||
+            !add->HasAuraState(entry == Pp::Gas ? AURA_STATE_UNKNOWN22 : AURA_STATE_UNKNOWN19) ||
+            !bot.IsValidAttackTarget(add) || std::abs(add->GetPositionZ() - bot.GetPositionZ()) > 8.0f)
+            continue;
+
+        if (!best || priority(add) < priority(best))
+            best = add;
+    }
+    return best;
+}
+
+Pp::Point PpPosition(Unit& unit) { return {unit.GetPositionX(), unit.GetPositionY()}; }
+
+bool PpClearOfHazards(Player& bot, Pp::Point to)
+{
+    for (uint32 entry : {NPC_CHOKING_GAS_BOMB, NPC_GROWING_OOZE_PUDDLE})
+    {
+        std::list<Creature*> hazards;
+        bot.GetCreatureListWithEntryInGrid(hazards, entry, 50.0f);
+        for (auto* hazard : hazards)
+        {
+            if (!hazard || !hazard->IsAlive() || !hazard->InSamePhase(&bot))
+                continue;
+
+            auto* growth = hazard->GetAura(SPELL_GROW_AURA);
+            float clearance = entry == NPC_CHOKING_GAS_BOMB ? 8.0f : 5.0f + (growth ? growth->GetStackAmount() : 0);
+            if (!Pp::SafeSegment(PpPosition(bot), to, PpPosition(*hazard), clearance))
+                return false;
+        }
+    }
+    return true;
+}
+}  // namespace
 
 // Professor Putricide
 bool IccPutricideMutatedPlagueAction::Execute(Event /*event*/)
@@ -488,215 +581,67 @@ bool IccPutricideGrowingOozePuddleAction::IsPositionTooCloseToOtherPuddles(float
 
 bool IccPutricideVolatileOozeAction::Execute(Event /*event*/)
 {
-    constexpr float stackDistance = 7.0f;
-
-    Unit* ooze = AI_VALUE2(Unit*, "find target", "volatile ooze");
-    if (!ooze)
-        return false;
-
     Unit* boss = AI_VALUE2(Unit*, "find target", "professor putricide");
-    if (!boss)
+    if (!OnPutricide(*bot, boss) || !PpFree(*bot) || bot->HasAura(PpSpell(Pp::Bloat, bot)) ||
+        bot->HasAura(PpSpell(Pp::Plague, bot)))
         return false;
 
-    if (PlayerbotAI::IsMainTank(bot) &&
-        bot->GetMotionMaster()->GetCurrentMovementGeneratorType() != FOLLOW_MOTION_TYPE &&
-        bot->GetExactDist2d(ICC_PUTRICIDE_TANK_POSITION) > 20.0f &&
-        !boss->HealthBelowPct(36) && boss->GetVictim() == bot)
-        return MoveTo(bot->GetMapId(), ICC_PUTRICIDE_TANK_POSITION.GetPositionX(),
-                      ICC_PUTRICIDE_TANK_POSITION.GetPositionY(), ICC_PUTRICIDE_TANK_POSITION.GetPositionZ(), false,
-                      false, false, true, MovementPriority::MOVEMENT_COMBAT, true, false);
+    if (boss->GetVictim() == bot)
+    {
+        if (PlayerbotAI::IsMainTank(bot) &&
+            bot->GetMotionMaster()->GetCurrentMovementGeneratorType() != FOLLOW_MOTION_TYPE &&
+            bot->GetExactDist2d(ICC_PUTRICIDE_TANK_POSITION) > 20.0f && !boss->HealthBelowPct(36))
+            return MoveTo(bot->GetMapId(), ICC_PUTRICIDE_TANK_POSITION.GetPositionX(),
+                          ICC_PUTRICIDE_TANK_POSITION.GetPositionY(), ICC_PUTRICIDE_TANK_POSITION.GetPositionZ(), false,
+                          false, false, true, MovementPriority::MOVEMENT_COMBAT, true, false);
+        return false;
+    }
 
-    if (botAI->HasAura("Gaseous Bloat", bot) || botAI->HasAura("Unbound Plague", bot))
+    auto* ooze = SelectExperiment(*bot, Pp::Ooze);
+    if (!ooze || PlayerbotAI::IsTank(bot))
         return false;
 
-    std::vector<Unit*> aliveOozes;
-    GuidVector const npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-    for (auto const& guid : npcs)
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (unit && unit->IsAlive() && unit->GetEntry() == ooze->GetEntry())
-            aliveOozes.push_back(unit);
-    }
+    auto* target = FixatedPlayer(*bot, *ooze);
+    // 70492 uses a ten yard split radius. A carrier must remain isolated.
+    if (target && target != bot && !bot->IsRooted() && !target->HasAura(PpSpell(Pp::Plague, boss)) &&
+        !target->GetVehicle() && !bot->HasAura(Pp::GasVariable) && bot->GetExactDist2d(target) > 7.0f &&
+        bot->GetExactDist2d(target) < 22.0f && bot->IsWithinLOSInMap(target) &&
+        PpClearOfHazards(*bot, PpPosition(*target)))
+        return MoveTo(bot->GetMapId(), target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), false,
+                      false, false, false, MovementPriority::MOVEMENT_COMBAT);
 
-    if (aliveOozes.size() > 1)
-    {
-        for (size_t i = 0; i < aliveOozes.size() - 1; ++i)
-            bot->Kill(bot, aliveOozes[i]);
-    }
-
-    MarkOozeWithSkull(ooze);
-
-    if (PlayerbotAI::IsMelee(bot) && !PlayerbotAI::IsMainTank(bot))
-    {
-        if (bot->IsWithinMeleeRange(ooze))
-        {
-            Attack(ooze);
-            return false;
-        }
-
-        // If we're closer to the ooze than the targeted stack player is,
-        // running to the stack point just drags the ooze further. Go attack
-        // the ooze directly — the stack target will end up here anyway.
-        Unit* stackTarget = FindAuraTarget();
-        if (stackTarget)
-        {
-            float botToOoze = bot->GetDistance2d(ooze);
-            float stackToOoze = stackTarget->GetDistance2d(ooze);
-            if (botToOoze < stackToOoze)
-            {
-                Attack(ooze);
-                return false;
-            }
-        }
-    }
-
-    if (PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsHeal(bot))
-    {
-        constexpr float nearbyStackRange = 20.0f;
-
-        Unit* stackTarget = FindAuraTarget();
-        float distToStack = stackTarget ? bot->GetDistance2d(stackTarget) : 0.0f;
-
-        // Only run to the stack target if it is reasonably close. Otherwise
-        // we'd chase across the room and barely attack. If it is far, check
-        // whether any other group member is already stacking near it — if
-        // yes, join them; if no, just stay put and attack from range.
-        bool shouldMoveToStack = false;
-        if (stackTarget && distToStack > stackDistance)
-        {
-            if (distToStack <= nearbyStackRange)
-            {
-                shouldMoveToStack = true;
-            }
-            else if (Group* group = bot->GetGroup())
-            {
-                for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
-                {
-                    Player* member = itr->GetSource();
-                    if (!member || !member->IsAlive() || member == bot || member == stackTarget)
-                        continue;
-                    if (member->GetDistance2d(stackTarget) <= stackDistance &&
-                        bot->GetDistance2d(member) <= nearbyStackRange)
-                    {
-                        shouldMoveToStack = true;
-                        break;
-                    }
-                }
-            }
-        }
-
-        if (shouldMoveToStack)
-        {
-            return MoveTo(bot->GetMapId(), stackTarget->GetPositionX(), stackTarget->GetPositionY(),
-                          stackTarget->GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
-        }
-
-        if (ooze && !PlayerbotAI::IsHeal(bot))
-        {
-            bot->SetTarget(ooze->GetGUID());
-            bot->SetFacingToObject(ooze);
-            if (bot->IsWithinRange(ooze, 25.0f))
-            {
-                Attack(ooze);
-                return false;
-            }
-        }
-    }
-
-    return false;
-}
-
-bool IccPutricideVolatileOozeAction::MarkOozeWithSkull(Unit* ooze)
-{
-    Group* group = bot->GetGroup();
-    if (!group)
-        return false;
-
-    constexpr uint8 skullIconId = RtiTargetValue::skullIndex;
-    ObjectGuid skullGuid = group->GetTargetIcon(skullIconId);
-    Unit* markedUnit = botAI->GetUnit(skullGuid);
-
-    if (markedUnit && (!markedUnit->IsAlive() || (ooze && markedUnit != ooze)))
-        group->SetTargetIcon(skullIconId, bot->GetGUID(), ObjectGuid::Empty);
-
-    if (ooze && ooze->IsAlive() && (!skullGuid || !markedUnit))
-        group->SetTargetIcon(skullIconId, bot->GetGUID(), ooze->GetGUID());
-
-    return false;
-}
-
-Unit* IccPutricideVolatileOozeAction::FindAuraTarget()
-{
-    Group* group = bot->GetGroup();
-    if (!group)
-        return nullptr;
-
-    for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
-    {
-        Player* member = itr->GetSource();
-        if (!member || !member->IsAlive() || member == bot)
-            continue;
-
-        if (botAI->HasAura("Volatile Ooze Adhesive", member))
-            return member;
-    }
-
-    return nullptr;
+    return Pp::CanFocus(Pp::Ooze, bot->HasAura(Pp::OozeVariable), bot->HasAura(Pp::GasVariable)) &&
+           !PlayerbotAI::IsHeal(bot) && bot->GetVictim() != ooze && Attack(ooze);
 }
 
 bool IccPutricideGasCloudAction::Execute(Event /*event*/)
 {
-    Unit* gasCloud = AI_VALUE2(Unit*, "find target", "gas cloud");
-    if (!gasCloud)
-        return false;
-
     Unit* boss = AI_VALUE2(Unit*, "find target", "professor putricide");
-    if (!boss)
+    if (!OnPutricide(*bot, boss))
         return false;
 
-    if (PlayerbotAI::IsTank(bot) &&
-        bot->GetMotionMaster()->GetCurrentMovementGeneratorType() != FOLLOW_MOTION_TYPE &&
-        bot->GetExactDist2d(ICC_PUTRICIDE_TANK_POSITION) > 20.0f && !boss->HealthBelowPct(36) &&
-        boss->GetVictim() == bot)
-        return MoveTo(bot->GetMapId(), ICC_PUTRICIDE_TANK_POSITION.GetPositionX(),
-                      ICC_PUTRICIDE_TANK_POSITION.GetPositionY(), ICC_PUTRICIDE_TANK_POSITION.GetPositionZ(), false,
-                      false, false, true, MovementPriority::MOVEMENT_COMBAT, true, false);
-
-    if (PlayerbotAI::IsMainTank(bot))
+    auto* cloud = SelectExperiment(*bot, Pp::Gas);
+    if (!cloud)
         return false;
 
-    bool hasGaseousBloat = botAI->HasAura("Gaseous Bloat", bot);
-    Unit* volatileOoze = AI_VALUE2(Unit*, "find target", "volatile ooze");
+    if (FixatedPlayer(*bot, *cloud) == bot)
+        return HandleGaseousBloatMovement(cloud);
 
-    std::vector<Unit*> aliveGasCloud;
-    GuidVector const npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-    for (auto const& guid : npcs)
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (unit && unit->IsAlive() && unit->GetEntry() == gasCloud->GetEntry())
-            aliveGasCloud.push_back(unit);
-    }
-
-    if (aliveGasCloud.size() > 1)
-    {
-        for (size_t i = 0; i < aliveGasCloud.size() - 1; ++i)
-            bot->Kill(bot, aliveGasCloud[i]);
-    }
-
-    if (!hasGaseousBloat && volatileOoze)
+    IcecrownHelpers::IccState(bot->GetInstanceId()).ppBloatLastDir.erase(bot->GetGUID());
+    if (!PpFree(*bot) || PlayerbotAI::IsTank(bot) || PlayerbotAI::IsHeal(bot) || boss->GetVictim() == bot ||
+        bot->HasAura(PpSpell(Pp::Plague, bot)) || bot->HasAura(PpSpell(Pp::Bloat, bot)) ||
+        !Pp::CanFocus(Pp::Gas, bot->HasAura(Pp::OozeVariable), bot->HasAura(Pp::GasVariable)) ||
+        !Pp::PreferGas(bot->HasAura(Pp::GasVariable), SelectExperiment(*bot, Pp::Ooze) != nullptr, false))
         return false;
 
-    if (hasGaseousBloat)
-        return HandleGaseousBloatMovement(gasCloud);
-
-    return HandleGroupAuraSituation(gasCloud);
+    return bot->GetVictim() != cloud && Attack(cloud);
 }
 
 bool IccPutricideGasCloudAction::HandleGaseousBloatMovement(Unit* gasCloud)
 {
     auto& g_bloatLastDir = IcecrownHelpers::IccState(bot->GetMap()->GetInstanceId()).ppBloatLastDir;
 
-    if (!botAI->HasAura("Gaseous Bloat", bot))
+    if (!gasCloud || FixatedPlayer(*bot, *gasCloud) != bot)
     {
         g_bloatLastDir.erase(bot->GetGUID());
         return false;
@@ -729,9 +674,6 @@ bool IccPutricideGasCloudAction::HandleGaseousBloatMovement(Unit* gasCloud)
             return;
         g_bloatLastDir[botKey] = { ddx / l, ddy / l };
     };
-
-    if (!bot->HasAura(SPELL_NITRO_BOOSTS))
-        bot->AddAura(SPELL_NITRO_BOOSTS, bot);
 
     constexpr int numAngles = 32;
     constexpr float gasBombSafeDist = 6.0f;
@@ -1054,53 +996,6 @@ bool IccPutricideGasCloudAction::HandleGaseousBloatMovement(Unit* gasCloud)
                   MovementPriority::MOVEMENT_COMBAT);
 }
 
-bool IccPutricideGasCloudAction::HandleGroupAuraSituation(Unit* gasCloud)
-{
-    Group* group = bot->GetGroup();
-    if (!group || PlayerbotAI::IsHeal(bot))
-        return false;
-
-    constexpr float rangeMinSafeDistance = 15.0f;
-    constexpr uint8 skullIconId = RtiTargetValue::skullIndex;
-
-    Unit* volatileOoze = AI_VALUE2(Unit*, "find target", "volatile ooze");
-    if ((!volatileOoze || !volatileOoze->IsAlive()) && gasCloud && gasCloud->IsAlive())
-    {
-        ObjectGuid currentSkull = group->GetTargetIcon(skullIconId);
-        Unit* markedUnit = botAI->GetUnit(currentSkull);
-        if (!markedUnit || !markedUnit->IsAlive() || markedUnit != gasCloud)
-            group->SetTargetIcon(skullIconId, bot->GetGUID(), gasCloud->GetGUID());
-    }
-
-    float currentDist = gasCloud ? bot->GetDistance(gasCloud) : 0.0f;
-
-    if (!GroupHasGaseousBloat(group) && gasCloud && currentDist < rangeMinSafeDistance)
-    {
-        float dx = bot->GetPositionX() - gasCloud->GetPositionX();
-        float dy = bot->GetPositionY() - gasCloud->GetPositionY();
-        float dist = std::max(0.1f, std::sqrt(dx * dx + dy * dy));
-        dx /= dist;
-        dy /= dist;
-
-        float step = std::min(5.0f, rangeMinSafeDistance - currentDist);
-        return MoveTo(bot->GetMapId(), bot->GetPositionX() + dx * step, bot->GetPositionY() + dy * step,
-                      bot->GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
-    }
-
-    return false;
-}
-
-bool IccPutricideGasCloudAction::GroupHasGaseousBloat(Group* group)
-{
-    for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
-    {
-        Player* member = itr->GetSource();
-        if (member && botAI->HasAura("Gaseous Bloat", member))
-            return true;
-    }
-    return false;
-}
-
 bool IccPutricideAvoidMalleableGooAction::Execute(Event /*event*/)
 {
     Unit* boss = AI_VALUE2(Unit*, "find target", "professor putricide");
@@ -1244,12 +1139,14 @@ bool IccPutricideAvoidMalleableGooAction::Execute(Event /*event*/)
     }
 
     if (HandleTankPositioning(boss))
+        return true;
+
+    if (HandleUnboundPlague(boss))
+        return true;
+    if (bot->HasAura(PpSpell(Pp::Plague, boss), boss->GetGUID()))
         return false;
 
     if (AI_VALUE2(Unit*, "find target", "volatile ooze") || AI_VALUE2(Unit*, "find target", "gas cloud"))
-        return false;
-
-    if (HandleUnboundPlague(boss))
         return false;
 
     // Only stack at boss in phase 3 (<=35% HP). Above 35% bots may stand
@@ -1260,23 +1157,10 @@ bool IccPutricideAvoidMalleableGooAction::Execute(Event /*event*/)
     return HandleBossPositioning(boss);
 }
 
-bool IccPutricideAvoidMalleableGooAction::HandleTankPositioning(Unit* boss)
+bool IccPutricideAvoidMalleableGooAction::HandleTankPositioning(Unit* /*boss*/)
 {
     if (!PlayerbotAI::IsTank(bot))
         return false;
-
-    if (boss && boss->IsAlive() &&
-        !AI_VALUE2(Unit*, "find target", "volatile ooze") && !AI_VALUE2(Unit*, "find target", "gas cloud"))
-    {
-        if (Group* group = bot->GetGroup())
-        {
-            constexpr uint8 skullIconId = RtiTargetValue::skullIndex;
-            ObjectGuid skullGuid = group->GetTargetIcon(skullIconId);
-            Unit* markedUnit = botAI->GetUnit(skullGuid);
-            if (!skullGuid || !markedUnit || !markedUnit->IsAlive())
-                group->SetTargetIcon(skullIconId, bot->GetGUID(), boss->GetGUID());
-        }
-    }
 
     constexpr float bombSearchRange = 100.0f;
     constexpr float safeDistance = 15.0f;
@@ -1295,61 +1179,122 @@ bool IccPutricideAvoidMalleableGooAction::HandleTankPositioning(Unit* boss)
 
 bool IccPutricideAvoidMalleableGooAction::HandleUnboundPlague(Unit* boss)
 {
-    if (boss && boss->HealthBelowPct(35))
+    if (!OnPutricide(*bot, boss) || !PpFree(*bot) || bot->IsRooted() || bot->IsFalling() ||
+        bot->HasAura(PpSpell(Pp::Bloat, boss)))
         return false;
 
-    if (!botAI->HasAura("Unbound Plague", bot))
-        return false;
-
-    Group* group = bot->GetGroup();
-    if (!group)
-        return false;
-
-    constexpr float unboundPlagueDistance = 20.0f;
-    constexpr float unboundPlagueBuffer = 2.0f;
-    float closestDistance = unboundPlagueDistance;
-    Unit* closestPlayer = nullptr;
-
-    for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
+    // An isolated headless carrier holds while one eligible bot comes to collect.
+    // The carrier remains responsible for moving away from a crowded stack.
+    Player* carrier = nullptr;
+    for (auto const& slot : bot->GetGroup()->GetMemberSlots())
     {
-        Player* member = itr->GetSource();
-        if (!member || !member->IsAlive() || member == bot)
+        auto* member = ObjectAccessor::GetPlayer(*bot, slot.guid);
+        if (!member || !member->HasAura(PpSpell(Pp::Plague, boss), boss->GetGUID()) || !member->InSamePhase(bot) ||
+            !OnPutricide(*member, boss) || !PpFree(*member))
             continue;
 
-        float dist = bot->GetDistance2d(member);
-        if (dist < closestDistance)
+        if (carrier)
+            return false;
+        carrier = member;
+    }
+    if (!carrier)
+        return false;
+
+    auto* plague = carrier->GetAura(PpSpell(Pp::Plague, boss), boss->GetGUID());
+    auto* search = carrier->GetAuraEffect(Pp::Search, EFFECT_0, boss->GetGUID());
+    if (!search || !plague || !plague->GetEffect(EFFECT_0))
+        return false;
+
+    std::vector<Player*> others;
+    for (auto const& slot : carrier->GetGroup()->GetMemberSlots())
+    {
+        auto* member = ObjectAccessor::GetPlayer(*carrier, slot.guid);
+        if (member && member != carrier && member->IsAlive() && member->IsInWorld() && member->InSamePhase(carrier) &&
+            member->GetGroup() == carrier->GetGroup() &&
+            std::abs(member->GetPositionZ() - carrier->GetPositionZ()) < 6.0f)
+            others.push_back(member);
+    }
+
+    auto from = PpPosition(*carrier);
+    auto clear = [&](Pp::Point to, Player* recipient)
+    {
+        return std::all_of(others.begin(), others.end(), [&](Player* other)
+                           { return other == recipient || Pp::SafeSegment(from, to, PpPosition(*other), 5.0f); });
+    };
+
+    // spell_putricide_unbound_plague randomly selects a nearby target, retaining duration.
+    // Aim for one willing bot only. Never transfer an aura directly or steer a human.
+    auto near = [&](Player* member) { return carrier->GetExactDist2d(member) < 5.0f; };
+    unsigned nearby = std::count_if(others.begin(), others.end(), near);
+    auto collect = [&](Player* member) { return Pp::Collect(nearby, near(member)); };
+    if (Pp::NeedsRelay(search->GetTickNumber(), plague->GetEffect(EFFECT_0)->GetTickNumber(), plague->GetDuration(),
+                       carrier->HealthBelowPct(55)))
+    {
+        Player* chosen = nullptr;
+        auto score = [&](Player* member)
         {
-            closestDistance = dist;
-            closestPlayer = member;
+            return std::tuple{!collect(member), PlayerbotAI::IsHeal(member), carrier->GetExactDist2d(member),
+                              member->GetGUID()};
+        };
+        for (auto* member : others)
+        {
+            auto* session = member->GetSession();
+            if (!session || session->GetSessionOrigin() != SessionOrigin::Headless || !member->IsInCombat() ||
+                member->IsBeingTeleported() || member->IsFalling() || member->GetVehicle() || member->IsRooted() ||
+                carrier->GetExactDist(member) > 24.0f || !carrier->IsFriendlyTo(member) ||
+                !carrier->IsWithinLOSInMap(member))
+                continue;
+
+            bool targeted = member->HasAnyAuras(PpSpell(Pp::Plague, boss), PpSpell(Pp::Adhesive, boss),
+                                                PpSpell(Pp::Bloat, boss), Pp::Search, 70530, 70812);
+            if (!Pp::CanReceive(PpFree(*member), PlayerbotAI::IsTank(member) || boss->GetVictim() == member,
+                                member->HasUnitState(UNIT_STATE_LOST_CONTROL),
+                                member->HasAnyAuras(Pp::Sickness, Pp::Protection), targeted,
+                                !member->HealthBelowPct(75)))
+                continue;
+
+            if (collect(member) ? carrier->isMoving() : (member->isMoving() || !clear(PpPosition(*member), member)))
+                continue;
+
+            if (!chosen || score(member) < score(chosen))
+                chosen = member;
+        }
+
+        if (chosen)
+        {
+            bool approach = collect(chosen);
+            if (carrier->GetExactDist(chosen) <= 2.0f || (approach ? chosen : carrier) != bot)
+                return false;
+
+            auto* target = approach ? carrier : chosen;
+            if (!PpClearOfHazards(*bot, PpPosition(*target)))
+                return false;
+            return MoveTo(bot->GetMapId(), target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(),
+                          false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
         }
     }
 
-    if (!closestPlayer || closestDistance >= unboundPlagueDistance)
-    {
-        bot->Kill(bot, bot);
-        return true;
-    }
-
-    float dx = bot->GetPositionX() - closestPlayer->GetPositionX();
-    float dy = bot->GetPositionY() - closestPlayer->GetPositionY();
-    float dist = std::sqrt(dx * dx + dy * dy);
-
-    if (dist <= 0.0f)
+    if (carrier != bot || !nearby)
         return false;
 
-    dx /= dist;
-    dy /= dist;
-    float moveDistance = unboundPlagueDistance - closestDistance + unboundPlagueBuffer;
+    // Avoid a random transfer while the searcher is active. Stay inside the lab.
+    for (float step : {6.0f, 10.0f, 14.0f})
+        for (int i = 0; i < 24; ++i)
+        {
+            float angle = float(i * M_PI / 12.0);
+            Pp::Point to{from.X + step * std::cos(angle), from.Y + step * std::sin(angle)};
+            if (Pp::Distance(to, {4356.0f, 3211.0f}) > 74.0f || !clear(to, nullptr))
+                continue;
 
-    float moveX = bot->GetPositionX() + dx * moveDistance;
-    float moveY = bot->GetPositionY() + dy * moveDistance;
+            float z = bot->GetPositionZ();
+            bot->UpdateAllowedPositionZ(to.X, to.Y, z);
+            if (std::abs(z - bot->GetPositionZ()) > 2.5f || !bot->IsWithinLOS(to.X, to.Y, z) ||
+                !PpClearOfHazards(*bot, to))
+                continue;
 
-    if (bot->IsWithinLOS(moveX, moveY, bot->GetPositionZ()))
-    {
-        return MoveTo(bot->GetMapId(), moveX, moveY, bot->GetPositionZ(), false, false, false, false,
-                      MovementPriority::MOVEMENT_COMBAT);
-    }
-
+            return MoveTo(bot->GetMapId(), to.X, to.Y, z, false, false, false, false,
+                          MovementPriority::MOVEMENT_COMBAT);
+        }
     return false;
 }
 

@@ -221,6 +221,44 @@ Readiness EvaluatePveRandomUkLoadout(PveReadinessSnapshot const& actor)
     return input->Availability;
 }
 
+std::optional<PveUkCastFloor> MeasurePveUkCastFloor(PveReadinessSnapshot const& actor)
+{
+    auto const& query = actor.Ticket.Query;
+    bool heal = actor.CandidateRole == Role::Healer;
+    bool bolt = actor.CandidateRole == Role::Damage && actor.Class == CLASS_MAGE;
+    if ((!bolt && !heal) || !actor.MaximumMana || actor.Spells.size() > SupportAbilityDefinitions.size() + 64 ||
+        query.ProfileVersion != 1 ||
+        (query.ProfileId != lfg::RANDOM_DUNGEON_NORMAL_WOTLK && query.ProfileId != lfg::RANDOM_DUNGEON_HEROIC_WOTLK) ||
+        EvaluatePveRandomUkLoadout(actor) != Readiness::Ready)
+        return std::nullopt;
+
+    // EvaluatePveRandomUkLoadout validated the active root, query and uniqueness.
+    auto root = heal ? PveUkDirectHealRoot(actor.Class) : 116u;
+    auto it = std::find_if(actor.Spells.begin(), actor.Spells.end(), [&](auto const& spell)
+                           { return spell.Family == AbilityFamily::Unknown && spell.RequestedSpell == root; });
+    if (it == actor.Spells.end())
+        return std::nullopt;
+
+    auto const& spell = *it;
+    auto index = heal ? 0u : 1u;
+    auto const& effect = spell.Effects[index];
+    if (!effect || !spell.Scaling || spell.Scaling->EffectTypes[index] != effect->Effect ||
+        effect->Effect != (heal ? SPELL_EFFECT_HEAL : SPELL_EFFECT_SCHOOL_DAMAGE) || effect->Minimum <= 0 ||
+        effect->Minimum > effect->Maximum || effect->TriggerSpell || effect->Aura || effect->ComboPoints)
+        return std::nullopt;
+
+    auto work = BuildPveCastWorkInput(actor, spell);
+    if (!work || work->Availability != Readiness::Ready || !work->PendingMana || *work->PendingMana > work->Mana ||
+        !work->SingleCastMana || !work->StartDelayMs || !work->GlobalCooldownMs || !work->CastOccupancyMs ||
+        !*work->CastOccupancyMs)
+        return std::nullopt;
+
+    // EstimatePveUkOpeningParty and ForecastPveUkForgeHealing both retain ceil(20%).
+    // No target scaling, regeneration, proc or future cost stability is assumed.
+    return PveUkCastFloor{*work->StartDelayMs + *work->CastOccupancyMs, work->Mana - *work->PendingMana,
+                          (std::uint64_t{work->MaximumMana} * 20 + 99) / 100, *work->SingleCastMana};
+}
+
 std::optional<PveRandomPartyWork> MeasurePveRandomParty(PveRandomDungeonSlot const& slot,
                                                         std::span<PveFormationCandidate const> selected,
                                                         Milliseconds now, std::optional<PveRandomUkWork> uk)
@@ -291,6 +329,27 @@ std::optional<PveRandomPartyWork> MeasurePveRandomParty(PveRandomDungeonSlot con
         // Unsupported actors may still have measurable abilities. Never treat those as full coverage.
         if (slot.MapId == 574 && slot.ProfileVersion == 1 && EvaluatePveRandomUkLoadout(actor) == Readiness::NotReady)
             result.Assessment.Capacity[i] = Readiness::NotReady;
+    }
+    if (slot.MapId == 574 && slot.ProfileVersion == 1)
+    {
+        std::array<std::optional<PveUkCastFloor>, 3> floors;
+        for (std::size_t i = 0; i < floors.size(); ++i)
+        {
+            floors[i] = MeasurePveUkCastFloor(selected[i + 2].Actor);
+            if (floors[i] && !floors[i]->Fits(1))
+                result.Assessment.Capacity[i + 2] = Readiness::NotReady;
+        }
+        // EstimatePveUkOpeningParty needs positive damage from at least one landing, plus
+        // one in-flight cast per mage. Every caster tied for the earliest completion has
+        // therefore spent at least two costs. An unmeasured peer may be faster.
+        if (std::all_of(floors.begin(), floors.end(), [](auto const& floor) { return floor.has_value(); }))
+        {
+            auto first =
+                std::min({floors[0]->FirstCompletionMs, floors[1]->FirstCompletionMs, floors[2]->FirstCompletionMs});
+            for (std::size_t i = 0; i < floors.size(); ++i)
+                if (floors[i]->FirstCompletionMs == first && !floors[i]->Fits(2))
+                    result.Assessment.Capacity[i + 2] = Readiness::NotReady;
+        }
     }
     return result;
 }

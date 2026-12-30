@@ -600,8 +600,18 @@ void DiscoverCandidates(Milliseconds now)
         // Capture once per current actor, never once per possible destination.
         for (auto& candidate : State->Discovery.Candidates)
         {
-            if (requiresUk && EvaluatePveRandomUkLoadout(candidate.Actor) == Readiness::NotReady)
-                continue;
+            if (requiresUk)
+            {
+                auto const& snapshot = candidate.Actor;
+                if (EvaluatePveRandomUkLoadout(snapshot) == Readiness::NotReady)
+                    candidate.Capacity = Readiness::NotReady;
+                else if (snapshot.CandidateRole == Role::Damage)
+                    if (auto floor = MeasurePveUkCastFloor(snapshot); floor && !floor->Fits(1))
+                        candidate.Capacity = Readiness::NotReady;
+
+                if (candidate.Capacity == Readiness::NotReady)
+                    continue;
+            }
             auto const& actor = candidate.Actor.Ticket.Actor;
             auto* player = bots.GetPlayerBot(ObjectGuid(actor.Guid));
             if (!player || discover(player) != actor || !player->IsInWorld() || player->IsBeingTeleported() ||

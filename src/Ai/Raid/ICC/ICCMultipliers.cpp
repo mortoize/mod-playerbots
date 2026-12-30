@@ -25,6 +25,7 @@
 #include "IccLichKingMechanics.h"
 #include "IccLichKingNativePolicy.h"
 #include "IccLichKingPolicy.h"
+#include "IccPutricideNativePolicy.h"
 #include "IccReaperWindow.h"
 #include "IccTankHandoff.h"
 #include "MageActions.h"
@@ -332,8 +333,16 @@ float IccAddsPutricideMultiplier::GetValue(Action* action)
         }
     }
 
-    bool hasGaseousBloat = botAI->HasAura("Gaseous Bloat", bot);
-    bool hasUnboundPlague = botAI->HasAura("Unbound Plague", bot);
+    namespace Pp = IccPutricideNativePolicy;
+    bool hasGaseousBloat = bot->HasAura(sSpellMgr->GetSpellIdForDifficulty(Pp::Bloat, boss));
+    bool hasUnboundPlague = bot->HasAura(sSpellMgr->GetSpellIdForDifficulty(Pp::Plague, boss), boss->GetGUID());
+
+    if (auto* current = bot->GetVictim();
+        current && current->IsAlive() &&
+        Pp::CanFocus(current->GetEntry(), bot->HasAura(Pp::OozeVariable), bot->HasAura(Pp::GasVariable)) &&
+        (dynamic_cast<AttackRtiTargetAction*>(action) || dynamic_cast<DpsAssistAction*>(action) ||
+         dynamic_cast<TankAssistAction*>(action)))
+        return 0.0f;
 
     if (PlayerbotAI::IsTank(bot) &&
         bot->GetMotionMaster()->GetCurrentMovementGeneratorType() == FOLLOW_MOTION_TYPE)
@@ -423,19 +432,14 @@ float IccAddsPutricideMultiplier::GetValue(Action* action)
             return 0.0f; // Cancel all other actions when we need to handle Gaseous Bloat
     }
 
-    if (hasUnboundPlague && boss && !boss->HealthBelowPct(35))
+    if (hasUnboundPlague)
     {
-        if (dynamic_cast<IccPutricideAvoidMalleableGooAction*>(action))
+        if (dynamic_cast<IccPutricideAvoidMalleableGooAction*>(action) ||
+            dynamic_cast<IccPutricideGrowingOozePuddleAction*>(action))
             return 1.0f;
-        else
-            return 0.0f; // Cancel all other actions when we need to handle Unbound Plague
-    }
 
-    if (dynamic_cast<IccPutricideVolatileOozeAction*>(action))
-    {
-        if (dynamic_cast<IccPutricideAvoidMalleableGooAction*>(action))
-            return 1.0f;
-        if (dynamic_cast<IccPutricideGrowingOozePuddleAction*>(action) && !PlayerbotAI::IsMainTank(bot))
+        if (dynamic_cast<MovementAction*>(action) || dynamic_cast<IccPutricideVolatileOozeAction*>(action) ||
+            dynamic_cast<IccPutricideGasCloudAction*>(action))
             return 0.0f;
     }
 

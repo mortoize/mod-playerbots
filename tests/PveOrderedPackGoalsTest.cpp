@@ -494,6 +494,8 @@ TEST(PveOrderedPackGoalsTest, APartyAtTheNextBlockerMayRebuildObservationAfterCo
 TEST(PveOrderedPackGoalsTest, RangedTankOnlyWaitsForItsOwnApproachingEnemy)
 {
     PveForgePullWindow pull{7, 42, 100};
+    EXPECT_TRUE(pull.Waiting(1099, 7, 42, 0, false));
+    EXPECT_FALSE(pull.Waiting(1100, 7, 42, 0, false));
     EXPECT_TRUE(pull.Waiting(5099, 7, 42, 7, false));
     EXPECT_FALSE(pull.Waiting(5100, 7, 42, 7, false));
     EXPECT_FALSE(pull.Waiting(99, 7, 42, 7, false));

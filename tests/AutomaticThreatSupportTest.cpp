@@ -163,14 +163,23 @@ TEST(AutomaticThreatSupportTest, OnyxiaSplitsAddsAndReturnsMainTankAtTouchdownIn
     ASSERT_EQ(landing, Stage::Landing);
     ASSERT_EQ(resumed, Stage::Resumed);
     EXPECT_EQ(ClassifyStage(false, true, false, 60), Stage::Unknown);
-    EXPECT_EQ(ChooseObjective(flying, Assignment::MainTank, true, true, true), Objective::Whelp);
-    EXPECT_EQ(ChooseObjective(flying, Assignment::OffTank, true, true, true), Objective::Guard);
-    EXPECT_EQ(ChooseObjective(flying, Assignment::Melee, false, true, false), Objective::Whelp);
-    EXPECT_EQ(ChooseObjective(flying, Assignment::Ranged, true, true, false), Objective::None);
-    EXPECT_EQ(ChooseObjective(flying, Assignment::Ranged, true, false, true), Objective::Guard);
-    EXPECT_EQ(ChooseObjective(landing, Assignment::MainTank, true, true, true), Objective::Boss);
-    EXPECT_EQ(ChooseObjective(resumed, Assignment::MainTank, false, false, false), Objective::Boss);
-    EXPECT_EQ(ChooseObjective(resumed, Assignment::Healer, true, true, true), Objective::None);
+    EXPECT_EQ(ChooseObjective(flying, Assignment::MainTank, AddState::Loose, AddState::Loose), Objective::Whelp);
+    EXPECT_EQ(ChooseObjective(flying, Assignment::OffTank, AddState::Loose, AddState::Loose), Objective::Guard);
+    EXPECT_EQ(ChooseObjective(flying, Assignment::Melee, AddState::Absent, AddState::Tanked), Objective::Whelp);
+    EXPECT_EQ(ChooseObjective(flying, Assignment::Ranged, AddState::Tanked, AddState::Tanked), Objective::None);
+    EXPECT_EQ(ChooseObjective(flying, Assignment::Ranged, AddState::Loose, AddState::Absent), Objective::Guard);
+    EXPECT_EQ(ChooseObjective(landing, Assignment::MainTank, AddState::Loose, AddState::Loose), Objective::Boss);
+    EXPECT_EQ(ChooseObjective(resumed, Assignment::MainTank, AddState::Absent, AddState::Absent), Objective::Boss);
+    EXPECT_EQ(ChooseObjective(resumed, Assignment::Healer, AddState::Loose, AddState::Loose), Objective::None);
+    for (auto role : {Assignment::Ranged, Assignment::Melee})
+    {
+        EXPECT_EQ(ChooseObjective(flying, role, AddState::Tanked, AddState::Loose), Objective::Whelp);
+        EXPECT_EQ(ChooseObjective(flying, role, AddState::Loose, AddState::Tanked), Objective::Guard);
+        EXPECT_EQ(ChooseObjective(resumed, role, AddState::Loose, AddState::Loose), Objective::Guard);
+    }
+    EXPECT_EQ(ChooseObjective(flying, Assignment::OffTank, AddState::Tanked, AddState::Loose), Objective::Guard);
+    EXPECT_EQ(ChooseObjective(landing, Assignment::OffTank, AddState::Tanked, AddState::Loose), Objective::Whelp);
+    EXPECT_EQ(ChooseObjective(resumed, Assignment::MainTank, AddState::Tanked, AddState::Loose), Objective::Boss);
     EXPECT_TRUE(Fireball(18392, 0));
     EXPECT_TRUE(Fireball(68926, 1));
     EXPECT_FALSE(Fireball(18392, 1));

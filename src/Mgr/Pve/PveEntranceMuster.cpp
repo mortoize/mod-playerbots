@@ -20,12 +20,14 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotMgr.h"
+#include "PveActorClaims.h"
 #include "PveContent.h"
 #include "PveGroundMovement.h"
 #include "PveGroundPath.h"
 #include "PveMusterClearance.h"
 #include "PveOnyxiaRoute.h"
 #include "PveRaidMotion.h"
+#include "PveReadinessRuntime.h"
 #include "PveRouteApproach.h"
 #include "PveRunMapRuntime.h"
 #include "PveUkForgeAssistance.h"
@@ -271,6 +273,7 @@ std::optional<PveForgeContactEstimate> ObserveForgeContact(Map& map, PveStagedRu
                 2 + (horizon + PveUkOpeningPartyEstimate{}.ApproachAllowanceMs + 999) / 1000)
             return estimate;
     auto const& report = *capture.Report;
+    estimate.AuraLifetimeMs = report.PartyAuraLifetimeMs;
     estimate.Healing = ForecastPveUkForgeHealing(report, frame, MonotonicNow(), horizon);
     if (!estimate.Healing)
         return estimate;
@@ -292,10 +295,24 @@ std::optional<PveForgeContactEstimate> ObserveForgeContact(Map& map, PveStagedRu
     return estimate;
 }
 
+// A combat transition may invalidate the out-of-combat readiness sample.
+// Preserve only the owner and control witnesses for this brief movement veto.
+struct ForgePullOwner
+{
+    PveActorIdentity Actor;
+    PveControlFence Owner;
+    std::uint64_t Group;
+    std::uint64_t ControlEpoch;
+    PveAuthorityWitness Control;
+    PveAuthorityWitness Run;
+    PveAuthorityWitness Policy;
+    PveAuthorityWitness Roster;
+};
+
 struct MusterBoard
 {
     PveForgePullWindow Pull;
-    std::optional<PveStagedRunFrame> PullSource;
+    std::optional<ForgePullOwner> PullSource;
     std::uint64_t Incarnation = 0;
     std::map<std::uint64_t, std::shared_ptr<MusterTask>> Actors;
     std::map<PveId, RouteProgress> Routes;
@@ -835,7 +852,10 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
             if (auto board = MusterPlans().Find(*player->FindMap()))
             {
                 board->Pull = {task->Movement->Source.Actor.Guid, task->ForgeTarget, MonotonicNow()};
-                board->PullSource = task->Source;
+                auto const& source = task->Movement->Source;
+                board->PullSource = ForgePullOwner{source.Actor,        frame->Control,          frame->Group,
+                                                   source.ControlEpoch, source.ControlAuthority, frame->RunAuthority,
+                                                   frame->Policy,       frame->GroupAuthority};
             }
         if (!cast)
             LOG_DEBUG("playerbots", "PvE route ranged contact rejected actor={} target={} dispatch={} ready={}",
@@ -870,15 +890,24 @@ bool HoldPveForgeChase(PlayerbotAI& ai, Unit const* target)
         return false;
     auto now = MonotonicNow();
     auto* victim = target->GetVictim();
-    if (!board->Pull.Waiting(now, player->GetGUID().GetRawValue(), target->GetGUID().GetRawValue(),
-                             victim ? victim->GetGUID().GetRawValue() : 0, player->IsWithinMeleeRange(target)))
+    auto const& source = *board->PullSource;
+    auto alive = [](PveAuthorityWitness const& w) { return w && w->load(std::memory_order_acquire); };
+    auto& state = ai.GetSupportState();
+    if (!alive(source.Control) || !alive(source.Run) || !alive(source.Policy) || !alive(source.Roster) ||
+        source.Group != player->GetGroup()->GetGUID().GetRawValue() || source.Actor != CapturePveActor(player, &ai) ||
+        state.IsPaused() || state.ControlEpoch() != source.ControlEpoch ||
+        state.CaptureControlAuthority() != source.Control ||
+        !SharedPveActorClaims()->Owns(source.Owner, source.Actor.Guid))
     {
         board->PullSource.reset();
         return false;
     }
-    auto frame = PveRunMapStore::Instance().Read(player->GetGroup()->GetGUID().GetRawValue(), map->GetId(),
-                                                 map->GetInstanceId(), now);
-    if (!frame || !HasSamePveStagedRunSource(*board->PullSource, *frame))
+    // A native threat entry can precede victim selection by one AI update.
+    // Never use a missing victim alone as evidence that the pull landed.
+    if (!victim && !target->IsInCombatWith(player))
+        return false;
+    if (!board->Pull.Waiting(now, source.Actor.Guid, target->GetGUID().GetRawValue(),
+                             victim ? victim->GetGUID().GetRawValue() : 0, player->IsWithinMeleeRange(target)))
     {
         board->PullSource.reset();
         return false;
