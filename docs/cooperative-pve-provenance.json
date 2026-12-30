@@ -6047,6 +6047,29 @@
         "tests/PveNativeWorldGameplayTest.cpp"
       ],
       "behavior": "Reuse pinned native SpellDamageBonusDone/Taken with all current source/numeric exclusions and a separate FIRE type. Original Enrage current fire stage remains200; original ShieldWall gives79 and actual237HP for3hits. Bounded copied native owner/victim/target/react/threat diagnostics investigate one retained unresolved unexpected frontier combat; no pet behavior fix or new pull grant."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Original Guardian initial reaction, original water elemental summon and actual command/claim controls",
+      "paths": [
+        "src/server/scripts/Spells/spell_mage.cpp",
+        "src/server/game/Entities/Creature/TemporarySummon.cpp",
+        "src/server/game/Entities/Object/Object.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Scripting/ScriptMgr.cpp",
+        "data/sql/base/db_world/creature_template.sql",
+        "data/sql/base/db_world/creature_template_model.sql",
+        "data/sql/base/db_world/creature_template_spell.sql",
+        "data/sql/base/db_world/creature_model_info.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "tests/PlayerbotSupportEngineTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Allow existing typed safe0/1pet stance under claimedOOC hold. Original70907->510Guardian starts aggressive and isnotPlayer.GetPet; actual existing botcommand changes native/charm react todefensive/passive while attack/aggressive2/impostor/dead controls stayblocked. Explicit isolated summon, no capacity or priorunintendedcombat fix claim."
     }
   ],
   "external_modules_added": [],

@@ -3,6 +3,22 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Existing safe pet stance remains executable during an owned wait
+
+The owned alive/out-of-combat hold now admits the actual existing SetPetStanceAction only for
+configured passive0/defensive1. Attack, aggressive2/invalid stance, same-name impostor and dead actor
+remain held. A native original70907->510Guardian starts aggressive, is absent from Player.GetPet,
+and actually changes native/charm reaction through the existing botcommand without losing ownership.
+Its explicit isolated summon is not a botcast/cooldown/lifetime/fullpetstats/capacity proof.
+
+1,011foundation,48native,130selected model/AI sanitizer,48selected native sanitizer and one213.423s
+World repetition pass. Foundation/native/nativeSAN/World match current1,882sources. The130-case
+proof differs only in the unexecuted native test fixture. CurrentWorld clears original2guards in15.810s
+and reaches a cohesive quiet hold before originalWeaponsmith125907; no newforgepull or fullclear.
+Earlier unexpected guardian combat remains unresolved, not relabeled fixed. Guardian follow,
+fullpet control, cleanup/corpse/performance and whole-feature acceptance remain open.
+See native_owned_waiting_safe_guardian_stance in cooperative-pve-validation.json.
+
 ## Current fire bonus stage and read-only frontier pet diagnostics
 
 A separate FIRE bonus-stage type reuses the native Done/Taken observer without substituting physical

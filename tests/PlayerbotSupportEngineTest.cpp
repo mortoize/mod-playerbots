@@ -16,7 +16,9 @@
 #include "GroupRosterStore.h"
 #include "MovementActions.h"
 #include "ObjectAccessor.h"
+#include "PetsAction.h"
 #include "PlayerbotAI.h"
+#include "PlayerbotAIConfig.h"
 #include "PveActorClaims.h"
 #include "PveRunActionGuard.h"
 #include "ReactionEngine.h"
@@ -854,6 +856,43 @@ TEST_F(PlayerbotSupportEngineTest, OwnedPostcombatTargetCleanupReturnsToNoncomba
     _bot->setDeathState(DeathState::Corpse);
     EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*_ai, *cleanup));
     _bot->setDeathState(DeathState::Alive);
+}
+
+TEST_F(PlayerbotSupportEngineTest, OwnedWaitingAllowsSafePetStanceWithoutGrantingAnAttack)
+{
+    ASSERT_NO_FATAL_FAILURE(HoldForOwnedRun());
+    auto original = sPlayerbotAIConfig.DefaultPetStance;
+    struct Restore
+    {
+        int32 Stance;
+        ~Restore() { sPlayerbotAIConfig.DefaultPetStance = Stance; }
+    } restore{original};
+    SetPetStanceAction stance(_ai.get());
+    PetAttackAction attack(_ai.get());
+    ::Action impostor(_ai.get(), "set pet stance");
+    auto authority = _ai->GetSupportState().CaptureControlAuthority();
+    auto epoch = _ai->GetSupportState().ControlEpoch();
+    for (auto configured : {0, 1})
+    {
+        sPlayerbotAIConfig.DefaultPetStance = configured;
+        EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*_ai, stance));
+        EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*_ai, impostor));
+        EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*_ai, attack));
+    }
+    for (auto configured : {-1, 2, 3})
+    {
+        sPlayerbotAIConfig.DefaultPetStance = configured;
+        EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*_ai, stance));
+    }
+    sPlayerbotAIConfig.DefaultPetStance = 1;
+    _bot->setDeathState(DeathState::Corpse);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*_ai, stance));
+    _bot->setDeathState(DeathState::Alive);
+    EXPECT_TRUE(IsPveRunWaiting(*_ai));
+    EXPECT_EQ(_ai->GetSupportState().CaptureControlAuthority(), authority);
+    EXPECT_EQ(_ai->GetSupportState().ControlEpoch(), epoch);
+    EXPECT_FALSE(_bot->GetVictim());
+    EXPECT_FALSE(_bot->IsInCombat());
 }
 
 TEST_F(PlayerbotSupportEngineTest, WaitingResolvesOnlyNativeCasterOnlyPreparationWithoutAnExplicitTarget)

@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 02:17 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 02:44 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,14 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Ellenőrzött új pet-AI javítás
+
+A saját futás harcon kívüli parancsszűrője korábban a meglévő petállás-beállítást is blokkolta. A célzott teszt ezt kimutatta; a javítás csak a tényleges SetPetStanceAction passzív/defenzív (0/1) beállítását engedi. A pet-támadás, az agresszív/hibás konfiguráció, a névvel utánzott művelet és a halott bot esete továbbra is tiltott.
+
+**1011 alapteszt, 48 natív teszt és 130 célzott sanitizeres modell-/AI-teszt sikeres.** Az eredeti 70907→510 Guardian kezdetben valóban agresszív, a meglévő botparancs védekezőre és passzívra is átállítja, a vezérlési jogosultság megőrzésével. Ez kifejezett izolált idézési tesztbemenet; botcastot, cooldown-/élettartam-/petkapacitást nem igazol. A natív sanitizeres 48-as sorozat és az új teljes World-próba is sikeres (213,423 másodperc): a saját őrharc 15,810 másodperc, majd öt túlélő együtt, harcon kívül megáll az eredeti Weaponsmith 125907 előtt. Új forge-kihúzás nem történt. A 130-as bizonyíték az azóta kizárólag módosított, általa nem futtatott natív tesztfájl ismert eltérésével érvényes.
+
+A korábbi egyszeri műhely előtti harc oka nincs bizonyítva. Ezt a javítást ezért nem nevezzük a korábbi harc igazolt megoldásának. A Guardian követési parancsának külön vizsgálata és a teljes petvezérlés még hátravan.
 
 ## Legfrissebb ellenőrzés és nyitott hiba
 

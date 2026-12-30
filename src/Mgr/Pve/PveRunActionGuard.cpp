@@ -20,8 +20,10 @@
 #include "MovementActions.h"
 #include "NativeMapParty.h"
 #include "NativeResurrectRequest.h"
+#include "PetsAction.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
+#include "PlayerbotAIConfig.h"
 #include "PlayerbotMgr.h"
 #include "PveActorClaims.h"
 #include "PveCorpseReturn.h"
@@ -226,6 +228,10 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
     // It stops attacks and clears selection; it cannot start a pull or grant movement.
     if (dynamic_cast<DropTargetAction*>(&action))
         return true;
+    // A native guardian starts aggressive. Its existing new-pet setup must be able to
+    // select passive/defensive while the owner waits; no autonomous aggressive stance.
+    if (dynamic_cast<SetPetStanceAction*>(&action))
+        return sPlayerbotAIConfig.DefaultPetStance == 0 || sPlayerbotAIConfig.DefaultPetStance == 1;
     if ((dynamic_cast<MeleeAction*>(&action) || dynamic_cast<DpsAssistAction*>(&action) ||
          dynamic_cast<TankAssistAction*>(&action)) &&
         IsOwnedPartyCombatTarget(ai, action.GetTarget()))
